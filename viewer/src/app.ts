@@ -6,7 +6,6 @@ import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
 import { ahead, hold, settled } from './aside';
-import { Lists, forehand, keep, type Forehand } from './forehand';
 import { Source, detailLayers, files, hand, type Coming, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -68,8 +67,6 @@ import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
-/** milliseconds after the first picture: by then what one meets on the way down has been drawn too */
-const KEPT_AFTER = 20000;
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
 
@@ -139,7 +136,7 @@ export class App {
   /** What needs no world: the graphics card, and what all worlds share. A frame that waits for its draft does it meanwhile (stage.ts). */
   static begin(q: URLSearchParams): Promise<THREE.WebGPURenderer> {
     return (App.begun ??= (async () => {
-      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init(), lists = (App.lists = new Lists(document.documentElement.dataset.shaders ?? null));
+      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init();
       if (q.has('early')) {
         hold(true);
         noiseTexture(); posesAhead(); App.shared(); loadKit().catch(() => undefined);
@@ -147,8 +144,6 @@ export class App {
         STONES.forEach((_, i) => { ahead('pebbles', i); ahead('heap', i); });
       }
       await there;
-      App.forehand = forehand((renderer.backend as unknown as { device?: unknown }).device, lists);
-      if (q.has('near')) App.towards(q.get('near')!);
       return renderer;
     })());
   }
@@ -161,14 +156,6 @@ export class App {
     if (city) goodsAhead();
   }
   private static begun: Promise<THREE.WebGPURenderer> | null = null;
-  /** shaders that the browser makes before the place asks for them */
-  static forehand: Forehand | null = null;
-  private static lists: Lists | null = null;
-  /** Where one is going, as `lat,lon`: whose shaders to make. */
-  static towards(at: string): void {
-    const p = at.split(',').map(Number), f = App.forehand;
-    if (f && p.length === 2 && p.every(Number.isFinite)) void App.lists?.towards(f, p as [number, number]);
-  }
   /** the close-up layers beside the page */
   private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
   private static layers: ReturnType<typeof detailLayers> | null = null;
@@ -480,8 +467,8 @@ export class App {
       last = now;
       if (this.busy || !this.open) return;
       this.show?.update(dt);
+      this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       this.shaders.moving(() => this.draw());
-      this.govern(dt);
     });
   }
 
@@ -636,8 +623,6 @@ export class App {
   async whole(): Promise<void> {
     if (unseen()) await this.shaders.sparing(() => this.frame());
     await this.shaders.whole(() => this.draw());
-    const f = App.forehand, { lat, lon } = this.doc.anchor;
-    if (!this.open && f) { f.shown(); setTimeout(() => void keep(f, [lat, lon]), KEPT_AFTER); }
     this.open = true;
   }
 

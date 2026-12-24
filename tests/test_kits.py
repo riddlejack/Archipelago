@@ -131,3 +131,11 @@ def test_a_small_american_town_has_a_main_street_of_shops():
     """Wall to wall, of brick; the same village anywhere else has only its houses along the road."""
     shops = lambda main: [f for f in kits.Town("country", np.random.default_rng(3), main).lay()["building"] if f.props["class"] == "retail"]
     assert len(shops(True)) > 8 and not shops(False)
+
+
+def test_a_fair_day_is_dry_in_the_desert_and_steams_in_the_monsoon():
+    from photocopy.kitsky import fair
+    phoenix, mumbai, bergen = fair(33.45, -112.07, 340, 7), fair(19.08, 72.88, 10, 7), fair(60.39, 5.32, 10, 7)
+    assert phoenix["rh"] < 35 < mumbai["rh"] and phoenix["low"] < mumbai["low"]
+    assert phoenix["base"] > 2000 > bergen["base"]
+    assert all(k["low"] <= 24 and k["mid"] <= 12 and k["high"] <= 32 for k in (phoenix, mumbai, bergen))

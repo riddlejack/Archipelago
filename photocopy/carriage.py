@@ -317,6 +317,7 @@ def _fill(bed: Bed, q: Way, k: int, free, rim) -> None:
     if free.is_empty or free.area < .05:
         return
     st, xy, j = cells(q, k, .5)
+    free = free if free.is_valid else free.buffer(0)
     shapely.prepare(free)
     quads = shapely.polygons(xy)
     inside = shapely.contains_properly(free, quads)

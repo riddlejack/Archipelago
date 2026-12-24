@@ -19,6 +19,7 @@ from scipy import ndimage
 from . import bridges, quays, surface
 
 LEAST = 1.2  # metres a step must drop to be a wall
+OUT = 6.0  # metres: how far out in the water, by the map, the survey may still have the wall of the bank
 RAIL = 2.4  # over which people are kept from falling
 REACH = 3  # cells over which a survey smears a wall
 PIECE = 14.0
@@ -373,13 +374,16 @@ def lay(w) -> None:
         w.ground[0] = np.where(walk, level + 1.35, w.ground[0]).astype(np.float32)
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
-    if fine and level is not None and w.data.get("wet") and (out := w.data["wet"].get(0)) is not None and out.any():  # out in the stream the survey met bridges and barges, not walls
+    out = (w.data.get("wet") or {}).get(0)
+    if fine and level is not None and out is not None and out.any():  # out in the stream the survey met bridges and barges, not walls
         stream = ndimage.distance_transform_edt(out) * g.cell > 1.6
         if stream.any():
             low = float(np.percentile((survey - level)[stream], 30))  # as the survey has the water itself
             survey = np.where(stream & (survey - level > low + .7), level + low, survey).astype(np.float32)
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
     step &= ~_driven(w, g)
+    if fine and out is not None and out.any():  # a wall has land behind it: one that the survey shows well out in the stream is a barge, a pier's fender or the seam between two flights
+        step &= ndimage.distance_transform_edt(out) * g.cell < OUT
     if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
         dock = ndimage.binary_dilation(dock, iterations=max(round(3 / g.cell), 1))
         step &= ~dock
@@ -524,6 +528,37 @@ def _met(runs: list, most: float = 3.0) -> None:
         done |= {a, b}
 
 
+def joined(w, most: float = 9.0) -> None:
+    """A walk that has a wall under it, then none for a few steps and then one again has one all along: what the survey smeared there was no gap for people to fall through."""
+    runs = w.data.get("embanked") or []
+    ways = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    walks = [f.geom for f in ways if f.props.get("class") in ("footway", "path", "pedestrian", "cycleway", "living_street") and f.props.get("subclass") not in ("sidewalk", "crosswalk")]
+    if len(runs) < 2 or not walks:
+        return
+    near, every = shapely.STRtree(walks), shapely.STRtree([f.geom for f in ways])
+    houses = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])])
+    more, used = [], set()
+    for far, i, j in sorted((float(np.hypot(*(np.asarray(b[0])[0] - np.asarray(a[0])[-1]))), i, j) for i, a in enumerate(runs) for j, b in enumerate(runs) if i != j):
+        if not 1 < far < most:  # (the high ground is to the right of both, so one's end meets the other's beginning)
+            if far >= most:
+                break
+            continue
+        a, b = runs[i], runs[j]
+        p, q = np.asarray(a[0], float), np.asarray(b[0], float)
+        if (i, 1) in used or (j, 0) in used or abs(a[1][-1] - b[1][0]) > 1.6:
+            continue
+        line, over = shapely.LineString([p[-1], q[0]]), (q[0] - p[-1]) / far
+        turn = [float(v @ over / max(np.hypot(*v), 1e-6)) for v in (p[-1] - p[-2], q[1] - q[0])]
+        beside = shapely.LineString([p[-1] + np.array([over[1], -over[0]]) * 2, q[0] + np.array([over[1], -over[0]]) * 2])
+        if min(turn) < .3 or not len(near.query(beside.interpolate(.5, True), predicate="dwithin", distance=2.2)) or len(every.query(line, predicate="crosses")) or len(houses.query(line, predicate="intersects")):
+            continue
+        n = max(2, int(far) + 1)
+        t = np.linspace(0, 1, n)
+        more.append((p[-1] + (q[0] - p[-1]) * t[:, None], a[1][-1] + (b[1][0] - a[1][-1]) * t, np.full(n, min(a[2][-1], b[2][0])), bool(a[3] or b[3]), True, *(a[5:6] or b[5:6] or (_broad(w, np.array([p[-1], q[0]]), np.array([a[1][-1], b[1][0]])),))))
+        used |= {(i, 1), (j, 0)}
+    w.data["embanked"] = [*runs, *more]
+
+
 def afar(w) -> None:
     """The quays of the rest of the town, past the near square, in the ground of eight metre cells: one wall along the water as high as the streets behind
     it, set out over the water by as much as such a ground slopes there, and paved back to where it is level."""
@@ -590,6 +625,43 @@ def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     for a, b in zip(k["at"], k["at"][1:]):
         out[a:b] = ndimage.maximum_filter1d(ndimage.median_filter(out[a:b].astype(np.uint8), 5, mode="nearest"), 5, mode="nearest") > 0
     return out
+
+
+def inland(w) -> None:
+    """A walk along the water runs on the quay. A map draws it a step or two off, over the brink, and what it is paved with hung down before the wall like a cloth:
+    it is moved in until its edge lies behind the coping."""
+    from scipy.spatial import cKDTree
+    k = w.data.get("ledges")
+    if not k or not (on := k["good"]).any():
+        return
+    p, up, top, sea = k["p"][on], k["up"][on], k["top"][on], k["under"][on]
+    tree = cKDTree(p)
+    for s in w.data["near"].get("segment", []):
+        if s.props.get("class") not in ("footway", "path", "pedestrian", "cycleway") or s.props.get("subclass") in ("sidewalk", "crosswalk") or s.geom.geom_type != "LineString" or s.geom.length < 4 or surface.raised(s):
+            continue
+        n = max(3, int(s.geom.length) + 1)
+        q = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
+        far, i = tree.query(q, distance_upper_bound=4)
+        near = np.isfinite(far)
+        i = np.where(near, i, 0)
+        t = np.gradient(q, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        v, half = ((q - p[i]) * up[i]).sum(1), max(surface.width_of(s), 1.5) / 2
+        # behind the slabs along the brink if there is room for both, or else on them
+        want = np.where(w.height(*(p[i] + up[i] * (2 * half + 2.2)).T) < top[i] + 1.4, half + 2.2, half + 1.1)
+        near &= (np.abs((t * up[i]).sum(1)) < .6) & (v > np.where(sea[i], -3, 0)) & (v < want)  # (one that crosses the wall is a gangway, or steps down to the water; before a dry wall another way may run along its foot)
+        if near.sum() < 3:
+            continue
+        raw = up[i] * np.where(near, want - v, 0)[:, None]
+        gap, m = ndimage.label(~near)
+        for j in range(1, m + 1):  # past steps that come up through the wall it runs straight on
+            e = np.flatnonzero(gap == j)
+            if len(e) < 18 and e[0] > 0 and e[-1] < n - 1:
+                raw[e] = np.column_stack([np.interp(e, [e[0] - 1, e[-1] + 1], raw[[e[0] - 1, e[-1] + 1], c]) for c in (0, 1)])
+        move = ndimage.gaussian_filter1d(ndimage.median_filter(raw, (5, 1), mode="nearest"), 1.5, axis=0, mode="nearest")
+        for e, o in ((0, np.arange(n)), (n - 1, np.arange(n)[::-1])):  # its ends go where the next way's go
+            move += (raw[e] - move[e]) * np.exp(-o / 2.5)[:, None]
+        s.geom = shapely.LineString(q + move).simplify(.08)
 
 
 def _kept_low(k: dict, over: np.ndarray) -> np.ndarray:
@@ -734,7 +806,15 @@ def things(w):
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         kept = under and not village and .9 < fall and not way and not canals
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
-                                                                      **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
+                                                                      **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
+                                                                      **_dressed(w, ln)}
+
+
+def _dressed(w, ln) -> dict:
+    """Beside paving of cut stone whose colour somebody has told, a wall is of that stone and as smooth: the terrace of a monument is no field wall, however few houses stand near."""
+    near = [(q["geom"].distance(ln), q["colour"]) for q in w.data.get("grounds") or [] if q.get("colour") and q["laid"] in ("stone", "paving_stones", "marble", "granite", "tiles")]
+    far, colour = min(near, default=(99, None), key=lambda q: q[0])
+    return {"stone": colour, "dressed": True} if far < 25 else {}
 
 
 def _native(w) -> str | None:

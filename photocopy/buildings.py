@@ -1249,6 +1249,19 @@ def _without(found: list, said: dict) -> tuple[list, list]:
     return out, under
 
 
+def _body(poly, sub: list) -> list:
+    """A church drawn in parts is sometimes drawn whole once more, with the height of its spire: taken at its word it is a block as high as the
+    spire. That part ends where the walls of the lowest part standing beside the spire do."""
+    tops = [q.get("height") or 0 for q, _ in sub]
+    out = []
+    for q, g in sub:
+        others = [(o["height"] - (o.get("roof_height") or 0)) for o, a in sub if a is not g and a.area > 20 and o.get("height") and not (o.get("min_height") or 0)]
+        if others and g.area > .85 * poly.area and not q.get("roof_shape") and not q.get("min_height") and tops and (q.get("height") or 0) > .9 * max(tops) and min(others) < .75 * q["height"]:
+            q = {**q, "height": max(min(others), 5.0)}
+        out.append((q, g))
+    return out
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
@@ -1268,6 +1281,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **({"castle": True} if p.get("castle") else {})}
+            sub = _body(poly, sub)
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
@@ -1450,8 +1464,9 @@ def raise_all(w, log) -> None:
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
     towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
     if towers:
-        from .bridges import supports
+        from .bridges import footings, supports
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+        towers += [q for b in w.data["bridges"] for q in footings(b)]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
@@ -1496,7 +1511,7 @@ def raise_all(w, log) -> None:
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
     tree = shapely.STRtree([r[1] for r in raw[:houses]])
-    pairs = tree.query([r[1] for r in raw], predicate="dwithin", distance=5)
+    pairs = tree.query(np.array([r[1] for r in raw], object), predicate="dwithin", distance=5)  # (told what they are: far from anywhere there are none)
     company = np.bincount(pairs[0], minlength=len(raw)) - 1  # how many others stand against or beside it
     # open country: fewer than thirty buildings within a hundred and fifty metres
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
@@ -1557,6 +1572,7 @@ def raise_all(w, log) -> None:
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
             kin, fam = landmarks.look(what, p, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             kin = replace(kin, cross="none") if p.get("crossless") else kin
@@ -1616,11 +1632,11 @@ def raise_all(w, log) -> None:
             pass
         elif not laser and p.get("roof_height"):
             guess = max(guess - p["roof_height"], 2.2)
-        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard":
+        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard" and p.get("roof_shape") != "flat":
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
-        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and where in fa.OLD_WORLD:
+        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and p.get("roof_shape") != "flat" and where in fa.OLD_WORLD:
             guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
-        if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12:  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
+        if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12 and not p.get("castle"):  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
             guess = max(min(guess, 3.1 * roofs.principal(poly)[2] - (mean - base)), min(guess, 2 * fam.fh + fam.gh))
         if not what:
             fam = fa.settle(fam, seed)

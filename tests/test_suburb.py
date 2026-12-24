@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import bundle, paving, squares, suburb, surface
+from photocopy import bundle, paving, squares, suburb, surface, trees
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -69,6 +69,16 @@ def test_a_dead_end_widens_to_a_circle_that_the_kerb_goes_round():
     d = np.hypot(k[:, 0], k[:, 1] - 80)
     assert abs(d[k[:, 1] > 82].min() - r) < .3
     assert w.data["corners"].contains(shapely.Point(r - 1, 80))  # and there is tar in it
+
+
+def test_no_tree_stands_in_a_dead_ends_circle():
+    w = place()
+    suburb.find(w)
+    b = w.data["bulbs"][0]
+    c, r = b.centroid, math.sqrt(b.area / math.pi)
+    T = np.array([[c.x, c.y + .5, 9, 3], [c.x, c.y + r - .4, 9, 3], [c.x, c.y + r + 4, 9, 3]])
+    T = trees.off_road(T, np.ones(3, bool), suburb.kept_clear(w))
+    assert T[0, 3] == 0 and T[1, 3] == 3 and math.dist(T[1, :2], (c.x, c.y)) > r + .4
 
 
 def test_every_house_has_a_drive_and_the_kerb_is_let_down_before_it():

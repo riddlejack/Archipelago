@@ -1056,6 +1056,9 @@ def lands(w) -> None:
         w.note("land shaped by hand", "inferred", "whoever looked", "where the survey is too coarse: " + ", ".join(dict.fromkeys(shaped)))
 
 
+LAID = .10  # metres: how far the ground stays under a floor it is raised to. The map's own path along it is laid up to 8 cm thick on that ground, and showed through as gray stains
+
+
 def floors(w) -> None:
     """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
     standing through it in lumps."""
@@ -1120,13 +1123,13 @@ def floors(w) -> None:
                 near[here] |= ndimage.binary_dilation(near[here], iterations=max(round(3 / g.cell), 1)) & at[here] & (w.ground[0][here] > y)  # at the foot of a wall the laser's grid has a slope
                 low[near] = np.maximum(low[near], y - .12)  # the top of a slab, not its underside
                 up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
-                onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
+                onto = at & (w.ground[0] < y - LAID) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
                 if onto.any():  # with its kerb; but a rail, a bench or a table top is not broad enough for one
                     onto[here] = ndimage.binary_opening(np.logical_or.reduce([at[here], *(on[here] for top, on in tops if -.01 < top - y < .25)]), np.ones((3, 3)))  # (not a floor that lies lower, or along a sloping walk the ground came through its lower end)
                     if t.get("instead"):  # of a house the outermost step stays low: from there the ground would slope down outside its walls, as a heap against them
                         onto[here] &= ndimage.binary_erosion(at[here], np.ones((3, 3))) | (w.ground[0][here] > y - .3)
-                    onto &= (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)
-                up[onto] = np.maximum(up[onto], y - .06)
+                    onto &= (w.ground[0] < y - LAID) & (w.ground[0] > y - 1.4)
+                up[onto] = np.maximum(up[onto], y - LAID)
     if low is not None:
         # A cell is as broad as three steps: laid under the highest of them, or level with its neighbour, the ground came through those below
         foot = ndimage.minimum_filter(treads, 3)
@@ -1139,7 +1142,7 @@ def floors(w) -> None:
         open_ = slabs > -1e3
         low[open_] = np.maximum(low[open_], slabs[open_] - .12)
         if up is not None:
-            up[open_] = np.minimum(up[open_], slabs[open_] - .06)
+            up[open_] = np.minimum(up[open_], slabs[open_] - LAID)
         broad = np.where(low > -1e3, low + .12, 1e4)
         below = ndimage.minimum_filter(broad, 3)
         stack = (broad < 1e3) & (broad - below > .08) & (broad - below < .5)
@@ -1157,6 +1160,22 @@ def floors(w) -> None:
     if low is not None:
         w.data["floored"] = low > -1e3  # `apron` leaves it as it is
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
+        _unpaved(w)
+
+
+def _unpaved(w) -> None:
+    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains."""
+    if not w.data.get("squares"):
+        return
+    P, tri = w.data["squares"]
+    P, tri, g = np.array(P), np.asarray(tri).reshape(-1, 3), w.grids[0]
+    r, c = (np.rint(q).astype(int) for q in g.rc(P[:, 0], P[:, 1]))
+    inside = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
+    under = np.zeros(len(P), bool)
+    under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
+    if under.any():
+        P[under, 2] = np.minimum(P[under, 2], w.height(*P[under, :2].T.astype(float)))  # (at the floor's edge a slab goes down under it)
+        w.data["squares"] = P, tri[~under[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
 
 
 def _levels(w, houses: bool = True) -> dict:

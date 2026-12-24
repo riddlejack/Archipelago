@@ -209,12 +209,13 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
     // (no joint is seen through turf, and the survey's colour tells where that lies; the flat of a ledge is painted as the slope is: `_paint` in photocopy/cliffs.py)
     const seenBy = paint.rgb.mul(paint.rgb).toVar(), turf = smoothstep(0.08, 0.24, seenBy.g.sub(max(seenBy.r, seenBy.b)).div(max(seenBy.g, 0.01))).toVar();
-    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.6).div(0.14).clamp(0, 1).oneMinus().max(ledge) : float(1),
+    const far = afar?.read(p, n, skin.gk.w.mul(afar.reach), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.6).div(0.14).clamp(0, 1).oneMinus().max(ledge) : float(1),
       S ? real.on.oneMinus() : afar.column ? smoothstep(0.88, 0.76, normalize(nk.xyz).y).max(ledge) : float(1), true);
     // and between its blocks, where a photograph does not show them already
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
     const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, S ? real.on.mul(0.25).oneMinus() : float(1), d.dip, gk ?? faces, laid.open.mul(paint.a)) : null;
     const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
+    const whole = parted && d.coat ? looks.toVar() : looks; // (as if it were not cracked: plants root in a crack and close over it, and by its overhanging side it ran through the moss as a bare, pale worm)
     if (parted) {
       looks.assign(normalize(looks.add(parted.lean)));
       lies.mulAssign(parted.open);
@@ -235,9 +236,12 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     pL.assign(laid.lit);
     if (d.coat && moss) {
       const close = G && skin.s2 ? G.near(now).toVar() : null;
-      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, looks, G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
+      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, whole, G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
       // (where moss does so well the stone between it is no clean break: a film of algae and washed-out soil has browned it. At Skógafoss its blue is 0.7 to 0.8 of its red in photographs, and was 0.88 here)
       const film = Math.min(1, d.coat.much / 0.7);
+      // (and in its clefts, where water runs last and the sun never dries it, it is black with it, more here and less there)
+      const damp = smoothstep(0.95, 0.60, paint.a.mul(laid.open.mul(0.5).add(0.5))).mul(texture(noiseTexture(), vec2(p.x.add(p.z).div(4.1), p.y.div(9.7))).r.mul(1.4).add(0.1).clamp(0, 1)).mul(smoothstep(90, 25, dist)).toVar();
+      col.mulAssign(mix(vec3(1), vec3(0.42, 0.40, 0.39), damp));
       col.mulAssign(vec3(1 + 0.03 * film, 1 - 0.02 * film, 1 - 0.27 * film));
       col.assign(mix(col, c.colour, on));
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater

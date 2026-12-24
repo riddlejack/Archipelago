@@ -242,12 +242,13 @@ export class Grain {
     }
     // and never so far aslant that it is combed out into fur. Close by, a steep little facet between two corners goes by the wall about it, and the further it
     // stands aside from that the less it shows of the great sizes: dressed by itself, it was a chip cut out of another place
-    const fit = float(1).toVar(), finer = show[Math.min(2, show.length - 1)];
+    // (`odd` where it is)
+    const fit = float(1).toVar(), odd = float(0).toVar(), finer = show[Math.min(2, show.length - 1)];
     if (!at.loose) {
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, turned).toVar();
       If(abs(turn).lessThan(SQUARE), () => {
         leant.assign(1);
-        const own = () => { turned.assign(mix(flat.mul(select(turn.lessThan(0), float(-1), float(1))), dressed, aside)); };
+        const own = () => { if (at.p2) odd.assign(1); turned.assign(mix(flat.mul(select(turn.lessThan(0), float(-1), float(1))), dressed, aside)); };
         // (only where the finer stone is there to take its place: further off the facet would be bare)
         if (at.p2 && round) If(finer.greaterThan(0.5), () => {
           If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
@@ -259,11 +260,14 @@ export class Grain {
       });
     }
     face = turned;
-    const cut = at.photo ? 1 - LEDGES : 1, last = this.steps.length - 1, fine = pick(this.sides(p, stands, true, !!at.p2)), now = at.loose ? fine : pick(this.sides(p, face, leant, !!at.p2)), here = [dx, dy];
+    const cut = at.photo ? 1 - LEDGES : 1, last = this.steps.length - 1, fine = pick(this.sides(p, stands, true, !!at.p2)), sided = at.loose ? fine : this.sides(p, face, leant, !!at.p2), now = at.loose ? fine : pick(sided), here = [dx, dy];
+    // A facet that turns aside has a grain of its own, but what is metres wide, its stains and its crust, runs on over it as over the wall about it: dressed in that as well from wherever it
+    // happened to look, each was a scrap of another shade, and the wall was crumpled paper
+    const spread = at.p2 && !at.loose ? pick(this.sides(p, at.g ?? at.n).map((q, k) => ({ w: select(odd.greaterThan(0.5), q.w, sided[k].w).toVar(), T: select(odd.greaterThan(0.5), q.T, sided[k].T).toVar(), B: select(odd.greaterThan(0.5), q.B, sided[k].B).toVar(), uv: select(odd.greaterThan(0.5), q.uv, sided[k].uv).toVar() }))) : now;
     // (what is itself a bed shows no edges of beds: laid on the underside of a ledge they ran across it like fibres in split wood)
     const bare = this.turns || this.lie || at.loose ? null : smoothstep(0.6, 0.8, abs(stands.y).add(at.p2 ? step(stands.y, -0.3).mul(0.5) : 0)).toVar();
     this.steps.forEach((s, i) => If(show[i].greaterThan(0.01), () => {
-      const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
+      const was = i === 0 ? at.was : undefined, sides = was ? pick(this.sides(was.p, was.g)) : i === last ? fine : i === 1 ? spread : now, n = at.n2 ?? at.n, [dx, dy] = was ? [was.dx, was.dy] : here;
       const c = vec3(0).toVar(), g = vec3(0).toVar(), o = float(0).toVar();
       // what is coarser than this was measured, and is taken out of it again: nothing but its mean shade, where the whole square is finer
       const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
@@ -272,11 +276,10 @@ export class Grain {
         if (bare && (i === 2 || i === last) && s.other !== undefined) for (const k of [bay.a, bay.b]) k.x.assign(select(bare.greaterThan(0.5), fract(k.x).add(1), i === last ? fract(k.x) : k.x)); // (its second square has no beds in it: neither its ledges nor, in the finest size, hairlines, which there were the grain of planed wood)
         // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left (Hard rock breaks in flat steps at every size, whose edges stay sharp: blurred they were chalk lines)
         if (i === 0) { const soft = max(show[1].mul(s.metres / (this.turns ? 200 : 40)).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
-        // (from a mile off its upright cracks are ticks a few pixels long, all of one size, and with the level ones they wove a wall of wicker: there its beds are left, and what stands upright is the wall's own)
-        if (i < 2 && !this.turns && !this.lie) { const long = smoothstep(s.metres / 700, s.metres / 220, foot).mul(i ? 5 : 9).add(1).toVar(); gx.mulAssign(vec2(long, 1)); gy.mulAssign(vec2(long, 1)); }
         if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
         // seen from so far that its cracks are a few pixels long, only what runs along the beds is made out: hand-long scratches at every slant are crumpled paper
         if (i === 2 && !this.turns) { const long = smoothstep(s.metres / 420, s.metres / 150, foot).mul(4).add(1).toVar(); gx.mulAssign(vec2(long, 1)); gy.mulAssign(vec2(long, 1)); }
+        if (i === 1 && at.p2) { const soft = odd.mul(0.015); gx.assign(mix(gx, vec2(soft, 0), odd)); gy.assign(mix(gy, vec2(0, soft), odd)); } // (blurred to a hand's width there, for it is drawn out over the facet)
         if (chance.on) bay.t.assign(step(dice(3), bay.t));
         const lay = (at: N, w: N) => If(w.greaterThan(0.02), () => {
           const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), r = S.read(this.which(s, at), to, gx.mul(over), gy.mul(over)), slope = r.slope.mul(over).toVar(), col = r.tint.toVar(), op = r.open.toVar();
@@ -285,6 +288,8 @@ export class Grain {
             col.assign(col.div(max(b.tint, 0.05)));
             slope.subAssign(b.slope.mul(over).mul(cut));
           });
+          if (spot.p2 && i > 1 && i < last) If(odd.greaterThan(0.5), () => { col.assign(col.div(max(S.broad(this.which(s, at), to, float(5)).tint, 0.05))); });
+          if (spot.p2 && i === 1) { slope.mulAssign(odd.oneMinus()); op.assign(mix(op, 1, odd)); }
           c.addAssign(col.mul(w));
           g.addAssign(q.T.mul(slope.x).add(q.B.mul(slope.y)).mul(w));
           o.addAssign(op.mul(w));
@@ -346,7 +351,6 @@ export class Grain {
         const h = float(0).toVar();
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
-          if (i === last) for (const k of [bay.a, bay.b]) k.x.assign(fract(k.x));
           if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
             const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();

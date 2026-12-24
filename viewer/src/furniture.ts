@@ -836,6 +836,10 @@ export class Furniture {
       along(r.line, s, this.p);
       const x = this.p.x - this.p.dz * off, z = this.p.z + this.p.dx * off, g = this.ground, e = 0.7, grate = kind === Lid.drain;
       if (g.classAt(x, z) !== ASPHALT) return;
+      if (grate) { // it lies where the tar ends: not where the street goes on into a circle or a car park, nor in what is paved over the kerb
+        const o = Math.sign(off) * 1.6;
+        if (g.classAt(x - this.p.dz * o, z + this.p.dx * o) === ASPHALT || this.up(x, z)) return;
+      }
       let ok = true;
       if (!grate) spots.near(x, z, 1.3, (q) => { if (Math.hypot(q.x - x, q.z - z) < 1.3) ok = false; });
       if (!ok) return;
