@@ -68,6 +68,9 @@ What photos taught, and what is easy to get wrong:
   far it swells under the crown.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
 * A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
+* `pollard`: a tree cut back to its knuckles every winter. `spokes` are its arms; each forks once and ends in fists, and straight shoots stand out of
+  them. `CUT` in `photocopy/library.py` says where squares and avenues are kept so; only low planes among houses are taken for one.
+* A standing dead conifer (`Pinus contorta snag`) is a recipe too: `lost` boughs, twigs with next to no needles. `KILLED` beside `CUT` says where they stand.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * Scales too: on a sequoia they are awls that stand off the shoot (`rough` in `scale`), on a cypress they lie flat. An acacia's leaves sit in bunches
@@ -125,6 +128,10 @@ python library/make/brush.py rosa-canina      # a few seconds; without a name, a
 
 A world lends its bushes twigs in the order they stand in its list, twelve kinds at most: the viewer's sheet of small drawings holds no more.
 A kind past that wears the plain leaves of its body.
+
+Ferns and bracken are made the same way by `fern()` in that file: the pictures are two whole fronds, or two side branches of bracken, and
+`many`, `out` and `up` say how the viewer holds the fronds. Cousins may wear each other's twigs only on a like body: what grows as a protea,
+gorse, broom, lavender, dwarf pine or fern lends to its own form and borrows from it alone (`STRICT` in `photocopy/library.py`).
 
 `brush.json` says for each which body it goes on, how long its twigs are, how much it flowers, and `for`, its kin. The pictures lie side by side.
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
