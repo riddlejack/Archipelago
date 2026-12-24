@@ -1501,6 +1501,9 @@ def raise_all(w, log) -> None:
     w.data["fountains"] = fountains.water(jobs)
     if planned := victorian.plan(w, jobs, pairs):
         w.note("wooden row fronts", "invented", "", f"{planned:,} narrow houses: outline, eaves and ridge are the map's and the laser's; bay, porch, stair, carving and paint are a builder's of the time, one plan to a row")
+    if reach := w.data.get("sketched"):  # a sketch shows no further than this from the middle, and its maker is waiting
+        some = [i for i, j in enumerate(jobs) if math.hypot(j.poly.centroid.x, j.poly.centroid.y) < reach]
+        jobs, keys = [jobs[i] for i in some], [keys[i] for i in some]
     log(f"raising {len(jobs)} buildings ({where})")
     mesh = assemble(jobs, keys)
     if mesh:

@@ -250,7 +250,7 @@ def line(s: dict) -> str:
 
 # ------------------------------------------------------------------------------------------------ draw: the two worlds
 
-def _hour(place: dict, news: list[dict]) -> str:
+def hour(place: dict, news: list[dict] = ()) -> str:
     """The light to judge by, which the sender has no say in: early afternoon in summer, on a fair day. A crowd is seen at its own hour."""
     from datetime import datetime, timezone
 
@@ -263,11 +263,12 @@ def _hour(place: dict, news: list[dict]) -> str:
     return f"{day:%Y-%m-%d}T13:00"
 
 
-def _make(q: dict, home: Path, out: Path, when: str) -> float:
+def make(q: dict, home: Path, out: Path, when: str, gathered: Path | None = None) -> float:
+    """A world of the place as `home` has it. `gathered`: a file to keep what was fetched in, so that the next world of the same spot and hour begins with it."""
     import os
     t = time.monotonic()
     la, lo = q["at"]
-    got = subprocess.run([sys.executable, "-m", "photocopy", "make", f"--at={la},{lo}", "--when", when, "--title", "Place", "--no-others", "--out", str(out)],  # nothing that may answer once and not twice
+    got = subprocess.run([sys.executable, "-m", "photocopy", "make", f"--at={la},{lo}", "--when", when, "--title", "Place", "--no-others", "--out", str(out), *(["--gathered", str(gathered)] if gathered else [])],  # nothing that may answer once and not twice
                          env={**os.environ, "PHOTOCOPY_EARTH": str(home)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, cwd=Path(__file__).resolve().parent.parent)
     out.mkdir(parents=True, exist_ok=True)
     (out / "log.txt").write_text(got.stdout)
@@ -280,11 +281,11 @@ def _weight(world: Path) -> int:
     return sum(p.stat().st_size for p in world.iterdir() if p.name not in ("build.pkl", "log.txt", "dossier.json", "left-out.json") and p.is_file())
 
 
-def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None) -> dict:
+def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None) -> dict:
     """Both worlds and their pictures: out/before-N.jpg, after-N.jpg, photos/ and drawn.json."""
     from concurrent.futures import ThreadPoolExecutor
 
-    from . import still
+    from . import look, still
     from .__main__ import load
     out.mkdir(parents=True, exist_ok=True)
     place = earth.read(job["text"].encode(), job["path"])
@@ -294,24 +295,49 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(job["text"], encoding="utf-8")
     sides = {"before": home, "after": after}
-    with ThreadPoolExecutor(at_once) as ex:
-        when = _hour(place, job["news"])
-        took = list(ex.map(lambda k: _make(place, sides[k], out / k, when), sides))
+    when = hour(place, job["news"])
+    if look.spare() < 6.5 * at_once:  # a page that the machine kills for its memory says nothing and draws nothing
+        at_once = 1
+    marks = {k: f"{look.told(place, sides[k])}{'' if when == hour(place) else ' ' + when}" for k in sides}
+    todo = [k for k in sides if not look.kept(out / k, marks[k])]
+
+    def one(k):
+        shutil.rmtree(out / k, ignore_errors=True)
+        t = make(place, sides[k], out / k, when, out / f"gathered{'' if when == hour(place) else '-day'}.pkl")
+        (out / k / "of.txt").write_text(marks[k])
+        return t
+    took = {k: 0.0 for k in sides}
+    if len(todo) == 2 and at_once > 1:
+        took["before"] = one("before")  # what it fetches, the other begins with
+        todo.remove("before")
+    for k in todo:
+        say(f"building the place {'without your file' if k == 'before' else 'with it'}")
+        took[k] = one(k)
     w = load(out / "after")
     views, unseen, dim = stands(w, job["news"] + job["gone"], place.get("view"))
     have = _gather(w, place, out / "photos", photos)
+    del w
 
     def shoot(k):
-        for i, got in enumerate(still.take(out / k, [line(s) for s in views], SIZE, SAMPLES, soft=soft)):
+        """Every picture that is not there yet; one that was drawn of this very world stays."""
+        want = {out / f"{k}-{i + 1}.jpg": f"{marks[k]} {line(s)} {SIZE} {SAMPLES}" for i, s in enumerate(views)}
+        list_ = out / f"{k}.json"
+        had = json.loads(list_.read_text()) if list_.is_file() else {}
+        new = [(f, m, s) for (f, m), s in zip(want.items(), views) if had.get(f.name) != m or not f.is_file()]
+        if new:
+            say(f"drawing {len(new)} views {'without your file' if k == 'before' else 'with it'}")
+        for (f, m, s), got in zip(new, still.take(out / k, [line(s) for *_, s in new], SIZE, SAMPLES, soft=soft)):
             if not isinstance(got, bytes):
-                raise RuntimeError(f"view {i + 1} of the world {k} could not be drawn")
-            (out / f"{k}-{i + 1}.jpg").write_bytes(got)
+                raise RuntimeError(f"{f.name} of the world {k} could not be drawn: {got}. What is done is kept: the same line goes on from here")
+            f.write_bytes(got)
+            had[f.name] = m
+            list_.write_text(json.dumps(had))
     with ThreadPoolExecutor(at_once) as ex:
         list(ex.map(shoot, sides))
     lost = {k: json.loads((out / k / "left-out.json").read_text(encoding="utf-8")) for k in sides}
     left = [v for v in lost["after"] if v not in lost["before"]]  # what a neighbour's touches missed is not this sender's doing
     (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
-    doc = dict(id=job["id"], of=hashlib.sha256(job["text"].encode()).hexdigest(), views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
+    doc = dict(id=job["id"], of=hashlib.sha256(job["text"].encode()).hexdigest(), views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(took[k]) for k in sides], photos=have, ground=ground(place["at"], home))
     (out / "drawn.json").write_text(json.dumps(doc, indent=1))
     return doc
 

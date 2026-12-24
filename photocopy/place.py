@@ -1,6 +1,8 @@
 """Improving a place for everybody: begin its file, check it, see it as the review will, and send it (skills/photocopy/PLACES.md).
 
     python -m photocopy place new 35.16905,-5.2612 --name Chefchaouen     begin earth/n35w006/chefchaouen/place.json, or go on with it
+    python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen   the same, with its landmarks, open photos of them, and its world built meanwhile
+    python -m photocopy place look FILE                                   what the file changes, in one picture and half a minute
     python -m photocopy place check FILE                                  say what is wrong with it, and put it in order
     python -m photocopy place try FILE                                    build and draw the place without it and with it
     python -m photocopy place send FILE --yes                             open the pull request, from your own GitHub account
@@ -93,23 +95,35 @@ def check(f: Path, world: Path | None = None) -> list[str]:
 
 # ------------------------------------------------------------------------------------------------ try
 
-def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None, home: Path | None = None) -> dict:
-    """The review's own first two steps, on the maker's machine: before-N.jpg and after-N.jpg from the spots the judges will see it from."""
-    from . import referee
-    path = path_of(f)
-    before = into / "earth-before"
-    shutil.rmtree(into, ignore_errors=True)
-    home = home or earth.HOME
+def without(f: Path, out: Path, home: Path | None = None) -> tuple[dict, Path]:
+    """The place, and a folder with the shared world as it is without the file: what stands on the main branch, and the neighbours."""
+    path, home, before = path_of(f), home or earth.HOME, out / "earth-before"
+    out.mkdir(parents=True, exist_ok=True)
+    shutil.rmtree(before, ignore_errors=True)
     shutil.copytree(home, before) if home.is_dir() else before.mkdir(parents=True)
     now, there = merged(path), before / Path(path).relative_to("earth")
     there.unlink(missing_ok=True)
     if now:
         there.parent.mkdir(parents=True, exist_ok=True)
         there.write_bytes(now)
+    raw = json.loads(f.read_bytes())
+    return {**raw, "at": raw["at"]}, before
+
+
+def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None, home: Path | None = None, say=lambda _: None) -> dict:
+    """The review's own first two steps, on the maker's machine: before-N.jpg and after-N.jpg from the spots the judges will see it from. What an
+    earlier try left there and is still right is used again."""
+    from . import look, referee
+    path = path_of(f)
+    if look.being_made(into):
+        say("waiting for the world without your file, which is being built already")
+        look.ready(f, into, 900)
+    _, before = without(f, into, home)
+    now = (before / Path(path).relative_to("earth")).read_bytes() if (before / Path(path).relative_to("earth")).is_file() else None
     job = referee.look(signed(f.read_bytes(), "somebody"), path, now, now, home=before)
     if job["state"] != "draw":
         raise earth.Refused(job["why"])
-    drawn = referee.draw(job, before, into, soft, photos=photos)
+    drawn = referee.draw(job, before, into, soft, photos=photos, say=say)
     return dict(drawn, ask=job["ask"])
 
 
@@ -190,6 +204,26 @@ def register(sub, spot):
     q.add_argument("--out", type=Path, help="default: worlds/try-NAME")
     q.add_argument("--soft", action="store_true", help="draw without a graphics card, in minutes instead of seconds")
     q.add_argument("--photos", type=Path, metavar="FOLDER", help="open photos of the place with a credits.json, instead of asking Wikimedia Commons")
+    q = s.add_parser("start", help="begin a place: its file, its landmarks with their sizes and open photos, and its world built meanwhile")
+    q.add_argument("at", type=spot, metavar="LAT,LON")
+    q.add_argument("--name", required=True, help="what people call it")
+    q.add_argument("--by", help="your name on GitHub; `send` adds it if you leave it out")
+    q.add_argument("--out", type=Path, help="default: worlds/try-NAME")
+    q.add_argument("--no-photos", action="store_true", help="ask neither Wikimedia Commons nor Flickr")
+    q = s.add_parser("scout", help="the landmarks of a place again, or one of them: where, how large, which way it faces, open photos on one sheet")
+    q.add_argument("file", type=Path)
+    q.add_argument("--of", metavar="NAME", help="only this one")
+    q.add_argument("--most", type=int, default=10)
+    q.add_argument("--out", type=Path)
+    q = s.add_parser("look", help="what the file changes, sketched in half a minute without a browser: one picture, without it above and with it below")
+    q.add_argument("file", type=Path)
+    q.add_argument("--of", metavar="NAME", help="only the touches that speak of this; a thing is shown alone from four sides as well")
+    q.add_argument("--at", action="append", default=[], metavar="x,y,z,yaw,pitch,vfov", help="from here instead; repeat for more")
+    q.add_argument("--most", type=int, default=3, help="how many views")
+    q.add_argument("--out", type=Path)
+    q = s.add_parser("ready", help="build the world without the file and keep it (`start` does this)")
+    q.add_argument("file", type=Path)
+    q.add_argument("--out", type=Path)
     q = s.add_parser("send", help="open the pull request from your own GitHub account; needs the gh program, signed in")
     q.add_argument("file", type=Path)
     q.add_argument("--yes", action="store_true", help="the person whose account it is has said yes: the file and their GitHub name become public, for good")
@@ -201,6 +235,23 @@ def run(a):
     if a.do == "index":
         n = earth.keep_index()
         return print(f"{n} places")
+    folder = lambda f: getattr(a, "out", None) or Path("worlds") / f"try-{f.resolve().parent.name}"
+    if a.do == "start":
+        from . import look, scout
+        from .__main__ import _local
+        f, had = new(a.at, a.name, a.by)
+        out = folder(f)
+        look.begin(f, out)
+        print(f"{f}" + ("  (somebody has been here before: go on from what they wrote, and leave standing what is right)" if had else "") + f"\n{out}: its world is being built there meanwhile, some minutes; `place look` uses it\n")
+        return print(scout.look(a.at, _local(*a.at, None), out / "scout", photos=not a.no_photos))
+    if a.do == "scout":
+        from . import scout
+        from .__main__ import _local
+        at = tuple(json.loads(a.file.read_text(encoding="utf-8"))["at"])
+        return print(scout.look(at, _local(*at, None), folder(a.file) / "scout", a.most, only=a.of))
+    if a.do == "ready":
+        from . import look
+        return print(look.ready(a.file, folder(a.file)))
     if a.do == "new":
         f, had = new(a.at, a.name, a.by)
         print(f"{f}\n  somebody has been here before: go on from what they wrote, and leave standing what is right" if had else f"{f}\n  write what you see under touches; skills/photocopy/PLACES.md tells how")
@@ -209,12 +260,18 @@ def run(a):
         sys.exit("\n".join([f"{a.file} is not ready:", *(f"  {w}" for w in wrong)]))
     if a.do == "check":
         print(f"{a.file} is in order")
-    elif a.do == "try":
-        out = a.out or Path("worlds") / f"try-{a.file.resolve().parent.name}"
+    elif a.do == "look":
+        from . import look
         try:
-            d = rehearse(a.file, out, a.soft, a.photos)
-        except earth.Refused as e:
-            sys.exit("\n".join(["it would be turned back:", *(f"  {w}" for w in e.wrong)]))
+            print("\n".join(look.look(a.file, folder(a.file), a.of, a.at, a.most)[1]))
+        except (earth.Refused, look.Wait) as e:
+            sys.exit(str(e) if isinstance(e, look.Wait) else "\n".join(e.wrong))
+    elif a.do == "try":
+        out = folder(a.file)
+        try:
+            d = rehearse(a.file, out, a.soft, a.photos, say=lambda line: print(line, flush=True))
+        except (earth.Refused, RuntimeError) as e:
+            sys.exit("\n".join(["it would be turned back:", *(f"  {w}" for w in e.wrong)]) if isinstance(e, earth.Refused) else str(e))
         print(f"{len(d['views'])} views: {out}/before-1.jpg beside {out}/after-1.jpg, and so on; {len(d['photos'])} real photos in {out}/photos")
         for t in d["ask"]:
             print(f"  a person will have to look at it: {t}")

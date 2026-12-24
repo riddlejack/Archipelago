@@ -227,10 +227,7 @@ def unfold(p: dict) -> list[dict]:
     turn, own = float(p.get("turn", 0)), (at[0], at[2])
     trim = p.get("trim", p["colour"])
     out: list[dict] = []
-
-    def put(q):
-        """Everything is told about the wing's own middle, and turned with it."""
-        out.append(q)
+    put = out.append
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
     lay = lambda x, z: [round(own[0] + x * c - z * s, 4), round(own[1] + x * s + z * c, 4)]
     win = p.get("windows") or {}
@@ -254,7 +251,7 @@ def unfold(p: dict) -> list[dict]:
                 if h["tall"] > .3:
                     more["holes"] = h
             put({"is": "wall", **look, "from": lay(a[0] * (w / 2), a[1] * k[1]) if a[1] == b[1] else lay(a[0] * k[0], a[1] * (d / 2 - thick)), "to": lay(b[0] * (w / 2), b[1] * k[1]) if a[1] == b[1] else lay(b[0] * k[0], b[1] * (d / 2 - thick)),
-                 "foot": round(y, 3), "tall": round(tall, 3), "thick": thick, **more})
+                 "foot": round(y, 3), "tall": round(tall, 3), "thick": thick, "out": True, **more})  # its own middle is behind it, not the thing's
     dark = {"of": "concrete", "colour": "#5b564e"}
     for i in range(1, floors):  # so that nobody looks through the windows into the sky
         put({"is": "block", **dark, "size": [w - thick, .2, d - thick], "at": [at[0], round(levels[i][0] - .1, 3), at[2]], "turn": turn})
@@ -578,7 +575,7 @@ def _wall(M, p: dict) -> None:
         return
     # the outer face is the one that looks away from the thing's own middle; a wall through the middle looks to the front
     m = (a + b) / 2
-    out = 1.0 if (float(m @ n) if abs(float(m @ n)) > .05 else n[1]) >= 0 else -1.0
+    out = 1.0 if p.get("out") or (float(m @ n) if abs(float(m @ n)) > .05 else n[1]) >= 0 else -1.0
     if r := h.get("ring"):
         wide, proud = float(r[0]), float(r[1])
         for c in cuts:
@@ -982,19 +979,31 @@ def screens(w) -> list[list[float]]:
     return out
 
 
+def shell_of(t: dict, at) -> tuple[np.ndarray, np.ndarray]:
+    """One thing as plain corners and triangles with its spot at `at`: what is water or blossom, or thinner than a hand, is left out."""
+    return _shell(json.dumps([p for p in t["parts"] if p["is"] not in ("jet", "flowers")]), float(t.get("turn", 0)), tuple(float(v) for v in at))
+
+
+@lru_cache(128)
+def _shell(parts: str, turn: float, at: tuple) -> tuple[np.ndarray, np.ndarray]:
+    P, T, _ = K.solid(K.pack(moved(make(json.loads(parts)), turn, at)), .1)
+    return P, T
+
+
 def shell(w) -> tuple[np.ndarray, np.ndarray] | None:
     """Every thing of a world as plain corners and triangles, where it stands: for whoever asks what is in the way of a look."""
     P, T, n = [], [], 0
     for t in said(w):
         try:
             x, z = _spot(w, t)
-            M = moved(make([p for p in check(t["parts"]) if p["is"] not in ("jet", "flowers")]), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+            check(t["parts"])
+            p, q = shell_of(t, (x, _base(w, x, z), z))
         except (ValueError, KeyError, TypeError):
             continue  # `stand` says what is wrong with it
-        if len(M.T):
-            P.append(np.asarray(M.P, float).reshape(-1, 3))
-            T.append(np.asarray(M.T, int).reshape(-1, 3) + n)
-            n += len(P[-1])
+        if len(q):
+            P.append(p)
+            T.append(q + n)
+            n += len(p)
     return (np.vstack(P), np.vstack(T)) if P else None
 
 

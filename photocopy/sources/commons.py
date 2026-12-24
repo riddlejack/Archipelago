@@ -62,21 +62,21 @@ def _plainly(url: str) -> str:
     return url.split("?")[0].replace("//thumb.wikimedia.org/", "//upload.wikimedia.org/")
 
 
-def parse(doc: dict) -> list[Found]:
-    """What can be used of an answer from Commons."""
+def parse(doc: dict, anywhere: bool = False) -> list[Found]:
+    """What can be used of an answer from Commons; `anywhere`: also what does not say where it was taken."""
     out = []
     for p in (doc.get("query") or {}).get("pages", []):
         i, c = (p.get("imageinfo") or [{}])[0], (p.get("coordinates") or [{}])[0]
         said = {k: v.get("value", "") for k, v in (i.get("extmetadata") or {}).items()}
         lic = _plain(str(said.get("LicenseShortName", "")))
-        if i.get("mime") != "image/jpeg" or "lat" not in c or not FREE.match(lic) or c.get("type") == "object":
+        if i.get("mime") != "image/jpeg" or not FREE.match(lic) or not anywhere and ("lat" not in c or c.get("type") == "object"):
             continue
         m = {q["name"]: q["value"] for q in i.get("commonmetadata") or [] if isinstance(q, dict)}
         t = str(m.get("DateTimeOriginal") or "")
         title = re.sub(r"\.\w+$", "", p["title"].split(":", 1)[-1])
         look = _num(m.get("GPSImgDirection")) if m.get("GPSImgDirectionRef") != "M" else None
         out.append(Found(title=title, file=_plainly(i.get("thumburl") or i["url"]), full=_plainly(i["url"]), page=i.get("descriptionurl", ""), by=_plain(str(said.get("Artist", ""))) or "unknown", licence=lic,
-                         lat=float(c["lat"]), lon=float(c["lon"]), width=int(i["width"]), height=int(i["height"]), f35=_num(m.get("FocalLengthIn35mmFilm")) or None,
+                         lat=float(c.get("lat", 0)), lon=float(c.get("lon", 0)), width=int(i["width"]), height=int(i["height"]), f35=_num(m.get("FocalLengthIn35mmFilm")) or None,
                          bearing=look, when=datetime.strptime(t[:19], "%Y:%m:%d %H:%M:%S").isoformat() if re.match(r"[12]\d{3}:\d\d:\d\d \d\d:\d\d:\d\d", t) else None,
                          age=(datetime.now(timezone.utc) - datetime.fromisoformat(i["timestamp"])).total_seconds() / 86400 if i.get("timestamp") else None))
     return out
@@ -97,10 +97,28 @@ def near(lat: float, lon: float, reach: float = 400, most: int = 100, patient: b
     return []
 
 
+def known(lat: float, lon: float, reach: float = 500) -> list[dict]:
+    """The things round here that people sort their pictures by, each with its spot and how many pictures it has: name, files, lat, lon."""
+    q = dict(action="query", generator="geosearch", ggscoord=f"{lat:.5f}|{lon:.5f}", ggsradius=int(min(max(reach, 10), 10000)), ggsnamespace=14, ggslimit=500, prop="categoryinfo|coordinates", colimit="max", format="json", formatversion=2)
+    out = []
+    for p in json.loads(net.get(API, params=q, tries=3, keep=lambda b: b'"error"' not in b[:200])).get("query", {}).get("pages", []):
+        c, n = (p.get("coordinates") or [{}])[0], p.get("categoryinfo") or {}
+        if "lat" in c:
+            out.append(dict(name=p["title"].split(":", 1)[-1], files=int(n.get("files", 0)), lat=float(c["lat"]), lon=float(c["lon"])))
+    return sorted(out, key=lambda q: -q["files"])
+
+
+def of(name: str, most: int = 50) -> list[Found]:
+    """What can be used of the pictures sorted under a name that `known` gave."""
+    q = dict(action="query", generator="categorymembers", gcmtitle=f"Category:{name}", gcmtype="file", gcmlimit=most, prop="imageinfo|coordinates", colimit="max", coprop="type", iiprop="url|size|mime|timestamp|extmetadata|commonmetadata", iiurlwidth=WIDE,
+             iiextmetadatafilter="LicenseShortName|Artist", format="json", formatversion=2)
+    return parse(json.loads(net.get(API, params=q, tries=3, keep=lambda b: b'"error"' not in b[:200])), anywhere=True)
+
+
 def glance(p: Found, wide: int = 500) -> bytes:
     """The picture small, only to be looked at. They keep 500, 960 and 1280 ready."""
     small = re.sub(r"/\d+px-", f"/{wide}px-", p.file)
-    time.sleep(0.0 if net.kept(small) else 1.5)  # one at a time and in no hurry
+    time.sleep(0.0 if net.kept(small) else 1.0)  # one at a time and in no hurry
     return net.get(small, tries=2)  # a world is waiting for it
 
 

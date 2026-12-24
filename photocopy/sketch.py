@@ -9,6 +9,7 @@ colours, the ground its map, trees are plain crowns, and the sun throws one hard
 from __future__ import annotations
 
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -127,7 +128,9 @@ def picture(soup: Soup, cam: Camera, tables=None, sun=(-.55, .62, .56), ground=N
     q = 1 / -V[..., 2]
     depth, who = _which(big.cx + big.f * V[..., 0] * q - .5, big.cy - big.f * V[..., 1] * q - .5, q, w, h)
     up = np.linspace(1, 0, h)[:, None, None]
-    out = np.broadcast_to(HAZE * (1 - up) + SKY * up, (h, w, 3)).reshape(-1, 3).copy()
+    out = np.broadcast_to(HAZE * (1 - up) + SKY * up, (h, w, 3)).copy()
+    out[max(0, math.ceil(big.cy + big.f * math.tan(math.radians(big.pitch)) + 1)):] = HAZE * .93  # where the ground ends before the horizon does
+    out = out.reshape(-1, 3)
     on = np.flatnonzero(who >= 0)
     if len(on):
         t = own[who[on]]
@@ -177,7 +180,7 @@ def _srgb(c):
     return np.where(c < .0031308, c * 12.92, 1.055 * c.clip(1e-6) ** (1 / 2.4) - .055)
 
 
-def _lit(T, P, n, s, cam, size=1500):
+def _lit(T, P, n, s, cam, size=1200):
     """1 where the sun reaches a spot, 0 where something stands before it."""
     r = np.cross([0, 1, 0], s)
     r /= np.linalg.norm(r)
@@ -286,11 +289,34 @@ def views(w, cams: list[Camera]) -> list[np.ndarray]:
     if alt < 14:
         alt, az = 45, 200
     s = direction(alt, az)
-    out = []
-    for c in cams:
+
+    def one(c):
         soup, tables, ground = scene(w, c.x + 60 * math.sin(math.radians(c.yaw)), c.z - 60 * math.cos(math.radians(c.yaw)))
-        out.append(picture(soup, c, tables, s, ground))
-    return out
+        return picture(soup, c, tables, s, ground)
+    return _each(one, cams)
+
+
+_now = None
+
+
+def _each(f, some: list) -> list:
+    """f of each, side by side where the machine can: a forked process has the world without being sent it."""
+    global _now
+    import multiprocessing as mp
+    import os
+    many = min(len(some), os.cpu_count() or 1, 4)
+    if many < 2 or "fork" not in mp.get_all_start_methods() or sys.platform == "darwin":
+        return [f(q) for q in some]
+    _now = f
+    try:
+        with mp.get_context("fork").Pool(many) as p:
+            return p.map(_do, some, 1)
+    finally:
+        _now = None
+
+
+def _do(q):
+    return _now(q)
 
 
 class Shots:
@@ -312,7 +338,7 @@ class Shots:
         return files
 
 
-def lens(at, size=(800, 500), vfov: float = 55.0) -> Camera:
+def lens(at, size=(640, 400), vfov: float = 55.0) -> Camera:
     """x, y, z, yaw, pitch and, if it is there, vfov: as `photocopy still` has a view."""
     x, y, z, yaw, pitch, *more = at
     v = more[0] if more else vfov
@@ -330,7 +356,7 @@ def alone(t: dict, size=(560, 420), turns=(-35, 0, 90, 145)) -> list[np.ndarray]
     s = Soup()
     s.add(*_kit(M))
     c, r = np.array([(b[0] + b[3]) / 2, (max(b[1], 0) + b[4]) / 2, (b[2] + b[5]) / 2]), max(b[3] - b[0], b[5] - b[2], b[4] - max(b[1], 0), 1.5) / 2
-    R, y = max(3 * r, 6), 0.0
+    R, y = max(25 * r, 60), 0.0
     s.add([[[c[0] - R, y, c[2] - R], [c[0] + R, y, c[2] + R], [c[0] + R, y, c[2] - R]], [[c[0] - R, y, c[2] - R], [c[0] - R, y, c[2] + R], [c[0] + R, y, c[2] + R]]], (.3, .3, .3), [-1, -1])
     px, pz = b[0] - .8, b[5] + .5
     for lo, hi, wide in ((0, .85, .16), (.85, 1.45, .24), (1.5, 1.75, .11)):
@@ -342,17 +368,26 @@ def alone(t: dict, size=(560, 420), turns=(-35, 0, 90, 145)) -> list[np.ndarray]
     def floor(x, z):
         k = (np.floor(x / each) + np.floor(z / each)) % 2
         return np.where(k[:, None] > 0, .33, .27) * np.ones(3)
-    out = []
-    for i, a in enumerate(turns):
+
+    box = np.array([[x, y, z] for x in (b[0], b[3]) for y in (max(b[1], 0), b[4]) for z in (b[2], b[5])])
+
+    def one(a):
         pitch = -34 if abs(a) > 120 else -9 if a else -2
-        v = 34.0
-        far = 1.12 * r / math.tan(math.radians(v / 2)) + r * .6
         k, e = math.radians(a), math.radians(-pitch)
-        at = c + far * np.array([math.sin(k) * math.cos(e), math.sin(e), math.cos(k) * math.cos(e)])
-        cam = lens((*at, math.degrees(math.atan2(c[0] - at[0], at[2] - c[2])), pitch, v), size)
+        out = np.array([math.sin(k) * math.cos(e), math.sin(e), math.cos(k) * math.cos(e)])
+        see = lambda far: lens((*(c + far * out), -a, pitch, 34.0), size)
+        lo, hi = .5 * r, 9 * r + 9
+        for _ in range(18):  # as near as shows all of it
+            far = (lo + hi) / 2
+            cam = see(far)
+            V = (box - cam.position) @ cam.rotation()
+            x, y = V[:, 0] / -V[:, 2].clip(None, -.1) * cam.f, V[:, 1] / -V[:, 2].clip(None, -.1) * cam.f
+            fits = (V[:, 2] < -.3).all() and np.abs(x).max() < .46 * size[0] and np.abs(y).max() < .44 * size[1]
+            lo, hi = (lo, far) if fits else (far, hi)
+        cam = see(hi)
         k = math.radians(a - 40)
-        out.append(picture(s, cam, None, (math.sin(k), 1.0, math.cos(k)), floor))
-    return out
+        return picture(s, cam, None, (math.sin(k), 1.0, math.cos(k)), floor)
+    return _each(one, list(turns))
 
 
 def sheet(rows: list[list], into: Path, tall: int = 380, wide: int = 1900) -> Path:

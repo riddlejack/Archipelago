@@ -105,10 +105,10 @@ def lay(w, touches: list[dict]):
     w.data["touches"] = touches
     T.correct(w)
     T.houses(w)
+    w.data["sketched"] = 900
     build.restand(w)
     spans.raise_all(w)
     T.green(w)
-    build._tops(w)
     return w.data.pop("touches_wrong", [])
 
 
@@ -139,6 +139,34 @@ def fit(w, t: dict) -> str | None:
     return says + (f", {1 - best:.0%} if moved {b * g.cell:+.1f} m east and {a * g.cell:+.1f} m south" if now - best > .04 and math.hypot(a, b) > 1.5 else "")
 
 
+def front(w, t: dict) -> list[float]:
+    """Before the middle of a thing's front, as far off as shows all of it, at eye height."""
+    from . import things
+    x, z = things._spot(w, t)
+    b, a = things.reach(things.make(t["parts"])), math.radians(float(t.get("turn", 0)))
+    far = min(max(1.25 * (b[3] - b[0]) / 2 / .8, .95 * b[4] / .5, 5), 150) + b[5]
+    px, pz = x - far * math.sin(a), z + far * math.cos(a)
+    y, foot = w.footing(px, pz) + 1.65, float(w.height(x, z)[0])
+    return [px, y, pz, math.degrees(a) % 360, math.degrees(math.atan2(foot + .45 * b[4] - y, far)), 55.0]
+
+
+def inside(w, t: dict) -> str | None:
+    """Whether the map's own building still stands where a thing is put."""
+    from . import things
+    import shapely
+    if t.get("instead"):
+        return None
+    x, z = things._spot(w, t)
+    P, T = things.shell_of(t, (x, 0.0, z))
+    if len(T) < 4 or P[:, 1].max() < 3:
+        return None
+    own = shapely.MultiPoint(P[P[:, 1] < max(3, .5 * P[:, 1].max())][:, [0, 2]]).convex_hull
+    for poly, tall, _ in w.data.get("footprints") or []:
+        if own.area > 9 and poly.intersects(own) and poly.intersection(own).area > .5 * own.area and tall > .5 * P[:, 1].max():
+            return 'the map\'s own building still stands round it, and shows through. {"instead": true} takes that away, "part" only what lies under the thing'
+    return None
+
+
 def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: int = 3, wait: float = 240) -> tuple[Path, list[str]]:
     """One picture of what the file changes, and a few lines about it. `of`: only the touches whose words hold this; `at`: views as `still` has them."""
     from . import place, referee, sketch
@@ -152,7 +180,8 @@ def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: in
     was = json.loads(seen_.read_text()) if seen_.is_file() else []
     say = lambda t: json.dumps(t, sort_keys=True)
     if of:
-        some = [t for t in news if of.casefold() in say({k: v for k, v in t.items() if k != "parts"}).casefold()]
+        speaks = lambda keys: [t for t in q["touches"] if of.casefold() in " ".join(str(t[k]) for k in keys if k in t).casefold()]
+        some = speaks(("thing", "house", "road", "plant", "grove", "fact", "patch", "story")) or speaks(("why", "at"))
         if not some:
             raise earth.Refused([f"no touch of this file speaks of {of!r}"])
     else:
@@ -165,9 +194,11 @@ def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: in
     if at:
         spots = [[float(v) for v in s.removeprefix("at=").split(",")] for s in at]
     else:
-        views, _, _ = referee.stands(w, shown or some, None if of or not q.get("view") else q["view"], most=most)
-        spots = [v["at"] for v in views][:most]
-    alone = [t for t in shown if "parts" in t][:3 if of else 0]
+        views, _, _ = referee.stands(w, shown or some, None if of or not q.get("view") else q["view"], most=most + 3 if of else most)
+        near_ = [v["at"] for v in views if v["of"] or not of]
+        spots = ([front(w, t) for t in shown if "parts" in t][:1] if of else []) + near_
+        spots = (spots or [v["at"] for v in views])[:most]
+    alone = [t for t in shown if "parts" in t][:2 if of else 0]
     rows = [sketch.alone(t) for t in alone]
     if beside := next(iter(sorted((out / "scout").glob("*.jpg"), key=lambda p: -_alike(p.stem, of or ""))), None) if of else None:
         rows += [[beside]] if _alike(beside.stem, of or "") > 0 else []
@@ -180,6 +211,7 @@ def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: in
     for t in alone:
         if says := fit(w, t):
             lines.append(f"  {t['thing']}: {says}")
+    lines += [f"  {t['thing']}: {says}" for t in shown if "parts" in t and (says := inside(w, t))]
     lines += [f"  it found nothing there to change: {line}" for line in wrong]
     if left := sorted({earth.kind(t) for t in some} & set(WAITS)):
         lines.append(f"  not in a sketch, only in `place try`: {', '.join(left)}")

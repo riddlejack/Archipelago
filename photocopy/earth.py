@@ -536,7 +536,8 @@ def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> 
     for c in _round(lat, lon, reach + FAR):
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
-                q = read(p.read_bytes())
+                raw = p.read_bytes()
+                q = read(raw.replace(b'"by": []', b'"by": ["somebody"]', 1))  # one that is being written here and names nobody yet
             except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
                 print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue
