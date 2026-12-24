@@ -57,6 +57,21 @@ async function asked(world) {
   return { pipes: pipes.map((p) => JSON.parse(p)), trouble };
 }
 
+/** Bytes of the variables a shader keeps for all of its functions. WebGPU allows 8192 (`PRIVATE`). Chrome lets more pass and Safari doesn't (viewer/src/lets.ts). */
+const PRIVATE = 8192, ROOM = { vec2: [8, 8], vec3: [16, 12], vec4: [16, 16], mat2x2: [8, 16], mat3x3: [16, 48], mat4x4: [16, 64] };
+function kept(code) {
+  const structs = new Map([...code.matchAll(/struct (\w+) \{([^}]*)\}/g)].map((m) => [m[1], [...m[2].replace(/@\w+\s*(\([^)]*\))?/g, '').matchAll(/\w+\s*:\s*([\w<>, ]+?)\s*(?:,\s*\n|;|\n|$)/g)].map((x) => x[1])]));
+  const room = (type) => {
+    const list = /^array<\s*(.+?)\s*,\s*(\d+)u?\s*>$/.exec(type.trim()), name = type.trim().replace(/<.*|(?<=^(vec|mat)\d(x\d)?)[fiuh]$/g, '');
+    if (list) { const [a, n] = room(list[1]); return [a, Math.ceil(n / a) * a * Number(list[2])]; }
+    if (!structs.has(name)) return ROOM[name] ?? [4, 4];
+    let widest = 4, n = 0;
+    for (const t of structs.get(name)) { const [a, k] = room(t); widest = Math.max(widest, a); n = Math.ceil(n / a) * a + k; }
+    return [widest, Math.ceil(n / widest) * widest];
+  };
+  return [...code.matchAll(/var\s*<private>\s*\w+\s*:\s*([^;=]+)[;=]/g)].reduce((n, m) => n + room(m[1])[1], 0);
+}
+
 /** Make them, and say what is refused. */
 async function make(page, pipes) {
   return page.evaluate(async (pipes) => {
@@ -107,10 +122,16 @@ if (!found) { console.log('BAD  this browser has no WebGPU to try them on'); pro
 let worst = 0;
 for (const world of worlds) {
   const t = Date.now(), { pipes, trouble } = await asked(world), t1 = Date.now(), bad = [...trouble, ...(await make(page, pipes))];
+  let room = 0;
+  for (const p of pipes) for (const k of ['vertex', 'fragment', 'compute']) {
+    const n = p[k] ? kept(p[k].module) : 0;
+    room = Math.max(room, n);
+    if (n > PRIVATE) bad.push(`${p.label || 'a pipeline'}: the ${k} shader keeps ${n} bytes of variables, and Safari takes ${PRIVATE}`);
+  }
   if (!pipes.length) bad.push('it asked for no pipeline at all');
   if (loud) for (const p of pipes) console.log('    ', p.label, (p.fragment?.module.match(/texture_\w+</g) ?? []).length, 'pictures');
   const most = Math.max(0, ...pipes.map((p) => (p.layout ?? []).flat().filter((e) => e.texture && e.visibility & 2).length));
-  console.log(`${bad.length ? 'BAD ' : 'ok  '} ${world}: ${pipes.length} pipelines, ${bad.length} refused; at most ${most} of 16 pictures in one (${((t1 - t) / 1000).toFixed(0)} s to ask, ${((Date.now() - t1) / 1000).toFixed(0)} s to make)`);
+  console.log(`${bad.length ? 'BAD ' : 'ok  '} ${world}: ${pipes.length} pipelines, ${bad.length} refused; at most ${most} of 16 pictures and ${room} of ${PRIVATE} bytes in one (${((t1 - t) / 1000).toFixed(0)} s to ask, ${((Date.now() - t1) / 1000).toFixed(0)} s to make)`);
   for (const b of bad) console.log(`  ${b}`);
   worst += bad.length;
 }
