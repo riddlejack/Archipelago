@@ -1264,7 +1264,7 @@ def _stone(w, plan: Plan | None = None):
         if small:
             return SETTS
         if ours and plan is not None:
-            return BLOCKS if _brick(w, plan, place) else _pick([q for q in h.foot if q[0] not in (TAR, BLOCKS)], luck(c.x, c.y))
+            return BLOCKS if _brick(w, plan, place) else _pick([q for q in h.foot if q[0] not in (TAR, BLOCKS)] or [(CONCRETE, 1)], luck(c.x, c.y))
         return _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(c.x, c.y))
 
     pick.sees = ours and plan is not None or court is not None  # it knows each piece for itself
