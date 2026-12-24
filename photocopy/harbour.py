@@ -59,6 +59,36 @@ def _spread(x, z, room: float, most: int, had: list, rng) -> list[int]:
     return out
 
 
+def _rows(g, free: np.ndarray, reach: np.ndarray, best: float, gap: tuple[float, float], left: int, had: list, rng, seeds: np.ndarray | None = None) -> list[tuple]:
+    """Places side by side in rows that keep one distance (`reach`, near `best` meters) from the waterline: where, which way is away from it, and the cell."""
+    zz, xx = np.gradient(reach, g.cell)
+    x, z = g.centres()
+    i, j = np.nonzero(free if seeds is None else free & seeds)
+    out = []
+    for k in np.argsort(np.abs(reach[i, j] - best) + rng.uniform(0, 5, len(i))):
+        if left <= 0:
+            break
+        a, b = int(i[k]), int(j[k])
+        keep, row, need, home = float(reach[a, b]), [], int(rng.integers(4, 9)), (float(x[a, b]), float(z[a, b]))
+        for way in (1, -1):
+            px, pz = home
+            while len(row) < need:
+                r, c = (int(round(float(v))) for v in g.rc(px, pz))
+                if not (0 <= r < free.shape[0] and 0 <= c < free.shape[1]) or not free[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < gap[0] + .4 for u, v in had):
+                    break
+                n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
+                if not (row and way < 0 and (px, pz) == home):  # the one it grew from is in it already
+                    row.append((px, pz, n, r, c))
+                step = rng.uniform(*gap)
+                px, pz = px - n[1] * step * way + n[0] * (keep - reach[r, c]), pz + n[0] * step * way + n[1] * (keep - reach[r, c])
+        if len(row) < 3 and rng.random() < .8:
+            continue
+        had += [(px, pz) for px, pz, *_ in row[:left]]
+        out += row[:left]
+        left -= len(row)
+    return out
+
+
 def _in_canals(where: str, lat: float, lon: float) -> bool:
     """Towns whose canals are streets: those of the Low Countries, Venice and its islands, Copenhagen."""
     return where == "low" or 45.2 < lat < 45.6 and 12.0 < lon < 12.7 or 55.6 < lat < 55.75 and 12.5 < lon < 12.7
@@ -138,11 +168,17 @@ def moor(w) -> None:
     ring = np.hypot(x, z) < g.half - 12
 
     calm = wet & ring & town & (shut > .62) & (far > 3.2) & (far < 26) & (ground < level - .5)
-    i, j = np.nonzero(calm)
-    for k in _spread(x[i, j], z[i, j], 7.0, min(MOST * 2 // 3, 3 + len(houses) // 14), had, rng):
+    # most lie side by side along the shore, moored head and stern, as harbors have no room for a boat to swing
+    span = ndimage.gaussian_filter(far, 1.2 / g.cell)
+    most = min(MOST * 2 // 3, 3 + len(houses) // 14)
+    for px, pz, n, r, c in _rows(g, calm, span, 6.0, (2.7, 3.3), most * 4 // 5, had, rng):
+        turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .06)
+        boats.append(dict(at=(px, float(level[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
+    # a few ride to a buoy of their own, all swung about alike
+    i, j = np.nonzero(calm & (far > 9))
+    for k in _spread(x[i, j], z[i, j], 8.0, max(2, most - len(boats)), had, rng):
         a, b = i[k], j[k]
-        to = np.array([x[ri[a, b], ci[a, b]] - x[a, b], z[ri[a, b], ci[a, b]] - z[a, b]])  # they ride head to the shore they are tied to, all swung about alike
-        turn = math.atan2(to[1], to[0]) + rng.normal(0, .22)
+        turn = 2.2 + rng.normal(0, .2)
         boats.append(dict(at=(float(x[a, b]), float(level[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
 
     flat = np.hypot(gx, gz) < .27  # (a slip is steeper than a street)
@@ -159,37 +195,11 @@ def moor(w) -> None:
     hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (ndimage.distance_transform_edt(~roofs) * g.cell < 26) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
     # drawn up side by side, all their bows to the water, in rows that keep one distance from it, as far from walls as the place lets them
     reach = ndimage.gaussian_filter(dry * g.cell, 1.2 / g.cell)
-    zz, xx = np.gradient(reach, g.cell)
     room = ndimage.distance_transform_edt(hard) * g.cell
-    i, j = np.nonzero(hard & (room > .8) & (reach > 2.2))
-    order = np.argsort(np.hypot(reach[i, j] - 5.0, 0) + rng.uniform(0, 5, len(i)))
-    left = MOST // 2
-    for k in order:
-        if left <= 0:
-            break
-        a, b = int(i[k]), int(j[k])
-        keep, row, need = float(reach[a, b]), [], int(rng.integers(4, 9))
-        for way in (1, -1):
-            px, pz = float(x[a, b]), float(z[a, b])
-            while len(row) < need:
-                r, c = (int(round(float(v))) for v in g.rc(px, pz))
-                if not (0 <= r < hard.shape[0] and 0 <= c < hard.shape[1]) or not hard[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < 3.2 for u, v in had):
-                    break
-                n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
-                if row and way < 0 and px == float(x[a, b]) and pz == float(z[a, b]):
-                    pass  # the one it grew from is in it already
-                else:
-                    row.append((px, pz, n, r, c))
-                step = rng.uniform(2.35, 2.75)
-                px, pz = px - n[1] * step * way + n[0] * (keep - reach[r, c]), pz + n[0] * step * way + n[1] * (keep - reach[r, c])
-        if len(row) < 3 and rng.random() < .8:
-            continue
-        for px, pz, n, r, c in row[:left]:
-            had.append((px, pz))
-            turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .05)
-            boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
-                              pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
-        left -= len(row)
+    for px, pz, n, r, c in _rows(g, hard, reach, 5.0, (2.35, 2.75), MOST // 2, had, rng, (room > .8) & (reach > 2.2)):
+        turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .05)
+        boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
+                          pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, few are left in the water
         few = [b for b in boats if not b["ashore"]][:max(5, 20 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]

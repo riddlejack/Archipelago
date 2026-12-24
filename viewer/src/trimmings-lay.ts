@@ -448,8 +448,18 @@ export class Layout {
     const right = w.L - u - wide, left = u - wide, way = right >= left ? 1 : -1, have = Math.max(right, left) - 0.05, D = 1.12;
     let run = 0.28, a = walk(u + way * wide, D / 2, run, way);
     if ((a.m - 1) * run > have) { run = Math.max(0.2, have / Math.max(1, a.m - 1)); a = walk(u + way * wide, D / 2, run, way); }
+    // steps lead somewhere: where the ground breaks off at their foot or right beside them there are none, and the door opens on a little balcony
+    const last = u + way * (wide + (a.m - 1) * run), stand = top - (a.m - 1) * a.rise, edge = [0.7, 1.3].some((o) => stand - this.level(last + way * o, D / 2) > 0.45 + o * 0.5) && stand - this.level(last, D + 0.9) > 0.7;
+    if (a.m >= 22 || edge || top - this.level(u, D + 0.5) > 3.6) {
+      const ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
+      this.put('box', u, top - 0.14, -0.02, wide * 2 + 0.3, 0.14, 0.86, dim(f.wall, 0.9), SKIN.stucco, R);
+      this.cut(CUT.bars, u, top, 0.8, wide * 2 + 0.25, 0.95, ir, 260);
+      this.put('box', u, top + 0.93, 0.78, wide * 2 + 0.25, 0.04, 0.05, ir, SKIN.iron, 260);
+      for (const e of [-1, 1]) this.cut(CUT.bars, u + e * (wide + 0.12), top, 0.41, 0.82, 0.95, ir, 260, { side: true });
+      return;
+    }
     // round the Mediterranean the flight is of fieldstone, or rendered with the house, under treads of cut slab
-    const old = LANES.has(this.cc) && f.type === 0, stony = old && this.house(49) < 0.6, body: Rgb = stony ? [0.27, 0.25, 0.22] : old ? dim(f.wall, 0.94) : c, under = stony ? SKIN.rubble : old ? SKIN.stucco : SKIN.stone;
+    const old = LANES.has(this.cc) && f.type === 0, stony = old && (this.house(49) < 0.6 || top - stand > 1.5), body: Rgb = stony ? [0.27, 0.25, 0.22] : old ? dim(f.wall, 0.94) : c, under = stony ? SKIN.rubble : old ? SKIN.stucco : SKIN.stone;
     const base = low(0.1, D);
     this.put('box', u, base, 0, wide * 2, top - base, D, body, under, R);
     if (old) this.put('box', u, top - 0.05, -0.02, wide * 2 + 0.05, 0.055, D + 0.05, c, SKIN.stone, R);

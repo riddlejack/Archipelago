@@ -150,6 +150,25 @@ def _down(p: dict, g, whole) -> np.ndarray:
     return way
 
 
+REACH = 13000  # metres to the farthest tower that still stands up from the horizon
+
+
+def giants(w) -> dict:
+    """The great towers past the edge of the city that is drawn, four kilometres off: the Empire State Building from Brooklyn, Canary Wharf from Tower Bridge.
+    {type: features}, only what rises a good degree over the horizon. A second or two, for the map keeps its heights apart."""
+    from .sources import overture
+    idx = overture.index()
+    out = {"building": [], "building_part": []}
+    for f in overture.query("building", w.frame, REACH, idx, taller=70):
+        c = f.geom.centroid
+        d = math.hypot(c.x, c.y)
+        if max(abs(c.x), abs(c.y)) > 4000 and f.props["height"] / d > .019:
+            out["building"].append(f)
+    if ids := {f.props["id"] for f in out["building"] if f.props.get("has_parts")}:
+        out["building_part"] = [f for f in overture.query("building_part", w.frame, REACH, idx, taller=20) if f.props.get("building_id") in ids]
+    return out
+
+
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)

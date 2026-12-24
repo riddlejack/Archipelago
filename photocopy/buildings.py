@@ -1114,7 +1114,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
     from . import skyline
     g0, parts, seen, jobs, far = w.grids[0], {}, set(), [], []
     told = set()
-    for p in w.data["near"].get("building_part", []) + w.data["mid"].get("building_part", []):
+    beyond = w.data.get("giants") or {}
+    for p in w.data["near"].get("building_part", []) + w.data["mid"].get("building_part", []) + beyond.get("building_part", []):
         if p.props.get("id") not in told and not p.props.get("is_underground"):
             told.add(p.props.get("id"))
             parts.setdefault(p.props.get("building_id"), []).append(p)
@@ -1141,7 +1142,8 @@ def _footprints(w) -> list[tuple[dict, object, bool]]:
                 tags["parts"] = sub
             jobs.append((tags, poly, True))
     far.sort(key=lambda t: -t[0])
-    for _, p, poly in far[:9000]:
+    far[9000:] = [(1.0, f.props, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area)) for f in beyond.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    for _, p, poly in far:
         if p["id"] not in seen:
             seen.add(p["id"])
             jobs.append((p | {"parts": sub} if (sub := split(p)) and (skyline.worth(p, sub) or skyline.tracks_between(p, sub)) else p, poly, False))
@@ -1514,6 +1516,8 @@ def raise_all(w, log) -> None:
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
         elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and where in fa.OLD_WORLD:
             guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
+        if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12:  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
+            guess = max(min(guess, 3.1 * roofs.principal(poly)[2] - (mean - base)), min(guess, 2 * fam.fh + fam.gh))
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
