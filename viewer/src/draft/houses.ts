@@ -371,11 +371,11 @@ function chooser(plot: Plot) {
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
-  const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!);
+  const says = K.map((k, i) => OWN.test(k.family) && many.get(kin(k, i))! > 0.03 * many.get(sort(k, i))!), named = [...new Set(K.filter((_, i) => says[i]).map((k) => k.family))];
   return (l: Lot, c: Company, flat: boolean, party: number, beside: KitHouse[] = []): KitHouse => {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower');
     const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
-    const here = c.where < 2 && plot.living !== 'country' && roll((Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, 71) < 0.55;
+    const cell = (Math.floor((l.x - ex) / 30) * 7919 + Math.floor((l.z - ez) / 30)) | 0, here = c.where < 2 && plot.living !== 'country' && roll(cell, 71) < 0.55, lead = named[Math.floor(roll(cell, 72) * named.length)];
     let shops = 0;
     for (const q of raw) if ((q[0] - l.x) ** 2 + (q[1] - l.z) ** 2 < 4900) shops++;
     let best = Infinity, who = 0;
@@ -410,7 +410,7 @@ function chooser(plot: Plot) {
       // (in a town's middle hardly two that lean on each other are of one builder and one year)
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
-      if (here && says[i]) s -= 1.7;
+      if (here && says[i]) s -= k.family === lead ? 2.1 : 0.5;
       s += 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
       if (s < best) { best = s; who = i; }
     }
