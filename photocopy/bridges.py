@@ -689,9 +689,13 @@ def _once(B) -> None:
             mid = np.array([np.mean([b.at(b.length * u if (b.c[-1] - b.c[0]) @ (first.c[-1] - first.c[0]) > 0 else b.length * (1 - u)) for b in same], 0) for u in (.35, .5, .65)])
             keep = min(same, key=lambda b: float(shapely.distance(shapely.LineString(b.c), shapely.points(mid)).sum()))
             gone |= {id(b) for b in same if b is not keep}
-            if (up := keep.more.get("upper")) and keep.more.get("seen"):  # the laser met the upper roads, and all of them come to the ground together
-                u = np.clip(np.minimum(keep.s, keep.length - keep.s) / 250, 0, 1)
-                keep.y = keep.y - up * u * u * (3 - 2 * u)
+            if (up := keep.more.get("upper")) and keep.more.get("seen"):
+                # the laser met the upper roads; but over the middle, open to the sky between them, the lower deck. A line that runs a storey beneath another one is down there already
+                at, amid = shapely.points(keep.c), np.abs(keep.s / keep.length - .5) < .25
+                over = [np.median((np.interp(shapely.line_locate_point(shapely.LineString(b.c), at), b.s, b.y) - keep.y)[amid]) for b in same if b.more.get("seen") and b is not keep]
+                if max(over, default=0) < .5 * up:  # all of them come to the ground together
+                    u = np.clip(np.minimum(keep.s, keep.length - keep.s) / 250, 0, 1)
+                    keep.y = keep.y - up * u * u * (3 - 2 * u)
     B[:] = [b for b in B if id(b) not in gone]
 
 

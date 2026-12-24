@@ -10,7 +10,7 @@ import { dice, told, type Files, type Part, type Plot, type Shape, wiresOf } fro
 import { decks, settle, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, PAVING, area, even, level, madeOf, surface } from './roads-ground';
-import { POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
+import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
 import { CARRIAGE, Files as Filed, type Habit, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
@@ -47,12 +47,13 @@ export async function roads(plot: Plot): Promise<Roads> {
   }
   slim(all);
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
-  // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk)
+  // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk; in an old town much room, or it is a lane for all)
   const roomy = (r: Road): boolean => {
-    if (plot.old || r.w < 3.1 || r.w >= 4.6 || r.cls === 'motorway' || NARROW.test(cc)) return r.w >= 4.6;
+    const stony = [...r.said].some((v) => v in LAID);
+    if ((plot.old && stony) || r.w < 3.1 || r.w >= 4.6 || r.cls === 'motorway' || NARROW.test(cc)) return r.w >= 4.6;
     const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 12));
     let far = 0;
-    for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 9) + houses.ray(x, z, v, -u, 9) > r.w + 2.6) far++; }
+    for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 9) + houses.ray(x, z, v, -u, 9) > r.w + (plot.old ? 5 : 2.6)) far++; }
     return far > 0.6 * n;
   };
   for (const r of drive) {
@@ -115,7 +116,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   // ---- the ground's classes
   // (a pavement the map has as a line of its own lies along the kerb already; in a suburb so does any path that keeps beside a street)
   const beside = (r: Road): boolean => { const said = r.sub === 'sidewalk' || r.sub === 'crosswalk'; if (!said && (r.sub || r.cls !== 'footway' || plot.living !== 'suburb')) return false; const l = new Line(r.p); let n = 0; for (let i = 0; i < 9; i++) { const [x, z] = l.at((l.length * (i + 0.5)) / 9); if (said ? field.read(x, z) < 9 && low[field.who]?.kerbed : main.at(x, z).some((q) => q.kerbed && q.line.near(x, z).d - q.half < 5)) n++; } return n > (said ? 2 : 7); };
-  const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), HALF, N);
+  const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
   for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS ? COBBLE : PAVING, HALF, N);
   slabs(of, [...walked, ...drive_.rings], HALF, N);
   for (let o = 0; o < N * N; o++) if (own[o] && own[o] < 65535 && of[o] !== 3) of[o] = open[own[o] - 1].stone === SETTS ? COBBLE : PAVING;

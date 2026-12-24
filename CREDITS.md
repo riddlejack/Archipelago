@@ -156,6 +156,8 @@ ground are ours, reckoned in the shader.
 | [Forest Leaves 04](https://polyhaven.com/a/forest_leaves_04) | Rob Tuytel | leaf mould |
 | [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel | turf |
 | [Forest Ground 03](https://polyhaven.com/a/forrest_ground_03) | Rob Tuytel | needles |
+| [Forest Sand 01](https://polyhaven.com/a/forrest_sand_01) | Rob Tuytel | steppe earth |
+| [Dirt Floor](https://polyhaven.com/a/dirt_floor) | eye-candy.xyz | dust |
 | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | Rob Tuytel, Rico Cilliers | all tufts of grass |
 | [Leaves Forest Ground](https://polyhaven.com/a/leaves_forest_ground) | Dario Barresi, Dimitrios Savva | pale leaves |
 | [Mud Cracked Dry 03](https://polyhaven.com/a/mud_cracked_dry_03) | Dario Barresi, Dimitrios Savva | cracked clay |

@@ -283,13 +283,80 @@
      "by": [
       "Rob Tuytel"
      ],
-     "depth": 0.03,
+     "depth": 0.02,
      "level": 0.5188,
      "files": {
       "colour": "loam.webp",
       "relief": "loam-relief.webp"
      },
-     "bytes": 700626
+     "bytes": 470278
+    }
+   ]
+  },
+  {
+   "id": "steppe-earth",
+   "name": "fine pale earth with dead needles, twigs and leaf crumbs in its hollows",
+   "for": [
+    "soil",
+    "steppe",
+    "sagebrush",
+    "heath"
+   ],
+   "colour": [
+    0.225,
+    0.162,
+    0.108
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, forrest_sand_01",
+     "by": [
+      "Rob Tuytel"
+     ],
+     "depth": 0.02,
+     "level": 0.5478,
+     "files": {
+      "colour": "steppe-earth.webp",
+      "relief": "steppe-earth-relief.webp"
+     },
+     "bytes": 441842
+    }
+   ]
+  },
+  {
+   "id": "dust",
+   "name": "fine dry earth trodden flat, with crumbs of leaf on it",
+   "for": [
+    "soil",
+    "dry",
+    "desert",
+    "mediterranean",
+    "savanna"
+   ],
+   "colour": [
+    0.3,
+    0.205,
+    0.125
+   ],
+   "rough": 0.95,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 1.7,
+     "of": "Poly Haven, dirt_floor",
+     "by": [
+      "eye-candy.xyz"
+     ],
+     "depth": 0.01,
+     "level": 0.5114,
+     "files": {
+      "colour": "dust.webp",
+      "relief": "dust-relief.webp"
+     },
+     "bytes": 245064
     }
    ]
   },
@@ -317,13 +384,13 @@
      "by": [
       "Rob Tuytel"
      ],
-     "depth": 0.03,
+     "depth": 0.0298,
      "level": 0.2865,
      "files": {
       "colour": "dry-earth.webp",
       "relief": "dry-earth-relief.webp"
      },
-     "bytes": 552056
+     "bytes": 392146
     }
    ]
   },

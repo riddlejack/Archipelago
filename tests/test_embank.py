@@ -319,3 +319,55 @@ def test_two_runs_of_a_wall_a_step_apart_meet_and_two_of_other_heights_do_not():
     embank._met(runs)
     assert max(q[0][:, 0].max() for q in runs[:1]) == 11.4 or runs[1][0][:, 0].min() == 10
     assert runs[2][0][:, 0].min() == 21.4 and runs[1][0][:, 0].max() == 20
+
+
+def test_a_pavement_laid_level_does_not_lean_on_the_wall_below():
+    w = quay(4.0)
+    embank.lay(w)
+    k, g = w.data["ledges"], w.grids[0]
+    p = (k["p"] + k["up"] * .6)[k["good"]]
+    was = g.sample(w.ground[0], *p.T)
+    x, z = g.centres()
+    near = np.min([np.hypot(x - a, z - b) for a, b in p[::4]], 0) < 2
+    w.ground[0] = np.where(near, w.ground[0].max(), w.ground[0]).astype(np.float32)  # what paving.level may do
+    embank.again(w)
+    assert np.abs(g.sample(w.ground[0], *p.T) - was).mean() < .8
+
+
+def test_a_quay_wall_goes_on_where_the_survey_lost_it_for_a_few_metres_but_not_for_long():
+    from photocopy import embank
+    n = 200
+    k = dict(p=np.stack([np.arange(n) * .5, np.zeros(n)], 1), at=[0, n], top=np.full(n, 2.0), foot=np.full(n, -3.0), under=np.ones(n, bool), good=np.ones(n, bool))
+    k["good"][40:52] = k["good"][100:140] = k["good"][190:] = False  # 6 m, 20 m, and the wall's own end
+    k["top"][40:52], k["foot"][40:52], k["under"][44:50] = -1.0, -1.5, False
+    embank._closed(k)
+    assert k["good"][:100].all() and k["under"][:100].all() and np.allclose(k["top"][:100], 2) and np.allclose(k["foot"][:100], -3)
+    assert not k["good"][100:140].any() and not k["good"][190:].any()
+
+
+def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkeypatch):
+    def walls(city):
+        w = quay(2.0)
+        x, z = w.grids[0].centres()
+        low = np.interp(x, [28.5, 30.5, 40, 42], [-5, -4.2, -4.2, 0]).astype(np.float32)  # on one bank; the laser sees the water and not the bed
+        w.data["survey"] = np.where(x > 0, low, np.maximum(w.data["survey"], -5)).astype(np.float32)
+        w.ground[0], w.data["held"] = np.where(w.data["wet"][0], -6, w.data["survey"]).astype(np.float32), city
+        w.data["near"]["water"].append(Feature(shapely.box(-29, -256, 29, 256), {"id": "river", "class": "river", "subtype": "river"}))
+        w.data["near"]["segment"].append(Feature(shapely.LineString([(33, -240), (33, 240)]), {"id": "walk", "class": "footway", "subtype": "road"}))
+        embank.lay(w)
+        return sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, top, foot, under, way in w.data["embanked"] if under and np.all(abs(line[:, 0] - 30) < 2.5) and np.all(top < -3))
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    assert walls(True) > 350 and walls(False) < 50
+
+
+def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    ramp = np.interp(z % 80, [0, 40, 80], [0, 10, 0])
+    w.data["survey"] = np.where((x > 0) & (w.data["survey"] > -3), ramp, w.data["survey"]).astype(np.float32)
+    w.ground[0], w.data["held"] = w.data["survey"].copy(), True
+    embank.lay(w)
+    assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) > 350

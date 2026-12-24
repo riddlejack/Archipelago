@@ -1062,6 +1062,7 @@ def floors(w) -> None:
     from .earth import No
     g, low, up, pits = w.grids[0], None, None, []
     treads, crests = np.full((g.n, g.n), 1e4, np.float32), np.full((g.n, g.n), -1e4, np.float32)  # the lowest step in each cell, and the highest
+    slabs = np.full((g.n, g.n), -1e4, np.float32)  # the broad top that one sees in the middle of each cell
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -1101,6 +1102,9 @@ def floors(w) -> None:
             for y, at in _heights(under(cut(flat & slim & (n[:, 1] > 0))), g, fine=2):
                 at &= np.abs(w.ground[0] - y) < 1.8
                 treads[at], crests[at] = np.minimum(treads[at], y), np.maximum(crests[at], y)
+            for y, at in _heights(under(cut(flat & ~slim & (n[:, 1] > 0))), g, fine=2):
+                at &= np.abs(w.ground[0] - y) < 1.8
+                slabs[at] = np.maximum(slabs[at], y)
             for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
@@ -1128,6 +1132,18 @@ def floors(w) -> None:
         low[steps] = np.where(low[steps] > -1e3, np.minimum(low[steps], foot[steps] - .04), foot[steps] - .04)
         if up is not None:
             up[steps] = np.where(up[steps] > -1e3, np.minimum(up[steps], foot[steps] - .04), -1e4)
+        # So too where slabs lie on each other as steps, each broader than the one it carries: of these no tread is a face of its own, and
+        # the edge of the next one up hides from a cell what it stands on
+        open_ = slabs > -1e3
+        low[open_] = np.maximum(low[open_], slabs[open_] - .12)
+        if up is not None:
+            up[open_] = np.minimum(up[open_], slabs[open_] - .06)
+        broad = np.where(low > -1e3, low + .12, 1e4)
+        below = ndimage.minimum_filter(broad, 3)
+        stack = (broad < 1e3) & (broad - below > .08) & (broad - below < .5)
+        low[stack] = np.minimum(low[stack], below[stack] - .04)
+        if up is not None:
+            up[stack] = np.minimum(up[stack], low[stack])
     if up is not None:
         if (wet := (w.data.get("wet") or {}).get(0)) is not None:
             up[wet] = -1e4
@@ -1610,13 +1626,13 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
-def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, float]]:
+def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
-    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows."""
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
     from scipy import ndimage
-    if not M.P and not M.members:
+    if not M.P and not M.members and not beds:
         return []
-    ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members)])
+    ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members), *(np.insert(shapely.get_coordinates(b), 1, 0, 1) for b in beds)])
     wide = max(np.ptp(ends[:, 0]), np.ptp(ends[:, 2]))
     cell = .4 if wide < 20 else .8  # round a hall half a step more or less is nothing
     if wide > most:
@@ -1624,6 +1640,9 @@ def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, f
     some = [np.zeros((0, 3))]
     if M.T:
         P = np.asarray(M.P, float)[np.asarray(M.T)]
+        X, Z = np.meshgrid(*(np.linspace(ends[:, k].min(), ends[:, k].max(), 48) for k in (0, 2)))
+        land = np.asarray(height(X.ravel(), Z.ravel()))
+        P = P[(P[..., 1].min(1) < land.max() + 2.5) & (P[..., 1].max(1) > land.min() - .5)]  # (a tower of seventy floors was looked at a hand's breadth at a time up to its top: 14 million spots)
         long = np.sqrt(np.maximum.reduce([((P[:, i] - P[:, i - 1]) ** 2).sum(1) for i in range(3)]))
         for n in sorted({*(k := np.clip(np.ceil(long / cell * 1.4), 1, 256).astype(int)).tolist()}):
             i, j = np.nonzero(np.add.outer(np.arange(n + 1), np.arange(n + 1)) <= n)
@@ -1634,6 +1653,11 @@ def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, f
     q = np.concatenate(some)
     up = q[:, 1] - height(q[:, 0], q[:, 2])
     q = q[(up > .28) & (up < 1.75)]
+    for bed in beds:
+        a, b, c, d = bed.bounds
+        x, z = (v.ravel() for v in np.meshgrid(np.arange(a, c, cell * .7), np.arange(b, d, cell * .7)))
+        inside = shapely.contains_xy(bed, x, z)
+        q = np.concatenate([q, np.column_stack([x, x * 0, z])[inside]])
     if not len(q):
         return []
     x0, z0 = q[:, 0].min() - cell * 2, q[:, 2].min() - cell * 2
@@ -1670,11 +1694,12 @@ def stand(w, out: K.Kit) -> list[str]:
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
             told = [p for p in parts if not _grown(w, x, z, p)]
-            if told:
-                M = moved(make(told, _away(w, x, z)), turn, spot)
-                out.join(M)
-                if w.grids[0].contains(x, z, 0):
-                    w.data.setdefault("in_the_way", []).extend(in_the_way(M, w.height))
+            M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
+            out.join(M)
+            if w.grids[0].contains(x, z, 0):
+                beds = [p["line"] for p in parts if p["is"] == "flowers" and not p.get("turn") and not p.get("times")]
+                beds = [shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q[:2], turn) for q in line)]) for line in beds]
+                w.data.setdefault("in_the_way", []).extend(in_the_way(M, w.height, beds=beds))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
                 w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")

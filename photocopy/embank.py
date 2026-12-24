@@ -256,6 +256,14 @@ def _crag(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     return out
 
 
+def _trodden(w, g) -> np.ndarray:
+    """Cells of the walks and squares of the map."""
+    near = w.data["near"]
+    on = [(f.geom.buffer(max(surface.width_of(f) / 2, 1)), 1) for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in WALKS and not surface.raised(f)]
+    on += [(f.geom, 1) for f in near.get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.area > 0]
+    return surface.rasterize(on, g) > 0 if on else np.zeros((g.n, g.n), bool)
+
+
 def _outside(w, k: dict) -> list[np.ndarray]:
     """A quay stands where the map draws the water's edge, or else on the water's side of the walk that runs along it. A survey smears the drop, and the middle of the smear wavers about and
     lies under the walk: the wall is moved from there by three metres at most. Returns the lines of all walls."""
@@ -313,6 +321,14 @@ def _deepen(w, g, k: dict, deep: np.ndarray, foot: np.ndarray, land: np.ndarray,
     w.ground[0] = np.where(bed, np.minimum(w.ground[0], level - 1.1 - .07 * far), w.ground[0]).astype(np.float32)
 
 
+def _built(w) -> bool:
+    """Whether a river goes through the middle of a town, held at one level: all of its banks are built there."""
+    if not w.data.get("held"):
+        return False
+    from . import folk
+    return folk.where(w).town > .55
+
+
 def lay(w) -> None:
     """Carry the ground level up to every wall, and list the walls in w.data["embanked"]: (line, height of the top, of the foot, whether
     water lies at the foot), the heights one to each point of the line."""
@@ -323,7 +339,7 @@ def lay(w) -> None:
     town, roofs = _town(w, g)
     if not town.any():
         return
-    fine = float(np.median(w.data["native"][0])) <= 2
+    fine, city = float(np.median(w.data["native"][0])) <= 2, _built(w)
     level, survey = _flood(w, g), w.data["survey"]
     if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
         survey = np.where(decked, w.ground[0], survey).astype(np.float32)
@@ -351,7 +367,8 @@ def lay(w) -> None:
         D, edge = _mapped(w, g, town, wet)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
-        lines += _lines(D, edge & ~have & (high > LEAST) & (high < 1e3) & (True if dock is None else ~dock), g)
+        least = LEAST if not city else np.where(ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
+        lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
     wet = np.zeros((g.n, g.n), bool) if wet is None else wet
@@ -374,12 +391,19 @@ def lay(w) -> None:
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(level, *k["p"].T) + 1.35), k["top"])
-    # a cliff has no even top: a wall built to hold up a street has
+    for a, b in zip(k["at"], k["at"][1:]):  # a quay runs level past a rock or a hut that the survey has behind it
+        if k["under"][a:b].mean() > .6 and b - a > 20:
+            usual = ndimage.median_filter(k["top"][a:b], min(61, (b - a) | 1), mode="nearest")
+            k["top"][a:b] = ndimage.gaussian_filter1d(np.where(k["top"][a:b] > usual + .35, usual, k["top"][a:b]), 1.5, mode="nearest")
+    # a cliff has no even top: a wall built to hold up a street has; but beside a ramp or a stair its top slopes, and there are no cliffs on a city's river
+    even = .35 if city else .09
     k["good"] = (k["top"] - k["foot"] > LEAST) & (k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"]) > .6)
     for a, b in zip(k["at"], k["at"][1:]):
-        if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > .09:
+        if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > even:
             k["good"][a:b] = False
-    k["good"] &= ~_crag(w, g, k, survey)
+    if not city:
+        k["good"] &= ~_crag(w, g, k, survey)
+    _closed(k)
     if (rock := w.data.get("foreshore")) is not None:  # nor does anybody wall up the back of a rock
         behind = np.max([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .5
         for a, b in zip(k["at"], k["at"][1:]):
@@ -426,6 +450,22 @@ def lay(w) -> None:
     _met(w.data["embanked"])
     if w.data["embanked"]:
         w.note("quays and retaining walls", "surveyed" if fine else "inferred", "", f"{total:,.0f} m of wall, " + ("where the survey has the ground step up inside the town; their stone is the country's usual" if fine else "along the river's mapped banks inside the town, as high as the streets behind"))
+
+
+def _closed(k: dict, most: float = 9.0) -> None:
+    """A river's wall in a town goes on where the survey lost it for a few metres, behind a landing, a barge or a tree: as high there as on either side."""
+    for a, b in zip(k["at"], k["at"][1:]):
+        lab, n = ndimage.label(~k["good"][a:b])
+        for i in range(1, n + 1):
+            q = np.flatnonzero(lab == i) + a
+            if q[0] == a or q[-1] == b - 1 or not k["under"][q[0] - 1] or not k["under"][q[-1] + 1]:
+                continue
+            i0, i1 = q[0] - 1, q[-1] + 1
+            if np.linalg.norm(np.diff(k["p"][i0:i1 + 1], axis=0), axis=1).sum() > most or abs(k["top"][i0] - k["top"][i1]) > .8:
+                continue
+            for name in ("top", "foot"):
+                k[name][q] = np.interp(q, (i0, i1), (k[name][i0], k[name][i1]))
+            k["good"][q] = k["under"][q] = True
 
 
 def _met(runs: list, most: float = 3.0) -> None:
@@ -506,6 +546,29 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
     reach = np.where(v > 0, np.maximum(k["back"][i], over + 1.1), k["out"][i]) + .3
     inside = (np.abs(v) < reach) & k["good"][i]
     return np.where(inside, np.where(v > over, k["top"][i], k["foot"][i]), now), inside
+
+
+def again(w) -> None:
+    """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
+    there. It is taken away again, but where a way goes through."""
+    from scipy.spatial import cKDTree
+    k, g = w.data.get("ledges"), w.grids[0]
+    if not k or not k["good"].any():
+        return
+    v, band = _signed(k["lines"], g, 2.2)
+    if not band.any():
+        return
+    walls = shapely.STRtree([shapely.LineString(q) for q in k["lines"]])
+    ways = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    hit = np.unique(walls.query([f.geom for f in ways], predicate="crosses")[0]) if ways else []
+    if len(hit):
+        band &= surface.rasterize([(ways[i].geom.buffer(surface.width_of(ways[i]) / 2 + 1.5), 1) for i in hit], g) == 0
+    band &= (v < 1.3) & (v > -2)
+    x, z = g.centres()
+    far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    G = w.ground[0].copy()
+    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    w.ground[0] = G
 
 
 def sharp(w) -> None:
@@ -812,7 +875,7 @@ def raise_wall(j, M, look, rng):
         _arcade(M, ln, y1, y0)
     elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
         _fenders(j, M, ln, y1, float(np.max(y0)))
-    elif j.family.skin == fa.RUBBLE:
+    elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)
     if j.tags.get("kept") and not j.tags["rail"]:
         _railing(M, ln, y1 + rail)

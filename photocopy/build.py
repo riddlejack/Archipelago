@@ -176,8 +176,17 @@ def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
     return None
 
 
+def _lean(near: float, look: float | None, at: tuple[float, float] = (0, 0)) -> tuple[float, float]:
+    """Where the middle of the near ring lies: ahead of who looks, so that detail is spent in front of the lens. Whoever looks at a place from
+    a spot of their own (`at`) has the ring lean from there, but never so far that the place itself comes near its edge."""
+    if look is None:
+        return 0.0, 0.0
+    lean, a = near * .5, math.radians(look)
+    return tuple(min(max(float(k), -lean), lean) for k in (at[0] + lean * math.sin(a), at[1] - lean * math.cos(a)))
+
+
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
-           use_lidar: bool = True, own: list | None = None, chosen: bool = False) -> World:
+           use_lidar: bool = True, own: list | None = None, chosen: bool = False, stand: tuple[float, float] | None = None) -> World:
     log = log or Log()
     fr = geo.Frame(lat, lon)
     w = World(fr, when, look)
@@ -196,11 +205,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             break
     log("place: " + ", ".join(str(w.place[k]) for k in ("neighborhood", "village", "locality", "region", "country") if k in w.place))
 
-    # The near ring leans toward what the photo looks at, so detail is spent in front of the lens.
-    cx = cz = 0.0
-    if look is not None:
-        lean = near * 0.5
-        cx, cz = lean * math.sin(math.radians(look)), -lean * math.cos(math.radians(look))
+    cx, cz = _lean(near, look, fr.xz(*stand) if stand else (0, 0))
     w.grids = [Grid(near, 1024, cx, cz), Grid(mid, 1024), Grid(far, 2048), Grid(far * 4, 1024)]
 
     # --- bare ground
@@ -1499,6 +1504,7 @@ def build(w: World, log=None) -> World:
     things.hems(w)
     things.backs(w)
     paving.lay(w)
+    embank.again(w)
     embank.sharp(w)
     water.stumps(w)
     things.floors(w)
@@ -1525,6 +1531,7 @@ def build(w: World, log=None) -> World:
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)
     log(f"trees: {len(w.data['trees']):,}")
+    w.data["classes"] = [falls.scoured(w, r, k, True) for r, k in enumerate(w.data["classes"])]
     plants.grow(w)
     life.grow(w)
     _tops(w)
