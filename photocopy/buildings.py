@@ -1775,6 +1775,7 @@ def raise_all(w, log) -> None:
     found += before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
+    found = castles.curtains(w, found)
     castles.mark(w, found)
     castles.railway(w, found)
     castles.cloisters(w, found)

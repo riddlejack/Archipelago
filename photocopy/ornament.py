@@ -934,8 +934,8 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
                     M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)
 
 
-def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12):
-    """A parapet with gaps. The wall stands `proud` of the path on a small corbel."""
+def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12, forked=False):
+    """A parapet with gaps. The wall stands `proud` of the path on a small corbel. `forked`: each tooth split like a swallow's tail, as Milan's builders made them, at home and in Moscow."""
     moulding(M, path, [(0, y - 0.35), (proud, y - 0.1), (proud, y + h * 0.45), (proud - thick, y + h * 0.45), (proud - thick, y - 0.05)], closed, kind)
     p = np.asarray(path, float)
     for i in range(len(p) if closed else len(p) - 1):
@@ -948,7 +948,20 @@ def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6,
         w = L / (2 * k + 1) if L < 40 or fine else 1.2
         for s in range(k + 1):
             u = (2 * s + 0.5) * w
-            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+            if not forked:
+                M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+                continue
+            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h * .72, kind)
+            for e in (-1, 1):  # two horns, highest at the outer edges, with a notch between them
+                x0, x1 = (u - w / 2, u) if e < 0 else (u, u + w / 2)
+                P = lambda x, k, v: (*(q := at(a, d, x, k))[:1], v, q[1])
+                lo, mid = y + h * .70, y + h * .74
+                ha, hb = (y + h, mid) if e < 0 else (mid, y + h)
+                for k, far in ((proud, 1), (proud - thick, -1)):
+                    pane(M, [P(x0, k, lo), P(x1, k, lo), P(x1, k, hb), P(x0, k, ha)], kind, P(u, k - far, lo))
+                pane(M, [P(x0, proud, ha), P(x1, proud, hb), P(x1, proud - thick, hb), P(x0, proud - thick, ha)], kind, P(u, proud - thick / 2, y - 50))
+                side = u + e * w / 2
+                pane(M, [P(side, proud, lo), P(side, proud, y + h), P(side, proud - thick, y + h), P(side, proud - thick, lo)], kind, P(u, proud - thick / 2, lo))
 
 
 def pinnacle(M, c, d, w, y, h, kind=BLANK):

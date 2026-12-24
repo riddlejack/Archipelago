@@ -639,7 +639,7 @@ def city_wall(j, M, look, rng):
     if ln is None or len(ln) < 2:
         return None
     H = mapped(j) or 7.0
-    t = 0.9 if H > 5 else 0.4
+    t = j.tags.get("thick") or (0.9 if H > 5 else 0.4)
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
     y = j.tags.get("top") or g + H
@@ -653,7 +653,8 @@ def city_wall(j, M, look, rng):
             o.moulding(M, side, [(.05, y - .75), (.05, y - .12)], False, ACCENT)
             o.moulding(M, side, [(0, y - .16), (.22, y - .12), (.22, y), (0, y + .02)], False, TRIM)
         elif j.tags.get("battlements", H > 5):
-            o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
+            forked = bool(j.tags.get("forked"))
+            o.battlements(M, side, y, h=2.2 if forked else 1.3 if H > 5 else 0.7, thick=0.5 if forked else 0.35, closed=False, step=2.6 if forked else 1.7, forked=forked)
         if H > 5 and s != j.tags.get("inner") and not j.tags.get("whitewashed"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
             for a, b in zip(side, side[1:]):
                 l = float(np.hypot(*(b - a)))
@@ -1130,7 +1131,7 @@ def temple(j, M, look, rng):
         rise, inn, inner_, high = (.095, .115, .74, .168) if grand and hall else (.17, .17, .62, .24)
         sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * rise, inner_, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * inn]
-        o.slab(M, q2, y + W * 0.03, y + W * (high + .02), BLANK)
+        o.slab(M, q2, y + W * 0.03, y + W * high + .02, BLANK)  # (no higher than the slope over it, which lies low there: a red line ran along Peking's upper roof)
         for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
             l = math.dist(a, b)
             dd = np.array([b[0] - a[0], b[1] - a[1]]) / l

@@ -475,6 +475,10 @@ def things(w, raw) -> list[Thing]:
             if high > 5 and props.get("battlements") is not False and small:
                 props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
+            props |= {k: p[k] for k in ("thick", "facade_color", "facade_material") if p.get(k)}
+            if (w.place.get("cc") or "") in ("RU", "BY", "UA") and str(p.get("id") or "").startswith("wall of "):  # brick, by builders from Milan
+                props["forked"] = True
+            half = p.get("thick") or (0.9 if (high or 7) > 5 else 0.4)
             for l in getattr(f.geom, "geoms", [f.geom]):
                 ln = l if l.geom_type == "LineString" else None if l.geom_type != "Polygon" else l.exterior
                 if ln is None or ln.length < 3:
@@ -492,7 +496,7 @@ def things(w, raw) -> list[Thing]:
                         way = xy[-1] - xy[0]
                         side = s.interpolate(.5, normalized=True)
                         town = rim is not None and rim.contains(shapely.Point(side.x - way[1] / max(np.hypot(*way), .1) * 4, side.y + way[0] / max(np.hypot(*way), .1) * 4))
-                        out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": xy, "inner": 1 if town else -1}))
+                        out.append(Thing(what, s.buffer(half, cap_style="square"), {**props, "line": xy, "inner": 1 if town else -1}))
             continue
         if what == "statue" and low > 1 and tree is not None and len(on := tree.query(c, predicate="intersects")):  # up on a roof: on its parapet, not over the edge of it
             host, inset = raw[on[0]], .16 * max((high or low + 3) - low, 1.0) + .3
