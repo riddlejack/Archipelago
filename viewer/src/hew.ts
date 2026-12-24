@@ -534,6 +534,12 @@ export class Hew {
       for (let e = 0; e < 3; e++) { bk[q + e] = Math.round(N[e] * 127); nk[q + e] = Math.round((M[e] / s) * 127); }
       paint[q + 3] *= 1 - 0.6 * Math.min(1, dark[k]);
     }
+    // Each square is cut over the way it bends less. (All cut alike, a slope that turned into a ledge had a row of slanting fingers of rock in its grass, one a square.)
+    const alike = (i: number, j: number) => bk[i * 4] * bk[j * 4] + bk[i * 4 + 1] * bk[j * 4 + 1] + bk[i * 4 + 2] * bk[j * 4 + 2];
+    for (let i = 0; i < idx.length; i += 6) {
+      const a = idx[i], b = idx[i + 1], e = idx[i + 2], d = idx[i + 5];
+      if (alike(b, d) > alike(a, e) + 160) idx.set([b, e, d, b, d, a], i); // (its four corners stay first, second, third and sixth)
+    }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(xyz.slice(0, count * 3), 3));
     rest.forEach((q, m) => g.setAttribute(q.name, new THREE.BufferAttribute(out[m].slice(0, count * q.w), q.w, q.norm)));
