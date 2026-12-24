@@ -8,7 +8,8 @@
   "view": {"at": [40.757624, -73.985839], "bearing": 21, "tilt": 12, "when": "2026-06-04T20:42"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "outlines, heights and parts of the towers"},
-    {"url": "https://en.wikipedia.org/wiki/Times_Square", "for": "which buildings stand round the square, and what they are built of"}
+    {"url": "https://en.wikipedia.org/wiki/Times_Square", "for": "which buildings stand round the square, and what they are built of"},
+    {"url": "https://en.wikipedia.org/wiki/Duffy_Square", "for": "the red steps: how many and how high"}
   ],
   "touches": [
     {"house": "40.755250,-73.985980", "family": "prewar tower", "wall": "#8c4a38", "trim": "#cbbfa6", "roof": "#6f9585", "why": "the Knickerbocker: red brick, pale terracotta trim, a green copper roof"},
@@ -27,6 +28,14 @@
     {"house": "40.759645,-73.984651", "family": "glass tower", "wall": "#3a4347", "trim": "#2a2d30", "whole": true, "why": "Two Times Square: dark glass behind its wall of signs"},
     {"house": "40.759647,-73.986294", "family": "prewar tower", "wall": "#a08a6c", "trim": "#c0b298", "whole": true, "why": "the Hotel Edison: tan brick with stone trim, 1931"},
     {"house": "40.759984,-73.985524", "family": "banded glass tower", "wall": "#4a6c8c", "trim": "#c9cfd2", "slabs": 0.8, "whole": true, "why": "1585 Broadway: blue glass and white glass in level bands, held in bright metal"},
+    {"clear": "trees", "at": "40.757989,-73.985350", "within": 4, "why": "no tree stands on the corner of Broadway and 45th Street: photos of the square show bare pavement and signals"},
+    {"thing": "the red steps of Duffy Square", "at": "40.758950,-73.985140", "turn": 28.6, "instead": "part", "why": "the 27 red glass steps over the ticket booth, open since 2008, about 5 m high: where the crowd sits and looks down the square", "parts": [
+      {"is": "loft", "of": "plaster", "colour": "#9c0f18", "rings": [[0, 12.6, 10.4, 0, 0], [2.4, 12.6, 5.3, 0, -2.55], [4.75, 12.6, 0.3, 0, -5.05]], "plan": "square"},
+      {"is": "block", "of": "plaster", "colour": "#c3141f", "size": [13, 0.18, 0.46], "at": [0, 0, 5.2], "times": {"n": 27, "step": [0, 0.18, -0.385]}},
+      {"is": "wall", "of": "glazing", "colour": "#7d8a8c", "from": [6.4, -5.4], "to": [-6.4, -5.4], "foot": 0, "tall": 4.8, "thick": 0.2},
+      {"is": "bar", "of": "metal", "sort": "rail", "colour": "#b9bfc2", "from": [-6.45, 0.2, 5.2], "to": [-6.45, 4.9, -4.8], "wide": 1.05},
+      {"is": "bar", "of": "metal", "sort": "rail", "colour": "#b9bfc2", "from": [6.45, 0.2, 5.2], "to": [6.45, 4.9, -4.8], "wide": 1.05}
+    ]},
     {"story": "In 1942 and 1943 the city's lights were dimmed for the war and no ball fell. The crowd came all the same, stood silent for a minute, and then heard chimes from trucks with loudspeakers.", "title": "New Year in the dark", "at": "40.75785,-73.98545", "why": "told in the Times Square Alliance's history of the ball"},
     {"story": "The ball that came down this tower on the last night of 1907 was made of iron and wood, weighed about 700 pounds and carried a hundred light bulbs. Jacob Starr, a young immigrant metalworker, built it.", "title": "The first ball", "at": "40.75640,-73.98640", "why": "told in the Times Square Alliance's history of the ball"}
   ]

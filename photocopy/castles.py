@@ -16,6 +16,7 @@ NAME = re.compile(r"\bcastle\b|schloss\b|\bburg\b|festung|ch[âa]teau|castell[oa
 BURG = re.compile(r"(?!(?:hamburg|salzburg|freiburg|augsburg|würzburg|regensburg|magdeburg|brandenburg|duisburg|wolfsburg|oldenburg|lüneburg|flensburg|ravensburg|offenburg|naumburg|merseburg|klosterneuburg|neuburg|luxemburg)\b)\w{3,}burg\b", re.I)  # the Wartburg, and no town
 KINDS = {"castle", "historic_site", "palace", "monument", "landmark", "fort", "museum", "attraction"}  # what those who list places call one
 TOWERS = {"pyramidal", "onion", "cone", "dome"}
+COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
 FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
@@ -56,16 +57,39 @@ def mark(w, raw) -> int:
         if len(ward) > 60 or not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
         done |= ward
+        coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
         for k in ward:
             p, *rest = raw[near[k]]
-            p = _capped({**p, "castle": True}, G[k])
+            p = _capped(_clad({**p, "castle": True}, coat), G[k])
             if p.get("parts"):
-                p["parts"] = [(_capped({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
+                p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
             raw[near[k]] = (p, *rest)
             n += 1
     if n:
         w.note("castle", "mapped", "Overture places and buildings", f"{n} outlines wall to wall with the castle's name; their heights and roofs are the map's, their windows a castle's as a rule")
     return n
+
+
+def _coat(said) -> dict:
+    """What most of a castle's walls and roofs are said to be, by the ground they cover."""
+    out = {}
+    for k in COAT:
+        by: dict[str, float] = {}
+        for q, g in said:
+            if q.get(k):
+                by[q[k]] = by.get(q[k], 0) + g.area
+        if by:
+            out[k] = max(by, key=by.get)
+    return out
+
+
+def _clad(p: dict, coat: dict) -> dict:
+    """A part of which nobody told anything is of the same stone, under the same slate, as the rest: one lord built it all."""
+    walls, roof = [k for k in COAT if k[0] == "f"], [k for k in COAT if k[0] == "r"]
+    for one in (walls, roof):
+        if not any(p.get(k) for k in one):
+            p |= {k: coat[k] for k in one if k in coat}
+    return p
 
 
 def _capped(p: dict, g) -> dict:

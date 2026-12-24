@@ -37,6 +37,13 @@ def test_a_town_with_history_keeps_its_roofs():
     assert ruins.fell(world(building=[HOUSE(0, **{"class": "ruins"})], segment=[])) == 1
 
 
+def test_a_town_no_car_gets_into_keeps_its_roofs_too():
+    sights = [SITE(x, 20) for x in (0, 10, 30, 50)]
+    lived = [HOUSE(12 * k, 30, num_floors=4) for k in range(8)]
+    assert ruins.fell(world(building=[HOUSE(12 * k) for k in range(8)] + lived, place=sights, segment=[])) == 0
+    assert ruins.fell(world(building=[HOUSE(12 * k) for k in range(8)] + lived[:3], place=sights, segment=[])) == 8  # guards' huts and a hotel
+
+
 def test_nobody_lights_the_lanes_of_a_dead_city():
     w = world(building=[HOUSE(12 * i, 8 * k, **{"class": "ruins"}) for i in range(4) for k in range(3)], segment=[])
     assert ruins.fell(w) == 12
