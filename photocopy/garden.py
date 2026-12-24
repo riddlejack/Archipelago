@@ -349,6 +349,8 @@ def plant(w) -> dict | None:
         for n, q in enumerate(choice):
             kinds.append({v: q[v] for v in ("form", "name", "latin", "leaf", "bloom", "h", "months", "winter")})
         share, apart = np.array([q["share"] for q in choice]), np.array([q["apart"] for q in choice])
+        if which == "cool" and abs(w.frame.lat) > 45:  # hydrangeas fill whole beds along mild foggy coasts; farther north a bed is roses first, and more mixed
+            share = share * [dict(hydrangea=.25, rosebush=2., sclero=2.5).get(q["form"], 1.) for q in choice]
         rise = getattr(w, "ground", None) and (lambda x, z: g.sample(w.ground[0], x, z))
         beds = sorted(beds, key=lambda b: b[0].centroid.x ** 2 + b[0].centroid.y ** 2)
         for i, (b, sort, full) in enumerate(beds):
