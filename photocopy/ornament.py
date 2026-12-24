@@ -337,9 +337,9 @@ def _scrolled(M, c, d, y, h, r, sides) -> None:
                 sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
 
 
-def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True):
+def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
-    is a column half sunk in a wall."""
+    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of."""
     n = sides or sides_for(r, fine)
     n = n if sweep > 6 else max(6, round(n * sweep / TAU))
     start = math.atan2(-d[0], d[1]) if sweep > 6 else start  # the seam of its stone goes to the back
@@ -351,11 +351,16 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     M.box(c, d, (r * 1.4, r * 1.4), y0, y0 + base * 0.37, TRIM)
     top = y1 - cap
     lathe(M, c, [(r, y0 + base), (r * 0.985, y0 + H * 0.36), (r * 0.86, top)] if fine else [(r, y0 + base), (r * 0.86, top)], n, TRIM, start, sweep)
+    if marble:
+        k = -(n + 1) * (3 if fine else 2)
+        M.U[k:] = [(u, v + 300.0) for u, v in M.U[k:]]  # (the page knows it by how high it lies)
     if order == "corinthian":
         R = r * 0.86
         size = "n" if fine and r > 0.8 and afford(M, "capitals", 11500, 104000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1900, 110000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
+            # the block the leaves are cut from: nobody sees through a capital
+            lathe(M, c, [(R * 1.02, top), (R * 1.05, top + cap * 0.30), (R * 1.14, top + cap * 0.55), (R * 1.36, top + cap * 0.80), (R * 1.44, top + cap * 0.88)], n, TRIM, start, sweep, 1.2)
         else:
             bell = [(R * 1.1, top), (R * 1.0, top + cap * 0.07), (R * 1.3, top + cap * 0.45), (R * 1.15, top + cap * 0.5), (R * 1.5, top + cap * 0.88)]
             lathe(M, c, bell if fine else [bell[0], bell[2], bell[4]], n, TRIM, start, sweep, 0.5)
@@ -663,7 +668,7 @@ def clock(M, c, d, y, r, dark=False, fine=True):
         for r0, r1 in ((.955, .985), (.60, .635)):
             for i in range(k):
                 M.face([P(A[i], r * r0, 0.13), P(A[i], r * r1, 0.13), P(A[i] + TAU / k, r * r1, 0.13), P(A[i] + TAU / k, r * r0, 0.13)], N, mark)
-        disc(r * .46, 0.13, GILT)
+        disc(r * .27, 0.13, GILT)
     else:
         for i in range(12):
             t, w = i * TAU / 12, 0.035 if i % 3 else 0.055
@@ -843,8 +848,9 @@ def statue(M, c, y, h, yaw=0.0, seed=0, fine=True):
     carved(M, f"{size}{seed % 6}", c, y + b - 0.004 * h, f, (s * swap, s * (1.0, 0.96, 1.03, 0.98, 1.01)[seed % 5], s))
 
 
-def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=True, budget=400):
-    """A stone rail on little columns. Only as many of those as the budget allows: past it, a panelled parapet."""
+def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=True, budget=400, near_=False):
+    """A stone rail on little columns. Only as many of those as the budget allows: past it, a panelled parapet. `near_`: one may
+    stand before it, so they are turned, not cut square."""
     p = np.asarray(path, float)
     n = len(p) if closed else len(p) - 1
     L = [math.hypot(*(p[(i + 1) % len(p)] - p[i])) for i in range(n)]
@@ -867,6 +873,10 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
             m = max(1, round(L[i] / each))
             for s in range(m):
                 c = at(a, d, (s + 0.5) * L[i] / m)
+                if near_ and afford(M, "turned balusters", 1, 230):  # turned on a lathe: a foot, a belly low down, a neck, a cap
+                    b, u = 0.29 * each, h * 0.66
+                    lathe(M, c, [(b * .8, y + h * .18), (b * .8, y + h * .18 + u * .08), (b * .5, y + h * .18 + u * .13), (b * .98, y + h * .18 + u * .30), (b * .9, y + h * .18 + u * .42), (b * .42, y + h * .18 + u * .72), (b * .46, y + h * .18 + u * .84), (b * .8, y + h * .18 + u * .9), (b * .8, y + h * .84)], 8, crease=0.9)
+                    continue
                 q = square(c, d, 0.18 * each)
                 for e in range(4):
                     M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)

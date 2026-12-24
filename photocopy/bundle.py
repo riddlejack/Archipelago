@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -267,12 +267,12 @@ def _houses(W: Writer, m: dict) -> dict:
     np.maximum.at(hi, b, P)
     step = np.maximum((hi - lo).max(1) / 65535, 0.002)
     q = np.round((P - lo[b]) / step[b, None]).astype(np.uint16)
-    return dict(vertices=len(P), triangles=len(m["index"]), count=count, walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
+    return dict(vertices=len(P), triangles=len(m["index"]), count=len(m["spans"]), walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
                 position=W.bin("b_pos", q.T), origin=W.bin("b_org", np.column_stack([lo, step]).astype(np.float32)), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
                 uv=W.bin("b_uv", np.round(m["uv"] * 100).clip(0, 65535).astype(np.uint16).T), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"].astype(np.uint32)),
                 building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", _near(m["rows"], (2, 3, 4, 14, 15))),
                 facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", _near(np.array([[s[1], s[2], *s[3:]] for s in m["spans"]]))),
-                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
+                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(flanks=W.bin("b_flanks", m["flanks"].astype(np.uint16))) if len(m["facts"]) > len(m["spans"]) else {}), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
 def lends(w: World, photos: list) -> None:
@@ -384,6 +384,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
+    if up := [*flags.flown(w), *things.flags(w)]:
+        doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
     if w.data.get("fountains"):
         doc["fountains"] = w.data["fountains"]
     doc["photos"] = photos or []

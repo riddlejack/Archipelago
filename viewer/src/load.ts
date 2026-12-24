@@ -112,6 +112,8 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** flags on their poles (photocopy/flags.py) */
+  flags?: import('./flags').FlagRow[];
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
   /** the moving water of fountains (photocopy/fountains.py) */
