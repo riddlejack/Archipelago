@@ -1282,12 +1282,10 @@ def _tops(w: World):
         mesh = w.data.get("buildings")
         if mesh:
             shp = [(p, i + 1) for i, (p, _, _) in enumerate(w.data["footprints"])]
-            lab = surface.rasterize(shp, g, np.int32)
+            by = {sp[0]: sp[7] for sp in mesh["spans"]}
+            tops = np.array([0.0, *(by.get(key, -1e9) for key in w.data["footprint_keys"])], np.float32)
+            lab = surface.rasterize(sorted(shp, key=lambda q: tops[q[1]]), g, np.int32)  # where one is drawn over another the higher is what one sees: Cologne's station under its own train shed
             if s is None:
-                tops = np.zeros(len(shp) + 1, np.float32)
-                by = {sp[0]: sp[7] for sp in mesh["spans"]}
-                for i, key in enumerate(w.data["footprint_keys"]):
-                    tops[i + 1] = by.get(key, -1e9)
                 roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
                 flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
                 w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
@@ -1740,6 +1738,7 @@ def build(w: World, log=None) -> World:
         for r in w.data.get("talus", {}):  # and what fell off them is the same stone
             w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
+    cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
     B.raise_all(w, log)

@@ -422,7 +422,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         col.mulAssign(speck.sub(0.5).mul(0.34).mul(smoothstep(0.012, 0.002, px)).add(1));
       });
       seam.assign(joint);
-      col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.60), dressed), mix(float(0.75), float(0.55), sunny), afar), float(0.74), lip), float(0.62), brick)), joint));
+      col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.60), dressed), mix(float(0.75), float(0.55), sunny), afar), float(0.74), lip), float(0.62), brick)), joint.mul(oneMinus(dressed.mul(oneMinus(rock)).mul(smoothstep(0.018, 0.045, px)).mul(0.7))))); // (past fifty metres one no longer sees the joints of cut stone, only that it is of stone: each block outlined was a drawing of a tower)
       col.mulAssign(oneMinus(under.mul(mix(float(0.16), float(0.62), sunny)).min(0.66)));
       tilt.mulAssign(oneMinus(joint.mul(dressed).mul(laid))); // mortar lies flat between two stones: the slope of their arrises carried on into it made two lines of one
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));

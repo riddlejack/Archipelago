@@ -190,10 +190,17 @@ OF = [("d", re.compile(r"\bdogs?\b|\bhund\b|\bchien\b|\bperro\b|\bcane\b|greyfri
                            r"\bpope\b|\bpapst\b|\bpapa\b|dante|socrates|plato|aristot|homer|caesar|cesare|august(?:us|o)|confucius|孔子|joan of arc|jeanne", re.I))]
 
 
+def known(p: dict) -> str:
+    """All that the map says of whom a statue shows."""
+    t = p.get("tags") or {}
+    return " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+
+
 def of_whom(p: dict) -> str:
     """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
-    t = p.get("tags") or {}
-    said = " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+    t, said = p.get("tags") or {}, known(p)
+    if p.get("marble"):
+        return next((k for k, r in OF if k != "robed" and r.search(said)), "robed")
     if not said:
         return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
     return next((k for k, r in OF if r.search(said)), "m")
@@ -576,7 +583,7 @@ def city_wall(j, M, look, rng):
     t = 0.9 if H > 5 else 0.4
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
-    y = g + H
+    y = j.tags.get("top") or g + H
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
@@ -585,6 +592,14 @@ def city_wall(j, M, look, rng):
                 brackets(M, side, y)
         elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
+        if H > 5 and s != j.tags.get("inner"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
+            for a, b in zip(side, side[1:]):
+                l = float(np.hypot(*(b - a)))
+                for k in range(n := int(l / 11 + .45)):
+                    d, x = (b - a) / l, (k + .5 + .25 * (rng.random() - .5)) * l / n
+                    c, y0 = tuple(a + d * x), y - H * .5 - .6
+                    M.box(c, tuple(d), (.26, .02), y0 - .2, y0 + 1.5, TRIM)
+                    M.box(c, tuple(d), (.07, .035), y0, y0 + 1.25, GLASS)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)
     for i, n in ((0, 0), (-1, -1)):
@@ -900,6 +915,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
+    if hall and hall.get("dzong"):
+        from . import dzong
+        return dzong.raise_block(j, M, rng)
     if hall and hall.get("steps"):
         from . import terrace
         terrace.build(M, hall, g, y0, near)
@@ -947,7 +965,8 @@ def temple(j, M, look, rng):
         return g + h, j.laser is not None, False
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
         h = min(H or 7, 10)
-        return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
+        return max(temple(replace(j, poly=q, height=h, edges=None, tags={**j.tags, "height": h, "eastern": {**hall, "great": False, "height": h}}), M, look, rng)[0] if eastern.oblong(q) else ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0)
+                   for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
     eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
@@ -1021,7 +1040,7 @@ def sweep_roof(M, q, y, over, rise, inner, near):
     rings_ = []
     for f, dy in ((1.0, 0.0), (0.55, 0.16), (0.0, 0.5), (-1.0, 1.0)):
         rings_.append((p + m * over * f if f >= 0 else c + (p - c) * inner, y + rise * dy - (0.12 * rise if f == 1 else 0)))
-    lift = min(over, 1.4) * 0.34
+    lift = max(min(over, 1.4) * 0.34, min(.034 * float(np.hypot(*(np.roll(p, -1, 0) - p).T).mean()), 1.05))  # three to five hundredths of its length
     for i in range(n):
         k = (i + 1) % n
         S = 5 if near else 1

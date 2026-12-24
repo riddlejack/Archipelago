@@ -64,11 +64,18 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
 FINER = {"road-grit": ("gravel", .42, .6)}  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
 
 
-def stones(k: np.ndarray, cell: float, black: bool) -> tuple[str, str, float]:
-    """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes."""
+def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = None) -> tuple[str, str, float]:
+    """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes. `fell`: where they came down from a cliff and
+    no flood has rolled them round, however near the water they lie."""
     if black:
         return "lava-gravel", "gravel", .12
     g, wet = k == GRAVEL, k == BED
+    if fell is not None:
+        n = len(k)
+        near = np.s_[n * 3 // 8:n * 5 // 8, n * 3 // 8:n * 5 // 8]  # (what lies round the viewer has the say, where enough does)
+        near = near if g[near].sum() * cell**2 > 200 else np.s_[:]
+        if (fell & g)[near].sum() > .5 * g[near].sum():
+            return "gravel", "desert-ground", .25
     if g.any() and wet.any():
         near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
         if near[g[::2, ::2]].mean() > .5:
@@ -100,7 +107,7 @@ def lay(w) -> dict:
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
     }
     black = earth == "dark-grit"
-    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
+    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black, (w.data.get("talus") or {}).get(0)), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     if w.data.get("tombs") and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
         out[SAND] = ["desert-ground", "sand", .15, 0.]

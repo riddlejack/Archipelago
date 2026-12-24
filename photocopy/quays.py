@@ -76,21 +76,31 @@ def stand(w) -> None:
     w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
 
 
-def harbour(w, g) -> np.ndarray:
-    """Cells within 10 m of a shore that is a quay: the map draws it straight, or in square corners, as nobody but a mason makes one, and there is a pier, a dock, a marina or a row of houses
-    by it. (No survey from space has a quay's wall: it makes a ramp of it.)"""
-    out, ocean, scope = np.zeros((g.n, g.n), bool), w.data.get("shore"), w.data["near" if g.cell < 4 else "mid"]
-    if ocean is None or ocean.is_empty:
+def harbour(w, g, sea: bool = True) -> np.ndarray:
+    """Cells within 10 m of a shore, of a lake or (`sea`) the sea, that is a quay: the map draws it straight, or in square corners, as nobody but a mason makes one, and there is a pier, a dock,
+    a marina or a row of houses by it. (No survey from space has a quay's wall: it makes a ramp of it.)"""
+    out, scope = np.zeros((g.n, g.n), bool), w.data["near" if g.cell < 4 else "mid"]
+    waters = [w.data["shore"]] if sea and w.data.get("shore") is not None else []
+    lakes = [f.geom for f in scope.get("water", []) if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4]
+    waters += lakes
+    if not waters:
         return out
+    ocean = shapely.union_all([shapely.make_valid(q) for q in waters])
+    sand = [f.geom for k in ("land", "land_use") for f in scope.get(k, []) if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     maps = {k: scope.get(k, []) for k in ("infrastructure", "land_use", "building")}
     rubble = [f.geom for f in maps["infrastructure"] if f.props.get("class") in ("breakwater", "groyne")]
     works = [f.geom for k in ("infrastructure", "land_use") for f in maps[k] if f.props.get("class") in ("pier", "quay", "dock", "marina", "harbour", "port")]
     houses = [f.geom for f in maps["building"] if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     if not works and not houses:
         return out
-    trees = [shapely.STRtree(q) if q else None for q in (works, houses, rubble)]
+    trees = [shapely.STRtree(q) if q else None for q in (works, houses, rubble, sand)]
     far = lambda p, k, reach: np.isin(np.arange(len(p)), trees[k].query(shapely.points(p), "dwithin", reach)[0]) if trees[k] is not None else np.zeros(len(p), bool)
-    edge = shapely.make_valid(ocean).boundary.intersection(shapely.box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2))
+    # a village on a lake has a wall wherever a house or a street stands at the water: nobody leaves a beach between the two, unless the map has it. (By the sea the survey or a cliff may lie between them.)
+    inland = shapely.union_all([shapely.make_valid(q) for q in lakes]) if lakes else None
+    streets = [f.geom for f in scope.get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype", "road") == "road" and f.props.get("class") not in ("track", "path", "cycleway", "bridleway")]
+    streets += [f.geom for f in maps["infrastructure"] + maps["land_use"] if f.props.get("class") in ("parking", "plaza", "pedestrian") and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    streets = shapely.STRtree(streets) if streets else None
+    edge = ocean.boundary.intersection(shapely.box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2))
     edge = shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge
     for ln in getattr(edge, "geoms", [edge]):
         if ln.geom_type != "LineString" or ln.length < 30:
@@ -114,7 +124,14 @@ def harbour(w, g) -> np.ndarray:
         kept = (ruled & works_ | cut & (works_ | houses_)) & (houses_ | far(p, 0, 25.))
         kept = ndimage.binary_propagation(kept, mask=kept | ruled & houses_)  # (a quay goes on past its last pier as long as it runs straight with houses along it)
         kept = ndimage.binary_closing(np.pad(kept, 12), iterations=int(12 / RULE[0]) + 1)[12:-12]  # (a corner between two quays is one too)
-        kept = ndimage.binary_opening(kept, iterations=2) & ~far(p, 2, 8.)
+        kept = ndimage.binary_opening(kept, iterations=2) & ~far(p, 2, 8.) & ~far(p, 3, 12.)
+        if inland is not None:
+            at = np.zeros(n + 1, bool)
+            if streets is not None:
+                at[streets.query(shapely.points(p), "dwithin", 9.)[0]] = True
+            at = (far(p, 1, 8.) | at) & far(p, 1, 40.) & shapely.dwithin(shapely.points(p), inland, .5)
+            at = ndimage.binary_closing(np.pad(at, 12), iterations=int(12 / RULE[0]) + 1)[12:-12]
+            kept |= ndimage.binary_opening(at, iterations=max(2, int(8 / RULE[0]))) & ~far(p, 2, 8.) & ~far(p, 3, 12.)
         if kept.any():
             r, q = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(*p[kept].T))
             out[r, q] = True
@@ -198,6 +215,9 @@ def _yard(w, g, k: np.ndarray, twice) -> np.ndarray:
     return np.where(twice(floor) & np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL)), surface.PAVING, k).astype(k.dtype)
 
 
+NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAVEL, surface.FIELD, surface.SCRUB)
+
+
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
     a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
@@ -217,6 +237,9 @@ def pave(w, r: int, k: np.ndarray) -> np.ndarray:
         steep = ndimage.binary_opening(steep, iterations=max(1, round(2 / g.cell)))
         k = np.where(twice(m & ~steep) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k)
         k = np.where(twice(m & steep) & bare, surface.ROCK, k).astype(k.dtype)
+    if r == 0 and (port := w.data.get("port")) is not None and port.any():  # where ships lie there is neither turf nor crag, however the wall's own step looks to the survey
+        yard = (ndimage.distance_transform_edt(~port) * g.cell < 14) & ~w.data["wet"][0]
+        k = np.where(twice(yard) & np.isin(k, (*NATURAL, surface.BED)), surface.PAVING, k).astype(k.dtype)
     if r == 0:
         k = _yard(w, g, k, twice)
     houses = [(f.geom, 1) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")] if r == 0 else []

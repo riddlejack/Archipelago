@@ -7,7 +7,7 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, castles, eastern, frame, geo, geysers, landmarks, megaliths, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, landmarks, megaliths, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -590,7 +590,8 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         tall[i] = max(tall[i], q["height"] + q.get("stand", 0))
     court = next((q["chief"] for q in halls.values() if q.get("chief") is not None and q["chief"].contains(Point(0, 0))), None)
     falls = any(q.get("great") for q in w.data.get("falls") or [])  # (nobody goes to Niagara for the visitor centre)
-    out, south = [], w.place.get("cc") in ("CN", "TW", "HK", "MO", "KR", "KP", "VN")
+    out, south = [], w.place.get("cc") in ("CN", "TW", "HK", "MO", "KR", "KP", "VN", "BT")
+    holy, signs = south and dzong.here(w), _signed(w, reach)
     listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
     for i, (f, c, h, mill) in enumerate(zip(near, mid, tall, mills)):
@@ -607,19 +608,21 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         if above < 1.6 and not (grand or asked):
             continue
         foot, half, some = float(w.height(*c)[0]), math.sqrt(f.geom.area) / 2, []
-        R = shapely.get_coordinates(f.geom.convex_hull)[:, :2]
+        hull = f.geom.convex_hull
+        R = shapely.get_coordinates(hull)[:, :2]
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
-            edge = c - to * min(half, .8 * d)  # (its near side, or its own walls would hide it)
+            deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)
+            edge = c - to * min(max(half, deep), .8 * d)  # (its near side, or its own walls would hide it: Cologne's west front is seventy metres from its middle)
             off = np.array([(R[:, 0] - x), (R[:, 1] - z)]).T
             turn = np.degrees(np.arctan2(to[0] * off[:, 1] - to[1] * off[:, 0], off @ to))
             wide = float(np.ptp(turn))  # degrees from end to end
             side = np.array([-to[1], to[0]]) * min(half, .5 * d)
-            P = np.array([[edge[0] + side[0] * j, foot + low + (h - low) * k, edge[1] + side[1] * j] for j in (0, -.6, .6) for k in (.15, .35, .55, .75, .95)])
+            P = np.array([[edge[0] + side[0] * j, foot + low + (h - low) * k, edge[1] + side[1] * j] for j in (0, -.6, .6) for k in (min(.15, 8 / h), .35, .55, .75, .95)])
             hit = q.sees(P, 2.0).reshape(3, 5)
             seen = float(hit.mean())
             if seen < .6:
@@ -628,9 +631,11 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
             v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
             v += .9 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
-            if south and i in halls:  # the front of a hall there faces south, with the court and its steps before it
+            if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
+            if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:  # and where the map says that one looks from there
+                v += .6
             yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
             some.append((v, x, z, yaw, (up + max(down, -12)) / 2, q))
         if some:
@@ -689,7 +694,7 @@ def _castle(w):
             return 0.0, 0.0, 0.0, 0.0, 0.0
         d = np.hypot(*(c - (x, z)).T)
         near = c - (c - (x, z)) / d[:, None] * np.minimum(a / 2, .8 * d)[:, None]  # (its near side, or its own walls would hide it)
-        seen = np.mean([q.sees(np.column_stack([near[:, 0], foot + (top - foot) * k, near[:, 1]]), 2.0) for k in (.4, .9)], 0)
+        seen = np.mean([q.sees(np.column_stack([near[:, 0], foot + (top - foot) * k, near[:, 1]]), 2.0) for k in (.1, .4, .9)], 0)
         yaw = math.degrees(math.atan2(m[0] - x, z - m[1])) % 360
         az = (np.degrees(np.arctan2(c[:, 0] - x, z - c[:, 1])) - yaw + 180) % 360 - 180
         return float((seen * a).sum() / a.sum()), yaw, float(np.ptp(az)) + math.degrees(a.mean() / d.min()), *(math.degrees(math.atan2(float(y) - q.eye[1], float(d.mean()))) for y in (top.max(), foot.min()))
@@ -700,11 +705,13 @@ def _castle(w):
 
 def _keep(w, castle, stood: list[tuple], reach: float) -> list[tuple]:
     """The castle by itself, from wherever it shows best."""
-    some = []
+    some, south = [], (w.place.get("cc") or "") in ("JP", "KR")
     for x, z, q in stood if castle else []:
         seen, yaw, wide, up, _ = castle(x, z, q)
         if seen > .3:
             v = 1.6 * seen + 1.1 * math.exp(-((wide - 34) / 18) ** 2) + .4 * float(np.clip((up - 2) / 10, 0, 1)) - .3 * math.hypot(x, z) / reach
+            if south:  # its lord sat facing south: there lie the great gate, the lawn before it and the wards one above another
+                v += .5 * math.cos(math.radians(yaw))
             some.append((v, x, z, yaw, up / 2 + 1, q))
     if not some:
         return []

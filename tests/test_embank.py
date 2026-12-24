@@ -6,7 +6,7 @@ import pytest
 import shapely
 from scipy import ndimage
 
-from photocopy import embank
+from photocopy import embank, quays
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -571,3 +571,18 @@ def test_a_coast_that_nobody_built_keeps_its_slope():
     before = w.ground[0].copy()
     embank.lay(w)
     assert not w.data["embanked"] and np.allclose(before, w.ground[0])
+
+
+def test_a_village_on_a_lake_has_a_wall_where_a_street_runs_along_the_water_and_a_shore_elsewhere():
+    x = np.arange(-400, 401, 8.)
+    shore = [(a, -20 + 9 * np.sin(a / 13) + 5 * np.sin(a / 5)) for a in x]
+    w = harbour(shore)
+    lake = w.data["shore"]
+    street = shapely.LineString([(a, z - 5) for a, z in shore if 40 < a < 200])
+    near = w.data["near"]
+    near["water"], near["segment"] = [Feature(lake, {"subtype": "lake"})], [Feature(street, {"subtype": "road", "class": "residential"})]
+    at = quays.harbour(w, w.grids[0], sea=False)
+    x_ = w.grids[0].centres()[0]
+    assert at[(x_ > 60) & (x_ < 180)].any() and not at[x_ < 20].any()
+    near["segment"][0].props["class"] = "path"
+    assert not quays.harbour(w, w.grids[0], sea=False).any()
