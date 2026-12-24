@@ -228,6 +228,22 @@ def _over_water(peaks: list, f, wet: np.ndarray) -> np.ndarray:
     return v * np.clip(3 * wet, 0, 1)
 
 
+def _massif(peaks: list, f) -> np.ndarray:
+    """A mountain with a name that stands behind a town from one side of the picture to the other: Cape Town's is a table and no horn, and the first view had a hotel before it."""
+    v, eye = np.zeros(len(f.az)), f.eye
+    high = f.skyline
+    far = f.d[f.elev.argmax(1)]
+    wall = np.clip((high - 3) / 4, 0, 1) * (far > 2500) * (high < 40)
+    n = int(round(WIDE / STEP)) | 1
+    share = np.convolve(np.concatenate([wall[-(n // 2):], wall, wall[:n // 2]]), np.ones(n) / n, "valid")
+    for p in peaks:
+        d = math.hypot(p["x"] - eye[0], p["z"] - eye[2])
+        if p.get("known", 0) < 3 or not 2500 < d < 14000 or math.degrees(math.atan2(p["y"] - eye[1], d)) < 5:
+            continue
+        v = np.maximum(v, np.clip((26 - _between(f.az, math.degrees(math.atan2(p["x"] - eye[0], eye[2] - p["z"])))) / 10, 0, 1))
+    return v * np.clip((share - .35) / .45, 0, 1)
+
+
 def _towers(w) -> np.ndarray:
     """The rocks that stand up like towers, x y z and how high over their feet: a summit with a name and steep ground falling away on nearly all its sides (Meteora, Monument Valley)."""
     out = []
@@ -1075,7 +1091,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + _over_water(w.data.get("peaks") or [], f, wet) + 1.7 * _rocks(f, towers) + 2.2 * _cloisters(f, perched)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + _over_water(w.data.get("peaks") or [], f, wet) + 1.7 * _rocks(f, towers) + 2.2 * _cloisters(f, perched) + 1.5 * _massif(w.data.get("peaks") or [], f)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
