@@ -7,6 +7,7 @@ the rest lies in files, to be opened when it is needed.
 
 from __future__ import annotations
 
+import functools
 import json
 import math
 import re
@@ -121,7 +122,7 @@ GENERAL = re.compile(r"^(views?|maps?|interiors?|events?|history|culture|nature|
 def rank(w, sorted_by: list[dict], most: int) -> list[dict]:
     """The landmarks round a spot, the best known first. `sorted_by`: the names under which people file their pictures of them (commons.known)."""
     from . import landmarks
-    town = {v for k in ("locality", "region", "country", "county", "village", "neighborhood") for v in words(str(w.place.get(k) or ""))}
+    town = {v for k in ("locality", "localadmin", "region", "country", "county", "village", "neighborhood") for v in words(str(w.place.get(k) or ""))}
     near, out = w.data["near"], []
     pieces: dict = {}
     for f in near.get("building_part", []):
@@ -189,6 +190,40 @@ TOWER = re.compile(r"\b(tower|turm|tour|torre|toren|torn|t[åa]rn|torni|v[eě]ž
 CLOSE = re.compile(r"interior|inside|innen|intérieur|altar|organ|nave|choir|crypt|ceiling|detail|door|portal|sign\b|plaque|window|vitrail|statue|bust|tomb|relief|night|nacht|noche|plan\b|map|drawing|engraving|18\d\d|19[0-7]\d", re.I)  # a picture of less than the whole, or not as it is by day
 
 
+YEARS = range(2006, 2018)
+
+
+@functools.lru_cache(maxsize=64)
+def _of_year(place: str, year: int) -> tuple:
+    """The open photos of a town that carry a year's number: asked for once, for all its landmarks."""
+    from .sources import flickr
+    try:
+        return tuple(flickr.tagged(place, str(year)))
+    except (net.Unavailable, OSError, ValueError, SyntaxError):
+        return ()
+
+
+def round_town(w, known: set, most: int = 12) -> list:
+    """What came in while the landmarks were looked for and is of none of them: the streets, for the colours and what stands in them."""
+    from .sources import flickr
+    place = _tag(w)
+    pool = [p for y in YEARS for p in _of_year(place, y) if p.page not in known and not CLOSE.search(p.title)] if place and _of_year.cache_info().currsize else []
+    out, by = [], {}
+    for p in pool:
+        if len(out) < most and by.get(p.by, 0) < 5:
+            try:
+                out.append((p, flickr.glance(p)))
+            except (net.Unavailable, OSError, ValueError):
+                break
+            by[p.by] = by.get(p.by, 0) + 1
+    return out
+
+
+def _tag(w) -> str:
+    """The town as people write it in one word under their photos."""
+    return "".join(words(str(w.place.get("locality") or w.place.get("village") or w.place.get("localadmin") or "")))
+
+
 def listed(w, q: dict, shut: set, most: int) -> list:
     """Open photos of one landmark, by its names and not yet fetched: from Wikimedia Commons, and what is missing from Flickr's feeds."""
     from .sources import commons, flickr
@@ -213,12 +248,12 @@ def listed(w, q: dict, shut: set, most: int) -> list:
         some.sort(key=lambda p: (bool(CLOSE.search(p.title)), -min(max(p.width, p.height), 3000)))
         add(some[::max(1, len(some) // 12)] + some, commons.glance, "commons")
     if len(out) < most and "flickr" not in shut:
-        place = "".join(words(str(w.place.get("locality") or w.place.get("village") or "")))
+        place = _tag(w)
         asked = set()
         for n in q["also"][:3]:
             own = [v for v in words(n) if v not in town and v not in ("the", "of", "and", "de", "la")]
             for tags in ((place, "".join(own)), (place, *[v for v in own if v not in COMMON][:2])):
-                if len(out) >= most or tags in asked or not all(tags) or len(tags) < 2:
+                if len(out) >= most or tags in asked or not all(tags) or tags == (place,):
                     continue
                 asked.add(tags)
                 try:
@@ -227,6 +262,9 @@ def listed(w, q: dict, shut: set, most: int) -> list:
                     shut.add("flickr")
                     return out[:most + 3]
                 add([p for p in some if speaks_of(words(p.title + " " + p.tags), n, town)], flickr.glance, "flickr")
+        if len(out) < most and place:  # a feed has only the newest: with a year beside the town it has those of that year
+            for some in map(lambda y: _of_year(place, y), YEARS):
+                add([p for p in some if any(speaks_of(words(p.title + " " + p.tags), n, town) for n in q["also"][:3])], flickr.glance, "flickr")
     return out[:most + 3]
 
 
@@ -315,7 +353,8 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
             shut.add("commons")
     top = rank(w, known, 60 if only else most)
     if only:
-        top = [q for q in top if speaks_of(words(only), q["name"], set()) or speaks_of(words(q["name"]), only, set())][:3]
+        said = "".join(words(only))
+        top = ([q for q in top if speaks_of(words(only), q["name"], set()) or speaks_of(words(q["name"]), only, set())] or [q for q in top if any(said in "".join(words(n)) for n in (*q["also"], q["what"]))])[:3]
     into.mkdir(parents=True, exist_ok=True)
     roads = [f.geom for f in near.get("segment", []) if f.geom.geom_type == "LineString"]
     was = into / "sources.json"
@@ -338,6 +377,10 @@ def look(at: tuple[float, float], when, into: Path, most: int = 10, photos: bool
             sheet(some, into / f"{slug}.jpg")
             sources[slug] = [{"url": o.page, "for": q["name"][:120], "title": o.title, "credit": o.credit if "wikimedia" in o.page else f"{o.by}, Flickr, {o.licence}"} for o, _ in some]
             L.append(f"   {len(some)} open photos: {into / f'{slug}.jpg'}")
+    if streets := round_town(w, {s["url"] for some in sources.values() for s in some}) if photos and not only and "flickr" not in shut else []:
+        sheet(streets, into / "town.jpg")
+        sources["town"] = [{"url": o.page, "for": "the streets", "title": o.title, "credit": f"{o.by}, Flickr, {o.licence}"} for o, _ in streets]
+        L.append(f"{len(streets)} open photos of the town itself, some of them from farther off: {into / 'town.jpg'}")
     (into / "sources.json").write_text(json.dumps(sources, ensure_ascii=False, indent=1), encoding="utf-8")
     quiet = [n for n in ("commons", "flickr") if n in shut]
     text = ["Best known here, by the map and by what people photograph:", *L]

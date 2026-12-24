@@ -128,7 +128,7 @@ export class Cars {
   private constructor(sky: Sky, doc: WorldDoc, private readonly kit: Kit, private readonly walls: Walls) {
     const cc = (doc.place.cc ?? '').toUpperCase(), tar = doc.roads?.tar ?? [0.10, 0.098, 0.095];
     this.choice = new Choice(doc, kit.index);
-    this.plate = plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates);
+    this.plate = plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates, new Date(doc.time.utc).getUTCFullYear());
     this.k = shared(sky, this.plate, 0.35 + 1.3 * (doc.traffic?.dirt ?? 0.3), tar);
     this.paint = [carMaterial(this.k, false, true), carMaterial(this.k)];
     this.rubber = carMaterial(this.k, true);
@@ -154,7 +154,8 @@ export class Cars {
 
   /** Cars that stay where they are. */
   setParked(list: CarAt[]): void {
-    this.parked = list.map((at) => ({ at, look: this.choice.look(at.kind, at.seed) }));
+    const looks = this.choice.apart(list);
+    this.parked = list.map((at, i) => ({ at, look: looks[i] }));
     this.facts = new Float32Array(list.length * F);
     this.from.set(1e9, 0, 0);
     this.parked.forEach(({ at, look }, i) => { void this.fetch(look.design); this.record(at, look, this.facts, i * F); });
@@ -236,7 +237,7 @@ export class Cars {
         out = add(out, lay(new THREE.BoxGeometry(f.w + 0.018, f.h + 0.018, 0.012), 0.006), MAT.plastic, 0.6);
       });
       if (d.seat[1]) for (const [g, mat] of driver(level)) out = add(out, g.translate(d.seat[0] * (this.choice.other ? -1 : 1), d.seat[1], d.seat[2]), mat, 0.45);
-    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 7 : 14;
+    } else for (const z of d.axles) for (const s of [-1, 1]) { const n = level ? 7 : 18;
       const r = d.wheelR, x = d.three && z > 0 ? (s * d.wheelW) / 2 : s * d.wheelX;
       if (z > d.zf) break; // on rails
       out = add(out, new THREE.CylinderGeometry(r, r, d.wheelW, n, 1, true).rotateZ(Math.PI / 2).translate(x - (s * d.wheelW) / 2, r, z), MAT.rubber, 0.5);

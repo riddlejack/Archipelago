@@ -110,9 +110,18 @@ def test_the_catalogue_says_only_what_the_viewer_can_grow():
         assert set(q.floras) <= homes and q.per and 0 < q.h[0] < q.h[1]
         assert re.match(r"[A-Z][a-z-]+( |$)", q.latin), q.latin
         assert not q.flowers or "m" in q.known
-    looks = {t.look for w in flora.woods().values() for part in w.values() for t in part} | {t.look for T in flora.towns().values() for t in T}
+    looks = {t.look for w in flora.woods().values() for part in w.values() for t in part} | {t.look for T in (*flora.towns().values(), *(c[-1] for c in flora._cities())) for t in T}
     assert looks <= set(trees.NAMES)
     assert all(f.low in trees.NAMES and f.kind in "mediterranean alpine desert steppe boreal heath temperate tropic".split() for f in flora.floras().values())
+
+
+def test_a_famous_city_has_its_own_street_trees():
+    def town(lat, lon, elev):
+        return [t.latin for t, _ in flora.trees(flora.at(lat, lon), elev)["town"]]
+    seville, washington, hongkong, orleans, pretoria, atlanta = (town(*w) for w in ((37.39, -5.99, 10), (38.9, -77.03, 10), (22.29, 114.17, 10), (29.96, -90.07, 1), (-25.76, 28.23, 1371), (33.75, -84.39, 320)))
+    assert seville[0] == "Citrus x aurantium" and hongkong[0] == "Ficus microcarpa" and orleans[0] == "Quercus virginiana" and pretoria[0] == "Jacaranda mimosifolia"
+    assert "Sabal palmetto" not in washington and "Acer platanoides" not in atlanta and "Platanus x hispanica" not in hongkong
+    assert not {"Mangifera indica", "Delonix regia"} & set(pretoria)  # frost
 
 
 def test_brush_covers_as_much_as_it_should():
@@ -185,7 +194,7 @@ def _tables():
 
 def test_every_name_is_one_the_published_flora_knows():
     known = natives.species()
-    assert not ({latin for latin, *_ in _tables()} | {t.latin for T in flora.towns().values() for t in T}) - set(known)
+    assert not ({latin for latin, *_ in _tables()} | {t.latin for T in (*flora.towns().values(), *(c[-1] for c in flora._cities())) for t in T}) - set(known)
     assert known["Artemisia tridentata"][1] > {"WYO", "NEV"} and not known["Artemisia tridentata"][3]
 
 
@@ -248,3 +257,17 @@ def test_no_trunk_stands_in_the_road():
     assert abs(P[0, 1] - 4.15 - .022 * 18) < 1e-3 and P[0, 3] == 5
     assert P[1, 3] == 0
     assert (P[2:] == T[2:]).all()
+
+
+def test_no_tree_on_tundra_or_high_ice_but_in_high_towns():
+    kinds = lambda lat, lon, up, part: [t.name for t, _ in flora.trees(flora.at(lat, lon), up)[part]]
+    for lat, lon, up in ((78.22, 15.63, 10), (63.75, -68.5, 20), (28.004, 86.857, 5300), (-77.85, 166.68, 20)):
+        assert not kinds(lat, lon, up, "land") and not kinds(lat, lon, up, "town")
+    assert kinds(-16.5, -68.17, 3800, "town") and kinds(29.65, 91.1, 3650, "town") and kinds(33.2, 103.9, 2500, "land")
+
+
+def test_streets_are_planted_with_what_lives_there():
+    street = lambda lat, lon, up: {t.name for t, _ in flora.trees(flora.at(lat, lon), up)["town"]}
+    assert "olive" not in street(34.555, 69.21, 1800) and "olive" not in street(39.93, 32.86, 900) and "olive" in street(41.12, 16.87, 10)
+    assert "jacaranda" in street(9.03, 38.74, 2350) and "mango" not in street(9.03, 38.74, 2350) and "mango" in street(6.5, 3.4, 10)
+    assert "London plane" not in street(55.03, 82.92, 150) and "date palm" in street(31.63, -7.98, 460)

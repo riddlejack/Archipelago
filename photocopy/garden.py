@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
-from . import flora
+from . import flora, library
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
@@ -34,7 +34,7 @@ BEDS = {
         Japanese pittosporum | Pittosporum tobira | sclero | #44662f | .7-1.2 | 1.1 | .6 | | green
     """,
     "cold": """
-        rugosa rose | Rosa rugosa | rosebush | #41682f | .6-1.1 | .8 | 2 | #c83c86 #ece6e2 @6-9 | twigs
+        rugosa rose | Rosa rugosa | briar | #41682f | .6-1.1 | .8 | 2 | #c83c86 #ece6e2 @6-9 | twigs
         shrubby cinquefoil | Dasiphora fruticosa | shrub | #5c7a44 | .5-.9 | .8 | 1.5 | #e8c42c @6-9 | twigs
         smooth hydrangea | Hydrangea arborescens | hydrangea | #4c7434 | .7-1.1 | .9 | 1.2 | #e6e8d4 @7-9 | twigs
         shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | 1 | #ece9de @6-8 | gone
@@ -46,27 +46,29 @@ BEDS = {
         lavender | Lavandula angustifolia | lavender | #83907a | .4-.65 | .6 | 2 | #7a68b8 @5-8 | green
         rosemary | Salvia rosmarinus | lavender | #5c7050 | .5-.9 | .8 | 1.4 | #8c9ccc @1-5 | green
         oleander | Nerium oleander | broom | #51703c | 1.0-2.0 | 1.5 | 1 | #dc6c94 #ece4e0 #c43848 @5-10 | green
-        zonal geranium | Pelargonium × hortorum | rosebush | #5a8038 | .3-.5 | .45 | 1.4 | #cc2430 #e07ca0 @4-11 | green
+        zonal geranium | Pelargonium × hortorum | geranium | #5a8038 | .3-.5 | .45 | 1.4 | #cc2430 #e07ca0 @4-11 | green
         rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .7 | .9 | #b3182a #e58aa4 #ece2c4 @4-11 | twigs
         Japanese pittosporum | Pittosporum tobira | sclero | #44662f | .7-1.3 | 1.1 | 1 | | green
         lavender cotton | Santolina chamaecyparissus | cushion | #98a08c | .3-.45 | .6 | .8 | #e0bc28 @6-7 | green
     """,
     "tropic": """
         jungle geranium | Ixora coccinea | hydrangea | #3c6a28 | .6-1.1 | .8 | 2 | #d83c20 #e88c30 @1-12 | green
-        Chinese hibiscus | Hibiscus × rosa-sinensis | rosebush | #3d6b27 | .8-1.6 | 1.1 | 1.6 | #cc1c2c #e88ca0 #e8b42c @1-12 | green
+        Chinese hibiscus | Hibiscus × rosa-sinensis | hibiscus | #3d6b27 | .8-1.6 | 1.1 | 1.6 | #cc1c2c #e88ca0 #e8b42c @1-12 | green
         garden croton | Codiaeum variegatum | broadshrub | #8c7a22 | .6-1.2 | .8 | 1.3 | | green
         parrot's flower | Heliconia psittacorum | broad | #4c7c2c | .8-1.5 | .7 | 1 | | green
-        largeleaf lantana | Lantana × strigocamara | rosebush | #4f7432 | .4-.7 | .7 | 1 | #e8a024 #d85c8c @1-12 | green
+        largeleaf lantana | Lantana × strigocamara | geranium | #4f7432 | .4-.7 | .7 | 1 | #e8a024 #d85c8c @1-12 | green
         jade bush | Duranta erecta | sclero | #7c9a30 | .4-.7 | .6 | 1 | | green
     """,
     "dry": """
         oleander | Nerium oleander | broom | #51703c | 1.0-2.0 | 1.5 | 1.4 | #dc6c94 #ece4e0 @4-10 | green
-        largeleaf lantana | Lantana × strigocamara | rosebush | #4f7432 | .4-.7 | .8 | 1.4 | #e8a024 #d85c8c @4-11 | green
+        largeleaf lantana | Lantana × strigocamara | geranium | #4f7432 | .4-.7 | .8 | 1.4 | #e8a024 #d85c8c @4-11 | green
         Texas sage | Leucophyllum frutescens | shrub | #8a9484 | .7-1.3 | 1.2 | 1 | #b070c0 @6-10 | green
         century plant | Agave americana | rosette | #7c9284 | .6-1.1 | 1.6 | .6 | | green
         rosemary | Salvia rosmarinus | lavender | #5c7050 | .5-.8 | .9 | .8 | #8c9ccc @1-5 | green
     """,
 }
+# forms whose flowers the viewer builds petal by petal (viewer/src/plant-blossom.ts)
+BRED = ("rosebush", "briar", "geranium", "hibiscus")
 # what a clipped hedge is of, low and high; and one between fields
 HEDGES = {
     "cool": (("box", "Buxus sempervirens", "#4f6a2c"), ("privet", "Ligustrum ovalifolium", "#526f30"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
@@ -76,6 +78,8 @@ HEDGES = {
     "tropic": (("jungle geranium", "Ixora coccinea", "#3c6a28"), ("weeping fig", "Ficus benjamina", "#3c6828"), ("Chinese hibiscus", "Hibiscus × rosa-sinensis", "#3d6b27")),
     "dry": (("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c")),
 }
+# what else has seeded itself into one between fields that nobody clips square, and how much of it
+SEEDED = {"Crataegus monogyna": (("blackthorn", "Prunus spinosa", "#44592d", .25), ("dog rose", "Rosa canina", "#4c6632", .12)), "Salix phylicifolia": (("alpine currant", "Ribes alpinum", "#4d7030", .12),)}
 # how long a leaf of each is, metres, and how its twigs are set: small round leaves in rows, small and pointed, broad, or needles
 TWIGS = ("small", "round", "broad", "needle")  # (in this order in the viewer: `hedge` in plant-bush.ts)
 LEAVES = {"Buxus sempervirens": (.019, "round"), "Ligustrum ovalifolium": (.034, "broad"), "Crataegus monogyna": (.032, "small"), "Taxus baccata": (.022, "needle"),
@@ -261,7 +265,7 @@ def plant(w) -> dict | None:
     for geom, high in hedges:
         for line in _lines(geom):
             mid = line.mean(0)
-            urban = town(mid)
+            urban = town(mid) or any(b.distance(geom) < 2 for b, _, _ in beds)  # (or along somebody's flower bed)
             h = _metres(high)
             told += h is not None
             if h is None and over is not None:
@@ -276,8 +280,22 @@ def plant(w) -> dict | None:
                 h = .5  # round shrubs that come to the hip
             h = float(np.clip(h or (1.0 if urban else 1.7), .2, 5))
             h = min((.25, .4, .6, .8, 1.0, 1.3, 1.6, 2.0, 2.6, 3.4, 4.5), key=lambda v: abs(math.log(v / h)))
-            row = HEDGES["north" if abs(w.frame.lat) > 61 else which]  # neither box nor hawthorn is much planted in Iceland or Lapland
+            north = abs(w.frame.lat) > 61
+            row = HEDGES["north" if north else which]  # neither box nor hawthorn is much planted in Iceland or Lapland
             kind = row[0 if h < 1.15 else 1] if urban else row[2 if h > .9 else 0]
+            if north or not urban:  # a row of bushes grown into each other: nobody trims it to a box
+                shrubs = [(*(row[2] if north else kind), 1.), *SEEDED.get(row[2][1] if north else kind[1], ())]
+                first_ = by.setdefault((shrubs[0][1], h, False), len(kinds))
+                if first_ == len(kinds):
+                    kinds += [dict(form="shrub", name=f"{q[0]} hedge", latin=q[1], leaf=flora._rgb(q[2]), bloom=None, h=(round(h * .8, 2), round(h * 1.2, 2)), months=(1, 0), winter="twigs") for q in shrubs]
+                p, a = _run(line, .5 * h)
+                p = p + np.column_stack([-np.sin(a), np.cos(a)]) * rng.normal(0, .09 * h, len(p))[:, None]
+                p = p[inside(p) & ~np.isin(at(p), (ASPHALT, BED, ROOFTOP, DECK))]
+                n = len(p)
+                metres += .5 * h * n
+                which_ = rng.choice(len(shrubs), n, p=[1 - sum(q[3] for q in shrubs[1:]), *(q[3] for q in shrubs[1:])])
+                rows.append(np.column_stack([first_ + which_, p, h * np.clip(rng.normal(1, .11, n), .75, 1.3), rng.uniform(0, 2 * np.pi, n), rng.uniform(.9, 1.1, n), rng.uniform(.88, 1.12, n)]))
+                continue
             broad, long = round(.26 + .30 * h, 2) if urban else round(.5 + .42 * h, 2), round(min(1.5, .36 + .62 * h), 2)
             if (key := (kind[1], h, urban)) not in by:
                 by[key] = len(kinds)
@@ -318,9 +336,19 @@ def plant(w) -> dict | None:
     if metres:
         w.note("hedges", "mapped", "Overture infrastructure", f"{metres:,.0f} m of hedge stand where the map draws them; " + (f"{told} of them with the height it tells, the rest " if told else "") + ("as tall as the laser met them" if over is not None else "as tall as is usual") + "; which shrub each is of is inferred from the climate")
     if n_beds or n_walled:
-        names = ", ".join(dict.fromkeys(q["name"] for q in kinds if q["form"] != "hedge"))
+        names = ", ".join(dict.fromkeys(q["name"] for q in kinds if not q["name"].endswith("hedge")))
         w.note("garden beds", "inferred", "Overture land use, the climate and the month", " and ".join([f"{n_beds} beds lie where the map has them"] * (n_beds > 0) + [f"{n_walled} between the bends of a street, where nothing says so"] * (n_walled > 0)) + f"; what is planted in them is what gardeners of such a climate plant most ({names}), and each plant's place is invented")
     return dict(kinds=kinds, stand=A)
+
+
+def twigs(k: dict) -> str | None:
+    """Whose twigs a garden plant wears, out of the library."""
+    return None if k["form"] in ("hedge", "broad") else library.twigs(k["latin"], "shrub" if k["form"] in BRED else k["form"])
+
+
+def wear(k: dict, brush: dict) -> dict:
+    """And how: what gardeners have bred keeps its own full flowers and its own upright bush, whatever its wild kin's are like."""
+    return brush if k["form"] not in BRED else dict(file=brush["file"], look={q: brush["look"][q] for q in ("len", "gap", "aspect") if q in brush["look"]})
 
 
 def clear(w, low: np.ndarray) -> None:

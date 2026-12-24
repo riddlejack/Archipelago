@@ -1,5 +1,6 @@
 """One species, made and packed for the viewer: `python library/make/pack.py [id ...]` (all of them without names).
-With SHAPE=1 only how the tree stands is made again, which takes seconds.
+With SHAPE=1 only how the tree stands is made again, which takes seconds. With ELSEWHERE=FOLDER a tree doesn't come with
+Photocopy: its files go to that folder, to be put where `away` in index.json says, and worlds fetch it when they want it.
 
 What comes out, in photocopy/library/:
 
@@ -24,6 +25,7 @@ import json
 import math
 import multiprocessing
 import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -327,7 +329,7 @@ def clad(sp: dict) -> dict:
     """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`, a height below nought where its edge is level and sharp)."""
     lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     up = sp.get("upper")
-    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch", "broad") if k in sp} | (dict(fruit=True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"] * (-1 if up.get("level") else 1)]) if up else {})
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch", "broad") if k in sp} | (dict(fruit="truss" if sp["flower"].get("many", 1) > 1 else True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"] * (-1 if up.get("level") else 1)]) if up else {})
 
 
 def reshape(ident: str, sp: dict) -> dict:
@@ -339,8 +341,8 @@ def reshape(ident: str, sp: dict) -> dict:
     body, _ = standing(ident, sp)
     f.write_bytes(gzip.compress(raw[:4 + struct.unpack_from("<I", raw)[0]] + body + near, 9, mtime=0))
     row = json.loads((OUT / "index.json").read_text())["assets"][ident]
-    row.pop("upper", None), row.pop("slim", None)
-    return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | clad(sp)
+    row.pop("upper", None), row.pop("slim", None), row.pop("sums", None)
+    return row | dict(h=sp["h"], r=sp["r"], base=sp.get("base", .2)) | {"for": sp["stands_for"]} | clad(sp)
 
 
 def pitched(ident: str, sp: dict) -> dict:
@@ -367,6 +369,12 @@ def main(names: list[str]) -> None:
     # Blender keeps one scene a process, so several species are several processes, and none does more than one
     with multiprocessing.get_context("spawn").Pool(min(len(names or SPECIES), os.cpu_count() or 1), maxtasksperchild=1) as pool:
         for ident, row in pool.imap_unordered(_one, names or list(SPECIES)):
+            if away := os.environ.get("ELSEWHERE"):
+                row["sums"] = {}
+                for part, end in dict(shape=".bin.gz", image=".webp", facts=".n.webp").items():  # as PARTS in photocopy/library.py
+                    made = OUT / f"{ident}{end}"
+                    row["sums"][part] = hashlib.sha256(made.read_bytes()).hexdigest()
+                    shutil.move(made, Path(away) / made.name)
             index["assets"][ident] = row
             print(f"{ident}: {row['size'] / 1024:.0f} KB, {row['sprays']} sprays, cover {row['cover']}", flush=True)
             index["assets"] = dict(sorted(index["assets"].items()))

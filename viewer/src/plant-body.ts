@@ -19,6 +19,8 @@ export class Plant {
   stiff = false;
   /** it creeps, and lies along a slope */
   clings = false;
+  /** it is far wider than tall, so its width says how large it looks */
+  mat = false;
   /** how tall it was grown to be, metres; 0 if it is the same at any height */
   meant = 0;
   /** and the height at which its leaves are as large as its kind has them */
@@ -72,7 +74,10 @@ export class Plant {
     const K = 10, tall = Math.max(...tufts.map((t) => t.p.y)), wide = Math.max(...tufts.map((t) => Math.hypot(t.p.x, t.p.z))), mean = Array.from({ length: K }, (_, i) => {
       const a = (i / K) * 6.283, d = tufts.filter((t) => t.p.y < tall * 0.6 && t.p.x * Math.cos(a) + t.p.z * Math.sin(a) > 0.86 * Math.hypot(t.p.x, t.p.z)).map((t) => Math.hypot(t.p.x, t.p.z)).sort((p, q) => q - p);
       return d[Math.floor(d.length * 0.4)] ?? wide * 0.6;
-    }), at = onSheet(SOLID, 0, 0.5), row = (y: number, k: number, occ: number) => mean.map((m, i) => { const a = (i / K) * 6.283, q = m * k * (0.95 + r() * 0.1); return this.vert(Math.cos(a) * q, y * tall, Math.sin(a) * q, new V(Math.cos(a), 0.6, Math.sin(a)).normalize(), ...at, c, -occ); });
+    }), feet = mean.map((m, i) => { // where nothing grows down to the ground it draws in at its foot, or it stands there like a pot
+      const a = (i / K) * 6.283, d = tufts.filter((t) => t.p.y < tall * 0.3 && t.p.x * Math.cos(a) + t.p.z * Math.sin(a) > 0.7 * Math.hypot(t.p.x, t.p.z)).map((t) => Math.hypot(t.p.x, t.p.z)).sort((p, q) => q - p);
+      return Math.min(m, d.length > 2 ? d[Math.floor(d.length * 0.4)] : 0.35 * m);
+    }), at = onSheet(SOLID, 0, 0.5), row = (y: number, k: number, occ: number) => mean.map((m, i) => { const a = (i / K) * 6.283, q = (y ? Math.min(m, 0.4 * m + feet[i]) : feet[i]) * k * (0.95 + r() * 0.1); return this.vert(Math.cos(a) * q, y * tall, Math.sin(a) * q, new V(Math.cos(a), 0.6, Math.sin(a)).normalize(), ...at, c, -occ); });
     this.group(0.05, new V(0, 0, 0));
     const rows = [row(0, 0.84, 0.15), row(0.34, 0.74, 0.35), row(0.58, 0.42, 0.45)], top = this.vert(0, 0.66 * tall, 0, UP, ...at, c, -0.5);
     for (const [lo, hi] of [[rows[0], rows[1]], [rows[1], rows[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
@@ -129,6 +134,11 @@ export class Plant {
     });
   }
 
+  /** One corner of a petal, at (s, t) of its picture. */
+  petalAt(p: THREE.Vector3, n: THREE.Vector3, s: number, t: number, c: C3, occ: number, cell: number): number {
+    return this.vert(p.x, p.y, p.z, n, ...onSheet(cell, s, t), c, occ);
+  }
+
   /** A strap along a path, tapering. `fold` lifts its edges into a gutter. */
   strap(path: THREE.Vector3[], half: (t: number) => number, wide: THREE.Vector3, c: (t: number) => C3, occ: (t: number) => number, cell = SOLID, fold = 0): void {
     let last: number[] | null = null;
@@ -167,7 +177,7 @@ export class Plant {
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
       const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + Math.round(this.meant * 100) * 32], i * 12);
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + Math.round(this.meant * 100) * 64], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }
@@ -175,7 +185,7 @@ export class Plant {
 
 /** Every plant of a place in one picture of numbers, so that one draw can hold them all. Three texels a corner, 1024 corners to three rows. */
 export class Herbarium {
-  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean }[] = [];
+  readonly plants: { first: number; ranks: Float32Array; radius: number; tall: number; solid: boolean; stiff: boolean; mat: boolean }[] = [];
   private readonly parts: Float32Array[] = [];
   private n = 0;
 
@@ -185,7 +195,7 @@ export class Herbarium {
     const { corners, ranks } = p.quads(), whole = Math.ceil(ranks.length / PIECES) * PIECES, d = new Float32Array(whole * 48);
     d.set(corners);
     this.parts.push(d);
-    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff });
+    this.plants.push({ first: this.n, ranks, radius, tall, solid: p.solid, stiff: p.stiff, mat: p.mat });
     this.n += whole;
     return this.plants.length - 1;
   }
@@ -210,6 +220,7 @@ export const petal = (c: C3): C3 => {
   if (Math.max(...c) - Math.min(...c) <= 0.25) return scale(c, 0.83);
   return c[0] > 0.4 && c[1] > 0.3 && c[2] < 0.15 ? [c[0] * 0.34, c[1] * 0.38, c[2] * 0.34] : scale(c, 0.59);
 };
+export const gauss = (r: R): number => (r() + r() + r() - 1.5) * 1.15;
 export const scale = (c: C3, k: number, warm = 0): C3 => [c[0] * k * (1 + warm), c[1] * k, c[2] * k * (1 - warm)];
 export const bend = (r: R, a: THREE.Vector3, b: THREE.Vector3, n: number, kink: number): THREE.Vector3[] => Array.from({ length: n + 1 }, (_, i) => {
   const f = i / n, e = i && i < n ? kink : 0, q = a.clone().lerp(b, f);

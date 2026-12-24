@@ -1,4 +1,5 @@
 // Motor scooters and motorcycles, parked: what they look like, how many a country has, and where they are left.
+import { crushAt } from './crush';
 import { ASPHALT, along, hash, type At, type Built, type Ground, type Road, type Roads, type Slot } from './roads';
 import { GLOW, both, type Kit, type Prop } from './props';
 
@@ -142,7 +143,7 @@ export class Rows {
   /** Streets too narrow for a row of cars. `free` says whether a spot is still empty and open. */
   strips(put: Put, free: (x: number, z: number, road: Road, onRoad: boolean) => boolean, span: (r: Road) => [number, number]): void {
     if (this.few || this.share <= 0) return;
-    const p: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, bustle = (this.roads.doc.folk?.crush ?? []).filter((c) => c.bare);
     for (const r of this.roads.roads) {
       if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'service'].includes(r.c) || r.line.len < 14) continue;
       const [s0, s1] = span(r), lane = r.lanes[0].length + r.lanes[1].length;
@@ -154,7 +155,7 @@ export class Rows {
         if (!gap) continue;
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
           const id = r.id * 131 + side * 57 + run, many = 2 + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
-          if (hash(id, 412) < this.share * Math.min(1, busy / 0.22)) for (let j = 0; j < many && s < s1; j++, s += gap) {
+          if (hash(id, 412) < this.share * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
             along(r.line, s, p);
             const x = p.x - p.dz * off * sign, z = p.z + p.dx * off * sign, onAsphalt = this.ground.classAt(x, z) === ASPHALT;
             if (this.built.solid(x, z) || onAsphalt !== on && !on || !free(x, z, r, on) || this.roads.crosses.some((c) => c.road === r && Math.abs(c.s - s) < 4)) continue;

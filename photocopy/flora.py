@@ -20,6 +20,7 @@ import numpy as np
 
 from .buildings import linear
 from .flora_plants import BY_HAND, PLANTS
+from .flora_towns import CITIES
 from .flora_trees import TOWNS, TREES
 from .flora_where import EDGES, FLORAS, SWARDS
 from .sources import ecoregions, natives
@@ -202,6 +203,23 @@ def towns() -> dict[str, list[Tree]]:
 
 
 @functools.lru_cache(1)
+def _cities() -> list[tuple[float, float, float, list[Tree]]]:
+    out = []
+    for line in filter(None, CITIES.strip().splitlines()):
+        where, _, T = line.partition(":")
+        _, spot, km = where.split()
+        out.append((*map(float, spot.split(",")), float(km), _trees(T)))
+    return out
+
+
+def city(lat: float, lon: float) -> list[Tree] | None:
+    """What a famous city plants, if this is in one (flora_towns.py)."""
+    near = [(math.hypot(lat - a, (lon - o) * math.cos(math.radians(lat))) * 111.2 / km, T) for a, o, km, T in _cities()]
+    far, T = min(near, key=lambda n: n[0])
+    return T if far <= 1 else None
+
+
+@functools.lru_cache(1)
 def swards() -> dict[str, dict]:
     out = {}
     for key, grass, g, s, tone, year in _rows(SWARDS):
@@ -272,6 +290,12 @@ def treeline(p: Place, elev: float = 0) -> float:
     """Metres above the sea where the last trees stand."""
     lines = [(w[0], floras()[n].treeline(p.lat)) for n, w in p.homes if floras()[n].kind != "alpine"]
     return max(lines)[1] if lines else -1e4
+
+
+def last_trees(p: Place) -> float:
+    """The same for a rule: below the sea where none grow at all; and where the map knows only the meadows on top (Cusco, Lhasa), what holds for such mountains."""
+    line = treeline(p)
+    return line if line > 0 or p.region.biome == 11 else 3900.
 
 
 SHORE = {"aucoast", "tasmania", "nzsouth", "nznorth", "nztussock", "patagonia", "valdivia", "subantarctic"}
@@ -475,6 +499,21 @@ def reeds(realm: str) -> list[dict]:
     return out
 
 
+def _street(town: str, p: Place, elev: float) -> str:
+    """What is planted in a town where its flora alone would say the wrong thing: one flora goes from Ankara to Kabul, one from Kyiv to Novosibirsk."""
+    if town == "af" and elev > 1350:
+        return "afhigh"  # Nairobi, Addis Ababa, Kigali: jacarandas and gum trees, too cool for mangoes
+    if town in ("med", "ca") and 44 < p.lon < 72 and 27 < p.lat < 41 or town == "med" and p.lon > 29 and p.lat > 36.5 and elev > 650:
+        return "iran"  # snow in winter: no olive lives through it
+    if town == "med" and -12 < p.lon < 11 and p.lat < 34:
+        return "maghreb"
+    if town in ("eu", "ca") and p.lon > 58 and p.lat > 48:
+        return "sib"
+    if town == "sa" and p.lat < -45:
+        return "patag"
+    return town
+
+
 def trees(p: Place, elev: float) -> dict:
     """The trees at one height, on ordinary `land`, beside a `river` and in `town`: lists of (Tree, share), each adding up to one.
     Also how `tall` they get, and the look of the `low` tree of open country."""
@@ -486,7 +525,7 @@ def trees(p: Place, elev: float) -> dict:
         line = treeline(p) if line < 0 else line
         near = 1.0 if F.kind == "alpine" else float(np.interp(elev - line, [-450, 0, 150], [1, .55, .4]))
         tall += w / total * F.tall * near
-        for part, T in (*woods()[f].items(), ("town", towns()[F.town])):
+        for part, T in (*woods()[f].items(), ("town", towns()[_street(F.town, p, elev)])):
             T = [t for t in T if t.lat[0] <= p.lat <= t.lat[1] and t.lon[0] <= p.lon <= t.lon[1]] or T
             if part != "town":  # in a town they are planted
                 native = [t for t in T if p.ours(t) is t]
@@ -501,8 +540,16 @@ def trees(p: Place, elev: float) -> dict:
             for t, m in zip(T, much):
                 if m > 0:
                     out[part][t] = out[part].get(t, 0) + w / total * m / sum(much)
+    own = city(p.lat, p.lon)
+    if own:
+        out["town"] = {t: t.share for t in own}
+    # nothing with a trunk stands on open tundra, on ice, or far above the last trees, not even where people live (Iqaluit, Longyearbyen, Everest's camps)
+    above = elev - last_trees(p)
+    if above > (0 if p.region.biome == 11 else 350):
+        planted = p.region.biome != 11 and elev < 4600  # (La Paz and Lhasa do have streets of trees)
+        out = {k: {t: m for t, m in v.items() if t.look == "willow" or k == "town" and planted} for k, v in out.items()}
     for part in out:
-        s = sum(out[part].values())
+        s = sum(out[part].values()) or 1
         out[part] = sorted(((t, m / s) for t, m in out[part].items()), key=lambda t: -t[1])
     return dict(out, tall=round(tall, 3) or .5, low=floras()[next(iter(z), "sahara")].low)
 

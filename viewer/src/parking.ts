@@ -14,6 +14,8 @@ export interface Slot {
 export type Pick = (seed: number, fit: (kind: string) => boolean, open: boolean) => { kind: string; colour: number };
 
 const KERB = 0.12;
+/** Two paints nobody would tell apart in passing. */
+const alike = (a: number, b: number): boolean => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) < 70;
 
 export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   const look = { ...PLAIN, ...roads.doc.traffic }, rules = { junction: 5, crossing: 5, hydrant: 4, stop: 12, driveway: 1, hill: false, ...look.rules }, out: Slot[] = [];
@@ -45,7 +47,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       const id = r.id * 1009 + side * 503 + i, one = (n: number) => pick(20000 + id + n * 500009, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw') && (how === 'park' || SIZE[k][0] < (how === 'half' ? 5.4 : 5)), !r.town);
       // two alike close together look like a mistake, though in a street it happens
       let n = 0, car = one(0);
-      while (n < 4 && last.some((o) => o.colour === car.colour && (o.kind === car.kind || n < 1))) car = one(++n);
+      while (n < 7 && last.some((o, k) => o.kind === car.kind && (k < 1 && n < 3 || alike(o.colour, car.colour)) || n < 1 && o.colour === car.colour)) car = one(++n);
       const { kind, colour } = car, seed = 20000 + id + n * 500009, [len, wid] = SIZE[kind] ?? SIZE.sedan;
       // at a slant half way between along the kerb and nose to it
       const slant = how === 'angled' ? 0.8 : how === 'square' ? Math.PI / 2 : 0, gap = look.park_gap * (0.6 + 0.8 * hash(id, 9)), pitch = slant ? (wid + 0.72) / Math.sin(slant) : len + gap, half = slant ? pitch / 2 : len / 2;

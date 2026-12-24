@@ -19,9 +19,9 @@ from .buildings import ACCENT, BLANK, BRICKS, GILT, GLASS, IRON, LEVEL, PITCHED,
 from .facades import linear
 
 # what a face is made of, as the shader counts them
-ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL = range(18)
-# sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board. ROD: round and smooth. PIERCED: a panel of quatrefoils
-BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK, ROD, PIERCED = range(13)
+ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL, MARBLE, INLAY, JALI, CARVED, LICHEN, SOIL = range(24)
+# sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board. ROD: round and smooth. PIERCED: a panel of quatrefoils. HEWN: cut from stone or timber, so no rivets and no rust
+BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK, ROD, PIERCED, HEWN = range(14)
 ROUND, FLAT = (ROPE, CABLE, ROD), (RAIL, NET, FENCE)
 CELL = 480.0  # metres to a side of what is drawn in one go
 MEMBER = 12  # numbers a member
@@ -127,7 +127,7 @@ def pack(kit: Kit) -> dict | None:
         arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
         fronts = {f: i for i, f in enumerate(dict.fromkeys(s for s in kit.S if isinstance(s, Front)))}
         S = np.array([(FRONTS + fronts[s] if fronts[s] < MOST_FRONTS else STOREYS) if isinstance(s, Front) else s for s in kit.S])
-        own = np.isin(S, (TILE, GLAZING, STOREYS)) | (S >= FRONTS)  # rows of tiles and of panes are told where they lie, whichever way their face looks
+        own = np.isin(S, (TILE, GLAZING, STOREYS, INLAY)) | (S >= FRONTS) | (np.asarray(kit.F) < -2.5e4)  # rows of tiles and of panes are told where they lie, whichever way their face looks
         arc[own] = np.asarray(kit.U, np.float32)[own, 0]
         C = {c: linear(c) for c in set(kit.C)}
         col = np.array([C[c] for c in kit.C])

@@ -65,3 +65,11 @@ def test_a_rock_in_the_surf_has_flat_faces_and_keeps_its_size():
     got = upright._faced(Y, R, T, -253.3, -76.5)
     assert (got <= R + 1e-6).all() and .6 < got[0].mean() / R[0].mean() < .98
     assert (got == upright._faced(Y, R, T, -253.3, -76.5)).all()  # the same each time
+
+
+def test_the_cracks_drawn_near_the_eye_lie_between_the_same_blocks():
+    # the shader works out the same whole numbers again for each pixel; here only that nobody changes them in one place alone
+    hew, cracks = ((VIEWER / "src" / f).read_text() for f in ("hew.ts", "cracks.ts"))
+    for number in ("0x5bf03635", "0x27d4eb2d", "0x165667b1", "0x9e3779b1", "0x2c1b3c6d", "0.76", "0.38", "131", "0.35", "23"):
+        assert number in hew and number in cracks, number
+    assert "layOut(lie)" in cracks and "layOut(lie, level)" in hew

@@ -340,18 +340,23 @@ export class Sky {
 
   /** Air: each colour fades on its own, blue first, and the light gathered on the way comes in its place. */
   private fog(): N {
-    return Fn(() => {
-      const v = positionWorld.sub(cameraPosition), dist = length(v).toVar(), d = v.div(max(dist, 0.001));
-      const a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a).toVar(), level = abs(dy).lessThan(2).toVar(), rise = select(level, float(1), dy).toVar();
-      // how thick the air is on the whole along the way: it thins with height, and haze much the faster
-      const mean = (h: N) => { const ea = exp(a.negate().div(h)), eb = exp(b.negate().div(h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
-      const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(this.thin))).mul(dist).toVar();
-      const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
-      const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
-      const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
-      const thin = exp(deep.negate()).toVar(), t = mix(thin, vec3(dot(thin, vec3(1 / 3))), this.lid.mul(0.9)).toVar(), print = this.printed(own.div(max(oneMinus(t.y), 0.02)));
-      return vec4(output.rgb.mul(t).add(own.mul(print)).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))), output.a);
-    })();
+    return Fn(() => { const { left, gained } = this.between(); return vec4(output.rgb.mul(left).add(gained), output.a); })();
+  }
+
+  /** The air between the eye and this pixel's place: how much of each colour is left on the way, and what the way adds. (Inside a Fn.) */
+  between(): { left: N; gained: N } {
+    const v = positionWorld.sub(cameraPosition), dist = length(v).toVar(), d = v.div(max(dist, 0.001));
+    const a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a).toVar(), level = abs(dy).lessThan(2).toVar(), rise = select(level, float(1), dy).toVar();
+    // how thick the air is on the whole along the way: it thins with height, and haze much the faster
+    const mean = (h: N) => { const ea = exp(a.negate().div(h)), eb = exp(b.negate().div(h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
+    const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(this.thin))).mul(dist).toVar();
+    const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
+    const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
+    const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
+    const thin = exp(deep.negate()).toVar(), t = mix(thin, vec3(dot(thin, vec3(1 / 3))), this.lid.mul(0.9)).toVar(), closed = oneMinus(t.y).toVar();
+    // (the sky is printed lighter than it is; but air that a mountain a mile off is seen through is no sky yet, and printed so it would paint every shaded wall blue)
+    const print = mix(float(1), this.printed(own.div(max(closed, 0.02))), smoothstep(0, 0.6, closed));
+    return { left: t, gained: own.mul(print).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))).toVar() };
   }
 
   private air(): ConstructorParameters<typeof Atmosphere>[0] {
@@ -426,7 +431,7 @@ export class Sky {
       const q = ((Math.floor(i / 4 / W) + 0.5) / H) * 2 - 1, high = LID * (1 + 2 * Math.sin(Math.max(0, q) ** 3 * (Math.PI / 2)));
       for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * high * [1, 1, 1.01][c] * over * 0.96);
     }
-    const near = worked ? worked.near : air.between([d.x, d.y, d.z], W, A, FAR), sunny = 1 - 0.6 * THREE.MathUtils.smoothstep(this.cover.value, 0.5, 0.95); // the air before far mountains, and before far cloud, lies in the clouds' shade too
+    const near = worked ? worked.near : air.between([d.x, d.y, d.z], W, A, FAR), sunny = 1 - 0.6 * THREE.MathUtils.smoothstep(this.cover.value, 0.15, 1.1); // the air before far mountains, and before far cloud, lies in the clouds' shade too: as much of it as there is cloud, and what lights it there is white
     this.airLit.value = over + (1 - over) * sunny;
     this.lid.value = over;
     for (let i = 0; i < near.length; i += 4) for (let c = 0, g = (near[i] + near[i + 1] + near[i + 2]) / 3; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat((near[i + c] * sunny + (g - near[i + c]) * (1 - sunny) * 0.7) * (1 - over * 0.96) + grey * LID * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));

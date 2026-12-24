@@ -196,8 +196,9 @@ def plan(j, look, rng) -> list[Mass]:
         out[0].tags = {"cote": (P(x + q * 0.6, (v0 + v1) / 2), P(-q, 0))}
     if look.dome:  # over the crossing, or the middle
         cu = (halves[0].bounds[0] + halves[0].bounds[2]) / 2 if halves else (n0 + n1) / 2 if look.dome != "west" else (n0 + n1) / 2
-        r = float(np.clip((0.30 if look.dome == "cone" else 0.34) * w, 1.3, 13.0))
-        if halves:
+        great = look.grand or look.dome not in ("dome", "low")
+        r = float(np.clip((0.30 if look.dome == "cone" else 0.34 if great else 0.27) * w, 1.3, 13.0 if great else 6.5))
+        if halves and great:
             r = max(r, min(0.42 * (halves[0].bounds[2] - halves[0].bounds[0]), 0.42 * w))
         hd = r * {"cone": 2.5, "onion": 2.0, "dome": 1.1, "low": 0.8}[look.dome]
         rise = r * {"cone": 1.75, "onion": 2.9, "dome": 1.15, "low": 0.75}[look.dome]
@@ -862,6 +863,12 @@ def cap(j, M, m, P, c, look, front, near):
             a = h * 0.10
             o.tent(M, P, y, (c[0], y + a * 2.6, c[1]), skin, over=lip)
             o.lathe(M, c, o.onion_profile(w * 0.80, y + a, h - a), N, skin)
+    elif kind == "dome" and m.tags.get("pointed"):  # drawn up into a point, as a flame is
+        r, h = side * .47, max(h, side * 1.75)
+        tip = y + h
+        o.cornice(M, P, y + 0.05, min(0.5, side * 0.09), lip + 0.12, closed=True)
+        M.level([tuple(p) for p in P], y, LEVEL)
+        o.lathe(M, c, [(r * k, y + h * t) for k, t in ((1, 0), (1.0, .07), (.98, .17), (.92, .28), (.81, .39), (.65, .50), (.47, .61), (.31, .71), (.19, .81), (.09, .91), (0.0, 1.0))], max(16, o.sides_for(r, near)), skin)
     elif kind == "dome":
         w = side / 2
         o.cornice(M, P, y + 0.05, min(0.7, side * 0.12), lip + 0.15, closed=True)
@@ -900,7 +907,7 @@ def cupola(j, M, A, m, look, front):
     h, rise = y1 - y0, m.rise
     skin = SHEET if look.sheet else PITCHED
     first = m is max((q for q in A if q.role == "drum"), key=lambda q: q.poly.area, default=m)
-    big = r > 7
+    big = r > 7 and (look.grand or j.poly.area > 2600)  # columns, great ribs and a tall lantern are for a cathedral
     n = o.sides_for(r, near and (first or r > 5))
     seen = y1 - max(min(under, y1), m.foot)
     if h > 0.4:
@@ -930,14 +937,14 @@ def cupola(j, M, A, m, look, front):
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
         if near and look.ribs and big and first:  # stone ribs, the seams of the lead, and three rows of round windows under hoods
-            o.great_ribs(M, c, pr, 16, r * 0.045, r * 0.03, kind=skin)  # clad in the roof's own metal
+            o.great_ribs(M, c, pr, 16, r * 0.054, r * 0.04, kind=skin)  # clad in the roof's own metal
             for k in (-1, 0, 1):
                 o.ribs(M, c, pr, 16, 0.07, skin, start=(0.5 + k * 0.2) * o.TAU / 16, proud=0.07)
             Y, R = [p[1] for p in pr], [p[0] for p in pr]
             for t, s in ((0.30, 1.0), (0.62, 0.86), (0.86, 0.6)):
                 y, w = y1 + t * rise, r * 0.12 * s
                 for i in range(16):
-                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45)
+                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45, kind=skin, low=0.66)
         elif near and look.ribs and r > 2:
             o.ribs(M, c, pr, 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
         great = bool(lamp and not room and big and first)  # its lantern has a ball of its own

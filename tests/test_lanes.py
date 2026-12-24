@@ -42,6 +42,9 @@ def test_every_country_has_a_look_and_traffic():
 def test_a_city_is_known_by_any_name_its_place_has():
     w = SimpleNamespace(place={"cc": "US", "rc": "US-NY", "locality": "Manhattan", "county": "New York County"})
     assert lanes.traffic(w).livery["taxi"][0][1] == "yellow"
+    # Overture calls Times Square's locality New York, and only its county says that it is Manhattan
+    w.place["locality"] = "New York"
+    assert lanes.traffic(w).bodies["taxi"] > 2 * traffic_tables.traffic("US", "US-NY", "New York").bodies["taxi"]
 
 
 # ------------------------------------------------------------------------------------------------ what is allowed where, and bridges

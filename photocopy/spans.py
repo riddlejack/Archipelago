@@ -26,6 +26,7 @@ QUARRY = {
     **dict.fromkeys(("france", "iberia", "balkans", "greece", "levant", "caucasus"), ("limestone-ashlar", "portland-stone")), "italy": ("travertine", "portland-stone"),
     "britain": ("cornish-granite", "portland-stone"), "indiana": ("indiana-rock-face", "indiana-limestone"), "nyc": ("brooklyn-granite", "granite-ashlar"),
 }
+LIMESTONE = ("Indiana", "US-IN", "Illinois", "US-IL")  # built of what lies under them: Bedford's stone, and Joliet's, which is as pale and has no crystals either
 STEEL = {
     "france": ("#66736a", "#7d8682", "#5a665f"), "britain": ("#4f6f5c", "#6d7f88", "#8b3c34", "#5a6d7d"), "germany": ("#5f7a6a", "#7f8a8e", "#456a5a"), "low": ("#7d8a90", "#dfe3e2", "#4f6b60"),
     "us_east": ("#5d7a6b", "#7f8c93", "#6d7a80"), "us_west": ("#5f7f6d", "#8a9397"), "nyc": ("#6b7f8b", "#7a6a5d", "#5d7a6b"), "north": ("#7d868a", "#5f6e70"),
@@ -63,7 +64,7 @@ def _stations(b: Bridge, *more, most=MOST) -> np.ndarray:
     """The places along a deck where its corners must be."""
     from .bridges import _thin
     a = np.column_stack([b.c, b.y, b.half])
-    s = np.unique(np.concatenate([b.s[_thin(a, .03)], *[np.atleast_1d(np.asarray(q, float)) for q in more]]).clip(0, b.length))
+    s = np.unique(np.concatenate([b.s[_thin(a, .03)], *[np.atleast_1d(np.asarray(q, float)) for q in (*more, b.more.get("breaks", ()))]]).clip(0, b.length))
     s = s[np.r_[True, np.diff(s) > .02]]
     out = [s[:1]]
     for p, q in zip(s, s[1:]):
@@ -1161,15 +1162,17 @@ def feet(b) -> list:
 
 def raise_bridge(j, M, look, rng):
     """The deck, which goes with the streets. What carries it is `raise_all`'s."""
+    from . import meets
     b = j.tags["bridge"]
     floor(M, b, j.where)
+    meets.clear(M, b, (FLAGS, TRIM))
     return float(max(p[1] for p in M.P)), bool(b.more.get("seen")), True
 
 
 def raise_all(w) -> None:
     """w.data["spans"]: what carries every bridge, as arrays for the bundle."""
     from .facades import FAMILIES, region
-    from . import greats
+    from . import greats, meets
     B = w.data.get("bridges") or []
     where = region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
     out = K.Kit()
@@ -1179,6 +1182,7 @@ def raise_all(w) -> None:
             M.wear[TIMBER] = (K.WOOD, b.more["timber"], 0)
         rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
+        meets.clear(M, b)
         out.join(M)
     from . import elevated, fences, harbour, skyline, things
     elevated.stand(w, out)
@@ -1190,7 +1194,7 @@ def raise_all(w) -> None:
         w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
     w.data["spans"] = K.pack(out)
     if w.data["spans"] and any(s in (K.ROCK, K.STONE, K.RUBBLE) for s in np.unique(w.data["spans"].get("stuff", ()))):
-        w.data["quarry"] = list(QUARRY.get("indiana" if (w.place.get("region") or w.place.get("state")) in ("Indiana", "US-IN") else where, ("cornish-granite", "granite-ashlar")))
+        w.data["quarry"] = list(QUARRY.get("indiana" if (w.place.get("region") or w.place.get("state")) in LIMESTONE else where, ("cornish-granite", "granite-ashlar")))
     known = [b.name for b in B if b.name and b.more.get("build" if b.kind == "towers" else "main")]
     if B:
         w.note("what carries the bridges", "invented", "photocopy", "rivets, lacing, stone courses and railings follow the kind of bridge" + (f"; the towers, spans and trusses of {', '.join(dict.fromkeys(known))} have their published sizes" if known else ""))

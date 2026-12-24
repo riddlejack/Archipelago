@@ -13,6 +13,7 @@ SHELVES = 3.0  # metres over the water: today's ground up to here behind a shore
 
 
 ISLET = 400.0  # square metres
+SMOOTH = 6.0  # metres: a shore bends no sharper than about this
 MOST, LEAST = 1.35, 150.0  # nothing may stand this much nearer than the ground; and the fewest square metres that are news
 
 
@@ -147,8 +148,8 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     top = np.where(before.all(0), 0, h - np.argmin(before[::-1], 0))
     behind = (px[:, 1] >= top[px[:, 0]]) & (top[px[:, 0]] > .7 * h)
     # but between them it is seen down to the bank they stand on: where no gap shows any lower, the ground begins (further up a wood hides it all)
-    foot = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(np.where(top > .7 * h, top, 0), round(.1 * S)).astype(float), .02 * S, mode="nearest")
-    shore = np.where((foot > .9 * h) & (foot < h - 3), foot + 1, np.inf)[px[:, 0]]
+    foot = ndimage.gaussian_filter1d(ndimage.percentile_filter(np.where(top > .7 * h, top, 0), 85, round(.1 * S)).astype(float), .01 * S, mode="nearest")
+    shore = np.where((foot > .9 * h) & (foot < h - 3), foot - 1, np.inf)[px[:, 0]]
     wet[i, j] = shows & beside[i, j]
     dry[i, j] = now[i, j] & (~shows & open_ & ~behind | (px[:, 1] > shore))
     # an islet of today's that the photo has water over is gone whole, however small
@@ -164,6 +165,10 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
             joins[np.unique(lab[ndimage.binary_dilation(of, iterations=4)])] = True
             m[:] = ((size > LEAST) & joins & (np.arange(n + 1) > 0))[lab]
     wet |= islets
+    if (moved := wet | dry).any():  # bushes that hang over the water cut teeth into the shore, all pointing away from the lens: a river draws no such line
+        soft = ndimage.gaussian_filter(((now | wet) & ~dry).astype(np.float32), SMOOTH / g.cell, mode="nearest") > .5
+        by = ndimage.distance_transform_edt(~moved) * g.cell < 1.5 * SMOOTH
+        wet, dry = np.where(by, soft & ~now, wet), np.where(by, now & ~soft, dry)
     return dict(seen=seen, grid=g, wet=wet, dry=dry, much=float((wet | dry).sum() * g.cell**2))
 
 
@@ -181,6 +186,11 @@ def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[
     if not (more | less).any():
         return None
     new = (wet | more) & ~less
+    # specks of dry ground out in the stream, where a survey met a snag or a standing wave
+    lab, n = ndimage.label(~new)
+    if n:
+        speck = np.append(True, np.bincount(lab.ravel(), minlength=n + 1)[1:] * g.cell ** 2 > 150)[lab]
+        more, new = more | ~speck & in_, new | ~speck & in_
     off, at = ndimage.distance_transform_edt(~new, return_indices=True)
     off = off * g.cell
     high = np.where(wet, level, 0)[tuple(ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True))]

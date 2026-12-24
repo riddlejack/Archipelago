@@ -1,6 +1,7 @@
 """The library of finished trees: whole, small enough, and planted where they belong."""
 
 import gzip
+import hashlib
 import json
 import struct
 import subprocess
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import requests
 
 from photocopy import flora, library, trees
 
@@ -53,6 +55,14 @@ def test_most_trees_of_the_flora_have_an_entry():
     assert len(lone) < .25 * len(every)
 
 
+def test_every_tree_of_a_famous_citys_streets_has_an_entry_or_a_relation():
+    assert not {t.latin for *_, T in flora._cities() for t in T if not library.stand_in(t.latin)}
+
+
+def test_no_entry_stands_for_everything():
+    assert not [k for k, a in ALL.items() for p in a["for"] if len(p.strip("* ")) < 3]
+
+
 @pytest.mark.parametrize("place, latin", [((48.8584, 2.2945), "Platanus x hispanica"), ((46.61, 8.41), "Picea abies"), ((20.63, -87.07), "Cocos nucifera")])
 def test_a_place_gets_its_own_trees(place, latin):
     row = next(r for r in library.belongs(*place) if r["latin"] == latin)
@@ -68,6 +78,29 @@ def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
     assert (out[T[:, 2] < library.SAPLING] < 0).all()
     assert (out[(T[:, 2] > 6) & (kind == trees.OAK)] >= 0).mean() > .9
     assert abs(sum(seen.values()) - 1) < .5 and "Tilia x europaea" in seen
+
+
+@pytest.mark.parametrize("lat, lon, cut", [(48.86, 2.29, True), (37.779, -122.418, True), (40.72, -73.99, False)])
+def test_low_planes_are_pollards_where_squares_are_kept_so(lat, lon, cut):
+    rng = np.random.default_rng(2)
+    T = np.column_stack([rng.uniform(-200, 200, (2000, 2)), rng.choice([7., 18.], 2000)])
+    out, held, _ = library.cast(T, np.full(2000, trees.PLANE), flora.at(lat, lon), np.full(2000, 40.), np.zeros(2000), np.ones(2000), rng)
+    q = held.index("platanus-hispanica-pollard") if "platanus-hispanica-pollard" in held else -2
+    assert ((out[T[:, 2] < 9] == q).mean() > .5) == cut and not (out[T[:, 2] > 9] == q).any()
+
+
+def test_a_juniper_three_metres_high_is_one_from_the_library():
+    out, held, _ = library.cast(np.array([[5., 5, 3], [9, 5, 1]]), np.full(2, trees.JUNIPER), flora.at(36.0591, -112.1093), np.full(2, 2000.), np.zeros(2), np.zeros(2), np.random.default_rng(1))
+    assert held == ["juniperus-osteosperma"] and list(out) == [0, -1]
+
+
+@pytest.mark.parametrize("lat, lon, town, least, most", [(43.8, -110.55, 0, .03, .15), (43.8, -110.55, 1, 0, 0), (47.56, 13.65, 0, 0, 0)])
+def test_dead_conifers_stand_in_the_rockies(lat, lon, town, least, most):
+    rng = np.random.default_rng(2)
+    T = np.column_stack([rng.uniform(-400, 400, (3000, 2)), rng.uniform(8, 25, 3000)])
+    out, held, _ = library.cast(T, np.full(3000, trees.SPRUCE), flora.at(lat, lon), np.full(3000, 2100.), np.zeros(3000), np.full(3000, float(town)), rng)
+    share = (out == held.index("pinus-contorta-snag")).mean() if "pinus-contorta-snag" in held else 0
+    assert least <= share <= most
 
 
 def test_an_entry_can_be_taken_elsewhere(tmp_path):
@@ -141,7 +174,7 @@ def test_every_shrub_is_whole_and_small():
     here = library.HOME / "brush"
     assert {f.name for f in here.iterdir()} == {"brush.json"} | {f"{k}.webp" for k in library.brush()}
     for k, a in library.brush().items():
-        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender"), k
+        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender", "fern", "bracken"), k
         im = Image.open(here / f"{k}.webp")
         n = im.height // 2
         assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 130_000, k
@@ -153,7 +186,7 @@ def test_every_shrub_is_whole_and_small():
 
 @pytest.mark.parametrize("latin, form, ident", [("Corylus avellana", "broadshrub", "corylus-avellana"), ("Rosa rugosa", "shrub", "rosa-canina"), ("Rhododendron simsii", "shrub", "rhododendron-kaempferi"),
                                                 ("Rhododendron maximum", "broadshrub", "rhododendron-ponticum"), ("Musa balbisiana", "broad", "musa-acuminata"), ("Rhus glabra", "broad", "rhus-typhina"),
-                                                ("Artemisia tridentata", "sage", "artemisia-tridentata"), ("Artemisia filifolia", "rabbitbrush", "ericameria-nauseosa"), ("Salix phylicifolia", "shrub", "salix-boothii"), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
+                                                ("Artemisia tridentata", "sage", "artemisia-tridentata"), ("Artemisia filifolia", "rabbitbrush", "ericameria-nauseosa"), ("Salix phylicifolia", "shrub", "salix-boothii"), ("Juniperus sabina", "krummholz", "juniperus-communis"), ("Juniperus phoenicea", "sclero", "juniperus-phoenicea"), ("Dryopteris affinis", "fern", "dryopteris-filix-mas"), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
 def test_a_shrub_wears_its_own_twigs_or_its_kins(latin, form, ident):
     assert library.twigs(latin, form) == ident
 
@@ -220,3 +253,103 @@ def test_every_recipe_still_loads(recipe):
     # they borrow from each other, and nothing else here runs them
     done = subprocess.run([sys.executable, "-c", f"import {recipe}"], cwd=ROOT / "library" / "make", capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_a_limb_leaves_the_trunk_as_one_skin():
+    y, turn = np.linspace(0, 6, 40), np.linspace(0, 2 * np.pi, 65)
+    line, S, W = np.column_stack([y * 0, y, y * 0]), np.tile([1., 0, 0], (40, 1)), np.tile([0., 0, 1], (40, 1))
+    bole = (line, S, W, np.full((40, 65), .5), y)
+    x = np.linspace(0, 1.5, 60)
+    ring = np.repeat((np.cos(turn)[:, None] * [0, 1, 0] + np.sin(turn)[:, None] * [0, 0, 1])[None], 60, 0)
+    pos = np.column_stack([x, x * 0 + 3, x * 0])[:, None] + ring * .2
+    p, n, near = library._fillet(bole, pos, ring, ring, np.full(60, .2))
+    out = np.hypot(p[..., 0], p[..., 2]) - .5
+    skin = np.abs(out) < .015  # where the two meet
+    way = p * [1, 0, 1] / np.maximum(np.linalg.norm(p * [1, 0, 1], axis=2, keepdims=True), 1e-9)
+    assert skin.sum() > 40 and ((n * way).sum(2)[skin] > .9).all()  # one light on both
+    assert np.allclose(p[x > .8], pos[x > .8]) and near[0].min() == 1  # and further out it is as it was
+    wide = np.abs(p[skin][:, 1] - 3).max()
+    assert .3 < wide < .45
+
+    lean = .5  # and out of a trunk that narrows fast, whose bark faces up
+    bole = (line, S, W, np.repeat((2 - lean * (y - 3))[:, None], 65, 1), y)
+    pos[..., 0] += 1.5
+    p, n, near = library._fillet(bole, pos, ring, ring, np.full(60, .2))
+    way = p * [1, 0, 1] / np.linalg.norm(p * [1, 0, 1], axis=2, keepdims=True)
+    skin = np.abs(np.hypot(p[..., 0], p[..., 2]) - 2 + lean * (p[..., 1] - 3)) < .015
+    assert skin.sum() > 40 and ((n * (way + [0, lean, 0])).sum(2)[skin] > .7 * np.hypot(1, lean)).all()
+
+
+def test_in_the_exports_too_a_limb_leaves_the_trunk_as_one_skin():
+    from photocopy import grove
+    def tube(line, thick, along, side):
+        n = len(line)
+        return dict(line=line, thick=np.full(n, thick), along=np.tile(along, (n, 1)), side=np.tile(side, (n, 1)), run=np.linspace(0, np.linalg.norm(line[-1] - line[0]), n), turns=1.)
+    y, x = np.linspace(0, 6, 30)[:, None], np.linspace(0, 2, 21)[:, None]
+    S = dict(flute=0, foot=.5, tubes=[tube(y * [0, 1, 0], .5, [0, 1., 0], [1., 0, 0]), tube(x * [1, 0, 0] + [0, 3, 0], .2, [1., 0, 0], [0, 1., 0])])
+    for sides, met in ((40, True), (6, False)):  # near by, and not where nobody can see it
+        P, N, U, T = grove._tubes(S, 5, sides, 1, 2.0)
+        assert len(P) == len(N) == len(U) and T.max() < len(P) and np.allclose(np.linalg.norm(N, axis=1), 1, atol=1e-3)
+        limb = np.arange(len(P)) >= 30 * (sides + 1)
+        skin = limb & (np.abs(np.hypot(P[:, 0], P[:, 2]) - .5) < .02)
+        assert (skin.sum() > 15 and (P[skin] * N[skin] * [1, 0, 1]).sum(1).min() > .4) == met
+
+
+@pytest.fixture
+def away(tmp_path, monkeypatch):
+    """The library with its oak kept somewhere else, and what is asked for there."""
+    from photocopy import net
+    index = json.loads((library.HOME / "index.json").read_text(encoding="utf-8"))
+    there = {f.name: f.read_bytes() for f in library.files("quercus-robur").values()}
+    index["away"], index["assets"]["quercus-robur"]["sums"] = "https://trees.example/", {k: hashlib.sha256(there[f.name]).hexdigest() for k, f in library.files("quercus-robur").items()}
+    home = tmp_path / "library"
+    home.mkdir()
+    for f in library.HOME.iterdir():
+        if f.name not in there and f.name != "index.json":
+            (home / f.name).symlink_to(f)
+    (home / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    asked = []
+
+    class Session:
+        def get(self, url, **_):
+            asked.append(url)
+            raw = there.get(url.split("/")[-1].split("?")[0])
+            r = requests.Response()
+            r.status_code, r._content = (200, raw) if raw else (404, b"")
+            return r
+    monkeypatch.setattr(library, "HOME", home), monkeypatch.setattr(net, "CACHE", tmp_path / "cache"), monkeypatch.setattr(net, "session", Session)
+    for f in (library._index, library.stand_in):
+        f.cache_clear()
+    yield there, asked
+    monkeypatch.undo()
+    for f in (library._index, library.stand_in):
+        f.cache_clear()
+
+
+def _an_oakwood():
+    n, place = 300, flora.at(51.2, .3)
+    rng = np.random.default_rng(1)
+    T = np.column_stack([rng.uniform(-90, 90, (n, 2)), np.full(n, 18.0)])
+    return library.cast(T, np.full(n, trees.NAMES.index("oak")), place, np.zeros(n), np.zeros(n), np.zeros(n), rng)
+
+
+def test_a_tree_kept_elsewhere_is_fetched_once(away):
+    there, asked = away
+    _, held, _ = _an_oakwood()
+    assert "quercus-robur" in held and len(asked) == 3
+    assert library.read("quercus-robur")["cards"] and len(asked) == 3
+    assert {f.read_bytes() for f in library.files("quercus-robur").values()} == set(there.values())
+
+
+@pytest.mark.parametrize("fault", ["gone", "tampered"])
+def test_a_tree_that_cannot_be_had_goes_as_its_kin(away, fault):
+    there, _ = away
+    for k in list(there):
+        if fault == "gone":
+            del there[k]
+        else:
+            there[k] = b"something else"
+    out, held, _ = _an_oakwood()
+    assert held and "quercus-robur" not in held and (out >= 0).all()
+    got = library.to_hand("Quercus petraea")
+    assert got is None or got[0] != "quercus-robur"

@@ -4,7 +4,7 @@ import type { RoadLook } from './road-doc';
 import { mulberry } from './noise';
 
 /** `text` holds # for a figure and @ for a letter; sizes in metres. A front of null: that country asks for none. */
-export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string }
+export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean }
 interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
 
 /** Pairs of plates, four across, then a sign and a route number at `foot`. */
@@ -17,7 +17,7 @@ const TEXT: Record<string, string> = {
 };
 const STATE: Record<string, [text: string, head: string, foot?: string]> = { 'US-CA': ['#@@@###', 'California'], 'US-NY': ['@@@·####', 'NEW YORK', 'EXCELSIOR'], 'US-NJ': ['@##·@@@', 'New Jersey', 'Garden State'], 'US-TX': ['@@@·####', 'TEXAS'], 'US-FL': ['@@@·@##', 'FLORIDA', 'SUNSHINE STATE'], 'US-IL': ['@@·#####', 'Illinois'], 'US-MA': ['#@@@·##', 'Massachusetts'], 'US-WA': ['@@@####', 'WASHINGTON'] };
 
-export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates']): PlateStyle {
+export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates'], year = 9999): PlateStyle {
   const us = ['US', 'CA', 'MX', 'PR'].includes(cc), st = rc ? STATE[rc] : undefined, small: Record<string, [number, number]> = { us: [0.305, 0.152], long: [0.52, 0.11], square: [0.33, 0.165] };
   const face = (f?: [string, string, string]): Face | null => {
     if (!f) return us ? { w: 0.305, h: 0.152, ground: HUE.white, ink: '#1d2f63' } : { w: 0.52, h: 0.11, ground: HUE.white, ink: HUE.black };
@@ -26,7 +26,19 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
     return { w, h, ground: hue(f[0]), ink: hue(f[1]), stripe: s && s[0] !== 'none' ? [hue(s[0]), s[1]] : undefined };
   };
   const rear = face(look?.rear) ?? { w: 0.305, h: 0.152, ground: HUE.white, ink: HUE.black };
+  if (rc === 'US-NY' && year > 1985 && year < 2001) return { front: { ...rear }, rear, text: '@#@ ###', head: 'NEW YORK', statue: true };
   return { front: face(look?.front), rear, text: st?.[0] ?? TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: st?.[1] ?? (us ? place : cc === 'JP' ? '### @' : undefined), foot: st?.[2] };
+}
+
+/** Where a plate may be cut in two, from left to right across it: at the gap in its number that lies nearest the middle. Any left half goes
+ *  with any right one, so fourteen pairs are near two hundred numbers, and no two cars in a street have the same. */
+function cut(g: OffscreenCanvasRenderingContext2D, s: PlateStyle, f: Face): { at: number; k: number; a: string; b: string } | null {
+  if (s.statue) return { at: 128, k: 1, a: '', b: '' };
+  if (s.head && /[#@]/.test(s.head)) return null; // its small print is chance too
+  const t = s.text, gaps = [...t].map((_, i) => i).slice(1).sort((p, q) => Number(/[#@]/.test(t[p - 1])) - Number(/[#@]/.test(t[q - 1])) || Math.abs(p - t.length / 2) - Math.abs(q - t.length / 2));
+  const i = Math.abs(gaps[0] - t.length / 2) < 2 ? gaps[0] : Math.round(t.length / 2), a = t.slice(0, i), b = t.slice(i), wide = (q: string): number => g.measureText(q.replace(/@/g, 'E').replace(/#/g, '0')).width, sides = f.stripe ? (['left', 'both'].includes(f.stripe[1]) ? 25 : 0) - (['right', 'both'].includes(f.stripe[1]) ? 25 : 0) : 0;
+  const k = f.w / f.h / 2, room = 218 - (f.stripe ? (f.stripe[1] === 'both' ? 50 : /left|right/.test(f.stripe[1]) ? 25 : 0) : 0), w = (wide(a) + wide(b)) / k, by = Math.min(1, room / w) / k;
+  return { at: 128 + sides / 2 + ((wide(a) - wide(b)) / 2) * by, k: by, a, b };
 }
 
 export function plateSheet(style: PlateStyle): THREE.DataTexture {
@@ -36,6 +48,7 @@ export function plateSheet(style: PlateStyle): THREE.DataTexture {
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (let i = 0; i < pairs * 2; i++) { const f = i % 2 ? style.rear : style.front; if (f) draw(g, (i % 4) * 256, Math.floor(i / 4) * 128, style, f, Math.floor(i / 2)); }
+  const at = [style.front, style.rear].map((f) => { if (!f) return 1; g.font = font(style, f); return (cut(g, style, f)?.at ?? 256) / 256; });
   g.fillStyle = '#fff2c8';
   g.fillRect(0, foot, 256, 64);
   g.fillStyle = '#14161a';
@@ -56,8 +69,11 @@ export function plateSheet(style: PlateStyle): THREE.DataTexture {
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.needsUpdate = true;
+  t.userData.cut = at;
   return t;
 }
+
+const font = (s: PlateStyle, f: Face): string => `bold ${f.h / f.w > 0.4 && s.head ? (s.foot ? 68 : 78) : 100}px "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
 
 function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: PlateStyle, f: Face, n: number): void {
   const r = mulberry(100 + n), letters = 'ABCDEHJKLMNPRSTUVXYZ', fill = (t: string) => t.replace(/[#@]/g, (c) => (c === '#' ? String(Math.floor(r() * 10)) : letters[Math.floor(r() * letters.length)]));
@@ -82,7 +98,35 @@ function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: Pla
   if (tall && s.foot) { g.font = '600 13px sans-serif'; g.fillText(s.foot, x + 128, y + 114, 170); }
   g.save();
   g.translate(x + 128 + (left - right) / 2, y + (tall ? (s.foot ? 68 : 76) : 68 + top / 2));
-  g.font = `bold ${tall ? (s.foot ? 68 : 78) : 100}px "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
+  g.font = font(s, f);
+  if (s.statue) {
+    const [a, b] = fill(s.text).split(' '), red = '#b3262b';
+    g.scale(1 / k, 1);
+    g.textAlign = 'right'; g.fillText(a, -20 * k, 0, 88 * k);
+    g.textAlign = 'left'; g.fillText(b, 20 * k, 0, 88 * k);
+    g.textAlign = 'center';
+    // the robe, the head with its rays, the arm with the torch
+    g.scale(k, 1); g.fillStyle = red;
+    g.beginPath(); g.moveTo(-9, 34); g.lineTo(-6, -8); g.lineTo(6, -8); g.lineTo(9, 34); g.fill();
+    g.beginPath(); g.arc(0, -14, 5, 0, 7); g.fill();
+    g.strokeStyle = red; g.lineWidth = 2;
+    for (let i = -3; i <= 3; i++) { const t = i * 0.42; g.beginPath(); g.moveTo(0, -15); g.lineTo(Math.sin(t) * 11, -15 - Math.cos(t) * 11); g.stroke(); }
+    g.lineWidth = 4; g.beginPath(); g.moveTo(-5, -5); g.lineTo(-11, -33); g.stroke();
+    g.restore();
+    return;
+  }
+  const parted = cut(g, s, f);
+  if (parted) {
+    g.restore();
+    g.save();
+    g.translate(x + parted.at, y + (tall ? (s.foot ? 68 : 76) : 68 + top / 2));
+    g.scale(parted.k, 1);
+    g.font = font(s, f);
+    g.textAlign = 'right'; g.fillText(fill(parted.a), 0, 0);
+    g.textAlign = 'left'; g.fillText(fill(parted.b), 0, 0);
+    g.restore();
+    return;
+  }
   const text = fill(s.text), w = g.measureText(text).width / k;
   g.scale(Math.min(1, (228 - left - right) / w) / k, 1);
   g.fillText(text, 0, 0);

@@ -2,7 +2,7 @@
 // the day, and kept as one row of a small texture that the shaders in person-look.ts and person-weave.ts paint from.
 // Clothes are what is really worn: most of any crowd is in black, navy, grey, white, denim and beige.
 import { HAIRS, HAIR_NAMES } from './person-body';
-import { BOTTOM_NAMES, DRAPE_NAMES, TOPS, TOP_NAMES } from './person-cloth';
+import { BOTTOMS, BOTTOM_NAMES, DRAPE_NAMES, TOPS, TOP_NAMES } from './person-cloth';
 import { HATS, HAT_NAMES, PROPS, SHOES } from './person-gear';
 import { Cut, HatPaint, Low, ShoePaint, Swim, Weave } from './person-weave';
 import type { AirDoc, Cover, KinDoc, Style } from './folk';
@@ -22,7 +22,7 @@ export interface Wish {
   /** a side's colours: shirt, trim, shorts, and the number on the back */
   kit?: readonly [shirt: number, trim: number, shorts: number, number: number];
   /** a bag on a strap across the chest */ strap?: boolean;
-  /** they sit, and this is how: a robe lies on them as it fell on somebody who sits like that (viewer/tools/robes.py) */ laid?: 'Fold' | 'Knees';
+  /** they sit, and this is how: a robe lies on them as it fell on somebody who sits like that (viewer/tools/robes.py) */ laid?: 'Lap' | 'Rest';
 }
 
 export interface Person {
@@ -68,7 +68,7 @@ const hues = (s: string): Hues => s.split(' ').map((q) => { const [h, w] = q.spl
 // Research and Technology 23, 2017). Dark skin is not in that study: the last four follow the same curve down, and are estimates.
 const SKIN = [0xc7a492, 0xbf9a87, 0xb7907d, 0xad8671, 0x9f7760, 0x8a634d, 0x75513f, 0x604235, 0x4c352c];
 const HAIR = [[0x15110f, 0x1a1512], [0x241a14, 0x2c1f17], [0x3b2a1c, 0x4d3521], [0x6b4c2c, 0x7d5c38], [0x9c7b4c, 0xb0925f], [0x6a3620, 0x7d4426]], GREY = [0x7d7b78, 0x93918d, 0xb4b2ad, 0x625f5c];
-const LIGHT = hues('17181a:25 25272b:6 e9e7e1:16 d9d5cb:4 8b8e92:9 5d6166:4 232c45:12 38465f:5 c9b99a:4 cfc6b5:3 a9bccf:3 4b5240:3 6e5a45:2'), LIGHT2 = hues('8e2f2b:14 b3403a:7 2f5f9a:13 4f87b8:9 2f6b4a:9 7d9a62:6 c98b2e:8 d9b13c:5 b5628a:7 d99aa8:8 6a4c86:6 c2613a:6 37888a:6');
+const LIGHT = hues('17181a:25 25272b:6 e9e7e1:21 d9d5cb:4 8b8e92:9 5d6166:4 232c45:12 38465f:5 c9b99a:4 cfc6b5:3 a9bccf:6 4b5240:3 6e5a45:2'), LIGHT2 = hues('8e2f2b:14 b3403a:7 2f5f9a:13 4f87b8:9 2f6b4a:9 6f7d5c:4 c98b2e:4 d9b13c:4 b5628a:7 d99aa8:8 6a4c86:4 c2613a:4 37888a:5');
 const SHIRT = hues('eceae5:26 d5dde8:12 b9c8dc:14 e3dccd:8 9fb0c2:7 6e8199:7 2f3a52:9 1c1d20:7 c9b8a4:4 74806a:4 d9c3bd:3 8a4a44:2'), KNIT = hues('1d1e21:20 23283a:16 5f646b:14 9a9b9b:9 cfc6b5:11 8b7156:7 33463c:5 6b2f34:5 4b5a72:5 b3a189:4 7a5a63:2');
 const OUTER = hues('131416:44 1d2433:16 2c3038:9 5a5e63:8 a58b66:6 7a6449:4 3c4433:8 cbbfa8:3 35302b:3'), OUTER2 = hues('8a2c29:15 c4452f:6 2b5580:16 3f7f9a:8 3a5d3f:12 c08a2b:8 94465f:8 5b4a78:5 d2cfc7:14 b5502c:6'), WOOL = hues('15161a:32 262b38:16 3c3f44:14 a5875f:16 6d5a45:6 5a5f66:7 cabfae:5 6e2c30:3 38483f:3');
 const SUIT = hues('1b1d24:34 23293a:32 3b3e44:18 55585d:8 5b4a3a:4 7c7466:4'), DENIM = hues('27324a:26 34466a:20 1a1c22:24 4a6285:14 7b8fa8:8 1f2637:8'), CHINO = hues('1b1c20:30 262c3a:16 4a4a48:12 a3947a:14 6f6452:8 514538:6 5c6152:8 8b8c8c:4 cfc5b0:3'), TIGHT = hues('121214:66 1e1f24:10 2b3244:8 3a3330:4 4a4d52:6 5a3640:2 3c4a44:2'), SHORTS = hues('a99878:16 3b475c:18 1d1e21:26 687055:10 8b8c8c:12 c0b299:8 566f8f:8');
@@ -132,7 +132,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   // ---- who they are
   const kinU = g(), kin = place.kin.find((k) => k.id === wish.kin) ?? place.kin[weigh(place.kin.map((k) => k.share), kinU)] ?? ANYONE, way = kin.way ?? '', cc = place.cc, blood = wish.blood ? g : r;
   const f = wish.female ?? r() < kin.women, child = wish.child ?? false, m = !f, S = f ? 'f' : 'm';
-  const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), lived = wish.age ?? (child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), years = wish.kit && lived > 44 ? 17 + (lived % 27) : lived, old = years > 63;
+  const ages = kin.ages, band = child ? 0 : 1 + weigh(ages.slice(1), wish.clan !== undefined && !wish.blood ? g() : r()), lived = wish.age ?? (!child && wish.wear === 'bishop' ? 50 + r() * 34 : !child && /^(vestment|choir)$/.test(wish.wear ?? '') ? 29 + r() * 50 : child ? 3.5 + r() * 9 : band === 1 ? 14 + r() * 16 : band === 2 ? 30 + r() ** 1.15 * 30 : 60 + r() ** 1.6 * 27), years = wish.kit && lived > 44 ? 17 + (lived % 27) : lived, old = years > 63;
   const toneU = blood(), tone = clamp((weigh(kin.skin, toneU) + 0.5 + (blood() - 0.5) * 0.9 + (r() - 0.5) * 0.3) / 9, 0, 1), t9 = clamp(tone * 9 - 0.5, 0, 8), skin = blend(SKIN[Math.floor(t9)], SKIN[Math.min(8, Math.ceil(t9))], t9 % 1), dark = tone > 0.4;
   const family = weigh(kin.face, blood()) as 0 | 1 | 2, curl = clamp((weigh(kin.curl, blood()) + r() * 0.9) / 3.6, 0, kin.curl[3] > 0.02 ? 1 : 0.7), fair = weigh(kin.hair, blood()), born = tone > 0.55 ? Math.min(fair, 1) : tone > 0.4 ? Math.min(fair, 2) : fair; // nobody dark is born blond
   // grey comes at about forty-five, later where hair is black; some of it is dyed
@@ -143,7 +143,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
 
   // ---- the weather as they feel it
   const air = place.air, F = air.feels + bellish(r) * 5 - (old ? 2.5 : 0) - (f ? 0.8 : 0), damp = !air.snow && air.wet > 0.2, falls = air.snow && air.wet > 0.05, bright = air.sun > 0.45, photo = wish.look === 'photo';
-  const plain = kin.bright, loud = (k = 1) => has((0.10 + 0.50 * plain) * k);
+  const plain = kin.bright, loud = (k = 1) => has((0.07 + 0.38 * plain) * k);
   let style: Style = wish.wear ?? likely(child ? kin.wear.c : f ? kin.wear.f : kin.wear.m, 'everyday');
   if (!wish.wear && style === 'beach') style = 'everyday'; // bathing things are for where people bathe, which says so
   if (style === 'beach' && F < 19) style = 'everyday';
@@ -328,7 +328,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     vestment: () => {
       if (f || child) return make.habit!();
       if (style === 'vestment' && has(0.16)) return make.choir!();
-      const c = of(hues('f1eee6:5 e9e2d0:4 f4f1ea:3 e6dcc0:2 dcc994:1')), gold = any([0xb8923e, 0xb8923e, 0xa87c30, 0x8a2a30]), bishop = style === 'bishop';
+      const c = of(hues('f1eee6:12 e9e2d0:4 f4f1ea:7 e6dcc0:2 dcc994:1')), gold = has(0.90) ? any([0xb8923e, 0xb8923e, 0xa87c30]) : 0x8a2a30, bishop = style === 'bishop';
       set({ top: 'mAlb', bottom: 'mLegs', A: 0xf3f1ec, B: 0xe9e6de, weave: 0, cut: Cut.PLAIN, drape: 'chasuble', da: c, db: gold, dc: c, drapeWeave: 0, ribbon: has(0.8) ? 1 : 0, hat: bishop ? 'mitre' : has(0.14) ? 'kippah' : 'none', hb: gold, ha: bishop ? any([0xf1eee7, 0xf4f2ec, 0xe8e2d2]) : has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
     },
     bishop: () => make.vestment!(),
@@ -424,6 +424,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   }
   if (damp && air.wet > 3 && has(0.08)) O.shoe = 'rubber';
   if (child && (air.snow && F < 3 || F < -5)) O.shoe = 'snow';
+  // no socks in court shoes under a skirt
+  if (f && !child && O.shoe === 'leather' && O.tights < 0 && BOTTOMS[O.bottom]?.skirt) O.shoe = 'flat';
   const canvas = O.shoe === 'sneaker', slim = /Skinny|Churi|Slim|Jogger/.test(O.bottom) || O.bottom.startsWith('fL');
   const tuck = O.tuck || (O.shoe === 'snow' ? 0.27 : O.shoe === 'rubber' ? 0.34 : O.shoe === 'tall' && slim ? 0.39 : O.shoe === 'boot' && slim && O.bottom !== 'mSlim' ? 0.20 : 0);
   if (O.shoeHex < 0) O.shoeHex = canvas ? of(CANVAS) : of(LEATHER);
@@ -483,7 +485,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const bare = hair, hat = O.hat;
   // one sees into a hood as far as the hair over the brow
   if (hat === 'hood') hair = /^(none|thin|buzz)$/.test(hair) || coily ? (hair === 'none' ? 'none' : 'buzz') : 'crop';
-  else if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'curls' ? 'wavy' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : 'buzz');
+  else if (hat !== 'none') hair = UNDER[hat] ?? (['pony', 'bun', 'puff'].includes(hair) ? 'lowBun' : hair === 'curls' ? 'wavy' : hair === 'fringe' ? 'long' : ['long', 'wavy', 'bob', 'lowBun', 'braids', 'locs', 'cornrows', 'plait', 'plaits'].includes(hair) ? hair : hair === 'none' ? 'none' : f || coily || hair === 'buzz' || hair === 'fade' ? 'buzz' : 'under');
   const beardy = way === 'sikh' || way === 'haredi' ? 1 : /pathan|pakistan|saudi|khaleej|oman/.test(way) || local === 'skullcap' ? 0.72 : family === 1 ? 0.10 : 0.34, rbz = r(), shaven = f || child || years < 18 || O.bald, whole = shaven ? 0 : rbz < beardy * 0.45 || beardy === 1 ? 2 : rbz < beardy ? 1 : 0;
   // of those with a beard some let it grow; a moustache, or that and a chin, where they are worn
   const trims = stir(seed, 0x1f35), tash = /^(IN|PK|BD|NP|LK|TR|IQ|SY|JO|EG|IR|AZ|MX|GT|HN|SV|BO|PE)$/.test(cc) ? 0.30 : 0.05, u = trims(), beard = shaven ? 0 : whole === 2 ? (beardy === 1 ? 2.35 + 0.6 * u : beardy > 0.5 ? 2 + 0.6 * u * u : u < 0.16 ? 4 : 2 + 0.3 * u * u) : u < tash * (0.5 + smooth(24, 50, years)) ? 3 : whole;

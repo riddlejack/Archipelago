@@ -20,23 +20,27 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.affinity import translate
+from shapely.affinity import scale, translate
 
 from . import facades as fa
 
-ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD}
+ROUND = {"plain": fa.NONE, "frame": fa.FRAME, "lintel": fa.LINTEL, "hood": fa.HOOD, "peak": fa.HOOD, "bow": fa.HOOD}
 PAINT = {"black": 1, "rust": 2, "trim": 3}
+BOWED = .25  # in place of how its windows are arched: they are flat, and the hoods over them curved
 HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
     "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
-    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood or peak",
+    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
+    "piers": "[width, how far out, every how many windows one], metres: upright strips up the whole front; its color is the trim's", "whole": "true: this goes for every part the map draws of the building, not only the one at this spot", "slabs": "height of the strip of trim at the edge of every floor, metres",
+    "gable": "how a gable toward the street ends: plain (the roof itself), step, neck (between two carved wings), bell or spout, as in Holland and Flanders",
     "blind": "every how many windows one is bricked up", "blinds": "how many of its windows have a blind or a curtain drawn, 0 to 1", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
     "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or [first, last] of those they run past, or either by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
     "shape": "of the roof: flat, gabled, hipped, mansard, pyramidal, skillion or dome",
+    "slim": "for a church: how broad its tower is against the map's, e.g. 0.8", "pointed": "true: its dome is drawn up into a point",
     "gone": "true: it does not stand there", "belfry": "false: no tower or bell gable is made up for a church", "as": "what it is built as, whatever the map or its name says: house, church, palace, castle, mosque, temple or synagogue; a `family` alone makes a house of it",
 }
 SHAPES = ("flat", "gabled", "hipped", "mansard", "pyramidal", "skillion", "dome")
@@ -100,6 +104,8 @@ def tell(w, said: list[dict], who: str = "told") -> list[str]:
         if q.get("covered"):
             t["covered"] = q["covered"]
         out[key] = t
+        if q.get("whole") and (all_ := (w.data.get("footprint_kin") or {}).get(key)):
+            out[all_] = kin(t)
     w.data.setdefault("fronts", {})[who] = out
     return wrong
 
@@ -123,6 +129,12 @@ def placed(found: list, said: dict) -> list:
         if t.get("height") and p.get("parts") and (top := max((float(a.get("height") or 0) for a, _ in p["parts"]), default=0)) > 0:  # a mapped spire is a guess more often than its outline is
             k = t["height"] / top
             p = {**p, "height": t["height"], "parts": [({**a, **{h: float(a[h]) * k for h in ("height", "min_height", "roof_height") if a.get(h)}}, g) for a, g in p["parts"]]}
+        if (t.get("slim") or t.get("pointed")) and p.get("parts"):
+            k = t.get("slim") or 1
+            tall = .75 * max(float(a.get("height") or 0) for a, _ in p["parts"])
+            c = max(p["parts"], key=lambda q: (float(q[0].get("height") or 0), q[1].area))[1].centroid
+            slim = lambda a, g: scale(g, k, k, origin=c) if float(a.get("height") or 0) > tall else g
+            p = {**p, "parts": [({**a, **({"pointed": True} if t.get("pointed") else {})}, slim(a, g)) for a, g in p["parts"]]}
         if t.get("cross") is False:
             p = {**p, "crossless": True}
         out.append((p, poly, *rest))
@@ -148,6 +160,13 @@ def painted(t: dict | None, f: fa.Family) -> fa.Family:
     """A landmark keeps its make, and takes the colours and the stuff that somebody told of it."""
     q = {k: v for k, v in ((t or {}).get("told") or {}).items() if k in COLOURS}
     return replace(dressed({"told": q}, f), told=f.told, pitched=f.pitched, projecting=f.projecting, iron=f.iron) if q else f
+
+
+def kin(t: dict | None) -> dict:
+    """What of a tower's telling goes for each of its parts: its looks, not its height or its place."""
+    if not t or not t.get("told"):
+        return {}
+    return {**{k: v for k, v in t.items() if k in ("laid", "covered")}, "area": 1e9, "told": {k: v for k, v in t["told"].items() if k not in ("height", "moved", "with", "slim", "pointed", "gone", "cross")}}
 
 
 def dressed(t: dict | None, f: fa.Family) -> fa.Family:
@@ -177,10 +196,16 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
         n["panes"] = tuple(q["panes"])
     if "cornice" in q:
         n["cornice"] = tuple(q["cornice"])
+    if "piers" in q:
+        n["pier"], n["proud"], n["every"] = q["piers"][0], q["piers"][1], (int(q["piers"][2]),)
+    if "slabs" in q:
+        n["slab"] = q["slabs"]
     if "heads" in q:
         n["arch"] = HEADS[q["heads"]]
     if "hoods" in q:
         n["surround"], n["peaked"] = ROUND[q["hoods"]], q["hoods"] == "peak"
+        if q["hoods"] == "bow" and not n.get("arch", f.arch):
+            n["arch"] = BOWED
     from . import facing
     for word, field in (("laid", "skin"), ("covered", "roof_skin")):
         if q.get(word) in facing.kinds():

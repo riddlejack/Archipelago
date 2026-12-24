@@ -156,3 +156,21 @@ def test_a_walled_bed_reaches_as_far_as_the_maps_hedge_and_nothing_hangs_over_it
 def test_every_hedge_has_leaves_of_its_own_length():
     assert {k[1] for row in garden.HEDGES.values() for k in row} <= set(garden.LEAVES)
     assert all(.005 < long < .15 and set_ in garden.TWIGS for long, set_ in garden.LEAVES.values())
+
+
+def test_a_garden_rose_has_a_wild_roses_leaves_and_its_own_flowers():
+    rose = dict(form="rosebush", latin="Rosa × hybrida")
+    assert garden.twigs(rose) == "rosa-canina" and garden.twigs(dict(form="hedge", latin="Buxus sempervirens")) is None
+    got = garden.wear(rose, dict(file="a.webp", look=dict(len=[.1, .2], gap=.1, lead=.3), bloom=dict(share=.26, len=.055)))
+    assert got == dict(file="a.webp", look=dict(len=[.1, .2], gap=.1))
+
+
+def test_a_hedge_between_fields_is_a_row_of_bushes_and_not_a_box():
+    w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)], height="1.6")]})
+    p = garden.plant(w)
+    assert {k["form"] for k in p["kinds"]} == {"shrub"} and {"Crataegus monogyna", "Prunus spinosa"} <= {k["latin"] for k in p["kinds"]}
+    x = np.sort(p["stand"][:, 1])
+    assert np.diff(x).max() < 1.6 and np.abs(p["stand"][:, 2] - 5).max() < .8  # grown into each other, and on the line
+    w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)])], "building": [HOUSE]})
+    w.frame.lat = 63.5
+    assert {k["form"] for k in garden.plant(w)["kinds"]} == {"shrub"}  # nor does anybody clip one in Iceland

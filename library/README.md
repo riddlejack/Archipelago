@@ -36,6 +36,10 @@ python -m pytest tests/test_library.py
 and hold the portrait beside the photos, near and far. `portrait.py` opens the finished file, so what you see is what everybody gets. In a
 world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its address for its first library tree.
 
+Most species have a near relation that is here already. `like(...)` in the same file begins with that one's recipe and says only what
+differs: a coast live oak is a holm oak with a wider, lower crown, a leaning trunk and small toothed leaves. That is the cheap way to many
+species, and also the easy way to a lazy one: hold it beside photos of its own, not of its relation's.
+
 | file | what it does |
 | --- | --- |
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
@@ -61,13 +65,22 @@ What photos taught, and what is easy to get wrong:
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
   `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
+  `heart` is the cone in the middle of a magnolia's; every third of its petals lies open.
+  `stamens` instead of petals makes a powder puff (an ʻōhiʻa's), a `ball` of which there are `many` a truss of berries (a rowan's), and `plumb` lets a spike hang straight down however its twig lies (a wingnut's strings), `stand` has it stand up (a horse chestnut's candles).
 * Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
   pleated sheet to its middle, and then fingers that hang from `bends` on. `stubs`, `booted`: how many feet of old fronds, and over what share of the stem; `neck`: how
   far it swells under the crown.
+* A hemlock is known from afar by its tip, which bows over: `nod` says how much of it. A black spruce by its lowest boughs, of which some are `dead`.
+* A stout limb swells where it leaves the trunk. Without that it looks stuck on, most of all on a baobab.
+  The swelling is not a collar, the same all round: near the trunk each point of the limb's skin spreads until it lies on the trunk's bark and takes the trunk's
+  light there (`_fillet` in `photocopy/library.py`, `joined` in `viewer/src/trees.ts`), so the two meet as one skin with no edge.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
 * A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
+* `pollard`: a tree cut back to its knuckles every winter. `spokes` are its arms; each forks once and ends in fists, and straight shoots stand out of
+  them. `CUT` in `photocopy/library.py` says where squares and avenues are kept so; only low planes among houses are taken for one.
+* A standing dead conifer (`Pinus contorta snag`) is a recipe too: `lost` boughs, twigs with next to no needles. `KILLED` beside `CUT` says where they stand.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
 * Scales too: on a sequoia they are awls that stand off the shoot (`rough` in `scale`), on a cypress they lie flat. An acacia's leaves sit in bunches
@@ -91,6 +104,13 @@ What photos taught, and what is easy to get wrong:
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
+
+### Trees kept elsewhere
+
+A pack is about 0.6 MB, so the common trees come with Photocopy and the rare ones need not. Made with `ELSEWHERE=FOLDER`, a tree has only its line in
+`index.json`, with the SHA-256 of each of its files (`sums`), and its files go to that folder. Put them where `away` in `index.json` says, any address that
+serves files (`PHOTOCOPY_LIBRARY` names another one). `make` then fetches such a tree the first time a place grows it, checks it against its sums, and keeps
+it with the other downloads. Without a network its nearest kin stands in for it, and `make` says so. No tree is kept elsewhere yet.
 
 ## Clipped hedges
 
@@ -126,6 +146,10 @@ python library/make/brush.py rosa-canina      # a few seconds; without a name, a
 A world lends its bushes twigs in the order they stand in its list, twelve kinds at most: the viewer's sheet of small drawings holds no more.
 A kind past that wears the plain leaves of its body.
 
+Ferns and bracken are made the same way by `fern()` in that file: the pictures are two whole fronds, or two side branches of bracken, and
+`many`, `out` and `up` say how the viewer holds the fronds. Cousins may wear each other's twigs only on a like body: what grows as a protea,
+gorse, broom, lavender, dwarf pine or fern lends to its own form and borrows from it alone (`STRICT` in `photocopy/library.py`).
+
 `brush.json` says for each which body it goes on, how long its twigs are, how much it flowers, and `for`, its kin. The pictures lie side by side.
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
 colour a species is in each month. Lower half: which way each point leans (red right, green up) and how it shines (blue).
@@ -159,8 +183,8 @@ python library/make/vehicles.py sedan bus      # a minute or two each; without a
 ```
 
 It needs `numpy scipy scikit-image manifold3d fast-simplification embreex`. A body is a list of landmarks (bonnet, screen, roof, waist, wheels) in
-`vehicles_cars.py` or `vehicles_work.py`; `vehicles_shape.py` turns them into one smooth solid, and `vehicles_kinds.py` cuts the doors, lamps,
-grille and windows out of it and builds the cabin inside. Four levels are kept, from about 35,000 triangles at arm's length to 800 down the street.
+`vehicles_cars.py`, `vehicles_new.py` (what was new from 2015 to 2025), `vehicles_old.py` or `vehicles_work.py`; `vehicles_shape.py` turns them into one smooth solid, and `vehicles_kinds.py` cuts the doors, lamps,
+grille and windows out of it and builds the cabin inside. Four levels are kept, from about 42,000 triangles at arm's length to 700 down the street.
 `vehicles_classes.py` says how long, wide and high cars of each class are, how far apart their wheels and how big their tyres;
 `tests/test_vehicles.py` measures the finished files against it: tyres inside the wings, a few centimetres of gap in the arches, bumpers
 low enough and no wider than the body. A new design wants a row there.

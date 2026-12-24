@@ -19,7 +19,7 @@ import shapely.ops
 from scipy import ndimage
 
 from . import folk_tables as T
-from . import gatherings, surface
+from . import crush, gatherings, surface
 from .surface import ASPHALT, BED, FIELD, PITCH, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -780,14 +780,14 @@ def shores(L, S, p, a, P):
             n = min(n * (.5 + p.strangers), 2.2)
         want = int(np.clip(math.ceil(n * 2.2), 2, 14))
         near = np.hypot(L.x[r, c], L.z[r, c])
-        pick, tries = [], 0
+        pick, tries, great = [], 0, [q for q in crush.sights(L.w) if crush._far((0, 0), q[0], q[1]) < q[2] + 900]
         while len(pick) < want and tries < 400:
             tries += 1
             i = int(p.rng.integers(len(r)))
             if p.rng.random() > 1 / (1 + (near[i] / 220) ** 2) or p.rng.random() > math.exp(-away[r[i], c[i]] / 90):
                 continue
             x, z = float(L.x[r[i], c[i]]), float(L.z[r[i], c[i]])
-            if any(math.hypot(x - q[0], z - q[1]) < 14 for q in pick):
+            if any(math.hypot(x - q[0], z - q[1]) < 14 for q in pick) or any(crush._far((x, z), b, e) < m for b, e, m in great):
                 continue
             pick.append((x, z, float(_yaw(*_toward(L, keep, x, z)))))
         if pick:
@@ -855,15 +855,14 @@ def _favourites(L, p, q, P) -> list:
     room = ndimage.distance_transform_edt(grass) * L.g.cell
     shade = ndimage.gaussian_filter((L.k == surface.FOREST) + L.trunk * 12., 9 / L.g.cell)  # under the odd tree, not in a wood
     good = -3 * np.minimum(shade, 1) + np.exp(-away(L.wet) / 60) + .5 * np.exp(-away(L.way) / 30)
-    for c in P.get("cafe", []) + P.get("restaurant", []):
-        if q.distance(c.geom) > 240:  # too far to draw anybody
-            continue
-        good += np.exp(-np.hypot(L.x - c.geom.x, L.z - c.geom.y) / 60)
     r, k = np.nonzero(grass & (room > 7))
     if not len(r):
         return []
     i = p.rng.permutation(len(r))[:900]
-    i = i[np.argsort(-(good[r[i], k[i]] + p.rng.uniform(0, .5, len(i))))]
+    here = good[r[i], k[i]]
+    for c in P.get("cafe", []) + P.get("restaurant", []):  # (asked of the spots alone: a city has hundreds of them, and a park a million cells)
+        here = here + np.exp(-np.hypot(L.x[r[i], k[i]] - c.geom.x, L.z[r[i], k[i]] - c.geom.y) / 60)
+    i = i[np.argsort(-(here + p.rng.uniform(0, .5, len(i))))]
     at: list = []
     for j in i:
         x, z = float(L.x[r[j], k[j]]), float(L.z[r[j], k[j]])

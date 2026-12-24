@@ -1,0 +1,27 @@
+{
+  "photocopy": 1,
+  "name": "St. Peter's Square",
+  "at": [41.90215, 12.4568],
+  "within": 300,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/St._Peter%27s_Square", "for": "which two apostles stand before the steps"}
+  ],
+  "touches": [
+    {"thing": "Saint Paul", "at": "41.90248,12.45591", "turn": 270, "why": "the map lacks the statue at the right foot of the steps", "parts": [
+      {"is": "block", "of": "stone", "colour": "#cfc6b4", "stones": 5.1, "size": [3.4, 0.7, 3.4], "at": [0, -0.3, 0]},
+      {"is": "block", "of": "stone", "colour": "#d6cebd", "stones": 5.1, "size": [2.5, 3.7, 2.5], "at": [0, 0.4, 0]},
+      {"is": "block", "of": "stone", "colour": "#cfc6b4", "stones": 5.1, "size": [3.1, 0.45, 3.1], "at": [0, 4.1, 0]},
+      {"is": "block", "of": "stone", "colour": "#e2ddd2", "stones": 5.1, "size": [2.0, 0.35, 2.0], "at": [0, 4.55, 0]},
+      {"is": "figure", "who": "blessing", "of": "stone", "colour": "#e2ddd2", "stones": 5.1, "tall": 5.4, "at": [0, 4.88, 0], "turn": 20}
+    ]},
+    {"thing": "Saint Peter", "at": "41.90183,12.45591", "turn": 270, "why": "the map lacks the statue at the left foot of the steps", "parts": [
+      {"is": "block", "of": "stone", "colour": "#cfc6b4", "stones": 5.1, "size": [3.4, 0.7, 3.4], "at": [0, -0.3, 0]},
+      {"is": "block", "of": "stone", "colour": "#d6cebd", "stones": 5.1, "size": [2.5, 3.7, 2.5], "at": [0, 0.4, 0]},
+      {"is": "block", "of": "stone", "colour": "#cfc6b4", "stones": 5.1, "size": [3.1, 0.45, 3.1], "at": [0, 4.1, 0]},
+      {"is": "block", "of": "stone", "colour": "#e2ddd2", "stones": 5.1, "size": [2.0, 0.35, 2.0], "at": [0, 4.55, 0]},
+      {"is": "figure", "who": "keys", "of": "stone", "colour": "#e2ddd2", "stones": 5.1, "tall": 5.4, "at": [0, 4.88, 0], "turn": -20}
+    ]}
+  ]
+}

@@ -195,7 +195,7 @@ def test_a_try_goes_on_by_itself_and_is_found_again(tmp_path, monkeypatch, capsy
     from photocopy import place
     f = tmp_path / "place.json"
     f.write_text("{}")
-    a = NS(file=f, soft=True, photos=None, wait=0, at_it=False)
+    a = NS(file=f, soft=True, photos=None, wait=0, at_it=False, stop=False)
     begun = []
     monkeypatch.setattr(place.subprocess, "Popen", lambda *q, **k: begun.append(q) or NS(pid=1))
     monkeypatch.setattr(look, "at_work", lambda note: note.is_file())
@@ -218,3 +218,58 @@ def test_a_picture_that_is_there_is_not_drawn_again(tmp_path):
     finally:
         S.views = old
     assert n == [1, 1]
+
+
+# ------------------------------------------------------------------------------------------------ the houses by number, and what two agents had to do by hand
+
+def _town(houses):
+    flat = lambda x, z, *_: np.zeros(np.broadcast(np.atleast_1d(x), np.atleast_1d(z)).shape)
+
+    def height(x, z, which="ground"):
+        h = flat(x, z)
+        if which == "top":
+            for g, tall in houses:
+                h = np.where(shapely.contains_xy(g, *np.broadcast_arrays(np.atleast_1d(x), np.atleast_1d(z))), tall, h)
+        return h
+    keys = [str(i) for i in range(len(houses))]
+    return NS(frame=geo.Frame(48.8, 14.3), height=height, footing=lambda x, z: 0.0, data=dict(footprints=[(g, tall, True) for g, tall in houses], footprint_keys=keys, faces=["adobe"] * len(houses), buildings={"spans": [[k] for k in keys]}, near={}))
+
+
+def test_the_plan_numbers_every_house_and_says_where_it_is(tmp_path):
+    from photocopy import plan
+    w = _town([(shapely.box(20, -5, 30, 5), 6.0), (shapely.box(-30, -5, -20, 5), 9.0), (shapely.box(0, 0, 2, 2), 3.0), (shapely.box(300, 0, 320, 20), 9.0)])
+    said = plan.plan(w, (48.8, 14.3), 100, tmp_path / "plan.png").splitlines()
+    assert (tmp_path / "plan.png").is_file() and len(said) == 3  # neither the kiosk nor what is far off
+    assert said[1].startswith("1 48.8") and "9m adobe" in said[1]  # from west to east
+    la, lo = map(float, said[1].split()[1].split(","))
+    assert w.data["footprints"][1][0].contains(shapely.Point(*map(float, w.frame.xz(la, lo))))
+
+
+def test_a_view_of_a_things_front_is_not_from_inside_a_house():
+    t = {"thing": "A block", "at": "48.8,14.3", "parts": [{"is": "block", "of": "stone", "colour": "#aaaaaa", "size": [10, 10, 10], "at": [0, 0, 0]}]}
+    free = look.front(_town([]), t)
+    house = shapely.box(free[0] - 8, free[2] - 6, free[0] + 8, free[2] + 6)
+    x, _, z, *_ = look.front(_town([(house, 8.0)]), t)
+    assert not house.buffer(.9).contains(shapely.Point(x, z)) and np.hypot(x, z) > 6
+
+
+def test_many_houses_in_one_touch_are_as_many_in_the_file():
+    from photocopy import place
+    raw = json.dumps({"touches": [{"houses": ["1,2", "3,4"], "family": "adobe", "why": "seen"}, {"road": "Main", "why": "seen"}]}).encode()
+    assert json.loads(place.spread(raw))["touches"] == [{"house": "1,2", "family": "adobe", "why": "seen"}, {"house": "3,4", "family": "adobe", "why": "seen"}, {"road": "Main", "why": "seen"}]
+    assert place.spread(b"[") == b"["
+
+
+def test_shops_follow_the_fact_about_them_with_and_without_a_region():
+    from photocopy import vernacular
+    fact = lambda k: NS(shares={"adobe": 1.0}) if k == "work.family" else None
+    home = vernacular.told(None, fact, "us_main" if "us_main" in fa.MIX else next(iter(fa.MIX)))
+    f = fa._choose({"class": "retail"}, 7, 300, "italy", np.random.default_rng(1), .5, False, True, home)
+    assert f.name == "adobe"
+    assert vernacular.told(None, lambda k: None, "italy") is None
+
+
+def test_a_grove_told_from_a_height_to_a_height_can_be_looked_at():
+    from photocopy import referee
+    got = referee._targets(_town([]), [{"grove": {"Ulmus pumila": 1}, "at": "48.8,14.3", "within": 20, "height": [4, 9], "why": "seen"}])
+    assert got[0]["tall"] == 9

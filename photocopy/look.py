@@ -36,7 +36,7 @@ def code() -> str:
     h = hashlib.sha256()
     here = Path(__file__).resolve().parent
     for p in sorted([*here.glob("*.py"), *(here / "sources").glob("*.py")]):
-        if p.name not in ("sketch.py", "look.py", "scout.py", "place.py", "referee.py", "review.py", "still.py", "export.py", "publish.py", "__main__.py"):
+        if p.name not in ("sketch.py", "look.py", "plan.py", "scout.py", "place.py", "referee.py", "review.py", "still.py", "export.py", "publish.py", "__main__.py"):
             h.update(p.read_bytes())
     return h.hexdigest()[:16]
 
@@ -148,13 +148,30 @@ def fit(w, t: dict) -> str | None:
 
 
 def front(w, t: dict) -> list[float]:
-    """Before the middle of a thing's front, as far off as shows all of it, at eye height."""
-    from . import things
+    """Before the middle of a thing's front, as far off as shows all of it, at eye height; nearer or to a side where a house is in the way."""
+    from . import referee, things
+    import shapely
     x, z = things._spot(w, t)
     b, a = things.reach(things.make(t["parts"])), math.radians(float(t.get("turn", 0)))
     far = min(max(1.25 * (b[3] - b[0]) / 2 / .8, .95 * b[4] / .5, 5), 150) + b[5]
+    foot, half = float(w.height(x, z)[0]), max(b[3] - b[0], b[5] - b[2]) / 2
+    walls = shapely.STRtree([q[0] for q in w.data.get("footprints") or []])
+    first = None
+    for near in (1, .8, .65, .5, .4):
+        for aside in (0, 20, -20, 40, -40):
+            c, d = a + math.radians(aside), max(far * near, b[5] + 4)
+            px, pz = x - d * math.sin(c), z + d * math.cos(c)
+            if len(walls.query(shapely.Point(px, pz).buffer(1), predicate="intersects")):
+                continue
+            y = w.footing(px, pz) + 1.65
+            spot = [px, y, pz, math.degrees(c) % 360, math.degrees(math.atan2(foot + .45 * b[4] - y, d)), 55.0]
+            first = first or spot
+            if referee._sees(w, np.array([[px, y, pz]]), dict(x=x, z=z, tall=b[4], wide=2 * half, own=None))[0]:
+                return spot
+    if first:
+        return first
     px, pz = x - far * math.sin(a), z + far * math.cos(a)
-    y, foot = w.footing(px, pz) + 1.65, float(w.height(x, z)[0])
+    y = w.footing(px, pz) + 1.65
     return [px, y, pz, math.degrees(a) % 360, math.degrees(math.atan2(foot + .45 * b[4] - y, far)), 55.0]
 
 
@@ -179,7 +196,7 @@ def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: in
     """One picture of what the file changes, and a few lines about it. `of`: only the touches whose words hold this; `at`: views as `still` has them."""
     from . import place, referee, sketch
     from .__main__ import load
-    q = earth.read(place.signed(f.read_bytes(), "somebody"), place.path_of(f))
+    q = earth.kept(place.signed(f.read_bytes(), "somebody"), place.path_of(f))
     base = ready(f, out, wait)
     home = out / "earth-before"
     old = json.loads((home / Path(place.path_of(f)).relative_to("earth")).read_text())["touches"] if (home / Path(place.path_of(f)).relative_to("earth")).is_file() else []

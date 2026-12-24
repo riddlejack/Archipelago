@@ -17,6 +17,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -78,14 +79,37 @@ def signed(raw: bytes, who: str) -> bytes:
     return json.dumps(dict(q, by=[who]), ensure_ascii=False).encode() if isinstance(q, dict) and not q.get("by") else raw
 
 
+def _there(path: str) -> bytes | None:
+    """The merged file, or None too where nobody can be asked."""
+    try:
+        return merged(path)
+    except net.Unavailable:
+        return None
+
+
+def spread(raw: bytes) -> bytes:
+    """A touch may be told of many "houses" at once; in the file each house has its own, as everybody else expects."""
+    try:
+        q = json.loads(raw)
+        some = q["touches"]
+        if not any("houses" in t for t in some):
+            return raw
+        q["touches"] = [u for t in some for u in ([{"house": spot, **{k: v for k, v in t.items() if k != "houses"}} for spot in t["houses"]] if isinstance(t.get("houses"), list) else [t])]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return raw  # `earth.read` says what is wrong with it
+    return json.dumps(q, ensure_ascii=False).encode()
+
+
 def check(f: Path, world: Path | None = None) -> list[str]:
     """What is wrong with a file, and nothing if it can go. A good file is put in order on the way."""
-    raw = f.read_bytes()
+    raw = spread(f.read_bytes())
     try:
-        q = earth.read(signed(raw, "somebody"), path_of(f))
+        q = earth.better(signed(raw, "somebody"), path_of(f), lambda: _there(path_of(f)))
     except earth.Refused as e:
         return e.wrong
     tidy = earth.write(q if signed(raw, "somebody") == raw else dict(q, by=[]))
+    if (n := len(tidy.encode("utf-8"))) > earth.BYTES:  # put in order it takes more room, and no world would read it
+        return [f"put in order, the file is larger than {earth.BYTES // 1000} kB ({n // 1000} kB)"]
     if tidy != f.read_text(encoding="utf-8"):
         f.write_text(tidy, encoding="utf-8")
     if world is None:
@@ -150,6 +174,10 @@ def tried(a, out: Path) -> None:
     from . import look
     log, pid = out / "try.txt", out / "try.pid"
     mark = hashlib.sha256(a.file.read_bytes() + look.code().encode() + bytes([a.soft])).hexdigest()
+    if a.stop:
+        if look.at_work(pid):
+            os.killpg(int(pid.read_text()), signal.SIGTERM)  # it leads a group of its own: what it began goes with it
+        return print("it is ended; what was built and drawn is kept")
     if a.at_it:
         try:
             print(summary(rehearse(a.file, out, a.soft, a.photos, say=lambda line: print(line, flush=True)), out))
@@ -197,10 +225,10 @@ def send(f: Path, repo: str = REPO, gh=_gh) -> str:
     """Open the pull request, or put the new state into the one that is open already. Returns its address."""
     path = path_of(f)
     me = gh("user")["login"]
-    q = earth.read(signed(f.read_bytes(), me), path)
+    q = earth.better(signed(f.read_bytes(), me), path, lambda: _there(path))
     if me.lower() not in {h.lower() for h in q["by"]}:
         q["by"] = [*q["by"], me]
-        earth.read(earth.write(q).encode(), path)
+        earth.better(earth.write(q).encode(), path, lambda: _there(path))
     f.write_text(earth.write(q), encoding="utf-8")
     owner = repo.split("/")[0]
     mine = repo if owner.lower() == me.lower() else gh(f"repos/{repo}/forks", body={"default_branch_only": True}, method="POST")["full_name"]
@@ -251,6 +279,7 @@ def register(sub, spot):
     q.add_argument("file", type=Path)
     q.add_argument("--out", type=Path, help="default: worlds/try-NAME")
     q.add_argument("--wait", type=float, default=240, metavar="SECONDS", help="how long to stay with it; it goes on by itself after that, and the same line again finds it (default 240)")
+    q.add_argument("--stop", action="store_true", help="end the one that is at it, with its browser")
     q.add_argument("--at-it", action="store_true", help=argparse.SUPPRESS)
     q.add_argument("--soft", action="store_true", help="draw without a graphics card, in minutes instead of seconds")
     q.add_argument("--photos", type=Path, metavar="FOLDER", help="open photos of the place with a credits.json, instead of asking Wikimedia Commons")
@@ -270,6 +299,11 @@ def register(sub, spot):
     q.add_argument("--of", metavar="NAME", help="only the touches that speak of this; a thing is shown alone from four sides as well")
     q.add_argument("--at", action="append", default=[], metavar="x,y,z,yaw,pitch,vfov", help="from here instead; repeat for more")
     q.add_argument("--most", type=int, default=3, help="how many views")
+    q.add_argument("--out", type=Path)
+    q = s.add_parser("plan", help="its houses on a numbered map, with a spot inside each and what it is built as now: for telling single houses")
+    q.add_argument("file", type=Path)
+    q.add_argument("--at", type=spot, metavar="LAT,LON", help="round here instead of the middle")
+    q.add_argument("--within", type=float, default=130, metavar="METRES", help="how far round it (default 130)")
     q.add_argument("--out", type=Path)
     q = s.add_parser("ready", help="build the world without the file and keep it (`start` does this)")
     q.add_argument("file", type=Path)
@@ -315,6 +349,15 @@ def run(a):
         return
     if wrong := check(a.file, getattr(a, "world", None)):
         sys.exit("\n".join([f"{a.file} is not ready:", *(f"  {w}" for w in wrong)]))
+    if a.do == "plan":
+        from . import look, plan
+        from .__main__ import load
+        try:
+            w = load(look.ready(a.file, folder(a.file), 240))
+        except look.Wait as e:
+            sys.exit(str(e))
+        at = a.at or tuple(json.loads(a.file.read_text(encoding="utf-8"))["at"])
+        return print(plan.plan(w, at, a.within, folder(a.file) / "plan.png"))
     if a.do == "check":
         print(f"{a.file} is in order")
     elif a.do == "look":
