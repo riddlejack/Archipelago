@@ -165,12 +165,12 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], q = cell(...at(0.3));
     if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
   }
-  // under all that an old town has no slabs of concrete, which would show in every gap
-  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE; }
   // (what is left of a paved square outside the edge that was cut is ground like that beside it: it lay there as a rim of torn stones)
-  else for (let o = 6 * n; o < n * (n - 6); o++) if (of[o] === PAVING && !solid[o] && !walk[o] && !own[o] && all[o] < 0.58) {
+  for (let o = 6 * n; o < n * (n - 6); o++) if (of[o] === PAVING && !solid[o] && !walk[o] && !own[o] && all[o] < 0.58) {
     for (let d = 1, q: number | undefined; d < 6 && q === undefined; d++) { q = [o - d, o + d, o - d * n, o + d * n].find((e) => SOFT.has(of[e])); if (q !== undefined) of[o] = of[q]; }
   }
+  // under all that an old town has no slabs of concrete, which would show in every gap
+  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE; }
   return laid;
 }
 
