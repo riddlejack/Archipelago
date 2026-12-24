@@ -1,16 +1,22 @@
+import './hypot';
 import { App } from './app';
 import { Atlas, type AtlasDoc } from './atlas';
 import { Show } from './show';
 import { Stage } from './stage';
 import { stills } from './still';
 import { Taker } from './take';
-import { packed, type WorldDoc } from './load';
+import { hand, packed, type WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
 const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLElement>('.bar i')!, status = document.getElementById('status')!;
 
 /** One world, from the photo on the glass to the place behind it. */
 async function world(path: string, back: string | null): Promise<void> {
+  if (q.has('early')) { // opened while its draft is still being made (stage.ts)
+    App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
+    const told = await Stage.of(q)!.told();
+    if (typeof told === 'string') path = told; else hand(told);
+  }
   const app = new App(path.endsWith('/') ? path : `${path}/`);
   (window as unknown as { photocopy: App }).photocopy = app;
   if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {

@@ -77,12 +77,10 @@ def _peaks(frame):
 
 
 def _query(ty, frame, half, idx, classes=None, taller=None):
-    if taller:
-        return []
     if classes and "peak" in classes:
         return _peaks(frame)
     box = shapely.box(-half, -half, half, half)
-    return [f for f in FEATURES[ty] if f.geom.intersects(box)]
+    return [f for f in FEATURES[ty] if f.geom.intersects(box) and (taller is None or (f.props.get("height") or 0) > taller)]
 
 
 @functools.lru_cache(maxsize=8)
