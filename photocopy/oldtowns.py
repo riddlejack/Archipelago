@@ -186,6 +186,9 @@ TOWNS = (
     O("cn-huizhou", ((31.3170, 120.6250, 2.5), (30.7450, 120.4900, 2.0), (31.1140, 120.8500, 1.5), (31.1100, 121.0550, 1.5))),
     O("jp-takayama", ((36.1420, 137.2590, 1.2), (36.5720, 136.6660, .8), (36.5640, 136.6500, .45), (34.6780, 135.8300, .8)), "town", "the old streets of Takayama and Kanazawa", "machiya 4; machiya plaster 2", "machiya 3; machiya plaster 2; japan house 1", 6.0, 3),
     O("kr-hanok", ((35.8150, 127.1530, .9), (37.5825, 126.9850, .6), (35.8350, 129.2100, 1.5)), "town", "the hanok quarters", "hanok 1", "hanok 4; painted concrete 1", 0, 3),
+    # (rows of shophouses under a pitched roof of tile, Vietnamese and Chinese shopkeepers' of the 1920s to 1950s, and the plastered villas of the French)
+    O("la-savannakhet", ((16.5650, 104.7510, 1.6), (17.3930, 104.8010, 1.4), (15.1160, 105.7990, 1.4), (17.9640, 102.6060, 2.2)), "town", "the towns on the Mekong in Laos", "khmer row house 4; ochre colonial house 2; stilt house 1", "khmer row house 6; ochre colonial house 1.5; tropical concrete 1", 5.0, 3),
+    O("la-luang-prabang", ((19.8900, 102.1370, 1.5),), "town", "Luang Prabang", "ochre colonial house 2; khmer row house 2; stilt house 2", "khmer row house 5; ochre colonial house 2", 5.0, 3),
     O("vn-hoi-an", ((15.8780, 108.3290, 2.0),), "town", "Hoi An", "yellow shophouse 1", "yellow shophouse 1", 6.0, 3),
     # --- Africa's south, the Americas
     O("za-bo-kaap", ((-33.9205, 18.4150, .5),), "town", "the Bo-Kaap", "cape malay house 1", "cape malay house 1", 8.0, 3),
@@ -199,6 +202,8 @@ TOWNS = (
     O("us-charleston", ((32.0770, -81.0920, 2.5),)),
     # --- the middles of big cities, built otherwise than the streets round them
     # (London's great estates of the 1840s in cream stucco, with a red brick later on; then the West End and the City, offices in white Portland stone)
+    # (Poland's mill city is all tenements of the 1870s to 1910s, three to five high floors under heavy cornices)
+    O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "gruenderzeit 6; town of the middle 1; stalinka .5", "gruenderzeit 9; town of the middle .7; modern infill .5", 6.0, 12, True),
     O("gb-stucco-london", ((51.4968, -.1545, .75), (51.4893, -.1420, .7), (51.4955, -.1800, 1.1), (51.5135, -.1850, 1.1), (51.5290, -.1480, .6)), "city", "the stucco squares of London", "london stucco 5; red london brick 2; london stock 2",
       "london stucco 5; red london brick 3; london stock 1; portland stone .5", 6.0, 12, True),
     O("gb-central-london", ((51.5110, -.1420, 1.9), (51.4985, -.1300, 1.1), (51.5140, -.0880, 1.4), (51.5150, -.1130, 1.3)), "city", "central London", "london stock 4; portland stone 2; red london brick 2; london stucco 1",
