@@ -641,7 +641,7 @@ def raise_wall(j, M, look, rng):
     elif j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if iron:
-        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6)
+        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6 and not j.tags.get("arcade"))
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad

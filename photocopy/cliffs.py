@@ -19,7 +19,7 @@ from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 STOOD = 9.0  # metres round the photographer that stay plain ground
-MOST, STAIRS = 520_000, 900_000  # quads in a world, and in a layered land, which is walls for miles
+MOST, STAIRS = 520_000, 1_000_000  # quads in a world, and in a layered land, which is walls for miles
 PILE = 163.84  # metres of beds before they come round again
 
 
@@ -1259,8 +1259,10 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
     least, widest, most = np.where(first, .375, .6), np.where(first, 3., 6.), MOST
     if w.data.get("column"):  # its walls are cut in blocks (blocks.py) that want small steps from a mile off, more than its slopes do and than what no one sees. (hew.ts cuts what is near)
         slope = np.interp(lean, [1.25, 1.9], [1, 0])
-        care = care * np.where(first, 1, (1 + 3 * slope) * np.where(_in_sight(w, x, z), 1, 2.2))
-        least, widest, most = np.where(first, .375, 2.4), np.where(first, 3., 14.), STAIRS
+        seen = _in_sight(w, x, z)
+        care = care * np.where(first, 1.5, (1 + .5 * slope) * np.where(seen, .62, 2.6))  # (a square of slope still has walls in it, and a survey as fine as this one knows their shape)
+        far = np.where(first, far, np.sqrt(1000 * far))  # (the great walls across the valley are what people look at)
+        least, widest, most = np.where(first, .375, 2.0), np.where(first, 3., 14.), STAIRS
     for _ in range(40):
         v = np.clip(far * k * care, least, widest)
         if (area / v**2).sum() * 1.9 < most:

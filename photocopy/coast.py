@@ -44,7 +44,7 @@ def tideline(w) -> None:
         return
     cc = (w.place.get("cc") or "").upper()
     inner = cc in bridges.STILL or cc in ("FR", "ES") and w.frame.lon > 3 and w.frame.lat < 45
-    top = float(np.clip(.3 * (.4 if inner else bridges.TIDES.get(cc, 1.4)), .25, 1.3))
+    top = float(np.clip(.3 * (.4 if inner else bridges.TIDES.get(cc, 1.4)), .45, 1.3))  # (where there is hardly a tide the waves still wash it)
     rng, any_ = np.random.default_rng(int(abs(w.frame.lat * 1e4)) + 5), False
     for r in (0, 1):
         g, h, cls = w.grids[r], w.ground[r] + w.origin_elevation, w.data["classes"][r]

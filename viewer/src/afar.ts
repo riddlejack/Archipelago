@@ -62,14 +62,14 @@ export class Afar {
 
   /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
    *  a hollow is dark, which `open` is multiplied by. Gives a number for the slab the point is in, 0 to 1. */
-  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number }) => N {
+  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number; sway?: number }) => N {
     // (beds break straight down from one to the next; what has none is bent every way)
     const bend = texture(noiseTexture(), this.massive ? p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510) : p.xz.div(900)).rg.sub(0.5).mul(this.massive ? 1 : 0.4).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
-    return (across, along, size, wide, deep, salt, { by, lip, much = 0.66 } = {}) => {
+    return (across, along, size, wide, deep, salt, { by, lip, much = 0.66, sway = 0.6 } = {}) => {
       // it does not swing from side to side like a river, but goes straight on, and then straight on another way
       const crook = (step_: number, by: number) => { const r = dot(p, vec3(along)).add(dot(p, vec3(across)).mul(0.31)).div(step_).toVar(), k = floor(r), at = (k: N) => chaos(k.mul(4.7).add(salt + by)).sub(0.5); return mix(at(k), at(k.add(1)), fract(r)); };
-      const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60) * (this.massive ? 0.35 : 1))).add(this.massive ? crook(size * 0.42, 1.1).mul(size * 0.16).add(crook(size * 0.13, 2.9).mul(size * 0.055)) : 0).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
+      const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60) * (this.massive ? 0.35 * sway : 1))).add(this.massive ? crook(size * 0.42, 1.1).mul(size * 0.16 * sway).add(crook(size * 0.13, 2.9).mul(size * 0.055 * sway)) : 0).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
       const cuts = (this.massive ? smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))) : smoothstep(0.76, 0.56, abs(dot(n, vec3(across))))); // (one that lies along the face is no line on it, but a smear)
@@ -96,19 +96,35 @@ export class Afar {
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
     const away = smoothstep(0.7, 3, foot).toVar(), old = float(0).toVar(); // (`old`: rock without beds, under the lowest of them)
+    const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
+    let blocks: { course: Record<string, N>; a: Record<string, N>; b: Record<string, N>; block: N } | null = null;
     If(on.greaterThan(0.01), () => {
       if (this.beds) {
+        // beds break along upright joints, so a wall of them is made of blocks: the ones that photocopy/blocks.py cuts, too many for a mesh that is seen from a mile off.
+        // Which piece of a line, none as long as the next, and metres to its nearer end
+        const cut = (x: N, size: number, salt: N) => {
+          const u = x.div(size).toVar(), i = floor(u).toVar(), end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
+          return { at: i.add(step(b, u)).sub(step(u, a)).toVar(), edge: min(abs(u.sub(a)), abs(u.sub(b))).mul(size).toVar(), below: u.sub(a).mul(size).toVar() };
+        };
+        const stray = texture(noiseTexture(), p.xz.div(211)).rg.sub(0.5).mul(5).toVar(), course = cut(s.add(stray.x), 8, float(0.37)), its = course.at.mul(7.13).toVar();
+        const left = cut(dot(p.xz, vec2(0.83, 0.56)).add(stray.y), 20, its), right = cut(dot(p.xz, vec2(-0.56, 0.83)).add(stray.x), 20, its.add(3.7));
+        blocks = { course, a: left, b: right, block: chaos(left.at.mul(3.17).add(right.at.mul(5.71)).add(its)).toVar() };
         const { low, high } = this.column!, u = s.sub(low).div(high - low).toVar(), tall = max(abs(dx.y), abs(dy.y)).div(high - low).toVar();
         // (a pile of a mile is a line of four thousand: a hand's breadth of rock is not in it, and close by it is let go)
-        const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar();
+        const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar(), differ = this.column!.lines === 3 ? line(2).toVar() : null;
+        if (differ) old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
         const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), float(1), smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2))))).toVar() : bare;
+        if (this.column!.lines === 3) {
+          // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
+          const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
+          const thin = (texture(this.beds!, vec2(u.add(block.sub(0.5).mul(2.6 / (high - low))), 0.5)) as N).depth(int(0)).grad(vec2(tall, 0), vec2(0, 0)), thick = (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(0)).grad(vec2(max(tall, float(7 / (high - low))), 0), vec2(0, 0));
+          rock.assign(mix(rock, mix(thick, thin, chaos(block.mul(17.3)).pow(1.6).mul(0.95).add(0.1)), wall));
+        }
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
         if (this.column!.lines === 3) {
-          const differ = line(2).toVar();
-          old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
-          tint.mulAssign(pow(max(differ.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
+          tint.mulAssign(pow(max(differ!.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
           open.mulAssign(own.sub(bare).max(0).mul(w).mul(-0.12).add(1));
           face.assign(own);
         }
@@ -150,26 +166,21 @@ export class Afar {
         });
       }
       if (this.beds) {
-        // beds break along upright joints, so a wall of them is made of blocks with flat faces, each course in its own way: the ones that photocopy/blocks.py cuts, too
-        // many for a mesh that is seen from a mile off. A survey rounds that off
-        const w = on.mul(face).mul(smoothstep(0.62, 0.42, n.y)).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).toVar();
+        // each block has one flat face, each course in its own way; a survey rounds that off
+        const w = on.mul(face).mul(smoothstep(0.74, 0.54, n.y)).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).toVar();
         If(w.greaterThan(0.01), () => {
-          const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
-          // which piece of a line, none as long as the next, and metres to its nearer end
-          const cut = (x: N, size: number, salt: N) => {
-            const u = x.div(size).toVar(), i = floor(u).toVar(), end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
-            return { at: i.add(step(b, u)).sub(step(u, a)).toVar(), edge: min(abs(u.sub(a)), abs(u.sub(b))).mul(size).toVar(), below: u.sub(a).mul(size) };
-          };
-          const stray = texture(noiseTexture(), p.xz.div(211)).rg.sub(0.5).mul(5), course = cut(s.add(stray.x), 8, float(0.37)), own = course.at.mul(7.13).toVar();
-          const a = cut(dot(p.xz, vec2(0.83, 0.56)).add(stray.y), 20, own), b = cut(dot(p.xz, vec2(-0.56, 0.83)).add(stray.x), 20, own.add(3.7));
-          const block = chaos(a.at.mul(3.17).add(b.at.mul(5.71)).add(own)).toVar(), SIDE = 0.34; // (turned further than a fifth of a right angle, a low sun lit one and left the next in the dark, like a chessboard)
+          const { course, a, b, block } = blocks!, SIDE = 0.34; // (turned further than a fifth of a right angle, a low sun lit one and left the next in the dark, like a chessboard)
           const to = floor(atan(n.z, n.x).div(SIDE).add(block)).add(0.5).sub(block).mul(SIDE).add(block.sub(0.5).mul(0.12)).toVar(), flat = vec2(cos(to), sin(to)).mul(length(n.xz));
           grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w));
           // the joints between them stand open, and a course that holds throws its shade on the weaker one under it
           const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);
           const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
           open.mulAssign(max(gap(a.edge), gap(b.edge)).mul(thin).mul(0.75).mul(w).oneMinus());
-          open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).mul(old.oneMinus()).oneMinus());
+          open.mulAssign(exp(roof).mul(hard).mul(0.65).mul(w).mul(old.oneMinus()).oneMinus());
+          // here and there a block has fallen out, and left a hollow with a roof; and no two of them have weathered alike
+          const gone = step(0.88, chaos(block.mul(31.7))).mul(old.oneMinus()).mul(w).toVar();
+          open.mulAssign(gone.mul(exp(float(8).sub(course.below).max(0).div(3.2).negate())).mul(0.7).oneMinus());
+          tint.mulAssign(chaos(block.mul(53.1)).sub(0.5).mul(0.24).mul(w).mul(old.oneMinus()).add(1));
           // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
           const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
@@ -185,7 +196,7 @@ export class Afar {
         If(w.greaterThan(0.01), () => {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
           // one or two clefts from the shoulder to the foot
-          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 460, 9, float(1), 5.3, { lip: grad, much: 0.8 });
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 460, 9, float(1), 5.3, { lip: grad, much: 0.85, sway: 0.25 });
           const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 4.2, float(0.95), 1.3, { lip: grad }).toVar();
           const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 3.6, float(0.9), 7.9, { lip: grad }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
@@ -229,9 +240,9 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), share = smoothstep(-0.04, 0.34, seen.g.sub(seen.r.mul(0.45).add(seen.b.mul(0.55))).div(light)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
   const at = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(n(17, 0.59).b.sub(0.5).mul(0.26)).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
-  const soft = smoothstep(1, 24, foot).mul(0.2).add(0.04), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
+  const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
-  const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.92, 1.12, 0.62)), 0.7).mul(0.86);
+  const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.90, 1.03, 0.70)), 0.7).mul(0.86);
   return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 

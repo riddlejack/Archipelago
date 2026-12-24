@@ -125,6 +125,8 @@ def crags(w) -> None:
     n = np.column_stack([-gx[on], np.ones(len(on[0])), -gz[on]])
     n /= np.linalg.norm(n, axis=1, keepdims=True)
     b = Blocks(lies(beds))
+    if b.size == (9, 40, 4.6):  # (long slabs are for walls; laid over a hillside they comb it)
+        b.size = (13, 17, 4.6)
     out = np.zeros(len(p))
     for part, most, step, fin in ((1, min(.6 + .8 * native, 2.2), .6, 2.4), (2.6, min(.5 + .7 * native, 1.5), 1.3, 1.1)):  # (the small ones make its crest a saw)
         own, d, over = b.at(p * part + 500 * (part - 1))

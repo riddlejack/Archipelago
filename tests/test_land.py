@@ -569,3 +569,31 @@ def test_under_the_layers_lies_rock_without_beds():
     at = lambda m: int(m / 600 * 4096)
     assert s[2, at(100), 3] > 240 and s[2, at(400), 3] < 135
     assert np.ptp(s[0, at(20):at(85), 3].astype(int)) < 4 < np.ptp(s[0, at(330):at(420), 3].astype(int))
+
+
+def test_paving_ends_where_the_shore_gets_rough_and_the_tide_line_is_dark():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    w.data["ocean"], w.data["fine"] = True, Grid(g.half, 2 * g.n, g.cx, g.cz)
+    w.data["sea"] = {0: x < -20}
+    ground = np.where(x < -20, -2, np.where(x < 0, (x + 20) * .8, 16)) + .2
+    w.ground[0] = (ground - w.origin_elevation).astype(np.float32)
+    w.data["covers"][0][:] = 50
+    street = overture.Feature(shapely.LineString([(-19, 30), (40, 30)]), dict(id="s", names=None, subtype="road", **{"class": "service"}))
+    w.data["near"]["segment"] = [street]
+    fx, fz = w.data["fine"].centres()
+    k = np.where(fx < -20, surface.BED, surface.PAVING).astype(np.uint8)
+    k[(np.abs(fz + 40) < 20) & (fx > -18) & (fx < -2)] = surface.ROCK
+    k[(np.abs(fz - 30) < 2) & (fx > -20)] = surface.ASPHALT
+    slope = np.where((fx > -20) & (fx < 0), .8, 0).astype(np.float32)
+    k = build._rough_shore(w, k, slope)
+    bank, town, road = (fx > -17) & (fx < -3), fx > 4, np.abs(fz - 30) < 1.5
+    assert (k[bank & ~(np.abs(fz - 30) < 5)] == surface.ROCK).mean() > .95 and (k[town & (np.abs(fz - 30) > 3)] == surface.PAVING).all()
+    assert (k[bank & road] == surface.PAVING).all() and (k[road & (fx > 5)] == surface.ASPHALT).all()  # (a slipway of stone, and a street farther up)
+    w.data["classes"] = [k] + [np.full((q.n, q.n), surface.GRASS, np.uint8) for q in w.grids[1:]]
+    w.data["colours"] = [np.full((*q.shape, 3), .3, np.float32) for q in w.data["classes"]]
+    coast.tideline(w)
+    c = w.data["colours"][0][..., 0]
+    foot = (fx > -19.8) & (fx < -19.7) & (fz < -40)
+    assert c[foot].mean() < .15 and (c[(fx > -14) & (fx < -3) & (fz < -40) & (k == surface.ROCK)] > .29).all()

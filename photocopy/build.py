@@ -532,6 +532,7 @@ def _classes(w: World):
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
+            k = _rough_shore(w, k, slope)
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
@@ -624,6 +625,34 @@ def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if face is not None:
         grows &= ~up(face)
     return np.where(grows, np.where(up(cov == 30) & (lay < -1.1), surface.GRASS, surface.SCRUB), k).astype(k.dtype)
+
+
+def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
+    """The map of land cover has a harbour's whole shore as town, rocks and all. Paving that no map drew ends where the ground gets rough, and is not laid into the sea;
+    what lies there is what lies beside it. And the way down which boats are drawn is laid with stone, not tar."""
+    g, cov, sea = w.grids[0], w.data["covers"][0], w.data.get("sea", {}).get(0)
+    if cov is None or sea is None or not sea.any():
+        return k
+    up, fine = lambda q: np.kron(q, np.ones((2, 2), q.dtype)), w.data["fine"]
+    near = w.data["near"]
+    far, high = ndimage.distance_transform_edt(~sea) * g.cell, w.ground[0] + w.origin_elevation
+    roads = [q for q in near.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
+    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
+    drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
+    drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
+    free = (k == surface.PAVING) & up(cov == 50) & (surface.rasterize(drawn, fine) == 0) & up(far < 70)
+    rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
+    lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
+    if lost.any():
+        wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
+        if wild.any():
+            i, j = ndimage.distance_transform_edt(~wild, return_distances=False, return_indices=True)
+            k = np.where(lost, np.where(rough > .3, surface.ROCK if (k == surface.ROCK).mean() > .002 else k[i, j], k[i, j]), k).astype(k.dtype)
+    slips = [(q.geom.buffer(surface.width_of(q) / 2), 1) for q in roads if q.props.get("class") == "service" and q.geom.length < 160
+             and min(float(g.sample(far.astype(np.float32), *p[:2])) for p in (q.geom.coords[0], q.geom.coords[-1])) < 22]
+    if slips:
+        k = np.where((k == surface.ASPHALT) & (surface.rasterize(slips, fine) > 0) & up(high < 14), surface.PAVING, k).astype(k.dtype)
+    return k
 
 
 def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
