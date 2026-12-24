@@ -7,14 +7,38 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import surface
+from . import flora, surface
 
 SHEER, REST = 1.15, .55  # slopes: rock falls from what is steeper than the first, and rolls on over what is steeper than the second
 FAR = 420.0  # metres it rolls at most
 
 
-def heap(h: np.ndarray, cell: float, bare: np.ndarray) -> np.ndarray:
-    """How thickly the fallen rock lies in each square, 0 to 1. `bare` is the share of it that is rock and not soil."""
+def _roll(slope, gx, gz, cell: float, i, j, gives, seen, share: np.ndarray | None = None) -> None:
+    """Let a stone go from each of these squares, straight down the slope until that is too gentle, and tell `seen` of every step (column, row, slope, speed, how much). `share`
+    is how much more than its neighbours comes down the wall where a stone leaves it; from there on they part a little."""
+    x, z, go, keep = i.astype(np.float32), j.astype(np.float32), np.zeros(len(j), np.float32), .86 ** (cell / 4)
+    much, turn = gives.copy(), np.random.default_rng(11).normal(0, .24, len(j)).astype(np.float32)
+    loose = np.zeros(len(j), bool)
+    for _ in range(int(FAR / cell)):
+        a, b = np.rint(x).astype(int), np.rint(z).astype(int)
+        on = (a > 0) & (b > 0) & (a < slope.shape[1] - 1) & (b < slope.shape[0] - 1) & (go > (.04 if _ else -1))
+        x, z, go, much, turn, loose, a, b = (q[on] for q in (x, z, go, much, turn, loose, a, b))
+        if not len(a):
+            break
+        t = slope[b, a]
+        go = np.minimum(1, go * keep + np.maximum(0, t - REST) * .15 * cell)
+        if share is not None:
+            out = (t < SHEER) & ~loose
+            much[out] *= share[b[out], a[out]]
+            loose |= out
+        seen(a, b, t, go, much)
+        L, k = np.maximum(t, 1e-3), np.where(loose, turn, 0)
+        u, v = gx[b, a] / L, gz[b, a] / L
+        x, z = x - u + v * k, z - v - u * k
+
+
+def heap(h: np.ndarray, cell: float, bare: np.ndarray, least: float = .12) -> np.ndarray:
+    """How thickly the fallen rock lies in each square, 0 to 1. `bare` is the share of it that is rock and not soil, `least` how much lies between two fans of it for one in the middle."""
     gz, gx = np.gradient(ndimage.gaussian_filter(h, max(.6, 3 / cell)), cell)
     slope = np.hypot(gx, gz)
     j, i = np.nonzero((slope > SHEER) & (bare > .2))
@@ -23,21 +47,16 @@ def heap(h: np.ndarray, cell: float, bare: np.ndarray) -> np.ndarray:
         return out
     # a wall gives as much as it is tall, however few squares of a map it has
     gives = (np.minimum(slope[j, i], 6) * cell / 4 * np.clip((slope[j, i] - SHEER) / .5, 0, 1) * bare[j, i]).astype(np.float32)
-    x, z, go, keep = i.astype(np.float32), j.astype(np.float32), np.zeros(len(j), np.float32), .86 ** (cell / 4)
-    for _ in range(int(FAR / cell)):
-        a, b = np.rint(x).astype(int), np.rint(z).astype(int)
-        on = (a > 0) & (b > 0) & (a < h.shape[1] - 1) & (b < h.shape[0] - 1)
-        x, z, go, gives, a, b = x[on], z[on], go[on], gives[on], a[on], b[on]
-        if not len(a):
-            break
-        t = slope[b, a]
-        go = np.minimum(1, go * keep + np.maximum(0, t - REST) * .15 * cell)
-        rests = t < SHEER
-        np.add.at(out, (b[rests], a[rests]), (gives * go * (1 - .5 * t / SHEER))[rests])
-        L = np.maximum(t, 1e-3)
-        x, z = x - gx[b, a] / L, z - gz[b, a] / L
-        on = go > .04
-        x, z, go, gives = x[on], z[on], go[on], gives[on]
+    # most of it comes down the gullies, and what comes out at the foot of one spreads into a fan: between two of them grass comes up to the wall
+    gone = np.zeros_like(out)
+    _roll(slope, gx, gz, cell, i, j, gives, lambda a, b, t, go, g: np.add.at(gone, (b[t >= SHEER], a[t >= SHEER]), g[t >= SHEER]))
+    gone = ndimage.gaussian_filter(gone, 4 / cell)
+    share = np.clip((gone / np.maximum(ndimage.gaussian_filter(gone, 45 / cell), 1e-3)) ** 1.5, least, 3)
+
+    def rest(a, b, t, go, g):
+        q = t < SHEER
+        np.add.at(out, (b[q], a[q]), (g * go * (1 - .5 * t / SHEER))[q])
+    _roll(slope, gx, gz, cell, i, j, gives, rest, share)
     return 1 - np.exp(-.12 * ndimage.gaussian_filter(out, 6 / cell))
 
 
@@ -51,7 +70,8 @@ def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
     low = h[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3))
     c = k[::k.shape[0] // g.n, ::k.shape[0] // g.n]
     rock = np.isin(c, (surface.ROCK, surface.SOIL, surface.GRAVEL)) | (np.hypot(*np.gradient(h, g.cell)) > 1.7)
-    thick = heap(low, g.cell * s, rock[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)))
+    thick = heap(low, g.cell * s, rock[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3)),
+                 .6 if flora.climate(w.frame.lat, w.frame.lon, w.origin_elevation, {}) in ("steppe", "desert") else .12)  # (in a dry land nothing grows over it, and it lies along the whole foot)
     if thick.max() < .2:
         return k
     f = k.shape[0] / len(thick)

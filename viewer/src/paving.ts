@@ -154,7 +154,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const mitre = oneMinus(smoothstep(gap.sub(fwidth(at3.z).mul(0.5)).max(0), gap.add(fwidth(at3.z).max(0.002)), at3.z)).mul(gap.mul(2).div(max(fwidth(at3.z), gap.mul(2))).min(1)).mul(oneMinus(is(3))).mul(oneMinus(is(4)));
     J.joint = max(J.joint, mitre).toVar();
     J.near = min(J.near, vec2(at3.z)).toVar();
-    const vary = is(0).mul(0.26).add(is(1).mul(0.16)).add(is(2).mul(0.12)).add(is(3).mul(0.34)).add(is(5).mul(0.22)).add(is(6).mul(0.2)), shown = smoothstep(130, 25, dist);
+    const vary = is(0).mul(0.36).add(is(1).mul(0.16)).add(is(2).mul(0.12)).add(is(3).mul(0.34)).add(is(5).mul(0.22)).add(is(6).mul(0.2)), shown = smoothstep(130, 25, dist);
     // here and there a slab was taken up and laid again
     const tar = is(4);
     const base = mix(tint.rgb, tint.rgb.mul(vec3(0.50, 0.51, 0.535)), tar); // tar that only feet tread turns grey
@@ -183,16 +183,18 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const split = is(0).mul(step(0.84, fract(J.id.mul(5.9)))).mul(oneMinus(smoothstep(0.0018, max(float(0.0045), fwidth(G.y).mul(1.2)), abs(off).div(steep)))).mul(smoothstep(26, 8, dist)).toVar();
     const mended = step(0.93, fract(J.id.mul(17.3))).mul(is(0).add(is(1)).add(is(6)).min(1)).mul(T.on ? is(0) : 1).mul(0.22);
     const walk = base.mul(J.id.sub(0.5).mul(vary).mul(ruled).mul(mix(float(0.35), float(1), shown)).add(1).sub(mended)).mul(oneMinus(J.joint.mul(0.62).mul(ruled)))
-      .mul(P.id.sub(0.5).mul(0.2).mul(is(0)).add(1)).mul(oneMinus(P.joint.mul(is(0)).mul(0.5))).mul(new_.mul(0.32).add(1)).mul(tooled.mul(0.07).add(1)).mul(is(0).mul(smoothstep(0.034, 0.004, edge)).mul(-0.2).add(1)).mul(oneMinus(split.mul(0.6)))
+      .mul(P.id.sub(0.5).mul(0.24).mul(is(0)).add(1)).mul(oneMinus(P.joint.mul(is(0)).mul(0.5))).mul(new_.mul(0.32).add(1)).mul(tooled.mul(0.07).add(1)).mul(is(0).mul(smoothstep(0.034, 0.004, edge)).mul(-0.2).add(1)).mul(oneMinus(split.mul(0.6)))
       .mul(mix(vec3(1), mix(vec3(1.025, 1, 0.965), vec3(0.98, 1, 1.02), fract(J.id.mul(41.3).add(P.id))), is(0)))
       .mul(T.on ? T.tint : mix(mix(vec3(1), fine.tint, 0.8), rock.tint, tar)).mul(mix(float(1), batch, is(1))).toVar();
     // trodden dark, dirt gathered along walls, and old gum
     const feet = is(0).add(is(1)).add(is(2)).add(is(6)).min(1).toVar(), n4 = texture(noiseTexture(), p.xz.div(5.3)).toVar(), 
       // people stand and wait in some places, by a door, a corner, a stop, and that is where it lies thick; most of a pavement has hardly any
-      busy = smoothstep(0.5, 0.8, n4.g).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), p.xz.div(1.7).add(0.37)).b)).mul(0.5).add(0.012);
-    const gum = gums(p.xz, busy.mul(feet), fwidth(p.xz).length()), spilt = smoothstep(0.60, 0.74, texture(noiseTexture(), p.xz.div(2.9)).g).mul(smoothstep(0.45, 0.6, n3.mul(0.5).add(n4.r.mul(0.5)))).mul(feet).toVar();
+      busy = smoothstep(0.5, 0.8, n4.g).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), p.xz.div(1.7).add(0.37)).b)).mul(0.6).mul(step(0.35, fract(J.id.mul(29.3)))).add(0.002);
+    const gum = gums(p.xz, busy.mul(feet), fwidth(p.xz).length()), spilt = smoothstep(0.74, 0.78, texture(noiseTexture(), p.xz.div(2.9)).g.add(n3.sub(0.5).mul(0.06))).mul(smoothstep(0.5, 0.56, n3.mul(0.3).add(n4.r.mul(0.7)))).mul(feet).toVar(); // (what dried there has a rim)
     walk.assign(mix(walk, vec3(0.052, 0.052, 0.054).mul(rock.tint), tarred));
-    walk.mulAssign(n2.sub(0.5).mul(0.22).add(n1.sub(0.5).mul(0.16)).add(n4.b.sub(0.5).mul(0.14)).add(1).mul(oneMinus(spilt.mul(0.24))));
+    // each square is of one tone. What is dark on it is dirt, and dirt lies where the broom and the soles miss it: along the joints, deepest in the corners
+    const grimed = smoothstep(0.17, 0.0, edge.add(n3.sub(0.5).mul(0.10)).add(n1.sub(0.5).mul(0.16))).mul(is(0)).mul(smoothstep(0.2, 0.7, fract(J.id.mul(13.7)).mul(0.6).add(n4.g.mul(0.6)))).mul(mix(float(0.4), float(1), shown)).toVar(), calm = mix(float(1), float(0.3), is(0));
+    walk.mulAssign(n2.sub(0.5).mul(calm.mul(0.22)).add(n1.sub(0.5).mul(calm.mul(0.16))).add(n4.b.sub(0.5).mul(calm.mul(0.14))).add(1).mul(oneMinus(spilt.mul(0.2))).mul(oneMinus(grimed.mul(0.24))));
     walk.assign(mix(walk, mix(walk.mul(0.46), base.mul(1.18), gum.pale), gum.much.mul(0.85)));
     // a street of bricks or setts is driven on: rubber and oil lie dark where the wheels go and drip between them, and its own colour lasts along the edges
     const street = step(9.5, at3.z), broad = at3.z.sub(9).max(0.1).toVar(), mid = abs(t.sub(broad.div(2))).toVar(), lane_ = select(broad.greaterThan(4.6), abs(mid.sub(broad.div(4))), mid).add(n1.sub(0.5).mul(0.35)).toVar(),

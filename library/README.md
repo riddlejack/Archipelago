@@ -80,6 +80,9 @@ What photos taught, and what is easy to get wrong:
 * A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
 * `pollard`: a tree cut back to its knuckles every winter. `spokes` are its arms; each forks once and ends in fists, and straight shoots stand out of
   them. `CUT` in `photocopy/library.py` says where squares and avenues are kept so; only low planes among houses are taken for one.
+* A tree that grew up in a wood is another tree than one in a meadow: half its height is bare trunk, and its crown is a narrow, ragged brush. Such a
+  recipe is a `like(...)` with a high `base`, a high `leader` and a small `r` (`Populus angustifolia crowded`). `CROWDED` in `photocopy/library.py` names the
+  kinds that have one, and `crowded` says which trees of a place are shut in: those at a wood's edge keep their low boughs.
 * A standing dead conifer (`Pinus contorta snag`) is a recipe too: `lost` boughs, twigs with next to no needles. `KILLED` beside `CUT` says where they stand.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.

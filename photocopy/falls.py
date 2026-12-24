@@ -414,6 +414,29 @@ def gap(f: dict):
     return shapely.MultiPoint(f["verts"][:, [0, 2]]).convex_hull.buffer(1.0 if f["ring"] == 0 else 3)
 
 
+def scoured(w, r: int, k: np.ndarray, done: bool = False) -> np.ndarray:
+    """The ground's kinds, with nothing growing under a fall or where its blast strikes: washed stones, as in the bed of a river.
+    Until the cliffs are `done` the one behind the fall keeps its rock and moss, for they are cut from it."""
+    from . import surface
+    g, falls = w.grids[r], [f for f in w.data.get("falls") or [] if f["high"] > 3]
+    if not falls:
+        return k
+    c = 2 * g.half / k.shape[0]
+    x, z = g.cx - g.half + (np.arange(k.shape[1]) + .5) * c, g.cz - g.half + (np.arange(k.shape[0]) + .5) * c
+    k = k.copy()
+    many = k.shape[0] // g.n
+    up = lambda a: a.repeat(many, 0).repeat(many, 1)
+    high, steep = up(w.ground[r]), up(np.hypot(*np.gradient(w.ground[r], g.cell)) > .9)
+    soft = (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD, surface.ROCK)
+    for f in falls:  # (even bare rock has its mats of green, and the bed of a river has none)
+        far = .5 * f["wide"] + min(.28 * f["high"], 20) * f.get("flow", 1)
+        i, j = np.flatnonzero(abs(z - f["foot"][2]) < far), np.flatnonzero(abs(x - f["foot"][0]) < far)
+        if len(i) and len(j):
+            q = k[i[0]:i[-1] + 1, j[0]:j[-1] + 1]
+            q[(np.hypot(x[j] - f["foot"][0], z[i, None] - f["foot"][2]) < far) & np.isin(q, soft) & ~(steep & (not done) & (high > f["foot"][1] + 4))[i[0]:i[-1] + 1, j[0]:j[-1] + 1]] = surface.BED
+    return k
+
+
 def struck(w, x: np.ndarray, z: np.ndarray, wide: np.ndarray) -> np.ndarray:
     """What would stand in a fall, or so near where it lands that the blast of it leaves only bare rock. `wide` is how far each reaches."""
     hit = np.zeros(len(x), bool)

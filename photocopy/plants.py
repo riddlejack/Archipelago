@@ -428,6 +428,15 @@ def ground(w) -> tuple[np.ndarray, int]:
         wood = ndimage.binary_dilation(top >= 4, iterations=2) | np.isin(k, (FOREST, ASPHALT, PAVING, COBBLE, BED))
         h = np.where((top >= 1) & (top < 3) & ~wood, top, 0) * (.75 + .35 * np.random.default_rng(29).random(top.shape))
         out = np.clip(h * 100, 0, 250).astype(np.uint8)
+        if (tufts := w.data.get("tufted")) is not None and tufts.shape == out.shape:  # nor do they tell a bush from the crag it hangs on: where a slope is known to be grown over, some stand
+            rng, cov = np.random.default_rng(31), (w.data.get("covers") or [None])[0]
+            if cov is not None and cov.shape == out.shape:
+                gy, gx = np.gradient(w.ground[0], g.cell)
+                tufts = tufts | (np.hypot(gx, gy) > .5) & np.isin(cov, (10, 20))
+            # they run together into thickets that leave gaps between them, as broad as a room or two, and few stand alone
+            thick = ndimage.gaussian_filter(rng.standard_normal(out.shape), 3 / g.cell)
+            likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
+            out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
@@ -669,6 +678,12 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    middles = w.grids[0].centres()
+    for x, z, r in w.data.get("cleared") or ():  # nor any low growth where somebody saw that nothing grows, or only a tree
+        i, j = (int(np.round(v)) for v in w.grids[0].rc(x, z))
+        k = int(np.ceil(r / w.grids[0].cell))
+        box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
+        low[box] = np.where((low[box] <= 250) & (np.hypot(*(q[box] - v for q, v in zip(middles, (x, z)))) <= r), 0, low[box])
     if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
         clear_of_wood(low, w.grids[0], low_ones)
@@ -682,7 +697,7 @@ def pack(w, out) -> dict:
         clad = {i: f for i, k in enumerate(sown["kinds"]) if i not in worn and (f := garden.twigs(k))}  # and its shrubs their own twigs
         twigs, size = library.lend_twigs(list(clad.values()), out.out)
         out.bytes += size
-        p["garden"] = dict(file=out.bin("garden", sown["stand"]), kinds=[
+        p["garden"] = dict(file=out.bin("garden", sown["stand"]), row=sown["stand"].shape[1], kinds=[
             k | dict(face=faces[worn[i]]) if i in worn else k | dict(brush=garden.wear(k, twigs[clad[i]])) if i in clad else k for i, k in enumerate(sown["kinds"])])
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)

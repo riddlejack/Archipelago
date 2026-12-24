@@ -1,17 +1,35 @@
 {
   "photocopy": 1,
   "name": "Wacker Drive and the Riverwalk, east",
-  "at": [41.8879,-87.625],
+  "at": [
+    41.8879,
+    -87.625
+  ],
   "within": 700,
-  "by": ["riddlejack"],
+  "by": [
+    "riddlejack"
+  ],
   "terms": "CC0-1.0",
-  "view": {"at":[41.88792,-87.62642],"bearing":52,"when":"2025-09-10T14:30"},
+  "view": {
+    "at": [
+      41.88792,
+      -87.62642
+    ],
+    "bearing": 52,
+    "when": "2025-09-10T14:30"
+  },
   "sources": [
-    {"url":"https://en.wikipedia.org/wiki/Wacker_Drive","for":"two streets one over the other, faced with limestone and a balustrade, 1926"},
-    {"url":"https://www.openstreetmap.org/copyright","for":"the river's edge"}
+    {
+      "url": "https://en.wikipedia.org/wiki/Wacker_Drive",
+      "for": "two streets one over the other, faced with limestone and a balustrade, 1926"
+    },
+    {
+      "url": "https://www.openstreetmap.org/copyright",
+      "for": "the river's edge"
+    }
   ],
   "touches": [
-    {"thing":"Beds of the Riverwalk Dearborn to State","at":"41.887089,-87.628967","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Dearborn to State", "at": "41.887089,-87.628967", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-22.89,2.68],[-21.89,2.69],[-21.62,2.92],[-21.6,5.63],[-21.83,5.92],[-23.29,5.88],[-23.52,5.77],[-25.06,2.72],[-24.96,2.48],[-24.72,2.38],[-23.18,2.37],[-22.97,2.49]],"foot":0.21,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-23.01,2.86],[-21.96,2.87],[-21.8,3.01],[-21.78,5.57],[-21.92,5.74],[-23.25,5.7],[-23.39,5.63],[-24.87,2.72],[-24.68,2.56],[-23.22,2.55],[-23.12,2.61]],"foot":0.26,"tall":0.385},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[53.35,-0.37],[56.17,-0.41],[56.39,-0.34],[56.52,-0.06],[56.52,2.03],[56.44,2.26],[56.17,2.38],[53.39,2.37],[53.17,2.3],[53.04,2.03],[53.0,-0.06],[53.1,-0.27]],"foot":-0.43,"tall":0.43,"stones":0.9},
@@ -20,7 +38,7 @@
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-27.84,-12.84],[-24.59,-0.87],[-24.62,-0.69],[-24.73,-0.62],[-26.03,-0.6],[-26.21,-0.72],[-28.16,-7.55],[-28.18,-12.82],[-28.03,-12.99]],"foot":0.3,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[-27.84,-12.84],[-24.59,-0.87],[-24.62,-0.69],[-24.73,-0.62],[-26.03,-0.6],[-26.21,-0.72],[-28.16,-7.55],[-28.18,-12.82],[-28.03,-12.99]],"foot":0.67,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]}
     ]},
-    {"thing":"Beds of the Riverwalk Michigan to Columbus east part","at":"41.888373,-87.621736","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Michigan to Columbus east part", "at": "41.888373,-87.621736", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[39.43,4.35],[37.41,2.5],[37.32,2.25],[37.43,2.01],[37.71,1.92],[61.16,4.85],[61.42,5.13],[61.43,6.39],[61.3,6.63],[61.04,6.7],[39.63,4.44]],"foot":-7.06,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[39.53,4.2],[37.56,2.4],[37.56,2.16],[37.73,2.11],[61.07,5.02],[61.24,5.2],[61.25,6.35],[61.18,6.48],[61.03,6.52]],"foot":-7.01,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[39.53,4.2],[37.56,2.4],[37.56,2.16],[37.73,2.11],[61.07,5.02],[61.24,5.2],[61.25,6.35],[61.18,6.48],[61.03,6.52]],"foot":-6.64,"tall":0.35,"wide":0.7,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
@@ -31,7 +49,7 @@
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-21.27,-0.52],[-26.27,-1.28],[-26.51,-1.42],[-26.57,-1.62],[-26.57,-8.28],[-26.41,-8.57],[-26.18,-8.63],[-20.22,-7.93],[-19.97,-7.77],[-19.92,-7.54],[-20.87,-0.82],[-21.0,-0.59]],"foot":-7.13,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-21.27,-0.7],[-26.21,-1.45],[-26.36,-1.54],[-26.39,-8.23],[-26.29,-8.41],[-20.29,-7.76],[-20.13,-7.66],[-21.04,-0.88],[-21.12,-0.74]],"foot":-7.08,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk Michigan to Columbus middle","at":"41.888422,-87.622595","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Michigan to Columbus middle", "at": "41.888422,-87.622595", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-28.07,4.64],[-30.2,3.79],[-30.38,3.63],[-30.37,0.65],[-30.18,0.34],[-10.88,1.0],[10.54,2.72],[10.75,2.84],[13.55,6.38],[13.63,6.61],[13.52,6.85],[13.24,6.95],[5.12,6.02],[-11.85,4.5]],"foot":-0.12,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-28.04,4.46],[-30.2,3.55],[-30.19,0.7],[-30.08,0.52],[-10.89,1.18],[10.48,2.89],[10.63,2.98],[13.43,6.6],[13.39,6.71],[13.22,6.76],[5.14,5.84],[-11.85,4.32]],"foot":-0.07,"tall":0.385},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[36.37,7.52],[43.67,8.64],[43.92,7.39],[44.17,7.23],[44.54,7.3],[44.73,7.61],[44.69,11.67],[44.52,11.82],[44.32,11.85],[23.13,8.23],[22.92,8.12],[22.84,7.89],[22.99,7.6],[27.42,4.68],[36.21,6.16],[36.39,6.27],[36.47,6.46]],"foot":-0.19,"tall":0.43,"stones":0.9},
@@ -46,7 +64,7 @@
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-33.31,2.48],[-40.96,2.68],[-41.09,2.52],[-41.07,0.36],[-40.89,0.23],[-32.39,0.49],[-32.27,0.66],[-32.34,2.61],[-32.51,2.73]],"foot":-0.01,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[-33.31,2.48],[-40.96,2.68],[-41.09,2.52],[-41.07,0.36],[-40.89,0.23],[-32.39,0.49],[-32.27,0.66],[-32.34,2.61],[-32.51,2.73]],"foot":0.36,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]}
     ]},
-    {"thing":"Beds of the Riverwalk Michigan to Columbus west part","at":"41.888470,-87.623689","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Michigan to Columbus west part", "at": "41.888470,-87.623689", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-4.19,-3.27],[-4.08,-3.48],[-3.87,-3.57],[16.12,-3.7],[16.34,-3.6],[16.44,-3.39],[16.47,1.05],[16.35,1.29],[16.13,1.37],[6.7,1.52],[-3.81,-1.02],[-4.01,-1.15]],"foot":-0.16,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-4.0,-3.23],[-3.83,-3.39],[16.08,-3.52],[16.26,-3.34],[16.29,1.01],[16.22,1.14],[16.1,1.19],[6.72,1.34],[-3.74,-1.18],[-3.84,-1.25]],"foot":-0.11,"tall":0.385},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[28.91,-1.89],[28.95,-3.67],[29.05,-3.88],[29.25,-3.98],[49.19,-4.42],[49.4,-4.3],[49.48,-4.07],[49.47,1.96],[49.35,2.16],[49.12,2.24],[29.57,1.62],[20.74,2.49],[20.54,2.44],[20.4,2.29],[20.26,-1.24],[20.47,-1.57]],"foot":-0.05,"tall":0.43,"stones":0.9},
@@ -63,28 +81,28 @@
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-9.48,-2.29],[-34.26,-8.68],[-34.5,-8.92],[-34.5,-9.46],[-34.39,-9.63],[-34.17,-9.71],[-19.57,-9.53],[-14.96,-9.05],[-9.09,-3.88],[-9.01,-3.69],[-9.05,-2.55],[-9.21,-2.33]],"foot":-0.22,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-9.47,-2.47],[-34.17,-8.84],[-34.32,-8.99],[-34.32,-9.4],[-34.14,-9.53],[-19.58,-9.35],[-15.03,-8.88],[-9.24,-3.77],[-9.23,-2.61],[-9.32,-2.49]],"foot":-0.17,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk State to Wabash","at":"41.887194,-87.627420","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk State to Wabash", "at": "41.887194,-87.627420", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[12.0,-0.24],[12.27,-0.25],[12.48,-0.03],[14.4,6.15],[14.2,6.37],[13.89,6.35],[9.96,3.55],[5.08,3.69],[4.87,3.6],[4.76,3.39],[4.81,3.16]],"foot":-0.14,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[12.04,-0.07],[12.2,-0.07],[12.32,0.06],[14.2,6.1],[14.12,6.18],[13.95,6.17],[10.02,3.37],[5.12,3.51],[4.95,3.36],[4.97,3.28]],"foot":-0.09,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[12.04,-0.07],[12.2,-0.07],[12.32,0.06],[14.2,6.1],[14.12,6.18],[13.95,6.17],[10.02,3.37],[5.12,3.51],[4.95,3.36],[4.97,3.28]],"foot":0.28,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-24.77,5.71],[-24.9,1.77],[-24.9,-3.93],[-24.69,-4.25],[-4.84,-4.66],[7.97,-10.61],[8.24,-10.62],[8.43,-10.44],[10.68,-3.96],[10.68,-3.73],[10.5,-3.53],[3.18,-0.0],[-10.44,4.45],[-24.38,6.05],[-24.63,5.98]],"foot":-0.14,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-24.59,5.67],[-24.72,1.77],[-24.72,-3.88],[-24.59,-4.07],[-4.8,-4.48],[8.01,-10.43],[8.17,-10.44],[8.28,-10.34],[10.5,-3.93],[10.5,-3.8],[10.39,-3.68],[3.11,-0.16],[-10.48,4.27],[-24.36,5.87],[-24.51,5.83]],"foot":-0.09,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk Wabash to Michigan east part","at":"41.888525,-87.625034","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Wabash to Michigan east part", "at": "41.888525,-87.625034", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-25.44,9.52],[-8.72,-0.52],[-3.85,-1.94],[-3.41,-2.01],[-3.17,-1.83],[-3.14,-1.57],[-3.31,-1.36],[-19.41,7.57],[-25.15,10.15],[-25.41,10.14],[-25.58,9.97],[-25.59,9.7]],"foot":-0.21,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-25.32,9.66],[-8.65,-0.35],[-3.81,-1.77],[-3.46,-1.82],[-3.34,-1.73],[-3.33,-1.62],[-3.42,-1.5],[-19.49,7.41],[-25.18,9.97],[-25.4,9.89]],"foot":-0.16,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[-25.32,9.66],[-8.65,-0.35],[-3.81,-1.77],[-3.46,-1.82],[-3.34,-1.73],[-3.33,-1.62],[-3.42,-1.5],[-19.49,7.41],[-25.18,9.97],[-25.4,9.89]],"foot":0.21,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[15.66,-4.95],[18.81,-5.23],[19.05,-4.96],[19.04,-3.99],[18.77,-3.75],[15.85,-3.51],[3.97,0.28],[3.7,0.26],[3.54,0.09],[3.3,-0.88],[3.35,-1.08],[3.51,-1.22]],"foot":-0.3,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[15.7,-4.77],[18.74,-5.04],[18.87,-4.89],[18.87,-4.07],[18.7,-3.92],[15.82,-3.69],[3.94,0.09],[3.71,0.0],[3.49,-0.88],[3.6,-1.06]],"foot":-0.25,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk Wabash to Michigan west part","at":"41.888007,-87.626190","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Wabash to Michigan west part", "at": "41.888007,-87.626190", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[16.51,-15.34],[16.77,-15.39],[16.99,-15.23],[17.98,-11.43],[15.84,-9.29],[13.14,-9.62],[7.72,-9.28],[7.53,-9.34],[7.4,-9.54],[7.42,-9.77]],"foot":-0.34,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[16.57,-15.17],[16.73,-15.2],[16.83,-15.12],[17.78,-11.48],[15.77,-9.48],[13.14,-9.8],[7.75,-9.46],[7.58,-9.59],[7.59,-9.67]],"foot":-0.29,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[16.57,-15.17],[16.73,-15.2],[16.83,-15.12],[17.78,-11.48],[15.77,-9.48],[13.14,-9.8],[7.75,-9.46],[7.58,-9.59],[7.59,-9.67]],"foot":0.08,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-15.99,14.96],[-16.37,17.54],[-18.37,19.39],[-18.75,19.41],[-18.93,19.11],[-18.93,15.21],[-18.84,14.98],[-0.31,-2.47],[1.24,-3.47],[1.48,-3.5],[1.65,-3.4],[1.92,-2.61],[1.84,-2.32],[0.41,-1.21]],"foot":-0.38,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-16.16,14.87],[-16.54,17.45],[-18.45,19.21],[-18.65,19.23],[-18.75,19.06],[-18.75,15.24],[-18.69,15.08],[-0.2,-2.33],[1.31,-3.29],[1.51,-3.27],[1.74,-2.6],[1.69,-2.42],[0.29,-1.34]],"foot":-0.33,"tall":0.385}
     ]},
-    {"thing":"Wacker Drive wall, Dearborn to State","at":"41.886966,-87.628889","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Dearborn to State", "at": "41.886966,-87.628889", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-36.96,-26.46],"to":[-33.68,-16.93],"foot":-4.7,"tall":4.49,"thick":0.75,"holes":{"wide":3.74,"tall":2.19,"foot":1.35,"every":5.041,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-37.48,-26.28],"to":[-34.2,-16.75],"foot":-4.7,"tall":4.39,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-36.87,-0.03,-26.49],"to":[-33.59,-0.02,-16.96],"wide":1.25,"deep":0.4},
@@ -219,9 +237,30 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[40.37,-21.82],"to":[45.02,-21.83],"foot":-8.2,"tall":3.19,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[40.37,-4.95,-21.77],"to":[45.02,-4.94,-21.78],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[45.02,-21.83],"to":[50.04,-28.38],"foot":-8.2,"tall":3.2,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[45.02,-4.94,-21.78],"to":[50.04,-4.92,-28.33],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[45.02,-4.94,-21.78],"to":[50.04,-4.92,-28.33],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-36.927,-2.49,-26.365],"to":[-33.713,-2.49,-17.025],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-36.91,-3.35,-26.316],"to":[-36.91,-2.55,-26.316],"wide":0.14,"times":{"n":33,"step":[0.099,0.0,0.289]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-33.643,-2.63,-16.837],"to":[-30.007,-2.63,-7.713],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-33.622,-3.49,-16.785],"to":[-33.622,-2.69,-16.785],"wide":0.14,"times":{"n":32,"step":[0.116,0.0,0.291]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-29.87,-3.18,-7.618],"to":[-20.23,-3.18,-7.472],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-29.816,-4.04,-7.618],"to":[-29.816,-3.24,-7.618],"wide":0.14,"times":{"n":32,"step":[0.307,0.0,0.005]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-20.03,-3.21,-7.465],"to":[-10.15,-3.21,-6.985],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-19.977,-4.07,-7.463],"to":[-19.977,-3.27,-7.463],"wide":0.14,"times":{"n":33,"step":[0.305,0.0,0.015]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-9.95,-3.21,-6.99],"to":[-0.1,-3.21,-7.93],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-9.898,-4.07,-6.995],"to":[-9.898,-3.27,-6.995],"wide":0.14,"times":{"n":33,"step":[0.305,0.0,-0.029]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.1,-3.21,-7.941],"to":[10.01,-3.21,-8.029],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.153,-4.07,-7.941],"to":[0.153,-3.27,-7.941],"wide":0.14,"times":{"n":33,"step":[0.306,0.0,-0.003]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[10.21,-3.21,-8.027],"to":[20.12,-3.21,-7.743],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[10.263,-4.07,-8.026],"to":[10.263,-3.27,-8.026],"wide":0.14,"times":{"n":33,"step":[0.306,0.0,0.009]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[20.32,-3.21,-7.742],"to":[30.21,-3.21,-7.988],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[20.373,-4.07,-7.744],"to":[20.373,-3.27,-7.744],"wide":0.14,"times":{"n":33,"step":[0.306,0.0,-0.008]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[30.41,-3.21,-7.986],"to":[40.27,-3.21,-7.564],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[30.467,-4.07,-7.983],"to":[30.467,-3.27,-7.983],"wide":0.14,"times":{"n":32,"step":[0.314,0.0,0.013]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[40.467,-3.2,-7.536],"to":[49.943,-3.2,-5.184],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[40.521,-4.06,-7.522],"to":[40.521,-3.26,-7.522],"wide":0.14,"times":{"n":32,"step":[0.302,0.0,0.075]}},
+      {"is":"bulbs","line":[[-37.268,-1.71,-26.248],[-34.053,-1.71,-16.907],[-33.977,-1.71,-16.704],[-30.341,-1.71,-7.58],[-29.875,-1.75,-7.259],[-20.235,-1.75,-7.112],[-20.048,-1.8,-7.106],[-10.167,-1.8,-6.625],[-9.916,-1.8,-6.631],[-0.065,-1.8,-7.572],[0.103,-1.76,-7.581],[10.013,-1.76,-7.669],[10.2,-1.79,-7.667],[20.11,-1.79,-7.383],[20.329,-1.81,-7.383],[30.219,-1.81,-7.628],[30.395,-1.81,-7.626],[40.255,-1.81,-7.205],[40.38,-1.75,-7.187],[49.856,-1.75,-4.835]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"}
     ]},
-    {"thing":"Wacker Drive wall, Michigan to Columbus, east part","at":"41.888140,-87.621529","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Michigan to Columbus, east part", "at": "41.888140,-87.621529", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-43.75,-17.76],"to":[-32.93,-15.51],"foot":-14.65,"tall":14.09,"thick":0.75,"holes":{"wide":4.23,"tall":4.2,"foot":8.94,"every":5.526,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-43.86,-17.22],"to":[-33.04,-14.97],"foot":-14.65,"tall":13.99,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-43.73,-0.38,-17.86],"to":[-32.91,-0.27,-15.61],"wide":1.25,"deep":0.4},
@@ -334,9 +373,26 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[34.42,-27.13],"to":[39.33,-26.54],"foot":-17.99,"tall":3.8,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[34.42,-14.13,-27.08],"to":[39.33,-14.13,-26.49],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[39.33,-26.54],"to":[44.25,-25.95],"foot":-17.99,"tall":3.8,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[39.33,-14.13,-26.49],"to":[44.25,-14.12,-25.9],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[39.33,-14.13,-26.49],"to":[44.25,-14.12,-25.9],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-43.652,-4.85,-17.74],"to":[-33.028,-4.85,-15.53],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-43.6,-5.71,-17.729],"to":[-43.6,-4.91,-17.729],"wide":0.14,"times":{"n":36,"step":[0.301,0.0,0.063]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-32.832,-4.73,-15.489],"to":[-22.218,-4.73,-13.261],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-32.78,-5.59,-15.478],"to":[-32.78,-4.79,-15.478],"wide":0.14,"times":{"n":36,"step":[0.3,0.0,0.063]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-22.02,-4.63,-13.239],"to":[-11.16,-4.63,-13.141],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-21.966,-5.49,-13.239],"to":[-21.966,-4.69,-13.239],"wide":0.14,"times":{"n":36,"step":[0.307,0.0,0.003]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-10.96,-4.61,-13.14],"to":[-0.1,-4.61,-13.12],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-10.906,-5.47,-13.14],"to":[-10.906,-4.67,-13.14],"wide":0.14,"times":{"n":36,"step":[0.307,0.0,0.001]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.1,-4.61,-13.12],"to":[10.96,-4.61,-13.16],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.154,-5.47,-13.121],"to":[0.154,-4.67,-13.121],"wide":0.14,"times":{"n":36,"step":[0.307,0.0,-0.001]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[11.16,-4.61,-13.16],"to":[22.03,-4.61,-13.12],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[11.214,-5.47,-13.159],"to":[11.214,-4.67,-13.159],"wide":0.14,"times":{"n":36,"step":[0.307,0.0,0.001]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[22.23,-4.61,-13.12],"to":[33.09,-4.61,-13.13],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[22.284,-5.47,-13.12],"to":[22.284,-4.67,-13.12],"wide":0.14,"times":{"n":36,"step":[0.307,0.0,-0.0]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[33.29,-4.61,-13.131],"to":[44.15,-4.61,-13.249],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[33.344,-5.47,-13.132],"to":[33.344,-4.67,-13.132],"wide":0.14,"times":{"n":36,"step":[0.307,0.0,-0.003]}},
+      {"is":"bulbs","line":[[-43.725,-2.06,-17.387],[-33.101,-2.06,-15.178],[-32.906,-1.94,-15.137],[-22.292,-1.94,-12.908],[-22.023,-1.84,-12.879],[-11.163,-1.84,-12.781],[-10.961,-1.82,-12.78],[-0.101,-1.82,-12.76],[0.101,-1.82,-12.76],[10.961,-1.82,-12.8],[11.159,-1.82,-12.8],[22.029,-1.82,-12.76],[22.23,-1.82,-12.76],[33.09,-1.82,-12.77],[33.294,-1.82,-12.771],[44.154,-1.82,-12.889]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"}
     ]},
-    {"thing":"Wacker Drive wall, Michigan to Columbus, middle","at":"41.888204,-87.622574","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Michigan to Columbus, middle", "at": "41.888204,-87.622574", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-43.01,-19.84],"to":[-32.46,-17.89],"foot":-13.75,"tall":11.92,"thick":0.75,"holes":{"wide":4.06,"tall":4.2,"foot":6.77,"every":5.363,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-43.11,-19.3],"to":[-32.56,-17.35],"foot":-13.75,"tall":11.82,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-42.99,-1.65,-19.94],"to":[-32.44,-1.38,-17.99],"wide":1.25,"deep":0.4},
@@ -447,9 +503,26 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[32.92,-30.58],"to":[37.95,-30.02],"foot":-17.16,"tall":3.73,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[32.92,-13.37,-30.53],"to":[37.95,-13.36,-29.97],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[37.95,-30.02],"to":[42.99,-29.44],"foot":-17.16,"tall":3.73,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[37.95,-13.36,-29.97],"to":[42.99,-13.36,-29.39],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[37.95,-13.36,-29.97],"to":[42.99,-13.36,-29.39],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-42.912,-6.12,-19.822],"to":[-32.558,-6.12,-17.908],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-42.859,-6.98,-19.812],"to":[-42.859,-6.18,-19.812],"wide":0.14,"times":{"n":35,"step":[0.301,0.0,0.056]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-32.36,-5.85,-17.887],"to":[-21.73,-5.85,-17.603],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-32.305,-6.71,-17.886],"to":[-32.305,-5.91,-17.886],"wide":0.14,"times":{"n":35,"step":[0.309,0.0,0.008]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-21.53,-5.49,-17.6],"to":[-10.88,-5.49,-17.56],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-21.475,-6.35,-17.599],"to":[-21.475,-5.55,-17.599],"wide":0.14,"times":{"n":35,"step":[0.31,0.0,0.001]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-10.681,-5.11,-17.55],"to":[-0.099,-5.11,-16.46],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-10.626,-5.97,-17.544],"to":[-10.626,-5.17,-17.544],"wide":0.14,"times":{"n":35,"step":[0.308,0.0,0.032]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.1,-4.83,-16.441],"to":[10.69,-4.83,-15.479],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.154,-5.69,-16.436],"to":[0.154,-4.89,-16.436],"wide":0.14,"times":{"n":35,"step":[0.308,0.0,0.028]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[10.889,-4.63,-15.459],"to":[21.471,-4.63,-14.291],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[10.944,-5.49,-15.453],"to":[10.944,-4.69,-15.453],"wide":0.14,"times":{"n":35,"step":[0.308,0.0,0.034]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[21.669,-4.41,-14.265],"to":[32.201,-4.41,-12.645],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[21.723,-5.27,-14.256],"to":[21.723,-4.47,-14.256],"wide":0.14,"times":{"n":35,"step":[0.307,0.0,0.047]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[32.399,-4.22,-12.613],"to":[42.891,-4.22,-10.857],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[32.453,-5.08,-12.604],"to":[32.453,-4.28,-12.604],"wide":0.14,"times":{"n":35,"step":[0.305,0.0,0.051]}},
+      {"is":"bulbs","line":[[-42.977,-3.33,-19.468],[-32.624,-3.33,-17.554],[-32.37,-3.06,-17.527],[-21.74,-3.06,-17.243],[-21.531,-2.7,-17.24],[-10.881,-2.7,-17.2],[-10.717,-2.32,-17.192],[-0.136,-2.32,-16.102],[0.067,-2.04,-16.082],[10.658,-2.04,-15.121],[10.85,-1.84,-15.101],[21.431,-1.84,-13.933],[21.614,-1.62,-13.909],[32.146,-1.62,-12.289],[32.339,-1.43,-12.258],[42.832,-1.43,-10.501]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"}
     ]},
-    {"thing":"Wacker Drive wall, Michigan to Columbus, west part","at":"41.888285,-87.623596","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Michigan to Columbus, west part", "at": "41.888285,-87.623596", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-42.21,-8.07],"to":[-31.56,-8.72],"foot":-10.94,"tall":9.43,"thick":0.75,"holes":{"wide":4.03,"tall":4.2,"foot":4.28,"every":5.334,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-42.18,-7.52],"to":[-31.53,-8.17],"foot":-10.94,"tall":9.33,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-42.21,-1.33,-8.17],"to":[-31.57,-1.14,-8.82],"wide":1.25,"deep":0.4},
@@ -560,9 +633,26 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[31.78,-26.78],"to":[36.79,-26.89],"foot":-14.2,"tall":3.87,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[31.78,-10.27,-26.73],"to":[36.79,-10.26,-26.84],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[36.79,-26.89],"to":[41.79,-27.0],"foot":-14.2,"tall":3.88,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[36.79,-10.26,-26.84],"to":[41.79,-10.26,-26.95],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[36.79,-10.26,-26.84],"to":[41.79,-10.26,-26.95],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-42.11,-5.8,-8.076],"to":[-31.66,-5.8,-8.714],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-42.053,-6.66,-8.08],"to":[-42.053,-5.86,-8.08],"wide":0.14,"times":{"n":34,"step":[0.313,0.0,-0.019]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-31.464,-5.6,-8.746],"to":[-21.436,-5.6,-11.474],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-31.41,-6.46,-8.761],"to":[-31.41,-5.66,-8.761],"wide":0.14,"times":{"n":34,"step":[0.301,0.0,-0.082]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-21.24,-5.3,-11.504],"to":[-10.77,-5.3,-11.946],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-21.183,-6.16,-11.507],"to":[-21.183,-5.36,-11.507],"wide":0.14,"times":{"n":34,"step":[0.314,0.0,-0.013]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-10.57,-4.95,-11.951],"to":[-0.1,-4.95,-12.019],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-10.513,-5.81,-11.951],"to":[-10.513,-5.01,-11.951],"wide":0.14,"times":{"n":34,"step":[0.314,0.0,-0.002]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.1,-4.59,-12.015],"to":[10.51,-4.59,-11.495],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[0.156,-5.45,-12.012],"to":[0.156,-4.65,-12.012],"wide":0.14,"times":{"n":34,"step":[0.312,0.0,0.016]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[10.706,-4.23,-11.461],"to":[20.554,-4.23,-8.459],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[10.758,-5.09,-11.445],"to":[10.758,-4.29,-11.445],"wide":0.14,"times":{"n":34,"step":[0.295,0.0,0.09]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[20.749,-3.88,-8.444],"to":[31.051,-3.88,-9.906],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[20.804,-4.74,-8.452],"to":[20.804,-3.94,-8.452],"wide":0.14,"times":{"n":34,"step":[0.309,0.0,-0.044]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[31.25,-3.56,-9.928],"to":[41.69,-3.56,-10.762],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[31.306,-4.42,-9.932],"to":[31.306,-3.62,-9.932],"wide":0.14,"times":{"n":34,"step":[0.313,0.0,-0.025]}},
+      {"is":"bulbs","line":[[-42.088,-3.01,-7.717],[-31.638,-3.01,-8.355],[-31.369,-2.81,-8.399],[-21.342,-2.81,-11.126],[-21.225,-2.51,-11.145],[-10.755,-2.51,-11.586],[-10.568,-2.16,-11.591],[-0.098,-2.16,-11.659],[0.082,-1.8,-11.655],[10.492,-1.8,-11.135],[10.601,-1.44,-11.116],[20.449,-1.44,-8.115],[20.8,-1.09,-8.088],[31.102,-1.09,-9.55],[31.278,-0.77,-9.569],[41.719,-0.77,-10.403]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"}
     ]},
-    {"thing":"Wacker Drive wall, State to Wabash","at":"41.886978,-87.627273","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, State to Wabash", "at": "41.886978,-87.627273", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-37.07,-15.26],"to":[-26.69,-18.58],"foot":-5.43,"tall":5.49,"thick":0.75,"holes":{"wide":4.15,"tall":3.19,"foot":1.35,"every":5.45,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-36.9,-14.74],"to":[-26.52,-18.06],"foot":-5.43,"tall":5.39,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-37.1,0.24,-15.35],"to":[-26.72,0.28,-18.68],"wide":1.25,"deep":0.4},
@@ -660,9 +750,24 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[9.87,-45.6],"to":[11.15,-46.32],"foot":-8.81,"tall":3.7,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[9.87,-5.03,-45.55],"to":[11.15,-5.06,-46.27],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[11.15,-46.32],"to":[13.93,-49.01],"foot":-8.81,"tall":3.64,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[11.15,-5.06,-46.27],"to":[13.93,-5.11,-48.96],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[11.15,-5.06,-46.27],"to":[13.93,-5.11,-48.96],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-36.975,-3.22,-15.29],"to":[-26.785,-3.22,-18.55],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-36.922,-4.08,-15.307],"to":[-36.922,-3.28,-15.307],"wide":0.14,"times":{"n":35,"step":[0.297,0.0,-0.095]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-26.59,-3.1,-18.574],"to":[-15.89,-3.1,-17.886],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-26.534,-3.96,-18.57],"to":[-26.534,-3.16,-18.57],"wide":0.14,"times":{"n":35,"step":[0.311,0.0,0.02]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-15.693,-3.1,-17.904],"to":[-5.207,-3.1,-20.476],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-15.637,-3.96,-17.917],"to":[-15.637,-3.16,-17.917],"wide":0.14,"times":{"n":35,"step":[0.305,0.0,-0.075]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-5.019,-3.14,-20.459],"to":[4.369,-3.14,-16.211],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-4.969,-4.0,-20.436],"to":[-4.969,-3.2,-20.436],"wide":0.14,"times":{"n":34,"step":[0.281,0.0,0.127]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[4.492,-3.23,-16.265],"to":[7.848,-3.23,-26.195],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[4.51,-4.09,-16.319],"to":[4.51,-3.29,-16.319],"wide":0.14,"times":{"n":34,"step":[0.101,0.0,-0.298]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[7.897,-3.36,-26.389],"to":[9.723,-3.36,-37.041],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[7.906,-4.22,-26.441],"to":[7.906,-3.42,-26.441],"wide":0.14,"times":{"n":36,"step":[0.052,0.0,-0.301]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[9.779,-4.57,-37.232],"to":[13.891,-4.57,-46.908],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[9.8,-5.43,-37.281],"to":[9.8,-4.63,-37.281],"wide":0.14,"times":{"n":35,"step":[0.12,0.0,-0.282]}},
+      {"is":"bulbs","line":[[-36.865,-1.44,-14.948],[-26.676,-1.44,-18.207],[-26.613,-1.42,-18.214],[-15.913,-1.42,-17.527],[-15.607,-1.56,-17.554],[-5.121,-1.56,-20.127],[-5.167,-2.31,-20.131],[4.22,-2.31,-15.883],[4.833,-3.06,-16.149],[8.189,-3.06,-26.08],[8.252,-3.57,-26.328],[10.078,-3.57,-36.981],[10.11,-4.78,-37.091],[14.222,-4.78,-46.767]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"}
     ]},
-    {"thing":"Wacker Drive wall, Wabash to Michigan, east part","at":"41.888322,-87.625226","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Wabash to Michigan, east part", "at": "41.888322,-87.625226", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program; how far its dark railing runs is guessed", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-32.98,5.46],"to":[-23.67,0.92],"foot":-9.5,"tall":9.02,"thick":0.75,"holes":{"wide":3.88,"tall":4.2,"foot":3.87,"every":5.176,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-32.74,5.96],"to":[-23.43,1.42],"foot":-9.5,"tall":8.92,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-33.02,-0.3,5.37],"to":[-23.72,-0.22,0.83],"wide":1.25,"deep":0.4},
@@ -760,9 +865,48 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[25.75,-29.39],"to":[30.3,-30.35],"foot":-12.83,"tall":3.63,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[25.75,-9.14,-29.34],"to":[30.3,-9.14,-30.3],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[30.3,-30.35],"to":[35.02,-31.35],"foot":-12.83,"tall":3.63,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[30.3,-9.14,-30.3],"to":[35.02,-9.14,-31.3],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[30.3,-9.14,-30.3],"to":[35.02,-9.14,-31.3],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-32.89,-4.77,5.416],"to":[-23.76,-4.77,0.964],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-32.839,-5.63,5.391],"to":[-32.839,-4.83,5.391],"wide":0.14,"times":{"n":33,"step":[0.282,0.0,-0.138]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-23.579,-4.69,0.878],"to":[-14.341,-4.69,-3.368],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-23.527,-5.55,0.854],"to":[-23.527,-4.75,0.854],"wide":0.14,"times":{"n":33,"step":[0.285,0.0,-0.131]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-14.157,-4.63,-3.447],"to":[-4.683,-4.63,-7.163],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-14.104,-5.49,-3.467],"to":[-14.104,-4.69,-3.467],"wide":0.14,"times":{"n":33,"step":[0.293,0.0,-0.115]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-4.494,-4.61,-7.227],"to":[5.074,-4.61,-9.923],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-4.442,-5.47,-7.242],"to":[-4.442,-4.67,-7.242],"wide":0.14,"times":{"n":33,"step":[0.296,0.0,-0.083]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[5.269,-4.59,-9.963],"to":[15.241,-4.59,-11.307],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[5.324,-5.45,-9.971],"to":[5.324,-4.65,-9.971],"wide":0.14,"times":{"n":33,"step":[0.308,0.0,-0.042]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[15.435,-4.58,-11.351],"to":[25.005,-4.58,-14.489],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[15.488,-5.44,-11.368],"to":[15.488,-4.64,-11.368],"wide":0.14,"times":{"n":33,"step":[0.296,0.0,-0.097]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[25.196,-4.51,-14.549],"to":[34.924,-4.51,-17.481],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[25.25,-5.37,-14.565],"to":[25.25,-4.57,-14.565],"wide":0.14,"times":{"n":33,"step":[0.301,0.0,-0.091]}},
+      {"is":"bulbs","line":[[-32.732,-1.98,5.74],[-23.602,-1.98,1.287],[-23.429,-1.9,1.205],[-14.191,-1.9,-3.041],[-14.025,-1.84,-3.111],[-4.552,-1.84,-6.828],[-4.396,-1.82,-6.881],[5.171,-1.82,-9.576],[5.317,-1.8,-9.607],[15.289,-1.8,-10.95],[15.547,-1.79,-11.009],[25.117,-1.79,-14.147],[25.3,-1.72,-14.204],[35.028,-1.72,-17.136]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-32.98,-7.88,-0.83],"to":[-19.97,-7.87,-8.73],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-32.98,-8.82,-0.83],"to":[-19.97,-8.81,-8.73],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-32.98,-8.94,-0.83],"turn":-31.3,"times":{"n":9,"step":[1.626,0.001,-0.988]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-32.916,-8.81,-0.869],"turn":-31.3,"times":{"n":101,"step":[0.129,0.0,-0.078]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-19.97,-7.87,-8.73],"to":[-2.22,-7.9,-19.35],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-19.97,-8.81,-8.73],"to":[-2.22,-8.84,-19.35],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-19.97,-8.93,-8.73],"turn":-30.9,"times":{"n":12,"step":[1.614,-0.003,-0.965]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-19.906,-8.8,-8.768],"turn":-30.9,"times":{"n":138,"step":[0.129,-0.0,-0.077]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-2.22,-7.9,-19.35],"to":[7.25,-7.94,-25.06],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-2.22,-8.84,-19.35],"to":[7.25,-8.88,-25.06],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-2.22,-8.96,-19.35],"turn":-31.1,"times":{"n":7,"step":[1.578,-0.007,-0.952]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-2.156,-8.83,-19.389],"turn":-31.1,"times":{"n":74,"step":[0.128,-0.001,-0.077]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[7.25,-7.94,-25.06],"to":[12.1,-7.96,-26.47],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[7.25,-8.88,-25.06],"to":[12.1,-8.9,-26.47],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[7.25,-9.0,-25.06],"turn":-16.2,"times":{"n":4,"step":[1.617,-0.007,-0.47]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[7.321,-8.87,-25.081],"turn":-16.2,"times":{"n":34,"step":[0.143,-0.001,-0.041]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[12.1,-7.96,-26.47],"to":[25.75,-7.98,-29.34],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[12.1,-8.9,-26.47],"to":[25.75,-8.92,-29.34],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[12.1,-9.02,-26.47],"turn":-11.9,"times":{"n":9,"step":[1.706,-0.003,-0.359]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[12.173,-8.89,-26.485],"turn":-11.9,"times":{"n":93,"step":[0.147,-0.0,-0.031]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[25.75,-7.98,-29.34],"to":[35.02,-7.98,-31.3],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[25.75,-8.92,-29.34],"to":[35.02,-8.92,-31.3],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[25.75,-9.04,-29.34],"turn":-11.9,"times":{"n":6,"step":[1.854,0.0,-0.392]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[25.824,-8.91,-29.356],"turn":-11.9,"times":{"n":63,"step":[0.147,0.0,-0.031]}}
     ]},
-    {"thing":"Wacker Drive wall, Wabash to Michigan, west part","at":"41.887846,-87.626011","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Wabash to Michigan, west part", "at": "41.887846,-87.626011", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program; how far its dark railing runs is guessed", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-33.81,9.98],"to":[-24.35,7.22],"foot":-8.59,"tall":7.2,"thick":0.75,"holes":{"wide":3.63,"tall":4.2,"foot":2.05,"every":4.929,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-33.66,10.51],"to":[-24.2,7.75],"foot":-8.59,"tall":7.1,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-33.84,-1.21,9.88],"to":[-24.38,-1.02,7.12],"wide":1.25,"deep":0.4},
@@ -884,7 +1028,46 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[23.45,-48.44],"to":[27.68,-51.01],"foot":-11.62,"tall":3.72,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[23.45,-7.84,-48.39],"to":[27.68,-7.84,-50.96],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[27.68,-51.01],"to":[32.19,-53.75],"foot":-11.62,"tall":3.72,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[27.68,-7.84,-50.96],"to":[32.19,-7.84,-53.7],"wide":0.7,"deep":0.2}
-    ]}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[27.68,-7.84,-50.96],"to":[32.19,-7.84,-53.7],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-33.714,-5.68,9.952],"to":[-24.446,-5.68,7.248],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-33.662,-6.54,9.937],"to":[-33.662,-5.74,9.937],"wide":0.14,"times":{"n":32,"step":[0.296,0.0,-0.086]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-24.263,-5.49,7.171],"to":[-16.087,-5.49,2.569],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-24.215,-6.35,7.144],"to":[-24.215,-5.55,7.144],"wide":0.14,"times":{"n":31,"step":[0.269,0.0,-0.152]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-15.936,-5.13,2.443],"to":[-9.684,-5.13,-5.133],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-15.9,-5.99,2.399],"to":[-15.9,-5.19,2.399],"wide":0.14,"times":{"n":32,"step":[0.199,0.0,-0.242]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-9.555,-4.87,-5.286],"to":[-3.125,-4.87,-12.714],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-9.518,-5.73,-5.328],"to":[-9.518,-4.93,-5.328],"wide":0.14,"times":{"n":32,"step":[0.205,0.0,-0.237]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-2.997,-4.64,-12.868],"to":[3.167,-4.64,-20.522],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[-2.962,-5.5,-12.912],"to":[-2.962,-4.7,-12.912],"wide":0.14,"times":{"n":32,"step":[0.197,0.0,-0.244]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[3.294,-4.44,-20.677],"to":[9.526,-4.44,-28.253],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[3.329,-5.3,-20.721],"to":[3.329,-4.5,-20.721],"wide":0.14,"times":{"n":32,"step":[0.199,0.0,-0.242]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[9.641,-4.24,-28.416],"to":[14.679,-4.24,-36.834],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[9.67,-5.1,-28.464],"to":[9.67,-4.3,-28.464],"wide":0.14,"times":{"n":32,"step":[0.161,0.0,-0.268]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[14.818,-4.08,-36.968],"to":[23.362,-4.08,-41.642],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[14.866,-4.94,-36.995],"to":[14.866,-4.14,-36.995],"wide":0.14,"times":{"n":32,"step":[0.272,0.0,-0.149]}},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[23.537,-3.82,-41.738],"to":[32.103,-3.82,-46.482],"wide":0.34,"deep":0.17},
+      {"is":"bar","of":"stone","colour":"#c5bba7","from":[23.587,-4.68,-41.766],"to":[23.587,-3.88,-41.766],"wide":0.14,"times":{"n":32,"step":[0.273,0.0,-0.151]}},
+      {"is":"bulbs","line":[[-33.613,-2.89,10.298],[-24.345,-2.89,7.594],[-24.086,-2.7,7.485],[-15.911,-2.7,2.883],[-15.659,-2.34,2.672],[-9.406,-2.34,-4.904],[-9.282,-2.08,-5.05],[-2.853,-2.08,-12.479],[-2.717,-1.85,-12.642],[3.448,-1.85,-20.296],[3.572,-1.65,-20.448],[9.804,-1.65,-28.024],[9.95,-1.45,-28.231],[14.988,-1.45,-36.649],[14.99,-1.29,-36.652],[23.535,-1.29,-41.326],[23.712,-1.03,-41.424],[32.277,-1.03,-46.167]],"apart":1.7,"wide":0.2,"colour":"#ffc98a"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-16.0,-6.8,-24.5],"to":[-3.06,-6.77,-32.34],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-16.0,-7.74,-24.5],"to":[-3.06,-7.71,-32.34],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-16.0,-7.86,-24.5],"turn":-31.2,"times":{"n":9,"step":[1.617,0.004,-0.98]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-15.936,-7.73,-24.539],"turn":-31.2,"times":{"n":101,"step":[0.128,0.0,-0.078]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-3.06,-6.77,-32.34],"to":[14.73,-6.7,-43.1],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-3.06,-7.71,-32.34],"to":[14.73,-7.64,-43.1],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-3.06,-7.83,-32.34],"turn":-31.2,"times":{"n":13,"step":[1.482,0.006,-0.897]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-2.996,-7.7,-32.379],"turn":-31.2,"times":{"n":139,"step":[0.128,0.001,-0.077]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[14.73,-6.7,-43.1],"to":[27.68,-6.68,-50.96],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[14.73,-7.64,-43.1],"to":[27.68,-7.62,-50.96],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[14.73,-7.76,-43.1],"turn":-31.3,"times":{"n":9,"step":[1.619,0.003,-0.982]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[14.794,-7.63,-43.139],"turn":-31.3,"times":{"n":101,"step":[0.128,0.0,-0.078]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[27.68,-6.68,-50.96],"to":[32.19,-6.68,-53.7],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[27.68,-7.62,-50.96],"to":[32.19,-7.62,-53.7],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[27.68,-7.74,-50.96],"turn":-31.3,"times":{"n":4,"step":[1.503,0.0,-0.913]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[27.744,-7.61,-50.999],"turn":-31.3,"times":{"n":35,"step":[0.129,0.0,-0.078]}}
+    ]},
+    {"lamps": "41.888363,-87.625524", "line": [[0.0, 0.0], [12.838, -7.741], [25.715, -15.45], [38.971, -21.238], [53.651, -24.326]], "sort": "globe", "why": "photos show white globes on dark posts along the walk; how far apart they stand, and so where each one is, is guessed"},
+    {"lamps": "41.888058,-87.626196", "line": [[0.0, 0.0], [12.828, -7.772], [25.662, -15.533], [38.495, -23.309]], "sort": "globe", "why": "photos show white globes on dark posts along the walk; how far apart they stand, and so where each one is, is guessed"},
+    {"clear": "trees", "at": "41.887901,-87.626370", "within": 1, "why": "low branches of one maple by the walk, which the laser gave as trees of their own"},
+    {"clear": "trees", "at": "41.887914,-87.626336", "within": 1, "why": "low branches of one maple by the walk, which the laser gave as trees of their own"}
   ]
 }

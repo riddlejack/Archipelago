@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, DUFF = 66, WINGS = 67;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -18,7 +18,7 @@ const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH,
 /** those of them that stand up side by side like fingers, and don't spread into a fan */
 const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
-const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, WINGS, PINNA, PANICLE, LAVENDER, PLUME];
+const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, POMPON, PLUMELET, WINGS, PINNA, PANICLE, LAVENDER, PLUME];
 let slots = new Map<number, number>();
 /** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
 export const anew = (): void => { slots = new Map(); };
@@ -711,6 +711,27 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       g.fillStyle = 'rgb(176,182,138)'; g.beginPath(); g.moveTo(-6, -2); g.lineTo(6, -2); g.lineTo(1, -246); g.lineTo(-1, -246); g.fill();
       break;
     }
+    case POMPON: // a chrysanthemum from in front: ring over ring of narrow petals, spooned at the tip, closing over a deep middle
+      for (const [n, from, to, half, v] of [[23, 34, 118, 12, 108], [21, 26, 97, 11.5, 122], [18, 18, 74, 10.5, 130], [14, 10, 52, 9.5, 122], [9, 4, 32, 8.5, 98], [5, 0, 17, 7, 76]] as const) {
+        over(0, -126, to * 1.12, 0.5);
+        const spin = r() * 6.283;
+        for (let k = 0; k < n; k++) {
+          const a = spin + (k / n) * 6.283 + (r() - 0.5) * 0.10, l = to * (0.93 + r() * 0.09), m = v * (0.88 + r() * 0.24), w = half * (0.9 + r() * 0.2);
+          g.save(); g.translate(0, -126); g.rotate(a);
+          const s = g.createLinearGradient(0, -from, 0, -l); s.addColorStop(0, grey(m * 0.38)); s.addColorStop(0.55, grey(m * 0.84)); s.addColorStop(1, grey(m * 1.12)); g.fillStyle = s;
+          g.beginPath(); g.moveTo(-w * 0.45, -from); g.bezierCurveTo(-w * 1.05, -l * 0.7, -w * 1.05, -l * 0.98, 0, -l); g.bezierCurveTo(w * 1.05, -l * 0.98, w * 1.05, -l * 0.7, w * 0.45, -from); g.fill();
+          g.strokeStyle = `rgba(0,0,0,0.30)`; g.lineWidth = 1.6; g.stroke();
+          g.restore();
+        }
+      }
+      break;
+    case PLUMELET: // the soft tail of a fountain grass: a slim dense spike, and fine bristles that stand out of it forward and aside
+      for (let k = 0; k < 300; k++) {
+        const t = r(), y = -4 - t * 212, body = Math.min(1, t * 6 + 0.25) * (1 - t) ** 0.5, l = (22 + 62 * body) * (0.45 + r() * 0.6), s = r() < 0.5 ? -1 : 1, up = Math.min((248 + y) / l, 0.7 + r() * 1.1), v = 112 + r() * 128;
+        g.strokeStyle = `rgba(${v},${v},${v},0.95)`; g.lineWidth = 1.1 + r() * 0.9; g.beginPath(); g.moveTo(s * 8 * body, y); g.quadraticCurveTo(s * l * 0.6, y - l * up * 0.35, s * l, y - l * up); g.stroke();
+      }
+      for (let k = 0; k < 150; k++) { const t = r(), w = 17 * Math.min(1, t * 6 + 0.3) * (1 - t) ** 0.45, v = 84 + r() * 96; g.fillStyle = grey(v); g.beginPath(); g.ellipse((r() * 2 - 1) * w, -6 - t * 216, 4, 11, (r() - 0.5) * 0.7, 0, 7); g.fill(); }
+      break;
     case ROSE: // a full rose from in front: petal over petal, closer toward the middle
       for (let k = 0; k < 34; k++) {
         const t = k / 34, q = (1 - t) ** 0.85 * 74, a = k * 2.4, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, l = 47 * (1 - t * 0.62), v = 128 + r() * 26 - t * 44;

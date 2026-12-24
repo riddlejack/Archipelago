@@ -658,7 +658,8 @@ def column(sp: dict, rng, open_: float) -> Tree:
     if sp.get("cut") and open_ <= .3:  # one in three grew out since, and its shoulder is round
         full = outline
         outline = lambda t: full(t) * np.interp(t, [.72, .88, .96, 1], [1, .86, .62, .35])
-    _trunk(tree, sp, heart, h * .985, sp["trunk"], .06)
+    top = h * (.94 if sp.get("cut") else .985)  # no tuft stands over what the shears went round
+    _trunk(tree, sp, heart, top, sp["trunk"], .06)
     base, n = h * sp.get("base", .06), sp.get("limbs", 110)
     thick = lambda y: np.interp(y, tree.trunk[0][:, 1], tree.trunk[1])
     feet, turn = [], rng.uniform(0, 6.28)
@@ -666,7 +667,7 @@ def column(sp: dict, rng, open_: float) -> Tree:
         f = (i + rng.uniform(0, .8)) / n
         y, turn = base + (h * .93 - base) * f, turn + 2.39996 + rng.normal(0, .15)
         L = h * (.30 - .17 * f) * rng.uniform(.7, 1.25)
-        L = min(L, h * .985 - y)
+        L = min(L, top - y)
         s = np.linspace(0, 1, LRINGS)
         t = np.clip((y + L * s - base) / (h - base), 0, 1)
         a = turn + rng.normal(0, .25) * s
@@ -676,7 +677,7 @@ def column(sp: dict, rng, open_: float) -> Tree:
         tree.limbs.append((line, foot * (1 - .85 * s) * np.where(s == 0, 1.5, 1)))
         feet += [(line, L)] * max(1, round(L * 10))
     m = min(SPRAYS, sp["sprays"])
-    lead = heart(np.linspace(h * .72, h * .985, LRINGS))
+    lead = heart(np.linspace(h * .72, top, LRINGS))
     # most twigs are dealt out over the outside of the column, each to the wood that lies nearest below it, so that no eye sees in
     spots, whose = np.vstack([q for q, _ in feet_of(tree)]), np.concatenate([np.full(len(q), i) for i, (q, _) in enumerate(feet_of(tree))])
     near = cKDTree(spots * [1, .45, 1])

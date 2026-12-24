@@ -106,19 +106,19 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
   const lamps = wheel ? float(0) : fract(B.z.mul(0.5)).mul(2), brake = wheel ? float(0) : floor(B.z.mul(0.5).add(0.01));
   const dark = sky.darkness, on = lamps.mul(dark);
   // lamps, in shares of what comes out white
-  const glow = varying(wheel ? vec3(0) : vec3(1, 0.93, 0.82).mul(is('beam').mul(on.mul(8).add(lamps.mul(0.4))).add(is('drl').mul(lamps.mul(1.3).add(on.mul(1.2)))))
+  // (sixteen things at most may go from a corner to its pixels, and a card draws nothing of what asks for more: so they go in fours)
+  const shone = varying(vec4(wheel ? vec3(0) : vec3(1, 0.93, 0.82).mul(is('beam').mul(on.mul(8).add(lamps.mul(0.4))).add(is('drl').mul(lamps.mul(1.3).add(on.mul(1.2)))))
     .add(vec3(1, 0.03, 0.025).mul(is('tail_lit').mul(on.mul(1.5).add(brake.mul(3.2))).add(is('tail').mul(on.mul(0.10).add(brake.mul(0.25))))))
     .add(far ? vec3(1, 0.93, 0.82).mul(is('reflector')).mul(on.mul(3).add(lamps.mul(0.4))).add(vec3(1, 0.03, 0.025).mul(is('tail')).mul(on.mul(0.6).add(brake.mul(1.6)))) : vec3(0))
-    .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15)))) as N;
+    .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15))), wheel ? float(0) : floor(fract(B.w.mul(311.7)).mul(NAMES.n)))) as N, glow = shone.xyz, whose = shone.w;
   // of a wheel, where on it a point lies: it wears no plates
   const kind = varying(wheel ? vec4(0, P.y, P.z, P.x) : vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
   // the side of a van or a lorry's box, if it is light, and of most of them: where a firm's name stands on it, and whose
   const board = wheel ? null : varying((() => {
     const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(step(0.6, abs(f.nor.x))).mul(max(step(0.30, bright), is('box'))).mul(step(fract(B.w.mul(83.1)), 0.72));
     return k.rows.element(int(Object.keys(MAT).length * 2 - 1).add(max(i, int(1)))).mul(side);
-  })()) as N, whose = varying(floor(fract(B.w.mul(311.7)).mul(NAMES.n))) as N;
-  // (four things in one, for a graphics card hands over sixteen at most from a corner to a pixel, and with snow about a car needs them all)
-  const some = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)))) as N, dusty = some.xy, flake = some.z, ribbed = some.w;
+  })()) as N;
+  const dusty = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)))) as N, flake = dusty.z, ribbed = dusty.w;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
   m.colorNode = Fn(() => {
@@ -126,8 +126,9 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     if (!wheel) {
       // the picture on a plate
       If(kind.x.greaterThan(0.5), () => {
+        const cab = k.sheet.userData.cabs ? floor(kind.w.mul(k.sheet.userData.cabs - 0.001)).add(2) : float(0); // which of the numbers a cab has
         const sign = step(2.5, kind.x), n = kind.w.mul(SHEET.pairs), which = select(kind.y.lessThan(mix(float(k.sheet.userData.cut[0]), float(k.sheet.userData.cut[1]), step(1.5, kind.x))), floor(n), floor(n).lessThan(k.sheet.userData.split).select(floor(fract(n).mul(k.sheet.userData.split)), float(k.sheet.userData.split).add(floor(fract(n).mul(SHEET.pairs - k.sheet.userData.split))))), pair = which.mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
-        const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), SHEET.foot + 2)), sign).div(vec2(SHEET.w, SHEET.h));
+        const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(select(kind.x.greaterThan(3.5), float(1), cab.mod(4)).mul(256).add(2), select(kind.x.greaterThan(3.5), float(0), floor(cab.div(4))).mul(64).add(SHEET.foot + 2))), sign).div(vec2(SHEET.w, SHEET.h));
         const px = texture(k.sheet, at).level(clamp(L.mul(0.62).log2(), 0, 6)).rgb;
         col.assign(px);
         glowing.mulAssign(mix(vec3(1), px, sign));

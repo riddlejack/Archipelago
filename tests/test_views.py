@@ -1,6 +1,7 @@
 """The good places to stand."""
 
 import numpy as np
+import shapely
 
 from photocopy import views
 
@@ -20,6 +21,8 @@ def test_views_are_open_dry_and_apart(world):
 
 def test_a_view_is_not_of_a_wall(world):
     for v in views.find(world, many=3):
+        if v["name"] == "Church of the Test":
+            continue  # (looked at for its own sake)
         value, _, f = views._score(world, v["x"], v["z"], views._houses(world, 380))
         i = int(np.abs((f.az - v["yaw"] + 180) % 360 - 180).argmin())
         assert value[i] >= np.median(value)
@@ -69,3 +72,40 @@ def test_a_great_bridge_is_what_one_comes_for(world):
     assert best["name"] == "Test Bridge"
     to = np.degrees(np.arctan2(c[:, 0] - best["x"], best["z"] - c[:, 1]))
     assert np.abs((to - best["yaw"] + 180) % 360 - 180).min() < 12
+
+
+def test_a_great_tower_is_what_one_comes_for(world):
+    from photocopy.sources.overture import Feature
+    # it stands before the best view, eighty metres high, and low houses all about it don't count
+    v = views.find(world, many=1)[0]
+    a = np.radians(v["yaw"])
+    x, z = v["x"] + 130 * np.sin(a), v["z"] - 130 * np.cos(a)
+    was = world.data["near"].get("building", [])
+    tower = Feature(shapely.box(x - 6, z - 6, x + 6, z + 6), {"names": {"primary": "Test Tower"}, "height": 80.0, "class": "tower"})
+    world.data["near"]["building"] = [*was, tower]
+    try:
+        best = views.find(world, many=1)[0]
+        assert views._tilt(world, best["x"], best["y"], best["z"], best["yaw"]) > 5  # where people chose the spot and said no tilt, its top is taken in just so
+        assert views._tilt(world, best["x"], best["y"], best["z"], (best["yaw"] + 90) % 360) == 3
+    finally:
+        world.data["near"]["building"] = was
+    assert best["name"] == "Test Tower" and best["pitch"] > 5
+    to = np.degrees(np.arctan2(x - best["x"], best["z"] - z))
+    assert abs((to - best["yaw"] + 180) % 360 - 180) < 6 and 50 < np.hypot(x - best["x"], z - best["z"]) < 500
+
+
+def test_a_view_that_people_chose_goes_first(world):
+    la, lo = world.frame.lat, world.frame.lon
+    at = [float(k) for k in world.frame.latlon(30.0, -20.0)]
+    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6))
+    try:
+        world.data["places"] = [here]
+        V = views.find(world)
+        assert V[0]["name"] == "Test Meadow" and V[0]["yaw"] == 200 and abs(V[0]["x"] - 30) < .1 and abs(V[0]["z"] + 20) < .1 and len(V) > 1
+        world.data["places"] = [dict(here, within=200, at=[la + .003, lo])]  # a neighbour's is good to know of, but isn't where one asked to be
+        V = views.find(world, many=9)
+        assert V[0]["name"] != "Test Meadow" and V[-1]["name"] == "Test Meadow"
+        world.data["places"] = [dict(here, view=dict(when="2026-06-01T17:00"))]  # an hour alone is no view
+        assert views.find(world)[0]["name"] != "Test Meadow"
+    finally:
+        del world.data["places"]

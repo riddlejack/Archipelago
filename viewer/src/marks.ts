@@ -1,6 +1,8 @@
 // What floats over the world: photo prints standing where they were taken, and names on what has one.
 import * as THREE from 'three/webgpu';
 import type { PhotoDoc, WorldDoc } from './load';
+import { Horizon } from './horizon';
+import { OUT } from './roofs';
 import type { Terrain } from './terrain';
 
 const V = THREE.Vector3;
@@ -119,6 +121,20 @@ export class Marks {
       const t = (i / n) ** 1.6 * 0.985;
       if (a.y + (b.y - a.y) * t < this.land.height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) - 0.5) return false;
     }
+    // Houses hide a name too, all but the one it belongs to: that is what lies under it without a gap, for 25 metres, or for 70 where it is no higher than the name.
+    const roofs = Horizon.roofs, far = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!roofs || Math.min(a.y, b.y) > roofs.most) return true;
+    for (let own = true, m = Math.min(far, far < 1 ? 0 : reach(a, b) * far); m > 3; m -= 3) {
+      const t = m / far, roof = roofs.at(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t), over = roof > a.y + (b.y - a.y) * t;
+      own &&= over && (far - m < 25 || (far - m < 70 && roof < b.y + 3));
+      if (over && !own) return false;
+    }
     return true;
   }
+}
+
+/** How far along the way from `a` to `b` the houses are known (roofs.ts looks 1200 metres out). */
+function reach(a: THREE.Vector3, b: THREE.Vector3): number {
+  const out = (p: number, q: number) => (Math.abs(q) <= OUT || p === q ? 1 : (Math.sign(q) * OUT - p) / (q - p));
+  return Math.max(0, Math.min(1, out(a.x, b.x), out(a.z, b.z)));
 }

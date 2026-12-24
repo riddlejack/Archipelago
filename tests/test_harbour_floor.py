@@ -1,0 +1,112 @@
+"""The floor and the edge of a harbour: walls on the mapped line, a river right at their foot, yards laid even, rocks in the sea with their sides."""
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+from photocopy import apron, coast, embank, surface
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
+
+from test_embank import quay
+
+
+def world(ground, classes, near=None, cell=1.0):
+    g = Grid(len(ground) * cell / 2, len(ground))
+    w = SimpleNamespace(grids=[g], ground=[ground.astype(np.float32)], notes=[], data={"classes": [classes], "near": near or {}})
+    w.note = lambda *a: w.notes.append(a)
+    return w
+
+
+def rough_yard(made=surface.PAVING):
+    n = 128
+    x, z = Grid(n / 2, n).centres()
+    plane = .06 * x + 2
+    heaps = ndimage.gaussian_filter(np.random.default_rng(3).standard_normal((n, n)), 1.6)
+    yard = (abs(x) < 30) & (abs(z) < 30)
+    k = np.where(np.kron(yard, np.ones((2, 2), bool)), made, surface.GRASS).astype(np.uint8)
+    return plane, plane + heaps / heaps.std() * .35, yard, k
+
+
+def test_boats_and_nets_are_taken_out_of_a_yard_and_its_slope_stays():
+    plane, met, yard, k = rough_yard()
+    w = world(met, k)
+    apron.even(w)
+    core = ndimage.binary_erosion(yard, iterations=6)
+    left = (w.ground[0] - plane)[core]
+    assert left.std() < .6 * (met - plane)[core].std() and abs(left.mean()) < .08
+    assert np.array_equal(w.ground[0][~yard], met.astype(np.float32)[~yard]) and w.notes
+
+
+def test_grass_and_even_paving_stay_as_they_are():
+    plane, met, _, k = rough_yard(surface.GRASS)
+    w = world(met, k)
+    apron.even(w)
+    assert np.array_equal(w.ground[0], met.astype(np.float32))
+    plane, _, _, k = rough_yard()
+    w = world(plane, k)
+    apron.even(w)
+    assert np.allclose(w.ground[0], plane, atol=.02) and not w.notes
+
+
+def test_the_river_stands_at_the_foot_of_its_wall():
+    w = quay(4.0)
+    x, z = w.grids[0].centres()
+    w.data["wet"] = {0: abs(x) < 27}  # the map draws the river narrower than its walls, and the ground rises out of it before them
+    w.data["water_wet"] = [w.data["wet"][0].copy()]
+    w.ground[0] = np.where(abs(x) < 28, np.interp(abs(x), [20, 28], [-6, -2]), w.ground[0]).astype(np.float32)
+    embank.lay(w)
+    assert w.data["embanked"]
+    before = (abs(x) > 27) & (abs(x) < 28.6) & (abs(z) < 150)
+    assert w.data["wet"][0][before].mean() > .95
+    assert w.ground[0][(abs(x) < 28.6) & (abs(z) < 150)].max() < -5
+
+
+def test_a_quay_stands_outside_the_walk_that_runs_along_it():
+    w = quay(4.0)
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(30.2, -240), (30.2, 240)]), {"id": "walk", "class": "footway"})]
+    embank.lay(w)
+    walk = shapely.LineString([(30.2, -140), (30.2, 140)]).buffer(.9)
+    mine = [ln for ln, *_ in w.data["embanked"] if ln[:, 0].mean() > 0]
+    assert mine and all(shapely.LineString(ln).intersection(walk).length < 4 for ln in mine)
+
+
+def test_a_ledge_of_a_cliff_is_no_wall():
+    w = quay(2.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    p = np.stack([np.full(40, 30.), np.linspace(-20, 20, 40)], 1)
+    k = {"p": p, "up": np.tile([1., 0.], (40, 1)), "at": [0, 40], "top": np.zeros(40), "foot": np.full(40, -8.)}
+    rising = np.where(x > 32, (x - 32) * .9, 0).astype(np.float32)
+    assert embank._crag(w, g, k, rising).all()
+    assert not embank._crag(w, g, k, np.zeros_like(rising)).any()  # level behind: a terrace somebody built
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(33, -40), (33, 40)]), {"id": "lane", "class": "footway"})]
+    assert not embank._crag(w, g, k, rising).any()  # it carries a lane
+
+
+def test_a_rock_in_the_sea_keeps_the_sides_the_survey_has():
+    n = 128
+    x, z = Grid(n / 2, n).centres()
+    far = np.hypot(x, z)
+    h = np.maximum(6 - .5 * far, -2)
+    land = (far < 4) | (x > 50)  # the map draws round its top; the mainland is no rock
+    low = coast._flanks(h, ~land, 1.0)
+    assert low[(far > 5) & (far < 10)].all() and not low[far > 12].any() and not low[land].any()
+
+
+def test_a_way_along_the_sea_is_level_and_has_no_arches():
+    from photocopy import ledge
+    n = 128
+    g = Grid(n / 2, n)
+    x, z = g.centres()
+    rock = 3.0 * np.exp(-((z / 7) ** 2))  # the survey has a rock beside the way
+    h = np.where(x < 0, -3, np.clip(x * 1.2, 0, 6) + rock * (x > 0)).astype(np.float32)
+    way = Feature(shapely.LineString([(3, a) for a in range(-60, 61, 4)]), {"class": "footway", "subtype": "road"})
+    w = world(h, np.zeros((n, n), np.uint8), {"segment": [way]})
+    w.data.update(wet={0: x < 0}, water_level=[np.zeros((n, n), np.float32)], embanked=[])
+    ledge.lay(w, h.copy())
+    walls = w.data["embanked"]
+    assert walls and all(q[3] and len(q) == 6 for q in walls)
+    tops = np.concatenate([q[1] for q in walls])
+    assert np.ptp(tops) < 1.2 and tops.min() > 1.3

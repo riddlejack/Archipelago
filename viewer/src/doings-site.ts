@@ -11,7 +11,7 @@ export interface Seat { x: number; y: number; z: number; yaw: number }
 type XZ = [number, number];
 
 /** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
-const ELBOW = 9;
+const ELBOW = 15;
 type Clear = (x: number, z: number, r?: number) => boolean;
 /** The first `far` metres before each of these eyes, and the spot itself. */
 const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far: number): Clear => {
@@ -23,8 +23,14 @@ const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far
 };
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
 export const kept = (doc: WorldDoc): Clear => before(doc.photos.map(({ pose: p }) => ({ x: p.position[0], z: p.position[2], yaw: p.yaw, half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 })), 15);
-/** With no photo, whoever comes is set down at one of the place's own views (show.ts): nobody stands right before it, though people may well walk by. */
-export const arrival = (doc: WorldDoc): Clear => before(doc.photos.length ? [] : (doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 })), ELBOW);
+/** Where whoever comes may be set down: at the spot a link names (show.ts), and where there is no photo at the place itself or one of its own views. */
+export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number }[] => {
+  const v = new URLSearchParams(globalThis.location?.hash?.slice(1) ?? '').get('v')?.split(',').map(Number), link = v && v.length > 5 && v.every(Number.isFinite) ? [{ x: v[0], z: v[2], yaw: v[3] }] : [];
+  if (doc.photos.length) return link;
+  return [...link, ...(doc.views ?? []).map(({ x, z, yaw }) => ({ x, z, yaw })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw }]))];
+};
+/** Nobody stands right before any of them, though people may well walk by. */
+export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), ELBOW);
 
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);

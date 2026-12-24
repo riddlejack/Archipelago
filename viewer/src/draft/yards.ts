@@ -143,11 +143,12 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     if (to < 2) continue;
     // where the street's own ground begins the town has poured the mouth of it in concrete, whatever the rest is
     const mouth = kind !== CONCRETE && kerb.length && /^(US|CA|AU|NZ)$/.test(plot.kit.cc) ? Math.max(to * 0.5, to - 2.3) : to, lay = (from: number, till: number, of: number, [r, g_, b_]: number[]): void => {
-      const n = Math.max(2, Math.round((till - from) / 1.1)), first = sq.at.length / 9;
+      // (fine enough to follow the ground where it comes down to the road: a broad slab would let it through in shards)
+      const m = Math.max(2, Math.round((2 * w) / 0.6)), n = Math.max(2, Math.round((till - from) / 0.6)), first = sq.at.length / 9;
       for (let i = 0; i <= n; i++) {
-        const s = from + ((till - from) * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.034 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 0.6) : 0);
-        for (const t of [-w - flare, 0, w + flare]) sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, y, s, t, of, r, g_, b_);
-        if (i) for (const c of [0, 1]) { const a = first + (i - 1) * 3 + c, b = a + 1, d = a + 3, e = a + 4; sq.index.push(a, b, d, b, e, d); }
+        const s = from + ((till - from) * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.042 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 0.6) : 0);
+        for (let c = 0; c <= m; c++) { const t = (w + flare) * ((2 * c) / m - 1); sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, y, s, t, of, r, g_, b_); }
+        if (i) for (let c = 0; c < m; c++) { const a = first + (i - 1) * (m + 1) + c, b = a + 1, d = a + m + 1, e = d + 1; sq.index.push(a, b, d, b, e, d); }
       }
     };
     lay(0, mouth, kind, tint);

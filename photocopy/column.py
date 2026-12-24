@@ -98,14 +98,14 @@ def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int =
                 much[j, i] = o.mean()
                 if o.sum() < 500:
                     continue
-                q, w = ((y[box][o] - low) / BIN).astype(int), d[box][o]
+                q, w = ((y_[box][o] - low) / BIN).astype(int), d[box][o]
                 got = np.bincount(np.clip(q, 0, n - 1), w, n)
                 for t, s in enumerate(shifts):  # the sum of d times the pile, less what it would be of the pile alone
                     e = np.roll(pile, -s)
                     cnt = np.bincount(np.clip(q, 0, n - 1), minlength=n) if t == 0 else cnt
                     score[j, i, t] = (got * e).sum() / np.sqrt(max((cnt * e * e).sum(), 1e-6))
         score = ndimage.gaussian_filter(score, (.8, .8, 1)) - .002 * score.max() * np.abs(shifts)
-        warp = shifts[score.argmax(-1)].astype(np.float32) * BIN
+        warp += shifts[score.argmax(-1)].astype(np.float32) * BIN  # each turn sets out from the last: beside a fault the beds lie a hundred metres off the way they lean elsewhere
         near = ndimage.gaussian_filter(much, 1)
         warp = ndimage.gaussian_filter(warp * much, 1) / np.maximum(near, 1e-3)
         y_ = y + lay()
@@ -170,7 +170,15 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
         for q in (hue, own):
             q[k] = q[k] ** (1 + more * gay)
             q[k] /= np.maximum(q[k] @ np.array([.3, .6, .1], np.float32), 1e-3)[:, None]
-    return ((own + (hue - own) * (.08 + .92 * gay)) * (mean * (lum / mean) ** (.45 + .55 * gay))[..., None]).astype(np.float32)
+    out = (own + (hue - own) * (.08 + .92 * gay)) * (mean * (lum / mean) ** (.45 + .55 * gay))[..., None]
+    # what lies under the beds has none of their dye: gneiss and schist are grey, and dark, and stained only where the lowest bed washes down over them. In ten metres of a gorge the
+    # satellite saw as much of the dust on its ledges, and of the light that red walls above threw down there
+    old = np.asarray(c.get("old", 0), np.float32) * np.ones(n, np.float32)
+    if gay > .3 and old.any():
+        o, L = old[None, :, None], out @ np.array([.3, .6, .1], np.float32)
+        grey = np.array([1.06, .98, 1.0], np.float32) * L[..., None] * np.array([.55, .72], np.float32)[:, None, None]
+        out = out * (1 - .82 * o) + grey * .82 * o
+    return out.astype(np.float32)
 
 
 def walls(hard: np.ndarray) -> np.ndarray:
@@ -214,6 +222,18 @@ def _washed(c: dict, out: np.ndarray) -> np.ndarray:
     return out.astype(np.float32)
 
 
+def _ruddy(c: np.ndarray) -> np.ndarray:
+    """Red beds as red as they are. A satellite's square of ten metres on a cliff holds the pale dust of its ledges and the brush on them too, and red rock comes out as pink as
+    brick washed with lime. What has little iron in it stays: so the grey, the cream and the red of a pile part again where one bed ends."""
+    w = np.array([.3, .6, .1], np.float32)
+    c = np.maximum(c, 1e-3)
+    iron = c[..., 0] / c[..., 1]
+    much = np.clip((iron - 1.42) / .33, 0, 1)
+    more = iron ** (.42 * much)
+    out = c * np.stack([more, np.ones_like(more), more ** -.12], -1)
+    return (out * ((c @ w) / np.maximum(out @ w, 1e-3) * (1 - .3 * much))[..., None]).astype(np.float32)
+
+
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
     """How bright the sun and sky made each point beside level ground, as a pixel ten metres wide has it, and where it stood in the sun."""
     gy, gx = np.gradient(h, cell)
@@ -254,12 +274,14 @@ def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, hi
     near = lambda v: (ndimage.gaussian_filter(v * w, s) + .02 * v) / (d + .02)
     turn = np.stack([near(np.minimum(bare[..., b], .6)) / np.maximum(near(mine[..., b]), .004) for b in range(3)], -1)
     much = turn @ lum
-    out = mine * np.clip(turn / much[..., None], .8, 1.25) * np.clip(much, .72, 1.3)[..., None]
+    old = np.asarray(c.get("old", np.zeros(n)), np.float32)[i][..., None]
+    dye = 1 + (np.clip(turn / much[..., None], .8, 1.25) - 1) * (1 - .8 * old)
+    out = mine * dye * np.clip(much, .72, 1.3 - .3 * old[..., 0])[..., None]
     # and what the satellite has to say of single places it saw in the sun
     was = np.stack([ndimage.gaussian_filter(out[..., b], 5.5 / cell) for b in range(3)], -1)
     fine = np.clip(bare / np.maximum(was, .004), .6, 1.5)
     fair = np.clip((light - .8) / .2, 0, 1) * np.clip((1.5 - light) / .2, 0, 1) * lit * (1 - .7 * kind)
-    out *= np.exp(.8 * fair[..., None] * np.log(fine))
+    out *= np.exp((.8 - .5 * old) * fair[..., None] * np.log(fine))
     return np.clip(out, .01, .92).astype(np.float32)
 
 
@@ -284,6 +306,7 @@ def find(w, log=None) -> None:
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
     if c["gay"] > 0:
         c["colours"] += (_washed(c, c["colours"]) - c["colours"]) * c["gay"]
+    c["colours"] = _ruddy(c["colours"])
     if c["old"].max() > .5:  # it is all one rock, whatever bush or shade a satellite's square had in it at one height or another
         k = (c["old"] * (c["much"] + 1e-3))[:, None]
         for q in c["colours"]:

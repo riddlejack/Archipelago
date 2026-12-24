@@ -387,7 +387,7 @@ def _pepperpot(j, M, m):
     r = min(math.sqrt(m.poly.area / math.pi) * .92, 2.9)
     h = r * 1.05
     curve = [(r * math.cos(t) ** .8, y + .5 + h * math.sin(t)) for t in np.linspace(0, 1.35, 7 if j.near else 4)]
-    o.lathe(M, c, [(r, y - .3), (r, y + .35), (r * 1.08, y + .4), (r * 1.08, y + .5), *curve, (.12, y + .7 + h), (.1, y + 1.5 + h)], o.sides_for(r, j.near), o.SHEET, crease=.5)
+    o.lathe(M, c, [(r, y - .3), (r, y + .35), (r * 1.08, y + .4), (r * 1.08, y + .5), *curve, (.12, y + .7 + h), (.1, y + 1.5 + h)], o.sides_for(r, j.near), IRON, crease=.5)
     o.vane(M, c, y + 1.4 + h, 1.9)
 
 
@@ -434,9 +434,9 @@ def castle(j, M, look, rng):
         return None if not near else _measured_castle(j, M, look, rng)
     if parts:
         T = [m for m in ms.from_parts(j, parts, j.height) if m.role not in ("pole", "column")]
-        turrets = [m for m in T if 6 < m.poly.area < 90 and m.foot < g + 1]
+        turrets = [m for m in T if 6 < m.poly.area < 130 and m.foot < g + 1]
         for m in T:
-            small = m.poly.area < 90
+            small = m.poly.area < 130
             if small and m.foot > g + 5 and any(t.poly.intersects(m.poly) for t in turrets):
                 _pepperpot(j, M, m)
                 continue
@@ -512,7 +512,7 @@ def _measured_castle(j, M, look, rng):
 
 
 def city_wall(j, M, look, rng):
-    """A length of town wall: two faces, a walk between them, battlements on both sides."""
+    """A length of town wall: two faces, a walk between them, battlements on both sides. One that is no higher than a garden's is plain."""
     ln, g = j.tags.get("line"), j.ground
     if ln is None or len(ln) < 2:
         return None
@@ -524,7 +524,7 @@ def city_wall(j, M, look, rng):
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
-        if H > 3:
+        if j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)

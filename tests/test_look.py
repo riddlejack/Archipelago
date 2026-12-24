@@ -291,6 +291,43 @@ def test_a_try_never_keeps_an_agent_waiting_for_long(tmp_path, monkeypatch, caps
     now = [0.0]
     monkeypatch.setattr(place.subprocess, "Popen", lambda *q, **k: NS(pid=1))
     monkeypatch.setattr(look, "at_work", lambda note: note.is_file())
-    monkeypatch.setattr(place, "time", NS(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    monkeypatch.setattr(place, "time", NS(time=__import__("time").time, monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
     place.tried(NS(file=f, soft=True, photos=None, wait=570, at_it=False, stop=False), tmp_path)
     assert now[0] <= 201 and "alone" in capsys.readouterr().out
+    place.tried(NS(file=f, soft=True, photos=None, wait=200, at_it=False, stop=False), tmp_path)  # once more in the same breath
+    assert now[0] <= 201
+
+
+def test_a_spot_tells_its_ground_and_the_corners_of_its_house():
+    from photocopy import plan
+    w = _town([(shapely.box(20, -5, 30, 5), 6.0)])
+    w.grids, w.origin_elevation = [NS(contains=lambda x, z, m: abs(x) < 400)], 100.0
+    said = plan.spot(w, w.frame.latlon(25, 0))
+    assert "100.0 m over the sea" in said and "6.0 m high, 10.0 x 10.0 m" in said and "[5.0,-5.0]" in said
+    assert "no house" in plan.spot(w, w.frame.latlon(0, 0)) and "too far" in plan.spot(w, w.frame.latlon(900, 0))
+
+
+def test_two_narrow_houses_side_by_side_may_both_be_told():
+    house = lambda lon: {"house": f"48.800000,{lon:.6f}", "height": 7, "why": "seen in a photo"}
+    head = {"photocopy": 1, "name": "Here", "at": [48.8, 14.3], "within": 100, "by": ["somebody"], "terms": "CC0-1.0"}
+    say = lambda *T: json.dumps({**head, "touches": list(T)}).encode()
+    assert len(earth.read(say(house(14.3), house(14.30005)))["touches"]) == 2  # 3.7 m apart
+    with pytest.raises(earth.Refused) as e:
+        earth.read(say(house(14.3), house(14.30001)))
+    assert "14.300010" in str(e.value.wrong)
+
+
+def test_a_mapper_who_says_red_means_the_tiles_of_the_country():
+    from photocopy import buildings
+    job = lambda c: NS(family=fa.FAMILIES["town of the middle"], tags={"roof_color": c}, seed=3)
+    got = {c: buildings.colours(job(c), np.random.default_rng(1), True)["roof"] for c in (None, "red", "#FF0000", "#6b4a3a")}
+    assert np.allclose(got[None], got["red"]) and np.allclose(got[None], got["#FF0000"]) and not np.allclose(got[None], got["#6b4a3a"])
+
+
+def test_a_short_town_wall_is_plain_and_a_long_one_is_not():
+    from photocopy import landmarks
+    line = lambda n, z: NS(props={"class": "city_wall", "id": str(z)}, geom=shapely.LineString([(0, z), (n, z)]), name=None)
+    grid = NS(contains=lambda x, z, m: True, cx=0, cz=0, half=512)
+    w = NS(place={}, grids=[grid], data={"near": {"infrastructure": [line(40, 0), line(300, 100), line(300, 101)]}})
+    high = {t.props["wall_of"]: t.props["height"] for t in landmarks.things(w, []) if t.what == "city wall"}
+    assert high["0"] < 5 < high["100"] == high["101"]

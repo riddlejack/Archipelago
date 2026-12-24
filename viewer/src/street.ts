@@ -5,6 +5,7 @@ import { atOnce, breath, inSpells } from './breath';
 import { Cars, type CarAt, type CarKind } from './cars';
 import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
+import { loadRobes } from './person-figure';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { ASPHALT, Cells, PAVING, Roads, along, hash, type At } from './roads';
@@ -21,6 +22,7 @@ import { Walks, type Walk } from './walks';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
+import { untangle, type Aside } from './untangle';
 import type { Trimmings } from './trimmings';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
@@ -32,10 +34,11 @@ import type { Water } from './water';
 import { Trams } from './trams';
 import { wallsOf, type Walls } from './vehicle-walls';
 import { Doings } from './doings';
+import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, kept } from './doings-site';
+import { Site, arrival, eyes, kept } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
 import { stoops } from './stoops';
@@ -54,7 +57,8 @@ const HALF = DT / 2;
 export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
-interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
+/** ways of standing that need neither a seat nor a stall */
+const LOOSE = /^(left|right|pockets|crossed|clasped|hip|behind|talk|phone|photo|photoHigh|shade|point|wave|cheer)$/;
 
 /** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape. */
 function picker(doc: WorldDoc): Pick {
@@ -75,6 +79,8 @@ export class Street {
   trams: Trams | null = null;
   /** everybody who is doing something other than walking down the street */
   doings: Doings | null = null;
+  /** what the shops have set out before their doors */
+  wares: Wares | null = null;
   /** those who fill a whole square at some hour (throng.ts) */
   throng: Throng | null = null;
   private boats: Boats | null = null;
@@ -119,6 +125,8 @@ export class Street {
   guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
+  /** where whoever comes is set down */
+  private eyes: { x: number; z: number }[] = [];
   /** how far the road does */
   private crown: (x: number, z: number) => number = () => 0;
   private decks: Decks | null = null;
@@ -149,10 +157,11 @@ export class Street {
       s.notes.push({ part: 'elevated trains', how: 'invented', source: 'Photocopy', detail: `trains of the kinds that run there on ${doc.elevated.tracks.length} tracks, some minutes apart; which line, how full and when are made up` });
     };
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) { overhead(); return s; }
+    const worn = stageWear(doc.folk?.throngs ?? []);
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false, lift);
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
@@ -169,6 +178,7 @@ export class Street {
     };
     s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
+    s.eyes = eyes(doc);
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
     s.start();
@@ -199,7 +209,7 @@ export class Street {
       const kerbside = standing.length;
       for (const p of bays) {
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
-        s.settle(c);
+        if (p.y === undefined) s.settle(c); else c.y = p.y;
         standing.push(c);
       }
       await breath();
@@ -212,9 +222,10 @@ export class Street {
     }
     if (doc.boats) s.group.add((s.boats = new Boats(doc.boats, water, hour)).group);
     const kit = s.traffic.riders.length || s.boats?.list.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
+    if (kit && worn.some((w) => /vestment|bishop|choir/.test(w))) await loadRobes();
     await breath();
     if (kit) {
-      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...stageWear(doc.folk?.throngs ?? []).map((wear) => ({ wear }))]);
+      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
       s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
@@ -247,7 +258,7 @@ export class Street {
     await breath();
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...steps], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -257,6 +268,12 @@ export class Street {
       s.ring = doc.rings[0];
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
+    }
+    if (buildings?.rows && doc.buildings?.shops.length && s.site) {
+      const site = s.site, bare = doc.folk?.crush?.some((c) => c.bare);
+      const w = (s.wares = new Wares(doc, buildings, (x, z) => site.height(x, z), (x, z, r) => { const c = terrain.classAt(x, z); return (c === PAVING || c === 12 || (c === 0 && bare === true)) && site.room(x, z, r) && !plan.solid(x, z); }, (x, z, r) => site.take(x, z, r)));
+      if (w.list.length) { s.group.add(w.group); w.hour(hour); s.notes.push({ part: 'goods before shops', how: 'invented', source: 'Photocopy', detail: `${w.list.length} crates, rails, boards and pots, by what each shop sells and how much is set out in that country` }); }
+      await breath();
     }
     await breath();
     const crush = doc.folk?.crush ?? [], bid = doc.folk?.throngs ?? [];
@@ -366,6 +383,7 @@ export class Street {
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
+    this.walkers.fresh = !this.rider && this.eyes.some((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
@@ -395,6 +413,7 @@ export class Street {
   hour(ms: number): void {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
+    this.wares?.hour(h);
     this.throng?.hour(h);
     this.boats?.hour(h);
     this.lamps();
@@ -534,6 +553,7 @@ export class Street {
     if (this.mounts) this.mounts.group.visible = !yes;
     if (this.trains) this.trains.group.visible = !yes;
     if (this.doings) this.doings.group.visible = !yes;
+    if (this.wares) this.wares.group.visible = !yes;
     if (this.throng) this.throng.group.visible = !yes;
     if (this.boats) this.boats.group.visible = !yes;
     this.trams?.empty(yes);
@@ -611,6 +631,7 @@ export class Street {
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
     line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
+    this.wares?.show(camera);
     // whoever stands in a crowd is there before those on their way come by and step round them
     const alone = out.length;
     this.throng?.show(camera, time, out);
@@ -640,6 +661,7 @@ export class Street {
         const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
         if (!w.walk.deck && this.astray(X, Z)) continue;
         const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
+        if (w.walk.c === 'steps') o.y += 0.1; // the treads lie over the slope that is under them
         o.nth = i;
         if (one) o.brolly = i === 1;
         if (hill && !(wetness && this.people!.shelters(o))) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);
@@ -648,8 +670,10 @@ export class Street {
     this.apart(out, out.length - used, e, 48 * Math.max(1, Math.sqrt(reach) / FOOT_REACH));
     if (this.rider) this.dodge(out, out.length - used, this.rider.car);
     this.elbow(out, alone, out.length - used, e);
+    untangle(this.order, this.asides);
   }
   private readonly order: Aside[] = [];
+  private readonly asides = (p: Aside, most: number): void => this.aside(p, most);
   /** which of those on the pavement are up on a bridge */
   private readonly high: boolean[] = [];
   private readonly meet: number[] = [];
@@ -662,8 +686,8 @@ export class Street {
       const o = out[i];
       // further off nobody can tell
       if (Math.abs(o.x - eye.x) > sharp || Math.abs(o.z - eye.z) > sharp || Math.abs(o.y - eye.y) > sharp) continue;
-      const e = (l[m++] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
-      e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
+      const e = (l[m++] ??= { o, free: false, held: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
+      e.o = o; e.free = i >= from; e.held = !e.free && !!o.act && !LOOSE.test(o.act); e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
     }
     l.length = m;
     l.sort((p, q) => p.x - q.x);

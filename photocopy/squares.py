@@ -144,6 +144,9 @@ def lay(w, houses: list, found: list, tint, high: float) -> None:
     P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
     for mine, (g, laid) in enumerate(found, len(houses)):
         way, off = heading(g, fronts)
+        told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
+        if told is not None:  # somebody has seen which way its courses run
+            way, off = math.radians(told - 90), 0.0
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
             if g.is_empty:
