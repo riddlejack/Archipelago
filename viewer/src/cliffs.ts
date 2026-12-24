@@ -204,7 +204,10 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
     n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(G ? smoothstep(4, 60, dist).mul(0.7).add(0.3) : 1).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
-    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, afar?.column && !S ? normalize(nk.xyz).y.sub(0.68).div(0.18).clamp(0, 1).oneMinus() : float(1), S ? real.on.oneMinus() : afar?.column ? smoothstep(0.96, 0.86, normalize(nk.xyz).y) : float(1), true); // (the flat of a ledge is painted as the slope is: `_paint` in photocopy/cliffs.py)
+    // (no joint is seen through turf, and the survey's colour tells where that lies; the flat of a ledge is painted as the slope is: `_paint` in photocopy/cliffs.py)
+    const seenBy = paint.rgb.mul(paint.rgb).toVar(), turf = smoothstep(0.08, 0.24, seenBy.g.sub(max(seenBy.r, seenBy.b)).div(max(seenBy.g, 0.01))).toVar();
+    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.68).div(0.18).clamp(0, 1).oneMinus() : float(1),
+      S ? real.on.oneMinus() : afar.column ? smoothstep(0.96, 0.86, normalize(nk.xyz).y) : float(1), true);
     // and between its blocks, where a photograph does not show them already
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
     const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, S ? real.on.mul(0.25).oneMinus() : float(1), d.dip, gk ?? faces, laid.open.mul(paint.a)) : null;
@@ -233,7 +236,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
       const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
       looks.assign(normalize(mix(looks, normalize(n.add(laid.lean.mul(wide.mul(1.15))).sub(c.grad)), on)));
-      lies.assign(mix(lies.mul(c.under.mul(0.7).oneMinus()), mix(float(1), lies, wide).mul(c.open), on));
+      lies.assign(mix(lies.mul(c.under.mul(0.7).oneMinus()), mix(float(1), far ? lies.div(max(far.open, 0.12).pow(0.75)) : lies, wide).mul(c.open), on)); // (and most of a joint in the rock ends where turf begins)
       pR.assign(mix(pR, 0.97, on));
       pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
     }

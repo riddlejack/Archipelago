@@ -352,8 +352,8 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
     # (whole for tens of metres, and what comes off it comes in shells: few steps, long joints)
     wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 4.6, .26, .06, (84, 90, 5, 38), .010, .14), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 4.2, .28, .06, (80, 88, 4, -40), .010, .22), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
-    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .5, .4), facets(r, 1.0, .04, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .4))),
-    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .3, .35), facets(r, 1.0, .04, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .4))),
+    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, lambda r: (quiet(r, .45, .55), crystals(r))),  # (it breaks clean through its crystals: with the scan's own pits it was bark)
 ), True)
 
 def broken(r: Rock, shape):
@@ -384,9 +384,10 @@ kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dach
 ))
 
 kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "greywacke", "graywacke", "molasse", "clastic", "siliciclastic", "red beds", "eolian", "sedimentary"], (.42, .255, .145), .94, dict(
-    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
-    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
-    block=(rock(scan, "cliff_side", grey=.3), 1, plain),
+    # (beds a man high at most, cut square across: some blocks stand out by a foot, others have dropped, and each has its lip and its own shade)
+    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .8, .6), turbidite(r, .95, .80, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .6, .3))),
+    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .8, .6), turbidite(r, .75, .70, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .7, .3))),
+    block=(rock(scan, "cliff_side", grey=.3), 1, lambda r: (beds(r, .3, .03, spread=.8, slot=.02, fine=.08, tint=.1), grime(r, .12))),
     again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (over(r, rock(scan, "cliff_side", turn=2, grey=.3), .25, .9), beds(r, .24, .02, spread=.8, slot=.03, fine=.10, tint=.12), grime(r, .12))),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))
