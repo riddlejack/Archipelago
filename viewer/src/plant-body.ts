@@ -132,6 +132,11 @@ export class Plant {
     });
   }
 
+  /** One corner of a petal, at (s, t) of its picture. */
+  petalAt(p: THREE.Vector3, n: THREE.Vector3, s: number, t: number, c: C3, occ: number, cell: number): number {
+    return this.vert(p.x, p.y, p.z, n, ...onSheet(cell, s, t), c, occ);
+  }
+
   /** A strap along a path, tapering. `fold` lifts its edges into a gutter. */
   strap(path: THREE.Vector3[], half: (t: number) => number, wide: THREE.Vector3, c: (t: number) => C3, occ: (t: number) => number, cell = SOLID, fold = 0): void {
     let last: number[] | null = null;
@@ -213,6 +218,7 @@ export const petal = (c: C3): C3 => {
   if (Math.max(...c) - Math.min(...c) <= 0.25) return scale(c, 0.83);
   return c[0] > 0.4 && c[1] > 0.3 && c[2] < 0.15 ? [c[0] * 0.34, c[1] * 0.38, c[2] * 0.34] : scale(c, 0.59);
 };
+export const gauss = (r: R): number => (r() + r() + r() - 1.5) * 1.15;
 export const scale = (c: C3, k: number, warm = 0): C3 => [c[0] * k * (1 + warm), c[1] * k, c[2] * k * (1 - warm)];
 export const bend = (r: R, a: THREE.Vector3, b: THREE.Vector3, n: number, kink: number): THREE.Vector3[] => Array.from({ length: n + 1 }, (_, i) => {
   const f = i / n, e = i && i < n ? kink : 0, q = a.clone().lerp(b, f);

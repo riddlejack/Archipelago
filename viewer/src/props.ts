@@ -271,6 +271,22 @@ const acorn = (): LampShape => ({
   }, 45, 300, 2.2, 2.6), light: [0, 3.88, 0], lumen: 0.5, tone: WARM,
 });
 
+/** Downtown Chicago and other American centres: a tall cast post, and on each end of its scrolled crosspiece a glass acorn. The crosspiece lies across the street. */
+const twin = (): LampShape => ({
+  ...both((k, near) => {
+    const n = near ? 14 : 5;
+    k.paint(0x17191a, 0.45, 0.3).turned(near ? [[0.27, 0], [0.27, 0.08], [0.235, 0.12], [0.22, 0.2], [0.2, 0.95], [0.225, 1.0], [0.225, 1.06], [0.15, 1.16], [0.125, 1.32], [0.105, 1.5], [0.095, 4.3], [0.13, 4.36], [0.13, 4.44], [0.085, 4.5], [0.08, 4.86], [0.1, 4.92], [0.05, 5.02], [0.06, 5.1], [0, 5.24]] : [[0.25, 0], [0.2, 0.95], [0.12, 1.2], [0.09, 4.4], [0.07, 4.9], [0, 5.2]], 0, 0, n);
+    if (near) for (let i = 0; i < 10; i++) { const t = i * Math.PI / 5; k.bar([[Math.cos(t) * 0.118, 1.36, Math.sin(t) * 0.118], [Math.cos(t) * 0.094, 4.28, Math.sin(t) * 0.094]], 0.013, 0.01, 4); } // its flutes
+    for (const z of [1, -1]) {
+      k.paint(0x17191a, 0.45, 0.3).bar(near ? arc(12, (t): V3 => [0, 4.42 - Math.sin(t * Math.PI) * 0.1 + t * t * 0.2, z * (0.08 + t * 0.55)]) : [[0, 4.42, z * 0.08], [0, 4.42, z * 0.4], [0, 4.62, z * 0.63]], 0.034, 0.028, near ? 7 : 3);
+      if (near) k.bar(arc(12, (t): V3 => { const q = t * Math.PI * 1.7, r = 0.11 * (1 - t * 0.55); return [0, 4.62 + Math.sin(q) * r, z * (0.24 + Math.cos(q) * r)]; }), 0.014, 0.009, 5);
+      k.turned([[0.03, 4.58], [0.05, 4.62], [0.12, 4.72], [0.15, 4.78]], 0, z * 0.63, n);
+      k.paint(0xf2ead8, 0.35, 0, GLOW.lamp).turned([[0.13, 4.78], [0.19, 4.93], [0.2, 5.06], [0.165, 5.24], [0.11, 5.36]], 0, z * 0.63, near ? 14 : 6);
+      k.paint(0x17191a, 0.45, 0.3).turned([[0.125, 5.35], [0.1, 5.42], [0.03, 5.47], [0.02, 5.58], [0, 5.6]], 0, z * 0.63, near ? 10 : 4);
+    }
+  }, 50, 320, 2.8, 3), light: [0, 5.08, 0], lumen: 0.9, tone: WHITE,
+});
+
 /** American campuses since the sixties: a plain dark post with a wide shallow bowl of frosted glass on it, under a flat lid. */
 const saucer = (): LampShape => ({
   ...both((k, near) => {
@@ -370,7 +386,7 @@ const poled = (): LampShape => ({
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
 });
-export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, saucer, crook: crook(), column, candelabrum, wall, span, poled };
+export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, twin, saucer, crook: crook(), column, candelabrum, wall, span, poled };
 export type LampKind = keyof typeof LAMPS;
 
 // ------------------------------------------------------------------------------------------------------------ the rest

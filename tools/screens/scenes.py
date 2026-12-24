@@ -813,6 +813,8 @@ def pocketwatch():
 
 
 if __name__ == "__main__":
+    import adverts  # noqa: F401  the rest of them; they put themselves into this list
+    from scenes import SCENES
     out = Path(sys.argv[1])
     for name in sys.argv[2:] or SCENES:
         SCENES[name]()
