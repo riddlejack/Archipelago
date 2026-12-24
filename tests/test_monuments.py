@@ -113,6 +113,13 @@ def test_flowers_run_along_the_foot_of_an_iwan():
     assert len(flowers.T) > len(plain.T) + 100
 
 
+def test_a_great_vault_is_a_net_of_slabs_that_stays_behind_its_arch():
+    k, P, N, T = made({"is": "iwan", "of": "marble", "colour": "#e6e0d6", "from": [-12, 0], "to": [12, 0], "tall": 28, "arch": [13.8, 20], "deep": 6.6, "windows": False, "inlay": False})
+    vault = (abs(P[:, 0]) < 5) & (P[:, 1] > 13) & (P[:, 1] < 20.3) & (P[:, 2] < -.5)
+    assert len(np.unique(np.round(N[vault], 2), axis=0)) > 100  # folded, not one shell
+    assert P[:, 2].min() > -7.2 and P[:, 2].max() < .3
+
+
 def test_a_great_sight_is_known_to_whoever_picks_a_spot_to_fish():
     from photocopy import crush, geo
 
@@ -165,3 +172,7 @@ def test_an_amphitheatre_tells_how_far_below_a_ledge_its_walls_lie_and_props_its
     wall = np.hypot(P[:, 0] / 66.5, P[:, 2] / 50.5) > .985
     ends = [P[wall & (abs(P[:, 1] - y) < 1.2), 2][P[wall & (abs(P[:, 1] - y) < 1.2), 0] < 0].max() for y in (2, 11.5, 21)]
     assert ends[0] > ends[1] > ends[2]  # each storey goes on further than the one it carries
+    # and there a wall put up again joins it to the bare ring behind, lower than the old one
+    top = lambda Q, a, b: Q[(np.hypot(Q[:, 0] / 66.5, Q[:, 2] / 50.5) < .93) & (np.hypot(Q[:, 0] / 66.5, Q[:, 2] / 50.5) > .75) & (np.degrees(np.arctan2(Q[:, 2], Q[:, 0])) % 360 > a) & (np.degrees(np.arctan2(Q[:, 2], Q[:, 0])) % 360 < b), 1].max()
+    bare = made({**OVAL, "storeys": [9.5, 9.5, 9.5], "attic": 9, "front": [180, 180], "ends": ["cut", "cut"], "ruin": .8})[1]
+    assert top(P, 174, 180) < top(bare, 174, 180) - 1 and abs(top(P, 150, 165) - top(bare, 150, 165)) < .1
