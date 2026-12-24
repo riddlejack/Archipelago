@@ -576,7 +576,7 @@ def city_wall(j, M, look, rng):
     t = 0.9 if H > 5 else 0.4
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
-    y = g + H
+    y = j.tags.get("top") or g + H
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
