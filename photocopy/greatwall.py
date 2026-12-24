@@ -132,7 +132,7 @@ def raised(w) -> None:
             continue
         x, z = g.centres()
         middle = shapely.LineString(r["P"])
-        near = surface.rasterize([(middle.buffer(WAY + THICK * .5), 1)], g) > 0
+        near = surface.rasterize([(middle.buffer(WAY - .15), 1)], g) > 0
         for i in {int(v) for v in r["room"] if v >= 0}:
             near |= surface.rasterize([(w.data["great_wall"]["squares"][i].buffer(-.9), 1)], g) > 0
         if not near.any():
