@@ -125,7 +125,7 @@ export class App {
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private governor: Governor | null = null;
   /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
-  follows: Follows = { on: false, drawn: 0, followed: 0 };
+  follows: Follows = { on: false, twins: false, drawn: 0, followed: 0, alike: 0 };
   parcels: Parcels = { on: false };
   private pipeline!: THREE.RenderPipeline;
 
@@ -176,6 +176,7 @@ export class App {
     sendOnce(this.renderer);
     layerByLayer(this.renderer);
     this.follows = followers(this.renderer);
+    (globalThis as { __card?: { meet?(a: App): void } }).__card?.meet?.(this); // (somebody who wants to know what keeps the page busy: tools/mac/run.mjs)
     slim(this.renderer);
     sparing(this.renderer);
     sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);

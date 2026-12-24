@@ -1,6 +1,7 @@
 // Adapted from slop-newyork (https://github.com/mrdoob/slop-newyork), MIT License, Copyright (c) 2026 Mr.doob
 // How each person is painted: the shader that makes cloth, skin, faces and hair from the row person-dress.ts wrote. The way a
 // jacket, a face or a pair of jeans is painted in the modelled pose began as slop-newyork's.
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, frontFacing, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
@@ -405,7 +406,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 
 /** The soft dark under each shoe: where the feet are comes from the same pose the body stands in. */
 export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+  const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
   m.userData.lies = true;
   const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N;
   m.positionNode = Fn(() => {
