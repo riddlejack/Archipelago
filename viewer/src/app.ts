@@ -169,6 +169,16 @@ export class App {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     this.src.ahead(files(doc));
+    // (a draft hands itself over while its first views are still being chosen: what follows here down to the plants asks for none of them, nor for the hour
+    // or who is about, and `later` is there before anything that does)
+    const more = !!doc.more, later = !more ? Promise.resolve() : this.src.rest!.then((all) => {
+      const was = doc as unknown as Record<string, unknown>;
+      for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v;
+      delete doc.more;
+      document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
+      this.src.ahead(files(doc));
+    });
+    later.catch(() => undefined); // (whoever awaits it below hears of it)
     const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? Weather.load(doc, this.src, then).catch(() => null) : null;
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
@@ -228,6 +238,8 @@ export class App {
     await breath();
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    await later;
+    this.plants.seen(doc);
     await breath();
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
     await breath();
