@@ -12,8 +12,8 @@ export { BANK, MIRROR, SLICE } from './tree-sums';
 type Rgb = [number, number, number];
 /** A line of photocopy/library/index.json, with its files as this world holds them. */
 export interface BankDoc {
-  /** its `flower` is a ball that hangs on the bare twig: a plane's, an alder's cones */
-  fruit?: boolean;
+  /** its `flower` is a ball that hangs on the bare twig: a plane's, an alder's cones; or a `truss` of many, a rowan's berries */
+  fruit?: boolean | 'truss';
   id: string; name: string; latin: string; look: string; h: number; r: number; sprays: number; leaf: Rgb; gloss: number; through: number; base: number; /** its second twig is a withered one, as a palm's skirt of dead fronds is, and not one without its flowers */ dry?: boolean; bark: [Rgb, Rgb]; skin: number;
   autumn?: Rgb[]; flower?: Rgb; months?: [number, number]; twig: Rgb; flute?: number; slim?: number;
   /** the back of a leaf against its face; and the colour of the bark higher up, with the share of the height it begins at */

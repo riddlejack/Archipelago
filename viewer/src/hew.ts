@@ -250,7 +250,7 @@ const name = (i: number, j: number, k: number) => ((i & 65535) * 65536 + (j & 65
 /** Which way the sides of its blocks look, along the beds, up them, and out of them; and how large a block is that way. */
 export function layOut(lie?: readonly number[], level?: readonly number[]): { axes: (readonly number[])[]; size: readonly [number, number, number] } {
   const b: readonly number[] = level ? [level[0], 1, level[1]] : lie ?? [0.36, 0.42, 0.833], h = level ? 0 : Math.hypot(b[0], b[2]), a = h ? [-b[2] / h, 0, b[0] / h] : [0.83, 0, 0.56];
-  return { axes: [a, h ? [b[1] * a[2], b[2] * a[0] - b[0] * a[2], -b[1] * a[0]] : [-a[2], 0, a[0]], b], size: level ? [20, 20, 8] : lie ? [13, 17, 4.6] : [15, 19, 8.5] };
+  return { axes: [a, h ? [b[1] * a[2], b[2] * a[0] - b[0] * a[2], -b[1] * a[0]] : [-a[2], 0, a[0]], b], size: level ? [20, 20, 8] : lie ? [9, 40, 4.6] : [15, 19, 8.5] };
 }
 
 /** Whether a rock comes away in blocks that way, its beds standing on end or there being none, and not in level courses. */

@@ -31,6 +31,47 @@ const SOFT = /^(beach|sand|shingle|wetland|marsh|mud|reed|wood|forest|scrub|farm
 const WAYS = /^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|footway|steps|service)$/;
 const HALF = 512, N = 1024, STEP = 3;
 
+/** The same for the banks past the near square, as far as the near houses go (`to`), which are only seen from afar: blocks for afield.ts, their tops level with
+ *  the street and their faces in the water. The ground behind them comes up to them. */
+export function embankAfield(plot: Plot, far: { banks: Float64Array[]; wet: Uint8Array; level: Float32Array } | null, to: number): number[] {
+  const out: number[] = [];
+  if (!far || plot.living === 'suburb' || (plot.map.building?.length ?? 0) < 20) return out;
+  const { half, n, cell, h } = plot.lands[1], { wet, level } = far, at = (x: number, z: number): number => { const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
+  const roof = new Uint8Array(n * n), street = new Uint8Array(n * n), soft = new Uint8Array(n * n), city = plot.living === 'city';
+  for (const s of plot.map.building ?? []) if (s.kind === 3) for (let i = 0; i < s.p[0].length; i += 2) { const o = at(s.p[0][i], s.p[0][i + 1]); if (o >= 0) roof[o] = 1; }
+  for (const l of ['land', 'land_use']) for (const s of plot.map[l] ?? []) if (s.kind === 3 && (SOFT.test(String(s.props.class ?? '')) || SOFT.test(String(s.props.subtype ?? '')))) fill(s.p, half, n, (j, a, b) => { soft.fill(1, j * n + a, j * n + b + 1); });
+  for (const s of plot.map.segment ?? []) if (s.kind === 2 && WAYS.test(String(s.props.class ?? ''))) for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], m = Math.max(1, Math.ceil(Math.hypot(dx, dz) / cell));
+    for (let k = 0; k <= m; k++) { const o = at(p[i] + (dx * k) / m, p[i + 1] + (dz * k) / m); if (o >= 0 && !wet[o]) street[o] = 1; }
+  }
+  const share = blur(Float32Array.from(roof), n, 7), toHouse = distance((o) => roof[o] === 1, n, cell, 40), toStreet = distance((o) => street[o] === 1, n, cell, 40), look = builtOf(plot.kit.cc);
+  const light = (c: number[]): number[] => c.map((v) => (v / 255) ** 2), face = light(look.face), cap = light(look.cap), up = new Float32Array(n * n).fill(NaN), near = new Float32Array(n * n).fill(99);
+  const mine = (plot.quayed = new Uint8Array(n * n));
+  for (const ring of far.banks) for (let i = 0; i < ring.length; i += 2) {
+    const j = (i + 2) % ring.length, dx = ring[j] - ring[i], dz = ring[j + 1] - ring[i + 1], L = Math.hypot(dx, dz), m = Math.max(1, Math.round(L / 24));
+    if (L < 1.5) continue;
+    for (let k = 0; k < m; k++) {
+      const x = ring[i] + (dx * (k + 0.5)) / m, z = ring[i + 1] + (dz * (k + 0.5)) / m, e = Math.max(Math.abs(x), Math.abs(z));
+      if (e < HALF + 6 || e > to) continue;
+      let u = -dz / L, v = dx / L; // the way inland
+      const wetAt = (d: number): boolean => { const o = at(x + u * d, z + v * d); return o >= 0 && wet[o] === 1; };
+      if (wetAt(12) && !wetAt(-12)) { u = -u; v = -v; }
+      const q = at(x + u * 10, z + v * 10), w = at(x - u * 10, z - v * 10);
+      if (q < 0 || w < 0 || wetAt(12) || !wetAt(-12) || !wetAt(-22) || soft[q] || share[q] < (city ? 0.03 : 0.12) || (toHouse[q] > (city ? 24 : 12) && toStreet[q] > (city ? 20 : 10))) continue;
+      const g = [12, 18, 24, 30].map((d) => plot.ground(x + u * d, z + v * d)).sort((a, b) => a - b), low = Number.isFinite(level[w]) ? level[w] : g[0] - 3, top = Math.min(low + 6.5, Math.max(low + 1, (g[1] + g[2]) / 2));
+      out.push(x + u * 3, low - 3, z + v * 3, L / m / 2 + 0.4, 3, top + 0.25 - low + 3, 0, dx / L, dz / L, ...face, ...cap, -1);
+      for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) {
+        const o = at(x + a * cell, z + b * cell);
+        if (o < 0) continue;
+        const X = ((o % n) + 0.5) * cell - half, Z = (Math.floor(o / n) + 0.5) * cell - half, d = Math.hypot(X - x, Z - z);
+        if (d < near[o]) { near[o] = d; up[o] = top; }
+      }
+    }
+  }
+  for (let o = 0; o < n * n; o++) if (near[o] < 22 && !wet[o]) { h[o] += (up[o] - h[o]) * (near[o] < 13 ? 1 : (22 - near[o]) / 9); if (near[o] < 13) mine[o] = 1; }
+  return out;
+}
+
 /** Finds where the walls stand, and makes the ground meet them. Before the streets are laid. */
 export function embank(plot: Plot): void {
   const S = plot.shore, land = plot.lands[0];
