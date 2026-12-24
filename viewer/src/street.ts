@@ -261,7 +261,7 @@ export class Street {
     await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
     await breath();
-    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
+    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();

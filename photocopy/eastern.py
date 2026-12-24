@@ -25,6 +25,7 @@ WALL = re.compile(r"[墙牆塀]\d*$|담장$|\bwall\b", re.I)
 FREE = {None, "temple", "shrine", "monastery", "palace", "pagoda", "public", "civic", "museum", "gatehouse", "roof", "pavilion", "monument"}
 KEEP = re.compile(r"(城|天守閣?|castle)(?=[\s)）]|$)", re.I)
 TURRET = re.compile(rf"(櫓|多聞|多門|隅櫓|門|殿|蔵|御殿){END}")
+WALLED = re.compile(rf"(櫓|多聞|多門|隅櫓|廊下)(入口)?{END}|の門{END}")  # no shrine and no school has one of those
 COPPER = re.compile(r"大阪城|osaka castle|名古屋城|nagoya castle", re.I)  # rebuilt under green copper
 BLACK = re.compile(r"松本城|matsumoto|熊本城|kumamoto|岡山城|okayama|松江城|matsue", re.I)  # with black boards under the plaster
 WARD = 170.0  # metres round a keep in which gates and turrets are its own
@@ -166,6 +167,14 @@ def keeps(w, raw) -> dict[int, dict]:
             q, b = raw[k][0], raw[k][1]
             if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and (TURRET.search(q.get("name") or "") or not q.get("name") and b.distance(g) < 80 and b.area < 1200):
                 out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
+        found = [k for k in near if k in out]
+        while found:  # the walls go on from turret to turret, round every ward: Himeji's west one lies two hundred metres from the keep
+            g0 = raw[found.pop()][1]
+            for k in near:
+                q, b = raw[k][0], raw[k][1]
+                if k != i and k not in out and (WALLED.search(q.get("name") or "") or q.get("class") == "castle") and b.distance(g0) < 60 and b.distance(g) < 700:
+                    out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
+                    found.append(k)
         out[i] = {**coat, "great": True, "keep": True, "boards": boards, "height": p.get("height") or tenshu.height(g)}
     return out
 

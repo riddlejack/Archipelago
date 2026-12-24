@@ -207,7 +207,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     const topped = step(0, f13.x).mul(step(f8.y.add(mix(float(0.45), float(0.9), step(0.455, tallTop))).sub(tallTop).sub(0.04), p.y)).toVar();
     const said = max(f13.w, 0).toVar(), brickTop = step(float(0.4), oneMinus(f13.z.div(max(f13.x, 0.01)))), bareTop = topped.mul(step(mod(rec(7).x, 100), 0.5)).mul(step(kind, 0.5)).toVar();
     const wall = mix(f0.rgb, f13.rgb, bareTop).toVar();
-    const col = vec3(wall).toVar(), N0 = n.toVar(), rough = float(0.88).toVar(), metal = float(0).toVar(), emit = vec3(0).toVar(), ao = float(1).toVar(), sunny = float(1).toVar();
+    const col = vec3(wall).toVar(), N0 = n.toVar(), rough = float(0.88).toVar(), metal = float(0).toVar(), emit = vec3(0).toVar(), ao = float(1).toVar(), sunny = float(1).toVar(), cheek = float(0).toVar();
     const near = smoothstep(260, 40, dist).toVar();
     // along the wall, left to right for someone looking at it
     const T = normalize(vec3(n.z, 0, n.x.negate()).add(vec3(1e-5, 0, 0))).toVar();
@@ -631,12 +631,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
         const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
         // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky
-        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.62), jamb));
+        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.85), jamb));
         col.assign(mix(col, vec3(0.235, 0.225, 0.21).mul(mix(float(0.88), float(1.04), grime)), jamb.mul(bareSill).mul(step(qy, v0)))); // the slab under it goes in as deep as the window
         N0.assign(mix(N0, n, win));
         ao.assign(mix(ao, smooth, win));
         rough.assign(mix(rough, even, win));
-        sunny.assign(mix(sunny, clear, jamb));
+        sunny.assign(mix(sunny, clear, jamb)); cheek.assign(jamb);
         const headQ = v1.sub(crown(qx)).toVar(); // the head of the opening over that spot, curved or straight
         N0.assign(normalize(mix(N0, select(abs(qx.sub(clamp(qx, x0, x1))).greaterThan(abs(qy.sub(clamp(qy, v0, headQ)))), T.mul(select(qx.greaterThan(x1), float(-1), float(1))), vec3(0, select(qy.greaterThan(headQ), float(-1), float(1)), 0)), jamb.mul(0.85))));
         col.assign(mix(col, sash.mul(mix(float(0.75), float(1), shade)), pane.mul(frame)));
@@ -649,7 +649,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, bricked.mul(vec3(0.92, 0.8, 0.68)), pane.mul(blank1))); // filled later, with bricks that never quite match
         N0.assign(normalize(mix(mix(N0, gN, glass), brickedN, pane.mul(blank1))));
         sunny.assign(mix(sunny, sunPane, pane).mul(lit1));
-        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(0.55))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
+        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(0.42))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
         const seam1 = max(line(fu.sub(mid1), 0.012, du), max(line(fract(fv.sub(v0).div(wh).mul(2)).sub(0.5).abs().sub(0.5).mul(wh.mul(0.5)), 0.05, dv), max(cover(fu, x0, x0.add(0.06), du), cover(fu, x1.sub(0.06), x1, du)))), cut1 = line(fu.sub(mid1), 0.012, du).mul(near);
         col.assign(mix(col, paint1.mul(mix(slat.mul(0.55).add(0.55), float(1), max(seam1, oneMinus(near)))).mul(oneMinus(cut1.mul(0.7))), closed));
         rough.assign(mix(rough, float(0.6), closed)); metal.mulAssign(oneMinus(closed)); emit.mulAssign(oneMinus(closed.mul(0.985)));
@@ -1254,7 +1254,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
     pE.assign(emit.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), p.y.sub(f8.x)).add(thrownLight(p, N0, p.y.sub(f8.x)).mul(ao)))));
     // (what a pane mirrors has the houses across the street in it already)
     // (and what of the sky the houses hide is hollow.ts's to say where it is asked; said twice, a street's shaded walls went black)
-    pA.assign(mix(ao.mul(mix(openSky(p, N0, p.y.sub(f8.x)).mul(0.72).add(0.28), float(1), hollowed)), ao, metal.mul(cityShare(p))));
+    // (the side of a window looks along its own wall, which hides nothing from it: it sees out of the opening, as the wall does. Asked along the wall it was black, a dark slab beside every pane of a steep street)
+    pA.assign(mix(ao.mul(mix(openSky(p, normalize(mix(N0, n, cheek)), p.y.sub(f8.x)).mul(0.72).add(0.28), float(1), hollowed)), ao, metal.mul(cityShare(p))));
     pW.assign(vec4(n, max(p.y.sub(f8.x), 0)));
     pS.assign(sunny);
     return vec4(max(col, vec3(0)), 1);
