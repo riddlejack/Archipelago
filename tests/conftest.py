@@ -1,3 +1,5 @@
+import os
+import pickle
 import socket
 import sys
 from pathlib import Path
@@ -22,8 +24,19 @@ def offline(monkeypatch):
 
 
 @pytest.fixture(scope="session")
-def world():
-    return place.world()
+def world(tmp_path_factory):
+    """The valley. It takes longer to build than any test takes, so where several processes share the tests (pytest -n), one builds it for all."""
+    if "PYTEST_XDIST_WORKER" not in os.environ:
+        return place.world()
+    import fcntl
+    at = tmp_path_factory.getbasetemp().parent / "valley.pickle"
+    with open(at.with_suffix(".lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if at.exists():
+            return pickle.loads(at.read_bytes())
+        made = place.world()
+        at.write_bytes(pickle.dumps(made))
+        return made
 
 
 @pytest.fixture(scope="session")
