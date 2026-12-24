@@ -1388,9 +1388,9 @@ def arms(M, S: Scheme, fine: bool) -> None:
             p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
             _bayed(M, S, p, q, S.low, high - 1, 1, 0, 0, 0, crown=False, strips=False, fine=fine)
             if l > S.steps[0][0] + .8:
-                a = (u + e * w, s * S.steps[0][0])
+                a, b = (u + e * w, s * S.steps[0][0]), (u + e * w, s * l)
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
-                _bayed(M, S, p, q, S.low, high, 1, 3.0, 3, high - 2, 2, fine=fine, crown=False)
+                _bayed(M, S, p, q, S.low, high, max(1, round((l - S.steps[0][0]) / 6.2)), 3.0, 3, high - 2, 2, fine=fine, crown=False)
 
 
 def fleche(M, S: Scheme, fine: bool) -> None:
