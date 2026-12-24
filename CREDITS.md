@@ -172,6 +172,11 @@ a hundred things among them (fruit, tools, vases, cameras, radios, potted plants
 required and gladly given; `haven("...")` in the code names each. The clothes hang on the body described under People below. The lettering is set in open fonts from
 [Google Fonts](https://fonts.google.com), which are not shipped. Every maker and title is invented. The pictures are CC0.
 
+## Writing on Mughal arches (`viewer/src/writing.ts`)
+
+The outlines of its letters are those of [Amiri](https://github.com/aliftype/amiri) Bold, Copyright the Amiri Project Authors, under the
+[SIL Open Font License 1.1](https://openfontlicense.org), set and stretched by `library/make/writing.py`. The words are the first verses of the thirty-sixth chapter of the Quran.
+
 ## Flags (`viewer/public/flags/`)
 
 The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Panayiotis Lipiridis and contributors (MIT), drawn at 256 x 160. Those of the United States' states, of San Francisco and of Chicago are public domain files from [Wikimedia Commons](https://commons.wikimedia.org/wiki/Flags_of_the_U.S._states_and_territories) (Mississippi's: free use for anyone).
