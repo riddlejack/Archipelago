@@ -188,6 +188,9 @@ export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: R
   ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
 /** The files of a draft, for a frame that was opened before they were made. */
+/** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
+export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean }
+interface Skins { list: import('./materials').Surface[]; steep?: number }
 export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
 
 export class Source {

@@ -5,14 +5,17 @@ import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
-import { settled } from './aside';
-import { Source, detailLayers, files, type PhotoDoc, type Pose, type WorldDoc } from './load';
+import { ahead, hold, settled } from './aside';
+import { Source, detailLayers, files, hand, type Coming, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
 import { Cliffs } from './cliffs';
 import { Grain } from './grain';
 import { Floor } from './floor';
-import { Surfaces } from './materials';
+import { goodsAhead } from './goods';
+import { Surfaces, squaresAhead } from './materials';
+import { STONES } from './sward-sums';
+import { barksAhead } from './tree-bank';
 import { Relief } from './relief';
 import { Bridges } from './bridges';
 import { Buildings } from './facade';
@@ -130,10 +133,23 @@ export class App {
   static begin(q: URLSearchParams): Promise<THREE.WebGPURenderer> {
     return (App.begun ??= (async () => {
       const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init();
-      if (q.has('early')) { noiseTexture(); posesAhead(); App.shared(); loadKit().catch(() => undefined); }
+      if (q.has('early')) {
+        hold(true);
+        noiseTexture(); posesAhead(); App.shared(); loadKit().catch(() => undefined);
+        for (const job of ['strandPixels', 'heapPixels', 'bubblePixels', 'ripplePixels', 'lacePixels', 'patternPixels'] as const) ahead(job, undefined);
+        STONES.forEach((_, i) => { ahead('pebbles', i); ahead('heap', i); });
+      }
       await there;
       return renderer;
     })());
+  }
+  /** What will grow, lie and stand in a world that is still being made: open its pictures now, while the page has nothing else to do. */
+  static ahead({ files, facing, materials, trees, city }: Coming): void {
+    hand(files);
+    const src = new Source('');
+    for (const { list } of [facing, materials]) squaresAhead(src, list);
+    barksAhead(src, trees);
+    if (city) goodsAhead();
   }
   private static begun: Promise<THREE.WebGPURenderer> | null = null;
   /** the close-up layers beside the page */
@@ -231,6 +247,7 @@ export class App {
     landAbout.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
     await Promise.all([settled(), this.sky.dark.load(new Source(''))]);
+    hold(false);
     this.sky.dark.when(Date.parse(doc.time.utc));
     await breath();
     this.sky.set(doc.sun, doc.moon);
