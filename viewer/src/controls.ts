@@ -27,6 +27,8 @@ export class Rig {
   /** Asked first about a press at (x, y); true keeps it from the rig (the lamp, a print). */
   claim: (x: number, y: number, e: PointerEvent) => boolean = () => false;
   onTap: (x: number, y: number) => void = () => {};
+  /** Keys are held and there is only an edge that way. */
+  onEdge: () => void = () => {};
   /** What moves the eye while riding (ride.ts), told how far the hand has turned the head. */
   driver: ((dt: number, dyaw: number, dpitch: number) => void) | null = null;
   held(code: string): boolean { return this.keys.has(code); }
@@ -97,6 +99,12 @@ export class Rig {
     this.setMode(mode);
     if (mode === 'air') this.findFocus();
     this.apply();
+  }
+
+  /** The ground, and round the perch the ledge that the map of heights missed: wide enough to step off it to where the map has it right again. */
+  private foot(x: number, z: number, by: number): number {
+    const g = this.floor(x, z, by), p = this.perch;
+    return p && Math.hypot(x - p.x, z - p.z) < 2.6 ? Math.max(g, p.y - EYE) : g;
   }
 
   private alight(): void { this.perch = this.pos.y - EYE - this.floor(this.pos.x, this.pos.z, this.pos.y - EYE) > 0.3 ? this.pos.clone() : null; }
@@ -279,20 +287,19 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
-      const by = this.pos.y - EYE, here = this.floor(this.pos.x, this.pos.z, by), v = this.vel;
-      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); return here - this.floor(this.pos.x + x * k, this.pos.z + z * k, by) > 1.6; });
+      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel;
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); return here - this.foot(this.pos.x + x * k, this.pos.z + z * k, by) > 1.6; });
       // nobody walks off a cliff, a quay or a bridge, but along it; who points at the ground below is taken there through the air
       if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
         if (to) return void this.fly({ position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], yaw: this.yaw, pitch: this.pitch, roll: 0, vfov: this.fov }, 'walk');
-        const along = [30, -30, 60, -60].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !brink(x, z)) ?? [0, 0];
-        v.set(along[0], 0, along[1]);
+        const along = [30, -30, 60, -60].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !brink(x, z));
+        if (along) v.set(along[0], 0, along[1]); else { v.set(0, 0, 0); this.onEdge(); }
       }
-      if (here - this.floor(this.pos.x + v.x * dt, this.pos.z + v.z * dt, by) > 1.6) v.set(0, 0, 0);
+      if (here - this.foot(this.pos.x + v.x * dt, this.pos.z + v.z * dt, by) > 1.6) v.set(0, 0, 0);
       this.pos.x += v.x * dt;
       this.pos.z += v.z * dt;
-      if (this.perch && Math.hypot(this.pos.x - this.perch.x, this.pos.z - this.perch.z) > 3) this.perch = null;
-      const g = Math.max(this.floor(this.pos.x, this.pos.z, by) + EYE, this.perch?.y ?? -Infinity);
+      const g = this.foot(this.pos.x, this.pos.z, by) + EYE;
       this.pos.y += (g - this.pos.y) * (1 - Math.exp(-dt * (this.pos.y < g ? 20 : 5)));
     } else {
       this.pitch = clamp(this.pitch + dp, -88, 8);
