@@ -649,6 +649,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
+    // (a great church the map calls red is of brick: nobody paints one crimson)
+    if (painted && /^(church|civic)$/.test(k.use) && f[3] !== BOARDS && f[3] !== CLAPS && painted[0] > 2 * painted[1] && painted[0] > 2 * painted[2]) { f[3] = BRICK; const v = 0.85 + 0.3 * roll(l.seed, 59); painted[0] = 0.225 * v; painted[1] = 0.1 * v; painted[2] = 0.068 * v; }
     // a monsoon writes on painted walls: black runs under every sill and parapet, worse from house to house as the last coat is longer ago
     if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.22 + 0.58 * roll(l.seed, 41) ** 1.6);
     // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that
