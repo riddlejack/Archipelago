@@ -212,6 +212,7 @@ export class App {
     const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
+    this.sky.ground = (x, z) => this.terrain.height(x, z);
     await breath();
     const paving = Paving.load(this.src, doc, this.terrain, layers); // (aside, and the street waits for it)
     paving.catch(() => undefined);
