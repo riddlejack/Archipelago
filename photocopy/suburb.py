@@ -340,7 +340,7 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
     """From every garage to the kerb: (outline, whether it is tar, where it meets the house, the way out from there, how broad, how far to the kerb)."""
     cars = [s for s in ways if s.props.get("class") in surface.CARRIAGE]
     road, _ = edge(cars, w.data["bulbs"])
-    rim = road.buffer(.16)
+    rim = road.buffer(.1)  # a little under the kerb, whose bends are drawn finer than this: or the ground shows between them
     streets = [s for s in streets if s.props["class"] != "secondary"]  # nobody backs out into those
     if not streets:
         return []
@@ -650,11 +650,12 @@ def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
 
 
 def kept_clear(w) -> list[tuple]:
-    """Lines no trunk stands on, and how far from each its bark may be: the sidewalks beyond the grass, and the drives. The strip between is where they stand."""
+    """Lines no trunk stands on, and how far from each its bark may be: the sidewalks beyond the grass, the drives, and the circles at dead ends. The strip between is where they stand."""
     if not any(s.props.get("lawn") is not None for s in w.data["near"].get("segment", [])):
         return []
     return [(s.geom, WALK / 2 + .3) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
-        [(shapely.LineString([start, start + d * run]), wide / 2 + .3) for _, _, start, d, wide, run in w.data.get("drives") or []]
+        [(shapely.LineString([start, start + d * run]), wide / 2 + .3) for _, _, start, d, wide, run in w.data.get("drives") or []] + \
+        [(b.centroid.buffer(.05).exterior, math.sqrt(b.area / math.pi) + .5) for b in w.data.get("bulbs") or []]
 
 
 def _by(w, x, z, far) -> np.ndarray:
