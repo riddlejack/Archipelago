@@ -29,7 +29,8 @@ export const away: N = uniform(0).setGroup(renderGroup);
 
 export class Shine {
   private readonly target = new THREE.RenderTarget(SIDE * 3, SIDE * 2, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-  private readonly camera = new THREE.PerspectiveCamera((Math.atan(EDGE) * 360) / Math.PI, 1, 0.3, 30000);
+  /** it sees as far as the eye does (app.ts): the sky hangs just before the end of that */
+  private readonly camera = new THREE.PerspectiveCamera((Math.atan(EDGE) * 360) / Math.PI, 1, 0.3, 160000);
   private readonly on = uniform(0) as N;
   private readonly mid = uniform(new THREE.Vector3()) as N;
   private readonly ground = uniform(0) as N;

@@ -236,12 +236,13 @@ export class Bridges {
   }
 }
 
-/** The first thing made of polished steel, and all of that within a bean's length of it. */
+/** The thing made of polished steel nearest to the world's middle, and all of that within a bean's length of it. (Not the first: that may be a ball on a pole a mile off.) */
 function polished(xyz: Float32Array, stuff: Uint8Array): Shine | null {
-  const first = stuff.indexOf(MIRROR);
+  let first = -1, least = Infinity;
+  for (let i = 0; i < stuff.length; i++) if (stuff[i] === MIRROR) { const d = xyz[i * 3] ** 2 + xyz[i * 3 + 2] ** 2; if (d < least) { least = d; first = i; } }
   if (first < 0) return null;
   const box = new THREE.Box3(), v = new THREE.Vector3(), at = new THREE.Vector3().fromArray(xyz, first * 3);
-  for (let i = first; i < stuff.length; i++) if (stuff[i] === MIRROR && v.fromArray(xyz, i * 3).distanceTo(at) < 60) box.expandByPoint(v);
+  for (let i = 0; i < stuff.length; i++) if (stuff[i] === MIRROR && v.fromArray(xyz, i * 3).distanceTo(at) < 60) box.expandByPoint(v);
   return new Shine(box);
 }
 
