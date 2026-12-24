@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { Break, If, Loop, float, int, max, min, smoothstep, texture, uniformArray, vec2 } from './nodes';
 import type { Source } from './load';
 import { chance, dice } from './pick';
-import { aside, later } from './aside';
+import { aside, before, later, once } from './aside';
 import { SIDE } from './surface-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -31,6 +31,16 @@ export interface Surface {
   sizes: { metres: number; depth: number; level?: number; files: Pictures; other?: Pictures }[];
 }
 
+
+const called = (f: Pictures, tall: number): string => `surface ${f.colour} ${f.relief} ${tall}`;
+async function square(src: Source, f: Pictures, tall: number): Promise<{ colour: ArrayLike<number>; relief: ArrayLike<number> }> {
+  const [colour, relief] = await Promise.all([src.bitmap(f.colour), src.bitmap(f.relief)]);
+  return aside('surface', { colour, relief, tall }, [colour, relief]);
+}
+/** Open these before the world that uses them is there. */
+export function squaresAhead(src: Source, list: Surface[]): void {
+  for (const { sizes } of list) for (const z of sizes) for (const f of [z.files, z.other]) if (f) before(called(f, z.depth / z.metres), () => square(src, f, z.depth / z.metres));
+}
 
 /** The two arrays, and what each layer is. A layer is one size of one surface; `at(surface)` says which is its first. */
 export class Surfaces {
@@ -64,8 +74,7 @@ export class Surfaces {
     s.relief = array(R, n);
     s.relief.userData.kept = true; // grain.ts reads its broad shape
     s.there = Promise.all(all.map(async (f, i) => {
-      const [c, r] = await Promise.all([src.bitmap(f.colour), src.bitmap(f.relief)]), o = i * SIDE * SIDE * 4;
-      const got = await aside('surface', { colour: c, relief: r, tall: s.depth[i] / s.metres[i] }, [c, r]);
+      const tall = s.depth[i] / s.metres[i], got = await once(called(f, tall), () => square(src, f, tall)), o = i * SIDE * SIDE * 4;
       C.set(got.colour, o);
       R.set(got.relief, o);
     })).then(() => { s.colour.needsUpdate = s.relief.needsUpdate = true; });

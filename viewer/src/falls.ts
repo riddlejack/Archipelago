@@ -113,10 +113,13 @@ export class Falls {
       // out at its sides it is torn: strands and shreds of white with rock between them, and no even film
       const side = smoothstep(0.45, 0.12, S.w).mul(smoothstep(0.02, 0.15, down)).toVar(), hem = smoothstep(0, 0.1, S.w.add(lump.add(thread.mul(0.5)).mul(0.25)).sub(0.05)).mul(smoothstep(0, 0.03, S.w)).toVar();
       const fine = noise(0.9, 0.37, q, when.mul(0.35).add(t.mul(0.12))).add(noise(2.3, 0.83, q, when.mul(0.2).add(t.mul(0.07)))).sub(1).toVar();
-      much.addAssign(side.mul(fine.mul(2.0).add(lump.mul(1.7).add(thread.mul(0.8)).add(0.05))));
+      much.addAssign(side.mul(fine.mul(1.4).add(lump.mul(1.7).add(thread.mul(0.8)).add(0.05))));
       const body = smoothstep(mix(float(-0.4), float(-0.15), side), mix(float(0.95), float(1.1), side), much).mul(hem).mul(fore.select(float(1), side.oneMinus().mul(0.6))).toVar();
       body.assign(body.max(smoothstep(0.6, 0.1, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
       const mist = fore.select(smoothstep(0.4, 3.6, t).mul(smoothstep(-1.2, 0.8, much)).mul(a.y.mul(0.6).add(0.4)).mul(0.10), float(0)).mul(smoothstep(0.02, 0.4, S.w.add(lump.mul(0.25)))).toVar();
+      // what is torn off there goes to drops, and hangs about the shreds as a thin streaked veil
+      const drift = fore.select(side, float(0)).mul(smoothstep(-1.1, 1.0, much.add(fine.mul(0.6)))).mul(fine.mul(0.9).add(0.75).clamp(0, 1.3)).mul(smoothstep(0, 0.18, S.w)).mul(smoothstep(0.3, 1.8, t)).mul(0.75);
+      mist.assign(oneMinus(oneMinus(mist).mul(oneMinus(drift))));
       const front = smoothstep(0, mix(float(0.9), float(0.1), smoothstep(0.93, 0.98, down)), this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no S.w there
       const there = front.mul(near).mul(smoothstep(0, 0.07, t)).mul(smoothstep(1.0, 0.997, down)).toVar();
       // from below, the water still running level toward the brink lies behind what bends over it, and is not seen through it
