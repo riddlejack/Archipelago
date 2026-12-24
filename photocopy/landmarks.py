@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, castles, drywall, embank, fences, gates, gothic, megaliths, mosques, paifang, quays, stairs, surface
+from . import arches, castles, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
