@@ -55,7 +55,7 @@ export class Marks {
       this.prints.push({ d, img, at: new V(...p.position), q, hidden: 0, shown: 0 });
     }
     const add = (name: string, kind: string, x: number, y: number, z: number, weight: number) => {
-      const e = el('div', `name ${kind}`, this.root);
+      const e = el('div', `name of-${kind}`, this.root);
       e.textContent = name;
       this.names.push({ e, at: new V(x, y, z), kind, weight, clear: 0, w: name.length * 6.6 + 14, tall: -1 });
     };
