@@ -57,9 +57,9 @@ def test_it_is_raised(front, spires):
 
 def test_who_gets_one():
     class W:
-        place = {"cc": "FR"}
+        place, data = {"cc": "FR"}, {}
         frame = type("F", (), dict(latlon=staticmethod(lambda x, z: (49.0, 2.0))))
-        height = staticmethod(lambda x, z: np.zeros(1))
+        height = staticmethod(lambda x, z: np.zeros(np.shape(x)))
     p, g, parts = plan()
     S = gothic.find(W, p, g, parts, None)
     assert S and S.style["front"] == "gable"

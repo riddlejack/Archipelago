@@ -44,7 +44,7 @@ FAMOUS = [
 
 # Any other cathedral of these countries whose parts read as one of theirs, with two towers to the west, a transept and a steep roof: what its stone is like
 KIN = {"FR": ("#cdc1a6", "#d6cbb2"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
-STONES = [((47.2, -5.2, 49.8, -1.0), "#b1a084", "#bdae92")]  # where they had another stone to build with. (south, west, north, east): the granite of Brittany and the Cotentin
+STONES = [((47.2, -5.2, 49.8, -1.0), "#b0a288", "#bbae95")]  # where they had another stone to build with. (south, west, north, east): the granite of Brittany and the Cotentin
 
 
 @dataclass
@@ -1227,6 +1227,12 @@ def core(S: Scheme):
         u, w, l0, l1 = S.cross
         g = g.union(shapely.box(u - w + 1, -l0 + 4.5, u + w - 1, l1 - 4.5))
     return shapely.transform(g, lambda q: np.array([S.w(*p) for p in q]))
+
+
+def stone(w, x: float, z: float) -> str:
+    """What a church here is built of, as a rule."""
+    lat, lon = map(float, w.frame.latlon(x, z))
+    return next((q[1] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN.get((w.place or {}).get("cc"), ("#c4b8a0",))[0])
 
 
 def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:

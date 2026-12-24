@@ -71,6 +71,42 @@ def mark(w, raw) -> int:
     return n
 
 
+ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atiale?|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)
+
+
+def cloisters(w, raw) -> int:
+    """The ranges joined to an abbey's church (refectory, dormitory, the abbot's lodging) are one house with it: halls of its stone, whatever the town around has. How many."""
+    from . import gothic
+    near = [i for i, r in enumerate(raw) if r[2]]
+    church = [i for i in near if raw[i][0].get("subtype") == "religious" and raw[i][1].area > 700 and ABBEY.search(" ".join([str(raw[i][0].get("name") or ""), str((raw[i][0].get("names") or {}).get("primary") or ""), str(((raw[i][0].get("names") or {}).get("rules") or ""))]))]
+    if not church:
+        return 0
+    G = np.array([raw[i][1] for i in near], object)
+    a, b = shapely.STRtree(G).query(G, predicate="dwithin", distance=1.5)
+    own = [k for k, i in enumerate(near) if i not in church and not raw[i][0].get("castle") and G[k].area > 70 and raw[i][0].get("class") in (None, "religious", "church", "monastery", "abbey", "museum") and raw[i][0].get("subtype") in (None, "religious")
+           and (raw[i][0].get("subtype") is None or not (raw[i][0].get("names") or {}).get("primary"))]
+    n = 0
+    for i in church:
+        ward = set()
+        todo = [near.index(i)]
+        while todo:
+            for k in b[a == todo.pop()]:
+                if (k := int(k)) in own and k not in ward and G[k].distance(raw[i][1]) < 45:
+                    ward.add(k)
+                    todo.append(k)
+        c = raw[i][1].centroid
+        coat = {k: v for k, v in raw[i][0].items() if k in COAT and v}
+        coat = {"facade_material": "stone", "facade_color": gothic.stone(w, c.x, c.y), "roof_material": "slate", "roof_color": "#5f666c"} | coat
+        for k in ward:
+            p, *rest = raw[near[k]]
+            p = {**p, "castle": True, "class": None, "subtype": None}
+            raw[near[k]] = (_clad(p, coat), *rest)
+            n += 1
+    if n:
+        w.note("abbey", "invented", "", f"{n} ranges wall to wall with an abbey's church, of its stone")
+    return n
+
+
 def asked(w) -> list:
     """The outlines of the castle whose own place was given, or nothing."""
     here, near, cc = shapely.Point(0, 0), w.data["near"], w.place.get("cc") or ""

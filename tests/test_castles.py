@@ -59,3 +59,17 @@ def test_a_real_onion_stays_one():
 def test_a_town_called_burg_is_no_castle():
     assert castles._called("Wartburg", "DE") and castles._called("Burg Eltz", "DE") and castles._called("Château de Chenonceau", "FR")
     assert not castles._called("Hamburg Dungeon", "DE") and not castles._called("Gettysburg Museum", "US") and not castles._called("Hamburger Kunsthalle", "DE")
+
+
+def test_an_abbeys_ranges_are_of_its_stone_and_the_shop_next_door_is_not():
+    import shapely
+    from photocopy import castles
+
+    class W:
+        place, data = {"cc": "FR"}, {}
+        frame = type("F", (), dict(latlon=staticmethod(lambda x, z: (48.6, -1.5))))
+        note = staticmethod(lambda *a, **k: None)
+    raw = [({"id": "a", "class": "church", "subtype": "religious", "names": {"primary": "Église abbatiale"}}, shapely.box(0, 0, 60, 20), True), ({"id": "b"}, shapely.box(0, 20, 40, 32), True),
+           ({"id": "c", "class": "retail", "subtype": "commercial"}, shapely.box(60, 0, 75, 20), True), ({"id": "d"}, shapely.box(0, 50, 40, 62), True)]
+    assert castles.cloisters(W, raw) == 1
+    assert raw[1][0]["castle"] and raw[1][0]["facade_material"] == "stone" and not any(q[0].get("castle") for q in (raw[0], *raw[2:]))
