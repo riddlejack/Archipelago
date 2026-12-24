@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import bundle, paving, squares, suburb, surface
+from photocopy import bundle, paving, squares, suburb, surface, trees
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -69,6 +69,16 @@ def test_a_dead_end_widens_to_a_circle_that_the_kerb_goes_round():
     d = np.hypot(k[:, 0], k[:, 1] - 80)
     assert abs(d[k[:, 1] > 82].min() - r) < .3
     assert w.data["corners"].contains(shapely.Point(r - 1, 80))  # and there is tar in it
+
+
+def test_no_tree_stands_in_a_dead_ends_circle():
+    w = place()
+    suburb.find(w)
+    b = w.data["bulbs"][0]
+    c, r = b.centroid, math.sqrt(b.area / math.pi)
+    T = np.array([[c.x, c.y + .5, 9, 3], [c.x, c.y + r - .4, 9, 3], [c.x, c.y + r + 4, 9, 3]])
+    T = trees.off_road(T, np.ones(3, bool), suburb.kept_clear(w))
+    assert T[0, 3] == 0 and T[1, 3] == 3 and math.dist(T[1, :2], (c.x, c.y)) > r + .4
 
 
 def test_every_house_has_a_drive_and_the_kerb_is_let_down_before_it():
@@ -164,7 +174,8 @@ def test_a_garage_is_a_wall_of_its_own_where_the_drive_comes_to_it():
 def test_the_slabs_of_a_sidewalk_lie_along_it_also_where_it_turns():
     line = shapely.LineString([(0, 0), (40, 0), (40, 30), (60, 50)])
     walk = line.buffer(suburb.WALK / 2, cap_style="square", join_style="round")
-    parts = suburb._stretches([walk], [line])
+    parts, lines = suburb._stretches([walk], [line])
+    assert len(lines) == 3
     assert shapely.union_all(parts).symmetric_difference(walk).area < .05 and sum(p.area for p in parts) == pytest.approx(walk.area, abs=.05)
     assert sorted(round(math.degrees(squares.heading(p, (None, []))[0])) % 180 for p in parts if p.area > 5) == [0, 45, 90]
 
@@ -172,3 +183,39 @@ def test_the_slabs_of_a_sidewalk_lie_along_it_also_where_it_turns():
 def test_streets_are_tarred_but_where_a_state_pours_them():
     share = lambda cc, rc: suburb.poured(SimpleNamespace(place={"cc": cc, "rc": rc}))
     assert share("US", "US-NE") > .5 > .1 > share("US", "US-IL") and share("AU", "AU-NSW") < .05
+
+
+def test_no_bushes_stand_in_the_strip():
+    w = place()
+    paving.lay(w)
+    s = next(s for s in w.data["near"]["segment"] if s.props.get("lawn"))
+    x, z = shapely.get_coordinates(s.geom.interpolate(.3, normalized=True))[0]
+    d = surface.width_of(s) / 2 + .8
+    T = np.array([[x, z + d, 2.0, 1.4, 0, 0], [x, z + 60, 2.0, 1.4, 0, 0], [x, z + d, 9.0, 3, 0, 0]], np.float32)
+    T = suburb.in_strips(w, T)
+    assert T[0, 2] > 4 and T[1, 2] == 2 and T[2, 2] == 9
+    assert list(suburb.mown(w, T[:, 0], T[:, 1])) == [True, False, True]
+
+
+def test_a_house_with_a_garden_and_a_drive_is_nobodys_shop():
+    w = place()
+    paving.lay(w)
+    assert any(f.props.get("home") for f in w.data["near"]["building"])
+    assert not any(f.props.get("home") for f in w.data["near"]["building"] if f.props.get("subtype") == "commercial")
+
+
+def test_a_sidewalk_among_gardens_is_one_slab_broad_and_the_viewer_can_tell():
+    w = place()
+    paving.lay(w)
+    P = w.data["squares"][0]
+    mine = P[P[:, 4] > 700]
+    assert len(mine) and mine[:, 4].min() >= 1000 * squares.SLAB - 4
+    narrow = mine[(mine[:, 4] > 1000 * squares.SLAB) & (mine[:, 4] < 1001 * squares.SLAB)]
+    assert len(narrow) > .5 * len(mine)
+
+
+def test_slabs_follow_a_walk_that_bends():
+    a = np.linspace(0, 1, 30)
+    line = shapely.LineString(np.stack([40 * np.sin(a), 40 * np.cos(a)], 1))
+    s, v = squares._beside(line, shapely.get_coordinates(line.interpolate(20).buffer(.7)))
+    assert abs(s - 23).max() < .8 and abs(v / squares.SLAB - 1000.5).max() < .5

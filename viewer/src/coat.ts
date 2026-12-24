@@ -44,14 +44,17 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (from half a mile off patches of that one size are a rash of spots: there it is whole flanks and gullies that are green)
   const off = smoothstep(0.12, 0.6, foot).toVar();
   // (where little grows it keeps to the ledges, and leaves a steep face bare; and where much does the steepest are half bare, or a cliff is a green blanket without its steps)
-  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(by(0.6, 3.2))).sub(by(0, 0.15)).add(mid.g.sub(0.5).mul(by(0.7, 0.25)).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
+  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(by(0.6, 3.2))).add(by(0, 0.35)).add(mid.g.sub(0.5).mul(by(0.7, 0.25)).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.42, -0.24, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside
   const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(read(up, 3.1, 0.67).r, read(up, 0.43, 0.13).g))); };
   const above = beside(1).toVar(), edge = above.sub(beside(-1)).mul(flat.oneMinus()).mul(smoothstep(0.2, 0.05, foot)).toVar();
   const dry = smoothstep(0.2, 1,  field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
-  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  // It is no lawn: tussocks a hand to an arm wide, each lit on top and dark where it hangs over the next, and among the green a third that is straw and brown heath (less where it is wet all year)
+  const lump = (q: N) => read(q, 1.9, 0.77).r.mul(0.6).add(read(q, 0.71, 0.23).g.mul(0.4)), tuft = lump(uv).toVar(), hangs = tuft.sub(lump(uv.add(vec2(0, max(foot, 0.035))))).div(max(foot, 0.035)).mul(0.035).mul(smoothstep(0.06, 0.02, foot)).toVar();
+  const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(by(0.75, 0.25)).toVar();
+  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.30, 0.52, tuft).mul(0.35).add(0.72)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
     // (and close by the moss itself is laid on by how the wall runs, or every strip of a step wore a piece from elsewhere)
     const m = G.lay(near ? { p, n: face, loose: true } : { p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);

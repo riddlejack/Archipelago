@@ -812,6 +812,9 @@ def _trees(w: World):
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
+    # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples
+    woods = None if covers[1] is None else ndimage.gaussian_filter((covers[1] == 10).astype(np.float32), 180 / g1.cell)
+    homes = np.array([p.centroid.coords[0] for p, _ in foot]).reshape(-1, 2)
     for r, g in enumerate(w.grids[:2]):
         wet = (w.data.get("wet") or {}).get(r)
         if decks:
@@ -847,7 +850,8 @@ def _trees(w: World):
     def settled(T):
         """0 in open country to 1 among houses. A park in the middle of a city was planted too, and has the city's trees, not the wood that stood there before."""
         x, z = T[:, 0], T[:, 1]
-        return np.clip(np.maximum(g1.sample(houses, x, z, 0) * 6, np.minimum(g1.sample(quarter, x, z, 0) * 9 - .5, .85)), 0, 1)
+        town = np.clip(np.maximum(g1.sample(houses, x, z, 0) * 6, np.minimum(g1.sample(quarter, x, z, 0) * 9 - .5, .85)), 0, 1)
+        return town if woods is None else town * (1 - trees.wild(T, homes, g1.sample(woods, x, z, 0)))
 
     usual = {}
 
@@ -1030,10 +1034,10 @@ def _trees(w: World):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
         r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(U[:, 0], U[:, 1]))
         ground = w.data["classes"][0][::2, ::2][r, c]
-        ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH))
+        ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH)) & ~suburb.mown(w, U[:, 0], U[:, 1])
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
-    T = T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])]
+    T = suburb.in_strips(w, T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])])
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1510,6 +1514,7 @@ def build(w: World, log=None) -> World:
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
+    drywall.mapped(w)
     things.hems(w)
     things.backs(w)
     paving.lay(w)

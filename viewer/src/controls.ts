@@ -27,6 +27,8 @@ export class Rig {
   /** Asked first about a press at (x, y); true keeps it from the rig (the lamp, a print). */
   claim: (x: number, y: number, e: PointerEvent) => boolean = () => false;
   onTap: (x: number, y: number) => void = () => {};
+  /** Keys are held and there is only an edge that way. */
+  onEdge: () => void = () => {};
   /** What moves the eye while riding (ride.ts), told how far the hand has turned the head. */
   driver: ((dt: number, dyaw: number, dpitch: number) => void) | null = null;
   held(code: string): boolean { return this.keys.has(code); }
@@ -99,7 +101,28 @@ export class Rig {
     this.apply();
   }
 
-  private alight(): void { this.perch = this.pos.y - EYE - this.floor(this.pos.x, this.pos.z, this.pos.y - EYE) > 0.3 ? this.pos.clone() : null; }
+  /** The ground, and round the perch the ledge that the map of heights missed: wide enough to step off it to where the map has it right again. */
+  private foot(x: number, z: number, by: number): number {
+    const g = this.floor(x, z, by), p = this.perch;
+    return p && Math.hypot(x - p.x, z - p.z) < 2.6 ? Math.max(g, p.y - EYE) : g;
+  }
+
+  /** How far one is over what feet would find here. */
+  private lifted(): number { return this.pos.y - EYE - this.floor(this.pos.x, this.pos.z, this.pos.y - EYE); }
+
+  /** One has come to a spot. It is a ledge only if one could step off it somewhere; else the eye was merely raised for the view. */
+  private alight(): void {
+    const { x, y, z } = this.pos, by = y - EYE;
+    const ledge = this.lifted() > 0.3 && Array.from({ length: 32 }, (_, k) => [k * 22.5 * D, k < 16 ? 2.85 : 3.5]).some(([a, d]) => Math.abs(by - this.floor(x + Math.sin(a) * d, z + Math.cos(a) * d, by)) < 1.6);
+    this.perch = ledge ? this.pos.clone() : null;
+  }
+
+  /** The first touch after standing still: on foot, or through the air from where nobody could stand. */
+  private setOff(): void {
+    if (this.perch || this.lifted() < 20) this.setMode('walk');
+    else if (this.pitch < -14) this.setMode('air');
+    else void this.fly({ ...this.pose(), pitch: -14 }, 'air', 0.7); // in the air one goes round a spot on the ground: look down to one first
+  }
 
   pose(): Pose {
     return { position: [this.pos.x, this.pos.y, this.pos.z], yaw: ((this.yaw % 360) + 360) % 360, pitch: this.pitch, roll: this.roll, vfov: this.fov };
@@ -175,7 +198,7 @@ export class Rig {
     const k = this.mode === 'air' ? 0.24 : (this.fov / this.el.clientHeight) * 1.05, s = this.mode === 'air' ? 1 : -1;
     this.dy += dx * k * s;
     this.dp += this.mode === 'air' ? -dy * k * 0.8 : dy * k;
-    if (this.mode === 'stand') this.setMode('walk');
+    if (this.mode === 'stand') this.setOff();
   }
 
   private lift(e: PointerEvent): void {
@@ -198,7 +221,7 @@ export class Rig {
     if (this.mode !== 'air') {
       if (v <= 0) { // toward: a step forward
         this.vel.add(this.dir(this.yaw, 0).multiplyScalar(-v * 22));
-        if (this.mode === 'stand') this.setMode('walk');
+        if (this.mode === 'stand') this.setOff();
         return;
       }
       this.setMode('air');
@@ -208,6 +231,7 @@ export class Rig {
 
   /** Glide on foot to a spot on the ground. */
   walk(to: THREE.Vector3): void {
+    if (!this.perch && this.lifted() > 20) return void this.fly({ ...this.pose(), position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], roll: 0 }, 'walk');
     if (this.mode === 'stand') this.setMode('walk');
     this.walkTo = to.clone();
   }
@@ -238,7 +262,7 @@ export class Rig {
         this.flight = null;
         if (f.mode === 'air') this.findFocus();
         this.alight();
-        this.setMode(f.mode);
+        this.setMode(f.mode === 'walk' && this.lifted() > 0.3 && !this.perch ? 'stand' : f.mode); // a view from higher up than one's own eyes is held until something is touched
         f.done();
       }
       return;
@@ -246,7 +270,7 @@ export class Rig {
     const on = (...k: string[]) => (k.some((c) => this.keys.has(c)) ? 1 : 0);
     const fwd = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side = on('KeyD') - on('KeyA'), turn = on('ArrowRight') - on('ArrowLeft'), rise = on('KeyE') - on('KeyQ');
     const fast = on('ShiftLeft', 'ShiftRight');
-    if ((fwd || side || turn || rise) && this.mode === 'stand') this.setMode('walk');
+    if ((fwd || side || turn || rise) && this.mode === 'stand') this.setOff();
     if (this.mode === 'stand') return;
 
     if (this.mode === 'ride') {
@@ -279,17 +303,19 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
-      const by = this.pos.y - EYE, sp = Math.hypot(this.vel.x, this.vel.z), ahead = 0.9 / (sp || 1);
-      // nobody walks off a cliff, a quay or a bridge; who points at the ground below is taken there through the air
-      if (sp > 0.05 && this.floor(this.pos.x, this.pos.z, by) - this.floor(this.pos.x + this.vel.x * ahead, this.pos.z + this.vel.z * ahead, by) > 1.6) {
-        this.vel.set(0, 0, 0);
+      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel;
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); return here - this.foot(this.pos.x + x * k, this.pos.z + z * k, by) > 1.6; });
+      // nobody walks off a cliff, a quay or a bridge, but along it; who points at the ground below is taken there through the air
+      if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
         if (to) return void this.fly({ position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], yaw: this.yaw, pitch: this.pitch, roll: 0, vfov: this.fov }, 'walk');
+        const along = [30, -30, 60, -60].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !brink(x, z));
+        if (along) v.set(along[0], 0, along[1]); else { v.set(0, 0, 0); this.onEdge(); }
       }
-      this.pos.x += this.vel.x * dt;
-      this.pos.z += this.vel.z * dt;
-      if (this.perch && Math.hypot(this.pos.x - this.perch.x, this.pos.z - this.perch.z) > 3) this.perch = null;
-      const g = Math.max(this.floor(this.pos.x, this.pos.z, by) + EYE, this.perch?.y ?? -Infinity);
+      if (here - this.foot(this.pos.x + v.x * dt, this.pos.z + v.z * dt, by) > 1.6) v.set(0, 0, 0);
+      this.pos.x += v.x * dt;
+      this.pos.z += v.z * dt;
+      const g = this.foot(this.pos.x, this.pos.z, by) + EYE;
       this.pos.y += (g - this.pos.y) * (1 - Math.exp(-dt * (this.pos.y < g ? 20 : 5)));
     } else {
       this.pitch = clamp(this.pitch + dp, -88, 8);

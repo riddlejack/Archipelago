@@ -108,7 +108,7 @@ def test_boards_hang_on_the_fronts_of_bright_places_only():
             self.frame = geo.Frame(lat, lon)
 
     def street(w):
-        jobs = [buildings.Job(shapely.box(x, z, x + 28, z + 30), 0, 0, 50.0, 0, None, None, fa.FAMILIES["tenement"], x + z, True, {}) for x in range(-120, 121, 30) for z in (-45, 15)]
+        jobs = [buildings.Job(shapely.box(x, z, x + 28, z + 30) - shapely.box(x + 27.7, z + 29.6, x + 28, z + 30), 0, 0, 50.0, 0, None, None, fa.FAMILIES["tenement"], x + z, True, {}) for x in range(-120, 121, 30) for z in (-45, 15)]
         return screens.hang(w, jobs)
     assert street(Here(48.0, 2.0)) == []
     made = street(Here(40.7577, -73.9857))

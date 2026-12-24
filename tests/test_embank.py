@@ -167,7 +167,8 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
     things.floors(w)
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
-    assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
+    assert at(0) == pytest.approx(5.4 - things.LAID, abs=.02)  # the top of the slab lies at 5.4
+    assert at(0) + .081 < 5.4  # and the map's own path, 8 cm of tar on the ground (paving-sums.ts), stays under it
     assert at(40) == at(-40) == 5  # not under a roof, nor beside it
     high = {"is": "prism", "of": "stone", "colour": "#999999", "line": [[-20, -20], [20, -20], [20, 20], [-20, 20]], "foot": 2, "tall": 6}
     for walked in (False, True):  # a platform as high as a house carries people if it is told to, and its slope stays inside it
@@ -200,7 +201,7 @@ def test_the_floor_of_a_house_heaps_no_ground_against_its_walls(monkeypatch):
         things.floors(w)
         x, z = g.centres()
         up = w.ground[0] > 5.1
-        assert w.ground[0][(abs(x) < 8) & (abs(z) < 8)].min() == pytest.approx(5.74, abs=.02)
+        assert w.ground[0][(abs(x) < 8) & (abs(z) < 8)].min() == pytest.approx(5.8 - things.LAID, abs=.02)
         assert bool(up[np.maximum(abs(x), abs(z)) > 9].any()) is not house  # the ground slopes down inside the walls, over the last metre
 
 
@@ -455,6 +456,18 @@ def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
     one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
     assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
     assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
+
+
+def test_no_wall_stands_out_in_the_stream_where_two_flights_of_the_survey_meet():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    met = np.where((z % 200 < 60) & (x < 14), -5.4, -3.3)  # as the survey drew its surface from bank to bank, and as one flight met the water
+    w.data["survey"] = np.where(abs(x) < 29, met, w.data["survey"]).astype(np.float32)
+    embank.lay(w)
+    assert w.data["embanked"]
+    for line, *_ in w.data["embanked"]:
+        assert np.all(abs(abs(line[:, 0]) - 30) < 3)
+    assert w.data["wet"][0][(abs(x) < 25)].all()  # and no land behind it
 
 
 def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():

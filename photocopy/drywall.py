@@ -166,6 +166,58 @@ def lay(w) -> None:
     w.note("terrace walls", "surveyed", "", f"{sum(np.hypot(*np.diff(v[:, :2], axis=0).T).sum() for v in walls) / 1000:.1f} km of them, {np.median(V[:, 5] - V[:, 4]):.1f} m high as a rule: line, foot and top read off the survey's own steps; the stones are invented")
 
 
+def mapped(w) -> int:
+    """Terraces that only the map knows. A survey in cells of thirty metres has one smooth slope where Machu Picchu has fields one above the other; the map
+    has the line of each wall. So the ground is cut into steps along those lines: level along a wall, its foot below and its top above what the survey says there."""
+    if w.data.get("terraces") is not None:
+        return 0  # a fine survey shows them itself
+    g, h, near = w.grids[0], w.ground[0], w.data["near"]
+    todo = [f for f in near.get("infrastructure", []) if (f.props.get("class") == "retaining_wall" or f.props.get("terrace")) and f.geom.geom_type == "LineString" and f.geom.length > 6]
+    if not todo:
+        return 0
+    street = [f.geom.buffer(surface.width_of(f) / 2 + 3) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE]
+    street = shapely.STRtree(street) if street else None
+    soft = ndimage.gaussian_filter(h.astype(float), 3 / g.cell)
+    look = lambda q: ndimage.map_coordinates(soft, [np.asarray(v) for v in g.rc(q[:, 0], q[:, 1])], order=1, mode="nearest")
+    walls = []
+    for f in todo:
+        t = np.linspace(0, f.geom.length, max(4, round(f.geom.length / 1.5)) + 1)
+        q = shapely.get_coordinates(shapely.line_interpolate_point(f.geom, t))
+        if not all(g.contains(*q[k], 8) for k in (0, len(q) // 2, -1)) or street is not None and len(street.query(f.geom, predicate="intersects")):
+            continue
+        way = ndimage.gaussian_filter1d(np.gradient(q, axis=0), 1.5, axis=0, mode="nearest")
+        way /= np.maximum(np.hypot(*way.T), 1e-6)[:, None]
+        down = np.column_stack([-way[:, 1], way[:, 0]])
+        fall = (look(q - 4 * down) - look(q + 4 * down)) / 8
+        if fall.sum() < 0:
+            down, fall = -down, -fall
+        if np.median(fall) < .1:  # it runs straight down the hill, or holds up nothing
+            continue
+        level = ndimage.gaussian_filter1d(look(q), 6, mode="nearest")  # those who built it kept it level, whatever the survey's noise does
+        r = np.clip(ndimage.gaussian_filter1d(fall, 6, mode="nearest") * 4.5, .8, 2.4) / 2
+        end = np.sqrt(np.clip(np.minimum(t, t[-1] - t) / 2, 0, 1))
+        walls.append(np.column_stack([q, down, level - r, level + r, end]))
+        f.props["class"] = "terraced"  # (no fence of it as well)
+    if not walls:
+        return 0
+    X, Z = g.centres()
+    V, at = np.vstack(walls), np.column_stack([X.ravel(), Z.ravel()])
+    dist, i = cKDTree(V[:, :2]).query(at, k=min(16, len(V)), distance_upper_bound=6.0)
+    c = np.flatnonzero(np.isfinite(dist[:, 0]))
+    d, v = np.maximum(dist[c], .25), V[np.minimum(i[c], len(V) - 1)]
+    u = ((at[c][:, None] - v[..., :2]) * v[..., 2:4]).sum(2)
+    k = np.where(np.isfinite(dist[c]), d ** -4.0, 0) * np.maximum(v[..., 6], .05)
+    to = (np.where(u < -SPLIT, v[..., 5] - .04, v[..., 4]) * k).sum(1) / k.sum(1)
+    on = 1 - np.clip((d[:, 0] - 2.5) / 3.5, 0, 1)
+    on = on * on * (3 - 2 * on) * v[:, 0, 6]
+    out = h.ravel().copy()
+    out[c] += ((to - out[c]) * on).astype(out.dtype)
+    w.ground[0] = out.reshape(h.shape).astype(h.dtype)
+    w.data["drywalls"] = [*(w.data.get("drywalls") or []), *walls]
+    w.note("terrace walls", "mapped", "Overture infrastructure", f"{len(walls)} walls that hold up terraces: their lines are the map's; the survey is too coarse to show the steps, so how high each is follows from the slope")
+    return len(walls)
+
+
 def things(w):
     """(outline, tags) of each piece of wall."""
     for v in w.data.get("drywalls") or []:

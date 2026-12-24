@@ -103,7 +103,7 @@ def fell(w) -> int:
     held = 0
     for f in near.get("infrastructure", []):
         if f.props.get("class") == "retaining_wall" and f.geom.intersects(round_):
-            f.props.update({"class": "wall", "height": f.props.get("height") or 1.5, "source_tags": [*_tags(f).items(), ("wall", "dry_stone")]})
+            f.props.update({"class": "wall", "height": f.props.get("height") or 1.5, "source_tags": [*_tags(f).items(), ("wall", "dry_stone")], "terrace": True})
             held += 1
     near.setdefault("infrastructure", []).extend(out)
     area = math.ceil(sum(f.geom.area for f in gone))

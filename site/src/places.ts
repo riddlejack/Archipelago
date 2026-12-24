@@ -61,7 +61,7 @@ export const STRIPS: Spot[] = ([
 /** What the first visitors should meet once it is built in full (earth/front.json); such a strip hangs before the others. */
 const BEST: Spot[] = ([
   ['Grand Canyon', 36.0591, -112.1093], ['Lofoten', 67.93247, 13.08877], ['Skógafoss', 63.529, -19.512], ['Times Square', 40.7566, -73.9863], ['Manarola', 44.10633, 9.72748], ['Sample Gates', 39.16654, -86.52657], ['Colosseum', 41.8902, 12.4922],
-  ['Eiffel Tower', 48.8551, 2.29955], ['Dumbo', 40.70291, -73.99012], ['Taj Mahal', 27.17345, 78.04219], ['Lombard Street', 37.8021, -122.4187], ['Tower Bridge', 51.5044, -0.0785], ['Chicago River', 41.8885, -87.6249],
+  ['Eiffel Tower', 48.858264, 2.294498], ['Dumbo', 40.70291, -73.99012], ['Taj Mahal', 27.17345, 78.04219], ['Lombard Street', 37.8021, -122.4187], ['Tower Bridge', 51.5044, -0.0785], ['Chicago River', 41.8885, -87.6249],
 ] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
 /** The strips to hang: those of the best that are finished, then as many of the rest as make up the row. */
 export function row(places: Places): Spot[] {

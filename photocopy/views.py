@@ -18,6 +18,37 @@ def _between(a, b):
     return np.abs((np.asarray(a) - b + 180) % 360 - 180)
 
 
+def _open(w, x: np.ndarray, z: np.ndarray, by: float = 3) -> np.ndarray:
+    """Where one can stand: dry and fairly level, with nothing overhead or in one's face."""
+    y, top = w.height(x, z), w.height(x, z, "top")
+    ok = top - y < .5
+    for dx, dz in ((by, 0), (-by, 0), (0, by), (0, -by)):
+        ok &= (np.abs(w.height(x + dx, z + dz) - y) < 1.4) & (w.height(x + dx, z + dz, "top") - y < 2.2)
+    wet = w.data.get("wet", {}).get(0)
+    return ok & (w.grids[0].sample(wet.astype(np.float32), x, z) < .01) if wet is not None else ok
+
+
+def _quays(w, b, most: int = 24) -> list[tuple]:
+    """Spots on the banks to either side of a bridge, as far off as it takes to have all of it in the frame. In an old town the quay is a few metres broad, and a loose draw of spots misses it."""
+    wet = w.data.get("wet", {}).get(0)
+    if wet is None or not 25 < b.length < 400:
+        return []
+    ends = b.at(np.array([0.0, b.length]))
+    mid, along = ends.mean(0), (ends[1] - ends[0]) / max(np.hypot(*(ends[1] - ends[0])), 1e-6)
+    side = np.array([-along[1], along[0]])
+    u, v = np.meshgrid(np.arange(-.9, .91, .1) * b.length, np.arange(.6, 2.41, .12) * b.length)
+    q = np.concatenate([mid + u.reshape(-1, 1) * along + k * v.reshape(-1, 1) * side for k in (1, -1)])
+    q = q[(np.abs(q - (w.grids[0].cx, w.grids[0].cz)) < w.grids[0].half - 12).all(1)]
+    q = q[_open(w, *q.T, by=1.2)] if len(q) else q
+    if not len(q):
+        return []
+    lap = np.max([w.grids[0].sample(wet.astype(np.float32), q[:, 0] + 6 * math.sin(a), q[:, 1] + 6 * math.cos(a)) for a in np.arange(0, 2 * np.pi, .785)], 0) > .5
+    q = q[lap]
+    wide = np.abs((np.degrees(np.arctan2(ends[0, 0] - q[:, 0], q[:, 1] - ends[0, 1]) - np.arctan2(ends[1, 0] - q[:, 0], q[:, 1] - ends[1, 1])) + 180) % 360 - 180)
+    q = q[np.argsort(np.abs(wide - 46))[:most]]
+    return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=4000)) for x, z in q]
+
+
 def _candidates(w, reach: float) -> np.ndarray:
     """Open, fairly level ground within reach: on the roads and paths, and on a loose grid."""
     rng = np.random.default_rng(5)
@@ -29,15 +60,7 @@ def _candidates(w, reach: float) -> np.ndarray:
         P.append(np.array([q.interpolate(d).coords[0][:2] for d in np.arange(7, q.length, 45)]).reshape(-1, 2))
     P = np.concatenate(P)
     P = P[np.hypot(*P.T) < reach]
-    x, z = P.T
-    y, top = w.height(x, z), w.height(x, z, "top")
-    ok = top - y < .5
-    for dx, dz in ((3, 0), (-3, 0), (0, 3), (0, -3)):
-        ok &= (np.abs(w.height(x + dx, z + dz) - y) < 1.4) & (w.height(x + dx, z + dz, "top") - y < 2.2)
-    wet = w.data.get("wet", {}).get(0)
-    if wet is not None:
-        ok &= w.grids[0].sample(wet.astype(np.float32), x, z) < .01
-    P = P[ok]
+    P = P[_open(w, *P.T)]
     if len(P) > 170:  # the nearest ones, those on a brink or by the water's edge, and a fair draw of the rest
         near = np.argsort(np.hypot(*P.T))
         rest = near[40:]
@@ -46,6 +69,15 @@ def _candidates(w, reach: float) -> np.ndarray:
         rest = rest[np.argsort(-fall)]
         P = P[np.concatenate([near[:40], rest[:60], rng.choice(rest[60:], 70, replace=False)])]
     return P
+
+
+def _signed(w, reach: float) -> np.ndarray:
+    """Where the map has a viewpoint: people go there to look, and have found the place long before any sum of ours."""
+    P = np.array([f.geom.centroid.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "viewpoint"]).reshape(-1, 2)
+    P = P[(np.hypot(*P.T) < reach) & (np.abs(P) < w.grids[0].half - 60).all(1)]
+    P = P[w.height(P[:, 0], P[:, 1], "top") - w.height(P[:, 0], P[:, 1]) < 1.5] if len(P) else P
+    wet = w.data.get("wet", {}).get(0)
+    return P[w.grids[0].sample(wet.astype(np.float32), P[:, 0], P[:, 1]) < .01] if wet is not None and len(P) else P
 
 
 def _houses(w, reach: float) -> np.ndarray:
@@ -66,8 +98,8 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     to = np.degrees(np.arctan2(houses[q, 0] - f.eye[0], f.eye[2] - houses[q, 2]))
     big = np.minimum(houses[q, 3] / 80, 3) / np.maximum(d[q] / 250, 1)  # one near counts for more than one far
     big *= 1 + np.clip((houses[q, 1] - f.eye[1]) / d[q] * 6 + .4, 0, 1)  # a village that climbs before one shows its fronts, one below only its roofs
-    held = (_between(to[None], f.az[:, None]) < WIDE * .42) @ big
-    return 1 - np.exp(-np.maximum(held - 6, 0) / 45)
+    within = _between(to[None], f.az[:, None]) < WIDE * .42
+    return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
 def _decks(w, reach: float) -> list[tuple[float, float, float]]:
@@ -116,6 +148,9 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     drop = np.clip(gap.sum(1) / 8, 0, 1)
     value = 1.3 * wrap(layers) + .9 * wrap(np.clip(np.log10(np.maximum(far, 100)) / 2.5 - .8, 0, 1)) + .9 * wrap(drop) + .9 * np.clip(wrap(relief) / 4, 0, 1) + .8 * np.sqrt(wrap(wet)) - 1.6 * wrap(wall.astype(float))
     value += .25 * np.clip(wrap(np.clip(sky, 0, 20)) / 10, 0, 1)
+    # peaks: a high skyline that is far off, not the bank across the road
+    peaks = np.where(f.d[e.argmax(1)] > 1200, np.clip(sky, 0, 30), 0)
+    value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
@@ -212,7 +247,7 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
         P = np.column_stack([b.at(s)[:, 0], b.deck(s) + 2, b.at(s)[:, 1]])
         off = np.stack([b.at(s, v) for v in (-b.half.max(), 0, b.half.max())])
         best = None
-        for x, z, f in stood:
+        for x, z, f in [*stood, *(_quays(w, b) if b.kind != "beam" and b.name else [])]:
             d = np.hypot(P[:, 0] - x, P[:, 2] - z)
             if np.hypot(off[..., 0] - x, off[..., 1] - z).min() < 14 or d.min() > 4 * reach:
                 continue
@@ -229,7 +264,8 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
         if best:
             v, *spot = best
             plain = 1.0 if b.kind == "beam" and b.length < 300 or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road: nobody comes for those
-            out.append((1.9 + v - plain + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
+            asked = .8 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
+            out.append((1.9 + v - plain + asked + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
 
@@ -337,8 +373,8 @@ def _home(w) -> list[tuple]:
             leaves = (off < T[:, 4, None] * .85) & (line > low[:, None]) & (line < (T[:, 1] + T[:, 3])[:, None])
             seen.append(free & ~((t < 1) & (leaves | (off < .25))).any(0))
         seen = float(np.mean(seen))
-        hung = .35 * bool(len(T) and (stand < T[:, 4] + .5).any())  # leaves hang into the picture
-        v = seen + .4 * min(wide / 45, 1) + 2 * way - .25 * abs(far - 18) / 18 - hung
+        hung = .15 * bool(len(T) and (stand < T[:, 4] + .5).any())  # leaves hang into the picture
+        v = seen + .4 * min(wide / 45, 1) - .6 * max(wide - 48, 0) / 30 + 2 * way - .25 * abs(far - 20) / 18 - hung
         if seen > (.08 if way else .2) and (best is None or v > best[0]):
             best = v, x, z, to % 360, up + 3, None, home.name or "The house at this spot"
     return [(4.6, *best[1:])] if best else []
@@ -391,7 +427,7 @@ def told(w) -> tuple[list[dict], list[dict]]:
         if not w.grids[own].contains(x, z, 10):  # (a skyline is looked at from across the water, past the finest ground)
             continue
         y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
-        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True)
+        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **({"clear": v["clear"]} if "clear" in v else {}))
         if own:
             here.append(one)
         elif r < 380:
@@ -417,11 +453,14 @@ def _found(w, reach: float, many: int) -> list[dict]:
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
-    for x, z in [*map(tuple, P), *decks]:
+    signs = _signed(w, reach)
+    for x, z in [*map(tuple, P), *decks, *map(tuple, signs)]:
         v, wet, f = _score(w, x, z, houses, decks.get((x, z)))
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
+        if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
+            v = v + .6
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
             v = v - (.25 if sun[0] > 12 else 0) * (_between(az, sun[1]) < 25)
         at = posts - (x, z)
@@ -448,7 +487,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
-        if out and v < max((o["score"] for o in out if o["name"] != home), default=v) - 1.1:
+        if out and v < max((o["score"] for o in out if o["name"] != home), default=v) - 1.6:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue

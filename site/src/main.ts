@@ -246,7 +246,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.world = places.world(spot);
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
-    if (!me.world) stage.early(spot.lat, spot.lon);
+    if (!me.world) stage.early();
     const files = me.world ? me.world.path : await making(me);
     if (gone()) return;
     along_(0.72);
@@ -427,6 +427,7 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 .name,.name.of-spot{color:#131313;background:#f4f4f2;padding:1px 7px 3px;text-shadow:none;font-size:13px;font-weight:650}.name::after{border-color:#f4f4f2}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
 [data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}
+@media(max-width:1200px){[data-side] .tools{display:none}}
 @media(max-width:1000px){[data-side] .dock,[data-side] .hint{visibility:hidden}}`;
   d.head.append(s);
   const sky = d.querySelector('.sky');

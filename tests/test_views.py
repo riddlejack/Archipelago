@@ -117,13 +117,14 @@ def test_a_great_tower_is_what_one_comes_for(world):
 def test_a_view_that_people_chose_goes_first(world):
     la, lo = world.frame.lat, world.frame.lon
     at = [float(k) for k in world.frame.latlon(30.0, -20.0)]
-    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6))
+    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6, clear=40))
     try:
         world.data["places"] = [here]
         V = views.find(world)
+        assert V[0]["clear"] == 40 and "clear" not in V[1]  # (the page keeps people so far off)
         assert V[0]["name"] == "Test Meadow" and V[0]["yaw"] == 200 and abs(V[0]["x"] - 30) < .1 and abs(V[0]["z"] + 20) < .1 and len(V) > 1
         world.data["places"] = [dict(here, within=200, at=[la + .003, lo])]  # a neighbour's is good to know of, but isn't where one asked to be
-        V = views.find(world, many=9)
+        V = views.find(world, many=30)
         assert V[0]["name"] != "Test Meadow" and V[-1]["name"] == "Test Meadow"
         world.data["places"] = [dict(here, view=dict(when="2026-06-01T17:00"))]  # an hour alone is no view
         assert views.find(world)[0]["name"] != "Test Meadow"
@@ -194,3 +195,50 @@ def test_a_skyline_is_looked_at_from_across_the_water(world):
         assert views.find(world)[0]["name"] == "Test Skyline"
     finally:
         del world.data["places"]
+
+
+def test_one_stands_where_the_map_has_a_viewpoint(world):
+    from types import SimpleNamespace
+    v = views.find(world, many=1)[0]
+    spot = (v["x"] + 3.0, v["z"] - 2.0)
+    signs = [SimpleNamespace(geom=shapely.Point(p), props={"class": c}, name=None) for p, c in ((spot, "viewpoint"), ((spot[0] + 40, spot[1]), "bench"), ((5000, 0), "viewpoint"))]
+    had = world.data["near"].get("infrastructure", [])
+    try:
+        world.data["near"]["infrastructure"] = [*had, *signs]
+        found = views._signed(world, 380)
+        best = views.find(world, many=1)[0]
+    finally:
+        world.data["near"]["infrastructure"] = had
+    assert spot in [tuple(p) for p in found] and np.abs(found).max() < 400
+    assert best["score"] > v["score"] + .4 and np.hypot(best["x"] - spot[0], best["z"] - spot[1]) < 12
+
+
+def test_a_lodge_and_its_cabins_are_no_village(world):
+    from types import SimpleNamespace
+    az = np.arange(0, 360, views.STEP)
+    look = SimpleNamespace(az=az, eye=np.array([0.0, 2, 0]), sees=lambda P, by: np.ones(len(P), bool))
+    rows = lambda n: np.array([[(i % 10) * 12.0 - 54, 6, -200 - 15.0 * (i // 10), 200] for i in range(n)])
+    north = int(np.abs(az).argmin())
+    lodge, town = (views._village(look, rows(n))[north] for n in (14, 60))
+    assert lodge < .1 and town > .6
+
+
+def test_a_bridge_over_the_water_is_seen_from_the_quay(world):
+    from photocopy.bridges import Bridge
+    wet = world.data["wet"][0]
+    g = world.grids[0]
+    was, n = wet.copy(), 40
+    s = np.linspace(0, 60, n)
+    c = np.column_stack([s - 30, np.zeros(n)])
+    b = Bridge(s=s, c=c, n=np.tile([0.0, 1.0], (n, 1)), half=np.full(n, 8.0), y=np.full(n, 6.0), low=np.zeros(n), road=None, name="Test Arch", tags={}, kind="arch")
+    try:
+        k = np.arange(len(wet)) * g.cell + g.cx - g.half
+        wet[:, np.abs(k - 0) < 15] = 1  # a canal from north to south under it
+        spots = views._quays(world, b)
+        assert spots
+        for x, z, f in spots:
+            assert 15 <= abs(x) < 22 and abs(z) > 35  # on the bank, by the water, clear of the bridge
+        wet[:] = 0
+        assert views._quays(world, b) == []
+    finally:
+        wet[:] = was

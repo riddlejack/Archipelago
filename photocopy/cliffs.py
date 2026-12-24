@@ -10,13 +10,15 @@ from __future__ import annotations
 
 import math
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, facades, folk, panels, relief, stones, strata, surface, upright
+from . import bigwall, blocks, column, facades, folk, net, panels, relief, stones, strata, surface, upright
 from .raster import Grid, closed, fill
+from .sources import imagery
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 STOOD = 9.0  # metres round the photographer that stay plain ground
@@ -826,6 +828,33 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
     return np.clip(out, .04, .62)
 
 
+def _midsummer(w, r: int, faces: np.ndarray, green: np.ndarray) -> np.ndarray:
+    """How green over red those faces are when everything that grows on them is green, whatever the date of the visit: grass on a wall turns in autumn while the moss beside it stays, and a
+    satellite sees the two as one. (Of Skógafoss's cliff in September it said that nothing grew there.) Where it is midsummer anyway, or no such picture is to be had, as they are now."""
+    top = 7 if w.frame.lat >= 0 else 1
+    if abs((w.when.month - top + 6) % 12 - 6) <= 1 or not (wet := w.fact("climate.wet")) or wet.value < .34:  # (in a dry land nothing on a wall is moss: stones.grown)
+        return green
+    try:
+        got = imagery.reflectance(w.frame, w.grids[r], top, min(w.when.year, datetime.now().year))
+    except net.Unavailable:
+        got = None
+    k, g = w.data["classes"][r], w.grids[r]
+    if got is None or w.data["sats"][r] is None or got[0].shape[:2] != k.shape:
+        return green
+    # (cleared of shade and made into the ground's colours as those of the day were, or it is greener than they can be)
+    sat, tall = got[0], (w.data.get("canopy") or [None] * 3)
+    if (sun := surface.passing(got[1], w.frame.lat, w.frame.lon)) is not None and sun[0] >= 8:
+        crown = tall[r].top if r < len(tall) and tall[r] is not None else None
+        sat = surface.unshade(sat, w.data["covers"][r], w.ground[r], g.cell, *sun, crown)[0]
+    # (and measured against those of the day made the same way: rubble and spray have been painted over them since)
+    pair = [surface.colour(g, k, q, None, None) for q in (sat, w.data["sats"][r])]
+    if k.shape != faces.shape:
+        pair = [c[::2, ::2] for c in pair]
+    seen = faces & (pair[0][..., 0] > .02) & (pair[1][..., 0] > .02)
+    then, now = (float(np.median(c[seen][:, 1] / c[seen][:, 0])) if seen.sum() > 100 else 1. for c in pair)
+    return green * max(1., then / now)
+
+
 def _mountain(w, r: int) -> np.ndarray | None:
     """The colour of the bare rock on faces broader than what the satellite blurs together, or None where there are none. What grows
     in the cracks tints them all, so the least green of them speak."""
@@ -839,11 +868,13 @@ def _mountain(w, r: int) -> np.ndarray | None:
     if len(v) * g.cell**2 < 4e4:
         return None
     green = v[:, 1] / v[:, 0]
+    kept, green = green, _midsummer(w, r, core, green)
     # how green such faces are, all of them that one sees: the wall behind the houses alone would have the whole range under moss
     seen = w.data.setdefault("rock_greens", [])
     seen += [(float(q), len(v) * g.cell**2 / 21) for q in np.quantile(green, np.linspace(0, 1, 21))]
     q, much = np.array(sorted(seen)).T
     w.data["rock_grown"] = float(np.interp(q[np.searchsorted(np.cumsum(much), much.sum() / 2)], [1.03, 1.08, 1.17, 1.3], [0, .15, .7, 1]))  # stones.grown (three quarters moss and grass over grey rock, seen as one, are no greener than 1.17)
+    green = kept
     v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
     lum = v @ np.array([.3, .6, .1])
     q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
