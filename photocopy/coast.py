@@ -37,6 +37,16 @@ def _stacks(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
     return ndimage.binary_dilation(keep[lab], iterations=1) & sea
 
 
+def _flanks(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
+    """The low sides of a rock in the sea. The map draws round its top, and cut off there it stood in the harbour like a tree stump; a fine survey has it whole."""
+    isle, _ = ndimage.label(~sea)
+    small = (np.bincount(isle.ravel())[isle] * cell**2 < 5e3) & (isle > 0)
+    if not small.any():
+        return small
+    up = sea & (h > .5) & (ndimage.distance_transform_edt(~small) * cell < 18)
+    return ndimage.binary_propagation(small, mask=small | up) & sea
+
+
 def tideline(w) -> None:
     """Rock by the sea is dark as high as the tide wets it: brown weed below, and a black crust above that, where only the spray comes. A skerry without it is a bank of sand."""
     from . import bridges
@@ -198,6 +208,8 @@ def shape(w) -> None:
         rock = _stacks(h, sea, g.cell)
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
+        if (sharp := cliffs.native(w, r) <= 2.5).any():
+            rock |= _flanks(h, sea, g.cell) & sharp
         town, pier = _town(w, g, sea)
         rock |= pier
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)
