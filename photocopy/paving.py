@@ -780,7 +780,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
             u = _seed(s)
             fired = laid == BLOCKS and any(r.get("value") == "bricks" for r in s.props.get("road_surface") or [])
-            tint = _dyed(s) or (BRICK if fired else h.sett if laid == SETTS and h.sett else h.tint[int(u * 97) % len(h.tint)])
+            tint = _dyed(s) or (BRICK if fired else h.sett if laid == SETTS and h.sett else h.tint[int(u * 97) % len(h.tint)] if laid == TAR else town(w, h))
             for a, b in zip(e[::2], e[1::2]):
                 if b - a < 4:
                     continue
@@ -1175,6 +1175,12 @@ def walks(w, plan: Plan, found: list) -> list[tuple]:
     return squares.apart([(shapely.make_valid(g.intersection(plan.box)), k) for g, k in out], [plan.asphalt, *plan.houses, *(g for g, _ in found)])
 
 
+def town(w, h: Habit) -> tuple:
+    """The colour of the stone that streets and squares for walking are laid with: a town buys it from one quarry, and a seam between two grays down the middle of a square is nobody's."""
+    at = getattr(w, "frame", None)
+    return h.tint[int((abs(at.lat) * 61.7 + abs(at.lon) * 37.3) % 1 * len(h.tint))] if at is not None else h.tint[0]
+
+
 def _stone(w, plan: Plan | None = None):
     """What open places are laid with here where the map does not say, in which colour, and the habits of the country."""
     h = habit(w)
@@ -1193,7 +1199,7 @@ def _stone(w, plan: Plan | None = None):
             return OLD_BRICK
         if laid in (BLOCKS, HERRING) and (blocks or ours):
             return blocks or BRICK
-        return h.sett if laid == SETTS and h.sett else h.slab if laid == SLABS and h.slab else h.tint[int(luck(x, z) * 97) % len(h.tint)]
+        return h.sett if laid == SETTS and h.sett else h.slab if laid == SLABS and h.slab else town(w, h)
     small = w.place.get("cc") in surface.SMALL_STONES
     ours = w.place.get("cc") in STREET  # where the picture from the air tells brick from all else
 
@@ -1281,6 +1287,17 @@ def join(w, laid: list) -> None:
     k[p[near], 7] = 2
 
 
+def _streets(w, runs: list, first: int) -> list[tuple]:
+    """The streets for walking, laid from wall to wall, as `squares.lay` keeps what it has laid: (outline, which way the courses run, where the first joint is, what it is laid with, its colour)."""
+    out = []
+    for r in runs:
+        if r[0] >= first and r[2] != TAR and (k := w.data["kerbs"][r[0]:r[0] + r[1]].astype(float))[:, 8].max() < 7:
+            q = np.vstack([k[:, :2], (k[:, :2] + k[:, 2:4] * k[:, 4:5])[::-1]])
+            mid = k[len(k) // 2]
+            out += [(g, float(mid[8]), float(mid[9]), r[2], tuple(r[3:6])) for g in getattr(shapely.Polygon(q).buffer(0), "geoms", [shapely.Polygon(q).buffer(0)]) if g.area > 1]
+    return out
+
+
 def _slips(w, left: list) -> set:
     """Which yards are the slip of a harbour, where boats are hauled out: it slopes to the sea, and is poured in one piece. Laid with slabs it looked like a net thrown over a rock."""
     sea = (w.data.get("sea") or {}).get(0)
@@ -1314,6 +1331,57 @@ def _loose(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list]:
     return np.where(on & np.isin(k, (surface.PAVING, surface.COBBLE)), surface.GRAVEL, k).astype(k.dtype), [g for i, g in enumerate(left) if i not in set(loose)]
 
 
+def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, list]:
+    """A court of gravel lies up to the pavement it was strewn beside. What a picture from space, with a point every ten metres, has between the two is neither of them, and becomes gravel.
+    The classes, the yards that are left, and the lines where gravel and stone meet."""
+    grit = k == surface.GRAVEL
+    if not grit.any():
+        return k, left, []
+    firm = [q for q in [*w.data["paved"], *(q[0] for q in w.data.get("manners") or [])] if not q.is_empty]
+    tree = shapely.STRtree(firm)
+    on = lambda some, **more: surface.rasterize([(q, 1) for q in some], grid, **more) > 0 if len(some) else np.zeros(k.shape, bool)
+    reach, keep = ndimage.binary_dilation(grit, iterations=round(1.5 / grid.cell)), []
+    for g in left:
+        rim = shapely.line_interpolate_point(g.exterior, np.arange(0, g.exterior.length, .5))
+        x, z = shapely.get_coordinates(rim).T
+        loose = reach[tuple(np.clip(((v - c + grid.half) / grid.cell).astype(int), 0, grid.n - 1) for v, c in ((z, grid.cz), (x, grid.cx)))].mean()
+        hard = len(np.unique(tree.query(rim, predicate="dwithin", distance=.6)[0])) / len(rim)
+        if 2 * g.area / g.length < 5 and loose > .25 and hard > .25 and g.area < 400:
+            k = np.where(on([g], all_touched=True) & np.isin(k, (surface.PAVING, surface.COBBLE)), surface.GRAVEL, k).astype(k.dtype)
+        else:
+            keep.append(g)
+    laid = on(firm + keep)
+    raw = np.isin(k, (surface.PAVING, surface.COBBLE)) & ~laid  # and the scraps that were too small to lay
+    at, count = ndimage.label(raw)
+    if count:
+        size = np.bincount(at.ravel(), minlength=count + 1) * grid.cell ** 2
+        by = np.bincount((at * ndimage.binary_dilation(k == surface.GRAVEL, iterations=2)).ravel(), minlength=count + 1)
+        some = (size < 60) & (by > 0)
+        some[0] = False
+        k = np.where(some[at], surface.GRAVEL, k).astype(k.dtype)
+    # where the two meet lies a row of stones on edge
+    grit = ndimage.binary_opening(k == surface.GRAVEL, iterations=2)
+    lines = []
+    for g in [q for q in [*w.data["paved"][1:], *(q[0] for q in w.data.get("manners") or []), *keep] if q.geom_type == "Polygon" and not q.is_empty]:  # (a street has its kerb)
+        ring = g.exterior.simplify(.06)
+        for a, b in zip(ring.coords[:-1], ring.coords[1:]):
+            a, b = np.array(a[:2]), np.array(b[:2])
+            long = float(np.hypot(*(b - a)))
+            if long < 2:
+                continue
+            m = np.arange(.25, long, .5)
+            t = (b - a) / long
+            out = np.array([t[1], -t[0]]) * (1 if ring.is_ccw else -1)
+            p = a + t * m[:, None] + out * 1.1
+            i, j = ((p[:, q] - c + grid.half) // grid.cell for q, c in ((1, grid.cz), (0, grid.cx)))
+            good = (i >= 0) & (j >= 0) & (i < grid.n) & (j < grid.n)
+            good[good] = grit[i[good].astype(int), j[good].astype(int)]
+            good = ndimage.binary_opening(ndimage.binary_closing(np.pad(good, 6), iterations=4), iterations=3)[6:-6]
+            e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
+            lines += [shapely.LineString([a + t * max(m[u] - .25, 0) + out * squares.EDGE / 2, a + t * min(m[v - 1] + .25, long) + out * squares.EDGE / 2]) for u, v in zip(e[::2], e[1::2])]
+    return k, keep, lines
+
+
 def yards(w, k: np.ndarray, grid) -> np.ndarray:
     """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
     if "paved" not in w.data:
@@ -1322,6 +1390,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     steps = [s.geom.buffer(max(surface.width_of(s) / 2, 1.3) + .1, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") == "steps" and s.geom.geom_type == "LineString" and not surface.raised(s)]
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
     k, left = _loose(w, k, grid, left)
+    k, left, hems = _to_the_edge(w, k, grid, left)
     _, tint, h = _stone(w)
     laid = [q for q in h.foot if q[0] == SETTS and embank.village(w)] or [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
@@ -1332,6 +1401,8 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     kinds = squares.as_beside(left, beside, lambda i, g: _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1))
     kinds = [CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else k for i, (g, k) in enumerate(zip(left, kinds))]
     squares.lay(w, houses, list(zip(left, kinds)), tint, h.high, poured=ramps_, like=like, edge=tuple(v * .8 for v in h.kerb))
+    if hems := [(q, p) for q in hems for p, _ in squares.apart([(q.buffer(squares.EDGE / 2, cap_style="flat"), 0)], w.data["paved"] + left)]:
+        squares.lay(w, houses, [(p, CONCRETE) for _, p in hems], lambda *_: tuple(v * .8 for v in h.kerb), h.high, along=[q for q, _ in hems])
     w.data.pop("manners", None)
     join(w, left)
     if w.data.get("squares"):
@@ -1373,7 +1444,7 @@ def lay(w) -> None:
     suburb.raise_(w, w.data["kerbs"])
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
     w.data.pop("squares", None)
-    w.data.pop("manners", None)
+    w.data["manners"] = _streets(w, runs, len(points))
     squares.lay(w, plan.houses, found, tint, h.high, edge=tuple(v * .8 for v in h.kerb))
     join(w, [g for g, _ in found])
     w.data["laid"] += [(g, surface.PAVING) for g, _ in found]

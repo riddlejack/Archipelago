@@ -431,3 +431,25 @@ def test_bare_ground_that_no_house_stands_by_is_gravel():
     k, left = paving._loose(w, k, g, [lone, yard])
     x, z = g.centres()
     assert left == [yard] and (k[shapely.contains_xy(lone, x, z)] == surface.GRAVEL).all() and (k[shapely.contains_xy(yard, x, z)] == surface.PAVING).all()
+
+
+def test_gravel_lies_up_to_the_pavement_with_a_row_of_stones_between():
+    w = town()
+    band = shapely.box(-40, 0, 40, 8)
+    w.data.update(paved=[shapely.box(-90, -30, 90, -20), band], manners=[])
+    g = Grid(60, 240)
+    x, z = g.centres()
+    k = np.full((g.n, g.n), surface.GRASS, np.uint8)
+    k[(np.abs(x) < 40) & (z > 0) & (z < 30)] = surface.GRAVEL
+    sliver = shapely.box(-40, 8, 40, 11)  # what the picture from space could not tell from either
+    k[shapely.contains_xy(sliver, x, z)] = surface.PAVING
+    k, left, lines = paving._to_the_edge(w, k, g, [sliver])
+    assert not left and (k[shapely.contains_xy(sliver.buffer(-.3), x, z)] == surface.GRAVEL).all()
+    line, = lines
+    assert line.length > 76 and abs(line.centroid.y - 8 - squares.EDGE / 2) < .02
+
+
+def test_a_town_has_one_stone_for_those_on_foot():
+    w = town("FR", [road([(-45, 8), (-45, 80)], "pedestrian")])
+    _, tint, h = paving._stone(w)
+    assert len({tint(paving.STONE, x, z) for x in (-300, 0, 170) for z in (-90, 40, 210)}) == 1 and paving.town(w, h) in h.tint
