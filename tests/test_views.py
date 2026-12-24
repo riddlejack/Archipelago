@@ -85,6 +85,8 @@ def test_a_great_tower_is_what_one_comes_for(world):
     world.data["near"]["building"] = [*was, tower]
     try:
         best = views.find(world, many=1)[0]
+        assert views._tilt(world, best["x"], best["y"], best["z"], best["yaw"]) > 5  # where people chose the spot and said no tilt, its top is taken in just so
+        assert views._tilt(world, best["x"], best["y"], best["z"], (best["yaw"] + 90) % 360) == 3
     finally:
         world.data["near"]["building"] = was
     assert best["name"] == "Test Tower" and best["pitch"] > 5
