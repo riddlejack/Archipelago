@@ -676,7 +676,7 @@ out.assign(vec3(e.at, 1));
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
-          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
+          for (const [size, turn, a] of [[6.1, 0.4, 1.05], [2.3, 2.2, 0.85], [0.83, 4.1, 0.5]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
         }
         slope.addAssign(rings);
         rough.addAssign(ringed);
@@ -715,12 +715,12 @@ out.assign(vec3(e.at, 1));
           if (this.feet.some((f) => f.great)) If(rapid.greaterThan(0.04).and(V.y.lessThan(0.09)), () => {
             const at = this.feet.find((f) => f.great)!.way, flat = dist.mul(length(V.xz)), side = dot(P.xz, vec2(-at[1], at[0])).toVar(), up = log2(flat.max(1)).mul(0.693).mul(dist.mul(V.y).div(1.5).clamp(4, 14)).toVar();
             const look = (size: number, k: number, o: number) => texture(noiseTexture(), vec2(side.div(size).add(o), up.mul(k).add(this.clock.mul(0.006)))).r.sub(0.5);
-            const crest = smoothstep(0.02, 0.2, look(71, 0.071, 0.3).add(look(23, 0.17, 0.7).mul(0.8)).add(look(9, 0.31, 0.1).mul(0.5))).toVar();
+            const crest = smoothstep(-0.05, 0.08, look(71, 0.071, 0.3).add(look(23, 0.17, 0.7).mul(0.8)).add(look(9, 0.31, 0.1).mul(0.5))).toVar();
             white.assign(mix(white, crest.mul(0.95), smoothstep(0.09, 0.04, V.y).mul(smoothstep(0.04, 0.22, rapid)).mul(0.92)));
           });
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(max(pound, webs).greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
-            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
+            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.5).add(at(1.9).mul(0.54)); };
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
             const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
