@@ -275,3 +275,24 @@ def test_a_path_takes_the_colour_told_for_its_stones():
         touches._at = was
     (one,) = w.data["grounds"]
     assert one["laid"] == "stone" and one["colour"] == "#bfab8a" and one["geom"].contains(shapely.Point(15, .5))
+
+
+def test_a_field_of_stone_rows_gets_its_rows_and_one_stands_among_them():
+    from photocopy import megaliths, standing
+    w = world("FR")
+    w.data["near"] = {"land_use": [Feature(shapely.box(-90, -45, 90, 45), {"id": "k", "class": "grass", "names": {"primary": "Alignements de Kermario"}, "source_tags": {"archaeological_site": "megalith", "historic": "archaeological_site"}})]}
+    stones = standing.found(w)
+    assert 200 < len(stones) < 400 and {q["how"] for q in stones} == {"invented"}
+    z = np.array([q["poly"].centroid.y for q in stones])
+    assert np.ptp(z) > 60
+    M = kit.Kit()
+    assert standing.stand(w, M) == len(stones) and len(M.T) < 90_000 and "rows of stones" in w.said
+    (v, x, z, yaw, *_), = megaliths.views(w, 380)
+    assert v > 5 and min(abs(yaw - 90), abs(yaw - 270)) < 12
+
+
+def test_a_lawn_named_like_nothing_old_gets_no_stones():
+    from photocopy import megaliths
+    w = world("FR")
+    w.data["near"] = {"land_use": [Feature(shapely.box(-90, -45, 90, 45), {"id": "k", "class": "grass", "names": {"primary": "Rue des Alignements"}, "source_tags": {"landuse": "grass"}})]}
+    assert megaliths.find(w) == [] and megaliths.views(w, 380) == []
