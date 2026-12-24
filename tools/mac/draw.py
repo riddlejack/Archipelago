@@ -9,7 +9,8 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
                  "make": ["--at=40.758,-73.9855", "--when", "2025-07-03T16:30", "--no-others"],     as for `photocopy make`
                  "views": ["view=1", "at=1,2,3,90,0,48"],       as for `photocopy still`: they come back as times-square-1.jpg, -2.jpg
                  "query": "&probe=off",                         switches of the viewer, if any
-                 "time": true}],                                also say how long a frame takes, standing and riding
+                 "time": true,                                  also say how long a frame takes, standing and riding
+                 "parts": true}],                               and without each kind of thing in turn, and finer and coarser
      "drafts": [{"name": "Soho", "at": "51.5136,-0.1365", "kind": "city"}],     rough drafts, opened as a visitor of the site opens them
      "browsers": ["chrome", "webkit"],                          times in these; webkit is Safari's engine
      "size": "1920x1080", "samples": 24}

@@ -184,6 +184,7 @@ three's shader nodes without types: add names there when you need them.
 | `rocks.ts` | loose rock: rolls it down from the steep ground to find scree, and scatters field and shore boulders by climate. Ten broken shapes, four cuts by size on the screen, a fixed cap for each cut |
 | `life.ts` | animals: finds each a place, sixteen numbers apiece. `life-shape.ts` grows the beasts and `life-bird.ts` the birds, `life-skin.ts` moves and colours them in the shader. `life.held` stops their clock |
 | `water.ts`, `water-waves.ts`, `water-ice.ts` | water: one copy of the frame, seen through it; swell and surf on the sea; ice where the satellite saw it frozen. What it mirrors comes from `mirror.ts`, and on water at another level from a march along the frame. Rough water sends three rays, high and low, so a tower's image is a long shaken column. Seen low, a pixel is averaged over no more of the water than shows between the crests, so far water keeps its light and dark |
+| `lets.ts` | goes over every shader three.js writes and turns the variables that are written once into names for their value. WebGPU allows 8192 bytes of variables that all functions share; Safari counts them and Chrome does not, so the ground, the scree and the cliffs were missing in Safari alone. `tests/shaders.mjs` counts them too. `?lets=off`: as three.js wrote it |
 | `slim.ts` | pictures with all their smaller copies, packed on the card itself to a quarter of the room (BC7, by a compute shader) as they arrive; on a phone the largest copy is let go instead. Any `RGBAFormat`, `UnsignedByteType` texture with mipmaps goes through it by itself. `?slim=off`, `half`, `pack` |
 | `screen-copy.ts` | the one copy of the frame, colour and depth together, however many lines of a shader read it. Water is cut into parts, and with none in view (or all behind the hills, `Water.behind`) there is no copy. `?copies=all` for one copy each |
 | `mirror.ts` | the world as the eye's image below the water sees it, drawn small and only when the eye has moved on, and followed by its depth. `camera.userData.also` tells trees to draw what only the mirror sees. The ground has coarser patches of its own for it (`terrain.ts`, `glass`), without the bed, and grass, single leaves and thin limbs are left out: a fifth of the triangles, the same water. It is not drawn where water fills less than 0.4% of the picture (`water.ts` `inView`). `?mirror=full`: all of the world, whenever there is water, as it was |
@@ -259,6 +260,15 @@ lamp-like follows `sky.darkness`; positions are world metres; nothing may depend
     node tools/shoot.mjs --world ../worlds/bend --out /tmp/a.jpg --step "a.pose({position:[0,1.7,0],yaw:269,pitch:-3,roll:0,vfov:50})"
 
 Software rendering takes a few seconds a frame. Its frame rate says nothing; draw calls and triangles do.
+
+## Checking it on a real graphics card
+
+GitHub lends public repositories Macs with an Apple graphics card for nothing, and Chrome gets that card there. `tools/mac/draw.py` hands a list of worlds, views and rough drafts to `.github/workflows/draw.yml` and brings back what came of them:
+
+    python tools/mac/draw.py start request.json       # what goes in it is written at the top of draw.py
+    python tools/mac/draw.py get NUMBER --wait 9
+
+A world's first picture takes a minute or so, since its shaders have to be made; each one after it takes seconds. So ask for many views of a world at once. All of it is public. The Mac is a virtual one with three cores: its processor is slower than a visitor's, so a frame's time says what got better or worse between two versions, and not what a visitor sees. Real Safari finds no graphics card there. `"browsers": ["webkit"]` opens the page in its engine, which refuses shaders that Chrome lets pass.
 
 ## What the almanac knows, and how well
 

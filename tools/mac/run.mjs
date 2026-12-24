@@ -1,6 +1,6 @@
 // Draws and times worlds on a machine with a graphics card. It runs on GitHub's Macs (.github/workflows/draw.yml), and works on any other computer.
 //   node tools/mac/run.mjs REQUEST.json --web photocopy/web --worlds DIR --out DIR [--part 1/2]
-// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13"}],
+// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13"}],
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -8,6 +8,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
@@ -36,7 +37,7 @@ const server = createServer(async (q, r) => {
   createReadStream(f).pipe(r);
 }).listen(0, '127.0.0.1');
 await new Promise((ok) => server.once('listening', ok));
-const home = `http://127.0.0.1:${server.address().port}`, said = [], sec = (t) => Number(((performance.now() - t) / 1000).toFixed(1));
+const profile = join(tmpdir(), 'photocopy-draws'), home = `http://127.0.0.1:${server.address().port}`, said = [], sec = (t) => Number(((performance.now() - t) / 1000).toFixed(1));
 
 const T0 = performance.now(), log = (...w) => console.log(`${sec(T0)} s`, ...w);
 /** Whatever a page does, nobody waits for it for ever. */
@@ -44,8 +45,9 @@ const within = (s, p) => { let t; return Promise.race([p, new Promise((_, no) =>
 
 /** A page of its own for each world: a browser never gives back all of the memory a world took. */
 async function open(url, seen, view, engine = 'chrome') {
-  const browser = engine === 'webkit' ? await pw.webkit.launch({ headless: !seen }) : await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
-  const page = await browser.newPage(view), trouble = [];
+  // (one after another they share a profile, in which Chrome keeps the shaders it has made)
+  const browser = engine === 'webkit' ? await pw.webkit.launch({ headless: !seen }) : await pw.chromium.launchPersistentContext(profile, { ...view, channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
+  const page = await (engine === 'webkit' ? browser.newPage(view) : browser.newPage()), trouble = [];
   page.setDefaultTimeout(600000);
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 500)); });
@@ -55,25 +57,40 @@ async function open(url, seen, view, engine = 'chrome') {
 }
 
 async function draw(world) {
-  const { name, views } = world, got = views.map(() => null), t0 = performance.now(), marks = [];
-  const done = new Promise((ok) => { came = (i, b) => { got[i] = b; marks.push(sec(t0)); log(`${name}: ${views[i]}`); if (got.every(Boolean)) ok(); }; });
-  const q = views.map((v) => `&view=${encodeURIComponent(v)}`).join('');
-  const { browser, page, trouble } = await open(`${home}/?world=/worlds/${name}/&still=${size}x${samples}${world.query ?? ''}${q}`, false, { viewport: { width: w, height: h } });
-  let opened = null;
-  const ready = page.waitForFunction(() => window.photocopy?.ready).then(() => { opened = sec(t0); }, () => {});
-  const died = new Promise((ok) => page.once('crash', ok)), late = new Promise((ok) => setTimeout(ok, 120000 + views.length * 240000).unref());
-  await Promise.race([done, died, late]);
-  await Promise.race([ready, died, late]);
-  await within(20, browser.close()).catch(() => {});
+  const { name, views } = world, t0 = performance.now(), marks = [], trouble = [], got = views.map(() => null), opened = [];
+  // a card that is lent now and then drops a page it finds too slow: what it had drawn by then is good, and the rest is asked for again
+  for (let from = 0, tries = 0; from < views.length && tries < 3;) {
+    const left = views.slice(from), q = left.map((v) => `&view=${encodeURIComponent(v)}`).join('');
+    let end, lost = false;
+    const over = new Promise((ok) => { end = ok; }), n0 = from;
+    came = (i, b) => {
+      if (lost || got[n0 + i]) return;
+      got[n0 + i] = b;
+      from = n0 + i + 1;
+      marks.push(sec(t0));
+      log(`${name}: ${views[n0 + i]}`);
+      if (from === views.length) end();
+    };
+    const it = await open(`${home}/?world=/worlds/${name}/&still=${size}x${samples}${world.query ?? ''}${q}`, false, { viewport: { width: w, height: h } });
+    it.page.on('console', (m) => { if (/device lost/i.test(m.text())) { lost = true; end(); } });
+    it.page.on('crash', () => { lost = true; end(); });
+    const late = setTimeout(end, 150000 + left.length * 60000), watch = setInterval(() => void it.page.evaluate(() => !!window.photocopy?.ready).then((y) => { if (y && !it.open) { it.open = true; clearInterval(watch); opened.push(sec(t0)); } }, () => {}), 500);
+    await over;
+    clearTimeout(late); clearInterval(watch);
+    trouble.push(...it.trouble);
+    await within(20, it.browser.close()).catch(() => {});
+    tries = from > n0 ? 1 : tries + 1;
+    if (from < views.length) log(`${name}: ${lost ? 'the card was lost' : 'too slow'}, ${views.length - from} to go`);
+  }
   for (const [i, b] of got.entries()) {
     if (b?.[0] === 0xff) await writeFile(join(out, views.length > 1 ? `${name}-${i + 1}.jpg` : `${name}.jpg`), b);
     else trouble.push(`${views[i]}: ${b ? b.toString().slice(0, 300) : 'no picture'}`);
   }
-  return { opened, pictures: marks, trouble };
+  return { opened, pictures: marks, missing: got.filter((x) => x?.[0] !== 0xff).length || undefined, trouble };
 }
 
 /** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */
-async function clock() {
+async function clock(parts) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
   const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
   // what comes in late (shaders, pictures, plants) is no part of a frame: wait until frames are alike
@@ -112,6 +129,24 @@ async function clock() {
     return { ms: (performance.now() - t0) / n, page: own / n, slow: each[Math.floor(n * 0.95)], triangles, draws, drawn: `${canvas.width}x${canvas.height}` };
   };
   const still = await time(90);
+  // what a frame's time goes to: the same view without one kind of thing after another, and drawn finer and coarser
+  const without = {};
+  if (parts) {
+    const again = [], n = 40;
+    again.push((await time(n)).ms);
+    for (const k of Object.keys(a)) {
+      const g = a[k]?.group ?? (a[k]?.isObject3D ? a[k] : null);
+      if (!g?.isObject3D || !g.visible || g === a.scene || a[k] === a.camera) continue;
+      g.visible = false;
+      try { without[k] = still.ms ? (await time(n)).ms : 0; } catch (e) { faults.push(`${k}: ${e}`); }
+      g.visible = true;
+    }
+    again.push((await time(n)).ms);
+    const was = a.ratio;
+    for (const r of [0.4, 0.6, 1]) { a.ratio = r; a.resize(); await time(10); const t = await time(n); without[`all, drawn at ${t.drawn}`] = t.ms; }
+    a.ratio = was; a.resize(); await time(10);
+    without['all, again'] = again;
+  }
   let ride, seen;
   try {
     a.run();
@@ -129,7 +164,7 @@ async function clock() {
     gaps.sort((x, y) => x - y);
     seen = { fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
-  return { webgpu: !!device, settled, still, ride, seen, faults };
+  return { webgpu: !!device, settled, still, without, ride, seen, faults };
 }
 
 const LAPTOP = { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2 }; // a MacBook's window, drawn as finely as one is
@@ -143,7 +178,7 @@ async function time(world, engine) {
     }
     const opened = sec(t0);
     log(`${world.name} in ${engine}: open after ${opened} s`);
-    return { opened, ...(await within(240, page.evaluate(clock))), trouble };
+    return { opened, ...(await within(420, page.evaluate(clock, !!world.parts))), trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -164,10 +199,11 @@ async function visit(place, engine) {
       await new Promise((ok) => setTimeout(ok, 200));
     }
     const there = sec(t0);
+    await page.evaluate(() => { window.photocopyStage.asking = true; }); // the place next door is not begun meanwhile
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    return { opened, there, ...(await within(240, frame.evaluate(clock))), steps, trouble };
+    return { opened, there, ...(await within(420, frame.evaluate(clock, !!place.parts))), steps, trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 700), steps, trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -184,7 +220,7 @@ const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(a
 for (const place of mine) {
   if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
   if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
-  if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', { ...r, missing: place.views.length - r.pictures.length || undefined }); }
+  if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 server.close();
