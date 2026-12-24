@@ -1,0 +1,28 @@
+name: Real graphics, a first look
+on:
+  push:
+    branches: [claude/project-thread-kx74wj]
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; system_profiler SPDisplaysDataType; "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version; defaults read /Applications/Safari.app/Contents/Info CFBundleShortVersionString
+      - run: npm install -g --no-audit --no-fund playwright-core@1.63.0 && sudo safaridriver --enable && node tools/mac/probe.mjs
+        timeout-minutes: 6
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: time pip install -q -e .
+      - run: time python tests/make_world.py worlds/valley
+      - run: time python -m photocopy still worlds/valley --view view=1 --view "view=1 turn=90" --view "view=1 up=30" --size 1920x1080 --out stills
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "stills-${{ matrix.os }}", path: stills, retention-days: 2, if-no-files-found: ignore }
