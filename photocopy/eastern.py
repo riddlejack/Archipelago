@@ -214,4 +214,4 @@ def mark(w, raw) -> int:
 
 def family(f: fa.Family, p: dict) -> fa.Family:
     q = p["eastern"]
-    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.STUCCO, chimney=0.0, sash=(q["posts"],))
+    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.BRICK if q.get("skin") == "brick" else fa.STUCCO, chimney=0.0, sash=(q["posts"],))

@@ -145,3 +145,49 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
                     left = look.seen(yaw, pitch, lens).cost
                     best = cost, dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2), yaw=round(yaw, 1), pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))
     return (best[1], left) if best[0] < was - .06 else (v, first.seen(v["yaw"], v["pitch"]).cost)
+
+
+def forward(w, v: dict, most: float = 22.0) -> dict:
+    """Up to the railing. Where the ground one stands on ends in a drop a few steps ahead, a person walks up to it, and does not take a picture of the pavement (Hallstatt's terrace)."""
+    y0 = float(w.height(v["x"], v["z"])[0])
+    if not abs(v["y"] - y0) < 3:  # (in a boat, on a deck)
+        return v
+    s, wet, best = np.arange(0, most + 5, .5), (w.data.get("wet") or {}).get(0), None
+    for turn in (0, 15, -15, 30, -30, 45, -45):
+        a = math.radians(v["yaw"] + turn)
+        x, z = v["x"] + np.sin(a) * s, v["z"] - np.cos(a) * s
+        if not w.grids[0].contains(x, z, 2).all():
+            continue
+        y, top = w.height(x, z), w.height(x, z, "top")
+        ok = (np.abs(np.diff(y, prepend=y[0])) < .3) & (np.abs(y - y0) < 1.0) & (top - y < .5)
+        if wet is not None:
+            ok &= w.grids[0].sample(wet.astype(np.float32), x, z) < .5
+        n = len(s) if ok.all() else int(ok.argmin())  # so many steps there are
+        if not 5 < n <= most * 2 or y[n - 1] - y[n:n + 7].min() < 2 or top[n:n + 4].max() - y[n - 1] > .5:  # a wall or a tree ends it, or nothing falls away beyond
+            continue
+        go = s[n - 1] - .9  # (behind its railing)
+        if go > 1.5 and (best is None or go + abs(turn) / 9 < best[0]):
+            best = go + abs(turn) / 9, v["x"] + math.sin(a) * go, v["z"] - math.cos(a) * go
+    if best is None:
+        return v
+    _, x, z = best
+    eye = np.array([x, float(w.height(x, z)[0]) + v["y"] - y0, z])
+    first = Look(w, (v["x"], v["y"], v["z"]), v["yaw"])
+    P, k, _ = _main(first, v["yaw"], v["pitch"])
+    look, lens = Look(w, eye, v["yaw"]), v.get("lens", LENS)
+    if len(P) and float((k * look.f.sees(P, .4)).sum()) < .8 or look.seen(v["yaw"], v["pitch"], lens).cost > first.seen(v["yaw"], v["pitch"], lens).cost + .1:
+        return v
+    return dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2))
+
+
+def whole(v: dict, top: np.ndarray) -> dict:
+    """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture."""
+    up = math.degrees(math.atan2(top[1] - v["y"], math.hypot(top[0] - v["x"], top[2] - v["z"])))
+    lens = v.get("lens", LENS)
+    if up <= v["pitch"] + .45 * lens:
+        return v
+    for lens in (lens, 48.0, 54.0, 60.0):
+        pitch = max(v["pitch"], up - .45 * lens)
+        if pitch - lens / 2 < -4:
+            break
+    return dict({k: q for k, q in v.items() if k != "lens"}, pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))

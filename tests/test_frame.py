@@ -62,3 +62,21 @@ def test_a_peak_known_by_its_shape_is_brought_nearer_and_a_good_view_is_left_alo
     w = _world()
     good = dict(V, z=-330.0, pitch=16.0)
     assert frame.better(w, good, OPEN(w))[0] is good
+
+
+def test_one_goes_up_to_the_railing():
+    w = _world()
+    g, (x, z) = w.grids[0], w.grids[0].centres()
+    ground = np.where(z < -400, 90.0, np.where(z < -9, -12.0, 0.0)).astype(np.float32)  # a terrace that ends nine metres ahead, twelve over the valley
+    w.height = lambda X, Z, what="ground": g.sample(ground, np.clip(np.atleast_1d(np.asarray(X, float)), -499, 499), np.clip(np.atleast_1d(np.asarray(Z, float)), -499, 499))
+    v = frame.forward(w, V)
+    assert -9 < v["z"] < -7 and abs(v["x"]) < 1 and v["yaw"] == V["yaw"]
+    assert frame.forward(w, v) == v  # and there one is
+    assert frame.forward(_world(), V) == V  # nothing falls away on a plain
+
+
+def test_no_spire_is_cut_off():
+    v = frame.whole(V, np.array([0, 70.0, -80.0]))
+    up = np.degrees(np.arctan2(70 - 1.65, 80))
+    assert up < v["pitch"] + .46 * v.get("lens", 48) and v["pitch"] - v.get("lens", 48) / 2 < 0  # its tip and its foot
+    assert frame.whole(V, np.array([0, 20.0, -80.0])) == V
