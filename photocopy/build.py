@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -565,7 +565,9 @@ def _classes(w: World):
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
             k = _wooded(w, r, k)
             wood = k == surface.FOREST
-            k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
+            holds = (w.data.get("steepwood") or {}).get(r)  # (but in a wet land it holds on to them: steepwood.py)
+            free = wood if holds is None else wood & ~holds
+            k[free & (slope > .95)], k[free & (slope > 1.7)] = surface.SCRUB, surface.ROCK
             if sat is not None:  # and no wood is grey: far off its crowns would be drawn in the colour of the rock that was seen there
                 k[wood & (slope > .45) & _grey(sat, g.cell)] = surface.ROCK
                 k[(wood | (k == surface.GRASS)) & (slope > .25) & _red(sat, g.cell)] = surface.SOIL  # nor is a meadow brick red
@@ -1105,7 +1107,12 @@ def _trees(w: World):
     T, lean, open_ = T[stays], lean[stays], open_[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]
-    T = T[lean < np.where(open_, .6, 1.05) + .5 * rng.random(len(T))]
+    most = np.where(open_, .6, 1.05)
+    for r, held in reversed(list((w.data.get("steepwood") or {}).items())):
+        g = w.grids[r]
+        m = g.contains(T[:, 0], T[:, 1])
+        most[m] = np.where(g.sample(held.astype(np.float32), T[m, 0], T[m, 1], 0) > .4, steepwood.SHEER, np.where(open_[m], .6, 1.05))
+    T = T[lean < most + .5 * rng.random(len(T))]
     T = T[~_drowned(w, T[:, 0], T[:, 1])]
     near = g0.contains(T[:, 0], T[:, 1])
     roads = [(q, surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
@@ -1678,6 +1685,7 @@ def build(w: World, log=None) -> World:
     _unshade(w)
     _covers(w)
     _mended(w)
+    steepwood.fill(w)
     quays.stand(w)
     coast.shape(w)
     # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)

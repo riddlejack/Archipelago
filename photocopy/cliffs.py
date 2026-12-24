@@ -856,6 +856,23 @@ def _lit(c: np.ndarray, on: np.ndarray, cell: float) -> None:
     c[dim, :3] += (.85 * share * (out - c[dim, :3])).astype(c.dtype)
 
 
+def _out_of_shade(w) -> None:
+    """A valley so deep that the satellite never saw its floor in the sun has slides of rubble in it as black as coal, and a little blue, for the sky was all that lit them. They are what fell from the
+    walls above, and have their colour."""
+    tint, lum = np.asarray(w.data["tint"], np.float32), np.array([.3, .6, .1], np.float32)
+    own = float(tint @ lum)
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+        k = k[np.ix_(at, at)]
+        l = c[..., :3] @ lum
+        on = np.isin(k, (surface.SOIL, surface.ROCK, surface.GRAVEL)) & (l < .4 * own) & (c[..., 2] > .92 * c[..., 0])
+        if not on.any():
+            continue
+        was, much = l[on], np.interp(l[on] / own, [.25, .4], [1, 0])[:, None]
+        new = tint * (.68 * np.clip(was / max(float(np.median(was)), 1e-4), .65, 1.5))[:, None]
+        c[on, :3] = (c[on, :3] * (1 - much) + new * much).astype(c.dtype)
+
+
 def _bleached(w) -> None:
     """Bare limestone in the ground's own mesh is as pale as the walls that stand beside it (`_unsoiled`)."""
     more, tint = w.data.get("rock_paler", 1.), w.data["tint"]
@@ -877,6 +894,7 @@ def crumbs(w) -> None:
     tint = w.data.get("tint")
     if tint is None:
         return
+    _out_of_shade(w)
     _bleached(w)
     much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
     rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)

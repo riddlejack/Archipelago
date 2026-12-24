@@ -1268,6 +1268,23 @@ def _railing(M, ln, y, crossed=False) -> None:
                 bar(a, b, h - r, h + r, r, IRON)
 
 
+BEND = math.cos(math.radians(32))  # what turns by more has a corner
+
+
+def _facing(ln: np.ndarray, before=None, after=None) -> np.ndarray:
+    """Which way a wall looks at each of its points, x, y and z. `before` and `after`: the next points of the pieces it joins."""
+    e = np.diff(np.vstack([*([before] if before is not None else []), ln, *([after] if after is not None else [])]), axis=0)
+    e = e / np.maximum(np.hypot(*e.T), 1e-6)[:, None]
+    n = np.column_stack([-e[:, 1], e[:, 0]])
+    at = np.arange(len(ln)) + (before is not None)
+    a, b = n[np.maximum(at - 1, 0)], n[np.minimum(at, len(n) - 1)]
+    s = a + b
+    s /= np.maximum(np.hypot(*s.T), 1e-6)[:, None]
+    if ((a * b).sum(1) < BEND).any():  # (one normal to a point: a wall with a corner in it keeps its flat sides)
+        s = np.where(((a * b).sum(1) < BEND)[:, None], np.nan, s)
+    return np.column_stack([s[:, 0], np.zeros(len(s)), s[:, 1]])
+
+
 def raise_wall(j, M, look, rng):
     """Coursed stone with a coping, and a parapet over a deep drop."""
     from . import facades as fa
@@ -1279,7 +1296,7 @@ def raise_wall(j, M, look, rng):
     if j.tags.get("fitted"):
         from . import ishigaki
         return ishigaki.raise_wall(M, ln, y1, y0, *j.tags.get("joins", (None, None))), False, True
-    m = o.mitre(ln)
+    m, round_ = o.mitre(ln), _facing(ln, *(j.tags.get("joins") or (None, None)))
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     working = False
     iron = j.tags["rail"] and j.family.skin == fa.RUBBLE  # over rough stone people put up a railing; a parapet is for a quay of cut blocks
@@ -1288,7 +1305,12 @@ def raise_wall(j, M, look, rng):
         U, D = ln - m * back, ln + m * half
         for side, s, t in ((D, a, b), (U[::-1], a[::-1], b[::-1])):
             for i in range(len(side) - 1):
+                o_ = len(M.N)
                 M.upright(side[i], side[i + 1], s[i], t[i], t[i + 1], kind, y0b=s[i + 1])
+                if side is D and len(M.N) == o_ + 4:  # a wall that bends a little is one wall, not a row of flat boards, each in a light of its own
+                    flat = M.N[o_]
+                    p, q = (flat if v[0] != v[0] else tuple(map(float, v)) for v in (round_[i], round_[i + 1]))
+                    M.N[o_:] = [p, q, q, p]
         for p, r, i in ((U[0], D[0], 0), (D[-1], U[-1], -1)):
             M.upright(p, r, a[i], b[i], b[i], kind)
         if kind == TRIM:
