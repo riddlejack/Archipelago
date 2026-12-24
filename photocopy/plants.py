@@ -616,6 +616,19 @@ def by_hand(put: list[tuple], season: int) -> dict:
     return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
 
 
+def clear_of_wood(low: np.ndarray, grid, put: list[tuple]) -> None:
+    """Where somebody put a heap of driftwood, that is what the laser met there, and no bush."""
+    n = low.shape[0]
+    for q, x, z, h, *_ in put:
+        if q.form not in ("jam", "driftwood"):
+            continue
+        r, c = (float(np.ravel(v)[0]) for v in grid.rc(np.array([x]), np.array([z])))
+        far = (2.3 * h if q.form == "jam" else .6 * h) * grid.n / (2 * grid.half) + 1
+        R, C = (slice(max(0, int(v - far)), min(n, int(v + far) + 2)) for v in (r, c))
+        i, j = np.mgrid[R, C]
+        low[R, C][(np.hypot(i - r, j - c) < far) & (low[R, C] <= 250)] = 251
+
+
 def pack(w, out) -> dict:
     """The bundle's `plants` field; `out` is the bundle's writer."""
     if "plants" not in w.data:
@@ -644,6 +657,7 @@ def pack(w, out) -> dict:
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
     if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
+        clear_of_wood(low, w.grids[0], low_ones)
     if tops := [m["ceiling"] for m in w.data.get("gone", {}).values() if m.get("ceiling")]:  # and no other bush hides what a photo shows
         p["ceiling"] = tops
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))

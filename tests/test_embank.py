@@ -97,3 +97,48 @@ def test_a_pier_in_a_lake_stands_in_it_with_walls_and_the_shore_beside_it_shelve
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) > 350
     for line, top, foot, under, _ in w.data["embanked"]:
         assert under and np.all(abs(line[:, 0] - 30) < 2) and np.allclose(top, 0, atol=.2) and foot.max() < -2.5
+
+
+def test_a_building_that_stands_in_the_river_opens_the_bank_under_its_edge():
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    x, _ = g.centres()
+    x = np.broadcast_to(x, (g.n, g.n))
+    w.data["wet"][0] = w.data["water_wet"][0] = x < 0
+    w.data["water_level"] = [np.full((g.n, g.n), -7.0, np.float32)]
+    w.data["survey"] = w.ground[0] = np.where(x < 0, -9, 0).astype(np.float32)
+    w.height = lambda x, z: np.zeros(1)
+    dock = {"is": "block", "of": "concrete", "colour": "#999999", "size": [40, 12, 60]}
+    touch = {"thing": "Dock", "at": "0,0", "turn": 0, "instead": True, "parts": [{**dock, "at": [21, -11, 0]}]}
+    w.data["touches"] = [touch]
+    things_said, things.said = things.said, lambda w: w.data["touches"]
+    spot, things._spot = things._spot, lambda w, t: (0.0, 0.0)
+    try:
+        things.docks(w)
+        assert w.data["docked"].any() and w.data["wet"][0][(x > 1) & (x < 5) & w.data["docked"]].all()
+        assert not w.data["docked"][x > 9].any() and w.ground[0][w.data["docked"]].max() < -8
+        w.data.pop("docked")
+        touch["parts"][0]["at"] = [21, 0, 0]  # and one that only stands beside the river leaves it alone
+        w.data["wet"][0] = x < 0
+        things.docks(w)
+        assert "docked" not in w.data
+    finally:
+        things.said, things._spot = things_said, spot
+
+
+def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    w.height = lambda x, z: np.array([5.0])
+    slab = lambda y, at: {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .2, 20], "at": [at, y, 0]}
+    touch = {"thing": "Walk", "at": "0,0", "turn": 0, "parts": [slab(.2, 0), slab(3, 40)]}
+    monkeypatch.setattr(things, "said", lambda w: [touch])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
+    assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
+    assert at(40) == at(-40) == 5  # not under a roof, nor beside it
