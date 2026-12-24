@@ -255,6 +255,18 @@ def test_no_tree_grows_through_a_landmark():
     assert w.data["trees"][:, 0].tolist() == [4]
 
 
+def test_a_gate_tower_is_no_tree_and_the_tree_behind_a_wall_is_one():
+    """The laser finds a crown of points on a tower, and its middle lies a little beside it."""
+    from types import SimpleNamespace
+    from photocopy import touches
+    tree = lambda x, h: [x, 0, 0, h, 2.2, 0, .1, .1, .1, 0, 0, 0]
+    block = lambda x, *size: {"is": "block", "of": "stone", "colour": "#cccccc", "size": list(size), "at": [x, 0, 0]}
+    gate = {"thing": "Gate", "at": "0,0", "parts": [block(0, 2, 8, 2), block(-20, 2, 12, 30)], "why": "x"}
+    w = SimpleNamespace(data={"trees": np.array([tree(2, 7.7), tree(2, 14), tree(3, 8), tree(-18, 12)], np.float32), "touches": [gate]}, frame=SimpleNamespace(xz=lambda *_: (0., 0.)), notes=[], note=lambda *a: None)
+    touches.green(w)
+    assert [(round(float(t[0])), round(float(t[3]))) for t in w.data["trees"]] == [(2, 14), (3, 8), (-18, 12)]
+
+
 def test_a_wall_of_light_hangs_where_its_part_says():
     import math
     from types import SimpleNamespace as N
