@@ -75,3 +75,20 @@ def test_a_strip_that_crosses_itself_is_still_taken_away():
     bow = shapely.Polygon([(0, 0), (4, 4), (4, 0), (0, 4)])
     left = squares.apart([(shapely.box(-1, -1, 5, 5), 1)], [bow, shapely.box(0, 0, 1, 1)])
     assert left and all(g.is_valid for g, _ in left)
+
+
+def test_paving_is_cut_where_a_wall_holds_the_ground_up():
+    from photocopy import embank
+    from photocopy.raster import Grid
+    t = _town()
+    w = _world(t)
+    # as embank.lay lists one: the high ground on the right of the line, here to the south (z grows to the south)
+    w.data["embanked"] = [(np.array([[30.0, 0.0], [-30.0, 0.0]]), np.zeros(2) + 5, np.zeros(2), False, False)]
+    k = embank._signed([w.data["embanked"][0][0]], Grid(32, 64), 4)[0]
+    assert k[34, 32] > 0 > k[29, 32]
+    plan = SimpleNamespace(asphalt=shapely.box(-50, 17, 50, 30), houses=t.houses, box=shapely.box(-100, -100, 100, 100))
+    squares.lay(w, t.houses, squares.find(w, plan, {}, lambda place: 3), lambda *_: (.1, .1, .1), .14)
+    p, i = w.data["squares"]
+    z = p[i.astype(int), 1].reshape(-1, 3)
+    assert not ((z.min(1) < -.5) & (z.max(1) > .5)).any()
+    assert z[z > 0].min() > 2.2 and z[z < 0].max() < -.85 and (z > 2.4).any() and (z < -1).any()

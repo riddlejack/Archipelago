@@ -83,23 +83,42 @@ def locate_names(frame: geo.Frame) -> dict:
     import pyarrow.dataset as ds
     idx = overture.index()
     la, lo = frame.lat, frame.lon
-    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}.json"
+    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_in.json"
     if cache.is_file():
         return json.loads(cache.read_text())
     d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division_area", filesystem=overture._fs(), format="parquet")
     f = (pc.field("bbox", "xmin") <= lo) & (pc.field("bbox", "xmax") >= lo) & (pc.field("bbox", "ymin") <= la) & (pc.field("bbox", "ymax") >= la)
-    t = d.to_table(columns=["names", "subtype", "country", "region", "geometry"], filter=f)
-    pt, out = shapely.Point(lo, la), {}
+    t = d.to_table(columns=["names", "subtype", "country", "region", "division_id", "geometry"], filter=f)
+    pt, out, over = shapely.Point(lo, la), {}, {}
     for r in t.to_pylist():
-        if shapely.from_wkb(r["geometry"]).contains(pt):
+        if (g := shapely.from_wkb(r["geometry"])).contains(pt):
             nm = (r["names"].get("common") or {})
             nm = dict(nm).get("en") if nm else None
-            out[r["subtype"]] = nm or r["names"]["primary"]
+            over.setdefault(r["subtype"], {})[r["division_id"]] = (nm or r["names"]["primary"], g)
             out["cc"] = r["country"] or out.get("cc")
             out["rc"] = r["region"] or out.get("rc")
+    for kind, some in over.items():
+        out[kind] = _own(some, _sorts(idx, some) if len({q for q, _ in some.values()}) > 1 else {})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
     return out
+
+
+def _sorts(idx: dict, some: dict) -> dict:
+    """What each of these divisions is: a city, a town, a village, or none of them."""
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    a, b, c, d = shapely.union_all([g for _, g in some.values()]).bounds
+    t = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division", filesystem=overture._fs(), format="parquet")
+    f = (pc.field("bbox", "xmin") > a - .01) & (pc.field("bbox", "xmax") < c + .01) & (pc.field("bbox", "ymin") > b - .01) & (pc.field("bbox", "ymax") < d + .01) & pc.field("id").isin(list(some))
+    return {r["id"]: r["class"] for r in t.to_table(columns=["id", "class"], filter=f).to_pylist()}
+
+
+def _own(some: dict, sorts: dict) -> str:
+    """Which of several divisions of one kind a place is known by. A city lies over old townships that are there for the tax alone (Chicago over
+    South Chicago and North Chicago): the city it is, and otherwise the smallest that is a town or a village."""
+    rank = {"megacity": 0, "city": 0, "town": 1, "village": 1, "hamlet": 2}
+    return min(some.items(), key=lambda q: (rank.get(sorts.get(q[0]), 3), q[1][1].area))[1][0]
 
 
 def towns(frame: geo.Frame) -> list[dict]:
@@ -460,6 +479,10 @@ def _classes(w: World):
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
         k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
+        if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
+            k = _wooded(w, r, k)
+            wood = k == surface.FOREST
+            k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
         if r == 0 and w.data.get("terraces") is not None:
             walls, land = (np.kron(q, np.ones((2, 2), bool)) for q in w.data["terraces"])
             k[land & (k == surface.ROCK)] = surface.SCRUB
@@ -540,6 +563,24 @@ def _classes(w: World):
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
     w.note("ground materials", "inferred", "Overture land use, WorldCover, slope", "texture close up is invented; its colour is measured")
+
+
+def _wooded(w: World, r: int, k: np.ndarray) -> np.ndarray:
+    """Land cover calls a hillside of brush a forest when it is dense and green. Where nothing taller than a person stands within a few steps, by the laser or the
+    canopy map, no trees will be set, and it is brush: a forest floor with nothing on it is a smear."""
+    leaves, scan, cell = (w.data.get("canopy") or [None] * 3)[r] if r < 3 else None, w.data["scans"][r] if r < 2 else None, w.grids[r].cell
+    if leaves is None:
+        return k
+    tall = leaves.cover > .08 if r == 2 else (leaves.top > 2.5) & (leaves.cover > 0)
+    if scan is not None:
+        tall = np.where(_flown(scan), (scan.surface - scan.ground > 2.4) & (scan.veg > 0), tall)
+    near = ndimage.distance_transform_edt(~tall) * cell <= max(1.5 * cell, 14)
+    return np.where((k == surface.FOREST) & ~near, surface.SCRUB, k).astype(k.dtype)
+
+
+def _flown(scan) -> np.ndarray:
+    """Where the laser has been at all. Under a thick wood or on water it may have seen no ground, which is not the same."""
+    return ndimage.gaussian_filter(scan.measured.astype(np.float32), 6) > .15
 
 
 def _leaves(w: World, r: int) -> tuple[np.ndarray, np.ndarray]:
@@ -704,6 +745,10 @@ def _trees(w: World):
             mask = ndimage.binary_opening(mask, iterations=1)
         else:
             mask &= (covers[1] == 10) | (h > 4) if covers[1] is not None else True
+            flown = _flown(s)
+            if (w.data.get("canopy") or [None] * 3)[r] is not None and not flown.all():  # the survey stops at a county line; past it the canopy map knows
+                H, share = _leaves(w, r)
+                h, mask = np.where(flown, h, H), np.where(flown, mask, np.where(built[r], 0, share))
         if r:
             far[r] = h, np.where(g0.contains(*g.centres()), 0, mask).astype(np.float32)
             continue

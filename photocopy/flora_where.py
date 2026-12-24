@@ -200,7 +200,7 @@ wildoats      | wild oats, Avena fatua                    | .45 .86 3.6 .25 .45 
 mountainbrome | mountain brome, Bromus carinatus          | .40 .75 4.6 .50 .50 .14 .28 | .30 .28 3.6 .70 .48 .12 .40 | .3 0 | 1.5 .5 .8 1.6
 showysedge    | showy sedge, Carex spectabilis            | .24 .95 3.8 .40 .60 .06 .12 | .22 .60 3.6 .55 .58 .05 .20 | .1 0 | 1.8 1 .5 1.4
 bluegrama     | blue grama, Bouteloua gracilis            | .20 .85 2.6 .35 .50 .16 .35 | .20 .45 2.6 .60 .48 .16 .48 | .5 0 | 1.5 .9 .7 1.2
-bluestem      | big bluestem, Andropogon gerardi          | .95 .95 5.0 .35 .45 .14 .20 | .70 .60 4.2 .55 .45 .12 .32 | .2 0 | 1.9 .7 .5 1.3
+bluestem      | big bluestem, Andropogon gerardi          | .95 .95 5.0 .35 .45 .14 .20 | .70 .60 4.2 .55 .45 .12 .32 | .08 0 | 1.9 .7 .5 1.3
 littlebluestem | little bluestem, Schizachyrium scoparium | .50 .75 3.6 .72 .40 .16 .35 | .45 .45 3.2 .80 .40 .16 .45 | .35 0 | 1.6 .8 .6 1.2
 meadow        | false oat-grass and cocksfoot, Dactylis glomerata | .34 .95 5.4 .35 .50 .06 .18 | .27 .34 3.4 .75 .45 .12 .45 | 0 0 | 1.4 .7 .9 1.1
 mountainoat   | mountain oatgrass, Danthonia compressa    | .30 .95 3.4 .45 .55 .08 .20 | .28 .45 3.2 .65 .50 .08 .35 | .1 0 | 1.7 .7 .6 1.2
