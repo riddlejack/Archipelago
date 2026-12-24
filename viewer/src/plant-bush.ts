@@ -399,6 +399,7 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
   // a twig as long as its leaves ask for: a leaf is that share of its picture
   const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(own ? own.across * 0.35 : shoot / 3.4, Math.sqrt(area / 850));
   g.clings = true; // it is cut to follow the ground
+  g.trim = !!own;
   for (const c of own?.cells ?? [cell]) onSheet(c, 0, 0); // (the picture of many stands beside that of one, so that one comes first)
   const box = (out: number, rank: number, skin: number, dark: number) => { // the whole of it in fourteen faces: as many as a bush's (Plant.shell)
     const y0 = -0.05, y1 = H * (out > 1 ? 1 : 0.96), X = hx * (out > 1 ? 1.02 : 1), quad = (a: P3, b: P3, c: P3, d: P3, n: P3, w: number, h: number, lo: number, hi: number) => {
@@ -461,6 +462,7 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
       wd.crossVectors(up, n).multiplyScalar(wide * 0.5);
       g.group(0.03 + r() * 0.96, p.clone());
       g.card(p.clone().addScaledVector(up, -wide * 0.5), up.multiplyScalar(wide), wd, own.cells[i & 1], n, scale(young ? mixed(leaf, [leaf[0] * 1.35, leaf[1] * 1.15, leaf[2]], 0.6) : [leaf[0], leaf[1] * 0.96, leaf[2] * 0.72], 0.50 + r() * 0.26, (r() - 0.5) * 0.06), sky, undefined, 1);
+      if (!tip1) g.fixed(4); // (cut to one face, it does not turn out of it to be looked at: that is a shard a hand long)
       if (flower && r() < 0.06) g.card(p.clone().addScaledVector(n, 0.01), up.multiplyScalar(0.3), wd.multiplyScalar(0.3), PETALS, n, petal(flower), sky);
       continue;
     }

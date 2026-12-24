@@ -184,6 +184,7 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'everlasting': { // a felt of small grey leaves, and papery heads on short stalks
+      g.trim = true; // (a head that grew to stand for its neighbors would be a yellow plate on the ground)
       for (let i = 0; i < 46; i++) { const f = spot(i, 46, 0.13); leaf(f, r() * 6.283, 0.022 + r() * 0.014, 0.0042, 0.7, 0.2, tint([.20, .215, .165]), r() * 0.85); }
       for (let i = 0; i < 13; i++) { const f = spot(i, 13, 0.11), e = f.clone().add(new V(gauss(r) * 0.02, H * (0.7 + r() * 0.3), gauss(r) * 0.02)), k = S * 1.25, c = tint(hue, 0.10); stem(f, e, 0.0011, [.21, .22, .17], 0.1 + r() * 0.5); crossed(e.clone().add(new V(0, -k * 1.5, 0)), new V(0, k * 2.1, 0), k * 1.1, CORYMB, c, 2, 0.01 + i * 0.03, [.21, .22, .17]); g.group(0.02 + i * 0.03, e); g.card(e.clone().add(new V(-k, k * 0.2, 0)), new V(2 * k, 0, 0), new V(0, 0, k), HEADS, UP, c, 0.95, c, 1); }
       break;

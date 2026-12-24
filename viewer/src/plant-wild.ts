@@ -44,25 +44,35 @@ export function tussock(seed: number, leaf: C3, bloom: C3 | null, H: number): Gr
   return done(g, tops, scale(leaf, 0.85), r, H * 1.02);
 }
 
-/** Spinifex: a dome of wires, each pointing straight out of it, green within and gold at the tips; old ones open in the middle. */
-export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: number): Grown {
-  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], rad = H * R, bumps = Array.from({ length: 5 }, () => ({ d: dirOn(r).setY(0.4 * r()).normalize(), k: 0.10 + r() * 0.14 })), N = Math.round(Math.min(620, 240 + 420 * rad)), gold: C3 = mixed(leaf, [.42, .33, .15], 0.62);
+/** Spinifex: a dome of needles, each a millimetre or two thick and most of them long dead. `ring`: an old one, whose middle has died and left a broken ring. */
+export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: number, ring = false): Grown {
+  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], rad = H * R, bumps = Array.from({ length: 5 }, () => ({ d: dirOn(r).setY(0.4 * r()).normalize(), k: 0.10 + r() * 0.14 })), N = Math.round(Math.min(700, 280 + 460 * rad));
+  const straw: C3 = [.43, .345, .185], ash: C3 = [.34, .305, .24], own = mixed(mixed(straw, ash, 0.20 + r() * 0.2), leaf, 0.12 + r() * 0.2), gap = r() * 6.283;
+  g.trim = true; // (needles grown to twice their size are straps)
   for (let i = 0; i < N; i++) {
-    const v = 1 - (i + 0.5) / N * 1.02, s = Math.sqrt(1 - v * v), a = i * GOLDEN, d = new V(s * Math.cos(a), Math.max(0, v), s * Math.sin(a)), swell = 0.86 + bumps.reduce((t, b) => t + b.k * Math.max(0, d.dot(b.d)) ** 3, 0), len = (0.20 + r() * 0.10) * Math.min(1.2, 0.5 + H);
-    const p = new V(d.x * rad * swell, d.y * H * swell * 0.94, d.z * rad * swell), way = d.clone().addScaledVector(UP, 0.16).add(dirOn(r).multiplyScalar(0.35)).normalize(), b = r() * 6.283, wide = flat(b).cross(way).normalize().multiplyScalar(len * 0.52), k = 0.80 + r() * 0.4, dead = r() < 0.10;
+    const v = 1 - (i + 0.5) / N * 1.02, s = Math.sqrt(1 - v * v), a = i * GOLDEN, d = new V(s * Math.cos(a), Math.max(0, v), s * Math.sin(a)), swell = 0.86 + bumps.reduce((t, b) => t + b.k * Math.max(0, d.dot(b.d)) ** 3, 0), len = (0.16 + r() * 0.15) * Math.min(1.2, 0.5 + H);
+    const p = new V(d.x * rad * swell, d.y * H * swell * 0.94, d.z * rad * swell);
+    if (ring) { // so many small tussocks round what is gone
+      const b = ((i * 0.618034) % 1) * 6.283, part = 0.5 + 0.5 * Math.sin(b * 3 + gap) * Math.sin(b * 2 + gap * 2);
+      if (part < 0.16) continue;
+      const w = rad * (0.24 + 0.12 * part), tall = H * (0.55 + 0.45 * part);
+      p.set(Math.cos(b) * (rad - w) + d.x * w, d.y * tall * 0.94, Math.sin(b) * (rad - w) + d.z * w);
+    }
+    const way = d.clone().addScaledVector(UP, 0.10 + r() * 0.45).add(dirOn(r).multiplyScalar(0.42)).normalize(), b = r() * 6.283, wide = flat(b).cross(way).normalize().multiplyScalar(len * (0.34 + r() * 0.20)), k = 0.92 + r() * 0.16, lot = r();
+    const c = mixed(own, lot < 0.62 ? straw : lot < 0.86 ? ash : leaf, 0.16 + r() * 0.12); // (one needle is green and the next is gray: a whole spray of one color is a feather)
     tops.push({ p: p.clone(), len: 0.05 });
     const f = p.clone().addScaledVector(way, -len * 0.82);
     if (f.y < 0) f.y = 0;
     g.group(((i * 0.7549) % 1), f);
-    g.card(f, way.multiplyScalar(len), wide, SPIKES, d.clone().add(dirOn(r).multiplyScalar(0.35)).normalize(), scale(dead ? [.20, .165, .115] : leaf, k * 0.45), 0.35 + 0.65 * Math.min(1, 0.3 + v), scale(dead ? [.30, .25, .18] : gold, k), 0.25);
+    g.card(f, way.multiplyScalar(len), wide, SPIKES, d.clone().add(dirOn(r).multiplyScalar(0.07)).normalize(), scale(c, k * 0.70), 0.42 + 0.58 * Math.min(1, 0.25 + v), scale(c, k), 0.62);
   }
-  g.heart(tops, SPIKES, 110, 0.24, 0.5, scale(mixed(leaf, [.14, .11, .07], 0.5), 0.9), r);
-  if (bloom) for (let i = 0; i < 26; i++) { // seed heads on thin straws
+  g.heart(tops, SPIKES, 130, 0.22, 0.42, scale(mixed(leaf, [.20, .155, .10], 0.7), 0.9), r);
+  if (bloom && !ring) for (let i = 0; i < 26; i++) { // seed heads on thin straws
     const a = i * GOLDEN, q = Math.sqrt((i + 0.5) / 26) * 0.75, f = new V(Math.cos(a) * q * rad, H * 0.8 * Math.sqrt(1 - q * q), Math.sin(a) * q * rad), way = new V(f.x * 0.4, H, f.z * 0.4).normalize().add(dirOn(r).multiplyScalar(0.12)), len = 0.28 + r() * 0.22;
     g.group(0.2 + r() * 0.7, f);
     g.card(f, way.multiplyScalar(len), flat(a).multiplyScalar(len * 0.2), SPIKELET, UP, scale(bloom, 0.8 + r() * 0.4), 0.95, undefined, 0.85);
   }
-  return done(g, tops, scale(mixed(leaf, gold, 0.55), 0.85), r, H);
+  return done(g, tops, scale(own, 0.85), r, H);
 }
 
 /** Bracken: a few fronds from one creeping root, each alone on a tall stalk, its blade bent over level and three times cut. */
