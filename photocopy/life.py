@@ -680,6 +680,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
             r = s["rank"] ** .5 * (.3 + 1.7 * math.log1p(met) / math.log1p(max(met, *(q.count for q in book[kin])))) * (.9 + .2 * rng.random())
             if s["slot"] == "small" and near.get("town", 0) > .4 and "town" not in s["needs"] and s["form"] != "squirrel":
                 continue
+            if s["form"] == "grouse" and near.get("town", 0) > .25 and "town" not in s["needs"]:  # a turkey keeps out of a crowd
+                continue
             if s["plan"] == "beast" and s["slot"] != "small":  # a squirrel or a cat minds no houses
                 if near.get("town", 0) > .03 and s["form"] == "bear" or near.get("town", 0) > (.45 if s["slot"] == "crag" else .12):
                     continue

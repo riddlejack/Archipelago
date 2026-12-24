@@ -1516,6 +1516,7 @@ def build(w: World, log=None) -> World:
     aboard()
     B.raise_all(w, log)
     spans.raise_all(w)
+    stairs.sink(w)
     if w.data.get("buildings"):
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)
