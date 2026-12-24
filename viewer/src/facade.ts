@@ -560,13 +560,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         surf.assign(mix(surf, surf.mul(vec3(0.32, 0.28, 0.26)), furn));
         const depthFade = float(1).div(hit.z.mul(0.55).add(1).pow(1.5));
         const busy1 = h2(iv.mul(3.7).add(seed.mul(29)), seed.mul(3)).mul(0.55).add(0.2), lampOn = mix(step(h1(rnd.add(31)), 0.40), step(let1, busy1).mul(step(h1(rnd.add(31)), 0.94)), work).toVar();
-        const telly = step(0.93, h1(rnd.add(35))).mul(oneMinus(work)), white1 = h1(seed.add(let1.mul(0.3)).add(7));
+        const telly = step(0.93, h1(rnd.add(35))).mul(oneMinus(work)), white1 = h1(seed.add(let1.mul(1.7)).add(7));
         const warm = mix(mix(vec3(1.0, 0.56, 0.24), vec3(1, 0.80, 0.56), h1(rnd.add(8))), mix(vec3(1.0, 0.84, 0.64), vec3(0.86, 0.95, 1.0), white1), work).toVar();
         warm.assign(mix(warm, vec3(0.35, 0.55, 1.0), telly));
         // at home the light falls off from the lamp; at work it is much the same everywhere, but the lights themselves stand out in the ceiling
         const lampAt1 = vec3(room.x.mul(h1(rnd.add(36)).mul(0.6).add(0.2)), mix(float(1.35), room.y.sub(0.35), step(0.5, h1(rnd.add(37)))), room.z.mul(h1(rnd.add(38)).mul(0.5).add(0.25))), off1 = hit.sub(lampAt1), fall = float(1.5).div(dot(off1, off1).add(0.6)).add(0.10).min(1.9);
-        const level = mix(h1(rnd.add(33)).pow(1.7).mul(0.95).add(0.10).mul(mix(fall, float(0.35), telly)), h1(let1.add(33)).mul(0.5).add(0.5), work);
-        const grid1 = mix(float(2.4), float(3.0), step(0.5, h1(seed.add(43)))), rows1 = step(0.55, h1(seed.add(47))), az = dv.mul(V.z).div(max(abs(V.y), 0.05)).toVar(), wx = abs(fract(hx.div(grid1)).sub(0.5)).mul(grid1), wz = abs(fract(hit.z.div(grid1).add(0.3)).sub(0.5)).mul(grid1);
+        const level = mix(h1(rnd.add(33)).pow(1.7).mul(0.95).add(0.10).mul(mix(fall, float(0.35), telly)), h1(let1.mul(5).add(33)).mul(0.75).add(0.35), work);
+        const own2 = let1.mul(37).add(seed), grid1 = mix(float(2.1), float(3.3), h1(own2.add(43))) /* (every tenant hangs its own lights) */, rows1 = step(0.55, h1(own2.add(47))), az = dv.mul(V.z).div(max(abs(V.y), 0.05)).toVar(), wx = abs(fract(hx.div(grid1).add(h1(own2))).sub(0.5)).mul(grid1), wz = abs(fract(hit.z.div(grid1).add(0.3)).sub(0.5)).mul(grid1);
         const tube = cover(wx, float(-1), mix(float(0.6), float(9), rows1), du).mul(cover(wz, float(-1), mix(float(0.3), float(0.07), rows1), az)), blurred = smoothstep(grid1.mul(0.35), grid1.mul(0.9), max(du, az));
         const tubes = mix(tube, mix(float(0.12), float(0.05), rows1), blurred).mul(select(top1a, float(1), float(0))).mul(work).mul(mix(float(7), float(13), rows1)).toVar();
         const inside = surf.mul(depthFade.mul(float(sky.day).mul(mix(float(0.13), float(0.14), curtain)))).add(surf.mul(level).mul(oneMinus(hit.z.div(room.z).mul(0.35))).add(tubes).mul(warm).mul(lampOn).mul(lamps.add(0.004))).toVar();
