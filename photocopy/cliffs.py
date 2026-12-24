@@ -810,6 +810,18 @@ def _desert(w) -> float:
     return float(np.clip((.2 - wet.value) / .08, 0, 1)) if wet else 0.
 
 
+def _iron(c: np.ndarray) -> float:
+    """0 to 1, how much the rock is red with iron, by its colour."""
+    return float(np.clip((c[0] / max(c[1], 1e-3) - 1.35) / .15, 0, 1))
+
+
+def _rusted(c: np.ndarray) -> np.ndarray:
+    """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
+    w = np.array([.3, .6, .1])
+    out = c * np.array([1.12, .96, .78]) ** _iron(c)
+    return out * ((c @ w) / (out @ w))
+
+
 def _tint(w, r: int, bedded: float) -> np.ndarray:
     """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
     are broad enough to be asked themselves."""
@@ -829,7 +841,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             pale = np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid) * (1 - .4 * hid)
             # (in a desert nothing grows on it, and every kind wears the same rust: there the eye knows best)
             says = .3 - .25 * _desert(w)
-            return np.clip((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale, .04, .62)
+            return np.clip(_rusted((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale), .04, .62)
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -1271,7 +1283,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     if pile and not (real and rock.stone["true"]):
         c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z))
     c *= (1 - (0 if real else .42) * deep)[:, None]
-    grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * (0 if real else .35 * (1 - dry))  # (no lichen in a desert)
+    grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * (0 if real else .35 * (1 - dry) * (1 - .8 * _iron(tint)))  # (no lichen in a desert, and hardly any on red rock: it crumbles too fast)
     c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
     # soil at the brink, as red as the subsoil is, and whatever grows on the ledges
     cap = np.clip(1.25 - under / (1.2 + 2.6 * B * (1 + n[0](x / 14, y * 0, z / 14)) + .3), 0, 1) * (.35 + .65 * B)
