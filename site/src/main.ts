@@ -227,6 +227,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     if (gone()) return;
     if (!a?.show) throw new Error(stage.trouble || 'The place did not open.');
     app = a;
+    a.onLost = () => lost(a);
     dress(next.frame);
     overhead(a, across(), spot);
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
@@ -283,6 +284,7 @@ stage.draft = async (lat, lon) => {
 stage.onDone = (f) => void forget(f);
 stage.onOver = (a) => {
   app = a;
+  a.onLost = () => lost(a);
   original?.remove();
   original = null;
   const s = a.doc.anchor;
@@ -294,6 +296,19 @@ stage.onOver = (a) => {
   better.clear();
 };
 
+/** The graphics card let go of the place one was in. Trying again leads back to the same view. */
+function lost(a: App): void {
+  if (app !== a || !now) return;
+  const u = new URL(address(a));
+  if (document.body.dataset.at === 'there' && a.show) u.hash = a.show.view;
+  history.replaceState(null, '', u);
+  original?.remove();
+  original = null;
+  put(false);
+  be('going');
+  trouble(new Error('The graphics card was lost.'), now);
+}
+
 function trouble(e: unknown, me: Going): void {
   console.error(e);
   const why = e instanceof Error ? e.message : String(e), shows = !!document.createElement('canvas').getContext('webgl2');
@@ -302,7 +317,7 @@ function trouble(e: unknown, me: Going): void {
   state.textContent = !navigator.onLine ? 'There is no connection, and the maps come over it.'
     : !shows ? 'This browser cannot draw in 3D: WebGPU and WebGL 2 are both missing or turned off. A current Chrome, Edge, Firefox or Safari can.'
     : /fetch|network|load failed|\b(403|404|429|5\d\d)\b/i.test(why) ? 'The open maps did not answer. They are public servers and may be busy.'
-    : /memory|device|lost|allocation/i.test(why) ? 'The graphics card ran out of room for this place. Closing other tabs often helps.'
+    : /memory|device|lost|allocation/i.test(why) ? 'The graphics card stopped drawing this place. It may have run out of room, and closing other tabs often helps.'
     : `This place could not be made. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
   acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash, me.shot, me.when); })] : []), word('Choose another place', () => home()));
