@@ -209,7 +209,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
       tint.assign(mix(tint, mix(vec3(1), tint, 0.5), inside));
       rough.assign(mix(rough, float(0.93), inside));
       col.assign(mix(col, vec3(0.022), rim.mul(0.75)));
-      rough.assign(mix(rough, float(0.6), rim));
+      rough.assign(mix(rough, float(0.8), rim));
     };
     const patched = float(look.patched).mul(age.mul(0.8).add(0.3)).mul(oneMinus(bridge)).toVar();
     mend(19, patched.mul(0.95), [0.35, 0.3], [2.4, 1.3], 11.3);
@@ -304,7 +304,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // the wheels have worn the tops of the stones smooth: there it shines the most. Between the tracks the tar stays dark, and
     // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain
     const rubbed = track.mul(mix(float(1), noise(vec2(s.div(7.3), t.div(0.83)).add(seed)).g.mul(0.7).add(noise(vec2(s.div(1.9), t.div(0.31)).add(seed)).b.mul(0.3)).mul(2), 0.4)).toVar(); // not evenly, as the lorries' tyres left it
-    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.36))).mul(rubbed.mul(1.6).add(0.55)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(0.6).add(oil.mul(0.4)).add(0.45))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
+    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.36))).mul(rubbed.mul(1.1).add(0.5)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(0.35).add(oil.mul(0.3)).add(0.4))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
     return four(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
