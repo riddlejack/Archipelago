@@ -624,3 +624,16 @@ def test_the_pavement_runs_on_over_a_ramp_to_a_garage_and_a_sunken_street_stays(
     assert np.allclose(w.ground[0][ramp], 8) and np.allclose(w.data["survey"][ramp], 8)
     assert np.allclose(w.ground[0][sunken], 6)
     assert (of(.4).ground[0] == ground).all()
+
+
+def test_the_flagstones_behind_a_wall_reach_the_ground_though_it_stands_a_finger_higher():
+    w = SimpleNamespace(height=lambda x, z: np.where(np.asarray(z) > -1.6, 3.0, 5.03) + 0 * np.asarray(x))
+    line, top = np.array([[0., 0.], [10., 0.], [20., 0.]]), np.full(3, 5.)
+    for q in (line, line[::-1]):
+        broad, rear = embank._rear(w, q, top, .9)
+        if rear is not None and rear.max() > 5.02:
+            assert broad == embank.HIGH and np.allclose(rear, 5.05)
+            break
+    else:
+        raise AssertionError("the walk ends short of the ground")
+    assert embank._rear(w, line, top - 3, .9) == (.9, None) and embank._rear(w, line, top, 2.8) == (2.8, None)
