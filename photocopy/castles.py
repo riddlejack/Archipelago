@@ -162,19 +162,19 @@ def on_walls(w, raw) -> int:
         return 0
     tree, forts, n = shapely.STRtree(walls), shapely.STRtree(strong), 0
     for i, (p, g, near, *rest) in enumerate(raw):
-        if not near or p.get("height") or p.get("num_floors") or p.get("parts") or not 12 < g.area < 500 or not len(tree.query(g, predicate="dwithin", distance=1.5)):
+        if not near or p.get("height") or p.get("num_floors") or any(q.get("height") for q, _ in p.get("parts") or ()) or not 12 < g.area < 500 or not len(tree.query(g, predicate="dwithin", distance=1.5)):
             continue
         same = any(strong[k].intersection(g).area > .5 * g.area for k in forts.query(g, predicate="intersects"))
         if same or p.get("class") is None and p.get("subtype") is None and TOWER.search(p.get("name") or ""):
-            raw[i] = ({**p, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
+            raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts")}, "rampart": True, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
             n += 1
     return n
 
 
 def old_town(w, raw) -> int:
-    """Within a town's wall nobody may put panels on a roof."""
+    """Within a town's wall nobody may put panels on a roof, or build in another way than the neighbours."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "city_wall"]
-    if sum(q.length for q in walls) < 400:
+    if not 400 < sum(q.length for q in walls) < 9000:  # (a wall as long as Xi'an's has a city of today within it)
         return 0
     rim, n = shapely.concave_hull(shapely.union_all(walls), ratio=.3).buffer(5), 0
     for i, (p, g, near, *rest) in enumerate(raw):

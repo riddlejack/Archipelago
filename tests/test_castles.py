@@ -163,6 +163,15 @@ def test_a_range_with_one_stair_drawn_stays_whole():
     assert raw[1][0]["range"] and "parts" not in raw[1][0] and raw[2][0]["range"] and "range" not in raw[3][0]
 
 
+def test_within_a_towns_wall_no_block_of_flats_stands():
+    from photocopy import vernacular as v
+    home = v.local({"cc": "FR"}, 48.636, -1.511)
+    for k in range(40):
+        p = {"id": str(k), "class": ["apartments", "hotel", None, "house"][k % 4], "old_town": True}
+        f = fa.choose(p, 9.0 + k % 14, 90 + 20 * k, "france", np.random.default_rng(k), (k * .37) % 1, False, True, None, home)
+        assert f in [fa.FAMILIES[n] for n, _ in home.low], (k, f)
+
+
 def test_a_fort_of_which_only_the_lighthouse_is_drawn_is_still_a_fort():
     from photocopy import landmarks
     from photocopy.buildings import Job, build_one

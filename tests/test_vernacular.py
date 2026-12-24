@@ -344,3 +344,14 @@ def test_a_church_drawn_twice_is_not_as_high_as_its_spire():
     assert B._body(whole, parts[:1]) == parts[:1]  # nothing to tell it by
     block = [({"height": 20}, whole), ({"height": 19}, tower)]
     assert B._body(whole, block) == block
+
+
+def test_an_old_wharf_is_one_tall_block_of_brick():
+    long = shapely.box(0, 0, 40, 16)
+    p = {"id": "a", "class": "apartments", "names": {"primary": "Anchor Brewhouse"}}
+    q = v.works(p, long.area, "GB")
+    assert q["works"] and 5 <= q["num_floors"] <= 7
+    assert len(v.plots([(q, long, True, np.asarray(long.exterior.coords)[:-1])], v.local({"cc": "GB"}, 51.504, -.075), {})) == 1
+    assert v.of_works("GB").skin == v.of_works("US").skin == fa.BRICK
+    for other, area, cc in (({"names": {"primary": "Village Stores"}}, 640, "GB"), ({"names": {"primary": "Wharf Cottage"}}, 90, "GB"), ({"names": {"primary": "Canary Wharf Tower"}, "height": 235}, 3000, "GB"), ({"names": {"primary": "Old Brewery"}}, 640, "MA")):
+        assert "works" not in v.works({"id": "b", **other}, area, cc)
