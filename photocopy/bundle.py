@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, screens, squeeze, stones, suburb, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, screens, squeeze, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
