@@ -6,7 +6,7 @@ import { clipped, fill } from './roads-field';
 import { Files, type Habit, type Way } from './roads-net';
 import type { Land } from './plot';
 
-const ASPHALT = 3, PAVING = 4, FAR = 15;
+const ASPHALT = 3, PAVING = 4, COBBLE = 12, FAR = 15;
 type Laid = [stone: number, r: number, g: number, b: number];
 
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
@@ -24,7 +24,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     for (let i = first; i < first + many; i++) {
       const o = i * POINT, a = 4 * Math.atan2(k.p[o + 3], k.p[o + 2]);
       u += Math.cos(a); v += Math.sin(a);
-      if (k.p[o + 10] > 0.05) { stand.put(spots.length, k.p[o], k.p[o + 1]); spots.push([k.p[o], k.p[o + 1], k.p[o + 10], r, o]); }
+      // (a street laid in stone from wall to wall counts as well: what lies beside it goes on in its stone, and no higher than the ground)
+      if (k.p[o + 10] > 0.05) { stand.put(spots.length, k.p[o], k.p[o + 1]); spots.push([k.p[o], k.p[o + 1], k.p[o + 10], r, o]); } else for (const d of [0, k.p[o + 4]]) { const x = k.p[o] + k.p[o + 2] * d, z = k.p[o + 1] + k.p[o + 3] * d; stand.put(spots.length, x, z); spots.push([x, z, 0, r, -1]); }
       if (i + 1 === first + many) break;
       const q = o + POINT, in_ = (e: number): number => Math.max(0.1, k.p[e + 4] - (k.p[e + 7] > 0.5 ? 0 : 0.45));
       fill([[k.p[o], k.p[o + 1], k.p[o] + k.p[o + 2] * in_(o), k.p[o + 1] + k.p[o + 3] * in_(o), k.p[q] + k.p[q + 2] * in_(q), k.p[q + 1] + k.p[q + 3] * in_(q), k.p[q], k.p[q + 1]]], half, n, (j, a_, b) => { walk.fill(1, j * n + a_, j * n + b + 1); });
@@ -112,6 +113,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], q = cell(...at(0.3));
     if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
   }
+  // under all that an old town has no slabs of concrete, which would show in every gap
+  if (habit.one) for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE;
   return laid;
 }
 

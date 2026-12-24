@@ -29,7 +29,7 @@ import numpy as np
 
 from . import buildings as B
 from . import facades as fa
-from . import geo, hues, net, squeeze, store, surface
+from . import crush, geo, hues, net, squeeze, store, surface
 from .raster import Grid
 
 KIT = 1
@@ -966,7 +966,7 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
     towns, which come before all of them: kit, latitude, longitude, kilometres."""
-    from . import crush, folk, oldtowns
+    from . import folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives
     held = []
