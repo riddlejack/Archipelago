@@ -242,6 +242,8 @@ export class Rocks {
   private readonly tint = new THREE.Color();
   /** the usual colour of the rock that the country is made of, where that is known */
   private kind: readonly number[] | null = null;
+  /** the feet of waterfalls: what the water has pulled down lies round the pool it dug */
+  private feet: { x: number; z: number; in: number; out: number; much: number }[] = [];
 
   static load(doc: WorldDoc, plants: Plants, layers: Layers, grain: Grain | null = null, growth: Grain | null = null): Rocks {
     const R = new Rocks(), ground = plants['ground'] as PlantGround | undefined;
@@ -252,6 +254,12 @@ export class Rocks {
     R.bare = BARE[doc.plants?.kind ?? ''] ?? BARE.temperate;
     R.kind = usualRock(doc);
     R.fall = new Fall(ground, R.sea);
+    R.feet = ((doc.water as { falls?: { each: { foot: number[]; high: number; wide: number }[] } } | undefined)?.falls?.each ?? []).map((f) => {
+      // where the river tumbles on from there it is among blocks; one that comes out on a plain has long buried its own in gravel
+      let low = f.foot[1];
+      for (let i = 0; i < 24; i++) low = Math.min(low, ground.height(f.foot[0] + Math.cos(i * 0.2618) * 90, f.foot[2] + Math.sin(i * 0.2618) * 90));
+      return { x: f.foot[0], z: f.foot[2], in: f.wide * 0.55, out: f.wide * 0.5 + f.high * 0.45 + 14, much: 0.12 + 0.88 * smooth(2.5, 10, f.foot[1] - low) };
+    });
     const shapes = Array.from({ length: SHAPES }, (_, i) => breaks(i));
     for (const lot of R.lots) for (const l of lot.levels) {
       const h = new Heap(l.cut, l.most, l.shade, shapes, (t) => R.skin(t, layers, MOSS[doc.plants?.kind ?? ''] ?? 0, grain, growth && doc.cliffs?.coat ? { low: doc.cliffs.coat.colours[0], at: (p, n, face, ...a) => coat(doc.cliffs!.coat!, growth, p, n, face, {}, ...a) } : null));
@@ -301,6 +309,12 @@ export class Rocks {
       const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
       const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
       if (show > much && !(c !== ROCK && this.wayside(x, z))) { much = show; deep = 0.33; }
+    }
+    for (const f of this.feet) {
+      const d = Math.hypot(x - f.x, z - f.z);
+      if (d > f.out || tier === PEBBLES || slope > 1.3) continue;
+      const lay = smooth(f.out, f.out * 0.7, d) * smooth(f.in * 0.6, f.in, d) * (w < 0 ? smooth(-7, -1.5, w) * 0.8 : 1 - 0.75 * smooth(3, 22, w)) * (0.35 + 0.9 * drifts(x / 9, z / 9, 6)) * f.much;
+      if (lay > much) { much = Math.min(1, lay); deep = 0.36; worn = false; }
     }
     if (river && much < 0.3) {
       // floods sort a river's stones: cobbles all over the bars in streaks, thinning up the bank and out into the current,
@@ -430,8 +444,10 @@ export class Rocks {
       const above = vFoot.x.div(max(vFoot.y, 0.05)).toVar();
       col.assign(mix(this.ground.colourNode(positionWorld.xz).mul(0.9), col, smoothstep(-0.05, 0.32, above.add(near.r.mul(0.2)).sub(0.1)).mul(0.6).add(0.4)));
       // (surf throws itself up a shore; a river wets its stones a hand high and no more)
-      const wet = smoothstep(mix(float(0.28), float(0.06), vWorn), mix(float(-0.12), float(-0.03), vWorn), positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(mix(float(0.35), float(0.06), vWorn)))).toVar();
+      const wet = smoothstep(mix(float(0.28), float(0.10), vWorn), mix(float(-0.12), float(-0.03), vWorn), positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(mix(float(0.35), float(0.06), vWorn)))).toVar();
       col.mulAssign(mix(float(1), float(0.42), wet));
+      // what a river never leaves dry has a skin of brown weed
+      col.mulAssign(mix(vec3(1), vec3(0.80, 0.78, 0.50), smoothstep(0.03, -0.10, positionWorld.y.sub(vFoot.z)).mul(vWorn).mul(near.b.mul(0.6).add(0.55)).min(1)));
       const snow = smoothstep(0.35, 0.65, own.y.add(near.r.sub(0.5).mul(0.3))).mul(vCol.w).mul(oneMinus(wet)).toVar();
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));
       own.assign(normalize(mix(own, vec3(0, 1, 0), snow.mul(0.5))));

@@ -32,7 +32,7 @@ from . import almanac
 
 FORMAT = 1
 HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent.parent / "earth")
-BYTES, TOUCHES, SOURCES, HANDS = 160_000, 400, 24, 40  # the most a file may hold
+BYTES, TOUCHES, SOURCES, HANDS = 200_000, 400, 24, 40  # the most a file may hold
 HEAVY = 280_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
 TERMS = "CC0-1.0"
@@ -442,7 +442,12 @@ ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "
 
 def write(q: dict) -> str:
     """The file as it is kept: the same words always in the same order, a touch a line, so that two people's lines seldom meet."""
-    say = lambda v: json.dumps(v, ensure_ascii=False)
+    out = _said(q, None)
+    return out if len(out.encode()) <= BYTES else _said(q, (",", ":"))  # a file that may just go in must not come back too large
+
+
+def _said(q: dict, apart: tuple | None) -> str:
+    say = lambda v: json.dumps(v, ensure_ascii=False, separators=apart)
 
     def line(t):  # a part of a thing a line as well
         if "parts" not in t:

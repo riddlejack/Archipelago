@@ -3,8 +3,8 @@
 // thrown thing follows, so nothing is kept from frame to frame. Drops are white in the sun, whitest with it behind them.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, fract, length, max, mix, normalize, oneMinus,
-  positionGeometry, positionWorld, pow, reflect, renderGroup, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
+  Discard, Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp, float, fract, length, lights, max, mix, normalize, oneMinus,
+  positionGeometry, positionWorld, pow, property, reflect, renderGroup, sin, smoothstep, texture, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { type Light, lampLight } from './lamplight';
 import type { WorldDoc } from './load';
@@ -36,6 +36,7 @@ export class Fountains {
       this.pools(f, g, pool);
       if (f.veils.length) this.veils(f, g, veil);
       if (f.jets.length) this.jets(f, g, drops);
+      for (const m of g.children) m.receiveShadow = true;
       this.group.add(g);
       this.each.push({ at: new THREE.Vector3(...f.at), r: f.r, group: g });
     }
@@ -92,23 +93,30 @@ export class Fountains {
       for (let i = 0; i < at.count; i++) stir.set([f.at[0], f.at[2], land ? land[0] + 0.03 + Math.sqrt((2 * (land[1] - land[2])) / G) * 0.35 : -9, mean], i * 4);
       g.setAttribute('stir', new THREE.BufferAttribute(stir, 4));
       const mesh = new THREE.Mesh(g, m);
-      mesh.receiveShadow = true;
       to.add(mesh);
     }
   }
 
-  /** What a cloud of drops at P sends to the eye, white: the sun through it and off it, the sky, and lamps after dark. */
-  private white(P: N): N {
+  /** Only the sun lights it, from wherever it looks: so the shadows of houses fall on the water too (kept-shadow.ts), and what else shines is added. */
+  private sunlit(m: THREE.MeshLambertNodeMaterial): THREE.MeshLambertNodeMaterial {
+    m.lightsNode = lights([this.sky.sun]);
+    m.normalNode = normalize(cameraViewMatrix.mul(vec4(this.sky.sunDir, 0)).xyz);
+    return m;
+  }
+
+  /** What a cloud of drops at P sends to the eye, white: how much of the sun goes through it and off it, and what comes from the sky, and from lamps after dark. */
+  private white(P: N): { sun: N; sky: N } {
     const sky = this.sky, all = sky.around(float(0.35)).toVar(), grey = vec3(dot(all, vec3(0.2126, 0.7152, 0.0722)));
-    const sun = sky.shade ? sky.shade.at(P) : float(1), on = dot(normalize(P.sub(cameraPosition)), sky.sunDir).toVar();
+    const on = dot(normalize(P.sub(cameraPosition)), sky.sunDir).toVar();
     const through = float(0.62).add(pow(clamp(on, 0, 1), 6).mul(1.9)).add(oneMinus(on.abs()).mul(0.12));
-    return sky.key.mul(sun).mul(through).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).div(Math.PI).add(mix(all, grey, 0.85).mul(1.25)).add(lampLight(P, float(0.6)).mul(0.6)).mul(0.92);
+    return { sun: through.mul(0.92), sky: mix(all, grey, 0.85).mul(1.25).add(lampLight(P, float(0.6)).mul(0.6)).mul(0.92) };
   }
 
   private drops(): THREE.Material {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), rest = property('vec3', 'vSkyOnWater') as N;
+    (m as N).emissiveNode = rest;
     const q = varying((positionGeometry as N).xy) as N, state = varying(vec4(0), 'vJet') as N, where = varying(vec3(0), 'vJetAt') as N;
-    m.vertexNode = Fn(() => {
+    m.positionNode = Fn(() => {
       const from = attribute('source', 'vec4') as N, go = attribute('go', 'vec4') as N, how = attribute('how', 'vec3') as N, life = from.w;
       const turn = this.time.div(life).add(how.x).toVar(), t = fract(turn).mul(life).toVar(), seed = fract(how.y.add(turn.floor().mul(0.381))).toVar();
       // no two clumps leave quite alike, nor does the pump push evenly
@@ -121,7 +129,7 @@ export class Fountains {
       p.addAssign(side.mul(facing.x).mul(wide.mul(2))).addAssign(up.mul(facing.y).mul(long.mul(2)));
       state.assign(vec4(old, seed, wide, t));
       where.assign(p);
-      return cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(p, 1)));
+      return p;
     })();
     m.colorNode = Fn(() => {
       const old = state.x, seed = state.y, d = length(q.mul(2)).toVar();
@@ -134,13 +142,16 @@ export class Fountains {
       const body = mix(cut, float(0.22), far).mul(smoothstep(1, 0.35, d)).toVar();
       const alpha = body.mul(mix(float(0.85), float(0.46), loose)).mul(smoothstep(1, 0.93, old)).toVar();
       If(alpha.lessThan(0.01), () => { Discard(); });
-      return vec4(this.white(where).mul(mix(float(0.78), float(1.08), grain.sub(0.35).mul(2.2).clamp(0, 1))), alpha);
+      const W = this.white(where), some = mix(float(0.78), float(1.08), grain.sub(0.35).mul(2.2).clamp(0, 1)).toVar();
+      rest.assign(W.sky.mul(some));
+      return vec4(vec3(W.sun.mul(some)), alpha);
     })();
     return m;
   }
 
   private veil(): THREE.Material {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = this.sunlit(new THREE.MeshLambertNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), rest = property('vec3', 'vSkyOnWater') as N;
+    (m as N).emissiveNode = rest;
     const F = varying(attribute('fall', 'vec4')) as N;
     m.colorNode = Fn(() => {
       const u = F.x, t = F.y.toVar(), when = this.time.sub(t).toVar(), P = positionWorld;
@@ -150,13 +161,16 @@ export class Fountains {
       const beads = n(u.mul(1.7), when.mul(1.35)).mul(0.6).add(n(u.mul(5.1), when.mul(3.1)).mul(0.4)).toVar(), apart = smoothstep(0.05, 0.5, t).toVar();
       const body = smoothstep(0.43, 0.68, string.add(beads.sub(0.5).mul(mix(float(0.15), float(0.8), apart)))).toVar(), alpha = body.mul(mix(float(0.42), float(0.66), apart)).mul(smoothstep(1, 0.9, F.z)).toVar();
       If(alpha.lessThan(0.01), () => { Discard(); });
-      return vec4(this.white(P).mul(beads.sub(0.3).mul(1.6).clamp(0.7, 1.05)), alpha);
+      const W = this.white(P), some = beads.sub(0.3).mul(1.6).clamp(0.7, 1.05).toVar();
+      rest.assign(W.sky.mul(some));
+      return vec4(vec3(W.sun.mul(some)), alpha);
     })();
     return m;
   }
 
   private pool(): THREE.Material {
-    const m = new THREE.MeshBasicNodeMaterial(), S = varying(attribute('stir', 'vec4')) as N, sky = this.sky;
+    const m = this.sunlit(new THREE.MeshLambertNodeMaterial()), rest = property('vec3', 'vSkyOnWater') as N, S = varying(attribute('stir', 'vec4')) as N, sky = this.sky;
+    (m as N).emissiveNode = rest;
     m.colorNode = Fn(() => {
       const P = positionWorld, from = P.xz.sub(S.xy).toVar(), d = length(from).toVar(), T = this.time;
       const n = (x: N, y: N): N => (texture(noiseTexture(), vec2(x, y)) as N).r;
@@ -168,12 +182,13 @@ export class Fountains {
       const nor = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), eye = normalize(cameraPosition.sub(P)).toVar(), c = clamp(dot(nor, eye), 0.02, 1), fres = pow(oneMinus(c), 5).mul(0.98).add(0.02).toVar();
       const ray = reflect(eye.negate(), nor).toVar();
       ray.y.assign(ray.y.abs().max(0.03));
-      const sun = sky.shade ? sky.shade.at(P) : float(1), glint = pow(clamp(dot(ray, sky.sunDir), 0, 1), 900).mul(60);
+      const glint = pow(clamp(dot(ray, sky.sunDir), 0, 1), 900).mul(60).toVar();
       // through it the stained stone of the bottom, with the light the ripples gather playing on it
-      const lit = sky.key.mul(sun).mul(max(sky.sunDir.y, 0)).div(Math.PI).add(sky.around(float(1)).mul(0.8)).add(lampLight(P, float(0.4)).mul(1.5)).toVar(), play = pow(clamp(oneMinus(h0.sub(1.2).abs().mul(2.6)), 0, 1), 3).mul(0.55).add(0.75);
-      const bottom = vec3(0.20, 0.27, 0.25).mul(lit).mul(play), foam = near.mul(smoothstep(0.42, 0.62, n(P.x.mul(1.3).add(T.mul(0.2)), P.z.mul(1.3)).mul(0.5).add(n(P.x.mul(3.7), P.z.mul(3.7).sub(T.mul(0.5))).mul(0.5)))).mul(0.65);
-      const water = mix(bottom, sky.clear(ray), fres).add(sky.key.mul(sun).mul(glint).mul(fres).mul(smoothstep(-0.02, 0.05, sky.sunDir.y)));
-      return mix(water, this.white(P), foam);
+      const lit = sky.around(float(1)).mul(0.8).add(lampLight(P, float(0.4)).mul(1.5)).toVar(), play = pow(clamp(oneMinus(h0.sub(1.2).abs().mul(2.6)), 0, 1), 3).mul(0.55).add(0.75);
+      const bottom = vec3(0.20, 0.27, 0.25).mul(play).toVar(), foam = pow(near, 2.2).mul(smoothstep(0.44, 0.66, n(P.x.mul(1.7).add(P.z.mul(0.9)).add(T.mul(0.2)), P.z.mul(1.7).sub(P.x.mul(0.9))).mul(0.5).add(n(P.x.mul(2.3).sub(P.z.mul(3.1)), P.z.mul(2.3).add(P.x.mul(3.1)).sub(T.mul(0.4))).mul(0.5)))).mul(0.6);
+      const W = this.white(P);
+      rest.assign(mix(mix(bottom.mul(lit), sky.clear(ray), fres), W.sky, foam));
+      return mix(bottom.mul(max(sky.sunDir.y, 0)).mul(oneMinus(fres)).add(glint.mul(fres).mul(Math.PI)), vec3(W.sun), foam);
     })();
     return m;
   }

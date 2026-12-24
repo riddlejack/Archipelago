@@ -456,6 +456,13 @@ def _thawed(w: World, up: np.ndarray) -> np.ndarray:
     return h["temperature_2m"] - .0065 * (up - here) > 8
 
 
+def _hollows(ground: np.ndarray, slope: np.ndarray, cell: float) -> np.ndarray:
+    """Where the last snow of a spring can lie: hollows, gullies and the foot of walls, that hold deep drifts and lie in shade. On an open
+    slab steeper than some fifty degrees none stays, and what is white and grey there is sunlit rock."""
+    dip = ndimage.gaussian_filter(ground, 24 / cell) - ndimage.gaussian_filter(ground, .5)
+    return (slope < .7) | ((dip > .8) & (slope < 1.2)) | ((dip > 2.5) & (slope < 2.4))
+
+
 def _classes(w: World):
     fine = Grid(w.grids[0].half, 2 * w.grids[0].n, w.grids[0].cx, w.grids[0].cz)
     w.data["fine"] = fine
@@ -483,6 +490,8 @@ def _classes(w: World):
             k = _wooded(w, r, k)
             wood = k == surface.FOREST
             k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
+            if sat is not None:  # and no wood is grey: far off its crowns would be drawn in the colour of the rock that was seen there
+                k[wood & (slope > .45) & _grey(sat, g.cell)] = surface.ROCK
         if r == 0 and w.data.get("terraces") is not None:
             walls, land = (np.kron(q, np.ones((2, 2), bool)) for q in w.data["terraces"])
             k[land & (k == surface.ROCK)] = surface.SCRUB
@@ -495,7 +504,7 @@ def _classes(w: World):
         sand = w.data.get("sand", {}).get(r)
         if sand is not None:
             stones = coast.stony(w, r, sand)
-            for m, kind in ((sand & ~stones, surface.SAND), (stones, surface.GRAVEL)):
+            for m, kind in ((sand & ~stones, surface.SAND), (stones, surface.ROCK if coast.hard(w) else surface.GRAVEL)):
                 k[np.kron(m, np.ones((2, 2), bool)) if r == 0 else m] = kind
             k[(np.kron(stones, np.ones((2, 2), bool)) if r == 0 else stones) & (slope > .16)] = surface.ROCK
         reef = w.data.get("reef", {}).get(r)
@@ -516,6 +525,8 @@ def _classes(w: World):
             k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
         if face is not None and r < 2:
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
+        if r:  # nothing loose lies steeper than some forty degrees, whatever a map calls the whole mountainside
+            k[(k == surface.GRAVEL) & (slope > .82)] = surface.ROCK
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
@@ -537,6 +548,9 @@ def _classes(w: World):
             # beaches and salt are as bright; snow needs a month cold enough for it at that height
             snow &= surface.freezing(w.frame.lat, w.when.month, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation)
             snow &= ~_thawed(w, ground.repeat(2, 0).repeat(2, 1) + w.origin_elevation if r == 0 else ground + w.origin_elevation) | (False if cov is None else cov == 70)
+            if r and snow.any() and cov is not None:  # (a glacier hangs as steep as it likes)
+                snow &= _hollows(ground, slope, g.cell) | (cov == 70) | (surface.warmth(w.frame.lat, w.when.month, ground + w.origin_elevation) < 1)
+                snow = ndimage.binary_closing(snow, iterations=1)
             k[snow & (k != surface.ASPHALT)] = surface.SNOW
             k[_lying(w, (np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground) + w.origin_elevation) & (k != surface.ASPHALT)] = surface.SNOW
             sat = surface.relight(sat, k, np.kron(ground, np.ones((2, 2), np.float32)) if r == 0 else ground, grid.cell)
@@ -584,6 +598,12 @@ def _wooded(w: World, r: int, k: np.ndarray) -> np.ndarray:
         tall = np.where(_flown(scan), (scan.surface - scan.ground > 2.4) & (scan.veg > 0), tall)
     near = ndimage.distance_transform_edt(~tall) * cell <= max(1.5 * cell, 14)
     return np.where((k == surface.FOREST) & ~near, surface.SCRUB, k).astype(k.dtype)
+
+
+def _grey(sat: np.ndarray, cell: float) -> np.ndarray:
+    """Where the satellite saw pale rock with no more than a little green between."""
+    r, g, b = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(3))
+    return (g < 1.06 * r) & (b > .72 * r) & (g > .06)
 
 
 def _flown(scan) -> np.ndarray:
