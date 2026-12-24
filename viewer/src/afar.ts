@@ -332,9 +332,10 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
   const grey = vec3(...doc.bare), dark = grey.dot(vec3(0.3, 0.6, 0.1)), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
   // (what is bright and has a hue is pale rock or straw)
   const hue = max(max(seen.r, seen.g), seen.b).sub(min(min(seen.r, seen.g), seen.b)).div(max(light, 0.01)), here = on.mul(smoothstep(doc.low, doc.low + 160, p.y)).mul(smoothstep(0.42, 0.22, hue)).toVar();
-  const share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).toVar();
+  // (on a wall over some 55 degrees none stays but in the gullies and on the ledges, half of it at the most, however white the cells there run together)
+  const sheer = smoothstep(0.68, 0.52, stands).toVar(), share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).mul(sheer.mul(-0.45).add(1)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(0.6)).div(size).add(by)) as N);
-  const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
+  const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(sheer.mul(0.5)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
   const soft = smoothstep(8, 60, foot).mul(0.16).add(0.03);
   return { snow: smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)), bare: mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)) };
 }
