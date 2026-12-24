@@ -36,7 +36,7 @@ To set it up once, with [Claude Code](https://code.claude.com/docs/en/setup) and
     gh secret set CLAUDE_CODE_OAUTH_TOKEN --env judge -R riddlejack/Archipelago
     gh variable set PLACES --body on -R riddlejack/Archipelago
 
-**Approve, and never press Merge.** The robot writes the one file that was judged into main, with its sender as the author, and closes the pull request. A merge can bring along more than its list of files shows. Only a pull request of your own is yours to merge: GitHub lets nobody approve their own.
+**Approve, and never press Merge.** The robot writes the one file that was judged into main, with its sender as the author, and closes the pull request. A merge can bring along more than its list of files shows. GitHub lets nobody approve their own: for a place of yours choose "Run workflow" on the Actions page, give its number and tick the box. It still comes in only if the review finds it better.
 
 To review on your own machine, with the Claude Code you are signed in to (`python -m photocopy.referee judge --dir review` in place of `sheets` and `tally`), or with agents or eyes of your own:
 

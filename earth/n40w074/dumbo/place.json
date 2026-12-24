@@ -1,0 +1,12 @@
+{
+  "photocopy": 1,
+  "name": "Dumbo",
+  "at": [40.7029, -73.9896],
+  "within": 700,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [40.7029, -73.9896], "bearing": 340, "when": "2026-10-10T13:00"},
+  "touches": [
+    {"story": "In the 1970s the people who lived in these warehouses wanted a name no developer would touch. They settled on Dumbo, for Down Under the Manhattan Bridge Overpass. It did not keep anybody away.", "title": "A name to scare off developers", "at": "40.70310,-73.98952", "why": "told in Brownstoner's history of how Dumbo got its name"}
+  ]
+}

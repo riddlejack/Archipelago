@@ -26,7 +26,7 @@ const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, met
   gloss: [0.006, 0.006, 0.007, 0.16, 0, 0.8, 0.6], plastic: [0.020, 0.020, 0.021, 0.58, 0, 0, 1], rubber: [0.0135, 0.0133, 0.013, 0.88, 0, 0, 0.16], chrome: [0.66, 0.67, 0.69, 0.09, 1, 0, 0.5],
   alloy: [0.47, 0.48, 0.49, 0.36, 0.55, 0.3, 0.55], steel: [0.10, 0.10, 0.105, 0.45, 0.4, 0, 1], disc: [0.20, 0.185, 0.17, 0.38, 0.9, 0], gap: [0.006, 0.006, 0.006, 0.9, 0, 0], seam: [1, 1, 1, 0.7, 0, 0],
   trim: [0.036, 0.035, 0.034, 0.8, 0, 0], liner: [0.26, 0.25, 0.235, 0.95, 0, 0], seat: [0.040, 0.040, 0.042, 0.85, 0, 0], dash: [0.017, 0.017, 0.018, 0.72, 0, 0], screen: [0.012, 0.012, 0.013, 0.12, 0, 0],
-  glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.64, 0.65, 0.66, 0.36, 0.6, 0.3], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
+  glass: [0.010, 0.012, 0.012, 0.05, 0, 1, 0.3], tinted: [0.006, 0.006, 0.006, 0.05, 0, 1, 0.3], lens: [0.30, 0.31, 0.32, 0.08, 0.3, 1, 0.4], reflector: [0.60, 0.61, 0.62, 0.2, 0.9, 0.3], beam: [0.62, 0.65, 0.68, 0.1, 0.3, 0.5], drl: [0.42, 0.44, 0.46, 0.30, 0, 0.3],
   tail: [0.125, 0.004, 0.005, 0.16, 0, 1, 0.5], tail_lit: [0.36, 0.010, 0.012, 0.24, 0, 0.6, 0.5], amber: [0.27, 0.075, 0.008, 0.24, 0, 0.6, 0.5], reverse: [0.50, 0.50, 0.50, 0.24, 0, 0.6, 0.5],
   under: [0.008, 0.008, 0.008, 0.95, 0, 0], skin: [0.40, 0.25, 0.18, 0.6, 0, 0], cloth: [0.05, 0.055, 0.08, 0.9, 0, 0], hair: [0.02, 0.014, 0.01, 0.8, 0, 0],
   sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
@@ -99,7 +99,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
   const plain = one, painted = is('paint'), second = is('paint2');
   // some paint is plain, some has metal flake in it; black and white mostly plain
   const seed = wheel ? B.w : fract(B.w.mul(53.7)), bright = wheel ? float(0) : dot(C.xyz, vec3(0.33)), flaked = wheel ? float(0) : painted.mul(step(0.30, seed)).mul(drop(0.62, 0.55, bright)).mul(smoothstep(0.004, 0.02, bright));
-  const base = varying(vec4(wheel ? plain.rgb : mix(mix(mix(plain.rgb, C.xyz, painted), C.xyz.mul(f.nor.w.mul(0.27).add(0.03)).add(0.003), is('seam')), select(D.x.lessThan(0), C.xyz, unpacked(D.x)), second), plain.a)) as N;
+  const base = varying(vec4(wheel ? plain.rgb : mix(mix(mix(plain.rgb, C.xyz, painted), C.xyz.mul(f.nor.w.mul(0.32).add(0.10)).add(0.003), is('seam')), select(D.x.lessThan(0), C.xyz, unpacked(D.x)), second), plain.a)) as N;
   const more = varying(vec4(mix(two.x, float(0.62), flaked), two.y, two.z, f.nor.w)) as N;
   const lamps = wheel ? float(0) : fract(B.z.mul(0.5)).mul(2), brake = wheel ? float(0) : floor(B.z.mul(0.5).add(0.01));
   const dark = sky.darkness, on = lamps.mul(dark);
@@ -110,7 +110,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15)))) as N;
   // of a wheel, where on it a point lies: it wears no plates
   const kind = varying(wheel ? vec4(0, P.y, P.z, P.x) : vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
-  const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse'))) as N;
+  const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2))) as N;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
   m.colorNode = Fn(() => {
@@ -118,7 +118,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     if (!wheel) {
       // the picture on a plate
       If(kind.x.greaterThan(0.5), () => {
-        const sign = step(2.5, kind.x), pair = floor(kind.w.mul(SHEET.pairs)).mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
+        const sign = step(2.5, kind.x), n = kind.w.mul(SHEET.pairs), which = select(kind.y.lessThan(mix(float(k.sheet.userData.cut[0]), float(k.sheet.userData.cut[1]), step(1.5, kind.x))), floor(n), floor(fract(n).mul(SHEET.pairs))), pair = which.mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
         const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), SHEET.foot + 2)), sign).div(vec2(SHEET.w, SHEET.h));
         const px = texture(k.sheet, at).level(clamp(L.mul(0.62).log2(), 0, 6)).rgb;
         col.assign(px);
@@ -145,7 +145,9 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
       // a lamp's glass is ribbed inside
       if (!wheel) If(ribbed.greaterThan(0.5), () => {
         const c = abs(fract(vec2(p.x.add(p.z), p.y).mul(150)).sub(0.5));
-        col.mulAssign(mix(float(1), max(c.x, c.y).mul(0.9).add(0.67), drop(float(3.5), float(1.5), L)));
+        // and a headlamp's in upright flutes, each a small lens: a bright line of sky beside a dark one of street
+        const flute = abs(fract(p.x.mul(85)).sub(0.5)).mul(2), deep = flute.mul(flute).mul(0.95).add(0.18), old = step(1.5, ribbed);
+        col.mulAssign(mix(mix(float(1), float(0.6), old), mix(max(c.x, c.y).mul(0.9).add(0.67), deep, old), mix(drop(float(3.5), float(1.5), L), drop(float(16), float(7), L), old)));
       });
       // road dirt: low down, behind the wheels and up the tail, more on some cars than others
       const take = more.z.mul(k.dirt).mul(dusty.x.pow(3).mul(1.6).add(0.15)), y = wheel ? p.y.mul(0.6) : p.y, u = vec2(p.z.add(p.x.mul(0.6)), p.y.add(p.x.mul(0.35)));
