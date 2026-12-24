@@ -10,6 +10,7 @@ whatever gets better in the builder gets better in the kits by baking them again
     python -m photocopy.kits harvest WORLD --out DIR                       the same out of a world that is there already
     python -m photocopy.kits all --out DIR --jobs 2                        every place in PLACES, and kits/index.json
     python -m photocopy.kits streets --out DIR                             how each country lays its streets, told again to the kits there
+    python -m photocopy.kits air --out DIR                                 the haze, dust and cloud of a fair day there (kitsky.py)
     python -m photocopy.kits index --out DIR                               only the index, from the kits that lie there
 """
 
@@ -1174,7 +1175,7 @@ def _one(job) -> tuple[str, float, str]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="photocopy.kits", description="Kits for the website's drafts.")
-    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets", "renew"))
+    ap.add_argument("do", choices=("bake", "harvest", "all", "index", "streets", "renew", "air"))
     ap.add_argument("world", nargs="?", type=Path)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--at", action="append", default=[], help="LAT,LON")
@@ -1192,6 +1193,9 @@ def main(argv: list[str] | None = None) -> int:
                 streets(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
         return 0
+    if a.do == "air":  # the haze and the cloud of a fair day there
+        from . import kitsky
+        return 0 if kitsky.tell(a.out) else 1
     if a.do == "renew":  # after the library or the colours of walls were made again; an afternoon's baking is not needed for that
         for f in sorted((a.out / "kits").glob("*.json")):
             if f.name != "index.json":
