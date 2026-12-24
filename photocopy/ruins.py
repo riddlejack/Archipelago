@@ -11,6 +11,8 @@ import re
 import numpy as np
 import shapely
 
+from . import eastern
+
 FALLEN = {"ruins", "archaeological_site", "ruin"}
 SITES = {"historic_site", "archaeological_site", "ruin", "ruins", "monument"}  # what those who list places call one
 STREETS = {"motorway", "trunk", "primary", "secondary", "tertiary", "residential", "living_street"}
@@ -31,10 +33,10 @@ def _said(f) -> bool:
 def _lived_in(f) -> bool:
     """Does the map know anything of a building that only one in use has? A guard's hut and a hotel stand among the ruins too."""
     p = f.props
-    return bool(p.get("class") or p.get("subtype") or p.get("num_floors") or p.get("roof_material") or p.get("roof_shape")) or bool(p.get("names") and re.search(r"(?i)hotel|lodge|museum|museo|caf|office|toilet|baño|church|iglesia", str(p["names"].get("primary"))))
+    return bool(p.get("has_parts") or p.get("class") or p.get("subtype") or p.get("num_floors") or p.get("roof_material") or p.get("roof_shape")) or bool(p.get("names") and re.search(r"(?i)hotel|lodge|museum|museo|caf|office|toilet|baño|church|iglesia", str(p["names"].get("primary"))))
 
 
-def fallen(near: dict) -> list:
+def fallen(near: dict, cc: str = "") -> list:
     """The buildings that are ruins: those that the map calls so, and in the midst of an old site away from any street those that it knows nothing else of."""
     houses = [f for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     site = [f.geom for k in ("land_use", "land", "infrastructure") for f in near.get(k, []) if _said(f) and f.geom.geom_type in ("Polygon", "MultiPolygon")]
@@ -49,12 +51,13 @@ def fallen(near: dict) -> list:
         n = len(homes.query(at, predicate="dwithin", distance=200))
         return n >= 8 and n > .2 * len(every.query(at, predicate="dwithin", distance=200))
 
+    stands = {id(houses[i]) for i in eastern.halls(cc, eastern.outlines(near, houses))}  # nobody lives in the Forbidden City, and it has its roofs
     out = []
     for f in houses:
         if _said(f):
             out.append(f)
             continue
-        if _lived_in(f) or f.props.get("height"):
+        if id(f) in stands or _lived_in(f) or f.props.get("height"):
             continue
         at = f.geom.centroid
         if ground is not None and ground.contains(at):
@@ -86,7 +89,7 @@ def fell(w) -> int:
     """Take the ruins out of the houses and put their walls among the walls. Returns how many there were."""
     from .sources.overture import Feature
     near = w.data["near"]
-    gone = fallen(near)
+    gone = fallen(near, (getattr(w, "place", None) or {}).get("cc") or "")
     if not gone:
         return 0
     ids = {id(f) for f in gone}
