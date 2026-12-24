@@ -6,7 +6,7 @@ import { clipped, fill } from './roads-field';
 import { Files, type Habit, type Way } from './roads-net';
 import type { Land } from './plot';
 
-const PAVING = 4, FAR = 15;
+const ASPHALT = 3, PAVING = 4, FAR = 15;
 type Laid = [stone: number, r: number, g: number, b: number];
 
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
@@ -40,6 +40,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
   for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;
+  // (the tar just off a kerb counts too: what lies between two pavements on an island in the road is as high as they are)
+  for (let o = 5 * n; o < n * (n - 5); o++) if (of[o] === ASPHALT && !deep[o]) for (const q of [2, 5]) if (walk[o - q] || walk[o + q] || walk[o - q * n] || walk[o + q * n]) { deep[o] = 1; break; }
   if (wet) { // out to a quay's edge it is as high as anywhere; the last step to it is the quay's own
     const w = 2 * half, by = (i: number, j: number): boolean => { for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (wet[Math.min(w - 1, Math.max(0, j + b)) * w + Math.min(w - 1, Math.max(0, i + a))]) return true; return false; };
     for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) if (by(i, j)) for (let b = 0; b < cells; b++) for (let a = 0; a < cells; a++) { const o = (j * cells + b) * n + i * cells + a; all[o] = 0; deep[o] = 1; }

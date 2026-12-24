@@ -55,7 +55,7 @@ interface Side { x: number; z: number; ex: number; ez: number; who: number }
 
 /** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there; `bare`: streets without a kerb. */
 export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad, bare: Way[]): Fronts {
-  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' ? undefined : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
+  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' || plot.old ? undefined : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
   const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
 
   // ---- how each is built, along points a step apart
@@ -224,7 +224,9 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
           const t = k / m, at = (e: number): number => P[o + e] * (1 - t) + P[q + e] * t, u = at(2), v = at(3), c = Math.hypot(u, v) || 1, w = at(4) + 0.24, x = at(0) + (u / c) * w, z = at(1) + (v / c) * w;
           if (P[o + 7] > 0.5 || P[o + 4] < 0.6 || Math.max(Math.abs(x), Math.abs(z)) > REACH) { l.push({ x, z, u: u / c, v: v / c, who: -2, far: 0 }); continue; }
           const [who, far] = ray(x, z, u / c, v / c, 19);
-          l.push({ x, z, u: u / c, v: v / c, who, far });
+          let over = false; // (from an island in the road one looks at the houses beyond it)
+          for (let s = 1; s < far && !over; s += 1.5) over = field.read(x + (u / c) * s, z + (v / c) * s) < -0.3;
+          l.push({ x, z, u: u / c, v: v / c, who: over ? -2 : who, far: over ? 0 : far });
         }
       }
       lined.push(l);

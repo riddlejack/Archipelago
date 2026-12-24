@@ -5,7 +5,8 @@ their streets stop at a wall or a ring road: so each is a circle of a few kilome
 facades.py and vernacular.py, or the ones below) and names the kit that rough drafts use inside it (kits.py; it is made at the row's first spot).
 A row may also lend a kit made elsewhere, where a town is built like another one nearby.
 
-Colours are those of the wall in plain daylight, as in vernacular.py; one written twice is twice as common.
+Colours are those of the wall in plain daylight, as in vernacular.py; one written twice is twice as common. (Import `facades` before this module: that
+one asks vernacular.py, which asks this.)
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ _TERRACE = "#b9a78e #a9997f #c4b59c"
 
 HOUSES = (
     # --- India
-    F("pink haveli", "#c67a5c #cc8263 #bf7054 #d18c6d #c4775b #cf8a72", skin=STUCCO, trim="#f0e4d4 #ecdcc8", sash="#5b4030 #7a5a40 #efe4d4", accent="#5b4030 #3f5f56 #7a4a36", fh=3.3, gh=3.7, bay=2.3, ww=.85, wh=1.55, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.9, base=.2,
+    F("pink haveli", "#c86a4a #c4623f #cd7757 #bf5f44 #d08468 #c86a4a", skin=STUCCO, trim="#f0e4d4 #ecdcc8", sash="#5b4030 #7a5a40 #efe4d4", accent="#5b4030 #3f8078 #4a7a6a #7a4a36", fh=3.3, gh=3.7, bay=2.3, ww=.85, wh=1.55, sill=.7, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.9, base=.2,
       cornice=(.45, .3), brackets=True, balcony=JULIET, balconies=.45, shops=.92, sides=.3, stain=.35, roof=_TERRACE, roof_skin=STUCCO),
     F("blue haveli", "#7ea3cf #8db0d8 #6f96c6 #9dbcdd #a9c3de #7ea3cf #d8d3c6 #c29a72", skin=STUCCO, trim="#cfdbe6 #d8c4a4", sash="#5b4030 #35608a", accent="#5b4030 #2f5f8f #35604f", fh=3.1, gh=3.3, bay=2.7, ww=.8, wh=1.35, sill=.8, panes=(2, 2), arch=1, surround=FRAME, reveal=.2, band=.3,
       cornice=(.35, .22), balcony=JULIET, balconies=.3, shops=.35, sides=.3, stain=.4, roof=_TERRACE, roof_skin=STUCCO),
@@ -38,7 +39,7 @@ HOUSES = (
     F("fort house", "#efeadd #ece6d6 #e6d3a0 #dcb868 #efeadd #d9cfba", skin=STUCCO, trim="#efeadd #f2efe6", sash="#5b4030 #efece2", accent="#5b4030 #35604f #4f6a5a", fh=3.6, gh=3.6, bay=3.0, ww=1.1, wh=1.75, sill=.7, panes=(2, 3), surround=FRAME, reveal=.24, shutters=.85, cornice=(.1, .2), pitched=1, kind="hipped",
       pitch=.55, eaves=.7, porch=.35, full=.8, shops=.3, sides=.5, stain=.35, roof=_TILES, roof_skin=TILE),
     # --- North Africa and the Near East
-    F("medina ochre", "#cbb189 #c3a77c #d6c19b #bca079 #d9c8a8 #cdb48c", skin=STUCCO, trim="#d6c19b #cbb189", sash="#5b4030 #35604f", accent="#5b4030 #6b4a30 #35604f", fh=3.2, gh=3.4, bay=4.2, ww=.65, wh=.95, sill=1.4, panes=(2, 2), arch=1, surround=NONE, reveal=.3, cornice=(.05, .2), sides=.2, stain=.45,
+    F("medina ochre", "#c6a97e #bd9e70 #d0b88e #b18f64 #d6c3a0 #c9ae84", skin=STUCCO, trim="#d6c19b #cbb189", sash="#5b4030 #35604f", accent="#5b4030 #6b4a30 #35604f", fh=3.2, gh=3.4, bay=4.2, ww=.65, wh=.95, sill=1.4, panes=(2, 2), arch=1, surround=NONE, reveal=.3, cornice=(.05, .2), sides=.2, shops=.5, stain=.6,
       roof="#c9b590 #b8a47e", roof_skin=STUCCO),
     F("white and blue house", "#f1efe9 #efece5 #f3f1ec", skin=STUCCO, trim="#f1efe9 #2f73b5", sash="#2f73b5 #2a68a8", accent="#2f73b5 #2a68a8 #3a80c0", fh=3.0, gh=3.2, bay=3.2, ww=.85, wh=1.2, sill=.9, panes=(2, 2), arch=1, surround=NONE, reveal=.26, shutters=.6, cornice=(.05, .15), balcony=JULIET, balconies=.35, sides=.3,
       roof="#e6e2d8 #dcd6c8", roof_skin=STUCCO),
@@ -52,7 +53,7 @@ HOUSES = (
     F("bath stone terrace", "#d3b984 #cbb07a #dcc594 #c2a873 #d6be8c", skin=ASHLAR, trim="#dcc594 #d3b984", sash="#f2efe7", accent="#141416 #1d2a3a #17261f #4f1a1a", fh=3.3, gh=3.6, bay=2.1, ww=1.0, wh=1.95, sill=.6, panes=(3, 4), surround=FRAME, reveal=.16, band=.5, base=.4, cornice=(.35, .4), pitched=.9, pitch=.75,
       eaves=.08, chimney=.95, thick=.09, shops=.35, sides=.3, roof="#4b4e54 #55575b #5d5f66", roof_skin=SLATE),
     # --- the harbours of the north
-    F("hanse house", "#c4835a #d6ae66 #ab5a44 #8c9b86 #e3d8c0 #7d8c98 #c99a86 #dcc79a #9a4a3c #b9a88c", skin=STUCCO, trim="#efe6d2 #e0d2b4", sash="#efeadd #4a3a2c", accent="#4a3a2c #2f4a3a #5b231d", fh=3.0, gh=3.7, bay=1.75, ww=.95, wh=1.75, sill=.65, panes=(2, 3), surround=FRAME, reveal=.12, band=.5, base=.3, cornice=(.2, .3),
+    F("hanse house", "#c98048 #d9ab48 #b5442f #93a588 #e6dcc6 #8d949a #cf9a80 #e0cc94 #a83f34 #c0ad8c #d08a3a", skin=STUCCO, trim="#efe6d2 #e0d2b4", sash="#efeadd #4a3a2c", accent="#4a3a2c #2f4a3a #5b231d", fh=3.0, gh=3.7, bay=1.75, ww=.95, wh=1.75, sill=.65, panes=(2, 3), surround=FRAME, reveal=.12, band=.5, base=.3, cornice=(.2, .3),
       pitched=1, pitch=1.25, eaves=.1, gable=.95, shops=.6, stoop=.3, sides=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
     F("gamla stan house", "#c98a42 #bf6f3c #d6a44c #b0543a #dfc084 #c97f4a #d8b06a #c4614a", skin=STUCCO, trim="#d9c39a #cdb48a", sash="#efeadd #5b3b2c", accent="#3f5a4a #5b3b2c #4a3a2c", fh=3.1, gh=3.6, bay=2.0, ww=.95, wh=1.6, sill=.75, panes=(2, 3), surround=FRAME, reveal=.1, base=.25, cornice=(.15, .2), pitched=1, pitch=.85,
       eaves=.15, gable=.35, chimney=.7, shops=.6, sides=.2, roof="#7d4634 #4b4e54 #6b4a40", roof_skin=TILE),
@@ -86,7 +87,7 @@ HOUSES = (
       roof="#a99a84 #998a74", roof_skin=STUCCO),
     F("hanok", "#e6e0d2 #dfd8c8 #ebe6da #d8cfbc", skin=STUCCO, trim="#5b4030 #6b4a34 #4a3628", sash="#6b4a34 #e6dfcc", accent="#5b4030 #4a3628", fh=2.7, gh=2.9, bay=2.4, ww=1.4, wh=1.3, sill=.8, panes=(4, 4), surround=FRAME, reveal=.07, cornice=(0, 0), frame=1, pitched=1, pitch=.6, eaves=1.05, gable=0, thick=.16, sides=.1,
       shops=.3, roof="#4a4c50 #55575b #3f4145", roof_skin=TILE),
-    F("yellow shophouse", "#dcac50 #d6a246 #e3b962 #dfb35a #cf9a42 #e6c67c", skin=STUCCO, trim="#e6c67c #dcac50 #efe6d2", sash="#5b3b28 #6b4a30", accent="#5b3b28 #4a3322 #35604f", fh=3.0, gh=3.3, bay=2.2, ww=1.1, wh=1.6, sill=.6, panes=(2, 2), surround=NONE, reveal=.14, shutters=.8, band=.3, cornice=(.05, .12), pitched=1, pitch=.6, eaves=.6,
+    F("yellow shophouse", "#dfa632 #daa02e #e4b144 #d99b2c #cf9330 #e3ba62 #dfa632 #8fa4cc", skin=STUCCO, trim="#e6c67c #dcac50 #efe6d2", sash="#5b3b28 #6b4a30", accent="#5b3b28 #4a3322 #3f8fb5 #35604f", fh=3.0, gh=3.3, bay=2.2, ww=1.1, wh=1.6, sill=.6, panes=(2, 2), surround=NONE, reveal=.14, shutters=.8, band=.3, cornice=(.05, .12), pitched=1, pitch=.6, eaves=.6,
       gable=0, balcony=TIMBER, balconies=.5, shops=.92, sides=.1, stain=.5, roof="#7a5a48 #6b5040 #85634f #5f4a3e", roof_skin=TILE),
     # --- Africa's coasts
     F("cape malay house", "#5f9fc0 #d9628a #8abf6a #e6a03c #7a5fa8 #e6d25a #4fae9a #d9503f #efe9da #f08a5c", skin=STUCCO, trim="#f2efe6", sash="#f2efe6 #5b4030", accent="#5b4030 #f2efe6 #22405f", fh=3.4, gh=3.5, bay=2.6, ww=1.05, wh=1.75, sill=.7, panes=(3, 4), surround=NONE, reveal=.14, shutters=.2, cornice=(.18, .4), stoop=.5, sides=.2,
