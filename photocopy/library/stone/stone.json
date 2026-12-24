@@ -286,7 +286,11 @@
       "colour": "sandstone-skin.webp",
       "relief": "sandstone-skin-relief.webp"
      },
-     "bytes": 426154
+     "bytes": 792256,
+     "other": {
+      "colour": "sandstone-bare.webp",
+      "relief": "sandstone-bare-relief.webp"
+     }
     }
    ]
   },

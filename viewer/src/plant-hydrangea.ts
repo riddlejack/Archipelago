@@ -28,7 +28,7 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   for (const t of shoots) air.add(t.p);
   const live = shoots, top = flower ? mixed(leaf, petal(flower), 0.40) : leaf, tone = 0.94 + r() * 0.12;
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
-  g.core(live, scale(mixed(leaf, [.10, .08, .05], 0.3), 0.55), mulberry(seed + 2));
+  g.core(live, scale(mixed(leaf, [.10, .08, .05], 0.3), 0.8), mulberry(seed + 2), 0.84);
   shoots.forEach((t, i) => {
     const sky = Math.min(1, air.open(t.p) * 1.2), blooms = flower && t.p.y > 0.30 * H && r() < 0.62, x = new V(1, 0, 0).cross(t.way).normalize(), z = t.way.clone().cross(x), turn = r() * 6.283;
     const big = 0.062 + r() * 0.036; // (a head is as large on a low bush as on a tall one)
@@ -48,6 +48,14 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   for (let i = 0; i < low; i++) {
     const a = i * GOLDEN + ph, k = sag(a) * (0.66 + 0.26 * r()), d = new V(Math.cos(a), 0, Math.sin(a)), foot = d.clone().multiplyScalar(rad * k).setY(H * (0.07 + 0.25 * r()) + 0.03);
     blade(g, foot, d.addScaledVector(dirOn(r), 0.5).addScaledVector(UP, 0.12).normalize(), 0.12 + r() * 0.06, scale(leaf, tone * (0.80 + r() * 0.3), (r() - 0.5) * 0.10), 0.42 + r() * 0.3, 0.05 + ((i * 0.618) % 1) * 0.7, r);
+  }
+  // and under all of them a coat of leaves that never goes, laid like shingles from the crown down to the soil: from across a street the others are too few to hide the dark inside
+  const coat = Math.round(Math.min(260, 90 + 190 * rad));
+  for (let i = 0; i < coat; i++) {
+    const v = ((i + 0.5) / coat) ** 1.35, a = i * GOLDEN + ph * 2, k = sag(a) * (0.78 + r() * 0.20), s = v < 0.3 ? 0.94 + v * 0.2 : Math.sqrt(1 - ((v - 0.3) / 0.75) ** 2), out = new V(Math.cos(a), 0, Math.sin(a)), side = new V(-out.z, 0, out.x);
+    const foot = out.clone().multiplyScalar(rad * k * s).setY(H * (0.06 + 0.78 * v) * (0.9 + r() * 0.2) + 0.03), len = 0.15 + r() * 0.07, way = out.clone().multiplyScalar(0.28 + v * 0.3 + r() * 0.4).addScaledVector(UP, -0.75 + v * 0.8 + r() * 0.3).addScaledVector(side, (r() - 0.5) * 1.1).normalize();
+    g.group(0.016 + 0.03 * ((i * 0.618) % 1), foot);
+    g.card(foot, way.clone().multiplyScalar(len), new V().crossVectors(way, out.clone().addScaledVector(UP, 0.6)).normalize().multiplyScalar(len * (0.28 + r() * 0.05)), OVATE, out.clone().addScaledVector(UP, 0.5 + v).addScaledVector(dirOn(r), 0.35).normalize(), scale(leaf, tone * (0.70 + r() * 0.42), (r() - 0.5) * 0.12), 0.46 + 0.42 * v, undefined, 0.75);
   }
   const feet = Array.from({ length: 9 }, (_, i) => { const a = i * 0.698 + ph, q = 0.05 + r() * 0.08; return { p: new V(Math.cos(a) * q, -0.04, Math.sin(a) * q), way: new V(Math.cos(a) * 0.7, 1, Math.sin(a) * 0.7) }; });
   wooden(g, limbs(r, feet, shoots.filter((_, i) => i % 2 === 0).map((t) => t.p.clone().addScaledVector(t.way, -0.03)), { crook: 0.12, step: 0.09, hug: 0.6 }), r, { tip: 0.0034, swell: 0.32, most: 0.012, bark: () => scale([.17, .14, .09], 0.8 + r() * 0.4), dark: (p) => Math.min(0.9, 0.1 + air.open(p) * 0.9), round: true });

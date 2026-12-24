@@ -402,6 +402,7 @@ kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "gre
     block=(rock(scan, "cliff_side", grey=.3), 1, lambda r: (beds(r, .3, .03, spread=.8, slot=.02, fine=.08, tint=.1), grime(r, .12))),
     again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (quiet(r, 1.1, .6), grime(r, .12))),  # (without beds: grain.ts lays it on the undersides of ledges too, which are beds themselves)
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
+    bare=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .62, .12), grey=.3), None, plain),  # (for ledges and their undersides: beds as thin as a finger, cut along instead of across, were the grain of planed wood)
 ))
 
 kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.098, .090, .080), .86, dict(
@@ -456,7 +457,7 @@ kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
 ))
 
 
-SECOND = dict(other="wall", again="block")  # a size may have two squares, laid by turns, so that nothing in it comes round in a row
+SECOND = dict(other="wall", again="block", bare="skin")  # a size may have two squares, laid by turns, so that nothing in it comes round in a row
 
 
 def grow(name: str, size: str) -> Rock:
@@ -468,8 +469,8 @@ def grow(name: str, size: str) -> Rock:
     r = Rock(got, scale, sum(map(ord, name + size)) * 7, source.name)
     r.shallow(r.metres * .02)
     touch(r)
-    if size in ("skin", "block", "again"):
-        nowhere(r, 1.2 if size == "skin" else 2.0)
+    if size in ("skin", "bare", "block", "again"):
+        nowhere(r, 1.2 if size in ("skin", "bare") else 2.0)
     r.col = np.clip(r.col, .03, 3.9)
     return r
 

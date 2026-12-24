@@ -125,14 +125,14 @@ def heading(poly, fronts) -> tuple[float, float]:
     return way, float(line[0] @ np.array([-math.sin(way), math.cos(way)]))
 
 
-def lay(w, houses: list, found: list, tint, high: float, poured=()) -> None:
+def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True, poured=()) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
     its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
-    `poured`: which of `found` are one sheet of concrete, whose joints lie far apart."""
+    Without `fronts` its courses run as it does itself, whatever houses stand by. `poured`: which of `found` are one sheet of concrete, whose joints lie far apart."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
-    fronts = (shapely.STRtree(houses) if len(houses) else None, houses)
+    fronts = (shapely.STRtree(houses) if len(houses) and fronts else None, houses)
     walls = embank.cut(w) if found else None
     beside = [*houses, *(g for g, _ in found), *(w.data.get("open") or []), *(w.data.get("walks") or []), *([walls] if walls is not None else [])]
     for first, count, *_ in w.data.get("kerb_runs") or []:

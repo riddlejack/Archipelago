@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, vernacular, victorian
+from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -355,6 +355,11 @@ def build_one(j: Job):
         M = Mesh()
         M.lie, M.hour = lie, j.hour
         blocks, seen = shape(j, rng)
+        if only := (j.tags.get("tract") or {}).get("only"):  # the bricks before another house's front (tract.py): built with it, and all but them left out
+            house = Mesh()
+            house.lie, house.hour, house.bricks = lie, j.hour, M
+            stand(replace(j, family=only), house, blocks, rng)
+            return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None) if M.T else None
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
     if not M.T:
@@ -600,6 +605,20 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 if street:
                     g = in_step(g, street)
                 open_walls[i] = (foot, ys[0], ys[-1])
+                if near and (own := _garage(j.tags.get("garage"), p, d, L)):  # a wall of its own, with a door as wide as it is and no other; the front goes on beside it
+                    at = lambda u: (p[0] + d[0] * u, p[1] + d[1] * u)
+                    for a, z in ((0.0, own[0]), own, (own[1], L)):
+                        if z - a < .05:
+                            continue
+                        cut = [a / L, *(t for t in ts if a / L + 1e-3 < t < z / L - 1e-3), z / L]
+                        P, T, Y = [at(t * L) for t in cut], [(t * L - a) / (z - a) for t in cut], [float(np.interp(t, ts, ys)) for t in cut]
+                        if (a, z) == own:
+                            row = wall_row(M, at(a), d, z - a, g, max(1, round((z - a) / f.bay)), FRONT, fa.GARAGE)
+                            for m in range(len(cut) - 1):
+                                M.upright(P[m], P[m + 1], foot, Y[m], Y[m + 1], WALL, row, u0=T[m] * (z - a))
+                        else:
+                            _wall(j, M, b, P[0], P[-1], d, z - a, P, T, Y, g, int(face), foot, k, t0 * E[2][k] + a, style, rng, beside, room)
+                    continue
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
             _crowns(M)
             eaves.append(out)
@@ -645,9 +664,24 @@ def _uphill(j, k, ground: float) -> float:
     return b - a if abs(b - a) > .8 and ground - min(a, b) > .8 else 0.0
 
 
+def _garage(told, p, d, L: float) -> tuple[float, float] | None:
+    """From where to where along a wall its garage is, if a drive comes to it (suburb.py): x, z and the way out from there, and how wide."""
+    if not told:
+        return None
+    x, z, nx, nz, wide = told
+    u, off = (x - p[0]) * d[0] + (z - p[1]) * d[1], (x - p[0]) * d[1] - (z - p[1]) * d[0]
+    if abs(off) > .6 or d[0] * nz - d[1] * nx < .9 or not wide / 2 - .4 < u < L - wide / 2 + .4:
+        return None
+    a, b = u - wide / 2 - .35, u + wide / 2 + .35
+    return 0.0 if a < 1.2 else a, L if b > L - 1.2 else b
+
+
 def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng, beside, room=0.0):
     """One wall on the outside, dressed for the way it faces."""
     f = j.family
+    if face == FRONT and k in (j.tags.get("tract") or {}).get("fronts", ()):
+        tract.front(j, M, p, d, L, pts, ts, ys, g, foot, k, along, style, rng, room)
+        return
     peak = max(ys) - min(ys[0], ys[-1]) if len(ts) > 2 else 0
     street = face == FRONT
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
@@ -1544,12 +1578,14 @@ def raise_all(w, log) -> None:
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            if key in (w.data.get("tract") or ()) and not p.get("facade_material"):
+                fam = tract.family(w, key, fam, guess or seen or 5, seed)
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
                 fam = fa.FAMILIES[fam.steep]
             if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
                 fam = replace(fam, skin=fa.STUCCO, corners=0.0)
             if near and poly.area > (300 if p.get("part") else 3000) and fam.wall in (fa.PUNCHED, fa.CLASSICAL, fa.CURTAIN) and (guess or seen or 9) < 26 and halls.station(p, poly, rails):
-                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"))
+                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"), guess or seen or 0)
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
@@ -1611,6 +1647,8 @@ def raise_all(w, log) -> None:
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
             jobs[i].edges = e
+    if faced := tract.fit(w, jobs, keys):
+        w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")
     shops = _shops(w, jobs, close)
     if halled := halls.plan(w, jobs):
         w.note("roofs of stations and great sheds", "invented", "", f"{halled:,}: canopies along the tracks on the map, glazed arches, north lights and rooflights, as halls of that size have them; outline and height are the map's or the laser's")
@@ -1636,7 +1674,7 @@ def raise_all(w, log) -> None:
             mesh["rows"] = np.vstack([W, S])
         mesh["shops"] = [dict(n=s["name"], k=s["kind"], c=s["colour"], **({"t": s["trade"]} if s["trade"] else {})) for s in shops]
         mesh["shop_row"] = first
-        q = mesh["facts"][[not s[0].startswith(("terrace wall/", "garden wall/")) for s in mesh["spans"]], 36]
+        q = mesh["facts"][[not s[0].startswith(("terrace wall/", "garden wall/")) and not s[0].endswith("/bricks") for s in mesh["spans"]], 36]
         n = len(q)
         m, h = int((q == 1).sum()), int((q == 0.5).sum())
         if m:
@@ -1670,7 +1708,7 @@ def raise_all(w, log) -> None:
     names = {k: j.family.name for k, j in zip(keys, jobs)}
     w.data["faces"] = [names[s[0]] for s in mesh["spans"]] if mesh else []  # for what they are faced with (facing.py)
     w.data["towers"] = mesh.pop("towers", {})  # for a photo to measure (fronts.towers)
-    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/"))]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
+    stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/")) and not keys[i].endswith("/bricks")]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
     w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands] + [(poly, p.get("height") or 8.0, near) for p, poly, near in under]
     w.data["footprint_keys"] = [keys[i] for i in stands] + [p["id"] for p, _, _ in under]
     w.data["footprint_kin"] = {keys[i]: k for i in stands if (k := jobs[i].tags.get("kin"))}  # which building each part of a tower belongs to

@@ -185,6 +185,25 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     assert min(across) > 5.2 and max(across) < 5.45  # neither a ditch under the kerb nor a ridge under the rail
 
 
+def test_the_floor_of_a_house_heaps_no_ground_against_its_walls(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.height = lambda x, z: np.array([5.0])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    touch = {"thing": "Tower", "at": "0,0", "turn": 0, "parts": [{"is": "block", "of": "stone", "colour": "#999999", "size": [20, .8, 20], "at": [0, 0, 0]}]}
+    monkeypatch.setattr(things, "said", lambda w: [touch])
+    for house in (False, True):
+        w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+        touch["instead"] = house
+        things.floors(w)
+        x, z = g.centres()
+        up = w.ground[0] > 5.1
+        assert w.ground[0][(abs(x) < 8) & (abs(z) < 8)].min() == pytest.approx(5.74, abs=.02)
+        assert bool(up[np.maximum(abs(x), abs(z)) > 9].any()) is not house  # the ground slopes down inside the walls, over the last metre
+
+
 def test_the_ground_does_not_come_through_a_flight_of_steps(monkeypatch):
     from photocopy import things
     w = quay(2.0)
@@ -365,6 +384,11 @@ def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkey
     from photocopy import folk
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
     assert walls(True) > 350 and walls(False) < 50
+    from photocopy import things  # where a thing lays the walk and its edge, no second wall comes up under it
+    told = {"thing": "Riverwalk", "at": "0,0", "turn": 0, "parts": [{"is": "block", "of": "stone", "colour": "#999999", "size": [12, .2, 240], "at": [0, 0, z]} for z in (-120, 120)]}
+    monkeypatch.setattr(things, "said", lambda w: [told])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (36.0, 0.0))
+    assert walls(True) < 50
 
 
 def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
@@ -407,6 +431,30 @@ def test_no_bare_rock_beside_a_river_in_the_middle_of_a_town(monkeypatch):
     assert near.any() and (new[near] == surface.PAVING).all() and (new[far] == surface.ROCK).all() and (new[midst] == surface.BED).all()
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
     assert (embank.dressed(w, k) == k).all()
+
+
+def test_the_walk_behind_a_quay_does_not_follow_the_ground_down_to_the_walls_foot():
+    q = np.array([[0.0, 0], [6, 0], [12, 0]])
+
+    class Dug:  # level at 2 m, but dug away beside the wall down to its foot, as `again` leaves it
+        @staticmethod
+        def height(x, z):
+            return np.interp(np.abs(z), [1.3, 2.4], [-3.0, 2.0])
+    rows, s = embank._deck(Dug, q, np.full(3, 2.1))
+    assert rows[1:, :, 1].min() > 1.98 and rows[1:, :, 1].max() < 2.14
+    assert (np.diff(rows[1:, :, 1], axis=0) > -1e-6).all()  # and it comes up to the coping evenly
+
+
+def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
+    a, b = np.array([[0.0, 0], [6, 0]]), np.array([[6.0, 0], [11, -3]])
+
+    class Flat:
+        @staticmethod
+        def height(x, z):
+            return 2.0 + .03 * np.asarray(x) + .02 * np.asarray(z)
+    one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
+    assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
+    assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
 
 
 def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():

@@ -125,7 +125,7 @@ def test_a_slip_by_the_sea_is_poured_in_one_piece_and_a_level_yard_beside_it_is_
     # and its joints lie seven times as far apart
     w = SimpleNamespace(data={"kerbs": np.zeros((0, 11), np.float32), "near": {}, "ground": None})
     w.data["embanked"] = []
-    squares.lay(w, [], [(shapely.box(0, 0, 14, 14), 3), (shapely.box(20, 0, 34, 14), 3)], lambda *_: (.1, .1, .1), .14, {0})
+    squares.lay(w, [], [(shapely.box(0, 0, 14, 14), 3), (shapely.box(20, 0, 34, 14), 3)], lambda *_: (.1, .1, .1), .14, poured={0})
     p = w.data["squares"][0]
     a, b = p[p[:, 0] < 17], p[p[:, 0] > 17]
     assert abs(np.ptp(b[:, 3]) / np.ptp(a[:, 3]) - 7) < .01

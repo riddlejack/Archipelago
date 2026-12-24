@@ -249,6 +249,17 @@ def _solid(M, p: np.ndarray, foot: np.ndarray, top: np.ndarray, thick: float, fa
         strip(thick / 2 + over, top - lid, top, cap)
 
 
+def _stands(p: np.ndarray, y: np.ndarray) -> list[slice]:
+    """Where a wall can stand, by the posts of its line and the ground at each: nobody stacks one straight up a cliff. Where the ground under a line is that steep,
+    the survey is too coarse for it (the terraces of Machu Picchu in cells of 30 m), and what it would draw is a row of loose posts down the rock."""
+    if len(p) < 2:
+        return []
+    ok = np.abs(np.diff(y)) <= .85 * np.hypot(*np.diff(p, axis=0).T)
+    ends = np.flatnonzero(np.diff(np.concatenate([[0], ok.astype(int), [0]])))
+    long = lambda a, b: b - a == len(ok) or np.hypot(*np.diff(p[a:b + 1], axis=0).T).sum() > 4
+    return [slice(a, b + 1) for a, b in zip(ends[::2], ends[1::2]) if long(a, b)]
+
+
 def plan(w) -> list[dict]:
     """What stands where: for each piece its sort, the points it goes through, the ground there and its top. Once."""
     if getattr(w, "_fences", None) is not None:
@@ -290,9 +301,13 @@ def plan(w) -> list[dict]:
         if len(top) > 4:  # a wall's top is laid to a line, and does not follow every bump
             pad = np.pad(top, 2, mode="edge")
             top = np.maximum((pad[:-4] + pad[1:-3] + pad[2:-2] + pad[3:-1] + pad[4:]) / 5, y + .6 * h)
+        if _tags(q).get("ruins"):  # (ruins.py) no longer level: stones have come down at every place but a few
+            wild = np.interp(np.arange(len(top)), np.arange(0, len(top) + 2, 2), rng.uniform(-.8, .35, len(np.arange(0, len(top) + 2, 2))))
+            top = np.maximum(top + wild, y + .35)
         if sort == "drystone":
             top = top + rng.uniform(-.04, .06, len(top))
-        out.append(dict(sort=sort, line=p, foot=y, top=top, high=h, seed=seed))
+        for k in _stands(p, y) if wall else [slice(None)]:
+            out.append(dict(sort=sort, line=p[k], foot=y[k], top=top[k], high=h, seed=seed))
         metres[sort] = metres.get(sort, 0) + long[i]
     names = dict(wire="wire", netting="sheep netting", mesh="chain link", iron="iron railings", rails="post and rail", boards="boards", barrier="crowd barriers", glass="glass", concrete="concrete", stone="stone", drystone="dry stone", brick="brick", plaster="plastered", white="whitewashed")
     w.note("fences and garden walls", "mapped", "Overture infrastructure", ", ".join(f"{m:,.0f} m {names[s]}" for s, m in sorted(metres.items(), key=lambda t: -t[1]))

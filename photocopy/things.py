@@ -1123,6 +1123,8 @@ def floors(w) -> None:
                 onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
                 if onto.any():  # with its kerb; but a rail, a bench or a table top is not broad enough for one
                     onto[here] = ndimage.binary_opening(np.logical_or.reduce([at[here], *(on[here] for top, on in tops if -.01 < top - y < .25)]), np.ones((3, 3)))  # (not a floor that lies lower, or along a sloping walk the ground came through its lower end)
+                    if t.get("instead"):  # of a house the outermost step stays low: from there the ground would slope down outside its walls, as a heap against them
+                        onto[here] &= ndimage.binary_erosion(at[here], np.ones((3, 3))) | (w.ground[0][here] > y - .3)
                     onto &= (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)
                 up[onto] = np.maximum(up[onto], y - .06)
     if low is not None:
@@ -1157,13 +1159,13 @@ def floors(w) -> None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
-def hems(w) -> None:
-    """Where a floor that a thing brings lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and
-    the wall. No street or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too
-    broad. `paving` asks for it, so this comes before the streets are laid, and `floors` after."""
+def _levels(w, houses: bool = True) -> dict:
+    """The level faces that things bring, by thing and height, but for sills and the like."""
     from .earth import No
-    g, by, w.data["hems"] = w.grids[0], {}, []
+    g, by = w.grids[0], {}
     for t in said(w):
+        if t.get("instead") and not houses:
+            continue
         try:
             x, z = _spot(w, t)
             if not g.contains(x, z, 60):
@@ -1178,6 +1180,23 @@ def hems(w) -> None:
         area, longest = np.linalg.norm(n, axis=1) / 2, np.linalg.norm(q - np.roll(q, 1, 1), axis=2).max(1)
         for f in q[(np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5) & (2 * area > longest)]:  # level, and not as slim as a sill
             by.setdefault((round(x, 2), round(z, 2), round(float(f[:, 1].min()), 1)), []).append(shapely.Polygon(f[:, [0, 2]]).buffer(.01))
+    return by
+
+
+def walks(w) -> np.ndarray:
+    """The cells on which a thing lays a walk or a yard of its own, about as high as the ground there. It brings its own edge as well."""
+    g, floors = w.grids[0], [(shapely.union_all(q), y) for (*_, y), q in _levels(w, houses=False).items()]
+    out = np.zeros((g.n, g.n), bool)
+    for y in sorted({y for q, y in floors if q.area > 20}):
+        out |= _raster([(q, 1) for q, v in floors if v == y and q.area > 20], g) & (np.abs(w.ground[0] - y) < 1.8)
+    return out
+
+
+def hems(w) -> None:
+    """Where a floor that a thing brings lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and
+    the wall. No street or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too
+    broad. `paving` asks for it, so this comes before the streets are laid, and `floors` after."""
+    g, by, w.data["hems"] = w.grids[0], _levels(w), []
     ground = w.ground[0]
     for (*_, y), q in by.items():
         if (floor := shapely.union_all(q)).area < 20:
