@@ -74,3 +74,19 @@ def test_boats_tie_up_along_the_canals_of_a_canal_town(monkeypatch):
         assert 8 < abs(b["at"][0]) < 11.5 and abs(b["way"][1]) > .99 and abs(b["at"][2]) > 4 and b["bank"][0] * b["at"][0] > 0
     ends = sorted((b["at"][2] - b["long"] / 2, b["at"][2] + b["long"] / 2) for b in got if b["at"][0] > 0)
     assert all(p[1] < q[0] for p, q in zip(ends, ends[1:]))
+
+
+def test_boats_on_the_hard_stand_side_by_side_with_their_bows_to_the_water(monkeypatch):
+    monkeypatch.setattr(harbour.facades, "region", lambda *a: "italy")
+    monkeypatch.setattr(harbour.surface, "rasterize", lambda shapes, g: np.any([shapely.contains_xy(q, *g.centres()) for q, _ in shapes], axis=0).astype(int))
+    w, _ = cove(False)
+    w.data["near"]["land_use"] = [NS(geom=shapely.box(-60, -62, 60, -38), props={"class": "plaza"})]
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if not f.geom.intersects(shapely.box(-40, -62, 40, -38))]
+    harbour.moor(w)
+    got = [b for b in w.data["boats"] if b["ashore"]]
+    assert len(got) >= 6
+    p = np.array([[b["at"][0], b["at"][2]] for b in got])
+    d = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + np.eye(len(p)) * 99
+    assert d.min() > 1.9 and np.median(d.min(1)) < 3.2
+    side = [b for b in got if abs(b["at"][0]) < 20 and b["at"][2] < -40]
+    assert all(b["way"][1] > .9 for b in side)

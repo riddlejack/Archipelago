@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 import shapely
-from shapely.affinity import translate
+from shapely.affinity import scale, translate
 
 from . import facades as fa
 
@@ -37,6 +37,7 @@ WORDS = {
     "gable": "how a gable toward the street ends: plain (the roof itself), step, neck (between two carved wings), bell or spout, as in Holland and Flanders",
     "blind": "every how many windows one is bricked up", "blinds": "how many of its windows have a blind or a curtain drawn, 0 to 1", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
     "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or [first, last] of those they run past, or either by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
+    "slim": "for a church: how broad its tower is against the map's, e.g. 0.8", "pointed": "true: its dome is drawn up into a point",
     "gone": "true: it does not stand there",
 }
 
@@ -115,6 +116,12 @@ def placed(found: list, said: dict) -> list:
         if t.get("height") and p.get("parts") and (top := max((float(a.get("height") or 0) for a, _ in p["parts"]), default=0)) > 0:  # a mapped spire is a guess more often than its outline is
             k = t["height"] / top
             p = {**p, "height": t["height"], "parts": [({**a, **{h: float(a[h]) * k for h in ("height", "min_height", "roof_height") if a.get(h)}}, g) for a, g in p["parts"]]}
+        if (t.get("slim") or t.get("pointed")) and p.get("parts"):
+            k = t.get("slim") or 1
+            tall = .75 * max(float(a.get("height") or 0) for a, _ in p["parts"])
+            c = max(p["parts"], key=lambda q: (float(q[0].get("height") or 0), q[1].area))[1].centroid
+            slim = lambda a, g: scale(g, k, k, origin=c) if float(a.get("height") or 0) > tall else g
+            p = {**p, "parts": [({**a, **({"pointed": True} if t.get("pointed") else {})}, slim(a, g)) for a, g in p["parts"]]}
         if t.get("cross") is False:
             p = {**p, "crossless": True}
         out.append((p, poly, *rest))

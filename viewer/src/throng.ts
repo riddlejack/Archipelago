@@ -715,7 +715,7 @@ export class Throng {
     for (const { c, i } of near) {
       const l = (c.people ??= Array.from({ length: c.n }, (_, i): PersonAt => { const o = i * WHO, w = c.who, p = this.faces[w[o + 4]].as[w[o + 5]]; return { ...p, x: w[o], y: w[o + 1], z: w[o + 2], yaw: w[o + 3], glance: looks(w[o + 5], w[o + 6]), thick: w[o + 7] }; }));
       const p = this.wet(c.who[i * WHO + 4]) ? this.raised(c, i) : l[i];
-      p.x = c.who[i * WHO]; p.z = c.who[i * WHO + 2]; // (they may have made room for the eye, street.ts)
+      p.x = c.who[i * WHO]; p.y = c.who[i * WHO + 1]; p.z = c.who[i * WHO + 2]; // (they may have made room for the eye, street.ts)
       out.push(p);
       (close.get(c) ?? close.set(c, new Set()).get(c)!).add(i);
     }

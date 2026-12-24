@@ -28,6 +28,12 @@ class Unavailable(RuntimeError):
     """A source could not be reached. Callers fall back to the next one and note it on the receipt."""
 
 
+def rested(*hosts: str):
+    """Time has gone by: these are asked again as if they had never been busy."""
+    for h in hosts:
+        _waited.pop(h, None)
+
+
 def session() -> requests.Session:
     if not hasattr(_local, "s"):
         _local.s = requests.Session()

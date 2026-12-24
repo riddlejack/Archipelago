@@ -204,5 +204,9 @@ def test_ground_between_the_bushes_gets_back_the_light_they_took():
     assert 1.2 < ratio[256, 256, 1] < 1.35 and ratio[256, 256, 0] > ratio[256, 256, 2] and np.allclose(ratio[256, 20], 1)
     plants.bared(w("steppe", lush := np.full_like(c, 1) * np.float32([.05, .09, .03])))
     assert np.allclose(lush[256, 256], [.05, .09, .03])  # green ground is turf
+    spots = c.copy()
+    spots[::12, ::12] = spots[1::12, ::12] = (.06, .08, .04)  # bushes seen one by one: the earth is laid where they stood
+    plants.bared(w("desert", spots))
+    assert np.allclose(spots[252, 252], spots[258, 258], rtol=.12) and spots[252, 252, 0] > 1.1 * spots[252, 252, 1]
     plants.bared(w("temperate", same := c.copy()))
     assert np.allclose(same, c)

@@ -92,6 +92,8 @@ export class App {
   snow!: Snow;
   show: Show | null = null;
   ready = false;
+  /** Told when the graphics card lets go of the page (out of memory, asleep, a new driver): nothing is drawn any more after that. */
+  onLost: ((why: string) => void) | null = null;
   /** seconds, for everything that moves; runs with the clock unless the page is held */
   clock = 0;
   private shaders!: SideBySide;
@@ -124,6 +126,8 @@ export class App {
     const canvas = document.getElementById('view') as HTMLCanvasElement;
     this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: this.q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !this.q.has('norev') } as never);
     await this.renderer.init();
+    const lost = this.renderer.onDeviceLost;
+    this.renderer.onDeviceLost = (info) => { lost.call(this.renderer, info); this.halt(); this.onLost?.(info.message); };
     buildBlocksOnce();
     castPlainly(this.renderer);
     dropColours(this.renderer);
@@ -382,6 +386,7 @@ export class App {
   /** Let go of the graphics card and all that lies on it. */
   quit(): void {
     this.halt();
+    this.onLost = null;
     this.show?.sound.stop();
     this.show = null;
     this.busy = true;

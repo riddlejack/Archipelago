@@ -14,7 +14,7 @@ import type { Water } from './water';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 type V3 = [number, number, number];
-type Craft = 'tour' | 'taxi' | 'glass' | 'launch';
+type Craft = 'tour' | 'taxi' | 'glass' | 'launch' | 'gondola' | 'waterbus';
 
 export interface BoatsDoc {
   /** the middle of the water, its level, how wide it is where it is narrowest, and how high the lowest bridge stands over it */
@@ -25,7 +25,7 @@ export interface BoatsDoc {
 }
 
 /** length, beam, metres a second, and where people sit: across, their feet over the water, along, and which way they face */
-interface Class { long: number; beam: number; v: number; seats: [number, number, number, number][] }
+interface Class { long: number; beam: number; v: number; seats: [number, number, number, number][]; /** the first of them stands and rows */ rower?: boolean; /** they stand about on deck */ up?: boolean }
 
 const rnd = (i: number, j = 0): number => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 const GLASS = 0x10181c, RAIL = 0xe9e8e2, DARK = 0x17191a, STEEL = 0x8f9498;
@@ -41,6 +41,8 @@ const taken = (l: Class['seats'], share: number): Class['seats'] => l.filter((_,
 const CLASS: Record<Craft, Class> = {
   tour: { long: 27, beam: 7.5, v: 2.22, seats: taken(ROWS, 0.44) },
   taxi: { long: 14, beam: 4.2, v: 2.7, seats: [] },
+  gondola: { long: 10.85, beam: 1.5, v: 1.15, seats: [[0.12, 0.56, -3.55, 0.12], [-0.24, 0.10, -0.75, 0], [0.24, 0.10, -0.75, 0], [-0.30, 0.10, 0.62, 2.2]], rower: true },
+  waterbus: { long: 23.8, beam: 4.3, v: 2.5, seats: [[-1.5, 1.02, 9.6, 0.4], [1.4, 1.02, 9.4, -0.5], [-0.7, 1.02, 9.9, 0], [0.8, 1.02, 10.1, 0.2], [-1.6, 1.02, -9.6, 3.6], [1.5, 1.02, -9.9, 2.6], [0.2, 1.02, -10.4, 3.1]], up: true },
   glass: { long: 24, beam: 5.2, v: 2.22, seats: [] },
   launch: { long: 6.6, beam: 2.4, v: 1.5, seats: [[-0.72, 0.16, 0.7, Math.PI / 2], [-0.72, 0.16, -0.1, Math.PI / 2], [0.72, 0.16, 0.35, -Math.PI / 2], [0.72, 0.16, -0.75, -Math.PI / 2], [0.35, 0.16, -1.75, 0], [-0.4, 0.16, -1.75, 0]] },
 };
@@ -180,6 +182,62 @@ export const SHAPES: Record<Craft | `${Craft}-aboard`, () => Gear> = {
     k.dye2(0xffffff, 0.85).skin(near ? 8 : 4, 2, (u, v) => { const x = (u * 2 - 1); return [x * 1.12, 2.2 - 0.14 * x * x, -2.5 + v * 4.3]; });
     if (near) k.own(GLASS, 0.05, 0.35).box(1.5, 0.34, 0.02, 0, 1.0, 1.66, -0.4).paint(0xfff1cf, 0.4, 0, 4).ball(0.04, 0.04, 0.04, 0, 2.22, 1.7, 6);
   }, 55, 700, 1, 3.8, 45),
+  /** Black, as the law has had it since 1609, longer on its left side than on its right; it touches the water only in its middle third. 10.85 m */
+  gondola: () => gear((k, near) => {
+    const L = 10.85, e = (t: number): number => Math.abs(2 * t - 1), w = (t: number): number => 0.71 * Math.max(0.03, 1 - e(t) ** 2.5) ** 0.8, bow = (t: number): number => (t > 0.5 ? 1 : 0.86);
+    const top = (t: number): number => 0.44 + 0.98 * bow(t) * e(t) ** 4.2, foot = (t: number): number => -0.16 + 1.12 * bow(t) * e(t) ** 3.4;
+    k.dye(0xffffff, 0.16, 0.05); side(k, near, L, w, foot, top, 0, 0.16);
+    k.own(0x1a1a1c, 0.25); side(k, near, L, w, (t) => top(t) - 0.05, top, 0.025);
+    k.own(0x141416, 0.4); lid(k, near, L, w, (t) => top(t) - 0.015, 0.70, 0.985); lid(k, near, L, w, (t) => top(t) - 0.015, 0.015, 0.235); // its two decks
+    k.own(0x3a2418, 0.7); side(k, near, L, (t) => (e(t) < 0.5 ? Math.max(0, w(t) - 0.24) : 0), (t) => (e(t) < 0.5 ? 0.08 : top(t) - 0.03), (t) => top(t) - 0.02, 0); lid(k, near, L, (t) => Math.max(0, w(t) - 0.22), () => 0.09, 0.26, 0.74);
+    // where they sit: a broad seat with a curved back, two stools before it, brass at the sides, a carpet
+    k.dye2(0xffffff, 0.75).box(1.02, 0.36, 0.52, 0, 0.25, -0.86).box(0.34, 0.30, 0.34, -0.30, 0.22, 0.62);
+    k.own(0x0e0e10, 0.2).skin(near ? 10 : 5, 1, (u, v) => { const x = (u * 2 - 1) * 0.60; return [x, 0.40 + v * (0.62 - 0.5 * x * x), -1.12 - v * 0.10 + 0.22 * x * x]; });
+    k.dye2(0xffffff, 0.8).skin(near ? 10 : 5, 1, (u, v) => { const x = (u * 2 - 1) * 0.54; return [x, 0.44 + v * (0.48 - 0.5 * x * x), -1.09 - v * 0.08 + 0.22 * x * x]; });
+    k.dye2(0xffffff, 0.9).box(0.8, 0.012, 2.4, 0, 0.085, 0.9);
+    for (const s of near ? [-1, 1] : []) k.own(0xc79a3c, 0.25, 0.9).ball(0.03, 0.06, 0.10, s * 0.62, 0.58, 0.02, 7).bar([[s * 0.62, 0.42, 0.1], [s * 0.62, 0.56, 0.05]], 0.012, undefined, 5);
+    // the iron at the bow: a blade bent like an S, six teeth forward for the quarters of the town, one back for the Giudecca
+    k.own(0xc9ced2, 0.22, 0.95).bar([[0, 0.72, 5.28], [0, 1.05, 5.44], [0, 1.36, 5.50], [0, 1.60, 5.42], [0, 1.72, 5.24]], near ? 0.045 : 0.06, undefined, near ? 6 : 4).box(0.03, 0.16, 0.30, 0, 1.68, 5.42);
+    if (near) { for (let i = 0; i < 6; i++) k.box(0.022, 0.05, 0.20, 0, 0.84 + i * 0.105, 5.53 + 0.02 * Math.sin(i)); k.box(0.022, 0.05, 0.18, 0, 1.12, 5.33); }
+    k.own(0xc9ced2, 0.3, 0.9).bar([[0, 1.14, -5.30], [0, 1.36, -5.42]], 0.03, undefined, 5);
+    // the forked post the oar turns in, on the right, and the oar down into the water
+    k.own(0x5a3820, 0.45).bar([[0.60, 0.46, -2.45], [0.70, 0.78, -2.50], [0.62, 0.98, -2.44]], 0.045, 0.03, near ? 7 : 4);
+    k.own(0xb78a55, 0.5).bar([[0.18, 1.62, -3.05], [0.66, 0.92, -2.46], [1.72, -0.62, -1.25]], 0.026, undefined, near ? 6 : 3).box(0.05, 0.5, 0.15, 1.44, -0.22, -1.56, 0.5);
+  }, 60, 900, 1, 5.8, 60),
+  'gondola-aboard': () => gear((k, near) => {
+    CLASS.gondola.seats.slice(1).forEach((q, i) => sitter(k, near, q, i + 57));
+    // the one who rows: a striped shirt, a straw hat with its ribbon
+    const y = 0.56, z = -3.55, n = near ? 8 : 4;
+    k.own(0x16181d, 0.9); for (const s of [-1, 1]) k.bar([[s * 0.10, y + 0.88, z], [s * 0.12, y + 0.45, z + s * 0.08], [s * 0.12, y + 0.04, z + s * 0.14]], 0.085, 0.055, near ? 6 : 3);
+    for (let i = 0; i < (near ? 6 : 2); i++) { const m = near ? 6 : 2; k.own(i % 2 ? 0x1b2745 : 0xeceae4, 0.9).ball(0.19, 0.62 / m, 0.125, 0, y + 0.92 + (i + 0.5) * (0.56 / m), z + 0.02, n); }
+    k.own(SKIN[0], 0.6).ball(0.08, 0.115, 0.095, 0, y + 1.60, z + 0.05, n).own(0xd9bd7a, 0.85).ball(0.19, 0.022, 0.19, 0, y + 1.68, z + 0.04, n).ball(0.10, 0.08, 0.105, 0, y + 1.72, z + 0.04, n).own(0x7c1420, 0.8).ball(0.108, 0.025, 0.112, 0, y + 1.695, z + 0.04, n);
+    k.own(SKIN[0], 0.7); for (const s of [-1, 1]) k.bar([[s * 0.19, y + 1.40, z + 0.02], [s * 0.20 + 0.06, y + 1.16, z + 0.22], [0.18 + s * 0.07, y + 1.08 + s * 0.05, z + 0.48]], 0.045, 0.03, near ? 6 : 3);
+  }, 60, 420, 1, 4, 30),
+
+  /** Venice's bus: cream, a black line, windows all along, open in the middle where one gets on and at both ends: 23.8 m */
+  waterbus: () => gear((k, near) => {
+    const L = 23.8, w = plan(2.12, 0.74, 2.1), top = (t: number): number => 1.02 + 0.55 * Math.max(0, t - 0.7) ** 1.5 * 3;
+    k.dye2(0xffffff, 0.5); side(k, near, L, w, () => -0.45, () => 0.34, 0, 0.1);
+    k.dye(0xffffff, 0.42); side(k, near, L, w, () => 0.34, top, 0.01);
+    k.dye2(0xffffff, 0.5); side(k, near, L, w, (t) => top(t) - 0.20, (t) => top(t) - 0.09, 0.05);
+    k.own(0x74777a, 0.85); lid(k, near, L, w, (t) => top(t) - 0.03);
+    const cream = (): void => { k.own(0xe9e2cf, 0.45); };
+    cabin(k, near, 1.95, 1.9, 8.1, [0.98, 1.62, 2.55, 2.92], 1.25, cream);
+    cabin(k, near, 1.95, -8.2, -1.5, [0.98, 1.62, 2.55, 2.92], 1.25, cream);
+    cream(); k.box(4.1, 0.08, 17.8, 0, 2.96, 0).box(3.9, 0.05, 17.4, 0, 3.02, 0);
+    cabin(k, near, 1.0, 6.0, 8.0, [2.9, 3.02, 3.62, 3.74], 0.7, cream); // who steers looks out over the roof
+    k.own(STEEL, 0.4, 0.6); for (const s of [-1, 1]) for (const z of [-1.4, 0.2, 1.8]) k.bar([[s * 1.95, 1, z], [s * 1.95, 2.94, z]], 0.03, undefined, near ? 6 : 3);
+    k.own(0xf2c21a, 0.5); for (const s of [-1, 1]) k.box(0.04, 0.44, 0.62, s * 2.0, 2.55, 2.4).box(0.05, 0.10, 2.9, s * 2.08, 1.06, 0.2);
+    k.own(0x15171a, 0.6); for (const s of [-1, 1]) k.box(0.05, 0.28, 0.12, s * 2.02, 2.55, 2.4); // the line's number
+    k.own(RAIL, 0.4); rail(k, near, [[-1.85, 1, -8.4], [-1.85, 1, -11.4], [1.85, 1, -11.4], [1.85, 1, -8.4]], 0.95, 3, 1.1);
+    const bow: V3[] = []; for (let i = 0; i <= 10; i++) { const t = 0.86 + 0.125 * Math.sin((i / 10) * Math.PI), s = i < 5 ? -1 : i > 5 ? 1 : 0; bow.push([s * (w(t) - 0.12), top(t) - 0.03, (t - 0.5) * L]); } rail(k, near, bow, 0.92, 3, 1.1);
+    if (near) {
+      for (const s of [-1, 1]) for (let i = 0; i < 5; i++) k.own(DARK, 0.85).bar([[s * 2.2, 0.9, -8 + i * 3.7], [s * 2.22, 0.3, -8 + i * 3.7]], 0.12, 0.12, 8);
+      k.own(0xd2502a, 0.6).ring(0.3, 0.06, 0, 3.4, 5.6); for (let i = 0; i < 5; i++) k.paint(0xffe3b0, 0.4, 0, 4).box(0.5, 0.03, 0.12, 0, 2.86, -7.5 + i * 3.4);
+    }
+  }, 80, 1300, 1.8, 12.5, 60),
+  'waterbus-aboard': () => gear((k, near) => CLASS.waterbus.seats.forEach(([x, y, z, a], i) => sitter(k, near, [x, y + 0.38, z, a], i + 71)), 60, 420, 1.6, 12, 30),
+
   'launch-aboard': () => gear((k, near) => CLASS.launch.seats.forEach((q, i) => sitter(k, near, q, i + 31)), 60, 300, 1, 3, 30),
 };
 
@@ -328,6 +386,8 @@ export class Boats {
     c.seats.forEach(([sx, sy, sz, turn], i) => {
       const p = (this.aboard[first + i] ??= { x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, seed: 0, free: true } as PersonAt);
       p.x = x + sx * k + sz * s; p.z = z - sx * s + sz * k; p.y = y + sy; p.yaw = yaw + turn; p.seed = b.seed * 97 + i * 13; p.act = ways[Math.floor(rnd(b.seed, i) * ways.length)]; p.turn = (time / 13 + rnd(i, b.seed)) % 1; p.over = 0;
+      if (c.up) p.act = undefined;
+      if (c.rower && !i) { p.act = 'sup'; p.turn = (time / 2.6 + rnd(b.seed, 3)) % 1; p.y -= 0.12; }
       to.push(p);
     });
   }

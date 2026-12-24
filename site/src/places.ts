@@ -8,7 +8,7 @@ export interface Spot { name: string; lat: number; lon: number }
 /** A world built in full, out of worlds/index.json. */
 export interface World { id: string; name: string; at: [number, number]; within: number; path: string; picture?: string; version?: string; built?: string }
 /** A place people have worked on, out of earth/index.json. */
-export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number }; stories?: { title: string; text: string; at: [number, number] }[] }
+export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number; /** degrees above the level */ tilt?: number; /** metres above the ground, where one doesn't stand on it */ up?: number }; stories?: { title: string; text: string; at: [number, number] }[] }
 
 const D = Math.PI / 180;
 export const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number =>
