@@ -23,7 +23,7 @@ export function keeping(plot: Plot): (s: Shape) => number {
     let x = 0, z = 0, n = 0;
     for (let i = 0; i < p.length; i += 2) { x += p[i] / m; z += p[i + 1] / m; }
     for (const q of known) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2025) n++;
-    return lively ? Math.min(0.85, 0.3 + 0.11 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
+    return lively ? Math.min(0.92, 0.38 + 0.13 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
   };
 }
 
@@ -82,6 +82,7 @@ const WORDS: Record<string, string> = {
   id: 'Rumah Makan|Warung Makan|Nasi Goreng|Bakso;Warung Kopi|Es Teh;Roti & Kue;-;Toko Kelontong|Minimarket|Sembako;-;Toko Baju|Busana Muslim;Toko Sepatu;Penjahit|Toko Kain;Pangkas Rambut|Salon;Apotek;Optik;Laundry Kiloan;Toko Bangunan|Toko Listrik;Alat Tulis|Fotokopi;Pulsa & Aksesoris HP|Servis HP;Toko Bunga;Toko Emas|Oleh-Oleh',
   ms: 'Restoran|Nasi Kandar|Kedai Makan;Kopitiam|Kedai Kopi;Kedai Roti|Kek;-;Kedai Runcit|Pasar Mini;-;Butik|Pakaian;Kasut;Kedai Jahit|Tekstil;Kedai Gunting Rambut|Salun;Farmasi;Optik|Cermin Mata;Dobi;Hardware|Kedai Elektrik;Alat Tulis|Buku;Telefon Bimbit;Kedai Bunga;Kedai Emas|Cenderamata',
   tl: 'Carinderia|Eatery|Lechon Manok;Coffee Shop|Milk Tea;Bakery|Bakeshop;Videoke Bar;Sari-Sari Store|Mini Mart|Grocery;Meat Shop;RTW|Boutique;Shoes;Tailoring;Barber Shop|Beauty Salon|Parlor;Botika|Pharmacy;Optical Clinic;Laundry Shop;Hardware|Electrical Supply;School Supplies|Xerox;Cellphone Repair|Load;Flower Shop;Pawnshop|General Merchandise',
+  lo: 'ຮ້ານອາຫານ|ເຝີ;ກາເຟ;ເຂົ້າຈີ່;-;ຮ້ານຂາຍເຄື່ອງ|ມິນິມາກ;-;ເສື້ອຜ້າ;ເກີບ;ຕັດຫຍິບ;ຕັດຜົມ|ເສີມສວຍ;ຮ້ານຂາຍຢາ;ແວ່ນຕາ;ຊັກລີດ;ວັດສະດຸກໍ່ສ້າງ;ເຄື່ອງຂຽນ;ໂທລະສັບ;ດອກໄມ້;ຂອງທີ່ລະນຶກ',
   km: 'អាហារដ្ឋាន|បាយសាច់ជ្រូក;កាហ្វេ;នំប៉័ង;-;ទំនិញចម្រុះ;-;សម្លៀកបំពាក់;ស្បែកជើង;កាត់ដេរ;កាត់សក់|អ៊ុតសក់;ឱសថស្ថាន;វ៉ែនតា;បោកអ៊ុត;គ្រឿងសំណង់;សៀវភៅ;ទូរស័ព្ទ;ផ្កាស្រស់;ហាងមាស',
   ja: '食堂|そば処|ラーメン|居酒屋|定食;喫茶|珈琲;パン|和菓子;スナック|酒場;食料品|酒|青果;精肉店;洋品店|婦人服;靴;呉服|手芸;理容|美容室;薬局;めがね;クリーニング;金物|電器;書店|文具;携帯電話修理;生花店;雑貨|時計',
   ko: '식당|분식|국밥|치킨|삼겹살;커피|카페;베이커리|떡집;호프|포차;슈퍼|마트|과일;정육점;의류|옷가게;신발;수선|커튼;미용실|헤어;약국;안경;세탁소;철물|전기;문구|서점;휴대폰;꽃집;금은방|잡화',
@@ -102,7 +103,7 @@ const SPOKEN: Record<string, string> = {
   DK: 'da', GL: 'da', FO: 'da', NO: 'no', SE: 'sv', FI: 'fi', IS: 'is', PL: 'pl', CZ: 'cs', SK: 'sk', HU: 'hu', RO: 'ro', MD: 'ro', HR: 'hr', BA: 'hr', RS: 'sr', ME: 'sr', SI: 'sl', AL: 'sq', XK: 'sq', EE: 'et', LV: 'lv', LT: 'lt',
   RU: 'ru', BY: 'ru', KZ: 'ru', KG: 'ru', UA: 'uk', BG: 'bg', MK: 'mk', GR: 'el', CY: 'el', TR: 'tr', AZ: 'az', GE: 'ka', AM: 'hy', MN: 'mn',
   MA: 'ar fr', DZ: 'ar fr', TN: 'ar fr', LY: 'ar', EG: 'ar', SD: 'ar', JO: 'ar', PS: 'ar', LB: 'ar fr', SY: 'ar', IQ: 'ar', SA: 'ar en', AE: 'ar en', QA: 'ar en', KW: 'ar en', BH: 'ar en', OM: 'ar en', YE: 'ar', MR: 'ar fr', IL: 'he', IR: 'fa', AF: 'fa',
-  TH: 'th', VN: 'vi', ID: 'id', MY: 'ms zh', BN: 'ms', PH: 'tl', KH: 'km', JP: 'ja', KR: 'ko', CN: 'zh', HK: 'tw', MO: 'tw', TW: 'tw',
+  TH: 'th', VN: 'vi', ID: 'id', MY: 'ms zh', BN: 'ms', PH: 'tl', KH: 'km', LA: 'lo', JP: 'ja', KR: 'ko', CN: 'zh', HK: 'tw', MO: 'tw', TW: 'tw',
 };
 
 /** The board of a shop without a name in that country: what is written there, its kind and the map's word for it. Null where the shop keeps its board blank. `r` gives chances from 0 to 1. */
