@@ -223,6 +223,7 @@ def test_a_shaving_of_a_beam_goes_and_the_sign_under_it_stays():
     a[470:560, 600:616] = a[470:560, 700:716] = a[540:560, 600:716] = 255  # what hangs from it
     left = sticks.without(a, of)
     assert not left[:470, :590].any() and not left[:, 726:].any() and left[485:555, 604:612].all() and left[545:555, 620:700].all()
+    assert left[474:485, 604:612].all() and not left[:484, 630:690].any()  # its posts reach the beam, and the beam's own edge between them is gone
 
 
 def test_thin_rails_go_silver_before_the_posts_they_are_nailed_to():
@@ -247,3 +248,19 @@ def test_a_brace_lies_on_the_side_of_the_rails_the_photo_has_it():
         got = sticks._braced([*rails, brace], im, 800.)
         assert all((n == m).all() for (_, n), (_, m) in zip(got[:3], rails))
         assert (got[3][1].mean() > .101) == first and (got[3][1].mean() < .099) == (not first)
+
+
+def test_brush_in_a_row_is_no_log():
+    """A dark tuft of grass at a river's edge once lay in the picture as a green pole."""
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    alpha = np.zeros((600, 900), np.uint8)
+    for x in (200, 400, 600):
+        cv2.line(alpha, (x, 180), (x, 470), 255, 26)
+    q = (cv2.resize(alpha, (450, 300), interpolation=cv2.INTER_NEAREST) > 0) * np.float32(1 / 8)
+    u = dict(near=q, camera=c.scaled(450), flat=q > 0)
+    stood = lambda colour: sticks.stand(u, world, np.where(alpha[..., None] > 0, colour, (150, 180, 220)).astype(np.uint8), alpha)
+    assert len(stood((125, 108, 90))[0]) == 3
+    assert stood((104, 108, 80)) is None

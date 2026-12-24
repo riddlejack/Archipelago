@@ -124,6 +124,11 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
         seen = np.stack([ndimage.gaussian_filter(seen[..., b], blur) for b in range(3)], -1)
         out = np.clip(out * np.clip(goal / np.maximum(lay(seen), .004), .8, 1.25), .02, .8)
         out = .9 * out + .1 * ndimage.gaussian_filter1d(out, 1.5, axis=1)
+    # and what is green on a sliver is the bushes along its foot, sharpened: no cliff is much greener than the slope of its own height
+    slope = ndimage.gaussian_filter1d(out[1], 4 / BIN, axis=0)
+    lum = out[0] @ np.array([.3, .6, .1], np.float32)
+    out[0] = np.minimum(out[0], 1.12 * slope / slope[:, :1] * out[0, :, :1])
+    out[0] *= (lum / np.maximum(out[0] @ np.array([.3, .6, .1], np.float32), 1e-3))[:, None]
     # from above a cliff is a sliver, and how bright it is anybody's guess: as bright as the slopes above and below it, but for its own beds
     lum = out @ np.array([.3, .6, .1], np.float32)
     much = count + 1e-3

@@ -119,4 +119,22 @@ export class Choice {
     }
     return k;
   }
+
+  /** The looks of cars that stand: one whose like stands within sight of it already draws again, a few times over, since chance alone puts
+   *  twins side by side far more often than anybody believes. A cab or a bus stays what it is. */
+  apart(list: { kind: CarKind; seed: number; x: number; z: number }[], sight = 30): Look[] {
+    const cells = new Map<string, { x: number; z: number; design: string }[]>(), cell = (x: number, z: number): string => `${Math.floor(x / sight)},${Math.floor(z / sight)}`;
+    return list.map((c) => {
+      const near = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => cells.get(cell(c.x + i * sight, c.z + j * sight)) ?? [])).filter((o) => Math.hypot(o.x - c.x, o.z - c.z) < sight);
+      const look = this.look(c.kind, c.seed), from = this.designs(c.kind), like = (d: string): number => near.reduce((n, o) => n + (o.design === d ? 1 : 0), 0);
+      if (from.length > 1 && !HEAVY.has(c.kind) && c.kind !== 'taxi') {
+        const r = dice(c.seed, 0x3c6ef372);
+        for (let i = 0; i < 6 && like(look.design); i++) { const d = draw(from, r()); if (like(d) < like(look.design)) look.design = d; }
+      }
+      const at = cell(c.x, c.z);
+      if (!cells.has(at)) cells.set(at, []);
+      cells.get(at)!.push({ x: c.x, z: c.z, design: look.design });
+      return look;
+    });
+  }
 }

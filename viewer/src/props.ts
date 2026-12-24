@@ -212,7 +212,7 @@ const IRON = 0x1d2220, GREEN = 0x1f3a2d;
 // ---------------------------------------------------------------------------------------------------------------- lamps
 
 export interface LampShape extends Prop { /** where its light is */ light: V3; /** how strong, and its colour */ lumen: number; tone: V3 }
-const WARM: V3 = [1, 0.62, 0.27], WHITE: V3 = [1, 0.8, 0.55];
+const WARM: V3 = [1, 0.62, 0.27], WHITE: V3 = [1, 0.85, 0.66]; // as a camera sees them that has set its white between them and the evening
 
 /** American: a tapered steel pole with a long bent arm. At its end a flat drop-shaped head with a glass bowl, or since the change to diodes a thin slab. */
 const cobra = (led: boolean) => (): LampShape => ({

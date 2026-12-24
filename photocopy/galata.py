@@ -212,16 +212,16 @@ def galata(M, b, where, rng):
     x0, x1 = max(x0, 4.0), min(x1, L - 4.0)
     S._banks(M, b, min(max(b0, 4.0), x0), max(min(b1, L - 4.0), x1), .3, v=.25)
     paint, pale = (K.PLATE, BLUE, 0), (K.PLASTER, PALE, 0)
-    with wearing(M, BLANK=pale, ACCENT=paint, TRIM=(K.METAL, "#5c6468", 0)):
+    with wearing(M, BLANK=pale, ACCENT=paint, TRIM=(K.METAL, "#5c6468", 0), LEVEL=(K.PLASTER, "#eef3ef", 0)):  # the ceiling over the walk is painted white
         S.lie(M, b, s, lambda k: -edge(k), edge, -.3, BLANK, up=False)
         for v0, v1, e in S.both(b, -.0, .35):
             S.beam(M, b, s, v0, v1, -.98, .15, BLANK)
-            _slope(M, b, s, e * (W - .3), -.98, e * (W - 5.2), -SOFFIT, BLANK)
+            _slope(M, b, s, e * (W - .3), -.98, e * (W - 5.2), -SOFFIT, LEVEL)
             _parapet(M, b, e, W)
         spans = [(0.0, mid - OPEN), (mid + OPEN, L)]
         for a, z in spans:
             q = np.unique(np.r_[a, s[(s > a) & (s < z)], z])
-            _slope(M, b, q, -(W - 5.2), -SOFFIT, W - 5.2, -SOFFIT, BLANK)
+            _slope(M, b, q, -(W - 5.2), -SOFFIT, W - 5.2, -SOFFIT, LEVEL)
         # the leaves that open: steel girders, deep where they turn and slim where they meet
         q = np.linspace(mid - OPEN, mid + OPEN, 25)
         deep = lambda k: -(1.35 + 2.3 * (np.abs(k - mid) / OPEN) ** 2)

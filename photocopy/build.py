@@ -402,7 +402,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     try:
         w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
         w.credits["air"] = air.CREDIT
-        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year")
+        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
     except net.Unavailable as e:
         w.data["air"] = None
         w.note("haze", "invented", "", "clean country air assumed: " + str(e))
@@ -1239,6 +1239,7 @@ def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
+    roads.ease(w)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])

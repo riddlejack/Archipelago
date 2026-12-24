@@ -91,11 +91,11 @@ function driftwood(seed: number): Plant {
 /** Where a river drops what a flood carried: logs crossed over one another, long ones below and lying with the current, a stump with its roots in
  *  the air at the upstream end, and brushwood caught between them. A height of one is about four and a half long. */
 function jam(seed: number): Plant {
-  const r = mulberry(seed), g = new Plant(), grey: C3 = [.27, .235, .195], long = 2.1;
+  const r = mulberry(seed), g = new Plant(), grey: C3 = [.29, .265, .235], long = 2.1;
   g.stiff = true;
   const deep = (x: number, z: number) => Math.max(0, 1 - (x / long) ** 2) * Math.max(0, 1 - (z / 1.0) ** 2);
   const log = (a: THREE.Vector3, b: THREE.Vector3, th: number, rank: number, limbs: number) => {
-    const c = scale(r() < 0.3 ? [.20, .145, .100] : grey, 0.7 + r() * 0.6), path = bend(r, a, b, 7, 0.025), len = a.distanceTo(b);
+    const c = scale(r() < 0.2 ? [.20, .155, .115] : grey, 0.7 + r() * 0.6), path = bend(r, a, b, 7, 0.025), len = a.distanceTo(b);
     g.group(rank, a);
     g.tube(path, th, th * 0.55, 7, c, -0.75, r);
     for (const [end, back, w] of [[a, path[1], th], [b, path[6], th * 0.55]] as const) g.tube([end, end.clone().addScaledVector(end.clone().sub(back).normalize(), 0.006)], w, 0.001, 7, scale(c, 0.75), -0.7);
