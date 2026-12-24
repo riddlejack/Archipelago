@@ -185,6 +185,25 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     assert min(across) > 5.2 and max(across) < 5.45  # neither a ditch under the kerb nor a ridge under the rail
 
 
+def test_the_floor_of_a_house_heaps_no_ground_against_its_walls(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.height = lambda x, z: np.array([5.0])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    touch = {"thing": "Tower", "at": "0,0", "turn": 0, "parts": [{"is": "block", "of": "stone", "colour": "#999999", "size": [20, .8, 20], "at": [0, 0, 0]}]}
+    monkeypatch.setattr(things, "said", lambda w: [touch])
+    for house in (False, True):
+        w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+        touch["instead"] = house
+        things.floors(w)
+        x, z = g.centres()
+        up = w.ground[0] > 5.1
+        assert w.ground[0][(abs(x) < 8) & (abs(z) < 8)].min() == pytest.approx(5.74, abs=.02)
+        assert bool(up[np.maximum(abs(x), abs(z)) > 9].any()) is not house  # the ground slopes down inside the walls, over the last metre
+
+
 def test_the_ground_does_not_come_through_a_flight_of_steps(monkeypatch):
     from photocopy import things
     w = quay(2.0)
