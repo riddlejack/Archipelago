@@ -46,6 +46,14 @@ export const company = (doc: WorldDoc): Clear => {
 /** The middle of the place's own views: a post there cuts the first picture in two. */
 export const ahead = (doc: WorldDoc): Clear => before((doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.36 })), 11);
 
+/** Where the things that place files tell leave nobody room: circles, x, z and how wide. Nobody stands or walks inside broad steps that are sat on (folk_spots.py), hollow or not. */
+export const filled = (doc: WorldDoc): [number, number, number][] => [...(doc.inTheWay ?? []), ...(doc.folk?.spots ?? []).flatMap(({ flight: f, at }) => {
+  if (!f || !at) return [];
+  const [x, z, yaw] = at, long = f[2] * f[4], out: [number, number, number][] = [];
+  for (let b = 0.7; b < long; b += 1.1) for (let a = 0.6 - f[1] / 2; a < f[1] / 2; a += 1.1) out.push([x + Math.cos(yaw) * a - Math.sin(yaw) * b, z - Math.sin(yaw) * a - Math.cos(yaw) * b, 0.8]);
+  return out;
+})];
+
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);
   private readonly wetMap: { wet(x: number, z: number): boolean } | null;
