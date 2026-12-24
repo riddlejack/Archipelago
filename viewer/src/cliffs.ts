@@ -91,7 +91,7 @@ export class Cliffs {
     const photo = S?.walls ? await loadWalls(src, S.walls) : null;
     const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };
-    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss));
+    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss), d.coat?.much);
     const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
     let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
@@ -234,11 +234,12 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     pR.assign(laid.rough);
     pL.assign(laid.lit);
     if (d.coat && moss) {
-      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, looks, G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
+      const close = G && skin.s2 ? G.near(now).toVar() : null;
+      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, looks, G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
       col.assign(mix(col, c.colour, on));
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
       const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
-      looks.assign(normalize(mix(looks, normalize(n.add(laid.lean.mul(wide.mul(1.15))).sub(c.grad)), on)));
+      looks.assign(normalize(mix(looks, normalize((close ? mix(n, normalize(skin.bk.xyz), close.mul(0.7)) : n).add(laid.lean.mul(close ? wide.mul(1.15).mul(close.mul(-0.7).add(1)) : wide.mul(1.15))).sub(c.grad)), on)));
       lies.assign(mix(lies.mul(c.under.mul(0.7).oneMinus()), mix(float(1), far ? lies.div(max(far.open, 0.12).pow(0.75)) : lies, wide).mul(c.open), on)); // (and most of a joint in the rock ends where turf begins)
       pR.assign(mix(pR, 0.97, on));
       pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));

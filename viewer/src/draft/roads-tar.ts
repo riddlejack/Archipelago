@@ -98,9 +98,13 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
   // ---- what is left over at corners and bends
   code = USE.junction;
   const cell = (2 * half2) / n, seen = new Set<number>(), own = (x: number, z: number): number => tar.read(x, z, Infinity, false), B = 4; // blocks of four cells: two metres
-  const spots: [number, number, number][] = [];
-  for (const q of ways) if (!q.deck) { for (const { k } of q.knots) spots.push([k.x, k.z, 24]); }
-  for (const [x, z, r] of spots) for (let j = Math.floor((z - r + half2) / cell / B); j <= Math.floor((z + r + half2) / cell / B); j++) for (let i = Math.floor((x - r + half2) / cell / B); i <= Math.floor((x + r + half2) / cell / B); i++) {
+  // (where concrete meets tar, the corners go to the side street: its edge along the main one is straight, and halfway between them it would be all steps)
+  const spots: [number, number, number, number[]][] = [], nth = new Map(ways.map((q, k) => [q, k]));
+  for (const q of ways) if (!q.deck) for (const { k } of q.knots) {
+    const arms = [...new Set(k.arms.map((a) => nth.get(a.q) ?? -1))].filter((a) => a >= 0), top = Math.min(...arms);
+    spots.push([k.x, k.z, 24, arms.some((a) => ways[a].concrete !== ways[top].concrete) ? arms.filter((a) => a !== top) : []]);
+  }
+  for (const [x, z, r, lesser] of spots) for (let j = Math.floor((z - r + half2) / cell / B); j <= Math.floor((z + r + half2) / cell / B); j++) for (let i = Math.floor((x - r + half2) / cell / B); i <= Math.floor((x + r + half2) / cell / B); i++) {
     if (i < 0 || j < 0 || (i + 1) * B > n || (j + 1) * B > n || seen.has(j * 8192 + i)) continue;
     seen.add(j * 8192 + i);
     let some = false;
@@ -116,7 +120,9 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
       const c = [b * 5 + a, b * 5 + a + 5, b * 5 + a + 6, b * 5 + a + 1], poly = clipped(c.map((v) => g[v]), c.map((v) => fs[v]));
       if (poly.length < 3) continue;
       own(poly[0][0], poly[0][1]);
-      const k = tar.who, q = ways[k];
+      let k = tar.who, d = 9;
+      for (const a of lesser) { const o = ways[a].line.near(poly[0][0], poly[0][1]).d - ways[a].half; if (o < d) { d = o; k = a; } }
+      const q = ways[k];
       if (!q) continue;
       const v = poly.map((p) => { const o = q.line.near(p[0], p[1]); return cols(q, k, p[0], p[1], o.s, o.t, o.t < 0 ? 0 : q.x.length - 1); });
       for (let m = 1; m + 1 < v.length; m++) tri(v[0], v[m], v[m + 1]);

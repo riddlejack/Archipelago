@@ -2,7 +2,7 @@
 // and the car on it, the strip of grass with the walk behind it. The map seldom says any of this; how common it is there does.
 import { PAVING, area } from './roads-ground';
 import { CONCRETE, POINT, SLABS, TAR, BLOCKS, type Kerbs } from './roads-kerbs';
-import { luckOf } from './roads-net';
+import { Files, luckOf } from './roads-net';
 import type { Field } from './roads-field';
 import { dice, roadClass, turn, type Plot, type Yards } from './plot';
 
@@ -85,12 +85,15 @@ export function beside(q: { seed: number; cls: string }, plot: Plot): 'walk' | '
 const STRIP = 1.7, WALK = 1.5, IN = 0.13;
 /** Kerbs whose pavement is moved back behind a strip of grass, or taken away: the kerb stone stays, and the walk is laid as a path of its own. */
 export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z: number) => boolean): number[][] {
-  const P = k.p, rings: number[][] = [];
+  const P = k.p, rings: number[][] = [], shops = new Files<ArrayLike<number>>(16);
+  for (const q of plot.map.place ?? []) if (q.kind === 1) shops.put(q.p[0], q.p[0][0], q.p[0][1]);
+  // (before a row of shops a quiet street is paved like any other)
+  const trading = (x: number, z: number): boolean => { let c = 0; for (const q of shops.near(x, z, 20)) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 400 && ++c > 1) return true; return false; };
   for (const run of [...k.runs]) {
     const [first, n] = run, how: ('walk' | 'strip' | 'none')[] = [];
     for (let i = first; i < first + n; i++) {
       const o = i * POINT, q = (field.read(P[o], P[o + 1]), field.ways[field.who]);
-      how.push(!q || P[o + 7] > 0.5 || P[o + 5] < 0.03 ? 'walk' : beside(q, plot));
+      how.push(!q || P[o + 7] > 0.5 || trading(P[o], P[o + 1]) ? 'walk' : beside(q, plot));
     }
     for (let a = 0; a < n;) {
       let b = a;

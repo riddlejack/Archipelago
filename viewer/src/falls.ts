@@ -235,11 +235,12 @@ export class Falls {
     wet.colorNode = Fn(() => {
       const a = A.toVar(), b = B.toVar(), h = high.toVar(), ray = looking().toVar(), far = this.viewZ(screenUV).div(cameraViewMatrix.mul(vec4(ray, 0)).z.negate()).toVar();
       const at = cameraPosition.add(ray.mul(far)).sub(a.xyz).toVar(), p = vec3(at.z.mul(b.x).sub(at.x.mul(b.y)), at.y, at.x.mul(b.x).add(at.z.mul(b.y))).toVar(), C = core(h), E = room(h, b), up = p.y.div(h).toVar();
-      const off = max(p.x.abs().sub(b.z.mul(0.85)), 0).div(reach(h)).toVar(), runs = (m: number, k: number) => texture(noiseTexture(), vec2(p.x.div(m).add(k), p.y.div(m * 9))).level(0).r.sub(0.5);
+      const patch = texture(noiseTexture(), p.xy.div(43)).level(0).toVar(), x = p.x.add(patch.g.sub(0.5).mul(5)).toVar(); // (no streak runs down a real face as if ruled)
+      const off = max(p.x.abs().sub(b.z.mul(0.85)), 0).div(reach(h)).toVar(), runs = (m: number, k: number) => texture(noiseTexture(), vec2(x.div(m).add(k), p.y.div(m * 7))).level(0).r.sub(0.5);
       const edge = smoothstep(1, 0.7, p.x.abs().div(E.x)).mul(smoothstep(1.02, 0.94, up)).mul(smoothstep(1, 0.75, p.z.sub(C.z).abs().div(E.z))).mul(smoothstep(0.1, 0.6, p.y));
-      const streaks = runs(31, 0).mul(1.6).add(runs(9, 0.4).mul(1.1)).toVar();
+      const streaks = runs(31, 0).mul(1.6).add(runs(9, 0.4).mul(1.1)).add(patch.r.sub(0.5).mul(0.35)).toVar();
       // it runs farther out the lower one looks, and the wet ends in a ragged edge and not in a haze
-      const much = smoothstep(0.05, 0.5, exp(off.mul(mix(float(0.55), float(1.5), up.clamp(0, 1))).negate()).add(streaks.mul(0.6))).mul(edge).mul(b.w.add(0.25).min(1)).mul(0.74).toVar();
+      const much = smoothstep(0.05, 0.75, exp(off.mul(mix(float(0.55), float(1.5), up.clamp(0, 1))).negate()).add(streaks.mul(0.6))).mul(edge).mul(b.w.add(0.25).min(1)).mul(0.74).toVar();
       If(much.lessThan(0.01), () => { Discard(); });
       return vec4(0, 0, 0, much);
     })();
