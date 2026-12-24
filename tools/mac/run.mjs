@@ -1,7 +1,8 @@
 // Draws and times worlds on a machine with a graphics card. It runs on GitHub's Macs (.github/workflows/draw.yml), and works on any other computer.
 //   node tools/mac/run.mjs REQUEST.json --web photocopy/web --worlds DIR --out DIR [--part 1/2]
-// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "whose": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13", "profile": true}],
+// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "whose": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13", "profile": true, "stops": true}],
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
+// "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -55,16 +56,49 @@ function witness() {
     return x * y * n * (wide[Object.keys(wide).find((k) => d.format.startsWith(k))] ?? 4) * (d.mipLevelCount > 1 ? 4 / 3 : 1) * (d.sampleCount ?? 1);
   };
   // When the page stood still for longer than STOP, for how long, and how much of that went to each thing it asked of the card meanwhile
-  const STOP = 250, spent = {}, stops = (w.stops = []), bell = new MessageChannel();
+  const STOP = 250, spent = {}, did = {}, stops = (w.stops = []), bell = new MessageChannel();
   let heard = performance.now();
   bell.port1.onmessage = () => {
     const t = performance.now(), ms = t - heard;
-    if (ms > STOP && stops.length < 60) stops.push({ at: Math.round(heard), ms: Math.round(ms), card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
+    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__whose ? Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 60).sort((x, y) => y[2] - x[2]).slice(0, 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
     for (const k in spent) delete spent[k];
+    for (const k in did) delete did[k];
     heard = t;
     setTimeout(() => bell.port2.postMessage(0), 8);
   };
   bell.port2.postMessage(0);
+  // And which part of the page itself was at work: for an engine that has no profiler to ask. The app says when it is there (App.meet), and then what each
+  // of its parts does is timed, without what it has others do; parts that come later are found a moment after they do.
+  if (window.__whose) {
+    const met = new WeakSet(), up = [];
+    const time = (o, k, name) => {
+      const f = o[k], timed = function (...a) {
+        up.push(0);
+        const t = performance.now();
+        try {
+          const got = f.apply(this, a);
+          if (got && typeof got.next === 'function' && !got[Symbol.asyncIterator] && !Object.hasOwn(got, 'next') && !Array.isArray(got)) time(got, 'next', name);
+          return got;
+        } finally {
+          const ms = performance.now() - t, inner = up.pop(), q = (did[name] ??= [0, 0]);
+          q[0]++; q[1] += ms - inner;
+          if (up.length) up[up.length - 1] += ms;
+        }
+      };
+      try { Object.defineProperty(o, k, { value: timed, configurable: true, writable: true }); } catch { /* it stays as it is */ }
+    };
+    const meet = (o, path, deep) => {
+      if (!o || typeof o !== 'object' || Array.isArray(o) || ArrayBuffer.isView(o) || o.isObject3D || o.isNode || o.isTexture || o.isMaterial || o.isBufferGeometry || o instanceof Node || o === window) return;
+      const p = Object.getPrototypeOf(o);
+      if (!p || p === Object.prototype || p === Map.prototype || p === Set.prototype || p === WeakMap.prototype || p === Promise.prototype || /native code/.test(String(p.constructor))) return;
+      if (!met.has(o)) {
+        met.add(o);
+        for (let q = p; q && q !== Object.prototype; q = Object.getPrototypeOf(q)) for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(q))) if (k !== 'constructor' && typeof d.value === 'function' && !Object.hasOwn(o, k)) time(o, k, `${path}.${k}`);
+      }
+      if (deep) for (const [k, d] of Object.entries(Object.getOwnPropertyDescriptors(o))) if (d.value && k !== 'parent') meet(d.value, `${path === 'app' ? '' : `${path}.`}${k}`, deep - 1);
+    };
+    w.meet = (app) => { meet(app, 'app', 2); const t = setInterval(() => meet(app, 'app', 2), 700); setTimeout(() => clearInterval(t), 240000); };
+  }
   const wrap = (proto, k, say, count) => {
     const f = proto?.[k];
     if (!f) return;
@@ -125,7 +159,7 @@ function witness() {
 const card = (page) => within(20, page.evaluate(() => { const w = window.__card; return w && { textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6), lost: w.lost, threw: w.threw }; })).catch(() => null);
 
 /** A page of its own for each world: a browser never gives back all of the memory a world took. */
-async function open(url, seen, view, engine = 'chrome') {
+async function open(url, seen, view, engine = 'chrome', busy = false) {
   // (one after another they share a profile, in which Chrome keeps the shaders it has made)
   const browser = engine === 'webkit' ? await pw.webkit.launch({ headless: !seen }) : await pw.chromium.launchPersistentContext(profile, { ...view, channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
   const page = await (engine === 'webkit' ? browser.newPage(view) : browser.newPage()), trouble = [];
@@ -133,6 +167,7 @@ async function open(url, seen, view, engine = 'chrome') {
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 500)); });
   page.on('crash', () => trouble.push('the page died'));
+  if (busy) await page.addInitScript(() => { window.__whose = true; });
   await page.addInitScript(witness);
   await page.goto(url, { waitUntil: 'commit' });
   return { browser, page, trouble };
@@ -362,7 +397,7 @@ function busiest(profile, by = 1) {
 
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
-  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine);
+  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine, !!place.stops);
   const cdp = place.profile && engine === 'chrome' ? await browser.newCDPSession(page) : null;
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); }
   let profile = null;
