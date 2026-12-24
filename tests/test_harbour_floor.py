@@ -110,3 +110,12 @@ def test_a_way_along_the_sea_is_level_and_has_no_arches():
     assert walls and all(q[3] and len(q) == 6 for q in walls)
     tops = np.concatenate([q[1] for q in walls])
     assert np.ptp(tops) < 1.2 and tops.min() > 1.3
+
+
+def test_the_ground_under_a_floor_that_a_place_tells_is_not_evened_up_through_it():
+    _, met, yard, k = rough_yard()
+    w = world(met, k)
+    x, _ = w.grids[0].centres()
+    w.data["floored"] = under = yard & (x > 5)
+    apron.even(w)
+    assert np.array_equal(w.ground[0][under], met.astype(np.float32)[under]) and w.notes
