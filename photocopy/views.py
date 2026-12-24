@@ -339,6 +339,26 @@ POSTS = {"street_lamp", "power_pole", "power_tower", "traffic_signals", "bus_sto
 STREETS = {"residential", "living_street", "pedestrian", "unclassified", "tertiary", "secondary", "primary"}
 
 
+GATES = re.compile(r"turm$|\btoren$|(?<!mo)tor$|\b(gate|gatehouse|clock tower|town gate|porta|porte|puerta|torre|tour|brama|baszta|poort|kap[iı]s[iı]|kulesi|v[eě]ž|br[aá]na|kapu|poarta|turnul|torn|v[aä]rav|башня|ворота|кула)\b", re.I)
+
+
+def _gates(w) -> np.ndarray:
+    """The slender old towers a town's streets run up to: (x, z, metres high). A town gate, a clock tower, what is left of a wall."""
+    out = {}
+    for f in w.data["near"].get("building", []) + w.data["near"].get("building_part", []):
+        name = f.name or ""
+        if not (GATES.search(name) or f.props.get("class") in ("gate", "city_gate")) or not 20 < f.geom.area < 260 or f.props.get("class") in ("hotel", "retail", "office", "apartments", "commercial", "warehouse", "industrial", "transportation"):
+            continue
+        c = f.geom.representative_point()
+        x, z = c.x, c.y
+        q = shapely.get_coordinates(f.geom.buffer(-1.5) if f.geom.area > 40 else f.geom)
+        h = float(np.max(w.height(q[:, 0], q[:, 1], "top") - w.height(q[:, 0], q[:, 1]))) if len(q) else 0
+        h = max(h, f.props.get("height") or 0)
+        if 14 < h < 75:
+            out[round(x), round(z)] = (x, z, h)
+    return np.array(list(out.values())).reshape(-1, 3)
+
+
 def _streets(w, reach: float) -> list[tuple]:
     """Looks down a street from its pavement: worth it where fronts stand along both sides, shops among them, and it runs on a
     good way or ends at something worth ending at."""
@@ -346,7 +366,7 @@ def _streets(w, reach: float) -> list[tuple]:
     shops = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point"]).reshape(-1, 2)
     grand = np.array([(q.x, q.y) for f in w.data["near"].get("building", []) if f.props.get("class") in ("church", "cathedral", "mosque", "temple", "castle", "monument", "tower", "townhall")
                       for q in [f.geom.centroid]]).reshape(-1, 2)
-    out, s = [], np.arange(8, 90, 5.0)
+    out, s, gates = [], np.arange(8, 90, 5.0), _gates(w)
     for f in w.data["near"].get("segment", []):
         if f.props.get("subtype") != "road" or f.props.get("class") not in STREETS or f.geom.length < 40 or surface.raised(f):
             continue
@@ -369,6 +389,14 @@ def _streets(w, reach: float) -> list[tuple]:
                     clear = H(ahead) < 2.5
                     run = s[-1] if clear.all() else s[clear.argmin()]
                     fronts = [np.mean(np.max([H(ahead + r * e * (half + k)) for k in (4, 7, 11)], 0) > 4.5) for e in (1, -1)]
+                    gate = 0.0
+                    if len(gates):  # a street of an old town that ends at a tower is what the town is painted for
+                        off = gates[:, :2] - eye
+                        far = np.hypot(*off.T)
+                        free = np.array([clear[s < k - 8].all() for k in far])  # (the street goes through under it, so it ends the clear run)
+                        gate = float(np.max(np.where((far > 32) & (far < 88) & free & (off @ d > .985 * far), 2.4 * np.minimum(gates[:, 2] / far / .45, 1), 0)))
+                        if gate:
+                            run = max(run, 45)
                     if run < 45 or min(fronts) < .45:
                         continue
                     to = grand - eye
@@ -377,7 +405,7 @@ def _streets(w, reach: float) -> list[tuple]:
                         far = np.hypot(*to.T)
                         end = float(np.max(np.where((far > 25) & (far < 450) & (to @ d > .97 * far), .8, 0)))
                     lively = min(np.sum(np.hypot(*(shops - eye - d * 25).T) < 35) / 12, 1) if len(shops) else 0
-                    v = 1.5 + 1.0 * sum(fronts) / 2 + .5 * min(run / 90, 1) + end + .8 * lively
+                    v = 1.5 + 1.0 * sum(fronts) / 2 + .5 * min(run / 90, 1) + max(end, gate) + .8 * lively
                     out.append((v, eye, math.degrees(math.atan2(d[0], -d[1])) % 360 - side * 3, f.name))
     return out
 
