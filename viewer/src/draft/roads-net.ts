@@ -248,6 +248,8 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
       const L = lengthOf(p), cuts = new Set([0, 1]);
       if (L < 0.5) continue;
       for (const r of [...flags, ...levels, ...said]) if (r.between) { cuts.add(r.between[0] ?? 0); cuts.add(r.between[1] ?? 1); }
+      // (one house that stands out into a street makes it narrow there, and not from one crossing to the next)
+      if (plot.living === 'city' && s.kind === 2 && CARRIAGE.has(cls) && !rail) for (const [a, b] of pinches(p, houses)) { cuts.add(a / L); cuts.add(b / L); }
       const edge = [...cuts].sort((a, b) => a - b);
       for (const [from, to] of inside(p, half)) for (let i = 0; i + 1 < edge.length; i++) {
         const a = Math.max(from, edge[i] * L), b = Math.min(to, edge[i + 1] * L), m = (a + b) / 2 / L;
@@ -275,7 +277,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
   for (const l of alike.values()) if (l.length > 1) {
     const by = l.map((r) => ({ w: r.w, l: lengthOf(r.p) })).sort((a, b) => a.w - b.w), all = by.reduce((a, q) => a + q.l, 0);
     let a = 0, w = 0;
-    for (const q of by) { a += q.l; w = q.w; if (a >= 0.35 * all) break; }
+    for (const q of by) { a += q.l; w = q.w; if (a >= 0.45 * all) break; }
     for (const r of l) r.w = Math.min(r.w, w);
   }
   return out;
@@ -305,6 +307,16 @@ function seedOf(n: string): number {
 }
 export const luckOf = (u: number) => (n: number): number => (u * (7.31 + 3.77 * n) + 0.137 * n) % 1;
 
+/** From where to where a street is far narrower than it is on the whole, metres along it. */
+function pinches(p: ConstructorParameters<typeof Line>[0], houses: Houses): [number, number][] {
+  const line = new Line(p), n = Math.floor(line.length / 5), out: [number, number][] = [];
+  if (n < 5) return out;
+  const d = Array.from({ length: n + 1 }, (_, i) => houses.wall(...line.at((i / n) * line.length), 20)), usual = [...d].sort((a, b) => a - b)[n >> 1], tight = d.map((v) => usual > 3.2 && 2 * v - 2.2 < 0.55 * (2 * usual - 2.2));
+  if (tight.filter(Boolean).length > 0.35 * n) return out;
+  for (let i = 0; i <= n; i++) if (tight[i]) { let j = i; while (j < n && tight[j + 1]) j++; out.push([Math.max(0, ((i - 0.8) / n) * line.length), Math.min(line.length, ((j + 0.8) / n) * line.length)]); i = j; }
+  return out;
+}
+
 /** As mapped, else as this country builds them, and never wider than the houses on either side leave room for. */
 function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<string, number>): number {
   const lane = r.country && ['residential', 'unclassified', 'living_street'].includes(r.cls);
@@ -320,7 +332,7 @@ function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<stri
   if (!r.up && !r.deep) {
     const line = new Line(r.p), d: number[] = [];
     for (let s = Math.min(6, line.length / 2); s < line.length; s += 9) d.push(houses.wall(...line.at(s), 20));
-    if (d.filter((v) => v < 20).length > 0.35 * d.length) { d.sort((a, b) => a - b); w = Math.min(w, Math.max(2.8, 2 * d[Math.floor(0.1 * (d.length - 1))] - 2.2)); }
+    if (d.filter((v) => v < 20).length > 0.35 * d.length) { d.sort((a, b) => a - b); w = Math.min(w, Math.max(2.8, 2 * d[Math.floor(0.2 * (d.length - 1))] - 2.2)); }
   }
   return +(lane ? Math.min(w, own || 5) : w).toFixed(2);
 }
