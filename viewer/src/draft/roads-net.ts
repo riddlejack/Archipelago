@@ -248,8 +248,9 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
       const L = lengthOf(p), cuts = new Set([0, 1]);
       if (L < 0.5) continue;
       for (const r of [...flags, ...levels, ...said]) if (r.between) { cuts.add(r.between[0] ?? 0); cuts.add(r.between[1] ?? 1); }
-      // (one house that stands out into a street makes it narrow there, and not from one crossing to the next)
-      if (plot.living === 'city' && s.kind === 2 && CARRIAGE.has(cls) && !rail) for (const [a, b] of pinches(p, houses)) { cuts.add(a / L); cuts.add(b / L); }
+      // (one house that stands out into a street makes it narrow there, and not from one crossing to the next; and it is a street there too)
+      const tight = plot.living === 'city' && s.kind === 2 && CARRIAGE.has(cls) && !rail ? pinches(p, houses) : [];
+      for (const [a, b] of tight) { cuts.add(a / L); cuts.add(b / L); }
       const edge = [...cuts].sort((a, b) => a - b);
       for (const [from, to] of inside(p, half)) for (let i = 0; i + 1 < edge.length; i++) {
         const a = Math.max(from, edge[i] * L), b = Math.min(to, edge[i + 1] * L), m = (a + b) / 2 / L;
@@ -267,6 +268,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         r.seed = seedOf(name ?? `${s.id}/${i}`);
         const told_ = widths.find((v) => typeof v.value === 'number' || (v.value && typeof v.value === 'object'))?.value, own = typeof told_ === 'object' ? told_.value : Number(told_ ?? 0);
         r.w = rail ? 3.4 : fit(r, own, houses, cc, look.width_open ?? {});
+        if (tight.some(([c, d]) => c <= m * L && m * L <= d)) r.w = Math.max(r.w, 4.6);
         out.push(r);
         if (name && !own && !r.up && CARRIAGE.has(cls)) { const k = `${name}|${cls}|${one !== 0}|${r.sub}`, l = alike.get(k); if (l) l.push(r); else alike.set(k, [r]); }
       }
