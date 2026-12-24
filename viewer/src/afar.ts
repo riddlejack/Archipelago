@@ -65,6 +65,7 @@ export class Afar {
   private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number }) => N {
     // (beds break straight down from one to the next; what has none is bent every way)
     const bend = texture(noiseTexture(), this.massive ? p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510) : p.xz.div(900)).rg.sub(0.5).mul(this.massive ? 1 : 0.4).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
+    const torn = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(37)).b.sub(0.5).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     return (across, along, size, wide, deep, salt, { by, lip, much = 0.66 } = {}) => {
       // it does not swing from side to side like a river, but goes straight on, and then straight on another way
@@ -76,8 +77,10 @@ export class Afar {
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
-      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
-      const dark = exp(min(lo, hi).mul(size).div(seen).pow(this.massive ? 4 : 6).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
+      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.12, 2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
+      // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
+      const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
+      const dark = heap.mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not

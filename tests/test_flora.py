@@ -257,3 +257,17 @@ def test_no_trunk_stands_in_the_road():
     assert abs(P[0, 1] - 4.15 - .022 * 18) < 1e-3 and P[0, 3] == 5
     assert P[1, 3] == 0
     assert (P[2:] == T[2:]).all()
+
+
+def test_no_tree_on_tundra_or_high_ice_but_in_high_towns():
+    kinds = lambda lat, lon, up, part: [t.name for t, _ in flora.trees(flora.at(lat, lon), up)[part]]
+    for lat, lon, up in ((78.22, 15.63, 10), (63.75, -68.5, 20), (28.004, 86.857, 5300), (-77.85, 166.68, 20)):
+        assert not kinds(lat, lon, up, "land") and not kinds(lat, lon, up, "town")
+    assert kinds(-16.5, -68.17, 3800, "town") and kinds(29.65, 91.1, 3650, "town") and kinds(33.2, 103.9, 2500, "land")
+
+
+def test_streets_are_planted_with_what_lives_there():
+    street = lambda lat, lon, up: {t.name for t, _ in flora.trees(flora.at(lat, lon), up)["town"]}
+    assert "olive" not in street(34.555, 69.21, 1800) and "olive" not in street(39.93, 32.86, 900) and "olive" in street(41.12, 16.87, 10)
+    assert "jacaranda" in street(9.03, 38.74, 2350) and "mango" not in street(9.03, 38.74, 2350) and "mango" in street(6.5, 3.4, 10)
+    assert "London plane" not in street(55.03, 82.92, 150) and "date palm" in street(31.63, -7.98, 460)

@@ -26,7 +26,10 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     for (let i = 0; i < l.length; i++) { t -= w[i]; if (t <= 0) return l[i]; }
     return l[l.length - 1];
   };
+  // nothing with a trunk grows far above the last trees, or on tundra; in a town somebody planted it and looks after it
+  const line = kit.line ?? 1e4, last = line < 0 ? -1e4 : line + (plot.living === 'country' ? 150 : 900);
   const put = (x: number, z: number, k: Kind, size: number, gap: number, wide = 1) => {
+    if (k.h[1] > 3 && plot.ground(x, z) - plot.sea > last) return;
     const [lo, hi] = k.h, wild = Math.max(1, (lo + (hi - lo) * (0.35 * rnd() + 0.65 * Math.sqrt(rnd()))) * size);
     // a forest giant stays small where its roots lie under a town's paving
     const h = wild > 13 && kit.kind !== 'wild' && pent(x, z) ? 13 + (wild - 13) * 0.3 : wild;

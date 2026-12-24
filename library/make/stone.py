@@ -78,7 +78,7 @@ def turbidite(r: Rock, each, deep, slate=.16, rust=.85):
     """What the sea floor keeps of one avalanche after another: thick beds of sandstone, and on each a leaf of dark slate that settled after it. The sandstone
     is cut square across by joints about as far apart as the bed is thick, iron seeps out of them, and the slate between has crumbled back."""
     s, tau = r.s, 2 * np.pi
-    x, y = s.x + .035 * each * s.noise(each * 1.5, each * .08, .8), s.y + .22 * each * s.noise(7 * each, each * .6, .8, 3) + .03 * each * s.noise(each, each * .04, 1.1, 2)
+    x, y = s.x + .035 * each * s.noise(each * 1.5, each * .08, .8), s.y + .07 * each * s.noise(7 * each, each * 1.5, .8, 3) + .018 * each * s.noise(each, each * .04, 1.1, 2)  # (beds of sand lie as flat as the sea floor did, and keep it when they are tilted: wavy ones look like grain in wood)
     bed, _, up, thick = s.beds(each, .6, 0, (s.x, y))
     n = bed.max() + 1
     leaf = (slate * each * np.exp(s.rng.normal(0, .7, n)))[bed].astype(F)          # metres of slate on top of this bed
@@ -208,7 +208,7 @@ def facets(r: Rock, each, deep, tip=.10, sets=(78, 84, 6, 12, -48), gap=.006, sh
     the same way; a `share` of them has come away, up to `deep` metres, and left a step with a sharp corner and a face that leans by about `tip`.
     It breaks in some places far more than in others: between them the rock is whole."""
     s = r.s
-    who, near, age = s.cuts(each, list(sets), .5, .03 * each, .004 * each)
+    who, near, age = s.cuts(each, list(sets), .5, .018 * each, .012 * each)
     n = int(who.max()) + 1
     size = np.bincount(who.ravel(), minlength=n)
     turn = 2 * np.pi / s.size
@@ -219,12 +219,12 @@ def facets(r: Rock, each, deep, tip=.10, sets=(78, 84, 6, 12, -48), gap=.006, sh
     small = np.sqrt(np.maximum(size, 1) * s.px**2) / each
     down = deep * np.where(s.rng.random(n) < 1.7 * share * crushed, s.rng.random(n) ** 1.6, .05 * crushed * s.rng.random(n)) * np.minimum(small, 1.2)
     lean = s.rng.normal(0, tip, (2, n)) * np.where(down > .15 * deep, 1.3, .7 * crushed + .1)
-    # (the old long joints run on through whole rock, the young short ones do not)
-    wide = gap * step(-.6, 1.2, s.noise(3 * each, .2 * each, 1)) * (1.25 - age) * step(.15, .5, step(-.35, .75, weak) + .7 * (1 - 1.8 * age))
+    # (the old long joints run on through whole rock, the young short ones do not; none of them ends but at another)
+    wide = gap * (.35 + .65 * step(-1.2, 1.2, s.noise(3 * each, .2 * each, 1))) * (1.25 - age) * step(.15, .4, crushed[who].astype(F) + .7 * (1 - 1.8 * age))
     slot = 1 - step(.3, 1, near / np.maximum(wide, 1e-6))
     r.lay(s.blur((-down[who] + lean[0][who] * off(s.x) + lean[1][who] * off(s.y)).astype(F), .7 * s.px) - 1.5 * gap * slot * step(0, .3 * gap, wide))
     fresh = np.clip(down / max(deep, 1e-6), 0, 1)[who] * s.each(who, .2, 1)
-    r.col = r.col * (1 + .10 * s.each(who) * crushed[who].astype(F) + .16 * fresh)[..., None] * (1 + .10 * fresh[..., None] * c(.9, .1, -.7))  # what fell last is paler and still rusty
+    r.col = r.col * (1 + .16 * s.each(who) * (.35 + .65 * crushed[who].astype(F)) + .16 * fresh)[..., None] * (1 + .10 * fresh[..., None] * c(.9, .1, -.7))  # what fell last is paler and still rusty
     r.dye(c(.26, .26, .27), slot * .8)
     r.dye(r.col * c(1.02, .84, .62), np.exp(-near / (9 * gap)) * step(.3, 1.5, s.noise(2.5 * each, .1 * each, 1.1)) * .8)  # iron that seeps out of a joint
 
@@ -239,7 +239,7 @@ def lichen(r: Rock, big, pale=.35, black=.3):
     r.dye(r.col * c(.44, .44, .46), step(.35, .7, s.noise(7 * big, .1 * big, 1.35) + .5 * np.clip(s.hollow(r.h, big), -1, 1)) * black)
 
 
-def crystals(r: Rock, coarse=False):
+def crystals(r: Rock, coarse=False, much=.8):
     """Black mica in small flakes and here and there a feldspar as long as a finger is wide. `coarse` for a square whose pixels are as large as the
     flakes: clots of mica, and between them feldspar and quartz, pale and dull."""
     s = r.s
@@ -254,7 +254,7 @@ def crystals(r: Rock, coarse=False):
         i = i[..., 0]
         size = big * np.exp(s.rng.normal(0, .35, len(p))) * (s.rng.random(len(p)) < share)
         on = step(0, .0006, size[i].astype(F) - d[..., 0])
-        r.dye(c(*dye), on * .8)
+        r.dye(c(*dye), on * much)
         r.lay(up * on)
 
 
@@ -352,7 +352,7 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
     # (whole for tens of metres, and what comes off it comes in shells: few steps, long joints)
     wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 3.2, .26, .06, (84, 90, 5, 38), .010, .22), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 4.2, .28, .06, (80, 88, 4, -40), .010, .22), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
-    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .5, .4), facets(r, .75, .035, .06, (84, 90, 5, 40), .0022, .25), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True))),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .5, .4), facets(r, 1.0, .05, .07, (84, 90, 5, 40), .0022, .3), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .4))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
@@ -402,7 +402,7 @@ kind("gneiss", "gneiss and other banded rock", ["gneiss", "migmatit", "metamorph
     # (massive for metres, as orthogneiss is: strong folded bands over a whole cliff looked like combed hair. What a wall of it shows is how it broke)
     wall=(rock(scan, "marble_cliff_05", turn=1, grey=.8), 1, lambda r: (quiet(r, .7, .6), bands(r, .3, .16, .4), facets(r, 2.0, .28, .10, (80, 86, 7, 14, -56), .010, .36), lichen(r, .20, .75, .8), grime(r, .14, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_02", grey=.8), None, lambda r: (quiet(r, .6, .6), bands(r, .4, .16, .4), facets(r, 2.5, .32, .10, (74, 82, 4, 11, 50), .010, .36), lichen(r, .24, .75, .8), grime(r, .14, (.03, .12, .4)), streaks(r, .5, .6))),
-    block=(rock(scan, "rock_face_03", turn=1, grey=.8), 1, lambda r: (quiet(r, .6, .45), bands(r, .07, .25, .5), facets(r, .5, .045, .08, (80, 86, 7, 14, -52), .0025, .4), lichen(r, .035, .55, .45), grime(r, .14), crystals(r, True))),
+    block=(rock(scan, "rock_face_03", turn=1, grey=.8), 1, lambda r: (quiet(r, .6, .45), bands(r, .07, .25, .5), facets(r, .5, .045, .08, (80, 86, 7, 14, -52), .0025, .4), lichen(r, .035, .55, .45), grime(r, .11), crystals(r, True, .4))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.8), 1, lambda r: (bands(r, .03, .4, .5), crystals(r))),
 ), True)
 
@@ -416,7 +416,7 @@ kind("slate", "slate, shale and schist", ["slate", "shale", "schist", "phyllit",
 kind("turbidite", "sandstone and slate by turns (flysch)", ["turbidit", "flysch", "macigno", "sandstone and shale", "sandstone and mudstone", "sandstone and siltstone", "sandstone-shale", "alternating sandstone", "marl and sandstone"], (.300, .270, .228), .92, dict(
     wall=(rock(scan, "marble_cliff_03", grey=.7), 1.6, lambda r: (quiet(r, .55, .6), turbidite(r, .95, .30))),
     other=(rock(scan, "marble_cliff_05", turn=1, grey=.7), None, lambda r: (quiet(r, .5, .6), turbidite(r, 1.15, .32))),
-    block=(rock(scan, "quarry_wall", grey=.5), 1, lambda r: r.dye(r.col * c(1.22, .86, .50), step(.3, 1.6, r.s.noise(.5, .02, 1.1)) * .5)),
+    block=(rock(scan, "rock_face_03", grey=.6), 1, lambda r: (quiet(r, .55, .45), facets(r, .55, .045, .06, (88, 92, 2, -3, 62), .002, .35), grime(r, .12), r.dye(r.col * c(1.22, .86, .50), step(.5, 1.8, r.s.noise(.5, .02, 1.1)) * .45))),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.7), 1, crystals),
 ))
 
