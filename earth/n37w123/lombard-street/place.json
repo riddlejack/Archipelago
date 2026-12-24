@@ -9,6 +9,7 @@
   "touches": [
     {"road": "37.80208,-122.41933", "surface": "bricks", "why": "the crooked block is laid with red bricks, and the map does not say so"},
     {"road": "37.80215,-122.41865", "surface": "bricks", "why": "the crooked block is laid with red bricks, and the map does not say so"},
+    {"road": "37.80222,-122.41808", "surface": "bricks", "why": "the crooked block is laid with red bricks, and the map does not say so"},
     {"story": "In 1970 the neighbours had enough of the traffic. Their plan was one more flower bed, right across the middle of the street, so that nobody could drive through. The San Francisco Chronicle came out against it.", "title": "Flowers against cars", "at": "37.80220,-122.41805", "why": "told in the San Francisco Chronicle's history of the street, 2019"},
     {"story": "Until 1922 this block was straight, cobbled and too steep for the cars of the day. People left them at the top or the bottom and walked. The curves were laid so that they could drive home.", "title": "Why it is crooked", "at": "37.80202,-122.41940", "why": "told in the San Francisco Chronicle's history of the street, 2019"}
   ]
