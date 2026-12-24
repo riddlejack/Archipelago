@@ -74,7 +74,8 @@ YELLOW = (1.1, .85, .10)
 # ---------------------------------------------------------------------------------------- hedges and woods of Europe
 bush("hazel", "Corylus avellana", "broadshrub", .34, .10, "~round", 1.0, ("Corylus *", "Alnus viridis", "Hamamelis *", "Carpinus *"), teeth=13, bite=.03, open=1.0, stalk=.10, hang=.3, twigs=T(7, .42, .5))
 bush("dog rose", "Rosa canina", "shrub", .24, .085, "~oval", 1.05, ("Rosa *", "Leucosidea *"), F(.055, 1, 5, "~obovate", 1.7, .26, eye=YELLOW, eyed=.24), dict(lead=.30, up=.45), teeth=9, compound=SEVEN, twigs=T(6, .42, .55), hang=.3)
-bush("bramble", "Rubus fruticosus", "shrub", .28, .13, "~oval", 1.15, ("Rubus *",), F(.075, 6, 5, "~obovate", 1.5, .26, eye=(.8, .85, .5), eyed=.22), dict(up=.25, out=.85, low=[-1.0, -.5], lead=.26), teeth=10, bite=.03, compound=FIVE | dict(first=.40, size=.46), twigs=T(5, .42, .55), twig=linear("#7a4a45"), hang=.35)
+# five toothed leaflets from one point, or three, on long arching canes
+bush("bramble", "Rubus fruticosus", "shrub", .28, .135, "~ovate", 1.0, ("Rubus *",), F(.075, 6, 5, "~obovate", 1.5, .26, eye=(.8, .85, .5), eyed=.22), dict(up=.25, out=.85, low=[-1.0, -.5], lead=.26, cards=3, gaps=.30, shoots=[16, .34]), teeth=13, bite=.034, compound=dict(pairs=0, fingers=5, size=.56, stalks=.20, droop=.24), twigs=T(6, .40, .50, sub=0), fill=.42, open=1.0, twig=linear("#7a4a45"), hang=.30, gloss=.45)
 bush("hawthorn", "Crataegus monogyna", "shrub", .20, .045, "~lobed", 1.55, ("Crataegus *", "Ribes *"), F(.06, 12, 5, "~round", 1.1, .55, eye=(.8, .7, .5), eyed=.16), twigs=T(11, .42, .45), thick=.009)
 bush("blackthorn", "Prunus spinosa", "shrub", .20, .04, "~obovate", 1.0, ("Prunus *", "Cotoneaster *", "Amelanchier *", "Rhamnus *", "Frangula *"), F(.05, 7, 5, "~round", 1.05, .6, eye=(1.1, .9, .3), eyed=.16), twigs=T(12, .40, .5), thick=.010, twig=linear("#4a3c38"))
 bush("guelder rose", "Viburnum opulus", "broadshrub", .32, .09, "maple", .85, ("Viburnum *", "Hydrangea *", "Sambucus *", "Acer *", "Oplopanax *", "Malva *", "Roldana *"), F(.10, 26, 5, "~round", 1.1, .30), opposite=True, twigs=T(5, .42, .5), hang=.35, stalk=.18)
@@ -91,8 +92,8 @@ bush("caper", "Capparis spinosa", "shrub", .24, .045, "~round", 1.0, ("Capparis 
 # grey three-toothed leaves no longer than a fingernail, in tufts up every shoot
 bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), None, dict(len=[.12, .19], aspect=.38), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
 # switches with leaves like threads, and flat heads of small gold brushes
-bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .046, "~needle", 1.7, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
-     F(.055, 36, 7, "~lance", 1.7, .62), dict(aspect=.42), twigs=T(13, .30, .5, sub=0, bare=.1, clear=0), fill=.40, open=.45, hang=0, thick=.006, twig=linear("#66684f"), quality=68)
+bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .030, "~needle", 1.0, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
+     F(.055, 36, 7, "~lance", 1.7, .62), dict(aspect=.42), twigs=T(11, .34, .5, sub=0, bare=.12, clear=.02), fill=.26, open=.50, hang=0, thick=.007, twig=linear("#74765a"), quality=68)
 bush("Booth's willow", "Salix boothii", "shrub", .30, .052, "~willow", 1.25, ("Salix *",), None, dict(lead=.26, up=.80, out=.55, stray=.34, gaps=.34), twigs=T(17, .32, .45, sub=0, bare=.1, clear=.05, angle=.55), fill=.5, open=.75, hang=.2, thick=.0065, twig=linear("#55482e"))
 bush("western snowberry", "Symphoricarpos occidentalis", "shrub", .17, .030, "~oval", 1.3, ("Symphoricarpos *", "Shepherdia *", "Lespedeza *"), F(.025, 6, 5, "~oval", 1.2, .22), opposite=True, twigs=T(9, .42, .5, sub=1), hang=.15, fill=.5)
 bush("spicebush", "Lindera benzoin", "shrub", .28, .10, "~obovate", .95, ("Lindera *", "Litsea *", "Callicarpa *", "Asimina *", "Croton *", "Cotinus *", "Forsythia *", "Daphne *", "Uapaca *"), twigs=T(7, .42, .5), hang=.3)

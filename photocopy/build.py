@@ -1499,6 +1499,7 @@ def build(w: World, log=None) -> World:
     things.hems(w)
     things.backs(w)
     paving.lay(w)
+    embank.again(w)
     embank.sharp(w)
     water.stumps(w)
     things.floors(w)

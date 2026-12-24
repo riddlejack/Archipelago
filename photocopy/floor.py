@@ -28,8 +28,9 @@ def soil(kind: str, region: str, seen: np.ndarray, elev: float, dry: bool = Fals
         return "dark-grit"
     if r > 2.0 * b and r > 1.42 * g and kind in ("tropic", "desert", "mediterranean", "steppe", "temperate"):
         return "red-earth"
-    # (under a closed steppe the roots of its grasses have made a dark soil)
-    return "dry-earth" if kind in ("desert", "mediterranean") or kind == "tropic" and dry or kind == "steppe" and r + g + b > .5 else "loam"
+    if kind in ("steppe", "heath"):  # wind-laid silt under sagebrush, bleached sand under heather: both fine, with what the shrubs let fall in every hollow
+        return "steppe-earth"
+    return "dry-earth" if kind == "mediterranean" else "dust" if kind == "desert" or kind == "tropic" and dry else "loam"
 
 
 RAINFOREST = re.compile(r"Pacific Northwest|Pacific Alaskan|Fiordland|Westland|temperate rain ?forest|Valdivian|Magellanic|Celtic", re.I)
