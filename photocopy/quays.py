@@ -50,6 +50,8 @@ def stand(w) -> None:
         lab, n = ndimage.label(surface.rasterize([(deck, 1)], g, all_touched=True) > 0) if g.cell > 4 else ndimage.label(surface.rasterize([(deck, 1)], g) > 0)
         if not n:
             continue
+        if g is w.grids[0]:
+            w.data["decked"] = lab > 0  # the walls round it are found with the town's others (embank.py)
         water_ = surface.rasterize([(f.geom, 1) for f in waters[r]], g) > 0
         for k, box in enumerate(ndimage.find_objects(lab)):
             q = max(3, int(16 / g.cell))
