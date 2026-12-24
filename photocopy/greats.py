@@ -582,8 +582,8 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
         return [(x, c + e * v) for x, v in q + [(-x, v) for x, v in q[::-1]]]
 
     def bulge(q, lo, hi, c):
-        """The rough blocks of a shaft stand out from the faces they are set in, each a ragged lump of its own, split off with wedges: a few flat breaks, straight at its
-        joints and out from them at once. A block at a corner goes round it, with a dressed edge. (A flat plate with four bevels met itself in ruled creases, and down every corner ran an open slot.)"""
+        """The rough blocks of a shaft stand out from the faces they are set in, each a ragged lump of its own, split off with wedges: a few flat breaks, a sharp bevel
+        round them, its lower rim ragged. A block at a corner is one stone that goes round it. (Rounded off, however little, a wall of them was a pile of loaves.)"""
         ways = []
         for (a0, v0), (a1, v1) in zip(q, q[1:] + q[:1]):
             wide = math.hypot(a1 - a0, v1 - v0)
@@ -594,11 +594,6 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
             rough = wide >= .8 * f and not (abs(a1 - a0) > abs(v1 - v0) and any(abs(abs(v0) - m) < .1 for m in (mid, mid + bay)))  # (not the cheeks of an opening)
             ways.append(((a0, v0), wide, u, m_, rough))
         lot = lambda *k: float(part_of(math.sin(sum(a * b for a, b in zip(k, (12.9898, 78.233, 37.719, 3.1, 1.7)))) * 43758.5453))
-        def nodes(a, b, fine):
-            """Where a block has corners between its two ends: close together where it falls away to the joint."""
-            m, e = min(.05, (b - a) * .3), min(.018, (b - a) * .15)
-            q = np.linspace(a + m, b - m, max(1, round((b - a - 2 * m) / fine)) + 1)
-            return np.array([a, a + e, *q, b - e, b] if fine < 1 else [a, *q, b])
         def looks(i):
             """Which way face i looks, which way it runs, and where it begins as the page reckons its joints (butts)."""
             (a0, v0), _, u, m_, _ = ways[i]
@@ -638,7 +633,6 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                 for j, s_ in best[1].items():
                     out[j] = s_
             return out
-        rise = lambda d, over: 1 - (1 - np.clip(d / over, 0, 1)) ** 2
         for i, ((a0, v0), wide, u, m_, rough) in enumerate(ways):
             if not rough:
                 continue
@@ -652,51 +646,65 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                 if z - y < .25:
                     continue
                 ends = sorted(q for q in butts(k, each, face, (0, 0), right, .14, wide - .14, True, begins(k)[i]))
-                fine = .13 if y < 6 else .26 if y < 14 else 9.0  # metres between corners: small where somebody can walk up to it
-                H = nodes(y, z, fine)
                 edge = [arris(k, *q_) if t else 0. for t, q_ in zip(turns, ((a0, v0), (a0 + u[0] * wide, v0 + u[1] * wide)))]
+                run_on = begins(k)[i]
+                near = y < 14  # (what nobody can walk up to is one plate)
+
+                def facet(corners, towards):
+                    """Three or four corners (along, up, out of the wall), flat to its edges."""
+                    P = np.array([[a0 + u[0] * x + m_[0] * o_, v0 + u[1] * x + m_[1] * o_] for x, _, o_ in corners])
+                    P = np.asarray(at.c) + P[:, :1] * at.d + P[:, 1:] * at.n
+                    P = np.column_stack([P[:, 0], [at.y + h for _, h, _ in corners], P[:, 1]])
+                    n = np.cross(P[1] - P[0], P[2] - P[0])
+                    if (size := np.linalg.norm(n)) < 1e-7:
+                        return
+                    n = n / size * (1 if n @ towards > 0 else -1)
+                    grid = [0, 1, 3, 2] if len(P) == 4 else [0, 1, 2, 2]
+                    _sheet(M, P[grid].reshape(2, 2, 3), np.broadcast_to(n, (2, 2, 3)), np.array([run_on + corners[q][0] * run for q in grid]).reshape(2, 2), BLANK)
+                out3 = np.array([face[0], 0, face[1]])
                 for i_, (x0, x1) in enumerate(zip([0, *ends], [*ends, wide])):
                     if x1 - x0 < .02:
                         continue
-                    x, h = np.meshgrid(nodes(x0, x1, fine), H)
                     r = lambda s: lot(k, i_, s, a0, v0)
-                    # split off with wedges it broke in a few flat faces that meet in blunt ridges, and on those are knobs
-                    w, t = max(z - y, .3), [(r(q) - .5, r(q + .3) - .5, r(q + .6)) for q in range(6)]
-                    planes = np.stack([a_ * 2.2 * (x - x0 - b_ * (x1 - x0) - (x1 - x0) / 2) / w + (c_ - .5) * 2.2 * (h - (y + z) / 2) / w + .5 * abs(a_) for a_, b_, c_ in t])
-                    lump = 1.1 + 1.5 * np.sort(planes, axis=0)[1] + .22 * np.sin(2 * math.pi * (x / .37 + r(9))) * np.sin(2 * math.pi * (h / .31 + r(10)))
-                    if fine < 1:
-                        g = np.sin(x * 91.7 + h * 47.3 + r(7) * 60) * 43758.5
-                        lump = lump + (g - np.floor(g) - .5) * .5
-                    out = np.clip(.040 + .020 * r(8) + .024 * lump, .018, .10)
-                    up = rise(h - y, .04) * rise(z - h, .04)
-                    left, last = i_ == 0 and turns[0], i_ == len(ends) and turns[1]
-                    out = out * (1 if left else rise(x - x0, .04)) * (1 if last else rise(x1 - x, .04)) * up
-                    away = np.zeros_like(x)
-                    for on, d, e, sign in ((left, x - x0, edge[0], -1), (last, x1 - x, edge[1], 1)):
-                        if on:
-                            b = rise(d, .07)
-                            out = out * b + e * up * (1 - b)
-                    if left and goes[0]:
-                        away[:, 0] = -out[:, 0] - .002
-                    if last and goes[1]:
-                        away[:, -1] = out[:, -1] + .002
-                    X3 = x + away
-                    P = np.stack([a0 + u[0] * X3 + m_[0] * (out + .002), v0 + u[1] * X3 + m_[1] * (out + .002)], -1)
-                    P = np.asarray(at.c)[None, None] + P[..., :1] * at.d + P[..., 1:] * at.n
-                    P = np.dstack([P[..., 0], at.y + h, P[..., 1]])
-                    N = np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1))
-                    N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
-                    if (N[..., 0] * face[0] + N[..., 2] * face[1]).sum() < 0:
-                        N = -N
-                    for on, col, other in ((left and goes[0], 0, i - 1), (last and goes[1], -1, (i + 1) % len(ways))):  # (both sheets look the same way where they meet)
-                        if on:
-                            N[:, col] = [q / np.linalg.norm(q) for q in np.stack([np.full(len(H), face[0] + look[other][0][0]), N[:, col, 1] * 1.4, np.full(len(H), face[1] + look[other][0][1])], -1)]
-                    _sheet(M, P, N, begins(k)[i] + X3 * run, BLANK)
-                    for on, go, col, way in ((left, goes[0], 0, -1), (last, goes[1], -1, 1)):  # where smooth stone begins round the corner, its end shows
-                        if on and not go:
-                            back = P[:, col] - np.array([face[0], 0, face[1]]) * out[:, col, None]
-                            for n_ in range(len(H) - 1):
-                                quad(M, [back[n_], P[n_, col], P[n_ + 1, col], back[n_ + 1]], (way * right[0], 0, way * right[1]), GILT)
+                    turn = [bool(i_ == 0 and turns[0]), bool(i_ == len(ends) and turns[1])]
+                    # how far it stands out at either end: where it goes round a corner as far as on the other side, and there no bevel but a sharp edge
+                    stand = [edge[e] if t else .012 + .034 * r(e) for e, t in enumerate(turn)]
+                    if turn[0] != turn[1]:
+                        stand[turn[0]] = stand[1 - turn[0]] + .012 * (r(2) - .5)
+                    l_ = [x0 - edge[0] if turn[0] and goes[0] else x0, x1 + edge[1] if turn[1] and goes[1] else x1]
+                    cut_in = [0 if t else min(.04 + .08 * r(4 + e), (x1 - x0) * .3) for e, t in enumerate(turn)]
+                    a_, b_ = l_[0] + cut_in[0], l_[1] - cut_in[1]
+                    n_ = max(1, round((b_ - a_) / .30)) if near else 1
+                    X = np.linspace(a_, b_, n_ + 1)
+                    X[1:-1] += [(r(20 + q) - .5) * .16 for q in range(n_ - 1)]
+                    corner = lambda e, s: lot(k, round((a0 + u[0] * wide * -e) * 1.3 + v0 + u[1] * wide * -e, 1), s)
+                    pick = lambda q, s: corner(0, s) if q == 0 and turn[0] else corner(-1, s) if q == n_ and turn[1] else r(40 + q * 3 + s)
+                    low = [y + .02 + .11 * pick(q, 1) ** 2 for q in range(n_ + 1)]  # its lower rim is ragged, its upper one nearly straight
+                    top = [z - .02 - .05 * pick(q, 2) for q in range(n_ + 1)]
+                    D = np.interp(X, [a_, b_], stand)
+                    mid_ = [(low[q] + top[q]) / 2 + (0 if q in (0, n_) else (r(80 + q) - .5) * .3 * (z - y)) for q in range(n_ + 1)]
+                    deep_ = [D[q] + (0 if q in (0, n_) and turn[q > 0] else .016 * r(90 + q)) for q in range(n_ + 1)]
+                    for q in range(n_):
+                        w = q + 1
+                        # its face: two flat breaks above and two below, or one plate
+                        for h0, h1, o0, o1 in ((low, mid_, D, deep_), (mid_, top, deep_, D)) if near else ((low, top, D, D),):
+                            A, B, C, E = (X[q], h0[q], o0[q]), (X[w], h0[w], o0[w]), (X[w], h1[w], o1[w]), (X[q], h1[q], o1[q])
+                            if not near:
+                                facet((A, B, C, E), out3)
+                            elif r(60 + q) < .5:
+                                facet((A, B, C), out3), facet((A, C, E), out3)
+                            else:
+                                facet((A, B, E), out3), facet((B, C, E), out3)
+                        facet(((X[q], y, 0), (X[w], y, 0), (X[w], low[w], D[w]), (X[q], low[q], D[q])), out3 - (0, .3, 0))
+                        facet(((X[q], z, 0), (X[w], z, 0), (X[w], top[w], D[w]), (X[q], top[q], D[q])), out3 + (0, .3, 0))
+                    for e, q, x_, way in ((0, 0, x0, -1), (1, n_, x1, 1)):
+                        if not turn[e]:
+                            for h0, h1, o0, o1, r0, r1 in ((low[q], mid_[q], D[q], deep_[q], y, mid_[q]), (mid_[q], top[q], deep_[q], D[q], mid_[q], z)):
+                                facet(((x_, r0, 0), (X[q], h0, o0), (X[q], h1, o1), (x_, r1, 0)), out3 + np.array([right[0], 0, right[1]]) * way * .3)
+                            facet(((x_, y, 0), (X[q], y, 0), (X[q], low[q], D[q])), out3)
+                            facet(((x_, z, 0), (X[q], z, 0), (X[q], top[q], D[q])), out3)
+                        elif not goes[e]:  # where smooth stone begins round the corner, its end shows
+                            quad(M, [at(a0 + u[0] * x + m_[0] * o_, v0 + u[1] * x + m_[1] * o_, h) for x, h, o_ in ((x_, low[q], 0), (x_, low[q], D[q]), (x_, top[q], D[q]), (x_, top[q], 0))], (way * right[0], 0, way * right[1]), GILT)
 
     def whole(g, tie):
         """All three with the wall that ties them, as one outline; the notch at either end stays open."""

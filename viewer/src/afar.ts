@@ -140,8 +140,8 @@ export class Afar {
 
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
    *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is painted as rock and not as slope, `on` how much of all this is wanted,
-   *  `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
-  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N } {
+   *  (`mass`: how much of one great wall of one stone it is.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
+  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
@@ -251,7 +251,7 @@ export class Afar {
           tint.mulAssign(cave.mul(0.5).oneMinus());
           tint.mulAssign(chaos(block.mul(53.1)).sub(0.5).mul(0.2).mul(w).mul(old.oneMinus()).mul(loose).add(1));
           // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
-          const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)), open, tint), up = new THREE.Vector3(0, 1, 0);
+          const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)).mul(mass.mul(-0.85).add(1)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
           const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w).mul(calm));
@@ -268,7 +268,9 @@ export class Afar {
           // (by whichever of two lines the wall follows more nearly, going over from one to the other)
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
           const big = mix(down(a, 210, 2300, 0.13), down(b, 210, 2300, 0.57), east).toVar(), small = mix(down(a, 61, 900, 0.31), down(b, 61, 900, 0.77), east).toVar();
-          const dark = smoothstep(0.5, 0.66, big.r.mul(0.6).add(small.g.mul(0.4))).toVar(), pale = smoothstep(0.52, 0.68, big.b.mul(0.65).add(small.r.mul(0.35))).mul(dark.oneMinus()).toVar();
+          // (a curtain ends in threads, as water ran)
+          const thread = mix(down(a, 11, 420, 0.43), down(b, 11, 420, 0.91), east).r.sub(0.5).mul(smoothstep(1.6, 0.5, foot)).mul(0.24).toVar();
+          const dark = smoothstep(0.52, 0.64, big.r.mul(0.6).add(small.g.mul(0.4)).add(thread)).toVar(), pale = smoothstep(0.52, 0.68, big.b.mul(0.65).add(small.r.mul(0.35))).mul(dark.oneMinus()).toVar();
           tint.mulAssign(mix(vec3(1), vec3(0.55, 0.48, 0.50), dark.mul(w).mul(0.9)).mul(mix(vec3(1), vec3(1.16, 1.13, 1.09), pale.mul(w))));
           // and here and there a shell of it has come away from below, up to an arch: a shallow alcove, fresh inside, with its own roof's shade
           const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453)), x = select(east.greaterThan(0.5), b, a).toVar(), at = vec2(x.div(74), s.div(58).add(floor(x.div(74)).mul(0.37))).toVar(), i = floor(at).toVar();
@@ -307,7 +309,7 @@ export class Afar {
       grad.subAssign(n.mul(dot(grad, n)));
       grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
     });
-    return { tint, grad, open: open.clamp(0.12, 1) };
+    return { tint, grad, open: open.clamp(0.12, 1), mass };
   }
 }
 
@@ -389,10 +391,10 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
     all += w; wide += w * r; much += w * 1.9; b.leaf.forEach((v, i) => { sum[i] += w * v; });
   }
   if (all < 1e-3) return { square, broad, colour, cover };
-  // (between its leaves a bush is dark: it is less bright than they are)
-  const own = sum.map((v) => (v / all) * 0.72), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
+  // (between its leaves a bush is dark: it is less bright than they are; the open, gray ones of dry country least)
+  const dry = climate === 'desert' || climate === 'steppe', own = sum.map((v, i) => (v / all) * (dry ? [0.96, 0.88, 0.90][i] : 0.72)), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
   if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
-  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * (dry ? 1.10 : 1.35))), full = Math.min(0.28, Math.max(0.14, much));
   return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
 }
 

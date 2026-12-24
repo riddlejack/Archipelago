@@ -129,3 +129,12 @@ def test_no_wall_climbs_a_cliff():
     assert p[a.stop - 1, 0] <= 12.9 and p[b.start, 0] >= 17.5 and b.stop == 20
     assert fences._stands(p, np.zeros(20)) == [slice(0, 20)]
     assert fences._stands(p[:2], np.zeros(2)) == [slice(0, 2)]  # a short one on level ground stays
+
+
+def test_a_wall_beside_a_monuments_paving_is_of_its_stone():
+    paved = [{"geom": shapely.box(-50, 5, 50, 12), "colour": "#8c5446", "laid": "stone"}]
+    told = lambda **q: [t for _, t in fences.things(_world(_line("wall", [(-40, 0), (40, 0)]), cc="IN", lat=27., lon=78., **q))]
+    beside, alone = told(grounds=paved), told()
+    assert beside and all(t["stone"] == "#8c5446" and t["sort"] == "stone" for t in beside) and not any("stone" in t for t in alone)
+    F = facades.FAMILIES["shed"]
+    assert fences.look(beside[0], "s_asia", F).skin == facades.ASHLAR and fences.look(alone[0], "s_asia", F).skin != facades.ASHLAR

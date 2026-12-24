@@ -322,8 +322,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const type = f3.w, curtain = step(0.5, type).mul(step(type, 1.5)).toVar(), shed = step(1.5, type).mul(step(type, 2.5)).toVar(), church = step(2.5, type).mul(step(type, 3.5)).toVar(), classical = step(3.5, type).toVar();
         const sash = f3.rgb, accent = f4.rgb;
         // a landmark's wall brings its own windows, packed below zero where others keep their shops: width, height, foot, arch
-        const own = step(r2.w, -0.5).toVar(), pack = max(r2.w.negate(), 0).toVar();
-        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), own));
+        const told2 = step(r2.w, -0.5).toVar(), own = told2.mul(step(first.sub(ground), 0.01)).toVar() /* a house whose fronts differ has them too, and stays a house: it has a floor at the street */, pack = max(r2.w.negate(), 0).toVar();
+        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), told2));
         const yg = p.y.sub(ground).toVar(), under = step(p.y, first).mul(step(0.5, first.sub(ground))).toVar();
         const stoop = floor(mod(r2.y.div(8), 2)).toVar(), lift = stoop.mul(1.05).toVar();
 

@@ -140,11 +140,14 @@ function witness() {
   wrap(window.GPUQueue?.prototype, 'writeTexture', null);
   wrap(window.GPUQueue?.prototype, 'copyExternalImageToTexture', (a, b, z) => `${a.source?.constructor?.name} ${z.width}x${z.height} ${b.texture.format} flip ${a.flipY} from ${a.source?.width}x${a.source?.height}`);
   // How long the card is at each batch of work it is handed (it won't say itself, so: from when the batch before was done), and what it still
-  // had to do when it was lost. A page that is busy hears late that a batch is done, so a long one may only have been noticed late.
+  // had to do when it was lost. A page that is busy hears late that a batch is done: "sure" is how long the card had been at it when the page
+  // last listened and it was still not done. Only that much is certain, and only by that are batches told apart.
   const long = (w.long = []), at = (w.at = new Map()), E = window.GPUCommandEncoder?.prototype;
   wrap(E, 'finish', null); wrap(window.GPUQueue.prototype, 'submit', null);
   const make = D.createCommandEncoder, finish = E.finish, hand = window.GPUQueue.prototype.submit;
-  let batch = 0, free = 0;
+  let batch = 0, free = 0, beat = 0, listened = 0;
+  // (one beat behind: the first beat after the page stood still may come before what it missed)
+  setInterval(() => { [listened, beat] = [beat, performance.now()]; }, 8);
   D.createCommandEncoder = function (...a) { const e = make.apply(this, a); e.__does = []; return e; };
   const does = (k, say) => { const f = E[k]; E[k] = function (...a) { if (this.__does.length < 400) this.__does.push(say(...a)); return f.apply(this, a); }; };
   does('beginRenderPass', (d) => { const z = (d.colorAttachments?.[0]?.view ?? d.depthStencilAttachment?.view)?.__of; return `${d.label ?? 'draw'} ${z ? `${z.label} ${z.width}x${z.height} ${z.format}` : ''}`; });
@@ -159,9 +162,10 @@ function witness() {
     at.set(n, { t0, what });
     this.onSubmittedWorkDone().then(() => {
       if (w.lost) return;
-      const t = performance.now(), ms = t - Math.max(t0, free);
+      const t = performance.now(), from = Math.max(t0, free), ms = t - from;
       free = t; at.delete(n);
-      if (ms > (long.at(-1)?.ms ?? 0) || long.length < 14) long.push({ n, at: Math.round(t0), ms: Math.round(ms), what }), long.sort((x, y) => y.ms - x.ms).splice(14);
+      const sure = Math.max(0, listened - from);
+      if (sure > (long.at(-1)?.sure ?? 0) || long.length < 14) long.push({ n, at: Math.round(t0), sure: Math.round(sure), ms: Math.round(ms), what }), long.sort((x, y) => y.sure - x.sure).splice(14);
     }, () => {});
     return got;
   };
@@ -191,7 +195,7 @@ async function open(url, seen, view, engine = 'chrome', busy = false) {
 }
 
 async function draw(world) {
-  const { name, views } = world, t0 = performance.now(), marks = [], trouble = [], got = views.map(() => null), opened = [];
+  const { name, views } = world, t0 = performance.now(), marks = [], trouble = [], got = views.map(() => null), opened = [], work = [];
   // a card that is lent now and then drops a page it finds too slow: what it had drawn by then is good, and the rest is asked for again
   for (let from = 0, tries = 0; from < views.length && tries < 3;) {
     const left = views.slice(from), q = left.map((v) => `&view=${encodeURIComponent(v)}`).join('');
@@ -211,6 +215,7 @@ async function draw(world) {
     const late = setTimeout(end, 150000 + left.length * 60000), watch = setInterval(() => void it.page.evaluate(() => !!window.photocopy?.ready).then((y) => { if (y && !it.open) { it.open = true; clearInterval(watch); opened.push(sec(t0)); } }, () => {}), 500);
     await over;
     clearTimeout(late); clearInterval(watch);
+    if (world.work && !lost) work.push(await within(20, it.page.evaluate(() => window.__card?.long)).catch(() => null));
     trouble.push(...it.trouble);
     await within(20, it.browser.close()).catch(() => {});
     tries = from > n0 ? 1 : tries + 1;
@@ -220,7 +225,7 @@ async function draw(world) {
     if (b?.[0] === 0xff) await writeFile(join(out, views.length > 1 ? `${name}-${i + 1}.jpg` : `${name}.jpg`), b);
     else trouble.push(`${views[i]}: ${b ? b.toString().slice(0, 300) : 'no picture'}`);
   }
-  return { opened, pictures: marks, missing: got.filter((x) => x?.[0] !== 0xff).length || undefined, trouble };
+  return { opened, pictures: marks, missing: got.filter((x) => x?.[0] !== 0xff).length || undefined, work: work.at(-1), trouble };
 }
 
 /** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */

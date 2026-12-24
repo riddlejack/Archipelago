@@ -322,15 +322,18 @@ LID = dict(brick=(.04, .07), plaster=(.04, .06), white=(0, 0), concrete=(0, 0), 
 
 def things(w):
     """(outline, tags) of each piece of wall, for landmarks.py: they are raised with the houses and wear what houses wear."""
+    from . import embank
     for q in plan(w):
         if q["sort"] not in WALLS:
             continue
+        cut_ = embank.dressed_as(w, shapely.LineString(q["line"])) if q["sort"] in ("drystone", "stone") else {}
+        q["sort"] = "stone" if cut_ else q["sort"]
         n = max(1, round((len(q["line"]) - 1) / 20))
         cut = np.linspace(0, len(q["line"]) - 1, n + 1).round().astype(int)
         for a, b in zip(cut, cut[1:]):
             shape = shapely.LineString(q["line"][a:b + 1]).buffer(THICK[q["sort"]] / 2, cap_style="flat")
             if shape.geom_type == "Polygon" and shape.area > .1:
-                yield shape, {k: q[k][a:b + 1] for k in ("line", "foot", "top")} | {"sort": q["sort"], "height": q["high"], "seed": q["seed"], "ends": (a == 0, b == len(q["line"]) - 1)}
+                yield shape, {k: q[k][a:b + 1] for k in ("line", "foot", "top")} | {"sort": q["sort"], "height": q["high"], "seed": q["seed"], "ends": (a == 0, b == len(q["line"]) - 1)} | cut_
 
 
 def look(p: dict, where: str, F):
@@ -342,6 +345,8 @@ def look(p: dict, where: str, F):
     stone = STONES.get(where, ("#a19a8c", "#958e80")) if where != "low" else ("#a39a8a",)  # (the bridges of the low countries are of brick)
     pale = ("#a8a297", "#b0aa9e")
     sort, one = p.get("sort", "stone"), lambda c: (c[p.get("seed", 0) % len(c)],)
+    if p.get("dressed"):  # beside a monument's own paving: of the same stone, and as smooth
+        return replace(F, walls=(p["stone"],), skin=fa.ASHLAR, trim=(p["stone"],))
     if sort == "brick":
         return replace(F, walls=one(("#8d5a45", "#95614a", "#86523f")), skin=fa.BRICK, trim=one(pale))
     if sort in ("plaster", "white"):
