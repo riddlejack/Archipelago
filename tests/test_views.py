@@ -349,7 +349,7 @@ def test_a_castle_whose_own_place_was_given_is_looked_at_from_outside(world):
         return
     before = world.data["near"]["building"]
     spot = min((shapely.Point(x, z) for x in range(-24, 25, 8) for z in range(-24, 25, 8)), key=lambda p: -min(f.geom.distance(p) for f in before))
-    keep = Feature(spot.buffer(14, cap_style="square"), {"class": "castle", "height": 24.0}, "Castle of the Test")
+    keep = Feature(spot.buffer(14, cap_style="square"), {"class": "castle", "height": 24.0, "names": {"primary": "Castle of the Test"}})
     world.data["near"]["building"] = [*before, keep]
     try:
         castle = views._castle(world)
