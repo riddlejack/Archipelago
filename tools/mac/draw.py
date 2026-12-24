@@ -17,6 +17,9 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
      "browsers": ["chrome", "webkit"],                          times in these; webkit is Safari's engine
      "size": "1920x1080", "samples": 24}
 
+With the times come `stops`: when the page stood still while it opened, for how many milliseconds, and what it asked of the card meanwhile
+(call, how often, milliseconds).
+
 Worlds are built side by side, one machine each, and kept: the same place with the same builder is not built twice. At most five Macs run at
 once for the whole repository, whoever asks, so ask for many views at a time and for few Macs.
 

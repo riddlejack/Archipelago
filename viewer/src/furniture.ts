@@ -3,6 +3,7 @@
 import { BED } from './plant-ground';
 import * as THREE from 'three/webgpu';
 import * as P from './props';
+import { Litter } from './litter';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
@@ -55,7 +56,7 @@ function inside(q: number[], x: number, z: number): boolean {
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
-  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0, docks: 0, hired: 0 };
+  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0, docks: 0, hired: 0, litter: 0 };
   /** how this country does it */
   readonly side: Side;
   readonly signs: Signs;
@@ -72,6 +73,7 @@ export class Furniture {
   private readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];
   private readonly sheets: Sheet[] = [];
+  private readonly scraps = new Litter();
   private readonly clocks: { g: Signal; phase: 0 | 1; width: number }[] = [];
   private readonly taken = new Cells<{ x: number; z: number; r: number; lamp: boolean }>(16);
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
@@ -121,11 +123,14 @@ export class Furniture {
     yield;
     this.lids();
     yield;
+    this.litter();
+    yield;
     this.pits(trunks);
     yield;
     this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
     const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
+    this.scraps.build(mat, this.group);
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     this.signs.build();
     yield;
@@ -751,6 +756,60 @@ export class Furniture {
 
   // --------------------------------------------------------------------------------------------------------- in the road
 
+  /** What was dropped, where wind and water leave it: most of it lies in the gutter, in drifts, and thins out toward the walls. */
+  private litter(): void {
+    const much = this.doc.roads?.litter ?? 0;
+    if (much <= 0) return;
+    for (const r of this.roads.roads) {
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 1.5);
+      if (r.rank < 1 || r.rank > 6 || r.deck || town < 0.05 || s1 - s0 < 6) continue;
+      const each = much * (0.55 + Math.min(1.2, shops * 2)) * 2.8; // to a drift of ten metres; two in three of those hold next to none
+      for (const e of [1, -1]) for (let d = 0; d * 10 < s1 - s0; d++) {
+        const own = r.id * 131 + d * 2 + (e > 0 ? 1 : 0), n = Math.floor(each * 3 * hash(own, 701) ** 2 + hash(own, 702));
+        for (let i = 0; i < Math.min(n, 14); i++) {
+          const id = own * 17 + i, u = hash(id, 703), s = s0 + d * 10 + 5 + (hash(id, 704) - 0.5) * (hash(own, 705) * 7 + 3), out = u < 0.62 ? -0.32 - 0.3 * hash(id, 706) ** 1.7 : 0.25 + 2.6 * hash(id, 706);
+          if (s > s1) continue;
+          const k = this.kerb(r, s, e, out), low = out < 0 ? this.kerb(r, s, e, out - 0.3) : k;
+          this.shed(k.x, k.z, id, low.x, low.z);
+        }
+      }
+      // and round the corners, where the water turns and the wind lets go of it
+      if (this.ground.lift) for (const e of [1, -1]) for (const end of [0, 1]) {
+        const own = r.id * 131 + 7919 + e + end * 3, n = Math.floor(each * 5 * hash(own, 701) + hash(own, 702)), line = n ? this.bend(r, end ? s1 : s0, e, end ? 1 : -1) : [];
+        for (let i = 0; i < Math.min(n, 14) && line.length; i++) {
+          const id = own * 17 + i, q = line[Math.floor(hash(id, 704) * line.length)], out = hash(id, 703) < 0.8 ? 0.02 + 0.32 * hash(id, 706) ** 1.7 : -0.4 - 1.6 * hash(id, 706), o = (hash(id, 710) - 0.5) * 0.4;
+          const x = q[0] - q[2] * out + q[3] * o, z = q[1] - q[3] * out - q[2] * o, low = out > 0 ? 0.35 : 0;
+          this.shed(x, z, id, x - q[2] * low, z - q[3] * low);
+        }
+      }
+    }
+  }
+  /** (How high the ground is just by a kerb is not known to a hand's breadth: what lies in the gutter lies as high as the road a step out, at `a`, `b`.) */
+  private shed(x: number, z: number, id: number, a: number, b: number): void {
+    if (this.built.solid(x, z) || !this.clear(x, z, 0.05) || this.ground.under?.(x, z)) return;
+    this.scraps.add(x, this.ground.height(a, b) + 0.004, z, hash(id, 708) * 6.283, hash(id, 707), hash(id, 709));
+    this.count.litter++;
+  }
+  /** The kerb from where a road's own ends, on toward the next: points in the gutter, half a step apart, each with the way to the pavement. */
+  private bend(r: Road, s: number, side: number, on: number): [number, number, number, number][] {
+    const k = this.kerb(r, s, side, -0.45), out: [number, number, number, number][] = [];
+    along(r.line, s, this.p);
+    let x = k.x, z = k.z, hx = this.p.dx * on, hz = this.p.dz * on;
+    const turn = side * on; // the pavement lies always to the same hand
+    for (let i = 0; i < 24; i++) {
+      const nx = -hz * turn, nz = hx * turn;
+      x += hx * 0.45; z += hz * 0.45;
+      let o = -0.5;
+      while (o < 0.8 && !this.up(x + nx * o, z + nz * o)) o += 0.06;
+      if (o >= 0.8 || o === -0.5) break; // it is lowered here, or an island begins
+      const px = x + nx * (o - 0.08), pz = z + nz * (o - 0.08), last = out[out.length - 1];
+      if (last) { const u = px - last[0], v = pz - last[1], l = Math.hypot(u, v) || 1, a = hx + 0.8 * u / l, b = hz + 0.8 * v / l, m = Math.hypot(a, b); hx = a / m; hz = b / m; }
+      x = px; z = pz;
+      out.push([x, z, nx, nz]);
+    }
+    return out;
+  }
+
   private lids(): void {
     const spots = new Cells<{ x: number; z: number }>(4), lay = (r: Road, s: number, off: number, kind: Lid, seed: number): void => {
       along(r.line, s, this.p);
@@ -798,6 +857,7 @@ export class Furniture {
     g.screen.value = 1 / this.sky.exposure;
     g.pixel.value = (2 * tan) / height;
     lampPower(this.sky);
+    this.scraps.update(camera.position);
     if (this.halo) this.halo.visible = this.sky.darkness.value > 0.01;
     // the lights change
     const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = this.side.american;

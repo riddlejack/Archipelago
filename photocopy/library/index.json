@@ -1010,6 +1010,76 @@
     0.04
    ]
   },
+  "betula-pubescens-czerepanovii": {
+   "name": "mountain birch",
+   "latin": "Betula pubescens czerepanovii",
+   "kind": "tree",
+   "look": "aspen",
+   "h": 6.2,
+   "r": 2.4,
+   "sprays": 1219,
+   "leaf": [
+    0.144,
+    0.2555,
+    0.0565
+   ],
+   "twig": [
+    0.096,
+    0.0661,
+    0.037
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.32,
+   "dry": false,
+   "bark": [
+    [
+     0.4851,
+     0.4233,
+     0.3613
+    ],
+    [
+     0.0685,
+     0.0513,
+     0.0409
+    ]
+   ],
+   "scan": "birch",
+   "flute": 0.03,
+   "slim": 0.05,
+   "upper": [
+    0.7231,
+    0.6654,
+    0.5906,
+    0.05
+   ],
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 1,
+   "size": 402498,
+   "cover": 0.19,
+   "autumn": [
+    [
+     0.6308,
+     0.2542,
+     0.013
+    ],
+    [
+     0.552,
+     0.1274,
+     0.0116
+    ],
+    [
+     0.6939,
+     0.3763,
+     0.0232
+    ]
+   ],
+   "for": []
+  },
   "bursera-simaruba": {
    "name": "gumbo-limbo",
    "latin": "Bursera simaruba",
@@ -1640,6 +1710,76 @@
     "Bactris *"
    ]
   },
+  "corylus-avellana": {
+   "name": "hazel",
+   "latin": "Corylus avellana",
+   "kind": "tree",
+   "look": "shrub",
+   "h": 3.6,
+   "r": 2.1,
+   "sprays": 1052,
+   "leaf": [
+    0.1299,
+    0.2547,
+    0.0482
+   ],
+   "twig": [
+    0.1758,
+    0.1502,
+    0.0637
+   ],
+   "gloss": 0.12,
+   "through": 0.5,
+   "base": 0.08,
+   "dry": false,
+   "bark": [
+    [
+     0.2664,
+     0.2122,
+     0.147
+    ],
+    [
+     0.0887,
+     0.0666,
+     0.0452
+    ]
+   ],
+   "scan": "camphor",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 393019,
+   "cover": 0.319,
+   "autumn": [
+    [
+     0.5841,
+     0.3864,
+     0.0423
+    ],
+    [
+     0.4851,
+     0.2747,
+     0.0356
+    ]
+   ],
+   "for": [
+    "Corylus *",
+    "Viburnum *",
+    "Cornus *",
+    "Hamamelis *",
+    "Rubus *",
+    "Sambucus *",
+    "Lonicera *",
+    "Amelanchier *",
+    "Fraxinus anomala",
+    "Leucosidea *",
+    "Coriaria *"
+   ]
+  },
   "corymbia-maculata": {
    "name": "spotted gum",
    "latin": "Corymbia maculata",
@@ -1688,6 +1828,84 @@
    "for": [
     "Corymbia citriodora*",
     "Corymbia *"
+   ]
+  },
+  "crataegus-monogyna": {
+   "name": "hawthorn",
+   "latin": "Crataegus monogyna",
+   "kind": "tree",
+   "look": "shrub",
+   "h": 4.2,
+   "r": 2.2,
+   "sprays": 1573,
+   "leaf": [
+    0.0964,
+    0.1773,
+    0.0465
+   ],
+   "twig": [
+    0.1198,
+    0.1145,
+    0.055
+   ],
+   "gloss": 0.3,
+   "through": 0.5,
+   "base": 0.14,
+   "dry": false,
+   "bark": [
+    [
+     0.1981,
+     0.162,
+     0.1248
+    ],
+    [
+     0.0369,
+     0.0296,
+     0.0232
+    ]
+   ],
+   "scan": "rough",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 866366,
+   "cover": 0.402,
+   "autumn": [
+    [
+     0.3916,
+     0.1221,
+     0.0252
+    ],
+    [
+     0.4851,
+     0.2542,
+     0.0343
+    ]
+   ],
+   "flower": [
+    0.6607,
+    0.62,
+    0.5656
+   ],
+   "months": [
+    4.9,
+    6.1
+   ],
+   "for": [
+    "Crataegus *",
+    "Prunus spinosa",
+    "Prunus mahaleb",
+    "Ribes *",
+    "Rhamnus *",
+    "Berberis *",
+    "Rosa *",
+    "Quercus ilicifolia",
+    "Nothofagus pumilio",
+    "Discaria *"
    ]
   },
   "cryptomeria-japonica": {
@@ -1962,6 +2180,66 @@
     "Julbernardia *",
     "Isoberlinia *",
     "Spathodea *"
+   ]
+  },
+  "dichrostachys-cinerea": {
+   "name": "sickle bush",
+   "latin": "Dichrostachys cinerea",
+   "kind": "tree",
+   "look": "olive",
+   "h": 3.0,
+   "r": 1.9,
+   "sprays": 965,
+   "leaf": [
+    0.2324,
+    0.2952,
+    0.1102
+   ],
+   "twig": [
+    0.171,
+    0.1891,
+    0.0805
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.12,
+   "dry": false,
+   "bark": [
+    [
+     0.2384,
+     0.1946,
+     0.1413
+    ],
+    [
+     0.0497,
+     0.0382,
+     0.0273
+    ]
+   ],
+   "scan": "furrowed",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 560340,
+   "cover": 0.268,
+   "for": [
+    "Vachellia karroo",
+    "Vachellia nilotica",
+    "Vachellia farnesiana",
+    "Vachellia caven",
+    "Senegalia mellifera",
+    "Senegalia senegal",
+    "Mimosa tenuiflora",
+    "Leucaena *",
+    "Calliandra *",
+    "Balanites *",
+    "Boscia *",
+    "Ziziphus *",
+    "Combretum *"
    ]
   },
   "dicksonia-antarctica": {
@@ -5018,6 +5296,70 @@
     "Pinus tabuliformis"
    ]
   },
+  "pistacia-lentiscus": {
+   "name": "mastic",
+   "latin": "Pistacia lentiscus",
+   "kind": "tree",
+   "look": "shrub",
+   "h": 2.6,
+   "r": 1.8,
+   "sprays": 1566,
+   "leaf": [
+    0.0789,
+    0.1452,
+    0.0365
+   ],
+   "twig": [
+    0.0985,
+    0.1047,
+    0.0348
+   ],
+   "gloss": 0.45,
+   "through": 0.5,
+   "base": 0.05,
+   "dry": false,
+   "bark": [
+    [
+     0.2346,
+     0.1946,
+     0.1529
+    ],
+    [
+     0.0595,
+     0.0452,
+     0.0331
+    ]
+   ],
+   "scan": "camphor",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 499338,
+   "cover": 0.324,
+   "for": [
+    "Pistacia *",
+    "Rhamnus alaternus",
+    "Phillyrea *",
+    "Myrtus *",
+    "Arbutus *",
+    "Viburnum tinus",
+    "Erica *",
+    "Leptospermum *",
+    "Nerium *",
+    "Searsia *",
+    "Croton *",
+    "Scalesia *",
+    "Protea *",
+    "Leucadendron *",
+    "Coccoloba *",
+    "Lithraea *",
+    "Acacia longifolia*"
+   ]
+  },
   "platanus-hispanica": {
    "name": "London plane",
    "latin": "Platanus x hispanica",
@@ -6893,6 +7235,98 @@
     "Salix matsudana*"
    ]
   },
+  "salix-cinerea": {
+   "name": "grey willow",
+   "latin": "Salix cinerea",
+   "kind": "tree",
+   "look": "willow",
+   "h": 3.2,
+   "r": 1.9,
+   "sprays": 1081,
+   "leaf": [
+    0.2158,
+    0.281,
+    0.1538
+   ],
+   "twig": [
+    0.1793,
+    0.156,
+    0.0744
+   ],
+   "gloss": 0.2,
+   "through": 0.5,
+   "base": 0.1,
+   "dry": false,
+   "bark": [
+    [
+     0.2542,
+     0.2232,
+     0.1746
+    ],
+    [
+     0.0685,
+     0.0578,
+     0.0395
+    ]
+   ],
+   "scan": "camphor",
+   "flute": 0.03,
+   "under": [
+    2.304,
+    1.7816,
+    3.0346
+   ],
+   "backs": true,
+   "skin": 0,
+   "size": 448855,
+   "cover": 0.31,
+   "autumn": [
+    [
+     0.4735,
+     0.3813,
+     0.0513
+    ],
+    [
+     0.3515,
+     0.2542,
+     0.0356
+    ]
+   ],
+   "for": [
+    "Salix aurita",
+    "Salix caprea",
+    "Salix atrocinerea",
+    "Salix boothii",
+    "Salix bebbiana",
+    "Salix geyeriana",
+    "Salix planifolia",
+    "Salix lemmonii",
+    "Salix orestera",
+    "Salix scouleriana",
+    "Salix alaxensis",
+    "Salix lasiolepis",
+    "Salix phylicifolia",
+    "Salix lapponum",
+    "Salix caesia",
+    "Salix purpurea",
+    "Salix viminalis",
+    "Salix salviifolia",
+    "Salix caucasica",
+    "Salix paraplesia",
+    "Salix cathayana",
+    "Salix sikkimensis",
+    "Salix udensis",
+    "Salix exigua",
+    "Salix mucronata",
+    "Salix hastata",
+    "Alnus alnobetula",
+    "Alnus viridis*",
+    "Alnus maximowiczii",
+    "Betula rotundifolia",
+    "Hippophae *",
+    "Elaeagnus *"
+   ]
+  },
   "samanea-saman": {
    "name": "rain tree",
    "latin": "Samanea saman",
@@ -7549,6 +7983,64 @@
     "Tilia mongolica",
     "Tilia amurensis"
    ]
+  },
+  "tilia-cordata-sapling": {
+   "name": "young lime",
+   "latin": "Tilia cordata sapling",
+   "kind": "tree",
+   "look": "lime",
+   "h": 3.6,
+   "r": 1.05,
+   "sprays": 502,
+   "leaf": [
+    0.1326,
+    0.2887,
+    0.0605
+   ],
+   "twig": [
+    0.1421,
+    0.1388,
+    0.0468
+   ],
+   "gloss": 0.25,
+   "through": 0.5,
+   "base": 0.24,
+   "dry": false,
+   "bark": [
+    [
+     0.2542,
+     0.227,
+     0.1683
+    ],
+    [
+     0.0762,
+     0.0648,
+     0.0452
+    ]
+   ],
+   "scan": "camphor",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 348865,
+   "cover": 0.294,
+   "autumn": [
+    [
+     0.6308,
+     0.4233,
+     0.0356
+    ],
+    [
+     0.5395,
+     0.3231,
+     0.0273
+    ]
+   ],
+   "for": []
   },
   "tilia-europaea": {
    "name": "lime",

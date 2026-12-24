@@ -90,7 +90,8 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                 to = max(float(n @ (mid - m)) / max(far, 1), 0)  # does it look to the middle?
                 ahead = shapely.LineString([m + n * 14, m + n * 26])
                 wide_open = not any(near[q].height > 5 for q in tree.query(ahead, predicate="intersects") if q != k)  # on the avenue or the square, not down a side street
-                head = l < 24 and to > .8 and j.height > 40 and share > .7  # the narrow end of a block at the head of the square: boards to the roof
+                # the narrow end of a block at the head of the square, in sight of its middle: boards to the roof
+                head = l < 24 and to > .8 and j.height > 40 and share > .7 and not any(near[q].height > .4 * j.height for q in tree.query(shapely.LineString([m + n * 14, mid]), predicate="intersects") if q != k)
                 if rng.random() > share * (1 - .5 * (far / reach) ** 2) * (1.15 if wide_open else .25 + .4 * to) and not (head and wide_open):
                     continue
                 top = j.ground + min(j.height - .6, j.height if head else high * rng.uniform(.6, 1.1))

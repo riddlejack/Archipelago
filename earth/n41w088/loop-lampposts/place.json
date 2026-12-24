@@ -5,7 +5,7 @@
   "within": 1100,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.8853, -87.6279], "bearing": 180, "when": "2025-09-10T15:30"},
+  "view": {"at": [41.8853, -87.6279], "bearing": 180, "when": "2025-09-10T12:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the streets they stand along"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Street_lights_in_Chicago", "for": "their shape"}

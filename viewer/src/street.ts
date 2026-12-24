@@ -349,9 +349,9 @@ export class Street {
   *steps(camera: THREE.PerspectiveCamera, time: number): Generator<void, void> {
     if (!this.cars && !this.people && !this.trams) return;
     this.hush(camera.position);
-    yield* this.going(time);
+    yield* this.going(time, camera);
   }
-  private *going(time: number): Generator<void, void> {
+  private *going(time: number, camera?: THREE.PerspectiveCamera): Generator<void, void> {
     const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
     if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (this.again || time === this.at || Math.abs(time - this.at) > 1))) {
       if (this.k || this.stale) this.start();
@@ -361,6 +361,8 @@ export class Street {
     }
     // while the clock is dragged about, whoever is out at both hours goes on from where they were
     if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; }
+    // the quarter of a minute the street has been going on for before anybody looks is walked in long strides too, by those who have only just been made
+    if (camera) this.glance(camera);
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
@@ -368,6 +370,7 @@ export class Street {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
       const feet = this.traffic.feet;
+      this.walkers.warming = !!camera && this.k < WARM * 2 - 12; // (the last steps are as short as those to come)
       this.walkers.step(t, half);
       // drivers look out for whoever rides among them too
       if (this.rider && this.traffic.feet !== feet) this.traffic.feet.add(this.rider.car.x, this.rider.car.z, this.rider.car);
@@ -625,7 +628,7 @@ export class Street {
       if (n.d >= line) continue;
       const w = n.o as Walker;
       if (!w.walk) { const s = n.o as Stander; if (s.up || !this.astray(s.x, s.z)) put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3, undefined, undefined, undefined, undefined, s.up); continue; }
-      const a = A[w.half], x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
+      const a = Walkers.along(w, A[w.half]), x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (w.long ?? 1) * (1 - a);
       const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, tail = w.otail + (w.tail - w.otail) * a, fx = Math.sin(tail), fz = Math.cos(tail);
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;

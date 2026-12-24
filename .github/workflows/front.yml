@@ -55,6 +55,12 @@ jobs:
         env:
           PLACE: ${{ matrix.place }}
         run: echo "name=${PLACE//\//_}" >> "$GITHUB_OUTPUT"
+      # what a place was measured from doesn't change from one build to the next, and some of its servers take minutes for a picture
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/photocopy
+          key: front-${{ steps.name.outputs.name }}-${{ github.run_id }}
+          restore-keys: front-${{ steps.name.outputs.name }}-
       - env:
           PLACE: ${{ matrix.place }}
           CHROME: /usr/bin/google-chrome
