@@ -189,10 +189,11 @@ def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
     k = 1 / math.cos(math.radians(float(la)))
     r = grid.half * k * 1.02
     # (the server gives up on a big piece of country at once: it is asked for two kilometres at a time)
-    # The square around the spot comes in quarters at its full 4000 pixels: one picture of that size took it 85 seconds, its four quarters side by side 25
+    # The square around the spot comes at its full 4000 pixels in sixteen pieces, four at a time: one picture of that size took it 85 seconds, its quarters
+    # side by side 25. On a bad day half of what is asked for fails, and a small piece that came is kept for the next try
     wide = grid.half > 1100
-    n = math.ceil(grid.half / 1100) if wide else 2
-    side, px = 2 * r / n, min(4000, round(grid.n * 1.1)) // n if wide else 2000
+    n = math.ceil(grid.half / 1100) if wide else 4
+    side, px = 2 * r / n, min(4000, round(grid.n * 1.1)) // n if wide else 1000
 
     def part(q):
         i, j = q
