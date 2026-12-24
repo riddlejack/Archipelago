@@ -880,6 +880,7 @@ def level(w, plan: Plan) -> None:
     """A street is laid true: the lumps a survey leaves in it, of cars and rubbish it took for ground, are pressed out."""
     walk = [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and q.geom.geom_type == "LineString" and not surface.raised(q)]
     _paths(w)
+    _squares(w)
     # a road through open country is laid by a paver too, and takes a rise in one long curve
     wild = [q for q in w.data["near"].get("segment", []) if q.props.get("subtype") == "road" and q.props.get("country") and q.props.get("class") in surface.CARRIAGE and
             q.geom.geom_type == "LineString" and q.geom.length > 6 and not surface.raised(q)]
@@ -903,6 +904,44 @@ def level(w, plan: Plan) -> None:
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize(shapes, fine["grid"]).astype(np.float32), 4))
     _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
+
+
+def _squares(w, far: float = 4.0, step: float = .45) -> None:
+    """A square is laid by paviors, true to a line from one side to the other: the hand's breadth up and down a survey has in it is planters,
+    people and its own error. It keeps the slope it lies on. Where the ground rises more than `step` metres within a pace or two there are steps,
+    a wall or the brink of a quay: those stay as they are, and what lies on either side of them is laid by itself."""
+    near = w.data["near"]
+    shapes = [f.geom.buffer(1) for f in near.get("land_use", []) + near.get("land", []) + near.get("infrastructure", []) if (f.props.get("class") or f.props.get("subtype")) in squares.OPEN and
+              f.geom.geom_type in ("Polygon", "MultiPolygon") and (f.props.get("surface") or "") not in ("grass", "dirt", "sand", "gravel", "unpaved", "ground")]
+    g, y = w.grids[0], w.ground[0]
+    if not shapes or (on := surface.rasterize([(q, 1) for q in shapes], g) > 0).shape != y.shape or not on.any():
+        return
+    n, s = 2 * round(1.5 / g.cell) + 1, far / g.cell
+    slope = np.minimum(np.hypot(*np.gradient(ndimage.gaussian_filter(y, s), g.cell)), .12)
+    calm = np.clip((step + .2 - (ndimage.maximum_filter(y, n) - ndimage.minimum_filter(y, n) - n * g.cell * slope)) / .2, 0, 1) * on
+    sheets, _ = ndimage.label(calm > 0)
+    more, pad = np.zeros(y.shape), round(3 * s)
+    trust = np.zeros(y.shape, np.float32)
+    for i, box in enumerate(ndimage.find_objects(sheets), 1):
+        box = tuple(slice(max(0, q.start - pad), q.stop + pad) for q in box)
+        mine = calm[box] * (sheets[box] == i)
+        if mine.sum() < 12 / g.cell ** 2:
+            continue
+        blur = lambda q: ndimage.gaussian_filter(mine * q, s, mode="constant")
+        v, u = np.mgrid[:mine.shape[0], :mine.shape[1]] / s
+        h = y[box].astype(np.float64)
+        # the plane that fits best round every cell, so that a slope runs on to the edge of the square
+        k = np.maximum(blur(1.0), 1e-4)
+        mu, mv, mh = blur(u) / k, blur(v) / k, blur(h) / k
+        uu, vv, uv, uh, vh = blur(u * u) / k - mu * mu + .05, blur(v * v) / k - mv * mv + .05, blur(u * v) / k - mu * mv, blur(u * h) / k - mu * mh, blur(v * h) / k - mv * mh
+        det = np.maximum(uu * vv - uv * uv, 1e-4)
+        off = mh + ((vv * uh - uv * vh) * (u - mu) + (uu * vh - uv * uh) * (v - mv)) / det - h
+        t = ndimage.gaussian_filter(mine, .8 / g.cell) * mine * np.clip((step - np.abs(off)) / .15, 0, 1)
+        more[box] += off * t
+        trust[box] += t
+    w.ground[0] = (y + more).astype(y.dtype)
+    if fine := w.data.get("close"):  # nor do finer points add any
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(trust, *fine["grid"].centres()), 0, 1))
 
 
 def _unheld(w) -> None:
@@ -949,7 +988,7 @@ def _paths(w) -> None:
         _grade(w, out, 1.3, most=2.8, slopes=True)
     if flights:
         _smooth(w, [s.geom.buffer(reach + BESIDE) for s, reach in flights])
-        _grade(w, flights, 1.3, beside=BESIDE)
+        _grade(w, flights, 1.3, beside=BESIDE, but=[s.geom.buffer(reach + 1.3, cap_style="flat") for s, reach in out])
 
 
 BESIDE = 3.5  # metres from a sidewalk or a flight of steps to a wall whose foot is at its height
@@ -961,11 +1000,22 @@ def _smooth(w, shapes: list) -> None:
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q, 1) for q in shapes], fine["grid"]).astype(np.float32), 1.5))
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False) -> None:
+def _climbs(y: np.ndarray) -> np.ndarray:
+    """The nearest heights to these that never come down."""
+    kept = []
+    for q in y:
+        kept.append([float(q), 1])
+        while len(kept) > 1 and kept[-2][0] > kept[-1][0]:
+            (a, n), (b, m) = kept[-2:]
+            kept[-2:] = [[(a * n + b * m) / (n + m), n + m]]
+    return np.repeat([q for q, _ in kept], [n for _, n in kept])
+
+
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False, but: list = ()) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
-    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's."""
+    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say."""
     at, up, broad = [], [], []
     for s, reach, *by in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
@@ -988,6 +1038,10 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
                 y = np.interp(np.arange(n), np.flatnonzero(~brink), y[~brink])
         if slopes and n > 8:  # up a hill or down it, but not over a knob and back within a dozen metres: beside a cliff that is the cliff, which the survey has smeared over the path
             y = ndimage.grey_closing(ndimage.grey_opening(y, 9, mode="nearest"), 9, mode="nearest")
+        if slopes and n > 5 and abs(y[-1] - y[0]) > .08 * s.geom.length:  # a lane that climbs goes on climbing: what comes down again by a step or so is rock beside it
+            one = _climbs(y if y[-1] > y[0] else -y)
+            if np.abs(np.abs(one) - np.abs(y)).max() < 1:
+                y = one if y[-1] > y[0] else -one
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
@@ -1013,6 +1067,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     if not walls or (soft < 2 and not beside):
         return
     foot = surface.rasterize(walls, g) > 0
+    if but:
+        foot &= surface.rasterize([(q, 1) for q in but], g) == 0
     x, z = (q[foot] for q in g.centres())
     d, i = tree.query(np.column_stack([x, z]), k=6)
     i = np.minimum(i, len(at) - 1)

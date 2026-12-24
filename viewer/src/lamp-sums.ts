@@ -16,8 +16,8 @@ export interface LampsAsk {
 function castPanes({ size, x0, z0, cell, panes }: LampsAsk): Float32Array {
   const sum = new Float32Array(size * size * 3);
   for (const p of panes) {
-    // as far as a fiftieth of its light still falls
-    const tall = p.high - p.low, R = Math.min(60, 3 + 2.2 * Math.sqrt(tall * p.wide)), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0];
+    // a window's light as far as a fiftieth of it still falls; a board's not much farther than it is tall: past that it is one of many, and only makes the street pale
+    const tall = p.high - p.low, R = Math.min(60, p.board === undefined ? 3 + 2.2 * Math.sqrt(tall * p.wide) : 4 + 1.4 * tall), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0];
     const a = [p.x, p.z].map((v, k) => { const n = k ? nz : nx, t = k ? p.dz : p.dx, to = [v + Math.min(0, n * R) - Math.abs(t) * W, v + Math.max(0, n * R) + Math.abs(t) * W]; return [Math.max(0, Math.floor((to[0] - at[k]) / cell)), Math.min(size - 1, Math.ceil((to[1] - at[k]) / cell))]; });
     for (let j = a[1][0]; j <= a[1][1]; j++) for (let i = a[0][0]; i <= a[0][1]; i++) {
       const ax = x0 + (i + 0.5) * cell - p.x, az = z0 + (j + 0.5) * cell - p.z, d = ax * nx + az * nz;

@@ -6,6 +6,7 @@ the same parts in the sizes such a span needs. Heights in here are over the deck
 
 from __future__ import annotations
 
+import functools
 import math
 from contextlib import contextmanager
 
@@ -476,12 +477,13 @@ def beds(lo, hi, course):
     return [(int(q), float(bed(q, course)), float(bed(q + 1, course))) for q in k if bed(q + 1, course) > lo and bed(q, course) < hi]
 
 
-def butts(k, course, normal, near, way, lo, hi, rough=False):
-    """The upright joints of course k, on a face that looks along `normal`: how far from `near` along `way` (both on the plan) each lies, between two distances."""
+def butts(k, course, normal, near, way, lo, hi, rough=False, start=None):
+    """The upright joints of course k, on a face that looks along `normal`: how far from `near` along `way` (both on the plan) each lies, between two distances.
+    `start`: what the page is told `near` lies at along the wall, where that is not its own place."""
     own = part_of(k * k * .2360679 + k * .5449 + .17)
     n = np.round(np.asarray(normal, float) * 127)  # (as it reaches the page)
     along = np.array([n[1], -n[0]]) / np.hypot(*n)
-    mean, at, run = course * (1.5 + 1.2 * own), float(np.dot(near, along)), float(np.dot(way, along))
+    mean, at, run = course * (1.5 + 1.2 * own), float(np.dot(near, along)) if start is None else start, float(np.dot(way, along))
     e = np.sort([(lo * run + at) / mean + own * 7.3, (hi * run + at) / mean + own * 7.3])
     q = np.arange(math.ceil(e[0]) - 1, math.floor(e[1]) + 2)
     if rough:  # (blocks as the quarry sent them, some long and some short)
@@ -580,8 +582,8 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
         return [(x, c + e * v) for x, v in q + [(-x, v) for x, v in q[::-1]]]
 
     def bulge(q, lo, hi, c):
-        """The rough blocks of a shaft stand out from the faces they are set in, each a ragged lump of its own, split off with wedges: scoops and knobs a hand to an arm wide, highest somewhere off
-        the middle, falling away to its joints. A block at a corner goes round it, with a dressed edge. (A flat plate with four bevels met itself in ruled creases, and down every corner ran an open slot.)"""
+        """The rough blocks of a shaft stand out from the faces they are set in, each a ragged lump of its own, split off with wedges: a few flat breaks, straight at its
+        joints and out from them at once. A block at a corner goes round it, with a dressed edge. (A flat plate with four bevels met itself in ruled creases, and down every corner ran an open slot.)"""
         ways = []
         for (a0, v0), (a1, v1) in zip(q, q[1:] + q[:1]):
             wide = math.hypot(a1 - a0, v1 - v0)
@@ -594,9 +596,48 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
         lot = lambda *k: float(part_of(math.sin(sum(a * b for a, b in zip(k, (12.9898, 78.233, 37.719, 3.1, 1.7)))) * 43758.5453))
         def nodes(a, b, fine):
             """Where a block has corners between its two ends: close together where it falls away to the joint."""
-            m, e = min(.13, (b - a) * .3), min(.045, (b - a) * .15)
+            m, e = min(.05, (b - a) * .3), min(.018, (b - a) * .15)
             q = np.linspace(a + m, b - m, max(1, round((b - a - 2 * m) / fine)) + 1)
             return np.array([a, a + e, *q, b - e, b] if fine < 1 else [a, *q, b])
+        def looks(i):
+            """Which way face i looks, which way it runs, and where it begins as the page reckons its joints (butts)."""
+            (a0, v0), _, u, m_, _ = ways[i]
+            face, right = at.d * m_[0] + at.n * m_[1], at.d * u[0] + at.n * u[1]
+            n8 = np.round(face * 127)
+            along = np.array([n8[1], -n8[0]]) / np.hypot(*n8)
+            return face, right, float(np.dot(right, along)), float(np.dot(at(a0, v0, 0)[[0, 2]], along))
+        look = [looks(i) for i in range(len(ways))]
+        # a corner stone is one stone: where rough blocks go round a corner their course runs on round it, so its long side and its short one take turns
+        joined = [ways[i][4] and ways[i - 1][4] and ways[i - 1][3] @ ways[i][2] < -.5 and look[i][2] * look[i - 1][2] > 0 for i in range(len(ways))]
+        arris = lambda k, a, v: .018 + .022 * lot(k, round(a * 1.3 + v, 1), 0)
+        @functools.lru_cache(None)
+        def begins(k):
+            """Where each face begins along course k, so that no joint comes within a hand of a corner."""
+            out = [w_[3] for w_ in look]
+            for i in range(len(ways)):
+                if not ways[i][4] or joined[i]:
+                    continue
+                row = [i]
+                while joined[(row[-1] + 1) % len(ways)] and len(row) < len(ways):
+                    row.append((row[-1] + 1) % len(ways))
+                best = None
+                for shift in np.arange(0, 6, .17):
+                    s_, bad, found = look[i][3] + shift, 0, {}
+                    for j in row:
+                        (a, v), wide, *_ = ways[j]
+                        if j != i:
+                            s_ += 2 * arris(k, a, v) * look[j][2]
+                        found[j] = s_
+                        q = butts(k, each, look[j][0], (0, 0), look[j][1], 0, wide, True, s_)
+                        bad += sum(x < .2 or x > wide - .2 for x in q)
+                        s_ += wide * look[j][2]
+                    if best is None or bad < best[0]:
+                        best = bad, found
+                    if not bad:
+                        break
+                for j, s_ in best[1].items():
+                    out[j] = s_
+            return out
         rise = lambda d, over: 1 - (1 - np.clip(d / over, 0, 1)) ** 2
         for i, ((a0, v0), wide, u, m_, rough) in enumerate(ways):
             if not rough:
@@ -605,40 +646,40 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
             before, after = ways[i - 1], ways[(i + 1) % len(ways)]
             turns = [before[3] @ u < -.5, after[3] @ u > .5]
             goes = [turns[0] and before[4], turns[1] and after[4]]
-            face, right = at.d * m_[0] + at.n * m_[1], at.d * u[0] + at.n * u[1]
-            n8 = np.round(face * 127)
-            along = np.array([n8[1], -n8[0]]) / np.hypot(*n8)  # (as the page reckons its joints: butts)
+            face, right, run, _ = look[i]
             for k, y, z in beds(at.y + lo, at.y + hi, each):
                 y, z = max(y - at.y, lo), min(z - at.y, hi)
                 if z - y < .25:
                     continue
-                ends = sorted(q for q in butts(k, each, face, at(a0, v0, 0)[[0, 2]], right, .14, wide - .14, True))
+                ends = sorted(q for q in butts(k, each, face, (0, 0), right, .14, wide - .14, True, begins(k)[i]))
                 fine = .13 if y < 6 else .26 if y < 14 else 9.0  # metres between corners: small where somebody can walk up to it
                 H = nodes(y, z, fine)
-                arris = [(.018 + .022 * lot(k, round(x, 1), 0)) if t else 0. for t, x in zip(turns, (a0 * 1.3 + v0, (a0 + u[0] * wide) * 1.3 + v0 + u[1] * wide))]
+                edge = [arris(k, *q_) if t else 0. for t, q_ in zip(turns, ((a0, v0), (a0 + u[0] * wide, v0 + u[1] * wide)))]
                 for i_, (x0, x1) in enumerate(zip([0, *ends], [*ends, wide])):
                     if x1 - x0 < .02:
                         continue
                     x, h = np.meshgrid(nodes(x0, x1, fine), H)
                     r = lambda s: lot(k, i_, s, a0, v0)
-                    # broad scoops, smaller knobs, and what the chisel left
-                    lump = sum(w * np.sin(2 * math.pi * ((x * math.cos(t) + h * math.sin(t)) / l + r(s + .5))) for s, (w, l) in enumerate(((.5, .95), (.5, .61), (.34, .37), (.24, .27))) for t in (math.pi * 2 * r(s),))
+                    # split off with wedges it broke in a few flat faces that meet in blunt ridges, and on those are knobs
+                    w, t = max(z - y, .3), [(r(q) - .5, r(q + .3) - .5, r(q + .6)) for q in range(6)]
+                    planes = np.stack([a_ * 2.2 * (x - x0 - b_ * (x1 - x0) - (x1 - x0) / 2) / w + (c_ - .5) * 2.2 * (h - (y + z) / 2) / w + .5 * abs(a_) for a_, b_, c_ in t])
+                    lump = 1.1 + 1.5 * np.sort(planes, axis=0)[1] + .22 * np.sin(2 * math.pi * (x / .37 + r(9))) * np.sin(2 * math.pi * (h / .31 + r(10)))
                     if fine < 1:
                         g = np.sin(x * 91.7 + h * 47.3 + r(7) * 60) * 43758.5
-                        lump = lump + (g - np.floor(g) - .5) * .8
-                    out = np.clip(.030 + .022 * r(8) + .024 * lump, .006, .10)
-                    up = rise(h - y, .12) * rise(z - h, .12)
+                        lump = lump + (g - np.floor(g) - .5) * .5
+                    out = np.clip(.040 + .020 * r(8) + .024 * lump, .018, .10)
+                    up = rise(h - y, .04) * rise(z - h, .04)
                     left, last = i_ == 0 and turns[0], i_ == len(ends) and turns[1]
-                    out = out * (1 if left else rise(x - x0, .12)) * (1 if last else rise(x1 - x, .12)) * up
+                    out = out * (1 if left else rise(x - x0, .04)) * (1 if last else rise(x1 - x, .04)) * up
                     away = np.zeros_like(x)
-                    for on, d, e, sign in ((left, x - x0, arris[0], -1), (last, x1 - x, arris[1], 1)):
+                    for on, d, e, sign in ((left, x - x0, edge[0], -1), (last, x1 - x, edge[1], 1)):
                         if on:
-                            b = rise(d, .16)
+                            b = rise(d, .07)
                             out = out * b + e * up * (1 - b)
                     if left and goes[0]:
-                        away[:, 0] = -out[:, 0]
+                        away[:, 0] = -out[:, 0] - .002
                     if last and goes[1]:
-                        away[:, -1] = out[:, -1]
+                        away[:, -1] = out[:, -1] + .002
                     X3 = x + away
                     P = np.stack([a0 + u[0] * X3 + m_[0] * (out + .002), v0 + u[1] * X3 + m_[1] * (out + .002)], -1)
                     P = np.asarray(at.c)[None, None] + P[..., :1] * at.d + P[..., 1:] * at.n
@@ -647,9 +688,10 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                     N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
                     if (N[..., 0] * face[0] + N[..., 2] * face[1]).sum() < 0:
                         N = -N
-                    flat_ = np.dstack([a0 + u[0] * x, v0 + u[1] * x])
-                    flat_ = np.asarray(at.c)[None, None] + flat_[..., :1] * at.d + flat_[..., 1:] * at.n
-                    _sheet(M, P, N, flat_ @ along, BLANK)
+                    for on, col, other in ((left and goes[0], 0, i - 1), (last and goes[1], -1, (i + 1) % len(ways))):  # (both sheets look the same way where they meet)
+                        if on:
+                            N[:, col] = [q / np.linalg.norm(q) for q in np.stack([np.full(len(H), face[0] + look[other][0][0]), N[:, col, 1] * 1.4, np.full(len(H), face[1] + look[other][0][1])], -1)]
+                    _sheet(M, P, N, begins(k)[i] + X3 * run, BLANK)
                     for on, go, col, way in ((left, goes[0], 0, -1), (last, goes[1], -1, 1)):  # where smooth stone begins round the corner, its end shows
                         if on and not go:
                             back = P[:, col] - np.array([face[0], 0, face[1]]) * out[:, col, None]

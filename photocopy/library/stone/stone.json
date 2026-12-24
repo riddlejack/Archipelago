@@ -241,22 +241,22 @@
    ],
    "rough": 0.94,
    "stain": [
-    0.156,
-    0.174,
-    0.188
+    0.129,
+    0.146,
+    0.173
    ],
    "turns": false,
    "sizes": [
     {
      "metres": 9.2,
      "of": "Poly Haven, marble_cliff_03",
-     "depth": 0.6337,
-     "level": 0.3493,
+     "depth": 0.9963,
+     "level": 0.5271,
      "files": {
       "colour": "sandstone-wall.webp",
       "relief": "sandstone-wall-relief.webp"
      },
-     "bytes": 1258362,
+     "bytes": 1095924,
      "other": {
       "colour": "sandstone-other.webp",
       "relief": "sandstone-other-relief.webp"
@@ -265,13 +265,13 @@
     {
      "metres": 1.83,
      "of": "Poly Haven, cliff_side, dark_rock_02",
-     "depth": 0.0538,
-     "level": 0.5534,
+     "depth": 0.052,
+     "level": 0.5272,
      "files": {
       "colour": "sandstone-block.webp",
       "relief": "sandstone-block-relief.webp"
      },
-     "bytes": 893128,
+     "bytes": 835488,
      "other": {
       "colour": "sandstone-again.webp",
       "relief": "sandstone-again-relief.webp"
@@ -286,11 +286,7 @@
       "colour": "sandstone-skin.webp",
       "relief": "sandstone-skin-relief.webp"
      },
-     "bytes": 792256,
-     "other": {
-      "colour": "sandstone-bare.webp",
-      "relief": "sandstone-bare-relief.webp"
-     }
+     "bytes": 426154
     }
    ]
   },

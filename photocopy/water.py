@@ -295,9 +295,14 @@ def _bodies(w):
                 continue
             seen.add(f.props["id"])
             c, s = f.props.get("class"), f.props.get("subtype")
-            if s == "ocean" or c in SEA or (f.props.get("is_salt") and f.geom.area > 5e6):
-                ocean = f.geom if ocean is None else ocean.union(f.geom)
-                continue
+            named = s == "ocean" or c in SEA
+            if named or (f.props.get("is_salt") and f.geom.area > 5e6):
+                lies = _lies(w, f.geom)  # (the ground of a sea may be its bed)
+                if lies < 12 and (named or lies > -12):
+                    ocean = f.geom if ocean is None else ocean.union(f.geom)
+                    continue
+                if named:  # an arm of a lake up in the hills is a "bay" too, and lies in the lake's own outline
+                    continue
             if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
             if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
@@ -315,6 +320,15 @@ def _bodies(w):
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     return _joined(out, lines), ocean
+
+
+def _lies(w, geom) -> float:
+    """Metres over the sea of the ground that an outline has within our reach, as a rule."""
+    g = w.grids[2]
+    m = surface.rasterize([(geom, 1)], g, all_touched=True) > 0
+    if not m.any():
+        return 0.0
+    return float(np.median((w.ground[2] + _curve(g))[m])) + w.origin_elevation
 
 
 def _joined(out: list, lines: list, wide: float = 60.0) -> list:
@@ -1455,7 +1469,7 @@ def _open_sea(w) -> dict:
     g = w.grids[2]
     sea = w.data["water_sea"][2]
     if sea is None or not sea.any():
-        return dict(fetch=30.0, toward=0.0, swell=0.4)
+        return dict(fetch=30.0, toward=0.0, swell=0.4, period=5.0)
     x, z = g.centres()
     d = np.where(sea, np.hypot(x, z), np.inf)
     i = near = np.unravel_index(int(np.argmin(d)), d.shape)
@@ -1640,7 +1654,7 @@ def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
             continue
         e, far = v / speed, 7 * wide + 3
         n = int(far / cell) + 2
-        sl = (slice(max(int(y) - n, 0), int(y) + n + 1), slice(max(int(x) - n, 0), int(x) + n + 1))
+        sl = tuple(slice(max(int(q) - n, 0), min(int(q) + n + 1, m)) for q, m in zip((y, x), out.shape))
         yy, xx = np.mgrid[sl]
         dx, dz = (xx - x) * cell, (yy - y) * cell
         down, side = dx * e[0] + dz * e[1], np.abs(dx * e[1] - dz * e[0])

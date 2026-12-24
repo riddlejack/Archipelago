@@ -24,9 +24,9 @@ MULCH = np.array([.088, .066, .048], np.float32)
 # kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
 BEDS = {
     "cool": """
-        hydrangea | Hydrangea macrophylla | hydrangea | #527d33 | .6-1.15 | 1.0 | 3 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #8f9ed6 @6-9 | twigs
-        rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .7 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
-        lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .55 | 1 | #7a68b8 @6-8 | green
+        hydrangea | Hydrangea macrophylla | hydrangea | #527d33 | .6-1.15 | .85 | 4.5 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #8f9ed6 @6-9 | twigs
+        rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .6 | 1.6 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
+        lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .48 | 1 | #7a68b8 @6-8 | green
         shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
         Michaelmas daisy | Symphyotrichum novi-belgii | aster | #46682f | .5-.9 | .45 | .7 | #8f78c4 #c878a8 @8-10 | gone
         garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.6 | #c41e2c #e8b81e #d8628c #ece8dc @4-5 | gone
