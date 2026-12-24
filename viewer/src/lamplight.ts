@@ -15,6 +15,8 @@ const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const map = texture(blank) as N, frame = uniform(new THREE.Vector3(0, 0, 1e-9)).setGroup(renderGroup) as N, power = uniform(0).setGroup(renderGroup) as N;
+/** the lowest ground of the ring and how far it rises from there, metres */
+const ground = uniform(new THREE.Vector2(0, 1)).setGroup(renderGroup) as N;
 /** how strong a lamp is to an eye open as wide as this one */
 export const lampStrength = power;
 /** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
@@ -60,10 +62,14 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   const up = floorKey.mul(under).mul(oneMinus(n.y).clamp(0, 2)).mul(oneMinus(above.div(length(vec2(above, 12)))));
   // one wall's paint does not stain the next: most of what it throws has been to the pavement and other walls first, and half of any wall is glass, trim and grime
   const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.6);
-  // the finish takes its share off all that lies between houses, for the sky they hide (hollow.ts). This light comes from those very houses, so it is given that much more beforehand
-  const kept = mix(float(1), openSky(p, n, above).mul(0.75).add(0.25), hollowed);
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two
-  return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI).div(kept);
+  return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI);
+})();
+
+/** How high p, a step before its face n, stands over the street, for whoever knows only where it is. */
+export const overStreet = (at0: N, n0: N): N => (Fn as N)(() => {
+  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).clamp(0.5 / PLAN, 1 - 0.5 / PLAN);
+  return p.y.sub(map.sample(vec2(uv.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), uv.y.mul(PLAN).add(PLAN).div(SIZE))).level(0).r.mul(ground.y).add(ground.x)).max(0);
 })();
 
 /** Light from lamps falling at p, which is `above` metres over the ground. Multiply by the colour of what it falls on. */
@@ -159,12 +165,16 @@ export function openMap(high: Uint8Array, far: Uint8Array, ring: Ring): void {
   hang(ring);
 }
 
-/** Lay out what sunlit walls throw, two plans, one under the other, right of the lamps; and what pavements do, right of all. */
-export function thrownMap(a: Uint8Array, b: Uint8Array, floor: Uint8Array, ring: Ring): void {
+/** Lay out what sunlit walls throw, two plans, one under the other, right of the lamps; and what pavements do, right of all, with the height of the ground under it. */
+export function thrownMap(a: Uint8Array, b: Uint8Array, { lit: floor, base }: { lit: Uint8Array; base: Float32Array }, ring: Ring): void {
+  let low = Infinity, high = -Infinity;
+  for (const h of base) { if (h < low) low = h; if (h > high) high = h; }
+  ground.value.set(low, Math.max(high - low, 1));
   for (let j = 0; j < PLAN; j++) {
     sheet.set(a.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE) * 4);
     sheet.set(b.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), ((j + PLAN) * WIDE + SIZE) * 4);
     sheet.set(floor.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE + PLAN * 2) * 4);
+    for (let i = 0; i < PLAN; i++) sheet[((j + PLAN) * WIDE + SIZE + PLAN * 2 + i) * 4] = Math.round(((base[j * PLAN + i] - low) / ground.value.y) * 255);
   }
   hang(ring);
 }
