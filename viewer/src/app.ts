@@ -124,6 +124,8 @@ export class App {
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private governor: Governor | null = null;
+  /** told of every frame right after it is drawn, while the canvas still holds it */
+  drawn: (() => void) | null = null;
   /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
   follows: Follows = { on: false, twins: false, drawn: 0, followed: 0, alike: 0 };
   parcels: Parcels = { on: false };
@@ -471,6 +473,7 @@ export class App {
       this.show?.update(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       this.shaders.moving(() => this.draw());
+      this.drawn?.();
     });
   }
 
