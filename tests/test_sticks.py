@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 from photocopy import sticks
+from photocopy.raster import Grid
 
 
 def drawn(*bars, size=(600, 900)):
@@ -264,3 +265,44 @@ def test_brush_in_a_row_is_no_log():
     stood = lambda colour: sticks.stand(u, world, np.where(alpha[..., None] > 0, colour, (150, 180, 220)).astype(np.uint8), alpha)
     assert len(stood((125, 108, 90))[0]) == 3
     assert stood((104, 108, 80)) is None
+
+
+def test_a_fence_that_leaves_the_photo_goes_on_beside_it_as_far_as_the_road():
+    from types import SimpleNamespace
+    from photocopy import surface
+    g = Grid(64, 128)
+    x, z = np.broadcast_arrays(*g.centres())
+    kinds = np.where(x < -30, surface.ASPHALT, surface.GRASS)
+    world = SimpleNamespace(grids=[g], height=lambda x, z, *_: np.full(np.shape(np.atleast_1d(x)), 3.0), data=dict(classes=[kinds], water_wet=[None]))
+    log = lambda a, b, r, leaves=(0, 0): dict(a=list(a), b=list(b), r=[r] * 8, bend=[0.0] * 8, row=52, long=200, past=0.0, rough=.5, leaves=list(leaves))
+    rails = [log((-4, 3 + h, -10), (-9, 3 + h, -10), .05, (0, -1)) for h in (.4, .8, 1.2)]
+    posts = [log((-5, 3, -10.7), (-5, 4.5, -9.6), .06), log((-5, 3, -9.3), (-5, 4.5, -10.4), .06)]
+    c = SimpleNamespace(x=0.0, z=0.0)
+    more = sticks._runs_on(rails + posts, c, world)
+    level = [s for s in more if abs(s["b"][1] - s["a"][1]) < .5]
+    assert len(level) % 3 == 0 and len(more) - len(level) == 2 * len(level) // 3  # three rails and a buck a panel
+    ends = np.array([s["b"] for s in level])
+    assert -31 < ends[:, 0].min() < -22 and np.abs(ends[:, 2] + 10).max() < 5
+    assert {round(float(np.mean([s["a"][1], s["b"][1]])) - 3, 1) for s in level} <= {.3, .4, .5, .7, .8, .9, 1.1, 1.2, 1.3}
+    assert not sticks._runs_on([log((-4, 3.8, -10), (-9, 3.8, -10), .05)] + posts[:1], c, world)  # it ends within the photo: it ends
+
+
+def test_a_strap_is_as_thin_as_somebody_said_and_takes_nothing_from_the_sign_it_holds():
+    log = lambda a, b, r, **more: dict(a=list(a), b=list(b), r=[r] * 5, **more)
+    post, beam = log((0, 0, 0), (0, 5, 0), .15), log((0, 5, 0), (4, 5, 0), .1, stands=False)
+    strap, bar = log((2, 4.4, 0), (2, 5, 0), .0125, stands=False), log((1.7, 4.0, 0), (2.4, 4.0, 0), .04, stands=False)
+    assert sticks._built([post, beam, strap, bar]) == [True, True, False, False]  # (what somebody pointed at is kept all the same)
+
+
+def test_what_is_nailed_to_a_beam_overhead_is_as_far_off_as_the_beam():
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    at = lambda *p: (lambda q: [float(q[0]) / 900, float(q[1]) / 600])(np.ravel(c.project(np.array([p]))[0]))
+    logs, _ = sticks.pointed([dict(logs=[[at(0, 4.2, -12), at(0, 4.7, -12), .03]], photo="here")], "here")
+    s, near = sticks._told(logs[0], c, world, 900, 600)
+    beam = sticks.Stick(np.array(at(-3, 4.5, -12)) * [900, 600], np.array(at(3, 4.5, -12)) * [900, 600], np.full(9, 8, np.float32))
+    held = sticks._held(s, [(beam, np.array([1 / 12, 1 / 12]))])
+    r = s.r * np.interp(np.linspace(0, 1, 9), [0, 1], held / near) / 700 * 12
+    assert abs(r.mean() - .015) < .001
