@@ -12,7 +12,7 @@
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
 import { abs, clamp, dot, float, fract, int, ivec2, length, max, min, mix, oneMinus, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
-import { lampLight, lampStrength } from './lamplight';
+import { lampLight, lampStrength, overStreet, thrownLight } from './lamplight';
 import { FOR_KEPT, FOR_THIRD } from './sun-maps';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -214,7 +214,11 @@ export class Hollow {
     // the ground is seen all the way to the horizon, and further off some of it always has light on it
     // and at dusk the lamps light the street whatever the sky does, but not under a car, an awning or somebody's feet
     const lamps = lum(lampLight(p)).toVar(), reached = lamps.mul(lit.div(max(all, 1e-3)).mul(0.94).add(0.06)).mul(oneMinus(clamp(cut.mul(9).mul(lampStrength).div(max(lamps, 1e-6)), 0, 0.85)));
-    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3))).mul(has.mul(0.7).add(0.3))).add(G.mul(about.mul(0.85).add(0.15)).mul(has)).add(straight).add(reached).div(max(S.add(G).add(straight).add(lamps), 1e-6));
+    // and what sunlit walls and pavements throw (thrown.ts) comes from the very houses that hide the sky: they take nothing from it
+    const thrown = lum(thrownLight(p, n, overStreet(p, n))).toVar();
+    // whatever comes in goes to and fro between the fronts, and each time about half of it comes back off them: the more they close the street in, the more
+    const again = float(1).div(oneMinus(seen).mul(0.52).oneMinus());
+    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3))).mul(has.mul(0.7).add(0.3))).add(G.mul(about.mul(0.85).add(0.15)).mul(has.mul(0.85).add(0.15))).add(reached).add(thrown).mul(again).add(straight).div(max(S.add(G).add(straight).add(lamps).add(thrown), 1e-6));
     return mix(float(1), left.min(1), this.amount);
   }
 
