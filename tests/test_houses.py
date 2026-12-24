@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import buildings, classical, facades as fa, facing, houses, library, once
@@ -140,3 +141,12 @@ def test_what_is_told_of_a_whole_tower_goes_for_its_parts():
     from photocopy import facades as fa
     f = houses.dressed(k, fa.FAMILIES["glass tower"])
     assert f.pier == .7 and f.proud == .65 and f.every == (1,) and f.walls == ("#b3a896",)
+
+
+def test_a_corner_house_has_its_door_where_it_is_told():
+    from photocopy import earth
+    said = earth.grammar()["house"][1]["entrance"]
+    assert said("east") == "east" and said({"east": 7}) == {"east": 7}
+    for wrong in ("left", {"left": 1}, 3):
+        with pytest.raises(Exception):
+            said(wrong)

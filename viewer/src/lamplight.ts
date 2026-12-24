@@ -10,7 +10,9 @@ import type { Pane } from './spill';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const SIZE = 1024, PLAN = 512, WIDE = SIZE + PLAN * 3;
+const SIZE = 1024, PLAN = 512, WIDE = SIZE + PLAN * 3 + SIZE;
+/** the plan of the town (across-town.ts): metres it is wide, and the height at which a byte is full, whose square root it holds */
+export const TOWN = 1800, TOWN_HIGH = 640, TOWN_SIDE = SIZE;
 const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
@@ -200,6 +202,19 @@ function hang(ring: Ring): void {
   }
   map.value.needsUpdate = true;
   frame.value.set(ring.cx - ring.half, ring.cz - ring.half, 1 / (ring.half * 2));
+}
+
+/** the middle of the town's plan, the height its bytes begin at, and how high over that the highest house stands: nought while there is none */
+export const townFrame = uniform(new THREE.Vector4(0, 0, 0, 0)).setGroup(renderGroup) as N;
+/** What stands at x, z: the root of its height, as a share of TOWN_HIGH, and of its colour. */
+export const townAt = (x: N, z: N): N => {
+  const uv = vec2(x.sub(townFrame.x), z.sub(townFrame.y)).div(TOWN).add(0.5).clamp(1 / SIZE, 1 - 1 / SIZE);
+  return map.sample(vec2(uv.x.mul(SIZE).add(SIZE + PLAN * 3).div(WIDE), uv.y)).level(0);
+};
+export function townMap({ plan, base, high }: { plan: Uint8Array; base: number; high: number }, x: number, z: number, ring: Ring): void {
+  for (let j = 0; j < SIZE; j++) sheet.set(plan.subarray(j * SIZE * 4, (j + 1) * SIZE * 4), (j * WIDE + SIZE + PLAN * 3) * 4);
+  townFrame.value.set(x, z, base, high);
+  hang(ring);
 }
 
 /** How much more than a street lamp a lit board or a shop window still counts while there is day left: they burn as bright as ever, and a lamp has yet to come up. */
