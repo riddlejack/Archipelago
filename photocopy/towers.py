@@ -569,6 +569,37 @@ def city_wall(j, M, look, rng):
     return y + 1.2, False, True
 
 
+def ward_wall(j, M, look, rng):
+    """A length of the wall round a castle on a crag: a face that leans back as it rises, its foot on the rock, a parapet with a gun's gap here and there."""
+    ln, y, foot = j.tags["line"], j.tags["top"], j.tags["foot"]
+    m = o.mitre(ln)
+    face, back = ln + m * .7, ln - m * .7
+    lean = face + m * (np.maximum(y - foot, 0) * .06)[:, None]
+    mid = ln.mean(0)
+    for i in range(len(ln) - 1):
+        a, b = i, i + 1
+        o.pane(M, [(lean[a][0], foot[a], lean[a][1]), (lean[b][0], foot[b], lean[b][1]), (face[b][0], y, face[b][1]), (face[a][0], y, face[a][1])], BLANK, (mid[0] - m[a][0] * 40, y, mid[1] - m[a][1] * 40))
+        M.upright(back[b], back[a], min(foot[a], foot[b]), y, y, BLANK)
+        M.level([tuple(face[a]), tuple(face[b]), tuple(back[b]), tuple(back[a])], y, TRIM)
+    for a, b, k in ((back[0], face[0], 0), (face[-1], back[-1], -1)):
+        M.upright(a, b, foot[k], y, y, BLANK)
+    o.moulding(M, face, [(0, y - .28), (.14, y - .14), (.14, y), (0, y + .02)], False, TRIM)
+    o.battlements(M, face, y, h=1.25, thick=.5, closed=False, step=2.9, proud=.05)
+    return y + 1.3, False, True
+
+
+def ward_turret(j, M, look, rng):
+    """A sentry's box of stone where the wall turns: round, out over the corner on rings of corbels, with a stone cap and a slit each way."""
+    (c, r), y = middle(j), j.tags["top"]
+    o.lathe(M, c, [(.25, y - 2.6), (.7, y - 1.9), (.7, y - 1.7), (1.05, y - 1.2), (1.05, y - 1.0), (r, y - .5), (r, y + 2.1)], 14, BLANK)
+    o.lathe(M, c, [(r, y + 2.1), (r + .16, y + 2.2), (r + .16, y + 2.36), (r * .86, y + 3.0), (r * .5, y + 3.5), (.12, y + 3.8), (.2, y + 4.0), (.0, y + 4.25)], 14, TRIM)
+    for k in range(5):
+        a = math.tau * k / 5 + .3
+        d = (-math.sin(a), math.cos(a))
+        M.box((c[0] + math.cos(a) * r, c[1] + math.sin(a) * r), d, (.09, .05), y + .7, y + 1.5, GLASS)
+    return y + 4.2, False, True
+
+
 def lookout(j, M, H, r):
     """A tower for the view: four leaning posts, braces, stairs, a covered deck."""
     c, _ = middle(j)
@@ -923,6 +954,10 @@ def temple(j, M, look, rng):
                 else:
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
+        if hall and hall.get("painted"):
+            deep = min(.17 * eave, 1.5)
+            for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -942,6 +977,10 @@ def temple(j, M, look, rng):
         sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
+            l = math.dist(a, b)
+            dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
         q, y = q2, y + W * 0.24
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known

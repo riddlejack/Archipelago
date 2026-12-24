@@ -500,8 +500,11 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           const far: N = float(0).toVar();
           const near: N = float(SKY).toVar();
           far.assign(-20);
+          const stirs: N = moves.toVar();
           for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
-            const d: N = farOf(litWas.load(c4.add(ivec2(x, y)).clamp(ivec2(0), last)).a).toVar();
+            const said: N = litWas.load(c4.add(ivec2(x, y)).clamp(ivec2(0), last)).a.toVar();
+            const d: N = farOf(said).toVar();
+            stirs.assign(stirs.or(said.lessThan(-15)));
             far.assign(max(far, d));
             near.assign(min(near, d));
           }
@@ -510,11 +513,12 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
             held.assign(0);
             credit.assign(0);
           });
-          // something came or went: what is here now is nearer or farther than all four. An edge that stands still does
-          // this too, as its samples shift, but by then it has its credit.
+          // something came or went: what is here now is nearer or farther than all four. An edge that stands does this too, as its samples shift, so it
+          // counts only where one of them moves: what somebody has just walked past would start anew in every other frame, and stand in steps until it
+          // had its credit. So would the outline of whoever is followed; their past was looked for where they were, and the range keeps out what isn't theirs.
           const mine: N = own.greaterThan(SKY_FROM).select(own, own.add(sky.select(float(0), log2(max(clip.w, 1e-4)).sub(z))));
           const came: N = mine.lessThan(near.sub(0.06)).or(mine.greaterThan(far.add(0.06)));
-          held.mulAssign(came.select(mix(float(1).sub(u.moved), float(1), smoothstep(float(0.6), float(0.95), credit)), float(1)));
+          held.mulAssign((FOLLOWED ? came.and(stirs).and(led.not()) : came).select(mix(float(1).sub(u.moved), float(1), smoothstep(float(0.6), float(0.95), credit)), float(1)));
         });
       });
 

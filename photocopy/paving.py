@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import apron, carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
+from . import apron, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -56,6 +56,7 @@ class Habit:
 
 # studs underfoot where a kerb is let down: none, and then the colours viewer/src/mats.ts knows
 NONE, YELLOW_MAT, BUFF_MAT, WHITE_MAT, GREY_MAT, RED_MAT = range(6)
+OLD_BRICK = (.215, .21, .20)  # the gray bricks of China's palaces and lanes, worn
 GREY, PALE, WARM, RED = (.27, .265, .255), (.33, .32, .30), (.30, .265, .22), (.30, .15, .11)
 BLACK, YOLK = (.05, .05, .05), (.62, .40, .05)
 US = Habit(((CONCRETE, 1),), foot=((SLABS, 3), (BLOCKS, 1), (CONCRETE, 1)), slab=(.21, .205, .195), tint=((.33, .32, .298), (.282, .275, .257), (.306, .294, .269)), kerb=(.30, .294, .282), high=.14, wide=1.15, middle=YELLOW, double=True, zebra=.6, corners=True, mat=YELLOW_MAT)
@@ -1171,10 +1172,14 @@ def _stone(w, plan: Plan | None = None):
     blocks = tuple(fa.linear(of.value)) if of else None
     told = [(q["geom"], tuple(fa.linear(q["colour"]))) for q in w.data.get("grounds") or [] if q["colour"]]
 
+    court = eastern.court(w)  # the ground of an old palace
+
     def tint(laid, x, z):
         for g, c in told:
             if g.contains(shapely.Point(x, z)):
                 return c
+        if court is not None and court.contains(shapely.Point(x, z)):
+            return OLD_BRICK
         if laid in (BLOCKS, HERRING) and (blocks or ours):
             return blocks or BRICK
         return h.sett if laid == SETTS and h.sett else h.slab if laid == SLABS and h.slab else h.tint[int(luck(x, z) * 97) % len(h.tint)]
@@ -1183,6 +1188,8 @@ def _stone(w, plan: Plan | None = None):
 
     def pick(place):
         c = place.representative_point()
+        if court is not None and court.contains(c):
+            return BLOCKS
         if small:
             return SETTS
         if ours and plan is not None:
@@ -1287,10 +1294,10 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     _, tint, h = _stone(w)
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
-    ramps_ = _slips(w, left)
+    ramps_, court = _slips(w, left), eastern.court(w)
     beside, seen_ = [q for q in w.data.pop("manners", None) or [] if q[3] != TAR], [q["geom"] for q in w.data.get("grounds") or []]
     like = {i: q for i, g in enumerate(left) if i not in ramps_ and not any(t.intersects(g) for t in seen_) and (q := squares.goes_on(g, beside)) is not None}
-    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_, like=like)
+    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_, like=like)
     w.data.pop("manners", None)
     join(w, left)
     if w.data.get("squares"):

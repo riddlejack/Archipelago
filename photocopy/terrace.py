@@ -42,8 +42,8 @@ def _panel(M, a, b, ya: float, yb: float) -> None:
     y = lambda s, h: ya + (yb - ya) * s + h
     for half, lo, hi in ((.05, .06, .56), (.085, .8, RAIL)):
         p, q, r, s = at(0, half), at(1, half), at(1, -half), at(0, -half)
-        M.upright(p, q, y(0, lo), y(0, hi), y(1, hi), y0b=y(1, lo))
-        M.upright(r, s, y(1, lo), y(1, hi), y(0, hi), y0b=y(0, lo))
+        M.upright(p, q, y(0, lo), y(0, hi), y(1, hi), TRIM, y0b=y(1, lo))
+        M.upright(r, s, y(1, lo), y(1, hi), y(0, hi), TRIM, y0b=y(0, lo))
         o.pane(M, [(v[0], y(k, hi), v[1]) for v, k in ((p, 0), (q, 1), (r, 1), (s, 0))], TRIM, (p[0], y(0, -50), p[1]))
     M.box(at(.5, 0), (dx / L, dz / L), (.12, .06), y(.5, .5), y(.5, .84), top=TRIM)
 
