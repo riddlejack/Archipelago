@@ -92,9 +92,14 @@ def scenes(tile: str, month: int, year: int, want: int = 3) -> list[tuple[float,
     return found[:want]
 
 
+# What the pictures' numbers mean: 255 is a reflectance of a quarter, and so it was in every scene looked at, of six places from 2019 to 2023 and whatever made them. A band has ten thousand to the whole.
+FULL = .2505
+LINE = .1016, .7  # from a band's number to the picture's
+
+
 def unclipped(a: np.ndarray, bands) -> np.ndarray:
-    """The picture (3 x n x n, 0 to 255) with what is too bright for it from the bands it was made of, which `bands` fetches. Red runs into the end of its scale first, and an orange beach
-    or a red desert came out yellow. Only for what has a warm hue: cloud, snow and roofs may stay white."""
+    """The picture (3 x n x n, 0 to 255) with what is too bright for it from the bands it was made of, which `bands` fetches. A quarter of the light is not much: pale stone, concrete and any
+    desert send back more. Red runs into the end of the scale first, and an orange beach came out yellow. Only what has no hue at all and is brighter than any ground may be cloud, and is held."""
     full = np.nan_to_num(a) >= 253
     if full.any(0).mean() < .001:
         return a
@@ -104,20 +109,15 @@ def unclipped(a: np.ndarray, bands) -> np.ndarray:
         return a
     if any(b is None for b in raw):
         return a
-    raw, new = np.stack([b[0] for b in raw]), []
-    for t, b, f in zip(a, raw, full):  # the two are one scale but for a shift that has changed over the years
-        m = np.isfinite(t) & np.isfinite(b) & ~f & (t > 30)
-        if m.sum() < 200:
-            return a
-        k, c = np.polyfit(b[m][::max(1, m.sum() // 20000)], t[m][::max(1, m.sum() // 20000)], 1)
-        new.append(np.clip(b * k + c, 0, 660))
-    new = np.stack(new)
-    warm = full.any(0) & np.isfinite(new).all(0) & (new[0] > 1.12 * new[2])
-    return np.where(warm, new, a).astype(a.dtype)
+    new = np.stack([b[0] for b in raw]) * LINE[0] + LINE[1]
+    new = np.clip(new, 0, .8 / FULL * 255)
+    pale = new[0] < 1.12 * new[2]
+    new = np.where(pale, new * np.minimum(1, .42 / FULL * 255 / np.maximum(new.max(0), 1)), new)
+    return np.where(full.any(0) & np.isfinite(new).all(0), new, a).astype(a.dtype)
 
 
 def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.ndarray, list[str]] | None:
-    """Linear surface reflectance (n x n x 3). TCI stores reflectance 0 to 0.3558 as 0 to 255; warm ground that is brighter still is told by the bands themselves."""
+    """Linear surface reflectance (n x n x 3). The picture (TCI) stores reflectance 0 to FULL as 0 to 255; ground that is brighter still is told by the bands themselves."""
 
     def one(tile):
         """The clearest scene over one MGRS square, patched with the next where it has gaps."""
@@ -126,8 +126,7 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
             a = read_cog([base + "TCI.tif"], frame, grid, bands=(1, 2, 3), nodata=0, resampling="cubic" if grid.cell < 40 else "average", coarse=1.01 if grid.cell < 10 else 2.6)
             if a is None or not np.isfinite(a).any():  # the satellite's path ended short of here that day
                 continue
-            if grid.cell < 40:
-                a = unclipped(a, lambda: net.many(lambda b: read_cog([base + b + ".tif"], frame, grid, nodata=0, resampling="cubic", coarse=1.01 if grid.cell < 10 else 2.6), ["B04", "B03", "B02"], 3))
+            a = unclipped(a, lambda: net.many(lambda b: read_cog([base + b + ".tif"], frame, grid, nodata=0, resampling="cubic" if grid.cell < 40 else "average", coarse=1.01 if grid.cell < 10 else 2.6), ["B04", "B03", "B02"], 3))
             out = a if out is None else np.where(np.isfinite(out), out, a)
             used.append(base.rstrip("/").rsplit("/", 1)[1])
             if cloud < 8 and np.isfinite(out).all(0).mean() > .98:
@@ -151,7 +150,7 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
         return None
     from ..raster import fill
     rgb = np.stack([fill(b) for b in out], -1)
-    return np.clip(rgb / 255 * 0.3558, 0, 1), used
+    return np.clip(rgb / 255 * FULL, 0, 1), used
 
 
 def green_and_infrared(frame: Frame, grid: Grid, month: int, year: int) -> np.ndarray | None:

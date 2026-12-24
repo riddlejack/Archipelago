@@ -989,7 +989,7 @@ def _frozen(w) -> None:
         if s is None or s.shape[0] != m.shape[0]:
             return .8 if hard < -14 else None
         v = np.median(s[m], 0)
-        return float(np.clip((v.min() - .06) / .24, .25, .97)) if v.min() > .15 and np.ptp(v) < .12 else None
+        return float(np.clip((v.min() - .042) / .17, .25, .97)) if v.min() > .105 and np.ptp(v) < .085 else None
 
     names = []
     for r in (0, 1, 2):
@@ -1346,7 +1346,7 @@ def _sandy(w, r: int, sea: np.ndarray) -> np.ndarray:
         green = np.where(sea, s[..., 1], 0)
         inner, far = off > 14, off > min(250, off.max() * .7)  # a ten-metre pixel at the edge is half land
         if inner.any():
-            pale = np.clip((green - np.median(green[far]) - .03) / .05, 0, 1)
+            pale = np.clip((green - np.median(green[far]) - .021) / .035, 0, 1)
             k = np.maximum(k, ndimage.gaussian_filter(_spread(np.where(inner, pale, 0), inner), 12 / g.cell))
     return np.clip(k, 0, 1)
 
@@ -1454,8 +1454,8 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
         red, dark = v[:, 0], near[1][part][m]
         less = v - np.clip(red - (red - dark) / .55, 0, None)[:, None]
         # Nor is it water that is as bright in infrared as in red (the muddiest river is little over half so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
-        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .012) & (less[:, 1:].min(1) < .002))]
-    v = v[v.max(1) < .3]  # not cloud, not glint
+        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .0085) & (less[:, 1:].min(1) < .0014))]
+    v = v[v.max(1) < .21]  # not cloud, not glint
     return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 
 

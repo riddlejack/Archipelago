@@ -843,7 +843,7 @@ def _painted(cover: np.ndarray, real: np.ndarray | None, sat: np.ndarray | None,
     if sat is None or real is None:
         return None
     out = np.zeros((*cover.shape, 3), np.float32)
-    clear = np.isfinite(sat).all(-1) & (sat.min(-1) < .22)  # what is as blue and as bright as that is cloud, or snow, whatever it lies on
+    clear = np.isfinite(sat).all(-1) & (sat.min(-1) < .155)  # what is as blue and as bright as that is cloud, or snow, whatever it lies on
     whole = np.median(sat[clear], 0) if clear.sum() > 500 else np.array([.13, .12, .08])
     for v in np.unique(cover):
         m = (real == v) & (clear if v not in (BARE, 70) else np.isfinite(sat).all(-1))
