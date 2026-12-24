@@ -323,6 +323,8 @@ def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the
     M = things.moved(things.make(things.check(parts)), turn, (middle[0], 0, middle[1]))
     P = np.asarray(M.P)
     assert abs(P[:, 1].max() - 47) < .5 and 25 < parts[0]["tall"] < 35  # up to the comb on its roof
+    court, = teocalli.courts(w)
+    assert court.contains(shapely.Point(20, 0)) and not court.intersects(shapely.box(42, -18, 80, 18))
     assert P[:, 0].min() < 39.5 and P[:, 0].max() < 80.5  # the stairs stand out to the west
     out = kit.Kit()
     assert necropolis.stand(w, out) == 2

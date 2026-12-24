@@ -306,3 +306,21 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
         parts.append({**part, "size": [round(x1 - x0, 1), round(z1 - z0, 1)], "tall": h, "top": [round(.55 * (x1 - x0), 1), round(.55 * (z1 - z0), 1)], "tiers": max(1, round(h / 4)), "batter": .35, "at": [round((x0 + x1) / 2, 1), 0, round((z0 + z1) / 2, 1)],
                       "stairs": {**part["stairs"], "wide": round(.3 * min(x1 - x0, z1 - z0), 1), "out": 2.0}})
     return parts, turn, c
+
+
+def courts(w) -> list:
+    """The open ground before each one's stairs, which is mown and has no tree on it: the maps of leaf heights are ten metres coarse and let the wood run up to the first step."""
+    from .things import _turned
+    out = []
+    for q in w.data.get("tombs") or []:
+        if q["kind"] != "teocalli" or q["poly"].area < 250:
+            continue
+        (first, *_), turn, c = told(w, q)
+        side = first["stairs"]["sides"][0]
+        dx, dz = SIDES[side]
+        (W, D), far = first["size"], min(1.6 * first["tall"] + 8, 75)
+        wide, half = ((W, D) if dz else (D, W))
+        u, v = .6 * wide + 3, half / 2
+        ring = [(dx * d - dz * e, dz * d + dx * e) for d, e in ((v, -u), (v + far, -u * .8), (v + far, u * .8), (v, u))]
+        out.append(shapely.Polygon([_turned(*(p + c), turn, c) for p in np.array(ring)]))
+    return out
