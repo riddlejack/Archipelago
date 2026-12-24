@@ -915,6 +915,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
+    if hall and hall.get("dzong"):
+        from . import dzong
+        return dzong.raise_block(j, M, rng)
     if hall and hall.get("steps"):
         from . import terrace
         terrace.build(M, hall, g, y0, near)
@@ -1037,7 +1040,7 @@ def sweep_roof(M, q, y, over, rise, inner, near):
     rings_ = []
     for f, dy in ((1.0, 0.0), (0.55, 0.16), (0.0, 0.5), (-1.0, 1.0)):
         rings_.append((p + m * over * f if f >= 0 else c + (p - c) * inner, y + rise * dy - (0.12 * rise if f == 1 else 0)))
-    lift = min(over, 1.4) * 0.34
+    lift = max(min(over, 1.4) * 0.34, min(.034 * float(np.hypot(*(np.roll(p, -1, 0) - p).T).mean()), 1.05))  # three to five hundredths of its length
     for i in range(n):
         k = (i + 1) % n
         S = 5 if near else 1

@@ -353,11 +353,40 @@ def steady(w, views: list[dict], last: list[dict]) -> list[dict]:
     return out
 
 
-def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None, size: tuple[int, int] = SIZE, samples: int = SAMPLES) -> dict:
-    """Both worlds and their pictures: out/before-N.jpg, after-N.jpg, photos/ and drawn.json."""
+def _shoot(out: Path, views: list[dict], marks: dict[str, str], at_once: int, size: tuple[int, int], samples: int, soft: bool, say) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
-    from . import look, still
+    from . import still
+
+    def shoot(k):
+        """Every picture that is not there yet; one that was drawn of this very world stays."""
+        want = {out / f"{k}-{i + 1}.jpg": f"{marks[k]} {line(s)} {size} {samples}" for i, s in enumerate(views)}
+        list_ = out / f"{k}.json"
+        had = json.loads(list_.read_text()) if list_.is_file() else {}
+        new = [(f, m, s) for (f, m), s in zip(want.items(), views) if had.get(f.name) != m or not f.is_file()]
+        if new:
+            say(f"drawing {len(new)} views {'without your file' if k == 'before' else 'with it'}")
+        for (f, m, s), got in zip(new, still.take(out / k, [line(s) for *_, s in new], size, samples, soft=soft)):
+            if not isinstance(got, bytes):
+                raise RuntimeError(f"{f.name} of the world {k} could not be drawn: {got}. What is done is kept: the same line goes on from here")
+            f.write_bytes(got)
+            say(f"{f.name} is drawn")
+            had[f.name] = m
+            list_.write_text(json.dumps(had))
+    with ThreadPoolExecutor(at_once) as ex:
+        list(ex.map(shoot, marks))
+
+
+def pictures(out: Path, soft: bool = False, at_once: int = 1, say=lambda _: None) -> dict:
+    """The pictures of two worlds that `draw` built and left at that. Needs nothing but the worlds and drawn.json, so a machine with a graphics card can do it."""
+    d = json.loads((out / "drawn.json").read_text())
+    _shoot(out, d["views"], {k: (out / k / "of.txt").read_text() for k in ("before", "after")}, at_once, SIZE, SAMPLES, soft, say)
+    return d
+
+
+def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None, size: tuple[int, int] = SIZE, samples: int = SAMPLES, build_only: bool = False) -> dict:
+    """Both worlds and their pictures: out/before-N.jpg, after-N.jpg, photos/ and drawn.json. `build_only`: all but the pictures, which `pictures` draws, on another machine if one likes."""
+    from . import look
     from .__main__ import load
     out.mkdir(parents=True, exist_ok=True)
     place = earth.kept(job["text"].encode(), job["path"])
@@ -394,25 +423,15 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
         have, busy = _gather(place, out / "photos", photos)
     del w
 
-    def shoot(k):
-        """Every picture that is not there yet; one that was drawn of this very world stays."""
-        want = {out / f"{k}-{i + 1}.jpg": f"{marks[k]} {line(s)} {size} {samples}" for i, s in enumerate(views)}
-        list_ = out / f"{k}.json"
-        had = json.loads(list_.read_text()) if list_.is_file() else {}
-        new = [(f, m, s) for (f, m), s in zip(want.items(), views) if had.get(f.name) != m or not f.is_file()]
-        if new:
-            say(f"drawing {len(new)} views {'without your file' if k == 'before' else 'with it'}")
-        for (f, m, s), got in zip(new, still.take(out / k, [line(s) for *_, s in new], size, samples, soft=soft)):
-            if not isinstance(got, bytes):
-                raise RuntimeError(f"{f.name} of the world {k} could not be drawn: {got}. What is done is kept: the same line goes on from here")
-            f.write_bytes(got)
-            say(f"{f.name} is drawn")
-            had[f.name] = m
-            list_.write_text(json.dumps(had))
-    with ThreadPoolExecutor(at_once) as ex:
-        list(ex.map(shoot, sides))
-    if busy:
-        have, busy = _gather(place, out / "photos", photos)
+    if build_only:
+        for _ in range(3):  # nothing else is left to do meanwhile
+            if busy:
+                time.sleep(180)
+                have, busy = _gather(place, out / "photos", photos)
+    else:
+        _shoot(out, views, marks, at_once, size, samples, soft, say)
+        if busy:
+            have, busy = _gather(place, out / "photos", photos)
     lost = {k: json.loads((out / k / "left-out.json").read_text(encoding="utf-8")) for k in sides}
     left = [v for v in lost["after"] if v not in lost["before"]]  # what a neighbour's touches missed is not this sender's doing
     (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -690,6 +709,7 @@ def main(argv=None):
     q.add_argument("--by", help="who sends it")
     q = s.add_parser("draw", help="build the place without and with it, and draw both")
     q.add_argument("--soft", action="store_true")
+    q.add_argument("--only", choices=("build", "pictures"), help="half of it: both worlds, or the pictures of worlds that are built")
     q.add_argument("--photos", type=Path, help="a folder of open photos with a credits.json, instead of asking Wikimedia Commons")
     s.add_parser("sheets", help="lay out both rounds for a judge who is not the model: DIR/round-1 and round-2; the key stays in DIR/key.json")
     s.add_parser("tally", help="read what that judge wrote: DIR/round-1/answer.json and round-2/answer.json")
@@ -709,7 +729,8 @@ def main(argv=None):
         keep("job.json", job)
         print(job["state"], *job["why"], sep="\n  ")
     elif a.step == "draw":
-        d = draw(have("job.json"), a.earth, a.dir, a.soft, photos=a.photos)
+        t, say = time.monotonic(), lambda line: print(f"{time.monotonic() - t:5.0f} s  {line}", flush=True)
+        d = pictures(a.dir, a.soft, say=say) if a.only == "pictures" else draw(have("job.json"), a.earth, a.dir, a.soft, photos=a.photos, build_only=a.only == "build", say=say)
         print(f"{len(d['views'])} views, {len(d['photos'])} photos, {d['seconds']} s to build")
     elif a.step == "sheets":
         key = rounds(len(have("drawn.json")["views"]))

@@ -829,13 +829,33 @@ def _iron(c: np.ndarray) -> float:
 def _rusted(c: np.ndarray) -> np.ndarray:
     """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
     w = np.array([.3, .6, .1])
-    much = np.interp(c[..., 0] / np.maximum(c[..., 1], 1e-3), [1.35, 1.5, 1.65], [0, 1, 2.2])[..., None]  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
+    much = np.interp(red, [1.35, 1.5, 1.65], [0, 1, 2.2])  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    much = np.minimum(much, np.maximum(np.log(2.4 / np.maximum(red, 1e-3)) / np.log(1.12 / .96), 0))[..., None]  # nothing is redder than that
     out = c * np.array([1.12, .96, .78]) ** much
     return out * ((c @ w) / np.maximum(out @ w, 1e-6))[..., None]
 
 
+def _lit(c: np.ndarray, on: np.ndarray, cell: float) -> None:
+    """Rock that lay in shade when the satellite came by is blue with sky, and stood among its red neighbours as a gray one. It gets the hue of the brighter rock within a hundred metres, and half the light it lacked."""
+    if on.sum() < 50:
+        return
+    weigh = np.array([.3, .6, .1], np.float32)
+    lum = c[..., :3] @ weigh
+    wide = lambda v: ndimage.gaussian_filter(v.astype(np.float32), 60 / cell, truncate=2)
+    mean = wide(lum * on) / np.maximum(wide(on), 1e-4)
+    sun = on & (lum > mean)
+    much = wide(sun)
+    hue = np.stack([wide(c[..., b] * sun) for b in range(3)], -1) / np.maximum(much, 1e-4)[..., None]
+    own = hue @ weigh
+    dim = on & (much > .01) & (lum < .9 * own)
+    share = np.clip((1 - lum[dim] / own[dim]) / .4, 0, 1)[:, None]  # (a dark bed among pale ones is as dark as a third less: it keeps some of its own)
+    out = hue[dim] / own[dim][:, None] * (.5 * (lum[dim] + own[dim]))[:, None]
+    c[dim, :3] += (.85 * share * (out - c[dim, :3])).astype(c.dtype)
+
+
 def crumbs(w) -> None:
-    """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki."""
+    """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
     if tint is None:
         return
@@ -843,11 +863,13 @@ def crumbs(w) -> None:
     rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
     if not much + rock:
         return
-    for c, k in zip(w.data["colours"], w.data["classes"]):
+    for r, (c, k) in enumerate(zip(w.data["colours"], w.data["classes"])):
         n, m = c.shape[0], k.shape[0]
         at = np.arange(n) * m // n
         own = k[np.ix_(at, at)]
-        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB))), (rock, own == surface.ROCK)):
+        if rock and r:
+            _lit(c, own == surface.ROCK, w.grids[r].half * 2 / n)
+        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB, surface.GRASS))), (rock, own == surface.ROCK)):
             c[on, :3] += (share * (_rusted(c[on, :3]) - c[on, :3])).astype(c.dtype)
 
 
@@ -1941,5 +1963,6 @@ def pack(w, out) -> dict | None:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
-    return dict(bedded=round(rock.bedded, 2), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
+    tight = [round(float(v), 1) for line in w.data.get("clefts") or [] for v in np.vstack([line[::2], line[-1:]]).ravel()]
+    return dict(bedded=round(rock.bedded, 2), **(dict(tight=tight) if tight else {}), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
                 weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

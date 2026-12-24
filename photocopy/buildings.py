@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
+from . import dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -1626,16 +1626,13 @@ def _once_each(raw: list) -> list:
     return [r for r in raw if not within(r[1]) and not beside(r)]
 
 
-def _level(raw: list, gh, houses: int) -> tuple[list, np.ndarray, int]:
-    """Leaves out the canopies that would stand over a hump of rock: a roof on posts is put up on level ground, and there it is level in the map alone.
-    `gh`: the ground under each corner of each outline, one after another; `houses`: how many of `raw` are houses, which come first."""
-    ends = np.cumsum([len(r[3]) for r in raw])
-    out = {i for i, r in enumerate(raw) if r[0].get("what") == "canopy" and r[2]
-           and np.ptp(np.quantile(gh[ends[i] - len(r[3]):ends[i]], (.06, .94))) > max(1.3, .17 * math.sqrt(r[1].area))}
-    if not out:
-        return raw, gh, houses
-    return ([r for i, r in enumerate(raw) if i not in out], np.concatenate([gh[ends[i] - len(r[3]):ends[i]] for i, r in enumerate(raw) if i not in out] or [np.zeros(0)]),
-            houses - sum(i < houses for i in out))
+def _renumbered(pairs, before: list, after: list) -> np.ndarray:
+    """Pairs of neighbours by their places in the list of outlines `before`, by those in `after`, where the outlines that gave no house are missing."""
+    if len(after) == len(before):
+        return np.asarray(pairs)
+    at = {key: i for i, key in enumerate(after)}
+    pairs = np.array([at.get(key, -1) for key in before])[np.asarray(pairs)]
+    return pairs[:, (pairs >= 0).all(0)]
 
 
 def raise_all(w, log) -> None:
@@ -1665,6 +1662,7 @@ def raise_all(w, log) -> None:
     castles.on_walls(w, found)
     castles.old_town(w, found)
     eastern.mark(w, found)
+    dzong.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
@@ -1698,7 +1696,6 @@ def raise_all(w, log) -> None:
         raw.append(({**t.props, **{k: told_[k] for k in ("height", "battlements") if k in told_}, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
     at = np.vstack([r[3] for r in raw] + [np.zeros((0, 2))]) if raw else np.zeros((0, 2))
     gh, o = w.height(at[:, 0], at[:, 1]) if len(at) else [], 0
-    raw, gh, houses = _level(raw, gh, houses)
     # a street keeps a character: neighbours share most of the draw that picks their family
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
@@ -1756,6 +1753,8 @@ def raise_all(w, log) -> None:
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
+        if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
+            continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
@@ -1868,6 +1867,7 @@ def raise_all(w, log) -> None:
         if stilts:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
+    pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))

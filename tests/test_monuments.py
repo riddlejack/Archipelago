@@ -217,17 +217,3 @@ def test_a_slot_canyon_is_smooth_and_leaves_its_way_open():
     tone = lambda c: int(c[1:3], 16)
     low, high = [np.mean([tone(c) for c, m in zip(M.C, q) if m]) for q in (deep & (P[:, 1] < 5), deep & (P[:, 1] > 25))]
     assert low < high  # hardly any sky gets down to its floor
-
-
-def test_a_canopy_over_a_hump_is_left_out_before_neighbours_are_counted():
-    """What is dropped later leaves the list of houses shorter than the list of who stands beside whom, and Hallstatt could not be built."""
-    import numpy as np
-    import shapely
-    from photocopy.buildings import _level
-    box = lambda x: shapely.box(x, 0, x + 6, 6)
-    raw = [({"what": w}, box(x), near, np.asarray(box(x).exterior.coords)[:-1]) for w, x, near in ((None, 0, True), ("canopy", 10, True), ("canopy", 20, True), ("canopy", 30, False), ("statue", 40, True))]
-    gh = np.r_[np.zeros(4), [0, 0, 5, 5], [1, 1, 1.2, 1.2], [0, 0, 5, 5], np.full(4, 2.0)]
-    left, under, houses = _level(raw, gh, 4)
-    assert [r[1].bounds[0] for r in left] == [0, 20, 30, 40] and houses == 3
-    assert under.tolist() == gh[np.r_[0:4, 8:20]].tolist()
-    assert _level(raw[:1], gh[:4], 1)[2] == 1 and _level([], [], 0) == ([], [], 0)

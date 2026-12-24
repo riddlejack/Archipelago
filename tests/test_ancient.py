@@ -229,3 +229,12 @@ def test_a_gorge_told_as_cliff_joins_the_cliffs():
     # and the rest of the things does not draw it again
     assert livingrock.its(gorge) and not livingrock.its({**gorge, "of": "stone"})
     assert len(things.make([gorge]).T) > 1000  # by itself it can still be looked at
+
+
+def test_a_board_takes_only_characters_it_can_write():
+    from photocopy import heaven
+    from photocopy.earth import No
+    assert heaven._known("祈年殿") == "祈年殿"
+    for bad in ("", "SALE", "祈年殿" * 3, 7):
+        with pytest.raises(No):
+            heaven._known(bad)
