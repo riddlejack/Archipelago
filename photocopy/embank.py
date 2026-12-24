@@ -480,7 +480,7 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True,
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
 
 
@@ -565,6 +565,23 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
 
 
+def _arcade(M, ln, y1, y0) -> None:
+    """A high wall under a path is a row of arches filled in: that takes less stone and stands as firm. Each is a round-headed niche."""
+    from . import ornament as o
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    at = lambda s: np.array([np.interp(s, run, ln[:, 0]), np.interp(s, run, ln[:, 1])])
+    n = int(run[-1] / 4.4)
+    for k in range(n):
+        s = run[-1] * (k + .5) / n
+        a, b, top = at(s - 1.3), at(s + 1.3), float(np.interp(s, run, y1))
+        low = float(np.interp([s - 1.3, s, s + 1.3], run, y0).max())
+        if top - low < 3.3 or np.hypot(*(b - a)) < 2.5:
+            continue  # (nor does an arch go round a corner)
+        d = (b - a) / np.hypot(*(b - a))
+        bulge = max(float((at(s + q) - a) @ np.array(o.out(d))) for q in (-.6, 0, .6))
+        o.opening(M, tuple(a + np.array(o.out(d)) * (.25 + max(bulge, 0))), d, 1.3, 2.4, max(low + .2, top - 4.3), top - .75, 2, frame=.24, proud=.05, sill=False, hollow=True)
+
+
 def _railing(M, ln, y, crossed=False) -> None:
     """Posts, a hand rail and two bars, as they stand along any harbour; `crossed`: a white one with a cross in every bay, as round a square over the sea."""
     from .buildings import IRON, TRIM
@@ -613,7 +630,9 @@ def raise_wall(j, M, look, rng):
             for i in range(len(ln) - 1):
                 q = [(U[i][0], b[i], U[i][1]), (U[i + 1][0], b[i + 1], U[i + 1][1]), (D[i + 1][0], b[i + 1], D[i + 1][1]), (D[i][0], b[i], D[i][1])]
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
-    if j.family.skin == fa.RUBBLE:
+    if j.tags.get("arcade"):
+        _arcade(M, ln, y1, y0)
+    elif j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if iron:
         _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6)

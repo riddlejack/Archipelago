@@ -94,27 +94,30 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
 }
 
 /** The same for rock in level beds, whose courses stone.ts and hew.ts draw: few joints, but they run down through all the beds, some metres to a dozen or two apart, open and
- *  black. Each bed breaks a little to one side of the one above it, and what stands between two of them leans and has weathered as one. `dip` is how the beds fall to x and z. */
-export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[]): { tint: N; lean: N; open: N } {
+ *  black. Each bed breaks a little to one side of the one above it, and what stands between two of them leans and has weathered as one. `dip` is how the beds fall to x and z,
+ *  `wall` how the wall stands as a whole: by the side of one ledge or another a joint would come and go in dashes. */
+export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[], wall: N = n): { tint: N; lean: N; open: N } {
   const tint = float(1).toVar(), lean = vec3(0).toVar(), open = float(1).toVar(), w = on.mul(smoothstep(0.8, 0.25, foot)).mul(smoothstep(0.75, 0.5, abs(n.y))).toVar();
   const { axes } = layOut(undefined, dip);
   If(w.greaterThan(0.01), () => {
     const up = p.y.add(dot(p.xz, vec2(...(dip as [number, number])))).toVar(), east = step(abs(n.z), abs(n.x)).toVar(), flat = (q: N) => vec2(mix(q.x, q.z, east), q.y);
     const at = flat(p).toVar(), ax = flat(dx).toVar(), ay = flat(dy).toVar(), read = (m: number, over: number) => texture(noiseTexture(), at.div(m).add(over)).grad(ax.div(m), ay.div(m));
-    const fine = read(0.61, 0.37).toVar(), rag = read(4.3, 0.13).toVar(), broad = read(37, 0.71).toVar(), course = cutUp(up, 2.6, int(29)).at.toVar();
-    const jog = chaos(course, int(31)).sub(0.5).mul(0.5).add(rag.r.sub(0.5).mul(0.22)).add(fine.r.sub(0.5).mul(0.14)).add(read(0.13, 0.59).g.sub(0.5).mul(0.045)).toVar();
+    const fine = read(0.61, 0.37).toVar(), rag = read(4.3, 0.13).toVar(), broad = read(37, 0.71).toVar(), course = cutUp(up, 2.6, int(29)).at.toVar(), chip = cutUp(up.add(fine.b.mul(0.3)), 0.37, int(37)).at.toVar();
+    const jog = chaos(course, int(31)).sub(0.5).mul(0.34).add(rag.r.sub(0.5).mul(0.16)).add(chaos(chip, int(59)).sub(0.5).mul(0.075)).add(fine.r.sub(0.5).mul(0.05)).add(read(0.13, 0.59).g.sub(0.5).mul(0.007)).toVar(); // (it breaks in steps and corners: noise alone made a stain with a furry edge)
     [axes[0], axes[1]].forEach((v, e) => {
-      const across = vec3(...(v as [number, number, number])), square = abs(dot(n, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
+      const across = vec3(...(v as [number, number, number])), square = abs(dot(wall, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
       const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)), e ? 17 : 13, int(41 + e));
       const its = chaos(q.which, int(43 + e)).toVar(), far = q.d.div(lies).toVar(), bay = chaos(q.at, int(47 + e)).sub(0.5).toVar();
       // a few stop short, and each is wide in one bed and nearly shut in the next
       const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).toVar();
-      const gape = its.mul(its).mul(0.30).add(0.035).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.9).add(0.45)).mul(rag.g.add(0.55)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
-      const line = exp(far.div(wide).pow(6).negate()).mul(gape.div(wide)).mul(holds).toVar(); // (its edge is an edge)
-      tint.mulAssign(line.mul(0.72).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
-      open.mulAssign(line.mul(0.95).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
+      const gape = its.mul(its).mul(0.1).add(0.02).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.6).add(0.7)).mul(rag.g.add(0.55)).mul(holds).toVar(), wide = max(foot.mul(0.7), gape).toVar();
+      const line = exp(far.div(wide).pow(6).negate()).mul(gape.div(wide)).toVar(); // (its edge is an edge, and where it ends it closes and does not pale)
+      // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth
+      const side = smoothstep(0.35, 0.95, far.div(wide)).mul(select(q.side.greaterThan(0), float(0.45), float(0.14)));
+      tint.mulAssign(line.mul(side.negate().add(0.96)).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      open.mulAssign(line.mul(0.97).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
       const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
-      lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)).mul(0.7))));
+      lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)))));
     });
     lean.subAssign(n.mul(dot(lean, n)));
   });
