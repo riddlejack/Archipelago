@@ -536,11 +536,6 @@ def burger():
     cheese(.735, 28)
     patty(.76, 1.02)
     cheese(.985, 62)
-    onion = stuff("onion", (.80, .70, .74), .15, glass=.35, coat=.5, sub=.3, sub_scale=.05)
-    for i in range(9):
-        q = r.uniform(.28, .46)
-        o = lathe("onion", [(q, 0), (q + .035, 0), (q + .04, .06), (q - .005, .06)], onion, 80, close=True, round_=.01)
-        parts.append(turned(o, (r.uniform(-7, 7), r.uniform(-7, 7), 0), (r.uniform(-.45, .45), r.uniform(-.5, .3), .985 + i * .006)))
     group(*parts, at=(X0, 0, .11), turn=(0, 0, 12), size=.90)
     board = grain(stuff("board", (.040, .020, .012), .35, coat=.4, coat_rough=.15), 3.5, .5, .02, 8, stretch=(.5, 9, 1), rough=.12)
     block("board", (30, 12, .2), board, at=(0, 1, 0)).location.z = 0
@@ -1059,7 +1054,7 @@ def poolside():
 def windowseat():
     """Three windows of an aeroplane, the sun going down outside."""
     stage((1152, 576), 130, exposure=.45, look="AgX - Punchy")
-    sky("belfast_sunset_puresky", 204, .42, "8k", seen=True, sat=1.9)
+    sky("belfast_sunset_puresky", 204, .15, "8k", seen=True, sat=1.5)
     s = .0075
     x, y, z = np.meshgrid(np.arange(-1.65, 1.65, s, dtype=np.float32), np.arange(-.03, .16, s, dtype=np.float32), np.arange(-.80, .86, s, dtype=np.float32), indexing="ij")
     pitch, w, h = .86, .205, .300
@@ -1113,8 +1108,8 @@ def windowseat():
         cord([up(i, k) for k in (.12, .4, .7)], .006, line)
     ball("light", .05, stuff("red", (1, .03, .01), glow=60), (lead[-1] - .3, 19.0, rise[-1] + .05))
     sun((.27, -1, -.085), 7, (1, .50, .20), .8)
-    lamp((0, -2.6, 1.6), (0, 0, 0), (3, 1), 62, (1, .74, .50))
-    camera((.34, -1.72, .06), (.02, 0, -.065), 32, 16, (0, .10, 0)).data.clip_end = 40000
+    lamp((0, -2.6, 1.6), (0, 0, 0), (3, 1), 105, (1, .84, .70))
+    camera((.34, -1.72, .06), (.02, 0, -.065), 32).data.clip_end = 40000
 
 
 @scene
@@ -1249,7 +1244,7 @@ def handbag():
     han = cord([(-.58 * math.cos(q) * (1 + .06 * math.sin(q)), -.02, 1.04 + .50 * math.sin(q) ** .85) for q in a], .034, leather, res=8)
     parts.append(han)
     # a chain, let fall over the front of the step
-    pts = np.array([(.58, -.02, 1.00), (.80, -.10, .92), (.93, -.30, .52), (.92, -.44, .16), (.80, -.52, .03), (.52, -.53, .015), (.28, -.50, .012), (.12, -.56, .010), (.02, -.63, -.16), (-.06, -.64, -.40), (-.20, -.64, -.50), (-.34, -.635, -.34), (-.42, -.62, -.10), (-.50, -.52, .012), (-.64, -.36, .015), (-.78, -.16, .06), (-.76, -.05, .50), (-.60, -.02, .98)])
+    pts = np.array([(.58, -.02, 1.00), (.80, -.10, .92), (.93, -.30, .52), (.92, -.44, .16), (.80, -.52, .03), (.52, -.53, .015), (.28, -.50, .012), (.12, -.555, .010), (.02, -.612, -.16), (-.06, -.632, -.38), (-.19, -.665, -.46), (-.32, -.697, -.34), (-.41, -.72, -.10), (-.49, -.665, .014), (-.63, -.42, .015), (-.78, -.16, .06), (-.76, -.05, .50), (-.60, -.02, .98)])
     from scipy.interpolate import splprep, splev
     tck, _ = splprep(pts.T, s=.0005)
     fine = np.array(splev(np.linspace(0, 1, 3000), tck)).T
@@ -1388,7 +1383,9 @@ def sparkling():
     top = grain(stuff("table", (.012, .009, .007), .05, coat=1), 3, .08, .01, 3)
     block("table", (30, 30, .1), top, at=(0, 0, -.05))
     for i in range(90):  # lights a long way behind
-        ball("light", r.uniform(.05, .13), stuff("l", [(1, .62, .22), (1, .78, .42), (1, .48, .14)][i % 3], glow=float(r.uniform(1.5, 7))), (r.uniform(-5, 5), r.uniform(7, 13), r.uniform(-1.5, 7.5)), n=12)
+        size, colour, power, at = r.uniform(.05, .13), [(1, .62, .22), (1, .78, .42), (1, .48, .14)][i % 3], float(r.uniform(1.5, 7)), (r.uniform(-5, 5), r.uniform(7, 13), r.uniform(-1.5, 7.5))
+        if at[2] < 1.75 + .12 * (at[1] + 8.2):  # none behind the headline
+            ball("light", size, stuff("l", colour, glow=power), at, n=12)
     wall(pool(256, 512, (.20, .085, .020), (.010, .004, .002), (.5, .5), .6), 16, (22, 26), -9, 1)
     lamp((-2.6, -1.0, 2.2), (0, 0, 1.2), (.5, 3.4), 120, (1, .94, .85))
     lamp((2.6, -.4, 2.0), (0, 0, 1.2), (.35, 3.4), 95, (1, .82, .58))
@@ -1621,7 +1618,7 @@ def roses():
     lamp((3.2, -.4, 2.0), (0, 0, .2), (.6, 2.8), 200, (1, .85, .78))
     lamp((.4, 2.2, 3.6), (0, 0, .2), (3, .7), 120)
     back((.6, .75, .7), .35)
-    camera((0, -8.6, .95), (-.02, 0, .10), 70, 7, (0, -.9, .3))
+    camera((0, -8.6, 1.35), (-.02, 0, .78), 80, 7, (0, -.9, .3))
 
 
 @scene
@@ -1753,10 +1750,10 @@ def dunes():
     sand = stuff("sand", (.76, .27, .065), .85, sheen=.12)
     n, l = sand.node_tree.nodes, sand.node_tree.links
     co, wv, mp, no, bu, mi, bu2 = (n.new("ShaderNode" + k) for k in ("TexCoord", "TexWave", "Mapping", "TexNoise", "Bump", "MapRange", "Bump"))
-    wv.inputs["Scale"].default_value, wv.inputs["Distortion"].default_value, wv.inputs["Detail"].default_value, wv.inputs["Detail Scale"].default_value = 1.15, 7, 3, .5
+    wv.inputs["Scale"].default_value, wv.inputs["Distortion"].default_value, wv.inputs["Detail"].default_value, wv.inputs["Detail Scale"].default_value = 2.1, 7, 3, .5
     mp.inputs["Rotation"].default_value = (0, 0, .42)
     no.inputs["Scale"].default_value, no.inputs["Detail"].default_value = 40, 6
-    bu.inputs["Distance"].default_value, bu.inputs["Strength"].default_value = .032, 1
+    bu.inputs["Distance"].default_value, bu.inputs["Strength"].default_value = .014, 1
     bu2.inputs["Distance"].default_value, bu2.inputs["Strength"].default_value = .006, .8
     l.new(co.outputs["Object"], mp.inputs[0]); l.new(mp.outputs[0], wv.inputs["Vector"]); l.new(co.outputs["Object"], no.inputs["Vector"])
     l.new(wv.outputs["Fac"], bu.inputs["Height"]); l.new(no.outputs[0], bu2.inputs["Height"]); l.new(bu.outputs[0], bu2.inputs["Normal"]); l.new(bu2.outputs[0], n["Principled BSDF"].inputs["Normal"])

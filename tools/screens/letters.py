@@ -49,16 +49,16 @@ SAY = {
                wild="GO FURTHER", shine="Forever", breathe="BREATHE", ripe="RIPE", run="RUN WILD", rail="Take the slow train", stay="Stay a while", seat="WINDOW SEAT", rise="RISE", moon="The Quiet Moon", cheers="Cheers", melt="One more scoop", spin="SIDE B", yours="For you", again="Your move", open="OPENING NIGHT", away="SOMEWHERE ELSE", glow="Glow",
                stand=["HOTEL", "PIZZA", "THEATRE", "GIFTS", "DELI", "PARKING", "CAMERAS", "TICKETS"]),
     "JP": dict(fly="旅に出よう", fresh2="新発売", listen="聴こう。", look="見上げて", drive="夜を、走る。", bloom="満開", wake="おはよう、珈琲。", cold="つめたい!", fresh="搾りたて", tonight="今夜限り", hungry="お腹すいた?", show="終電の歌", play="もう一試合", soon="近日登場", time="時を味わう", sweet="甘い時間", rest="ただいま。",
-               wild="もっと、遠くへ", shine="永遠に", breathe="深呼吸", ripe="完熟", run="走れ!", rail="のんびり、列車で。", stay="もう一泊", seat="窓側の席", rise="空へ", moon="静かな月", cheers="乾杯", melt="もう一つ、いかが。", spin="B面", yours="あなたへ", again="次の一手", open="初日", away="知らない場所へ", glow="うるおい",
+               wild="もっと、遠くへ", shine="永遠に", breathe="深呼吸", ripe="完熟", run="走れ!", rail="のんびり、 列車で。", stay="もう一泊", seat="窓側の席", rise="空へ", moon="静かな月", cheers="乾杯", melt="もう一つ、 いかが。", spin="B面", yours="あなたへ", again="次の一手", open="初日", away="知らない場所へ", glow="うるおい",
                stand=["居酒屋", "ラーメン", "カラオケ", "焼肉", "喫茶", "寿司", "薬局", "電気"]),
     "HK": dict(fly="出發", fresh2="新登場", listen="細聽", look="抬頭看", drive="夜車", bloom="花開", wake="早晨", cold="冰涼透心", fresh="鮮榨", tonight="今晚", hungry="肚餓未?", show="尾班車", play="開波", soon="即將登場", time="慢慢嚟", sweet="甜蜜時光", rest="返屋企", wild="行得更遠", shine="永恆", breathe="深呼吸", ripe="正當造",
-               run="跑起來", rail="坐火車，慢慢去", stay="住多晚", seat="窗口位", rise="升空", moon="靜月", cheers="飲杯", melt="再嚟一球", spin="B面", yours="送給你", again="到你喇", open="首演之夜", away="去第二度", glow="水潤",
+               run="跑起來", rail="坐火車， 慢慢去", stay="住多晚", seat="窗口位", rise="升空", moon="靜月", cheers="飲杯", melt="再嚟一球", spin="B面", yours="送給你", again="到你喇", open="首演之夜", away="去第二度", glow="水潤",
                stand=["海鮮酒家", "茶餐廳", "珠寶金行", "藥房", "相機", "燒臘", "酒樓", "冰室"]),
     "TW": dict(fly="出發", fresh2="新上市", listen="聆聽", look="抬頭看", drive="夜行", bloom="花開", wake="早安", cold="冰涼", fresh="現榨", tonight="今晚", hungry="餓了嗎?", show="末班車", play="開踢", soon="即將登場", time="慢慢來", sweet="甜蜜時光", rest="回家", wild="走得更遠", shine="永恆", breathe="深呼吸", ripe="當季",
-               run="跑起來", rail="搭火車，慢慢去", stay="多住一晚", seat="靠窗座位", rise="升空", moon="靜月", cheers="乾杯", melt="再來一球", spin="B面", yours="送給你", again="換你了", open="首演之夜", away="去別的地方", glow="水潤",
+               run="跑起來", rail="搭火車， 慢慢去", stay="多住一晚", seat="靠窗座位", rise="升空", moon="靜月", cheers="乾杯", melt="再來一球", spin="B面", yours="送給你", again="換你了", open="首演之夜", away="去別的地方", glow="水潤",
                stand=["牛肉麵", "火鍋", "藥局", "電影院", "眼鏡", "滷味", "書店", "咖啡"]),
     "CN": dict(fly="出发", fresh2="新品", listen="聆听", look="抬头看", drive="夜行", bloom="花开", wake="早安", cold="冰爽", fresh="鲜榨", tonight="今晚", hungry="饿了吗?", show="末班车", play="开场", soon="即将登场", time="慢下来", sweet="甜蜜时光", rest="回家", wild="走得更远", shine="永恒", breathe="深呼吸", ripe="当季",
-               run="跑起来", rail="坐火车，慢慢去", stay="多住一晚", seat="靠窗座位", rise="升空", moon="静月", cheers="干杯", melt="再来一球", spin="B面", yours="送给你", again="该你了", open="首演之夜", away="去别处", glow="水润",
+               run="跑起来", rail="坐火车， 慢慢去", stay="多住一晚", seat="靠窗座位", rise="升空", moon="静月", cheers="干杯", melt="再来一球", spin="B面", yours="送给你", again="该你了", open="首演之夜", away="去别处", glow="水润",
                stand=["火锅", "酒店", "药房", "小吃", "茶楼", "眼镜", "书店", "面馆"]),
     "KR": dict(fly="떠나요", fresh2="신상품", listen="들어봐요", look="위를 봐", drive="밤의 드라이브", bloom="활짝", wake="좋은 아침", cold="시원하게", fresh="신선한", tonight="오늘 밤", hungry="배고파요?", show="막차", play="한 판 더", soon="곧 공개", time="천천히", sweet="달콤하게", rest="집에서", wild="더 멀리", shine="영원히", breathe="숨 쉬어요", ripe="제철",
                run="달려라", rail="느리게, 기차로", stay="하루 더", seat="창가 자리", rise="하늘로", moon="고요한 달", cheers="건배", melt="한 스쿱 더", spin="B면", yours="당신에게", again="당신 차례", open="첫 공연", away="낯선 곳으로", glow="촉촉하게",
@@ -109,14 +109,25 @@ def outline(text: str, how) -> list:
     f = face(path, weight)
     glyphs, cmap, k = f.getGlyphSet(), f.getBestCmap(), EM / f["head"].unitsPerEm
     kern = _kerning(f)
-    rec, x, was = [], 0.0, None
+    rec, x, was, over = [], 0.0, None, None
     for c in text:
         g = cmap.get(ord(c))
         if g is None:
             raise SystemExit(f"{path} has no {c!r}")
         x += kern(was, g) * k if was and "space" not in (was, g) else 0
+        up = 0.0  # a Thai tone mark stands on the vowel sign above its letter, not in it
+        if over is not None and "\u0e48" <= c <= "\u0e4c":
+            mark = BoundsPen(glyphs)
+            glyphs[g].draw(mark)
+            up = over + .035 * EM - mark.bounds[1] * k
+        if c in "\u0e31\u0e34\u0e35\u0e36\u0e37\u0e47\u0e4d":
+            sign = BoundsPen(glyphs)
+            glyphs[g].draw(sign)
+            over = sign.bounds[3] * k
+        else:
+            over = None
         whole = pathops.Path()  # strokes that lie over each other become one: a tube of neon runs round the letter, not through it
-        glyphs[g].draw(TransformPen(whole.getPen(glyphSet=glyphs), Transform(k, 0, 0, -k, x, 0)))
+        glyphs[g].draw(TransformPen(whole.getPen(glyphSet=glyphs), Transform(k, 0, 0, -k, x, -up)))
         whole.simplify(fix_winding=True)
         pen = RecordingPen()
         whole.draw(pen)
