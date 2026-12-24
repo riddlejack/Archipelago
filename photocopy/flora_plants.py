@@ -252,7 +252,7 @@ twinflower | Linnaea borealis | bell | #d8b0bc | .05-.12 | 1 | F.5 | taiga borea
 wood cranesbill | Geranium sylvaticum | disc | #9668b4 | .3-.7 | 1 | G.20 F.10 S.05 | alps! taiga fell iceland:.8 balkans:.3 caucasus:.3 celtic:.2 | m=6-8 size=.03
 globeflower | Trollius europaeus | tulip | #dcc12a | .3-.7 | 1 | G.12 | alps fell! taiga:.5 balkans:.3 celtic:.15 | m=5-7 size=.035
 common cottongrass | Eriophorum angustifolium | cotton | #e0e0dc | .2-.5 | 1 | G.25 S.06 | heath! iceland! tundra! fell taiga borealna aleutian scotalp siberia:.7 celtic:.3 | m=6-8 size=.035
-nootka lupine | Lupinus nootkatensis | lupine | #6a62bb | .4-.9 | 1 | G.55 V.7 S.3 T.5 | iceland! aleutian! pnw:.2 | m=6-7 size=.016 nat
+nootka lupine | Lupinus nootkatensis | lupine | #6a62bb | .4-.9 | 1 | G.30 V.45 S.3 T.4 | iceland! aleutian! pnw:.2 | m=6-7 size=.016 nat
 wild thyme | Thymus praecox | mossy | #a8589a | .03-.08 | 1 | G.35 R.25 V.12 S.1 | iceland! celtic:.6 scotalp heath:.4 england:.3 alps:.5 | m=6-8 size=.03
 harebell | Campanula rotundifolia | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | heath! celtic alps taiga:.8 iceland:.6 fell:.6 scotalp england:.5 europe:.6 atlheath:.4 siberia:.3 cantabria:.4 | m=6-9 size=.022
 western harebell | Campanula petiolata | bell | #8288d2 | .15-.4 | 1 | G.16 S.08 R.08 | rockies:.5 nrockies:.6 borealna:.3 palouse:.3 | m=6-9 size=.022

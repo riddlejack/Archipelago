@@ -473,11 +473,8 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     # Through a town a river runs from wall to wall. What looks like stones there is the shade of the quays, trees over the parapet, or silt in the water.
     roofs = surface.rasterize([(f.geom, 1) for f in (w.data.get("near") or {}).get("building", []) if f.geom.area > 0], g) > 0
     if roofs.any():
-        def share_of(wide):
-            k = int(wide / g.cell) | 1
-            return ndimage.uniform_filter(roofs.astype(np.float32), k) / np.maximum(1 - ndimage.uniform_filter(run.astype(np.float32), k), .25)
-        # (a park or a palace garden lies in a city too: barges at a quay before the Eiffel Tower were taken for banks of sand)
-        built = np.maximum(share_of(320), share_of(900) * 1.3)
+        from .embank import built as share_of  # (a park or a palace garden lies in a city too: barges at a quay before the Eiffel Tower were taken for banks of sand)
+        built = share_of(roofs, run, g.cell, (320,))
         bar &= built < .16
     # a pixel's worth of stones is a guess; and the river goes through, whatever the light says
     bar = ndimage.binary_opening(bar, iterations=max(1, int(3 / g.cell)))

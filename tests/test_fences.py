@@ -113,3 +113,12 @@ def test_on_a_square_a_wooden_fence_is_a_low_barrier():
     square, garden = seen.values()
     assert [q["sort"] for q in square] == ["rails", "iron"] and all(q["high"] < 1.1 for q in square)  # (and what stands on a roof is not down here)
     assert [q["sort"] for q in garden] == ["boards", "boards"] and all(q["high"] > 1.5 for q in garden)
+
+
+def test_no_wall_climbs_a_cliff():
+    p = np.column_stack([np.arange(0, 32, 1.6), np.zeros(20)])
+    y = np.interp(p[:, 0], [0, 12, 18, 40], [0, 2, 20, 24])
+    a, b = fences._stands(p, y)
+    assert p[a.stop - 1, 0] <= 12.9 and p[b.start, 0] >= 17.5 and b.stop == 20
+    assert fences._stands(p, np.zeros(20)) == [slice(0, 20)]
+    assert fences._stands(p[:2], np.zeros(2)) == [slice(0, 2)]  # a short one on level ground stays

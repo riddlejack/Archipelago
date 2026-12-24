@@ -438,9 +438,9 @@ def read(raw: bytes, path: str | None = None) -> dict:
     hold("by", hands)
 
     def view(v):
-        if not isinstance(v, dict) or any(k not in ("at", "bearing", "tilt", "up", "when") for k in v):
-            raise No("may have: at, bearing, tilt, up, when")
-        for k, f in (("at", pair), ("bearing", number(0, 360)), ("tilt", number(-60, 45)), ("up", number(0, 150)), ("when", moment)):
+        if not isinstance(v, dict) or any(k not in ("at", "bearing", "tilt", "up", "when", "clear") for k in v):
+            raise No("may have: at, bearing, tilt, up, when, clear")
+        for k, f in (("at", pair), ("bearing", number(0, 360)), ("tilt", number(-60, 45)), ("up", number(0, 150)), ("clear", number(0, 60)), ("when", moment)):
             if k in v:
                 try:
                     f(v[k])
