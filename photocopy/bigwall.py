@@ -548,6 +548,7 @@ def hang(w) -> np.ndarray | None:
         at, h = at[keep], h[keep]
         row = np.zeros((len(at), T.shape[1]), np.float32)
         row[:, :3], row[:, 3], row[:, 4], row[:, 5] = at, h, h * rng.uniform(.5, .75, len(h)), trees.SHRUB
+        row[:, 9:10] = trees.HELD
         upright._like(T, row, rng)
         out.append(row)
     return np.concatenate(out) if out else None

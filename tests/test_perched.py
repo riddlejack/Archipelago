@@ -7,21 +7,25 @@ from photocopy import cliffs, trees
 from photocopy.raster import Grid
 
 
-def test_bushes_stand_on_the_face_of_the_rock_and_most_on_its_ledges():
+def test_bushes_hold_on_in_the_face_of_the_rock_and_most_toward_its_brink():
     g = Grid(64, 128)
     X, Y = np.meshgrid(np.arange(-40, 40.1, .5), np.arange(0, 30.1, .5))
     p = np.column_stack([X.ravel(), Y.ravel(), np.full(X.size, 5.0)]).astype(np.float32)
     N = np.tile([0, .05, 1.0], (len(p), 1))
-    N[(p[:, 1] > 20) & (p[:, 1] < 22)] = 0, 1, .2
+    N[(p[:, 1] > 8) & (p[:, 1] < 10)] = 0, 1, .2
     c, r = X.shape[1], X.shape[0]
     i = (np.arange(r - 1)[:, None] * c + np.arange(c - 1)).ravel()
     Q = np.column_stack([i, i + 1, i + 1 + c, i + c])
     T = np.zeros((40, 12), np.float32)
     T[:, 5], T[:, 3] = trees.SHRUB, 2
-    w = SimpleNamespace(grids=[g], data=dict(trees=T, cliffs=[(p, N, None, None, Q)], hanging=np.full((128, 128), .2, np.float32)))
+    hangs = np.stack([np.full((32, 32), v, np.float32) for v in (30, 0, 1)])
+    w = SimpleNamespace(grids=[g], data=dict(trees=T, cliffs=[(p, N, None, None, Q)], hangs=hangs))
     got = cliffs.perched(w)
-    assert 200 < len(got) < 900 and (abs(got[:, 2] - 5) < 1).all() and (got[:, 5] == trees.SHRUB).all()
-    mid = got[:, 1] + .3 * got[:, 3]
-    assert ((mid > 20) & (mid < 22.5)).sum() / 2.5 > 1.3 * ((mid > 5) & (mid < 15)).sum() / 10
-    w.data["hanging"][:] = 0
+    assert 60 < len(got) < 1200 and (abs(got[:, 2] - 5) < 1).all() and (got[:, 5] == trees.SHRUB).all()
+    assert (got[:, 9] == trees.HELD).all()  # the viewer leaves them at the height they were given
+    y = got[:, 1] + .4 * got[:, 3]
+    to_a_metre = lambda lo, hi: ((y > lo) & (y < hi)).sum() / (hi - lo)
+    assert to_a_metre(21, 29) > 4 * max(to_a_metre(1, 7), .5)
+    assert to_a_metre(8, 10.5) > 1.2 * max(to_a_metre(4, 7), .5)
+    hangs[2] = 0
     assert cliffs.perched(w) is None

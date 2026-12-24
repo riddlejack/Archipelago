@@ -715,6 +715,12 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
+    # a scrap of floor on top of a rock, with no way to it, is the rock's own pale top
+    paved = np.isin(k, (surface.PAVING, surface.ASPHALT)) & ~lost
+    lab, n = ndimage.label(paved)
+    if n:
+        ours = np.bincount(lab.ravel(), (paved & ~free).ravel(), n + 1)
+        lost |= free & paved & ((np.bincount(lab.ravel(), minlength=n + 1) * fine.cell**2 < 150) & (ours * fine.cell**2 < 2))[lab]
     if lost.any():
         wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
         if wild.any():
