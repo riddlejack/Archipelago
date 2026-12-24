@@ -4,7 +4,7 @@
 import { mulberry } from './noise';
 import { Plant, UP, V, dirOn, gauss, mixed, petal, scale, GOLDEN, type C3 } from './plant-body';
 import type { Grown, Tuft } from './plant-bush';
-import { POMPON, SMALL } from './plant-sheet';
+import { POMPON, SMALL, onSheet } from './plant-sheet';
 
 /** `R`: how far it spreads, in its own heights. `flower` null: still in leaf. */
 export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: number): Grown {
@@ -28,10 +28,10 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
     // a few are past their best, a few not yet open; and those low down stand in the shade of the rest
     const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), rank = 0.04 + ((i * 0.7549) % 1) * 0.86;
     g.group(rank, at);
-    g.card(at.clone().addScaledVector(x, -l), x.clone().multiplyScalar(2 * l), z.clone().multiplyScalar(l), POMPON, face, scale(own, 0.88), sky, scale(own, 0.88), 1);
-    const m = l * 0.62, y = x.clone().applyAxisAngle(face, 0.5 + r()), w = face.clone().cross(y);
+    disc(g, at, x, z, l, face, scale(own, 0.86), sky);
+    const y = x.clone().applyAxisAngle(face, 0.5 + r());
     g.group(Math.min(1, rank + 0.10), at);
-    g.card(at.clone().addScaledVector(face, l * 0.24).addScaledVector(y, -m), y.clone().multiplyScalar(2 * m), w.multiplyScalar(m), POMPON, face, own, Math.min(1, sky * 1.08), own, 1);
+    disc(g, at.addScaledVector(face, l * 0.24), y, face.clone().cross(y), l * 0.62, face, own, Math.min(1, sky * 1.08));
   }
   // the leaves: small, notched, a skirt of them round its foot, and here and there one between two flowers
   const low = flower ? 74 : 230;
@@ -42,6 +42,12 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
     g.card(p, out.multiplyScalar(l), wide.multiplyScalar(l * 0.46), SMALL, out.clone().normalize().addScaledVector(UP, 0.6).normalize(), scale(leaf, 0.72 + r() * 0.5, (r() - 0.5) * 0.10), 0.35 + 0.5 * v);
   }
   return { plant: g.sized(H), radius: R, tall: H };
+}
+
+/** One layer of a flower, laid on the dome: it stays where it was put and never turns to whoever looks, as a spray may (`card`). */
+function disc(g: Plant, at: THREE3, x: THREE3, z: THREE3, rad: number, n: THREE3, c: C3, sky: number): void {
+  const o = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => { const u = (t * 2 - 1) * rad, v = s * rad; return g.vert(at.x + x.x * u + z.x * v, at.y + x.y * u + z.y * v, at.z + x.z * u + z.z * v, n, ...onSheet(POMPON, s, t), c, sky); });
+  g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
 }
 
 type THREE3 = InstanceType<typeof V>;
