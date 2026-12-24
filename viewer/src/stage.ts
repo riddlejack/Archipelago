@@ -128,7 +128,6 @@ export class Stage {
     u.searchParams.set('world', typeof w === 'string' ? w : './');
     u.searchParams.set('joined', '');
     if (!w) u.searchParams.set('early', '');
-    if (/^-?[\d.]+,-?[\d.]+$/.test(at)) u.searchParams.set('near', at); // (whose shaders to make beforehand)
     this.giving = typeof w === 'string' ? null : w;
     this.trouble = '';
     frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';
@@ -145,11 +144,11 @@ export class Stage {
   }
   /** A world is on its way and nobody knows yet which files it has: open its frame now, so that the program is read, the graphics card found and
    *  what all worlds share laid ready meanwhile. `first` then gives it its files. Not on a phone, which has no room for that beside the making of a draft. */
-  early(lat: number, lon: number): void {
+  early(): void {
     if (this.spare || this.q.get('early') === 'off' || matchMedia('(pointer: coarse)').matches) return;
     let tell!: (w: string | Files) => void;
     const world = new Promise<string | Files>((f) => { tell = f; });
-    this.spare = { frame: this.frame(null, `${lat},${lon}`).frame, world, tell };
+    this.spare = { frame: this.frame(null, '').frame, world, tell };
     let soon!: (c: Coming) => void;
     this.sooner = { is: new Promise((f) => { soon = f; }), tell: soon };
     this.telling = world;

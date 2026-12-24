@@ -98,11 +98,10 @@ export class Surfaces {
     return this.lift(layer, texture(this.relief, uv).depth(shown(layer)).level(level).z);
   }
 
-  /** A number of a layer. One known beforehand is written into the shader: every array of uniforms takes one of WebGL's fourteen places.
-   *  (The list is filled up to sixteen, so that places with more and fewer layers share their shaders: forehand.ts.) */
+  /** A number of a layer. One known beforehand is written into the shader: every array of uniforms takes one of WebGL's fourteen places. */
   fact(of: number[], layer: Layer): N {
     if (Array.isArray(layer)) return float(of[layer[0]]);
-    return typeof layer === 'number' ? float(of[layer]) : (uniformArray([...of, ...Array.from({ length: 15 - ((of.length + 15) % 16) }, () => 0)], 'float') as N).element(int(layer));
+    return typeof layer === 'number' ? float(of[layer]) : (uniformArray(of, 'float') as N).element(int(layer));
   }
 
   private lift(layer: Layer, z: N): N {

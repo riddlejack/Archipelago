@@ -28,7 +28,7 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   for (const t of shoots) air.add(t.p);
   const live = shoots, top = flower ? mixed(leaf, petal(flower), 0.40) : leaf, tone = 0.94 + r() * 0.12;
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
-  g.core(live, scale(mixed(leaf, [.10, .08, .05], 0.3), 0.8), mulberry(seed + 2), 0.84);
+  g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.17, 0.31, leaf, mulberry(seed + 2));
   shoots.forEach((t, i) => {
     const sky = Math.min(1, air.open(t.p) * 1.2), blooms = flower && t.p.y > 0.30 * H && r() < 0.62, x = new V(1, 0, 0).cross(t.way).normalize(), z = t.way.clone().cross(x), turn = r() * 6.283;
     const big = 0.062 + r() * 0.036; // (a head is as large on a low bush as on a tall one)

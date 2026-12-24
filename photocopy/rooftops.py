@@ -426,6 +426,8 @@ def _slopes(j, M, main, rng, d):
     """A pitched roof: a dish or an aerial by the ridge, now and then panels on the sunny side and windows in the slope."""
     where = j.where
     b = max(main, key=lambda q: q.poly.area)
+    if j.tags.get("castle"):
+        return
     c = b.poly.centroid
     ang = math.atan2(d[1], d[0])
     add = lambda kind, x, z, size, col, turn, tilt=0.0, up=0.0, extra=0.0: M.items.append((K[kind], x, float(b.top(x, z)) + up, z, turn, tilt, *size, col, float(rng.random()), extra))
