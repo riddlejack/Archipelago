@@ -84,6 +84,8 @@ export interface SpotDoc {
   /** points as x, z, yaw (radians, 0 faces +z, positive toward +x) one after another. For 'cafe' they come in twos that face each other,
    *  the table standing midway. There are often more points than people: fill them from the first */
   at?: number[];
+  /** these points lie in the middle of a street people take pictures from: no car is driven there */
+  road?: boolean;
   /** the outline of an area as x, z one after another */
   area?: number[];
   /** a way as x, z one after another */

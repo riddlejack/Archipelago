@@ -68,7 +68,7 @@ export class Doings {
 
   /** Make up `n` more for a spot. */
   private make(w: Crew, n: number): void {
-    const spot = { ...w.spot, n }, key = w.key + (w.made ? 3571 : 0), c = this.ctx, parties = [...settle(c, spot, key), ...games(c, spot, key), ...travel(c, spot, key)];
+    const spot = { ...w.spot, n }, key = w.key + (w.made ? 3571 : 0), c = spot.road ? { ...this.ctx, site: this.site.inRoad() } : this.ctx, parties = [...settle(c, spot, key), ...games(c, spot, key), ...travel(c, spot, key)];
     let at = w.made;
     parties.forEach((party, k) => {
       const m = party.people.length;

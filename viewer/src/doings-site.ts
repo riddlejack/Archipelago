@@ -12,13 +12,16 @@ type XZ = [number, number];
 
 /** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
 const ELBOW = 15;
-type Clear = (x: number, z: number, r?: number) => boolean;
+/** The first picture of a place has a clear foreground: strangers begin where they are a part of the scene and nobody studies a face or a hand. */
+const FIRST = 25;
+/** `more`: so much further than usual. */
+export type Clear = (x: number, z: number, r?: number, more?: number) => boolean;
 /** The first `far` metres before each of these eyes (or as many as it says itself), and the spot. */
 const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?: number }[], far: number): Clear => {
   const all = eyes.map((e) => ({ ...e, dx: Math.sin((e.yaw * Math.PI) / 180), dz: -Math.cos((e.yaw * Math.PI) / 180) }));
-  return (x, z, r = 0) => all.some((e) => {
+  return (x, z, r = 0, more = 0) => all.some((e) => {
     const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
-    return d < 1.2 + r || (d < (e.clear ?? far) + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
+    return d < 1.2 + r || (d < (e.clear ?? far) + r + more && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
   });
 };
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
@@ -31,6 +34,11 @@ export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?
 };
 /** Nobody stands right before any of them, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), ELBOW);
+/** The same for people, who keep further off from the view that is seen first. */
+export const company = (doc: WorldDoc): Clear => {
+  const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null;
+  return (x, z, r, more) => near(x, z, r, more) || !!far?.(x, z, r, more);
+};
 /** The middle of the place's own views: a post there cuts the first picture in two. */
 export const ahead = (doc: WorldDoc): Clear => before((doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.36 })), 11);
 
@@ -47,7 +55,7 @@ export class Site {
     this.benches = seats;
     const sea = (doc.water as { sea?: { level: number; swell?: number } } | undefined)?.sea;
     this.swash = sea ? sea.level + 0.12 + 1.5 * Math.min(1.15, 0.05 + (sea.swell ?? 0.3) * 0.62) : -Infinity;
-    const photo = kept(doc), first = arrival(doc);
+    const photo = kept(doc), first = company(doc);
     this.seen = (x, z, r) => photo(x, z, r) || first(x, z, r);
   }
 
@@ -104,6 +112,8 @@ export class Site {
   free(x: number, z: number, r = 0.35, steep = 0.45, road = false): boolean {
     return !this.solid(x, z, r) && this.footing(x, z) && (road || this.terrain.classAt(x, z) !== ASPHALT) && this.slope(x, z) < steep && !this.seen(x, z, r) && this.empty(x, z, r) && this.clear(x, z, r * 0.8);
   }
+  /** The same for those who stand in the road on purpose. */
+  inRoad(): Site { return Object.assign(Object.create(this) as Site, { free: (x: number, z: number, r?: number, steep?: number) => this.free(x, z, r, steep, true) }); }
   /** Water at least so deep, clear of the banks. */
   afloat(x: number, z: number, deep: number, most = 1e9): boolean {
     const d = this.depth(x, z);
