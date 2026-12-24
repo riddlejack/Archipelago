@@ -53,6 +53,14 @@ def test_most_trees_of_the_flora_have_an_entry():
     assert len(lone) < .25 * len(every)
 
 
+def test_every_tree_of_a_famous_citys_streets_has_an_entry_or_a_relation():
+    assert not {t.latin for *_, T in flora._cities() for t in T if not library.stand_in(t.latin)}
+
+
+def test_no_entry_stands_for_everything():
+    assert not [k for k, a in ALL.items() for p in a["for"] if len(p.strip("* ")) < 3]
+
+
 @pytest.mark.parametrize("place, latin", [((48.8584, 2.2945), "Platanus x hispanica"), ((46.61, 8.41), "Picea abies"), ((20.63, -87.07), "Cocos nucifera")])
 def test_a_place_gets_its_own_trees(place, latin):
     row = next(r for r in library.belongs(*place) if r["latin"] == latin)

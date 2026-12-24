@@ -143,8 +143,8 @@ def moor(w) -> None:
         turn = math.atan2(to[1], to[0]) + rng.normal(0, .22)
         boats.append(dict(at=(float(x[a, b]), float(level[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
 
-    flat = np.hypot(gx, gz) < .16
-    wide = ndimage.minimum_filter(flat & ~roofs & ~wet, int(2.6 / g.cell) | 1)
+    flat = np.hypot(gx, gz) < .27  # (a slip is steeper than a street)
+    wide = ndimage.minimum_filter(flat & ~roofs & ~wet, int(2.1 / g.cell) | 1)
     dry, back = ndimage.distance_transform_edt(~wet, return_indices=True)
     over = ground - level[back[0], back[1]]
     roads = [f.geom.buffer(surface.width_of(f) / 2 + 1.2) for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.geom.geom_type == "LineString" and f.props.get("class") in ("motorway", "trunk", "primary", "secondary", "tertiary", "residential", "unclassified")]
@@ -159,7 +159,7 @@ def moor(w) -> None:
     reach = ndimage.gaussian_filter(dry * g.cell, 1.2 / g.cell)
     zz, xx = np.gradient(reach, g.cell)
     room = ndimage.distance_transform_edt(hard) * g.cell
-    i, j = np.nonzero(hard & (room > 1.2) & (reach > 2.6))
+    i, j = np.nonzero(hard & (room > .8) & (reach > 2.2))
     order = np.argsort(np.hypot(reach[i, j] - 5.0, 0) + rng.uniform(0, 5, len(i)))
     left = MOST // 2
     for k in order:
@@ -180,7 +180,7 @@ def moor(w) -> None:
                     row.append((px, pz, n, r, c))
                 step = rng.uniform(2.35, 2.75)
                 px, pz = px - n[1] * step * way + n[0] * (keep - reach[r, c]), pz + n[0] * step * way + n[1] * (keep - reach[r, c])
-        if len(row) < 3 and room.max() > 1.2 and rng.random() < .8:
+        if len(row) < 3 and rng.random() < .8:
             continue
         for px, pz, n, r, c in row[:left]:
             had.append((px, pz))
@@ -189,7 +189,7 @@ def moor(w) -> None:
                               pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
         left -= len(row)
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, few are left in the water
-        few = [b for b in boats if not b["ashore"]][:5]
+        few = [b for b in boats if not b["ashore"]][:max(5, 20 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]
     w.data["boats"] = boats
     if boats:

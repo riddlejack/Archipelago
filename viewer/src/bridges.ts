@@ -16,6 +16,7 @@ import type { Source, WorldDoc } from './load';
 import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
+import { LINE, writing } from './writing';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
@@ -99,7 +100,7 @@ export class Bridges {
       cz.set([c8[i * 3], c8[i * 3 + 1], c8[i * 3 + 2], z8[i]], i * 4);
     }
     this.shine = polished(new Float32Array(pos), s8);
-    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine);
+    const at = new THREE.BufferAttribute(new Float32Array(pos), 3), NK = new THREE.BufferAttribute(nk, 4, true), CZ = new THREE.BufferAttribute(cz, 4, true), W = new THREE.BufferAttribute(w, 1), A = new THREE.BufferAttribute(arc, 1), index = new Uint32Array(idx), S = new Float32Array(sp), mat = solidMaterial(layers, B.tide, faces, sky, m.fronts ?? [], this.shine, writing(s8.some((t, i) => t === INLAY && z8[i] < 100)));
     for (let i = 0; i < S.length; i += 8) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', at); g.setAttribute('nk', NK); g.setAttribute('cz', CZ); g.setAttribute('foot', W); g.setAttribute('arc', A);
@@ -264,7 +265,7 @@ const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
-function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null): THREE.MeshStandardNodeMaterial {
+function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture): THREE.MeshStandardNodeMaterial {
   const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, shadowSide: THREE.BackSide }));
   const nk = varying(attribute('nk', 'vec4')) as N, cz = varying(attribute('cz', 'vec4')) as N, foot = varying(attribute('foot', 'float')) as N, arc = varying(attribute('arc', 'float')) as N;
   const pN = property('vec3', 'gN'), pR = property('float', 'gR'), pM = property('float', 'gM'), pA = property('float', 'gA'), pE = property('vec3', 'gE'), pS = property('float', 'gS'), table = fronts.length ? frontTable(fronts) : null;
@@ -548,7 +549,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.mulAssign(mix(vec3(1), mix(vec3(0.94, 0.90, 0.86), vec3(0.72, 0.755, 0.80), pale), vein.mul(mix(float(0.5), float(0.62), pale)))).mulAssign(soft.mul(mix(float(0.34), float(0.10), pale)).mul(smoothstep(0.5, 0.1, px)).add(1));
       col.mulAssign(cloud.sub(0.5).mul(0.14).add(1)).mulAssign(oneMinus(smoothstep(0.55, 0.95, run).mul(mix(float(0.20), float(0.12), pale)))); // rain, and four hundred years of dust
       col.mulAssign(mix(vec3(1), vec3(0.93, 0.88, 0.80), smoothstep(0.55, 0.85, blot).mul(0.35).mul(pale)));
-      const speck = texture(noiseTexture(), vec2(u, v).div(0.09)).r.sub(0.5).mul(smoothstep(0.006, 0.001, px)).toVar(); // the crystals, from an arm's length
+      const speck = texture(noiseTexture(), vec2(u.mul(0.8).add(v.mul(0.6)), v.mul(0.8).sub(u.mul(0.6))).div(0.43)).b.add(texture(noiseTexture(), vec2(v, u).div(0.29)).b).sub(1).mul(0.7).mul(smoothstep(0.006, 0.001, px)).toVar(); // the crystals, from an arm's length (one small tile of them alone shows as a weave)
       col.mulAssign(speck.mul(0.16).add(1));
       col.assign(mix(col, col.mul(mix(vec3(0.42, 0.38, 0.34), vec3(0.16, 0.16, 0.17), dark)), joint));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.028).mul(seen).add(vec2(speck, blot.sub(0.5)).mul(0.05)));
@@ -559,14 +560,12 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const ink = mix(vec3(0.62, 0.58, 0.51), vec3(0.030, 0.036, 0.034), pale).toVar(), on = float(0).toVar(), petal = float(0).toVar();
       col.mulAssign(cloud.sub(0.5).mul(0.12).add(1)).mulAssign(oneMinus(smoothstep(0.6, 0.95, run).mul(0.12)));
       If(kind.lessThan(1.5), () => {
-        const tall = k.mul(2).toVar(), s = select(kind.lessThan(0.5), along, p.y).div(tall).toVar(), c = arc.toVar(), w = px.div(tall).toVar(); // a letter's height is one
-        const frame = max(line(c.sub(0.045), 0.011, w), line(c.sub(0.955), 0.011, w)), body = smoothstep(0.07, 0.09, c).mul(smoothstep(0.93, 0.91, c));
-        // tall strokes close together, some short, leaning the least bit; long bowls sweep under and over them, and small marks fill what is left
-        const ups = (each: number, seed: number, low: number, high: number): N => { const x = s.add(c.mul(0.03)).div(each).add(seed).toVar(), i = floor(x), g = h1(i.mul(0.613).add(seed)), h = h1(i.mul(0.377).add(seed * 3)); return line(fract(x).sub(g.mul(0.4).add(0.3)).mul(each), 0.0125, w).mul(step(0.3, h)).mul(step(h.mul(0.22).add(low), c)).mul(step(c, float(high).sub(g.mul(0.26)))); };
-        const bowl = (sx: number, sy: number, seed: number, low: number, high: number): N => { const f = texture(noiseTexture(), vec2(s.div(sx).add(seed), c.div(sy).add(seed * 2.3))).r.sub(0.5).toVar(), g = max(length(vec2(dFdx(f), dFdy(f))), 1e-5); return clamp(float(0.011).sub(abs(f)).div(max(g, 1e-4)).add(0.5), 0, 1).mul(step(low, c)).mul(step(c, high)); };
-        const dot2 = (): N => { const x = vec2(s, c).div(0.11).toVar(), i = floor(x), g = vec2(h2(i.x.mul(0.3), i.y.mul(0.7)), h2(i.y.mul(0.9), i.x.mul(0.2))); return clamp(float(0.016).sub(abs(fract(x).sub(g.mul(0.6).add(0.2)).x).add(abs(fract(x).sub(g.mul(0.6).add(0.2)).y)).mul(0.11)).div(w).add(0.5), 0, 1).mul(step(0.62, g.x)); };
-        on.assign(max(frame, max(max(ups(0.105, 0.0, 0.10, 0.72), ups(0.17, 5.3, 0.42, 0.96)), max(max(bowl(2.3, 2.9, 0.13, 0.1, 0.55), bowl(3.1, 3.7, 0.61, 0.4, 0.92)), dot2())).mul(body)));
-        on.assign(mix(float(0.27), on, smoothstep(0.09, 0.02, w)));
+        // The tops of the letters point away from the arch: up its right side the line is read upward, and down again on its left
+        const tall = k.mul(2).toVar(), c = arc.toVar(), w = px.div(tall).toVar(), out = dFdx(c).mul(dFdx(along)).add(dFdy(c).mul(dFdy(along))).toVar(); // the band's height is one
+        const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), at = vec2(s.div(0.84 * LINE), c.sub(0.08).div(0.84)).toVar();
+        const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
+        const cut = texture(letters, at).r.sub(0.5).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
+        on.assign(max(frame, cut.mul(body)));
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
         const th = atan(q.y, q.x.mul(hand)).div(Math.PI * 2).toVar(), wave = r.mul(2.6).sub(th).toVar();

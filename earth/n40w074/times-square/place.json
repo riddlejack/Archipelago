@@ -6,7 +6,24 @@
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
   "view": {"at": [40.7576, -73.98585], "bearing": 205, "when": "2026-05-14T20:40"},
+  "sources": [
+    {"url": "https://www.openstreetmap.org/copyright", "for": "outlines, heights and parts of the towers"},
+    {"url": "https://en.wikipedia.org/wiki/Times_Square", "for": "which buildings stand round the square, and what they are built of"}
+  ],
   "touches": [
+    {"house": "40.755250,-73.985980", "family": "prewar tower", "wall": "#8c4a38", "trim": "#cbbfa6", "roof": "#6f9585", "why": "the Knickerbocker: red brick, pale terracotta trim, a green copper roof"},
+    {"house": "40.756040,-73.985723", "family": "glass tower", "wall": "#6f8488", "trim": "#a4a8ab", "whole": true, "why": "4 Times Square: pale glass, steel and stone"},
+    {"house": "40.756802,-73.985668", "family": "banded glass tower", "wall": "#33383b", "trim": "#4a4e50", "slabs": 0.9, "whole": true, "why": "1500 Broadway: dark glass in bands"},
+    {"house": "40.757268,-73.986662", "family": "prewar tower", "wall": "#b19f87", "trim": "#c0b298", "whole": true, "why": "1501 Broadway, the Paramount Building: buff brick, stepped, 1926"},
+    {"house": "40.757431,-73.985108", "family": "curtain wall", "wall": "#5b686e", "trim": "#8f9498", "sash": "#2f3336", "why": "the low block at 1530 Broadway: shops behind glass, rebuilt for signs"},
+    {"house": "40.757472,-73.987472", "family": "prewar tower", "wall": "#b9ab90", "trim": "#cbbfa6", "why": "the old New York Times building, 229 West 43rd Street: pale brick and limestone"},
+    {"house": "40.757914,-73.986446", "family": "stone pier tower", "wall": "#b3a896", "trim": "#b8ad9b", "sash": "#2b2622", "bay": 1.8, "window": [1.1, 3.0, 0.45], "floor": 3.8, "piers": [0.7, 0.65, 1], "units": 0, "whole": true, "why": "One Astor Plaza: pale stone fins from the street to its crown, bronze glass sunk between them"},
+    {"house": "40.758032,-73.984832", "family": "glass tower", "wall": "#3f6468", "trim": "#39474b", "piers": [0.06, 0.1, 1], "whole": true, "why": "1540 Broadway: blue-green glass in a fine dark net"},
+    {"house": "40.758597,-73.986193", "family": "office ribbon", "wall": "#bfb6a6", "trim": "#c4bcad", "sash": "#2c3033", "floor": 3.0, "whole": true, "why": "the Marriott Marquis: pale concrete in level bands, dark ribbons of glass between them"},
+    {"house": "40.759474,-73.985636", "family": "glass tower", "wall": "#5f6d70", "trim": "#8f9498", "piers": [0.06, 0.18, 1], "whole": true, "why": "the hotel at 1567 Broadway: grey glass, fine upright bars"},
+    {"house": "40.759645,-73.984651", "family": "glass tower", "wall": "#3a4347", "trim": "#2a2d30", "whole": true, "why": "Two Times Square: dark glass behind its wall of signs"},
+    {"house": "40.759647,-73.986294", "family": "prewar tower", "wall": "#a08a6c", "trim": "#c0b298", "whole": true, "why": "the Hotel Edison: tan brick with stone trim, 1931"},
+    {"house": "40.759984,-73.985524", "family": "banded glass tower", "wall": "#4a6c8c", "trim": "#c9cfd2", "slabs": 0.8, "whole": true, "why": "1585 Broadway: blue glass and white glass in level bands, held in bright metal"},
     {"story": "In 1942 and 1943 the city's lights were dimmed for the war and no ball fell. The crowd came all the same, stood silent for a minute, and then heard chimes from trucks with loudspeakers.", "title": "New Year in the dark", "at": "40.75785,-73.98545", "why": "told in the Times Square Alliance's history of the ball"},
     {"story": "The ball that came down this tower on the last night of 1907 was made of iron and wood, weighed about 700 pounds and carried a hundred light bulbs. Jacob Starr, a young immigrant metalworker, built it.", "title": "The first ball", "at": "40.75640,-73.98640", "why": "told in the Times Square Alliance's history of the ball"}
   ]
