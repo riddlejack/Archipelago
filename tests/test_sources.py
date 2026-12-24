@@ -1,4 +1,7 @@
 """What is asked of the archives, without asking them."""
+
+import pytest
+
 from photocopy import geo
 from photocopy.sources import imagery
 
@@ -35,3 +38,27 @@ def test_a_world_for_everybody_waits_out_a_bad_day_of_the_aerial_pictures(monkey
     monkeypatch.setenv("PHOTOCOPY_THOROUGH", "1")
     asked.clear()
     assert build._picture_of(None, Grid(512, 64), 20) == "picture" and asked == [80] * 3
+
+
+def test_aerial_quarters_that_were_kept_are_used_on_a_day_the_server_is_down(tmp_path, monkeypatch):
+    import io
+    import math
+
+    import numpy as np
+    from PIL import Image
+    from pyproj import Transformer
+
+    from photocopy import net
+    from photocopy.raster import Grid
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    monkeypatch.setattr(net, "session", lambda: pytest.fail("it is kept, and asked for all the same"))
+    fr, noise = geo.Frame(37.8021, -122.4187), io.BytesIO()
+    Image.fromarray(np.random.default_rng(1).integers(0, 255, (2000, 2000, 3), np.uint8)).save(noise, "JPEG")
+    mx, my = Transformer.from_crs("EPSG:4326", "EPSG:3857", always_xy=True).transform(-122.4187, 37.8021)
+    r = 512 / math.cos(math.radians(37.8021)) * 1.02
+    for j in range(2):
+        for i in range(2):  # as it was written when there were four pieces
+            side, x0, y1 = r, mx - r + i * r, my + r - j * r
+            url = net.requests.Request("GET", imagery.NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size="2000,2000", format="jpgpng", bandIds="0,1,2", f="image")).prepare().url
+            net._keep(net.cache_path(url), noise.getvalue())
+    assert imagery.naip(fr, Grid(512, 64)).shape == (64, 64, 3)
