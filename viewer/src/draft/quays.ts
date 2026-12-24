@@ -75,8 +75,9 @@ export function embank(plot: Plot): void {
       good[i] = toHouse[q] < 3 || ((toHouse[q] < 9 || toStreet[q] < 6) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
     }
     // small gaps are walled too, and nobody builds a few metres of quay
+    const built = (a: number, b: number): boolean => { for (let k = a + 1; k < b; k++) { const i = (from + k) % m, q = cell(p[i][0] + way[i][0] * 2, p[i][1] + way[i][1] * 2); if (q < 0 || soft[q] || (toHouse[q] > 16 && toStreet[q] > 10)) return false; } return true; };
     const runs: [number, number][] = [], first = good.indexOf(0), from = first < 0 ? 0 : first;
-    for (let k = 0; k < m; k++) if (good[(from + k) % m]) { const r = runs[runs.length - 1]; if (r && k - r[1] <= 4) r[1] = k; else runs.push([k, k]); }
+    for (let k = 0; k < m; k++) if (good[(from + k) % m]) { const r = runs[runs.length - 1]; if (r && k - r[1] <= 4 + (plot.living === 'city' && built(r[1], k) ? 10 : 0)) r[1] = k; else runs.push([k, k]); }
     for (const [a, b] of runs) {
       if (b - a < 5) continue;
       const w: Quay = { p: [], n: [], low: [], top: [] }, high: number[] = [];
@@ -105,8 +106,8 @@ export function embank(plot: Plot): void {
   });
   for (let o = 0; o < n * n; o++) if (near[o] < 14) {
     if (wet[o]) { if (near[o] < 7) h[o] = Math.min(h[o], up[o] - 1.9 + Math.max(0, near[o] - 5) * 0.4); continue; }
-    const k = near[o] < 4 ? 1 : (14 - near[o]) / 10, y = h[o] + (up[o] - h[o]) * k;
-    if (near[o] < 3 || y > h[o]) h[o] = y;
+    // (a higher bank comes down to the wall as gently as a lower one goes up to it)
+    h[o] += (up[o] - h[o]) * (near[o] < 4 ? 1 : (14 - near[o]) / 10);
     if (near[o] < 4) firm[o] = 1;
   }
 }

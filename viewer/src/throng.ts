@@ -14,6 +14,7 @@ import { byHour } from './traffic';
 import { EDGE, crushAt, type CrushDoc } from './crush';
 import type { Walk } from './walks';
 import { TOP } from './brolly';
+import { Leaflets } from './leaflets';
 import { opens } from './person-dress';
 import { thicket } from './person-look';
 import type { Style, ThrongDoc } from './folk';
@@ -32,7 +33,7 @@ const CELL = 9, FACES = 420, CAST = 60;
 const COMING = 1.6, GOING = 0.7;
 const FENCE = 2.3, CHAIR_REACH = 48, CHAIRS = 4000;
 /** What somebody there does, by number: 0 stands as they always would, then the ways of sitting, then what else those do who stand. */
-const SITS: Doable[] = ['sit', 'sitFold', 'sitKnees', 'sitLean', 'sitPhone', 'sitCross', 'sitRead', 'sitTalkL', 'sitTalkR'], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'photoHigh', 'pray', 'phone', 'hip', 'point', 'left', 'right'], WAYS = [undefined, ...SITS, ...STANDS];
+const SITS: Doable[] = ['sit', 'sitFold', 'sitLap', 'sitRest', 'sitKnees', 'sitLean', 'sitPhone', 'sitCross', 'sitRead', 'sitTalkL', 'sitTalkR'], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'photoHigh', 'pray', 'phone', 'hip', 'point', 'left', 'right'], WAYS = [undefined, ...SITS, ...STANDS];
 const sits = (w: number): boolean => w > 0 && w <= SITS.length, way = (a: Doable): number => WAYS.indexOf(a);
 /** one of these by weight */
 const weigh = <T>(l: [T, number][], q: number): T => { let t = q * l.reduce((s, [, w]) => s + w, 0); for (const [a, w] of l) if ((t -= w) < 0) return a; return l[0][0]; };
@@ -44,7 +45,7 @@ const GRAVE: [number, number][] = [[way('sit'), 2.4], [way('sitFold'), 3], [way(
 /** What those have on who sit at the head of the steps. Among priests there are bishops, and clergy who only attend. */
 export const stageWear = (docs: readonly ThrongDoc[]): Style[] => [...new Set(docs.flatMap((d) => d.stage?.wear ?? []).flatMap((w): Style[] => (w === 'vestment' ? ['vestment', 'bishop', 'choir'] : [w])))];
 /** in robes: as they were laid */
-const ROBED: [number, number][] = [[way('sitFold'), 1], [way('sitKnees'), 1]];
+const ROBED: [number, number][] = [[way('sitLap'), 1], [way('sitRest'), 1]];
 
 /** the same for one in a row: now and then a word with whoever sits beside */
 const pairs = (luck: number, seat: number, own: number): number => (luck < 0.10 ? way(seat & 1 ? 'sitTalkR' : 'sitTalkL') : weigh(GRAVE, own));
@@ -227,6 +228,7 @@ export class Throng {
   private readonly sunAt = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
   private readonly sunlight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private frame = 0;
+  private readonly leaflets: Leaflets | null;
   private stale = true;
   /** The rows of the faces in this crowd, which are never given to anybody else. */
   private readonly faces: { as: PersonAt[]; row: number; full: boolean; /** what is on their head, told by kind and colour */ hat: string; /** the same in the rain, how hard it has to fall for that, and whether under an umbrella */ wet: number; opens: number; brolly: boolean; /** standing and sitting under it */ under?: [PersonAt, PersonAt] }[] = [];
@@ -240,6 +242,8 @@ export class Throng {
 
   constructor(docs: ThrongDoc[], private readonly people: People, private readonly site: Site, hour: number, private readonly sun?: THREE.Light & { shadow?: unknown }, crush: CrushDoc[] = [], walks: Walk[] = []) {
     this.seats = docs.length > 0;
+    this.leaflets = this.seats ? new Leaflets(people) : null;
+    if (this.leaflets) this.group.add(this.leaflets.mesh);
     this.maps = sun?.shadow instanceof SunMaps ? sun.shadow : null;
     this.mid = people.crowd(MIDS);
     for (let i = 0, k = 0; i < FACES; k++) {
@@ -319,7 +323,7 @@ export class Throng {
   /** Somebody who is here many times over, in everything they might be doing. */
   private face(wish: Partial<PersonAt> & { seed: number }): void {
     const who = this.people.who(wish.seed, wish), robe = /vestment|bishop|choir/.test(wish.wear ?? '');
-    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: wish.free || (sits(w) ? who.prop !== 'crossbody' || undefined : undefined), laid: !robe ? undefined : act === 'sitFold' ? 'Fold' : act === 'sitKnees' ? 'Knees' : undefined, same: true }));
+    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: wish.free || (sits(w) ? who.prop !== 'crossbody' || undefined : undefined), laid: !robe ? undefined : act === 'sitLap' ? 'Lap' : act === 'sitRest' ? 'Rest' : undefined, same: true }));
     if (this.seats) for (const w of robe ? ROBED : [[way('sit')]]) this.people.keep(as[w[0]]);
     this.faces.push({ as, row: this.people.keep(as[0]), full: /handbag|shopping|umbrella|tote/.test(who.prop), hat: who.wears.hat === 'none' ? '' : `${who.wears.hat} ${who.row[17]}`, wet: -1, opens: opens(wish.seed), brolly: false });
   }
@@ -708,6 +712,7 @@ export class Throng {
     // the rest stay as they are for as long as nothing has moved; now and then they shift their weight
     if (!moved && ++this.frame % 9) return;
     this.stale = false;
+    this.leaflets?.show(near.map(({ d, c, i }) => ({ d, p: c.people![i] })), time);
     seen.sort((p, q) => p.d - q.d);
     let m = 0, chairs = 0;
     const n2 = [0, 0], into = [far, last].map((q) => q.at.map((q) => q.array as Float32Array));

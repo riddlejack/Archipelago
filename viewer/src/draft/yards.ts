@@ -81,7 +81,8 @@ export function beside(q: { seed: number; cls: string }, plot: Plot): 'walk' | '
   return u < w[0] ? 'strip' : u < w[0] + w[1] ? 'none' : 'walk';
 }
 
-const STRIP = 1.7, WALK = 1.5;
+/** the strip of grass, the walk, and how far in from its edge the ground under it is still a lawn's: grass hangs over the edge, and nothing grey shows beside it */
+const STRIP = 1.7, WALK = 1.5, IN = 0.13;
 /** Kerbs whose pavement is moved back behind a strip of grass, or taken away: the kerb stone stays, and the walk is laid as a path of its own. */
 export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z: number) => boolean): number[][] {
   const P = k.p, rings: number[][] = [];
@@ -105,7 +106,7 @@ export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z:
           const free = how[a] === 'strip' && was > 1.6 && field.read(ex, ez) > STRIP + WALK - 0.8 && !solid(ex, ez) && !solid(x, z);
           if (!free) { done(); continue; }
           k.p.push(x, z, P[o + 2], P[o + 3], WALK, 0.028, P[o + 6], 0, 0, 0, 0); c++;
-          l.push(x, z); r.unshift(ex, ez);
+          l.push(x + P[o + 2] * IN, z + P[o + 3] * IN); r.unshift(ex - P[o + 2] * IN, ez - P[o + 3] * IN);
         }
         done();
       }
@@ -144,14 +145,14 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     const mouth = kind !== CONCRETE && kerb.length && /^(US|CA|AU|NZ)$/.test(plot.kit.cc) ? Math.max(to * 0.5, to - 2.3) : to, lay = (from: number, till: number, of: number, [r, g_, b_]: number[]): void => {
       const n = Math.max(2, Math.round((till - from) / 1.1)), first = sq.at.length / 9;
       for (let i = 0; i <= n; i++) {
-        const s = from + ((till - from) * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.034 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 2.4) : 0);
+        const s = from + ((till - from) * i) / n, flare = kerb.length && walk < 0.5 ? Math.max(0, s - (to - 1.4)) * 0.45 : 0, y = 0.034 + (walk > 0.5 ? (high + 0.012) * Math.max(0, 1 - (to - s) / 0.6) : 0);
         for (const t of [-w - flare, 0, w + flare]) sq.at.push(g.x + g.nx * s + tx * t, g.z + g.nz * s + tz * t, y, s, t, of, r, g_, b_);
         if (i) for (const c of [0, 1]) { const a = first + (i - 1) * 3 + c, b = a + 1, d = a + 3, e = a + 4; sq.index.push(a, b, d, b, e, d); }
       }
     };
     lay(0, mouth, kind, tint);
     if (mouth < to) lay(mouth, to, CONCRETE, [0.36 * tone, 0.35 * tone, 0.325 * tone]);
-    out.rings.push([-1, 1, 1, -1].flatMap((t, i) => { const s = i < 2 ? 0 : to; return [g.x + g.nx * s + tx * w * t, g.z + g.nz * s + tz * w * t]; }));
+    out.rings.push([-1, 1, 1, -1].flatMap((t, i) => { const s = i < 2 ? 0 : to; return [g.x + g.nx * s + tx * (w - IN) * t, g.z + g.nz * s + tz * (w - IN) * t]; }));
     out.mouths.push([ex, ez]);
     if (L - walk > 6.4) for (const c of g.half > 2 ? [-1.2, 1.2] : [0]) if (dice(id, 'car', c) < 0.42) { const s = 3.1 + Math.min(3, L - walk - 6.2) * dice(id, 'back', c), out_ = dice(id, 'nose', c) < 0.75 ? -1 : 1; out.cars.push([g.x + g.nx * s + tx * c, g.z + g.nz * s + tz * c, Math.atan2(g.nx * out_, g.nz * out_)]); }
   }

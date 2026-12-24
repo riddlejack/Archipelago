@@ -345,7 +345,7 @@ export function paintDrape(K: Paint): void {
   If(abs(kind.sub(0.5)).lessThan(0.05), () => {
     // a woven band down the middle before and behind, on some with two arms up to the shoulders, on some with none; a narrow one at the neck and along the hem
     const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = float(0.032), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.40), stem, select(sort.lessThan(0.72), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
-    const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), r = length(vec2(ax, y.sub(1.515))), neck = line(r.sub(0.098), 0.006);
+    const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), fall = float(1.50).sub(y).max(0), turned = fall.add(0.088).div(length(vec2(ax, fall.add(0.088)))), past = length(vec2(ax, fall.add(turned.mul(0.088)))).sub(0.090), neck = edge(past.sub(0.015)); // (`past`: how far from the hole for the head)
     c.assign(mix(c, mix(c, B, 0.42), inside)); c.assign(mix(c, B, rim.max(cross.mul(inside).mul(0.8)).max(neck).mul(0.9)));
     rough.assign(mix(float(0.80), float(0.55), inside));
   });
@@ -391,7 +391,7 @@ export function paintHat(K: Paint): void {
       }).ElseIf(codeIs(HatPaint.MITRE), () => {
         // two stiff shields of silk, plain white with a seam on those who say Mass with others; on the rest a woven band round the brow and one up the middle, a corded edge, and the silk gives a little between them
         const across = abs(q.x), band = edge(abs(y.sub(1.712)).sub(0.0145)).max(edge(across.sub(0.0145)).mul(step(1.70, y))), cord = line(abs(y.sub(1.712)).sub(0.0145), 0.0016).mul(step(0.0130, across)).max(line(across.sub(0.0145), 0.0016).mul(step(1.7265, y))), v = select(across.lessThan(0.0145).and(y.greaterThan(1.7265)), vec2(q.x, y), vec2(ang.mul(0.09), y.sub(1.712))).mul(115).toVar(), knot = tri(v.x).add(tri(v.y)), pattern = step(abs(knot.sub(0.95)), 0.20).max(step(knot, 0.26)), n = texture(noiseTexture(), vec2(q.x.mul(3.1).add(seed), y.mul(2.2))).toVar();
-        c.mulAssign(n.b.mul(0.16).add(0.90)); slope.addAssign(n.rg.sub(0.5).mul(0.55));
+        c.mulAssign(n.b.mul(0.08).add(0.94)); slope.addAssign(n.rg.sub(0.5).mul(0.16));
         const thread = mix(B, B.mul(0.42), mix(float(0.45), pattern, fine)); c.assign(mix(c, thread, band.mul(l(15).z.equal(0).select(1, 0)))); c.assign(mix(c, select(l(15).z.equal(0), B.mul(0.55), c.mul(0.72)), cord.mul(0.8))); rough.assign(mix(float(0.72), float(0.50), band));
       }).ElseIf(codeIs(HatPaint.AGAL), () => { c.assign(vec3(0.012)); rough.assign(0.7); })
       .ElseIf(codeIs(HatPaint.FUR), () => { const n = texture(noiseTexture(), vec2(uv.x.mul(11), y.mul(9))); c.mulAssign(n.b.mul(1.3).add(0.35)); slope.assign(n.rg.sub(0.5).mul(1.8)); rough.assign(0.95); })
