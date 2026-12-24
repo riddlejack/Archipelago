@@ -19,7 +19,7 @@ canvas#view:active { cursor: grabbing; }
 .print:hover { filter: brightness(1.08); }
 .name { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 12px; font-weight: 550; padding: 2px 0; opacity: 0; transition: opacity .35s; text-shadow: 0 0 3px #000c, 0 1px 10px #000a; }
 .name::after { content: ""; position: absolute; left: 50%; top: 100%; height: 11px; border-left: 1px solid #ffffffb8; }
-.name.spot { font-weight: 450; font-size: 11.5px; }
+.name.of-spot { font-weight: 450; font-size: 11.5px; }
 
 .ui { position: fixed; inset: 0; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .6s; }
 body[data-ui] .ui { opacity: 1; }

@@ -12,7 +12,7 @@ import { Area, type Site } from './doings-site';
 import { Cells, PAVING, along, hash, type At } from './roads';
 import { GRAVEL, SAND } from './plant-ground';
 import { byHour } from './traffic';
-import { sight, BARE, EDGE, crushAt, type CrushDoc } from './crush';
+import { sight, thick, BARE, EDGE, crushAt, type CrushDoc } from './crush';
 import type { Walk } from './walks';
 import { TOP } from './brolly';
 import { Leaflets } from './leaflets';
@@ -493,9 +493,9 @@ export class Throng {
       const box = (d: CrushDoc, r: number): number[] => [Math.min(d.at[0], d.at[2] ?? d.at[0]) - r, Math.max(d.at[0], d.at[2] ?? d.at[0]) + r, Math.min(d.at[1], d.at[3] ?? d.at[1]) - r, Math.max(d.at[1], d.at[3] ?? d.at[1]) + r];
       const own = box(c, R + G * 2), near = crush.filter((d) => { const b = box(d, d.r + EDGE * 4); return b[0] <= own[1] && b[1] >= own[0] && b[2] <= own[3] && b[3] >= own[2]; });
       for (let i = Math.floor((Math.min(...xs) - R) / G); i <= (Math.max(...xs) + R) / G; i++) for (let j = Math.floor((Math.min(...zs) - R) / G); j <= (Math.max(...zs) + R) / G; j++) {
-        const k = Math.abs(i * 7919 + j * 104729) % 9999991, x = (i + (hash(k, 14) - 0.5) * 0.8) * G, z = (j + (hash(k, 15) - 0.5) * 0.8) * G, at = crushAt(near, x, z, 'stand'), much = at ? at.n * knot(x, z) : 0;
+        const k = Math.abs(i * 7919 + j * 104729) % 9999991, x = (i + (hash(k, 14) - 0.5) * 0.8) * G, z = (j + (hash(k, 15) - 0.5) * 0.8) * G, own_ = c.stand * thick(c, x, z), much = own_ * knot(x, z);
         // (most of a square is ruled out by its number alone: there never are more than three times as many as `n` says)
-        if (!at || at.by !== c || at.n < 0.004 || hash(k, 16) > ((much * MOST_THERE) / 2.5) * G * G || done.has(`${i},${j}`) || !open(x, z)) continue;
+        if (own_ < 0.004 || hash(k, 16) > ((much * MOST_THERE) / 2.5) * G * G || crushAt(near, x, z, 'stand')?.by !== c || done.has(`${i},${j}`) || !open(x, z)) continue;
         done.add(`${i},${j}`);
         // room there and none here, by the way people gather; nobody stops in a passage, and those on their way have a lane
         let wide = 0;

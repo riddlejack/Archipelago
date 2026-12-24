@@ -74,6 +74,26 @@ def test_a_great_bridge_is_what_one_comes_for(world):
     assert np.abs((to - best["yaw"] + 180) % 360 - 180).min() < 12
 
 
+def test_nobody_comes_for_a_footbridge(world):
+    from photocopy.bridges import Bridge
+    v = views.find(world, many=1)[0]
+    a, n = np.radians(v["yaw"]), 40
+    s = np.linspace(0, 80, n)
+    way = np.array([np.cos(a), np.sin(a)])
+    c = np.array([v["x"], v["z"]]) + 70 * np.array([np.sin(a), -np.cos(a)]) + (s[:, None] - 40) * way
+    high = np.full(n, float(world.height(v["x"], v["z"])[0]) + 6)
+    deck = lambda kind: Bridge(s=s, c=c, n=np.tile([-way[1], way[0]], (n, 1)), half=np.full(n, 2.0), y=high, low=high - 6, road=(-2, 2), name="Test Deck", tags={}, kind=kind)
+    stood = [(v["x"], v["z"], views._score(world, v["x"], v["z"], views._houses(world, 380))[2])]
+    try:
+        got = {}
+        for kind in ("covered", "arch"):
+            world.data["bridges"] = [deck(kind)]
+            got[kind] = views._bridges(world, stood, 380)[0][0]
+    finally:
+        del world.data["bridges"]
+    assert got["arch"] - got["covered"] > .9
+
+
 def test_a_great_tower_is_what_one_comes_for(world):
     from photocopy.sources.overture import Feature
     # it stands before the best view, eighty metres high, and low houses all about it don't count

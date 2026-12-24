@@ -126,3 +126,12 @@ def test_a_path_across_a_cliff_goes_over_no_knob_and_on_past_the_mouth_of_anothe
     ledge.lay(w, slope)
     along = g.sample(w.ground[0], np.zeros(81), np.arange(-40., 41))
     assert w.data["embanked"] and np.ptp(along) < .8
+
+
+def test_the_ground_under_a_floor_that_a_place_tells_is_not_evened_up_through_it():
+    _, met, yard, k = rough_yard()
+    w = world(met, k)
+    x, _ = w.grids[0].centres()
+    w.data["floored"] = under = yard & (x > 5)
+    apron.even(w)
+    assert np.array_equal(w.ground[0][under], met.astype(np.float32)[under]) and w.notes

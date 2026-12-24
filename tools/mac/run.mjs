@@ -124,8 +124,8 @@ function witness() {
   for (const k of ['createRenderPipelineAsync', 'createComputePipelineAsync']) {
     const f = D[k];
     if (f) D[k] = function (d) {
-      const asked = performance.now(), p = f.call(this, d);
-      p.then(() => pipes.push([d.label || k, Math.round(asked), Math.round(performance.now()), code.get(d.vertex?.module) ?? 0, code.get(d.fragment?.module ?? d.compute?.module) ?? 0]), () => {});
+      const asked = performance.now(), it = [d.label || k, code.get(d.vertex?.module) ?? 0, code.get(d.fragment?.module ?? d.compute?.module) ?? 0], p = f.call(this, d); // (three.js uses one description for all: it is empty by the time the answer comes)
+      p.then(() => pipes.push([it[0], Math.round(asked), Math.round(performance.now()), it[1], it[2]]), () => {});
       return p;
     };
   }

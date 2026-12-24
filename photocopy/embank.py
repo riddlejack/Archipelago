@@ -84,8 +84,9 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     return f - mid, step
 
 
-def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
-    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`)."""
+def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
+    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`).
+    `by`: where a park has a walk along the water, and so an edge of stone."""
     water, sorts = w.data["near"].get("water", []), ("river", "canal", "human_made")
     # many a canal is drawn as plain water, with the canal itself a line down its middle
     runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
@@ -105,6 +106,8 @@ def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
     d = d - np.sign(d) * g.cell / 2
     green = [(f.geom, 1) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.geom.area > 0 and f.props.get("class") in ("park", "grass", "wood", "forest", "scrub", "wetland", "beach", "sand", "garden", "meadow", "farmland")]
     soft = surface.rasterize(green, g) > 0 if green else np.zeros_like(wet)
+    if by is not None:
+        soft &= ~by
     step = (np.abs(d) < 2.5) & (ndimage.uniform_filter(town.astype(np.float32), 15) > .30) & (ndimage.uniform_filter(soft.astype(np.float32), 9) < .35)
     return d.astype(np.float32), step
 
@@ -337,6 +340,19 @@ def _built(w) -> bool:
     return folk.where(w).town > .55
 
 
+def dressed(w, k: np.ndarray) -> np.ndarray:
+    """In the middle of a town nothing beside a river is bare rock: where the ground comes down to the water steeper than any pavement, between a pier and a quay, it is walled there too."""
+    g, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    if wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
+        return k
+    G = ndimage.maximum_filter(w.ground[0], 3)  # (a face stands between a high cell and one in the water)
+    bank = (ndimage.distance_transform_edt(~wet) * g.cell < 16) & (G > level + .6)
+    if (rock := w.data.get("foreshore")) is not None:
+        bank &= ~rock
+    n = k.shape[0] // g.n
+    return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
+
+
 def lay(w) -> None:
     """Carry the ground level up to every wall, and list the walls in w.data["embanked"]: (line, height of the top, of the foot, whether
     water lies at the foot), the heights one to each point of the line."""
@@ -372,10 +388,11 @@ def lay(w) -> None:
     lines = _lines(D, step, g) if step.any() else []
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
-        D, edge = _mapped(w, g, town, wet)
+        by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
+        D, edge = _mapped(w, g, town, wet, by)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
-        least = LEAST if not city else np.where(ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
+        least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
@@ -563,7 +580,8 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
 
 def again(w) -> None:
     """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
-    there. It is taken away again, but where a way goes through."""
+    there. It is taken away again, but where a way goes through, and only before walls that still stand: many a wall the survey seemed to see held nothing
+    up once the street was laid (paving._unheld), and a pavement would cave in there."""
     from scipy.spatial import cKDTree
     k, g = w.data.get("ledges"), w.grids[0]
     if not k or not k["good"].any():
@@ -579,8 +597,12 @@ def again(w) -> None:
     band &= (v < 1.3) & (v > -2)
     x, z = g.centres()
     far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    left = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if not left:
+        return
+    stands = k["good"] & (shapely.distance(shapely.union_all(left), shapely.points(k["p"])) < 1)
     G = w.ground[0].copy()
-    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
     w.ground[0] = G
 
 
