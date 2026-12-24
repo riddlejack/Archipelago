@@ -327,11 +327,11 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     const plate_ = fract(s.div(3.05)).sub(0.5).abs().mul(-3.05).add(1.525), fine_ = max(fwidth(s), 1e-4), eaten = max(smoothstep(0.09, 0.0, plate_.add(n3.sub(0.5).mul(0.12))), smoothstep(0.62, 0.78, texture(noiseTexture(), vec2(s.div(2.1), rise_.div(0.8))).r).mul(0.7));
     kerb.assign(mix(kerb, vec3(0.098, 0.056, 0.034), eaten.mul(nose).mul(0.6)));
     kerb.mulAssign(oneMinus(smoothstep(max(float(0.0035), fine_), 0, plate_).mul(nose).mul(float(0.0035).div(max(fine_, 0.0035))).mul(0.8)));
-    // tyres scuff every kerb, in long black streaks half way up
-    const scuff = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(s.div(6.3).add(0.2), p.y.div(0.5))).g).mul(step(abs(part.sub(1)), 0.5)).mul(oneMinus(faced));
-    kerb.mulAssign(oneMinus(scuff.mul(0.42)));
     // the face takes the splashes, and is dark at its foot; nobody treads on the rest of it, and the lit road before it shines on it. How high up it a spot is: `t` runs from five centimetres under the ground to the top, however far that is
     const climb = vec2(dFdx(p.y), dFdy(p.y)).length().div(vec2(dFdx(t), dFdy(t)).length().max(1e-7)).toVar(), above = t.mul(climb).sub(0.05);
+    // tyres scuff every kerb, in long black streaks half way up
+    const scuff = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(s.div(6.3).add(0.2), above.div(0.5))).g).mul(step(abs(part.sub(1)), 0.5)).mul(oneMinus(faced));
+    kerb.mulAssign(oneMinus(scuff.mul(0.3)));
     kerb.mulAssign(select(part.lessThan(1.5), mix(float(0.74), float(1.12), smoothstep(0, 0.07, above.add(n3.sub(0.5).mul(0.06)))), float(1)));
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
     const silt = smoothstep(-0.22, 0, t.add(n1.sub(0.5).mul(0.2)));
