@@ -908,7 +908,7 @@ def main():
             for fine in (True, False):
                 p, n, t, soot = (capital if i == "c" else flat_capital)(fine)
                 solid = p[t] if solid is None else solid
-                cut_.append((p, n, np.clip((daylight(p, n, solid) - .04) / .52, 0, 1) * (1 - .8 * soot), t))  # soot lies wherever the rain does not get
+                cut_.append((p, n, np.clip((daylight(p, n, solid) + .03) / .45, 0, 1) ** .7 * (1 - .45 * soot), t))  # soot lies wherever the rain does not get, but the pale stone round it lights every fold
         for size, (p, n, a, f) in zip("nf", cut_ if i in "cq" else scrollwork() if i == "v" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))

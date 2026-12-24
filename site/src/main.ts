@@ -11,8 +11,8 @@ import { draft, forget, type Step } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Better, clip } from './panel';
-import { Places, plain, type Improved, type Spot, type World } from './places';
-import { print, shot, stand, type Shot } from './photo';
+import { metres, Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
+import { lens, print, shot, stand, type Shot } from './photo';
 import { strips, wordmark } from './sheet';
 import { land, overhead } from './world';
 
@@ -46,28 +46,30 @@ const finder = new Finder({
   open: (is) => document.body.toggleAttribute('data-finding', is),
 });
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
-const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => roll() });
+const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
+const lying = el('div', { class: 'lying', 'aria-live': 'polite' });
+const tabs = strips({ go: (s) => go(s), look: (s) => earth.look(s), mine });
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
-  el('div', { class: 'ask' }, finder.root,
+  el('div', { class: 'ask' }, finder.root, lying,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to copy it. `, word('Back to the whole Earth', () => void earth.up())),
     el('p', { class: 'say' }, 'Your browser copies it in 3D from maps and satellites, and you can walk around in it.'),
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
     el('p', { class: 'say' }, 'Add a day since 1940 and it has the real weather of that day: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
     el('p', { class: 'say' }, 'The first copy is rough. Anyone can make it better for everyone. ', made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'))),
-  pick, strips({ go: (s) => go(s), look: (s) => earth.look(s), mine }));
+  pick, tabs);
 
 const receipt = el('ol', { class: 'receipt' }), goingName = el('h2', { tabindex: '-1' }), goingWhere = el('p', { class: 'where' }), state = el('p', { class: 'state', role: 'status' }), acts = el('p', { class: 'acts' });
 const going = el('section', { class: 'going', 'aria-label': 'On the way' }, el('div', {}, goingName, goingWhere, receipt, state, acts));
 const maps = el('small', { class: 'maps' }, '© OpenStreetMap contributors, Overture Maps Foundation');
 const bar = el('i', {}), rule = el('div', { class: 'rule', 'aria-hidden': 'true' }, bar);
 
-const name = el('h2', {}), status = el('p', {}), ride = el('button', { type: 'button', class: 'tool', title: 'Be taken along the streets', onclick: () => void along() }, icon('ride'), el('span', {}, 'Ride'));
+const name = el('h2', {}), status = el('p', {}), ride = el('button', { type: 'button', class: 'tool', title: 'Ride along the streets', onclick: () => void along() }, icon('ride'), el('span', {}, 'Ride'));
 /** What to call a spot that was only pointed at: the town it lies in. */
 const called = (): string => { const p = app?.doc.place; return now?.spot.name || plain(p?.neighborhood ?? p?.locality ?? p?.county ?? ''); };
 const better = new Better(() => app, () => ({ name: called(), where: now?.where ?? '', lat: anchor().lat, lon: anchor().lon, link: address(app).replace(/#.*$/, ''), again: !!now?.work }), (open) => { document.body.toggleAttribute('data-better', open); stage.shown?.contentDocument?.body.toggleAttribute('data-side', open); call.setAttribute('aria-expanded', String(open)); });
 const call = el('button', { type: 'button', class: 'main', 'aria-expanded': 'false', onclick: () => better.show(!better.open) }, 'Make it better');
-const share = el('button', { type: 'button', class: 'tool', title: 'A link to this exact spot, way of looking and hour', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
+const share = el('button', { type: 'button', class: 'tool', title: 'Copy a link to exactly this view', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
 const head = el('header', { class: 'bar' }, el('div', { class: 'label' },
   el('button', { type: 'button', class: 'home', 'aria-label': 'Back to the globe', title: 'Back to the globe', onclick: () => home() }, icon('globe')),
   el('div', { class: 'here' }, name, status)), el('nav', { 'aria-label': 'This place' }, share, ride, call));
@@ -84,6 +86,7 @@ function be(s: 'globe' | 'going' | 'there'): void {
 be('globe');
 
 void places.ready.then(() => {
+  tabs.hang(hanging(places));
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
   for (const w of places.worlds) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: [] });
   for (const p of places.improved) lights.set(p.id, { name: plain(p.name), lat: p.at[0], lon: p.at[1], by: (p.by ?? []).map((b) => plain(b, 39)) });
@@ -95,11 +98,24 @@ void places.ready.then(() => {
 void finder.search.famous().then((l) => earth.write(l.filter((p) => !/^(country|region|river|wetland|sea|ocean|desert|mountains|archipelago)$/.test(p.kind)).map((p) => ({ ...p, name: p.name })))).catch(() => {});
 earth.onPick = (s) => go({ name: s.light?.name ?? '', lat: s.lat, lon: s.lon });
 
-/** Everything people have made better, as words. */
-function roll(): void {
+/** Everything people have made better, town by town, as the index of an atlas has it: the town, and in one run of words what is there. */
+async function roll(): Promise<void> {
+  const towns = (await finder.search.famous().catch(() => [])).filter((p) => /city|town|capital|village/.test(p.kind)), groups: { name: string; at: { lat: number; lon: number }; town: boolean; all: Improved[] }[] = [];
+  for (const p of [...places.improved].sort((x, y) => y.touches - x.touches)) {
+    const at = { lat: p.at[0], lon: p.at[1] }, near = towns.map((t) => ({ t, d: metres(t, at) })).filter((q) => q.d < 25e3).sort((x, y) => x.d - y.d)[0]?.t;
+    const g = groups.find((q) => (near ? q.town && q.name === near.name : !q.town) && metres(q.at, at) < 25e3);
+    if (g) g.all.push(p); else groups.push({ name: near?.name ?? plain(p.name), at, town: !!near, all: [p] });
+  }
+  // what lies alone comes last, all of it together
+  const alone = groups.filter((g) => !g.town && g.all.length === 1);
+  for (const g of alone) groups.splice(groups.indexOf(g), 1);
+  groups.sort((x, y) => y.all.length - x.all.length || y.all[0].touches - x.all[0].touches);
+  if (alone.length) groups.push({ name: 'Elsewhere', at: alone[0].at, town: true, all: alone.flatMap((g) => g.all) });
+  const by = [...new Set(places.improved.flatMap((p) => p.by ?? []))].map((b) => plain(b, 39)), many = places.improved.reduce((n, p) => n + p.touches, 0);
   const dialog = el('dialog', { class: 'about roll', 'aria-label': 'Places made better' }, el('button', { type: 'button', class: 'shut', 'aria-label': 'Close', onclick: () => dialog.close() }, icon('shut')), el('h2', {}, 'Made better by people'),
-    el('ul', {}, ...places.improved.map((p) => el('li', {}, el('button', { type: 'button', onclick: () => { dialog.close(); go({ name: plain(p.name), lat: p.at[0], lon: p.at[1] }); } },
-      el('b', {}, plain(p.name)), el('span', {}, [`${p.touches} correction${p.touches === 1 ? '' : 's'}`, p.by?.length ? `by ${p.by.map((b) => plain(b, 39)).join(', ')}` : ''].filter(Boolean).join(' ')))))));
+    el('p', {}, `${places.improved.length} places, ${many.toLocaleString('en-US')} corrections${by.length && by.length < 6 ? `, by ${by.join(', ')}` : by.length ? `, by ${by.length} people` : ''}.`),
+    el('dl', {}, ...groups.flatMap((g) => [el('dt', {}, g.town ? g.name : `Around ${g.name}`), el('dd', {}, ...g.all.flatMap((p, i) => [...(i ? [', '] : []),
+      el('a', { class: 'word', href: `?at=${at5(p.at[0])},${at5(p.at[1])}&name=${encodeURIComponent(plain(p.name))}`, onclick: (e: MouseEvent) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); dialog.close(); go({ name: plain(p.name), lat: p.at[0], lon: p.at[1] }); } }, plain(p.name))]))])));
   dialog.addEventListener('close', () => { dialog.remove(); made.focus(); });
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   document.body.append(dialog);
@@ -109,8 +125,26 @@ function roll(): void {
 /** A photo on the glass: off to where it was taken. */
 async function lay(f: File): Promise<void> {
   const s = await shot(f).catch(() => null);
-  if (!s) return say('This photo doesn\u2019t say where it was taken. Type the place instead.');
-  go({ name: '', lat: s.lat, lon: s.lon }, '', s);
+  if (!s) return say('That isn\u2019t a picture this can read.');
+  if (s.placed) return go({ name: '', lat: s.lat, lon: s.lon }, '', s);
+  if (now) home();
+  waits(s);
+}
+/** A photo that doesn't say where it was taken lies on the front page, and its place is asked for; null takes it away. */
+let waiting: Shot | null = null;
+function waits(s: Shot | null): void {
+  if (waiting && waiting !== s && now?.shot !== waiting) URL.revokeObjectURL(waiting.url);
+  waiting = s;
+  document.body.toggleAttribute('data-photo', !!s);
+  finder.ask(s ? 'Where was this taken?' : 'Any place or address');
+  if (!s) { lying.replaceChildren(); dispatchEvent(new Event('resize')); return; }
+  const im = el('img', { src: s.url, alt: 'Your photo' }), phone = /iPhone|iPad/.test(navigator.userAgent);
+  im.addEventListener('error', () => im.remove()); // (not every browser can show every kind)
+  lying.replaceChildren(im, el('div', {}, el('p', {}, 'This photo doesn\u2019t say where it was taken. Type the place, or find it on the globe.'),
+    ...(phone ? [el('p', { class: 'aside' }, 'Next time, tap Options in the photo picker and turn on Location, and it goes there by itself.')] : []), el('p', {}, word('Take it off the glass', () => waits(null)))));
+  dispatchEvent(new Event('resize')); // (the globe makes room for it)
+  im.addEventListener('load', () => dispatchEvent(new Event('resize')));
+  finder.field.focus({ preventScroll: true });
 }
 for (const k of ['dragenter', 'dragover', 'dragleave', 'drop'] as const) addEventListener(k, (e) => {
   if (!e.dataTransfer?.types.includes('Files')) return;
@@ -153,13 +187,15 @@ function route(): void {
 addEventListener('popstate', route);
 
 function go(s: Spot, where = '', photo?: Shot, when?: string): void {
-  if (Math.abs(s.lat) > 85) return say('Too close to the pole. The maps end before it.');
+  if (Math.abs(s.lat) > 85) return say('That is too close to the pole. The maps stop before it.');
+  if (!photo && waiting) { photo = waiting; waiting = null; }
   const spot = { name: plain(s.name), lat: at5(s.lat), lon: at5(s.lon) }, was = now;
   now = { spot, when } as Going;
   const to = address(null);
   now = was;
   history.pushState(null, '', to);
   void open(spot, where, '', photo, when);
+  waits(null);
 }
 function home(): void {
   const u = new URL(location.href);
@@ -230,6 +266,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     a.onLost = () => lost(a);
     dress(next.frame);
     overhead(a, across(), spot);
+    if (photo?.clock) { const c = Date.parse(`${photo.clock}Z`); photo.ms = c - a.offset(c) * 3.6e6; } // the clock on the wall there
     // the weather of the day that was asked for, or of the day of the photo, is there before the lamp passes
     const day = me.when ?? (photo?.ms && photo.ms > Date.UTC(1940, 0, 10) && photo.ms < Date.now() ? new Date(photo.ms + a.offset(photo.ms) * 3.6e6).toISOString().slice(0, 16) : '');
     if (day) {
@@ -253,7 +290,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     next.frame.contentWindow?.focus();
     const led = new URLSearchParams(location.search).get('ride');
     if (photo) page.append(original = print(photo));
-    await land(a, hash, me.work, photo ? { pose: stand(a, photo), ms: photo.ms } : null);
+    await land(a, hash, me.work, photo ? { pose: photo.placed ? stand(a, photo) : null, ms: photo.ms, vfov: lens(photo) } : null);
     if (gone()) return;
     better.reach();
     if (led !== null) await a.show.mountUp(led === 'led');
@@ -314,11 +351,11 @@ function trouble(e: unknown, me: Going): void {
   const why = e instanceof Error ? e.message : String(e), shows = !!document.createElement('canvas').getContext('webgl2');
   stage.close();
   app = null;
-  state.textContent = !navigator.onLine ? 'There is no connection, and the maps come over it.'
-    : !shows ? 'This browser cannot draw in 3D: WebGPU and WebGL 2 are both missing or turned off. A current Chrome, Edge, Firefox or Safari can.'
-    : /fetch|network|load failed|\b(403|404|429|5\d\d)\b/i.test(why) ? 'The open maps did not answer. They are public servers and may be busy.'
+  state.textContent = !navigator.onLine ? 'You are offline, and the maps have to be downloaded.'
+    : !shows ? 'This browser can’t draw 3D: WebGPU and WebGL 2 are both missing or turned off. A recent Chrome, Edge, Firefox or Safari will work.'
+    : /fetch|network|load failed|\b(403|404|429|5\d\d)\b/i.test(why) ? 'The map servers didn’t answer. They’re public and sometimes busy.'
     : /memory|device|lost|allocation/i.test(why) ? 'The graphics card stopped drawing this place. It may have run out of room, and closing other tabs often helps.'
-    : `This place could not be made. ${why.slice(0, 160)}`;
+    : `Couldn’t make this place. ${why.slice(0, 160)}`;
   bar.style.transform = 'scaleX(0)';
   acts.replaceChildren(...(shows ? [word('Try again', () => { now = null; void open(me.spot, me.where, location.hash, me.shot, me.when); })] : []), word('Choose another place', () => home()));
 }
@@ -376,15 +413,15 @@ header,.was{display:none}[data-k="link"],[data-k="ride"],[data-k="receipt"],[dat
 .pass,.spot,.tools button{border-radius:0;opacity:1}.tools button{width:44px;height:50px}.spot{height:50px}.pass{align-self:center}
 .tools button[aria-pressed="false"]{opacity:1}.tools button[aria-pressed="true"],.pass[aria-pressed="true"],.spot[data-on]{background:#131313;color:#f4f4f2}
 .spot path{opacity:.5}.spot[data-on]{opacity:1}.spot[data-on] path{opacity:.7}
-.hint{background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px;bottom:88px}.toast{font-size:15px;padding:10px 16px;bottom:88px}
+.hint{background:#131313;color:#f4f4f2;padding:8px 14px 9px;text-shadow:none;font-size:15px;bottom:88px}.toast{font-size:15px;padding:10px 16px;bottom:88px}.hint[data-on]~.toast{bottom:136px}
 .sheet{top:78px;border:0;padding:24px 26px}.sheet h2{font:800 28px/1 Franklin,sans-serif;letter-spacing:-.035em}.sheet h3::before{border-radius:0}
 .story{left:auto;right:14px;top:78px;border-radius:0;background:#f4f4f2;color:#131313;padding:16px 18px 18px;font-size:16px}.story b{font-weight:800;font-size:20px;line-height:1.12;letter-spacing:-.02em;margin-bottom:6px}.story small{font-size:14px;opacity:1;color:#585856}
 .sky{background:#f4f4f2;color:#131313;backdrop-filter:none;border:0;border-radius:0;padding:16px 18px 18px;width:310px}.sky b{font-weight:800;font-size:20px;letter-spacing:-.02em}.sky p{font-size:14px;color:#585856}
 .sky input,.sky button{border-radius:0;height:36px;font-size:14px}.sky input{background:#fff;border:1px solid #131313}.sky button{background:#131313;color:#f4f4f2;padding:0 11px}.when{font-weight:650;font-size:14px;color:#131313;opacity:1}
 .surveyed{--c:#131313}.mapped{--c:#585856}.inferred{--c:#8c8c88}.invented{--c:#c9c9c5}
 @media(hover:hover){.tools button:hover,.pass:hover,.spot:hover{background:#131313;color:#f4f4f2}}
-@media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}.hint,.toast{bottom:78px}}
-@media(max-width:760px){.story{left:8px;right:8px;top:74px;width:auto}.dock{bottom:58px}.hint,.toast{bottom:128px}}
+@media(max-width:860px){.dash{top:76px}.dock{flex-flow:row;justify-content:flex-start;width:calc(100vw - 16px);max-width:none;bottom:8px;overflow-x:auto;scrollbar-width:none}.dock>*{flex:none}.day{order:-1;border:0;width:auto}.day input{width:104px}.strip{border-left:1px solid #c9c9c5}.hint,.toast{bottom:78px}.hint[data-on]~.toast{bottom:126px}}
+@media(max-width:760px){.story{left:8px;right:8px;top:74px;width:auto}.dock{bottom:58px}.hint,.toast{bottom:128px}.hint[data-on]~.toast{bottom:176px}}
 .name,.name.spot{color:#131313;background:#f4f4f2;padding:1px 7px 3px;text-shadow:none;font-size:13px;font-weight:650}.name::after{border-color:#f4f4f2}
 .marks{mask-image:linear-gradient(#0000 76px,#000 104px)}
 [data-side] .dock,[data-side] .hint,[data-side] .toast{left:calc(50% - 215px)}[data-side] .strip{display:none}[data-side] .day{border:0}

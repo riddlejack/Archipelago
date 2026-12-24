@@ -101,6 +101,8 @@ export class Finder {
     this.asked++;
     this.on.pick(p, this.when);
   }
+  /** What the field asks. */
+  ask(what: string): void { this.field.placeholder = what; this.field.setAttribute('aria-label', what); }
   /** Type it for the visitor. */
   say(text: string): void { this.field.value = text; this.field.focus(); void this.read(); }
   clear(): void {

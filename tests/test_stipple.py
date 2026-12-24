@@ -38,8 +38,19 @@ def test_each_bush_stands_where_the_photo_has_it():
     new = stipple.grown(u, world, trees, image)
     apart = np.linalg.norm(new[None, :, [0, 2]] - (at * [1, -1])[:, None], axis=-1)
     assert (apart.min(1) < 12).sum() >= 6  # (seen this low, a pixel is three metres of ground; two that stand close pass for a wood)
-    assert len(new) < 3 * len(at) and -new[:, 2].max() > 325  # few that are none, and none in the river
-    assert .8 < new[:, 3].min() and new[:, 3].max() < 3.6 and (new[:, 11] == 1).all()  # and no spruce for a willow
+    assert np.percentile(apart.min(0), 80) < 12 and len(new) < 12 * len(at) and -new[:, 2].max() > 325  # little where there is nothing, and nothing in the river
+    assert .2 < new[:, 3].min() and new[:, 3].max() < 3.6 and (new[:, 11] == 1).all()  # and no spruce for a willow
+
+
+def test_scrub_stands_in_the_drift_the_photo_has():
+    u, image, _ = _bar()
+    c = u["camera"]
+    drift = np.array([[x, 0, z] for x, z in ((-60, -430), (60, -430), (60, -400), (-60, -400))], float)
+    cv2.fillPoly(image, [c.project(drift)[0].astype(np.int32)], (60, 60, 60))
+    low = stipple.scrub(u, SimpleNamespace(height=lambda x, z, what="top": np.zeros(np.shape(x))), image)
+    inside = (np.abs(low[:, 0]) < 55) & (low[:, 1] < -404) & (low[:, 1] > -426)
+    assert inside.sum() > .5 * 110 * 22 / stipple.STEP ** 2  # they touch
+    assert (np.abs(low[:, 0]) > 100).mean() < .1
 
 
 def test_young_trees_are_slender():

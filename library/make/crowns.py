@@ -489,7 +489,8 @@ def _leader(tree: Tree, heart, top: float, S: float, breadth: float, rng, wide=N
 
 
 def _collar(line, r, trunk) -> tuple:
-    """A stout limb swells where it leaves the trunk. It is drawn from the trunk's middle, so its swelling has to begin at the bark and not in there."""
+    """A stout limb swells where it leaves the trunk. It is drawn from the trunk's middle, so its swelling has to begin at the bark and not in there.
+    One that stands off the trunk swells most; one that goes up beside it, or is nearly as stout, slips out of the bark with no lip."""
     if r[-1] > .5 or len(line) < 3 or r[1] < .1:
         return line, r
     own = r[2]
@@ -508,8 +509,20 @@ def _collar(line, r, trunk) -> tuple:
     if not rest.any():
         return line, r
     at = np.concatenate([at, s[rest]])
-    size = np.interp(at, s, np.concatenate([[own, own], r[2:]])) * (1 + .75 * np.exp(-np.maximum(at - out, 0) / (own * .8)))
-    return np.column_stack([np.interp(at, s, line[:, k]) for k in range(3)]), np.minimum(size, trunk[1][i])
+    girth = trunk[1][i]
+    way = np.array([np.interp(at[3], s, line[:, k]) - np.interp(out, s, line[:, k]) for k in range(3)])
+    up = trunk[0][min(i + 1, len(trunk[0]) - 1)] - trunk[0][max(i - 1, 0)]
+    beside = abs(way @ up) / max(np.linalg.norm(way) * np.linalg.norm(up), 1e-9)
+    swell = .55 * (1 - beside**2) * np.clip(1.25 * (1 - own / girth), 0, 1)
+    size = np.interp(at, s, np.concatenate([[own, own], r[2:]])) * (1 + swell * np.exp(-np.maximum(at - out, 0) / (own * 1.1)))
+    size[:2] = np.minimum(size[:2], girth * np.array([.62, .74]))  # its first ring stays inside, or its open end shows
+    q = np.column_stack([np.interp(at, s, line[:, k]) for k in range(3)])
+    # its wood comes up from below inside the trunk and bends out, so that it leaves the bark at a slant and not over a rim
+    y = max(q[0, 1] - own * 2.4, q[0, 1] * .6)
+    a, b, c = np.array([np.interp(y, trunk[0][:, 1], trunk[0][:, k]) for k in range(3)]), q[1], q[4]
+    f = np.array([0, .3, .55, .78])[:, None]
+    q[:4] = a * (1 - f) ** 2 + 2 * b * f * (1 - f) + c * f**2
+    return q, np.minimum(size, girth)
 
 
 def _pieces(paths) -> list:
