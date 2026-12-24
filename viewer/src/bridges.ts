@@ -80,7 +80,7 @@ const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
 const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23;
-const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
+const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, BAR = 4, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
 
 /** metres to a square of what throws shadows into the near maps */
 const CUT = 80;
@@ -766,7 +766,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     // a painted tower stands among its own sunlit steel and over a sunlit deck, and what they throw on its shaded side is as red as they are: without it, shade had only the blue of the sky
     // (what looks straight away from the sun looks at what is lit; and what looks down sees the deck and the water in the sun, as a ceiling over a sunlit walk does)
     const steel = step(PLATE - 0.5, stuff).mul(step(stuff, PLATE + 0.5)).toVar(), painted = max(steel, flag(stuff, PLASTER)), away1 = oneMinus(dot(n, sky.sunDir).clamp(-1, 1)).mul(0.5).toVar(), open1 = oneMinus(sky.cover.mul(0.8)).toVar(), down1 = max(n.y.negate(), 0).toVar();
-    pE.addAssign(col.mul(sky.key).mul(open1).mul(mix(vec3(0.24), col, 0.5).mul(away1.mul(away1.mul(0.6).add(0.4))).mul(oneMinus(flat)).mul(steel).mul(smoothstep(0.10, -0.15, dot(n, sky.sunDir)).mul(smoothstep(0.014, 0.003, px)).mul(1.8).add(0.6)).mul(oneMinus(down1.mul(0.8))).add(vec3(0.15, 0.135, 0.115).mul(down1).mul(max(sky.sunDir.y, 0)).mul(painted))).div(Math.PI));
+    pE.addAssign(col.mul(sky.key).mul(open1).mul(mix(vec3(0.24), col.mul(min(float(0.3).div(max(max(col.x, col.y), max(col.z, 0.01))), 1)), 0.5).mul(away1.mul(away1.mul(0.6).add(0.4))).mul(oneMinus(flat)).mul(steel).mul(smoothstep(0.10, -0.15, dot(n, sky.sunDir)).mul(smoothstep(0.014, 0.003, px)).mul(1.8).add(0.6)).mul(oneMinus(down1.mul(0.8))).add(vec3(0.15, 0.135, 0.115).mul(down1).mul(max(sky.sunDir.y, 0)).mul(painted))).div(Math.PI));
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);
@@ -838,7 +838,8 @@ function memberCaster(): THREE.MeshBasicNodeMaterial {
       there.assign(max(max(k.top, k.foot), max(k.stand, k.pk)).mul(side));
     });
     // The sun is half a degree wide. A rope as thin as a wrist hides all of it for a few metres only: its shadow pales towards nothing from there on up
-    If(sort.equal(ROD).and(wide.y.lessThan(0.12)).and(wide.x.lessThan(0.3)), () => { there.assign(0.12); }); // nor does a clamp's reach a wall
+    If(sort.equal(ROD).or(sort.equal(BAR)).and(wide.y.lessThan(0.16)).and(wide.x.lessThan(0.3)), () => { there.assign(0.12); }); // nor does a clamp's reach a wall
+    If(sort.equal(ROD).and(wide.x.lessThan(0.1)).and(wide.y.greaterThan(0.3)), () => { there.assign(0); }); // and the flanges of a collar, three fingers high, are lost in the soft edge of the cable's
     If(sort.equal(ROPE), () => { there.assign(min(wide.y.div(max(over.sub(1.5), 0.01).mul(0.0125)), 1)); });
     return there.greaterThan(dice(5));
   })();
@@ -949,7 +950,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const lone = mix(float(0.56), float(1), max(smoothstep(0.35, 1.1, w.div(e)), smoothstep(0.24, 0.10, w.div(e)))); // an eye, and a lens that sharpens, keep more of a thin dark line before the sky than its share of a pixel. Not of the farthest: they hang one behind another there, and together would be a slab
       alpha.assign(alpha.pow(mix(lone, mix(float(0.8), float(1), smoothstep(0.03, 0.15, veil)), row)));
       alpha.mulAssign(mix(mix(float(0.78), float(1), smoothstep(0.08, 0.42, w.div(e))), float(1), max(row, max(flag(sort, CABLE), flag(sort, ROD)))));
-      alpha.mulAssign(mix(float(1), min(float(0.36).div(max(veil, 1e-3)), 1), row.mul(hair))); // lines with sky between them, never a sail: a photo shows a third of the sky or more through all four rows
+      alpha.mulAssign(mix(float(1), min(mix(float(0.2), float(0.36), smoothstep(0.08, 0.4, w.div(e))).div(max(veil, 1e-3)), 1), row.mul(hair))); // lines with sky between them, never a sail: a photo shows a third of the sky or more through all four rows, and the farthest leave it nearly as bright as the open sky beside them
       alpha.mulAssign(mix(float(1), smoothstep(0.5, 1.6, w.div(e)), flag(sort, ROD).mul(step(w, 0.1)))); // small clamps are the first to go: too short for a pixel they would only sprinkle it
       col.mulAssign(mix(float(0.72), float(1), max(smoothstep(1.2, 5, w.div(e)), oneMinus(flag(sort, CABLE))))); // a round thing is dark along its edges and beneath, which a pixel holds along with its lit side
     } else {

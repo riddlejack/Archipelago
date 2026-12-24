@@ -1447,8 +1447,9 @@ def raise_all(w, log) -> None:
     # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
     towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
     if towers:
-        from .bridges import supports
+        from .bridges import footings, supports
         towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
+        towers += [q for b in w.data["bridges"] for q in footings(b)]
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours

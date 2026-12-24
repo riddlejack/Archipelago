@@ -830,6 +830,17 @@ def _under_a_roof(h, steep=.16):
     return h
 
 
+def footings(b) -> list:
+    """Where the towers of a great hung bridge stand, legs and all, as outlines: they stand outside its deck, and a map may hold them as a house of forty parts."""
+    if b.kind != "suspension" or "tower" not in b.more or "legs" not in b.more:
+        return []
+    out = []
+    for s in b.more["legs"][:2]:
+        c, d = b.at(np.array([s - 16, s + 16]), 0), max(b.more.get("planes") or (b.wide(s),)) + 13
+        out.append(shapely.LineString(c).buffer(d, cap_style="flat"))
+    return out
+
+
 def _stand(w, b) -> None:
     """The towers of a bridge in STAND, laid on its deck where they really are; elsewhere the middle of the water has to do."""
     if (at := STAND.get(b.more.get("stand"))) is None:
