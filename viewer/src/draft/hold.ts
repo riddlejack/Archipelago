@@ -129,6 +129,9 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
   const SET = 1.9, FEW = 0.5, MANY = 1.9, land = plot.lands[0], { h, n: m, cell, half } = land, wet = plot.shore?.wet, out: Hold[] = [], trades: [number, number][] = (plot.map.place ?? []).filter((q) => q.kind === 1).map((q) => [q.p[0][0], q.p[0][1]]);
   const cellOf = (x: number, z: number): number => { const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); return i < 0 || j < 0 || i >= m || j >= m ? -1 : j * m + i; };
   const made = (x: number, z: number): number => { const i = Math.floor(((x + half) / (2 * half)) * n), j = Math.floor(((z + half) / (2 * half)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -1 : solid[j * n + i] ? -2 : of[j * n + i]; }, open = (q: number): boolean => q === 255 || q === paved;
+  // the pavements, which stay as they lie: a terrace ends where the next street's begins
+  const walk = new Uint8Array(m * m);
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = 0; d < k.p[o + 4] + 0.6; d += cell * 0.5) { const c = cellOf(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d); if (c >= 0) walk[c] = 1; }
   /** where the kerb's point is and the way out from it, how wide its pavement is, how far off the house stands, and how high the street and the house */
   type Spot = { x: number; z: number; ox: number; oz: number; w: number; free: number; road: number; far: number };
   for (const [first, count] of k.runs) {
@@ -158,9 +161,9 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
       const at = ((): Spot | null => {
         if (Math.max(Math.abs(x), Math.abs(z)) > half - 24) return null;
         let free = 0;
-        for (let d = w + 0.3; d < w + 9; d += 0.4) { const q = made(x + ox * d, z + oz * d), c = cellOf(x + ox * d, z + oz * d); if (q === -2) { free = d; break; } if (!open(q) || c < 0 || wet?.[c]) return null; }
+        for (let d = w + 0.3; d < w + 10; d += 0.4) { const q = made(x + ox * d, z + oz * d), c = cellOf(x + ox * d, z + oz * d); if (q === -2 || (c >= 0 && walk[c] && d > w + 1.6)) { free = d; break; } if (!open(q) || c < 0 || wet?.[c]) return null; }
         // (what is steeper than that is a hill, and a gentle rise is a slope one walks up)
-        const road = heightAt(land, x + ox * (w - 0.3), z + oz * (w - 0.3)), far = heightAt(land, x + ox * (free - 0.4), z + oz * (free - 0.4));
+        const road = heightAt(land, x + ox * (w - 0.3), z + oz * (w - 0.3)), far = heightAt(land, x + ox * (free + 0.2), z + oz * (free + 0.2));
         return free < w + 2.4 || far - road < Math.max(FEW * 0.7, 0.08 * (free - w)) || far - road > MANY ? null : { x, z, ox, oz, w, free, road, far };
       })();
       if (at) { run.push(at); gap = 0; } else if (run.length && gap++ > 2) done();
@@ -169,12 +172,12 @@ export function terraces(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array,
   }
   const was = h.slice(), near = new Map<number, [number, number]>();
   for (const w of out) for (let i = 0; i + 1 < w.p.length; i++) {
-    const [ax, az] = w.p[i], [bx, bz] = w.p[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, R = 7.5;
+    const [ax, az] = w.p[i], [bx, bz] = w.p[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, R = 10;
     for (let j = Math.max(0, Math.floor((Math.min(az, bz) - R + half) / cell)); j <= Math.min(m - 1, (Math.max(az, bz) + R + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - R + half) / cell)); c <= Math.min(m - 1, (Math.max(ax, bx) + R + half) / cell); c++) {
       const x = (c + 0.5) * cell - half, z = (j + 0.5) * cell - half, g = ((x - ax) * dx + (z - az) * dz) / l2, f = Math.max(0, Math.min(1, g)), q = made(x, z), o = j * m + c;
-      if ((g < 0 && i === 0) || (g > 1 && i + 2 === w.p.length) || !(open(q) || q === -2)) continue;
+      if ((g < 0 && i === 0) || (g > 1 && i + 2 === w.p.length) || !(open(q) || q === -2) || walk[o]) continue;
       const u = x - ax - dx * f, v = z - az - dz * f, d = Math.hypot(u, v), t = u * (w.out[i][0] * (1 - f) + w.out[i + 1][0] * f) + v * (w.out[i][1] * (1 - f) + w.out[i + 1][1] * f) < 0 ? -d : d;
-      if (t < -SET || t > 6.5 || d >= (near.get(o)?.[0] ?? 1e9)) continue;
+      if (t < -SET || t > 9.5 || d >= (near.get(o)?.[0] ?? 1e9)) continue;
       const road = w.road[i] * (1 - f) + w.road[i + 1] * f, far = w.far[i] * (1 - f) + w.far[i + 1] * f;
       near.set(o, [d, t < 1.1 ? road : Math.max(far, Math.min(was[o], far + (t - 1) * 0.4))]);
     }
