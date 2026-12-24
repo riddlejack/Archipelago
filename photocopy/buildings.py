@@ -1622,7 +1622,7 @@ def _shops(w, jobs, close) -> list[dict]:
         j = jobs[i]
         if j.tags.get("look"):
             continue
-        if j.family.wall in (fa.CHURCH, fa.CLASSICAL, fa.SHEDS) and (j.tags.get("subtype") != "commercial") or j.family.name in ("log cabin", "alpine timber"):
+        if j.family.wall in (fa.CHURCH, fa.CLASSICAL, fa.SHEDS) and (j.tags.get("subtype") != "commercial") or j.family.name in ("log cabin", "alpine timber") or (j.tags.get("told") or {}).get("shop") is False:
             continue
         r = np.concatenate(rings(j.poly))
         e = np.concatenate([np.roll(q, -1, 0) for q in rings(j.poly)])
@@ -1663,6 +1663,8 @@ def _shops(w, jobs, close) -> list[dict]:
             want = min(units - 1, max(0, int(u / L * units)))
             free = min((s for s in range(units) if slot[s] is None), key=lambda s: abs(s - want))
             slot[free] = (name, kind, trade)
+        if "loft" in jobs[job].family.name and units > 4 and len(have) < .4 * units and not (jobs[job].tags.get("told") or {}).get("shops"):
+            continue  # a warehouse keeps its wall and windows down to the pavement; the few firms the map has there are upstairs
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
         looks = faces(b[0] - a[0], b[1] - a[1])

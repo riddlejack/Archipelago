@@ -540,7 +540,8 @@ def _deck(w, q: np.ndarray, y1: np.ndarray):
         if t == BACK[0] and np.quantile(g - top, .9) > 1.1:
             return None
         g = ndimage.maximum_filter1d(g, 3) + .05
-        rows.append(np.column_stack([x, np.maximum(g, top + .012) if t < BACK[0] else g - .12, z]))
+        down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
+        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + g * down) if t < BACK[0] else g - .12, z]))
     return np.stack(rows), s
 
 

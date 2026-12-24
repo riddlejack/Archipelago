@@ -232,8 +232,9 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             if pile and g is parts[0][1]:
                 own.append(({**q, **kin, "height": min(high, 4.0), "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
-            if form == "skillion" and up > STEEP:
-                sheer.append(dict(is_="slope", g=g, low=low, high=high, up=up, way=_down(q, g, cover), of=K.GLAZING if glass else K.STOREYS if up > 20 and g.area > 200 else K.METAL, colour=hue(q.get("facade_color")) or tint, at=at))
+            sheet = low > 6 and up > .3 and high - low - up < .4  # nothing under it: one pane of a bent roof, as on the Walkie-Talkie
+            if form == "skillion" and (up > STEEP or sheet):
+                sheer.append(dict(is_="slope", g=g, low=low, high=high, up=up, way=_down(q, g, cover), of=K.GLAZING if glass or sheet and "glass" in (q.get("roof_material"), q.get("facade_material")) else K.STOREYS if up > 20 and g.area > 200 else K.METAL, colour=hue(q.get("facade_color")) or tint, at=at))
                 if low < 3:  # so that something stands there for the trees and the light to go round
                     own.append(({**q, **kin, "height": 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
