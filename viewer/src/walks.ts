@@ -324,10 +324,12 @@ export class Walks {
       for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
       return;
     }
+    // behind the top of a quay wall the ground under the flagstones goes down in a ramp: whoever took its height would sink to the waist
+    const falls = (x: number, z: number): boolean => w.c !== 'steps' && Math.hypot(ground.height(x + 0.3, z) - ground.height(x - 0.3, z), ground.height(x, z + 0.3) - ground.height(x, z - 0.3)) > 0.5;
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
-      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || this.steps(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
-      // where a line on the map clips a house, round it
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || this.steps(u, v) || falls(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
+      // where a line on the map clips a house, or the edge of a quay, round it
       let mid = 0;
       if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }
       if (mid !== mid) { if (this.built.solid(at.x, at.z) || this.wet(at.x, at.z)) w.walled.add(i); continue; }
