@@ -4,8 +4,9 @@ from __future__ import annotations
 import numpy as np
 
 from vehicles import FAR, MID, NEAR
-from vehicles_cars import ADD, car, face_van, rect
+from vehicles_cars import ADD, car, face_square, face_van, rect
 from vehicles_kinds import design, grow
+from vehicles_old import OLD, PLAN
 from vehicles_shape import CS, M, Body, box, mf, poly, tube
 
 
@@ -69,6 +70,15 @@ def box_truck():
                rear_line=((.90, 1.2), (.90, 2.2)), dlo_top=2.04, face=(face_van, .92, dict(bare=False)), tail=None, pillars=(.84, None), doors=2, tuck=(.06, .06), shelf=.03, trim=None, hip=.86, plan=(.14, .20, 6), rplan=(.01, .02, 6), rump=[(.38, .78), (.46, .71), (.6, .70), (1.3, .705), (2.0, .72), (2.3, .76)], modern=False,
                rear=lambda b, hw: (None, []), creases=[], mirror=(1.72, 1.52, (.20, .38, .12), "plastic", .14), wheels=("w_truck",), roof=[(2.6, 1.1), (2.38, 1.27), (1.90, 1.70), (1.42, 2.12), (1.22, 2.21), (.95, 2.25), (.5, 2.24)], lamp_u=.60, dash=(1.74, 1.28, .80), wheel=(.42, 1.26, 1.72), driver=(.42, .90, 1.16),
                seats=[(1.16, .90, .50, .62, .42)], plates=(.62, .74), extras=lambda k, b: cargo(k, 1.12, .98, 3.28, z0, z1) + chassis(k, 1.12, .80, z0, .9, -2.35, .38), zr_all=z0, tail_at=(.80, .77, z0 + .05), high=3.28, grid=.013)
+
+
+def box_truck_old():
+    """The same trade before 1996: the stub nose of a delivery van of the eighties, cut off behind the doors, and a box on its frame."""
+    z0, z1, H = -4.30, .30, 2.06
+    return car("box_truck", 1988, zf=2.50, zr=.20, axle=(1.62, -2.50), r=.37, tw=.23, half=.98, sill=.38, bonnet=(1.00, 1.09, 1.14), cowl=(1.66, 1.15), screen=(1.10, 1.86), peak=(.62, H), glass=((.30, H - .02), (.24, 1.3)), box2=True, back=.26, belt=((1.3, 1.11), (.28, 1.13)),
+               rear_line=((.44, 1.12), (.44, 1.9)), dlo_top=1.80, face=(face_square, .90, dict(n=4)), tail=None, pillars=(.38, None), doors=2, tuck=(.09, .06), shelf=.03, hip=.78, rump=[(.38, .28), (.46, .21), (.6, .20), (1.2, .205), (1.8, .22), (2.0, .26)],
+               nose=[(.38, 2.38), (.43, 2.46), (.50, 2.50), (.70, 2.50), (.73, 2.45), (.97, 2.44), (1.03, 2.39), (1.12, 2.2)], bumper=(.46, .70), rear=lambda b, hw: (None, []), creases=[], mirror=(1.02, 1.40, (.18, .34, .10), "plastic", .14), wheels=("w_truck",), lamp_u=.72, driver=(.42, .80, .56),
+               seats=[(.56, .80, .50, .62, .42)], extras=lambda k, b: cargo(k, 1.12, .94, 3.12, z0, z1, door="leaves") + chassis(k, 1.12, .78, z0, .3, -2.50, .37), zr_all=z0, tail_at=(.80, .77, z0 + .05), high=3.12, grid=.013, **{**PLAN, "rplan": (.01, .02, 6)}, **OLD)
 
 
 def coach(kind, year, *, zf, zr, axle, r, tw, half, H, sill, belt, head, lean=.22, nose_y=.6, plan=(.10, .10, 5), front=None, power=4, k_side=.14, section=None, tail=None, **o):
@@ -238,4 +248,4 @@ def tram():
     return d
 
 
-KINDS = {f.__name__: f for f in (box_truck, truck, bus, rickshaw, tram)}
+KINDS = {f.__name__: f for f in (box_truck, box_truck_old, truck, bus, rickshaw, tram)}

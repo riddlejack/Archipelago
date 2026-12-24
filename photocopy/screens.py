@@ -83,21 +83,24 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                 if far > reach:
                     continue
                 ray = shapely.LineString([m + n * .8, m + n * 13])
-                if any(near[q].height > 5 for q in tree.query(ray, predicate="intersects") if q != k):
-                    continue  # it looks into the next house
+                over = max((near[q].ground + near[q].height for q in tree.query(ray, predicate="intersects") if q != k and near[q].height > 5), default=0.0)
+                if over and not (l < 24 and share > .7 and over < j.ground + .5 * j.height):
+                    continue  # it looks into the next house; but a tower at the head of the square has its boards over the low front before it too
                 rng = np.random.default_rng(j.seed + 7919 * i)
                 to = max(float(n @ (mid - m)) / max(far, 1), 0)  # does it look to the middle?
                 ahead = shapely.LineString([m + n * 14, m + n * 26])
                 wide_open = not any(near[q].height > 5 for q in tree.query(ahead, predicate="intersects") if q != k)  # on the avenue or the square, not down a side street
-                if rng.random() > share * (1 - .5 * (far / reach) ** 2) * (1.15 if wide_open else .25 + .4 * to):
-                    continue
                 head = l < 24 and to > .8 and j.height > 40 and share > .7  # the narrow end of a block at the head of the square: boards to the roof
+                if rng.random() > share * (1 - .5 * (far / reach) ** 2) * (1.15 if wide_open else .25 + .4 * to) and not (head and wide_open):
+                    continue
                 top = j.ground + min(j.height - .6, j.height if head else high * rng.uniform(.6, 1.1))
-                foot = j.ground + 5.2
-                if share > .75 and wide_open and l > 9 and rng.random() < (.9 if head else .55):
+                if over and not head:
+                    continue
+                foot = max(j.ground + 5.2, over + .8)
+                if share > .75 and wide_open and l > 9 and not over and rng.random() < (.9 if head else .55):
                     tall = float(rng.uniform(.95, 1.5))
                     at = a + d * l / 2 + n * .8
-                    made.append([far, *map(float, (at[0], foot + tall / 2, at[1], d[0], d[1], l - .3, tall)), TICKER, LIT, int(rng.integers(0, 9999))])
+                    made.append([far * (not head), *map(float, (at[0], foot + tall / 2, at[1], d[0], d[1], l - .3, tall)), TICKER, LIT, int(rng.integers(0, 9999))])
                     foot += tall + .25
                 columns = 1 if head else max(1, round(l / rng.uniform(11, 22)))
                 wide = l / columns
@@ -118,7 +121,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                                 break
                             s = _fit(W, H)
                         at = a + d * u + n * .75
-                        made.append([far, *map(float, (at[0], y + H / 2, at[1], d[0], d[1], W, H)), s, LIT if rng.random() < .72 else PAPER, int(rng.integers(0, 9999))])
+                        made.append([far * (not head), *map(float, (at[0], y + H / 2, at[1], d[0], d[1], W, H)), s, LIT if rng.random() < .72 else PAPER, int(rng.integers(0, 9999))])
                         y += H + rng.uniform(.35, 1.3)
                         if not head and rng.random() < .16:
                             break
@@ -131,7 +134,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                         made.append([far, *map(float, (at[0], y + H / 2, at[1], n[0], n[1], W, H)), BLADE, LIT, int(rng.integers(0, 9999))])
             if len(made) > before:  # nothing stands out through its boards
                 j.family = replace(j.family, balconies=0.0, loggia=(), gallery=0.0, escape=0.0)
-    made.sort(key=lambda q: q[0])
+    made.sort(key=lambda q: q[0])  # (where there are more than can be drawn, the towers at the head of the square have theirs first)
     out = [q[1:] for q in made[:MOST]]
     if out:
         w.note("lit boards", "invented", "", f"{len(out)} of them on the fronts round {', '.join(h[0] for h in here)}: that they are there is known, what each shows is made up")

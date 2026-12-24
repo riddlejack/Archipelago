@@ -1,5 +1,5 @@
 # Draws and times worlds on Macs with a real graphics card, which GitHub lends to public repositories for nothing.
-# Ask with tools/mac/draw.py. What is asked for: tools/mac/run.mjs, and "make", the words after `photocopy make` that build the world.
+# Ask with tools/mac/draw.py, from any branch that holds this file. What is asked for: tools/mac/run.mjs, and "make", the words after `photocopy make` that build the world.
 name: Draw
 run-name: Draw ${{ inputs.number }}
 
@@ -15,9 +15,6 @@ on:
       number:
         description: What tools/mac/draw.py finds the run by
         default: by hand
-  push: # GitHub lets a workflow be started by hand only once it has run
-    branches: [claude/project-thread-kx74wj]
-    paths: [.github/workflows/draw.yml]
 
 permissions:
   contents: read
@@ -25,7 +22,6 @@ permissions:
 jobs:
   page:
     name: The page
-    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -40,7 +36,7 @@ jobs:
 
   world:
     name: ${{ matrix.world.name }}
-    if: github.event_name == 'workflow_dispatch' && fromJSON(inputs.request).worlds[0]
+    if: fromJSON(inputs.request).worlds[0]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -82,7 +78,7 @@ jobs:
 
   site:
     name: The site, for rough drafts
-    if: github.event_name == 'workflow_dispatch' && fromJSON(inputs.request).drafts[0]
+    if: fromJSON(inputs.request).drafts[0]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

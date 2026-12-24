@@ -63,7 +63,7 @@ UK = Habit(((SLABS, 3), (TAR, 1)), ((.245, .228, .198), (.195, .192, .184), (.21
 SOUTH = Habit(((STONE, 2), (TAR, 2), (SMALL, 1)), ((.27, .26, .25), WARM), (.40, .39, .37), wide=.8, foot=((STONE, 3), (SETTS, 1)), shared=.45, ramps=.7, mat=WHITE_MAT)
 CENTRE = Habit(((SMALL, 3), (SETTS, 1), (TAR, 1)), ((.30, .295, .28), (.27, .265, .26)), (.33, .325, .31), foot=((SETTS, 3), (STONE, 1), (SMALL, 1)), shared=.25, mat=WHITE_MAT)
 EAST = Habit(((SMALL, 2), (TAR, 2), (BLOCKS, 1)), ((.29, .28, .27), GREY), (.34, .335, .32), wide=1.1, ramps=.7, mat=GREY_MAT)
-SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.31, .27, .15)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
+SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.29, .265, .215)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
 GULF = Habit(((BLOCKS, 1),), ((.40, .35, .28), (.33, .22, .17)), (.48, .47, .44), BLACK, 1.0, .75, high=.16, ramps=.7, mat=YELLOW_MAT)
 AFRICA = Habit(((BLOCKS, 2), (CONCRETE, 1)), (WARM, (.30, .27, .24), RED), (.42, .41, .39), BLACK, 1.0, .45, wide=.9, high=.16, ramps=.25)
 SE_ASIA = Habit(((SMALL, 2), (BLOCKS, 2), (CONCRETE, 1)), ((.31, .29, .27), RED, (.30, .28, .22)), (.42, .41, .39), BLACK, 1.0, .5, wide=.9, high=.15, ramps=.5, mat=YELLOW_MAT)

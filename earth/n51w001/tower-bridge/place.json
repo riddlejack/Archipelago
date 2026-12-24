@@ -5,7 +5,7 @@
   "within": 600,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [51.5044, -0.0785], "bearing": 75, "when": "2025-06-20T15:00"},
+  "view": {"at": [51.50491, -0.07799], "bearing": 67, "tilt": 7, "when": "2025-06-11T17:00"},
   "touches": [
     {"story": "On 30 December 1952 the road began to rise with a number 78 bus still on it. The driver, Albert Gunter, put his foot down and jumped the gap, landing three feet lower on the other side. He got ten pounds and a day off.", "title": "The bus that jumped", "at": "51.50548,-0.07536", "why": "told in Tower Bridge's own history of the bus jump, from the Daily Telegraph's report"}
   ]

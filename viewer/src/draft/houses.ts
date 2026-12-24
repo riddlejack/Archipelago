@@ -209,6 +209,38 @@ function lowered(all: Lot[], plot: Plot): void {
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 900) l.told = 0;
 }
 
+/** A street of shops was built house by house, and where the map draws a length of it as one outline there still stand several side by side, each with
+ *  its own front, windows and roof. */
+function plots(all: Lot[], plot: Plot): Lot[] {
+  const doors = (plot.map.place ?? []).map((s) => s.p[0]).filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 560), out: Lot[] = [];
+  if (plot.living === 'suburb' || (!doors.length && !plot.old)) return all;
+  for (const l of all) {
+    const o = l.rings[0];
+    if (l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > 3000 || !/^(house|flats|shop)$/.test(l.use) || l.told > 21 || l.floors > 6 || l.s.props['@name']) { out.push(l); continue; }
+    let L = 0, ux = 1, uz = 0;
+    for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (let i = 0; i < o.length; i += 2) { const a = o[i] * ux + o[i + 1] * uz, b = o[i + 1] * ux - o[i] * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+    const long = a1 - a0;
+    if (long < 21 || b1 - b0 > 42 || long < 0.8 * (b1 - b0) || l.area < 0.78 * long * (b1 - b0)) { out.push(l); continue; }
+    if (!plot.old) {
+      let n = 0;
+      for (const [x, z] of doors) { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; }
+      if (n < 2) { out.push(l); continue; }
+    }
+    const m = Math.max(2, Math.round(long / (8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
+    for (let k = 0; k < m; k++) {
+      const strip = slab(o, ux, uz, cut(k), cut(k + 1)), r = strip.length < 6 ? strip : plain(strip, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
+      if (area < 12) continue;
+      let x = 0, z = 0, around = 0;
+      for (let i = 0; i < r.length; i += 2) { const q = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[q] - r[i], r[q + 1] - r[i + 1]); }
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', k) * 4294967296) | 0, told: l.floors ? l.told : l.told * (0.92 + 0.2 * dice(l.group, 'high', k)), rise: 0, group: `${l.group}/p${k}` });
+    }
+    out.push(...(got.length > 1 ? got : [l]));
+  }
+  return out;
+}
+
 /** Floors of one step of a hillside house: one where they build low, more where houses are towers. */
 function high(plot: Plot): number {
   const f = plot.kit.houses.filter((k) => k.use === 'house' && k.where !== 'country' && k.where !== 'edge').map((k) => k.floors).sort((a, b) => a - b);
@@ -315,7 +347,7 @@ function chooser(plot: Plot) {
       if (high && u === 'tower') s -= 3;
       // (a great hall in the thick of a town is a market or a department store: works are out where there is room)
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
-      else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (l.area > 1500 && c.where > 0) || (l.area < 26 && c.where > 1) ? 0.6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
+      else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
       if (bureau[i] && l.area > 350 && guess > 13 && guess < 45 && (l.use === 'office' || l.use === 'shop' || !l.use) && plot.living === 'city') s -= 1.3;
@@ -406,7 +438,7 @@ function roads(plot: Plot): Cells<Line> {
 }
 
 export async function houses(plot: Plot): Promise<Part> {
-  const all = terraces(lots(plot), plot), kit = plot.kit;
+  const all = terraces(plots(lots(plot), plot), plot), kit = plot.kit;
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
   if (plot.old) lowered(all, plot);
   const round = company(all), choose = chooser(plot), steps = high(plot);

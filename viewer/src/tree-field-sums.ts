@@ -51,7 +51,7 @@ function part(t: Records, most: number, kinds: Species[]): Records {
   const patch = (i: number) => t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
   let few = 5, sum = 0;
   const inGroves = (i: number, p: number) => groves(kinds[t.kind[i]], kinds) && p * 0.72 > crown(i) * stand(kinds[t.kind[i]]).wide * 0.72
-    && p * 0.72 < t.h[i] * 1.3 * Math.sqrt(few); // (a picture of a grove laid out far wider than its trees are tall is a dark dash on the slope: young ones stand singly)
+    && p * 0.72 < t.h[i] * 0.8 * Math.sqrt(few); // (a picture of a grove laid out far wider than its trees are tall is a dark dash on the slope: young ones stand singly)
   const share = (i: number) => {
     const p = patch(i);
     if (!p) return 1;

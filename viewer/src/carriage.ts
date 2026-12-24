@@ -243,6 +243,16 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const silt = smoothstep(0.75, 0.1, edge.add(n3.b.sub(0.5).mul(0.35))).mul(town).mul(oneMinus(bridge)).toVar();
     col.assign(mix(col, col.mul(vec3(0.80, 0.78, 0.74)), silt));
     slope.mulAssign(silt.mul(-0.4).add(1));
+    // grit and crumbs lie in it, in drifts where the water dropped them, with a cigarette end or a scrap of paper here and there
+    If(silt.greaterThan(0.02).and(edge.lessThan(0.6)).and(dist.lessThan(26)), () => {
+      const near = smoothstep(26, 14, dist), drift = noise(vec2(s.div(5.3), edge.div(1.9))).b.mul(0.7).add(n3.g.mul(0.3)), thick = smoothstep(0.34, 0.03, edge.add(drift.sub(0.5).mul(0.55))).mul(town).mul(near).toVar(), w = max(ps, pt);
+      for (const [size, k] of [[0.017, 0.26], [0.0085, 0.5]] as const) {
+        const c = chips(p.xz.add(size * 40), size, thick.mul(k), w);
+        col.assign(mix(col, mix(vec3(0.052, 0.046, 0.040), vec3(0.165, 0.150, 0.128), c.pale), c.on.mul(0.85)));
+      }
+      const scrap = chips(p.xz.add(7.3), 0.03, thick.mul(0.022), w);
+      col.assign(mix(col, mix(vec3(0.30, 0.19, 0.10), vec3(0.42, 0.41, 0.38), step(0.5, scrap.pale)), scrap.on));
+    });
     const wild = oneMinus(town).toVar(), soil = rgb(look.soil), loose = look.shoulder_open === 'gravel' || look.shoulder_open === 'paved';
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));

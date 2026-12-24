@@ -53,6 +53,7 @@ export class Lettering {
     t.generateMipmaps = true;
     t.anisotropy = 8;
     t.unpackAlignment = 1;
+    t.userData.blank = true;
     t.needsUpdate = true;
   }
 
