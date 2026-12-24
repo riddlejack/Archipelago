@@ -598,6 +598,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // and red ones come from beds of every kind, plum, buff and grey, trodden pale in the middle and blotched with damp
       const lot = h1(id.mul(23.9)).toVar(), bare = oneMinus(pale).toVar(), damp = texture(noiseTexture(), vec2(u, v).div(5.1).add(id)).b.toVar(), grey = tone.dot(vec3(0.33)).toVar();
       col.assign(mix(col, select(lot.greaterThan(0.80), vec3(1.30, 1.42, 1.38), select(lot.greaterThan(0.62), vec3(1.55, 1.75, 1.55), vec3(0.72, 0.62, 0.66))).mul(grey), smoothstep(0.55, 0.60, lot).mul(bare).mul(seen).mul(0.55)));
+      col.assign(mix(col, vec3(col.dot(vec3(0.33))).mul(vec3(1.18, 0.98, 0.84)).mul(0.86), bare.mul(0.42))); // (sandstone out of doors is a dusty red, not a brick's)
       col.mulAssign(mix(float(1), damp.sub(0.5).mul(0.6).add(1), bare.mul(smoothstep(0.12, 0.03, px)))).assign(mix(col, vec3(grey.mul(1.7)), smoothstep(0.60, 0.78, texture(noiseTexture(), vec2(u, v).div(7.7).add(0.4)).b).mul(bare).mul(flat).mul(0.40)));
       const a = id.mul(2.4).sub(0.4), q = vec2(u.mul(cos(a)).add(v.mul(sin(a))), v.mul(cos(a)).sub(u.mul(sin(a)))).add(vec2(id, id2).mul(31)).toVar(), warp = texture(noiseTexture(), q.div(2.7)).rg.sub(0.5).toVar();
       const v1 = texture(noiseTexture(), vec2(q.x.div(5.5), q.y.div(1.3)).add(warp.mul(0.22))).r.toVar(), v2 = texture(noiseTexture(), vec2(q.x.div(1.9), q.y.div(0.47)).add(warp.mul(0.3))).g.toVar();
