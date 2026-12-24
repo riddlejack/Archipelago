@@ -697,6 +697,9 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             f = np.clip(detail[m] / max(mu, 0.05), 0.35, 2.2)
             # over a street the laser's brightness jumps from one flight to the next, and with every car and painted line
             base[m] *= (f ** (.12 if c == ASPHALT else .2 if c == PAVING else .75 if c in (COBBLE, GRAVEL) else .45))[:, None]
+    # no rock and no soil is bluer than it is green or red: what a satellite saw so lay in shade, and boulders on Milford Sound's shore came out violet
+    wild = np.isin(k, (SOIL, SAND, ROCK, GRAVEL, SCRUB, GRASS, FOREST, FIELD))
+    base[..., 2] = np.where(wild, np.minimum(base[..., 2], np.minimum(.98 * base[..., 1], 1.03 * base[..., 0])), base[..., 2])
     return np.clip(base, 0.01, 0.92).astype(np.float32)
 
 

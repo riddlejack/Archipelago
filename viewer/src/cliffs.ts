@@ -1,7 +1,7 @@
 // Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, sign, sin, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  Discard, Fn, If, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, sign, sin, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import { RockLight, keeps } from './rock-light';
@@ -96,8 +96,8 @@ export class Cliffs {
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };
     const feet = (doc.water?.falls?.each ?? []).filter((f) => f.high > 6 && Math.hypot(f.foot[0], f.foot[2]) < 3000).slice(0, 3).map((f) => ({ at: f.foot, wide: f.wide, high: f.high }));
     if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss, feet), d.coat?.much);
-    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss, feet);
-    if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
+    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss, feet, c.near?.instead);
+    if (c.near) (mat as N).castShadowPositionNode = c.near.sunk(attribute('nk', 'vec4'));
     let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
     if (grain && made.length) {
       const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
@@ -142,7 +142,7 @@ export class Cliffs {
   }
 }
 
-function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null, feet: { at: number[]; wide: number; high: number }[] = []): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null, feet: { at: number[]; wide: number; high: number }[] = [], instead: N | null = null): THREE.MeshStandardNodeMaterial {
   const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
   strata.wrapS = THREE.RepeatWrapping;
   strata.magFilter = THREE.LinearFilter;
@@ -154,6 +154,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA'), pL = property('float', 'cL'), pW = property('vec3', 'cW'), pC = property('vec3', 'cC'), pO = property('vec3', 'cO'), pS = property('float', 'cS');
   mat.colorNode = Fn(() => {
     const p = vec3(skin.at).toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
+    if (instead) If(length(p.sub(G!.eye)).lessThan(instead), () => { Discard(); }); // (near-face.ts draws it)
     // far off the mesh is coarser than the survey, which then says how the rock is cut up
     const open = float(1).toVar(), ledge = float(0).toVar();
     if (finer) {
