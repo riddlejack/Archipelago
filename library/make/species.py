@@ -467,7 +467,7 @@ like("quercus-robur", "konara oak", "Quercus serrata", "oak", 16, 6.2, .27, "#57
 like("fraxinus-pennsylvanica", "Chinese wingnut", "Pterocarya stenoptera", "oak", 22, 9.2, .48, "#4c7437", ("#9a9387", "#433c34"), ("Pterocarya *", "Cyclocarya *"),
      compound=dict(pairs=8, size=.3), long=.36, climb=.2, droop=.15, leader=.3, sprays=2300, spray=1.2, crown=DOME, scan="willow_old", broad=.8, stretch=1.2, flute=.13, flare=.9, wide=.82, teeth=18, bite=.005,
      fork=.6, crook=.04, flower=dict(colour="#9db45c", petals=2, size=.07, many=30, share=.1, grow=1.0, spike=True, girth=.045, wide=1.1, months=(5.3, 9.8), twigs=.45, plumb=True))
-like("fraxinus-excelsior", "walnut", "Juglans regia", "oak", 17, 8.2, .42, "#5b7f41", ("#a19b8e", "#4c463c"), ("Juglans *", "Carya *"), base=.17, climb=.25, leader=.15, limbs=5, crown=DOME, fill=.42, sprays=2100, spray=1.05,
+like("fraxinus-excelsior", "walnut", "Juglans regia", "oak", 17, 8.2, .42, "#5b7f41", ("#a19b8e", "#4c463c"), ("Juglans *", "Carya *"), base=.17, climb=.25, leader=.3, limbs=5, uneven=.7, crown=DOME, fill=.42, sprays=2100, spray=1.05,
      compound=dict(pairs=3, size=.42), long=.34, shape="~oval", wide=.95, teeth=None, bite=None, scan="camphor", broad=1.5, stretch=1.7, autumn=("#c2a23c", "#a58735"), tip=.024)
 like("fraxinus-pennsylvanica", "pagoda tree", "Styphnolobium japonicum", "locust", 17, 7.4, .36, "#4f7739", ("#86806f", "#3c372e"), ("Styphnolobium *", "Maackia *"),
      compound=dict(pairs=6, size=.185, angle=1.25, arch=.42), shape="~oval", wide=.92, teeth=None, bite=None, long=.215, crown=ROUND, leader=.2, twig="#5d7045", tufts=60, gather=.4, stretch=1.3, hang=.6,
@@ -506,8 +506,9 @@ like("shorea-robusta", "yang", "Dipterocarpus alatus", "tropical", 38, 9.8, .75,
 like("tilia-europaea", "candlenut", "Aleurites moluccanus", "tropical", 15, 6.4, .36, "#66874a", ("#a29c90", "#6a645a"), ("Aleurites *", "Macaranga *", "Mallotus *", "Vernicia *"), autumn=None, back="#aebd9c",
      shape="~ovate", long=.26, crown=DOME, ranks=None, scan="maple", gloss=.45, wide=1.15, wave=.14, stalk=.34, hang=1.4, curl=.15, teeth=None, bite=None, lop=None, ribs=5, fill=.4, tufts=55, gather=.62,
      leader=.12, fork=.55, limbs=5, climb=.35, tip=.026, stem=c("#a6a88a"), twigs=T(4, .42, .6, sub=0, end=8, rosette=.95, bare=.7, clear=.6, stray=.25))
-like("azadirachta-indica", "gumbo-limbo", "Bursera simaruba", "tropical", 12, 6.2, .36, "#5b8341", ("#a45f42", "#6f5138"), ("Bursera *", "Commiphora *"), compound=dict(pairs=3, size=.42), shape="~oval",
-     sickle=None, teeth=None, bite=None, long=.27, scan="plane_flaking", base=.3, tip=.026, climb=.35, crook=.07, sprays=1800, limbs=5, broad=.5, stretch=.8, fill=.34, fork=.5, leader=.1, uneven=.65, elbow=.8)
+like("azadirachta-indica", "gumbo-limbo", "Bursera simaruba", "tropical", 12, 6.2, .36, "#5b8341", ("#b06a4a", "#7c5a3e"), ("Bursera *", "Commiphora *"), compound=dict(pairs=3, size=.42), shape="~oval",
+     sickle=None, teeth=None, bite=None, long=.27, scan="sycamore", base=.3, tip=.026, climb=.35, crook=.07, sprays=1100, limbs=5, broad=.7, stretch=1.0, fill=.27, fork=.5, leader=.1, uneven=.8, elbow=.8,
+     tufts=40, gather=.65)
 like("quercus-ilex", "ohia", "Metrosideros polymorpha", "oak", 12, 4.0, .26, "#5e6e49", ("#8f897e", "#4b463e"), ("Metrosideros *",), shape="~round", long=.055, spray=.65, uneven=.75, crook=.08, back=None,
      twig="#7c5a48", flower=dict(colour="#c4281c", stamens=110, size=.62, many=1, share=.045, grow=1.35, months=(1, 13), twigs=.4), fork=.4, stretch=1.4)
 

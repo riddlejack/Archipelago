@@ -524,7 +524,7 @@ def _curve(p: np.ndarray, s: np.ndarray) -> np.ndarray:
     return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f**2 + (3 * b - a - 3 * c + d) * f**3)
 
 
-def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict]:
+def _leaves(s: dict, rng, most: int, back=None, fruit: bool | str = False) -> tuple[dict, dict]:
     """Every leaf of every twig, folded along its midrib and hung a little its own way; and the twigs' own wood."""
     k = s["cards"]
     P, N, T, C, W, w0 = [], [], [], [], [], 0
@@ -596,7 +596,7 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
             nn = np.concatenate([np.concatenate([nn[:, :3], nm], 1), np.concatenate([nm, nn[:, 3:]], 1)])
             nn /= np.maximum(np.linalg.norm(nn, axis=2), 1e-9)[..., None]
             tint, bloom = np.tile(tint, (2, 1)), np.tile(bloom, 2)
-        if bloom.any() and fruit:  # round: as sixteen patches of three by two corners, wearing the middle of its picture
+        if bloom.any() and fruit and fruit != "truss":  # round: as sixteen patches of three by two corners, wearing the middle of its picture
             b = np.nonzero(bloom)[0]
             r = wide[b] * .47
             xh, yh = x[b] / L[b], y[b] / np.linalg.norm(y[b], axis=1)[:, None]

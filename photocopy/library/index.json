@@ -303,12 +303,6 @@
    "flute": 0.09,
    "stretch": 1.7,
    "broad": 0.9,
-   "upper": [
-    0.4125,
-    0.3864,
-    0.3467,
-    0.42
-   ],
    "under": [
     3.8424,
     2.3657,
@@ -333,6 +327,12 @@
    "for": [
     "Acer freemanii",
     "Acer negundo"
+   ],
+   "upper": [
+    0.4125,
+    0.3864,
+    0.3467,
+    0.42
    ]
   },
   "acer-saccharum": {
@@ -844,13 +844,6 @@
    ],
    "scan": "birch",
    "flute": 0.03,
-   "slim": 0.05,
-   "upper": [
-    0.6939,
-    0.6172,
-    0.5333,
-    0.04
-   ],
    "under": [
     1.18,
     1.12,
@@ -876,6 +869,13 @@
     "Betula ermanii",
     "Betula alleghaniensis",
     "Betula neoalaskana"
+   ],
+   "slim": 0.05,
+   "upper": [
+    0.6939,
+    0.6172,
+    0.5333,
+    0.04
    ]
   },
   "bursera-simaruba": {
@@ -885,16 +885,16 @@
    "look": "tropical",
    "h": 12,
    "r": 6.2,
-   "sprays": 1879,
+   "sprays": 1137,
    "leaf": [
-    0.1093,
-    0.2322,
-    0.0583
+    0.1091,
+    0.2319,
+    0.0581
    ],
    "twig": [
-    0.129,
-    0.137,
-    0.0478
+    0.1291,
+    0.1365,
+    0.0477
    ],
    "gloss": 0.4,
    "through": 0.5,
@@ -902,28 +902,28 @@
    "dry": false,
    "bark": [
     [
-     0.3712,
-     0.1144,
-     0.0545
+     0.4342,
+     0.1441,
+     0.0685
     ],
     [
-     0.159,
-     0.0823,
-     0.0395
+     0.2016,
+     0.1022,
+     0.0482
     ]
    ],
-   "scan": "plane_flaking",
+   "scan": "sycamore",
    "flute": 0.03,
-   "stretch": 0.8,
-   "broad": 0.5,
+   "stretch": 1.0,
+   "broad": 0.7,
    "under": [
     1.18,
     1.12,
     1.35
    ],
    "skin": 0,
-   "size": 556440,
-   "cover": 0.429,
+   "size": 426529,
+   "cover": 0.437,
    "for": [
     "Bursera *",
     "Commiphora *"
@@ -2984,12 +2984,6 @@
    "scan": "cypress",
    "flute": 0.05,
    "stretch": 1.5,
-   "upper": [
-    0.5271,
-    0.3231,
-    0.2016,
-    0.28
-   ],
    "under": [
     1.18,
     1.12,
@@ -3002,6 +2996,12 @@
     "Lophostemon *",
     "Syncarpia *",
     "Tristaniopsis *"
+   ],
+   "upper": [
+    0.5271,
+    0.3231,
+    0.2016,
+    0.28
    ]
   },
   "magnolia-grandiflora": {
@@ -4767,12 +4767,6 @@
    "flute": 0.1,
    "stretch": 1.5,
    "broad": 1.5,
-   "upper": [
-    0.2831,
-    0.2582,
-    0.2016,
-    0.55
-   ],
    "under": [
     1.18,
     1.12,
@@ -4797,6 +4791,12 @@
     "Populus nigra",
     "Populus x canadensis",
     "Populus trichocarpa*"
+   ],
+   "upper": [
+    0.2831,
+    0.2582,
+    0.2016,
+    0.55
    ]
   },
   "populus-nigra-italica": {
@@ -6318,7 +6318,7 @@
    "scan": "cherry",
    "flute": 0.03,
    "stretch": 1.0,
-   "fruit": true,
+   "fruit": "truss",
    "under": [
     1.18,
     1.12,
