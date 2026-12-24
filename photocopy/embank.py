@@ -255,6 +255,11 @@ def lay(w) -> None:
         w.ground[0] = np.where(walk, level + 1.35, w.ground[0]).astype(np.float32)
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
+    if fine and level is not None and w.data.get("wet") and (out := w.data["wet"].get(0)) is not None and out.any():  # out in the stream the survey met bridges and barges, not walls
+        stream = ndimage.distance_transform_edt(out) * g.cell > 1.6
+        if stream.any():
+            low = float(np.percentile((survey - level)[stream], 30))  # as the survey has the water itself
+            survey = np.where(stream & (survey - level > low + .7), level + low, survey).astype(np.float32)
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
     step &= ~_driven(w, g)
     if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
@@ -446,8 +451,8 @@ def cut(w):
     return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
 
 
-def stone(where: str, plain):
-    """What such walls are built of there."""
+def stone(where: str, plain, p: dict | None = None):
+    """What such walls are built of there. One river is walled in one stone: `kin` keeps its pieces alike."""
     from . import facades as fa
     walls, skin, trim = {
         "france": (("#b3ab9c", "#a9a192", "#bcb4a6"), fa.ASHLAR, ("#c2bbad", "#b7b0a2")), "italy": (("#a5937a", "#9b8b76", "#b09f86"), fa.ASHLAR, ("#c3b8a4",)), "iberia": (("#b3a58a", "#a99d88"), fa.ASHLAR, ("#c4baa6",)),
@@ -455,6 +460,8 @@ def stone(where: str, plain):
         "germany": (("#9a9184", "#a3988a", "#8d8477"), fa.ASHLAR, ("#b1aaa0",)), "alps": (("#918b80", "#9d978c"), fa.ASHLAR, ("#aaa59b",)), "east_europe": (("#978e80", "#a1998b"), fa.ASHLAR, ("#b1aa9e",)), "balkans": (("#b3a88f", "#a79c85"), fa.ASHLAR, ("#c2b9a5",)),
         "greece": (("#b9ae98", "#ada38f"), fa.ASHLAR, ("#cbc3b2",)), "levant": (("#c2ae88", "#b7a480"), fa.ASHLAR, ("#cdbd9c",)), "caucasus": (("#94897a", "#8a8073"), fa.ASHLAR, ("#aca497",)),
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))
+    if p and (p.get("under") or skin == fa.ASHLAR):  # by a river it is of big blocks, black with crust and green where the water stands (viewer/src/facade.ts reads that off `stain` and `reveal`)
+        return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#7d7a73",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
     return replace(plain, walls=walls, skin=skin, trim=trim, roof=("#7d7a73", "#86827a"))
 
 
@@ -462,6 +469,7 @@ def things(w):
     """(outline, tags) of each piece of wall."""
     if not w.data.get("embanked"):
         return
+    from . import ships
     over = [f.geom.buffer(surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString"]
     over = shapely.STRtree(over) if over else None
     crag, own = w.data.get("cliff", {}).get(0), _native(w)
@@ -472,7 +480,7 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True,
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
 
 

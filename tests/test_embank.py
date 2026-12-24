@@ -52,6 +52,14 @@ def test_a_house_built_out_over_the_water_has_the_wall_round_it():
     assert front.intersection(got).length > 25
 
 
+def test_a_bridge_in_the_survey_is_no_wall_across_the_river():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.where((abs(z) < 6) & (abs(x) < 34) & (x > -12), .5, w.data["survey"]).astype(np.float32)  # what the laser left of it
+    embank.lay(w)
+    assert w.data["embanked"] and all(np.all(abs(line[:, 0]) > 27) for line, *_ in w.data["embanked"])
+
+
 def test_open_country_has_no_walls():
     w = quay(3.0)
     w.data["near"]["building"] = w.data["near"]["building"][:2]

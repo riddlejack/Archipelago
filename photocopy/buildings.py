@@ -1383,6 +1383,9 @@ def raise_all(w, log) -> None:
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
     rails = halls.tracks(w)
+    greens = [f.geom for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.props.get("class") in ("park", "garden", "grass", "playground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 1500]
+    greens = shapely.union_all(greens) if greens else shapely.Polygon()
+    shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
     for (p, poly, near, xy), beside, count, by, thick in zip(raw, company, crowd, close, dense):
         lone, apart = not thick, by < 5
@@ -1439,8 +1442,11 @@ def raise_all(w, log) -> None:
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
-            if poly.area < 45 and (not home or w.place.get("cc") in ("US", "CA")) and not p.get("facade_material") and any(q.distance(poly) < 2 for q in w.data.get("open") or ()):
-                p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None}  # a kiosk on a square in a city: no small house with chimneys
+            hut = poly.area < 70 and not beside and count > 60 and near and p.get("class") in (None, "kiosk", "toilets", "retail", "service") and greens.contains(poly.centroid)  # in a town's park
+            if not p.get("facade_material") and (hut or poly.area < 45 and (not home or w.place.get("cc") in ("US", "CA")) and any(q.distance(poly) < 2 for q in w.data.get("open") or ())):
+                p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, **({"num_floors": 1} if hut else {})}  # a kiosk on a square in a city: no small house with chimneys
+                if hut:
+                    guess, laser = min(guess or 3.4, 3.8), None
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
