@@ -480,8 +480,8 @@ export async function houses(plot: Plot): Promise<Part> {
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
     // (whole blocks of flats are seldom painted as brightly as a house is: the higher, the paler)
     if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - 0.6 * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
-    // (boards painted pale show no grain, and raw ones are never white)
-    if (f[3] === BOARDS && Math.min(f[0], f[1]) > 0.38) f[3] = CLAPS;
+    // (boards painted pale, or in ochre, show no grain, and raw ones are neither)
+    if (f[3] === BOARDS && (Math.min(f[0], f[1]) > 0.38 || (f[1] > 0.22 && f[2] < 0.45 * f[1]))) f[3] = CLAPS;
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;
     for (const q of [0, 1, 2]) f[4 + q] = roofed ? (roofed[q] * 0.5 + mean * 0.5) * 0.7 : f[4 + q] * old;

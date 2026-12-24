@@ -61,3 +61,14 @@ def test_a_kit_gets_the_library_of_today(tmp_path):
     assert kit["trees"]["library"][0]["sprays"] == library.assets()["washingtonia-robusta"]["sprays"]
     assert kit["paving"]["skins"]["list"][0]["sizes"][0]["metres"] < 99
     assert asked["lib"] == kits.stamp(tmp_path) != "old"
+
+
+def test_a_city_drives_as_the_city_whose_ward_it_is_named_after():
+    from photocopy import traffic_tables
+    said = lambda cc, rc: dict(bodies=dict(traffic_tables.traffic(cc, rc).bodies), busy=1)
+    london = dict(id="gb-london", kind="city", cc="GB", rc="GB-ENG", doc=dict(traffic=said("GB", "GB-ENG")))
+    kits._drive(london)
+    assert london["doc"]["traffic"]["busy"] == 1.9 and london["doc"]["traffic"]["bodies"]["bus"] > said("GB", "GB-ENG")["bodies"]["bus"]
+    village = dict(london, kind="country", doc=dict(traffic=said("GB", "GB-ENG")))
+    kits._drive(village)
+    assert village["doc"]["traffic"]["busy"] == 1

@@ -436,6 +436,22 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
     return short(kit)
 
 
+def _drive(kit: dict) -> None:
+    """The traffic of the city a kit stands for. The map calls the middle of Bangalore by its ward, Tokyo's by Shinjuku, and the table of traffic knows neither."""
+    from dataclasses import asdict
+
+    from . import traffic_tables
+    if kit.get("kind") != "city" or not kit.get("cc") or not kit["doc"].get("traffic"):
+        return
+    word = traffic_tables._name(kit["id"].split("-", 1)[1].replace("-", " "))
+    flat = word.replace(" ", "")
+    name = next((n for cc, n in traffic_tables._TOWNS if cc == kit["cc"] and (n.replace(" ", "") == flat or n.split()[0] == flat)), None)
+    if not name:
+        return
+    said = [json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"], town)))) for town in (None, name)]
+    kit["doc"]["traffic"].update({k: v for k, v in said[1].items() if v != said[0].get(k)})
+
+
 def renew(kit: dict, lib: Path) -> None:
     """Give a finished kit the library of today: its trees, twigs and surfaces as they are now, what the kit says of them and the files in `lib` alike."""
     from . import library
@@ -461,6 +477,7 @@ def renew(kit: dict, lib: Path) -> None:
             for q in v:
                 go(q)
     go(kit)
+    _drive(kit)
     for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
         kind, _, rest = f.partition("_")
         if kind in packs and (packs[kind] / rest).is_file():
