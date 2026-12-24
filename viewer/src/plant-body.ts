@@ -58,11 +58,11 @@ export class Plant {
       const rings: number[][] = [], lid: number[] = [], out = net ? 1.10 : 0.84, up = Array(K).fill(0), was = Array.from({ length: K }, () => [0, 0]);
       this.group(net ? -1.2 : -1, hub); // where there is only enough for one of the two, the leafy one
       for (const k of [0, 1, 2]) rings.push(Array.from({ length: K }, (_, i) => {
-        const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 1 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf;
+        const j = i * 2 + (k === 2 ? 1 : 0), a = turn[j], x = Math.cos(a), z = Math.sin(a), f = 0.72 + r() * 0.40, jag = net ? 0.80 + r() * 0.42 : 1, q = [foot, waist, brow][k][j] * [0.88, 1, 0.74][k] * out * jag, y = k === 0 ? -0.04 * tall : k === 1 ? Math.min(0.46 * tall, above(x * q, z * q) * 0.7) : above(x * q, z * q) * (net ? 0.84 + r() * 0.30 : 0.88), hue = k ? mixed(leaf, top, k * 0.4) : leaf;
         if (k) up[i] += Math.hypot(was[i][0] - q, was[i][1] - y);
         was[i] = [q, y];
         // the drawing lies along the slope, and flat on the top, so that its tufts are as large on a mat as on a ball
-        const n = new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), c: C3 = [hue[0] * f, hue[1] * f, hue[2] * f], cell = net ? NET : BODY, seen = -[0.26, 0.66, 1][k];
+        const n = new V(x + (r() - 0.5) * 0.5, [0.35, 0.9, 2.2][k], z + (r() - 0.5) * 0.5).normalize(), c: C3 = [hue[0] * f, hue[1] * f, hue[2] * f], cell = net ? NET : BODY, seen = -[0.40, 0.76, 1][k];
         if (k === 2) lid.push(this.vert(x * q, y, z * q, n, ...onSheet(cell, Math.max(-1, Math.min(1, (x * q) / wide)), Math.max(0, Math.min(1, 0.5 + (z * q) / wide / 2))), c, seen));
         return this.vert(x * q, y, z * q, n, ...onSheet(cell, -0.86 + (j % 4) * 0.57, Math.min(1, (up[i] * 0.55) / wide)), c, seen);
       }));

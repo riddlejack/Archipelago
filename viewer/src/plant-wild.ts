@@ -48,7 +48,7 @@ export function tussock(seed: number, leaf: C3, bloom: C3 | null, H: number): Gr
 export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: number, ring = false): Grown {
   const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], rad = H * R, bumps = Array.from({ length: 5 }, () => ({ d: dirOn(r).setY(0.4 * r()).normalize(), k: 0.10 + r() * 0.14 })), N = Math.round(Math.min(700, 280 + 460 * rad));
   const straw: C3 = [.43, .345, .185], ash: C3 = [.34, .305, .24], own = mixed(mixed(straw, ash, 0.20 + r() * 0.2), leaf, 0.12 + r() * 0.2), gap = r() * 6.283;
-  g.trim = true; // (needles grown to twice their size are straps)
+  g.trim = g.faced = true; // (needles grown to twice their size are straps, and a picture of so many that each is thinner than a dot comes out black)
   for (let i = 0; i < N; i++) {
     const v = 1 - (i + 0.5) / N * 1.02, s = Math.sqrt(1 - v * v), a = i * GOLDEN, d = new V(s * Math.cos(a), Math.max(0, v), s * Math.sin(a)), swell = 0.86 + bumps.reduce((t, b) => t + b.k * Math.max(0, d.dot(b.d)) ** 3, 0), len = (0.16 + r() * 0.15) * Math.min(1.2, 0.5 + H);
     const p = new V(d.x * rad * swell, d.y * H * swell * 0.94, d.z * rad * swell);
@@ -72,7 +72,7 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
     g.group(0.2 + r() * 0.7, f);
     g.card(f, way.multiplyScalar(len), flat(a).multiplyScalar(len * 0.2), SPIKELET, UP, scale(bloom, 0.8 + r() * 0.4), 0.95, undefined, 0.85);
   }
-  return done(g, tops, scale(own, 0.85), r, H);
+  return done(g, tops, scale(own, 1.12), r, H);
 }
 
 /** Bracken: a few fronds from one creeping root, each alone on a tall stalk, its blade bent over level and three times cut. */

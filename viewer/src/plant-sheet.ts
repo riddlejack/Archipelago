@@ -14,7 +14,7 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
-const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT, SPIKES], CROWD = 100;
+const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT], CROWD = 100;
 /** those of them that stand up side by side like fingers, and don't spread into a fan */
 const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
@@ -165,14 +165,6 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     g.restore();
   };
-  if (cell === SPIKES + CROWD) { // and a side of the whole cushion: hundreds of them, each a hair
-    for (let k = 0; k < 190; k++) {
-      const q = k / 190, x0 = (r() - 0.5) * 236, y0 = -(1 - q) * 150 * (1 - Math.abs(x0) / 190), a = x0 / 210 + (r() - 0.5) * 1.0, L = 46 + r() * 58;
-      g.strokeStyle = grey((80 + r() * 96) * (0.72 + 0.4 * (1 - q)), r() < 0.72 ? 0.02 + r() * 0.12 : -0.10); g.lineWidth = 0.9 + r() * 0.5;
-      g.beginPath(); g.moveTo(x0, y0); g.lineTo(Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), Math.max(-250, y0 - Math.cos(a) * L)); g.stroke();
-    }
-    return;
-  }
   if (cell === TUFT + CROWD) { // a whole tussock from a few steps off: hundreds of blades, each a hair, dark at the heart
     for (let k = 0; k < 330; k++) {
       const q = k / 330, a = (r() - 0.5) * (2.3 - q * 1.1), L = (150 + r() * 96) * (1 - Math.abs(a) * 0.12), x0 = (r() - 0.5) * 60 + a * 14, sag = Math.abs(a) * (34 + r() * 60), ex = x0 + Math.sin(a) * L * 0.62, ey = -Math.cos(a * 0.8) * L + sag;

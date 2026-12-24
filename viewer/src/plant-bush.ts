@@ -221,7 +221,8 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   for (const t of tufts) if (!t.dead) air.add(t.p);
   const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, Math.min(1.1, o.bloom.share * 1.3)) : bloom && (o.bloom?.cell === CORYMB || o.bloom?.cell === HEADS) ? mixed(leaf, bloom, o.bloom.share * 0.6) : leaf;
   const wands = o.wands ? o.wands.colours[1] ?? bloom : null, showy = !!o.wands && !o.wands.colours.length;
-  g.shell(live, scale(wands && !showy ? mixed(leaf, wands, 0.30) : leaf, 0.92), mulberry(seed + 1), wands ? mixed(top, wands, showy ? 0.75 : 0.45) : top, H); // (too far for its seed stalks to be told apart, their straw is in its colour)
+  const dusty = Math.min(1, Math.max(0, (leaf[2] / leaf[1] - 0.52) / 0.2)); // (gray brush shows its bark and last year's leaves between this year's, near by as from far)
+  g.shell(live, scale(mixed(scale(wands && !showy ? mixed(leaf, wands, 0.30) : leaf, 0.92), [.27, .215, .14], 0.24 * dusty), 1 + 0.22 * dusty), mulberry(seed + 1), wands ? mixed(top, wands, showy ? 0.75 : 0.45) : top, H); // (too far for its seed stalks to be told apart, their straw is in its colour)
   if (o.dense) g.heart(live, o.cells[0], Math.round(Math.min(260, 60 + 420 * rad)), o.len[1] * big, o.aspect, scale(mixed(leaf, o.wood, 0.25), 0.8), mulberry(seed + 2), 0.3, 0.86);
   // which way is out, felt from where the others stand
   const N = tufts.map((t) => {
