@@ -55,7 +55,7 @@ def test_nobody_lights_the_lanes_of_a_dead_city():
 
 def test_a_palace_that_nobody_lives_in_keeps_its_roofs():
     from photocopy.sources.overture import Feature
-    halls = [Feature(shapely.box(0, 60 * k, 30, 60 * k + 14), {"id": n, "names": {"primary": n}}) for k, n in enumerate(["太和殿", "中和殿", "保和殿", "太和门", "乾清宫"])]
+    halls = [Feature(shapely.box(0, 45 * k, 30, 45 * k + 14), {"id": n, "names": {"primary": n}}) for k, n in enumerate(["太和殿", "中和殿", "保和殿", "太和门", "乾清宫"])]
     sights = [Feature(shapely.Point(10 * k, 0), {"basic_category": "historic_site"}) for k in range(6)]
     near = dict(building=halls, place=sights, segment=[])
     assert len(ruins.fallen(near)) == 5 and not ruins.fallen(near, "CN")
