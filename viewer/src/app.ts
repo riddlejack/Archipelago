@@ -28,6 +28,7 @@ import { Show } from './show';
 import { moon, sun } from './astro';
 import { Paving } from './paving';
 import { posesAhead } from './people';
+import { loadKit } from './person-kit';
 import { blind } from './person-look';
 import { Rain } from './rain';
 import { Street } from './street';
@@ -41,6 +42,7 @@ import { makeFinish, type Finish } from './finish';
 import { nearLamps } from './glint';
 import { sparing } from './lets';
 import { plainMips } from './mips';
+import { sentAfter } from './buffers';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -124,6 +126,20 @@ export class App {
     this.src = new Source(base);
   }
 
+  /** What needs no world: the graphics card, and what all worlds share. A frame that waits for its draft does it meanwhile (stage.ts). */
+  static begin(q: URLSearchParams): Promise<THREE.WebGPURenderer> {
+    return (App.begun ??= (async () => {
+      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init();
+      if (q.has('early')) { noiseTexture(); posesAhead(); App.shared(); loadKit().catch(() => undefined); }
+      await there;
+      return renderer;
+    })());
+  }
+  private static begun: Promise<THREE.WebGPURenderer> | null = null;
+  /** the close-up layers beside the page */
+  private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
+  private static layers: ReturnType<typeof detailLayers> | null = null;
+
   async start(): Promise<void> {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
@@ -131,9 +147,7 @@ export class App {
     const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? Weather.load(doc, this.src, then).catch(() => null) : null;
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
-    const canvas = document.getElementById('view') as HTMLCanvasElement;
-    this.renderer = new THREE.WebGPURenderer({ canvas, antialias: true, forceWebGL: this.q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !this.q.has('norev') } as never);
-    await this.renderer.init();
+    this.renderer = await App.begin(this.q);
     const lost = this.renderer.onDeviceLost;
     this.renderer.onDeviceLost = (info) => { lost.call(this.renderer, info); this.halt(); this.onLost?.(info.message); };
     buildBlocksOnce();
@@ -144,6 +158,7 @@ export class App {
     this.follows = followers(this.renderer);
     slim(this.renderer);
     sparing(this.renderer);
+    sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
@@ -168,7 +183,7 @@ export class App {
     trees.catch(() => undefined);
     const tiles = Cliffs.tiles(this.src, doc, !!grain, column);
     tiles.catch(() => undefined);
-    const [layers, reliefs] = await Promise.all([detailLayers(new Source('')), Relief.load(this.src, doc)]);
+    const [layers, reliefs] = await Promise.all([App.shared(), Relief.load(this.src, doc)]);
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded);
@@ -290,6 +305,17 @@ export class App {
   private settle = 0;
   /** seconds the clock is behind the page's */
   private lost = 0;
+  /** Move the clock on to now. It starts with the first picture: a world that took a quarter of a minute to load had its whole street walk through that
+   *  quarter before anybody saw it. And no picture is more than a quarter of a second after the last: whatever holds the page up, or a tab that was left
+   *  and is come back to, goes on from where it was, rather than having to make up for the time it lost, which holds it up again. */
+  private tick(): void {
+    const now = performance.now() / 1000;
+    if (!this.ticks && !this.lost) this.lost = now - this.clock;
+    this.ticks = true;
+    this.lost = Math.max(this.lost, now - this.clock - 0.25);
+    this.clock = now - this.lost;
+  }
+  private ticks = false;
   private readonly exposure = uniform(new THREE.Vector3(1, 1, 1));
   private readonly opened = uniform(1);
   private beside = 1;
@@ -789,7 +815,7 @@ export class App {
     yield;
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
-    else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.clock = performance.now() / 1000 - this.lost;
+    else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.tick();
     this.aim();
     this.cliffs.update(this.camera, this.tall());
     yield;

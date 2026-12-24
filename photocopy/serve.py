@@ -22,6 +22,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         p = unquote(path.split("?")[0].split("#")[0])
         if self.world and p.startswith("/world/"):
             root, rest = self.world, p[len("/world/"):]
+        elif self.world and p.startswith("/files/") and len(up := self.world.resolve().parents) > 3:  # a world as `publish` lays it out: what it shares with others lies four folders up
+            root, rest = up[3] / "files", p[len("/files/"):]
         elif self.many and p.startswith("/worlds/"):
             root, rest = self.many, p[len("/worlds/"):]
         else:

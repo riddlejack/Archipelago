@@ -285,7 +285,7 @@ export function slim(renderer: THREE.WebGPURenderer): void {
           const now = Math.min(most, rows - r);
           if (load && load + now * across > AT_ONCE * 32) { device.queue.submit([e.finish()]); e = device.createCommandEncoder(); load = 0; }
           load += now * across;
-          const ask = device.createBuffer({ size: 32, usage: B.UNIFORM, mappedAtCreation: true });
+          const ask = device.createBuffer({ size: 32, usage: B.UNIFORM | B.COPY_DST, mappedAtCreation: true });
           new Uint32Array(ask.getMappedRange()).set([m, l, wide(m), srgb ? 1 : 0, r * 8]);
           ask.unmap();
           asks.push(ask);
