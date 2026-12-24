@@ -250,7 +250,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       // (and in its clefts, where water runs last and the sun never dries it, it is black with it, more here and less there)
       const damp = smoothstep(0.95, 0.60, paint.a.mul(laid.open.mul(0.5).add(0.5))).mul(texture(noiseTexture(), vec2(p.x.add(p.z).div(4.1), p.y.div(9.7))).r.mul(1.4).add(0.1).clamp(0, 1)).mul(smoothstep(90, 25, dist)).toVar();
       col.mulAssign(mix(vec3(1), vec3(0.42, 0.40, 0.39), damp));
-      col.mulAssign(vec3(1 + 0.03 * film, 1 - 0.02 * film, 1 - 0.27 * film));
+      col.mulAssign(vec3(1 - 0.15 * film, 1 - 0.18 * film, 1 - 0.34 * film)); // (and it is darker than a clean break: 88 to 103 of 255 from the river was tan)
       col.assign(mix(col, c.colour, on));
       // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
       const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
