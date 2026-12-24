@@ -50,7 +50,7 @@ def face_veil(s, y, lo, **o):
                 bits=[("projector", .68 * s, y - .030, .030), ("projector", .80 * s, y - .026, .030), ("projector", .92 * s, y - .018, .028)], lines=[("drl", [q(.57, .008), q(.88, .024), q(1.09, .048)], .010)])
     return dict(lamps=[lamp], head=(.76 * s, y), plate=y - .19, badge=y - .035, badge_r=.034, grilles=[
         dict(p=[(-.3, lo), (.60 * s, lo), (.80 * s, lo + .04), (.76 * s, lo + .12), (.52 * s, lo + .150), (-.3, lo + .150)], n=4, t=.010, mat="gloss", deep=.055)],
-        press=[(1, 0, .84 * s, (lo - .03, lo + .02), (lo + .20, lo + .15), .025, .06), (1, .84 * s, 1.0 * s, (lo + .06, lo + .10), (y - .14, y - .14), .016, .05)],
+        press=[(1, 0, .84 * s, (lo - .03, lo + .02), (lo + .20, lo + .15), .018, .07), (1, .84 * s, 1.0 * s, (lo + .06, lo + .10), (y - .14, y - .14), .016, .05)],
         patches=[("nose", poly([q(-.3, -.075), q(.545, -.075), q(.545, .018), q(-.3, .010)], .004), 0, "gloss", .004), ("nose", rect(-.3, y + .014, .56 * s, y + .023), 0, "drl", .002)], gaps=[("nose", [(-.1, y - .30), (.60 * s, y - .29), (.86 * s, y - .16), (.93 * s, y - .075)], .06)])
 
 
@@ -72,7 +72,7 @@ def face_wall(s, y, lo, **o):
                 bits=[("projector", .690 * s, y + .048, .036), ("projector", .815 * s, y + .048, .036), ("projector", .935 * s, y + .046, .034)], lines=[("drl", [q(.915, -.218), q(.915, -.012), q(.88, .008), q(.615, .008)], .017)], panes=[("amber", [q(1.01, .020), q(1.09, .035), q(1.11, .088), q(1.02, .092)], .02)])
     c = o.get("bars", (.055, -.035, -.125))
     return dict(lamps=[lamp], head=(.76 * s, y + .04), plate=lo + .15, badge=y - .035, badge_r=.055, grilles=[
-        dict(p=[q(-.3, -.235), q(.54, -.235), q(.575, -.205), q(.575, .100), q(-.3, .100)], r=.018, n=9, m=14, style="mesh", t=.007, t2=.006, mat="gloss", frame="chrome", fw=.018, deep=.07, chrome=[(y + v, .026) for v in c]),
+        dict(p=[q(-.3, -.235), q(.54, -.235), q(.575, -.205), q(.575, .100), q(-.3, .100)], r=.018, n=6, m=9, style="mesh", t=.008, t2=.007, mat="gloss", frame="chrome", fw=.018, deep=.07, chrome=[(y + v, .026) for v in c]),
         dict(p=[(-.3, lo + .015), (.56 * s, lo + .015), (.62 * s, lo + .085), (-.3, lo + .085)], n=2, t=.012, mat="plastic", deep=.05),
         dict(p=[(.80 * s, lo + .115), (.97 * s, lo + .125), (.96 * s, lo + .20), (.81 * s, lo + .19)], r=.012, n=0, style="", mat="gloss", deep=.035)], fogs=[(.88 * s, lo + .155, .026)],
         press=[(1, 0, .70 * s, (lo - .02, lo - .02), (lo + .105, lo + .105), .020, .04), (1, 0, 1.4, (y - .30, y - .30), (y - .262, y - .262), .010, .03)], gaps=[("nose", [(-.1, y - .275), (.80 * s, y - .275), (.90 * s, y - .225)], .03)])
@@ -230,7 +230,7 @@ def coupe_cross():
     """A tall electric car with a saloon's falling roof."""
     return car("suv_small", 2022, zf=2.36, zr=-2.39, axle=(1.47, -1.42), r=.365, tw=.245, half=.955, sill=.190, bonnet=(.865, .985, 1.045), cowl=(1.20, 1.065), screen=(.20, 1.535), peak=(-.36, 1.615), glass=((-1.42, 1.505), (-2.16, 1.19)), box2=True, back=-1.70,
                belt=((.8, 1.055), (-1.8, 1.165)), rear_line=((-1.96, 1.16), (-1.18, 1.56)), kick=(-1.10, .07), face=(face_veil, .815), tail=(tail_beam, 1.02, dict(down=.07, badge=.965)), pillars=(-.22, -1.12), trim="gloss", clad=.040, clad_y=.30, tint=True, handle="flush", black_roof=(.13, -1.30, .55), badge="ring", spoil=True,
-               wheels=("w_aero", "w_fork", "w_vee"), share=1.2, rear_plate=.70, ribs=(.62, .40, .012), k_end=.04)
+               wheels=("w_aero", "w_fork", "w_vee"), share=1.2, rear_plate=.70, ribs=(.62, .40, .009), k_end=.04)
 
 
 def split():
@@ -261,7 +261,7 @@ def fullsize():
     """The longest American one, a pickup underneath."""
     return car("suv", 2021, zf=2.62, zr=-2.73, axle=(1.57, -1.50), r=.410, tw=.275, half=1.025, sill=.300, bonnet=(1.175, 1.265, 1.290), cowl=(1.26, 1.305), screen=(.70, 1.825), peak=(-.40, 1.925), glass=((-2.33, 1.875), (-2.56, 1.40)), box2=True, back=-2.56,
                belt=((.95, 1.27), (-2.3, 1.295)), rear_line=((-2.50, 1.295), (-2.34, 1.87)), face=(face_wall, 1.035), tail=(tail_strip, 1.10, dict(h=.60, u=.79, w=.12, reach=.09)), pillars=(-.04, -1.10), posts=(-1.70,), trim="chrome", roof_bars=(.2, -2.2, "chrome"), tint=True, rows=3, tuck=(.16, .15), tail_x=.76,
-               nose=[(.28, 2.42), (.34, 2.55), (.46, 2.61), (.70, 2.62), (1.06, 2.610), (1.17, 2.575), (1.24, 2.46), (1.30, 2.28)], wheels=("w_five", "w_fork", "w_dark"), where="US CA MX", share=.9, crown=.03, badge="hex", name="HEFT", garnish="gloss", handle="chrome", k_end=.03, k_corner=.07, soft=.5, ribs=(.74, .60, .020),
+               nose=[(.28, 2.42), (.34, 2.55), (.46, 2.61), (.70, 2.62), (1.06, 2.610), (1.17, 2.575), (1.24, 2.46), (1.30, 2.28)], wheels=("w_five", "w_fork", "w_dark"), where="US CA MX", share=.9, crown=.03, tris=(420, 1500, 3500), badge="hex", name="HEFT", garnish="gloss", handle="chrome", k_end=.03, k_corner=.07, soft=.5, ribs=(.74, .60, .020),
                plan=(.08, .13, 6), rplan=(.04, .08, 6), rear_plate=.98, creases=[([(-2.6, 1.13), (2.4, 1.10)], .014, .05, .08, [(-2.6, .9), (2.3, .7)]), ([(-1.1, .62), (1.15, .58)], .020, .03, .14, [(-1.12, 0), (-.8, 1), (.8, 1), (1.12, 0)])])
 
 
