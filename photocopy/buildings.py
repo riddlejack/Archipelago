@@ -1618,7 +1618,9 @@ def _once_each(raw: list) -> list:
         return raw
     tree = shapely.STRtree(great)
     within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
-    return [r for r in raw if not within(r[1])]
+    # (or its outline is cut out of the cathedral's: Cologne's south tower)
+    beside = lambda r: r[0].get("what") in ("church", "bell tower") and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    return [r for r in raw if not within(r[1]) and not beside(r)]
 
 
 def raise_all(w, log) -> None:
