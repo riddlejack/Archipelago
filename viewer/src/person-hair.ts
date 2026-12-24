@@ -55,6 +55,8 @@ export const HAIRS: Record<string, Hair> = {
   plait: { top: 0.010, side: 0.008, rough: 0.0015, knot: [1.600, -0.105, 0.016, 0], plaits: [1, 0, 0.42, 0.0165], comb: 'tied', wide: 0.014, lift: 0.002, locks: S },
   plaits: { top: 0.010, side: 0.008, rough: 0.0015, knot: [1.598, -0.078, 0.014, 0], plaits: [2, 0.052, 0.40, 0.0125], part: 0.0, comb: 'tied', wide: 0.014, lift: 0.002, locks: S },
   puff: { top: 0.007, side: 0.006, rough: 0.001, knot: [1.715, -0.105, 0.060, 0], comb: 'curl', len: 0.030, wide: 0.018, lift: 0.010, locks: O },
+  // what shows of a man's hair below a hat: over the ears and in the neck
+  under: { top: 0.001, side: 0.0065, rough: 0.002, comb: 'back', len: 0.040, wide: 0.012, lift: 0.003, locks: S },
 };
 export const HAIR_NAMES = Object.keys(HAIRS);
 const hairs = Object.values(HAIRS);

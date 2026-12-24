@@ -83,7 +83,12 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       if (piers && low < 1.3) for (const [q, r] of [[a, p[1]], [b, p[n - 2]]]) { const l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; pier(q[0], q[1], (r[0] - q[0]) / l, (r[1] - q[1]) / l, low + 0.18, col); }
     } else if (style === 'plaster') wall(p, up, 0.2, PLASTER, tone(pick(RENDER)), 0, up < 1.4 || dice(id, 'lid') < 0.4);
     else if (style === 'stone') { const w = builtOf(cc); wall(p, up * 0.8, 0.35, w.stuff, w.face, Math.min(w.course, 10), true); }
-    else if (style === 'boards') { const white = up < 1.2 && dice(id, 'white') < 0.45; wall(p, up, 0.035, WOOD, tone(white ? WHITE : pick(PALES[cc] ?? PALES.GB)), up < 1.2 ? 4 : 6, false); }
+    else if (style === 'boards') {
+      const white = up < 1.2 && dice(id, 'white') < 0.45, col = tone(white ? WHITE : pick(PALES[cc] ?? PALES.GB));
+      wall(p, up, 0.035, WOOD, col, up < 1.2 ? 4 : 6, false);
+      // the posts it hangs on, two steps apart
+      for (let i = 0; i < n; i += i + 3 < n ? 3 : Math.max(1, n - 1 - i)) { const k = Math.min(n - 1, i), q = p[k ? k - 1 : 1], l = Math.hypot(p[k][0] - q[0], p[k][1] - q[1]) || 1, ux = (p[k][0] - q[0]) / l, uz = (p[k][1] - q[1]) / l, e = [-1, 1].map((t) => [p[k][0] + ux * 0.05 * t, p[k][1] + uz * 0.05 * t]); wall(e, up + 0.09, 0.1, WOOD, col, 0, false); }
+    }
     else if (style === 'hedge') hedge(p, up < 1.3 ? 0.85 + 0.75 * dice(id, 'tall') : up, Math.floor(dice(id) * 1e6));
   };
   const steps = (a: number[], b: number[], step = 1.2): number[][] => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
@@ -109,10 +114,21 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   // ---- and those that everybody has there
   if (has) {
     const homes: Shape[] = [], sides = new Filed<Side>(8), drives = new Filed<[number, number, number, number, number]>(16);
+    // where shops and offices are, houses open on the pavement; and what the map has standing there is not walled in
+    const trade = new Filed<[number, number]>(32), stand = new Filed<[number, number]>(8);
+    for (const q of plot.map.place ?? []) if (q.kind === 1) trade.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+    for (const q of plot.map.infrastructure ?? []) if (q.kind === 1) stand.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+    const busy = (p: ArrayLike<number>): boolean => {
+      let x = 0, z = 0, near = 0;
+      const n = p.length / 2;
+      for (let i = 0; i < p.length; i += 2) { x += p[i] / n; z += p[i + 1] / n; }
+      for (const [a, b] of trade.near(x, z, 32)) { const d = Math.hypot(a - x, b - z); if (d < 9) return true; if (d < 32) near++; }
+      return near > 3;
+    };
     for (const s of plot.map.building ?? []) {
       const p = s.p[0];
       if (s.kind !== 3 || Math.max(Math.abs(p[0]), Math.abs(p[1])) > REACH + 50) continue;
-      const home = HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
+      const home = !busy(p) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
       for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) sides.put({ x: p[j], z: p[j + 1], ex: p[i] - p[j], ez: p[i + 1] - p[j + 1], who: home }, Math.min(p[i], p[j]), Math.min(p[i + 1], p[j + 1]), Math.max(p[i], p[j]), Math.max(p[i + 1], p[j + 1]));
     }
     for (const g of Object.values(plot.yards ?? {})) for (let s = 0; s < 26; s += 6) drives.put([g.x, g.z, g.nx, g.nz, g.half + 0.6], g.x + g.nx * s, g.z + g.nz * s);
@@ -128,7 +144,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       return far < most ? [who, far] : [-1, most];
     };
     const driven = (x: number, z: number): boolean => { for (const [a, b, u, v, w] of drives.near(x, z, 8)) { const s = (x - a) * u + (z - b) * v; if (s > -0.5 && s < 30 && Math.abs((z - b) * u - (x - a) * v) < w) return true; } return false; };
-    const free = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && !mapped[o] && field.read(x, z) > 0.3 && !solid(x, z) && !driven(x, z); };
+    const free = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && !mapped[o] && field.read(x, z) > 0.3 && !solid(x, z) && !driven(x, z) && ![...stand.near(x, z, 2.2)].some(([a, b]) => Math.hypot(a - x, b - z) < 2.2); };
     const wears = (id: string): Style => { const all = has.front.reduce((a, q) => a + q[1], 0); let u = dice(id, 'front') * all; for (const [s, n] of has.front) { u -= n; if (u < 0) return s; } return 'open'; };
     const pieces = (p: number[][], style: Style, up: number, id: string, piers: boolean): void => { let run: number[][] = []; for (const q of [...p, null]) { if (q && free(q[0], q[1])) { run.push(q); continue; } if (run.length > 2) { build(style, run, up, id, piers); out.made += run.length * 0.6; } run = []; } };
     const P = K.p, STEP = 0.6;
@@ -162,7 +178,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
         while (b < l.length && l[b].who === who) b++;
         const some = l.slice(a, b), deep = some.map((s) => s.far).filter((d) => d > 0 && d < 19).sort((p, q) => p - q), far = deep[deep.length >> 1] ?? 0;
         if (who >= 0 && far > 1.1 && (b - a) * STEP > 3) {
-          const id = homes[who].id, style = wears(id), up = has.high * (0.85 + 0.35 * dice(id, 'high')), dug = some.some((s) => driven(s.x, s.z));
+          const id = homes[who].id, worn = wears(id), style: Style = worn === 'boards' && far < 2.2 ? 'open' : worn, up = has.high * (0.85 + 0.35 * dice(id, 'high')), dug = some.some((s) => driven(s.x, s.z));
           if (style !== 'open') {
             // a gap for whoever comes on foot, unless they walk up the drive
             const gate = dug && dice(id, 'gate') < 0.6 ? -9 : (0.25 + 0.5 * dice(id, 'door')) * some.length, line = some.map((s, i) => (Math.abs(i - gate) * STEP < 0.62 ? null : [s.x, s.z]));

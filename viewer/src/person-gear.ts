@@ -105,9 +105,9 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   o.p.set(nx * R, y, HEAD_Z + nz * R - (name === 'beanie' ? 0.012 * smooth(1.70, 1.775, y) : 0));
   if (name === 'mitre' && r < 10) {
     // up from the brow the ring goes flat; row 1 is its rim, highest in the middle, and row 0 the cloth folded in between the panels
-    const t = r ? (9 - r) / 8 : 1, half = 0.092 + 0.012 * sin(PI * 0.6 * t), rim = low + (H.crown - low) * (r ? 1 - 0.52 * abs(S) ** 1.75 : 0.48), k = smooth(0, 0.75, t);
+    const t = r ? (9 - r) / 8 : 1, half = 0.090 + 0.013 * min(t / 0.55, 1), rim = low + (H.crown - low) * (r ? 1 - 0.54 * abs(S) ** 1.12 : 0.46), k = smooth(0, 0.5, t);
     y = lerp(low, rim, t);
-    o.p.set(lerp(nx * edge, S * half, k), y, HEAD_Z + lerp(nz * edge, r ? sign(C) * (0.030 + 0.046 * (1 - t)) * abs(C) ** 0.5 : 0, k));
+    o.p.set(lerp(nx * edge, S * half, k), y, HEAD_Z + lerp(nz * edge, r ? sign(C) * (0.034 + 0.050 * (1 - t)) * abs(C) ** 0.36 : 0, k));
   }
   o.v = y;
   if (r > 9) {
@@ -119,6 +119,12 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
       o.p.x += S * reach * k * (capped ? 0.62 : 1); o.p.z += C * reach * k; o.p.y -= dr * k ** 1.6 + wob + (un ? 0.004 : 0); o.ao = un ? 0.45 : 1; o.v = low - 0.02 - k * 0.1;
       if (r === HR) { o.p.x *= 0.93; o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * 0.93; o.p.y += 0.014; }
     }
+  }
+  if (name === 'mitre' && r > 10 && c > 10 && c < 20) {
+    // two ribbons hang from its rim behind; what is between them is cut out in the picture (`gone` in person-look.ts)
+    const i = clamp(abs(c - 15), 1, 3), t = (r - 10) / (HR - 10), z = HEAD_Z - edge * 0.97;
+    o.p.set(c === 15 ? 0 : sign(S) * (0.052 - 0.019 * (3 - i)), low + 0.006 - 0.30 * t, z - 0.035 * t ** 1.5); o.ao = 0.95; o.v = o.p.y; o.crease = 0;
+    if (c === 11 || c === 15 || c === 19) o.u = 9;
   }
   if (name === 'conical' && r > 9) { const k = [0.99, 0.80, 0.60, 0.42, 0.42, 0.42, 0.42][r - 10]; o.p.set(nx * edge * k, low + 0.002 + (H.crown - low) * (1 - k) * 0.96, HEAD_Z + nz * edge * k); o.ao = 0.35; }
   if (H.tip) { const q = H.tip, cy = 1.655, dy = o.p.y - cy, dz = o.p.z - HEAD_Z; o.p.y = cy + dy * cos(q) + dz * sin(q); o.p.z = HEAD_Z + dz * cos(q) - dy * sin(q); }
