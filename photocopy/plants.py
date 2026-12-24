@@ -682,7 +682,7 @@ def pack(w, out) -> dict:
         clad = {i: f for i, k in enumerate(sown["kinds"]) if i not in worn and (f := garden.twigs(k))}  # and its shrubs their own twigs
         twigs, size = library.lend_twigs(list(clad.values()), out.out)
         out.bytes += size
-        p["garden"] = dict(file=out.bin("garden", sown["stand"]), kinds=[
+        p["garden"] = dict(file=out.bin("garden", sown["stand"]), row=sown["stand"].shape[1], kinds=[
             k | dict(face=faces[worn[i]]) if i in worn else k | dict(brush=garden.wear(k, twigs[clad[i]])) if i in clad else k for i, k in enumerate(sown["kinds"])])
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)

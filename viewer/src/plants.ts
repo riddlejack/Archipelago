@@ -228,8 +228,9 @@ export class Plants {
     p.group.add(p.sward.group, p.brink.group);
     await inSpells(p.raise(d));
     if (d.garden && garden) {
-            p.planted = new Float32Array(garden);
-      for (let q = 0; q < p.planted.length; q += 7) {
+      const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
+      p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
+      for (let q = 0; q < p.planted.length; q += 8) {
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
@@ -481,11 +482,12 @@ export class Plants {
     };
     // what people planted stands where they put it
     for (const q of this.beds.get(named(i, j)) ?? []) {
-      const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n];
+      const [n, x, z, h, spin, by, light, soil] = this.planted.subarray(q, q + 8), told = soil > -1e8, k = this.bedKinds[n];
       if (k < 0) continue; // cut down, or not up yet
       const ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
-      out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      const slope = told ? [0, 0] : [g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5)]; // the soil of a raised bed is raked level
+      out[k].push(x, (told ? soil : g.height(x, z)) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], slope[0], slope[1]);
     }
     for (const q of this.shown) {
       const [, , h, broad, lush] = q;

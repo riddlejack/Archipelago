@@ -266,7 +266,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
         "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500)}),
         "house": ({"house": spot}, house),
-        "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
+        "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour, "along": number(-180, 360)}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
         "grove": ({"grove": grown, "at": spot}, {"line": outline, "within": metres(2, 80), "count": number(1, 200, True), "height": several(metres(.5, 95), metres(.5, 95)), "keep": yes}),

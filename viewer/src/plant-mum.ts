@@ -1,0 +1,47 @@
+// The florist's chrysanthemum as it is set out in autumn: pinched back all summer until it is a close round dome, and then so
+// full of flowers of one colour that hardly a leaf shows. Each flower is a disc of narrow petals with a smaller one over it,
+// so that it has a middle and shades itself; between them it is dark.
+import { mulberry } from './noise';
+import { Plant, UP, V, dirOn, gauss, mixed, petal, scale, GOLDEN, type C3 } from './plant-body';
+import type { Grown, Tuft } from './plant-bush';
+import { POMPON, SMALL } from './plant-sheet';
+
+/** `R`: how far it spreads, in its own heights. `flower` null: still in leaf. */
+export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: number): Grown {
+  const r = mulberry(seed), g = new Plant(), rad = R * H, size = 0.0225, ph = r() * 6.283, tone = 0.95 + r() * 0.1;
+  // so many that they touch: the skin of the dome over what one of them covers
+  const n = Math.round(Math.min(260, Math.max(60, (4.3 * rad * (0.45 * rad + 0.62 * H)) / (Math.PI * size * size * 0.86))));
+  const lumps = Array.from({ length: 6 }, () => ({ d: dirOn(r).setY(r()).normalize(), k: (r() - 0.35) * 0.13 }));
+  /** where the dome's skin lies that way from its middle, a little lumpy, steep at the sides */
+  const skin = (v: number, a: number, out = 1): THREE3 => {
+    const s = Math.sqrt(Math.max(0, 1 - v * v)) ** 0.72, d = new V(Math.cos(a) * s, v, Math.sin(a) * s), k = out * (1 + lumps.reduce((t, b) => t + b.k * Math.max(0, d.dot(b.d)) ** 3, 0));
+    return new V(d.x * rad * k, H * (0.13 + 0.87 * Math.max(0, v) ** 0.86) * k, d.z * rad * k);
+  };
+  const tufts: Tuft[] = [];
+  for (let i = 0; i < 60; i++) { const v = 1 - (i + 0.5) / 60, p = skin(v, i * GOLDEN + ph, 0.93); tufts.push({ p, way: new V(p.x / rad, v + 0.2, p.z / rad).normalize(), len: 0.03 }); }
+  const hue: C3 = flower ? petal(flower) : leaf;
+  g.shell(tufts, scale(mixed(leaf, hue, flower ? 0.72 : 0), 0.62), mulberry(seed + 1), scale(mixed(leaf, hue, flower ? 0.9 : 0), 0.86), H);
+  g.core(tufts, scale(mixed(leaf, hue, flower ? 0.12 : 0), 0.42), mulberry(seed + 2));
+  if (flower) for (let i = 0; i < n; i++) {
+    const v = 1 - (i + 0.4) / n * 1.02, a = i * GOLDEN + ph, at = skin(v, a, 0.985 + r() * 0.05), face = new V((at.x / rad) * 1.05, 0.30 + 0.9 * Math.max(0, v), (at.z / rad) * 1.05).add(dirOn(r).multiplyScalar(0.24)).normalize();
+    const x = new V(1, 0, 0.02).cross(face).normalize().applyAxisAngle(face, r() * 6.283), z = face.clone().cross(x), l = size * (0.80 + r() * 0.42), age = r();
+    // a few are past their best, a few not yet open; and those low down stand in the shade of the rest
+    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), rank = 0.04 + ((i * 0.7549) % 1) * 0.86;
+    g.group(rank, at);
+    g.card(at.clone().addScaledVector(x, -l), x.clone().multiplyScalar(2 * l), z.clone().multiplyScalar(l), POMPON, face, scale(own, 0.88), sky, scale(own, 0.88), 1);
+    const m = l * 0.62, y = x.clone().applyAxisAngle(face, 0.5 + r()), w = face.clone().cross(y);
+    g.group(Math.min(1, rank + 0.10), at);
+    g.card(at.clone().addScaledVector(face, l * 0.24).addScaledVector(y, -m), y.clone().multiplyScalar(2 * m), w.multiplyScalar(m), POMPON, face, own, Math.min(1, sky * 1.08), own, 1);
+  }
+  // the leaves: small, notched, a skirt of them round its foot, and here and there one between two flowers
+  const low = flower ? 74 : 230;
+  for (let i = 0; i < low; i++) {
+    const v = flower ? (i < 52 ? 0.02 + r() * 0.22 : 0.2 + r() * 0.75) : 1 - (i + 0.5) / low, p = skin(v, i * GOLDEN * 1.7 + ph, flower ? 0.93 : 0.95), out = new V(p.x / rad, 0.28 + v, p.z / rad).add(dirOn(r).multiplyScalar(0.4)).normalize(), wide = out.clone().cross(UP).normalize().addScaledVector(UP, (r() - 0.5) * 0.8).normalize(), l = 0.045 + r() * 0.022;
+    p.y = Math.max(0.012, p.y - (flower && i < 52 ? 0.05 * H : 0));
+    g.group(0.08 + ((i * 0.618) % 1) * 0.85, p);
+    g.card(p, out.multiplyScalar(l), wide.multiplyScalar(l * 0.46), SMALL, out.clone().normalize().addScaledVector(UP, 0.6).normalize(), scale(leaf, 0.72 + r() * 0.5, (r() - 0.5) * 0.10), 0.35 + 0.5 * v);
+  }
+  return { plant: g.sized(H), radius: R, tall: H };
+}
+
+type THREE3 = InstanceType<typeof V>;

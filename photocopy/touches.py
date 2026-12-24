@@ -146,7 +146,7 @@ def correct(w) -> None:
             if t["laid"] == "water":
                 w.data.setdefault("pools", []).append(p)
             else:
-                w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
+                w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour"), along=t.get("along")))
         elif "lamps" in t:
             x, z = _at(w, t["lamps"])
             how = {k: t[k] for k in ("sort", "colour", "letters") if k in t}
