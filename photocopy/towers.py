@@ -1082,6 +1082,13 @@ def canopy(j, M, look, rng):
         if A > 160 and j.near:
             _ceiling(M, p.buffer(-.35), g + H - t)
         post, top = TRIM, g + H
+    if A < 200 and g - j.base > .5:  # on a slope people first level the ground: a floor of stone on a wall, never posts of unequal length
+        floor = p.buffer(.35, join_style="mitre")
+        r = ms.corners(floor)
+        for k in range(len(r)):
+            M.upright(r[k], r[(k + 1) % len(r)], j.base - .5, g + .06, g + .06, BLANK)
+        for v in roofs.triangles(floor):
+            M.level([tuple(x) for x in v], g + .06, BLANK)
     inn = p.buffer(-min(0.5, 0.08 * math.sqrt(A)))
     if not inn.is_empty and inn.geom_type == "Polygon":
         w = 0.07 if A < 45 else 0.13 if A < 160 else 0.2

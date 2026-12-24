@@ -12,7 +12,7 @@ south side), y up from the ground.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -32,7 +32,7 @@ FAMOUS = [
     dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#cfc6b1", trim="#d6cebb", lead="#83898d", fleche="#6d7274"),
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
-    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#7fa08c"),
+    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#8d9e93"),
     dict(name="Cologne", at=(50.9413, 6.9583), front="spire", rose=0, kings=-1, stone="#7f776a", trim="#8b8274", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
@@ -167,6 +167,9 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
             base = max(h for q, g, h in own if g.area > .6 * ground[1].area)
             tip, top, drum = max(slim), base, (top - base) * .8
         towers.append(Tower((u0 + u1) / 2, (v0 + v1) / 2, a, b, top, tip, drum))
+    if style.get("front") == "spire" and style.get("alike", True) and len(towers) == 2 and (own := max(towers, key=lambda t: t.tip - t.top)).tip > own.top + 8:
+        # twins, whatever roof somebody gave the second one on the map
+        towers = [replace(t, top=own.top, tip=own.tip, drum=own.drum) for t in towers]
     west = min([U(nave).min(), *(t.u - t.a / 2 for t in towers)])
     # (nave and choir are often two roofs on the map, and so are the arms of the transept)
     lies = lambda g, a: abs(_box(g)[0] @ a) > .95
