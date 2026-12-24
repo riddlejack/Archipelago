@@ -33,3 +33,10 @@ def test_walls_round_a_palace_of_tibet_are_whitewashed():
     (f, P), (g, Q) = raised[True], raised[False]
     assert f.skin == fa.STUCCO and g.skin == fa.RUBBLE
     assert P[:, 1].max() < 6.1 and (abs(P[:, 1] - 5.25) < .01).any() and not (abs(Q[:, 1] - 5.25) < .01).any(), "no teeth, but a band under its coping"
+
+
+def test_the_hall_under_a_belfry_is_as_old_as_it():
+    bell, hall = {"height": 83.0, "facade_color": "#F5DEB3", "facade_material": "stone"}, {"name": "Stadshallen", "height": 24.0, "roof_shape": "flat"}
+    p = landmarks.beneath(hall, bell)
+    assert p["castle"] and p["roof_shape"] == "hipped" and 15 < p["height"] <= 19 and p["facade_material"] == "stone"
+    assert landmarks.beneath(hall, None) == {} == landmarks.beneath({**hall, "class": "townhall"}, bell)
