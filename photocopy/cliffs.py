@@ -1195,7 +1195,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         c *= (1 - .52 * wet)[:, None]
         bare = bare * (1 - weed)
         c = c * (1 - weed[:, None]) + np.array([.035, .040, .022]) * weed[:, None]
-    if pile and not real:  # the flat of a ledge is the slope's own ground, or every wall has a pale hem
+    if pile and not real:  # the flat of a ledge is the slope's own ground, or every wall has a pale hem (the viewer reads it as such: `meshed` in afar.ts)
         flat = np.clip((N[:, 1] - .68) / .18, 0, 1)
         c = c * (1 - flat[:, None]) + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * flat[:, None]
         deep, bare = deep * (1 - flat), bare * (1 - flat)

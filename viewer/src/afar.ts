@@ -92,8 +92,9 @@ export class Afar {
   }
 
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
-   *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is rock and no slope, `on` how much of all this is wanted. */
-  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N): { tint: N; grad: N; open: N } {
+   *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is painted as rock and not as slope, `on` how much of all this is wanted,
+   *  `meshed` on a wall's own mesh, where what is painted as rock is rock. */
+  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false): { tint: N; grad: N; open: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
@@ -117,7 +118,8 @@ export class Afar {
         const line = (k: number) => (texture(this.beds!, vec2(u, 0.5)) as N).depth(int(k)).grad(vec2(tall, 0), vec2(0, 0)), rock = line(0).toVar(), lean = rock.a.sub(0.502).mul(2).toVar(), differ = this.column!.lines === 3 ? line(2).toVar() : null;
         if (differ) old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
-        const own = this.column!.lines === 3 ? select(bare.greaterThan(0.99), smoothstep(0.88, 0.68, n.y), smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2))))).toVar() : bare;
+        const own = this.column!.lines === 3 ? smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2)))).toVar() : bare;
+        if (meshed && this.column!.lines === 3) own.assign(max(own, bare));
         if (this.column!.lines === 3) {
           // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
           const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
@@ -127,7 +129,7 @@ export class Afar {
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
         if (this.column!.lines === 3) {
-          tint.mulAssign(pow(max(differ!.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).max(0).mul(w)))); // (a meshed ledge has its rim painted with the slope's ground already)
+          tint.mulAssign(pow(max(differ!.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
           open.mulAssign(own.sub(bare).max(0).mul(w).mul(-0.12).add(1));
           face.assign(own);
         }
