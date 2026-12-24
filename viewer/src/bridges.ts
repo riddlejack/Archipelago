@@ -409,6 +409,10 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const crust = max(below.add(rag.mul(2.2)), 0).div(reach).negate().exp().mul(smoothstep(0.32, 0.62, bay.mul(0.65).add(runs.mul(0.35))).mul(0.8).add(0.2)).mul(fine.sub(0.5).mul(0.8).add(1)).clamp(0, 1).toVar();
         const washed = smoothstep(0.60, 0.80, fine).mul(crust).mul(smoothstep(0.5, 3, reach)).toVar();
         col.mulAssign(mix(vec3(1.03, 1.02, 1.0), vec3(1.0, 0.96, 0.905), smoothstep(0.40, 0.70, at(11, 7.3, 0.55).r)));
+        // No two stretches of it weathered alike: whole bays are darker, each stone has its own tone, and where rain has eaten the edges the joints gape
+        const gaping = smoothstep(0.42, 0.66, at(8.3, 5.9, 0.77).g).mul(laid).toVar(), gape = oneMinus(smoothstep(0.02, max(gaping.mul(0.075).add(0.02), px.mul(1.1)), min(ey, ex.add(id2.mul(0.05))))).mul(gaping).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).toVar();
+        col.mulAssign(at(21, 27, 0.47).r.sub(0.5).mul(0.85).add(1)).mulAssign(h1(id.mul(41.3)).sub(0.5).mul(0.30).mul(seen).add(1));
+        col.assign(mix(col, col.mul(vec3(0.42, 0.39, 0.36)), gape.mul(0.75)));
         col.assign(mix(col, col.mul(vec3(0.30, 0.295, 0.29)), crust.mul(0.78)));
         col.assign(mix(col, vec3(0.50, 0.48, 0.43), washed.mul(0.40)));
         col.mulAssign(oneMinus(flat.mul(step(0, n.y)).mul(0.35))); // dust and moss on what faces the sky
