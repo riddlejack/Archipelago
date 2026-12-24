@@ -23,7 +23,7 @@ from .buildings import BLANK, GILT, GLASS, IRON, LEVEL, PITCHED, SHEET, TIMBER, 
 from .greats import cusped, foils, pierced, quad, wearing
 
 WHOLE = 5.1  # a stone that is all one piece (bridges.py)
-LEAST = 30.0  # metres to the ridge: a church lower than that is no cathedral of theirs
+LEAST = 28.5  # metres to the ridge: a church lower than that is no cathedral of theirs
 
 # What the map cannot say. lat, lon; `front` its west front: "tier" storeys and a gallery with two flat towers (Paris), "gable" gables over the portals
 # and open towers (Reims, Amiens), "spire" two spires (Chartres, Cologne); `rose` its radius in metres; `kings` the row of kings over the portals
@@ -71,7 +71,7 @@ class Scheme:
     wide: float  # half the west front's breadth
     deep: float  # of the west block
     fleche: tuple | None = None  # (u, the top, half its breadth)
-    lantern: tuple | None = None  # a broad tower over the crossing: (u, half its breadth, its top)
+    lantern: tuple | None = None  # a broad tower over the crossing: (u, half its breadth, its top, the tip of its spire or the same)
     square: bool = False  # the choir ends in a flat wall with one great window, the English way
     chapels: list = field(default_factory=list)  # round the choir: (u, v, radius, height)
     style: dict = field(default_factory=dict)
@@ -151,6 +151,9 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
             tip, foot, low = max(spires)
             top = low if low > 20 else foot
             drum = foot - low if low > 20 else 0.0
+        if not spires and (slim := [h for _, g, h in Q if h > top + 9 and u0 < U(g).mean() < u1 and v0 < V(g).mean() < v1]):  # a spire drawn as a stack of ever smaller storeys
+            base = max(h for q, g, h in own if g.area > .6 * ground[1].area)
+            tip, top, drum = max(slim), base, (top - base) * .8
         towers.append(Tower((u0 + u1) / 2, (v0 + v1) / 2, a, b, top, tip, drum))
     west = min([U(nave).min(), *(t.u - t.a / 2 for t in towers)])
     # (nave and choir are often two roofs on the map, and so are the arms of the transept)
@@ -195,17 +198,19 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
     if len(steps) == 1 and steps[0][1] > 15 and steps[0][0] > W / 2 + 7:  # one roof on the map, but no church of theirs has aisles that high: chapels below, a gallery above them
         w, h = steps[0]
         steps = [(w, h * .52), (W / 2 + (w - W / 2) * .52, h)]
-    steps = [(float(np.clip(w, W / 2 + 3, W / 2 + 18)), float(np.clip(h, .22 * eave, .66 * eave))) for w, h in steps]
-    thin = [(q, g, h) for q, g, h in Q if h > 1.15 * ridge and g.area < 170 and cross and abs(U(g).mean() - cross[0]) < 9 and abs(V(g).mean()) < 6]
+    steps = [(float(np.clip(w, W / 2 + 3, W / 2 + 18)), float(np.clip(h, .3 * eave, .66 * eave))) for w, h in steps]
+    thin = [(q, g, h) for q, g, h in Q if h > 1.15 * ridge and g.area < 130 and cross and abs(U(g).mean() - cross[0]) < 9 and abs(V(g).mean()) < 6]
     fleche = None
     if thin:
         q, g, h = max(thin, key=lambda t: t[2])
         fleche = (cross[0], h, float(np.clip(math.sqrt(g.area) / 2, 1.8, 4.5)))
     half = W / 2
     lantern = None
-    if cross and (broad := [(g, h) for q, g, h in Q if h > 1.12 * ridge and 170 <= g.area < 700 and abs(U(g).mean() - cross[0]) < 9 and abs(V(g).mean()) < 6]):
+    if cross and (broad := [(g, h) for q, g, h in Q if h > 1.12 * ridge and 130 <= g.area < 700 and h - n(q.get("roof_height")) > 1.12 * ridge and abs(U(g).mean() - cross[0]) < 9 and abs(V(g).mean()) < 6]):
         g, h = max(broad, key=lambda t: t[1])
-        lantern, fleche = (cross[0], math.sqrt(broad[0][0].area) / 2, h), fleche if fleche and fleche[1] > h + 9 else None
+        over = fleche[1] if fleche and fleche[1] > h + 9 else h
+        lantern = (cross[0], math.sqrt(broad[0][0].area) / 2, h, h if style.get("fleche") else over)  # a spire on it is of stone, unless somebody says that it is iron
+        fleche = fleche if style.get("fleche") and over > h else None
     corner = [out.buffer(1).contains(shapely.Point(east - 2, k * (steps[0][0] - 2))) for k in (-1, 1)]
     square = all(corner) and not out.contains(shapely.Point(east + steps[0][0] - half, 0))
     chapels = []
@@ -532,6 +537,11 @@ def body(M, S: Scheme, fine: bool) -> None:
                 _flyer(M, S, u, s * (wa - .4), u, s * (h + .1), top - 1.0, eave - 2.6)
                 if fine and not two:
                     _flyer(M, S, u, s * (wa - .4), u, s * (h + .1), top - 5.4, eave - 8.6)
+    for r, top in [(wa, low)] + ([(inner, high)] if two else []):  # aisles broader than the front end in a wall of their own
+        if r > S.wide + .3:
+            for p, q in (((u0, -r), (u0, -S.wide + .5)), ((u0, S.wide - .5), (u0, r))):
+                W = Wall(M, S, p, q)
+                W.plate(shapely.box(0, -.6, r - S.wide + .5, top + (0 if r == wa and two else lean * .3)), 0, -.7, BLANK)
     if S.square:
         return _flat_east(M, S, fine)
     # the apse, and round it the ambulatory and what lies beyond
@@ -1041,8 +1051,8 @@ def fleche(M, S: Scheme, fine: bool) -> None:
 def lantern(M, S: Scheme, fine: bool) -> None:
     """The broad tower over the crossing."""
     if S.lantern:
-        u, r, top = S.lantern
-        t = Tower(u, 0.0, 2 * r, 2 * r, top, top)
+        u, r, top, tip = S.lantern
+        t = Tower(u, 0.0, 2 * r, 2 * r, top, tip, 1.5 if tip > top else 0)
         M.box(S.w(u, 0), S.e, (r, r), S.y + S.eave - 1, S.y + S.eave + 1, BLANK)
         tower(M, S, t, S.eave + 1, fine)
 
@@ -1089,8 +1099,8 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     if style:
         return read(p, poly, parts, at, style)
     S = read(p, poly, parts, at, dict(stone=kin[0], trim=kin[1], lead="#7a8186", kings=-1, alike=False))
-    if S is None or len(S.towers) != 2 or not S.cross or S.ridge - S.eave < 1.1 * S.half:
+    if S is None or len(S.towers) != 2 and not (S.lantern and not S.towers) or not S.cross or S.ridge - S.eave < 1.1 * S.half:
         return None
-    spires = all(t.tip > t.top + 12 for t in S.towers)
+    spires = bool(S.towers) and all(t.tip > t.top + 12 for t in S.towers)
     S.style.update(front="spire" if spires else "gable", rose=0 if spires or lat > 50.8 else 5.0)
     return S
