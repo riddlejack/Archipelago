@@ -589,7 +589,7 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
             for n_, (t0, t1) in enumerate(zip(cuts, cuts[1:])):
                 gap = .022 / R
                 stone = shapely.Polygon([ray(t0 + gap, R * .8), ray(t0 + gap, R * 1.6), ray(t1 - gap, R * 1.6), ray(t1 - gap, R * .8)]).intersection(ring).intersection(shapely.box(*((c, 0) if side > 0 else (c - bay * 2, 0)), *((c + bay * 2, high) if side > 0 else (c, high))))
-                _on_both(M, at, stone, wall, (.10 + .05 * (n_ % 2)) * f, (K.STONE, _shade(cut[1], (.80, .90, .85)[n_ % 3]), WHOLE))
+                _on_both(M, at, stone, wall, (.10 + .05 * (n_ % 2)) * f, (K.STONE, _shade(cut[1], (.70, .92, .80)[n_ % 3]), WHOLE))
         _on_both(M, at, key.difference(gate), wall, .42 * f, (K.STONE, _shade(cut[1], 1.22), WHOLE))
         for h0, h1, out in ((2.75, 3.0, .22), (3.0, 3.3, .46), (3.3, 3.42, .30)):  # one moulding right across, from shaft to shaft
             for e in (1, -1):
@@ -992,8 +992,9 @@ def suspension(M, b, where, rng):
                                         path.append((c[0], y, c[1]))
                                         M.bar((c[0], y - .055, c[1]), (c[0], y + .055, c[1]), .085, sort=K.ROD, kind=PITCHED)
                                 path.append((p1[0], h1, p1[1]))
-                                for a_, c_ in zip(path, path[1:]):
-                                    M.bar(a_, c_, .042, sort=K.ROPE, kind=GILT, **_beside(b, t, every))
+                                for a_, c_ in zip(path, path[1:]):  # they draw together towards the tower, and each stretch knows how close its neighbours are there
+                                    part_ = (h0 - (a_[1] + c_[1]) / 2) / max(h0 - h1, .1)
+                                    M.bar(a_, c_, .042, sort=K.ROPE, kind=GILT, **_beside(b, t, min(max(4.6 * part_, .12), 3.9)))
 
     make = {"stone": gate_tower, "deco": deco_tower, "concrete": concrete_tower, "lattice": lattice_tower}.get(style, steel_tower)
     for t in (t0, t1):
