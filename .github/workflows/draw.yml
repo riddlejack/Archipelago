@@ -36,7 +36,7 @@ jobs:
 
   world:
     name: ${{ matrix.world.name }}
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && fromJSON(inputs.request).worlds[0]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -76,9 +76,42 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: "world-${{ matrix.world.name }}", path: worlds, retention-days: 1, compression-level: 0 }
 
+  site:
+    name: The site, for rough drafts
+    if: github.event_name == 'workflow_dispatch' && fromJSON(inputs.request).drafts[0]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: "*/package-lock.json" }
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: |
+          pip install -q -e . 2>&1 | tail -1 &
+          (cd viewer && npm ci --no-audit --no-fund) && (cd site && npm ci --no-audit --no-fund && npx vite build --logLevel warn)
+          wait
+      - name: What those regions have in common
+        env:
+          REQUEST: ${{ inputs.request }}
+        run: |
+          python - <<'EOF'
+          import json, os, subprocess, sys
+          from concurrent.futures import ThreadPoolExecutor
+          def bake(d):
+              return subprocess.run([sys.executable, "-m", "photocopy.kits", "bake", "--out", "site/dist/data", f"--at={d['at']}", "--kind", d.get("kind", "city")]).returncode
+          with ThreadPoolExecutor(3) as ex:
+              bad = sum(map(bool, ex.map(bake, json.loads(os.environ["REQUEST"])["drafts"])))
+          sys.exit(bad or subprocess.run([sys.executable, "-m", "photocopy.kits", "index", "--out", "site/dist/data"]).returncode)
+          EOF
+          python -m photocopy.rise --out site/dist/data/tall || true
+      - uses: actions/upload-artifact@v4
+        with: { name: site, path: site/dist, retention-days: 1, compression-level: 1 }
+
   mac:
     name: Draw on Mac ${{ matrix.part }}
-    needs: [page, world]
+    needs: [page, world, site]
     if: ${{ !cancelled() && needs.page.result == 'success' }}
     runs-on: macos-26
     timeout-minutes: 60
@@ -93,13 +126,18 @@ jobs:
         with: { name: web, path: web }
       - uses: actions/download-artifact@v5
         with: { pattern: world-*, path: worlds, merge-multiple: true }
+      - uses: actions/download-artifact@v5
+        if: needs.site.result == 'success'
+        with: { name: site, path: site }
       - run: npm install -g --no-audit --no-fund playwright-core@1.63.0
+      - if: contains(inputs.request, '"webkit"')
+        run: playwright-core install webkit
       - env:
           REQUEST: ${{ inputs.request }}
           PART: ${{ matrix.part }}/${{ strategy.job-total }}
         run: |
           printf %s "$REQUEST" > request.json
-          node tools/mac/run.mjs request.json --web web --worlds worlds --out drawn --part "$PART"
+          node tools/mac/run.mjs request.json --web web --worlds worlds --site site --out drawn --part "$PART"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "drawn-${{ matrix.part }}", path: drawn, retention-days: 3, compression-level: 0, if-no-files-found: ignore }

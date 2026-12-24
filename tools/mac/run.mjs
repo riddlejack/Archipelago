@@ -1,6 +1,7 @@
 // Draws and times worlds on a machine with a graphics card. It runs on GitHub's Macs (.github/workflows/draw.yml), and works on any other computer.
 //   node tools/mac/run.mjs REQUEST.json --web photocopy/web --worlds DIR --out DIR [--part 1/2]
-// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "query": "&probe=off"}], "size": "1920x1080", "samples": 24}.
+// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13"}],
+//   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -10,9 +11,11 @@ import { execSync } from 'node:child_process';
 import { extname, join, resolve, sep } from 'node:path';
 
 const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
-const ask = JSON.parse(await readFile(process.argv[2], 'utf8')), web = resolve(arg('web', 'photocopy/web')), all = resolve(arg('worlds', 'worlds')), out = resolve(arg('out', 'drawn'));
+const ask = JSON.parse(await readFile(process.argv[2], 'utf8')), web = resolve(arg('web', 'photocopy/web')), all = resolve(arg('worlds', 'worlds')), out = resolve(arg('out', 'drawn')), site = resolve(arg('site', 'site'));
 const [part, parts] = arg('part', '1/1').split('/').map(Number), size = ask.size ?? '1920x1080', samples = ask.samples ?? 24, [w, h] = size.split('x').map(Number);
-const pw = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright-core');
+const need = createRequire(`${execSync('npm root -g').toString().trim()}/`);
+let pw;
+try { pw = need('playwright-core'); } catch { pw = need('playwright'); }
 await mkdir(out, { recursive: true });
 
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
@@ -27,7 +30,7 @@ const server = createServer(async (q, r) => {
     if (n) came(Number(n[1]), Buffer.concat(b));
     return;
   }
-  const [root, rest] = path.startsWith('/worlds/') ? [all, path.slice(8)] : [web, path.slice(1) || 'index.html'], f = resolve(join(root, rest)), s = f.startsWith(root + sep) ? await stat(f).catch(() => null) : null;
+  const [root, rest] = path.startsWith('/worlds/') ? [all, path.slice(8)] : path.startsWith('/site/') ? [site, path.slice(6) || 'index.html'] : [web, path.slice(1) || 'index.html'], f = resolve(join(root, rest)), s = f.startsWith(root + sep) ? await stat(f).catch(() => null) : null;
   if (!s?.isFile()) return r.writeHead(404).end();
   r.writeHead(200, { 'content-type': TYPE[extname(f)] ?? 'application/octet-stream', 'content-length': s.size });
   createReadStream(f).pipe(r);
@@ -36,8 +39,8 @@ await new Promise((ok) => server.once('listening', ok));
 const home = `http://127.0.0.1:${server.address().port}`, said = [], sec = (t) => Number(((performance.now() - t) / 1000).toFixed(1));
 
 /** A page of its own for each world: a browser never gives back all of the memory a world took. */
-async function open(url, seen, view) {
-  const browser = await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
+async function open(url, seen, view, engine = 'chrome') {
+  const browser = engine === 'webkit' ? await pw.webkit.launch({ headless: !seen }) : await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
   const page = await browser.newPage(view), trouble = [];
   page.setDefaultTimeout(600000);
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
@@ -112,8 +115,10 @@ async function clock() {
   return { webgpu: !!device, still, ride, seen, faults };
 }
 
-async function time(world) {
-  const t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, true, { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2 });
+const LAPTOP = { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2 }; // a MacBook's window, drawn as finely as one is
+
+async function time(world, engine) {
+  const t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, true, LAPTOP, engine);
   try {
     await page.waitForFunction(() => window.photocopy?.ready && window.photocopy.show, null, { timeout: 180000 });
     const opened = sec(t0);
@@ -123,17 +128,41 @@ async function time(world) {
   } finally { await browser.close(); }
 }
 
-for (const [i, world] of ask.worlds.entries()) {
-  if (i % parts !== part - 1) continue;
-  if (!(await stat(join(all, world.name, 'world.json')).catch(() => null))) { console.log(`${world.name}: there is no such world`); process.exitCode = 1; continue; }
-  for (const [what, f, wanted] of [['draw', draw, world.views?.length], ['time', time, world.time]]) {
-    if (!wanted) continue;
-    const r = await f(world);
-    said.push({ world: world.name, what, ...r });
-    console.log(`TOLD ${JSON.stringify(said.at(-1), (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))}`);
-    if (r.failed || (what === 'draw' && r.pictures.length < world.views.length)) process.exitCode = 1;
-    await writeFile(join(out, `times-${part}.json`), JSON.stringify(said, null, 1));
-  }
+/** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
+async function visit(place, engine) {
+  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}`, true, LAPTOP, engine);
+  page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
+  const inside = async () => { for (const f of page.frames()) if (await f.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show)).catch(() => false)) return f; return null; };
+  try {
+    let frame = null, opened = null;
+    for (;;) {
+      frame ??= await inside();
+      if (frame && opened === null) opened = sec(t0);
+      if (await page.evaluate(() => document.body.dataset.at === 'there').catch(() => false)) break;
+      if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')).catch(() => '')).slice(0, 400)}`);
+      await new Promise((ok) => setTimeout(ok, 200));
+    }
+    const there = sec(t0), shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
+    if (shot) await writeFile(join(out, `${place.name}-${engine}.jpg`), shot);
+    return { opened, there, ...(await frame.evaluate(clock)), steps, trouble };
+  } catch (e) {
+    return { failed: String(e).slice(0, 700), steps, trouble };
+  } finally { await browser.close(); }
+}
+
+async function tell(name, what, engine, r) {
+  said.push({ name, what, engine, ...r });
+  console.log(`TOLD ${JSON.stringify(said.at(-1), (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))}`);
+  if (r.failed || r.missing) process.exitCode = 1;
+  await writeFile(join(out, `times-${part}.json`), JSON.stringify(said, null, 1));
+}
+
+const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(ask.drafts ?? [])].filter((_, i) => i % parts === part - 1);
+for (const place of mine) {
+  if (place.at) { for (const e of engines) await tell(place.name, 'visit', e, await visit(place, e)); continue; }
+  if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place.name, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
+  if (place.views?.length) { const r = await draw(place); await tell(place.name, 'draw', 'chrome', { ...r, missing: place.views.length - r.pictures.length || undefined }); }
+  if (place.time) for (const e of engines) await tell(place.name, 'time', e, await time(place, e));
 }
 server.close();
 process.exit();
