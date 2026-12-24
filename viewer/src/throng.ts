@@ -12,7 +12,7 @@ import { Area, type Site } from './doings-site';
 import { Cells, PAVING, along, hash, type At } from './roads';
 import { GRAVEL, SAND } from './plant-ground';
 import { byHour } from './traffic';
-import { BARE, EDGE, crushAt, type CrushDoc } from './crush';
+import { sight, BARE, EDGE, crushAt, type CrushDoc } from './crush';
 import type { Walk } from './walks';
 import { TOP } from './brolly';
 import { Leaflets } from './leaflets';
@@ -487,7 +487,7 @@ export class Throng {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];
       // round one thing to see that stands in the open they gather in knots, right under it, and the rest of the square is loosely dotted
       let round = 0;
-      if (c.at.length === 2 && c.hours[11] > 0.9) for (let q = 0; q < 8; q++) if (open(xs[0] + Math.sin(q * 0.785) * 16, zs[0] + Math.cos(q * 0.785) * 16)) round++;
+      if (c.at.length === 2 && sight(c)) for (let q = 0; q < 8; q++) if (open(xs[0] + Math.sin(q * 0.785) * 16, zs[0] + Math.cos(q * 0.785) * 16)) round++;
       const knot = (x: number, z: number): number => (round < 5 ? 1 : 0.4 + 2.4 * Math.exp(-((Math.hypot(x - xs[0], z - zs[0]) / Math.max(14, c.r * 0.3)) ** 2)));
       // of the others only those that reach into this one's square have a say in it
       const box = (d: CrushDoc, r: number): number[] => [Math.min(d.at[0], d.at[2] ?? d.at[0]) - r, Math.max(d.at[0], d.at[2] ?? d.at[0]) + r, Math.min(d.at[1], d.at[3] ?? d.at[1]) - r, Math.max(d.at[1], d.at[3] ?? d.at[1]) + r];

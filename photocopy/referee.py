@@ -181,7 +181,8 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         x, z = (float(v) for v in w.frame.xz(*view["at"]))
         out.append(dict(at=[x, foot(x, z) + max(view.get("up", 0) - 1.65, 0), z, float(view.get("bearing", 0)), float(view.get("tilt", 2)), 55.0], of=[], what="the place's own view"))
     facts = {t["fact"] for t in touches if "fact" in t}
-    some = [s for s in w.data.get("stands") or [] if s[3] is not None][:6]
+    ahead = lambda x, z, y, yaw: float(np.max(w.height(x + np.sin(math.radians(yaw)) * np.arange(1, 6.0), z - np.cos(math.radians(yaw)) * np.arange(1, 6.0), "top"))) > y + 1  # nose to a wall
+    some = [s for s in w.data.get("stands") or [] if s[3] is not None and not ahead(*s)][:6]
     if some:
         w.data["_painted"] = review._painted(w)
         try:
@@ -200,7 +201,8 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         for k, q in left.items():
             d, r = math.hypot(q["x"] - e[0], q["z"] - e[2]), max(q["wide"], q["tall"], 4)
             off = abs((math.degrees(math.atan2(q["x"] - e[0], e[2] - q["z"])) - yaw + 180) % 360 - 180)
-            if off < 30 and .5 * r < d < 12 * r and d < 260 and _sees(w, np.array([e]), q)[0]:
+            dip = abs(math.degrees(math.atan2(float(w.height(q["x"], q["z"])[0]) + .5 * q["tall"] - e[1], max(d, .1))) - pitch) if pitch else 0
+            if off < 30 and dip < 24 and .5 * r < d < 12 * r and d < 260 and _sees(w, np.array([e]), q)[0]:
                 got.append(k)
         return got
     for s in out:
@@ -214,6 +216,11 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         return dict(at=[q["x"] + r * math.sin(a), y, q["z"] - r * math.cos(a), math.degrees(a + math.pi) % 360, -28.0, 60.0], of=[q["touch"]], what="what was changed, from the air")
     # a thing may be anything at all: it is always seen whole as well, since a wall or a tree can hide what a glimpse from the street does not tell
     whole = [aloft(q) for q in T if "parts" in touches[q["touch"]]][:3]
+    for s in whole:  # from up there one sees what stands round it too
+        for k in held(s["at"][:3], s["at"][3], s["at"][4]):
+            s["of"] = [*s["of"], *([k] if k not in s["of"] else [])]
+            if k != s["of"][0]:  # but itself it is to be seen from the ground as well
+                left.pop(k, None)
     out += whole
     while left and len(out) < most:
         best = None

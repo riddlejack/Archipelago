@@ -294,7 +294,7 @@ export class Walkers {
       const d = k.dir > 0 ? a - k.s : k.s - b;
       if (d < 1 && d > -0.6 && ((a + b) / 2 - k.s) * k.dir > 0 && !k.cross) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
     }
-    if (this.fresh && !w.crush && !k.cross && k.v > 0) {
+    if (this.fresh && (!w.crush || w.axis) && !k.cross && k.v > 0) {
       along(w, Math.max(0, Math.min(w.len, k.s + k.dir * 1.2)), this.p);
       if (this.first(this.p.x, this.p.z) && !this.first(k.x, k.z)) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
     }

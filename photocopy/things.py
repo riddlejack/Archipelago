@@ -31,11 +31,14 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             it, with bars `bar` wide of the wall's own stone or in the colour `bars`; `set` how far behind the outer face the glass lies; `ring`
             [wide, proud] a moulding round its head, down to where the arch springs, and with "sides": true to its foot. `bend` curves a wall round a middle so many metres
             behind it (as long as `from` to `to`; a full ring of radius 5 is 31.4 long). `turn` turns it about its own middle: a wall goes from where to where it should
+            Its mouldings and glass look away from the thing's own middle; `out` true: to the left of whoever goes `from` `to`, and it has no back
     clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; it tells the world's own hour, or "time" [hour, minute]
     figure  a carved statue `tall` from its feet up, on `at` [x, y, z], looking to the front; `who`: cross (a robed man with a cross), blessing (an arm raised, a book), scholar
             (a book), keys (two great keys), praying (a woman, hands folded), coat (a man of the last centuries), rider, dog or lion. Nobody's likeness; its plinth is a block
     jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
-    flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`
+    flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`.
+            `kind` says what stands there: mum (the florist's chrysanthemum, a close dome in one colour; if not told) or fountain grass (arching tufts under feathery plumes);
+            "slope" [a, b] lets the soil rise by so many metres for each metre along x and z, as a bed on a hill does
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
     screen  a wall of light, `size` [across, up], the middle of its foot on `at`, that `shows` one of SHOWS after another: faces are portraits of nobody
             (our own modelled people), a new one every minute and a half. Its light lies just behind `at`
@@ -113,6 +116,8 @@ SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts
 FLAGS = {p.stem for p in (Path(__file__).parent / "web" / "flags").glob("*.webp")} | {p.stem for p in (Path(__file__).parents[1] / "viewer" / "public" / "flags").glob("*.webp")}  # whose flags there are
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 FIGURES = {"cross": "0", "blessing": "1", "scholar": "2", "keys": "3", "praying": "4", "coat": "m", "rider": "r", "dog": "d", "lion": "l"}  # whom a figure may show: its name in library/make/carved.py
+POTTED = {"mum": dict(form="mum", name="florist's chrysanthemum", latin="Chrysanthemum × morifolium", months=(8, 11), winter="gone", round=.7),
+          "fountain grass": dict(form="fountain", name="fountain grass", latin="Cenchrus setaceus", months=(6, 11), winter="gone", round=.72)}  # what a bed may be told to hold: how the viewer grows it, and how far that spreads in its own heights
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
 
 
@@ -222,8 +227,8 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         return v
 
     def grid(v):
-        if not isinstance(v, list) or not 2 <= len(v) <= 48 or not isinstance(v[0], list) or not 3 <= len(v[0]) <= 64 or any(not isinstance(r, list) or len(r) != len(v[0]) for r in v):
-            raise No("is 2 to 48 rows, each of the same 3 to 64 points")
+        if not isinstance(v, list) or not 2 <= len(v) <= 48 or not isinstance(v[0], list) or not 2 <= len(v[0]) <= 64 or any(not isinstance(r, list) or len(r) != len(v[0]) for r in v):
+            raise No("is 2 to 48 rows, each of the same 2 to 64 points")
         return [[at3(q) for q in r] for r in v]
 
     def yes(v):
@@ -257,12 +262,12 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "loft": ({"rings": rings}, {"plan": form}),
         "skin": ({"grid": grid}, {"closed": yes, "smooth": number(1, 8, True), "thick": number(.01, 5)}),
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
-        "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
+        "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE), "out": yes}),
         "wing": ({"size": several(number(1.5, WIDE), number(1.5, WIDE)), "floors": number(1, 40, True)},
                  {"at": at3, "floor": number(2, 12), "ground": number(2, 15), "foot": number(0, 30), "windows": windows, "sides": faces, "roof": cover, "cornice": several(number(.05, 3), number(.05, 4)), "trim": colour, "parapet": number(.1, 6)}),
         "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
         "figure": ({"who": among(*FIGURES), "tall": size(30)}, {"at": at3}),
-        "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3)}),
+        "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3), "kind": among(*POTTED), "slope": several(number(-.4, .4), number(-.4, .4))}),
         "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
         "screen": ({"size": several(size(), size(TALL)), "shows": among(*SHOWS)}, {"at": at3}),
         "flag": ({"whose": flag, "tall": size(90)}, {"at": at3, "wide": size(30), "tilt": number(0, 89)}),
@@ -738,47 +743,60 @@ def _jet(M, a, b, tall: float, wide: float) -> None:
         M.bar(P[i], P[i + 1], wide * (1 + 2.6 * k), None, K.ROPE, BLANK)
 
 
-def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> None:
-    """Cushions of blossom set close, each a low dome of leaves with its flowers over it; those of one colour stand together, as gardeners set them."""
+def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float, float, float, int]]:
+    """Where in a bed each plant stands, how high and how broad it is, and which of its `n` colours it has: set out a little closer than they grow wide, as gardeners do it, the colours mixed."""
     bed, rng = shapely.Polygon(line), np.random.default_rng(int(abs(line[0][0] * 131 + line[1][1] * 977) * 100) % 2**31)
     x0, z0, x1, z1 = bed.bounds
-    step = wide * .8
-    P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step / 2, z1, step * .87)) for x in np.arange(x0 + step / 2, x1, step)]).reshape(-1, 2)
-    P = P + rng.normal(0, .07 * wide, P.shape)
-    inner = bed.buffer(-.36 * wide)
-    P = P[shapely.contains_xy(inner if inner.area > 0 else bed, P[:, 0], P[:, 1])][:2000]
-    if not len(P):
-        return
-    each = int(np.clip(4500 / len(P), 12, 260))
+    step = wide * .94
+    P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step * .32, z1, step * .87)) for x in np.arange(x0 + step * .32, x1, step)]).reshape(-1, 2)
+    P = P + rng.normal(0, .06 * wide, P.shape)
+    inner = bed.buffer(-.3 * wide)
+    if inner.area <= 0 or not shapely.contains_xy(inner, P[:, 0], P[:, 1]).any():
+        P = np.array([bed.representative_point().coords[0]])
+    else:
+        P = P[shapely.contains_xy(inner, P[:, 0], P[:, 1])][:2000]
+    out, last = [], []
+    for x, z in P:
+        near = [c for a, b, c in last if (a - x) ** 2 + (b - z) ** 2 < (1.3 * step) ** 2]
+        free = [c for c in range(n) if near.count(c) < 2] or list(range(n))  # hardly ever three of one colour side by side
+        c = int(rng.choice(free))
+        last.append((x, z, c))
+        out.append((float(x), float(z), tall * float(rng.uniform(.84, 1.12)), wide * float(rng.uniform(.88, 1.12)), c))
+    return out
+
+
+def _flowers(M, line, foot: float, tall: float, wide: float, colours: list, slope=(0, 0)) -> None:
+    """A bed as it is seen from far off, a plain dome for each plant. Near the middle of a world real ones are grown in their stead (`potted`)."""
     leaf = M.wear[BLANK]
-    drifts = rng.uniform((x0, z0), (x1, z1), (max(3 * len(colours), 3), 2))
-    owner = np.argmin(((P[:, None] - drifts[None]) ** 2).sum(2) + rng.uniform(0, wide * wide, (len(P), len(drifts))), 1) % len(colours)
-    k = np.arange(each) + .5
-    turn, up = k * 2.39996, 1 - k / each * .97
-    D = np.column_stack([np.sqrt(1 - up * up) * np.cos(turn), up, np.sqrt(1 - up * up) * np.sin(turn)])
-    size = 2.5 / math.sqrt(each)  # how large a tuft is on a dome of radius 1, so that a little is left between them
-    for (x, z), c in zip(P, owner):
-        r, h = wide / 2 * rng.uniform(.88, 1.14), tall * rng.uniform(.85, 1.12)
-        rgb = lambda s: np.array([int(s[i:i + 2], 16) for i in (1, 3, 5)])
-        hex_ = lambda v: "#" + "".join(f"{int(q):02x}" for q in np.clip(v, 4, 250))
-        v = rgb(colours[c]) * rng.uniform(.86, 1.06) + rng.normal(0, 5, 3)
-        deep = (leaf[0], hex_(rgb(leaf[1]) * .45 + v * .32), leaf[2])  # leaves in the shade of blossom
-        M.wear = {BLANK: deep, TRIM: deep}
-        o.lathe(M, (x, z), [(r * .84, foot - .02), (r * .8, foot + h * .34), (r * .5, foot + h * .64), (0, foot + h * .76)], 9, BLANK, float(rng.uniform(0, 6)), crease=2)
-        tones = [(leaf[0], hex_(v * k), leaf[2]) for k in (.62, .84, 1.0, 1.1)]
-        way = rng.uniform(0, o.TAU)
-        for d in D @ np.array([[math.cos(way), 0, math.sin(way)], [0, 1, 0], [-math.sin(way), 0, math.cos(way)]]):
-            d = d + rng.normal(0, .09, 3)
-            d /= np.linalg.norm(d)
-            a = np.cross(d, (.3, .1, 1.0))
-            a /= np.linalg.norm(a)
-            b, s, lift = np.cross(d, a), size * rng.uniform(.8, 1.35), rng.uniform(.93, 1.06)
-            a, b = a + d * rng.normal(0, .5), b + d * rng.normal(0, .5)  # no two heads face quite the same way
-            turned, tone = rng.uniform(0, 1.2), tones[int(np.clip(rng.normal(1.2 + 1.6 * d[1], .8), 0, 3))]  # and the low ones stand in the shade of the rest
-            M.wear = {BLANK: tone, TRIM: tone}
-            q = [d * lift + (a * math.cos(t) + b * math.sin(t)) * s * .5 for t in turned + np.arange(5) * 1.2566]
-            o.pane(M, [(x + e[0] * r, foot + max(float(e[1]), .02) * h, z + e[2] * r) for e in q], BLANK, (x, foot, z))
+    for x, z, h, d, c in _bedding(line, tall, wide, len(colours)):
+        r, look, y = d / 2, (leaf[0], colours[c], leaf[2]), foot + x * slope[0] + z * slope[1]
+        M.wear = {BLANK: look, TRIM: look}
+        o.lathe(M, (x, z), [(r * .9, y - .02), (r, y + h * .36), (r * .72, y + h * .8), (0, y + h)], 8, BLANK, x * 7 % 6, crease=2)
     M.wear = {BLANK: leaf, TRIM: leaf}
+
+
+def _grown(w, x: float, z: float, p: dict) -> bool:
+    """Is this a bed near enough to the middle of the world for its plants to be grown one by one?"""
+    return p["is"] == "flowers" and not p.get("turn") and not p.get("times") and w.grids[0].contains(x, z, 12)
+
+
+def potted(w) -> list[dict]:
+    """The beds of things, plant by plant: what is grown there, its leaf and its colour, and `stand`, for each x, z, the height of the soil, how high and how broad it is."""
+    from .earth import No
+    out = []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            beds = [p for p in check(t["parts"]) if _grown(w, x, z, p)]
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+        for p in beds:
+            wide, turn, y = float(p.get("wide", .5)), float(t.get("turn", 0)), _base(w, x, z) + float(p.get("foot", 0))
+            for c, colour in enumerate(p["colours"]):
+                at = [(x + a, z + b, y + q * p.get("slope", (0, 0))[0] + r * p.get("slope", (0, 0))[1], h, d) for q, r, h, d, k in _bedding(p["line"], float(p["tall"]), wide, len(p["colours"])) if k == c for a, b in [_turned(q, r, turn)]]
+                if at:
+                    out.append(dict(kind=p.get("kind", "mum"), leaf=p["colour"], bloom=colour, tall=float(p["tall"]), stand=at))
+    return out
 
 
 def _beam(M: K.Kit, a, b, wide: float, deep: float) -> None:
@@ -879,7 +897,7 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         o.carved(M, ("n" if p.get("times", {}).get("n", 1) <= 4 else "f") + who, own, at[1] if len(at) == 3 else 0.0, (0, 1), (k, k, k), BLANK)
     elif s == "flowers":
         own = tuple(shapely.Polygon(p["line"]).centroid.coords[0])
-        _flowers(M, [[float(q) for q in v] for v in p["line"]], float(p.get("foot", 0)), float(p["tall"]), float(p.get("wide", .5)), p["colours"])
+        _flowers(M, [[float(q) for q in v] for v in p["line"]], float(p.get("foot", 0)), float(p["tall"]), float(p.get("wide", .5)), p["colours"], p.get("slope", (0, 0)))
     elif s == "jet":
         a, b = ([float(v) for v in p[k]] for k in ("from", "to"))
         own = ((a[0] + b[0]) / 2, (a[2] + b[2]) / 2)
@@ -1579,6 +1597,52 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
+def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, float]]:
+    """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows."""
+    from scipy import ndimage
+    if not M.P and not M.members:
+        return []
+    ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members)])
+    wide = max(np.ptp(ends[:, 0]), np.ptp(ends[:, 2]))
+    cell = .4 if wide < 20 else .8  # round a hall half a step more or less is nothing
+    if wide > most:
+        return []
+    some = [np.zeros((0, 3))]
+    if M.T:
+        P = np.asarray(M.P, float)[np.asarray(M.T)]
+        long = np.sqrt(np.maximum.reduce([((P[:, i] - P[:, i - 1]) ** 2).sum(1) for i in range(3)]))
+        for n in sorted({*(k := np.clip(np.ceil(long / cell * 1.4), 1, 256).astype(int)).tolist()}):
+            i, j = np.nonzero(np.add.outer(np.arange(n + 1), np.arange(n + 1)) <= n)
+            some.append(np.einsum("kc,tcx->tkx", np.column_stack([i, j, n - i - j]) / n, P[k == n]).reshape(-1, 3))
+    for m in M.members:
+        a, b = np.array(m[:3], float), np.array(m[4:7], float)
+        some.append(a + (b - a) * np.linspace(0, 1, 2 + int(np.linalg.norm(b - a) / cell * 1.4))[:, None])
+    q = np.concatenate(some)
+    up = q[:, 1] - height(q[:, 0], q[:, 2])
+    q = q[(up > .28) & (up < 1.75)]
+    if not len(q):
+        return []
+    x0, z0 = q[:, 0].min() - cell * 2, q[:, 2].min() - cell * 2
+    full = np.zeros((int(np.ptp(q[:, 2]) / cell) + 5, int(np.ptp(q[:, 0]) / cell) + 5), bool)
+    full[((q[:, 2] - z0) / cell).astype(int), ((q[:, 0] - x0) / cell).astype(int)] = True
+    inside, n = ndimage.label(ndimage.binary_fill_holes(full) & ~full)
+    for i in range(1, n + 1):
+        if (hole := inside == i).sum() * cell ** 2 < 60:
+            full |= hole
+    deep = ndimage.distance_transform_edt(full)
+    out, left = [], full.copy()
+    for r, c in sorted(zip(*np.nonzero(full)), key=lambda v: -deep[v]):
+        if left[r, c]:  # the widest first, and then what those leave
+            k = int(d := deep[r, c])
+            a, b = slice(max(r - k, 0), r + k + 1), slice(max(c - k, 0), c + k + 1)
+            y, x = np.ogrid[a.start - r:min(a.stop, len(full)) - r, b.start - c:min(b.stop, full.shape[1]) - c]
+            left[a, b] &= y * y + x * x > (d - .3) ** 2
+            left[r, c] = False
+            out.append((round(float(x0 + (c + .5) * cell), 1), round(float(z0 + (r + .5) * cell), 1), round(float(d) * cell * .9, 2)))
+    return out
+
+
 def stand(w, out: K.Kit) -> list[str]:
     """Put every thing on its spot, among what carries the bridges. The names of those that stand."""
     from .bundle import zone
@@ -1592,8 +1656,12 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [{**p, "stands": [*spot, turn]} if p["is"] == "amphitheatre" else p for p in parts]  # (its clamp holes lie on the joints, and those are the page's)
-            out.join(moved(make(told, _away(w, x, z)), turn, spot))
+            told = [{**p, "stands": [*spot, turn]} if p["is"] == "amphitheatre" else p for p in parts if not _grown(w, x, z, p)]  # (its clamp holes lie on the joints, and those are the page's)
+            if told:
+                M = moved(make(told, _away(w, x, z)), turn, spot)
+                out.join(M)
+                if w.grids[0].contains(x, z, 0):
+                    w.data.setdefault("in_the_way", []).extend(in_the_way(M, w.height))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
                 w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")

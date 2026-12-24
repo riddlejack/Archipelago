@@ -328,6 +328,8 @@ def things(w, raw) -> list[Thing]:
         r[0].pop("saints", None)
     roads = [s.geom.buffer(surface.width_of(s) / 2 + .8, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in surface.CARRIAGE and not surface.raised(s)]
     roads = shapely.STRtree(roads) if roads else None
+    walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
+    runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
@@ -359,6 +361,9 @@ def things(w, raw) -> list[Thing]:
             continue  # indoors, or in a court nobody mapped
         props = dict(class_=cls, height=high, min_height=low, direction=num("direction"), name=f.name, tags=t)
         if what == "city wall":
+            if not high:  # what goes round a town was built against an army; a short piece is what is left of it, or bounds a garden
+                props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
+            props["wall_of"] = p.get("id")
             for l in getattr(f.geom, "geoms", [f.geom]):
                 ln = l if l.geom_type == "LineString" else None if l.geom_type != "Polygon" else l.exterior
                 if ln is None or ln.length < 3:
