@@ -748,13 +748,14 @@ def sharp(w) -> None:
 
 
 def moved(w, runs: list, reach: float = 2.2) -> None:
-    """Where a place tells a wall of its own (things.faced), the ground is high up to that one's face, not up to where the survey had it, half a step before it:
-    what stuck out there showed as gray rock on its face. `runs`: (line, heights of the top and of the foot along it), the high ground on the side where `_signed` has it."""
+    """Where a place tells a wall of its own (things.faced), the ground is high up to that one, not up to where the survey had it, half a step before it:
+    what stuck out there showed as gray rock on its face. It ends within the wall, or the wider mesh that is drawn from further off would still come through at every
+    bend. `runs`: (line of its face, heights of the top and of the foot along it, how thick it is), the high ground on the side where `_signed` has it."""
     if not runs:
         return
     from scipy.spatial import cKDTree
     w.data.setdefault("faced", []).extend(q for q, *_ in runs)
-    lines, foot = [q for q, *_ in runs], np.concatenate([y0 for *_, y0 in runs])
+    lines, foot, thick = [q for q, *_ in runs], np.concatenate([q[2] for q in runs]), np.concatenate([q[3] for q in runs])
     tree, g, q = cKDTree(np.vstack(lines)), w.grids[0], w.data.get("close")
     ends = shapely.union_all([_along(c, reach) for c in lines])  # past its ends the survey's wall goes on
     fine = None
@@ -764,14 +765,16 @@ def moved(w, runs: list, reach: float = 2.2) -> None:
         edge = np.zeros((q["grid"].n,) * 2, np.float32) if q.get("edge") is None else q["edge"]
         quiet = np.zeros(edge.shape, bool) if q.get("quiet") is None else q["quiet"]
         fine = v[near], g.sample(w.ground[0], x, z) + edge[near]
-    def lowered(v, x, z, now, off):
-        out = (v < -off) & (v > -reach) & shapely.contains_xy(ends, x, z)
-        return np.where(out, np.minimum(now, foot[tree.query(np.column_stack([x, z]))[1]]), now), out
+
+    def lowered(v, x, z, now, more):
+        i = tree.query(np.column_stack([x, z]))[1]
+        out = (v < thick[i] + more) & (v > -reach) & shapely.contains_xy(ends, x, z)
+        return np.where(out, np.minimum(now, foot[i]), now), out
     v, band = _signed(lines, g, reach + 1)
     X, Z = (c[band] for c in g.centres())
-    w.ground[0][band] = lowered(v[band], X, Z, w.ground[0][band], .5 * g.cell)[0]
+    w.ground[0][band] = lowered(v[band], X, Z, w.ground[0][band], .3 * g.cell)[0]
     if fine:
-        want, out = lowered(fine[0], x, z, fine[1], 0)
+        want, out = lowered(fine[0], x, z, fine[1], -.1)
         edge[near] = want - g.sample(w.ground[0], x, z)
         quiet[near] |= out
         q["edge"], q["quiet"] = edge, quiet

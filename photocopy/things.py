@@ -1316,7 +1316,7 @@ def _thin(p: dict) -> bool:
 def faced(w) -> None:
     """Where the survey saw a wall and a place tells the same one in parts, the told one stands: the survey's, a step off, came through its face as a
     slab of concrete. Only what a told wall (or a thin prism) without openings hides from foot to top is taken out; what goes on past its ends stays.
-    The ground follows: high up to the told wall and no further (embank.moved)."""
+    The ground follows: high as far as the back of the told wall (embank.moved)."""
     from . import embank
     from .earth import No
     runs = w.data.get("embanked")
@@ -1331,9 +1331,10 @@ def faced(w) -> None:
             y, turn = float((w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), w.height(x, z)[0])), float(t.get("turn", 0))
             for p in (q for p in check(t["parts"]) for q in unfold(p)):
                 if p["is"] == "wall" and not p.get("bend") and not p.get("holes"):
-                    line, make = [p["from"], p["to"]], shapely.LineString
+                    line, make, thick = [p["from"], p["to"]], shapely.LineString, float(p.get("thick", .3)) / 2  # (measured from its middle)
                 elif p["is"] == "prism" and _thin(p):
                     line, make = p["line"], shapely.Polygon
+                    thick = 2 * make(line).area / make(line).length
                 else:
                     continue
                 if "times" in p or float(p["tall"]) < 1:
@@ -1341,12 +1342,12 @@ def faced(w) -> None:
                 own = p.get("at", (0, 0, 0))
                 q = np.column_stack(_turned(*np.array(line, float).T, float(p.get("turn", 0)), (own[0], own[-1])))
                 foot = y + float(p.get("foot", 0))
-                told.append((make(np.column_stack(_turned(*q.T, turn)) + (x, z)), foot, foot + float(p["tall"])))
+                told.append((make(np.column_stack(_turned(*q.T, turn)) + (x, z)), foot, foot + float(p["tall"]), thick))
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
     if not told:
         return
-    tree, foots, tops = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
+    tree, foots, tops, deep = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
     left, moved = [], []
     for q, top, foot, *rest in runs:
         q, top, foot = (np.asarray(v, float) for v in (q, top, foot))
@@ -1369,13 +1370,14 @@ def faced(w) -> None:
         for k in range(1, n + 1):
             e = np.flatnonzero(parts == k)
             by = shapely.points(low[e])
-            face = shapely.get_coordinates(shapely.get_point(shapely.shortest_line([told[m][0] for m in tree.nearest(by)], by), 0))
+            at_ = tree.nearest(by)
+            face = shapely.get_coordinates(shapely.get_point(shapely.shortest_line([told[m][0] for m in at_], by), 0))
             keep = [0]
             for m in range(1, len(e)):  # onward only: round a corner of the told wall the nearest point goes back and forth
                 if (face[m] - face[keep[-1]]) @ d[e[m]] > .2:
                     keep.append(m)
             if len(keep) > 1:
-                moved.append((face[keep], y1[e][keep], y0[e][keep]))
+                moved.append((face[keep], y1[e][keep], y0[e][keep], deep[at_][keep]))
         parts, n = ndimage.label(~hidden)
         for k in range(1, n + 1):
             e = np.flatnonzero(parts == k)

@@ -90,7 +90,7 @@ def test_ground_ends_at_the_face_of_the_wall_that_is_told():
     y = g.sample(w.ground[0], x, z) + close["edge"]
     beside = abs(x) < 9
     assert abs(y[beside & (z > .25)] - .1).max() < .01  # nothing before its face
-    assert abs(y[beside & (z < .1)] - 4).max() < .01  # and the terrace behind it whole
+    assert abs(y[beside & (z < -.25)] - 4).max() < .01  # and the terrace behind it whole
     x, z = g.centres()
     assert w.ground[0][(abs(x) < 13) & (z > .8)].max() < .2 and w.ground[0][(abs(x) > 17) & (z < .7) & (z > 0)].min() > 3.9  # past its end the survey's wall stands
     (face,), (one, two) = w.data["faced"], sorted(w.data["embanked"], key=lambda q: q[0][0, 0])
