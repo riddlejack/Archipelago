@@ -99,3 +99,39 @@ def test_buttresses_stand_out_of_the_wall_and_below_its_eaves():
     castles.buttresses(M, (0.0, 0.0), (1.0, 0.0), 24.0, 10, 0.0, 14.0)
     P = np.array(M.P)
     assert 1.2 < P[:, 2].max() < 1.4 and P[:, 1].max() < 13.5 and P[:, 0].min() >= 0 and P[:, 0].max() <= 24
+
+
+def test_an_upper_court_is_paved_and_not_roofed():
+    raw = _court() + [({"id": "terrace", "height": 6.0, "roof_shape": "flat"}, shapely.box(-15, 11, 26, 30), True)]
+    w = _world("Schloss Neuschwanstein")
+    w.data["near"]["land_use"] = [Feature(shapely.box(-16, 10, 30, 32), {"class": "pedestrian"})]
+    castles.mark(w, raw)
+    assert raw[-1][0]["roof_material"] == "paving" and "roof_color" not in raw[-1][0]
+    assert raw[0][0].get("roof_material") != "paving"
+
+
+def test_a_court_between_walls_is_level():
+    from photocopy import build
+    from photocopy.raster import Grid
+    g = Grid(64, 128)
+    x, z = g.centres()
+    h = (4 + .02 * x + 7 * np.exp(-((x - 14) ** 2 + (z - 6) ** 2) / 30)).astype(np.float32)  # half a tower's foot in the survey
+    walls = [shapely.box(-30, -30, -20, 30), shapely.box(20, -30, 30, 30), shapely.box(-20, -30, 20, -18)]
+    w = SimpleNamespace(grids=[g], ground=[h.copy()], note=lambda *a: None, data={"scans": [None], "near": {
+        "building": [Feature(q, {"height": 12}) for q in walls], "land_use": [Feature(shapely.box(-20, -18, 20, 18), {"class": "pedestrian"})]}})
+    build._courts(w)
+    court = (np.abs(x) < 19) & (np.abs(z) < 17)
+    assert np.ptp(w.ground[0][court]) < 1.5 and abs(np.median(w.ground[0][court]) - 4) < .5
+    assert (w.ground[0][np.abs(x) > 30] == h[np.abs(x) > 30]).all()
+    w.data["near"]["building"], w.ground[0] = w.data["near"]["building"][:1], h.copy()  # a square open to three sides is what the survey says it is
+    build._courts(w)
+    assert (w.ground[0] == h).all()
+
+
+def test_a_tower_in_the_town_wall_stands_little_higher_than_the_wall():
+    w = _world("Old town", "attraction")
+    w.data["near"]["infrastructure"] = [Feature(shapely.LineString([(0, 0), (200, 0)]), {"class": "city_wall"}), Feature(shapely.Point(150, 0).buffer(6), {"class": "defensive"})]
+    raw = [({"id": "a", "name": "Tour du Nord"}, shapely.Point(50, 0).buffer(5), True), ({"id": "b"}, shapely.Point(150, 0).buffer(6), True), ({"id": "house"}, shapely.box(80, 1, 90, 9), True),
+           ({"id": "told", "name": "Tour du Roi", "height": 21.0}, shapely.Point(100, 0).buffer(5), True), ({"id": "off", "name": "Tour Eiffel"}, shapely.Point(100, 90).buffer(5), True)]
+    assert castles.on_walls(w, raw) == 2
+    assert [r[0].get("height") for r in raw] == [9.5, 9.5, None, 21.0, None]

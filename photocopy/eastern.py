@@ -1,0 +1,95 @@
+"""The timber halls of East Asia: palaces, temples and shrines.
+
+On the map the Forbidden City is nine hundred outlines without a height, a class or a material, and a builder that knew no better made its Hall of Supreme
+Harmony a block of flats. Their names tell: every one ends in the word for its kind (殿 a throne hall, 門 a gate, 閣 a pavilion of two floors, 廟 a temple). Where
+several such stand together, all that stands among them is of the same kind, with or without a name. What a hall has no height for follows from its depth,
+as the old building manuals had it (Yingzao Fashi, 1103; Gongcheng Zuofa, 1734), and its colors from the country and the rank of the house."""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import replace
+
+import numpy as np
+import shapely
+
+from . import facades as fa
+
+LANDS = {"CN", "TW", "HK", "MO", "KR", "KP", "JP", "VN"}
+END = r"(?=[\s)）・]|$)"
+THRONE = re.compile(rf"(殿|宮|宫|金堂|本堂|講堂|讲堂|方丈|廟|庙|神社|太廟|太庙|전|궁|묘|대웅전){END}|^(điện|cung|miếu)\b|\b(miếu|điện|cung)$", re.I)  # there is no such place without one of these
+HALL = re.compile(rf"(殿|宮|宫|堂|門|门|閣|阁|楼|樓|廟|庙|亭|軒|轩|齋|斋|庵|塔|坛|壇|庫裡|書院|方丈|배전|전|문|각|루|정|당|묘|방|재){END}|^(điện|cung|cửa|lầu|đình|tả|hữu|thái)\b|\b(môn|lâu|miếu|các|đường)$", re.I)
+NEW = re.compile(r"hotel|酒店|饭店|飯店|ホテル|旅館|hostel|店|厅|銀行|银行|病院|医院|會館|会館|会馆|学校|學校|学園|center|centre|中心|大厦|大廈|ビル|商场|駐車|停车|\d+\s*(号|號)?\s*(楼|樓|栋)|\b(shop|cafe|restaurant|museum store|ticket)\b|公寓|아파트|빌딩|호텔|병원|학교", re.I)
+WALL = re.compile(r"[墙牆塀]\d*$|담장$|\bwall\b", re.I)
+FREE = {None, "temple", "shrine", "monastery", "palace", "pagoda", "public", "civic", "museum", "gatehouse", "roof", "pavilion", "monument"}
+NEAR = 45.0  # metres from one hall to the next of the same house
+
+
+def _coat(cc: str, throne: int, name: str) -> dict:
+    """What a house of that rank wears: walls, posts and doors, the stone it stands on, tiles."""
+    if cc in ("CN", "TW", "HK", "MO"):
+        if throne >= 12:  # yellow glaze was the emperor's
+            return dict(walls=("#8f3d2e", "#8a3a2c", "#944233"), posts="#8a2f22", stone="#d5d0c4", roof=("#b9832b", "#b07b28", "#bd8a34"))
+        return dict(walls=("#94503c", "#b9ab90", "#a8553f"), posts="#7d3024", stone="#b5afa1", roof=("#5b5e5e", "#54585a", "#626562"))
+    if cc in ("KR", "KP"):
+        return dict(walls=("#c4ab82", "#bfa67e", "#c9b28c"), posts="#7c3a2a", stone="#bab4a6", roof=("#47494b", "#4e5051", "#434648"))
+    if cc == "VN":
+        return dict(walls=("#d2ad62", "#cda75c", "#d7b671"), posts="#7f2e22", stone="#b7ae9b", roof=("#a35a34", "#b08236", "#995330"))
+    if re.search(r"神社|神宮|八幡|稲荷|天満", name):
+        return dict(walls=("#e8e2d4", "#e4ddcd"), posts="#b1452c", stone="#a9a497", roof=("#5a4c3e", "#53483c", "#4c4f50"))
+    return dict(walls=("#e6dfcf", "#ddd4c1", "#e9e3d6"), posts="#4b392b", stone="#a9a497", roof=("#4a4d4f", "#525557", "#45484b"))
+
+
+def oblong(poly) -> bool:
+    """One plain hall, and not a gallery that goes round a court."""
+    return poly.area > .72 * shapely.minimum_rotated_rectangle(poly).area
+
+
+def rise(poly, great: bool = False) -> float:
+    """How high a hall stands over its floor, from its depth. The Hall of Supreme Harmony is 37 m deep and 27 high, a side hall 10 and 9."""
+    from . import roofs
+    _, _, W = roofs.principal(poly) if oblong(poly) else (0, 0, min(2.4 * poly.area / poly.length, 12))
+    return round(float(np.clip((.5 * W + 8.4) if great else .56 * W + 3.4, 4, 38)), 1)
+
+
+def halls(w, raw) -> dict[int, dict]:
+    """Which of the near outlines `raw` [(tags, outline, near, ...)] belong to such a house: what each wears, whether it is the great one, how high it is."""
+    cc, out = w.place.get("cc") or "", {}
+    if cc not in LANDS:
+        return out
+    near = [i for i, r in enumerate(raw) if r[2] and not r[0].get("part") and r[0].get("class") in FREE and not NEW.search(r[0].get("name") or "")]
+    named = [i for i in near if HALL.search(raw[i][0].get("name") or "")]
+    if len(named) < 4:
+        return out
+    for ward in shapely.get_parts(shapely.union_all([raw[i][1].buffer(NEAR / 2) for i in named])):
+        own = [i for i in named if ward.intersects(raw[i][1])]
+        throne = sum(bool(THRONE.search(raw[i][0].get("name") or "")) for i in own)
+        if len(own) < 4 or not throne:
+            continue
+        yard = shapely.convex_hull(shapely.union_all([raw[i][1] for i in own])).intersection(ward.buffer(NEAR / 2)).buffer(12)
+        house = [i for i in near if yard.contains(raw[i][1].centroid) and (raw[i][0].get("height") or 0) < 60 and (raw[i][0].get("num_floors") or 1) < 4]
+        house = [i for i in house if not (WALL.search(raw[i][0].get("name") or "") and not oblong(raw[i][1]) and raw[i][1].area > 1500)]  # (not the wall round it all)
+        sizes = sorted(raw[i][1].area for i in house if oblong(raw[i][1]))
+        coat = _coat(cc, throne, " ".join(raw[i][0].get("name") or "" for i in own))
+        for i in house:
+            g = raw[i][1]
+            great = oblong(g) and g.area > max(1200, 2.5 * sizes[len(sizes) // 2])
+            out[i] = {**coat, "great": great, "height": raw[i][0].get("height") or rise(g, great)}
+    return out
+
+
+def mark(w, raw) -> int:
+    """Put `hall` on the outlines that belong to such a house, and a height where the map has none."""
+    found = halls(w, raw)
+    for i, hall in found.items():
+        p, *rest = raw[i]
+        raw[i] = ({**p, "hall": hall, "height": hall["height"]}, *rest)
+    if found:
+        w.note("halls of palaces and temples", "mapped", "Overture buildings, by their names", f"{len(found)} outlines; where the map has no height it follows from their depth")
+    return len(found)
+
+
+def family(f: fa.Family, p: dict) -> fa.Family:
+    q = p["hall"]
+    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roof_skin=fa.TILE, skin=fa.STUCCO)

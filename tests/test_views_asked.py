@@ -50,3 +50,43 @@ def test_a_relief_on_a_great_arch_is_part_of_the_arch(square):
     assert views._thing(square, 380)[0][-1] == "Nereid"
     near["building"] = [feature(None, shapely.box(-11, 0, 11, 20), "Arch")]
     assert views._thing(square, 380) == []
+
+
+def _rim(square, far_wall):
+    """A plain cut 120 m deep by a river 80 m wide, 60 m off to the north; without its far wall the water runs on as a sea."""
+    square.grids.append(raster.Grid(8000, 1600))
+    square.data["wet"], square.ground = {}, []
+    for r, g in enumerate(square.grids):
+        _, Z = g.centres()
+        square.data["wet"][r] = (Z < -60) & ((Z > -140) | (not far_wall))
+        square.ground.append(np.where((Z < -20) & ((Z > -180) | (not far_wall)), -120, 0).astype(np.float32))
+    square.top = square.ground
+    square.data["near"] = {"water": [feature("river", shapely.box(-400, -140, 400, -60), "Colorado River")]}
+    at = 0.0, -18.0
+    return [(*at, views._score(square, *at)[2])]
+
+
+def test_from_the_rim_of_a_gorge_one_looks_down_at_its_river(square):
+    [(v, _, _, yaw, up, _, name, down)] = views._gorges(square, _rim(square, True), 380)
+    assert name == "Colorado River far below" and down and v > 3
+    assert min(yaw, 360 - yaw) < 50 and up <= -9
+
+
+def test_from_a_cliff_by_the_sea_one_looks_out(square):
+    assert views._gorges(square, _rim(square, False), 380) == []
+
+
+def test_a_windmill_is_known_by_its_name():
+    from photocopy import landmarks
+    assert {landmarks.told(n) for n in ("Nederwaard Molen No.2", "De Adriaan windmolen", "Moulin à vent de Moidrey", "Rose Hill Windmill")} == {"windmill"}
+    assert landmarks.told("Museum") == "palace" and landmarks.told("Smolensk") is None and landmarks.told("Restaurant De Molen") is None
+
+
+def test_a_chapel_inside_the_castle_is_no_reason_to_stand_in_its_yard(square):
+    near = square.data["near"]
+    chapel = feature("church", shapely.box(-10, -8, 10, 8), "Chapel", height=22)
+    near.update(building=[chapel], infrastructure=[], place=[])
+    stood = [(x, z, views._score(square, x, z)[2]) for x, z in ((0.0, 55.0), (-30.0, 50.0))]
+    assert views._sights(square, stood, 380)[0][-1] == "Chapel"
+    near["building"] += [feature("castle", shapely.box(-60, -40, 60, -20), "Castle"), feature("castle", shapely.box(-60, 72, 60, 90), "Castle")]
+    assert views._sights(square, stood, 380) == []

@@ -14,6 +14,7 @@ import shapely
 
 NAME = re.compile(r"\bcastle\b|schloss\b|\bburg\b|festung|ch[âa]teau|castell[oa]?\b|\bcastillo\b|\bcastelo\b|\balc[áa]zar\b|\bz[áa]mek\b|\bhrad\b|\bslott?\b|\bkasteel\b|\bkastély\b|\bvár\b|\bfort(ress|eresse|aleza|ezza)\b", re.I)
 BURG = re.compile(r"(?!(?:hamburg|salzburg|freiburg|augsburg|würzburg|regensburg|magdeburg|brandenburg|duisburg|wolfsburg|oldenburg|lüneburg|flensburg|ravensburg|offenburg|naumburg|merseburg|klosterneuburg|neuburg|luxemburg)\b)\w{3,}burg\b", re.I)  # the Wartburg, and no town
+TOWER = re.compile(r"\b(tower|tour|torre|torri|turm|toren|bastion|baluarte|bastione|kula|baszta|věž)\b|\w{3,}(turm|toren)\b", re.I)
 KINDS = {"castle", "historic_site", "palace", "monument", "landmark", "fort", "museum", "attraction"}  # what those who list places call one
 TOWERS = {"pyramidal", "onion", "cone", "dome"}
 COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
@@ -47,6 +48,7 @@ def mark(w, raw) -> int:
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
     next_ = [b[a == k] for k in range(len(near))]
     free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
+    paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type.endswith("Polygon")]
     done, n = set(), 0
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
@@ -68,6 +70,9 @@ def mark(w, raw) -> int:
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
             if p.get("parts"):
                 p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
+            if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
+                p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
+                p.pop("roof_color", None)
             raw[near[k]] = (p, *rest)
             n += 1
     if n:
@@ -129,6 +134,23 @@ def buttresses(M, p, d, L: float, n: int, foot: float, top: float) -> None:
             M.box(at(x, deep / 2 - .1), d, (.62, deep / 2 + .1), y0, y1, BLANK)
             A, B = [at(x + s, deep) for s in (-.66, .66)], [at(x + s, -.05) for s in (.66, -.66)]
             M.face([(a, y, b) for (a, b), y in ((A[0], y1), (A[1], y1), (B[0], y1 + deep * 1.1), (B[1], y1 + deep * 1.1))], (out[0] * .74, .67, out[1] * .74), BLANK)
+
+
+def on_walls(w, raw) -> int:
+    """The towers in a town's wall look along it: they stand 2 or 3 m above it, and not as high as a tower that stands alone."""
+    walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
+    strong = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("defensive", "watchtower") and f.geom.geom_type.endswith("Polygon")]
+    if not walls:
+        return 0
+    tree, forts, n = shapely.STRtree(walls), shapely.STRtree(strong), 0
+    for i, (p, g, near, *rest) in enumerate(raw):
+        if not near or p.get("height") or p.get("num_floors") or p.get("parts") or not 12 < g.area < 500 or not len(tree.query(g, predicate="dwithin", distance=1.5)):
+            continue
+        same = any(strong[k].intersection(g).area > .5 * g.area for k in forts.query(g, predicate="intersects"))
+        if same or p.get("class") is None and p.get("subtype") is None and TOWER.search(p.get("name") or ""):
+            raw[i] = ({**p, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
+            n += 1
+    return n
 
 
 def asked(w) -> list:

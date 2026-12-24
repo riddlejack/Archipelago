@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { renderGroup, uniform } from './nodes';
 import type { WorldDoc } from './load';
 import { mulberry } from './noise';
-import { GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SOIL, type PlantGround } from './plant-ground';
+import { BED, GRASS, GRAVEL, MOWN, ROCK, SAND, SCRUB, SOIL, type PlantGround } from './plant-ground';
 import type { Plants } from './plants';
 import { FINE, PLAIN, beastForm, growBeast, type C3, type Dress } from './life-shape';
 import { FINE_BIRD, PLAIN_BIRD, birdForm, growBird } from './life-bird';
@@ -165,8 +165,8 @@ class Site {
     const g = this.ground, c = g.classAt(x, z);
     if (c < 0 || Math.hypot(x - this.eye.x, z - this.eye.z) < this.near) return false;
     const w = g.nearWater(x, z), s = g.slope(x, z);
-    if (on === 'water') return w < -1.8 && w > -400 && g.runs(x, z) < 2.6;
-    if (on === 'edge') return w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
+    if (on === 'water') return w < -1.8 && w > -400 && g.runs(x, z) < 2.6 && !this.basin(x, z);
+    if (on === 'edge') return !this.basin(x, z) && w > -1.6 && w < 0.7 && s < 0.5 && (this.level(x, z) ?? -1e9) - g.height(x, z) < 0.25; // where it can wade: not off a quay
     if (this.hides.has(c) || g.built(x, z) || !this.open(x, z)) return false;
     if (on === 'shore') return (c === SAND || c === ROCK || c === GRAVEL || c === GRASS || c === SCRUB || c === SOIL) && s < 0.7 && !this.wet(x, z) && this.shore(x, z, 26);
     if (on === 'haul') { const up = g.height(x, z) - this.sea; return (c === SAND || c === ROCK || c === GRAVEL) && s < 0.4 && up > 1.6 && up < 6 && !this.wet(x, z) && this.shore(x, z, 45); } // where seals lie: out of the waves' reach, and near enough to flee to them
@@ -181,6 +181,19 @@ class Site {
     r = Math.min(r, this.berth);
     for (let a = 0; a < 4 && r; a++) { const q = g.classAt(x + Math.cos(a * 1.571) * r, z + Math.sin(a * 1.571) * r); if (q === ASPHALT || q === PAVING || g.built(x + Math.cos(a * 1.571) * r, z + Math.sin(a * 1.571) * r)) return false; }
     return true;
+  }
+
+  /** Whether this is a pool people built: its own floor is paved or a garden bed, or most of what lies round it is. Ducks and egrets leave those alone, and the foot of a quay. */
+  private basin(x: number, z: number): boolean {
+    const under = [0, 0], round = [0, 0]; // how many, and how many of them paved: of what is wet, and of the ground round it
+    for (const r of [2, 4, 8, 12]) for (let a = 0; a < 8; a++) {
+      const px = x + Math.cos(a * 0.7854 + r) * r, pz = z + Math.sin(a * 0.7854 + r) * r, c = this.ground.classAt(px, pz);
+      if (c < 0) continue;
+      const to = this.wet(px, pz) ? under : round;
+      to[0]++;
+      if (c === PAVING || c === COBBLE || c === BED) to[1]++;
+    }
+    return (under[1] > 1 && under[1] > under[0] * 0.5) || (round[1] > 2 && round[1] > round[0] * 0.4);
   }
 
   /** Open sea, two metres deep and more for r metres all round. */
@@ -317,13 +330,13 @@ export class Life {
     const pace = 18 + r() * 9, steps = 2 + Math.floor(r() * 3);
     for (let i = 0, t = 0; i < s.count && t < 500; t++) {
       const a = r() * 6.283, q = Math.sqrt(r()) * spread * (1 + t / 250), u = Math.cos(a) * q * 1.5, v = Math.sin(a) * q * 0.8, x = i ? c[0] + Math.cos(face) * u - Math.sin(face) * v : c[0], z = i ? c[1] + Math.sin(face) * u + Math.cos(face) * v : c[1];
-      const h = face + (r() + r() - 1) * (kept ? 1.5 : 0.45), turn = turnR * hand;
+      const h = face + (r() + r() - 1) * (kept ? 2.8 : 0.45), turn = turnR * hand;
       if (placed.some((p) => Math.hypot(p[0] - x, p[1] - z) < long * 1.15) || (kept && !site.suits(on, x, z, long * 0.6)) || this.loop(site, on, x, z, h, straight, turn) < (t > 250 ? 0.6 : 0.95)) continue;
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
       const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : 1);
       const k = out.length;
       // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log
-      const calm = 0.16 + (male ? 0.2 : 0) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - 0.25) / 0.2));
+      const calm = (kept ? 0.05 : 0.16 + (male ? 0.2 : 0)) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - (kept ? 0.6 : 0.25)) / 0.2));
       const lies = own() < (s.lying ?? 0) && deep < 0.5 && Math.abs(site.ground.slope(x, z)) < 0.25;
       let lot = own(), wears: C3 = [0, 0, 0], plain = 0;
       for (const [share, k] of s.coats ?? []) if ((lot -= share) < 0) { const c = s.dress.coat; wears = k; plain = Math.max(1, Math.round((c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1) * 1000)); break; }

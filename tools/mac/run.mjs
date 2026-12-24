@@ -230,7 +230,7 @@ async function draw(world) {
 }
 
 /** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */
-async function clock({ parts, tries }) {
+async function clock({ parts, tries, card }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
   const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
   // what comes in late (shaders, pictures, plants) is no part of a frame: wait until frames are alike
@@ -301,6 +301,72 @@ async function clock({ parts, tries }) {
     }
     await plain('as it is, again');
   }
+  // How long the card is at each pass of a frame. GitHub's Macs have a card that tells no times (2026-12-24), so one frame is written down, every call of every pass, and
+  // each pass is given to the card again by itself, so many times over that it takes BATCH milliseconds and the wait for its answer counts for little. Whose pass, how
+  // large, how many such in a frame, draws, thousands of triangles, and milliseconds for all of them; `whole` is their sum
+  const costs = async () => {
+    if (!device) return 'no WebGPU';
+    const BATCH = 80, E = GPUCommandEncoder.prototype, kept = [], taken = [], own = new WeakMap(), canvases = new WeakSet(), shown = new WeakSet();
+    const wrap = (o, f, by) => { const was = o[f]; kept.push([o, f, was]); o[f] = by(was); };
+    const copy = (x) => (ArrayBuffer.isView(x) ? x.slice() : x);
+    // (the picture on the page is gone after its frame: its pass is given another to draw in)
+    wrap(GPUCanvasContext.prototype, 'getCurrentTexture', (was) => function () { const t = was.call(this); canvases.add(t); return t; });
+    wrap(GPUTexture.prototype, 'createView', (was) => function (...x) { const v = was.apply(this, x); if (canvases.has(this)) shown.add(v), own.set(v, { size: [this.width, this.height], format: this.format }); return v; });
+    for (const f of ['beginRenderPass', 'beginComputePass']) wrap(E, f, (was) => function (d) {
+      const c = a.renderer._currentRenderContext, pass = was.call(this, d), sums = f === 'beginComputePass';
+      const it = { f, sums, calls: [], draws: 0, triangles: 0, name: sums ? 'sums' : `${c?.id ?? ''} ${c?.textures?.[0]?.name || c?.depthTexture?.name || d.label || ''} ${c?.width ?? ''}x${c?.height ?? ''}` };
+      it.d = sums || !d ? d : { ...d, colorAttachments: Array.from(d.colorAttachments, (q) => q && { view: q.view, resolveTarget: q.resolveTarget, loadOp: q.loadOp, storeOp: q.storeOp, clearValue: q.clearValue, depthSlice: q.depthSlice }), depthStencilAttachment: d.depthStencilAttachment && { ...d.depthStencilAttachment }, occlusionQuerySet: undefined, timestampWrites: undefined };
+      taken.push(it); own.set(pass, it);
+      return pass;
+    });
+    for (const P of [GPURenderPassEncoder.prototype, GPUComputePassEncoder.prototype]) for (const f of Object.getOwnPropertyNames(P)) {
+      if (f === 'constructor' || f === 'label' || f === 'end' || /Query|Debug/.test(f)) continue;
+      wrap(P, f, (was) => function (...x) { const it = own.get(this); it?.calls.push([was, x.map(copy)]); if (it && f.startsWith('draw')) { it.draws++; it.triangles += (x[0] * (x[1] ?? 1)) / 3; } return was.apply(this, x); });
+    }
+    try { s.update(1 / 60); a.draw(); } finally { for (const [o, f, was] of kept.reverse()) o[f] = was; }
+    await device.queue.onSubmittedWorkDone();
+    const spare = new Map(), other = (v) => {
+      if (!shown.has(v)) return v;
+      const { size, format } = own.get(v), k = `${size} ${format}`;
+      if (!spare.has(k)) spare.set(k, device.createTexture({ size, format, usage: GPUTextureUsage.RENDER_ATTACHMENT }));
+      return spare.get(k).createView();
+    };
+    const again = async (it, n) => {
+      const e = device.createCommandEncoder(), d = it.sums || !it.d ? it.d : { ...it.d, colorAttachments: it.d.colorAttachments.map((q) => q && { ...q, view: other(q.view), resolveTarget: q.resolveTarget && other(q.resolveTarget) }) };
+      for (let k = 0; k < n; k++) { const p = e[it.f](d); for (const [f, x] of it.calls) f.apply(p, x); p.end(); }
+      const c = e.finish(), t = performance.now();
+      device.queue.submit([c]);
+      await device.queue.onSubmittedWorkDone();
+      return performance.now() - t;
+    };
+    const names = new Map(), wrong = [];
+    // (an empty batch: what asking alone costs)
+    const none = []; for (let k = 0; k < 9; k++) none.push(await again({ f: 'beginComputePass', sums: true, calls: [] }, 1));
+    const idle = none.sort((x, y) => x - y)[4];
+    for (const it of taken) {
+      if (!it.calls.length) continue;
+      device.pushErrorScope('validation');
+      await again(it, 1);
+      const one = Math.max(0.05, (await again(it, 1)) - idle), n = Math.max(1, Math.min(200, Math.round(BATCH / one))), ms = [];
+      for (let k = 0; k < 3; k++) ms.push((await again(it, n)) - idle);
+      const bad = await device.popErrorScope();
+      if (bad) { wrong.push(`${it.name}: ${bad.message.slice(0, 200)}`); continue; }
+      const q = names.get(it.name) ?? [0, 0, 0, 0];
+      q[0]++; q[1] += it.draws; q[2] += it.triangles / 1000; q[3] += Math.max(0, ms.sort((x, y) => x - y)[1] / n);
+      names.set(it.name, q);
+    }
+    for (const t of spare.values()) t.destroy();
+    const list = [...names].map(([k, q]) => [k, q[0], q[1], Math.round(q[2]), +q[3].toFixed(2)]).sort((x, y) => y[4] - x[4]);
+    return { drawn: `${canvas.width}x${canvas.height}`, whole: +list.reduce((x, y) => x + y[4], 0).toFixed(2), idle: +idle.toFixed(2), passes: list, wrong };
+  };
+  const cost = {};
+  const weigh = async (k) => { try { cost[k] = await costs(); } catch (e) { faults.push(`${k}: ${e}`); } };
+  if (card) {
+    const was = a.ratio;
+    await weigh('standing');
+    for (const r of [0.4, 1]) { a.ratio = r; a.resize(); await time(10); await weigh(`standing, ${r} of a pixel`); }
+    a.ratio = was; a.resize(); await time(10);
+  }
   // what one frame asks of the card, and how long a tenth of a second of street life takes when nothing else is done
   const asks = {};
   if (device) {
@@ -320,7 +386,7 @@ async function clock({ parts, tries }) {
     s.mountUp(true).then(() => (up = true), (e) => faults.push(`ride: ${e}`));
     await until(() => up || s.ride?.on, 40);
     await settle(25);
-    a.halt(); await window.__whose?.('ride'); ride = await time(150); await window.__whose?.('');
+    a.halt(); await window.__whose?.('ride'); ride = await time(150); await window.__whose?.(''); if (card) await weigh('riding');
     a.meter = meter; a.run();
     await sleep(3000);
     const gaps = [], raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -330,7 +396,7 @@ async function clock({ parts, tries }) {
     gaps.sort((x, y) => x - y);
     seen = { trail: a.governor?.trail, fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
-  return { webgpu: !!device, settled, still, without, tried, asks, life, ride, seen, faults };
+  return { webgpu: !!device, settled, still, cost, without, tried, asks, life, ride, seen, faults };
 }
 
 /** With "whose": true, whose work the page does in a frame, standing and riding: milliseconds a frame by function. */
@@ -358,7 +424,7 @@ async function time(world, engine) {
     }
     const opened = sec(t0), stops = await within(20, page.evaluate(() => window.__card?.stops?.slice())).catch(() => null), busy = await whose(browser, page, engine, world.whose);
     log(`${world.name} in ${engine}: open after ${opened} s`);
-    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries }))), trouble };
+    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries, card: !!world.card }))), trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -428,22 +494,23 @@ async function fell(since) {
   return { reports, system };
 }
 
-/** Only whether it opens and goes on being drawn, for twenty seconds. */
+/** Only whether it opens and goes on being drawn, for twenty seconds. "opened": the page is ready to draw; "there": the cover is off and a visitor sees the place. */
 async function opens(world, engine, query) {
   const since = Date.now(), t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
-  let opened = null;
+  let opened = null, there = null;
   try {
-    while (sec(t0) < 150) {
+    while (sec(t0) < 240) {
       const c = await card(page);
       if (c?.lost) break;
       if (opened === null && await within(60, page.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show)))) opened = sec(t0);
-      if (opened !== null && sec(t0) > opened + 20) break;
+      if (opened !== null && there === null && await within(60, page.evaluate(() => { const c = document.getElementById('cover'); return !c || 'gone' in c.dataset; }))) there = sec(t0);
+      if (there !== null && sec(t0) > there + 20) break;
       await new Promise((ok) => setTimeout(ok, 500));
     }
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
-    return { opened, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
+    return { opened, there, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
@@ -497,7 +564,7 @@ async function visit(place, engine) {
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
-    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
+    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
     for (const f of page.frames()) {
