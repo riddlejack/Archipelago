@@ -206,3 +206,14 @@ def test_what_stands_further_off_is_told_by_its_foot():
     q, x, z, tall = got[0]
     px, _ = c.project(np.array([[x, -.5 + .001 * x, z]]))
     assert q.form == "jam" and tall == 1.8 and np.allclose(px[0], [.3 * 1600, .55 * 1200], atol=1.5)
+
+
+def test_a_heap_of_driftwood_put_by_hand_takes_the_place_of_the_bushes_the_laser_met():
+    from photocopy import flora, plants
+    from photocopy.raster import Grid
+    low = np.full((200, 200), 40, np.uint8)
+    low[:, 110] = 255  # and leaves what is built
+    grid = Grid(100.0, 200)
+    plants.clear_of_wood(low, grid, [(flora.by_name("log jam"), 4.0, -20.0, 2.0), (flora.by_name("musk thistle"), -40.0, 40.0, 1.2)])
+    at = lambda x, z: low[int(z + 100), int(x + 100)]
+    assert at(4, -20) == at(0, -20) == at(4, -17) == 251 and at(4, -30) == at(-4, -20) == at(-40, 40) == 40 and at(10, -20) == 255
