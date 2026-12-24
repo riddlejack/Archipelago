@@ -10,6 +10,7 @@ laid over it here in true relief: beds, bands, flint, pebbles in their matrix, c
 
 from __future__ import annotations
 
+import copy
 import sys
 from pathlib import Path
 
@@ -281,6 +282,17 @@ def mosaic(r: Rock, each, flat=1.0, mica=.13, much=1.0):
     r.lay((np.where(dark, -.5, np.where(pale, 0, .5)) + s.rng.normal(0, .35, n)).astype(F)[who] * each * .035)
 
 
+def close(r: Rock, far, near, wide=.0022):
+    """The rock as `far` makes it in all that is wider than some crystals, and as `near` does in what is finer: a stone has its crystals for whoever puts a hand on it, and from eight metres,
+    where each is less than a pixel, its clouds and spots."""
+    n = copy.copy(r)
+    far(r)
+    near(n)
+    b = lambda a: r.s.blur(a, wide)
+    r.h, r.tilt = b(r.h) + n.h - b(n.h), [b(t) + u - b(u) for t, u in zip(r.tilt, n.tilt)]
+    r.col = (b(r.col) * n.col / np.maximum(b(n.col), .05)).astype(F)
+
+
 def flints(r: Rock, each):
     """Black flint in lines, white where its rind is left."""
     s = r.s
@@ -376,7 +388,7 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
     wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 6.5, .26, .06, (84, 90, 87, 81, 6), .010, .08), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 6.0, .28, .06, (80, 88, -86, 84, 4), .010, .12), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
     block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .35, .4), facets(r, 1.7, .045, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .85))),
-    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, lambda r: (quiet(r, .45, .35), mosaic(r, .0036, 1.0, .11))),  # (it breaks clean through its crystals: with the scan's own pits it was bark)
+    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, lambda r: close(r, lambda r: (quiet(r, .45, .55), crystals(r)), lambda r: (quiet(r, .45, .35), mosaic(r, .0036, 1.0, .11)))),  # (it breaks clean through its crystals: with the scan's own pits it was bark)
 ), True)
 
 def broken(r: Rock, shape):
@@ -428,7 +440,7 @@ kind("gneiss", "gneiss and other banded rock", ["gneiss", "migmatit", "metamorph
     wall=(rock(scan, "marble_cliff_05", turn=1, grey=.8), 1, lambda r: (quiet(r, .7, .6), bands(r, .3, .16, .4), facets(r, 2.0, .28, .10, (80, 86, 7, 14, -56), .010, .36), lichen(r, .20, .75, .8), grime(r, .14, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_02", grey=.8), None, lambda r: (quiet(r, .6, .6), bands(r, .4, .16, .4), facets(r, 2.5, .32, .10, (74, 82, 4, 11, 50), .010, .36), lichen(r, .24, .75, .8), grime(r, .14, (.03, .12, .4)), streaks(r, .5, .6))),
     block=(rock(scan, "rock_face_03", turn=1, grey=.8), 1, lambda r: (quiet(r, .6, .45), bands(r, .07, .25, .5), facets(r, .5, .045, .08, (80, 86, 7, 14, -52), .0025, .4), lichen(r, .035, .55, .45), grime(r, .11), crystals(r, True, .4))),
-    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.8), 1, lambda r: (quiet(r, .55, .32), bands(r, .03, .22, .3), mosaic(r, .0027, 1.8, .15))),  # (the scan is of a dry river bed, all curls: its shape is of use, its colour is felt)
+    skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), turn=1, grey=.8), 1, lambda r: close(r, lambda r: (bands(r, .03, .4, .5), crystals(r)), lambda r: (quiet(r, .55, .32), bands(r, .03, .22, .3), mosaic(r, .0027, 1.8, .15)))),  # (the scan is of a dry river bed, all curls: its shape is of use, its colour is felt)
 ), True)
 
 kind("slate", "slate, shale and schist", ["slate", "shale", "schist", "phyllit", "mudstone", "siltstone", "claystone", "argillit", "pelit", "mica schist", "mudrock"], (.185, .182, .18), .8, dict(

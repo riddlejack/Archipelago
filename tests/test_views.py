@@ -399,3 +399,16 @@ def test_rocks_like_towers_are_what_one_looks_at():
     f = NS(az=np.arange(0, 360, 5.0), eye=(0, 1.7, 0), sees=lambda P, tol: np.ones(len(P), bool))
     v = views._rocks(f, t)
     assert v[0] > .6 and v[36] == 0 and not views._rocks(f, t[:0]).any()
+
+
+def test_a_monastery_on_its_rock_is_what_one_looks_at():
+    """Meteora's first view had one cone of rock and no monastery."""
+    from types import SimpleNamespace as NS
+    rock = lambda x, z: 70.0 * (np.hypot(np.atleast_1d(np.asarray(x, float)) - 300, np.atleast_1d(np.asarray(z, float))) < 40)
+    place = lambda name, x, z, sure=.9: NS(name=name, geom=shapely.Point(x, z), props={"confidence": sure})
+    w = NS(height=lambda x, z, *_: rock(x, z), data={"near": {"place": [place("Holy Monastery of the Test", 300, 0), place("Monastery Street Café", 0, 300), place("Holy Monastery of the Test", 306, 4)]}})
+    P = views._perched(w)
+    assert len(P) == 1 and abs(P[0, 0] - 300) < 1 and P[0, 3] > 60, "one on a rock, and the café in the plain is none"
+    f = NS(az=np.arange(0, 360, 3.0), eye=np.array([0.0, 1.65, 0.0]), sees=lambda Q, by: np.ones(len(Q), bool))
+    v = views._cloisters(f, P)
+    assert v[30] > .6 and v[0] == 0 and v[90] == 0

@@ -561,12 +561,18 @@ def lights(W: Wall, holes, y0, y1, x0=0.0, x1=None, deep=.9, fine=True, glass=GL
     H = [round_(*q) for q in holes]
     wall = shapely.box(x0, y0, x1, y1)
     W.plate(wall.difference(shapely.union_all(H)) if H else wall, 0, -deep if H else 0, BLANK)
-    for g, (x, w, a, b) in zip(H, holes):
-        W.flat(g, -deep + .02, glass)
-        if fine and w > .5:
-            inner = g.buffer(-.13, join_style="mitre", quad_segs=3)
-            W.plate(g.difference(inner), -.34, -deep + .1, TRIM)
-            W.plate(g.buffer(.24, quad_segs=6).difference(g).intersection(shapely.box(x - w, b - w * .56, x + w, b + 1)), .05, 0, TRIM)
+    for q in holes:
+        _light(W, *q, deep, fine, glass)
+
+
+def _light(W: Wall, x, w, a, b, deep=.9, fine=True, glass=GLASS):
+    """What fills one of them."""
+    g = round_(x, w, a, b)
+    W.flat(g, -deep + .02, glass)
+    if fine and w > .5:
+        inner = g.buffer(-.13, join_style="mitre", quad_segs=3)
+        W.plate(g.difference(inner), -.34, -deep + .1, TRIM)
+        W.plate(g.buffer(.24, quad_segs=6).difference(g).intersection(shapely.box(x - w, b - w * .56, x + w, b + 1)), .05, 0, TRIM)
 
 
 def _old_bays(M, S, p, q, y0, y1, n, foot, top, fine=True):
@@ -1149,7 +1155,14 @@ def tower(M, S, t: Tower, y0, fine):
     spire = t.tip > t.top + 8
     lead = (K.METAL, S.style.get("lead", "#7c8387"), 0)
     a, b = t.a / 2, t.b / 2
-    if S.old and t.top > y0:
+    royal = bool(S.style.get("royal")) and spire
+    lace = royal and t.top - y0 > 18  # the taller of Chartres's two got its upper half four centuries later: an octagon like lace on the old square tower, and a thin spire
+    if lace:
+        t = replace(t, top=y0 + .46 * (t.top - y0), drum=.54 * (t.top - y0))
+    elif royal and t.top < y0 + 6:  # the plain one: an open storey as broad as its foot, an eight-sided one, and a bare spire on that
+        up = (.63 * t.tip - y0) / 2
+        t = replace(t, top=y0 + up, drum=up)
+    if (S.old or royal) and t.top > y0:
         _old_belfry(M, S, t, y0, t.top, fine)
     elif t.top - y0 > 9:
         k = max(1, round((t.top - y0) / (2.1 * max(t.a, t.b) * (1.4 if flat else .8 if S.style.get("royal") else 1))))
@@ -1167,18 +1180,20 @@ def tower(M, S, t: Tower, y0, fine):
             _slope(M, S, [(C[3], t.top + .2), (C[0], t.top + .2), ((t.u, t.v), t.top + 2.2)], PITCHED)
     if not flat and not S.old:
         for p in C:
-            pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
+            pinnacle(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, 1.9, t.top, (8 if lace else 5) if royal else max(8, (t.tip - t.top) * .28) if spire else 8.5, leaves=5 if fine else 0)
+            if lace:  # and arches as thin as ribs lean from there on the octagon
+                _flyer(M, S, t.u + (p[0] - t.u) * .92, t.v + (p[1] - t.v) * .92, t.u + (p[0] - t.u) * .66, t.v + (p[1] - t.v) * .66, t.top + t.drum * .42, t.top + t.drum * .62, .4, .3)
     if spire:
-        r = min(a, b) * .94
+        r = min(a, b) * (.80 if lace else .94)
         drum = t.drum or min((t.tip - t.top) * .22, 16)
         ring = [(t.u + r * math.cos(k), t.v + r * math.sin(k)) for k in np.arange(8) * math.pi / 4 + math.pi / 8][::-1]
         for p, q in zip(ring, ring[1:] + ring[:1]):
             W = Wall(M, S, p, q)
             g = shapely.box(0, t.top, W.L, t.top + drum)
-            L = lancet(W.L / 2, W.L * .56, t.top + 1, t.top + drum - 1.2)
+            L = lancet(W.L / 2, W.L * (.72 if lace else .56), t.top + 1, t.top + drum - 1.2)
             W.plate(g.difference(L), 0, -.8, BLANK)
-            if fine and W.L > 6:  # tracery with nothing but air behind it
-                W.plate(tracery(W.L / 2, W.L * .56, t.top + 1, t.top + drum - 1.2, 2), -.3, -.7, TRIM)
+            if fine and (W.L > 6 or lace):  # tracery with nothing but air behind it
+                W.plate(tracery(W.L / 2, W.L * (.72 if lace else .56), t.top + 1, t.top + drum - 1.2, 2), -.3, -.7, TRIM)
                 Wall(M, S, q, p).flat(g.difference(L), .8, BLANK)  # and the inside of the far wall
             else:
                 W.flat(L, -1.2, SHEET)
@@ -1199,7 +1214,7 @@ def tower(M, S, t: Tower, y0, fine):
             if S.style.get("name") == "Cologne" and fine:
                 g = g.difference(shapely.union_all([foils(0, long * f, wide * (1 - f) * .33, 4, math.pi / 4, 2) for f in np.linspace(.05, .72, 9)]))
             pierced(M, P, tuple(Z.tolist()), g, 0, -.4, BLANK)
-            for f in np.linspace(.04, .93, 16 if fine else 0):
+            for f in np.linspace(.04, .93, 16 if fine and (lace or not royal) else 0):
                 c = a3 + (T - a3) * f
                 w = np.array([c[0] - apex[0], c[2] - apex[1]])
                 leaf(M, (c[0], c[2]), c[1], max(.4, r * .2 * (1 - f * .6)), w / max(np.hypot(*w), 1e-6))
@@ -1240,17 +1255,20 @@ def front(M, S: Scheme, fine: bool) -> None:
     cy = t2 + (t3 - t2) * .52
     # the wall, open for doors, rose and lights
     holes = [lancet(x, w, -.7, h, 9) for x, w, h in zip(doors, pw, ph)]
-    side = [(x, tw * .22, t1 * .42, t1 * .84) for x in (xs[0], xs[2])] if royal else []
+    side = [(x, tw * .20, t1 * .48, t1 * .80) for x in (xs[0], xs[2])] if royal else []
     for x in (xs[0], xs[2]):
         y0, y1 = t2 + (t3 - t2) * .12, t2 + (t3 - t2) * .86
         w = tw * .30
+        if royal:  # older than the nave: two storeys of small lights in thick walls, where a later front has one of great windows
+            side += [(x + s * tw * .19, tw * .17, t2 + (t3 - t2) * lo, t2 + (t3 - t2) * hi) for lo, hi in ((.10, .44), (.56, .92)) for s in (-1, 1)]
+            continue
         side += [(x + s * w * .60, w, y0, y1) for s in (-1, 1)]
     if r:
         holes.append(shapely.Point(W2 / 2, cy).buffer(r * 1.17, quad_segs=12))
     else:
         big = (W2 / 2, mid * .62, t2 + 1.5, t3 - 2)
         holes.append(lancet(*big))
-    holes += [lancet(*q) for q in side + lights]
+    holes += [(round_ if royal else lancet)(*q) for q in side] + [lancet(*q) for q in lights]
     wall = shapely.box(0, S.low, W2, t3)
     for x0, x1 in ((0, tw), (tw, W2 - tw), (W2 - tw, W2)):
         W.plate(wall.intersection(shapely.box(x0, -1, x1, t3)).difference(shapely.union_all(holes)), 0, -.9, BLANK)
@@ -1263,7 +1281,7 @@ def front(M, S: Scheme, fine: bool) -> None:
     else:
         window(W, *big, many=6, deep=.9)
     for q in side:
-        window(W, *q, many=2, deep=.9)
+        _light(W, *q, .9, fine) if royal else window(W, *q, many=2, deep=.9)
     for q in lights:
         window(W, *q, many=1, deep=.9)
     if kind == "tier":
