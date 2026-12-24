@@ -1417,7 +1417,8 @@ def skin(w, log=None) -> None:
     v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5], q[6]) for q in jobs]).T)
     tint = _tint(w, 0 if face[0].any() else 1, b)
     looks[WIDE]["bare"] = bare.astype(np.float32)
-    looks[WIDE]["fine"] = None if fine is None else (fine, grid(w, WIDE))
+    q = grid(w, WIDE)
+    looks[WIDE]["fine"] = None if fine is None else (fine, Grid(q.half, len(fine), q.cx, q.cz))  # (a picture from the air has more points than the ground)
     if face[0].any():  # what looks out between the skin and the ground is the same rock
         c = w.data["colours"][0]
         k = c.shape[0] // face[0].shape[0]
