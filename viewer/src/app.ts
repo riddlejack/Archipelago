@@ -751,6 +751,7 @@ export class App {
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    this.bridges.shine?.stale(); // who is before it now is to be seen in it
     const flows = this.water.hold;
     this.water.hold ??= performance.now() / 1000; // all of it at one moment, or falling water is a smear
     const patience = this.trees.patience;
@@ -793,7 +794,8 @@ export class App {
     if (!s || !n) return;
     const also = this.camera.userData.also;
     this.water.group.visible = false; // (it would look for a mirror of its own)
-    this.shaders.again(() => s.draw(this.renderer, this.scene, n, this.sky.sunDir.value, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks.update(c, true); this.bridges.behind(null); this.paving.behind(null); }, way));
+    this.shaders.again(() => s.draw(this.renderer, this.scene, n, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks.update(c, true); this.bridges.behind(null); this.paving.behind(null); this.street.update(c, this.clock); }, way));
+    this.street.update(this.camera, this.clock); // (who stands before the mirror was drawn as the mirror sees them)
     this.water.group.visible = true;
     this.camera.userData.also = also;
     this.terrain.update(this.camera);
