@@ -890,6 +890,8 @@ def lands(w) -> None:
                     if g.contains(x, z, 0):
                         line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])])
                         _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i)
+                        if float(p.get("soft", 3)) <= 1 and not p.get("wild"):
+                            w.data.setdefault("cut", []).append(line)  # no edge of nature's: the rock beside it was cut too
                         shaped.append(str(t["thing"]))
             except (No, KeyError, TypeError, ValueError):
                 break  # `stand` says what is wrong with it

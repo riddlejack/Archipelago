@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import arena, earth, things
+from photocopy import arena, earth, kit, things
 from photocopy.raster import Grid
 
 OVAL = {"is": "amphitheatre", "of": "stone", "colour": "#c2b294", "size": [133, 101], "arena": [68, 38], "bays": 60, "storeys": [9.5, 9.5]}
@@ -111,3 +111,38 @@ def test_flowers_run_along_the_foot_of_an_iwan():
     wall = {"is": "iwan", "of": "marble", "colour": "#e6e0d6", "from": [-12, 0], "to": [12, 0], "tall": 28, "arch": [13.8, 20], "deep": 6.6}
     plain, flowers = (things.make([w]) for w in (wall, {**wall, "flowers": 1.4}))
     assert len(flowers.T) > len(plain.T) + 100
+
+
+def test_a_great_sight_is_known_to_whoever_picks_a_spot_to_fish():
+    from photocopy import crush, geo
+
+    frame = geo.Frame(13.4125, 103.8646)
+    near = [m for b, e, m in crush.sights(SimpleNamespace(frame=frame)) if crush._far((20, -40), b, e) < m]
+    assert near == [160]
+
+
+def test_the_walls_of_a_cleft_have_no_room_to_swell_and_those_of_a_wide_canyon_have(monkeypatch):
+    from photocopy import cliffs
+
+    g = Grid(100, 200)
+    x, z = g.centres()
+    h = np.where((abs(x + 40) < 3.5) | (abs(x - 40) < 20), 0, 50).astype(np.float32)
+    monkeypatch.setattr(cliffs, "_cache", {})
+    monkeypatch.setattr(cliffs, "_smooth", lambda w, r, s: h)
+    w = SimpleNamespace(grids=[g], data={})
+    monkeypatch.setattr(cliffs, "grid", lambda w, r: g)
+    room = cliffs._about(w, 0, 1., "room")
+    inner = abs(z) < 60
+    assert room[(abs(x + 40) < 5) & inner].max() < .4 and room[(abs(x - 40) < 24) & inner].min() > .9
+    # and none swells over the edge of what people cut
+    cliffs._cache.clear()
+    w.data["cut"] = [shapely.box(55, -10, 70, 10)]
+    room = cliffs._about(w, 0, 1., "room")
+    assert room[(abs(z) < 5) & (abs(x - 60) < 2)].max() < .3 and room[(z > 40) & inner & (abs(x - 60) < 2)].min() > .9
+
+
+def test_each_storey_of_an_amphitheatre_has_capitals_of_its_own():
+    three = {**OVAL, "storeys": [10, 10, 10]}
+    k, P, N, T = made(three)
+    plain = made({**three, "order": False})[0]
+    assert len(k.T) > len(plain.T) + 60 * 40 and len(k.T) < arena.MOST
