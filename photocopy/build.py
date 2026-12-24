@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1217,7 +1217,7 @@ def _part(w: World):
     if w.data["scans"][0] is not None or not len(T):
         return
     from scipy.spatial import cKDTree
-    keep, fronts, mapped = np.ones(len(T), bool), w.data.get("fronts") or {}, np.zeros(len(T), bool)
+    keep, fronts, mapped = np.ones(len(T), bool), w.data.get("beheld") or {}, np.zeros(len(T), bool)
     if fronts and (on := [f.geom.coords[0][:2] for f in w.data.get("near", {}).get("land", []) if f.props.get("class") == "tree" and f.geom.geom_type == "Point"]):
         mapped = cKDTree(on).query(T[:, [0, 2]])[0] < 3
     for x, z, eye, yaw in w.data["stands"]:
@@ -1718,6 +1718,7 @@ def build(w: World, log=None) -> World:
     quays.lay(w)
     foreshore.find(w)
     embank.lay(w)
+    ishigaki.lay(w)
     embank.inland(w)
     embank.afar(w)
     bridges.lay(w)

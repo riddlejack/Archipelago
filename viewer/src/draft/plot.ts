@@ -47,7 +47,7 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
 /** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
-export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number }
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true }
 /** Whose garage it is: a house by its number on the map. */
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
@@ -262,7 +262,9 @@ export function told<T>(props: Props, name: string): T | null {
 
 /** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
 const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
+/** Where they went from the suburbs as well: no wooden pole stands in Munich's. */
+const SUNK = /^(DE|NL|DK|CH|AT|LU|SE|MC|SG|HK|MO)$/;
 /** And where at least the old towns that people travel to see are rid of them. */
 const SHOWN = /^(VN|CN|JP|KR|TW|MX|CO|EC|CU|PA|DO|PR|BR|HR|ME|MY|CA|UZ)$/;
 /** The share of streets with wires over them. */
-export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);
+export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.living === 'suburb' && SUNK.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);
