@@ -312,7 +312,9 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     kind = climate(lat, lon, elev, shares)
     day = w.when.day if month in (None, w.when.month) else 15
     season = ((month or w.when.month) - 1 + (6 if lat < 0 and abs(lat) > 12 else 0)) % 12 + 1  # as the north would call it
-    here = flora.at(lat, lon)
+    here, near = flora.at(lat, lon), w.data["covers"][0] if w.data.get("covers") else None
+    if near is not None:
+        here = flora.dry_side(here, float((near == 60).sum() / max((~np.isin(near, (0, 50, 80))).sum(), 1)))
     z = flora.zones(here, elev)
     if kind == "alpine" and share(10) > .06 and abs(lat) > 55:  # where a wood stands the treeline is higher than the rule has it
         kind = "boreal"
@@ -458,7 +460,8 @@ def ground(w) -> tuple[np.ndarray, int]:
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
-    from . import things
+    from . import greatwall, necropolis, standing, things
+    foot += [(q.buffer(.7), 1) for q in necropolis.feet(w)] + [(q.buffer(.2), 1) for q in standing.feet(w)] + [(q, 1) for q in greatwall.strip(w, greatwall.FOOT)]
     foot += [(q.buffer(.7), 1) for q in things.solid(w, .2)]  # (the rim of a fountain looks to a laser like a hedge)
     if foot:
         built = rasterize(foot, g, all_touched=True) > 0
@@ -466,8 +469,10 @@ def ground(w) -> tuple[np.ndarray, int]:
         town = ndimage.uniform_filter(built.astype(np.float32), max(3, round(90 / g.cell))) > .14
         out[town & (ndimage.distance_transform_edt(~built) * g.cell < 22) & (out < 60)] = 254
         out[built] = 255
-    if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel")]:
+    if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel", "rock")]:
         out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
+    if dug := necropolis.feet(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
+        out[(rasterize([(shapely.union_all([q.buffer(60) for q in dug]), 1)], g) > 0) & (out != 253)] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
