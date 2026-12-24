@@ -378,14 +378,15 @@ def _ring(w, raw, walls) -> list[Thing]:
                 e = np.vstack([e, e[-1:]]) / max(q.length / max(len(e), 1), .1)
                 m = np.column_stack([-e[:, 1], e[:, 0]]) / np.maximum(np.hypot(*e.T), 1e-6)[:, None]
                 foot = np.min([w.height(*(xy + m * k).T) for k in (.6, 2.0, 3.5)], 0) - .7
-                top = float(np.clip(np.max(w.height(*(xy - m * 2.5).T)) + 1.3, foot.min() + 6.0, foot.min() + 11.0))  # (where the ground climbs on behind it, the crag looks over it)
-                out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .8) * .8, "foot": foot, "wall_of": name, **stone}))
+                yard = float(np.median(w.height(*(xy - m * 5.0).T)))  # the houses look over their wall: it is a parapet to the yard behind it, and most of what one sees of it from below holds that yard up
+                top = float(np.clip(np.max(w.height(*(xy - m * 2.5).T)) + 1.3, foot.min() + 3.6, foot.min() + 11.0))  # (where the ground climbs on behind it, the crag looks over it)
+                out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .4) * .4, "foot": foot, "yard": yard, "wall_of": name, **stone}))
         ours = [t for t in out if t.what == "ward wall" and t.props["wall_of"] == name]
         for _ in range(3):  # its top runs on: from one length to the next never more than a man's height
             for t in ours:
                 by = [q.props["top"] for q in ours if q is not t and q.poly.distance(t.poly) < 15]
                 if by:
-                    t.props["top"] = max(t.props["top"], min(round((max(by) - 1.6) / .8) * .8, round((float(t.props["foot"].min()) + 14) / .8) * .8))
+                    t.props["top"] = max(t.props["top"], min(round((max(by) - 1.2) / .4) * .4, round((float(t.props["foot"].min()) + 12) / .4) * .4, round((t.props["yard"] + 5) / .4) * .4))
         for p in posts:
             if houses is None or not len(houses.query(shapely.Point(p), predicate="dwithin", distance=3)):
                 y = [t.props["top"] for t in out if t.what == "ward wall" and t.props["wall_of"] == name and t.poly.distance(shapely.Point(p)) < 3]

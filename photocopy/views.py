@@ -696,7 +696,12 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         for i in np.flatnonzero([f.geom.area > 400 for f in near]):
             m = lab == i + 1
             if m.sum() > 100:
-                tall[i] = max(tall[i], float(np.percentile(up[m], 97)))
+                tall[i] = max(tall[i], float(np.sort(up[m])[-12 if m.sum() > 400 else -4]))  # (to the tip of its roof: a tower is a twentieth of a hotel; a mast or a bird is less)
+                if i not in tips:  # nor does its tower stand in the middle of the court
+                    r, k = np.nonzero(m & (up > .92 * tall[i]))
+                    if len(r):
+                        X, Z = w.grids[0].centres()
+                        tips[i] = [(float(np.median(X[r, k])), float(np.median(Z[r, k])))]
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
     all_ = eastern.outlines(w.data["near"], near)
@@ -747,7 +752,7 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             up, down = math.degrees(math.atan2(foot + h - q.eye[1], math.hypot(tip[0] - x, tip[1] - z))), math.degrees(math.atan2(foot - q.eye[1], d))
             v = 1.5 * seen + 1.0 * math.exp(-(max((up - 41) / 18, (23 - up) / 11, 0)) ** 2) - .3 * math.hypot(x, z) / reach
             v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
-            v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d))
+            v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]

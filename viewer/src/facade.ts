@@ -13,7 +13,7 @@ import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
-import { hollowed, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
+import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
@@ -241,7 +241,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // a castle's wall on its crag (landmarks.py gives it a stain of 1): weather has blackened half of it, in clouds that run down, and one still counts its courses from across the valley
         const ward1 = rubble2.mul(step(0.95, rec(12).x)).mul(oneMinus(quay1)).toVar(), bed2 = floor(p.y.div(0.52)), one2 = h2(floor(u.div(1.15).add(h1(bed2.add(seed.mul(7))))), bed2.add(seed.mul(41))), told2 = smoothstep(0.55, 0.16, max(du, dv));
         const crust2 = smoothstep(0.40, 0.62, texture(noiseTexture(), vec2(u.div(17).add(seed.mul(9)), p.y.div(21))).r.mul(0.5).add(texture(noiseTexture(), vec2(u.div(3.7).add(seed), p.y.div(11))).b.mul(0.35)).add(hang.mul(0.15)));
-        col.mulAssign(mix(vec3(1), mix(vec3(1), vec3(0.50, 0.48, 0.46), crust2).mul(mix(float(1), one2.mul(0.10).add(h1(bed2.add(seed.mul(23))).mul(0.16)).add(0.87), told2)), ward1));
+        col.mulAssign(mix(vec3(1), mix(vec3(1), vec3(0.76, 0.75, 0.74), crust2).mul(mix(float(1), one2.mul(0.10).add(h1(bed2.add(seed.mul(23))).mul(0.24)).add(0.82), told2)), ward1));
         const run1 = texture(noiseTexture(), vec2(u.div(1.9).add(seed), p.y.div(60))).r, high1 = hang.mul(0.9).add(run1.mul(0.7)).toVar();
         col.mulAssign(mix(vec3(1), vec3(0.62, 0.60, 0.56), smoothstep(high1.add(1.7), high1.add(0.5), wet1).mul(quay1)));
         col.mulAssign(mix(vec3(1), vec3(0.42, 0.50, 0.30), smoothstep(high1.mul(0.7).add(0.35), high1.mul(0.4).add(-0.05), wet1).mul(quay1)));
@@ -797,7 +797,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const inW = w_.sub(0.4).toVar(), deepR = mix(sr.mul(3).add(5), float(9), lobby).toVar(), tallR = headY.sub(0.05).max(2.2).toVar(), warmth = mix(vec3(1.0, 0.74, 0.46), vec3(1.0, 0.93, 0.82), max(step(2.5, sort), lobby).mul(h1(sr.add(3)).mul(0.5).add(0.5)));
             // daylight gives out within a few steps of the glass; the lamps are always on
             // (an eye in the street is set for the street: a step behind the glass it is dusk, whatever burns there, and only what stands in the window itself is seen well)
-            const glow = (z: N): N => vec3(day.mul(z.mul(mix(float(-1.1), float(-0.55), openF)).exp().mul(openF.mul(0.33).add(0.42)).add(0.012))).add(warmth.mul(lamps.mul(h1(sr.add(51)).mul(0.20).add(0.14)).add(day.mul(select(sort.greaterThan(2.5), float(0.12), float(0.065)))))); // tubes over goods, dim lamps over tables
+            const glow = (z: N): N => vec3(day.mul(z.mul(mix(float(-1.1), float(-0.55), openF)).exp().mul(openF.mul(0.33).add(0.42)).add(0.012))).add(warmth.mul(mix(inShops, lamps, lobby).mul(h1(sr.add(51)).mul(0.20).add(0.14)).add(day.mul(select(sort.greaterThan(2.5), float(0.12), float(0.065)))))); // tubes over goods, dim lamps over tables
             const at = (z: N): N => vec2(gq.sub(0.2), yq).add(go.mul(z));
             const tR = min(deepR, min(select(go.x.greaterThan(0), inW.sub(gq).add(0.2), gq.sub(0.2)).div(max(abs(go.x), 1e-3)), select(go.y.greaterThan(0), tallR.sub(yq), yq).div(max(abs(go.y), 1e-3)))).max(0.05).toVar();
             const R = at(tR).toVar(), onBack = step(deepR.sub(0.01), tR).toVar(), onLevel = step(R.y, 0.02).add(step(tallR.sub(0.02), R.y)).min(1).mul(oneMinus(onBack)).toVar(), onFloor = step(R.y, 1).mul(onLevel);
@@ -1036,7 +1036,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const tone = texture(noiseTexture(), p.xz.div(17)).r.mul(0.35).add(0.82);
       const ofWall = step(389.9, wallA.x).mul(step(wallA.x, 390.1)).mul(step(wallA.y, 0.02)).add(step(390.9, wallA.x).mul(step(wallA.x, 391.1)).mul(step(wallA.y, 0.02)).mul(0.5)).add(step(599.9, wallA.x).mul(step(0.5, wallA.y))).mul(tr).toVar(); // mouldings of the wall's own stone, or half of it (buildings.OWN)
       const base = mix(mix(roof, mix(mix(trimC, wall, ofWall), f13.rgb, topped), tr), mix(mix(vec3(0.045, 0.047, 0.05), rec(4).rgb.mul(1.3).add(0.01), acc), mix(mix(vec3(0.17, 0.10, 0.055), vec3(0.24, 0.225, 0.20), clamp(rec(12).w, 0, 1)), vec3(0.33, 0.19, 0.085), clamp(rec(12).w.sub(1), 0, 1)), wood), max(iron, max(acc, wood)));
-      col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
+      // the glazed yellow of an emperor's palace, which no clay comes near: glass keeps its colour, sheds soot and shines
+      const glaze = smoothstep(4.5, 8, roof.g.div(roof.b.max(0.004))).mul(pitched).mul(step(abs(f1.w.sub(20)), 0.5)).toVar();
+      col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt.mul(glaze.mul(-0.9).add(1)))));
       // a small column beside a door, of gray marble with its streaks running round and down it (ornament.column, `marble`)
       const marble = tr.mul(step(399.9, wallA.x)).mul(step(wallA.x, 599.9)).mul(step(299.9, wallA.y)).toVar();
       If(marble.greaterThan(0.5), () => {
@@ -1052,8 +1054,6 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       col.assign(mix(col, mix(vec3(0.050, 0.024, 0.013), vec3(0.13, 0.062, 0.026), smoothstep(0.68, 0.80, gone1)), smoothstep(0.62, 0.86, gone1).mul(iron1).mul(wet1.mul(-0.6).add(0.75).clamp(0, 1)).mul(mix(float(0.30), float(0.05), white1))));
       // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
       const round = vec3(0).toVar(); // the lie of round tiles: across the fall, down it, and how plainly it is seen
-      // the glazed yellow of an emperor's palace, which no clay comes near: glass keeps its colour, sheds soot and shines
-      const glaze = smoothstep(4.5, 8, roof.g.div(roof.b.max(0.004))).mul(pitched).mul(step(abs(f1.w.sub(20)), 0.5)).toVar();
       If(pitched.greaterThan(0.5), () => {
         const clay = smoothstep(1.3, 2.2, roof.r.div(roof.b.max(0.01))).mul(glaze.oneMinus()), tiled = step(abs(f1.w.sub(20)), 0.5).mul(laid.oneMinus()), broad1 = mix(float(0.235), float(0.32), glaze).toVar(), tu = wallA.x.div(broad1).toVar(), row1 = floor(tu), tv = wallA.y.div(0.37).add(h1(row1.add(seed.mul(53))).mul(glaze.oneMinus().mul(0.21).add(0.01))).toVar(); // (a palace's are broader, and their ends lie in one line)
         const seen1 = smoothstep(0.9, 0.3, max(fwidth(wallA.x).div(broad1), fwidth(wallA.y).div(0.37).mul(mix(float(1), float(0.3), glaze)))).toVar(), lapSeen1 = mix(float(1), smoothstep(0.7, 0.25, fwidth(wallA.y).div(0.37)), glaze).toVar(), own2 = h2(row1, floor(tv).add(floor(seed.mul(37))));

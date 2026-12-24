@@ -537,11 +537,11 @@ def marble(M, pts, n, how=2):
     M.face(pts, n, SHEET, [(u, MARBLE + (float(up) if how == 0 else how + .2)) for u, up in ((0.0, 0), (L, 0), (L, 1), (0.0, 1))][:len(pts)])
 
 
-def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
-    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them."""
+def dougong(M, a, b, y0, y1, reach=.9, step=1.25, fall=.42):
+    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them. `fall`: how far the eave over them comes down with each metre outward, for nothing may stand through it."""
     l = math.dist(a, b)
     d = np.array([b[0] - a[0], b[1] - a[1]]) / l
-    n, many, h = out(d), max(2, round(l / step)), (y1 - y0) / 3
+    n, many = out(d), max(2, round(l / step))
 
     def pane_(pts, m, tone):
         M.face(pts, m, SHEET, [(tone + .01 * (k in (1, 2)), PAINTED + 5 + .01 * (k > 1)) for k in range(len(pts))])
@@ -558,7 +558,9 @@ def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
     for i in range(many):
         one, other = (1.5, 11.5) if i % 2 else (11.5, 1.5)  # (a spot of the sheet that is all blue, and one all green)
         for k in range(3):
-            far, low = reach * (k + 1) / 3, y0 + h * k
+            far = reach * (k + 1) / 3
+            h = max(y1 - .14 - fall * (far + .1) - y0, .2) / (k + 1)
+            low = y0 + h * k
             block((i + .5) * each, .075, 0, far + .10, low, low + .62 * h, one)
             block((i + .5) * each, each * (.24, .33, .41)[k], far - .13, far, low + .34 * h, low + h, other)
 
