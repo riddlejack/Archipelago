@@ -4,7 +4,7 @@
 // bit, one part a frame, as the eye moves.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, sqrt, step,
+  Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, step,
   texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { adds, solid } from './casters';
@@ -219,12 +219,15 @@ export class Trimmings {
       const p = vec3(q.world).toVar();
       if (!cubic && !whole && !both) {
         const k = min(abs(anchor.x).mul(2).mul(q.size.x.div(max(q.size.x.sub(0.28), 0.1))), 1), k2 = k.mul(k), low = mix(float(1), float(0.6), anchor.y);
-        p.y.subAssign(select(q.more.z.greaterThan(0), k2.mul(q.more.z), oneMinus(sqrt(max(oneMinus(k2), 0))).mul(q.more.z.negate())).mul(low));
+        // over a round head it runs the whole half circle, as wide at its feet as at the crown
+        const turn = anchor.x.mul(Math.PI), r = q.more.z.negate(), band = anchor.y.mul(q.size.y).add(r), round = q.T.mul(sin(turn).mul(band).sub(anchor.x.mul(q.size.x))).add(vec3(0, 1, 0).mul(cos(turn).mul(band).sub(r).sub(anchor.y.mul(q.size.y))));
+        p.addAssign(select(q.more.z.lessThan(0), round, vec3(0, k2.mul(q.more.z).mul(low).negate(), 0)));
       }
       return p;
     })();
     const size = varying(q.size.xyz) as N, local = varying(q.local) as N, side = varying(anchor.mul(vec3(2, 2, 2)).sub(vec3(0, 1, 1))) as N, tint = varying(q.tint.rgb) as N, code = varying(q.tint.w) as N, second = varying(q.more.z) as N;
-    const nl = varying(attribute('normal', 'vec3')) as N, nw = varying(q.n) as N, T = varying(q.T) as N, stuff = varying(attribute('stuff', 'vec2')) as N, seed = varying(fract(q.at.x.mul(0.731).add(q.at.z.mul(0.417)))) as N;
+    const bent = !cubic && !whole && !both ? select(q.more.z.lessThan(0), q.n.add(q.T.mul(sin(anchor.x.mul(Math.PI))).add(vec3(0, 1, 0).mul(cos(anchor.x.mul(Math.PI)).sub(1))).mul(attribute('normal', 'vec3').y)), q.n) : q.n;
+    const nl = varying(attribute('normal', 'vec3')) as N, nw = varying(bent) as N, T = varying(q.T) as N, stuff = varying(attribute('stuff', 'vec2')) as N, seed = varying(fract(q.at.x.mul(0.731).add(q.at.z.mul(0.417)))) as N;
     const pN = property('vec3', 'tN'), pR = property('float', 'tR'), pM = property('float', 'tM'), pE = property('vec3', 'tE'), pA = property('float', 'tA');
     m.colorNode = Fn(() => {
       const p = positionWorld.toVar(), dist = length(p.sub(cameraPosition)).toVar(), skin = floor(code.add(0.5)).toVar(), col = vec3(tint).mul(stuff.x).toVar(), n = normalize(nw).toVar();
@@ -325,14 +328,18 @@ export class Trimmings {
       const a = look(uv).toVar(), step1 = slant.mul(thick).div(tile), b = look(uv.add(step1.mul(0.5))), c = look(uv.add(step1)), front = cut(a).toVar(), rest = max(front, max(cut(b), cut(c))).toVar();
       // from far off only how much of it is solid is left, more of it seen aslant
       const filled = clamp(a.g.mul(oneMinus(a.g).mul(thick).mul(length(slant)).mul(9).add(1)), 0, 1);
-      alpha.assign(mix(rest, filled, far));
+      const linen = step(10.5, id).mul(step(id, 13.5)).toVar(); // washing is whole however far: nobody sees through a shirt
+      alpha.assign(mix(rest, mix(filled, front, linen), far));
       const grime = texture(noiseTexture(), vec2(p.x.add(p.z).div(3.3), p.y.div(3.1))).r;
       const col = tint.mul(mix(float(0.50), float(1), max(front, far))).mul(mix(float(0.82), float(1.08), grime)).toVar();
+      // it hangs in folds from its pegs, deeper toward the hem
+      const hem = oneMinus(fract(uv.y.min(0.999))).mul(0.8).add(0.2), wave = uv.x.mul(23).add(sin(uv.y.mul(5).add(q.at.x)).mul(1.3)).add(q.at.z.mul(9)), fold = sin(wave).add(sin(wave.mul(2.3).add(1)).mul(0.4)).mul(hem).mul(linen).toVar();
+      col.mulAssign(fold.mul(0.13).add(oneMinus(linen.mul(0.08))));
       // glass between posts
       const pane = id.equal(S.CUT.glass).select(float(1), float(0)), f = oneMinus(abs(face)).pow(5).mul(0.9).add(0.05), body = pane.mul(oneMinus(alpha));
       col.assign(mix(col, vec3(0.16, 0.21, 0.21), body));
       alpha.assign(max(alpha, pane.mul(f.add(0.16))).mul(seen));
-      pN.assign(n.mul(select(face.greaterThan(0), float(-1), float(1))));
+      pN.assign(normalize(n.mul(select(face.greaterThan(0), float(-1), float(1))).add(T.mul(cos(wave).mul(hem).mul(linen).mul(0.45)))));
       const cloth = step(10.5, id).mul(step(id, 13.5)), through = max(dot(pN.negate(), this.sky.sunDir), 0).mul(cloth);
       pE.assign(col.mul(lampLight(p.add(pN.mul(0.5)), q.above).mul(0.8).add(thrownLight(p, pN, q.above))).add(col.mul(this.sky.key).mul(through).mul(0.12)));
       return vec4(col, alpha);

@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { glades, patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
+import { downhill, glades, patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -473,22 +473,26 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
       col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, on));
     }
+    // which way the slope falls on the whole, over a hundred metres and more, and how far this spot lies in a hollow of it
+    const whole = texture(normal, lies).level(Math.max(0, Math.log2(130 / g.ring.cell))).toVar(), sunk = texture(normal, lies).level(3).z.sub(nt.z).toVar(), down = g.index > 0 ? downhill(p.xz, vec3(whole.x.sub(0.5), 0, whole.y.sub(0.5))) : undefined;
+    // a snowy mountainside is lit by the snow across from it too: a fifth of what a slope faces is other white slopes, and that adds up to 1 / (1 - 0.82 / 5)
+    const drifts = wild?.snow ? vec3(...wild.snow.white).mul(mix(float(1), float(1.2), smoothstep(0.97, 0.85, n.y))) : null;
     if (wild?.snow) {
       const off = smoothstep(60, 260, dist).mul(wintry).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
-      const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, off);
-      col.assign(mix(col, vec3(...wild.snow.white), lies_.snow));
+      const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(sunk), foot, off, down);
+      col.assign(mix(col, drifts!, lies_.snow));
       up.assign(normalize(mix(up, n, lies_.snow.mul(0.7)))); // it fills the cracks it lies in
-      open.assign(mix(open, open.max(0.8), lies_.snow));
+      open.assign(mix(open, open.max(0.93), lies_.snow)); // (and white hollows light themselves)
     }
     if (wild && g.index === 2 && !['tropic', 'desert'].includes(wild.climate) && !afar?.column) { // (a rainforest has no holes, and the bare ground of layered rock has its layers' colours)
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const among = same(float(1)).add(same(float(10))).min(1).toVar(), about = texture(colour, uv).level(4).rgb.toVar();
       const beside = smoothstep(0.105, 0.055, about.dot(vec3(0.3, 0.6, 0.1))).mul(smoothstep(0.95, 0.72, about.b.div(max(about.g, 0.002)))); // (land that is dark all about is wooded, unless it is blue and the sea)
-      const w = glades(p, col, lain.rgb, among, chute, foot, max(same(float(2)), among.mul(beside)).mul(smoothstep(0.98, 0.92, n.y)).mul(smoothstep(0.55, 0.68, n.y)), wild.snow);
+      const w = glades(p, col, lain.rgb, among, chute.add(sunk), foot, max(same(float(2)), among.mul(beside)).mul(smoothstep(0.98, 0.92, n.y)).mul(smoothstep(0.55, 0.68, n.y)), down!, wild.snow);
       const stand = max(same(float(2)), among).toVar();
       opens.assign(w.opens);
-      col.assign(mix(col, mix(w.wood, mix(w.ground, vec3(...(wild.snow?.white ?? [0.8, 0.82, 0.85])), w.snow), opens), stand));
-      timber.assign(stand.mul(step(opens, 0.5)));
+      col.assign(mix(col, mix(w.wood, mix(w.ground, drifts ?? w.ground, w.snow), opens), stand));
+      timber.assign(stand.mul(step(opens, texture(noiseTexture(), p.xz.div(67)).b.mul(1.2).sub(0.1).clamp(0.08, 0.92)))); // (toward a glade the trees stand further and further apart)
     }
     if (wild && g.index === 2) {
       const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)

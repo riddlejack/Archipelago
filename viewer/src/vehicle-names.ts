@@ -1,0 +1,72 @@
+// What stands on the sides of vans and lorries: a trade, whose it is, and where to ring. The firms are made up, and so are their
+// numbers. It is drawn dark on white, for it is laid over light paint only, and takes light away from it as ink does.
+import { mulberry } from './random';
+
+/** Two across: so many, and how large each. */
+export const NAMES = { n: 16, w: 512, h: 128 };
+/** Where on its side each design has room for it: middle along it and up, half its length, half its height, in metres. */
+export const BOARDS: Record<string, [z: number, y: number, long: number, high: number]> = {
+  box_truck: [-1.75, 2.12, 2.3, 0.575], box_truck_old: [-1.85, 2.02, 2.1, 0.525], van: [-1.15, 1.66, 1.12, 0.28], van_tall: [-1.2, 1.68, 1.15, 0.29], van_old: [-1.15, 1.42, 1.0, 0.25], van_city: [-1.05, 1.22, 0.72, 0.18],
+};
+
+type Words = { who: string[]; what: string[]; of?: (who: string, what: string) => [string, string] };
+const EN: Words = {
+  who: ['Marino Bros.', 'Harbor', 'A-1', 'Kowalski & Sons', 'Bright Star', 'Five Corners', 'Golden Lion', 'Rivera', 'O’Dowd', 'Sunrise', 'Chen & Lee', 'Northside', 'Blue Anchor', 'Delgado', 'Maple Leaf', 'Twin Oaks'],
+  what: ['Plumbing & Heating', 'Fruit & Produce', 'Glass & Mirror', 'Moving & Storage', 'Electric Corp.', 'Restaurant Supply', 'Seafood', 'Carpentry', 'Roofing', 'Linen Service', 'Bakery', 'Locksmiths', 'Beverages', 'Floor Covering', 'Air Conditioning', 'Paper Goods'],
+};
+const BY: Record<string, Words> = {
+  en: EN,
+  de: { who: ['Krüger', 'Weber & Sohn', 'Lindner', 'Hoffmann', 'Gebr. Schuster', 'Brandt', 'Seidel', 'Vogt'], what: ['Sanitär · Heizung', 'Malerbetrieb', 'Elektrotechnik', 'Umzüge', 'Bäckerei', 'Tischlerei', 'Dachdeckermeister', 'Getränke'] },
+  fr: { who: ['Morel', 'Ets Girard', 'Lefort Frères', 'Dubreuil', 'Maison Perrin', 'Caron & Fils', 'Vasseur', 'Blanchet'], what: ['Plomberie · Chauffage', 'Menuiserie', 'Électricité générale', 'Déménagements', 'Fruits & Légumes', 'Peinture', 'Couverture', 'Boissons'] },
+  es: { who: ['Hnos. Molina', 'Serrano', 'La Huerta', 'Castaño e Hijos', 'Robledo', 'El Faro', 'Vidal', 'Peralta'], what: ['Fontanería', 'Electricidad', 'Frutas y Verduras', 'Mudanzas', 'Carpintería', 'Pinturas', 'Reformas', 'Bebidas'] },
+  it: { who: ['F.lli Bruni', 'Ditta Sartori', 'Marchetti', 'Conti & Figli', 'Fabbri', 'La Rosa', 'Pellegrini', 'Gallo'], what: ['Idraulica', 'Impianti elettrici', 'Ortofrutta', 'Traslochi', 'Falegnameria', 'Tinteggiature', 'Panificio', 'Bevande'] },
+  pt: { who: ['Irmãos Teixeira', 'Pacheco', 'Casa Moura', 'Figueira & Filhos', 'Bom Sol', 'Queiroz', 'Barros', 'Leal'], what: ['Canalizações', 'Eletricidade', 'Frutas e Legumes', 'Mudanças', 'Carpintaria', 'Pinturas', 'Padaria', 'Bebidas'] },
+  nl: { who: ['De Graaf', 'Gebr. Mulder', 'Van Leeuwen', 'Kuipers', 'Dekker & Zn.', 'Bosman', 'Hoekstra', 'Verhagen'], what: ['Loodgieters', 'Schilderwerken', 'Elektrotechniek', 'Verhuizingen', 'Groente & Fruit', 'Timmerbedrijf', 'Dakwerken', 'Bakkerij'] },
+  ja: { who: ['山田', '鈴木', '中村', '丸井', '東和', '大栄', '小川', '松本'], what: ['運送', '電気工事', '青果', '水道設備', '引越センター', '酒店', '製パン', '建材'], of: (a, b) => [a + b, '株式会社'] },
+};
+const TONGUE: Record<string, string> = { US: 'en', GB: 'en', IE: 'en', CA: 'en', AU: 'en', NZ: 'en', DE: 'de', AT: 'de', FR: 'fr', ES: 'es', MX: 'es', AR: 'es', CL: 'es', CO: 'es', PE: 'es', IT: 'it', PT: 'pt', BR: 'pt', NL: 'nl', JP: 'ja' };
+const INKS = ['#1c2f63', '#8f1f1f', '#1d4a2c', '#22211f', '#5b1c2c', '#a4491a', '#2a4f7a'];
+
+/** Are there words for the vans here? Elsewhere they stay blank, which is truer than another country's. */
+export const lettered = (cc: string): boolean => cc in TONGUE;
+
+/** Draws them all from `top` down. `tags`: how many of them are no firm's, but a painter's of the night. */
+export function drawNames(g: OffscreenCanvasRenderingContext2D, top: number, cc: string, tags = 0): void {
+  const r = mulberry(77), { n, w, h } = NAMES, t = BY[TONGUE[cc]] ?? EN, us = cc === 'US';
+  g.fillStyle = '#fff';
+  g.fillRect(0, top, w * 2, (n / 2) * h);
+  g.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const x = (i % 2) * w, y = top + (i >> 1) * h, ink = INKS[Math.floor(r() * INKS.length)], other = INKS[Math.floor(r() * INKS.length)];
+    g.save();
+    g.beginPath(); g.rect(x + 2, y + 2, w - 4, h - 4); g.clip();
+    if (i >= n - tags) tag(g, x, y, r);
+    else {
+      const who = t.who[(i * 5 + 1) % t.who.length], what = t.what[(i * 3 + 2) % t.what.length], [a, b] = t.of ? t.of(who, what) : [who, what], how = i % 4, face = how === 1 ? 'italic 700' : how === 2 ? '900' : 'bold', kind = how === 1 ? 'Georgia, serif' : how === 3 ? '"Times New Roman", serif' : '"Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif';
+      const mark = how === 2 ? 96 : 0, mid = x + w / 2 + mark / 2, wide = w - 24 - mark, big = how === 0 ? a.toUpperCase() : a, phone = us ? `${['212', '718'][i % 2]} 555-01${String(10 + Math.floor(r() * 89))}` : '';
+      g.textAlign = 'center';
+      if (mark) { g.fillStyle = other; g.beginPath(); g.arc(x + 62, y + 62, 42, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = '900 54px Arial, sans-serif'; g.fillText(a[0], x + 62, y + 65); }
+      g.fillStyle = ink; g.font = `${face} 74px ${kind}`; g.fillText(big, mid, y + 37, wide);
+      g.fillStyle = how === 3 ? ink : other; g.font = `${how === 1 ? 'italic ' : ''}600 38px ${kind}`; g.fillText(how === 0 ? b.toUpperCase() : b, mid, y + 86, wide);
+      if (how === 0) g.fillRect(x + 40, y + 66, w - 80, 3);
+      if (phone) { g.fillStyle = ink; g.font = '600 22px Arial, sans-serif'; g.fillText(phone, mid, y + 115, wide); }
+    }
+    g.restore();
+  }
+}
+
+/** Fat letters that lean on each other, filled pale and drawn round in black. */
+function tag(g: OffscreenCanvasRenderingContext2D, x: number, y: number, r: () => number): void {
+  const word = ['SEKO', 'RAZE', 'NUER', 'KOPE', 'VEX', 'OZIK'][Math.floor(r() * 6)], fill = ['#9fc3d6', '#d9a7bd', '#c9c9c4', '#cfd78f'][Math.floor(r() * 4)];
+  g.textAlign = 'left'; g.lineJoin = 'round'; g.font = '900 112px Arial, sans-serif';
+  let at = x + 30 + r() * 60;
+  for (const c of word) {
+    g.save();
+    g.translate(at, y + 66 + (r() - 0.5) * 14); g.rotate((r() - 0.5) * 0.34); g.scale(1.1, 1);
+    g.lineWidth = 22; g.strokeStyle = '#141416'; g.strokeText(c, 0, 0);
+    g.lineWidth = 8; g.strokeStyle = fill; g.strokeText(c, 0, 0); g.fillStyle = fill; g.fillText(c, 0, 0);
+    g.lineWidth = 3; g.strokeStyle = 'rgba(20,20,22,0.75)'; g.strokeText(c, 1, 1);
+    g.restore();
+    at += g.measureText(c).width * 0.92;
+  }
+}

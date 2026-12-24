@@ -107,6 +107,13 @@ def test_the_viewer_gets_the_deck_and_the_street_on_it():
     assert np.isnan(bridges.deck_height(w, [0.0], [40.0])[0]) and bridges.deck_height(w, [0.0], [0.0])[0] > -.5
 
 
+def test_only_a_bridge_people_visit_is_marked_as_a_sight():
+    for name in ("Tower Bridge", "Golden Gate Bridge", "Karlův most", "Széchenyi lánchíd", "Ponte dell'Accademia", "Ponte Dom Luís I"):
+        assert bridges.SIGHTS.search(name.lower()), name
+    for name in ("Manhattan Bridge", "Water Tower Bridge", "George Washington Bridge", "Pont Mirabeau"):
+        assert not bridges.SIGHTS.search(name.lower()), name
+
+
 def test_a_street_forgotten_over_an_anchorage_is_still_on_the_bridge():
     flags = [dict(values=["is_bridge"], between=[.1, .4]), dict(values=["is_tunnel"], between=[.4, .5]), dict(values=["is_bridge"], between=[.5, .9])]
     near = dict(segment=[road([(0, 0), (400, 0)], "trunk", road_flags=flags)],

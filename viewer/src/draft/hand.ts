@@ -1,4 +1,5 @@
 // The worker that lends the maker a hand.
+import '../hypot';
 import type { Aside } from './ground';
 import { picture, raise, type Sent } from './helper';
 import type { Files, Part } from './plot';

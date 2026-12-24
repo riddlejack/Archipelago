@@ -107,6 +107,7 @@ EAST = re.compile(r"buddh|hindu|shiva|krishna|vishnu|ganesh|mandir|pagoda|zen\b|
 ZION = re.compile(r"israel|beth\b|shalom|sholom|emanu|sinai|zion|torah|jewish|hebrew|adath|shearith|b'?nai", re.I)
 GRAND = re.compile(r"palace|palazzo|palais|palast|palacio|capitol|parliament|court ?house|city hall|town ?hall|rathaus|opera|дворец|სასახლე", re.I)
 STANDS = re.compile(r"clock ?tower|bell ?tower|beffroi|belfort|campanile|carillon|glockenturm|uhrturm|rathausturm|rathaus|town ?hall|city hall|hôtel de ville|stadhuis|ayuntamiento|\bmunicip", re.I)
+KEEP = re.compile(r"\b(tower|keep|donjon|gate ?house|bergfried|wohnturm|torre|tour|turm|hrad|castle)\b", re.I)
 STRICT = {"lighthouse": "lighthouse", "castle": "castle", "mosque": "mosque", "synagogue": "synagogue"}
 
 
@@ -242,6 +243,8 @@ def know(w, raw) -> dict[int, dict]:
             k = None
         if k == "temple" and not EAST.search(p.get("name") or "") and cc not in ASIA:  # what a western congregation calls its house
             k = "synagogue" if ZION.search(p.get("name") or "") else "church"
+        if k in (None, "palace") and KEEP.search(p.get("name") or "") and A < 4000 and _turreted(p, poly):
+            k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
         if arches.known(p, A, h):
@@ -402,6 +405,16 @@ def inscribed(tags: dict) -> str:
 
 
 CHAPEL = re.compile(r"(the )?\w*\s?\b(cappella|chapelle|capilla|capela|ermita|kapelle|chapel)\b", re.I)
+
+
+def _turreted(p, poly) -> bool:
+    """Four square stone walls with a turret at three corners or more that rises over them: a strong tower."""
+    parts = p.get("parts") or []
+    body = max(parts, key=lambda q: q[1].area, default=None)
+    if body is None or body[1].area < .6 * poly.area or not 8 < (body[0].get("height") or 0) < 45 or "stone" not in str(body[0].get("facade_material") or p.get("facade_material")):
+        return False
+    turrets = [g for q, g in parts if 6 < g.area < 90 and (q.get("height") or 0) > body[0]["height"] + 2 and (q.get("min_height") or 0) < 1 and g.distance(body[1].exterior) < 1]
+    return len(turrets) >= 3
 
 
 def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", lat: float = 45.0) -> tuple[Look, fa.Family]:

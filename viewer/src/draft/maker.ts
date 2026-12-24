@@ -1,4 +1,5 @@
 // The worker a draft is made in.
+import '../hypot';
 import type { Aside } from './ground';
 import type { Done, Task } from './hand';
 import Hand from './hand?worker';
