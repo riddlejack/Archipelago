@@ -1610,13 +1610,13 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
-def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, float]]:
+def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
-    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows."""
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
     from scipy import ndimage
-    if not M.P and not M.members:
+    if not M.P and not M.members and not beds:
         return []
-    ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members)])
+    ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members), *(np.insert(shapely.get_coordinates(b), 1, 0, 1) for b in beds)])
     wide = max(np.ptp(ends[:, 0]), np.ptp(ends[:, 2]))
     cell = .4 if wide < 20 else .8  # round a hall half a step more or less is nothing
     if wide > most:
@@ -1634,6 +1634,11 @@ def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, f
     q = np.concatenate(some)
     up = q[:, 1] - height(q[:, 0], q[:, 2])
     q = q[(up > .28) & (up < 1.75)]
+    for bed in beds:
+        a, b, c, d = bed.bounds
+        x, z = (v.ravel() for v in np.meshgrid(np.arange(a, c, cell * .7), np.arange(b, d, cell * .7)))
+        inside = shapely.contains_xy(bed, x, z)
+        q = np.concatenate([q, np.column_stack([x, x * 0, z])[inside]])
     if not len(q):
         return []
     x0, z0 = q[:, 0].min() - cell * 2, q[:, 2].min() - cell * 2
@@ -1670,11 +1675,12 @@ def stand(w, out: K.Kit) -> list[str]:
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
             told = [p for p in parts if not _grown(w, x, z, p)]
-            if told:
-                M = moved(make(told, _away(w, x, z)), turn, spot)
-                out.join(M)
-                if w.grids[0].contains(x, z, 0):
-                    w.data.setdefault("in_the_way", []).extend(in_the_way(M, w.height))
+            M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
+            out.join(M)
+            if w.grids[0].contains(x, z, 0):
+                beds = [p["line"] for p in parts if p["is"] == "flowers" and not p.get("turn") and not p.get("times")]
+                beds = [shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q[:2], turn) for q in line)]) for line in beds]
+                w.data.setdefault("in_the_way", []).extend(in_the_way(M, w.height, beds=beds))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
                 w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")
