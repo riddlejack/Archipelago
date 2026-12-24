@@ -443,7 +443,7 @@ def lay(w) -> None:
             out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
         k["good"] &= ~out
     if not city:
-        k["good"] &= ~_buries(w, g, k, survey)
+        k["good"] &= ~_kept_low(k, _buries(w, g, k, survey))
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -590,6 +590,18 @@ def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     for a, b in zip(k["at"], k["at"][1:]):
         out[a:b] = ndimage.maximum_filter1d(ndimage.median_filter(out[a:b].astype(np.uint8), 5, mode="nearest"), 5, mode="nearest") > 0
     return out
+
+
+def _kept_low(k: dict, over: np.ndarray) -> np.ndarray:
+    """Such a stretch over the water is the harbour's wall all the same, and stays as high as the walk on it is elsewhere. Gives the stretches that are to go."""
+    over = over.copy()
+    for a, b in zip(k["at"], k["at"][1:]):
+        wet = k["under"][a:b]
+        rest = k["top"][a:b][wet & ~over[a:b]]
+        if (quay := over[a:b] & wet).any() and len(rest) > 12:
+            k["top"][a:b] = np.where(quay, np.minimum(k["top"][a:b], np.percentile(rest, 60)), k["top"][a:b])
+            over[a:b] &= ~quay
+    return over
 
 
 def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarray, over: float) -> tuple[np.ndarray, np.ndarray]:

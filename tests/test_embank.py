@@ -469,3 +469,11 @@ def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():
     assert not embank._buries(w, g, k, street).any()  # a street lies level behind its wall, though the map draws the path on the brink
     w.data["near"] = {}
     assert not embank._buries(w, g, k, cliff).any()
+
+
+def test_a_harbours_wall_goes_on_level_where_the_cliff_comes_down_to_its_walk():
+    top = np.where(np.arange(60) < 20, 6.0, 2.0)
+    k = dict(at=[0, 60, 90], top=np.concatenate([top, np.full(30, 7.0)]), under=np.arange(90) < 60)
+    over = (np.arange(90) < 20) | (np.arange(90) > 70)
+    gone = embank._kept_low(k, over)
+    assert not gone[:60].any() and np.all(k["top"][:60] == 2) and gone[71:].all()
