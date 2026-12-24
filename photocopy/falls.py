@@ -410,6 +410,8 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
         f = np.clip((V[:, :1, 1] - V[..., 1]) / 3, 0, 1)
         V[..., 4] = np.maximum.accumulate(V[..., 4] + f * (by - V[..., 4]), 1).clip(0)
     if wet.any():
+        if not part:  # (a great river is as deep all along, and its pieces must agree where they meet)
+            V[..., 4] = _from_the_brink(V, wet, reach(2))
         # The survey's rim goes up and down from cell to cell. Water a foot or two deep closes over that, or it stands against the sky in steps.
         near = np.flatnonzero(wet)[np.abs(np.arange(cols)[:, None] - np.flatnonzero(wet)[None]).argmin(1)]  # (a dry strip counts as the last wet one beside it)
         y = V[near, :, 1]
@@ -435,6 +437,20 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
     ends = V[wet, -1]
     return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
                 high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()))
+
+
+OVER = .45  # seconds on the clock of all water when it goes over the brink
+
+
+def _from_the_brink(V: np.ndarray, wet: np.ndarray, wide: float) -> np.ndarray:
+    """The seconds of each strip, set so that all of them pass OVER where the water leaves the level and goes down. A river runs over its brink for a
+    metre in one place and five in another, and how white it is hangs on how long it has fallen, not on how long it has been on its way."""
+    t = V[..., 4]
+    run, fall = np.hypot(np.diff(V[..., 0]), np.diff(V[..., 2])), -np.diff(V[..., 1])
+    row = np.argmax((fall > .55 * run) & (V[:, :1, 1] - V[:, 1:, 1] > .15), 1)
+    lip = np.maximum(t[np.arange(len(t)), row], .02)
+    lip = ndimage.gaussian_filter1d(lip[np.flatnonzero(wet)[np.abs(np.arange(len(t))[:, None] - np.flatnonzero(wet)[None]).argmin(1)]], max(wide, .5), mode="nearest")[:, None]
+    return np.where(t < lip, t * OVER / lip, t - lip + OVER)
 
 
 def find(w, bodies) -> list[dict]:

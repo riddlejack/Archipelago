@@ -189,3 +189,15 @@ def test_rapids_among_boulders_are_no_great_fall():
         w.ground[i] = (12 * (np.sin(x / 2.6) * np.sin(z / 2.6) > .3) * (np.abs(z) < 60)).astype(np.float32)
     falls.plunge(w)
     assert not w.data["great"]
+
+
+def test_every_strip_is_as_old_where_it_goes_over():
+    s, rows = np.linspace(0, 20, 21), 21
+    V = np.zeros((9, rows, 8), np.float32)
+    lip = np.array([3, 3, 4, 4, 5, 5, 6, 6, 6])  # metres that each runs level first
+    for i, at in enumerate(lip):
+        V[i, :, 0], V[i, :, 2], V[i, :, 1], V[i, :, 4] = s, i, 40 - 3 * np.maximum(s - at, 0), s / 4
+    t = falls._from_the_brink(V, np.ones(9, bool), .5)
+    over = t[np.arange(9), lip]
+    assert np.abs(over - falls.OVER).max() < .12 and (np.diff(t, axis=1) > 0).all()
+    assert np.allclose(np.diff(t[:, -5:], axis=1), .25)  # and falls as fast as before
