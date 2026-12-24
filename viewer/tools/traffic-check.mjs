@@ -45,6 +45,11 @@ const km = (l) => (l.reduce((a, b) => a + b.len, 0) / 1000).toFixed(1), many = (
 console.log(`${roads.roads.length} roads (${roads.roads.filter((r) => r.told).length} with their section told), ${roads.nodes.length} junctions (${many(roads.nodes.filter((q) => q.arms.length > 2 && !q.signal).map((q) => q.rule))}), ${roads.signals.length} sets of lights, ${km(roads.lanes)} km of lanes (${km(roads.lanes.filter((l) => l.driven))} driven; ${many(roads.lanes.map((l) => (l.pocket ? 'pockets' : l.shared === 1 ? 'shared' : l.shared ? 'by turns' : l.use)))}), ${roads.turns.length} turns, ${roads.crosses.length} crossings`);
 console.log(`hour ${hour.toFixed(1)}: ${T.cars.length} cars, ${T.riders.length} on two wheels, ${W.list.reduce((a, b) => a + b.size, 0)} walkers in ${W.list.length} parties on ${km(walks.walks)} km, ${W.standing.length} standing; ${slots.length} parked in ${full.length} places (${many(slots.map((s) => s.how))}); walks made: ${many(walks.walks.filter((w) => ['pavement', 'shoulder', 'gutter', 'jay'].includes(w.c)).map((w) => w.c))}`);
 
+{ // where cabs are common, no five or so cars stand together without one
+  const near = [...T.cars].sort((a, b) => a.x ** 2 + a.z ** 2 - b.x ** 2 - b.z ** 2), cabs = near.filter((c) => c.kind === 'taxi').length, k = Math.ceil(near.length / Math.max(cabs, 1)); let none = 0;
+  if (cabs > 2 && k <= 10) for (let i = 0; i + k <= Math.min(near.length, 60); i += k) none += near.slice(i, i + k).some((c) => c.kind === 'taxi') ? 0 : 1;
+  console.log(`${cabs} cabs among ${near.length} cars; ${none} of the nearest groups of ${k} have none`);
+}
 const corners = (x, z, yaw, len, wid) => { const s = Math.sin(yaw), c = Math.cos(yaw); return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([f, r]) => [x + (s * f * len) / 2 - (c * r * wid) / 2, z + (c * f * len) / 2 + (s * r * wid) / 2]); };
 const hit = (a, b) => { // two boxes overlap unless some side of one has all of the other beyond it; returns how deep
   let deep = 1e9;

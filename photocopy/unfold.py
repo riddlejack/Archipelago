@@ -665,6 +665,47 @@ def slim(share: np.ndarray, tall: np.ndarray | None = None, wide: np.ndarray | N
     return np.where(share < .95, np.minimum(less, (.5 + .15 * tall * share) / np.maximum(wide, .1)), less)
 
 
+def glades(image: np.ndarray, size: tuple[int, int], river: np.ndarray | None = None) -> np.ndarray:
+    """Where a photo shows pale open ground among trees or along a river: gravel and dry grass are plainly lighter than any leaves about them, and
+    in one piece. A mask of `size` (height, width); the river itself, `river`, is left out."""
+    h, w = size
+    v = cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+    v = cv2.GaussianBlur(np.log((v if v.ndim == 2 else v.mean(-1)) + 4), (0, 0), w / 1200)
+    wood = woods(image, size) > .6
+    if river is not None:
+        wet = cv2.dilate(cv2.resize(river.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST), np.ones((3, 3), np.uint8)) > 0
+        wood &= cv2.dilate(wet.astype(np.uint8), np.ones((9, 9), np.uint8)) == 0
+    soft = lambda m: cv2.GaussianBlur(m.astype(np.float32), (0, 0), w / 20)
+    many = soft(wood)
+    usual = soft(v * wood) / np.maximum(many, 1e-3)
+    apart = np.sqrt(np.maximum(soft(v * v * wood) / np.maximum(many, 1e-3) - usual ** 2, 1e-4))
+    pale = (v > usual + np.maximum(1.2 * apart, .3)) & (many > .03)
+    if river is not None:
+        pale &= ~wet
+    for how in (cv2.MORPH_CLOSE, cv2.MORPH_OPEN):
+        pale = cv2.morphologyEx(pale.astype(np.uint8), how, np.ones((3, 3), np.uint8))
+    _, lab, stats, _ = cv2.connectedComponentsWithStats(pale)
+    return (stats[:, 4] > w * w / 50000)[lab] & (lab > 0)
+
+
+def below_the_light(u: dict, trees: np.ndarray, open_: np.ndarray, reach: float = 2500.0) -> np.ndarray:
+    """What share of its height a tree or a bush may have where the photo shows open ground (`glades`) behind it: up to where that begins, and
+    none if it begins at the foot."""
+    c, share = u["camera"], np.ones(len(trees), np.float32)
+    if not len(trees):
+        return share
+    away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
+    at = np.flatnonzero((away > 60) & (away < reach))
+    up, (h, w) = np.linspace(.04, .96, 16), open_.shape
+    px, d = c.project((trees[at][:, None, :3] + np.array([[[0, 1, 0]]]) * (up[:, None] * trees[at][:, 3, None, None])).reshape(-1, 3))
+    x, y = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+    on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h) & (u["free"][y, x] * d < 1.35)  # (and nothing nearer hides it)
+    seen = (on & open_[y, x]).reshape(-1, len(up))
+    first = np.where(seen.any(1), up[seen.argmax(1)], 1)
+    share[at] = np.where(first < .25, 0, first)
+    return share
+
+
 def _afloat(u: dict):
     """Tells of places in the picture whether the photo has its river there (channel.py)."""
     if (seen := u.get("river")) is None:

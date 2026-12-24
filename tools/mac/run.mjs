@@ -54,14 +54,27 @@ function witness() {
     const z = d.size, [x, y, n] = Array.isArray(z) ? [z[0], z[1] ?? 1, z[2] ?? 1] : [z.width, z.height ?? 1, z.depthOrArrayLayers ?? 1];
     return x * y * n * (wide[Object.keys(wide).find((k) => d.format.startsWith(k))] ?? 4) * (d.mipLevelCount > 1 ? 4 / 3 : 1) * (d.sampleCount ?? 1);
   };
+  // When the page stood still for longer than STOP, for how long, and how much of that went to each thing it asked of the card meanwhile
+  const STOP = 250, spent = {}, stops = (w.stops = []), bell = new MessageChannel();
+  let heard = performance.now();
+  bell.port1.onmessage = () => {
+    const t = performance.now(), ms = t - heard;
+    if (ms > STOP && stops.length < 60) stops.push({ at: Math.round(heard), ms: Math.round(ms), card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
+    for (const k in spent) delete spent[k];
+    heard = t;
+    setTimeout(() => bell.port2.postMessage(0), 8);
+  };
+  bell.port2.postMessage(0);
   const wrap = (proto, k, say, count) => {
     const f = proto?.[k];
     if (!f) return;
     proto[k] = function (...a) {
       const s = say?.(...a);
       if (s) note(`${k} ${s}`);
+      const t = performance.now();
       try {
-        const got = f.apply(this, a);
+        const got = f.apply(this, a), q = (spent[k] ??= [0, 0]);
+        q[0]++; q[1] += performance.now() - t;
         count?.(got, ...a);
         return got;
       } catch (e) { if (w.threw.length < 5) w.threw.push(`${k} ${s ?? ''}: ${e}`); throw e; }
@@ -71,13 +84,16 @@ function witness() {
   wrap(D, 'createTexture', (d) => `${d.label ?? ''} ${JSON.stringify(d.size)} ${d.format} ${d.mipLevelCount ?? 1}`, (t, d) => kept('textures', room(d), t));
   wrap(D, 'createBuffer', (d) => (d.size > 1e6 ? `${d.label ?? ''} ${d.size}` : ''), (b, d) => kept('buffers', d.size, b));
   for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) wrap(D, k, (d) => d.label ?? '');
+  for (const k of ['createShaderModule', 'createBindGroup', 'createBindGroupLayout', 'createPipelineLayout']) wrap(D, k, null);
   wrap(window.GPUBuffer?.prototype, 'getMappedRange', null);
   wrap(window.GPUQueue?.prototype, 'writeBuffer', null);
   wrap(window.GPUQueue?.prototype, 'writeTexture', null);
   wrap(window.GPUQueue?.prototype, 'copyExternalImageToTexture', (a, b, z) => `${a.source?.constructor?.name} ${z.width}x${z.height} ${b.texture.format} flip ${a.flipY} from ${a.source?.width}x${a.source?.height}`);
   // How long the card is at each batch of work it is handed (it won't say itself, so: from when the batch before was done), and what it still
   // had to do when it was lost. A page that is busy hears late that a batch is done, so a long one may only have been noticed late.
-  const long = (w.long = []), at = (w.at = new Map()), E = window.GPUCommandEncoder?.prototype, make = D.createCommandEncoder, finish = E.finish, hand = window.GPUQueue.prototype.submit;
+  const long = (w.long = []), at = (w.at = new Map()), E = window.GPUCommandEncoder?.prototype;
+  wrap(E, 'finish', null); wrap(window.GPUQueue.prototype, 'submit', null);
+  const make = D.createCommandEncoder, finish = E.finish, hand = window.GPUQueue.prototype.submit;
   let batch = 0, free = 0;
   D.createCommandEncoder = function (...a) { const e = make.apply(this, a); e.__does = []; return e; };
   const does = (k, say) => { const f = E[k]; E[k] = function (...a) { if (this.__does.length < 400) this.__does.push(say(...a)); return f.apply(this, a); }; };
@@ -282,9 +298,9 @@ async function time(world, engine) {
       if (sec(t0) > 180) throw new Error('not open after three minutes');
       await new Promise((ok) => setTimeout(ok, 250));
     }
-    const opened = sec(t0), busy = await whose(browser, page, engine, world.whose);
+    const opened = sec(t0), stops = await within(20, page.evaluate(() => window.__card?.stops?.slice())).catch(() => null), busy = await whose(browser, page, engine, world.whose);
     log(`${world.name} in ${engine}: open after ${opened} s`);
-    return { opened, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries }))), trouble };
+    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries }))), trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -362,14 +378,14 @@ async function visit(place, engine) {
       if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await within(20, page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).catch(() => '')).slice(0, 400)}`);
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    const there = sec(t0);
+    const there = sec(t0), stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null);
     const busy = await whose(browser, page, engine, place.whose);
     if (cdp) profile = busiest((await within(60, cdp.send('Profiler.stop'))).profile);
     await page.evaluate(() => { window.photocopyStage.asking = true; }); // the place next door is not begun meanwhile
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    return { opened, there, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
+    return { opened, there, stops, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 700), steps, trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
