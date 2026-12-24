@@ -113,6 +113,9 @@ export function paintHead(B: Bare): void {
     // from further off a nostril is a hint of shade, not a black spot
     const afar = smoothstep(0.0012, 0.0032, w).toVar();
     much.assign(max(much, vec3(0.66, 0.58, 0.55).mul(afar)));
+    // where the brows were taken out of the picture it is bleached, and the lids in it are sore
+    much.assign(mix(much, much.min(vec3(1.02)), smoothstep(1.630, 1.638, fy).mul(smoothstep(1.690, 1.672, fy)).mul(ahead)));
+    much.assign(mix(much, vec3(dot(much, vec3(0.3, 0.6, 0.1))).mul(vec3(1.05, 0.98, 0.96)), at(0.031, 1.630, 0.030, 0.024).mul(1.6).min(0.65)));
     // a neck runs into the trunk below it, whatever the picture has there
     much.assign(mix(much, LIMB(), smoothstep(1.550, 1.505, fy)));
     const grey = dot(much, vec3(0.3, 0.6, 0.1)).toVar();
@@ -147,8 +150,9 @@ export function paintHead(B: Bare): void {
       c.assign(mix(c, hair.mul(strand.mul(0.9).add(0.35)), thick.mul(0.9))); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
       if (near) slope.assign(vec2(strand.sub(0.5).mul(1.0), 0).mul(thick));
       // brows: so many of their hairs as somebody has
-      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.16).add(0.23), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), m.r).mul(mix(float(0.92), float(0.62), max(few, smoothstep(0.75, 0.95, age).mul(female))));
-      c.assign(mix(c, mix(hair.mul(0.55), c.mul(0.40), 0.16), brow.mul(mix(smoothstep(least, 0.80, m.r).mul(0.20).add(0.80), float(0.92), wide))));
+      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.16).add(0.23), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), max(m.r, texture(kit.marks, vec2(u.mul(0.5), uv.y.add(bush.mul(0.004).add(0.003)))).r)).mul(mix(float(0.98), float(0.66), max(few, smoothstep(0.75, 0.95, age).mul(female)))).toVar();
+      rough.assign(mix(rough, float(0.80), brow)); kinds.x.mulAssign(oneMinus(brow));
+      c.assign(mix(c, mix(hair.mul(0.42), c.mul(0.35), 0.08), brow.mul(mix(smoothstep(least, 0.80, m.r).mul(0.10).add(0.90), float(0.98), wide))));
       if (near) {
         // furrows and folds are as deep as they are dark
         const g = vec3(0.3, 0.6, 0.1), over = (du: number, dv: number): N => dot(mix(tile(female, du, dv), tile(female.add(2), du, dv), old), g), deep = mix(float(0.7), float(2.0), old).mul(oneMinus(few.mul(0.8))).mul(oneMinus(thick)).mul(smoothstep(0.0022, 0.0006, w));
@@ -185,7 +189,7 @@ export function paintHead(B: Bare): void {
     if (near) {
       // the edge of the lids: lashes root along the upper one, the lower is pink and wet; and the dark where the lips meet
       const rim = smoothstep(0.30, 0.95, line), upper = smoothstep(1.6290, 1.6335, fy), eyes = smoothstep(1.600, 1.608, fy);
-      c.mulAssign(mix(vec3(1), mix(mix(vec3(0.80, 0.55, 0.52), vec3(0.62, 0.52, 0.50), dark), mix(vec3(0.26, 0.20, 0.19), vec3(0.13, 0.10, 0.10), female.mul(oneMinus(few))), upper), rim.mul(eyes).mul(mix(float(0.55), float(1), upper))));
+      c.mulAssign(mix(vec3(1), mix(mix(vec3(0.82, 0.66, 0.62), vec3(0.66, 0.56, 0.53), dark), mix(vec3(0.26, 0.20, 0.19), vec3(0.13, 0.10, 0.10), female.mul(oneMinus(few))), upper), rim.mul(eyes).mul(mix(float(0.55), float(1), upper))));
       c.mulAssign(mix(vec3(1), vec3(0.36, 0.22, 0.21), smoothstep(0.25, 0.9, line).mul(oneMinus(eyes)).mul(0.9).mul(oneMinus(afar.mul(0.6)))));
       c.mulAssign(mix(vec3(1), vec3(0.66, 0.50, 0.48), at(0.0245, 1.5625, 0.0075, 0.0055)));
       rough.assign(mix(rough, float(0.30), smoothstep(0.55, 0.9, line).mul(eyes).mul(oneMinus(upper))));

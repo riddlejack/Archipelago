@@ -205,6 +205,8 @@ export function faceOf(f: FaceOf): number[] {
   for (const [name, usual] of doc.luck) {
     let k = clamp(f.luck(), -2, 2);
     if (name === 'noseLong') nose = k; else if (name === 'mouthLow') k = 0.35 * k + 0.5 * nose - 0.15;
+    // drawn back, a brow leaves a hollow across the forehead, dark in any sun from above
+    else if (name === 'browOut' && k < 0) k *= 0.25;
     add(clamp(k * usual * 1.25, -1, 1));
   }
   const q = (i: number) => Math.round(clamp(w[i] * 0.5 + 0.5) * 4094);

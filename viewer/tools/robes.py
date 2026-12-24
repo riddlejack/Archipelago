@@ -492,20 +492,6 @@ def untangle(Q, most=0.02):
     return Q
 
 
-def aloft(Q, things):
-    """How much of the hem stands out like card: its last hand's breadth does not go down, and nothing is within 3 cm under it, nor any of the cloth."""
-    from mathutils import Vector
-    from mathutils.bvhtree import BVHTree
-
-    nr, nc = Q.shape[:2]
-    own = Q[:-5].reshape(-1, 3), [(i * nc + j, i * nc + j + 1, (i + 1) * nc + j + 1, (i + 1) * nc + j) for i in range(nr - 6) for j in range(nc - 1)]
-    T = [BVHTree.FromPolygons(P.tolist(), [tuple(f) for f in F]) for P, F in [*things, own]]
-    way = Q[-1] - Q[-5]
-    level = way[:, 1] > -0.35 * np.linalg.norm(way, axis=-1)
-    bad = [i for i in np.nonzero(level)[0] if all(t.find_nearest(Vector(Q[-1, i]), 0.03)[0] is None and t.ray_cast(Vector(Q[-1, i]), Vector((0, -1, 0)), 0.03)[0] is None for t in T)]
-    return len(bad) / nc
-
-
 def faults(Q, flat, skin):
     """What would show as torn: how far the worst edge of the grid is stretched past its length in the cloth as it was cut, how much of
     the forearms and of the gown comes through it, and how much of it passes through itself."""
