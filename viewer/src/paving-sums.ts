@@ -255,6 +255,9 @@ class Laid {
       let flat = true;
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05 || P[i * POINT + 8] === 8; // (8: a line of flat stones set into such a lane)
       const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
+      // a street is a hand's breadth higher in its middle, and comes down to what it opens into: a pavement alone falls to one side
+      const from = P[first * POINT + 6], till = P[(first + count - 1) * POINT + 6];
+      const bow = (s: number, off: number, wide: number): number => Math.min(0.05, 0.012 * Math.max(0, Math.min(off, wide - off))) * Math.min(1, Math.max(0, Math.min(s - from, till - s)) / 3);
       for (let i = first; i < first + count - 1; i++) {
         const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
         const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, edged = !flat && (P[o + 7] < 0.5 || P[q + 7] < 0.5), row = 8 + more + (edged ? 5 : 1);
@@ -284,12 +287,12 @@ class Laid {
             if (P[o + 8] > 7) t.v.grid.push(off, s + (off - wide / 2) * P[o + 9], 9 + wide); /* (more than 9: a street, and how broad) */ else t.v.grid.push(px * cw + pz * sw, pz * cw - px * sw - v0, e === o ? (cutHere ? 0 : cutNext ? long : 9) : cutHere ? long : cutNext ? 0 : 9);
             t.n++;
           };
-          const top = (off: number): number => rise(high, full, off, end);
+          const top = (off: number): number => (flat ? high + bow(s, off, end) : rise(high, full, off, end));
           const over = road === null ? 0.028 : 0; // stones run on under the channel
           put(-CHANNEL, 0.006 + over, 0); put(0, 0.022 + over, 0);
           put(0, -0.05, 1, 1); put(0.015, high, 1, 1);
           put(0.015, high, 2); put(STONE, high, 2);
-          const foot = let_ ? Math.min(RAMP, open) : STONE;
+          const foot = let_ ? Math.min(RAMP, open) : flat ? 0 : STONE; // (without a kerb the stones begin at the very edge: nothing else covers it where another street of stones runs by)
           for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
           put(open, top(open), 3); put(wall > 1.5 ? end + 0.05 : wall > 0.5 || flat ? end : open, wall > 1.5 ? top(end) - 0.006 : wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : top(open), 3);
           // where no wall and no yard ends it, a narrow stone holds the slabs together, and the ground lies as much lower as it does
@@ -298,7 +301,7 @@ class Laid {
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more, ...(edged ? [9 + more, 11 + more] : [])]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
         const W = P[o + 4], H = P[o + 5], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
-        for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
+        for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, flat ? H + (P[q + 5] - H) * f + bow(P[o + 6] + (P[q + 6] - P[o + 6]) * f, w, W) : rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
       }
     }
     const laid = tiles.pieces();

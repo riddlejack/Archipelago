@@ -147,12 +147,16 @@ class Ground:
 
     def cut(self, poly):
         """An area without the houses and carriageways in it and what lies past the edge: the largest piece."""
+        parts = self.pieces(poly)
+        return parts[0] if parts else None
+
+    def pieces(self, poly, least: float = 12) -> list:
+        """All of them, the largest first: a park may lie on both sides of a road."""
         q = poly.intersection(self.box)
         if self.none is not None and q.intersects(self.none):
             q = q.difference(self.none)
         q = q if q.is_valid else q.buffer(0)
-        parts = [s for s in getattr(q, "geoms", [q]) if s.geom_type == "Polygon" and s.area > 12]
-        return max(parts, key=lambda s: s.area) if parts else None
+        return sorted((s for s in getattr(q, "geoms", [q]) if s.geom_type == "Polygon" and s.area > least), key=lambda s: -s.area)
 
     def walk(self, f):
         """The longest stretch of a way that is on dry ground in the open: not a bridge, a tunnel or a passage through a house."""
@@ -865,8 +869,8 @@ def _spine(poly):
 
 # ------------------------------------------------------------------------------------------------ parks, play and sport
 
-def _favourites(L, p, q, P) -> list:
-    """The bits of a big green that fill first: by the water, by the kiosk, not far off a path."""
+def _favourites(L, p, q, P, before: bool = False) -> list:
+    """The bits of a big green that fill first: by the water, by the kiosk, not far off a path; `before` a great sight the open lawns that look at it."""
     inside = surface.rasterize([(q, 1)], L.g) > 0
     grass = L.open & inside & ~L.way & np.isin(L.k, (surface.GRASS, surface.SOIL))
     if grass.sum() * L.g.cell ** 2 < 8000:
@@ -875,6 +879,12 @@ def _favourites(L, p, q, P) -> list:
     room = ndimage.distance_transform_edt(grass) * L.g.cell
     shade = ndimage.gaussian_filter((L.k == surface.FOREST) + L.trunk * 12., 9 / L.g.cell)  # under the odd tree, not in a wood
     good = -3 * np.minimum(shade, 1) + np.exp(-away(L.wet) / 60) + .5 * np.exp(-away(L.way) / 30)
+    if before:
+        good = -3 * np.minimum(shade, 1) + 1.2 * np.minimum(room / 22, 1)
+        for (ax, az), (bx, bz) in crush.axes(L.w):
+            u, v = bx - ax, bz - az
+            t = np.clip(((L.x - ax) * u + (L.z - az) * v) / (u * u + v * v), 0, 1)
+            good = good + 2 * np.exp(-np.hypot(L.x - ax - u * t, L.z - az - v * t) / 45)
     r, k = np.nonzero(grass & (room > 7))
     if not len(r):
         return []
@@ -882,13 +892,15 @@ def _favourites(L, p, q, P) -> list:
     here = good[r[i], k[i]]
     for c in P.get("cafe", []) + P.get("restaurant", []):  # (asked of the spots alone: a city has hundreds of them, and a park a million cells)
         here = here + np.exp(-np.hypot(L.x[r[i], k[i]] - c.geom.x, L.z[r[i], k[i]] - c.geom.y) / 60)
+    i = i[here > here.max() * .5] if before else i
+    here = good[r[i], k[i]] if before else here
     i = i[np.argsort(-(here + p.rng.uniform(0, .5, len(i))))]
     at: list = []
     for j in i:
         x, z = float(L.x[r[j], k[j]]), float(L.z[r[j], k[j]])
-        if all(math.hypot(x - u, z - v) > 95 for u, v in at):
+        if all(math.hypot(x - u, z - v) > (58 if before else 95) for u, v in at):
             at.append((x, z))
-            if len(at) >= min(7, 1 + q.area / 25000):
+            if len(at) >= min(7, 1 + q.area / (12000 if before else 25000)):
                 break
     out = [shapely.Point(x, z).buffer(32, 6).intersection(q) for x, z in at]
     return [c for c in out if c.geom_type == "Polygon" and c.area > 500]
@@ -898,19 +910,24 @@ def parks(L, S, p, a, P):
     done = []
     greens = [(f, 1.) for f in _areas(L, "park", "village_green", "recreation_ground")] + [(f, .3) for f in _areas(L, "garden") if f.geom.area > 1500] + [(f, .22) for f in _areas(L, "grass") if f.geom.area > 2500]
     for f, k in sorted(greens, key=lambda t: -t[0].geom.area * t[1])[:24]:
-        q = L.cut(f.geom)
-        if q is None or q.area < 350 or any(q.intersection(d).area > .5 * q.area for d in done):
-            continue
-        fit = L.share(q)
-        if fit < .25:
-            continue
-        done.append(q)
+        for i, q in enumerate(L.pieces(f.geom)[:6]):
+            if q.area < (2500 if i else 350) or any(q.intersection(d[2]).area > .5 * q.area for d in done):
+                continue
+            fit = L.share(q)
+            if fit >= .25:
+                done.append((f, k, q, fit, crush.drawn(L.w, q) if k in (1., .22) else 0.))
+    most = max((d[4] for d in done), default=0)
+    pull = sum(d[2].area * d[4] for d in done)
+    for f, k, q, fit, drawn in done:
         ha = min(q.area * fit / 1e4, 9) ** .8 + .7 * max(q.area * fit / 1e4 - 9, 0) ** .75
         n = ha * p.thick * k * p.off_work * p.crowd ** .5 * (1 + p.strangers)
         grass = {"south-asia": 1.3, "middle-east": 1.2, "gulf": 1, "east-asia": .5, "africa": .7}.get(p.part, 1)
         # a hot day off has everybody out on the grass, and most of them where the others are
         sun = n * .55 * grass * p.sit ** 1.3 * (float(np.interp(a.feels.max(), [20, 27], [1, 1.8])) if p.rest and p.part in ("europe", "north-america", "oceania") else 1)
-        best = _favourites(L, p, q, P) if q.area > 15000 and sun > 12 else []
+        # whoever has come far to see a great sight sits down before it on the grass: as many at any time as half of those who come by in an hour
+        here = min(.5 * most * p.sit * p.crowd ** .5 * q.area * drawn / pull, q.area * fit / 60) if most > 200 and grass >= 1 else 0
+        sun, n = sun + here, n + here * .4
+        best = _favourites(L, p, q, P, here > 12) if q.area > (6000 if here > 12 else 15000) and sun > 12 else []
         for c in best:
             S.put("picnic", sun * .65 / len(best), "leisure", 1.2, area=ring(c), name=f.name)
         S.put("picnic", sun * (.35 if best else 1), "leisure", 1.1, area=ring(q), name=f.name)
