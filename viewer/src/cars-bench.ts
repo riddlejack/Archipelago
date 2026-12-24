@@ -1,5 +1,6 @@
 // Only for looking at vehicles: /cars.html?world=/@fs/.../ draws them on a plain road under that world's sky and light, by its
 // country's rules, without opening the world. Not part of the built page. tools/cars-shot.mjs takes the pictures.
+import './hypot';
 import * as THREE from 'three/webgpu';
 import { pass, renderOutput, screenUV, uniform, vec4 } from './nodes';
 import { film } from './tone';
