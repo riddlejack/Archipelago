@@ -449,11 +449,11 @@ export class Layout {
       if (old) this.put('box', v, y - 0.045, -0.02, run + 0.05, 0.05, D + 0.045, c, SKIN.stone, 60);
     }
     const long = (a.m - 1) * run, drop = a.rise / run, mid = u + way * (wide + long / 2), ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
-    this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 120);
-    this.put('box', u, top + 0.9, D - 0.075, wide * 2, 0.04, 0.05, ir, SKIN.iron, 90);
-    this.cut(CUT.bars, u - way * wide, top, D / 2, D, 0.92, ir, 120, { side: true });
-    this.cut(CUT.bars, mid, top - (long * drop) / 2, D - 0.05, long, 0.92, ir, 120, { shear: -way * drop });
-    this.put('box', mid, top - (long * drop) / 2 + 0.9, D - 0.075, long, 0.04, 0.05, ir, SKIN.iron, 90, { shear: -way * drop });
+    this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 260);
+    this.put('box', u, top + 0.9, D - 0.075, wide * 2, 0.04, 0.05, ir, SKIN.iron, 260);
+    this.cut(CUT.bars, u - way * wide, top, D / 2, D, 0.92, ir, 260, { side: true });
+    this.cut(CUT.bars, mid, top - (long * drop) / 2, D - 0.05, long, 0.92, ir, 260, { shear: -way * drop });
+    this.put('box', mid, top - (long * drop) / 2 + 0.9, D - 0.075, long, 0.04, 0.05, ir, SKIN.iron, 260, { shear: -way * drop });
   }
 
   private stairRail(v: number, top: number, deep: number, run: number, slope: number, end: number): void {
