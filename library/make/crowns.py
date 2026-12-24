@@ -143,7 +143,7 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     h, R = sp["h"], sp["r"]
     tree = Tree(h, R)
     lead, many = sp.get("leader", .45), sp.get("stems", 1) > 1
-    base = h * sp.get("base", .22) * (1.35 - .8 * open_ if sp.get("base", .22) < .45 else 1.1 - .15 * open_)  # a kind that stands on a tall bare trunk does so anywhere
+    base = h * sp.get("base", .22) * (1.0 if sp.get("pollard") else 1.35 - .8 * open_ if sp.get("base", .22) < .45 else 1.1 - .15 * open_)  # a kind that stands on a tall bare trunk does so anywhere
     if sp.get("base", .22) >= .10 and not sp.get("strands") and not many:  # where people and deer walk under it, nothing grows lower than they reach
         base = max(base, 2.6 + sp["spray"] * .4 if h > 8 else h * .26)
     top = base + (h - base) * lead if lead < .9 else h * .985
@@ -188,10 +188,33 @@ def broad(sp: dict, rng, open_: float) -> Tree:
                 pos.append(p); ahead.append(d); parent.append(last)
                 may = np.append(may, j > reach * .55)
                 last = len(pos) - 1
+    cut = sp.get("pollard")
+    if cut:  # headed back to the same spots every winter: each arm forks once, ends in fists, and a mop of straight shoots comes out of every fist
+        knobs, arms = [], [i for i in range(stem, len(pos)) if i + 1 == len(pos) or parent[i + 1] != i]
+        for tip_ in arms:
+            side = unit(np.cross([0, 1, 0], ahead[tip_]))
+            for w in (-1, 1):
+                d, last = unit(ahead[tip_] * [1, .5, 1] + side * w * cut.get("fork", .7) * rng.uniform(.7, 1.3) + [0, rng.uniform(.05, .35), 0]), tip_
+                for _ in range(max(2, int(R * cut.get("arm", .24) * rng.uniform(.75, 1.25) / step))):
+                    d = unit(d + rng.normal(0, .16, 3) + [0, .04, 0])
+                    pos.append(pos[last] + d * step); ahead.append(d); parent.append(last)
+                    last = len(pos) - 1
+                knobs.append(last)
+        bare = len(pos)
+        for i in knobs:
+            out = unit(ahead[i] * [1, .3, 1])
+            for q in range(cut.get("shoots", 13)):
+                y, turn = rng.uniform(-.15, 1) if q else 1, q * 2.39996 + rng.normal(0, .3)
+                d, last = unit(np.array([math.cos(turn), 0, math.sin(turn)]) * math.sqrt(max(0, 1 - y * y)) + [0, y, 0] + out * .35), i
+                for _ in range(max(2, int(cut.get("long", 1.3) * rng.uniform(.6, 1.15) * (.75 + .25 * y) / step))):
+                    d = unit(d + rng.normal(0, .05, 3) + [0, .05, 0])
+                    pos.append(pos[last] + d * step); ahead.append(d); parent.append(last)
+                    last = len(pos) - 1
+        may = np.zeros(len(pos), bool)
     may = list(may)
     climb, wild = sp.get("climb", .12), sp.get("wild", .14)  # two numbers: how a limb climbs by the trunk, and how at the edge of the crown, where it may bow over
     rise = (lambda p: climb) if np.isscalar(climb) else (lambda p: float(np.interp(math.hypot(p[0] - P[:, 0].mean(), p[2] - P[:, 2].mean()) / R, [.1, .85], climb)))
-    alive, forks = np.ones(len(P), bool), np.zeros(len(pos), int).tolist()
+    alive, forks = np.full(len(P), not cut), np.zeros(len(pos), int).tolist()
     for _ in range(110):
         if not alive.any():
             break
@@ -235,6 +258,19 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     tip = sp.get("tip", .010 + .012 * foot)
     e = math.log(foot * (.62 if many else 1) / tip) / math.log(whole)
     rad = tip * load**e * np.minimum(1, (load / 9) ** .36)  # the last of a branch runs out into its twigs
+    if cut:
+        for i in range(stem, bare):
+            rad[i] = foot * float(np.interp(np.linalg.norm(pos[i] - pos[stem - 1]), [0, R * .6], [.52, .27]))
+        rad[knobs] *= 1.75
+        rad[[parent[i] for i in knobs]] *= 1.2
+        rad[bare:] = np.minimum(rad[bare:], .016)
+    elif spokes:  # an arm that came to bear little is an arm all the same, not a whip
+        arms = kids[stem - 1]
+        for i in arms:
+            f, line = (max(.45 * max(load[k] for k in arms), load[i]) / load[i]) ** e, [i]
+            while kids[line[-1]]:
+                line.append(max(kids[line[-1]], key=lambda k: load[k]))
+            rad[line] *= 1 + (f - 1) * np.linspace(1, 0, len(line)) ** .7
     # where a side branch leaves, the branch it leaves turns the other way: that, and not a smooth bow, is how a limb goes
     elbow = sp.get("elbow", .30) * step
     if elbow:
@@ -570,7 +606,7 @@ def column(sp: dict, rng, open_: float) -> Tree:
     for k in range(m):
         if k >= core:  # behind the skin more of them stand close about the wood: no ray of sky gets through
             u, a = (k * .7548777) % 1 * .93, k * .5698403 * 6.283
-            to = heart(base + (h - base) * u) + np.array([math.cos(a), 0, math.sin(a)]) * R * .42 * float(outline(u))
+            to = heart(base + (h - base) * u) + np.array([math.cos(a), 0, math.sin(a)]) * R * .60 * float(outline(u))
             away = unit(np.array([math.cos(a), 0, math.sin(a)]))
             tree.twig(to, unit(away * .12 + [0, 1.0, 0] + _any(rng) * .1), away + _any(rng) * .3, S * 1.3 * (1 - .3 * u), sp.get("breadth", .35) * 1.3, rng.random(), .05, 0, away, rng.random() < .5)
             continue

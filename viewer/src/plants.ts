@@ -191,7 +191,8 @@ export class Plants {
     if (!d) return p;
     const held = [...new Set([...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush ? [b.brush.file] : [])))];
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
-    held.forEach((f, i) => p.cells.set(f, shelve(twigs[i]))); // before anything grows, for the sheet is drawn from what was grown
+    const ferns = new Set([...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush && (b.form === 'fern' || b.form === 'bracken') ? [b.brush.file] : [])));
+    held.forEach((f, i) => p.cells.set(f, shelve(twigs[i], ferns.has(f)))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.afield = new Afield(terrain, doc);
     p.wander = new Wander(p.ground, p.afield);
@@ -281,7 +282,8 @@ export class Plants {
   private async dress(d: PlantsDoc, y: NonNullable<PlantsDoc['year']>, m: number): Promise<void> {
     const q = y.months[m], cold = this.latitude < 0 ? [5, 6, 7, 8] : [11, 0, 1, 2], here = this.latitude < -12 ? (m + 6) % 12 : m;
     const want = q.bushes.flatMap((b) => (b?.[3] && y.brushes[b[3]] && !this.cells.has(y.brushes[b[3]].file) ? [y.brushes[b[3]].file] : []));
-    for (const f of new Set(want)) this.cells.set(f, shelve(await this.src.bitmap(f)));
+    const ferns = new Set(q.bushes.flatMap((b) => (b?.[3] && (b[0] === 'fern' || b[0] === 'bracken') ? [y.brushes[b[3]]?.file] : [])));
+    for (const f of new Set(want)) this.cells.set(f, shelve(await this.src.bitmap(f), ferns.has(f)));
     const as: PlantsDoc = {
       ...d, sward: q.sward ?? d.sward, straw: q.straw, flowers: q.flowers ?? d.flowers, edge: d.edge && { ...d.edge, leaf: q.edge ?? d.edge.leaf },
       bushes: d.bushes.map((b, i) => { const n = q.bushes[i]; return n ? { ...b, form: n[0], leaf: n[1], bloom: n[2], brush: n[3] ? y.brushes[n[3]] : undefined } : b; }),
@@ -570,7 +572,7 @@ export class Plants {
     m.specularIntensityNode = mix(float(0.25), float(0.9), shine); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
     // grey felt has its shine in its colour already
-    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(WAXED);
+    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(WAXED).mul(mix(float(1), smoothstep(0, 0.35, l.z).mul(0.85).add(0.15), step(1e-4, l.z))); // a library picture knows how glossy its kind is
     m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(0.6), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;

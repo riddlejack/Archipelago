@@ -88,13 +88,16 @@ function driftwood(seed: number): Plant {
   return g;
 }
 
-function fern(seed: number, leaf: C3): Plant {
-  const r = mulberry(seed), g = new Plant(), n = 15;
+/** How a kind of fern holds its fronds (library/make/brush.py): how many, half their breadth, how far out and how high they go; lengths are shares of its height. */
+interface Fern { many: number; half: number; out: [number, number]; up: [number, number] }
+
+function fern(seed: number, leaf: C3, o: Fern = { many: 15, half: 0.15, out: [0.55, 1.10], up: [0.72, 1.02] }, cells: readonly number[] = [FROND]): Plant {
+  const r = mulberry(seed), g = new Plant(), n = o.many;
   for (let i = 0; i < n; i++) {
-    const a = i * GOLDEN + r() * 0.4, out = 0.55 + r() * 0.55, up = 0.72 + r() * 0.3 - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5;
+    const a = i * GOLDEN + r() * 0.4, out = o.out[0] + r() * (o.out[1] - o.out[0]), up = o.up[0] + r() * (o.up[1] - o.up[0]) - out * 0.12, d = new V(Math.cos(a), 0, Math.sin(a)), w = new V(-d.z, (r() - 0.5) * 0.3, d.x).normalize(), k = 0.75 + r() * 0.5, warm = r() * 0.10; // the tip is the youngest part, and the palest
     const path = [0, 0.22, 0.45, 0.7, 1].map((t) => new V(d.x * out * t, (1.85 * t - 1.22 * t * t) * up * 1.05, d.z * out * t));
     g.group((i + 0.2) / n * 0.95, new V());
-    g.strap(path, () => 0.15, w, (t) => scale(leaf, k * (0.55 + 0.42 * t)), (t) => 0.3 + 0.7 * t, FROND);
+    g.strap(path, () => o.half, w, (t) => scale(leaf, k * (0.70 + 0.75 * t), warm + 0.10 * t), (t) => 0.3 + 0.7 * t, cells[i % cells.length]);
   }
   return g;
 }
@@ -300,10 +303,10 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box));
   if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66][i]));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
-  if (form === 'fern') return ways(2, (s) => fern(s, leaf), 0.8);
+  if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
   if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.25]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R));
-  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
+  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t), own?.cells.slice(0, 2)));
   if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
   if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
   if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));
