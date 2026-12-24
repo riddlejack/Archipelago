@@ -31,14 +31,25 @@ SIGHTS = re.compile(r"golden gate|brooklyn bridge|^tower bridge|westminster brid
                     r"|pont (des arts|neuf|alexandre|du gard|saint-b[ée]n[ée]zet)|stari most|kapellbr[üu]cke|hohenzollernbr[üu]cke|alte br[üu]cke|magere brug|puente (nuevo|romano)|錦帯橋|渡月橋|howrah")
 
 
+# Where the towers of the great suspension bridges stand, latitude and longitude of the middle of each one's top: read off the laser surveys
+# NY_NewYorkCity (2008), NJ_SdL5 (2014) and CA_SanFrancisco_1_B23 (2023) of the USGS. They lie as far apart as the published spans, to 3 m.
+STAND = {
+    "golden gate": ((37.814024, -122.477878), (37.825482, -122.479220)),
+    "brooklyn": ((40.704097, -73.994360), (40.707262, -73.998336)),
+    "manhattan": ((40.705099, -73.989421), (40.708804, -73.991489)),
+    "williamsburg": ((40.712759, -73.969460), (40.714389, -73.974812)),
+    "george washington": ((40.850453, -73.946535), (40.852859, -73.958763)),
+    "verrazzano": ((40.604044, -74.052492), (40.608607, -74.038381)),
+}
+
 FAMOUS: list[tuple[str, str, dict]] = [
     (r"galata (bridge|k[öo]pr)", "TR", dict(kind="beam", build="galata", half=21.0, layout="galata", road=(-14.3, 14.3), paint="#8fb9c6")),
-    (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=53, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a", cables="#c3c6c0", ropes="#a3abab")),
-    (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
-    (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
-    (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
+    (r"golden gate bridge", "US", dict(kind="suspension", stand="golden gate", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", stand="brooklyn", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
+    (r"manhattan bridge", "US", dict(kind="suspension", stand="manhattan", tower=53, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a", cables="#c3c6c0", ropes="#a3abab")),
+    (r"williamsburg bridge", "US", dict(kind="suspension", stand="williamsburg", tower=60, main=488, side=182, paint="#7b5c55")),
+    (r"george washington bridge", "US", dict(kind="suspension", stand="george washington", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
+    (r"verrazz?ano", "US", dict(kind="suspension", stand="verrazzano", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
     (r"bay bridge", "US", dict(kind="suspension", tower=90, main=704, side=354, paint="#8f979b")),
     (r"tower bridge", "GB", dict(kind="towers", build="tower bridge", layout="towerbridge", road=(-5.33, 5.33), tower=54, paint="#4a96b4", stone="#94897a")),
     (r"westminster bridge", "GB", dict(kind="ribs", spans=7, paint="#4c7a5a")),
@@ -515,6 +526,7 @@ def lay(w) -> None:
             b.more["leads"] = True  # a long way up to a great bridge is not another one, whatever the map calls it (Brooklyn Bridge Promenade)
         b.kind, b.more = _kind(b, where, b.more)
         b.more.pop("leads", None)
+        _stand(w, b)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
         if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):
             B[i].more.setdefault("paint", B[o].more["paint"])
@@ -809,6 +821,17 @@ def _under_a_roof(h, steep=.16):
     return h
 
 
+def _stand(w, b) -> None:
+    """The towers of a bridge in STAND, laid on its deck where they really are; elsewhere the middle of the water has to do."""
+    if (at := STAND.get(b.more.get("stand"))) is None:
+        return
+    line = shapely.LineString(b.c)
+    p = [shapely.Point(*w.frame.xz(*q)) for q in at]
+    s = sorted(float(line.project(q)) for q in p)
+    if max(line.distance(q) for q in p) < 20 and 1 < s[0] and s[1] < b.length - 1:  # (not where the map holds only a piece of it)
+        b.more["legs"] = (*s, float(b.more["tower"]))
+
+
 def _long(b, h) -> bool:
     """A long deck and what stands on it, told apart: the deck is what runs on smoothly beneath towers, cables and trucks."""
     import warnings
@@ -832,7 +855,7 @@ def _long(b, h) -> bool:
         return False
     b.y = np.maximum(y, b.low - 3)
     b.more["seen"] = True
-    if b.kind == "suspension":  # its two towers
+    if b.kind == "suspension" and "legs" not in b.more:  # its two towers
         up = ndimage.median_filter(top - y, 7, mode="nearest")
         first = int(np.argmax(up))
         apart = np.abs(k - first) > .3 * n
