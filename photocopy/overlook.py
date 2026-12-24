@@ -107,6 +107,47 @@ def bridge(lat: float, lon: float) -> dict | None:
     return dict(name=name, top=(-x, -z, y), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(-x, z)) % 360, 1), off=round(math.hypot(x, z)), viewpoint=viewpoint, bridge=True)
 
 
+OUT = 700.0  # metres of nothing but water about whoever has given the middle of a bay
+
+
+def bay(lat: float, lon: float) -> dict | None:
+    """The same for whoever gives the middle of a bay of islands, which is where every map puts its name: a boat nearer to them. None where any land is near, or none steep within a few kilometres."""
+    fr = Frame(lat, lon)
+    g = Grid(4500, 384)
+    cover = imagery.worldcover(fr, g)
+    if cover is None:
+        return None
+    x, z = g.centres()
+    r = np.hypot(x, z)
+    if (np.isin(cover, (0, 80)))[r < OUT].mean() < .995:
+        return None
+    if (got := among(g, dem.terrarium(fr, g), np.isin(cover, (0, 80)))) is None:
+        return None
+    x, z, yaw = got
+    la, lo = fr.latlon(x, z)
+    return dict(name="the islands", at=(round(float(la), 6), round(float(lo), 6)), bearing=round(yaw, 1), off=round(math.hypot(x, z)), viewpoint=False, bay=True)
+
+
+def among(g: Grid, h: np.ndarray, wet: np.ndarray) -> tuple[float, float, float] | None:
+    """x, z of a spot on the water from which the steepest islands stand about one, and the bearing to look along."""
+    off = ndimage.distance_transform_edt(wet) * g.cell
+    s = np.arange(-g.half + 1200, g.half - 1199, 150.0)
+    q = np.stack(np.meshgrid(s, s), -1).reshape(-1, 2)
+    q = q[(g.sample(off.astype(np.float32), *q.T) > 260)]
+    if not len(q):
+        return None
+    land = np.where(wet, 0, np.maximum(h, 0)).astype(np.float32)
+    az, d = np.radians(np.arange(0, 360, 4.0)), np.geomspace(200, 3200, 40)
+    X, Z = q[:, :1, None] + np.sin(az)[:, None] * d, q[:, 1:, None] - np.cos(az)[:, None] * d
+    up = np.degrees(np.arctan(g.sample(land, X.ravel(), Z.ravel()).reshape(X.shape) * g.contains(X.ravel(), Z.ravel(), 50).reshape(X.shape) / d)).max(-1)
+    k = 8  # rays to either side: what one look takes in
+    look = np.mean([np.roll(np.minimum(up, 16), i, 1) for i in range(-k, k + 1)], 0)
+    gap = np.mean([np.roll(up < 1.5, i, 1) for i in range(-k, k + 1)], 0)  # with the sea between them, or it is a shore
+    v = look + 3 * np.minimum(gap, .4) - .5 * np.hypot(*q.T)[:, None] / 1000
+    i, j = np.unravel_index(int(v.argmax()), v.shape)
+    return (float(q[i, 0]), float(q[i, 1]), float(np.degrees(az[j]))) if look[i, j] > 1.2 else None
+
+
 BESIDE = 110.0, 430.0  # metres from its nearest part: nearer it is a wall, further off the program knows only half of it
 
 

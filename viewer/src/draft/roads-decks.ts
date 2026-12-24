@@ -1,5 +1,6 @@
 // BRIDGES OF A DRAFT: a plain slab of concrete from bank to bank, with a parapet on both sides and legs where it is long. What kind of
 // bridge it really is nobody has told; photocopy/bridges.py knows of many more.
+import { NOT, tagOf } from './water';
 import type { WorldDoc } from '../load';
 import type { Files } from './plot';
 import { within, type Plot } from './plot';
@@ -11,7 +12,7 @@ import { BIG, CARRIAGE, Files as Filed, Line, type Road, type Way } from './road
 /** Whether open water lies there. */
 export function wetness(plot: Plot, half: number): (x: number, z: number) => boolean {
   const by = new Filed<Float64Array[]>(64);
-  for (const s of plot.map.water ?? []) if (s.kind === 3) {
+  for (const s of plot.map.water ?? []) if (s.kind === 3 && !NOT.has(tagOf(s)) && !NOT.has(String(s.props.class))) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let i = 0; i < s.p[0].length; i += 2) { x0 = Math.min(x0, s.p[0][i]); x1 = Math.max(x1, s.p[0][i]); z0 = Math.min(z0, s.p[0][i + 1]); z1 = Math.max(z1, s.p[0][i + 1]); }
     if (x1 > -half && x0 < half && z1 > -half && z0 < half) by.put(s.p, Math.max(x0, -half), Math.max(z0, -half), Math.min(x1, half), Math.min(z1, half));

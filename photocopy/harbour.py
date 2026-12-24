@@ -78,7 +78,7 @@ def _rows(g, free: np.ndarray, reach: np.ndarray, best: float, gap: tuple[float,
             px, pz = home
             while len(row) < need:
                 r, c = (int(round(float(v))) for v in g.rc(px, pz))
-                if not (0 <= r < free.shape[0] and 0 <= c < free.shape[1]) or not free[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < gap[0] + .4 for u, v in had):
+                if not (0 <= r < free.shape[0] and 0 <= c < free.shape[1]) or not free[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - q[0], pz - q[1]) < gap[0] - .05 + (.45 if t else 0) for t, q in [(1, q) for q in had] + [(0, q) for q in row if not (way < 0 and (px, pz) == home)]):
                     break
                 n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
                 if not (row and way < 0 and (px, pz) == home):  # the one it grew from is in it already
@@ -90,6 +90,34 @@ def _rows(g, free: np.ndarray, reach: np.ndarray, best: float, gap: tuple[float,
         had += [(px, pz) for px, pz, *_ in row[:left]]
         out += row[:left]
         left -= len(row)
+    return out
+
+
+def _by_the_way(g, firm: np.ndarray, ways: list, left: int, had: list, rng) -> list[tuple]:
+    """Places in rows along a harbor's ways, aslant to them, that leave the way itself free: where, how each is turned, and the cell."""
+    out = []
+    for line in sorted(ways, key=lambda q: -q.length):
+        for side, off in ((1, 3.35), (-1, 3.35), (1, 8.6), (-1, 8.6)):  # a second row where there is room for it
+            s, lean, rest = 2.0, .62 + rng.normal(0, .05), int(rng.integers(5, 11))
+            while s < line.length - 1.5 and left > 0:
+                p, q = line.interpolate(s), line.interpolate(s + .6)
+                s += rng.uniform(2.55, 2.9)
+                d = np.array([q.x - p.x, q.y - p.y]) / max(math.hypot(q.x - p.x, q.y - p.y), 1e-6)
+                n = np.array([-d[1], d[0]]) * side
+                x, z = np.array([p.x, p.y]) + n * off
+                t = d * math.cos(lean) - n * math.sin(lean)  # bows to the way
+                cells = [tuple(int(round(float(v))) for v in g.rc(x + t[0] * k, z + t[1] * k)) for k in (0, -1.5, 1.3)]
+                if not all(0 <= r < firm.shape[0] and 0 <= c < firm.shape[1] and firm[r, c] for r, c in cells) or any(math.hypot(x - u, z - v) < 2.3 for u, v in had):
+                    continue
+                if any(w is not line and w.distance(shapely.Point(x, z)) < 2.2 for w in ways):
+                    continue
+                rest -= 1
+                if rest < 0:  # a gap to walk through
+                    rest = int(rng.integers(5, 11))
+                    continue
+                had.append((float(x), float(z)))
+                out.append((float(x), float(z), math.atan2(t[1], t[0]) + rng.normal(0, .05), *cells[0]))
+                left -= 1
     return out
 
 
@@ -207,6 +235,11 @@ def moor(w) -> None:
         turn = math.atan2(-n[1], -n[0]) + .52 + rng.normal(0, .06)
         boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
                           pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.08, .08))))
+    if len(boats) > 5:  # and along the ways of the harbor's yard, that may lie outside its town: Manarola's is round the foot of the cliff
+        firm = ndimage.minimum_filter((np.hypot(gx, gz) < .33) & ~roofs & ~wet & clear, 3) & ring & (over > .3) & (over < 9) & (dry * g.cell < 30) & (shut[back[0], back[1]] > .5) & (ndimage.maximum_filter(town, int(130 / g.cell) | 1))
+        for px, pz, turn, r, c in _by_the_way(g, firm, [f.geom for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.geom.geom_type == "LineString" and f.props.get("class") in ("service", "pedestrian", "footway", "unclassified", "living_street")], MOST * 2 // 3, had, rng):
+            boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.0)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
+                              pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.12, .12))))
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, fewer are left in the water
         few = [b for b in boats if not b["ashore"]][:max(12, 26 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]

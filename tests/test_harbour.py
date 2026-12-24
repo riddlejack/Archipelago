@@ -134,3 +134,15 @@ def test_no_jetties_in_the_south(monkeypatch):
     w, _ = cove(False)
     harbour.moor(w)
     assert not [q for q in w.data["piers"] if "half" in q]
+
+
+def test_boats_ashore_leave_the_way_through_a_yard_free():
+    g = Grid()
+    way = shapely.LineString([(-60, 0), (60, 0)])
+    firm = np.abs(g.centres()[1]) < 6
+    had = []
+    rows = harbour._by_the_way(g, firm, [way], 20, had, np.random.default_rng(1))
+    assert 8 < len(rows) <= 20 and all(2.5 < abs(z) < 5 for _, z, *_ in rows), "beside it, not on it, and no second row where there is no room"
+    p = np.array(had)
+    d = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + np.eye(len(p)) * 99
+    assert d.min() > 2.3

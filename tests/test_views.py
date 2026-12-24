@@ -69,7 +69,7 @@ def test_a_great_fall_nobody_gets_to_the_foot_of_is_looked_at_from_the_rim():
 
 def test_a_great_bridge_is_what_one_comes_for(world):
     from photocopy.bridges import Bridge
-    # nine hundred metres of it, hung forty metres over the valley, to one side of the best view
+    # nine hundred metres of it, hung sixty metres over the valley and its houses, to one side of the best view
     v = views.find(world, many=1)[0]
     a = np.radians(v["yaw"])
     n = 200
@@ -77,8 +77,8 @@ def test_a_great_bridge_is_what_one_comes_for(world):
     mid = np.array([v["x"], v["z"]]) + 420 * np.array([np.sin(a), -np.cos(a)])
     way = np.array([np.cos(a + .5), np.sin(a + .5)])
     c = mid + (s[:, None] - 450) * way
-    high = np.full(n, float(world.height(v["x"], v["z"])[0]) + 40)
-    world.data["bridges"] = [Bridge(s=s, c=c, n=np.tile([-way[1], way[0]], (n, 1)), half=np.full(n, 12.0), y=high, low=high - 40, road=(-10, 10), name="Test Bridge", tags={}, kind="suspension")]
+    high = np.full(n, float(world.height(v["x"], v["z"])[0]) + 60)
+    world.data["bridges"] = [Bridge(s=s, c=c, n=np.tile([-way[1], way[0]], (n, 1)), half=np.full(n, 12.0), y=high, low=high - 60, road=(-10, 10), name="Test Bridge", tags={}, kind="suspension")]
     try:
         best = views.find(world, many=1)[0]
     finally:

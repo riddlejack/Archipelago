@@ -585,7 +585,7 @@ def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
     for (p, poly, near, xy), touches in zip(raw, joined):
         c, s, high = p.get("class"), p.get("subtype"), p.get("height") or (p.get("num_floors") or 0) * 3.1
         whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding") or bool(PALACE.search((p.get("names") or {}).get("primary") or ""))
-        if whole or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
+        if whole or p.get("castle") or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
             out.append((p, poly, near, xy))
             continue
         rng = np.random.default_rng(int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16) + 7)
