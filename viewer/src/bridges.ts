@@ -413,9 +413,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const beds = texture(noiseTexture(), vec2(u.div(9.1).add(id.mul(5)), v.div(1.37).add(id2.mul(7)))).b.sub(0.5).toVar();
         const holes = (a: number, b: number, c: N): N => texture(noiseTexture(), vec2(u.div(a).add(c), v.div(b).add(c.mul(3)))).b;
         const thick = beds.mul(0.9).add(holes(2.3, 0.71, id2).sub(0.5).mul(0.8)).toVar(), nearer = smoothstep(0.009, 0.0025, px).toVar();
-        const small = holes(0.53, 0.17, id2).mul(0.6).add(holes(0.31, 0.11, id).mul(0.4)).add(thick.mul(0.30)).toVar(), cavern = holes(1.7, 0.62, id).mul(0.75).add(small.mul(0.25)).add(thick.mul(0.12)).toVar();
-        const pit = max(smoothstep(0.62, 0.70, small).mul(nearer), smoothstep(0.735, 0.775, cavern).mul(near)).toVar();
-        col.mulAssign(beds.mul(0.34).mul(some).add(1)).mulAssign(oneMinus(pit.mul(0.52)));
+        const small = holes(0.53, 0.17, id2).mul(0.6).add(holes(0.31, 0.11, id).mul(0.4)).add(thick.mul(0.46)).toVar(), cavern = holes(1.7, 0.62, id).mul(0.75).add(small.mul(0.25)).add(thick.mul(0.12)).toVar();
+        const pit = max(smoothstep(0.635, 0.75, small).mul(nearer), smoothstep(0.735, 0.775, cavern).mul(near)).toVar();
+        col.mulAssign(beds.mul(0.34).mul(some).add(1)).mulAssign(oneMinus(pit.mul(id.mul(0.25).add(0.33))));
         col.mulAssign(oneMinus(max(thick, 0).mul(0.30).mul(near).mul(oneMinus(nearer)))); // (from further off only their shade is left)
         ao.mulAssign(oneMinus(pit.mul(0.5)));
         tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.5).add(small.sub(0.5).mul(0.7).mul(nearer))).mul(near));
