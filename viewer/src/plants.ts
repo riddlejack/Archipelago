@@ -5,8 +5,9 @@ import {
   Fn, abs, attribute, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, ivec2, length, mix, mod, normalize, oneMinus, positionWorld, pow, renderGroup, sign, sin, smoothstep, step, texture, textureLoad, time, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { PlantsDoc, Source, WorldDoc } from './load';
+import { atOnce, breath, inSpells } from './breath';
 import { mulberry } from './noise';
-import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
+import { ASPHALT, BED, COBBLE, DECK, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -40,6 +41,7 @@ const MAT = 2; // what creeps counts as this many times its height, for it is wi
 const SHORT = 1.5; // a cactus' ribs are gone by the distance that a bush this tall loses its leaves
 const TAKEN = new URLSearchParams(location.search).has('take'), BUDGET = TAKEN ? 1600000 : 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner. More where they are taken to another program (take.ts)
 const CLEAR = 1.2; // metres left open where the photographer stood
+const PAVED = [ASPHALT, PAVING, COBBLE, DECK], AROUND8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 const FEW = 5; // pieces to one instance of the far draw
 const MANY = 14000; // the most of those that brush on the horizon may take
 
@@ -198,6 +200,7 @@ export class Plants {
     const forms = new Map([...d.bushes, ...(d.set?.kinds ?? []), ...(d.garden?.kinds ?? [])].flatMap((b) => (b.brush ? [[b.brush.file, b.form] as const] : [])));
     held.forEach((f, i) => p.cells.set(f, shelve(twigs[i], heldBy(forms.get(f))))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
+    await breath(true);
     p.afield = new Afield(terrain, doc);
     p.wander = new Wander(p.ground, p.afield);
     if (blown) p.ground.wind = { cut: new Uint8Array(blown), n: d.blown!.n, cell: d.blown!.cell, scrub: d.blown!.scrub };
@@ -212,11 +215,13 @@ export class Plants {
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
     const fell = d.fallen ? new Uint8Array(await src.bin(d.fallen.file)) : null;
     p.strewn = fell && { bytes: fell, n: d.fallen!.n };
+    await breath();
     p.sward = new Sward(tufts, p.shared, layers, await stones, p.ground, fell && { doc: d.fallen!, bytes: fell });
+    await breath();
     p.roaming = () => new Sward(tufts, { ...p.shared, ground: p.roam!.ground }, layers, p.sward);
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
-    p.raise(d);
+    await inSpells(p.raise(d));
     if (d.garden && garden) {
             p.planted = new Float32Array(garden);
       for (let q = 0; q < p.planted.length; q += 7) {
@@ -224,6 +229,7 @@ export class Plants {
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
     }
+    await breath();
     p.corners = p.herbs.texture();
     const leafy = p.material(sky);
     p.close = new Bunch(PIECES, 12000, leafy, true);
@@ -235,9 +241,9 @@ export class Plants {
   }
 
   /** Grow every kind that `d` tells of. */
-  private raise(d: PlantsDoc): void {
-    d.bushes.forEach((b, i) => this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }));
-    d.flowers.forEach((f, i) => { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); });
+  private *raise(d: PlantsDoc): Generator<void, void> {
+    for (const [i, b] of d.bushes.entries()) { this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }); yield; }
+    for (const [i, f] of d.flowers.entries()) { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); yield; }
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
@@ -245,12 +251,16 @@ export class Plants {
       if (d.edge.reed) this.kind('reed', 6, d.edge.leaf, null, { per: { ...all(d.edge.reed), 11: d.edge.reed }, h: d.edge.h, wet: [-1.6, 1.2], drift: 0.8, reach: 100, flow: [0, 0.25] });
       this.kind('driftwood', 11, [1, 1, 1], null, { per: { [GRAVEL]: 0.006 }, h: [0.7, 3.4], wet: [1.2, 30], reach: 160, slope: 24, flow: [0.3, 9] });
     }
+    yield;
     const leaf = d.bushes.find((b) => b.form !== 'sage')?.leaf ?? [0.04, 0.07, 0.02];
     this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
+    yield;
     if (d.bushes.some((b) => DRY.includes(b.form))) this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 15, slope: 44, clear: 0.4 });
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
+    yield;
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
     d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }, true));
+    yield;
     this.bedKinds = (d.garden?.kinds ?? []).map((b, i) => ((b as { gone?: boolean }).gone ? -1 : (this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box, face: b.face && { across: b.face.across, cells: this.cells.get(b.face.file)! } }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, b.brush && b.form !== 'twigs' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined, true), this.kinds.length - 1)));
   }
 
@@ -299,7 +309,7 @@ export class Plants {
     const stood = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach, afar: this.afar };
     anew();
     Object.assign(this, { kinds: [], herbs: new Herbarium(), reach: 0, afar: 0 });
-    this.raise(as);
+    atOnce(this.raise(as));
     const grown = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach, afar: this.afar, corners: this.herbs.texture(), dry: q.straw > 0.6 };
     const leaves = sprays();
     Object.assign(this, stood); // the old ones stand until the new ones' leaves are painted
@@ -409,6 +419,8 @@ export class Plants {
     };
     const kept = (x: number, z: number) => [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, 3.5], [3.5, -3.5], [-3.5, -3.5]].some(([a, b]) => g.classAt(x + a, z + b) === MOWN);
     const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
+    // the strip between a paved walk and the water is the foot of a wall, and what roots there is weeded out
+    const walled = (x: number, z: number) => AROUND8.some(([a, b]) => PAVED.includes(g.classAt(x + a * 3, z + b * 3)) || PAVED.includes(g.classAt(x + a * 5.5, z + b * 5.5)));
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
       const known = near && this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
@@ -423,6 +435,7 @@ export class Plants {
         if (c < 0 || !per || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
         if (K.form === 'reed' && stony(x, z)) continue; // they need mud
+        if ((K.form === 'reed' || K.form === 'sedge') && w < K.wet![1] && walled(x, z)) continue;
         if (K.form === 'reed' && (s * 7.3) % 1 < 0.7 && kept(x, z)) continue; // and where a lawn is mown down to the water most of them are cut with it
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));

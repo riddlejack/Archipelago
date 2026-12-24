@@ -16,6 +16,9 @@ DOME, SPIRE, MEASURED = .12, .25, 8  # how far the outline of a crown falls away
 WITH = 80.0  # metres within which a hidden tree goes by those in sight
 
 
+LOW = 2.0  # metres: under that a photo tells no needles from leaves
+
+
 def of(held: list) -> np.ndarray:
     """True for each species of a world's library that has needles."""
     return np.array([any(q in str(name) for q in NEEDLED) for name in held], bool)
@@ -107,7 +110,7 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     if min(has.sum(), (known & ~has).sum()) < 20:  # only one of the two grows here
         return trees, none
     there, tone, n = seen(u, trees, image)
-    there &= known
+    there &= known & (trees[:, 3] > LOW)  # (scrub is dark with its own shade, whatever its leaves)
     if there.sum() < 60:
         return trees, none
     c = u["camera"]
@@ -124,7 +127,7 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
         k = cKDTree(trees[read][:, [0, 2]]).query(spots, 3)[1]
         want[there] = np.where(read[there], ends[there], np.median(ends[read][k], 1)) > SPIRE
     rng = np.random.default_rng(23)
-    rest = np.flatnonzero(known & ~there)
+    rest = np.flatnonzero(known & ~there & (trees[:, 3] > LOW))
     near, k = cKDTree(spots).query(trees[rest][:, [0, 2]], 5, distance_upper_bound=WITH)
     much = np.isfinite(near).sum(1)
     some = much > 2
