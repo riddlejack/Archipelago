@@ -453,7 +453,9 @@ export class Furniture {
         const { dx, dz } = this.p, off = w.half + 0.5, x = this.p.x - dz * off * side, z = this.p.z + dx * off * side;
         id++;
         // built-up on some side, or it is a wood and has none; and not in the light of a street
-        if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < (this.doc.lamps ? 0.02 : 0.08)) continue;
+        // (a town on the rim of a gorge does not light the path at its foot)
+        const h = this.ground.height(x, z), near = [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]].map(([a, b]) => (Math.abs(this.ground.height(x + a, z + b) - h) < 14 ? this.built.density(x + a, z + b) : 0));
+        if (Math.max(...near) < (this.doc.lamps ? 0.02 : 0.08)) continue;
         if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.overlooked(x, z) || this.lampNear(x, z, 20)) continue;
         const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
         if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country

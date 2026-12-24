@@ -623,10 +623,18 @@ def lay(w) -> None:
             if on.any():
                 lift = max(lift, float(np.max((b.more["water"] + clear + thick[i] - y[on]) / hump[on])))
         steep = .10 if b.road is None else .085
-        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2) * (b.kind != "lookout")
+        if b.road and all(b.ends) and b.kind != "boardwalk" and g.contains(*b.c[[0, -1]].T, 25).all():  # it is the road that climbs to a bridge, over a hundred metres, and hardly the deck
+            soft = min(lift, .005 * b.length)
+            more = max([soft and (lift - soft) * float(np.interp(np.clip((s0 + s1) / 2, 0, b.length), b.s, hump)) for s0, s1, _ in need[i]] + ([lift - soft] if "water" in b.more else []), default=0.0)
+            if more > .1:
+                up = _approach(w, b, more, max(0.0, b.more["water"] + .5 + thick[i] - float(y[b.more["on"]].min())) if "water" in b.more else 0.0)
+                y, steep, b.more["up"] = y + up, .045 if up else steep, up
+                lift = max(soft, lift - up)
+        y = y + hump * min(max(lift, 0), steep * b.length / 4 + .2 if steep > .05 else max(.012 * b.length - _camber(b), 0)) * (b.kind != "lookout")
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    _raised(w, B)
     for i, b in enumerate(B):  # the laser met people, lamps and cars where a deck comes to the street: it ends as high as that
         for e in (0, 1):
             if b.more.get("seen") and (i, e) not in free and g.contains(*b.c[-e], 10).all() and .25 < abs(off := float(b.y[-e]) - landing(b, e)[0]) < 1.6:
@@ -897,6 +905,72 @@ def _long(b, h) -> bool:
                 mid.append(float(b.s[near].mean()))
             b.more["legs"] = (min(mid), max(mid), float(up[second]))
     return True
+
+
+CLIMB = 30.0  # metres of road to each metre that it is raised by: nowhere steeper than one in twenty
+
+
+def _approach(w, b, more: float, least: float) -> float:
+    """Raise the roads that lead up to a bridge by `more` metres, or by as much as the houses beside them leave room for, but not by less than `least`; gives by how much.
+    A survey with a point every thirty metres has no embankment in it, and a deck that has to climb by itself from the foot of one is a ramp."""
+    segs = [(f, np.asarray(shapely.segmentize(f.geom, 3.0).coords)[:, :2]) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype") == "road"
+            and f.props.get("class") in surface.CARRIAGE and not surface.raised(f) and f.geom.length > 1 and f.geom.distance(shapely.MultiPoint(b.c[[0, -1]])) < 4.5 * CLIMB]
+    if not segs:
+        return least
+    p = np.concatenate([c for _, c in segs])
+    n, own = len(p), np.repeat(np.arange(len(segs)), [len(c) for _, c in segs])
+    half = np.array([surface.width_of(f) / 2 for f, _ in segs])[own]
+    long = np.hypot(*(p[1:] - p[:-1]).T)
+    on = np.flatnonzero(own[1:] == own[:-1])
+    from scipy.spatial import cKDTree
+    meet = cKDTree(p).query_pairs(.6, output_type="ndarray")
+    meet = meet[own[meet[:, 0]] != own[meet[:, 1]]]
+    i, j = np.r_[on, meet[:, 0], np.full(n, n)], np.r_[on + 1, meet[:, 1], np.arange(n)]
+    off = np.min([np.hypot(*(p - b.c[e]).T) for e in (0, -1)], 0)
+    ways = np.r_[long[on], np.full(len(meet), .01), np.where(off < np.maximum(half, 4), off + .01, -1)]
+    is_ = ways > 0
+    far = sparse.csgraph.dijkstra(sparse.csr_matrix((ways[is_], (i[is_], j[is_])), (n + 1, n + 1)), directed=False, indices=n)[:n]
+    houses = [f.geom for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 15]
+    room = shapely.distance(shapely.points(p), np.asarray(houses, object)[near]) if houses and len(near := shapely.STRtree(houses).nearest(shapely.points(p))) else np.full(n, 1e3)
+    lies = lambda up: up * (1 - (t := np.clip(far / max(CLIMB * up, 1), 0, 1)) ** 2 * (3 - 2 * t))
+    up = min(more, 4.0)
+    while up > least and ((r := lies(up)) > .35 + np.maximum(room - half - 1.5, 0) / 1.5).any():
+        up -= .1
+    up = max(up, least)
+    r = lies(up)
+    keep = r > .02
+    if not keep.any():
+        return least
+    g, y = w.grids[0], w.ground[0]
+    x, z = g.centres()
+    m = surface.rasterize([(shapely.MultiPoint(p[keep]).buffer(float(half[keep].max()) + 2 + 2 * up), 1)], g) > 0
+    under = shapely.Polygon(np.vstack([b.c + b.n * b.half[:, None], (b.c - b.n * b.half[:, None])[::-1]])).buffer(0)
+    q, high = np.column_stack([x[m], z[m]]), np.zeros(int(m.sum()))
+    d, k = cKDTree(p[keep]).query(q, k=min(12, int(keep.sum())), distance_upper_bound=float(half[keep].max()) + 2 + 2 * up)
+    d, k = d.reshape(len(q), -1), k.reshape(len(q), -1)
+    ok = np.isfinite(d)
+    k = np.where(ok, k, 0)
+    high = np.where(ok, r[keep][k] - np.maximum(d - half[keep][k] - 1.6, 0) / 2, 0).max(1)  # a bank of one in two on either side
+    high[shapely.contains_xy(under, *q.T)] = 0  # (the abutment holds it)
+    field = w.data.setdefault("_up", np.zeros_like(y))
+    field[m] = np.maximum(field[m], high)
+    return up
+
+
+def _raised(w, B) -> None:
+    """The ground, once every bridge has asked for its banks, and the ends of those that another one's bank reaches."""
+    field, g = w.data.pop("_up", None), w.grids[0]
+    if field is None:
+        return
+    for b in B:
+        out = [b.c[-e] + (b.c[-e] - b.c[1 - 3 * e]) / max(np.hypot(*(b.c[-e] - b.c[1 - 3 * e])), 1e-6) * 3 for e in (0, 1)]
+        want = [float(g.sample(field, *q)) if g.contains(*q, 5) and free else 0.0 for q, free in zip(out, b.ends)]
+        more = [max(0.0, v - b.more.get("up", 0.0)) for v in want]
+        if not b.more.get("seen") and max(more) > .05:
+            u = b.s / b.length
+            b.y = b.y + more[0] * (1 - u) + more[1] * u
+        b.more.pop("up", None)
+    w.ground[0] = (w.ground[0] + field).astype(w.ground[0].dtype)
 
 
 def _over_the_street(b, need, thick) -> None:

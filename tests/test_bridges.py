@@ -70,6 +70,27 @@ def test_a_bridge_rises_over_the_road_beneath():
     assert b.deck(b.length / 2) - b.ground(b.length / 2) > 4.9 and abs(b.y[0]) < .3
 
 
+def test_the_road_climbs_to_a_bridge_and_not_the_deck_by_itself():
+    w = valley([road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary"), road([(0, -90), (0, 90)], "secondary")], deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    before = w.ground[0].copy()
+    b, = laid(w)
+    x = np.arange(-180, 181, 3.0)
+    y = np.where(np.abs(x) < b.length / 2, b.deck(x + b.length / 2), w.height(x, np.zeros(len(x))))
+    assert b.deck(b.length / 2) > 3.5  # high enough for what goes under
+    assert np.abs(np.diff(y) / 3).max() < .065  # and nowhere steep, nor a step where the deck begins
+    assert np.allclose(w.ground[0][:40], before[:40])  # off the road the ground is what it was
+
+
+def test_a_road_among_houses_is_not_buried_for_a_bridge():
+    house = [Feature(shapely.box(-60, z, -45, z + 8), {}) for z in (5.5, -13.5)]
+    w = valley([road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary"), road([(0, -90), (0, 90)], "secondary")], deep=0.0)
+    w.data["near"]["building"] = house
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    laid(w)
+    assert w.height(np.array([-52.0]), np.array([7.0]))[0] < .6
+
+
 def test_two_bridges_end_to_end_meet_at_one_height():
     w = valley([road([(-60, 0), (0, 0)], "motorway", road_flags=BRIDGE), road([(0, 0), (50, 45)], "primary", road_flags=BRIDGE)], half=55.0)
     a, b = laid(w)

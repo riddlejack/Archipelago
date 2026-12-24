@@ -169,8 +169,9 @@ export class Signs {
     // all of New York City, since November 2014
     const { doc } = this.f, { rc, county } = doc.place as { rc?: string; county?: string };
     if (town && rc === 'US-NY' && /^(New York|Kings|Queens|Bronx|Richmond) County/.test(county ?? '') && Date.parse(doc.time.utc) > Date.UTC(2014, 10, 7)) return 'speed:25';
-    if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : cc === 'GB' ? 20 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
-    if (cc === 'GB' && r.rank < 6) return 'national';
+    // Britain knows only the round tens, 30 wherever there are lamps and 20 among houses; past the last ones a plain white ring with a bar
+    if (cc === 'GB' || cc === 'IM') return town ? `speed:${r.rank >= 3 ? 30 : 20}` : 'national';
+    if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
     return `speed:${mph ? (r.rank >= 5 ? 55 : r.rank >= 3 ? 45 : 35) : ({ JP: 50, NL: 60, SE: 70, NO: 80, FR: 80, DE: 70, IS: 90, AU: 100, NZ: 100, ZA: 100, NA: 100, CA: 80, IN: 60, TH: 80, RU: 70 } as Record<string, number>)[cc] ?? (r.rank >= 4 ? 90 : 70)}`;
   }
 

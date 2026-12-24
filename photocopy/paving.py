@@ -117,6 +117,8 @@ def habit(w) -> Habit:
     h = PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
     if necropolis.dug(w):  # among Egypt's tombs visitors walk on the same limestone, from the same hills
         h = replace(h, slab=(.40, .335, .235), tint=((.38, .315, .22), (.42, .35, .25)))
+    if embank.village(w):  # sawn slabs are for cities: a village has setts or blocks under its feet, and tar beside its road
+        h = replace(h, foot=tuple(q for q in h.foot if q[0] in (SETTS, BLOCKS)) or h.foot, walk=tuple(q for q in h.walk if q[0] not in (SLABS, STONE)) or h.walk)
     return h
 
 
@@ -180,6 +182,7 @@ def _seed(s) -> float:
 
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
+RETURN = 3.2  # metres that the wall of a bed goes on round the corner of a drive
 SUNK = .12  # how far under the road's edge a kerb that ends is let into the ground: no end of one is to be seen
 LOW = .2  # the coping that holds a bed, hardly higher than the kerb it goes on from
 BAND = .45  # metres of concrete that a brick street ends in
@@ -277,7 +280,14 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 good &= shapely.distance(foot, pts) > .3
             if houses is not None:  # open ground between towns has none; a tower's middle may be far off, but not its walls
                 near = np.bincount(houses.query(pts, predicate="dwithin", distance=45)[0], minlength=n)
+                if embank.village(w):  # nor has the highway past a village, unless they stand right by it
+                    broad = np.array([plan.roads[k].props["class"] in BIG for k in i])
+                    near = np.where(broad, np.bincount(houses.query(pts, predicate="dwithin", distance=22)[0], minlength=n), near)
                 good &= near >= 2
+            if held is not None and good.any() and not good.all():  # a bed's wall turns the corner with it, up the side of a drive, and comes down there
+                back = np.minimum(np.abs(s[:, None] - s[good][None]), ring.length - np.abs(s[:, None] - s[good][None])).min(1)
+                turn = ~good & (back < RETURN) & shapely.contains_xy(plan.box, *at.T) & ~shapely.contains_xy(lifted, *at.T) & shapely.dwithin(held, shapely.points(at + out * .6), .1)
+                good |= turn
             if good.sum() < 4:
                 continue
             most = np.array([WALK.get(plan.roads[k].props["class"], 2.6) for k in i]) * h.wide
@@ -1196,6 +1206,7 @@ def _stone(w, plan: Plan | None = None):
             return BLOCKS if _brick(w, plan, place) else _pick([q for q in h.foot if q[0] not in (TAR, BLOCKS)], luck(c.x, c.y))
         return _pick([q for q in h.foot if q[0] != TAR] or h.foot, luck(c.x, c.y))
 
+    pick.sees = ours and plan is not None or court is not None  # it knows each piece for itself
     return pick, tint, h
 
 
@@ -1284,6 +1295,24 @@ def _slips(w, left: list) -> set:
     return out
 
 
+def _loose(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list]:
+    """Where nobody lives nobody lays stone: bare ground by a highway, which from space is as pale as a pavement, is gravel, and so is a village's strip along its road.
+    The ground's classes with that in them, and the yards that are left."""
+    walls = [f.geom for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 40]
+    walls, laid = shapely.STRtree(walls), shapely.STRtree([*(w.data.get("open") or []), *(w.data.get("sidewalks") or [])])
+    tar, small, loose = w.data["paved"][0], embank.village(w), []
+    for i, g in enumerate(left):
+        if len(laid.query(g, predicate="dwithin", distance=1)):
+            continue
+        strip = small and 2 * g.area / max(g.length, 1) < 3.5 and g.boundary.intersection(tar.buffer(1.5)).length > .3 * g.length
+        if strip or not len(walls.query(g, predicate="dwithin", distance=20)):
+            loose.append(i)
+    if not loose:
+        return k, left
+    on = surface.rasterize([(left[i], 1) for i in loose], grid, all_touched=True) > 0
+    return np.where(on & np.isin(k, (surface.PAVING, surface.COBBLE)), surface.GRAVEL, k).astype(k.dtype), [g for i, g in enumerate(left) if i not in set(loose)]
+
+
 def yards(w, k: np.ndarray, grid) -> np.ndarray:
     """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
     if "paved" not in w.data:
@@ -1291,13 +1320,17 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     k, left = squares.rest(w, k, grid)
     steps = [s.geom.buffer(max(surface.width_of(s) / 2, 1.3) + .1, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") == "steps" and s.geom.geom_type == "LineString" and not surface.raised(s)]
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
+    k, left = _loose(w, k, grid, left)
     _, tint, h = _stone(w)
-    laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
+    laid = [q for q in h.foot if q[0] == SETTS and embank.village(w)] or [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
     ramps_, court = _slips(w, left), eastern.court(w)
     beside, seen_ = [q for q in w.data.pop("manners", None) or [] if q[3] != TAR], [q["geom"] for q in w.data.get("grounds") or []]
     like = {i: q for i, g in enumerate(left) if i not in ramps_ and not any(t.intersects(g) for t in seen_) and (q := squares.goes_on(g, beside)) is not None}
-    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_, like=like)
+    w.data["manners"] = beside
+    kinds = squares.as_beside(left, beside, lambda i, g: _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1))
+    kinds = [CONCRETE if i in ramps_ else BLOCKS if court is not None and court.contains(g.representative_point()) else k for i, (g, k) in enumerate(zip(left, kinds))]
+    squares.lay(w, houses, list(zip(left, kinds)), tint, h.high, poured=ramps_, like=like, edge=tuple(v * .8 for v in h.kerb))
     w.data.pop("manners", None)
     join(w, left)
     if w.data.get("squares"):
@@ -1340,7 +1373,7 @@ def lay(w) -> None:
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
     w.data.pop("squares", None)
     w.data.pop("manners", None)
-    squares.lay(w, plan.houses, found, tint, h.high)
+    squares.lay(w, plan.houses, found, tint, h.high, edge=tuple(v * .8 for v in h.kerb))
     join(w, [g for g, _ in found])
     w.data["laid"] += [(g, surface.PAVING) for g, _ in found]
     w.data["open"], strips_ = [g for g, _ in found], []
