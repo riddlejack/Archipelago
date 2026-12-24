@@ -37,8 +37,11 @@ import { FOR_FIRST, FOR_SECOND, FOR_THIRD, SunMaps } from './sun-maps';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
+const WIDE = 1024, FACTS = 11, MANY = 80, HEAD = FACTS * MANY; // the texture of grown wood: a row of facts per species, then the specimens
 /** how the texture of grown wood is laid out, for whoever takes it out of here (take.ts, photocopy/grove.py) */
+const RAGS = 0.42; // how much of a crown's reach a gap may take
+/** how far a far tree's outline may be broken, by its look; what isn't named is a broadleaf, and those are broken most */
+const RAGGED: Record<string, number> = { spruce: 0.12, cypress: 0.1, palm: 0, pine: 0.6, juniper: 0.6, eucalyptus: 0.8, umbrella: 0.5 };
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
 const MOST = 330_000; // trees, once the far records are parted
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
@@ -246,7 +249,7 @@ export class Trees {
       this.woody[i] = kinds[id].cards / sp.cards;
       w.set([sp.r, sp.h, sp.cards, sp.form === 'palm' ? 1 : 0, ...sp.bark[0], sp.skin, ...sp.bark[1], sp.through, sp.gloss, sp.base, bare ? 1 : 0, stand(sp).wide, ...(sp.bloom ?? sp.twig ?? [0.070, 0.052, 0.036]), 1.1, ...(sp.twig ?? [0.070, 0.052, 0.036]), pack?.units[0]?.n && !bare ? 1 : 0,
         tile ? this.barks.layer.get(tile.file)! : -1, tile ? tile.metres[1] / tile.metres[0] : 1, tile?.depth ?? 0, tile ? pack.doc.flute ?? 0.03 : 0, pack && !bare ? 1 : 0, 0, this.rooms[i].at / this.high, this.rooms[i].tall / this.high,
-        ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024], i * FACTS * 4);
+        ...(pack?.doc.upper ?? [0, 0, 0, 0]), ...(pack?.doc.under ?? [1.18, 1.12, 1.35]), pack?.doc.slim ?? 0.024, bare ? 0 : RAGGED[pack?.doc.look ?? ''] ?? (sp.form === 'limbs' ? 1 : 0), 0, 0, 0], i * FACTS * 4);
       const wood = await aside('treeWood', { sp, pack: pack && { doc: pack.doc, raw: pack.raw, at: pack.at }, wear: pack ? this.sheet.packs[packs.indexOf(pack)] : [0, 0], twig, bare, grove: groves(sp, kinds) });
       w.set(wood.w, (HEAD + i * ROWS * TEXELS) * 4);
       w[(i * FACTS + 7) * 4 + 1] = wood.girth; // how stout the trunk is, for its folds
@@ -738,6 +741,20 @@ export class Trees {
     return { p, st, way, room, lean };
   }
 
+  /**
+   * No two crowns have one outline: some boughs were lost, others never had the light. A species has three specimens, so far off, where only the
+   * outline is seen, a stand of them would be a tray of eggs. Each tree draws its own picture in towards the middle of its crown here and there,
+   * by its own number, all round but at the trunk. How far to go on the picture (in shares of the card's half), and how deep in a gap that is.
+   */
+  private ragged(a: N, b: N): N {
+    const head = int(b.y.add(0.5)).div(ROWS).mul(FACTS), base = varying(this.at(head.add(3)).y), g = varying(positionGeometry.xy), own = varying(fract(sin(vec4(1, 2, 3, 4).mul(a.x.mul(0.731).add(a.z.mul(1.917)).add(b.w.mul(7.7)))).mul(4375.85)).mul(6.283185));
+    const edge = this.now.y.mul(this.staysNode(a.w)), much = varying(this.at(head.add(10)).x.mul(smoothstep(edge, edge.mul(2.2), length(this.eye.sub(vec3(a.x, a.y, a.z))))));
+    const off = vec2(g.x, g.y.sub(base)), q = vec2(off.x, off.y.div(oneMinus(base))), t = atan(q.y, q.x);
+    const wave = sin(t.mul(2).add(own.x)).mul(0.35).add(sin(t.mul(3).add(own.y)).mul(0.45)).add(sin(t.mul(5).add(own.z)).mul(0.4)).add(sin(t.mul(9).add(own.w)).mul(0.28));
+    const gap = clamp(wave.add(0.2), 0, 1.2).mul(smoothstep(-0.97, -0.7, q.y.div(max(length(q), 1e-3)))).mul(much);
+    return vec3(off.mul(gap.mul(RAGS)), gap.mul(smoothstep(0.25, 0.8, length(q))));
+  }
+
   private farMaterial(sky: Sky): THREE.MeshStandardNodeMaterial {
     const m = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
     m.userData.snow = 'twigs';
@@ -751,12 +768,13 @@ export class Trees {
     const st0 = varying(see.st), room = varying(see.room), lean = varying(see.lean), gx = dFdx(st0), gy = dFdy(st0), sheet = vec2(COLS * 2 * CW, this.high);
     const cell = (p: N) => floor(vec2(p.x.mul(COLS * 2), p.y.sub(room.x).div(room.y))), here = cell(st0).toVar(), still = (p: N) => texture(this.atlas.texture, p.flipY()).grad(gx.mul(0.6), gy.mul(0.6));
     const wide = max(max(length(gx.mul(sheet)), length(gy.mul(sheet))).mul(2), 16), broadly = (p: N) => texture(this.atlas.texture, p.flipY()).level(log2(wide)); // the lie of its boughs and not of every leaf
+    const rag = this.ragged(a, b).toVar(), torn = st0.add(vec2(rag.x.mul(varying(sign(b.x))).mul(0.47 / (COLS * 2)), rag.y.mul(0.48).mul(room.y))).toVar();
     const st = Fn(() => {
-      const at = st0.toVar();
+      const at = torn.toVar();
       If(max(fwidth(st0.x).mul(sheet.x), fwidth(st0.y).mul(sheet.y)).lessThan(2.5), () => {
         for (let i = 0; i < 2; i++) {
           const q = broadly(at), d = broadly(at.add(vec2(0.5, 0))).z.div(max(q.a, 0.02)).sub(0.5).mul(2).mul(smoothstep(0.1, 0.5, q.a));
-          at.assign(st0.add(lean.mul(clamp(d, -1, 1)).mul(0.3)));
+          at.assign(torn.add(lean.mul(clamp(d, -1, 1)).mul(0.3)));
         }
       });
       return at;
@@ -775,7 +793,7 @@ export class Trees {
     const way = varying(see.way), deep = n4.z.div(al);
     // and where a leaf is smaller than what the picture holds, light and shade still go from leaf to leaf
     const speck = mix(float(1), grain.mul(0.9).add(0.55), leaf.mul(oneMinus(lod.div(2).min(1))).mul(0.8));
-    const crowd = this.crowded(own.w, y), occ = pow(rgb.b, 0.8).mul(mix(float(1), speck, 0.7)).toVar();
+    const crowd = this.crowded(own.w, y), occ = pow(rgb.b, 0.8).mul(mix(float(1), speck, 0.7)).mul(oneMinus(rag.z.mul(0.4))).toVar();
     const spin = varying(vec4(cos(b.w), sin(b.w), sign(b.x), b.w)), nt = unfolded(n4.xy.div(al).mul(2).sub(1)), nx = nt.x.mul(spin.z);
     const nw = normalize(vec3(nx.mul(spin.x).sub(nt.z.mul(spin.y)), nt.y, nx.mul(spin.y).add(nt.z.mul(spin.x))));
     m.normalNode = transformNormalToView(nw);
