@@ -650,11 +650,11 @@ def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
 
 
 def kept_clear(w) -> list[tuple]:
-    """Lines no trunk stands on, and how far from each its bark may be: the sidewalks beyond the grass, and the drives. The strip between is where they stand."""
+    """Lines no trunk stands on, how far from each its bark may be, and that no bush hangs over them: the sidewalks beyond the grass, and the drives. The strip between is where they stand."""
     if not any(s.props.get("lawn") is not None for s in w.data["near"].get("segment", [])):
         return []
-    return [(s.geom, WALK / 2 + .3) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
-        [(shapely.LineString([start, start + d * run]), wide / 2 + .3) for _, _, start, d, wide, run in w.data.get("drives") or []]
+    return [(s.geom, WALK / 2 + .3, True) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
+        [(shapely.LineString([start, start + d * run]), wide / 2 + .3, True) for _, _, start, d, wide, run in w.data.get("drives") or []]
 
 
 def _by(w, x, z, far) -> np.ndarray:
