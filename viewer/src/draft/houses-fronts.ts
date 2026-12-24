@@ -6,7 +6,7 @@ import { roll, type Edge, type Grid } from './houses-raise';
 
 type V3 = [number, number, number];
 /** A flat piece of so many corners, facing n whichever way round they are told. */
-function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
+export function face(M: Mesh, p: readonly V3[], n: V3, kind: number): void {
   const [a, b, c] = p, u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   const back = (u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] < 0, q = back ? [...p].reverse() : p, o = M.K.n;
   for (const [x, y, z] of q) M.corner(x, y, z, n[0], n[1], n[2], 0, 0, kind, 0);
