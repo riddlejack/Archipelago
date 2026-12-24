@@ -35,8 +35,13 @@ FAMOUS = [
     dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#7fa08c"),
     dict(name="Cologne", at=(50.9413, 6.9583), front="spire", rose=0, kings=-1, stone="#7f776a", trim="#8b8274", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
-    dict(name="St. Patrick's, New York", at=(40.7585, -73.9760), front="spire", rose=4.0, kings=-1, stone="#d6d2c6", trim="#dedacf", lead="#6e7a78"),
+    dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
+    dict(name="York Minster", at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#cdbf9e", trim="#d6caac", lead="#7c8488", tops=60.0),
 ]
+
+
+# Any other cathedral of these countries whose parts read as one of theirs, with two towers to the west, a transept and a steep roof: what its stone is like
+KIN = {"FR": ("#cdc1a6", "#d6cbb2"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
 
 
 @dataclass
@@ -65,6 +70,8 @@ class Scheme:
     wide: float  # half the west front's breadth
     deep: float  # of the west block
     fleche: tuple | None = None  # (u, the top, half its breadth)
+    lantern: tuple | None = None  # a broad tower over the crossing: (u, half its breadth, its top)
+    square: bool = False  # the choir ends in a flat wall with one great window, the English way
     chapels: list = field(default_factory=list)  # round the choir: (u, v, radius, height)
     style: dict = field(default_factory=dict)
 
@@ -127,16 +134,23 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
             drum = foot - low if low > 20 else 0.0
         towers.append(Tower((u0 + u1) / 2, (v0 + v1) / 2, a, b, top, tip, drum))
     west = min([U(nave).min(), *(t.u - t.a / 2 for t in towers)])
-    east = U(nave).max()
+    # (nave and choir are often two roofs on the map, and so are the arms of the transept)
+    lies = lambda g, a: abs(_box(g)[0] @ a) > .95
+    line = [g for q, g, h in Q if h > .93 * ridge and h < 1.05 * ridge and n(q.get("roof_height")) > 3 and _box(g)[1] > 1.15 * _box(g)[2] and .75 * W < np.ptp(V(g)) < 1.3 * W and abs(V(g).min() + V(g).max()) < 4 and lies(g, e)]
+    west = min([west, *(U(g).min() for g in line)])
+    east = max([U(nave).max(), *(U(g).max() for g in line)])
     # aisles: how far out the lower parts reach beside the nave, level by level
     out = shapely.transform(poly if poly.geom_type == "Polygon" else max(poly.geoms, key=lambda h: h.area), lambda q: np.column_stack([(q - mid) @ e, (q - mid) @ s]))
     # the transept is the high roof that lies the other way
     cross = None
-    for q, g, h in sorted(Q, key=lambda t: -t[1].area):
-        dd, l, w = _box(g)
-        if h > .85 * ridge and g is not nave and l > 1.6 * W and abs(dd @ s) > .95 and .6 * W < w < 2.2 * W and n(q.get("roof_height")) > 3:
-            cross = (float(np.mean([U(g).min(), U(g).max()])), min(w, 1.2 * W) / 2, float(-V(g).min()), float(V(g).max()))
-            break
+    arms_ = [(g, float(U(g).min() + U(g).max()) / 2, float(np.ptp(U(g)))) for q, g, h in Q if .85 * ridge < h < 1.15 * ridge and n(q.get("roof_height")) > 3 and g not in line and g is not nave
+             and _box(g)[1] > 1.15 * _box(g)[2] and .6 * W < np.ptp(U(g)) < 2.2 * W and np.ptp(V(g)) > .8 * W and lies(g, s)]
+    if arms_:
+        _, u0, _ = max(arms_, key=lambda t: t[0].area)
+        own = [t for t in arms_ if abs(t[1] - u0) < 4]
+        cross = (u0, min(float(np.median([t[2] for t in own])), 1.2 * W) / 2, float(-min(V(t[0]).min() for t in own)), float(max(V(t[0]).max() for t in own)))
+        if min(cross[2:]) < .7 * max(cross[2:]):  # one arm only was drawn
+            cross = (*cross[:2], max(cross[2:]), max(cross[2:]))
     if cross is None:
         us = np.linspace(-.3 * L, .4 * L, 60)
         lo, hi = zip(*[(lambda b: (b[1], b[3]) if len(b) else (0, 0))(out.intersection(shapely.LineString([(u, -99), (u, 99)])).bounds) for u in us])
@@ -169,6 +183,12 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
         q, g, h = max(thin, key=lambda t: t[2])
         fleche = (cross[0], h, float(np.clip(math.sqrt(g.area) / 2, 1.8, 4.5)))
     half = W / 2
+    lantern = None
+    if cross and (broad := [(g, h) for q, g, h in Q if h > 1.12 * ridge and 170 <= g.area < 700 and abs(U(g).mean() - cross[0]) < 9 and abs(V(g).mean()) < 6]):
+        g, h = max(broad, key=lambda t: t[1])
+        lantern, fleche = (cross[0], math.sqrt(broad[0][0].area) / 2, h), fleche if fleche and fleche[1] > h + 9 else None
+    corner = [out.buffer(1).contains(shapely.Point(east - 2, k * (steps[0][0] - 2))) for k in (-1, 1)]
+    square = all(corner) and not out.contains(shapely.Point(east + steps[0][0] - half, 0))
     chapels = []
     for q, g, h in Q:
         cu, cv = float(U(g).mean()), float(V(g).mean())
@@ -193,8 +213,11 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
         wide = (abs(t0.v) + abs(t1.v) + t0.b) / 2
         mean = (abs(t0.v) + abs(t1.v)) / 2
         t0.v, t1.v = math.copysign(mean, t0.v), math.copysign(mean, t1.v)
-    return Scheme(c, e, at, move(east) - half, half, eave, ridge, steps, (move(cross[0]), *cross[1:]) if cross else None, towers, wide, deep,
-                  (move(fleche[0]), *fleche[1:]) if fleche else None, [(move(a), b, r, h) for a, b, r, h in chapels], style)
+    if style.get("tops"):
+        for t in towers:
+            t.tip, t.top = t.tip + style["tops"] - t.top, style["tops"]
+    return Scheme(c, e, at, move(east) - (half if not square else 0), half, eave, ridge, steps, (move(cross[0]), *cross[1:]) if cross else None, towers, wide, deep,
+                  (move(fleche[0]), *fleche[1:]) if fleche else None, (move(lantern[0]), *lantern[1:]) if lantern else None, square, [(move(a), b, r, h) for a, b, r, h in chapels] if not square else [], style)
 
 
 # ------------------------------------------------------------------------------------------------ the mason's yard
@@ -517,6 +540,8 @@ def body(M, S: Scheme, fine: bool) -> None:
                 _flyer(M, S, u, s * (wa - .4), u, s * (h + .1), top - 1.0, eave - 2.6)
                 if fine and not two:
                     _flyer(M, S, u, s * (wa - .4), u, s * (h + .1), top - 5.4, eave - 8.6)
+    if S.square:
+        return _flat_east(M, S, fine)
     # the apse, and round it the ambulatory and what lies beyond
     P = _ring(h, uc, k)
     for p, q in zip(P, P[1:]):
@@ -551,6 +576,27 @@ def body(M, S: Scheme, fine: bool) -> None:
             _slope(M, S, [(p, y), (q, y), (apex, y + r * .9)])
 
 
+def _flat_east(M, S, fine):
+    """A choir that ends in one straight wall: a window as broad as the choir, a gable, a pier at every corner."""
+    u, h, wa = S.long, S.half, S.steps[0][0]
+    inner, high = S.steps[-1]
+    W = Wall(M, S, (u, h), (u, -h))
+    big = (h, 1.62 * h, S.eave * .14, S.eave + (S.ridge - S.eave) * .16)
+    face = shapely.Polygon([(0, -.6), (2 * h, -.6), (2 * h, S.eave), (h, S.ridge + 1.2), (0, S.eave)])
+    W.plate(face.difference(lancet(*big, 12)), 0, -1.0, BLANK)
+    window(W, *big, many=6, deep=1.0)
+    for x in np.linspace(.04, .94, 12) if fine else ():
+        for k in (-1, 1):
+            leaf(M, W.P(h + k * h * (1 - x), 0, -.2)[::2], S.y + S.eave + (S.ridge + 1.2 - S.eave) * x, .7, W.d * k)
+    flower(M, W.P(h, 0, -.3)[::2], S.y + S.ridge + 1, 2.4)
+    for s in (1, -1):
+        p, q = ((u, s * wa), (u, s * h)) if s > 0 else ((u, s * h), (u, s * wa))
+        _bayed(M, S, p, q, -.6, high, max(1, round((wa - h) / 7)), 3.6, high * .2, high - 1.6, 3, .8, fine=fine)
+        for v in (h, wa):
+            top = S.eave if v == h else high
+            _pier(M, S, u - 1.6, s * v, (1, 0), top, 2.6, fine=fine)
+
+
 def _slope(M, S, pts, kind=PITCHED):
     q = [(*S.w(*p), S.y + y) for p, y in pts]
     quad(M, [(a, y, b) for a, b, y in q], (0, 1, 0), kind)
@@ -574,7 +620,7 @@ def roofs(M, S: Scheme, fine: bool) -> None:
     G = Wall(M, S, (over, -h), (over, h))
     G.flat(shapely.Polygon([(0, y0 - 3), (2 * h, y0 - 3), (2 * h, y0), (h, y1), (0, y0)]), 0, BLANK)
     k = 5 if S.half < 6.4 else 7
-    P = _ring(h, uc, k)
+    P = _ring(h, uc, k) if not S.square else []
     for p, q in zip(P, P[1:]):
         _slope(M, S, [(p, y0), (q, y0), ((uc, 0), y1)])
     lines = [((over, 0), (uc, 0))]
@@ -992,6 +1038,15 @@ def fleche(M, S: Scheme, fine: bool) -> None:
                     saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), 380)
 
 
+def lantern(M, S: Scheme, fine: bool) -> None:
+    """The broad tower over the crossing."""
+    if S.lantern:
+        u, r, top = S.lantern
+        t = Tower(u, 0.0, 2 * r, 2 * r, top, top)
+        M.box(S.w(u, 0), S.e, (r, r), S.y + S.eave - 1, S.y + S.eave + 1, BLANK)
+        tower(M, S, t, S.eave + 1, fine)
+
+
 def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     """The whole cathedral. `fine` False is for one seen from miles off."""
     st = S.style
@@ -1002,6 +1057,7 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     roofs(M, S, fine)
     front(M, S, fine)
     arms(M, S, fine)
+    lantern(M, S, fine)
     fleche(M, S, fine)
     return M
 
@@ -1009,7 +1065,9 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
 def core(S: Scheme):
     """The ground inside it, for whatever asks where buildings stand."""
     wa = S.steps[0][0] - 1.5
-    g = shapely.box(1.5, -wa, S.long, wa).union(shapely.Point(S.long, 0).buffer(wa, quad_segs=3))
+    g = shapely.box(1.5, -wa, S.long - 1.5, wa)
+    if not S.square:
+        g = g.union(shapely.Point(S.long, 0).buffer(wa, quad_segs=3))
     if S.cross:
         u, w, l0, l1 = S.cross
         g = g.union(shapely.box(u - w + 1, -l0 + 3, u + w - 1, l1 - 3))
@@ -1023,8 +1081,16 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
     c = poly.centroid
     lat, lon = w.frame.latlon(c.x, c.y)
     style = famous(float(lat), float(lon))
-    if not style:
+    kin = KIN.get((w.place or {}).get("cc")) if p.get("class") == "cathedral" else None
+    if not style and not kin:
         return None
     if at is None:
         at = float(np.ravel(w.height(np.array([c.x]), np.array([c.y])))[0])
-    return read(p, poly, parts, at, style)
+    if style:
+        return read(p, poly, parts, at, style)
+    S = read(p, poly, parts, at, dict(stone=kin[0], trim=kin[1], lead="#7a8186", kings=-1, alike=False))
+    if S is None or len(S.towers) != 2 or not S.cross or S.ridge - S.eave < 1.1 * S.half:
+        return None
+    spires = all(t.tip > t.top + 12 for t in S.towers)
+    S.style.update(front="spire" if spires else "gable", rose=0 if spires or lat > 50.8 else 5.0)
+    return S

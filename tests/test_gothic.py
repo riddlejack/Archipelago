@@ -53,3 +53,26 @@ def test_it_is_raised(front, spires):
         assert P[:, 1].min() > 3.5 and not (set(M.K) - set(M.wear)), "every kind of surface has its stuff"
     assert len(far.T) < .45 * len(fine.T) < .45 * 330_000
     assert gothic.core(S).area > 2500 and gothic.core(S).within(g.buffer(12))  # (the round of the choir reaches past the square plan above)
+
+
+def test_who_gets_one():
+    class W:
+        place = {"cc": "FR"}
+        frame = type("F", (), dict(latlon=staticmethod(lambda x, z: (49.0, 2.0))))
+        height = staticmethod(lambda x, z: np.zeros(1))
+    p, g, parts = plan()
+    S = gothic.find(W, p, g, parts, None)
+    assert S and S.style["front"] == "gable"
+    assert gothic.find(W, {**p, "class": "church"}, g, parts, 0) is None, "a church with no name of its own is churches.py's"
+    assert gothic.find(W, p, g, parts[:4], 0) is None, "no towers"
+    W.place = {"cc": "IT"}
+    assert gothic.find(W, p, g, parts, 0) is None
+
+
+def test_a_flat_east_end_and_a_tower_over_the_crossing():
+    p, g, parts = plan()
+    parts = [t for t in parts[:4] + parts[5:]] + [(dict(height=70), shapely.box(0, -10, 20, 10)), (dict(height=11), shapely.box(-45, -19, 55, 19))]
+    S = gothic.read(p, shapely.union_all([q for _, q in parts]), parts, 0, {})
+    assert S.square and S.lantern and S.lantern[2] == 70 and S.fleche is None
+    M = gothic.raise_(S, False)
+    assert np.isfinite(np.array(M.P)).all() and np.array(M.P)[:, 1].max() > 70
