@@ -67,8 +67,8 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), 
 
 /** A colour a little otherwise: rounder toward its neighbours, paler or fuller, lighter or darker, as three numbers from 0 to 1 say. Gray stays gray. */
 function tinged(c: number, [round, full, light]: readonly [number, number, number]): number {
-  const R = c >> 16, G = (c >> 8) & 255, B = c & 255, mid = R * 0.3 + G * 0.59 + B * 0.11, t = (round - 0.5) * 0.8, a = 0.72 + full * 0.42, k = Math.min(0.84 + light * 0.32, 238 / Math.max(R, G, B)); // (white cloth is not whiter than white)
-  // (t turns the colour about the line of grays, by up to twenty-three degrees each way)
+  const R = c >> 16, G = (c >> 8) & 255, B = c & 255, mid = R * 0.3 + G * 0.59 + B * 0.11, t = (round - 0.5) * 0.44, a = 0.72 + full * 0.42, k = Math.min(0.84 + light * 0.32, 238 / Math.max(R, G, B)); // (white cloth is not whiter than white)
+  // (t turns the colour about the line of grays, by up to thirteen degrees each way)
   const x = R - mid, y = G - mid, z = B - mid, s = Math.sin(t) / Math.sqrt(3), q = Math.cos(t), put = (v: number): number => Math.max(0, Math.min(255, Math.round((mid + a * v) * k)));
   return (put(x * q + (z - y) * s) << 16) | (put(y * q + (x - z) * s) << 8) | put(z * q + (y - x) * s);
 }

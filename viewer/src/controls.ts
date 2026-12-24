@@ -7,6 +7,8 @@ import type { Terrain } from './terrain';
 export type Mode = 'stand' | 'walk' | 'air' | 'ride';
 const D = Math.PI / 180;
 const EYE = 1.65;
+/** how deep one wades, metres */
+const WADE = 1;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -52,6 +54,11 @@ export class Rig {
   private perch: THREE.Vector3 | null = null;
   /** How high the ground is under feet that were at `by`; whoever knows of bridges says so here. */
   floor: (x: number, z: number, by: number) => number = (x, z) => this.land.height(x, z);
+  /** How much water stands over feet at height `y`, and whether somebody has room to stand there; whoever knows says so here. */
+  depth: (x: number, z: number, y: number) => number = () => 0;
+  room: (x: number, z: number) => boolean = () => true;
+  /** One only looks about from where a view stands, high up or over water: nothing moves the eye or changes its lens until one sets off. */
+  private looking = false;
 
   constructor(readonly camera: THREE.PerspectiveCamera, readonly el: HTMLElement, readonly land: Terrain) {
     el.style.touchAction = 'none';
@@ -83,6 +90,7 @@ export class Rig {
   setMode(m: Mode): void {
     if (m === this.mode) return;
     if (m === 'air') this.findFocus();
+    this.looking = false;
     this.mode = m;
     this.walkTo = null;
     this.onMode(m);
@@ -96,6 +104,7 @@ export class Rig {
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
     this.off = p.slide ?? [0, 0];
     this.alight();
+    this.looking = false;
     this.setMode(mode);
     if (mode === 'air') this.findFocus();
     this.apply();
@@ -117,11 +126,53 @@ export class Rig {
     this.perch = ledge ? this.pos.clone() : null;
   }
 
-  /** The first touch after standing still: on foot, or through the air from where nobody could stand. */
-  private setOff(): void {
-    if (this.perch || this.lifted() < 20) this.setMode('walk');
+  private look(): void {
+    if (this.mode !== 'stand') return;
+    this.setMode('walk');
+    this.looking = true;
+  }
+
+  /** No feet reach the ground from here, or they would find it under water. */
+  private get adrift(): boolean {
+    const y = this.pos.y - EYE, up = this.lifted();
+    return !this.perch && (up > 6 || this.depth(this.pos.x, this.pos.z, y - Math.max(0, up)) > WADE);
+  }
+
+  /** Away from where a view stands: on foot; from where nobody could stand through the air, and `down` for sure, to the best ground close by. */
+  setOff(down = false): void {
+    const up = this.lifted(), over = this.adrift;
+    this.looking = false;
+    if (over && (down || up < 20)) {
+      const to = this.ashore(this.pos.x, this.pos.z, this.pos.y - EYE);
+      if (to) return this.settle(to);
+    }
+    if (!over || down) this.setMode('walk');
     else if (this.pitch < -14) this.setMode('air');
     else void this.fly({ ...this.pose(), pitch: -14 }, 'air', 0.7); // in the air one goes round a spot on the ground: look down to one first
+  }
+
+  private settle(to: THREE.Vector3): void {
+    void this.fly({ position: [to.x, to.y + EYE, to.z], yaw: this.yaw, pitch: clamp(this.pitch, -12, 12), roll: 0, vfov: 60 }, 'walk');
+  }
+
+  /** Out of the air to a spot on the ground, or the nearest one to it where feet stay dry. */
+  comeDown(at: THREE.Vector3): void {
+    const y = this.floor(at.x, at.z, at.y), wet = this.depth(at.x, at.z, y) > WADE;
+    this.settle((wet && this.ashore(at.x, at.z, at.y)) || new THREE.Vector3(at.x, y, at.z));
+  }
+
+  /** The best spot to stand on near (x, z): dry, about level, with room to walk on from, close by and not far under or over feet at `by`. */
+  private ashore(x: number, z: number, by: number): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null, least = Infinity;
+    for (let r = 0; r <= 240 && r < least; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
+      const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by), cost = r + 1.5 * Math.abs(y - by);
+      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05) continue;
+      const round = (d: number, most: number): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const p = u + Math.sin(k * 45 * D) * d, q = v + Math.cos(k * 45 * D) * d, h = this.floor(p, q, y); return Math.abs(h - y) < most && this.room(p, q) && this.depth(p, q, h) < WADE; }).length;
+      if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5) continue;
+      least = cost;
+      best = new THREE.Vector3(u, y, v);
+    }
+    return best;
   }
 
   pose(): Pose {
@@ -198,7 +249,7 @@ export class Rig {
     const k = this.mode === 'air' ? 0.24 : (this.fov / this.el.clientHeight) * 1.05, s = this.mode === 'air' ? 1 : -1;
     this.dy += dx * k * s;
     this.dp += this.mode === 'air' ? -dy * k * 0.8 : dy * k;
-    if (this.mode === 'stand') this.setOff();
+    this.look();
   }
 
   private lift(e: PointerEvent): void {
@@ -220,8 +271,8 @@ export class Rig {
     if (this.flight || this.mode === 'ride') return;
     if (this.mode !== 'air') {
       if (v <= 0) { // toward: a step forward
-        this.vel.add(this.dir(this.yaw, 0).multiplyScalar(-v * 22));
-        if (this.mode === 'stand') this.setOff();
+        if (this.mode === 'stand' || this.looking) this.setOff();
+        if (!this.flight && this.mode === 'walk') this.vel.add(this.dir(this.yaw, 0).multiplyScalar(-v * 22));
         return;
       }
       this.setMode('air');
@@ -231,8 +282,10 @@ export class Rig {
 
   /** Glide on foot to a spot on the ground. */
   walk(to: THREE.Vector3): void {
-    if (!this.perch && this.lifted() > 20) return void this.fly({ ...this.pose(), position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], roll: 0 }, 'walk');
-    if (this.mode === 'stand') this.setMode('walk');
+    const deep = this.depth(to.x, to.z, to.y) > WADE;
+    if (this.adrift || deep) { const at = this.ashore(to.x, to.z, to.y); if (at) this.settle(at); return; }
+    this.looking = false;
+    this.setMode('walk');
     this.walkTo = to.clone();
   }
 
@@ -270,7 +323,8 @@ export class Rig {
     const on = (...k: string[]) => (k.some((c) => this.keys.has(c)) ? 1 : 0);
     const fwd = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown'), side = on('KeyD') - on('KeyA'), turn = on('ArrowRight') - on('ArrowLeft'), rise = on('KeyE') - on('KeyQ');
     const fast = on('ShiftLeft', 'ShiftRight');
-    if ((fwd || side || turn || rise) && this.mode === 'stand') this.setOff();
+    if (turn) this.look();
+    if ((fwd || side || (rise && this.lifted() > 20)) && (this.mode === 'stand' || this.looking)) this.setOff();
     if (this.mode === 'stand') return;
 
     if (this.mode === 'ride') {
@@ -290,10 +344,11 @@ export class Rig {
     this.roll *= settle;
     this.off = [this.off[0] * settle, this.off[1] * settle];
     const want = this.mode === 'air' ? 45 : 60;
-    this.fov = want + (this.fov - want) * settle;
+    if (!this.looking) this.fov = want + (this.fov - want) * settle;
 
     if (this.mode === 'walk') {
       this.pitch = clamp(this.pitch + dp, -85, 85);
+      if (this.looking) return this.apply();
       const pace = fast ? 14 : 4.2, F = this.dir(this.yaw, 0), S = new THREE.Vector3(-F.z, 0, F.x);
       const push = new THREE.Vector3().addScaledVector(F, fwd).addScaledVector(S, side);
       if (push.lengthSq() > 0) { push.normalize().multiplyScalar(pace); this.walkTo = null; }
@@ -303,9 +358,9 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
-      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel;
-      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); return here - this.foot(this.pos.x + x * k, this.pos.z + z * k, by) > 1.6; });
-      // nobody walks off a cliff, a quay or a bridge, but along it; who points at the ground below is taken there through the air
+      const by = this.pos.y - EYE, here = this.foot(this.pos.x, this.pos.z, by), v = this.vel, dry = this.depth(this.pos.x, this.pos.z, here) <= WADE;
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); const g = this.foot(this.pos.x + x * k, this.pos.z + z * k, by); return here - g > 1.6 || (dry && this.depth(this.pos.x + x * k, this.pos.z + z * k, g) > WADE); });
+      // nobody walks off a cliff, a quay or a bridge, or in over their waist, but along it; who points at the ground below is taken there through the air
       if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
         if (to) return void this.fly({ position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], yaw: this.yaw, pitch: this.pitch, roll: 0, vfov: this.fov }, 'walk');
@@ -335,7 +390,7 @@ export class Rig {
       const g = this.land.height(this.pos.x, this.pos.z) + 1.7;
       if (this.pos.y < g) this.pos.y = g;
       // come all the way down and one is standing there
-      if (this.reach < 6 && this.zoom < -0.02) { this.zoom = 0; this.setMode('walk'); }
+      if (this.reach < 6 && this.zoom < -0.02) { this.zoom = 0; this.setOff(true); }
     }
     this.apply();
   }

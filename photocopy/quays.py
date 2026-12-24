@@ -13,6 +13,7 @@ from . import barges, facades, surface, water
 
 TOP, FOOT = 1.25, -1.7  # metres over the sea: the made ground, and the bed under the wall
 PIECE = 24.0
+RULE = (4.0, 10)  # metres from point to point along a shore, and how many of those have to lie on one line for a wall
 WALLED = {"s_asia", "se_asia", "tropics", "caribbean", "latin", "china", "arid"}  # elsewhere a town may as well end in rock, sand or boathouses
 
 
@@ -73,6 +74,55 @@ def stand(w) -> None:
                 f.geom = f.geom.difference(deck)
         w.data[r]["water"] = [f for f in w.data[r].get("water", []) if not f.geom.is_empty]
     w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
+
+
+def harbour(w, g, sea: bool = True) -> np.ndarray:
+    """Cells within 10 m of a shore, of a lake or (`sea`) the sea, that is a quay: the map draws it straight, or in square corners, as nobody but a mason makes one, and there is a pier, a dock,
+    a marina or a row of houses by it. (No survey from space has a quay's wall: it makes a ramp of it.)"""
+    out, scope = np.zeros((g.n, g.n), bool), w.data["near" if g.cell < 4 else "mid"]
+    waters = [w.data["shore"]] if sea and w.data.get("shore") is not None else []
+    waters += [f.geom for f in scope.get("water", []) if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4]
+    if not waters:
+        return out
+    ocean = shapely.union_all([shapely.make_valid(q) for q in waters])
+    sand = [f.geom for k in ("land", "land_use") for f in scope.get(k, []) if (f.props.get("class") or f.props.get("subtype")) in ("beach", "sand", "shingle") and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    maps = {k: scope.get(k, []) for k in ("infrastructure", "land_use", "building")}
+    rubble = [f.geom for f in maps["infrastructure"] if f.props.get("class") in ("breakwater", "groyne")]
+    works = [f.geom for k in ("infrastructure", "land_use") for f in maps[k] if f.props.get("class") in ("pier", "quay", "dock", "marina", "harbour", "port")]
+    houses = [f.geom for f in maps["building"] if f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    if not works and not houses:
+        return out
+    trees = [shapely.STRtree(q) if q else None for q in (works, houses, rubble, sand)]
+    far = lambda p, k, reach: np.isin(np.arange(len(p)), trees[k].query(shapely.points(p), "dwithin", reach)[0]) if trees[k] is not None else np.zeros(len(p), bool)
+    edge = ocean.boundary.intersection(shapely.box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2))
+    edge = shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge
+    for ln in getattr(edge, "geoms", [edge]):
+        if ln.geom_type != "LineString" or ln.length < 30:
+            continue
+        n = int(ln.length / RULE[0])
+        p = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.linspace(0, ln.length, n + 1)))
+        ruled, k = np.zeros(n + 1, bool), RULE[1]
+        for i in range(n + 1 - k):
+            q = p[i:i + k + 1]
+            d = q[-1] - q[0]
+            l = math.hypot(*d)
+            if l > .97 * k * RULE[0] and np.abs((q - q[0]) @ np.array([-d[1], d[0]]) / l).max() < .6:
+                ruled[i:i + k + 1] = True
+        c = np.asarray(ln.simplify(.4).coords)[:, :2]
+        d = np.diff(c, axis=0)
+        l = np.hypot(*d.T)
+        turn = np.abs(np.degrees(np.arctan2(d[:-1, 0] * d[1:, 1] - d[:-1, 1] * d[1:, 0], (d[:-1] * d[1:]).sum(1))))
+        square = c[1:-1][(turn > 78) & (turn < 102) & (l[:-1] > 9) & (l[1:] > 9)]
+        cut = (np.hypot(*(p[:, None] - square[None]).transpose(2, 0, 1)) < 45).sum(1) >= 2 if len(square) > 1 else np.zeros(n + 1, bool)
+        works_, houses_ = far(p, 0, 120.), far(p, 1, 60.)
+        kept = (ruled & works_ | cut & (works_ | houses_)) & (houses_ | far(p, 0, 25.))
+        kept = ndimage.binary_propagation(kept, mask=kept | ruled & houses_)  # (a quay goes on past its last pier as long as it runs straight with houses along it)
+        kept = ndimage.binary_closing(np.pad(kept, 12), iterations=int(12 / RULE[0]) + 1)[12:-12]  # (a corner between two quays is one too)
+        kept = ndimage.binary_opening(kept, iterations=2) & ~far(p, 2, 8.) & ~far(p, 3, 12.)
+        if kept.any():
+            r, q = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(*p[kept].T))
+            out[r, q] = True
+    return ndimage.distance_transform_edt(~out) * g.cell < 10 if out.any() else out
 
 
 def lay(w) -> None:

@@ -190,12 +190,17 @@ OF = [("d", re.compile(r"\bdogs?\b|\bhund\b|\bchien\b|\bperro\b|\bcane\b|greyfri
                            r"\bpope\b|\bpapst\b|\bpapa\b|dante|socrates|plato|aristot|homer|caesar|cesare|august(?:us|o)|confucius|孔子|joan of arc|jeanne", re.I))]
 
 
+def known(p: dict) -> str:
+    """All that the map says of whom a statue shows."""
+    t = p.get("tags") or {}
+    return " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+
+
 def of_whom(p: dict) -> str:
     """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
-    t = p.get("tags") or {}
-    said = " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+    t, said = p.get("tags") or {}, known(p)
     if not said:
-        return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
+        return "robed" if p.get("marble") or t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
     return next((k for k, r in OF if r.search(said)), "m")
 
 
@@ -361,7 +366,7 @@ def keep(j, M, poly, y0, y1, look, cap=None):
         r = math.sqrt(poly.area / math.pi)
         n = o.sides_for(r, near)
         o.lathe(M, c, [(r * 1.1, y0), (r, g + min(3.0, (y1 - g) * 0.3)), (r * 0.98, y1)], n, BLANK)
-        P = np.array(o.ngon(c, r * 0.98, max(8, n // 2)))
+        P = np.array(o.ngon(c, r * 0.98, n if near else max(8, n // 2)))
     else:
         for i in range(len(P)):
             M.upright(P[i], P[(i + 1) % len(P)], y0, y1, y1, BLANK)
@@ -369,6 +374,8 @@ def keep(j, M, poly, y0, y1, look, cap=None):
     if cap == "cone":
         r = side / math.sqrt(math.pi)
         o.lathe(M, c, [(r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, y1 + r * 2.3)], o.sides_for(r, near), PITCHED, crease=0.5)
+    elif j.tags.get("battlements") == "brackets" and near:
+        brackets(M, P, y1, closed=True)
     else:
         o.battlements(M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
     if near:
@@ -547,6 +554,24 @@ def _measured_castle(j, M, look, rng):
     return max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks) + 1.2, True, True
 
 
+def brackets(M, path, y, high=1.75, out=.5, step=.95, closed=False):
+    """What walls got once there were cannon and scaling ladders, after 1350: a solid parapet that stands out on a row of stone brackets, with holes between them to look down through."""
+    p = np.asarray(path, float)
+    for i in range(len(p) if closed else len(p) - 1):
+        a, b = p[i], p[(i + 1) % len(p)]
+        L = math.hypot(*(b - a))
+        if L < .7:
+            continue
+        d = (b - a) / L
+        n = max(1, round(L / step))
+        for k in range(n):
+            u = (k + .5) * L / n
+            for h0, h1, far in ((-1.05, -.7, .36), (-.7, -.35, .7), (-.35, .0, 1.0)):
+                M.box(o.at(a, d, u, out * far / 2), d, (.17, out * far / 2), y + h0, y + h1, BLANK, under=True)
+    o.moulding(M, path, [(0, y - .02), (out, y), (out, y + high), (out - .42, y + high), (out - .42, y - .02)], closed, BLANK)
+    o.moulding(M, path, [(out, y + high - .02), (out + .07, y + high), (out + .07, y + high + .14), (out - .49, y + high + .14), (out - .49, y + high)], closed, TRIM)
+
+
 def city_wall(j, M, look, rng):
     """A length of town wall: two faces, a walk between them, battlements on both sides. One that is no higher than a garden's is plain."""
     ln, g = j.tags.get("line"), j.ground
@@ -556,17 +581,51 @@ def city_wall(j, M, look, rng):
     t = 0.9 if H > 5 else 0.4
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
-    y = g + H
+    y = j.tags.get("top") or g + H
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
-        if j.tags.get("battlements", H > 5):
+        if j.tags.get("battlements") == "brackets":
+            if s != j.tags.get("inner"):
+                brackets(M, side, y)
+        elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)
     for i, n in ((0, 0), (-1, -1)):
         M.upright(*((L[i], R[i]) if i else (R[i], L[i])), j.base - 0.6, y, y, BLANK)
     return y + 1.2, False, True
+
+
+def ward_wall(j, M, look, rng):
+    """A length of the wall round a castle on a crag: a face that leans back as it rises, its foot on the rock, a parapet with a gun's gap here and there."""
+    ln, y, foot = j.tags["line"], j.tags["top"], j.tags["foot"]
+    m = o.mitre(ln)
+    face, back = ln + m * .7, ln - m * .7
+    lean = face + m * (np.maximum(y - foot, 0) * .06)[:, None]
+    mid = ln.mean(0)
+    for i in range(len(ln) - 1):
+        a, b = i, i + 1
+        o.pane(M, [(lean[a][0], foot[a], lean[a][1]), (lean[b][0], foot[b], lean[b][1]), (face[b][0], y, face[b][1]), (face[a][0], y, face[a][1])], BLANK, (mid[0] - m[a][0] * 40, y, mid[1] - m[a][1] * 40))
+        M.upright(back[b], back[a], min(foot[a], foot[b]), y, y, BLANK)
+        M.level([tuple(face[a]), tuple(face[b]), tuple(back[b]), tuple(back[a])], y, TRIM)
+    for a, b, k in ((back[0], face[0], 0), (face[-1], back[-1], -1)):
+        M.upright(a, b, foot[k], y, y, BLANK)
+    o.moulding(M, face, [(0, y - .28), (.14, y - .14), (.14, y), (0, y + .02)], False, TRIM)
+    o.battlements(M, face, y, h=1.25, thick=.5, closed=False, step=2.9, proud=.05)
+    return y + 1.3, False, True
+
+
+def ward_turret(j, M, look, rng):
+    """A sentry's box of stone where the wall turns: round, out over the corner on rings of corbels, with a stone cap and a slit each way."""
+    (c, r), y = middle(j), j.tags["top"]
+    o.lathe(M, c, [(.25, y - 2.6), (.7, y - 1.9), (.7, y - 1.7), (1.05, y - 1.2), (1.05, y - 1.0), (r, y - .5), (r, y + 2.1)], 14, BLANK)
+    o.lathe(M, c, [(r, y + 2.1), (r + .16, y + 2.2), (r + .16, y + 2.36), (r * .86, y + 3.0), (r * .5, y + 3.5), (.12, y + 3.8), (.2, y + 4.0), (.0, y + 4.25)], 14, TRIM)
+    for k in range(5):
+        a = math.tau * k / 5 + .3
+        d = (-math.sin(a), math.cos(a))
+        M.box((c[0] + math.cos(a) * r, c[1] + math.sin(a) * r), d, (.09, .05), y + .7, y + 1.5, GLASS)
+    return y + 4.2, False, True
 
 
 def lookout(j, M, H, r):
@@ -846,24 +905,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
-    if hall and hall.get("steps"):  # a terrace of marble in steps, a rail along each
-        for h, b in hall["steps"]:
-            for q in getattr(b, "geoms", [b]):
-                P = ms.corners(q.simplify(.1))
-                o.slab(M, P, y0, g + h, TRIM)
-                if near and q.area > 300:
-                    o.balustrade(M, np.array(P) - o.mitre(P, True) * .35, g + h, h=1.2, closed=True, fine=False, every=2.4, budget=1500)
-        for h, b in hall["ramps"]:  # up from the court to the step whose edge they touch
-            P = ms.corners(shapely.minimum_rotated_rectangle(b))
-            at = [q for k, q in hall["steps"] if k >= h - .6]
-            up = sorted(range(4), key=lambda i: min((q.distance(shapely.Point(P[i])) for q in at), default=0))[:2]
-            if len(P) != 4 or (up[0] - up[1]) % 4 == 2:
-                continue
-            y = [g + (h if i in up else max((k for k, q in hall["steps"] if q.distance(shapely.Point(P[i])) < .8 and k < h - .6), default=0)) for i in range(4)]
-            o.pane(M, [(P[i][0], y[i] + .02, P[i][1]) for i in range(4)], TRIM, (b.centroid.x, g - 50, b.centroid.y))
-            for i in range(4):
-                k = (i + 1) % 4
-                M.upright(P[i], P[k], y0, y[i], y[k], TRIM)
+    if hall and hall.get("steps"):
+        from . import terrace
+        terrace.build(M, hall, g, y0, near)
         return g + hall["height"], False, False
     if hall and hall.get("stand") is not None:
         lift, own = hall["stand"], {k: v for k, v in hall.items() if k not in ("stand", "foot", "over")}
@@ -908,7 +952,8 @@ def temple(j, M, look, rng):
         return g + h, j.laser is not None, False
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
         h = min(H or 7, 10)
-        return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
+        return max(temple(replace(j, poly=q, height=h, edges=None, tags={**j.tags, "height": h, "eastern": {**hall, "great": False, "height": h}}), M, look, rng)[0] if eastern.oblong(q) else ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0)
+                   for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
     eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
@@ -938,6 +983,10 @@ def temple(j, M, look, rng):
                 else:
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
+        if hall and hall.get("painted"):
+            deep = min(.17 * eave, 1.5)
+            for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -957,6 +1006,10 @@ def temple(j, M, look, rng):
         sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
+            l = math.dist(a, b)
+            dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
         q, y = q2, y + W * 0.24
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known
@@ -1082,6 +1135,13 @@ def canopy(j, M, look, rng):
         if A > 160 and j.near:
             _ceiling(M, p.buffer(-.35), g + H - t)
         post, top = TRIM, g + H
+    if A < 200 and g - j.base > .5:  # on a slope people first level the ground: a floor of stone on a wall, never posts of unequal length
+        floor = p.buffer(.35, join_style="mitre")
+        r = ms.corners(floor)
+        for k in range(len(r)):
+            M.upright(r[k], r[(k + 1) % len(r)], j.base - .5, g + .06, g + .06, BLANK)
+        for v in roofs.triangles(floor):
+            M.level([tuple(x) for x in v], g + .06, BLANK)
     inn = p.buffer(-min(0.5, 0.08 * math.sqrt(A)))
     if not inn.is_empty and inn.geom_type == "Polygon":
         w = 0.07 if A < 45 else 0.13 if A < 160 else 0.2

@@ -176,6 +176,8 @@ export class Sky {
   /** the weather of another hour than the world's own (weather.ts), while somebody has asked for it */
   private told: Hour | null = null;
   private get record(): WorldDoc['weather'] { return this.told ? this.told.record : this.doc.weather; }
+  /** how warm it is outside, degrees, and how damp, 0 to 1 */
+  get outside(): { warm: number; damp: number } { const w = this.record as Record<string, number> | null | undefined; return { warm: w?.temperature_2m ?? 12, damp: (w?.relative_humidity_2m ?? 60) / 100 }; }
   private blow(): void {
     const w = this.record;
     if (w?.wind_speed_10m === undefined) return;
@@ -502,7 +504,9 @@ export class Sky {
     for (let c = 0; c < 3; c++) this.skyLight.value.setComponent(c, this.skyLight.value.getComponent(c) + (T[c] * SUN * strewn * Math.max(0, d.y) * 0.5) / Math.PI);
     // the same lean from violet to blue for what it throws on things
     const lean = dusk * (1 - night);
-    this.skyLight.value.multiply(new THREE.Vector3(1 - 0.18 * lean, 1 + 0.03 * lean, 1));
+    const leant = [1 - 0.18 * lean, 1 + 0.03 * lean, 1];
+    this.skyLight.value.multiply(new THREE.Vector3(...leant));
+    for (let c = 0; c < 3; c++) mean[c] *= leant[c]; // (and what the ground sends back came from there: left as it was, every street lay violet at dusk)
     this.skyLight.value.lerp(new THREE.Vector3().setScalar(this.skyLight.value.toArray().reduce((a: number, b: number) => a + b) / 3), over * 0.97);
     // cloud has no blue of its own to throw on the ground either
     const pall = (mean[0] + mean[1] + mean[2]) / 3;

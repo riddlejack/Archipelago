@@ -129,16 +129,17 @@ export class Trimmings {
       for (const s of this.near) if (wants(s)) this.work(s);
       for (const k of this.kinds) this.gather(k, e);
       if (this.still) { while (this.letters.next()); for (const p of ['board', 'ghost']) this.gather(this.kinds.find((k) => k.part === p)!, e); }
+      else while (this.letters.send(400));
       this.dirty.clear();
     } else if (!this.still) { // or one thing a frame, and more where frames are slow: 20 s after it had opened on a slow Mac, Times Square had shops without names
-      const from = performance.now(), spare = Math.min(12, (from - this.asked) * 0.05);
+      const from = performance.now(), gap = from - this.asked, spare = Math.min(60, gap * 0.05);
       this.asked = from;
       do {
         const s = this.near.find(wants);
         if (s) { this.work(s); if (!this.near.some(wants)) for (const k of this.kinds) this.dirty.add(k.part); }
         else if (this.dirty.size) { const p = this.dirty.values().next().value as Part; this.dirty.delete(p); this.gather(this.kinds.find((k) => k.part === p)!, e); }
         else if (this.letters.fresh > 4 || (this.letters.fresh && !this.letters.waiting)) { this.letters.fresh = 0; this.dirty.add('board').add('ghost'); }
-        else if (!this.letters.send()) break;
+        else if (!this.letters.send(gap)) break;
       } while (performance.now() - from < spare);
     }
     pools.mesh.visible = night && (pools.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;

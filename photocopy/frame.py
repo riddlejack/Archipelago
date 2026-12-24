@@ -56,6 +56,13 @@ class Look:
                 k = K[r].shape[0] / w.grids[r].n
                 self.bare[on] = np.isin(K[r][np.clip((row * k).astype(int), 0, K[r].shape[0] - 1), np.clip((col * k).astype(int), 0, K[r].shape[1] - 1)], FLOORS)
 
+        T = w.data.get("trees")  # (in the wood itself the heights know a crown only as one cell over its trunk)
+        self.wood = np.zeros((0, 4))
+        if T is not None and len(T):
+            m = (np.abs(T[:, 0] - f.eye[0]) < 26) & (np.abs(T[:, 2] - f.eye[2]) < 26)
+            dx, dz = T[m, 0] - f.eye[0], T[m, 2] - f.eye[2]
+            self.wood = np.column_stack([np.degrees(np.arctan2(dx, -dz)), np.maximum(np.hypot(dx, dz), 1.5), T[m, 4], T[m, 3]])
+
     def seen(self, yaw: float, pitch: float, lens: float = LENS) -> Seen:
         tall = math.tan(math.radians(lens / 2))
         off = np.radians((self.f.az - yaw + 180) % 360 - 180)
@@ -64,6 +71,9 @@ class Look:
         s = (row(self.hi) - row(self.lo)) / 2 * inside[self.i] / max(inside.sum(), 1)
         foot = float((row(self.f.best[:, 0]) + 1)[inside].mean() / 2) if inside.any() else 0  # (between the lowest edge and the first ray's end there is nothing)
         near = float(s[self.stands & (self.d < 26)].sum())
+        if len(self.wood):
+            az, d, r, h = self.wood[np.abs((self.wood[:, 0] - yaw + 180) % 360 - 180) < np.degrees(np.arctan(tall * ASPECT))].T
+            near = max(near, min(float((np.minimum(r / d / (tall * ASPECT), .5) * np.minimum(h / d / (2 * tall), 1)).sum()), .9))
         floor = float(s[~self.stands & self.bare & (self.d < 60)].sum()) + foot
         far = float(s[(self.d >= 60) | (self.d >= 26) & self.stands].sum())
         return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s)
