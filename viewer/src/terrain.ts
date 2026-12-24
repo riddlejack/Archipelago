@@ -317,6 +317,14 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
     const still = float(1).toVar(), by = (is: N): N => (g.index === 0 ? is : is.and(still.greaterThan(0.001)));
     if (g.index > 0) still.assign(smoothstep(260, 120, dist));
+    // the gravel of a road's shoulder is crushed fine
+    const wayside = float(0).toVar();
+    if (lying?.verges && g.index === 0) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
+      for (let q = 0; q < 8; q++) {
+        const r = q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
+        wayside.assign(max(wayside, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(3)), 0.5)));
+      }
+    });
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
@@ -334,7 +342,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         If(oneMinus(steep).greaterThan(0.004), () => {
           if (!lying) return old(0, oneMinus(steep));
           If(by(lying.lies(q).greaterThan(0.5)), () => {
-            const g = lying.read(q, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
+            const e = lying.verges ? lying.verge(q, wayside).toVar() : q, g = lying.read(e, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
             tint.addAssign(mix(vec3(1), g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(mix(float(1), lying.shade(q), shaded)), still).mul(share)); // (what the sun cannot reach has the sky)
             rel.addAssign(vec4(g.lean.mul(share).mul(still), 0, 0));
             rough.addAssign(g.rough.mul(share));
