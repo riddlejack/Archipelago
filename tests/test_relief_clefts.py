@@ -2,6 +2,7 @@
 from types import SimpleNamespace
 
 import numpy as np
+from scipy import ndimage
 
 from photocopy import relief
 from photocopy.raster import Grid
@@ -46,3 +47,16 @@ def test_a_survey_no_finer_than_the_sheet_is_not_asked_twice():
     w = SimpleNamespace(data=dict(ahead=dict(grid=g, ground=np.zeros((256, 256), np.float32), native=np.full((256, 256), 30.0))))
     relief.crisp(w, lambda q: 1 / 0)
     assert "crisp" not in w.data["ahead"]
+
+
+def test_a_cleft_runs_on_down_and_is_no_pit():
+    n, cell = 300, 2.0
+    x, z = np.meshgrid(np.arange(n) * cell, np.arange(n) * cell)
+    wall = (z * 1.4).astype(np.float32)
+    long = np.where((np.abs(x - 200) < 6) & (np.abs(z - 300) < 100), 10, 0).astype(np.float32)
+    pit = np.where(np.hypot(x - 400, z - 300) < 14, 10, 0).astype(np.float32)
+    d = relief.drained(wall, long + pit, cell)
+    assert d[:, 170:].max() < 1 and np.median(d[150:195, 100]) > 9
+    left = wall - d
+    inner = ndimage.minimum_filter(left, 3)[5:-5, 5:-5]
+    assert (left[5:-5, 5:-5] > inner).all()  # from every spot there is a way down

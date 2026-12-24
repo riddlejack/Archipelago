@@ -28,8 +28,24 @@ def test_rock_comes_through_on_the_knolls_and_wears_its_own_colour():
     assert .04 < rock.mean() < .13 and w.notes
     up = np.kron(h - .1 * w.grids[0].centres()[0], np.ones((2, 2)))
     assert up[rock].mean() > up[~rock].mean() + .3
-    c = knolls.paint(w, 0, np.tile(np.array([.05, .1, .04], np.float32), (*k.shape, 1)), out)
-    assert np.ptp(c[rock].mean(0)) < .03 and np.allclose(c[~rock], [.05, .1, .04])
+    seen = np.tile(np.array([.05, .1, .04], np.float32), (*k.shape, 1))
+    c = knolls.paint(w, 0, seen, out)
+    assert np.ptp(c[rock].mean(0)) < .03
+
+
+def test_a_hillside_seen_as_one_green_is_heather_sedge_and_bent_grass():
+    w, h, k = land()
+    seen = np.tile(np.array([.05, .1, .04], np.float32), (*k.shape, 1))
+    c = knolls.paint(w, 0, seen, k)
+    lum = np.array([.3, .6, .1])
+    assert abs((c @ lum).mean() / (seen @ lum).mean() - 1) < .2 and (c @ lum).std() > .15 * (c @ lum).mean()  # as bright as it was, and no longer even
+    assert c[..., 1].mean() / c[..., 0].mean() < 1.5  # and browner than from above
+    up, dark = np.kron(h - .1 * w.grids[0].centres()[0], np.ones((2, 2))), (c @ lum) < .75 * np.quantile(c @ lum, .7)
+    assert up[dark].mean() > up[~dark].mean() + .2  # the heather keeps to the backs
+    w.data["near"] = {"building": [Feature(shapely.box(-5, -5, 5, 5), {"id": "h"})]}
+    c = knolls.paint(w, 0, seen, k)
+    assert np.allclose(c[118:138, 118:138], [.05, .1, .04])  # a garden is as it was seen
+    assert np.array_equal(knolls.paint(land("chalk")[0], 0, seen, k), seen)
 
 
 def test_soil_that_no_ice_scraped_keeps_its_turf_but_no_square_border():
