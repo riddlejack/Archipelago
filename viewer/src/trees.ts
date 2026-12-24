@@ -316,8 +316,11 @@ export class Trees {
       // a leaf turns on its stalk until its face is to the light: up, and out of the crown; a flower or a fruit has no flat side, and is turned to the eye
       over = z1.mul(select(dot(z1, S.n.mul(0.4).add(vec3(S.c.x, 0, S.c.z).div(max(length(S.c.xz), 0.05)).mul(0.75)).add(vec3(0, 0.5, 0))).lessThan(-0.03).and(fract(own.w.mul(7.3)).lessThan(0.93)), -1, 1)), z = normalize(mix(over, to(foot), bloom)).toVar(), y = normalize(cross(z, x).add(z.mul(odd.w.mul(0.7)))).toVar(), up = normalize(cross(x, y)).toVar();
     const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = mix(own.y.mul(0.16).add(0.06), float(0.12), still).mul(flat), curl = own.z.mul(0.16).mul(flat).mul(loose), e = g.y, tip = g.z;
-    const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(up.mul(wide.mul(fold).mul(abs(e)).sub(l.mul(curl).mul(tip))));
-    const n = normalize(up.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
+    // a palm's leaflet is three lengths end to end: where two of them meet they lean alike, so that it bows and does not kink
+    const next = g.x.add(tip.mul(2).sub(1)), joined = still.mul(tip.greaterThan(0.5).select(step(b.w, 1.5), step(0.5, b.w))), of = (k: number) => textureLoad(this.leaves, ivec2(int(next.add(0.5)).mul(3).add(k), row), int(0)).xyz;
+    const lean = normalize(cross(map(of(1)), map(of(2)))).toVar(), both = normalize(up.add(lean.mul(sign(dot(lean, up).add(1e-6))).mul(joined))).toVar();
+    const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(both.mul(wide.mul(fold).mul(abs(e)))).sub(up.mul(l.mul(curl).mul(tip)));
+    const n = normalize(both.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
     const uv_ = this.onSheet(S.wears, vec2(b.w.add(1), 3), float(1), e.mul(select(own.w.greaterThan(0.5), 1, -1)), tip);
     return { p, n, u: y, v: x, uv: uv_, occ: S.occ.mul(sheltered(a.y)), tone: clamp(S.tone.add(odd.x.mul(0.8)), 0, 1), sway: S.sway, c: S.c, round: float(0), light: a.w, bloom };
   }

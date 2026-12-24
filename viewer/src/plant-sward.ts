@@ -8,8 +8,10 @@ import {
 import type { PlantsDoc } from './load';
 import { aside } from './aside';
 import { noiseTexture } from './noise';
-import { BED, FOREST, GRAVEL, MOWN, PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { BED, FOREST, GRAVEL, MOWN, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import type { Turf } from './plant-wander';
 import { gathered } from './rocks';
+import { worn } from './floor';
 import type { Sky } from './sky';
 import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
@@ -23,7 +25,7 @@ type N = any;
 
 export const ROWS = 17;
 
-export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: PlantGround; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null; /** how much of all that falls from the trees lies there now, 0 to 1 */ lying: N; /** and how much of that is brown by now, over what always is */ stale: N }
+export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: Turf; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null; /** how much of all that falls from the trees lies there now, 0 to 1 */ lying: N; /** and how much of that is brown by now, over what always is */ stale: N }
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
@@ -49,7 +51,6 @@ export function watered(row: N, A: N, B: N, C: N, feed: N): void {
 }
 
 /** What a lawn is made of, metre by metre: darker clover, yellower meadow-grass, worn and well-fed patches. */
-export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
 export function patches(n1: N, n2: N): N {
   const clover = smoothstep(0.50, 0.68, mix(n1.b, n2.b, 0.45)), pale = smoothstep(0.40, 0.72, mix(n1.r, n2.g, 0.5));
   return mix(mix(mix(vec3(0.97, 1, 1), vec3(1.10, 1.06, 0.95), pale), vec3(0.78, 0.87, 0.80), clover), vec3(1.34, 1.06, 0.92), worn(n1, n2)).mul(mix(float(0.86), float(1.14), n2.r));
@@ -83,7 +84,7 @@ class Tiles {
   private readonly order: Int16Array;
   count = 0;
 
-  constructor(readonly ring: Ring, readonly any: Uint8Array, readonly side: number, mat: THREE.Material, shape: THREE.BufferGeometry, readonly want = 0) {
+  constructor(readonly ring: Ring, public any: Uint8Array, readonly side: number, mat: THREE.Material, readonly shape: THREE.BufferGeometry, readonly want = 0) {
     for (const k of Object.keys(shape.attributes)) this.geo.setAttribute(k, shape.getAttribute(k));
     // the blades come in the order they are dropped in, so the first half is a thinner sward
     this.geo.index = want === 1 && !ring.stone ? new THREE.BufferAttribute(shape.index!.array.slice(0, Math.floor(shape.index!.count / 6) * 3), 1) : shape.index;
@@ -105,7 +106,7 @@ class Tiles {
 
   get triangles(): number { return (this.count * this.geo.index!.count) / 3; }
 
-  select(e: THREE.Vector3, view: THREE.Frustum, ball: THREE.Sphere, g: PlantGround): void {
+  select(e: THREE.Vector3, view: THREE.Frustum, ball: THREE.Sphere, g: Turf): void {
     const s = this.ring.size, out = this.at.array as Float32Array, ci = Math.floor((e.x - g.x0) / s), cj = Math.floor((e.z - g.z0) / s);
     const near = this.ring.band[0], far = this.ring.band[3];
     let n = 0;
@@ -118,7 +119,7 @@ class Tiles {
       ball.center.set(cx, y + 0.2, cz);
       ball.radius = r;
       if (!view.intersectsSphere(ball)) continue;
-      const h = Math.imul(i * 73856093 ^ j * 19349663, 0x9e3779b1) >>> 8;
+      const h = Math.imul(Math.round(x / s) * 73856093 ^ Math.round(z / s) * 19349663, 0x9e3779b1) >>> 8; // (by where it is on the ground, for that may be laid out anew)
       out[n * 4] = x; out[n * 4 + 1] = z; out[n * 4 + 2] = h & 3; out[n * 4 + 3] = ((h >> 2) & 4095) / 4096;
       n++;
     }
@@ -239,17 +240,49 @@ export class Sward {
   private readonly litter: Tiles[] = [];
   private readonly ball = new THREE.Sphere();
 
-  constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>>, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null) {
-    const g = S.ground, table = S.table.image.data as unknown as Float32Array;
-    // which tiles hold anything at all, for each size of tile
-    const any = new Map<string, Uint8Array>();
+  /** On the near ring, with its stones and fallen leaves; or `like` that one, on the ground that goes along with a visitor. */
+  constructor(sheet: TuftSheet, readonly S: Shared, layers: Layers, stones: Awaited<ReturnType<typeof cutStones>> | Sward, private readonly home: PlantGround | null = null, fallen: { doc: FallenDoc; bytes: Uint8Array } | null = null) {
+    const g = S.ground, like = stones instanceof Sward ? stones : null;
+    const add = (r: Ring, a: Uint8Array, shape: THREE.BufferGeometry, mat: THREE.Material, want = 0) => {
+      const t = new Tiles(r, a, Math.sqrt(a.length), mat, shape, want);
+      this.tiles.push(t);
+      this.group.add(t.mesh);
+    };
+    const has = this.finds();
+    for (const r of TUFTS) add(r, has(r.size, false), like?.tiles.find((t) => t.ring === r)?.shape ?? tuftShape(r), tuftMaterial(r, S, sheet));
+    if (fallen) {
+      const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
+      for (const ring of [FALLEN, LYING, STREWN]) {
+        const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
+        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
+        add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
+        this.litter.push(this.tiles[this.tiles.length - 1]);
+      }
+    }
+    STONES.forEach((r, i) => {
+      const a = has(r.size, true);
+      if (stones instanceof Sward) return add(r, a, stones.tiles.find((t) => t.ring === r && t.want === 1)!.shape, pebbleMaterial(r, S, false), 1);
+      if (a.includes(2)) add(r, a, pack(stones[i].heap!.a, stones[i].heap!.idx), pebbleMaterial(r, S, true, true), 2);
+      add(r, a, pack(stones[i].loose.a, stones[i].loose.idx), pebbleMaterial(r, S, a.includes(2)), 1);
+    });
+  }
+
+  /** The ground has been laid out anew: which tiles hold anything now? */
+  look(): void {
+    const has = this.finds();
+    for (const t of this.tiles) t.any = has(t.ring.size, !!t.ring.stone);
+  }
+
+  /** Which tiles hold anything at all, for each size of tile. */
+  private finds(): (size: number, stone: boolean) => Uint8Array {
+    const g = this.S.ground, table = this.S.table.image.data as unknown as Float32Array, any = new Map<string, Uint8Array>();
     // what a point has, 2 for a river's bar; a tile's points lie whole metres apart, and are shared by all the sizes
     const side = g.half * 2 + 1, seen = [new Uint8Array(side * side), new Uint8Array(side * side)];
     const look = (x: number, z: number, stone: boolean): number => {
       const c = g.classAt(x, z);
-      return c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && g.nearWater(x, z) > -10 : table[c * 4 + 1] > 0.004) ? (stone && !g.bar(x, z) ? 1 : 2) : 0;
+      return c >= 0 && (stone ? table[(ROWS * 2 + c) * 4 + 1] > 0.05 && (!this.home || g.nearWater(x, z) > -10) : table[c * 4 + 1] > 0.004) ? (stone && !g.bar(x, z) ? 1 : 2) : 0;
     };
-    const has = (size: number, stone: boolean) => {
+    return (size, stone) => {
       const key = `${size}${stone}`;
       let a = any.get(key);
       if (!a) {
@@ -264,26 +297,6 @@ export class Sward {
       }
       return a;
     };
-    const add = (r: Ring, a: Uint8Array, shape: THREE.BufferGeometry, mat: THREE.Material, want = 0) => {
-      const t = new Tiles(r, a, Math.sqrt(a.length), mat, shape, want);
-      this.tiles.push(t);
-      this.group.add(t.mesh);
-    };
-    for (const r of TUFTS) add(r, has(r.size, false), tuftShape(r), tuftMaterial(r, S, sheet));
-    if (fallen) {
-      const { n } = fallen.doc, side = g.half * 2, map = fallenMap(fallen.doc, fallen.bytes);
-      for (const ring of [FALLEN, LYING, STREWN]) {
-        const k = Math.floor(side / ring.size), a = new Uint8Array(k * k);
-        for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) if (fallen.bytes[(Math.floor(((j + 0.5) / k) * n) * n + Math.floor(((i + 0.5) / k) * n)) * 4 + 3] > 3) a[j * k + i] = 1;
-        add(ring, a, leaves(ring), leafMaterial(ring, S, map, g.x0, g.z0, side));
-        this.litter.push(this.tiles[this.tiles.length - 1]);
-      }
-    }
-    STONES.forEach((r, i) => {
-      const a = has(r.size, true);
-      if (a.includes(2)) add(r, a, pack(stones[i].heap!.a, stones[i].heap!.idx), pebbleMaterial(r, S, true, true), 2);
-      add(r, a, pack(stones[i].loose.a, stones[i].loose.idx), pebbleMaterial(r, S, a.includes(2)), 1);
-    });
   }
 
   select(eye: THREE.Vector3, view: THREE.Frustum): void {
@@ -292,7 +305,7 @@ export class Sward {
   }
 }
 
-export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc, rock: readonly number[] | null = null): Shared => {
+export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc, rock: readonly number[] | null = null): Shared & { ground: PlantGround } => {
   const eye = uniform(new THREE.Vector3()).setGroup(renderGroup), px = uniform(1000).setGroup(renderGroup);
   // gusts cross the ground with the wind, a dozen metres apart
   const gust = (xz: N): N => {

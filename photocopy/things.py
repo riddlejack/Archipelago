@@ -50,11 +50,13 @@ from __future__ import annotations
 import copy
 import json
 import math
+from contextvars import ContextVar
 from functools import lru_cache
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from scipy import ndimage
 
 from . import kit as K
 from . import ornament as o
@@ -67,9 +69,10 @@ SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "ro
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
+KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
-WIDE, TALL = 400, 450  # metres: how far a thing may reach from its spot, and how high
+WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
 
 
 # How each letter is written, in single strokes, on a sheet 4 wide and 6 high: right and up of its lower left corner.
@@ -215,7 +218,7 @@ def check(parts) -> list[dict]:
                 except No as e:
                     raise No(f"{i + 1}: {k} {e}") from None
     much, b, _ = measured(parts)
-    if much > PIECES:
+    if much > PIECES * KEPT.get():
         raise No(f"come to more than {PIECES:,} triangles")
     if b is None:
         raise No("come to nothing")
@@ -739,14 +742,29 @@ def _whole_bays(M: K.Kit, bay: float) -> None:
     M.U = [tuple(q) for q in U.tolist()]
 
 
+def _copy(M: K.Kit) -> K.Kit:
+    """The same kit once more: its lists are its own, and what stands in them never changes."""
+    q = copy.copy(M)
+    for k, v in vars(M).items():
+        if isinstance(v, (list, dict)):
+            setattr(q, k, v.copy())
+    return q
+
+
 def make(parts: list[dict]) -> K.Kit:
     """All of a thing, in its own axes. One that is too much is not made to its end, only far enough to weigh too much."""
-    out = K.Kit()
+    return _copy(_make(json.dumps(parts)))
+
+
+@lru_cache(256)
+def _make(parts: str) -> K.Kit:
+    """(a world asks for its things several times: what they weigh, what they cover, what they stand on)"""
+    out, parts = K.Kit(), json.loads(parts)
     for p in parts:
         one, t = _part(p), p.get("times")
         n = min(int(t["n"]), TIMES) if t else 1
-        if weight(out) + n * weight(one) > PIECES:
-            out.T += [(0, 0, 0)] * (PIECES + 1)
+        if weight(out) + n * weight(one) > 1.4 * PIECES:
+            out.T += [(0, 0, 0)] * (2 * PIECES)
             return out
         if not t:
             out.join(one)
@@ -754,7 +772,7 @@ def make(parts: list[dict]) -> K.Kit:
         turn = float(t.get("through", 360))
         each = turn / (n if abs(turn) == 360 else n - 1)
         for i in range(n):
-            q = copy.deepcopy(one)
+            q = _copy(one)
             out.join(moved(q, i * each, about=t["round"]) if "round" in t else moved(q, 0, [i * float(v) for v in t["step"]]))
     return out
 
@@ -794,12 +812,13 @@ def floors(w) -> None:
         n = np.cross(B - A, C - A)
         area = np.linalg.norm(n, axis=1) / 2
         flat = (np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5)
-        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].mean())) for q in np.stack([A, B, C], 1)[flat]]
+        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[flat]]
         if shapes:
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
             for y, at in _heights(shapes, g):
-                near = np.abs(w.ground[0][at] - y) < 1.8  # a roof or a deck over it is no floor
-                low[at] = np.where(near, np.maximum(low[at], y - .12), low[at])  # the top of a slab, not its underside
+                near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
+                near |= ndimage.binary_dilation(near, iterations=max(round(3 / g.cell), 1)) & at & (w.ground[0] > y)  # at the foot of a wall the laser's grid has a slope
+                low[near] = np.maximum(low[near], y - .12)  # the top of a slab, not its underside
     if low is not None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 

@@ -136,3 +136,27 @@ def test_a_stack_of_beds_is_cut_square_and_one_of_granite_is_not():
     step = np.abs(np.diff(got[:, 40]))
     assert .25 < got[:, 40].std() < 1.2 and np.median(step) < .05 and step.max() > .5  # upright, then all at once a ledge
     assert np.abs(got - R[:-6]).max() < 2
+
+
+def test_joints_are_cut_where_photos_show_them_and_rust_is_not():
+    rng, H, W, px = np.random.default_rng(3), 400, 600, .05
+    out, rgb = rng.normal(0, .004, (H, W)), np.full((H, W, 3), [.40, .30, .16]) * np.exp(rng.normal(0, .05, (H, W, 1)))
+    out[60:300, 200:204] = -.09  # a joint of twelve metres,
+    rgb[60:300, 200:204] *= .3
+    out[60:300, 400:404] = -.09  # as long a streak of rust,
+    rgb[60:300, 400:404] *= [.6, .35, .15]
+    out[200:212, 500:504] = -.09  # and a pocket
+    rgb[200:212, 500:504] *= .3
+    a = strata.clefts(dict(out=out, rgb=rgb, px=px))
+    assert a[100:260, 201].max() < -.3
+    assert a[:, 390:414].min() > -.1 and a[:, 490:514].min() > -.1 and np.abs(a[:, 20:180]).max() < .1
+
+
+def test_smooth_beds_and_rough_ones_are_told_apart():
+    rng, H, W, px = np.random.default_rng(4), 400, 300, .05
+    much = np.where(np.arange(H) < 200, .30, .03)[:, None, None]  # ten metres of crust over ten of mud
+    rgb = np.full((H, W, 3), [.40, .30, .16]) * np.exp(rng.normal(0, 1, (H, W, 1)) * much)
+    got = strata.rough([dict(rgb=rgb, px=px, top=12.)])
+    at = lambda y: got["of"][round((y - got["foot"]) / got["step"])]
+    assert at(7) > .9 and at(-3) < .6
+    assert strata.rough([dict(rgb=np.full((H, W, 3), .3) * np.exp(rng.normal(0, .1, (H, W, 1))), px=px, top=12.)]) is None  # all alike: nothing to tell

@@ -122,8 +122,17 @@ export class Screens {
   update(time: number): void {
     this.time.value = time;
     for (const f of this.tells) f(time);
-    this.screen.value = 1 / this.sky.exposure;
+    this.screen.value = this.share / this.sky.exposure;
   }
+
+  /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives a fifth of its light, and no pane may glow with it.
+   *  `eased`: how much wider than the sky asks the eye is open. */
+  mirrored(yes: boolean, eased = 1): void {
+    const dark = this.sky.darkness.value as number;
+    this.share = yes ? dark + ((1 - dark) * 0.2) / eased : 1;
+    this.screen.value = this.share / this.sky.exposure;
+  }
+  private share = 1;
 
   private dress(map: N, wall: boolean): THREE.Material {
     const m = solid(new THREE.MeshStandardNodeMaterial());

@@ -65,7 +65,7 @@ export interface Road {
   /** its section; `told` where the world gives it, and the paint keeps to it */ strips: Strip[]; told: boolean;
   cycles: [Lane | null, Lane | null]; pockets: [Lane | null, Lane | null];
   /** how high it lies, step by step of its line */ y: Float32Array;
-  town: boolean; /** through open country, no town near */ open: boolean; /** its wires lie under the ground */ buried: boolean; /** kinds that may not go along it */ barred: string[];
+  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** its wires lie under the ground */ buried: boolean; /** kinds that may not go along it */ barred: string[];
 }
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean; /** nobody's crossing: where people run over between the cars, and cars owe them nothing until they are on it */ jay?: boolean; /** over the middle of a junction, between its arms: from here to there */ inner?: [x0: number, z0: number, x1: number, z1: number] }
@@ -371,7 +371,7 @@ export class Roads {
       }
       const m = along(line, line.len / 2, at0), town = Math.max(this.built.density(m.x, m.z), this.built.density(line.x[0], line.z[0]), this.built.density(line.x[line.n - 1], line.z[line.n - 1])) >= 0.02;
       const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up,
-        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), buried: e.src.some((i) => !!src[i].u), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
+        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
@@ -866,11 +866,11 @@ export class Roads {
 
   /** Who gives way to whom, where there are no lights: the smaller road to the bigger; where all are alike, as the country has it. */
   private order(): void {
-    const way = this.doc.traffic?.priority ?? 'main', all = way === 'all_way_stop';
+    const way = this.doc.traffic?.priority ?? 'main', all = way === 'all_way_stop', lit = this.nodes.filter((n) => n.signal);
     for (const n of this.nodes) {
       if (n.signal || n.arms.length < 3) continue;
       // a few metres from lights nobody is told to stop once more
-      n.byLights = n.arms.some((a) => a.road.line.len < 30 && a.road.rank > 0 && !!(this.nodes[a.road.a].signal || this.nodes[a.road.b].signal));
+      n.byLights = n.arms.some((a) => a.road.line.len < 30 && a.road.rank > 0 && !!(this.nodes[a.road.a].signal || this.nodes[a.road.b].signal)) || lit.some((o) => Math.hypot(o.x - n.x, o.z - n.z) < 24);
       const stop = all && !n.byLights, top = Math.max(...n.arms.map((a) => a.road.rank)), tops = n.arms.filter((a) => a.road.rank === top), fast = top >= 6;
       const lie = (a: Arm, b: Arm): number => a.dx * b.dx + a.dz * b.dz - (a.road.name && a.road.name === b.road.name ? 0.35 : 0);
       if (tops.length === n.arms.length && !fast && top > 0) {

@@ -13,8 +13,8 @@ import numpy as np
 from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
-from . import flora
-from .surface import ASPHALT, BED, COBBLE, DECK, PAVING, PITCH, ROCK, ROOFTOP, SNOW, SOIL, rasterize
+from . import flora, library
+from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
 SPOT = 1500.   # square metres; a garden larger than this is a park, and only its flower beds are beds
@@ -205,13 +205,13 @@ def _beds(w) -> list:
 
 
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
-    """Turn the ground of the beds: soil under bark, not lawn. Call it for the kinds of ground first, and with their colours after."""
+    """Turn the ground of the beds: dug soil under bark, as on a field, not lawn. Call it for the kinds of ground first, and with their colours after."""
     beds = [(b, 1) for b, _, full in _beds(w) if full]
     if not beds:
         return k if c is None else c
     if c is None:
         w.data["dug"] = on = (rasterize(beds, grid) > 0) & ~np.isin(k, HARD)
-        k[on] = SOIL
+        k[on] = FIELD
         return k
     on = w.data.get("dug")
     if on is not None and on.any():
@@ -323,12 +323,26 @@ def plant(w) -> dict | None:
     return dict(kinds=kinds, stand=A)
 
 
+def twigs(k: dict) -> str | None:
+    """Whose twigs a garden plant wears, out of the library."""
+    return None if k["form"] in ("hedge", "broad") else library.twigs(k["latin"], "shrub" if k["form"] == "rosebush" else k["form"])
+
+
+def wear(k: dict, brush: dict) -> dict:
+    """And how: what gardeners have bred keeps its own full flowers and its own upright bush, whatever its wild kin's are like."""
+    return brush if k["form"] != "rosebush" else dict(file=brush["file"], look={q: brush["look"][q] for q in ("len", "gap", "aspect") if q in brush["look"]})
+
+
 def clear(w, low: np.ndarray) -> None:
     """No wild bush comes up among what is planted: in the map of bushes that ground is marked as free of them."""
     hedges, beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w)
     shapes = [(a.buffer(.9), 1) for a, _ in hedges] + [(b.buffer(.3), 1) for b, _, full in beds if full]
     if shapes:
         low[(rasterize(shapes, w.grids[0]) > 0) & (low != 255)] = 251
+    on = w.data.get("dug")
+    if on is not None and on.any():  # and where somebody digs, no grass and no stone either
+        at = np.arange(len(low)) * len(on) // len(low)
+        low[ndimage.binary_dilation(on[np.ix_(at, at)], iterations=max(1, round(1.5 / w.grids[0].cell))) & (low != 255) & (low != 254)] = 253
 
 
 def _metres(v) -> float | None:

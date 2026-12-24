@@ -4,7 +4,7 @@
 // lies along the street or square to it, for that is how it comes about: nothing on a road is a round blotch without a cause.
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, abs, attribute, cameraPosition, clamp, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
+  Discard, Fn, If, abs, attribute, cameraPosition, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, fwidth, length, max, min, mix, normalize, oneMinus, positionLocal, positionWorld, property, select, sin, smoothstep, step,
   texture, transformNormalToView, vec2, vec3, vec4, vec4 as four,
 } from './nodes';
 import { glints, sheen } from './glint';
@@ -122,6 +122,14 @@ export function laid(S: Surfaces, layer: number, p: N, dx: N, dy: N): { tint: N;
 /** Tar as it is told, but for most of its warmth: the stone in it is grey, and what a camera makes yellow is the evening. */
 const grey = (c: readonly number[]): N => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; return vec3(l + (c[0] - l) * 0.35, l + (c[1] - l) * 0.35, l + (c[2] - l) * 0.35); };
 
+/** Loose chips of about `size` metres on the ground, as many as `much` says, 0 to 1: how much of one lies here, and how pale it is. */
+const chips = (at: N, size: number, much: N, w: N): { on: N; pale: N } => {
+  const q = at.div(size), c = floor(q), h = fract(sin(vec3(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+  const d = q.sub(c).sub(h.xy.mul(0.5).add(0.25)), a = h.z.mul(6.28), u = abs(d.x.mul(cos(a)).add(d.y.mul(sin(a)))), v = abs(d.y.mul(cos(a)).sub(d.x.mul(sin(a)))), r = h.y.mul(0.16).add(0.16), soft = w.div(size).max(0.04);
+  const one = smoothstep(r.add(soft), r.sub(soft).max(0), max(u, v.mul(1.35)).max(u.add(v).mul(0.78))).mul(step(fract(h.x.add(h.z).mul(37.7)), much));
+  return { on: mix(one, much.mul(0.3), smoothstep(0.25, 0.7, w.div(size))), pale: h.x };
+};
+
 function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   mat.userData.snow = 'road';
@@ -234,6 +242,15 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
     col.assign(mix(col, soil.mul(1.25), dust.mul(0.55)));
+    // chips roll in from the verge and lie on it, thick along the edge, single ones as far as the wheels
+    If(dust.add(wild).mul(oneMinus(beside)).mul(smoothstep(0.7, 0.5, edge)).mul(smoothstep(45, 30, dist)).greaterThan(0.01), () => {
+      const thick = smoothstep(0.46, 0.02, edge.add(bite.sub(0.5).mul(0.34))).pow(1.7).mul(wild).toVar(), w = max(ps, pt), grit = mix(soil, vec3(0.255, 0.25, 0.215), 0.72);
+      for (const [size, k] of [[0.026, 0.55], [0.013, 0.85], [0.007, 0.9]] as const) {
+        const c = chips(p.xz.add(size * 40), size, thick.mul(k), w);
+        col.assign(mix(col, grit.mul(c.pale.mul(0.7).add(0.65)), c.on));
+        rough.assign(mix(rough, float(0.95), c.on));
+      }
+    });
     // the paver leaves it nearly straight: it frays by a finger's breadth, and here and there a wheel has broken a piece off
     const nib = noise(p.xz.div(0.23)).b, lane = step(wide, 5.6), /* most of all beside a lane where two cars meet with a wheel in the grass */
       broken = smoothstep(lane.mul(-0.12).add(0.62), 0.70, n1.b.mul(0.75).add(n3.g.mul(0.25))).mul(nib.mul(0.10).add(0.09)).mul(lane.mul(0.7).add(1));

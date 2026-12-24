@@ -32,6 +32,7 @@ SKINS = {fa.BRICK: "brick", fa.CLAPBOARD: "clapboard", fa.STUCCO: "stucco", fa.A
 COVERS = {rooftops.FELT: "felt", rooftops.GRAVEL: "gravel"}
 GRIT = {"brick": "grit-clay", "tile": "grit-clay", "deck": "grit-wood", "clapboard": "grit-wood", "thatch": None, "seam": None, "gravel": None, "felt": None}  # what it is like to the touch; else stone
 COLOURED = ("brick",)  # what is never painted another colour than it was fired
+DRY = ("IT", "GR", "ES", "PT", "FR", "HR", "ME", "AL", "TR", "MT", "CY", "NP", "PE", "CN")  # hill towns whose footings are of field stones, with little mortar to be seen
 MOST, LEAST = 9, .004  # materials a world may hold, and the least share of what is in sight that earns one its place
 OLD = 1900  # the age of a kind of house that is of no known one
 BUILT = 56  # numbers the builder has given it already (buildings.FACTS)
@@ -68,6 +69,15 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
 
 
 WHOLE = ("travertine",)
+
+
+def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | None:
+    """The rough stone under houses that stand on a slope (buildings._footing), where some near by do and the pack has it."""
+    if not (library.HOME / QUARRY / f"{QUARRY}.json").is_file():
+        return None
+    near = (np.hypot(mid[:, 0], mid[:, 2]) < 160) & (size[:, 1] < 40)
+    on = near & (F[:, 32] - F[:, 34] > .6)
+    return ("dry-stone" if cc in DRY else "rubble") if on.sum() > max(2, .1 * near.sum()) else None
 
 
 def dress(w, doc: dict, out) -> int:
@@ -111,6 +121,11 @@ def dress(w, doc: dict, out) -> int:
             more += also
         lent["list"] += cut["list"]
         bytes_ += more
+    foot = _foot(F, size, mid, cc)
+    if foot and foot not in [q["id"] for q in lent["list"]]:
+        rough, more = library.lend_surfaces(QUARRY, [foot], out, only=0)
+        lent["list"] += rough["list"]
+        bytes_ += more
     at, n = {}, 0
     for q in lent["list"]:
         at[q["id"]] = (n + 1 + .9 * q["rough"], q["sizes"][0])
@@ -133,6 +148,6 @@ def dress(w, doc: dict, out) -> int:
     for i in range(len(F)):
         T[i, 12:16] = T[i, :4] * (1, -1 if int(T[i, 0]) in paired else 1, 1, 1) if F[i, 15] >= 3 and SKINS.get(int(F[i, 3])) == "ashlar" and T[i, 0] else [grain[0], *(grain[1][k] for k in ("metres", "depth", "level"))] if grain and SKINS.get(int(F[i, 3])) not in ("clapboard", "deck") else 0  # painted boards are planed smooth
     m["facts"] = np.hstack([F, T])
-    doc["facing"] = lent
+    doc["facing"] = lent | ({"foot": foot} if foot else {})
     w.note("what walls and roofs are made of", "inferred", "", "by country, kind of building and its age: " + ", ".join(all_[k]["name"].split(",")[0].lower() for k in held))
     return bytes_

@@ -20,6 +20,11 @@ export const REACH = 26, WHOLE = 9;
 /** So much of the sun comes round into the shade of a crack from the rock about it. */
 const THROWN = 0.15;
 
+/** A picture laid on a face that looks further aside than this (a cosine) is pulled out long: that face is dressed by itself. */
+const SQUARE = 0.87;
+/** How much of the true relief of its cliff-sized forms a photographed wall has. */
+const PLAIN = 0.4;
+
 /** A photo shows the colour of a wall to the width of a hand, but says little of its shape: so much of the ledges of such rock is shown on what only photos measured (as light and shade: pushed out as well, they fold over the wall's own and stand there as shards). */
 const LEDGES = 0.6;
 
@@ -38,7 +43,7 @@ const GREAT = 5.3, FAR = 70; // from afar the greatest square is drawn so many t
  *  the greater relief has moved it (`p2`, `n2`). */
 export interface Spot { p: N; n: N; g?: N; b?: N; p2?: N; n2?: N; /** which way the moved mesh truly stands, all its relief in it and smooth from corner to corner */ s2?: N; /** steps of `p2` to the next pixels, which cannot be asked for inside a branch */ d2?: [N, N];
   /** where it was before its big forms moved it (bulge.ts), which way it faced, and the steps to the next pixels there: the broadest size is read from
-   *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N };
+   *  there, the forms being its own. All that is finer lies on the wall as it now stands, or it would be pulled out long on their flanks */ was?: { p: N; g: N; dx: N; dy: N; /** how much of it still holds here */ held?: N | null };
   /** it lies on the wall and is no part of it: every size goes by how the face truly stands */ loose?: boolean;
   /** what is known of it is known from photos (`LEDGES`) */ photo?: boolean;
   /** open ground, at any slant: dressed from a side that leans back with it, or the great sizes are combed out downhill */ ground?: boolean }
@@ -73,6 +78,8 @@ export class Grain {
   readonly rough: number;
   /** where it is looked at from, once there are walls that stand out near it */
   readonly eye = uniform(new Vector3(0, -1e6, 0));
+  /** how much of its cracks and blocks a bed has: photographed walls have smooth beds beside rough ones (stone.ts `rough`) */
+  beds: ((p: N) => N) | null = null;
   /** how much of the true relief there is at `p` */
   near(p: N): N { return smoothstep(REACH, WHOLE, length(p.sub(this.eye))); }
 
@@ -142,6 +149,7 @@ export class Grain {
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
+    const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : float(1);
     let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
     if (at.p2) {
       // where its own relief has turned it right round, on a ledge or in a crack, it is dressed as it stands now: drawn on from the wall as it was, it would
@@ -151,7 +159,7 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(0.6), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      stands = select(abs(turn).lessThan(SQUARE), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       grad.assign(at.n.sub(at.n2).mul(ledge));
     }
@@ -163,6 +171,22 @@ export class Grain {
       If(abs(dot(round, face)).add(rag).lessThan(0.72), () => {
         const flat = normalize(cross(dx, dy)).toVar();
         If(abs(dot(flat, round)).greaterThan(0.5), () => { leant.assign(1); turned.assign(round); });
+      });
+    }
+    // and never so far aslant that it is combed out into fur. Close by, a steep little facet between two corners goes by the wall about it, and the further it
+    // stands aside from that the less it shows of the great sizes: dressed by itself, it was a chip cut out of another place
+    const fit = float(1).toVar(), finer = show[Math.min(2, show.length - 1)];
+    if (!at.loose) {
+      const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, turned).toVar();
+      If(abs(turn).lessThan(SQUARE), () => {
+        leant.assign(1);
+        const own = () => { turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1)))); };
+        // (only where the finer stone is there to take its place: further off the facet would be bare)
+        if (at.p2 && round) If(finer.greaterThan(0.5), () => {
+          If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
+          fit.assign(smoothstep(0.55, SQUARE, abs(dot(flat, turned))));
+        }).Else(own);
+        else own();
       });
     }
     face = turned;
@@ -201,7 +225,7 @@ export class Grain {
         });
       });
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-      const w = show[i].mul(i === 0 ? 0.8 : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).toVar();
+      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(even) : 1).toVar();
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
       const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
@@ -229,6 +253,7 @@ export class Grain {
    *  (`n2`) and as it truly stands (`s2`), and how far the skin lifts it from that. Nothing that is coarser than what was measured (`known`), and `much` of it all. */
   lift(p: N, n: N, face: N, way: N, slopes: N, foot: N, gap: N, known: N, much: N): { p2: N; n2: N; s2: N; skin: N } {
     const show = this.shows(foot).map((q) => q.toVar()), p2 = vec3(p).toVar(), n2 = vec3(n).toVar(), skin = float(0).toVar(), all = vec3(0).toVar();
+    const even = this.beds ? this.beds(p).toVar() : float(1);
     const last = this.steps.length - 1, U = normalize(select(abs(face.y).lessThan(0.9), vec3(face.z, 0, face.x.negate()), vec3(1, 0, 0))).toVar(), W = cross(face, U).toVar();
     const wall = [vec3(0), U, W].map((q, i) => this.sides(i ? p.add(q.mul(gap)) : p, face, slopes));
     this.steps.forEach((s, i) => i > 0 && If(show[i].greaterThan(0.01), () => {
@@ -249,7 +274,8 @@ export class Grain {
         });
         return h;
       };
-      const by = show[i].mul(much).toVar();
+      // (steps as deep as a hand would have been in the photographs: where there are any, what they did not show stands out less, or the wall is all odd little corners)
+      const by = show[i].mul(much).mul(i < last ? even : 1).mul(i === 1 ? select(known.greaterThan(0), float(PLAIN), float(1)) : 1).toVar();
       if (i < last) {
         const h = high(wall[0], true);
         // as steep as corners so far apart can stand, where one bay goes over to the next as well as within it

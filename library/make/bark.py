@@ -84,13 +84,13 @@ def _spot(X, Y, x, y, a, b):
 
 
 def coconut(rng, X, Y, W, H):
-    """Scars of fallen leaves: broad crescents that go most of the way round, each with a sharp upper lip and a hollow under it,
+    """Scars of fallen leaves: broad crescents that go most of the way round, each with a worn upper lip and a hollow under it,
     unevenly spaced, cracked upright."""
     wave = (_noise(rng, W, H, 2, 1, 3) - .5) * .026 + (_noise(rng, W, H, 5, 2, 3) - .5) * .016
     whole = np.clip((_noise(rng, W, H, 5, 7, 3) - .34) / .22, .12, 1)  # no scar can be followed all the way round
     n = 12
     gaps = np.cumsum(rng.uniform(.45, 1.55, n)); gaps = gaps / gaps[-1]
-    height, dark = np.zeros((H, W)), np.zeros((H, W))
+    height, dark = np.full((H, W), .40), np.full((H, W), .12)  # between two scars, bare stem
     v = (Y + wave) % 1
     for i in range(n):
         lo, hi = gaps[i - 1] if i else 0, gaps[i]
@@ -98,9 +98,10 @@ def coconut(rng, X, Y, W, H):
         dx = np.abs((X - x0 + .5) % 1 - .5) * 2
         q = (v - lo - .035 * (dx**2 - .3)) / (hi - lo)
         m = (q >= 0) & (q < 1)
-        lip = np.exp(-((q - .93) / .05) ** 2) * (.55 + .45 * _noise(rng, W, H, 9, 1, 3))
-        height = np.where(m, .42 + .20 * q + .28 * lip * whole, height)
-        dark = np.where(m, np.exp(-((q - .04) / .07) ** 2) * .5 * whole, dark)
+        lip = np.exp(-((q - .84) / .09) ** 2) * (.55 + .45 * _noise(rng, W, H, 9, 1, 3))
+        worn = np.clip((1 - q) / .12, 0, 1) ** .7  # weather has rounded it off
+        height = np.where(m, .42 + (.17 * q + .24 * lip * whole) * worn, height)
+        dark = np.where(m, np.exp(-((q - .05) / .10) ** 2) * .26 * whole, dark)
     # cracked upright from scar to scar, coarser under each lip, and frayed
     crack = _noise(rng, W, H, 60, 7, 4)
     cracks = np.clip((.36 - crack) / .22, 0, 1) ** 1.5 * (.25 + .75 * _noise(rng, W, H, 5, 9, 3))
@@ -251,13 +252,13 @@ def baobab(rng, X, Y, W, H):
     slow = _noise(rng, W, H, 3, 2, 4)
     fold = np.abs(((X * 3 + (slow - .5) * 1.5) % 1) * 2 - 1)
     crease = np.clip((.16 - np.abs(_noise(rng, W, H, 9, 2, 4) - .5)) / .16, 0, 1) ** 2.5 * np.clip((_noise(rng, W, H, 5, 3, 3) - .35) / .3, 0, 1)  # runs up
-    lap = np.abs(((Y * 34 + (_noise(rng, W, H, 5, 7, 4) - .5) * 5) % 1) * 2 - 1)
-    wrinkle = np.clip((lap - .55) / .45, 0, 1) ** 2 * np.clip((_noise(rng, W, H, 13, 17, 4) - .5) / .2, 0, 1)
+    lap = np.abs(((Y * 26 + (_noise(rng, W, H, 5, 7, 4) - .5) * 5) % 1) * 2 - 1)
+    wrinkle = (.5 - .5 * np.cos(np.pi * np.clip((lap - .1) / .9, 0, 1))) * np.clip((_noise(rng, W, H, 9, 11, 3) - .46) / .22, 0, 1)  # round folds of skin: a narrow one is an ink line
     pore, fine = _noise(rng, W, H, 130, 110, 3), _noise(rng, W, H, 40, 30, 5)
     flake = np.clip((_noise(rng, W, H, 11, 9, 6) - .56) / .04, 0, 1)  # thin skin that has come away, paler under it
     stain = _noise(rng, W, H, 6, 3, 6)
-    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .05 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
-    height = .60 - .20 * fold**2 - .20 * crease - .05 * wrinkle + .20 * (fine - .5) + .16 * (pore - .5) - .05 * flake
+    c = 1.0 + .34 * (stain - .5) + .20 * (fine - .5) + .22 * (pore - .5) - .22 * crease - .03 * wrinkle - .16 * np.clip(fold - .7, 0, 1) / .3 + .13 * flake
+    height = .60 - .20 * fold**2 - .20 * crease - .045 * wrinkle + .20 * (fine - .5) + .16 * (pore - .5) - .05 * flake
     wob = (_noise(rng, W, H, 16, 20, 4) - .5) * .5
     for _ in range(5):
         big = rng.uniform(.5, 1.6)
@@ -334,7 +335,7 @@ def beech(rng, X, Y, W, H):
 
 # how, metres across and up, metres from its lowest to its highest, its usual colour
 DRAWN = dict(elm=(elm, (1.4, 2.8), .026, (.25, .235, .21)), honey_locust=(honey_locust, (1.2, 2.4), .016, (.23, .20, .165)),
-             coconut=(coconut, (.95, .95), .022, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
+             coconut=(coconut, (.95, .95), .015, (.27, .245, .20)), aspen=(aspen, (1.0, 2.0), .008, (.52, .50, .42)), birch=(birch, (.9, 1.8), .014, (.66, .63, .57)), white_poplar=(white_poplar, (.5, 1.0), .004, (.46, .47, .40)),
              plane_flaking=(plane, (1.0, 2.0), .006, (.36, .34, .25)), beech=(beech, (1.1, 2.2), .006, (.24, .24, .21)), baobab=(baobab, (3.4, 6.8), .03, (.37, .33, .30)), boots=(boots, (1.2, 2.4), .05, (.30, .25, .19)), sequoia=(sequoia, (1.6, 3.2), .055, (.33, .19, .12)))
 
 

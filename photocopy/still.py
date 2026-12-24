@@ -9,6 +9,7 @@ from __future__ import annotations
 import http.server
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -79,6 +80,9 @@ def take(world: Path, views: list[str], size: tuple[int, int] = (1920, 1200), sa
                 run.kill()
 
         opened: list[int] = []
+        # whoever stops this program stops its browser too, which would draw on for nobody with gigabytes in hand
+        here = threading.current_thread() is threading.main_thread()
+        before = signal.signal(signal.SIGTERM, lambda *_: sys.exit(143)) if here else None
         run = open_from(0)
         try:
             for i in range(len(views)):
@@ -97,3 +101,5 @@ def take(world: Path, views: list[str], size: tuple[int, int] = (1920, 1200), sa
         finally:
             end(run)
             s.shutdown()
+            if here:
+                signal.signal(signal.SIGTERM, before)

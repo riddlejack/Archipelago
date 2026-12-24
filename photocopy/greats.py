@@ -171,14 +171,19 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
         v = plane - size[i + 1][1] + .3  # the leg below it is the broader
         D = size[i + 1][0] * .60
         h = z - y
-        # pleats: a wall folded into upright ridges
-        k = 9 if i < 2 else 7
-        zig = [(D + (.80 * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
+        # pleats: a wall folded into upright ridges, slim and shallow (about a dozen, counted on photographs)
+        k = 13 if i < 2 else 11
+        zig = [(D + (.56 * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
         plan = zig + [(-p, q) for p, q in zig[::-1]]
         loft(M, at, plan, y + h * .30, plan, z - h * .10, ACCENT)
-        flat = [(D + .2, -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
+        with wearing(M, ACCENT=(K.METAL, _shade(M.wear[ACCENT][1], .62), 0)):  # the foot of each fold sees little sky, and holds the dirt
+            for e in (1, -1):
+                for d, q in zig[2:-1:2]:
+                    M.bar(at(e * (d + .03), q, y + h * .30), at(e * (d + .03), q, z - h * .10), .17 * big, .05, K.BAR, up=(e * at.d[0], 0, e * at.d[1]))
+        flat = [(D + (.10 * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
         plain = flat + [(-p, q) for p, q in flat[::-1]]
-        loft(M, at, plain, y + h * .22, plan, y + h * .30, ACCENT, foot=ACCENT)  # the folds die out into it; closed below, or the sky shows through it as a row of dashes
+        loft(M, at, plain, y + h * .30 - .30 * big, plan, y + h * .30, ACCENT)  # each fold is cut off slantwise at its foot: a small scalloped hem
+        block(M, at, -D - .02, D + .02, -v, v, y + h * .22, y + h * .30 - .30 * big + .02, ACCENT, foot=True)
         block(M, at, -D - .75 * big, D + .75 * big, -v, v, z - h * .10, z, ACCENT, foot=True)
         block(M, at, -D * .86, D * .86, -v, v, y + h * .06, y + h * .22 + .02, ACCENT, foot=True)
         block(M, at, -D * .74, D * .74, -v, v, y, y + h * .06, ACCENT, foot=True)
@@ -510,8 +515,9 @@ def gate_tower(M, b, s, high, plane, bed, water, more):
 
 # ------------------------------------------------------------------------------------------------ decks that hang
 
-def stiffen(M, b, s0, s1, v, low, high, panel, w, web="warren", chord=None, sort=K.LACED):
-    """A truss along the deck at one offset, from `low` to `high` over it: chords, posts, and what goes between them."""
+def stiffen(M, b, s0, s1, v, low, high, panel, w, web="warren", chord=None, sort=K.LACED, waist=None):
+    """A truss along the deck at one offset, from `low` to `high` over it: chords, posts, and what goes between them. `waist`: a chord between, to which
+    flat bars cross from above and from below, on pins through plates."""
     n = max(2, 2 * round((s1 - s0) / panel / 2))
     s = np.linspace(s0, s1, n + 1)
     c, y = b.at(s, v), b.deck(s)
@@ -523,8 +529,14 @@ def stiffen(M, b, s0, s1, v, low, high, panel, w, web="warren", chord=None, sort
         if web == "warren":
             M.bar(*((P(i, low), P(i + 1, high)) if i % 2 else (P(i, high), P(i + 1, low))), w, w * .85, sort)
         else:
-            M.bar(P(i, low), P(i + 1, high), .05, .09, K.BAR)
-            M.bar(P(i, high), P(i + 1, low), .05, .09, K.BAR)
+            for h0, h1 in ((low, waist), (waist, high)) if waist else ((low, high),):
+                M.bar(P(i, h0), P(i + 1, h1), .045, .12, K.BAR)
+                M.bar(P(i, h1), P(i + 1, h0), .045, .12, K.BAR)
+            if waist:
+                a, z = np.array(P(i, waist)), np.array(P(i + 1, waist))
+                g = (z - a) / max(np.linalg.norm(z - a), 1e-3)
+                M.bar(a, z, chord[0] * .7, .26, K.BOX)
+                M.bar(a - g * .36 + (0, .10, 0), a + g * .36 + (0, .10, 0), chord[0] * .8, .42, K.BOX)
         M.bar(P(i, low), P(i, high), w * .8, w * .8, sort)
         if w > .3:  # gussets where they meet
             for h, sg in ((low, 1), (high, -1)):
@@ -646,7 +658,7 @@ def suspension(M, b, where, rng):
                         S.rope(M, np.column_stack([g[:, 0], h, g[:, 1]]), .014)
                         for (x, zz), yy in zip(g[1:-1], h[1:-1]):
                             M.bar((x, yy - 1.05 - r * .3, zz), (x, yy, zz), .03, sort=K.BAR)
-                hung(M, b, cable, a, z, every, v, top if top < 0 else 0, ropes, .034 if every > 8 else .024, aside, [(t, more["gate"][1] + 1.2) for t in (t0, t1)] if more.get("gate") else ())
+                hung(M, b, cable, a, z, every, v, top if top < 0 else 0, ropes, .034 if every > 8 else .024, aside, [(t, more["gate"][1] + .25) for t in (t0, t1)] if more.get("gate") else ())
             if more.get("stays"):  # Roebling's extra ropes, fanned out from the towers
                 for t in (t0, t1):
                     for sg in (-1, 1):
@@ -660,7 +672,7 @@ def suspension(M, b, where, rng):
                                 m = max(1, round((part[1] - part[0]) / every))
                                 for x in np.linspace(*part, m + 1)[1:-1]:  # clamped to every rope they cross
                                     u = (x - t - sg * 1.2) / (q - t - sg * 1.2)
-                                    if .04 < u < .93 and abs(x - t) > (more["gate"][1] + 1.2 if more.get("gate") else 0):
+                                    if .04 < u < .93 and abs(x - t) > (more["gate"][1] + .25 if more.get("gate") else 0):
                                         c, y = b.at(x, v0 + (v - v0) * u), h0 + (h1 - h0) * u
                                         M.bar((c[0], y - .055, c[1]), (c[0], y + .055, c[1]), .085, sort=K.ROD, kind=PITCHED)
                                 M.bar((p0[0], crest[t] - .5 - .05 * i, p0[1]), (p1[0], float(b.deck(q)) + max(top, 0), p1[1]), .042, sort=K.ROPE, kind=GILT)
@@ -856,11 +868,11 @@ def _brooklyn_deck(M, b, ends, panel, more):
     towers, round_ = S._main(b, .22, 1300)[:2], 13.0  # at each tower the walk parts and goes round the middle shaft
     open_ = [(.5, towers[0] - round_), (towers[0] + round_, towers[1] - round_), (towers[1] + round_, L - .5)]
     for e in (1, -1):
-        stiffen(M, b, .5, L - .5, e * out, -1.5, lift + .3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN)
+        stiffen(M, b, .5, L - .5, e * out, -1.5, lift + .3, panel, .27, "x", chord=(.42, .36), sort=K.OPEN, waist=1.7)
         for a, z in open_:
-            stiffen(M, b, a, z, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+            stiffen(M, b, a, z, e * mid, -1.5, lift + .75, panel, .30, "x", chord=(.62, .34), sort=K.OPEN, waist=1.7)
         for t in towers:
-            stiffen(M, b, t - round_, t + round_, e * mid, -1.5, lift - .32, panel, .30, "x", chord=(.62, .34), sort=K.OPEN)
+            stiffen(M, b, t - round_, t + round_, e * mid, -1.5, lift - .32, panel, .30, "x", chord=(.62, .34), sort=K.OPEN, waist=1.7)
     n = max(2, 2 * round((L - 1) / panel / 2))
     s = np.linspace(.5, L - .5, n + 1)
     for i, q in enumerate(s):
@@ -1319,9 +1331,10 @@ def _london_tower(M, b, s, W):
     at = Place(b, s)
     y = at.y
     l, w = 5.35, W + .55
-    rough, pale, upper, smooth = (K.ROCK, "#8b8377", .40), (K.STONE, "#b9b3a6", .55), (K.ROCK, "#989083", .40), (K.STONE, "#8b8478", .60)
-    bands = (10.6, 17.2, 25.2)
-    split, top = 26.0, 40.6
+    rough, pale, upper, smooth = (K.ROCK, "#8c867b", .40), (K.STONE, "#b9b3a6", .55), (K.ROCK, "#9a9387", .40), (K.STONE, "#8d877c", .60)
+    # storeys as measured on two photographs (one from the river, one from the bank), in metres over the road: twin bands with smooth stone between them
+    bands = (11.6, 13.6, 20.7, 22.5)
+    split, seat, top = 28.4, 30.0, 37.8
     flat = lambda a, v: [(a, -v), (a, v), (-a, v), (-a, -v)]
     c = np.array(at.spot)
     d, n = at.d, at.n
@@ -1334,13 +1347,13 @@ def _london_tower(M, b, s, W):
         """Middle, width, foot, head, lights, storeys, round-headed or not, of every window on a face."""
         wide = w if road else l
         big, side = (4.6, wide * .60) if road else (3.7, wide * .60)
-        rows = [(x, 1.25, 29.4, 33.2, 2, 2, False) for x in ((-2.85, -.95, .95, 2.85) if road else (-1.75, 0, 1.75))]
+        rows = [(x, 1.25, 33.9, 36.8, 2, 2, False) for x in ((-2.85, -.95, .95, 2.85) if road else (-1.75, 0, 1.75))]
         if not road:  # to the river three by three, each by itself, and a tall group at the foot
-            rows += [(0, 1.7, 2.4, 9.2, 2, 3, False), *((e * 2.15, 1.15, h0, h1, 2, 1, False) for e in (-1, 1) for h0, h1 in ((2.6, 4.3), (5.4, 7.4)))]
-            return rows + [(x, 1.35, h0, h1 + (.5 if not x and h0 < 15 else 0), 2, 2, False) for x in (-2.2, 0, 2.2) for h0, h1 in ((12.3, 15.2), (19.6, 22.5))]
-        rows += [(0, big, 12.6, 15.6, 4, 2, False), (0, 4.0, 19.0, 23.7, 4, 2, True)]
+            rows += [(0, 1.7, 3.6, 9.4, 2, 3, False), *((e * 2.15, 1.15, h0, h1, 2, k, False) for e in (-1, 1) for h0, h1, k in ((3.7, 7.2, 2), (8.3, 9.9, 1)))]
+            return rows + [(x, 1.35, h0, h1 + (.5 if not x and h0 < 15 else 0), 2, 2, False) for x in (-2.2, 0, 2.2) for h0, h1 in ((14.1, 17.2), (23.0, 25.8))]
+        rows += [(0, big, 14.1, 17.4, 4, 2, False), (0, 4.0, 23.0, 27.3, 4, 2, True)]
         for e in (-1, 1):
-            rows += [(e * side, 1.15, h0, h1, 2, 2, False) for h0, h1 in ((12.8, 15.4), (20.2, 22.8))]
+            rows += [(e * side, 1.15, h0, h1, 2, 2, False) for h0, h1 in ((14.3, 17.0), (23.2, 25.8))]
         return rows
     faces = [(1, 1, l, w), (1, -1, l, w), (0, 1, w, l), (0, -1, w, l)]
     belt, soot = (K.STONE, "#989082", .62), (K.STONE, "#625b51", WHOLE)
@@ -1351,7 +1364,7 @@ def _london_tower(M, b, s, W):
             holes = shapely.union_all([_opening(x, ww, h0, h1, round_) for x, ww, h0, h1, _, _, round_ in windows(road)])
             if road:
                 holes = holes.union(head)
-            for y0, y1, skin in ((-1.4, 24.4, rough), (24.4, split + 1.6, belt), (split + 1.6, top, upper)):  # rough below, a smooth belt where the chains go in, paler above
+            for y0, y1, skin in ((-1.4, bands[0], rough), (*bands[:2], belt), (*bands[1:3], rough), (*bands[2:], belt), (bands[3], split, rough), (split, seat, belt), (seat, top, upper)):  # rough storeys, smooth belts between them, paler above
                 with wearing(M, BLANK=skin):
                     for part in shapely.get_parts(shapely.box(-wide, y0, wide, y1).difference(holes)):
                         for t in triangles(shapely.geometry.polygon.orient(part, 1.0)):
@@ -1375,11 +1388,11 @@ def _london_tower(M, b, s, W):
                     v = sorted((e * 6.62, e * 5.98))
                     block(M, at, a - .42, a + .42, *v, -1.0, .62, TRIM)
                     block(M, at, a - .30, a + .30, v[0] + .06, v[1] - .06, .62, .92, ACCENT, shrink=.05)
-        for h0, h1, far in (*((h - .55, h + .35, .38) for h in bands), (split - .7, split + .5, .6), (35.0, 35.8, .4), (top - .9, top + .15, .55)):
+        for h0, h1, far in (*((h - .24, h + .16, .24) for h in (*bands, seat)), (split - .32, split + .22, .34), (top - .50, top + .15, .46)):
             with wearing(M, TRIM=belt):  # of the wall's own stone, and black below, where no rain ever washes it
                 ledge(M, at, flat(l, w), h0, h1, far)
             with wearing(M, TRIM=soot):
-                ledge(M, at, flat(l, w), h0 - .30, h0 + .16, far * .42)
+                ledge(M, at, flat(l, w), h0 - .16, h0 + .08, far * .42)
         # windows on all four sides, storey by storey
         for road, away, half, wide in faces:
             out = (d if road else n) * away
@@ -1390,20 +1403,23 @@ def _london_tower(M, b, s, W):
             for x, ww, h0, h1, many, storeys, round_ in windows(road):
                 _great_window(M, a, run, m + x, ww, y + h0, y + h1, many, storeys, arch=round_, sunk=sunk, crown=h0 < 24 and (abs(x) > 3.1 if road else not x and h0 < 15))
             for e in (-1, 1) if road else ():
-                _niche(M, a, run, m + e * (2.92 + w * .60 - 1.2) / 2, y + 12.9, y + 14.7, .84)
+                _niche(M, a, run, m + e * (2.92 + w * .60 - 1.2) / 2, y + 14.3, y + 16.1, .84)
             p = lambda x, z: (a[0] + run[0] * x + out[0] * z, a[1] + run[1] * x + out[1] * z)
             if not road:  # a row of little corbelled arches under the belt
                 for e in np.linspace(-3.5, 3.5, 11):
-                    for z0, z1, deep in ((23.55, 23.95, .16), (23.95, 24.3, .30)):
+                    for z0, z1, deep in ((27.0, 27.4, .16), (27.4, 27.75, .30)):
                         M.ledge(p(m + e - .13, 0), p(m + e + .13, 0), y + z0, y + z1, deep, kind=TRIM)
-                M.ledge(p(m - 3.75, 0), p(m + 3.75, 0), y + 24.3, y + 24.7, .42, kind=TRIM)
-            for h0, ww in ((12.6, 4.6), (19.0, 4.0), (29.4, 3.4)) if road else ((29.4, 4.4),):  # balconies on corbels, their fronts pierced
-                M.ledge(p(m - ww / 2 - .7, 0), p(m + ww / 2 + .7, 0), y + h0 - 1.35, y + h0 - 1.05, 1.0, kind=TRIM)
-                for z0, z1, deep in ((-1.05, -.93, .24), (-.12, .06, .26)):
+                M.ledge(p(m - 3.75, 0), p(m + 3.75, 0), y + 27.75, y + 28.1, .36, kind=TRIM)
+            for h0, ww in ((13.9, 6.4), (23.0, 4.0), (33.9, 3.4)) if road else ((33.9, 3.0),):  # balconies on corbels, their fronts pierced; the lowest is only a frieze between two bands
+                frieze = h0 < 20
+                front = .16 if frieze else 1.0
+                if not frieze:
+                    M.ledge(p(m - ww / 2 - .7, 0), p(m + ww / 2 + .7, 0), y + h0 - 1.35, y + h0 - 1.05, 1.0, kind=TRIM)
+                for z0, z1, deep in () if frieze else ((-1.05, -.93, .24), (-.12, .06, .26)):
                     M.ledge(p(m - ww / 2 - .7, .80), p(m + ww / 2 + .7, .80), y + h0 + z0, y + h0 + z1, deep, kind=TRIM)
                 P3 = lambda x, z, h: (p(x, z)[0], y + h, p(x, z)[1])
                 Q3 = lambda x, h, z: (p(m + x, z)[0], h, p(m + x, z)[1])
-                b0, b1, far = y + h0 - .95, y + h0 - .11, ww / 2 + .7
+                b0, b1, far = y + h0 - (1.65 if frieze else .95), y + h0 - (.81 if frieze else .11), ww / 2 + .7
                 k = max(3, round(2 * far / .84))
                 bay = 2 * far / k
                 holes = []
@@ -1413,58 +1429,74 @@ def _london_tower(M, b, s, W):
                         for sy in (1, -1):
                             holes.append(shapely.Polygon([(c_ + sx * bay * .43, (b0 + b1) / 2 + sy * .36), (c_ + sx * bay * .15, (b0 + b1) / 2 + sy * .36), (c_ + sx * bay * .43, (b0 + b1) / 2 + sy * .10)]))
                 with wearing(M, TRIM=(K.STONE, "#6f685c", WHOLE)):
-                    quad(M, [Q3(-far, b0, .90), Q3(far, b0, .90), Q3(far, b1, .90), Q3(-far, b1, .90)], (out[0], 0, out[1]), TRIM)
-                    quad(M, [Q3(-far, b0, .88), Q3(far, b0, .88), Q3(far, b1, .88), Q3(-far, b1, .88)], (-out[0], 0, -out[1]), TRIM)
+                    for z, sg in ((front - .10, 1), (front - .12, -1)):
+                        quad(M, [Q3(-far, b0, z), Q3(far, b0, z), Q3(far, b1, z), Q3(-far, b1, z)], (out[0] * sg, 0, out[1] * sg), TRIM)
                 with wearing(M, TRIM=(K.STONE, pale[1], WHOLE)):
-                    pierced(M, Q3, (out[0], 0, out[1]), shapely.box(-far, b0, far, b1).difference(shapely.union_all(holes)), 1.0, .90)
+                    pierced(M, Q3, (out[0], 0, out[1]), shapely.box(-far, b0, far, b1).difference(shapely.union_all(holes)), front, front - .10)
+                if frieze:
+                    continue
                 for e in (-1, 1):
                     M.bar(P3(m + e * (ww / 2 + .63), 0, h0 - .53), P3(m + e * (ww / 2 + .63), .92, h0 - .53), .14, .84, K.PIERCED, kind=TRIM, size=1)
                 for e in np.linspace(-ww / 2 - .35, ww / 2 + .35, max(3, round(ww / 1.05))):
                     for z0, z1, deep in ((-1.75, -1.35, .86), (-2.1, -1.75, .56), (-2.4, -2.1, .28)):
                         M.ledge(p(m + e - .15, 0), p(m + e + .15, 0), y + h0 + z0, y + h0 + z1, deep, kind=TRIM)
-            # the gable over the middle, with its window, breaks through the parapet
+            # the gable over the middle, with its windows, breaks through the parapet: straight cheeks between two square piers, then steep
             g = 2.9 if road else 2.3
+            eaves, peak = top + 5.6, top + 9.1
+            back = (lambda h: (half - .7) - (half - .7 - (1.25 if road else 2.5)) * (h - top) / 15.7)  # how far out the roof behind it lies at a height
             with wearing(M, BLANK=pale):
-                gp = Place(b, s)
                 f0 = half + .12
                 q = (lambda x, z, h: at(away * z, x, h)) if road else (lambda x, z, h: at(x, away * z, h))
-                quad(M, [q(-g, f0, top - .5), q(g, f0, top - .5), q(g, f0, top + 4.2), q(0, f0, top + 8.1), q(-g, f0, top + 4.2)], (out[0], 0, out[1]), BLANK)
-                quad(M, [q(-g, f0 - .5, top - .5), q(g, f0 - .5, top - .5), q(g, f0 - .5, top + 4.2), q(0, f0 - .5, top + 8.1), q(-g, f0 - .5, top + 4.2)], (-out[0], 0, -out[1]), BLANK)
+                quad(M, [q(-g, f0, top - .5), q(g, f0, top - .5), q(g, f0, eaves), q(0, f0, peak), q(-g, f0, eaves)], (out[0], 0, out[1]), BLANK)
+                quad(M, [q(-g, f0 - .5, top - .5), q(g, f0 - .5, top - .5), q(g, f0 - .5, eaves), q(0, f0 - .5, peak), q(-g, f0 - .5, eaves)], (-out[0], 0, -out[1]), BLANK)
                 for e in (1, -1):
                     w1 = (n if road else d) * e
-                    quad(M, [q(e * g, f0, top - .5), q(e * g, f0 - .5, top - .5), q(e * g, f0 - .5, top + 4.2), q(e * g, f0, top + 4.2)], (w1[0], 0, w1[1]), BLANK)
-                    quad(M, [q(e * (g + .15), f0 + .15, top + 4.0), q(0, f0 + .15, top + 8.35), q(0, f0 - .6, top + 8.35), q(e * (g + .15), f0 - .6, top + 4.0)], (w1[0], 1, w1[1]), TRIM)
-                    quad(M, [q(e * g, f0 - .5, top + 3.9), q(0, f0 - .5, top + 7.7), q(0, f0 - 3.4, top + 7.7), q(e * g, f0 - 1.6, top + 3.9)], (w1[0], 1, w1[1]), PITCHED)
+                    quad(M, [q(e * g, f0, top - .5), q(e * g, back(top) - .1, top - .5), q(e * g, back(eaves) - .1, eaves), q(e * g, f0, eaves)], (w1[0], 0, w1[1]), BLANK)
+                    quad(M, [q(e * (g + .15), f0 + .15, eaves - .2), q(0, f0 + .15, peak + .25), q(0, f0 - .6, peak + .25), q(e * (g + .15), f0 - .6, eaves - .2)], (w1[0], 1, w1[1]), TRIM)
+                    quad(M, [q(e * (g + .15), f0 + .15, eaves - .2), q(0, f0 + .15, peak + .25), q(0, f0 + .15, peak - .08), q(e * (g - .10), f0 + .15, eaves - .2)], (out[0], 0, out[1]), TRIM)
+                    quad(M, [q(e * g, f0 - .5, eaves), q(0, f0 - .5, peak), q(0, back(peak) - .1, peak), q(e * g, back(eaves) - .1, eaves)], (w1[0], 1, w1[1]), PITCHED)
             a1 = tuple(c + out * (half + .12) - np.array(run) * wide)
-            for e in (-1, 1):
-                _great_window(M, a1, run, m + e * g * .42, g * .55, y + top + .6, y + top + 3.6, 2, 2)
-            _bloom(M, tuple(c + out * (half - .1)), y + top + 8.2, .95)
-            for e in (-1, 1):  # a pinnacle at either side of the gable, crockets up its slopes
-                k = c + out * (half + .05) + np.array(run) * e * (g + .28)
-                M.box(tuple(k), run, (.30, .30), y + top - 2.6, y + top + 5.0, TRIM)
-                o.lathe(M, tuple(k), [(.42, y + top + 5.0), (.42, y + top + 5.15), (.05, y + top + 7.0)], 8, TRIM)
-                _bloom(M, tuple(k), y + top + 6.85, 1.0, 16)
-                for u in (.2, .4, .6, .8):
-                    k = c + out * (half + .1) + np.array(run) * e * (g + .15) * (1 - u)
-                    h = y + top + 4.1 + 4.3 * u
-                    _crocket(M, tuple(k), h, .46, tuple(np.array(run) * e), 12)
-        o.battlements(M, [tuple(at(p, q, 0)[[0, 2]]) for p, q in (flat(l, w) if np.dot(o.out(np.subtract(at(l, w, 0)[[0, 2]], at(l, -w, 0)[[0, 2]])), d) > 0 else flat(l, w)[::-1])], y + top, 1.3, .4, True, TRIM, 1.4)
+            G = lambda x, h, z=.10: at(0, 0, h) + np.array([out[0] * (f0 + z) + run[0] * x, 0, out[1] * (f0 + z) + run[1] * x])
+            lights = ((-g * .42, g * .55, 2), (g * .42, g * .55, 2)) if road else ((0, 2.0, 3),)
+            for x, ww, many in lights:
+                _great_window(M, a1, run, m + x, ww, y + top + 2.0, y + top + 4.7, many, 2)
+                bow = [(u, top + 5.05 + 1.35 * (.62 * math.sin((1 - abs(u)) * math.pi / 2) + .38 * (1 - abs(u)) ** 4)) for u in np.linspace(-1, 1, 15)]  # a hood in a double curve, with a leaf on its point
+                for (u0, h0), (u1, h1) in zip(bow, bow[1:]):
+                    M.bar(G(x + u0 * (ww / 2 + .30), h0), G(x + u1 * (ww / 2 + .30), h1), .20, .13, K.BOX, kind=TRIM)
+                _bloom(M, tuple(G(x, 0, .12)[[0, 2]]), y + top + 6.3, 1.05, 24)
+                for u in (-.55, .55):
+                    _crocket(M, tuple(G(x + u * (ww / 2 + .30), 0, .12)[[0, 2]]), y + top + 5.95, .30, tuple(np.array(run) * np.sign(u)), 12)
+            if road:  # a slim shaft between the two, with its own leaf
+                M.bar(G(0, top + 1.2, .08), G(0, top + 6.9, .08), .17, .17, K.BOX, kind=TRIM)
+                _bloom(M, tuple(G(0, 0, .12)[[0, 2]]), y + top + 6.85, 1.15, 24)
+            for u in np.linspace(-1, 1, 6 if road else 4):  # blank panels under the windows
+                with wearing(M, TRIM=(K.STONE, "#948b7c", WHOLE)):
+                    x = u * (g - .62)
+                    quad(M, [G(x - .24, top + .55, .012), G(x + .24, top + .55, .012), G(x + .24, top + 1.35, .012), G(x, top + 1.6, .012), G(x - .24, top + 1.35, .012)], (out[0], 0, out[1]), TRIM)
+            M.bar(G(0, peak + .2, -.1), G(0, peak + .75, -.1), .22, .22, K.BOX, kind=TRIM)
+            for e in (-1, 1):  # square piers either side, cut off flat under a cap
+                k = c + out * (half + .05) + np.array(run) * e * (g + .22)
+                M.box(tuple(k), run, (.32, .32), y + top - .1, y + top + 7.2, TRIM)
+                M.box(tuple(k), run, (.42, .42), y + top + 7.2, y + top + 7.42, TRIM, under=True)
+                M.box(tuple(k), run, (.37, .37), y + top + 5.5, y + top + 5.66, TRIM, under=True)
+        o.battlements(M, [tuple(at(p, q, 0)[[0, 2]]) for p, q in (flat(l, w) if np.dot(o.out(np.subtract(at(l, w, 0)[[0, 2]], at(l, -w, 0)[[0, 2]])), d) > 0 else flat(l, w)[::-1])], y + top, 1.9, .4, True, TRIM, 1.5)
         # turrets: brown below, pale above, a stone cone with a cross of leaves on it
         for f in (-1, 1):
             for e in (-1, 1):
                 t = at.aside(f * l, e * w)
-                r = 1.62
+                r = 1.72
                 p = t.spot
                 turn = math.pi / 8 + math.atan2(d[1], d[0])
                 with wearing(M, BLANK=smooth):  # round, and smooth, to where the pale stone begins
                     o.lathe(M, p, [(r * 1.15, y - 1.4), (r * 1.15, y + .42), (r * 1.04, y + .60), (r * 1.04, y + split)], 48, BLANK, start=turn)
                 with wearing(M, BLANK=pale):
-                    o.lathe(M, p, [(r, y + split), (r, y + top + 2.4)], 8, BLANK, start=turn)
-                for h in (*bands, split, 35.4, top - .3):
+                    o.lathe(M, p, [(r, y + split), (r, y + top + 5.1)], 8, BLANK, start=turn)
+                for h in (*bands, split, seat, top):
                     with wearing(M, TRIM=belt if h < 35 else pale):
-                        o.lathe(M, p, [(r, y + h - .6), (r * 1.2, y + h - .1), (r * 1.2, y + h + .15), (r, y + h + .45)], 48 if h < split else 8, TRIM, start=turn)
+                        lip = r + (.36 if h > 35 else .22)
+                        o.lathe(M, p, [(r, y + h - .42), (lip, y + h - .10), (lip, y + h + .10), (r, y + h + .30)], 48 if h < split else 8, TRIM, start=turn)
                     with wearing(M, TRIM=soot):
-                        o.lathe(M, p, [(r, y + h - .95), (r * 1.075, y + h - .72), (r * 1.075, y + h - .46)], 48 if h < split else 8, TRIM, start=turn)
+                        o.lathe(M, p, [(r, y + h - .62), (r * 1.05, y + h - .48), (r * 1.05, y + h - .34)], 48 if h < split else 8, TRIM, start=turn)
                 with wearing(M, TRIM=soot):  # the eight sides above die into the round below in pointed hollows
                     for i in range(8):
                         w0 = turn + (i + .5) * math.pi / 4
@@ -1472,34 +1504,31 @@ def _london_tower(M, b, s, W):
                         for sg in (1, -1):
                             for q0, q1, t0, t1 in ((.30, .22, 0, .9), (.22, .11, .9, 1.7), (.11, 0, 1.7, 2.3)):
                                 a0, a1, b0, b1 = ring(sg * q0), ring(sg * q1), ring(sg * max(q0 - .09, 0)), ring(sg * max(q1 - .09, 0))
-                                quad(M, [(a0[0], y + 21.9 + t0, a0[1]), (b0[0], y + 21.9 + t0, b0[1]), (b1[0], y + 21.9 + t1, b1[1]), (a1[0], y + 21.9 + t1, a1[1])], (math.cos(w0), 0, math.sin(w0)), TRIM)
+                                quad(M, [(a0[0], y + split - 3.2 + t0, a0[1]), (b0[0], y + split - 3.2 + t0, b0[1]), (b1[0], y + split - 3.2 + t1, b1[1]), (a1[0], y + split - 3.2 + t1, a1[1])], (math.cos(w0), 0, math.sin(w0)), TRIM)
                 with wearing(M, TRIM=(K.STONE, "#948b7c", WHOLE)):  # blind lights carved in each side over the cornice
                     for i in range(8):
                         w0 = turn + (i + .5) * math.pi / 4
                         way, along = np.array([math.cos(w0), math.sin(w0)]), np.array([-math.sin(w0), math.cos(w0)])
                         for x in (-.27, .27):
                             q = np.array(p) + way * (r * math.cos(math.pi / 8) + .012) + along * x
-                            for h0, h1 in ((.35, 1.75), (-3.4, -.85)):
+                            for h0, h1 in ((1.0, 3.7),):
                                 quad(M, [(q[0] + along[0] * v, y + top + h, q[1] + along[1] * v) for v, h in ((-.18, h0), (.18, h0), (.18, h1 - .24), (0, h1), (-.18, h1 - .24))], (way[0], 0, way[1]), TRIM)
-                up = y + top + 2.4
-                o.lathe(M, p, [(r, up - .7), (r * 1.16, up - .25), (r * 1.2, up + .25), (r * 1.02, up + .4)], 8, TRIM, start=turn)
+                up = y + top + 5.1
+                o.lathe(M, p, [(r, up - .5), (r * 1.10, up - .15), (r * 1.13, up + .22), (r * 1.02, up + .4)], 8, TRIM, start=turn)
                 with wearing(M, TRIM=(K.STONE, "#8f887a", .55)):
-                    o.lathe(M, p, [(r * 1.02, up + .4), (.13, up + 6.6)], 8, TRIM, start=turn)
-                _cross(M, p, up + 6.45, 2.75, tuple(d))
-                for h0 in (3.5, 13.4, 21.0, 29.6, 37.4):  # slits
-                    for way in (d * f, n * e):
-                        q = np.array(p) + way * r * (1.04 if h0 < split else math.cos(math.pi / 8))  # on the face of the shaft: round below, eight-sided above
-                        with wearing(M, TRIM=(K.STONE, "#b1a897", WHOLE)):
-                            M.box(tuple(q), tuple(o.out(way)), (.27, .06), y + h0 - .22, y + h0 + 1.92, TRIM)
-                        M.box(tuple(q), tuple(o.out(way)), (.13, .07), y + h0, y + h0 + 1.7, GLASS)
+                    o.lathe(M, p, [(r * 1.02, up + .4), (.13, up + 6.9)], 8, TRIM, start=turn)
+                _cross(M, p, up + 6.75, 2.75, tuple(d))
         # the roof: steep slate cut off short, a crest of lead, and the crown
-        rl, rw, peak = l - .7, w - .7, 13.4
+        rl, rw, peak = l - .7, w - .7, 15.7
         with wearing(M, PITCHED=(K.SLATE, "#727a70", 0)):  # green Westmorland slate
             loft(M, at, flat(rl, rw), top + .1, flat(1.25, 2.5), top + peak, PITCHED)
-            for f in (1, -1):  # small dormers high on the slopes over the road
-                e_ = rl - (rl - 1.25) * .56
-                block(M, at, *sorted((f * (e_ - 1.4), f * (e_ + .25))), -.55, .55, top + peak * .50, top + peak * .50 + 1.5, TRIM)
-                quad(M, [at(f * (e_ + .27), v, top + peak * .5 + g) for v, g in ((-.34, .2), (.34, .2), (.34, .9), (0, 1.25), (-.34, .9))], (d[0] * f, 0, d[1] * f), GLASS)
+        u = 1 - 1.15 / peak  # a row of round vents under the crest
+        for f in (1, -1):
+            for put, many, span in ((lambda x, z: at(f * (rl + (1.25 - rl) * u + z), x, top + peak * u + z * .25), 6, 2.2), (lambda x, z: at(x, f * (rw + (2.5 - rw) * u + z), top + peak * u + z * .4), 3, .95)):
+                for x in np.linspace(-span, span, many):
+                    for wide_, deep, wear in ((.46, .10, "#8d938a"), (.30, .13, "#14171a")):
+                        with wearing(M, TRIM=(K.METAL, wear, 0)):
+                            M.bar(put(x, -.3), put(x, deep), wide_, sort=K.ROD, kind=TRIM)
         with wearing(M, TRIM=(K.METAL, "#4a4e49", 0)):
             for (h0, h1, g0, g1) in ((0, .35, .05, .35), (.35, .8, .35, .35), (.8, 1.0, .35, .1)):
                 loft(M, at, flat(1.25 + g0, 2.5 + g0), top + peak + h0, flat(1.25 + g1, 2.5 + g1), top + peak + h1, TRIM, top=TRIM)
@@ -1571,24 +1600,26 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
     s = s0 + (s1 - s0) * u
     c = b.at(s, v)
     line = y0 * (1 - u) + y1 * u - dip * 4 * u * (1 - u)
-    gap = np.maximum(deep * (4 * u * (1 - u)) ** .62, .62)  # at either end the ribs lie on each other
+    gap = np.maximum(deep * (4 * u * (1 - u)) ** .62, .74)  # at either end the ribs lie on each other
     lo, hi = line - gap * .5, line + gap * .5
     A, B = np.column_stack([c[:, 0], lo, c[:, 1]]), np.column_stack([c[:, 0], hi, c[:, 1]])
     with _painted(M, BLUE):
         for i in range(n):
-            for P, tall in ((A, .66), (B, .56)):  # a box of plates between two broader ones
+            for P, tall in ((A, .66), (B, .72)):  # a box of plates between two broader ones, that lie two deep, on angles
                 M.bar(P[i], P[i + 1], .56, tall, K.BOX)
                 for e in (1, -1):
-                    M.bar(P[i] + (0, e * tall / 2, 0), P[i + 1] + (0, e * tall / 2, 0), .78, .06, K.BAR)
-            if .62 < max(gap[i], gap[i + 1]) < 1.35:  # and just before that a plate closes what is between them
+                    M.bar(P[i] + (0, e * tall / 2, 0), P[i + 1] + (0, e * tall / 2, 0), .78, .05, K.BAR)
+                    M.bar(P[i] + (0, e * (tall / 2 - .04), 0), P[i + 1] + (0, e * (tall / 2 - .04), 0), .70, .05, K.BAR)
+                    M.bar(P[i] + (0, e * (tall / 2 - .10), 0), P[i + 1] + (0, e * (tall / 2 - .10), 0), .60, .09, K.BAR)
+            if .74 < max(gap[i], gap[i + 1]) < 1.45:  # and just before that a plate closes what is between them
                 M.bar((A[i] + B[i]) / 2, (A[i + 1] + B[i + 1]) / 2, .30, (gap[i] + gap[i + 1]) / 2, K.BOX)
     with _painted(M, WHITE):
         for i in range(1, n):
             if gap[i] > 1.4:
-                M.bar(A[i], B[i], .36, .24, K.BOX)
+                M.bar(A[i], B[i], .40, .30, K.BOX)
             if gap[i] + gap[i + 1 if i + 1 <= n else i] > 3.2 and i < n - 1:
-                M.bar(A[i], B[i + 1], .32, .17, K.BOX)
-                M.bar(B[i], A[i + 1], .32, .17, K.BOX)
+                M.bar(A[i], B[i + 1], .32, .25, K.BOX)
+                M.bar(B[i], A[i + 1], .32, .25, K.BOX)
             if gap[i] > 1.4:  # the plates the braces meet on
                 for P, e in ((A, 1), (B, -1)):
                     t = (P[i + 1] - P[i]) / np.linalg.norm(P[i + 1] - P[i])
@@ -1596,13 +1627,13 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
             y = float(b.deck(s[i]))
             if lo[i] - y > 1.0:
                 M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .15, sort=K.ROD)
-                M.bar((A[i][0], lo[i] - 1.25, A[i][2]), (A[i][0], lo[i] - .30, A[i][2]), .30, .24, K.BAR)  # it hangs in a fork, by a pin
-                M.bar((A[i][0], lo[i] - 1.42, A[i][2]), (A[i][0], lo[i] - 1.22, A[i][2]), .24, .20, K.BAR)
+                M.bar((A[i][0], lo[i] - 1.25, A[i][2]), (A[i][0], lo[i] - .30, A[i][2]), .24, .20, K.BAR)  # it hangs in a fork, by a pin
+                M.bar((A[i][0], lo[i] - 1.42, A[i][2]), (A[i][0], lo[i] - 1.22, A[i][2]), .20, sort=K.ROD)
                 M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], y + .34, A[i][2]), .34, .34, K.BAR)  # it lands on the edge beam of the deck, behind the parapet
                 M.bar((A[i][0], y + .34, A[i][2]), (A[i][0], y + .85, A[i][2]), .24, sort=K.ROD)
                 if lo[i] - y > 7:  # and is drawn tight by a sleeve halfway up
                     h_ = y + (lo[i] - y) * .42
-                    M.bar((A[i][0], h_ - .42, A[i][2]), (A[i][0], h_ + .42, A[i][2]), .21, sort=K.ROD)
+                    M.bar((A[i][0], h_ - .36, A[i][2]), (A[i][0], h_ + .36, A[i][2]), .19, sort=K.ROD)
     return s
 
 
@@ -1800,13 +1831,15 @@ def tower_bridge(M, b, where, rng):
         pin = f + (g - f) * .69
         for side in (1, -1):
             v = side * (W - .46)  # the parapet stands outside the hangers
-            yf, yp, yg = float(b.deck(f)) + 26.6, float(b.deck(pin)) + 2.3, float(b.deck(g)) + 10.6
-            _chain(M, b, f, yf, pin, yp, v, 3.7, 16, 4.0)
-            slot = Place(b, f, v, yf)  # a dressed block with a hood stands round the slot where they go into the turret
+            yf, yp, yg = float(b.deck(f)) + 31.0, float(b.deck(pin)) + 2.3, float(b.deck(g)) + 10.6
+            v = side * (W - .46 + .25 * np.linspace(1, 0, 17) ** 12)  # it leans out a hand's breadth, to the middle of its turret
+            _chain(M, b, f, yf, pin, yp, v, 4.0, 16, 4.0)
+            v = side * (W - .46)
+            slot = Place(b, f, side * (W - .21), yf)  # they go in through a dark slot in the turret, under a thin hood of stone
             with wearing(M, TRIM=(K.STONE, "#b5ac9c", WHOLE)):
                 with wearing(M, TRIM=(K.METAL, "#14171a", 0)):  # the slot itself
-                    block(M, slot, *sorted((-e * .3, e * .30)), -.42, .42, -1.1, 1.2, TRIM)
-                for v0, v1, h0, h1, stand in ((-.72, -.42, -1.1, 1.2, .72), (.42, .72, -1.1, 1.2, .72), (-.82, .82, 1.2, 1.5, .92), (-.72, .72, -1.45, -1.1, .80)):
+                    block(M, slot, *sorted((-e * .3, e * .56)), -.46, .46, -1.05, 1.35, TRIM)
+                for v0, v1, h0, h1, stand in ((-.62, -.46, -1.05, 1.35, .60), (.46, .62, -1.05, 1.35, .60), (-.70, .70, 1.35, 1.50, .82), (-.42, .42, 1.50, 1.62, .70), (-.62, .62, -1.20, -1.05, .66)):
                     block(M, slot, *sorted((-e * .3, e * stand)), v0, v1, h0, h1, TRIM, foot=True)
             _chain(M, b, pin, yp, g, yg, v, 2.2, 8, .7)
             c = Place(b, pin, v, yp)
@@ -1929,10 +1962,17 @@ def layout(b) -> None:
         b.strips = [(-8.2, -5.6, .17, "foot", (0, 0)), (-5.33, 5.33, 0, "cars", (1, 1)), (5.6, 8.2, .17, "foot", (0, 0))]  # up to the hangers
     elif was == "manhattan":  # from Manhattan: trains beneath the upper roads, a path of its own either side
         b.strips = [(-17.7, -15.2, 0, "cycle", (1, 1)), (-13.9, -6.8, 0, "rail", (1, 1)), (-13.9, -6.8, 6.1, "cars", (0, 2)), (-5.5, 5.5, 0, "cars", (2, 1)), (6.8, 13.9, 0, "rail", (1, 1)), (6.8, 13.9, 6.1, "cars", (2, 0)), (15.2, 17.7, 0, "foot", (0, 0))]
+    elif was == "galata":  # trams in the middle, three lanes either side of them, and room for the anglers
+        b.strips = [(-20.6, -14.6, .17, "foot", (0, 0)), (-14.3, -3.9, 0, "cars", (0, 3)), (-3.5, 3.5, 0, "rail", (1, 1)), (3.9, 14.3, 0, "cars", (3, 0)), (14.6, 20.6, .17, "foot", (0, 0))]
     if b.strips:
         north = b.c[-1][1] < b.c[0][1]
         if north == (was != "brooklyn"):  # drawn the other way
             b.strips = [(-v1, -v0, up, use, (back, on)) for v0, v1, up, use, (on, back) in b.strips[::-1]]
 
 
-MAKE = {"tower bridge": tower_bridge}
+def _galata(M, b, where, rng):
+    from .galata import galata
+    galata(M, b, where, rng)
+
+
+MAKE = {"tower bridge": tower_bridge, "galata": _galata}

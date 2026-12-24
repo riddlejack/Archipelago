@@ -235,13 +235,14 @@ export class Furniture {
 
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
-    const put = (kind: 'scooter' | 'motorcycle', x: number, z: number, yaw: number, tint: number): void => {
+    const put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
       if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
+      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
       this.count.bikes++;
     };
     rows.bays(slots, bikes, put);
     rows.strips(put, (x, z, r, on) => this.clear(x, z, 0.35) && (on || this.open(x, z, r)), (r) => this.span(r, 3));
+    rows.bicycles(this.cc, put, (x, z, r) => this.clear(x, z, 0.3) && this.open(x, z, r), (r) => this.span(r, 3));
   }
 
   /** Hoops, and whichever bicycles are locked to them. */
@@ -574,6 +575,8 @@ export class Furniture {
       if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
+      // and a street at the edge of a downtown, by a lake say, had its wires buried with the rest
+      if (us && !WEST.has(this.rc) && !rural && [[250, 0], [-250, 0], [0, 250], [0, -250]].some(([a, b]) => this.built.density(m.x + a, m.z + b) > 0.4)) continue;
       if (bright.some((b) => Math.hypot(b[0] - m.x, b[2] - m.z) < 70 + r.line.len / 2)) continue; // nor has a square of lit boards any
       if (hash(row0(r), 661) > side.wires * (rural ? 0.75 : 1.15)) continue;
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;

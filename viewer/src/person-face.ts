@@ -69,9 +69,10 @@ export function headAt(kit: Kit, clock: N, level: 0 | 1 | 2, from: N, kind: N, l
   });
   if (level === 0) If(kind.greaterThan(Kind.BEARD - 0.5), () => {
     // a strip of beard hangs from where it is rooted: x across it, y down it
-    const lip = smoothstep(1.562, 1.567, at.y).mul(smoothstep(0.034, 0.028, at.x.abs())).toVar(), go = normalize(vec3(n.x.mul(0.45).add(at.x.sign().mul(lip).mul(0.8)), -1, n.z.mul(0.55))).toVar(), across = normalize(n.cross(go)).toVar(), long = line.mul(0.006).add(0.008).add(fract(l6.x).mul(0.016).mul(chin)).mul(mix(float(1), float(0.55), lip)).toVar();
+    const lip = smoothstep(1.562, 1.567, at.y).mul(smoothstep(0.034, 0.028, at.x.abs())).toVar(), go = normalize(vec3(n.x.mul(0.45).add(at.x.sign().mul(lip).mul(0.8)), -1, n.z.mul(0.55))).toVar(), across = normalize(n.cross(go)).toVar(), long = line.mul(0.006).add(0.008).add(fract(l6.x).mul(0.016).mul(chin)).mul(mix(float(1), float(0.55), lip)).toVar(), full = smoothstep(0.15, 0.70, beard).max(lip).toVar(); // at the edge of a beard they are short and fine
+    long.mulAssign(full.mul(0.65).add(0.35));
     p.addAssign(vec3(0, -0.030, 0.004).mul(chin).mul(fract(l6.x)).mul(0.8));
-    p.addAssign(go.mul(long.mul(uv.y)).add(across.mul(uv.x.sub(0.5)).mul(chin.mul(fract(l6.x)).mul(0.008).add(0.0075)).mul(uv.y.mul(-0.35).add(1))));
+    p.addAssign(go.mul(long.mul(uv.y)).add(across.mul(uv.x.sub(0.5)).mul(chin.mul(fract(l6.x)).mul(0.008).add(0.0075)).mul(uv.y.mul(-0.35).add(1)).mul(full.mul(0.55).add(0.45))));
     n.assign(normalize(n.add(vec3(0, 0.25, 0)).add(across.mul(uv.x.sub(0.5)).mul(0.5))));
     If(l6.x.lessThan(1.5).or(whiskers(l6.x, at).lessThan(0.5)), () => { p.assign(vec3(0, 1.62, 0)); });
     uv.assign(vec2(uv.x.mul(0.94).add(0.03).add(tag.mul(0.5).floor()).mul(0.125).add(0.5), uv.y.mul(0.42).add(0.02)));
@@ -109,6 +110,9 @@ export function paintHead(B: Bare): void {
   If(kind.lessThan(0.5), () => {
     const u = uv.x.clamp(0.004, 0.996).toVar(), old = smoothstep(0.42, 0.80, age).toVar(), few = smoothstep(0.24, 0.12, age).toVar(), tile = (k: N, du = 0, dv = 0): N => { const t = texture(kit.skin, vec2(u.add(k).add(du).mul(0.25), uv.y.add(dv))).rgb; return t.mul(t).mul(2); };
     const much = mix(tile(female), tile(female.add(2)), old).toVar();
+    // from further off a nostril is a hint of shade, not a black spot
+    const afar = smoothstep(0.0012, 0.0032, w).toVar();
+    much.assign(max(much, vec3(0.66, 0.58, 0.55).mul(afar)));
     // a neck runs into the trunk below it, whatever the picture has there
     much.assign(mix(much, LIMB(), smoothstep(1.550, 1.505, fy)));
     const grey = dot(much, vec3(0.3, 0.6, 0.1)).toVar();
@@ -136,11 +140,14 @@ export function paintHead(B: Bare): void {
       const jaw = x.y.mul(oneMinus(m.g.mul(1.6)).clamp(0, 1)).toVar(), bristle = smoothstep(mix(float(0.42), float(0.12), wide), mix(float(0.62), float(0.42), wide), m.b);
       c.assign(mix(c, mix(c.mul(vec3(0.72, 0.74, 0.78)), hair, 0.25), jaw.mul(man).mul(oneMinus(few)).mul(0.24)));
       c.assign(mix(c, hair.mul(0.8), jaw.mul(some).mul(0.22).add(bristle.mul(some).mul(0.60)).clamp(0, 0.85)));
-      const thick = smoothstep(0.10, 0.36, jaw.add(strand.sub(0.5).mul(0.30))).mul(full).toVar();
+      // (far off so few points carry it that a hard edge would make it a disc)
+      const thick = (near ? smoothstep(0.10, 0.36, jaw.add(strand.sub(0.5).mul(0.30))) : smoothstep(0.0, B.level === 1 ? 0.55 : 0.95, jaw).mul(B.level === 1 ? 0.9 : 0.62)).mul(full).toVar();
+      // round a beard the hairs stand ever thinner, and end nowhere
+      c.assign(mix(c, mix(c.mul(vec3(0.72, 0.74, 0.78)), hair, 0.55), smoothstep(0, 0.30, jaw).mul(full).mul(strand.mul(0.5).add(0.35))));
       c.assign(mix(c, hair.mul(strand.mul(0.9).add(0.35)), thick.mul(0.9))); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
       if (near) slope.assign(vec2(strand.sub(0.5).mul(1.0), 0).mul(thick));
       // brows: so many of their hairs as somebody has
-      const bush = own(seed, 6.3), least = mix(bush.mul(-0.24).add(0.34), bush.mul(-0.26).add(0.40), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(0.14), m.r).mul(mix(float(0.92), float(0.62), max(few, smoothstep(0.75, 0.95, age).mul(female))));
+      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.26).add(0.40), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), m.r).mul(mix(float(0.92), float(0.62), max(few, smoothstep(0.75, 0.95, age).mul(female))));
       c.assign(mix(c, mix(hair.mul(0.50), c.mul(0.45), 0.3), brow.mul(mix(smoothstep(least, 0.85, m.r).mul(0.55).add(0.50), float(0.78), wide))));
       if (near) {
         // furrows and folds are as deep as they are dark
@@ -165,6 +172,9 @@ export function paintHead(B: Bare): void {
     const crop = select(fy.greaterThan(1.722), q.xz, vec2(q.x.atan(q.z.add(0.012)).mul(0.085), fy)).toVar();
     const shade = l(7).z.toVar(), side = smoothstep(0.052, 0.066, fx).toVar(), fine = near ? mix(noise(vec2(q.x.mul(46), fy.mul(7))).b, noise(vec2(fy.mul(42).add(q.z.mul(20)), q.z.mul(7).sub(fy.mul(4)))).b, side).toVar() : float(0.5), grain = near ? smoothstep(0.38, 0.62, noise(crop.mul(47)).b.add(noise(crop.yx.mul(vec2(131, 109))).g).mul(0.5)).sub(0.5).mul(smoothstep(0.0011, 0.0004, w)).mul(0.26).add(0.80) : float(0.9);
     const cr = B.crease.toVar(), shorn = step(abs(shade.sub(0.82)), 0.01).mul(step(l(0).w, 0.5)).toVar(), thick = smoothstep(-0.004, mix(float(0.013), float(0.034), shorn), cr.add(fine.sub(0.5).mul(0.020))), wisp = near ? smoothstep(0.60, 0.72, fine).mul(smoothstep(-0.013, 0.002, cr)).mul(0.45) : float(0);
+    // hair shades the skin it stands over: a finger's breadth of the brow, and the sides of a face between long hair
+    const under = smoothstep(-0.022, -0.001, cr).mul(0.75).max(smoothstep(0.050, 0.072, fx).mul(female).mul(smoothstep(1.500, 1.530, fy)).mul(0.5)).mul(step(0.3, shade)).mul(oneMinus(shorn)).toVar();
+    c.mulAssign(mix(vec3(1), mix(vec3(0.62, 0.50, 0.47), vec3(0.66, 0.62, 0.60), dark), under));
     const roots = max(thick.mul(grain), wisp).mul(mix(shade, noise(crop.mul(29)).r.mul(0.5).add(0.36), shorn)).mul(select(abs(shade.sub(0.45)).lessThan(0.01), smoothstep(1.722, 1.695, fy).mul(1.7), 1)).toVar();
     // a bald head: a horseshoe of what still grows, cut short; above it skin that is blotched by the sun, and shines
     const bare = step(abs(shade.sub(0.2)), 0.02).mul(step(l(0).w, 0.5)).toVar(), sides = smoothstep(1.728, 1.694, fy).mul(smoothstep(0.050, 0.020, q.z)).mul(thick).toVar();
@@ -176,7 +186,7 @@ export function paintHead(B: Bare): void {
       // the edge of the lids: lashes root along the upper one, the lower is pink and wet; and the dark where the lips meet
       const rim = smoothstep(0.30, 0.95, line), upper = smoothstep(1.6290, 1.6335, fy), eyes = smoothstep(1.600, 1.608, fy);
       c.mulAssign(mix(vec3(1), mix(mix(vec3(0.80, 0.55, 0.52), vec3(0.62, 0.52, 0.50), dark), mix(vec3(0.26, 0.20, 0.19), vec3(0.13, 0.10, 0.10), female.mul(oneMinus(few))), upper), rim.mul(eyes).mul(mix(float(0.55), float(1), upper))));
-      c.mulAssign(mix(vec3(1), vec3(0.36, 0.22, 0.21), smoothstep(0.25, 0.9, line).mul(oneMinus(eyes)).mul(0.9)));
+      c.mulAssign(mix(vec3(1), vec3(0.36, 0.22, 0.21), smoothstep(0.25, 0.9, line).mul(oneMinus(eyes)).mul(0.9).mul(oneMinus(afar.mul(0.6)))));
       c.mulAssign(mix(vec3(1), vec3(0.66, 0.50, 0.48), at(0.0245, 1.5625, 0.0075, 0.0055)));
       rough.assign(mix(rough, float(0.30), smoothstep(0.55, 0.9, line).mul(eyes).mul(oneMinus(upper))));
     }

@@ -26,8 +26,8 @@ function opened(v: number[], ring: boolean): number[] {
   return slide(slide(v, Math.min), Math.max);
 }
 
-/** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
+/** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small. */
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
   for (const line of lines) {
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
@@ -47,7 +47,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       const who = field.who, q = field.ways[who];
       whose.push(who);
       if (!q?.kerbed || Math.max(Math.abs(x[i]), Math.abs(z[i])) > half - 6 || houses.count(x[i], z[i], 55) < (BIG.has(q.cls) || houses.close(x[i], z[i]) > 0.3 ? 2 : 4) || goes(x[i], z[i], ox[i], oz[i])) { good.push(false); wide.push(0); wall.push(0); room.push(0); continue; }
-      const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = most * 1.5 + 2.5; // paved to the wall, where one stands not much farther back
+      const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = gardens ? most + 0.9 : Math.max(most * 1.5 + 2.5, houses.close(x[i], z[i]) > 0.36 ? 9 : 0); // (but not over front gardens) paved to the wall, where one stands not much farther back; in the thick of a town in any case
       let hit = Infinity;
       for (let s = 0.9; s < reach; s += 0.45) if (field.read(x[i] + ox[i] * s, z[i] + oz[i] * s) < 0) { hit = s; break; }
       const d = 0.35 + houses.room(x[i] + ox[i] * 0.35, z[i] + oz[i] * 0.35, ox[i], oz[i], reach - 0.35);
@@ -83,12 +83,15 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
   }
 }
 
+/** Where the lanes between the houses are of tar like any street. */
+const TARRED = /^(JP|KR|TW|US|CA|AU|NZ)$/;
 /** What a street with no kerb is laid with from wall to wall, or null if it is none of those. */
-export function bareStone(r: Road, h: Habit): number | null {
+export function bareStone(r: Road, h: Habit, cc = ''): number | null {
   const loose = [...r.said].some((v) => LOOSE.has(v)), narrow = ['residential', 'unclassified', 'living_street', 'service', 'tertiary', 'secondary'].includes(r.cls) && r.w < 6.5;
   if (r.country || r.up || r.deep || r.rail || loose || !(r.cls === 'pedestrian' || r.alley || (narrow && !r.kerbed))) return null;
   const said = [...r.said].find((v) => v in LAID);
   if (said) return LAID[said];
+  if (r.alley && TARRED.test(cc) && r.seed < 0.85) return TAR;
   return r.cls === 'pedestrian' || r.alley || (r.seed * 5.3) % 1 < h.shared * (r.cls === 'living_street' ? 1.5 : 1) ? pick(h.foot, r.seed) : TAR;
 }
 

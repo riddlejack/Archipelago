@@ -111,6 +111,13 @@ class Site {
   }
   /** Whether a bush stands within r metres. */
   bushy(x: number, z: number, r: number): boolean { return this.bushes.some((b) => Math.hypot(b[0] - x, b[1] - z) < b[3] + r); }
+  /** How high whatever grows here comes: the grass, or a bush within three metres. */
+  cover(x: number, z: number): number {
+    const g = this.sward[this.ground.classAt(x, z)];
+    let up = g && g[1] > 0.12 ? g[0] : 0;
+    for (const b of this.scrub) if (Math.hypot(b[0] - x, b[1] - z) < b[3] + 3) up = Math.max(up, b[4]);
+    return up;
+  }
   wet(x: number, z: number): boolean { return this.water.near0?.wet(x, z) ?? false; }
   /** Water, salt or fresh, within r metres. */
   shore(x: number, z: number, r: number): boolean {
@@ -310,7 +317,9 @@ export class Life {
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
       const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12);
       const k = out.length;
-      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, 0.16 + (male ? 0.2 : 0) + r() * 0.12, 0, 0, 0, 0);
+      // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log
+      const calm = 0.16 + (male ? 0.2 : 0) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - 0.25) / 0.2));
+      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, calm + (0.92 - calm) * deep, 0, 0, 0, 0);
       if (t < 420 && placed.some((_, j) => this.meet(out, k, k - (j + 1) * NUM, B.stride, long * 0.8))) { out.length = k; continue; }
       tall.push(size * 1.2);
       placed.push([x, z]);
@@ -462,7 +471,7 @@ export class Life {
     const [X, Y, Z, , R, S, W, w, from, side, up, , ex, ez, , seed] = o.subarray(k, k + NUM), th = t * w + from, p3 = th * 3 + W * 2;
     const x = Math.cos(th) * R + Math.cos(W - th) * S + Math.cos(p3) * R * 0.1, z = Math.sin(th) * R + Math.sin(W - th) * S + Math.sin(p3) * R * 0.1;
     const gx = (-Math.sin(th) * R + Math.sin(W - th) * S - Math.sin(p3) * R * 0.3) * w, gz = (Math.cos(th) * R - Math.cos(W - th) * S + Math.cos(p3) * R * 0.3) * w, pace = Math.max(Math.hypot(gx, gz), 0.001);
-    const nu = Math.abs(w) * 4.3 + 0.08, wide = Math.min(pace * 0.22, 3.2), off = side + Math.sin(t * nu + seed * 37) * wide;
+    const nu = Math.abs(w) * (4.3 - 2.8 * THREE.MathUtils.smoothstep(o[k + 11], 0.45, 0.8)) + 0.08, wide = Math.min(pace * 0.22, 3.2), off = side + Math.sin(t * nu + seed * 37) * wide;
     return [X + x - (gz / pace) * off, Y + ex * Math.cos(th) + ez * Math.sin(th) + up + Math.sin(t * nu * 0.63 + seed * 11) * wide * 0.35, Z + z + (gx / pace) * off];
   }
 
@@ -517,8 +526,12 @@ export class Life {
         p.fine.put(p.all, at * NUM);
         p.px[at] = -1;
       }
-      // a bird in the air under a dozen pixels from tip to tip reads as dirt on the picture
-      for (let i = 0; i < p.n; i++) if (p.px[i] > (beast || p.all[i * NUM + 14] === 1 ? 0.8 : 5.4)) p.plain.put(p.all, i * NUM);
+      // what is too small to be known for an animal reads as dirt on the picture: a bird in the air under a dozen pixels
+      // from tip to tip, or a small one on the ground or the water under five from head to foot. The latter grow in
+      for (let i = 0; i < p.n; i++) {
+        const k = i * NUM, aloft = !beast && p.all[k + 14] === 0, slight = !aloft && p.tall[i] < 0.75, grown = slight ? Math.min(1, Math.max(0, (p.px[i] - 4.6) / 2.4)) : 1;
+        if (p.px[i] > (aloft ? 5.4 : slight ? 4.7 : 0.8)) p.plain.put(p.all, k, 0.45 + 0.55 * grown);
+      }
       p.fine.done(); p.plain.done();
     }
   }

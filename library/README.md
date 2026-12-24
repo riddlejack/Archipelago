@@ -68,8 +68,15 @@ What photos taught, and what is easy to get wrong:
   far it swells under the crown.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
 * A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
+* `pollard`: a tree cut back to its knuckles every winter. `spokes` are its arms; each forks once and ends in fists, and straight shoots stand out of
+  them. `CUT` in `photocopy/library.py` says where squares and avenues are kept so; only low planes among houses are taken for one.
+* A standing dead conifer (`Pinus contorta snag`) is a recipe too: `lost` boughs, twigs with next to no needles. `KILLED` beside `CUT` says where they stand.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
+* Scales too: on a sequoia they are awls that stand off the shoot (`rough` in `scale`), on a cypress they lie flat. An acacia's leaves sit in bunches
+  between its thorns (`sprig`: `thorns`, and on what share of the knots, `armed`).
+* An oak's last leaves ring the bud and spread to the light (`rosette`, how far they lean out). Thrown forward they look like a fanned deck of cards.
+* A twig is thin and dull. Red or orange wood as bright as in a close photo turns a whole gum or magnolia brown from thirty metres.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
   leaf, .032 is corrugated iron), its edge goes up and down (`wave`), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
@@ -87,6 +94,17 @@ What photos taught, and what is easy to get wrong:
 * `<id>.n.webp`, half as large: red and green, the way each point faces; blue, what it is (76 twig, 158 leaf, 255 flower: far apart, because small pictures packed hard bleed into each other).
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
+
+## Clipped hedges
+
+What one sees of a hedge under the shears is the ends of its shoots, hundreds of them, with the dark of the inside between the leaves. So
+`photocopy/library/hedge/` has two handfuls of such a face for each kind, seen from in front: box, privet, hawthorn, yew, Italian cypress,
+cherry laurel, oleander and hibiscus, true to size (`across` in `hedge.json`: how many metres a picture is wide). The pictures are laid out as
+those of the shrubs are. A hedge that has none of its own wears its nearest kin's, by `for`. Recipes: [`make/hedges.py`](make/hedges.py).
+
+```
+python library/make/hedges.py buxus      # a few seconds
+```
 
 `bark/<id>.webp` is a tile of bark, colour above and height below; `bark/bark.json` says how many metres it covers.
 
@@ -107,6 +125,13 @@ triangles with them as without, and a file is about 60 KB. Recipes are in [`make
 ```
 python library/make/brush.py rosa-canina      # a few seconds; without a name, all of them
 ```
+
+A world lends its bushes twigs in the order they stand in its list, twelve kinds at most: the viewer's sheet of small drawings holds no more.
+A kind past that wears the plain leaves of its body.
+
+Ferns and bracken are made the same way by `fern()` in that file: the pictures are two whole fronds, or two side branches of bracken, and
+`many`, `out` and `up` say how the viewer holds the fronds. Cousins may wear each other's twigs only on a like body: what grows as a protea,
+gorse, broom, lavender, dwarf pine or fern lends to its own form and borrows from it alone (`STRICT` in `photocopy/library.py`).
 
 `brush.json` says for each which body it goes on, how long its twigs are, how much it flowers, and `for`, its kin. The pictures lie side by side.
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what

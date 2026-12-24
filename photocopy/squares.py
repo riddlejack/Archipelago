@@ -10,7 +10,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, spatial
 
-from . import surface
+from . import embank, surface
 
 CELL = 2.0  # how far apart the points are: the ground is not flat
 MOST = 160_000  # square metres of it at most, the nearest first
@@ -124,10 +124,15 @@ def lay(w, houses: list, found: list, tint, high: float) -> None:
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
     fronts = (shapely.STRtree(houses) if len(houses) else None, houses)
+    walls = embank.cut(w) if found else None
     old = w.data.get("squares")
     P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
     for g, laid in found:
         way, off = heading(g, fronts)
+        if walls is not None and walls.intersects(g):
+            g = shapely.make_valid(g.difference(walls))
+            if g.is_empty:
+                continue
         a, b, c, d = g.bounds
         xs, zs = np.arange(math.floor(a / CELL) * CELL, c, CELL), np.arange(math.floor(b / CELL) * CELL, d, CELL)
         cells = shapely.box(np.repeat(xs, len(zs)), np.tile(zs, len(xs)), np.repeat(xs, len(zs)) + CELL, np.tile(zs, len(xs)) + CELL)

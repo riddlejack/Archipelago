@@ -150,7 +150,7 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false, steps);
     roads.lay();
     s.decks = roads.decks;
     s.roads = roads;
@@ -233,7 +233,7 @@ export class Street {
     s.group.add(f.group);
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -311,7 +311,7 @@ export class Street {
     const g = this.site, w = this.walkers;
     if (!g) return;
     const about = this.doings?.all.filter((k) => k.party.band && k.party.find).map((k) => ({ k, x: 0, z: 0, r: k.party.band! })) ?? [];
-    w.round = { room: (x, z, r) => g.room(x, z, r), free: (x, z, r, steep) => g.free(x, z, r, steep), bands: (time) => about.filter((b) => { if (!b.k.here) return false; b.k.party.find!(time); b.x = b.k.party.x; b.z = b.k.party.z; return true; }) };
+    w.round = { room: (x, z, r) => g.room(x, z, r), free: (x, z, r, steep) => g.free(x, z, r, steep), step: (x, z) => g.free(x, z, 0.3, 1, true), bands: (time) => about.filter((b) => { if (!b.k.here) return false; b.k.party.find!(time); b.x = b.k.party.x; b.z = b.k.party.z; return true; }) };
     w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3) && !g.wet(p.x, p.z)));
   }
 
@@ -338,6 +338,8 @@ export class Street {
     // while the clock is dragged about, whoever is out at both hours goes on from where they were
     if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; }
     this.at = time;
+    const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
+    this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
@@ -670,12 +672,12 @@ export class Street {
   }
   /** In a crowd people make room for whoever looks on among them, as for anybody else who stands there. */
   private elbow(out: PersonAt[], from: number, walking: number, e: THREE.Vector3): void {
-    const ROOM = 1.25;
+    // whoever stood within 2.4 m stands between 1.5 and 2.4 m off, so that nobody ends up in another; whoever sits keeps their chair
     for (let i = from; i < out.length; i++) {
-      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz);
+      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz), sits = /^sit/.test(o.act ?? ''), ROOM = sits ? 0.8 : 2.4, NEAREST = sits ? 0.8 : 1.5;
       if (d >= ROOM || e.y < o.y - 0.3 || e.y > o.y + 2.6) continue;
-      const k = (ROOM - d) * smooth(2.6, 2.0, e.y - o.y), a = hash(o.seed, 99) * 6.283, ux = d > 0.05 ? dx / d : Math.sin(a), uz = d > 0.05 ? dz / d : Math.cos(a);
-      this.aside({ o, free: true, up: i >= walking && this.high[i - walking], x: o.x, z: o.z, mx: ux * k, mz: uz * k }, ROOM);
+      const k = (NEAREST + d * (1 - NEAREST / ROOM) - d) * smooth(2.6, 2.0, e.y - o.y), a = hash(o.seed, 99) * 6.283, ux = d > 0.05 ? dx / d : Math.sin(a), uz = d > 0.05 ? dz / d : Math.cos(a);
+      this.aside({ o, free: true, up: i >= walking && this.high[i - walking], x: o.x, z: o.z, mx: ux * k, mz: uz * k }, NEAREST);
     }
   }
   /** One step to the side, no further than the wall or the kerb. */

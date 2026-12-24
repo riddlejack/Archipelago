@@ -42,14 +42,22 @@ interface Lot {
 }
 
 const GREY = [1.08, 1, 0.86];
-/** The usual colour of the rock a country is made of (linear), where its geology is known. */
+/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is. */
 export function usualRock(doc: WorldDoc): readonly number[] | null {
+  const wall = doc.cliffs?.stone?.mean;
+  if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** A river's stones come from everywhere up the valley, and most of that is the valley's own rock; dry, they are dusted paler than a clean break of it. */
 export const gathered = (any: number, rock: number): number => any ** 0.08 * Math.min(1, rock * 1.15) ** 0.92;
 /** A river's worth of stone colours, the same as the gravel's: most are grey, some warm, a few pale or rusty. */
 const DYES = [[1, 1, 1.02], [0.8, 0.82, 0.86], [1.1, 1, 0.86], [1.55, 1.5, 1.42], [1.05, 0.78, 0.62], [0.62, 0.63, 0.66], [0.95, 1, 0.92]], SHARE = [0.34, 0.54, 0.74, 0.81, 0.88, 0.95, 1];
+/**
+ * The widest stone that a river has brought here, in metres, from how fast it runs on an ordinary day. In flood it runs about 1.7
+ * times that, and a current of v metres a second rolls stones of (v / 0.18) ** 2.05 millimetres (Costa 1983, from floods and the
+ * stones they moved): a valley river carries cobbles, only a torrent carries what one could not lift.
+ */
+export const carried = (runs: number): number => Math.min(5.5, ((runs * 1.7) / 0.18) ** 2.05 / 1000);
 const pick = (r: number): number => SHARE.findIndex((s) => r <= s);
 
 /** One broken rock as the space inside a dozen planes. Two of them that are a pair stand for a joint in the stone. */
@@ -253,6 +261,11 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
+  /** Is this a road's shoulder, which its builders cleared and graders still scrape? */
+  private wayside(x: number, z: number): boolean {
+    for (let i = 0; i < 12; i++) { const r = 1.5 * (1 + (i % 3)), a = i * 1.832; if (this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r) === ASPHALT) return true; }
+    return false;
+  }
   /** Does the rock come up, or the ground break off, within a stone's roll of here? */
   private craggy(x: number, z: number): boolean {
     for (let i = 0; i < 12; i++) { const r = 12 + 14 * (i % 3), a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (this.ground.classAt(u, v) === ROCK || this.ground.slope(u, v) > 0.6) return true; }
@@ -278,7 +291,7 @@ export class Rocks {
       // a block as big as a car stands where the ground is broken; out on level brush or meadow there is next to never one
       const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
       const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
-      if (show > much) { much = show; deep = 0.33; }
+      if (show > much && !(c !== ROCK && this.wayside(x, z))) { much = show; deep = 0.33; }
     }
     if (river && much < 0.3) {
       // floods sort a river's stones: cobbles all over the bars in streaks, thinning up the bank and out into the current,
@@ -286,7 +299,7 @@ export class Rocks {
       const push = smooth(1.1, 2.6, g.runs(x, z));
       const near = w < 0 ? smooth(-9, -1, w) * 0.7 : 1 - smooth(4, 45, w) * 0.8, streak = drifts(x / 11, z / 11, 3) * 0.6 + drifts(x / 4, z / 4, 8) * 0.4;
       const bed = c === GRAVEL || c === SAND || c === BED ? 1 : c === SOIL ? 0.5 : w < 5 ? 0.3 : 0, lay = bed * near * (tier === PEBBLES ? 0.35 + 0.65 * smooth(0.30, 0.55, streak) : tier === 0 ? (c === GRAVEL ? 0.02 + 0.22 * smooth(0.55, 0.78, streak) : 0.16 + 0.8 * smooth(0.40, 0.70, streak)) : tier === 1 ? push * (0.05 + 0.4 * smooth(0.52, 0.75, streak)) : push * 0.12);
-      if (lay > much || tier === PEBBLES) { much = lay; worn = true; deep = 0.24 + 0.15 * drifts(x * 7, z * 7, 4); most = 0.3 + push * 9; }
+      if (lay > much || tier === PEBBLES) { much = lay; worn = true; deep = 0.24 + 0.15 * drifts(x * 7, z * 7, 4); most = Math.max(0.2, carried(g.runs(x, z))); }
     }
     // along a rocky coast the sea has piled up what it could not carry off
     if (salt > -2 && salt < 2.4 && (c === ROCK || c === GRAVEL) && much < 0.5) much = Math.max(much, 0.5 * smooth(0.42, 0.62, drifts(x / 17, z / 17, 21)));
@@ -294,7 +307,7 @@ export class Rocks {
     // what fell into a river is still the bank's own stone, but the water has had the corners off it, and a bank of earth
     // holds no blocks: the most it lets go is a boulder that some older flood left in it
     const washed = !worn && salt > 0.4 && w < 1.5 && g.runs(x, z) > 0.12;
-    if (washed && k >= 0 && this.fall.off[k] >= 0) { const from = g.classAt(...this.fall.middle(this.fall.off[k])); if (from === GRAVEL || from === SOIL || from === SAND) most = 0.9; }
+    if (washed && k >= 0 && this.fall.off[k] >= 0) { const from = g.classAt(...this.fall.middle(this.fall.off[k])); if (from === GRAVEL || from === SOIL || from === SAND) most = Math.max(0.3, Math.min(0.9, carried(g.runs(x, z)))); }
     return much > 0.002 ? { much, worn, round: worn || washed, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
@@ -320,7 +333,7 @@ export class Rocks {
       // a river has gathered its stones from everywhere, so they go by its own mix and not by the bank they lie on
       const dyed = DYES[lie.worn ? pick(tone) : 0], K = this.kind, pale = lie.worn ? (K ? gathered(0.30, K[1]) : Math.max(L, 0.27) * 1.12) : L, keep = lie.worn ? 0.25 : own, hue = lie.worn ? 0.82 + which * 0.36 : k0;
       // what broke off a cliff is the cliff's own rock: its usual colour, with a little of what is seen from above, be that lichen, dust or shade
-      const mixed = (v: number, i: number) => (K && !lie.worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (lie.worn ? (K ? dyed[i] ** 0.45 : dyed[i]) : 1));
+      const mixed = (v: number, i: number) => (K && !lie.worn ? K[i] ** 0.88 * Math.max(v * lift, 0.03) ** 0.12 * (0.78 + tone * 0.44) : (v * lift * keep + pale * (K ? K[i] / K[1] : GREY[i]) * (1 - keep)) * hue * (lie.worn ? dyed[i] ** (K || size > 0.3 ? 0.45 : 1) : 1));
       const wet = Math.max(g.shoreline(x, z), this.sea > -1e8 && g.height(x, z) < this.sea + 4 ? this.sea + 0.7 : -1e9);
       const shape = lie.round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
@@ -376,7 +389,7 @@ export class Rocks {
       col.mulAssign(smoothstep(0.985, 1, bed).mul(vWorn).mul(step(0.55, wide.r)).mul(0.5).add(1));
       // pale crusts on what faces the weather, and moss in the damp
       const up = smoothstep(0.1, 0.8, own.y).toVar(), lum = dot(col, vec3(0.3, 0.6, 0.1)).toVar();
-      col.assign(mix(col, vec3(1.08, 1.06, 0.92).mul(lum.mul(1.35)), smoothstep(0.58, 0.72, near.b).mul(up.mul(0.6).add(0.15))));
+      col.assign(mix(col, mix(col.div(max(lum, 0.004)), vec3(1.08, 1.06, 0.92), 0.5).mul(lum.mul(1.25)), smoothstep(0.58, 0.72, near.b).mul(up.mul(0.6).add(0.15))));
       if (!grows) col.assign(mix(col, vec3(0.055, 0.078, 0.022), smoothstep(0.62, 0.35, wide.g.add(near.b.mul(0.3)).sub(0.12)).mul(up).mul(moss)));
       else If(vWorn.lessThan(0.5), () => { // the moss of its cliff, where it rains enough for that
         const c = grows.at(q, own, n, open, dx, dy, max(length(dx), length(dy)).toVar());

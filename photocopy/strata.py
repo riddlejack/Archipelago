@@ -775,18 +775,21 @@ def lay(w, seed: int = 0) -> dict | None:
     rows = [np.stack([_rows(src[:, a:b, k], fair[:, a:b]) for k in range(3)], -1) for a, b in zip(ends, ends[1:])]
     seen = [fair[:, a:b].sum(1) * PX > 2 for a, b in zip(ends, ends[1:])]
     lead = int(np.argmax([ok.sum() * (1 if s.get("true") else 1e-3) for s, ok in got]))
+    own = src.copy()  # (a wall matched across many photos knows its own beds, and wears them where it stands)
     for i, (a, b) in enumerate(zip(ends, ends[1:])):
         both = (seen[i] & seen[lead]).astype(np.float64)
         if i != lead and both.sum() * PX > 5:
             d = [ndimage.gaussian_filter1d((rows[lead] - rows[i])[:, k] * both, 4 / PX) / np.maximum(ndimage.gaussian_filter1d(both, 4 / PX), 1e-9) for k in range(3)]
             at = np.flatnonzero(both)
             src[:, a:b, :3] += np.stack([np.interp(np.arange(H), at, q[at]) for q in d], -1)[:, None].astype(np.float32)
+            if not got[i][0].get("true"):
+                own[:, a:b] = src[:, a:b]
     mid = np.stack([_rows(src[..., k], fair) for k in range(3)], -1)
     known = np.flatnonzero(fair.sum(1) * PX > 4)  # beds of which a few metres were seen
     if len(known) < 60:
         return None
     y0, y1 = known[0], known[-1] + 1
-    src, fair, leaf, top = src[y0:y1], fair[y0:y1], leaf[y0:y1], top - y0 * px
+    src, own, fair, leaf, top = src[y0:y1], own[y0:y1], fair[y0:y1], leaf[y0:y1], top - y0 * px
     grain, clear = _grain(src, fair, ends)
     size = np.array([ok.sum() for _, ok in got])
     grain = np.where(size >= .15 * size.max(), grain, 0)  # a rock in the surf, half of it foam, has nothing to say for the cliffs
@@ -815,7 +818,7 @@ def lay(w, seed: int = 0) -> dict | None:
     w.data["stone"] = done(new) | dict(px=px, slide=slide, true=bool(got[lead][0].get("true")), mean=np.exp(np.median(new[..., :3].reshape(-1, 3), 0)))
     if not far:
         each = lambda a: [a[:, x:y] for x, y in zip(ends, ends[1:] - 4)]
-        hung = panels.hang([s for s, _ in got], each(src), each(fair | leaf), each(fair), each(clear), [q - y0 for q in down], new, px)
+        hung = panels.hang([s for s, _ in got], each(np.where((fair | leaf)[..., None], own, src)), each(fair | leaf), each(fair), each(clear), [q - y0 for q in down], new, px)
         w.data["stone"]["panels"], _ = panels.fit([{**{k: v for k, v in q.items() if k != "new"}, **done(q["new"])} for q in hung])
     return w.data["stone"]
 
@@ -856,7 +859,27 @@ def sample(stone: dict, what, x, y, z, nx, nz) -> np.ndarray:
     return got
 
 
-LEDGE = .25  # metres to a pixel of `ledges`
+LEDGE = .125  # metres to a pixel of `ledges`
+
+
+def clefts(q: dict, mode=("nearest", "nearest")) -> np.ndarray:
+    """The open joints that cut a wall from bed to bed, metres deep (less than nothing): what is dark, upright and a hand or two wide. Rust that has run
+    down it is dark and upright as well, but redder than the rock beside it."""
+    px = q["px"]
+    line = lambda a, tall: ndimage.gaussian_filter(a, (tall / px, .07 / px), mode=mode) - ndimage.gaussian_filter(a, (1.3 / px, .8 / px), mode=mode)
+    out, tone = q["out"].astype(np.float32), np.log(np.maximum(q["rgb"], 1e-3)).astype(np.float32)
+    dark, red = line(out, 1.1), line(tone[..., 0] - tone[..., 2], 1.1)
+    # dark nearly all the way for as far as a man is tall and more: a pocket or a stain is not
+    here = line(out, .12)
+    here = ndimage.maximum_filter1d((here < -1.2 * max(float(here.std()), 1e-4)).astype(np.float32), max(1, round(.25 / px)), axis=1)
+    run = ndimage.maximum_filter1d(ndimage.uniform_filter1d(here, round(2.6 / px), axis=0, mode="nearest"), round(2.6 / px), axis=0)
+    open_ = np.clip(-dark / max(float(dark.std()), 1e-4) / 1.6 - 1, 0, 1) * np.clip(1.4 - red / .08, 0, 1) * np.clip((run - .5) / .25, 0, 1)
+    # a joint runs on through many beds: one that is no taller than two men is a pocket between two of them
+    many, n = ndimage.label(ndimage.binary_closing(open_ > .15, np.ones((max(3, round(1.6 / px)), 3))))
+    tall = np.array([0, *(v[0].stop - v[0].start for v in ndimage.find_objects(many))], np.float32) * px
+    open_ = open_ * np.clip((tall[many] - 3) / 1.5, 0, 1)
+    # as wide as the mesh can hold it, which is no more than such a joint weathers out to
+    return -1.0 * ndimage.gaussian_filter(ndimage.maximum_filter1d(open_, max(1, round(.3 / px)), axis=1), (.4 / px, .04 / px), mode=mode)
 
 
 def ledges(q: dict, round_: bool) -> np.ndarray:
@@ -866,11 +889,37 @@ def ledges(q: dict, round_: bool) -> np.ndarray:
     import cv2
     px, mode = q["px"], ("nearest", "wrap" if round_ else "nearest")
     # (a bed runs on for metres: what is no longer than it is high is a stain or a pocket, and moved by it a wall is but lumpy)
-    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.22 / px, 2.4 / px), mode=mode)
+    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.10 / px, 3.2 / px), mode=mode)
     a -= ndimage.gaussian_filter(a, (1.3 / px, 3.0 / px), mode=mode)
-    a = np.clip(a * .26 / max(float(a.std()), 1e-4), -.9, .5)
+    a = a * .26 / max(float(a.std()), 1e-4)
+    # rock breaks: a bed ends in a flat face with a hard lip, and does not swell out and back like dough
+    # one or two rule a wall and the rest are a hand deep: all alike, they were a stack of bolsters, where such faces are nearly flush
+    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 5 / px), mode=mode) / .3, .15, 1.1) ** 1.5
+    a = np.where(a < 0, .85, .3) * np.tanh(a / .08) * strong
+    a = .3 * a + .7 * ndimage.gaussian_filter(a, (.05 / px, .5 / px), mode=mode)
+    a = np.maximum(a + clefts(q, mode), -1.25)
     H, W = a.shape
     return np.clip(128.5 + 100 * cv2.resize(a, (max(2, round(W * px / LEDGE)), max(2, round(H * px / LEDGE))), interpolation=cv2.INTER_AREA), 0, 255).astype(np.uint8)
+
+
+def rough(walls: list[dict], step=.5) -> dict | None:
+    """How rough each bed is beside the rest, from the foot of the wall up: a bed of even mud weathers smooth, and one full of shells and nodules is a crust.
+    Beds lie level over a whole coast, so all its walls tell of the same ones."""
+    lots: dict[int, list] = {}
+    for q in walls:
+        px, a = q["px"], np.log(np.maximum(q["rgb"].mean(-1), 1e-3)).astype(np.float32)
+        fine = np.abs(ndimage.gaussian_filter(a, .05 / px) - ndimage.gaussian_filter(a, .3 / px))
+        rows = np.median(fine, 1) / max(float(np.median(fine)), 1e-5)
+        for i, v in enumerate(rows):
+            lots.setdefault(int(np.floor((q["top"] - (i + .5) * px) / step)), []).append(v)
+    if len(lots) < 8:
+        return None
+    lo, hi = min(lots), max(lots)
+    v = np.interp(np.arange(lo, hi + 1), sorted(lots), [float(np.mean(lots[k])) for k in sorted(lots)])
+    a, b = np.percentile(v, (10, 90))
+    if b < 1.15 * a:
+        return None  # all of one kind
+    return dict(foot=round((lo + .5) * step, 2), step=step, of=[round(float(x), 2) for x in np.clip(.5 + .65 * (v - a) / (b - a), .45, 1.25)])
 
 
 def pack(w, out) -> dict | None:
@@ -893,5 +942,7 @@ def pack(w, out) -> dict | None:
         doc["walls"] = dict(colour=out.image("c_walls", srgb8(panels.atlas(hung, size, lambda q: q["rgb"], s["mean"])), 90), relief=out.image("c_walls_relief", panels.atlas(hung, size, lambda q: relief(q, "nearest"), (128, 128, 230)).astype(np.uint8), 90),
                             size=[size[1], size[0]], each=[dict(run=[round(float(v), 5) for v in q["run"]], start=round(q["a0"], 3), px=q["px"], at=list(q["corner"]), size=[q["rgb"].shape[1], q["rgb"].shape[0]]) for q in hung])
     held = [ledges(s, True), *(ledges(q, False) for q in hung or [])]
-    doc["ledges"] = dict(bin=out.bin("c_ledges", np.concatenate([q.ravel() for q in held])), size=[[q.shape[1], q.shape[0]] for q in held])
+    doc["ledges"] = dict(bin=out.bin("c_ledges", np.concatenate([q.ravel() for q in held])), size=[[q.shape[1], q.shape[0]] for q in held], px=LEDGE)
+    if beds := rough([s, *(hung or [])]):
+        doc["rough"] = beds
     return doc

@@ -34,7 +34,7 @@ OUTLINES = {
     "~paddle": [(0, .012), (.05, .30), (.16, .44), (.40, .48), (.66, .46), (.84, .36), (.95, .17), (1, 0)],
     "~taro": [(.24, .012), (.10, .10), (0, .22), (.02, .33), (.16, .42), (.34, .42), (.56, .32), (.76, .18), (.92, .06), (1, 0)],
     "~needle": [(0, .01), (.2, .018), (.6, .018), (.92, .012), (1, 0)],
-    "~robur": [(0, .012), (.012, .035), (.045, .036), (.12, .055), (.185, .122), (.235, .150), (.275, .135), (.29, .062), (.335, .070), (.41, .195), (.47, .232), (.515, .205), (.525, .098), (.575, .108), (.655, .262), (.72, .292), (.765, .255), (.77, .132), (.815, .135), (.87, .195), (.915, .165), (.93, .115), (.965, .10), (.992, .05), (1, 0)],
+    "~robur": [(0, .012), (.012, .035), (.045, .036), (.12, .055), (.185, .122), (.235, .150), (.275, .135), (.29, .090), (.335, .100), (.41, .195), (.47, .232), (.515, .205), (.525, .140), (.575, .150), (.655, .262), (.72, .292), (.765, .255), (.77, .170), (.815, .170), (.87, .195), (.915, .165), (.93, .115), (.965, .10), (.992, .05), (1, 0)],
     "red oak": [(0, .01), (.02, .03), (.06, .06), (.1, .088), (.13, .10), (.185, .145), (.235, .23), (.275, .305), (.285, .205), (.32, .115), (.385, .23), (.435, .355), (.46, .315), (.52, .33), (.58, .355), (.645, .405), (.62, .27), (.60, .16), (.62, .115), (.69, .155), (.75, .185), (.835, .225), (.815, .135), (.825, .085), (.89, .075), (.925, .078), (.94, .045), (1, 0)],
     "~aspen": [(0, .01), (-.015, .1), (.01, .22), (.08, .345), (.2, .43), (.36, .46), (.52, .43), (.68, .335), (.81, .205), (.895, .095), (.94, .04), (1, 0)],
     "~trident": [(0, .02), (.15, .04), (.4, .075), (.62, .125), (.8, .19), (.93, .235), (.985, .20), (.90, .12), (.885, .085), (.97, .075), (1, 0)],
@@ -59,6 +59,8 @@ OUTLINES = {
     "~camphor": [(0, .01), (.05, .065), (.14, .155), (.27, .22), (.41, .24), (.56, .215), (.69, .16), (.8, .095), (.88, .045), (.94, .018), (1, 0)],
     "~bodhi": [(0, .01), (-.045, .09), (-.045, .19), (.02, .29), (.13, .355), (.27, .37), (.41, .345), (.54, .285), (.65, .2), (.735, .115), (.8, .055), (.87, .025), (.94, .012), (1, 0)],
     "~mango": [(0, .01), (.05, .045), (.15, .085), (.3, .112), (.48, .12), (.65, .112), (.8, .085), (.91, .045), (.97, .015), (1, 0)],
+    "~sword pinna": [(0, .03), (.02, .085), (.06, .075), (.2, .07), (.5, .062), (.8, .042), (.94, .018), (1, 0)],
+    "~finger pinna": [(0, .085), (.05, .082), (.3, .085), (.6, .08), (.82, .062), (.94, .032), (1, 0)],
     "~finger": [(0, .01), (.1, .045), (.25, .11), (.42, .165), (.58, .187), (.72, .17), (.83, .115), (.91, .045), (1, 0)],
     "~neem": [(0, .01), (.035, .065), (.11, .115), (.24, .143), (.42, .135), (.6, .1), (.78, .055), (.92, .018), (1, 0)],
     "~ovate": [(0, .012), (.03, .095), (.11, .19), (.25, .255), (.41, .252), (.58, .2), (.75, .115), (.88, .042), (1, 0)],
@@ -355,7 +357,15 @@ def scales(sp: dict, rng) -> Mesh:
             line.append(q.copy())
             d = unit(d + rng.normal(0, .06, 3) * [1, 1, .6])
             q = q + d * L / steps
-        r = rod(line, np.linspace(w, w * .55, steps + 1), c * rng.uniform(.72, 1.25), 4)
+        thick = np.linspace(w, w * k.get("blunt", .55), steps + 1)
+        if k.get("rough"):  # scales that stand off the shoot like awls: its edge is a saw's, not a wire's
+            m = max(6, int(L * 60))
+            t = np.sort(np.concatenate([np.linspace(0, 1, m + 1), (np.arange(m) + .82) / m]))
+            old, line_ = np.linspace(0, 1, steps + 1), np.array(line)
+            thick = np.interp(t, old, thick) * (1 + k["rough"] * np.where(np.arange(len(t)) % 2, 1, -.45))
+            r = rod([np.array([np.interp(q, old, line_[:, a]) for a in range(3)]) for q in t], thick, c * rng.uniform(.72, 1.25), 4)
+        else:
+            r = rod(line, thick, c * rng.uniform(.72, 1.25), 4)
         r.what[:] = LEAF
         parts.append(r)
         if n:
@@ -378,14 +388,14 @@ def scales(sp: dict, rng) -> Mesh:
 def bell(k: dict, colour, throat, rng) -> Mesh:
     """A trumpet all of one skin: a narrow neck that swells and leans over, a mouth, and lobes joined at their feet that roll back and ruffle. Its neck is at 0, its mouth to x; `size` is 1."""
     n, m = k["petals"], k["petals"] * 6
-    tube, mouth, flare = k["tube"], k["mouth"], k.get("cup", .75)
+    tube, mouth, flare, neck = k["tube"], k["mouth"], k.get("cup", .75), k.get("neck", .22)
     t = np.array([0, .12, .3, .5, .7, .86, 1.0, 1.14, 1.32, 1.52, 1.68])
     a = np.arange(m + 1) * 2 * math.pi / m
     wave, lean, rim = rng.uniform(0, 6.28, 3), rng.uniform(.10, .22), rng.normal(0, .08, n)
     V, uv, tint = [], [], []
     for q in t:
         lobe = np.abs(np.cos(a * n / 2)) ** .38  # 1 along the middle of a lobe, 0 between two
-        r = mouth * np.interp(q, [0, .12, .3, .5, .7, .86, 1], [.22, .27, .55, .82, .96, .95, 1.0])
+        r = mouth * np.interp(q, [0, .12, .3, .5, .7, .86, 1], [neck, neck * 1.25, .55 + (neck - .22) * .8, .82, .96, .95, 1.0])
         x = tube * (min(q, 1) - 1) * np.ones(m + 1)
         r = r * np.ones(m + 1) * (1 + .05 * np.cos(2 * a))  # a little flat, as these are
         if q > 1:
@@ -460,7 +470,7 @@ def _leaf(sp: dict, rng) -> Mesh:
 
 def sprig(sp: dict, rng) -> Mesh:
     """A last bit of twig with its leaves, for a kind whose leaves are too small or too many to be counted one by one.
-    `sprig`: many leaves, each `leaf` of the sprig long, at `open` from it, `thorns` long if it has any."""
+    `sprig`: many leaves, each `leaf` of the sprig long, at `open` from it, `thorns` long if it has any, on such a share (`armed`) of its knots."""
     k = sp["sprig"]
     n, bend = k["many"], rng.uniform(-.10, .10)
     knee = lambda t: abs((t * n / 2) % 1 * 2 - 1) - .5  # from leaf to leaf it goes this way and that
@@ -474,7 +484,7 @@ def sprig(sp: dict, rng) -> Mesh:
         d = np.array([math.cos(o), math.sin(o) * math.cos(a), math.sin(o) * math.sin(a) * .7 - k.get("hang", .1)])
         m = kinds[i % 3]
         parts.append(m.moved(frame(d, np.array([0, 0, 1.]) + rng.normal(0, .4, 3)) * k["leaf"] * float(np.clip(rng.lognormal(0, .2), .5, 1.5)) * (1.1 - .35 * t), line(t), rng.uniform(.75, 1.25)))
-        if k.get("thorns") and i % 2:
+        if k.get("thorns") and i % 2 and rng.random() < k.get("armed", 1):
             for s in (-1, 1):
                 e = unit([.25, s * math.cos(a), math.sin(a)]) * k["thorns"] * rng.uniform(.5, 1.1)
                 parts.append(rod([line(t), line(t) + e], [k.get("thorn", .006), .001], linear("#ded8ca"), 3))
@@ -556,7 +566,7 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
     down = -np.array([0, pitch, math.sqrt(1 - pitch**2)])
     droop, flat, stray = S.get("droop", .5 if not pendent else .05), S.get("flat", .55), S.get("stray", .30)
     leafy = "needle" not in sp and "scale" not in sp
-    clothed = "needle" in sp and sp["needle"].get("lie", "round") in ("round", "flat")
+    clothed = "needle" in sp and sp["needle"].get("lie", "round") in ("round", "flat", "bunch")
     ranks = sp.get("ranks")  # leaves in two rows, left and right of the shoot, as on a beech or an elm
 
     def put(p, d, k=1.0, shade=1.0):
@@ -602,6 +612,11 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
             for j in range(reach, n, step):
                 put(path[j], dirs[min(j + step // 2, n - 1)], .95, .85)
         for k in range(S.get("end", 1)):
+            if k and S.get("rosette"):  # they ring the bud and spread to the light, as an oak's
+                x = unit(np.cross(d, [0, 0, 1]))
+                b, a = k * 2.39996 + rng.normal(0, .25), S["rosette"] * rng.uniform(.8, 1.75)
+                put(path[-1], d * math.cos(a) + (x * math.cos(b) + np.cross(x, d) * (math.sin(b) * .6 + .1)) * math.sin(a), 1.0, 1.12)
+                continue
             put(path[-1], unit(d + rng.normal(0, .45 if k else .05, 3)), 1.0, 1.12)
         wood.append((np.array(path), np.linspace(w, w * .45, n + 1)))
         return np.array(path), dirs

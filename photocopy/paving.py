@@ -704,7 +704,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                         ray = shapely.LineString([at[i], at[i] + out[i] * d * (half + 7)]).intersection(plan.asphalt)
                         first = next((g for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at[i])) < .01), None)
                         if first is not None and half < first.length < half + 6.9:
-                            side[i] = first.length + .04
+                            side[i] = first.length + (.04 if not h.poured or len(h.walk) > 1 or h.walk[0][0] != CONCRETE else -.29)  # up to the poured channel, or under the kerb
                     for i, j in ((0, 1), (n - 1, n - 2)):  # the last lies along the very edge of what it opens into
                         side[i] = max(side[i], side[j])
                     side[:] = np.minimum(side, ndimage.grey_opening(side, 3, mode="nearest") + .3)

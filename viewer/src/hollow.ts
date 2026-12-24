@@ -11,7 +11,7 @@
 //
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
-import { abs, clamp, dot, float, fract, int, ivec2, max, min, mix, oneMinus, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { abs, clamp, dot, float, fract, int, ivec2, length, max, min, mix, oneMinus, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
 import { lampLight, lampStrength } from './lamplight';
 import { FOR_KEPT, FOR_THIRD } from './sun-maps';
 
@@ -36,6 +36,8 @@ export class Hollow {
   /** what the sky sends, the ground, and the sun: the same three that light everything */
   readonly sky = uniform(new THREE.Vector3()).setGroup(renderGroup);
   readonly ground = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** the part of the ground's light that comes straight from the sun */
+  readonly sunny = uniform(0).setGroup(renderGroup);
   readonly sun = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** the colour of light that has come off the ground, against light from the sky */
   readonly warm = uniform(new THREE.Vector3(1, 1, 1)).setGroup(renderGroup);
@@ -152,8 +154,9 @@ export class Hollow {
   }
 
   /** 1 where p, lifted off its face n, sees that part of the sky, 0 where something stands before it. Past the maps nothing is known, and it does.
+   *  `sunk`: p may lie so far under the ground, along the way there, and the ground is not to count then.
    *  And the same of a lamp or a lit board in that direction: what stands taller than those hang is behind them, and hides nothing. */
-  private sees(i: number, p: N, n: N, noise: N): { sky: N; lamp: N } {
+  private sees(i: number, p: N, n: N, noise: N, sunk: N = float(0)): { sky: N; lamp: N } {
     const d = this.uWay.element(i).xyz, r = this.uRight.element(i).xyz, u = this.uUp.element(i).xyz;
     const [fine, coarse] = LEVELS.map(({ half, deep }, l) => {
       const texel = (2 * half) / this.size, m = this.uMid.element(l * COUNT + i), q = p.add(n.mul(texel * 1.3)).sub(m.xyz).toVar();
@@ -175,7 +178,7 @@ export class Hollow {
     // each looks for a whole patch of sky and not one point of it, so the higher that thing stands, the softer its edge
     const wide = first.clamp(0, i === SUN ? 0 : 40).mul(0.45).toVar();
     const past = smoothstep(0.85, 0.97, out(coarse.at, coarse.half)).toVar();
-    if (i === SUN) return { sky: max(step(first), past), lamp: float(1) };
+    if (i === SUN) return { sky: max(first.lessThan(slack.add(sunk)).select(1, 0), past), lamp: float(1) };
     const all = [first, above(at.add(side.yx.mul(vec2(-1, 1)).mul(max(wide, texel)))).toVar(), above(at.add(side.mul(max(wide, texel)))).toVar()];
     const share = (f: (h: N) => N): N => max(f(all[0]).add(f(all[1])).add(f(all[2])).div(3), past);
     return { sky: share(step), lamp: share(under) };
@@ -203,10 +206,15 @@ export class Hollow {
     const lum = (v: N) => dot(v, vec3(0.2126, 0.7152, 0.0722)), g = lum(this.ground).toVar();
     const S = lum(this.sky).mul(up).toVar(), G = g.mul(up.oneMinus()).toVar();
     const straight = lum(this.sun).div(Math.PI).mul(max(dot(n, this.uWay.element(SUN).xyz), 0)).mul(this.sees(SUN, p, n, noise).sky).toVar();
+    // ground and walls round about have most of their light from the sun, and where the street lies in shade they have none of it: asked a few steps out from here, and lower
+    const flat = length(n.xz).toVar(), out = vec3(n.x, 0, n.z).toVar(), high = max(this.uWay.element(SUN).y, 0.15).toVar();
+    const floor = [[1.5, 0.8], [4, 2.5], [9, 5]].map(([far, low], k) => { const down = flat.mul(flat).mul(low).toVar(); return this.sees(SUN, p.add(out.mul(far)).sub(vec3(0, down, 0)), n, k % 2 ? noise.yx : noise, min(down.div(high), 8)).sky; })
+      .reduce((a, b) => a.add(b)).div(3).toVar();
+    const has = mix(float(1), floor, this.sunny).toVar();
     // the ground is seen all the way to the horizon, and further off some of it always has light on it
     // and at dusk the lamps light the street whatever the sky does, but not under a car, an awning or somebody's feet
     const lamps = lum(lampLight(p)).toVar(), reached = lamps.mul(lit.div(max(all, 1e-3)).mul(0.94).add(0.06)).mul(oneMinus(clamp(cut.mul(9).mul(lampStrength).div(max(lamps, 1e-6)), 0, 0.85)));
-    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3)))).add(G.mul(about.mul(0.85).add(0.15))).add(straight).add(reached).div(max(S.add(G).add(straight).add(lamps), 1e-6));
+    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3))).mul(has.mul(0.7).add(0.3))).add(G.mul(about.mul(0.85).add(0.15)).mul(has)).add(straight).add(reached).div(max(S.add(G).add(straight).add(lamps), 1e-6));
     return mix(float(1), left.min(1), this.amount);
   }
 

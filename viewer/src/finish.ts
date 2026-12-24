@@ -138,8 +138,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
-  /** How many stops the land in the last picture lay over the middle, on the whole; the sky counts as the middle. And how many the brightest tenth of it does. */
-  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number }>;
+  /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. */
+  meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number }>;
   dispose: () => void;
 }
 
@@ -408,6 +408,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     return vec4(glare, w.greaterThan(0).select(mix(u.middle, log.div(max(w, 1)), w.div(4)), u.middle));
   });
   const wideQ = material('wide', (wide as N)());
+  // what the meter is told besides: how many stops the shade takes off there. It lies where the wide blur has left off
+  const dimQ = material('dim', (Fn(() => vec4(log2(max(aTex.sample(screenUV).a, 0.02)), 0, 0, 1)) as N)());
   const wideATex: N = texture(wideA.texture);
   const wideBTex: N = texture(wideB.texture);
   const wideBlur = (tex: N, axis: [number, number]): N =>
@@ -426,7 +428,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     }) as N)();
   const wideAcross = material('wide across', wideBlur(wideATex, [1, 0]));
   const wideDown = material('wide down', wideBlur(wideBTex, [0, 1]));
-  const quads = [nearQ, gatherQ, blurAcross, blurDown, wideQ, wideAcross, wideDown];
+  const quads = [nearQ, gatherQ, blurAcross, blurDown, wideQ, wideAcross, wideDown, dimQ];
 
   // ---- the passes
   const size = new Vector2();
@@ -465,6 +467,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     step(wideQ, wideA);
     step(wideAcross, wideB);
     step(wideDown, wideA);
+    step(dimQ, wideB);
     RendererUtils.restoreRendererState(renderer, state as never);
   };
   const passes: N = new FinishPasses(draw);
@@ -537,16 +540,20 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       u.air.value = spec.air;
     },
     meter: async (renderer) => {
-      const { width: w, height: h } = wideA, px = (await renderer.readRenderTargetPixelsAsync(wideA, 0, 0, w, h)) as Uint16Array;
+      const { width: w, height: h } = wideA, [px, dim] = (await Promise.all([wideA, wideB].map((t) => renderer.readRenderTargetPixelsAsync(t, 0, 0, w, h)))) as Uint16Array[];
       // WebGPU fills every row up to 256 bytes, but the last: so not the whole length by the number of rows
       const row = (px.length - w * 4) / Math.max(1, h - 1);
       const middle = Math.log2(spec.middle);
-      const all: number[] = [];
-      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) all.push(DataUtils.fromHalfFloat(px[y * row + x * 4 + 3]) - middle);
-      if (!all.length) return { over: 0, best: 0 };
+      const all: number[] = [], seen: number[] = [];
+      for (let y = 2; y < h; y += 5) for (let x = 2; x < w; x += 5) {
+        const o = y * row + x * 4, v = DataUtils.fromHalfFloat(px[o + 3]) - middle;
+        all.push(v);
+        seen.push(2 ** Math.min(v + DataUtils.fromHalfFloat(dim[o]), 1.5));
+      }
+      if (!all.length) return { over: 0, best: 0, fill: 0 };
       all.sort((a, b) => a - b);
-      const at = (q: number): number => all[Math.floor(q * (all.length - 1))];
-      return { over: all.reduce((a, b) => a + b, 0) / all.length, best: (at(0.9) + at(0.95)) / 2 };
+      const at = (q: number): number => all[Math.floor(q * (all.length - 1))], mean = (l: number[]): number => l.reduce((a, b) => a + b, 0) / l.length;
+      return { over: mean(all), best: (at(0.9) + at(0.95)) / 2, fill: Math.log2(mean(seen)) };
     },
     dispose: () => {
       for (const t of targets) t.dispose();

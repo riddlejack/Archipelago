@@ -101,3 +101,37 @@ def test_an_islet_that_was_not_there_yet_goes_whole():
     w.data["water_wet"][0] = wet & ~islet
     w.ground[0][islet] = -HIGH + .5
     assert channel.read(w, u, image)["wet"][islet].all()
+
+
+def test_a_strip_of_bank_along_the_lower_edge_is_ground_down_to_the_lens():
+    w, g, wet = _place()  # today the river runs from 100 to 160 m; in the photo its near bank stood ten metres further out, with trees on it
+    image, u, _ = _photo(-160, -110)
+    c = u["camera"] = replace(u["camera"], pitch=2.5)  # so that the frame ends 104 m out
+    Y, X = np.mgrid[0:960, 0:1280]
+    R = c.rays(np.column_stack([X.ravel() + .5, Y.ravel() + .5]))
+    t = np.where(R[:, 1] < -.02, -HIGH / np.minimum(R[:, 1], -.02), np.inf)
+    z, depth = (R[:, 2] * t).reshape(X.shape), (t * (R @ -c.rotation()[:, 2])).reshape(X.shape)
+    rng = np.random.default_rng(0)
+    crowns = Y > 890 + 70 * np.sin(X / 25.0)  # with gaps between them down to the ground
+    river = (z < -110) & (z > -160) & ~crowns
+    v = np.where(river, 210 + rng.normal(0, 3, X.shape), 40 + rng.normal(0, 16, X.shape))
+    u["land"] = u["free"] = np.where(np.isfinite(depth), 1 / np.where(np.isfinite(depth), depth, 1), 0).astype(np.float32)
+    q = channel.read(w, u, np.repeat(np.clip(v, 0, 255).astype(np.uint8)[..., None], 3, 2))
+    x, z = np.broadcast_arrays(*g.centres())
+    near = np.abs(x) < 35
+    assert q["dry"][(z > -107) & (z < -101) & near].mean() > .9  # under the frame too
+    assert not q["dry"][(z < -114) & near].any()
+
+
+def test_a_shore_that_stood_further_in_shelves_and_a_bluff_there_stays():
+    w, g, wet = _place()
+    x, z = np.broadcast_arrays(*g.centres())
+    w.ground[0][(z < -160) & (x < 0)] = -HIGH + 2.2  # laid down since
+    w.ground[0][(z < -160) & (x >= 0)] = -HIGH + 9  # a bluff
+    more = (z < -160) & (z > -178)
+    w.data["channel"] = dict(grid=g, wet=more, dry=np.zeros_like(wet))
+    _, _, ground = channel.then(w, g, wet, w.data["water_level"][0], w.ground[0])
+    row = lambda a, b, on: ground[(z < a) & (z > b) & on] + HIGH
+    assert row(-179, -181, x < -10).max() < .5 and row(-190, -193, x < -10).max() < 1.4
+    assert np.allclose(row(-179, -200, x > 10), 9) and np.allclose(row(-225, -240, x < -10), 2.2)
+    assert np.allclose(ground[(z > -90)], -HIGH + 1)  # the other bank is as it was

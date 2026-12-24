@@ -26,9 +26,10 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
+    (r"galata (bridge|k[öo]pr)", "TR", dict(kind="beam", build="galata", half=21.0, layout="galata", road=(-14.3, 14.3), paint="#8fb9c6")),
     (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
     (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, cable=.54, near=9.0, land=7.5, paint="#61798a")),
+    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
@@ -603,9 +604,12 @@ def lay(w) -> None:
     for i, b in enumerate(B):
         _over_the_street(b, need[i], thick[i])
     _beside(B)
-    from . import bascule, greats
+    _once(B)
+    from . import bascule, galata, greats
     bascule.settle(w, B)
     for b in B:
+        if b.more.get("build") == "galata":
+            galata.profile(b)
         greats.layout(b)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
@@ -640,6 +644,28 @@ def _stacked(B, free) -> None:
                 if i in lain:
                     b.more["flush"] = True
                 left.remove(i)
+
+
+def _once(B) -> None:
+    """A great bridge that the map draws road by road, one line for each, still stands there once: the line nearest the middle of them stays."""
+    by: dict[str, list] = {}
+    for b in B:
+        if b.kind == "suspension" and b.more.get("half") and b.name and b.length > .8 * b.more.get("main", 1e9):
+            by.setdefault(b.name, []).append(b)
+    gone = set()
+    for all_ in by.values():
+        while all_:
+            first = max(all_, key=lambda b: b.length)
+            line = shapely.LineString(first.c)
+            same = [b for b in all_ if np.median(shapely.distance(line, shapely.points(b.c))) < 1.5 * first.more["half"]]
+            all_ = [b for b in all_ if not any(b is o for o in same)]
+            mid = np.array([np.mean([b.at(b.length * u if (b.c[-1] - b.c[0]) @ (first.c[-1] - first.c[0]) > 0 else b.length * (1 - u)) for b in same], 0) for u in (.35, .5, .65)])
+            keep = min(same, key=lambda b: float(shapely.distance(shapely.LineString(b.c), shapely.points(mid)).sum()))
+            gone |= {id(b) for b in same if b is not keep}
+            if (up := keep.more.get("upper")) and keep.more.get("seen"):  # the laser met the upper roads, and all of them come to the ground together
+                u = np.clip(np.minimum(keep.s, keep.length - keep.s) / 250, 0, 1)
+                keep.y = keep.y - up * u * u * (3 - 2 * u)
+    B[:] = [b for b in B if id(b) not in gone]
 
 
 def _beside(B) -> None:

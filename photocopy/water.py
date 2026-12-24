@@ -951,7 +951,7 @@ def _run_open(m, G, cell, head, keep, n=1):
 
 def stumps(w) -> None:
     """At the walls of a river held level through a town, what the laser's metre grid has between the street and the bed is neither: a cell
-    half on the wall. Drawn it is a lump of ground standing in the water before the wall. Those go down to the bed; a quay is broad and level, and stays."""
+    half on the wall, or a fender or a sheet of piles seen in snatches. Drawn it is a lump of ground standing in the water before the wall. Those go down to the bed; a quay is broad and level, and stays."""
     from . import folk
     if not w.data.get("held") or folk.where(w).town <= .55:
         return
@@ -964,6 +964,8 @@ def stumps(w) -> None:
     quay = ndimage.maximum_filter(h, 3) - ndimage.minimum_filter(h, 3) < .5
     lump = ~wet & (far * w.grids[0].cell < 5) & (h > lev - 1) & (h < ndimage.maximum_filter(h, 9) - 1.5) & ~ndimage.binary_dilation(quay, np.ones((3, 3)))
     lump = ndimage.binary_propagation(ndimage.binary_dilation(wet) & lump, mask=lump)  # joined to the water
+    dry = ~wet & (h > lev - 1)
+    lump |= dry & (far * w.grids[0].cell < 5) & ~ndimage.binary_opening(np.pad(dry, 2, mode="edge"), np.ones((3, 3)))[2:-2, 2:-2]  # nor is a ridge a cell or two wide with water on both sides
     if lump.any():
         h[lump] = np.minimum(h[lump], lev[lump] - 1.6)
         wet[lump] = True
@@ -993,7 +995,7 @@ def cut_banks(w) -> None:
     lean = ndimage.gaussian_filter(ndimage.maximum_filter(np.where(both, 0, np.hypot(gx, gy)), far(9)), 2 / g.cell)
     ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
     k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
-    k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
+    k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both * ramp(_outside(run, dist, (i, j), g.cell), .42, .47)
     made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
     quay = np.zeros(made.shape, np.uint8)
     for line, *_ in w.data.get("embanked") or []:  # behind a quay wall (embank.py) the ground was laid by people
@@ -1017,6 +1019,19 @@ def cut_banks(w) -> None:
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
     w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lip=lip, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
     sharp_banks(w)
+
+
+def _outside(run, dist, near, cell: float) -> np.ndarray:
+    """How much of the ground about the nearest shore is land, on this side of the river: half where it runs straight, more on the outside of a
+    bend, where it cuts, and less on the inside, where it lays down gravel that shelves into the water."""
+    half = ndimage.distance_transform_edt(run) * cell
+    ridge = half[(half > cell) & (half >= ndimage.maximum_filter(half, 5))]
+    reach = float(np.clip(1.6 * np.median(ridge), 12, 60)) if len(ridge) else 12.0
+    n = int(reach / cell)
+    y, x = np.mgrid[-n:n + 1, -n:n + 1]
+    disc = (np.hypot(x, y) <= n).astype(np.float32)
+    land = cv2.filter2D((~run).astype(np.float32), -1, disc / disc.sum(), borderType=cv2.BORDER_REPLICATE)
+    return ndimage.gaussian_filter(land[near], 4 / cell)  # (told where the shore is, for all the bank behind it)
 
 
 def _stepped(over, T, step, lip, half):
@@ -1051,7 +1066,8 @@ def sharp_banks(w) -> None:
 
 
 def turfed(w, k: np.ndarray) -> np.ndarray:
-    """The kinds of ground on a bank the river has cut: raw earth down the sheer and below it, and brush, whose roots hold the lip, along its top."""
+    """The kinds of ground on a bank the river has cut: raw earth down the sheer and below it, and brush, whose roots hold the lip, along its top
+    and here and there at its foot."""
     s, g = w.data.get("bank_shape"), w.grids[0]
     if s is None:
         return k
@@ -1065,6 +1081,10 @@ def turfed(w, k: np.ndarray) -> np.ndarray:
     k = k.copy()
     k[raw & (wild | (k == surface.FOREST))] = surface.SOIL
     k[lip & np.isin(k, (surface.SOIL, surface.GRAVEL))] = surface.SCRUB
+    # what slid down took its brush along, and at the foot it goes on growing, here a thicket and there bare earth
+    v = ndimage.gaussian_filter(np.random.default_rng(23).standard_normal(k.shape), 1.1 * q / g.cell)
+    foot = on & (h > .5) & (h <= T - 1.25 * step) & (v > .2 * v.std())
+    k[foot & np.isin(k, (surface.SOIL, surface.GRAVEL))] = surface.SCRUB
     w.data["lip"] = lip[::q, ::q]
     return k
 
