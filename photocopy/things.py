@@ -943,7 +943,13 @@ def floors(w) -> None:
             P = np.asarray(M.P, float)
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
-            for y, at in _heights(under(cut(flat)), g, fine=2):
+            slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
+            for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
+                if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
+                    walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
+                    over = at[here] & (walk < y - 1.4)
+                    low[here] = np.where(over, walk, low[here])
+                    at[here] &= ~over
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
                 if not near.any():
                     continue
