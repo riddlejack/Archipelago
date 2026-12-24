@@ -301,41 +301,63 @@ async function clock({ parts, tries, card }) {
     }
     await plain('as it is, again');
   }
-  // how long the card is at each pass of a frame, by its own clock: whose pass, how large, how many of them, draws, thousands of triangles, milliseconds (the middle
-  // one of twelve frames). A chip that draws in tiles works on two passes at once, so together they may be more than `whole`, from the first one's start to the last one's end
+  // How long the card is at each pass of a frame. GitHub's Macs have a card that tells no times (2026-12-24), so one frame is written down, every call of every pass, and
+  // each pass is given to the card again by itself, so many times over that it takes BATCH milliseconds and the wait for its answer counts for little. Whose pass, how
+  // large, how many such in a frame, draws, thousands of triangles, and milliseconds for all of them; `whole` is their sum
   const costs = async () => {
-    if (!device?.features.has('timestamp-query')) return 'this card does not tell';
-    const MOST = 256, E = GPUCommandEncoder.prototype, B = GPUBufferUsage, set = device.createQuerySet({ type: 'timestamp', count: MOST * 2 }), raw = device.createBuffer({ size: MOST * 16, usage: B.QUERY_RESOLVE | B.COPY_SRC }), out = device.createBuffer({ size: MOST * 16, usage: B.COPY_DST | B.MAP_READ });
-    const was = { beginRenderPass: E.beginRenderPass, beginComputePass: E.beginComputePass }, I = a.renderer.info.render, all = new Map(), wholes = [];
-    let of = [];
-    const mark = () => { const l = of.at(-1); if (l && l.to === undefined) l.to = [I.drawCalls, I.triangles]; };
-    for (const f in was) E[f] = function (d = {}) {
-      mark();
-      if (of.length >= MOST || d.timestampWrites) return was[f].call(this, d);
-      const c = a.renderer._currentRenderContext, k = of.length, name = f === 'beginComputePass' ? 'sums' : `${c?.id ?? ''} ${c?.textures?.[0]?.name || c?.depthTexture?.name || d.label || ''} ${c?.width ?? ''}x${c?.height ?? ''}`;
-      of.push({ name, from: [I.drawCalls, I.triangles] });
-      return was[f].call(this, { ...d, timestampWrites: { querySet: set, beginningOfPassWriteIndex: k * 2, endOfPassWriteIndex: k * 2 + 1 } });
+    if (!device) return 'no WebGPU';
+    const BATCH = 80, E = GPUCommandEncoder.prototype, kept = [], taken = [], own = new WeakMap(), canvases = new WeakSet(), shown = new WeakSet();
+    const wrap = (o, f, by) => { const was = o[f]; kept.push([o, f, was]); o[f] = by(was); };
+    const copy = (x) => (ArrayBuffer.isView(x) ? x.slice() : x);
+    // (the picture on the page is gone after its frame: its pass is given another to draw in)
+    wrap(GPUCanvasContext.prototype, 'getCurrentTexture', (was) => function () { const t = was.call(this); canvases.add(t); return t; });
+    wrap(GPUTexture.prototype, 'createView', (was) => function (...x) { const v = was.apply(this, x); if (canvases.has(this)) shown.add(v), own.set(v, { size: [this.width, this.height], format: this.format }); return v; });
+    for (const f of ['beginRenderPass', 'beginComputePass']) wrap(E, f, (was) => function (d) {
+      const c = a.renderer._currentRenderContext, pass = was.call(this, d), sums = f === 'beginComputePass';
+      const it = { f, sums, calls: [], draws: 0, triangles: 0, name: sums ? 'sums' : `${c?.id ?? ''} ${c?.textures?.[0]?.name || c?.depthTexture?.name || d.label || ''} ${c?.width ?? ''}x${c?.height ?? ''}` };
+      it.d = sums || !d ? d : { ...d, colorAttachments: Array.from(d.colorAttachments, (q) => q && { view: q.view, resolveTarget: q.resolveTarget, loadOp: q.loadOp, storeOp: q.storeOp, clearValue: q.clearValue, depthSlice: q.depthSlice }), depthStencilAttachment: d.depthStencilAttachment && { ...d.depthStencilAttachment }, occlusionQuerySet: undefined, timestampWrites: undefined };
+      taken.push(it); own.set(pass, it);
+      return pass;
+    });
+    for (const P of [GPURenderPassEncoder.prototype, GPUComputePassEncoder.prototype]) for (const f of Object.getOwnPropertyNames(P)) {
+      if (f === 'constructor' || f === 'label' || f === 'end' || /Query|Debug/.test(f)) continue;
+      wrap(P, f, (was) => function (...x) { const it = own.get(this); it?.calls.push([was, x.map(copy)]); if (it && f.startsWith('draw')) { it.draws++; it.triangles += (x[0] * (x[1] ?? 1)) / 3; } return was.apply(this, x); });
+    }
+    try { s.update(1 / 60); a.draw(); } finally { for (const [o, f, was] of kept.reverse()) o[f] = was; }
+    await device.queue.onSubmittedWorkDone();
+    const spare = new Map(), other = (v) => {
+      if (!shown.has(v)) return v;
+      const { size, format } = own.get(v), k = `${size} ${format}`;
+      if (!spare.has(k)) spare.set(k, device.createTexture({ size, format, usage: GPUTextureUsage.RENDER_ATTACHMENT }));
+      return spare.get(k).createView();
     };
-    try {
-      for (let i = 0; i < 14; i++) {
-        of = [];
-        s.update(1 / 60); a.draw(); mark();
-        const e = device.createCommandEncoder(), n = of.length;
-        e.resolveQuerySet(set, 0, n * 2, raw, 0); e.copyBufferToBuffer(raw, 0, out, 0, n * 16);
-        device.queue.submit([e.finish()]);
-        await out.mapAsync(GPUMapMode.READ, 0, n * 16);
-        const t = Array.from(new BigUint64Array(out.getMappedRange(0, n * 16).slice(0)));
-        out.unmap();
-        await new Promise((r) => requestAnimationFrame(r));
-        if (i < 2) continue;
-        const ms = (x, y) => Number(y - x) / 1e6, frame = new Map(), good = t.filter((v) => v > 0n);
-        wholes.push(ms(good.reduce((x, y) => (y < x ? y : x)), good.reduce((x, y) => (y > x ? y : x))));
-        of.forEach((o, k) => { const q = frame.get(o.name) ?? [0, 0, 0, 0]; q[0]++; q[1] += Math.max(0, o.to[0] - o.from[0]); q[2] += Math.max(0, o.to[1] - o.from[1]); q[3] += Math.max(0, ms(t[k * 2], t[k * 2 + 1])); frame.set(o.name, q); });
-        for (const [k, q] of frame) { if (!all.has(k)) all.set(k, []); all.get(k).push(q); }
-      }
-    } finally { for (const f in was) E[f] = was[f]; for (const o of [set, raw, out]) o.destroy(); }
-    const mid = (l) => l.sort((x, y) => x - y)[l.length >> 1];
-    return { drawn: `${canvas.width}x${canvas.height}`, whole: +mid(wholes).toFixed(2), passes: [...all].map(([k, l]) => [k, l.length, mid(l.map((q) => q[0])), mid(l.map((q) => q[1])), Math.round(mid(l.map((q) => q[2])) / 1000), +mid(l.map((q) => q[3])).toFixed(2)]).sort((x, y) => y[5] * y[1] - x[5] * x[1]).slice(0, 30) };
+    const again = async (it, n) => {
+      const e = device.createCommandEncoder(), d = it.sums || !it.d ? it.d : { ...it.d, colorAttachments: it.d.colorAttachments.map((q) => q && { ...q, view: other(q.view), resolveTarget: q.resolveTarget && other(q.resolveTarget) }) };
+      for (let k = 0; k < n; k++) { const p = e[it.f](d); for (const [f, x] of it.calls) f.apply(p, x); p.end(); }
+      const c = e.finish(), t = performance.now();
+      device.queue.submit([c]);
+      await device.queue.onSubmittedWorkDone();
+      return performance.now() - t;
+    };
+    const names = new Map(), wrong = [];
+    // (an empty batch: what asking alone costs)
+    const none = []; for (let k = 0; k < 9; k++) none.push(await again({ f: 'beginComputePass', sums: true, calls: [] }, 1));
+    const idle = none.sort((x, y) => x - y)[4];
+    for (const it of taken) {
+      if (!it.calls.length) continue;
+      device.pushErrorScope('validation');
+      await again(it, 1);
+      const one = Math.max(0.05, (await again(it, 1)) - idle), n = Math.max(1, Math.min(200, Math.round(BATCH / one))), ms = [];
+      for (let k = 0; k < 3; k++) ms.push((await again(it, n)) - idle);
+      const bad = await device.popErrorScope();
+      if (bad) { wrong.push(`${it.name}: ${bad.message.slice(0, 200)}`); continue; }
+      const q = names.get(it.name) ?? [0, 0, 0, 0];
+      q[0]++; q[1] += it.draws; q[2] += it.triangles / 1000; q[3] += Math.max(0, ms.sort((x, y) => x - y)[1] / n);
+      names.set(it.name, q);
+    }
+    for (const t of spare.values()) t.destroy();
+    const list = [...names].map(([k, q]) => [k, q[0], q[1], Math.round(q[2]), +q[3].toFixed(2)]).sort((x, y) => y[4] - x[4]);
+    return { drawn: `${canvas.width}x${canvas.height}`, whole: +list.reduce((x, y) => x + y[4], 0).toFixed(2), idle: +idle.toFixed(2), passes: list, wrong };
   };
   const cost = {};
   const weigh = async (k) => { try { cost[k] = await costs(); } catch (e) { faults.push(`${k}: ${e}`); } };
