@@ -44,6 +44,8 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     let turned = 0;
     for (let i = 0; i < n; i += 7) turned += field.read(x[i] + ox[i] * 0.4, z[i] + oz[i] * 0.4) > field.read(x[i] - ox[i] * 0.4, z[i] - oz[i] * 0.4) ? 1 : -1;
     if (turned < 0) { x.reverse(); z.reverse(); ox.reverse(); oz.reverse(); for (let i = 0; i < n; i++) { ox[i] = -ox[i]; oz[i] = -oz[i]; } }
+    // (and smoothing has cut the corners: back to where the tar ends)
+    for (let k = 0; k < 2; k++) for (let i = 0; i < n; i++) { const d = field.read(x[i], z[i]); if (Math.abs(d) < 0.7) { x[i] -= ox[i] * d; z[i] -= oz[i] * d; } }
     const wide: number[] = [], wall: number[] = [], good: boolean[] = [], whose: number[] = [], room: number[] = [];
     const near = x.map((_, i) => { field.read(x[i], z[i]); return field.who; }), turns = [...near];
     for (const d of [-1, 1]) for (let i = 0; i < n; i++) {
