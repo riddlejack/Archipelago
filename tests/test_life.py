@@ -133,6 +133,12 @@ def test_in_the_heat_of_a_summer_day_few_of_a_herd_are_out():
     assert all(s.get("shade") for s in out(45)) and not any(s.get("shade") for s in out(12)), "and those keep to the edge of the trees"
 
 
+def test_wild_turkeys_keep_out_of_the_middle_of_town():
+    from photocopy.sources.gbif import Kind
+    got = lambda town: {s["name"] for k in range(6) for s in life.choose(39.17, -86.53, "temperate", 10, 25, dict(open=.6, wood=.4, town=town), seed=k, records=dict(birds=[Kind("Meleagris gallopavo", "", "", 570), Kind("Turdus migratorius", "", "", 1200)]))}
+    assert "wild turkey" in got(.1) and "wild turkey" not in got(1) and "American robin" in got(1)
+
+
 def test_a_seal_met_once_in_a_while_lies_alone():
     from photocopy.sources.gbif import Kind
     near = dict(sea=.4, crag=.2, open=.6)

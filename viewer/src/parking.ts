@@ -105,21 +105,22 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   return out;
 }
 
-/** Who stands in the bays of car parks (photocopy/carparks.py): in those where the laser met a car, and elsewhere in as many as `full` says. */
-export function parked(bays: number[][], pick: Pick, full: number): Omit<Slot, 'road' | 'side'>[] {
-  const out: Omit<Slot, 'road' | 'side'>[] = [], near = new Cells<{ kind: string; colour: number }>(6);
-  bays.forEach(([x, z, yaw, there], i) => {
+/** Who stands in the bays of car parks (photocopy/carparks.py): in those where the laser met a car, and elsewhere in as many as `full` says.
+ *  A bay on a garage's open floor has a height of its own, `y` (things.py, `cars`). */
+export function parked(bays: readonly (readonly (number | undefined)[])[], pick: Pick, full: number): (Omit<Slot, 'road' | 'side'> & { y?: number })[] {
+  const out: (Omit<Slot, 'road' | 'side'> & { y?: number })[] = [], near = new Cells<{ kind: string; colour: number; y: number }>(6);
+  bays.forEach(([x = 0, z = 0, yaw = 0, there = 1, y], i) => {
     if (there < 0 && hash(i, 190) > full) return;
     const one = (n: number) => pick(700000 + i + n * 500009, (k) => !BIG.has(k) && !TWO.has(k) && k !== 'taxi' && !k.includes('rickshaw'), false);
     let n = 0, car = one(0), twin = true;
     while (twin && n < 4) { // two alike side by side look like a mistake
       twin = false;
-      near.near(x, z, 6, (o) => { if (o.colour === car.colour && (o.kind === car.kind || n < 1)) twin = true; });
+      near.near(x, z, 6, (o) => { if (Math.abs(o.y - (y ?? 0)) < 1 && o.colour === car.colour && (o.kind === car.kind || n < 1)) twin = true; });
       if (twin) car = one(++n);
     }
-    near.add(x, z, car);
+    near.add(x, z, { ...car, y: y ?? 0 });
     const [len, wid] = SIZE[car.kind] ?? SIZE.sedan, slip = (hash(i, 191) - 0.5) * 0.5, fx = Math.sin(yaw), fz = Math.cos(yaw), aside = (hash(i, 192) - 0.5) * 0.3;
-    out.push({ x: x + fx * slip - fz * aside, z: z + fz * slip + fx * aside, yaw: yaw + (hash(i, 193) - 0.5) * 0.06, ...car, seed: 700000 + i + n * 500009, len, wid, how: 'square', steer: 0, roll: 0, luck: 0 });
+    out.push({ x: x + fx * slip - fz * aside, z: z + fz * slip + fx * aside, yaw: yaw + (hash(i, 193) - 0.5) * 0.06, ...car, seed: 700000 + i + n * 500009, len, wid, how: 'square', steer: 0, roll: 0, luck: 0, y });
   });
   return out;
 }

@@ -80,16 +80,25 @@ def get(a) -> None:
             at = [f"{j['name']}: {j['status']}" for j in api(f"actions/runs/{its['id']}/jobs?per_page=100")["jobs"]] if its else ["not begun"]
             sys.exit("not done yet. " + "; ".join(at))
         time.sleep(15)
-    bad = 0
+    bad, refused = 0, {}
     for j in api(f"actions/runs/{its['id']}/jobs?per_page=100")["jobs"]:
         log = run("gh", "api", f"repos/{REPO}/actions/jobs/{j['id']}/logs") if j["conclusion"] != "skipped" else ""
         for line in re.findall(r"TOLD (\{.*\})", log):
             print(line)
             bad |= '"failed":' in line or '"missing":' in line
+            told = json.JSONDecoder(strict=False).decode(line)
+            for t in told.get("trouble") or []:
+                if re.search(r"pipeline|shader|WGSL|infringes|exceeds", t, re.I):
+                    refused.setdefault(t.strip()[:400], set()).add(f"{told['name']} in {told.get('engine', 'chrome')}")
         if j["conclusion"] not in ("success", "skipped"):
             bad = 1
             print(f"{j['name']} failed: https://github.com/{REPO}/actions/runs/{its['id']}/job/{j['id']}", file=sys.stderr)
             print("\n".join(line[29:300] for line in log.splitlines()[-400:] if re.search(r"error|Error|refus|could not", line))[-2500:], file=sys.stderr)
+    if refused:  # nobody misses what is not there: a car whose shader is refused leaves an empty street, and the times look fine
+        bad = 1
+        print(f"\nNOT DRAWN: {len(refused)} shaders were refused by the graphics card, and what they draw is missing", file=sys.stderr)
+        for t, where in refused.items():
+            print(f"  {', '.join(sorted(where))}: {t}", file=sys.stderr)
     out = a.out or Path(f"/tmp/drawn/{a.number}")
     pictures(a.number, out)
     sys.exit(bad)

@@ -8,6 +8,7 @@ from dataclasses import replace
 import numpy as np
 import shapely
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 from . import surface
 from .ornament import BLANK, IRON
@@ -177,7 +178,7 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             if not free:
                 continue
             wide = free[0]
-        y = np.max([w.height(*(at + n * wide * o).T) for o in (-0.45, -0.2, 0, 0.2, 0.45)], axis=0)
+        y = np.max([_was(w, *(at + n * wide * o).T) for o in (-0.45, -0.2, 0, 0.2, 0.45)], axis=0)
         if y[-1] < y[0]:
             y, at, n = y[::-1], at[::-1], -n[::-1]
         y = np.maximum.accumulate(ndimage.gaussian_filter1d(y, 1.5))
@@ -185,8 +186,53 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             continue
         shape = f.geom.buffer(wide / 2, cap_style="flat")
         if shape.geom_type == "Polygon" and shape.area > 0.5:
-            low = [w.height(*(at + n * (wide / 2 + .1) * o).T) for o in (-1, 1)]
+            low = [_was(w, *(at + n * (wide / 2 + .1) * o).T) for o in (-1, 1)]
             out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, low=low, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
+    return out
+
+
+def _was(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """The height of the ground before it was sunk under the steps."""
+    low = w.data.get("sunk")
+    return w.height(x, z) if low is None else w.height(x, z) + w.grids[0].sample(low, x, z)
+
+
+UNDER = .15  # metres from where the climb lies on the whole to the ground beneath it
+
+
+def sink(w) -> None:
+    """A tread lies level and the slope under it goes on rising, so behind every step the ground came out over the stone. Once the steps are built it sinks out of sight."""
+    g, h = w.grids[0], w.ground[0]
+    if (was := w.data.pop("sunk", None)) is not None:
+        h = w.ground[0] = (h + was).astype(h.dtype)
+    low = np.zeros((g.n, g.n), np.float32)
+    x, z = g.centres()
+    for shape, t in things(w):
+        at, _, y = t["run"]
+        broad = shape.buffer(.75 * g.cell)
+        x0, z0, x1, z1 = broad.bounds
+        (r0, c0), (r1, c1) = ([int(np.clip(np.floor(float(q)), 0, g.n - 1)) for q in g.rc(np.float64(a), np.float64(b))] for a, b in ((x0, z0), (x1 + g.cell, z1 + g.cell)))
+        box = np.s_[r0:r1 + 1, c0:c1 + 1]
+        X, Z = x[box], z[box]
+        in_ = shapely.contains_xy(broad, X, Z)
+        if in_.any():
+            i = cKDTree(at).query(np.stack([X[in_], Z[in_]], 1))[1]
+            low[box][in_] = np.maximum(low[box][in_], np.clip(h[box][in_] - (y[i] - UNDER), 0, .6))
+    if low.any():
+        w.data["sunk"] = low
+    w.ground[0] = (h - low).astype(w.ground[0].dtype)
+
+
+def treads(w, X: np.ndarray, Z: np.ndarray) -> np.ndarray:
+    """The height of the steps at places on them, far down where there are none."""
+    out = np.full(X.shape, -1e4, np.float32)
+    for shape, t in things(w) if w.data.get("sunk") is not None else ():
+        at, _, y = t["run"]
+        x0, z0, x1, z1 = shape.bounds
+        m = (X >= x0) & (X <= x1) & (Z >= z0) & (Z <= z1)
+        m[m] = shapely.contains_xy(shape, X[m], Z[m])
+        if m.any():
+            out[m] = y[cKDTree(at).query(np.stack([X[m], Z[m]], 1))[1]] + .05
     return out
 
 
