@@ -126,7 +126,7 @@ class Tiles {
     }
     this.count = this.geo.instanceCount = n;
     this.mesh.visible = n > 0;
-    if (n) this.at.needsUpdate = true;
+    if (n) { this.at.clearUpdateRanges(); this.at.addUpdateRange(0, n * 4); this.at.needsUpdate = true; }
   }
 }
 

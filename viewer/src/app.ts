@@ -47,6 +47,7 @@ import { nearLamps } from './glint';
 import { sparing } from './lets';
 import { plainMips } from './mips';
 import { sentAfter } from './buffers';
+import { inParcels, type Parcels } from './parcel';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -125,6 +126,7 @@ export class App {
   private governor: Governor | null = null;
   /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
   follows: Follows = { on: false, drawn: 0, followed: 0 };
+  parcels: Parcels = { on: false };
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -177,6 +179,7 @@ export class App {
     slim(this.renderer);
     sparing(this.renderer);
     sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);
+    this.parcels = inParcels((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
