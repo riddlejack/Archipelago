@@ -2,7 +2,7 @@
 // wherever it is done. Pictures come back as files. (The page opens a picture of any kind, whatever its name ends in.)
 import { Frame } from './frame';
 import { bared, ground, work, type Aside, type Grounds, type Roofs } from './ground';
-import { heights, type Heights } from './heights';
+import { heights, readyHeights, type Heights } from './heights';
 import { houses } from './houses';
 import { overland, survey, type Part, type Plot, type Shape } from './plot';
 import { seen, type Seen } from './sat';
@@ -41,6 +41,8 @@ export const JOBS = {
   picture,
   raise: async (p: Sent): ReturnType<typeof houses> => houses(whole(p)),
   heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
+  /** what `heights` asks first; with a spot, for that one */
+  ready: (at: { lat: number; lon: number } | null): Promise<void> => readyHeights(at ? new Frame(at.lat, at.lon) : undefined),
   /** the colours of the middle square */
   colours: ({ lat, lon, month }: Spot): Promise<Seen | null> => seen(new Frame(lat, lon), 4300, 860, month, 20, 2),
   beyond: (spot: Spot): Promise<void> => beyond(spot).then(() => undefined),

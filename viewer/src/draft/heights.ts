@@ -67,6 +67,15 @@ async function plain(z: number, x: number, y: number): Promise<Float32Array> {
   return h;
 }
 
+/** How the files of the heights begin, and with a spot where its tiles lie in them: asked before anybody has chosen a place (plot.ts, `ready`). */
+export async function readyHeights(frame?: Frame): Promise<void> {
+  const planet = pm(`${MAPTERHORN}planet.pmtiles`);
+  await planet.zooms();
+  if (!frame) return;
+  const [u, v] = merc(frame.lat, frame.lon), at = (z: number): [number, number, number] => [z, Math.floor(u * 2 ** z), Math.floor(v * 2 ** z)], [, x, y] = at(6);
+  await Promise.all([planet.weigh([12, 10, 8].map(at)), pm(`${MAPTERHORN}6-${x}-${y}.pmtiles`).weigh([16, 13].map(at)).catch(() => 0)]);
+}
+
 /** The part of a tile's nearest forebear that lies under it. */
 async function above(z: number, x: number, y: number): Promise<Float32Array> {
   for (let k = 1; k <= 8 && z - k >= 0; k++) {
