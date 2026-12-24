@@ -13,6 +13,7 @@ from scipy import ndimage
 from . import channel, surface
 
 NEAREST, FARTHEST = 60.0, 1200.0  # metres from the lens: closer by the photo's own ground is told finer (tread.py)
+AFAR = 2400.0  # and how far off a bare bluff is still told, on the coarser ground out there
 HIGH, WIDE = 3.0, 260.0  # metres over the water and away from it, as far as floods still turn the stones over
 LEANS, BLUFF = .38, ":bluff"  # how steep a slope is a bluff
 PALE = .31  # what dry silt and gravel on such a slope give back of the light
@@ -25,53 +26,56 @@ def _name(ident: str) -> str:
 
 
 def undo(w, ident: str) -> None:
-    was = w.data.setdefault("trodden", {}).pop(_name(ident), None)
-    if was is not None:
-        r, c, k, v = was
-        w.data["classes"][0][r, c], w.data["colours"][0][r, c] = k, v
+    for ring, of in enumerate(("trodden", "trodden_afar")):
+        was = w.data.setdefault(of, {}).pop(_name(ident), None)
+        if was is not None:
+            r, c, k, v = was
+            w.data["classes"][ring][r, c], w.data["colours"][ring][r, c] = k, v
 
 
 def lay(w, ident: str, u: dict | None, image: np.ndarray, log=print) -> bool:
-    """Burn them, and the bare earth of its bluffs, into the ground of the near ring; whether that changed anything."""
+    """Burn them, and the bare earth of its bluffs, into the ground; whether that changed anything."""
     undo(w, ident)
     undo(w, ident + BLUFF)
-    return any([_low(w, ident, u, image, log), _steep(w, ident + BLUFF, u, image, log)])
+    return any([_low(w, ident, u, image, log), _steep(w, ident + BLUFF, u, image, log), _steep(w, ident + BLUFF, u, image, log, 1)])
 
 
-def _burn(w, ident: str, r, c, kinds, colours) -> None:
-    K, C = w.data["classes"][0], w.data["colours"][0]
+def _burn(w, ident: str, r, c, kinds, colours, ring: int = 0) -> None:
+    K, C = w.data["classes"][ring], w.data["colours"][ring]
     was = K[r, c].copy(), C[r, c].copy()
     K[r, c], C[r, c] = kinds, colours.astype(C.dtype)
-    w.data["trodden"][_name(ident)] = (r, c, *was)
+    w.data.setdefault("trodden_afar" if ring else "trodden", {})[_name(ident)] = (r, c, *was)
 
 
 def bared(w, ident: str, trees: np.ndarray) -> np.ndarray:
     """Which of today's trees (x, y, z, …) stand where that photo has nothing but bare slope."""
     out = np.zeros(len(trees), bool)
-    was = w.data.get("trodden", {}).get(_name(ident + BLUFF))
-    if was is not None and len(trees):
-        g, n = w.grids[0], w.data["classes"][0].shape[0]
+    for ring, of in enumerate(("trodden", "trodden_afar")):
+        was = w.data.get(of, {}).get(_name(ident + BLUFF))
+        if was is None or not len(trees):
+            continue
+        g, n = w.grids[ring], w.data["classes"][ring].shape[0]
         on = np.zeros((n, n), bool)
         on[was[0], was[1]] = True
         c, r = ((np.floor((trees[:, i] - m + g.half) * n / (2 * g.half))).astype(int) for i, m in ((0, g.cx), (2, g.cz)))
         ok = (r >= 0) & (c >= 0) & (r < n) & (c < n)
-        out[ok] = on[r[ok], c[ok]]
+        out[ok] |= on[r[ok], c[ok]]
     return out
 
 
-def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
+def _steep(w, ident: str, u: dict | None, image: np.ndarray, log, ring: int = 0) -> bool:
     """Where a slope lies bare in the photo: of the two tones on it, the pale one. Woods have taken many such scars since."""
     from . import needles
     from .unfold import _afloat, woods
-    if u is None or u.get("land") is None or not len(w.data.get("classes") or []):
+    if u is None or u.get("land") is None or len(w.data.get("classes") or []) <= ring:
         return False
-    g, h, cam = w.grids[0], w.ground[0], u["camera"]
-    if g.cell > 2:
+    g, h, cam = w.grids[ring], w.ground[ring], u["camera"]
+    if g.cell > (10 if ring else 2):
         return False
     x, z = np.broadcast_arrays(*g.centres())
     dz, dx = np.gradient(ndimage.gaussian_filter(h, 2 / g.cell), g.cell)
     away = np.hypot(x - cam.x, z - cam.z)
-    i, j = np.nonzero((np.hypot(dx, dz) > LEANS) & (away > 2 * NEAREST) & (away < FARTHEST))
+    i, j = np.nonzero((np.hypot(dx, dz) > LEANS) & (away > 2 * NEAREST) & (away < (AFAR if ring else FARTHEST)) & (True if not ring else ~w.grids[0].contains(x, z)))
     if not len(i):
         return False
     H, W = u["free"].shape
@@ -93,11 +97,12 @@ def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
     bare = np.zeros((g.n, g.n), bool)
     pale = (tone > cut + .1) & ((woods(image, (H, W))[b, a] < .75) | (tone > cut + .4))  # (paler than leaves in the sun)
     bare[i[pale], j[pale]] = True
-    bare = ndimage.binary_closing(bare)
+    if not ring:
+        bare = ndimage.binary_closing(bare)
     lab, n = ndimage.label(bare)
     size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell ** 2
     bare = (size > 40)[lab] & (lab > 0)
-    K = w.data["classes"][0]
+    K = w.data["classes"][ring]
     by = K.shape[0] // g.n
     light = np.zeros((g.n, g.n), np.float32)
     light[i, j] = tone
@@ -112,9 +117,8 @@ def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
     earth = (2 * surface.ALBEDO[surface.GRAVEL] + surface.ALBEDO[surface.SOIL]) / 3
     earth = earth * PALE / float(earth @ np.array([.3, .6, .1]))
     v = earth * np.exp(np.clip(.4 * (light[r, c] - np.median(light[r, c])), -.35, .25))[:, None] * np.random.default_rng(7).normal(1, .04, len(r))[:, None]
-    w.data.setdefault("trodden", {})
-    _burn(w, ident, r, c, surface.SOIL, v)
-    log(f"  {bare.sum() * (g.cell / by) ** 2:,.0f} square metres of its slopes lay bare then")
+    _burn(w, ident, r, c, surface.SOIL, v, ring)
+    log(f"  {bare.sum() * (g.cell / by) ** 2:,.0f} square metres of its {'far ' if ring else ''}slopes lay bare then")
     return True
 
 

@@ -55,6 +55,9 @@ interface Foot { x: number; z: number; v: number; walk?: { deck: boolean } }
 /** Part of something on rails that nobody gets past by waiting: where, the way it goes, how fast, and how far to each side it reaches. */
 export interface Heavy { x: number; z: number; dx: number; dz: number; v: number; r: number }
 
+/** about as long as a cab */
+const ALIKE = new Set(['sedan', 'hatch', 'suv', 'suv_small', 'wagon', 'minivan']);
+
 export class Traffic {
   readonly cars: Car[] = [];
   /** those on two wheels */
@@ -99,6 +102,7 @@ export class Traffic {
     const room = Math.max(0, Math.min(most, all * (1 - two) - over)), theirs = wish.map((v, i) => (great[i] ? 0 : v)), k = h * (1 - two);
     this.fill(lanes, total * (1 - two) - over > room ? crowd(theirs, lanes.map((l) => { const p = along(l, l.len / 2, this.f); return Math.hypot(p.x, p.z); }), room / Math.max(k, 1e-6)) : theirs, Math.round(room), pick, false);
     this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
+    this.hail();
     // on two wheels they keep to small streets and to their own strips more than cars do
     if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
   }
@@ -124,6 +128,24 @@ export class Traffic {
       this.place(c);
       c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw;
       i++;
+    }
+  }
+
+  /** Cabs cruise where the people are, so they are spread more evenly than chance would have it: where one car in five is a cab, there is one
+   *  among any five that stand together. Whole cars change places, and there are as many of each as before. */
+  private hail(): void {
+    const cab = (c: Car): boolean => c.kind === 'taxi', cabs = this.cars.filter(cab).length, many = Math.ceil(this.cars.length / Math.max(cabs, 1));
+    if (cabs < 3 || many > 10) return;
+    const near = [...this.cars].sort((a, b) => a.x * a.x + a.z * a.z - b.x * b.x - b.z * b.z);
+    for (let i = 0; i + many <= near.length; i += many) {
+      const here = near.slice(i, i + many), to = here.find((c) => ALIKE.has(c.kind) && this.may('taxi', c.lane));
+      if (here.some(cab) || !to) continue;
+      let from = near.length - 1; // the farthest there is, for out there nobody misses it
+      while (from >= i + many && !(cab(near[from]) && this.may(to.kind, near[from].lane))) from--;
+      if (from < i + many) return;
+      const o = near[from], own = { kind: to.kind, colour: to.colour, len: to.len, wid: to.wid, seed: to.seed };
+      Object.assign(to, { kind: o.kind, colour: o.colour, len: o.len, wid: o.wid, seed: o.seed });
+      Object.assign(o, own);
     }
   }
 

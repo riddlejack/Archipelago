@@ -86,8 +86,9 @@ def _luck(seed: float):
 
 def ways(w, plan, skip=frozenset()) -> list[Way]:
     """The sealed streets, pieces of one street that follow each other joined into one, the greater ones first."""
-    from .paving import _seed
+    from .paving import CONCRETE as SIDEWALK, _seed, habit
     look = lanes.look(w)
+    poured = habit(w).walk[0][0] == SIDEWALK  # where sidewalks are cast on the spot, so are the drives across them
     kerbed = {id(s) for s in plan.kerbed}
     pool = [s for s in plan.roads if id(s) not in skip and not bare(s)]
     key = lambda s: (s.name, s.props["class"], round(surface.width_of(s), 2), surface.one_way(s), id(s) in kerbed, bool(s.props.get("country")), str(s.props.get("section")))
@@ -122,6 +123,8 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
         kind = CONCRETE if town and luck(11) < look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1) else TAR
+        if town and s.props.get("subclass") == "driveway" and poured:
+            kind = CONCRETE
         if told := s.props.get("poured"):
             kind = CONCRETE if told == "concrete" else TAR
         x = s.props.get("section") or [[-half, half, "cars", surface.one_way(s)]]
@@ -226,7 +229,11 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
     asphalt = plan.asphalt
     brick = shapely.union_all(plan.brick) if getattr(plan, "brick", None) else None
     if brick is not None:  # the drives and side streets of a brick street stop at its bricks
-        asphalt = asphalt.difference(brick)
+        # nothing is left bare between the two, nor between bricks and gutter
+        whole = asphalt.union(brick).buffer(.45).buffer(-.45)
+        kerbs = [shapely.LineString(k[:, :2]) for first, n, *_ in w.data.get("kerb_runs") or [] for k in [w.data["kerbs"][int(first):int(first + n)].astype(float)] if n > 1 and k[:, 10].max() > .05]
+        joint = whole.intersection(brick.buffer(.9)).difference(shapely.union_all([brick, *shapely.buffer(kerbs, .3, cap_style="flat")])).buffer(-.02).buffer(.04).difference(brick)
+        asphalt = shapely.union_all([asphalt.difference(brick), joint])
     look = lanes.look(w)
     if streets and not asphalt.is_empty:
         own = [shapely.LineString(q.c).buffer(q.half + .02, cap_style="flat", join_style="mitre") for q in streets]
@@ -247,8 +254,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> None:
                 free = free.difference(shapely.union_all(before))
             _fill(bed, q, k, free, rim)
         rest = shapely.union_all(own)
-        if w.data.get("corners") is not None:
-            all_ = shapely.union_all([rest, w.data["corners"].buffer(.05)]).intersection(asphalt).intersection(box)
+        if w.data.get("corners") is not None or brick is not None:
+            all_ = shapely.union_all([rest, *([w.data["corners"].buffer(.05)] if w.data.get("corners") is not None else []), *([joint] if brick is not None else [])]).intersection(asphalt).intersection(box)
             gap = all_.difference(rest)
             _corners(bed, streets, own, gap, rim)
         # beside a road without kerbs lies a strip of whatever its edge crumbles into

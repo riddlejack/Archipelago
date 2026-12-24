@@ -136,3 +136,21 @@ def test_no_line_is_painted_over_a_street_that_crosses():
     got = [(q is a, round(s), round(e)) for q, s, e in markings._over([a, b, beside, ends])]
     assert (True, 55, 65) in got  # and by the one that runs beside it, or the one that ends at it, nothing is shut
     assert sum(first for first, *_ in got) == 1
+
+
+def test_a_crossing_by_a_corner_runs_up_to_the_kerb():
+    w = town()
+    plan = paving.Plan(w)
+    paving.sections(w, plan)
+    q = carriage.ways(w, plan)[0]
+    s, half = q.length / 4, q.half
+    a, b = markings._spot(q, s, half), markings._spot(q, s, half + 2)
+    street = shapely.LineString(q.c).buffer(half, cap_style="flat")
+    corner = shapely.union_all([street, shapely.LineString([a, b]).buffer(1, cap_style="flat")])  # the kerb stands two metres back here
+    ends = {}
+    for name, ground in (("along", street), ("corner", corner)):
+        P = markings.Paint()
+        markings._crossing(P, q, s, "lines", .3, 1, 0, .5, ground)
+        far = [max((np.subtract(p, markings._spot(q, s, 0)) @ np.subtract(a, markings._spot(q, s, 0))) / half for p in ((r[0], r[1]), (r[2], r[3]))) for r in P.rows]
+        ends[name] = max(far)
+    assert half - .5 < ends["along"] <= half and half + 1.5 < ends["corner"] < half + 2

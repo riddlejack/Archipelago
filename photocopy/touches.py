@@ -12,6 +12,8 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"plant": "Carduus nutans", "at": "LAT,LON", "height": 1.2}        or a flower or a bush, by its Latin or its common name (flora_plants.py)
     {"plant": "musk thistle", "top": [0.51, 0.69], "away": 1.8, "photo": "gate"}    one that a photo shows close by: where its top is in it, and how far off
+    {"grove": {"Ulmus pumila": 0.6, "Picea pungens": 0.4}, "at": "LAT,LON", "within": 30, "count": 24, "height": [9, 15]}    a park or a row of trees at once, in
+                                                                       place of those that grew there: within so many metres, or in a "line" round it as for a patch; "keep": true leaves the old ones
     {"plant": "Picea engelmannii", "top": [0.21, 0.61], "away": 100, "crown": 9, "photo": "adams"}    a tree the same way: how tall it is follows from the ground there
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
@@ -42,6 +44,7 @@ strongest word on houses is which kinds stand here, by their names in facades.FA
 from __future__ import annotations
 
 import json
+import math
 from copy import copy
 from pathlib import Path
 
@@ -51,7 +54,7 @@ from shapely.ops import substring
 
 from . import almanac, dossier
 
-KINDS = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering", "footfall", "logs", "story")
+KINDS = ("fact", "road", "patch", "house", "lamps", "grove", "plant", "clear", "thing", "gathering", "footfall", "logs", "story")
 STORY = 300  # letters
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
 PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
@@ -231,20 +234,69 @@ def houses(w) -> bool:
     return bool(w.data["fronts"]["touches"])
 
 
+def _grove(w, t: dict, held_by: list) -> tuple[object, list[tuple[str, str, float, float, float]]]:
+    """The ground a grove takes up, and its trees: each its species, where it stands, and how tall. No two stand in one crown, none in a house, in a thing
+    or on a carriageway, nor on a pavement where there is a lawn to stand on. The same words always plant the same trees."""
+    from . import surface
+    x, z = _at(w, t["at"])
+    area = shapely.make_valid(shapely.Polygon([(x + float(a), z + float(b)) for a, b in t["line"]])) if t.get("line") else shapely.Point(x, z).buffer(float(t.get("within", 20)))
+    mix = t["grove"] if isinstance(t["grove"], dict) else {t["grove"]: 1}
+    low, high = sorted(float(v) for v in t.get("height", (8, 13)))
+    rng = np.random.default_rng(abs(hash((round(x, 1), round(z, 1)))) % 2**32)
+    apart = .5 * .6 * (low + high) / 2
+    count = int(t.get("count") or max(1, .55 * area.area / (math.pi * apart * apart)))
+    x0, z0, x1, z1 = area.bounds
+    P = np.column_stack([rng.uniform(x0, x1, 4000 + 60 * count), rng.uniform(z0, z1, 4000 + 60 * count)])
+    P = P[shapely.contains_xy(area, P[:, 0], P[:, 1])]
+    K, g = (w.data.get("classes") or [None])[0], w.data.get("fine")
+    if K is not None and g is not None and len(P):
+        k = np.full(len(P), surface.GRASS)
+        r, c = (np.rint(v).astype(int) for v in g.rc(P[:, 0], P[:, 1]))
+        ok = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
+        k[ok] = K[r[ok], c[ok]]
+        soft = ~np.isin(k, (surface.ASPHALT, surface.PAVING, surface.COBBLE, surface.ROOFTOP, surface.DECK, surface.BED))
+        P = P[soft if soft.mean() > .12 else k == surface.PAVING if (k == surface.PAVING).any() else soft | True]
+    walls = [*[p for p, _, near in w.data.get("footprints") or [] if near and p.intersects(area)], *(q for q in held_by if q.intersects(area))]
+    if walls and len(P):
+        P = P[shapely.distance(shapely.union_all(walls), shapely.points(P)) > 1.8]
+    names, some = list(mix), []
+    share = np.array([float(v) for v in mix.values()])
+    for gap in (2.0, 1.4, .9):  # as far apart as the ground allows
+        for p in P:
+            if len(some) >= count:
+                break
+            if all(math.hypot(p[0] - q[2], p[1] - q[3]) > gap * apart for q in some):
+                some.append(("tree", names[rng.choice(len(names), p=share / share.sum())], float(p[0]), float(p[1]), float(rng.uniform(low, high))))
+    return area, some
+
+
 def green(w) -> None:
     """Once the trees stand: what is planted and what is cleared."""
     from . import flora, library, things as by_hand
     T, held, rows, low = w.data["trees"], w.data.setdefault("library", []), [], []
     keep = np.ones(len(T), bool)
-    if len(T) and (held_by := by_hand.solid(w)):
+    held_by = by_hand.solid(w)
+    if len(T) and held_by:
         reach = np.clip(T[:, 3] * .06, .4, 1.4)  # a crown needs a little room beside a wall
         for i, _ in zip(*shapely.STRtree(held_by).query(shapely.points(T[:, 0], T[:, 2]), predicate="dwithin", distance=reach)):
             keep[i] = False
-    for t in w.data.get("touches") or []:
+    todo, planted = list(w.data.get("touches") or []), []
+    for t in [t for t in todo if "grove" in t]:
+        try:
+            area, some = _grove(w, t, held_by)
+        except (KeyError, ValueError, TypeError):
+            _complain(w, f"what grove, and where? {json.dumps(t)[:80]}")
+            continue
+        if not t.get("keep") and len(T):
+            keep &= ~shapely.contains_xy(area, T[:, 0], T[:, 2])
+        if not some:
+            _complain(w, f"no room for a tree there: {json.dumps(t)[:80]}")
+        planted += [dict(plant=n, xz=(x, z), height=round(h, 1)) for _, n, x, z, h in some]
+    for t in [*todo, *planted]:
         if not ("plant" in t or "clear" in t) or "top" in t or "foot" in t:
             continue
         try:
-            x, z = _at(w, t["at"])
+            x, z = t["xz"] if "xz" in t else _at(w, t["at"])
         except (KeyError, ValueError):
             _complain(w, f"where? {json.dumps(t)[:80]}")
             continue

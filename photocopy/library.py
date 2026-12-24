@@ -116,6 +116,19 @@ def stand_in(latin: str, lacking: frozenset = frozenset()) -> tuple[str, bool] |
     return (max(kin)[1], False) if kin else None
 
 
+LARGE = 40_000  # bytes of a picture that is worth a small copy
+
+
+def halve(f: Path, to: Path) -> bool:
+    """A picture once more at half its size, a quarter of the bytes, for phones and slow lines. viewer/src/lean.ts draws it as large as the whole one."""
+    from PIL import Image
+    im = Image.open(f)
+    if im.width % 2 or im.height % 2 or im.mode not in ("RGB", "RGBA"):
+        return False
+    im.resize((im.width // 2, im.height // 2), Image.Resampling.BOX).save(to, "WEBP", quality=80, method=6, exact=True)
+    return True
+
+
 def files(ident: str) -> dict[str, Path]:
     """An entry's files. One that doesn't come with Photocopy (it has `sums`) is fetched the first time a place wants it, and kept; net.Unavailable if it can't be."""
     out, sums = {k: HOME / f"{ident}{end}" for k, end in PARTS.items()}, assets().get(ident, {}).get("sums")
