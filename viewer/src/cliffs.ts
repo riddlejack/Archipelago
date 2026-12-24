@@ -18,10 +18,10 @@ import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
 import type { Horizon } from './horizon';
 import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
-import { room } from './bulge';
 import { NearFace } from './near-face';
 import { clefts, cracks } from './cracks';
-import { loose, shown, Hew, type HewDoc } from './hew';
+import { loose, type HewDoc } from './hew';
+import { Hewn } from './hewn';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -53,6 +53,9 @@ export interface CliffsDoc extends HewDoc {
  *  then which way it faces (`bk`) and where it is (`now`) with its big forms in it. */
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
+/** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers });
+
 export class Cliffs {
   readonly group = new THREE.Group();
   private readonly tiles: THREE.Mesh[] = [];
@@ -67,7 +70,7 @@ export class Cliffs {
   /** the faces within reach of the eye, drawn with their true relief */
   near: NearFace | null = null;
   /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
-  hew: Hew | null = null;
+  hew: Hewn | null = null;
   /** walls that were scanned from the ground */
   great: BigWall[] = [];
 
@@ -121,12 +124,15 @@ export class Cliffs {
     }
     if (grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off') {
       const near = c.near, falls = doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null;
-      c.hew = new Hew(d, room(falls), (a, b) => near?.swap(a, b), S?.ledges ? shown(S, new Uint8Array(await src.bin(S.ledges.bin))) : null);
+      c.hew = new Hewn({ doc: plain(d), falls, seen: S?.ledges ? { stone: S, ledges: new Uint8Array(await src.bin(S.ledges.bin)) } : null }, (a, b) => near?.swap(a, b));
       c.tiles.forEach((m, i) => c.hew!.add(m, made[i].far!));
     }
     if (c.near) c.group.add(c.near.group);
     return c;
   }
+
+  /** Have the walls near a place cut as they are to be seen from there, before a picture from it that has to have everything in it. `alone`: `update` for that eye comes next, whatever the page draws meanwhile. */
+  async ready(eye: THREE.Vector3, alone = false): Promise<boolean> { return (await this.hew?.ready(eye, alone)) ?? false; }
 
   update(camera: THREE.PerspectiveCamera, tall: number): void {
     this.hew?.update(camera.position);
@@ -193,7 +199,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     // lies as the stone stands now
     let was: { p: N; g: N; dx: N; dy: N; held?: N } = { p, g: gk, dx, dy };
     if (gk && held) {
-      const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y)).div(2.3)).level(0).b.sub(0.5).mul(0.2);
+      const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), G!.frayed(p, gk, vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y))).div(2.3)).level(0).b.sub(0.5).mul(0.2);
       const cut = abs(dot(s2, gk)).add(rag).lessThan(0.78).toVar(), [ax, ay] = moved.d2!;
       was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
     }

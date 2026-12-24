@@ -108,11 +108,19 @@ export class Grain {
     return [a, ...rest];
   }
 
+  /** Where on a sheet of noise `p` lies, for the ragged line between two pictures: seen from the one of three directions that a face looking towards `n` meets most squarely.
+   *  Seen from a single slanting one, a slope that ran along it had fingers of one picture in the other, metres long and all aslant. (Layered rock keeps the one: its walls stand upright, and there it does no harm.) */
+  frayed(p: N, n: N, one: N): N {
+    if (!this.turns) return one;
+    const A = vec3(2, -1, 2).div(3), B = vec3(2, 2, -1).div(3), C = vec3(-1, 2, 2).div(3), a = abs(dot(n, A)).toVar(), b = abs(dot(n, B)).toVar(), c = abs(dot(n, C)).toVar(), q = vec3(dot(p, A), dot(p, B), dot(p, C)).toVar();
+    return select(a.greaterThanEqual(max(b, c)), q.yz, select(b.greaterThanEqual(c), q.zx, q.xy)).toVar();
+  }
+
   /** From which sides point `p` of a face that looks towards `n` is dressed: two directions along a wall and one from above, with how much of each.
    *  With `roofs` what looks down at all is dressed from below: the little facets under a ledge look every way, and each dressed from its own side they were a row of splinters. With `slopes` the two along the wall lean back or over halfway where it does: from upright or level alone, grass and grit on a slope are combed out.
    *  `gently`: the two go over into one another that much more slowly. A picture may change along a line, but heights that did stood there as a slanting step of half a metre, torn and bare. */
   private sides(p: N, n: N, slopes: boolean | N = false, roofs = false, gently = 0): Side[] {
-    const rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.6)), p.z.sub(p.y.mul(0.8))).div(7.3)).level(1).b.sub(0.5).toVar();
+    const rag = texture(noiseTexture(), this.frayed(p, n, vec2(p.x.add(p.y.mul(0.6)), p.z.sub(p.y.mul(0.8)))).div(7.3)).level(1).b.sub(0.5).toVar();
     const level = (roofs ? abs(n.y).add(step(n.y, -0.3).mul(0.5)) : abs(n.y)).toVar();
     const flat = smoothstep(0.66, 0.72, level.add(rag.mul(0.25))), apart = smoothstep(0.9, 0.94, level.add(rag.mul(0.1))), some = typeof slopes !== 'boolean';
     const top = (some ? mix(flat, apart, slopes) : slopes ? apart : flat).toVar();
@@ -234,7 +242,7 @@ export class Grain {
     // picture is laid its way, up to a ragged edge. But in a crease the corners look one way and the triangle between them another, and has the say
     const round = at.s2 ?? at.b, leant = float(at.ground ? 1 : 0).toVar(), turned = vec3(face).toVar();
     if (!at.loose && round) {
-      const rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y)).div(1.9)).level(0).b.sub(0.5).mul(0.24).toVar();
+      const rag = texture(noiseTexture(), this.frayed(p, face, vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y))).div(1.9)).level(0).b.sub(0.5).mul(0.24).toVar();
       If(abs(dot(round, face)).add(rag).lessThan(0.72), () => {
         const flat = normalize(cross(dx, dy)).toVar();
         If(abs(dot(flat, round)).greaterThan(0.5), () => { leant.assign(1); turned.assign(round); });

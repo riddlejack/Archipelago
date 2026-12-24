@@ -5,6 +5,7 @@
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
 // on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "work": the longest batches of work the card had.
+// "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -363,6 +364,49 @@ async function time(world, engine) {
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
+/** Runs in the page: what each kind of thing costs the card, one after another, all else left out. [what, then milliseconds of the page and of the card and how many shaders were made:
+ *  all of it asked for and nothing drawn, drawn the first time, drawn again]. */
+async function firsts({ size: [w, h], only }) {
+  const a = window.photocopy, R = a.renderer, queue = R.backend.device.queue, rows = (window.__firsts = []), raf = () => new Promise((r) => requestAnimationFrame(r)), v = a.doc.views?.[0];
+  a.resize(w, h);
+  if (v) a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
+  a.busy = a.posing = true;
+  await a.plants.arrive(a.camera.position);
+  const owners = new Map(Object.entries(a).flatMap(([k, x]) => (x?.group?.isObject3D ? [[x.group, k]] : []))), names = new WeakMap(), met = new Map();
+  const name = (o, m) => {
+    let n = names.get(o);
+    if (!n) { let own = '', q = o; for (; q && !own; q = q.parent) own = owners.get(q) ?? ''; names.set(o, (n = `${own || 'other'}/${o.name || o.parent?.name || o.type}/${m.name || m.type}`)); }
+    return n;
+  };
+  let let_ = new Set(), all = false;
+  const draw = R._renderObjectDirect;
+  R._renderObjectDirect = (o, m, s, ...rest) => {
+    if (s === a.scene) { const k = name(o, o.material?.isMaterial ? o.material : m); met.set(k, (met.get(k) ?? 0) + 1); if (!all && !let_.has(k)) return; }
+    draw.call(R, o, m, s, ...rest);
+  };
+  const once = async () => { await raf(); const t0 = performance.now(); a.draw(); const t1 = performance.now(); await queue.onSubmittedWorkDone(); return [Math.round(t1 - t0), Math.round(performance.now() - t1)]; };
+  // the first time everything is asked for and made, but nothing drawn with it: so the making is told apart from the first use
+  const P = GPURenderPassEncoder.prototype, D = GPUDevice.prototype, kinds = ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect'], does = kinds.map((k) => P[k]), make = D.createRenderPipeline;
+  let made = 0;
+  D.createRenderPipeline = function (...x) { made++; return make.apply(this, x); };
+  const dry = async () => { made = 0; for (const k of kinds) P[k] = () => {}; try { return [...(await once()), made]; } finally { kinds.forEach((k, i) => { P[k] = does[i]; }); made = 0; } };
+  rows.push(['nothing', ...(await dry()), ...(await once()), ...(await once())]);
+  for (const k of [...met.keys()].filter((k) => !only || only.some((o) => k.includes(o)))) { let_ = new Set([k]); rows.push([k, ...(await dry()), ...(await once()), made, ...(await once())]); }
+  const before = new Set(met.keys());
+  all = true;
+  rows.push(['all', ...(await dry()), ...(await once()), made, ...(await once()), [...met.keys()].filter((k) => !before.has(k))]);
+  return rows;
+}
+
+async function first(world, engine) {
+  const { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off&hold${world.query ?? ''}`, true, { viewport: { width: w, height: h } }, engine);
+  try {
+    for (const t0 = performance.now(); !(await within(60, page.evaluate(() => !!window.photocopy?.ready)));) { if (sec(t0) > 180) throw new Error('not open after three minutes'); await new Promise((ok) => setTimeout(ok, 250)); }
+    const rows = await within(400, page.evaluate(firsts, { size: [w, h], only: world.first.length ? world.first : null }));
+    return { rows, trouble };
+  } catch (e) { return { failed: String(e).slice(0, 300), rows: await within(20, page.evaluate(() => window.__firsts)).catch(() => null), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
+}
+
 /** What the Mac itself wrote down when a part of the browser fell over since then: where in its code, and what the system said just before. */
 async function fell(since) {
   if (process.platform !== 'darwin') return undefined;
@@ -478,6 +522,7 @@ for (const its of mine) for (const query of its.queries ?? [its.query]) {
   if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }
   for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
+  if (place.first) for (const e of engines) await tell(place, 'first', e, await first(place, e));
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 server.close();

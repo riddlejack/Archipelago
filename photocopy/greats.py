@@ -650,15 +650,16 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                 run_on = begins(k)[i]
                 near = y < 14  # (what nobody can walk up to is one plate)
 
-                def facet(corners, towards):
-                    """Three or four corners (along, up, out of the wall), flat to its edges."""
+                def facet(corners, towards, lit=0.):
+                    """Three or four corners (along, up, out of the wall), flat to its edges; `lit`: how far its light is taken from the face's."""
                     P = np.array([[a0 + u[0] * x + m_[0] * o_, v0 + u[1] * x + m_[1] * o_] for x, _, o_ in corners])
                     P = np.asarray(at.c) + P[:, :1] * at.d + P[:, 1:] * at.n
                     P = np.column_stack([P[:, 0], [at.y + h for _, h, _ in corners], P[:, 1]])
                     n = np.cross(P[1] - P[0], P[2] - P[0])
                     if (size := np.linalg.norm(n)) < 1e-7:
                         return
-                    n = n / size * (1 if n @ towards > 0 else -1)
+                    n = n / size * (1 if n @ towards > 0 else -1) + lit * out3
+                    n /= np.linalg.norm(n)
                     grid = [0, 1, 3, 2] if len(P) == 4 else [0, 1, 2, 2]
                     _sheet(M, P[grid].reshape(2, 2, 3), np.broadcast_to(n, (2, 2, 3)), np.array([run_on + corners[q][0] * run for q in grid]).reshape(2, 2), BLANK)
                 out3 = np.array([face[0], 0, face[1]])
@@ -695,7 +696,7 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                                 facet((A, B, C), out3), facet((A, C, E), out3)
                             else:
                                 facet((A, B, E), out3), facet((B, C, E), out3)
-                        facet(((X[q], y, 0), (X[w], y, 0), (X[w], low[w], D[w]), (X[q], low[q], D[q])), out3 - (0, .3, 0))
+                        facet(((X[q], y, 0), (X[w], y, 0), (X[w], low[w], D[w]), (X[q], low[q], D[q])), out3 - (0, .3, 0), .7)  # (a broken rim leaves a wedge of shade; lit by itself it was a black hole)
                         facet(((X[q], z, 0), (X[w], z, 0), (X[w], top[w], D[w]), (X[q], top[q], D[q])), out3 + (0, .3, 0))
                     for e, q, x_, way in ((0, 0, x0, -1), (1, n_, x1, 1)):
                         if not turn[e]:
