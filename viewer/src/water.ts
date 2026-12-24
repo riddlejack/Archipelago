@@ -3,7 +3,7 @@
 // solid world is drawn: the bed is seen through it, bent, and the far bank is mirrored by marching along it.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Discard, Fn, If, Loop, abs, asin, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, clamp, cos, dot, exp, exp2, float, floor, fract,
+  Break, Discard, Fn, If, Loop, abs, asin, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, clamp, cos, cross, dot, exp, exp2, float, floor, fract,
   interleavedGradientNoise, int, length, log2, max, min, mix, normalize, oneMinus, positionGeometry, positionWorld, pow, reflect, renderGroup, screenCoordinate, screenSize, screenUV, select, sin,
   smoothstep, sqrt, step, texture, uniform, uv, varying, vec2, vec3, vec4, viewportDepthTexture, viewportSharedTexture, atan,
 } from './nodes';
@@ -163,7 +163,11 @@ export class Water {
     const m = new THREE.NodeMaterial();
     m.fragmentNode = Fn(() => {
       const a = uv().x.mul(Math.PI * 2), e = uv().y.mul(uv().y).mul(Math.PI / 2);
-      return vec4(min(sky.whole(vec3(cos(a).mul(cos(e)), max(sin(e), 0.0015), sin(a).mul(cos(e)))), vec3(60)), 1);
+      const d = vec3(cos(a).mul(cos(e)), max(sin(e), 0.0015), sin(a).mul(cos(e))).toVar(), all = sky.whole(d).toVar(), Y = vec3(0.2126, 0.7152, 0.0722);
+      // Thin cloud between the eye and the sun is many times as bright as the blue beside it, far past what a photo or a screen can hold, and there
+      // the sky as it is drawn has leveled off. On water, which gives back a part of it, the whole of it counts: it is what turns a river to silver.
+      const cloud = smoothstep(1.15, 2.4, dot(all, Y).div(dot(sky.clear(d), Y).max(1e-6))), toward = smoothstep(0.84, 0.97, dot(d, sky.sunDir)).mul(smoothstep(0, 0.15, sky.sunDir.y));
+      return vec4(min(all.mul(cloud.mul(toward).mul(2).add(1)), vec3(60)), 1);
     })();
     m.depthTest = m.depthWrite = false;
     this.painter = new THREE.QuadMesh(m);
@@ -605,7 +609,7 @@ out.assign(vec3(e.at, 1));
       const U = length(this.wind).toVar(), W = this.wind.div(max(U, 0.01)).toVar();
 
       // ---- the surface's shape
-      const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar(), milk = float(0).toVar();
+      const slope = vec2(0).toVar(), rough = float(0).toVar(), white = float(0).toVar(), lift = float(0).toVar(), over = float(1).toVar(), wetSand = float(0).toVar(), froth = float(0.8).toVar(), milk = float(0).toVar(), stir = float(1).toVar(), brisk = float(0).toVar();
       const put = (c: N) => { const v = c.toVar(); slope.addAssign(v.xy); rough.addAssign(v.z); return v; };
       const broad = texture(noiseTexture(), P.xz.div(310).add(W.mul(this.clock).mul(0.002))).toVar(), wide = broad.r, bend = texture(noiseTexture(), P.xz.div(1270)).rg.sub(0.5).mul(44).toVar(), /* no tile lies quite straight, so none can be counted; bent any quicker, waves run like marble */ gust = wide.mul(K.sea ? 1.1 : 0.7).add(K.sea ? 0.45 : 0.65).toVar();
       const wa = (this.sky.wind.value as THREE.Vector2), dir = Math.atan2(wa.y, wa.x);
@@ -626,12 +630,24 @@ out.assign(vec3(e.at, 1));
           pound.assign(max(pound, s.mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
-        const boil = texture(noiseTexture(), P.xz.sub(flow.mul(this.clock).mul(0.35)).div(17)).r.toVar();
+        // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
+        const S = 11, h0 = fract(this.clock.div(S).add(texture(noiseTexture(), P.xz.div(390).add(0.4)).r.mul(1.5))).toVar(), h1 = fract(h0.add(0.5)).toVar(), mixed = abs(h0.mul(2).sub(1)).toVar();
+        const carried = (size: number, pace: number) => mix(texture(noiseTexture(), P.xz.sub(flow.mul(h0.sub(0.5)).mul(S * pace)).div(size)).r, texture(noiseTexture(), P.xz.sub(flow.mul(h1.sub(0.5)).mul(S * pace)).div(size).add(0.37)).r, mixed);
+        const boil = carried(17, 0.35).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).add(0.5).toVar(); // (two laid over each other are flatter than one)
+        brisk.assign(smoothstep(0.15, 0.8, v).mul(K.runs));
+        stir.assign(smoothstep(0.42, 0.68, boil).mul(1.05).add(smoothstep(0.52, 0.66, carried(43, 0.2)).mul(0.5)).add(0.4)); // sparks gather where the water wells up
         const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
-          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(a).mul(w), px));
+          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(0.9).mul(a).mul(w), px));
         }
+        // what lands heaves the pool about: steep short waves from every side, and they are most of what tells such a pool from a pond
+        If(pound.greaterThan(0.03), () => {
+          const up = pound.mul(0.9).toVar(), roll = this.clock.mul(1.3);
+          put(this.chop(P.xz, 5.3, 1.1, vec2(roll, roll.mul(-0.7)), up.mul(0.8), px));
+          put(this.chop(P.xz, 3.4, 3.3, vec2(roll.negate(), roll.mul(0.5)), up, px));
+          put(this.chop(P.xz, 1.7, 5.2, vec2(roll.mul(0.4), roll), up.mul(0.8), px));
+        });
         // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
         // broad enough for boats feels half of it over the walls and roofs, and their wash
         const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
@@ -650,22 +666,22 @@ out.assign(vec3(e.at, 1));
             const at = this.current!.at(P.xz, (q: N) => this.near(q).xy.sub(0.502).mul(255 / 31), gx, gy, vec2(shake, shake.mul(0.6)), rapid.mul(boil.add(0.5)).min(1), felt, this.lace, this.clock).toVar();
             // what lies deep raises no wave that short: the surface feels a stone by one over cosh(g h / v^2)
             const h = this.viewZ(screenUV).sub(zW).max(0).mul(dist.div(zW)).mul(V.y.abs().max(0.03)).toVar(), kh = h.mul(9.81).div(v.mul(v).max(0.1)).min(8).toVar();
-            const up = room.mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).mul(max(float(2).div(exp(kh).add(exp(kh.negate()))), 0.12)).toVar();
+            const up = room.mul(smoothstep(0.35, 0.04, pound)).mul(oneMinus(far)).mul(shake.mul(0.7).add(1)).mul(felt.mul(0.65).add(0.35)).mul(max(float(2).div(exp(kh).add(exp(kh.negate()))), 0.12)).toVar();
             slope.addAssign(at.xy.mul(up));
             rough.addAssign(at.z.mul(up).mul(up));
             white.assign(at.w.mul(mix(up.min(1), float(1), smoothstep(0.3, 0.8, rapid))).mul(smoothstep(0.16, 0.42, up).max(smoothstep(0.1, 0.4, rapid))).min(0.92)); // a deep river has no white on it
           });
           // too far off to be made out they still scatter the light
-          rough.addAssign(far.mul(smoothstep(0.6, 2, v)).mul(felt.mul(0.03).add(0.005)));
+          rough.addAssign(far.mul(smoothstep(0.6, 2, v)).mul(felt.mul(0.012).add(0.003)));
           white.addAssign(far.mul(rapid.mul(0.8).add(smoothstep(1.3, 2.4, v).mul(felt).mul(0.10))));
           froth.assign(texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(1.7)).g.mul(k0).add(texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(1.7).add(0.3)).g.mul(oneMinus(k0))).mul(0.4).add(0.52).min(0.95));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(pound.greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
-            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T)).add(slope.mul(1.2)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
-            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar(), w = pound.mul(pound).mul(0.78).min(1), cut = oneMinus(w);
+            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.4)).add(slope.mul(0.25)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
+            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar(), w = pound.mul(pound).mul(pound).mul(0.8).min(1), cut = oneMinus(w);
             white.assign(max(white, mix(smoothstep(cut.sub(0.1), cut.add(0.2), net), w.mul(w), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, pound.mul(pound).mul(0.8)));
+            milk.assign(max(milk, pound.mul(0.8)));
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));
@@ -802,14 +818,16 @@ out.assign(vec3(e.at, 1));
         // that stands between, high and low, and a tower's image is a long shaken column. Three rays share those slopes out, turned from pixel to pixel.
         const loose = sigma.greaterThan(0.02), rays = select(loose, int(3), int(1)).toVar(), steps = select(loose, int(14), int(26)).toVar();
         const j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar(), got = vec4(0).toVar(), from = cameraViewMatrix.mul(vec4(P, 1)).xyz.toVar();
-        const to = vec2(V.x, V.z).div(max(flatV, 1e-3)).toVar(), where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(j.mul(1.9).add(0.5))).toVar(); // a river leaves the mirror's level little by little, and no line lies across it there
+        const Nv = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), up = dot(V, Nv).max(0.004).toVar(), t1 = normalize(V.sub(Nv.mul(dot(V, Nv)))).toVar(), t2 = cross(Nv, t1).toVar();
+        const vh = normalize(vec2(sqrt(oneMinus(up.mul(up))).mul(sigma), up)).toVar(); // the eye's own direction, along the water and up, with the slopes stretched to one
+        const where = float(60).toVar(), level = this.glass.on.greaterThan(0.5).and(abs(P.y.add(P.xz.sub(cameraPosition.xz).dot(P.xz.sub(cameraPosition.xz)).mul(FALL)).sub(this.glass.level)).lessThan(j.mul(1.9).add(0.5))).toVar(); // a river leaves the mirror's level little by little, and no line lies across it there
         Loop({ start: int(0), end: rays, type: 'int', name: 'k' }, ({ k }: N) => {
-          const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(2).sub(1).toVar(); // -1..1, one ray to each third
-          // the bell curve's own spread, near enough: u + 0.6 u^3 has the slopes' share of small and great
-          const d = u.add(u.mul(u).mul(u).mul(0.6)).mul(sigma).mul(0.95).toVar();
-          // and they tip to either side as much, which shows from high up: a house's image has no straight sides there
-          const e = fract(q.mul(5.37).add(j.mul(3.1))).sub(0.5).mul(2).toVar(), side = e.add(e.mul(e).mul(e).mul(0.6)).mul(sigma).mul(0.95);
-          const Rk = reflect(V.negate(), normalize(lean.add(vec3(to.x, 0, to.y).mul(d)).add(vec3(to.y.negate(), 0, to.x).mul(side)))).toVar();
+          const q = fract(j.mul(7.13).add(float(k).mul(0.618))).toVar(), u = float(k).add(j).div(float(rays)).mul(Math.PI * 2).toVar(), r = sqrt(q.mul(0.96)).toVar();
+          // Of all the small faces only those turned to the eye are seen, and the flatter one looks the more they lean to it: far off, water does not
+          // show the bank and the trees that stand low over it but the sky well above them. (Heitz's way to draw among the faces that show.)
+          const a1 = r.mul(cos(u)).toVar(), half = vh.y.add(1).mul(0.5), a2 = mix(sqrt(oneMinus(a1.mul(a1))), r.mul(sin(u)), half).toVar(), a3 = sqrt(max(oneMinus(a1.mul(a1)).sub(a2.mul(a2)), 0)).toVar();
+          const lx = a3.mul(vh.x).sub(a2.mul(vh.y)).mul(sigma), lz = a3.mul(vh.y).add(a2.mul(vh.x)).max(0.02);
+          const Rk = reflect(V.negate(), normalize(t1.mul(lx).add(t2.mul(a1.mul(sigma))).add(Nv.mul(lz)))).toVar();
           Rk.y.assign(sqrt(Rk.y.mul(Rk.y).add(ease.mul(ease))));
           Rk.assign(normalize(Rk));
           const g = vec4(0).toVar();
@@ -821,6 +839,8 @@ out.assign(vec3(e.at, 1));
           });
         });
         got.divAssign(float(rays));
+        // what is mirrored has the air of its whole way on it, down to the water and on
+        got.rgb.assign(max(got.rgb.sub(air.gained.mul(got.a)).div(max(air.left, 0.02)), 0));
         const show = smoothstep(0.028, 0.045, F).mul(about.min(1)).toVar();
         hit.z.assign(got.a.mul(show));
         seen.assign(seen.mul(oneMinus(hit.z)).add(got.rgb.mul(show)));
@@ -828,7 +848,13 @@ out.assign(vec3(e.at, 1));
 
       // ---- the sun on it
       const H = normalize(V.add(sky.sunDir)), s2 = rough.mul(0.5).add(0.00006).toVar(), at = vec2(H.x, H.z).div(max(H.y, 0.05)).negate().sub(slope).toVar();
-      const facing = exp(dot(at, at).div(s2.mul(-2))).div(s2.mul(Math.PI * 2));
+      const bell = (v: N) => exp(dot(at, at).div(v.mul(-2))).div(v.mul(Math.PI * 2));
+      // Water has more steep little faces than a bell curve gives it (Cox and Munk found so at sea, and a current's boils and seams throw up more): few, so
+      // near by they are single sparks that come and go, and far off a silver sheen well outside the sun's own path.
+      const steep = s2.mul(brisk.mul(2.5).add(3.5)).add(brisk.mul(0.031)).add(0.004).toVar(), a1 = length(gx).toVar(), a2 = length(gy).toVar(), size = exp2(floor(log2(min(a1, a2).max(0.03)).add(1))), cell = floor(P.xz.div(size)).toVar();
+      const few = clamp(a1.max(0.03).mul(a2.max(0.03)).mul(16), 0.03, 1).toVar(), luck = fract(sin(dot(cell, vec2(12.9898, 78.233)).mod(6.2831853)).mul(43758.5453).add(this.clock.mul(1.7)));
+      const spark = select(luck.lessThan(few), float(1).div(few), float(0)).mul(0.4).add(0.6); // and between the sparks a bloom of those too small and quick to tell apart
+      const facing = bell(s2).add(bell(steep).mul(brisk.mul(0.4).add(0.2)).mul(spark).mul(mix(float(1), stir, 0.35)));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
       const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
