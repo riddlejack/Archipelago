@@ -96,6 +96,13 @@ export class Rows {
   taken(slots: Slot[]): Set<number> {
     const out = new Set<number>();
     slots.forEach((s, i) => { const run = this.few ? i : Math.floor(i / 3), town = this.built.density(s.x, s.z), k = this.few ? Math.max(0, Math.min(1, (town - 0.12) / 0.15)) : Math.max(0.15, Math.min(1, town / 0.25)); if (hash(run, 401) < this.share * 0.8 * k) out.add(i); });
+    // (where half of what is ridden has two wheels no street is seen without a row of them: one stands in the first view)
+    const v = this.roads.doc.views?.[0], ahead = (s: Slot): number => { const a = (v!.yaw * Math.PI) / 180, dx = s.x - v!.x, dz = s.z - v!.z, f = dx * Math.sin(a) - dz * Math.cos(a); return f > 11 && f < 42 && Math.abs(dx * Math.cos(a) + dz * Math.sin(a)) < 4 + 0.4 * f ? f : 0; };
+    if (v && this.share > 0.3 && !slots.some((s, i) => out.has(i) && ahead(s))) {
+      let best = 99, at = -1;
+      slots.forEach((s, i) => { const f = ahead(s); if (f && Math.abs(f - 18) < best) { best = Math.abs(f - 18); at = i; } });
+      if (at >= 0) for (const i of [at, at + 1]) if (i < slots.length && Math.hypot(slots[i].x - slots[at].x, slots[i].z - slots[at].z) < 9) out.add(i);
+    }
     return out;
   }
 

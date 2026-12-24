@@ -151,12 +151,12 @@ def stronghold(lat: float, lon: float) -> dict | None:
     towers = np.array([f.geom.centroid.coords[0] for f in own])
     if (got := across(g, dem.terrarium(fr, g), imagery.worldcover(fr, g), whole, towers, np.array(signs, float).reshape(-1, 2), 1 if lat >= 0 else -1)) is None:
         return None
-    x, z, viewpoint, (tx, tz, y) = got
+    x, z, viewpoint, (tx, tz, y), wide = got
     some = [re.split(r" [(/-]|, ", f.name)[0].strip() for f in (*own, *overture.query("place", fr, 450, index)) if f.name and (f.props.get("class") == "castle" or f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) > .6)]
     some = [n for n in some if WALLED.search(n) and len(n) < 40]
     name = min(some, key=lambda n: (not n.isascii(), len(n)), default="the stronghold")
     la, lo = fr.latlon(x, z)
-    return dict(name=name, top=(tx - x, tz - z, y), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(tx - x, z - tz)) % 360, 1), off=round(math.hypot(x, z)), viewpoint=viewpoint, walls=True)
+    return dict(name=name, top=(tx - x, tz - z, y), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(tx - x, z - tz)) % 360, 1), off=round(math.hypot(x, z)), viewpoint=viewpoint, walls=True, wide=round(wide, 1))
 
 
 def across(g: Grid, h: np.ndarray, cover: np.ndarray | None, whole, towers: np.ndarray, signs: np.ndarray, north: int = 1) -> tuple | None:
@@ -189,13 +189,13 @@ def across(g: Grid, h: np.ndarray, cover: np.ndarray | None, whole, towers: np.n
     to = np.degrees(np.arctan2(m[0] - q[:, 0], q[:, 1] - m[1]))
     az = (np.degrees(np.arctan2(towers[:, 0] - q[:, :1], q[:, 1:] - towers[:, 1])) - to[:, None] + 180) % 360 - 180
     wide = np.quantile(az, .95, 1) - np.quantile(az, .05, 1)
-    v = 2.0 * clear.mean(1) + .9 * np.exp(-((wide - 52) / 22) ** 2) + .7 * named + .3 * np.clip(np.degrees(np.median(up, 1)) / 4, -1, 1)
+    v = 2.0 * clear.mean(1) + .9 * np.exp(-(np.maximum(np.maximum(44 - wide, wide - 72), 0) / 20) ** 2) + .7 * named + .3 * np.clip(np.degrees(np.median(up, 1)) / 4, -1, 1)
     v += .15 * north * (q[:, 1] - m[1]) / np.hypot(*(q - m).T)  # with the sun behind one
     i = int(v.argmax())
     if clear[i].mean() < .4:
         return None
     seen = towers[clear[i]].mean(0)
-    return float(q[i, 0]), float(q[i, 1]), bool(named[i]), (float(seen[0]), float(seen[1]), float(np.median(top[clear[i]])))
+    return float(q[i, 0]), float(q[i, 1]), bool(named[i]), (float(seen[0]), float(seen[1]), float(np.median(top[clear[i]]))), float(np.ptp(az[i][clear[i]]))
 
 
 def among(g: Grid, h: np.ndarray, wet: np.ndarray) -> tuple[float, float, float] | None:

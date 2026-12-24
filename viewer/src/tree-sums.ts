@@ -1,5 +1,6 @@
 // The numbers of a world's trees, worked out aside (aside.ts) for trees.ts and tree-bank.ts: each species' specimens as the texture
 // holds them, whether grown here or read out of the library, and the one sheet of pictures all of them wear.
+import { unsealed, type Sealed } from './lean';
 import type { BankDoc } from './tree-bank';
 import { CARDS, CARD_TEXELS, LIMBS, LIMB_AT, LRINGS, RINGS, RING_TEXELS, TEXELS, TRUNK_AT, grove, grow, type Species } from './tree-grow';
 import { SHEET, leafSheet } from './tree-sheet';
@@ -83,10 +84,11 @@ export function unpack(p: { doc: BankDoc; raw: ArrayBuffer; at: number[] }, whic
   ring(0.4, all * LRINGS, n * 9 + RINGS * 5, n * 8 + RINGS * 8, at + LIMB_AT, limbs, LRINGS);
 }
 
-export interface SheetAsk { cols: number; rows: number; drawn: number[]; images: ImageBitmap[]; facts: ImageBitmap[]; /** whose picture, and which of its twigs */ twigs: number[][] }
+export interface SheetAsk { cols: number; rows: number; drawn: number[]; images: Sealed[]; facts: Sealed[]; /** whose picture, and which of its twigs */ twigs: number[][] }
 
 /** The sheet itself (tree-bank.ts `sheetOf`), its smaller copies, and its facts. */
-export function treeSheet({ cols, rows, drawn, images, facts: faces, twigs }: SheetAsk): { mips: { data: Uint8Array<ArrayBuffer>; width: number; height: number }[]; facts: Uint8Array<ArrayBuffer> } {
+export async function treeSheet({ cols, rows, drawn, images: sealed, facts: closed, twigs }: SheetAsk): Promise<{ mips: { data: Uint8Array<ArrayBuffer>; width: number; height: number }[]; facts: Uint8Array<ArrayBuffer> }> {
+  const [images, faces] = await Promise.all([Promise.all(sealed.map(unsealed)), Promise.all(closed.map(unsealed))]);
   const wide = cols / SIDE, P = PX * SIDE, H = P / 2, Q = P / 2, W = cols * PX;
   const colour = new Uint8Array(W * rows * PX * 4), facts = new Uint8Array((W / 2) * rows * (PX / 2) * 4);
   if (drawn.length) {
@@ -114,6 +116,7 @@ export function treeSheet({ cols, rows, drawn, images, facts: faces, twigs }: Sh
     const fa = g.getImageData(0, 0, H, H).data;
     for (let y = 0; y < H; y++) facts.set(fa.subarray(y * H * 4, (y + 1) * H * 4), (((y0 >> 1) + y) * (W / 2) + (x0 >> 1)) * 4);
   });
+  for (const im of [...images, ...faces]) im.close();
   return { mips: smaller(colour, cols, rows, PX), facts };
 }
 
@@ -154,7 +157,8 @@ function smaller(base: Uint8Array<ArrayBuffer>, cols: number, rows: number, P: n
 }
 
 /** One photographed bark, `N` a side: its colour from the upper half of the picture, how high each point stands from the lower. */
-export function barkPixels({ image, N }: { image: ImageBitmap; N: number }): Uint8Array<ArrayBuffer> {
+export async function barkPixels({ image: sealed, N }: { image: Sealed; N: number }): Promise<Uint8Array<ArrayBuffer>> {
+  const image = await unsealed(sealed);
   const h = image.height / 2, g = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true })!, out = new Uint8Array(N * N * 4);
   g.imageSmoothingQuality = 'high';
   const half = (y: number) => { g.drawImage(image, 0, y, image.width, h, 0, 0, N, N); return g.getImageData(0, 0, N, N).data; }, c = half(0), up = half(h);

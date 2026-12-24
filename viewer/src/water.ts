@@ -105,11 +105,12 @@ export class Water {
     const m = this.maps[0];
     if (!m) return null;
     const { n, px } = m;
+    if (this.nearest?.px === px) return this.nearest.map; // (a street asks a million times as it opens)
     const at = (x: number, z: number) => {
       const i = Math.floor(((x - m.cx) / m.half * 0.5 + 0.5) * n), j = Math.floor(((z - m.cz) / m.half * 0.5 + 0.5) * n);
       return i < 0 || j < 0 || i >= n || j >= n ? -1 : (j * n + i) * 4;
     };
-    return {
+    const map: NonNullable<Water['near0']> = {
       top: (x, z) => this.top(x, z),
       wet: (x, z) => { const k = at(x, z); return k >= 0 && px[k + 2] > 1; },
       // the edge itself is always slow: what counts is how fast the water runs a few steps out
@@ -119,7 +120,18 @@ export class Water {
         return v;
       },
     };
+    this.nearest = { px, map };
+    return map;
   }
+  /** Whether the near ring's map has no water anywhere in a square (as `near0.wet` would find at each of its spots). */
+  dry(x0: number, z0: number, x1: number, z1: number): boolean {
+    const m = this.maps[0];
+    if (!m) return true;
+    const { n, px } = m, at = (v: number, c: number) => Math.max(0, Math.min(n - 1, Math.floor(((v - c) / m.half * 0.5 + 0.5) * n)));
+    for (let j = at(z0, m.cz); j <= at(z1, m.cz); j++) for (let i = at(x0, m.cx); i <= at(x1, m.cx); i++) if (px[(j * n + i) * 4 + 2] > 1) return false;
+    return true;
+  }
+  private nearest: { px: ArrayLike<number>; map: NonNullable<Water['near0']> } | null = null;
 
   /** tops of rivers and lakes near by, in squares of 16 m: x, y, z */
   private tops: Map<number, number[]> | null = null;
@@ -648,7 +660,7 @@ out.assign(vec3(e.at, 1));
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
-        const pound = float(0).toVar(), foamy = float(0).toVar(), rings = vec2(0).toVar(), ringed = float(0).toVar(), webs = float(0).toVar();
+        const pound = float(0).toVar(), foamy = float(0).toVar(), rings = vec2(0).toVar(), ringed = float(0).toVar(), webs = float(0).toVar(), caps = float(0).toVar();
         for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
           // (how far out from the line it lands along, not from the middle of that)
           const from = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), line = vec2(-f.way[1], f.way[0]), off = from.sub(line.mul(dot(from, line).clamp(f.wide * -0.45, f.wide * 0.45))).toVar(), r = length(off).max(0.1).toVar(), s = exp(r.div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
@@ -660,7 +672,11 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(0.06 * Math.min(f.high, 90) + 12).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.06 * Math.min(f.high, 90) + 12).clamp(0, 1)).mul(f.hard)));
+          // the first of those waves break, in short white crests that lie across the way they run, fewer the farther out
+          const carried1 = off.div(r).mul(this.clock).mul(0.9), patch = texture(noiseTexture(), P.xz.sub(carried1).div(9.1)).g.mul(0.5).add(texture(noiseTexture(), P.xz.sub(carried1.mul(1.4)).div(3.3).add(0.4)).r.mul(0.5)).toVar();
+          const breaks = smoothstep(-0.1, 0.75, cos(ph1.add(patch.mul(7))).add(patch.sub(0.5).mul(2.4))).mul(smoothstep(0.45, 0.58, patch.add(exp(r.div(-8)).mul(0.12)))).toVar();
+          caps.assign(max(caps, mix(float(0.42), breaks, thin1).mul(smoothstep(24, 6, r)).mul(smoothstep(0.5, 3, r)).mul(f.hard)));
           if (f.great) webs.assign(max(webs, exp(r.div(-2.5 * f.high)).mul(0.75).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
@@ -709,17 +725,13 @@ out.assign(vec3(e.at, 1));
           white.addAssign(far.mul(rapid.mul(0.8).add(smoothstep(1.3, 2.4, v).mul(felt).mul(0.10))));
           froth.assign(texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(1.7)).g.mul(k0).add(texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(1.7).add(0.3)).g.mul(oneMinus(k0))).mul(0.4).add(0.52).min(0.95));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
-          // Rapids seen from hardly above them are all crests: the white side of one stands before the water between it and the next. So look back
-          // along the way the eye came, up to where it was a crest's height over the water, for the first that stands in the way.
+          // Rapids seen from hardly above them are all crests: the white side of one stands before the water between it and the next. They are drawn
+          // by how high they stand in the eye's own view: a crest a metre and a half high hides as much of the river behind it as it is far off for its height.
           if (this.feet.some((f) => f.great)) If(rapid.greaterThan(0.04).and(V.y.lessThan(0.09)), () => {
-            const back = V.xz.div(max(length(V.xz), 1e-3)).toVar(), high = 1.7, far1 = min(float(high).div(max(V.y, 0.002)), dist.mul(0.7)).toVar(), crest = float(0).toVar();
-            const at = (p: N) => texture(noiseTexture(), p.div(61).add(vec2(0, this.clock.mul(0.004)))).level(0).r.sub(0.5).add(texture(noiseTexture(), p.div(17).sub(vec2(this.clock.mul(0.02), 0))).level(0).g.sub(0.5).mul(0.55));
-            for (let i = 0; i < 8; i++) {
-              const u = (i + 0.5) / 8, h = at(P.xz.add(back.mul(far1.mul(u)))).sub(0.03).mul(7).clamp(0, 1).mul(high).toVar(), y = far1.mul(u).mul(V.y).toVar();
-              crest.assign(select(y.lessThan(h), smoothstep(0.1, 0.7, y.div(h.max(0.01))).mul(0.75).add(0.2), crest)); // (nearest to the eye last: that one hides the others)
-            }
-            const lies = at(P.xz).sub(0.03).mul(7).clamp(0, 1).mul(0.6); // what stands just here
-            white.assign(max(white, max(crest, lies).mul(smoothstep(0.09, 0.04, V.y)).mul(smoothstep(0.04, 0.22, rapid)).mul(0.9)));
+            const at = this.feet.find((f) => f.great)!.way, flat = dist.mul(length(V.xz)), side = dot(P.xz, vec2(-at[1], at[0])).toVar(), up = log2(flat.max(1)).mul(0.693).mul(dist.mul(V.y).div(1.5).clamp(4, 14)).toVar();
+            const look = (size: number, k: number, o: number) => texture(noiseTexture(), vec2(side.div(size).add(o), up.mul(k).add(this.clock.mul(0.006)))).r.sub(0.5);
+            const crest = smoothstep(0.02, 0.2, look(71, 0.071, 0.3).add(look(23, 0.17, 0.7).mul(0.8)).add(look(9, 0.31, 0.1).mul(0.5))).toVar();
+            white.assign(mix(white, crest.mul(0.95), smoothstep(0.09, 0.04, V.y).mul(smoothstep(0.04, 0.22, rapid)).mul(0.92)));
           });
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(max(pound, webs).greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
@@ -740,6 +752,7 @@ out.assign(vec3(e.at, 1));
             foamy.mulAssign(smoothstep(-0.5, 5, shore.add(rafts.mul(3))).mul(0.85).add(0.15)); // (thinner where it meets the rock)
             const w = foamy.mul(foamy.mul(0.6).add(0.4)).mul(0.64).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(web).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
+            white.assign(max(white, caps.mul(smoothstep(0.5, 3, shore)).mul(0.8)));
             milk.assign(max(milk, max(max(foamy.mul(foamy).mul(0.6), webs.mul(0.45)), pound.pow(2.5).mul(0.62).mul(rafts.mul(1.6).add(0.8).clamp(0.25, 1))))); // (full of fine air for some way: without that a white fall stands on black water)
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));

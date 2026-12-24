@@ -1105,6 +1105,48 @@ def _above(j, M, blocks, main, rng):
         for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
                 _gabled(j, M, b, main, put)
+    if j.tags.get("railway") and main:
+        for c, r, turn in round_corners(j.poly):  # a turret's own roof: eight steep sides to a needle
+            foot = [c + r * np.array([math.cos(turn + k * math.pi / 4), math.sin(turn + k * math.pi / 4)]) for k in range(8)]
+            within = [b for b in main if b.kind != FLAT and shapely.dwithin(b.poly, shapely.Point(*c), r)]
+            if not within:
+                continue
+            near_by = [float(b.top(*(c + (q - c) * .9))) for q in foot for b in within if shapely.contains_xy(b.poly, *(c + (q - c) * .9))]
+            y = float(np.percentile(near_by, 15)) - .3 if near_by else j.ground + j.height
+            tip = y + 2.5 * r
+            for a, b in zip(foot, foot[1:] + foot[:1]):
+                n = (a + b) / 2 - c
+                n = n / math.hypot(*n)
+                M.face([(a[0], y, a[1]), (c[0], tip, c[1]), (b[0], y, b[1])], (float(n[0]) * .92, .37, float(n[1]) * .92), PITCHED)
+            M.turned(c, [(.16, tip - .5), (.12, tip + .3), (.34, tip + .7), (.12, tip + 1.1), (.05, tip + 2.6), (0, tip + 2.6)], 8, TRIM)
+
+
+def round_corners(poly) -> list[tuple[np.ndarray, float, float]]:
+    """Where an outline swells into a turret, most of a circle or an octagon in short sides: (its middle, its radius, the bearing of a corner)."""
+    ring = shapely.geometry.polygon.orient(poly).simplify(.25).exterior
+    r = np.asarray(ring.coords)[:-1, :2]
+    n = len(r)
+    d = np.roll(r, -1, 0) - r  # the side that leaves each corner
+    L = np.hypot(d[:, 0], d[:, 1])
+    was = np.roll(d, 1, 0)
+    bend = np.degrees(np.arctan2(was[:, 0] * d[:, 1] - was[:, 1] * d[:, 0], (was * d).sum(1)))
+    good = (bend > 15) & (bend < 62)
+    if n < 6 or good.all():
+        return []  # (all round: a tower of its own)
+    out, start = [], int(np.argmin(good))
+    run: list[int] = []
+    for k in [*((start + i) % n for i in range(n)), start]:
+        if good[k] and (not run or L[run[-1]] < 9):
+            run.append(k)
+            continue
+        if len(run) >= 3 and bend[run].sum() > 125:
+            p = r[run]
+            (x, z, q), *_ = np.linalg.lstsq(np.c_[2 * p, np.ones(len(p))], (p * p).sum(1), rcond=None)
+            c, size = np.array([x, z]), math.sqrt(max(q + x * x + z * z, 0))
+            if 2.2 < size < 9.5 and np.abs(np.hypot(*(p - c).T) - size).max() < .18 * size:
+                out.append((c, size * 1.05, math.atan2(*(p[len(p) // 2] - c)[::-1])))
+        run = [k] if good[k] else []
+    return out
 
 
 def _gabled(j, M, b, main, put):
@@ -1418,13 +1460,20 @@ def _winged(w, p: dict, poly, sub) -> bool:
     return float(np.ptp(h)) > 6
 
 
+def _drawn(p: dict, poly, sub) -> bool:
+    """A tower that somebody has drawn stage by stage, as each of the Kremlin's is: a square body, narrower ones on it, steep green tents with a star. The one shape we have for a castle's tower knows none of that."""
+    levels = {round(float(q["height"])) for q, g in sub or [] if q.get("height") and g.area > 3}
+    return len(levels) >= 4 and max(levels) > 1.4 * min(levels) and any(q.get("roof_shape") not in (None, "flat") for q, _ in sub) and sum(g.area for q, g in sub if not q.get("min_height")) > .5 * poly.area
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
     out, scan = [], w.data["scans"][0]
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
-        if i in marks:
+        drawn = i in marks and marks[i].get("what") == "castle tower" and _drawn(p, poly, sub)
+        if i in marks and not drawn:
             sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
             p = {**p, **marks[i], **({"parts": sub} if sub else {})}
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
@@ -1436,7 +1485,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 feet = {id(g): float(v) for (_, g), v in zip(c, y)}
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
-        elif sub and (scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
+        elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway") if p.get(k)}}
             sub = _one_roof(_body(poly, sub))
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
@@ -1726,6 +1775,7 @@ def raise_all(w, log) -> None:
     found += before
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
+    found = castles.curtains(w, found)
     castles.mark(w, found)
     castles.railway(w, found)
     castles.cloisters(w, found)
@@ -1826,6 +1876,10 @@ def raise_all(w, log) -> None:
         grounds.append(mean)
         if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
             continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
+        if what == "canopy" and near and poly.length > 16 and 2 * poly.area / poly.length < 2.4:  # a strip as thin as an awning, along the fronts of houses, hangs on them
+            row = [raw[i][1] for i in tree.query(poly, predicate="dwithin", distance=1.5) if raw[i][0] is not p and raw[i][0].get("what") != "canopy" and raw[i][1].area > 25]
+            if row and shapely.buffer(shapely.union_all(row), 1.5).intersection(poly.exterior).length > .28 * poly.length:
+                p = {**p, "leans": True}
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean

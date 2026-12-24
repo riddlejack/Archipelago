@@ -7,7 +7,7 @@ import { compare, pairs } from './compare';
 import { known, said as written } from './day';
 import { calm, el, icon, wait } from './dom';
 import face from './fonts/libre-franklin-latin-wght-normal.woff2?url';
-import { draft, forget, type Step } from './draft';
+import { draft, forget, ready, type Step } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Better, clip } from './panel';
@@ -42,14 +42,16 @@ const at5 = (v: number) => Number(v.toFixed(5));
 
 const finder = new Finder({
   pick: (p, when) => go({ name: p.kind === 'point' ? '' : p.name, lat: p.lat, lon: p.lon }, p.kind === 'point' ? '' : p.where, undefined, when),
-  look: (p) => earth.look(p),
+  look: (p) => look(p),
   open: (is) => document.body.toggleAttribute('data-finding', is),
 });
+/** The globe turns to a place somebody has a finger on, and what a draft of it would ask first is asked meanwhile. */
+function look(p: { lat: number; lon: number } | null): void { earth.look(p); if (p) void ready(p); }
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => void roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
 const lying = el('div', { class: 'lying', 'aria-live': 'polite' });
-const tabs = strips({ go: (s) => go(s), look: (s) => earth.look(s), mine });
+const tabs = strips({ go: (s) => go(s), look: (s) => look(s), mine });
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root, lying,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to copy it. `, word('Back to the whole Earth', () => void earth.up())),
@@ -397,6 +399,7 @@ async function leave(): Promise<void> {
   app = null;
   stage.close();
   await earth.up();
+  if (!now) void ready();
 }
 
 // ---------------------------------------------------------------- in the place
@@ -477,5 +480,9 @@ async function send(): Promise<void> {
 }
 
 if (q.has('at')) route();
-else if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
+else {
+  if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
+  // (once the globe is there: nobody has typed a name before that)
+  setTimeout(() => { if (!now) void ready(); }, 1200);
+}
 (window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; } };

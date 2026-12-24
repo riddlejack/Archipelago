@@ -8,12 +8,18 @@ export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses'
 export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views */ onStands?: (files: Record<string, string>) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
-const real = import.meta.glob<{ draft: Draft; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
+const real = import.meta.glob<{ draft: Draft; ready: (data: string, at?: { lat: number; lon: number } | null) => void; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
 
 export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
   const load = Object.values(real)[0], ask = { ...o, data: DATA, half: lean() };
   if (load && !new URLSearchParams(location.search).has('stub')) return (await load()).draft(lat, lon, ask);
   return stub(ask);
+}
+
+/** Somebody may soon want a draft, or looks at a place that could be the one: what a draft asks first is asked now. */
+export async function ready(at: { lat: number; lon: number } | null = null): Promise<void> {
+  if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData || new URLSearchParams(location.search).has('stub')) return;
+  (await Object.values(real)[0]?.())?.ready(DATA, at);
 }
 
 /** Let go of what a draft was made of. */

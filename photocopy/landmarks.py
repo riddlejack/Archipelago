@@ -378,14 +378,15 @@ def _ring(w, raw, walls) -> list[Thing]:
                 e = np.vstack([e, e[-1:]]) / max(q.length / max(len(e), 1), .1)
                 m = np.column_stack([-e[:, 1], e[:, 0]]) / np.maximum(np.hypot(*e.T), 1e-6)[:, None]
                 foot = np.min([w.height(*(xy + m * k).T) for k in (.6, 2.0, 3.5)], 0) - .7
-                top = float(np.clip(np.max(w.height(*(xy - m * 2.5).T)) + 1.3, foot.min() + 6.0, foot.min() + 11.0))  # (where the ground climbs on behind it, the crag looks over it)
-                out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .8) * .8, "foot": foot, "wall_of": name, **stone}))
+                yard = float(np.median(w.height(*(xy - m * 5.0).T)))  # the houses look over their wall: it is a parapet to the yard behind it, and most of what one sees of it from below holds that yard up
+                top = float(np.clip(np.max(w.height(*(xy - m * 2.5).T)) + 1.3, foot.min() + 3.6, foot.min() + 11.0))  # (where the ground climbs on behind it, the crag looks over it)
+                out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .4) * .4, "foot": foot, "yard": yard, "wall_of": name, **stone}))
         ours = [t for t in out if t.what == "ward wall" and t.props["wall_of"] == name]
         for _ in range(3):  # its top runs on: from one length to the next never more than a man's height
             for t in ours:
                 by = [q.props["top"] for q in ours if q is not t and q.poly.distance(t.poly) < 15]
                 if by:
-                    t.props["top"] = max(t.props["top"], min(round((max(by) - 1.6) / .8) * .8, round((float(t.props["foot"].min()) + 14) / .8) * .8))
+                    t.props["top"] = max(t.props["top"], min(round((max(by) - 1.2) / .4) * .4, round((float(t.props["foot"].min()) + 12) / .4) * .4, round((t.props["yard"] + 5) / .4) * .4))
         for p in posts:
             if houses is None or not len(houses.query(shapely.Point(p), predicate="dwithin", distance=3)):
                 y = [t.props["top"] for t in out if t.what == "ward wall" and t.props["wall_of"] == name and t.poly.distance(shapely.Point(p)) < 3]
@@ -474,6 +475,10 @@ def things(w, raw) -> list[Thing]:
             if high > 5 and props.get("battlements") is not False and small:
                 props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
+            props |= {k: p[k] for k in ("thick", "facade_color", "facade_material") if p.get(k)}
+            if (w.place.get("cc") or "") in ("RU", "BY", "UA") and str(p.get("id") or "").startswith("wall of "):  # brick, by builders from Milan
+                props["forked"] = True
+            half = p.get("thick") or (0.9 if (high or 7) > 5 else 0.4)
             for l in getattr(f.geom, "geoms", [f.geom]):
                 ln = l if l.geom_type == "LineString" else None if l.geom_type != "Polygon" else l.exterior
                 if ln is None or ln.length < 3:
@@ -491,7 +496,7 @@ def things(w, raw) -> list[Thing]:
                         way = xy[-1] - xy[0]
                         side = s.interpolate(.5, normalized=True)
                         town = rim is not None and rim.contains(shapely.Point(side.x - way[1] / max(np.hypot(*way), .1) * 4, side.y + way[0] / max(np.hypot(*way), .1) * 4))
-                        out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": xy, "inner": 1 if town else -1}))
+                        out.append(Thing(what, s.buffer(half, cap_style="square"), {**props, "line": xy, "inner": 1 if town else -1}))
             continue
         if what == "statue" and low > 1 and tree is not None and len(on := tree.query(c, predicate="intersects")):  # up on a roof: on its parapet, not over the edge of it
             host, inset = raw[on[0]], .16 * max((high or low + 3) - low, 1.0) + .3
@@ -660,9 +665,18 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)
         if what in ("city wall", "castle tower", "ward wall", "ward turret") and f.skin == fa.ASHLAR and where not in ("arid", "caucasus"):  # what goes round a town was built by the mile, of stones as they came
             f = replace(f, skin=fa.ASHLAR if p.get("battlements") == "brackets" else fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
+            if what.startswith("ward"):  # the wall of a castle on its crag is of the crag's stone, and as weathered: as pale as a new house it looked cut out of cardboard
+                f = replace(f, walls=tuple(_dulled(c) for c in f.walls), trim=tuple(_dulled(c, .72) for c in f.trim), stain=1.0)
         return replace(l, what=what), f
     sail = where in ("greece", "iberia", "balkans")
     return Look(what, tower="round", arch=2, cross="latin" if what == "obelisk" and where == "italy" else "none", portico=sail), f
+
+
+def _dulled(colour: str, by: float = .66) -> str:
+    """A stone's colour after centuries out in the rain: darker, and grayer."""
+    c = np.array([int(colour[i:i + 2], 16) for i in (1, 3, 5)], float)
+    c = (.75 * c + .25 * c.mean()) * by
+    return "#" + "".join(f"{round(v):02x}" for v in c)
 
 
 def _church(name, p, where, area, r, pick, F, cc, lat):

@@ -151,6 +151,12 @@ export function fronts(doc: WorldDoc): [open: number, walled: number, small: num
   return cc === 'FR' ? [0.01, 0.2, 0.1, 0] : [0, 0.03, cc === 'US' || cc === 'CA' ? 0.05 : 0.02, 0];
 }
 
+/** One window in eleven has lost its shutters, or never had any, where they are there to be used (`by`, the share that is shut, is below nought where they are for show). */
+export const BARE = 0.91;
+export function bare(w: Wall, bay: number, floor: number, by: number): boolean {
+  return by >= 0 && lot(bay + 211, floor, w.row) > BARE;
+}
+
 /** Which leaves of a window's shutters are shut: the left, the right. facade.ts has the same sums. */
 export function shutLeaves(w: Wall, bay: number, floor: number, by: number): [boolean, boolean] {
   const who = lot(bay + 211, floor, w.row);

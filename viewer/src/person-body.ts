@@ -110,6 +110,26 @@ function lighter({ part, cols, rows }: { part: Part; cols: number; rows: number 
   return { cols: every(2, cols), rows: every(2, rows) };
 }
 
+/** SHAPES MADE BEFORE ANYBODY IS THERE. Working out what people have on takes a second of a crowded street's opening, and while a draft is made the page has
+ *  nothing to do. A shape hangs on nothing but its grid and its number, so those a crowd there is likely to wear are worked out then (`stock`) and only
+ *  copied when somebody puts them on. `out`: what `make` found of its faces, or null where the grid has nothing of that shape. */
+const larder = new Map<number, { d: Float32Array; own: Uint8Array; out: boolean | null }>();
+const shelfOf = (gi: number, m: number): number => gi * 65536 + m;
+/** Make these, by set and those needed most first; it can be put down at every `yield`. */
+export function* stock(kit: Kit, wanted: Partial<Record<Set, readonly number[]>>): Generator<void, void> {
+  addKit(kit);
+  const robed = [Set.DRAPE, Set.BOTTOM].some((s) => (wanted[s] ?? []).some((m) => isLaid(s, m))), lists = Object.entries(wanted).map(([s, l]) => [Number(s) as Set, l!] as const);
+  for (let i = 0, on = true; on; i++) { on = false; for (const [s, l] of lists) if (i < l.length) {
+    on = true;
+    for (const [gi, g] of grids.entries()) if (g.set === s && (robed || !g.apart) && !larder.has(shelfOf(gi, l[i]))) {
+      const d = new Float32Array((g.cols + 1) * (g.rows + 1) * TEXELS * 4);
+      larder.set(shelfOf(gi, l[i]), { d, ...Shapes.shape(g, l[i], d, 0) });
+      yield;
+    }
+  } }
+  doneHanging(); doneCombing(); doneVeiling();
+}
+
 export class Shapes {
   readonly texture: THREE.DataTexture;
   /** near, middle, far. Attribute `at`: first texel of the point, texels from one shape to the next, which set, which part. */
@@ -170,9 +190,9 @@ export class Shapes {
 
   /** Makes what is still likely to be needed, for about `ms`. The texture goes to the card once, at the end. */
   more(ms = 3): void {
-    if (this.next || !this.queue.length) return;
+    if (this.next || !this.queue.length) { larder.clear(); return; }
     for (const t0 = performance.now(); this.queue.length && performance.now() - t0 < ms; ) { const [s, m] = this.queue.shift()!; if (!this.slots[s].has(m) && this.slots[s].size < this.room[s]) this.put(s, m); }
-    if (!this.queue.length) { if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); doneVeiling(); }
+    if (!this.queue.length) { larder.clear(); if (this.stale) this.texture.needsUpdate = true; this.stale = false; doneHanging(); doneCombing(); doneVeiling(); }
   }
 
   /** Where in the texture a shape is, made now if it has not been. When there is no room left the nearest thing that is there does. */
@@ -240,14 +260,32 @@ export class Shapes {
 
   /** Works out one shape of one grid. Which way round its faces go is found from the shape itself: its normals should leave its middle. */
   private make(gi: number, m: number, slot: number): void {
-    const g = grids[gi], nc = g.cols + 1, nr = g.rows + 1, P = new Float32Array(nc * nr * 3), N = new Float32Array(nc * nr * 3), own = new Uint8Array(nc * nr), closed = g.part !== Part.PANTS, D = this.data, at = slot < 0 ? -1 : (this.base[g.set] + (slot * this.count[g.set] + this.first[gi]) * TEXELS) * 4;
+    const g = grids[gi], D = this.data, at = slot < 0 ? -1 : (this.base[g.set] + (slot * this.count[g.set] + this.first[gi]) * TEXELS) * 4;
     if (g.apart && !this.robed) return;
+    const had = larder.get(shelfOf(gi, m));
+    // (cloth that is laid on the other way than the first of its kind has to be worked out again)
+    if (had && at >= 0 && (g.part !== Part.DRAPE || had.out === null || this.flips[gi] === undefined || this.flips[gi] === had.out)) {
+      D.set(had.d, at);
+      larder.delete(shelfOf(gi, m));
+      if (had.out === null) return;
+      this.flips[gi] ??= had.out;
+      if (this.flips[gi] !== had.out) had.own.forEach((own, i) => { if (!own) for (let q = 4; q < 7; q++) D[at + i * TEXELS * 4 + q] *= -1; });
+      return;
+    }
+    const { out } = Shapes.shape(g, m, D, at, this.flips[gi]);
+    if (out !== null) this.flips[gi] ??= out;
+  }
+
+  /** The shape itself, into `D` from `at` on (below nought: nowhere): whether its faces point inward, or null where there is nothing of it, and which of
+   *  its points say themselves which way they face. `as`: which way the first of its kind faced, if there was one. */
+  static shape(g: (typeof grids)[number], m: number, D: Float32Array, at: number, as?: boolean): { out: boolean | null; own: Uint8Array } {
+    const nc = g.cols + 1, nr = g.rows + 1, P = new Float32Array(nc * nr * 3), N = new Float32Array(nc * nr * 3), own = new Uint8Array(nc * nr), closed = g.part !== Part.PANTS;
     let turned = false;
     for (let pass = 0; pass < 2; pass++) {
       for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
         const i = r * nc + c, k = at + i * TEXELS * 4, cc = turned ? nc - 1 - c : c;
         o.n = null; o.loose = 0; o.fold = 0; o.deep = 0; o.x.set(0, 0, 0);
-        if (!g.at(m, 0, cc, r, g.side, o)) return; // left at nought: every triangle folds up to nothing
+        if (!g.at(m, 0, cc, r, g.side, o)) return { out: null, own }; // left at nought: every triangle folds up to nothing
         P[i * 3] = o.p.x * g.side; P[i * 3 + 1] = o.p.y; P[i * 3 + 2] = o.p.z;
         own[i] = 0;
         if (o.n) { own[i] = 1; const n = o.n as THREE.Vector3; N[i * 3] = n.x * g.side; N[i * 3 + 1] = n.y; N[i * 3 + 2] = n.z; }
@@ -261,19 +299,20 @@ export class Shapes {
         g.at(m, 1, cc, r, g.side, o);
         D[k + 8] = o.p.x * g.side - P[i * 3]; D[k + 9] = o.p.y - P[i * 3 + 1]; D[k + 10] = o.p.z - P[i * 3 + 2];
       }
-      this.normals(g, m, P, N, own, closed);
-      const f = this.outward(g, P, N, own);
-      this.flips[gi] ??= f;
+      Shapes.normals(g, m, P, N, own, closed);
+      const f = Shapes.outward(g, P, N, own);
+      as ??= f;
       // cloth that is laid on may run the other way: then its columns are taken from the other end
-      if (g.part !== Part.DRAPE || f === this.flips[gi] || turned) break;
+      if (g.part !== Part.DRAPE || f === as || turned) break;
       turned = true;
     }
-    if (at < 0) return;
-    const f = this.flips[gi] ? -1 : 1;
+    if (at < 0) return { out: as!, own };
+    const f = as ? -1 : 1;
     for (let i = 0; i < nc * nr; i++) for (let q = 0; q < 3; q++) D[at + i * TEXELS * 4 + 4 + q] = N[i * 3 + q] * (own[i] ? 1 : f);
+    return { out: as!, own };
   }
 
-  private normals(g: (typeof grids)[number], m: number, P: Float32Array, N: Float32Array, own: Uint8Array, closed: boolean): void {
+  private static normals(g: (typeof grids)[number], m: number, P: Float32Array, N: Float32Array, own: Uint8Array, closed: boolean): void {
     if (g.mesh) return;
     const nc = g.cols + 1, nr = g.rows + 1, pt = (c: number, r: number, out: THREE.Vector3) => out.fromArray(P, (r * nc + c) * 3), past = (c: number, r: number, out: THREE.Vector3) => { g.at(m, 0, c, r, g.side, o); return out.set(o.p.x * g.side, o.p.y, o.p.z); };
     for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
@@ -300,7 +339,7 @@ export class Shapes {
   }
 
   /** Whether the normals just found point inward. */
-  private outward(g: (typeof grids)[number], P: Float32Array, N: Float32Array, own: Uint8Array): boolean {
+  private static outward(g: (typeof grids)[number], P: Float32Array, N: Float32Array, own: Uint8Array): boolean {
     const nc = g.cols + 1, nr = g.rows + 1, pt = (c: number, r: number, out: THREE.Vector3) => out.fromArray(P, (r * nc + c) * 3);
     let volume = 0;
     if (g.mesh) return false;

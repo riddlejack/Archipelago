@@ -20,8 +20,11 @@ const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
 const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, POMPON, PLUMELET, WINGS, PANICLE, LAVENDER, PLUME, KNOT];
 let slots = new Map<number, number>();
+/** ... and which cell lies in each of them */
+let cellAt: number[] = [];
+const lay = (cell: number, k: number): void => { slots.set(cell, k); cellAt[k] = cell; };
 /** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
-export const anew = (): void => { slots = new Map(); };
+export const anew = (): void => { slots = new Map(); cellAt = []; };
 /** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
 const LIBRARY = 1000;
 const shelf: [ImageBitmap, number, boolean][] = [];
@@ -42,10 +45,10 @@ export function onSheet(cell: number, s: number, t: number): [number, number] {
   let k = slots.get(cell);
   if (k === undefined) {
     if (CROWDS.includes(cell) || twigs.includes(cell)) {
-      if (slots.size % COLS === COLS - 1) slots.set(-slots.size, slots.size); // the two stand in one row
-      slots.set(cell + (cell >= LIBRARY ? THRONG : CROWD), slots.size + 1);
-      slots.set(cell, (k = slots.size - 1));
-    } else slots.set(cell, (k = slots.size));
+      if (slots.size % COLS === COLS - 1) lay(-slots.size, slots.size); // the two stand in one row
+      lay(cell + (cell >= LIBRARY ? THRONG : CROWD), slots.size + 1);
+      lay(cell, (k = slots.size - 1));
+    } else lay(cell, (k = slots.size));
   }
   return [((k % COLS) + 0.5 + s * 0.475) / COLS, (Math.floor(k / COLS) + 0.985 - t * 0.97) / SHEET_ROWS];
 }
@@ -53,9 +56,8 @@ export function onSheet(cell: number, s: number, t: number): [number, number] {
 /** Is there no gap in the drawing at this place? Then it is drawn whole, however far off: a small copy of the sheet has the next drawing's gaps in it. */
 export const unbroken = (u: number, v: number) => isOne(WHOLE, u, v);
 function isOne(cells: number[], u: number, v: number): boolean {
-  const k = Math.floor(v * SHEET_ROWS) * COLS + Math.floor(u * COLS);
-  for (const c of cells) if (slots.get(c) === k) return true;
-  return false;
+  const c = cellAt[Math.floor(v * SHEET_ROWS) * COLS + Math.floor(u * COLS)];
+  return c !== undefined && cells.includes(c);
 }
 
 /** Does a picture of many stand beside the one at this place? */

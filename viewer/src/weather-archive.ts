@@ -43,10 +43,13 @@ interface File { url: string; scale: number; dims: number[]; cut: number[]; inde
 async function piece(url: string, from: number, n: number): Promise<{ bytes: Uint8Array; whole: number } | null> {
   for (let go = 0; ; go++) {
     try {
-      const r = await fetch(url, { headers: { Range: from < 0 ? `bytes=${from}` : `bytes=${from}-${from + n - 1}` } });
+      const r = await fetch(url, { headers: { Range: from < 0 ? `bytes=${from}` : `bytes=${from}-${from + n - 1}` }, ...(go ? { cache: 'no-store' as const } : {}) });
       if (r.status === 404 || r.status === 403) return null;
       if (r.status !== 206) throw new Error(`${url}: ${r.status}`);
-      return { bytes: new Uint8Array(await r.arrayBuffer()), whole: Number((r.headers.get('content-range') ?? '').split('/')[1]) };
+      const bytes = new Uint8Array(await r.arrayBuffer()), [, first, last, whole] = /(\d+)-(\d+)\/(\d+)/.exec(r.headers.get('content-range') ?? '') ?? [];
+      // Chrome's own store sometimes hands over only part of a piece, without a word
+      if (last && bytes.length !== +last - +first + 1) throw new Error(`${url}: ${bytes.length} bytes of ${+last - +first + 1}`);
+      return { bytes, whole: Number(whole) };
     } catch (e) {
       if (go === 2) throw e;
       await new Promise((ok) => setTimeout(ok, 300 * 3 ** go));
