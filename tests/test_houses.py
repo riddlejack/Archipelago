@@ -161,3 +161,13 @@ def test_each_front_of_a_house_may_have_its_own_windows():
     f = houses.dressed(dict(told=dict(window=window, bay={"south": 3.2, "east": 2.7})), fa.FAMILIES["brick loft"])
     assert (f.ww, f.wh, f.sill, f.bay) == (2.05, 2.4, 0.75, 3.2)  # the first named goes for the fronts nobody spoke of
     assert buildings.faces(1, 0) == "south" and masses.own(1.3, 2.4, .75, 1) == -(26 + 512 * 48 + 262144 * 3 + 4194304)
+
+
+def test_cream_brick_stays_cream_and_red_brick_is_held_back():
+    from photocopy import buildings
+    from photocopy.facades import linear
+    for named in ("#d9d2c4", "#e8dcc0", "#cbb189", "#c9a877", "#d8a59b"):
+        r, g, b = buildings._fired(linear(named))
+        assert r > g > b
+    r, g, _ = buildings._fired(np.array([.8, .1, .05]))
+    assert r < .45 and g > .13

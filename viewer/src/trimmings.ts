@@ -25,14 +25,16 @@ import type { Sky } from './sky';
 type N = any;
 
 /** a square of walls worked out together; how far off anything is seen; how far the eye goes before the lists are made again */
-const CELL = 24, FAR = 150, STEP = 4;
+const CELL = 24, FAR = 150, STEP = 4, /** balconies and fire escapes shape a front from farther off: they alone are laid beyond FAR */ SIGHT = 250;
 /** how many of each at most: the nearest squares come first, so what is left out is the farthest */
 const MOST: Record<Part, number> = {
   box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, ghost: 90, pool: 700,
 };
 const SHADOWS: Part[] = ['box', 'awning', 'sheet'];
 
-interface Square { x: number; z: number; walls: number[]; parts: Record<Part, Float32Array> | null; d: number }
+interface Square { x: number; z: number; walls: number[]; parts: Record<Part, Float32Array> | null; /** only its balconies and fire escapes are laid */ bare: boolean; d: number }
+/** not laid yet, or come so near that the rest of it shows */
+const wants = (s: Square): boolean => !s.parts || (s.bare && s.d < FAR + 2 * STEP);
 interface Kind { part: Part; mesh: THREE.Mesh; buf: THREE.InstancedInterleavedBuffer; data: Float32Array; tris: number }
 
 export class Trimmings {
@@ -66,7 +68,7 @@ export class Trimmings {
       if (Math.abs(x - ring.cx) > ring.half || Math.abs(z - ring.cz) > ring.half) continue;
       const i = Math.floor(x / CELL), j = Math.floor(z / CELL), k = `${i}:${j}`;
       let s = this.squares.get(k);
-      if (!s) this.squares.set(k, (s = { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, walls: [], parts: null, d: 0 }));
+      if (!s) this.squares.set(k, (s = { x: (i + 0.5) * CELL, z: (j + 0.5) * CELL, walls: [], parts: null, bare: false, d: 0 }));
       s.walls.push(r);
     }
     const shops = doc.buildings.shops;
@@ -115,20 +117,20 @@ export class Trimmings {
       this.near.length = 0;
       for (const s of this.squares.values()) {
         s.d = Math.hypot(Math.max(0, Math.abs(s.x - e.x) - CELL / 2), Math.max(0, Math.abs(s.z - e.z) - CELL / 2));
-        if (s.d < FAR + 2 * STEP) this.near.push(s); else if (s.d > FAR * 2.5) s.parts = null;
+        if (s.d < SIGHT + 2 * STEP) this.near.push(s); else if (s.d > FAR * 2.5) s.parts = null;
       }
       this.near.sort((a, b) => a.d - b.d);
       for (const k of this.kinds) this.dirty.add(k.part);
     }
     if (jump && (moved > STEP || !this.started)) { // all of it, at once
       this.started = true;
-      for (const s of this.near) if (!s.parts) this.work(s);
+      for (const s of this.near) if (wants(s)) this.work(s);
       for (const k of this.kinds) this.gather(k, e);
       if (this.still) { while (this.letters.next(true)); for (const p of ['board', 'ghost']) this.gather(this.kinds.find((k) => k.part === p)!, e); }
       this.dirty.clear();
     } else if (!this.still) { // or one thing a frame
-      const s = this.near.find((q) => !q.parts);
-      if (s) { this.work(s); if (!this.near.some((q) => !q.parts)) for (const k of this.kinds) this.dirty.add(k.part); }
+      const s = this.near.find(wants);
+      if (s) { this.work(s); if (!this.near.some(wants)) for (const k of this.kinds) this.dirty.add(k.part); }
       else if (this.dirty.size) { const p = this.dirty.values().next().value as Part; this.dirty.delete(p); this.gather(this.kinds.find((k) => k.part === p)!, e); }
       else if (this.letters.waiting) { const n = this.letters.waiting; this.letters.next(false); if (this.letters.waiting < n && n % 5 === 1) this.dirty.add('board').add('ghost'); }
     }
@@ -146,7 +148,8 @@ export class Trimmings {
 
   private work(s: Square): void {
     const c = Layout.cell();
-    for (const r of s.walls) this.layout.dress(r, c);
+    s.bare = s.d > FAR + 2 * STEP;
+    for (const r of s.walls) this.layout.dress(r, c, s.bare);
     s.parts = Object.fromEntries(PARTS.map((p) => [p, new Float32Array(c[p])])) as Record<Part, Float32Array>;
   }
 

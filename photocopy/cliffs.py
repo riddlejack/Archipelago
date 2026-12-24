@@ -1297,7 +1297,47 @@ def hung(w) -> np.ndarray | None:
     likely = np.maximum(likely, .26 * np.interp(share, [.6, .82], [0, 1]) * np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [1.6, 3.4], [1, .3]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.7, .3], [.1, 1]))
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
         likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
+    w.data["hanging"] = np.where(face, likely, 0).astype(np.float32)
     return face & (rng.random(h.shape) < likely)
+
+
+def perched(w, most: int = 9000) -> np.ndarray | None:
+    """The same bushes on the face of the rock itself, which stands out before the ground and hid nearly all of them: rows like those of `w.data["trees"]`, as many to a square metre of wall as
+    `hung` found likely there, the most on its ledges. How tall each is, is inferred."""
+    from scipy.spatial import cKDTree
+    from . import trees
+    T, likely, g = w.data.get("trees"), w.data.get("hanging"), w.grids[0]
+    if T is None or not len(T) or likely is None or not w.data.get("cliffs"):
+        return None
+    rng, at, up = np.random.default_rng(41), [], []
+    for p, N, _, _, Q in w.data["cliffs"]:
+        on = g.contains(p[:, 0], p[:, 2], 2)
+        if not on.any():
+            continue
+        i, j = (np.clip(((p[:, k] - c + g.half) / g.cell).astype(int), 0, g.n - 1) for k, c in ((2, g.cz), (0, g.cx)))
+        d = p[Q].astype(float)
+        each = np.linalg.norm(np.cross(d[:, 2] - d[:, 0], d[:, 3] - d[:, 1]), axis=1).sum() / 2 / len(p)  # square metres of wall to a point
+        n = N[:, :3] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1, keepdims=True), 1e-6)
+        m = on & (rng.random(len(p)) < likely[i, j] * each * 1.5 * np.interp(n[:, 1], [-.1, .1, .6], [0, .7, 1.7]))
+        at.append(p[m].astype(float)), up.append(n[m])
+    if not at or not sum(map(len, at)):
+        return None
+    at, up = np.concatenate(at), np.concatenate(up)
+    k = rng.permutation(len(at))[:4 * most]
+    at, up = at[k], up[k]
+    h = .6 + 1.7 * rng.random(len(at)) ** 1.7
+    near, dead, keep = cKDTree(at), np.zeros(len(at), bool), []
+    for a in range(len(at)):  # crown to crown
+        if not dead[a]:
+            keep.append(a)
+            dead[near.query_ball_point(at[a], .55 * h[a])] = True
+    at, up, h = (q[keep[:most]] for q in (at, up, h))
+    row = np.zeros((len(at), T.shape[1]), np.float32)
+    lies = np.clip(up[:, 1], 0, 1)
+    row[:, 0], row[:, 2] = at[:, 0] + up[:, 0] * .2 * h, at[:, 2] + up[:, 2] * .2 * h
+    row[:, 1], row[:, 3], row[:, 4], row[:, 5] = at[:, 1] - (.5 - .4 * lies) * h, h, h * rng.uniform(.6, .95, len(h)), trees.SHRUB
+    upright._like(T, row, rng)
+    return row
 
 
 def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:

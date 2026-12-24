@@ -1437,6 +1437,13 @@ def _believed(seen: np.ndarray, clear: np.ndarray, trust: float, wide: float) ->
     return clear * (1 - trust) + seen * trust
 
 
+def _stones(seen: np.ndarray, wide: float) -> float:
+    """How surely what the satellite saw of a river no more than a few of its pixels broad is not water at all, but pale stones under a foot of it and
+    the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
+    red, green, blue = np.maximum(seen, 1e-3)
+    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
+
+
 def _wind(w) -> tuple[float, float]:
     a = w.data.get("weather") or {}
     return float(a.get("wind_speed_10m") or 3.5), float(a.get("wind_direction_10m") or 240)
@@ -1761,8 +1768,8 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud = np.clip((colour[0] - .03) / .04, 0, 1)
-            trust = max(mud, .9 if muddy else .2 if runs else .7)  # held behind a lock it has a colour one knows it by
+            mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
+            trust = max(mud, .9 if muddy else .2 if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
