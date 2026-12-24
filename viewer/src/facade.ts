@@ -269,9 +269,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, rec(12).x)).toVar();
         If(washed.greaterThan(0.01), () => {
           const slow1 = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(9.5))).rgb.toVar(), quick1 = texture(noiseTexture(), vec2(u.div(3.1).add(seed.mul(11)), p.y.div(2.3))).rgb.toVar();
-          const again = smoothstep(0.575, 0.590, slow1.g.mul(0.72).add(quick1.r.mul(0.28))), bare = smoothstep(0.62, 0.635, slow1.b.mul(0.45).add(quick1.g.mul(0.55)).add(smoothstep(5, 0, y).mul(0.05))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
-          col.mulAssign(mix(float(1), slow1.r.sub(0.5).mul(0.75).add(quick1.b.sub(0.5).mul(0.22)).add(1).clamp(0.72, 1.2), washed));
-          col.assign(mix(col, mix(col, vec3(gray2), 0.30).mul(1.12), again.mul(washed).mul(0.8)));
+          const again = smoothstep(0.70, 0.73, slow1.b.mul(0.7).add(quick1.r.mul(0.3))), bare = smoothstep(0.81, 0.83, slow1.b.mul(0.45).add(quick1.r.mul(0.55)).add(smoothstep(4, 0, y).mul(0.11))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
+          col.mulAssign(mix(float(1), slow1.r.sub(0.53).mul(0.55).add(quick1.b.sub(0.5).mul(0.10)).add(1).clamp(0.78, 1.15), washed));
+          col.assign(mix(col, mix(col, vec3(gray2), 0.16).mul(1.09), again.mul(washed).mul(0.8)));
           col.assign(mix(col, vec3(0.36, 0.33, 0.29).mul(quick1.r.mul(0.5).add(0.75)), bare.mul(washed).mul(0.85)));
         });
         rough.assign(q.rough);
