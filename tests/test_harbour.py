@@ -103,7 +103,7 @@ def test_a_mapped_pier_is_built_with_boats_on_both_sides(monkeypatch):
     line = shapely.LineString([(0, 10), (0, -45)])  # drawn from the water to the shore
     w.data["near"]["infrastructure"] = [NS(geom=line, props={"class": "pier", "source_tags": [("man_made", "pier"), ("floating", "yes")]})]
     harbour.moor(w)
-    (p,) = w.data["piers"]
+    (p,) = [q for q in w.data["piers"] if "half" not in q]  # (the houses' own jetties are narrower)
     assert p["floats"] and p["line"][0][1] < p["line"][-1][1] and .4 < p["high"] < .8  # told from the shore
     at = [b for b in w.data["boats"] if "berth" in b]
     assert len(at) > 8 and {b["at"][0] > 0 for b in at} == {True, False} and any(b["sort"] == "cutter" for b in at)
@@ -113,3 +113,24 @@ def test_a_mapped_pier_is_built_with_boats_on_both_sides(monkeypatch):
     k = harbour.pier(p)
     y = np.asarray(k.P)[:, 1]
     assert y.max() < 1.8 and np.isfinite(np.asarray(k.P)).all()
+
+
+def test_northern_houses_by_the_water_have_jetties_with_boats(monkeypatch):
+    monkeypatch.setattr(harbour.facades, "region", lambda *a: "north")
+    monkeypatch.setattr(harbour.surface, "rasterize", lambda shapes, g: np.any([shapely.contains_xy(q, *g.centres()) for q, _ in shapes], axis=0).astype(int))
+    w, wet = cove(False)
+    harbour.moor(w)
+    own = [shapely.LineString(q["line"]) for q in w.data["piers"] if "half" in q]
+    houses = [f.geom for f in w.data["near"]["building"]]
+    assert own and all(a.distance(b) >= 17 for i, a in enumerate(own) for b in own[:i])
+    assert all(q.distance(h) > 1 for q in own for h in houses)
+    end = np.array([q.coords[-1] for q in own])
+    assert wet[np.round(end[:, 1] + 127.5).astype(int), np.round(end[:, 0] + 127.5).astype(int)].all()  # out over the water
+
+
+def test_no_jetties_in_the_south(monkeypatch):
+    monkeypatch.setattr(harbour.facades, "region", lambda *a: "italy")
+    monkeypatch.setattr(harbour.surface, "rasterize", lambda shapes, g: np.any([shapely.contains_xy(q, *g.centres()) for q, _ in shapes], axis=0).astype(int))
+    w, _ = cove(False)
+    harbour.moor(w)
+    assert not [q for q in w.data["piers"] if "half" in q]

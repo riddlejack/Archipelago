@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
 import { wayOf } from './squeeze-sums';
+import { ask } from './ask';
 
 export interface Ring {
   half: number; cx: number; cz: number; cell: number;
@@ -238,11 +239,7 @@ export class Source {
       this.early.set(n, p);
     }
   }
-  private async get(name: string): Promise<Blob> {
-    const r = await fetch(this.url(name));
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return r.blob();
-  }
+  private get(name: string): Promise<Blob> { return ask(this.url(name), (r) => r.blob()); }
   private take(name: string): Promise<Blob> {
     const p = this.early.get(name);
     this.early.delete(name);
@@ -250,9 +247,7 @@ export class Source {
   }
 
   async json<T>(name: string): Promise<T> {
-    const r = await fetch(this.url(name));
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    const got = await r.json() as T;
+    const got = await ask(this.url(name), (r) => r.json() as Promise<T>);
     // (never from another site, whoever wrote the world)
     if (name === 'world.json') this.kept = Object.fromEntries(Object.entries((got as WorldDoc).files ?? {}).filter(([, at]) => typeof at === 'string' && /^(\/(?![\/\\])|\.\.?\/|\w)[\w./-]*$/.test(at)));
     const { halves } = got as WorldDoc;

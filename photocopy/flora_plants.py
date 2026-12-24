@@ -78,7 +78,7 @@ narrowleaf yucca | Yucca angustissima | rosette | #6b7258 | .2-.5 | .9 | S.010 A
 claret cup cactus | Echinocereus triglochidiatus | barrel | #55684a | .15-.35 | 1.3 | R.03 S.025 T.012 | coplateau:.6 arizona:.6 mojave:.3 chihuahua:.4 | bloom=#cf2f22@4-6 e=700-2700 slope=62
 plains prickly pear | Opuntia polyacantha | pricklypear | #69704f | .08-.22 | 1.4 | S.025 T.02 G.02 R.015 | coplateau shortgrass! sagebrush:.4 | bloom=#ddc032@5-7 e=300-2500
 prince's plume | Stanleya pinnata | goldenrod | #dfc23a/#75806a | .6-1.4 | 1 | S.03 T.05 | coplateau sagebrush:.4 mojave:.5 | m=5-7 size=.05
-desert primrose | Oenothera pallida | poppy | #dcdad2 | .15-.4 | 1 | A.12 T.10 S.05 | coplateau mojave:.6 shortgrass:.3 | m=4-7 size=.06
+desert primrose | Oenothera pallida | poppy | #dcdad2/#6d7a5c | .08-.18 | 1 | A.05 T.04 S.02 | coplateau mojave:.6 shortgrass:.3 | m=4-7 size=.06
 palmer penstemon | Penstemon palmeri | foxglove | #d8b4bf/#7a8672 | .6-1.4 | 1 | S.04 V.04 T.03 | coplateau:.8 mojave:.5 arizona:.4 | m=5-7 size=.03
 Eaton's firecracker | Penstemon eatonii | spike | #c8321f | .4-.9 | 1 | S.04 R.03 T.02 | coplateau:.6 mojave:.5 arizona:.5 sonoran:.3 | m=2-6 size=.018
 creosote bush | Larrea tridentata | creosote | #4f5a2c | .8-2.2 | 1 | S.09 T.05 V.025 G.02 R.01 | mojave! sonoran! chihuahua! | bloom=#d6b42a@3-5 e=-90-1500
@@ -239,7 +239,7 @@ dwarf birch | Betula nana | dwarf | #4c6230 | .3-.9 | .8 | S.6 G.10 F.12 | fell!
 resin birch | Betula glandulosa | dwarf | #4a6132 | .4-1.3 | .7 | S.5 G.08 F.12 | borealna! tundra:.5 | aut=#b0481c bare lon=-180..-20
 downy willow | Salix lapponum | shrub | #78846c | .5-1.4 | 1 | S.12 G.035 F.02 | fell! taiga:.3 scotalp:.1 | aut=#a89a50 bare
 woolly willow | Salix lanata | dwarf | #868f7a | .3-1 | .8 | S.22 G.05 V.03 | iceland! fell:.4 | aut=#b5a040 bare
-tea-leaved willow | Salix phylicifolia | shrub | #52703a | .6-1.9 | 1 | S.09 G.02 V.012 F.02 | iceland fell:.6 taiga:.5 | aut=#c0a030 bare
+tea-leaved willow | Salix phylicifolia | shrub | #5e7050 | .6-1.9 | 1 | S.09 G.02 V.012 F.02 | iceland fell:.6 taiga:.5 | aut=#c0a030 bare
 feltleaf willow | Salix alaxensis | wand | #7a8a68 | .4-1.8 | 1 | V.18 G.03 | borealna tundra:.5 aleutian:.5 | fed aut=#c4a434 lon=-180..-100
 diamond-leaf willow | Salix pulchra | dwarf | #52683a | .4-1.2 | .8 | S.30 G.10 | tundra! borealna:.3 aleutian | aut=#b88a2c bare
 Arctic willow | Salix arctica | dwarf | #57683c | .04-.14 | 1.5 | G.35 S.6 R.12 V.06 | tundra polar! aleutian:.6 rockalp:.2 | aut=#b0902e bare

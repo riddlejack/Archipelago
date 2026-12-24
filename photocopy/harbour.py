@@ -210,7 +210,7 @@ def moor(w) -> None:
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, fewer are left in the water
         few = [b for b in boats if not b["ashore"]][:max(12, 26 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]
-    boats += berthed
+    boats += berthed + _jetties(w, houses, kind, had, where)
     if w.when.year >= 1960:
         ends = np.zeros_like(wet)  # by the way out onto a pier most of it is needed
         for q in w.data["piers"]:
@@ -290,6 +290,61 @@ def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray
     return out
 
 
+def _jetties(w, houses: list, kind: str, had: list, where: str) -> list[dict]:
+    """Along a northern shore whoever lives by the water has a few planks on piles out into it, and a boat there. No map draws them. Out to the second ring,
+    for a village is seen from across its bay. Adds to w.data's `piers`, and returns the boats."""
+    if where not in PLANKS or _city(w):
+        return []
+    rng, out = np.random.default_rng(int(abs(w.frame.lat * 1e4) + abs(w.frame.lon * 1e4)) + 5), []
+    roofs, taken = shapely.STRtree(houses), [np.asarray(q["line"], float) for q in w.data["piers"]]
+    level = -float(w.origin_elevation)
+    left = [q for q in houses if q.area > 34]
+    for r, g in enumerate(w.grids[:2]):
+        wet, sea = (w.data.get("wet") or {}).get(r), w.data["water_sea"][r] if r < len(w.data["water_sea"]) else None
+        if wet is None or sea is None:
+            continue
+        wet, (x, z) = np.asarray(wet) & np.asarray(sea), g.centres()
+        if not wet.any() or wet.all():
+            continue
+        dry, (ri, ci) = ndimage.distance_transform_edt(~wet, return_indices=True)
+        still, far = _land_near(wet, g.cell, 160), ndimage.distance_transform_edt(wet) * g.cell
+        here = [q for q in left if np.hypot(*q.centroid.coords[0]) < g.half - 40]
+        left = [q for q in left if np.hypot(*q.centroid.coords[0]) >= g.half - 40]
+        for k in rng.permutation(len(here)):
+            c = np.array(here[k].centroid.coords[0])
+            i, j = (int(np.clip(round(float(v)), 0, wet.shape[0] - 1)) for v in g.rc(*c))
+            a, b = ri[i, j], ci[i, j]
+            brink = np.array([x[a, b], z[a, b]])
+            away = float(np.hypot(*(brink - c)))
+            if away > 30 or len(out) >= JETTIES or rng.random() > .8:
+                continue
+            # straight out from the shore: the way in which the water widens fastest
+            m, long = np.array([float(g.sample(far, *(brink + 7 * np.array([math.cos(t), math.sin(t)])))) for t in np.arange(0, 2 * np.pi, np.pi / 12)]), float(rng.uniform(8, 15))
+            t = float(np.argmax(np.nan_to_num(m))) * np.pi / 12
+            n = np.array([math.cos(t), math.sin(t)])
+            line = shapely.LineString([brink - n * 2.6, brink + n * long])
+            P = brink + n * np.linspace(1.5, long + 2, 9)[:, None]
+            shore = float(np.nan_to_num(g.sample(w.ground[r], *(brink - n * 2.6)), nan=level))
+            if (g.sample(wet.astype(np.float32), *P.T) < .6).any() or shore > level + 3.2 or float(g.sample(still, *(brink + n * 5))) < .3 or len(roofs.query(line.buffer(2.6), predicate="intersects")):
+                continue
+            if any(line.distance(shapely.LineString(q)) < 17 for q in taken) or any(line.distance(shapely.Point(h)) < 3.4 for h in had):
+                continue
+            taken.append(np.asarray(line.coords))
+            w.data["piers"].append(dict(line=taken[-1], high=level + float(np.clip(shore - level, .8, 1.5)), shore=max(shore, level + .5), level=level, floats=False, half=.8))
+            side = 1 if rng.random() < .5 else -1
+            s = np.array([-n[1], n[0]]) * side
+            for u, one in ((1, rng.random() < .86), (-1, rng.random() < .22)):
+                b = dict(sort=("row", "decked", "decked", "motor")[int(rng.integers(4))], long=float(rng.uniform(4.4, 6.6)))
+                at = brink + n * (long - b["long"] * .5 - rng.uniform(.2, 1.2)) + s * u * (.8 + b["long"] * .19 + .35)
+                if one and (g.sample(wet.astype(np.float32), *(at + n * np.array([[-.5], [0], [.5]]) * b["long"]).T) > .6).all():
+                    way = n * (1 if rng.random() < .4 else -1)
+                    out.append(dict(at=(float(at[0]), level, float(at[1])), way=(float(way[0]), float(way[1])), ashore=False, look=int(rng.integers(1 << 30)), kind=kind, bank=(float(-s[0] * u), float(-s[1] * u)), **b))
+                    had.append((out[-1]["at"][0], out[-1]["at"][2]))
+    if out:
+        w.note("jetties of the houses by the water", "invented", "", f"{len(out)} boats at them; such a shore has them, no map draws them")
+    return out
+
+
 def _quayside(w, free: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray, nearest, kind: str, had: list, rng) -> list[dict]:
     """The biggest of a northern fishing fleet lie along the quay where it is straight, high and has water under it."""
     g, out = w.grids[0], []
@@ -320,7 +375,7 @@ def _quayside(w, free: np.ndarray, ground: np.ndarray, level: float, far: np.nda
 def pier(b: dict) -> K.Kit:
     """A walk of planks out over the water: on floats held by steel posts, with a gangway down to it from the shore; or on piles, at the height of the quay."""
     M = K.Kit({BLANK: (K.WOOD, "#8d8272", 0), DECK_: (K.WOOD, "#9a8f7c", 0), TRIM: (K.WOOD, "#6f6353", 0), FLOAT: (K.CONCRETE, "#8f8f89", 0), ACCENT: (K.PLATE, "#7f868a", 0), WALE: (K.PLATE, "#c9a227", 0)})
-    Q, lvl, half = np.asarray(b["line"], float), b["level"], 1.2
+    Q, lvl, half = np.asarray(b["line"], float), b["level"], b.get("half", 1.2)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
     down = min(8.0, run[-1] * .3) if b["floats"] else 1.0
     high = lambda s: float(np.interp(s, (0, down), (max(b["shore"], b["high"]) + .04, b["high"])))
@@ -374,6 +429,8 @@ def pier(b: dict) -> K.Kit:
     return M
 
 
+JETTIES = 34  # boats at the houses' own planks
+PLANKS = ("north", "us_east", "us_west")  # where a house by still water has some
 HARD = (surface.ASPHALT, surface.PAVING, surface.COBBLE)
 
 

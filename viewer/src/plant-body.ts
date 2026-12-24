@@ -90,6 +90,35 @@ export class Plant {
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
+  /** A broad leaf as it grows: folded along its middle rib like a boat (`fold`: how far its edges stand up, share of half its width), and its tip bent down by `curl` of its length.
+   *  Each half has its own light, which a flat one never has. `up`: the way its upper face looks. */
+  leaf(foot: THREE.Vector3, way: THREE.Vector3, up: THREE.Vector3, len: number, half: number, cell: number, c: C3, occ: number, fold = 0.5, curl = 0.3): void {
+    const side = new V().crossVectors(way, up).normalize(), face = new V().crossVectors(side, way).normalize(), q = new V(), n = new V(), w = len * half, rib: number[][] = [];
+    const rows: [number, number, number][] = curl > 0.12 ? [[0, 0, 0], [0.5, 0.5, 0.06], [1, 0.95, -curl]] : [[0, 0, 0], [1, 1, -curl]];
+    for (const [t, on, lift] of rows) {
+      const bend = curl > 0.12 ? (t - 0.35) * 1.5 * curl : curl;
+      q.copy(foot).addScaledVector(way, len * on).addScaledVector(face, len * lift);
+      rib.push([-1, 0, 0, 1].map((s, i) => { // (the rib twice, once for each half)
+        n.copy(face).addScaledVector(side, (i < 2 ? 1 : -1) * fold).addScaledVector(way, bend).normalize();
+        return this.vert(q.x + (side.x * s + face.x * fold * Math.abs(s)) * w, q.y + (side.y * s + face.y * fold * Math.abs(s)) * w, q.z + (side.z * s + face.z * fold * Math.abs(s)) * w, n, ...onSheet(cell, s, t), c, occ * (0.8 + 0.2 * t));
+      }));
+    }
+    for (let k = 1; k < rib.length; k++) for (const i of [0, 2]) this.tri(rib[k - 1][i], rib[k - 1][i + 1], rib[k][i + 1], rib[k - 1][i], rib[k][i + 1], rib[k][i]);
+  }
+
+  /** A slender head of flowers, solid from every side: the middle of a drawing, `s` of it to each side and from `t0` up, stood three times through its own axis. */
+  spike(foot: THREE.Vector3, axis: THREE.Vector3, half: number, cell: number, s: number, t0: number, c: C3, tip: C3, occ: number): void {
+    const a = new V(1, 0, 0.01).cross(axis).normalize(), b = axis.clone().normalize().cross(a);
+    for (let k = 0; k < 3; k++) {
+      const w = a.clone().multiplyScalar(Math.cos(k * 1.047)).addScaledVector(b, Math.sin(k * 1.047)), n = a.clone().multiplyScalar(-Math.sin(k * 1.047)).addScaledVector(b, Math.cos(k * 1.047)).addScaledVector(UP, 1.2).normalize();
+      const o = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([u, t]) => this.vert(foot.x + axis.x * t + w.x * u * half, foot.y + axis.y * t + w.y * u * half, foot.z + axis.z * t + w.z * u * half, n, ...onSheet(cell, u * s, t0 + (1 - t0) * t), t ? tip : c, occ * (0.8 + 0.2 * t)));
+      this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
+    }
+  }
+
+  /** The last `n` corners stay as they are set, and neither fold away nor turn to the eye. */
+  fixed(n: number): void { for (let v = this.p.length / 3 - n; v < this.p.length / 3; v++) this.free.delete(v); }
+
   /** A bundle of stems that ends in flowers: a card whose colour changes from the stems' to the flowers' at `t0` to `t1` of its length. */
   stems(foot: THREE.Vector3, axis: THREE.Vector3, wide: THREE.Vector3, cell: number, n: THREE.Vector3, stem: C3, head: C3, occ: number, t0: number, t1: number): void {
     const rows = [0, t0, t1, 1].map((t, i) => [-1, 1].map((s) => this.vert(foot.x + axis.x * t + wide.x * s, foot.y + axis.y * t + wide.y * s, foot.z + axis.z * t + wide.z * s, n, ...onSheet(cell, s, t), i > 1 ? head : i ? stem : scale(stem, 0.4), occ * (0.2 + 0.8 * t))));
