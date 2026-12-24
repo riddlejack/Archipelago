@@ -332,3 +332,14 @@ def test_a_pavement_laid_level_does_not_lean_on_the_wall_below():
     w.ground[0] = np.where(near, w.ground[0].max(), w.ground[0]).astype(np.float32)  # what paving.level may do
     embank.again(w)
     assert np.abs(g.sample(w.ground[0], *p.T) - was).mean() < .8
+
+
+def test_a_quay_wall_goes_on_where_the_survey_lost_it_for_a_few_metres_but_not_for_long():
+    from photocopy import embank
+    n = 200
+    k = dict(p=np.stack([np.arange(n) * .5, np.zeros(n)], 1), at=[0, n], top=np.full(n, 2.0), foot=np.full(n, -3.0), under=np.ones(n, bool), good=np.ones(n, bool))
+    k["good"][40:52] = k["good"][100:140] = k["good"][190:] = False  # 6 m, 20 m, and the wall's own end
+    k["top"][40:52], k["foot"][40:52], k["under"][44:50] = -1.0, -1.5, False
+    embank._closed(k)
+    assert k["good"][:100].all() and k["under"][:100].all() and np.allclose(k["top"][:100], 2) and np.allclose(k["foot"][:100], -3)
+    assert not k["good"][100:140].any() and not k["good"][190:].any()

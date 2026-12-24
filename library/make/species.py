@@ -452,6 +452,25 @@ def like(of: str, name: str, latin: str, look: str, h: float, r: float, trunk: f
 like("cupressus-sempervirens", "clipped cypress", "Cupressus sempervirens clipped", "cypress", 3.6, .39, .045, "#4d6540", ("#7a6d61", "#38302a"), base=.012, uneven=.09, limbs=60, sprays=2800, spray=.145, cut=.03,
      crown=[(0, .76), (.03, .88), (.10, .97), (.18, 1), (.45, .95), (.70, .85), (.87, .73), (.94, .62), (.98, .45), (1, .2)], lean=.02)
 
+# Trees that grew up in a wood: they raced each other for the light, so half their height is bare trunk and the crown is a narrow, ragged brush. CROWDED in
+# photocopy/library.py says where they stand.
+like("populus-angustifolia", "crowded cottonwood", "Populus angustifolia crowded", "cottonwood", 19, 2.7, .19, "#71874f", ("#9b968a", "#4d4238"), base=.33, leader=.86, uneven=.75, heads=.4, climb=.5, sprays=2100,
+     tufts=52, gather=.42, limbs=9, lean=.045, crook=.02, crown=[(0, .3), (.1, .55), (.3, .85), (.55, 1), (.75, .92), (.9, .66), (1, .25)])
+like("pinus-contorta", "crowded lodgepole pine", "Pinus contorta crowded", "pine", 20, 1.9, .14, "#5a6b3b", ("#6e5d52", "#2a201c"), base=.48, uneven=.7, sprays=1500, tufts=48, gather=.7, lean=.02,
+     crown=[(0, .45), (.1, .75), (.3, 1), (.55, .9), (.78, .62), (.92, .34), (1, .08)])
+like("fagus-sylvatica", "crowded beech", "Fagus sylvatica crowded", "oak", 27, 4.6, .36, "#4c7038", ("#8b8b82", "#5c5c53"), base=.46, leader=.6, uneven=.6, climb=.42, sprays=2300, limbs=8,
+     crown=[(0, .3), (.12, .6), (.35, .92), (.6, 1), (.8, .88), (.93, .6), (1, .2)])
+
+like("quercus-robur", "crowded oak", "Quercus robur crowded", "oak", 24, 4.7, .36, "#4d6a38", ("#7a766c", "#2f2b26"), base=.42, leader=.62, uneven=.7, climb=.42, limbs=7, sprays=1750, tufts=42, gather=.45, heads=.45, lean=.04,
+     crown=[(0, .3), (.12, .6), (.35, .9), (.6, 1), (.8, .9), (.93, .62), (1, .22)])
+like("quercus-rubra", "crowded red oak", "Quercus rubra crowded", "oak", 25, 4.3, .30, "#4e7443", ("#8f8d86", "#33302b"), base=.46, leader=.7, uneven=.65, climb=.42, limbs=8, sprays=1750, tufts=42, gather=.45, heads=.45, lean=.03,
+     crown=[(0, .3), (.12, .6), (.35, .92), (.6, 1), (.8, .88), (.93, .58), (1, .2)])
+like("acer-saccharum", "crowded maple", "Acer saccharum crowded", "oak", 25, 3.9, .28, "#4f7a40", ("#8d877c", "#443d35"), base=.48, leader=.75, uneven=.6, climb=.45, limbs=8, sprays=1750, tufts=42, gather=.45, heads=.45, lean=.02,
+     crown=[(0, .35), (.12, .65), (.35, .95), (.6, 1), (.8, .84), (.93, .55), (1, .18)])
+like("picea-abies", "crowded Norway spruce", "Picea abies crowded", "spruce", 30, 3.7, .26, "#4b6a3f", ("#8c6e5a", "#4c382b"), base=.34, sprays=2200, spray=1.2, uneven=.35,
+     bough=SPECIES["picea-abies"]["bough"] | dict(many=130, dead=.8), crown=[(0, .5), (.12, .8), (.3, 1), (.5, .86), (.72, .58), (.88, .3), (.96, .13), (1, .02)])
+like("pinus-sylvestris", "crowded Scots pine", "Pinus sylvestris crowded", "pine", 24, 2.9, .22, "#70815f", ("#8d7a6b", "#41332c"), base=.62, leader=.7, uneven=.8, sprays=1200, tufts=20, limbs=7)
+
 PALE_OAK = ("#8f3f2c", "#a0552f", "#7c3a30")
 # North America
 like("quercus-virginiana", "coast live oak", "Quercus agrifolia", "oak", 13, 8.0, .48, "#435635", ("#7d766c", "#2b2622"), ("Quercus agrifolia*", "Quercus wislizeni*", "Quercus engelmannii"), base=.12,

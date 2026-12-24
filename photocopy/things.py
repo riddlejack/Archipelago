@@ -1067,7 +1067,7 @@ def floors(w) -> None:
             x, z = _spot(w, t)
             if not g.contains(x, z, 60):
                 continue
-            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+            M = moved(make([{**p, "smooth": 1} if p["is"] == "skin" else p for p in check(t["parts"])]), float(t.get("turn", 0)), (x, _base(w, x, z), z))  # (a sheet in its own few large faces: in small ones a walk is no broader than a sill)
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
         for p in t["parts"]:
@@ -1520,7 +1520,7 @@ def bulbs(w) -> np.ndarray | None:
     for t in said(w):
         try:
             x, z = _spot(w, t)
-            if not w.grids[0].contains(x, z, 0) or not any(p["is"] == "bulbs" for p in t["parts"]):
+            if not w.grids[0].contains(x, z, -300) or not any(p["is"] == "bulbs" for p in t["parts"]):
                 continue
             turn, y = float(t.get("turn", 0)), _base(w, x, z)
             for p in check(t["parts"]):
@@ -1546,7 +1546,7 @@ def cars(w) -> list:
     for t in said(w):
         try:
             x, z = _spot(w, t)
-            if not w.grids[0].contains(x, z, 0) or not any(p["is"] == "car" for p in t["parts"]):
+            if not w.grids[0].contains(x, z, -300) or not any(p["is"] == "car" for p in t["parts"]):
                 continue
             turn, y, rng = float(t.get("turn", 0)), _base(w, x, z), np.random.default_rng(int(abs(x) * 7 + abs(z) * 13))
             for p in check(t["parts"]):
@@ -1589,6 +1589,19 @@ def solid(w, over: float = .5) -> list:
             except (KeyError, TypeError, ValueError, AttributeError):
                 continue
     return [q for top, q in feet if top > over]
+
+
+def mistaken(w, trees: np.ndarray) -> np.ndarray:
+    """Which of the trees the laser found are no trees but a thing told in parts, a gate tower or a tall statue: as tall as that part of it, and
+    their foot, which is only the middle of what the laser met, less than a crown's half away from it."""
+    out = np.zeros(len(trees), bool)
+    solid(w)
+    if tall := [(top, q) for top, q in w.data["feet"] if top > 3 and max(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) < 5]:  # (beside a wall a real tree may be as tall as it)
+        near = np.clip(trees[:, 4] * .6, .5, 1.5)
+        i, j = shapely.STRtree([q for _, q in tall]).query(shapely.points(trees[:, 0], trees[:, 2]), predicate="dwithin", distance=near)
+        tops = np.array([top for top, _ in tall])
+        out[i[np.abs(trees[i, 3] - tops[j]) < .25 * tops[j]]] = True
+    return out
 
 
 def instead(w) -> list[str]:
@@ -1656,7 +1669,7 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [{**p, "stands": [*spot, turn]} if p["is"] == "amphitheatre" else p for p in parts if not _grown(w, x, z, p)]  # (its clamp holes lie on the joints, and those are the page's)
+            told = [p for p in parts if not _grown(w, x, z, p)]
             if told:
                 M = moved(make(told, _away(w, x, z)), turn, spot)
                 out.join(M)

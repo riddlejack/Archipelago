@@ -196,6 +196,7 @@ def _stretch(roads: list, f, at: float, within: float):
 
 
 def _road(w, name: str, t: dict) -> None:
+    from . import surface
     done = 0
     for scope in ("near", "mid"):
         roads = [f for f in (w.data.get(scope) or {}).get("segment", []) if f.props.get("subtype") == "road"]
@@ -206,7 +207,8 @@ def _road(w, name: str, t: dict) -> None:
             except ValueError:
                 p = None
             if p is not None:
-                best = min(roads, key=lambda f: f.geom.distance(p))
+                # who points at a street stands on it, though a path that crosses there may have its line nearer
+                best = min(roads, key=lambda f: (max(f.geom.distance(p) - surface.width_of(f) / 2, 0), f.props.get("class") not in surface.CARRIAGE, f.geom.distance(p)))
                 mine = [f for f in roads if f is best or best.name and f.name == best.name and not (t.get("block") or t.get("within"))] if best.geom.distance(p) < 15 else []
                 if mine and t.get("within"):
                     mine = [_stretch(w.data[scope]["segment"], best, best.geom.project(p), float(t["within"]))]
@@ -295,6 +297,7 @@ def green(w) -> None:
         reach = np.clip(T[:, 3] * .06, .4, 1.4)  # a crown needs a little room beside a wall
         for i, _ in zip(*shapely.STRtree(held_by).query(shapely.points(T[:, 0], T[:, 2]), predicate="dwithin", distance=reach)):
             keep[i] = False
+        keep &= ~by_hand.mistaken(w, T)
     todo, planted = list(w.data.get("touches") or []), []
     for t in [t for t in todo if "grove" in t]:
         try:

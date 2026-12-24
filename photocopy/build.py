@@ -1526,6 +1526,7 @@ def build(w: World, log=None) -> World:
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)
     log(f"trees: {len(w.data['trees']):,}")
+    w.data["classes"] = [falls.scoured(w, r, k, True) for r, k in enumerate(w.data["classes"])]
     plants.grow(w)
     life.grow(w)
     _tops(w)
