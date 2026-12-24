@@ -1619,7 +1619,7 @@ def skin(w, log=None) -> None:
     if rock.stone is None:  # (what was photographed breaks as it does there)
         was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
         if pile := w.data.get("column"):
-            tiles = facets.cut(tiles, lambda x, y, z: column.stands(pile, x, y, z))
+            tiles = facets.cut(tiles, *(lambda x, y, z, of=of: of(pile, x, y, z) for of in (column.stands, column.over_foot)))
         else:  # (that wall's joints are its corners)
             tiles = facets.gutted(tiles, lambda x, z: _stands(w, x, z), _room(w))
         _give_way(w, was, tiles)
