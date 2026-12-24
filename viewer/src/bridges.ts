@@ -751,9 +751,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     // what stands in water: black and wet as far as the tide comes, weed and barnacles above that, then a pale line of salt and silt
     If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)).and(stuff.notEqual(INLAY)), () => {
       const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), runs = smoothstep(0.52, 0.86, texture(noiseTexture(), vec2(u.div(3.7), v.div(29).add(0.6))).b).mul(0.34), wav = slow.mul(1.25).add(blot.sub(0.5).mul(0.35)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.55).sub(runs), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
-      const wet = smoothstep(top.mul(0.78).add(0.12), top.mul(0.62), h).toVar(), weed = smoothstep(top.add(0.14), top.sub(0.06), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, weed)));
+      const band = min(top.mul(0.24), 0.85).toVar(), wet = smoothstep(top.sub(band.mul(0.75)), top.sub(band.mul(1.5)), h).toVar(), weed = smoothstep(top.add(0.14), top.sub(0.06), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, weed)));
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.5)));
-      col.assign(mix(col, mix(vec3(0.036, 0.046, 0.018), vec3(0.070, 0.080, 0.030), patch.add(rag).mul(0.8).add(0.5).clamp(0, 1)), weed.mul(rag.mul(0.5).add(0.72))));
+      col.assign(mix(col, mix(vec3(0.026, 0.040, 0.012), vec3(0.058, 0.078, 0.022), patch.add(rag).mul(0.8).add(0.5).clamp(0, 1)), weed.mul(rag.mul(0.5).add(0.72))));
       col.assign(mix(col, col.mul(0.17).add(vec3(0.003, 0.004, 0.002)), wet));
       rough.assign(mix(rough, float(0.5), wet)); metal.mulAssign(oneMinus(wet));
     });

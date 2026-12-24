@@ -11,6 +11,7 @@ from contextlib import contextmanager
 
 import numpy as np
 import shapely
+import shapely.affinity
 from scipy.interpolate import PchipInterpolator
 
 from . import kit as K
@@ -1991,6 +1992,25 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
     return s
 
 
+def _city_arms():
+    """The arms of the City of London as they are carved on the high walk: paint, how far they stand out, outlines (metres along and up). A shield, a helm, two dragons with their wings up."""
+    def limb(*q):  # a stroke through these points, each with half its width there
+        d = [shapely.Point(x, y).buffer(r, quad_segs=2) for x, y, r in q]
+        return shapely.union_all([shapely.union_all([a, b]).convex_hull for a, b in zip(d, d[1:])])
+    both = lambda g: [part for m in (g, shapely.affinity.scale(g, -1, 1, origin=(0, 0))) for part in shapely.get_parts(m)]
+    body = limb((1.02, 31.35, .20), (1.16, 31.85, .23), (1.06, 32.45, .24), (.96, 32.95, .19), (1.04, 33.35, .12), (.93, 33.65, .12), (.72, 33.62, .07))
+    legs = shapely.union_all([limb((.98, 32.75, .10), (.74, 33.02, .07), (.62, 32.92, .07)), limb((.98, 32.3, .10), (.72, 32.35, .06)), limb((1.02, 31.35, .17), (.80, 31.02, .10), (.96, 30.66, .07), (.74, 30.62, .06))])
+    tail = limb((1.16, 31.4, .10), (1.42, 31.12, .07), (1.54, 31.5, .06), (1.40, 31.85, .05), (1.52, 32.1, .07))
+    tips = ((1.18, 34.72), (1.42, 34.5), (1.56, 34.0), (1.56, 33.4), (1.46, 32.9))
+    ribs = shapely.union_all([limb((1.08, 32.85, .07), (*p, .035)) for p in tips])
+    skin = shapely.Polygon([(1.08, 32.8), *[q for a, b in zip(tips, tips[1:]) for q in (a, ((a[0] + b[0]) / 2 * .8 + 1.08 * .2, (a[1] + b[1]) / 2 * .8 + 32.85 * .2))], tips[-1]]).buffer(0)
+    shield = shapely.Polygon([(-.60, 33.1), (.60, 33.1), (.60, 32.0), (.50, 31.55), (.28, 31.22), (0, 31.02), (-.28, 31.22), (-.50, 31.55), (-.60, 32.0)])
+    cross = shapely.box(-.60, 32.2, .60, 32.42).union(shapely.box(-.11, 31, .11, 33.1)).intersection(shield.buffer(-.04))
+    helm = limb((0, 33.35, .20), (0, 33.7, .24)).union(limb((-.42, 33.95, .05), (-.18, 34.25, .09), (.18, 34.25, .09), (.42, 33.95, .05))).union(limb((0, 34.2, .12), (0, 34.75, .20), (0, 35.05, .06)))
+    scroll = limb((-1.45, 30.42, .08), (-1.1, 30.28, .13), (0, 30.34, .13), (1.1, 30.28, .13), (1.45, 30.42, .08))
+    return (("#bdb8a8", .49, both(skin)), ("#e2ded0", .56, both(ribs.union(tail))), ("#e6e2d5", .66, both(body.union(legs))), ("#e2ded3", .60, [shield]), ("#a34a44", .625, [cross]), ("#cfcabb", .66, shapely.get_parts(helm)), ("#dcd8cb", .55, [scroll]))
+
+
 def tower_bridge(M, b, where, rng):
     from . import spans as S
     L = b.length
@@ -1999,7 +2019,7 @@ def tower_bridge(M, b, where, rng):
         a, z = at
     W = float(np.median(b.half))
     water = b.more.get("water", -1e4)
-    stone, pale = (K.STONE, "#8b8377", .82), (K.STONE, "#938b7e", .82)
+    stone, pale = (K.STONE, "#8b8377", .55), (K.STONE, "#938b7e", .55)  # nineteen courses from the weed to the top, on photographs
     for q in (a, z):
         at = Place(b, q)
         low = S._bed(b, q) - at.y
@@ -2153,29 +2173,17 @@ def tower_bridge(M, b, where, rng):
                 M.bar(X(e * 1.95, 36.8, .1), X(e * 1.95, 37.3, .1), .56, .60, K.BAR)
             M.bar(X(-1.7, 29.0, .1), X(1.7, 29.0, .1), .7, 2.0, K.BAR)
         ogee = [(-1.65, 30.0), (1.65, 30.0), (1.65, 34.7), (1.35, 35.2), (.80, 35.45), (.30, 35.75), (0, 36.0), (-.30, 35.75), (-.80, 35.45), (-1.35, 35.2), (-1.65, 34.7)]
-        with _painted(M, "#a9a697"):
+        with _painted(M, "#77756b"):  # the ground lies in the shade of what is carved on it
             for t in triangles(shapely.geometry.polygon.orient(shapely.Polygon(ogee), 1.0)):
                 quad(M, [X(a_, h, .42) for a_, h in t], face, ACCENT)
                 quad(M, [X(a_, h, -.30) for a_, h in t], tuple(-c for c in face), ACCENT)
-        blob = lambda a_, h, r_, z=.42: M.bar(X(a_, h, z - .1), X(a_, h, z + .13), 2 * r_, sort=K.ROD)
         with _painted(M, "#a9803f"):
             for (a0, h0), (a1, h1) in zip(ogee[2:], ogee[3:]):  # a gilt moulding along its head
                 M.bar(X(a0, h0, .4), X(a1, h1, .4), .24, .30, K.BAR)
-        with _painted(M, "#dcd8cb"):  # two dragons hold the shield, wings up: from below a tangle of light and shade
-            for e in (1, -1):
-                for a_, h, r_ in ((.95, 31.5, .26), (1.05, 32.0, .30), (1.0, 32.6, .28), (.86, 33.1, .20), (.72, 33.45, .15), (1.32, 33.0, .16), (1.40, 33.5, .13), (1.25, 31.1, .16), (.72, 31.0, .15), (.45, 30.75, .13)):
-                    blob(e * a_, h, r_)
-                for a0, h0, a1, h1 in ((1.0, 32.7, 1.5, 34.2), (1.1, 32.4, 1.52, 33.6), (.9, 33.0, 1.2, 34.4)):
-                    M.bar(X(e * a0, h0, .47), X(e * a1, h1, .47), .12, .12, K.BAR)
-            M.bar(X(-1.3, 30.4, .47), X(1.3, 30.4, .47), .12, .34, K.BAR)
-        with _painted(M, "#e2ded3"):
-            M.bar(X(-.58, 32.2, .5), X(.58, 32.2, .5), .20, 1.9, K.BAR)
-        with _painted(M, "#a8605a"):
-            M.bar(X(-.58, 32.25, .53), X(.58, 32.25, .53), .20, .20, K.BAR)
-            M.bar(X(-.09, 32.2, .53), X(.09, 32.2, .53), .20, 1.9, K.BAR)
-        with _painted(M, "#8d8a80"):  # the helm over it
-            blob(0, 33.6, .27)
-            blob(0, 34.1, .20)
+        for paint, z_, parts in _city_arms():
+            with _painted(M, paint):
+                for part in parts:
+                    pierced(M, X, face, part, z_, .42, ACCENT)
         with wearing(M, ACCENT=(K.METAL, "#b98f35", 0)):
             for h0, h1, r_ in ((35.8, 36.05, 1.30), (36.05, 36.5, 1.05), (36.5, 36.85, 1.25), (36.85, 37.15, .80), (37.15, 37.4, .42)):  # the crown: a rim, its cap, and an orb with a cross
                 M.bar(X(0, h0, .1), X(0, h1, .1), r_, sort=K.ROD)

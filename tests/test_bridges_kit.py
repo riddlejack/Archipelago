@@ -552,3 +552,16 @@ def test_manhattan_bridges_middle_bay_has_pointed_arches():
                 assert not (low < c[1] < tip - 1 and abs(c @ n) < 1.5), (c, low, tip)
         peak = max((max(p[1], q[1]) for p, q in ends if min(abs(p @ n), abs(q @ n)) < .05 and tip - 1 < max(p[1], q[1]) < tip + 3), default=None)
         assert peak is not None
+
+
+def test_ropes_close_together_know_their_row():
+    """The page needs to know how far apart ropes hang, and which way their row runs, to leave the sky between them."""
+    b = bridge()
+    assert np.allclose(greats._beside(b, 400.0, 2.3)["up"], (.6, 0, .8)) and greats._beside(b, 400.0, 2.3)["size"] == 2.3
+    assert not greats._beside(b, 400.0, 15.0)
+
+
+def test_the_arms_on_tower_bridge_fit_their_panel():
+    for _, z, parts in greats._city_arms():
+        x0, y0, x1, y1 = shapely.union_all(parts).bounds
+        assert .42 < z < .8 and x0 > -1.65 and x1 < 1.65 and x0 == pytest.approx(-x1, abs=.01) and 30 < y0 and y1 < 35.9
