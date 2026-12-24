@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, embank, facades, facets, folk, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, embank, facades, facets, falls, folk, net, panels, relief, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -1368,6 +1368,8 @@ def hung(w) -> np.ndarray | None:
     w.data["hangs"] = np.stack([top, low, np.interp(lush[::4, ::4], [.35, .75], [0, 1]) * np.interp(sheer, [1.5, 2.6], [1, .06])]).astype(np.float32)
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
         likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
+    if over := [(falls.gap(f).buffer(1), 1) for f in w.data.get("falls") or [] if f["high"] > 3]:  # (nor where a river goes over)
+        likely = np.where(surface.rasterize(over, g) > 0, 0, likely)
     return face & (rng.random(h.shape) < likely)
 
 
@@ -1426,6 +1428,7 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
         clump = np.sin(p @ turn.T + np.arange(5)).sum(1) / 1.6 + np.interp(share, [.3, .9], [-.9, .9]) + np.interp(n[:, 1], [-.1, .15, .6], [-1.5, 0, 1.4])
         likely = np.interp(share, [.2, .55, .85], [.02, .08, .6 if not mat else 1.]) * np.interp(clump, [-.1, .9], [0, 1]) * green
         m = on & (rng.random(len(p)) < likely * each)
+        m[m] = ~falls.struck(w, p[m, 0], p[m, 2], np.ones(int(m.sum())))
         at.append(p[m]), up.append(n[m])
     if not at or not sum(map(len, at)):
         return None
@@ -1672,6 +1675,7 @@ def skin(w, log=None) -> None:
     if w.data.get("upright") and not w.data.get("column") and b >= .5:
         _follow(w, tiles)
     w.data["cliffs"] = [q for q in (_tucked(w, q) for q in tiles) if q is not None]
+    w.data["cliffs"] = [(falls.lipped(w, q[0]).astype(q[0].dtype), *q[1:]) for q in w.data["cliffs"]]
     _cache.clear()
     n = sum(len(q[4]) for q in w.data["cliffs"])
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")

@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import embank, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
+from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -479,6 +479,8 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
     if w.data.get("springs"):
         out[geysers.steamed(w, g)] = 255
+    if over := [(falls.gap(f).buffer(.5), 1) for f in w.data.get("falls") or [] if f["high"] > 3]:  # nothing roots where a river goes over its brink
+        out[rasterize(over, g) > 0] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
