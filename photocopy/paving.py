@@ -301,13 +301,13 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
             if houses is not None:
                 a, b = houses.query(rays, predicate="intersects")
                 d = np.full(n, np.inf)
-                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], fronts[b])))
+                np.fmin.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], fronts[b])))
                 wall = (d < np.where(np.isfinite(hit), wide, reach)).astype(float)
                 wide = np.where(wall > 0, d + .12, wide)
             if held_up is not None:  # it is no broader for a wall that holds up a yard, but ends there
                 a, b = held_up.query(rays, predicate="intersects")
                 d = np.full(n, np.inf)
-                np.minimum.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], banks[b])))
+                np.fmin.at(d, a, shapely.distance(pts[a], shapely.intersection(rays[a], banks[b])))
                 wall[d + .12 < wide] = 1
                 wide = np.minimum(wide, d + .12)
             if n > 5:  # no slivers up the gaps between houses
@@ -1335,7 +1335,7 @@ def join(w, laid: list) -> None:
     rays = shapely.linestrings(np.stack([ends, ends + k[p, 2:4] * 1.2], 1).astype(float))
     a, b = tree.query(rays, predicate="intersects")
     d = np.full(len(p), np.inf)
-    np.minimum.at(d, a, shapely.distance(shapely.points(ends[a].astype(float)), shapely.intersection(rays[a], np.asarray(laid, object)[b])))
+    np.fmin.at(d, a, shapely.distance(shapely.points(ends[a].astype(float)), shapely.intersection(rays[a], np.asarray(laid, object)[b])))
     near = np.isfinite(d)
     k[p[near], 4] = np.maximum(k[p[near], 4], k[p[near], 4] - .3 + d[near] + .1)
     k[p[near], 7] = 2
