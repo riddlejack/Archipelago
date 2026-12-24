@@ -310,3 +310,26 @@ def test_the_ground_lies_under_every_tread():
     stairs.flight(SimpleNamespace(tags=dict(run=(at, np.tile([0., 1.], (n, 1)), y), wide=2.6), seed=3), M, None, np.random.default_rng(0))
     treads = [p for p, m in faces if m[1] == 1 and np.ptp(p[:, 0]) > .1 and np.ptp(p[:, 2]) > 2]
     assert len(treads) > 20 and all((p[:, 1] >= np.interp(p[:, 0], at[:, 0], y) - 1e-6).all() for p in treads)
+
+
+def test_who_points_at_a_street_means_the_street():
+    """A path that crosses there, or a drive's mouth, may have its line nearer than the street's own middle."""
+    from photocopy import touches
+    w = town("US", [road([(10, 1.5), (10, 40)], "footway")])
+    w.frame = SimpleNamespace(xz=lambda la, lo: (la, lo))
+    touches._road(w, "10,2.5", {"road": "10,2.5", "surface": "bricks"})
+    street, path = w.data["near"]["segment"][1], w.data["near"]["segment"][-1]
+    assert street.props["road_surface"][0]["value"] == "bricks" and not path.props.get("road_surface")
+
+
+def test_two_streets_of_stones_do_not_lie_one_through_the_other():
+    """The broader's courses run on over the crossing, and the other's end beside them; nothing lies twice, and nothing is left bare."""
+    w = town("US", [])
+    for s in w.data["near"]["segment"][:4]:
+        s.props["road_surface"] = [{"value": "paving_stones", "between": None}]
+    paving.lay(w)
+    flat = [rows(w, r) for r in w.data["kerb_runs"] if r[2] == paving.BLOCKS and rows(w, r)[:, 5].max() < .05]
+    outline = [shapely.union_all([shapely.Polygon([q[k, :2], q[k + 1, :2], q[k + 1, :2] + q[k + 1, 2:4] * q[k + 1, 4], q[k, :2] + q[k, 2:4] * q[k, 4]]).buffer(0) for k in range(len(q) - 1)]) for q in flat]
+    assert len(outline) >= 4
+    assert sum(q.area for q in outline) - shapely.union_all(outline).area < 2
+    assert shapely.box(-3, -3, 3, 3).difference(shapely.union_all(outline)).area < .3

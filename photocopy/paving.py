@@ -651,6 +651,57 @@ def _clear(at, way, far: float, area) -> float:
     return next((g.length for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at)) < .01), 0.0)
 
 
+def _yields(ways: list) -> list[tuple[list, list]]:
+    """Streets of stones, each a line and its breadth: for each, the others whose courses run on where they meet, so that its own end beside
+    them; and where, the other way about, others end beside it."""
+    out: list = [([], []) for _ in ways]
+    if len(ways) < 2:
+        return out
+    lines = [q for q, _ in ways]
+    tips, tree = [shapely.Point(q.coords[k][:2]) for q in lines for k in (0, -1)], shapely.STRtree(lines)
+    spots = list(tips)
+    for a, b in zip(*tree.query(lines, predicate="crosses")):
+        m = lines[a].intersection(lines[b]) if a < b else shapely.Point()
+        spots += [q for q in getattr(m, "geoms", [m]) if q.geom_type == "Point" and not q.is_empty]
+    seen: list = []
+    for q in spots:
+        if any(q.distance(o) < 1 for o in seen):
+            continue
+        seen.append(q)
+        by, ends = [], []  # what runs on here, as the ways it is made of; and what ends, with the way it looks
+        for k in tree.query(q, predicate="dwithin", distance=.5):
+            m, L = lines[k].project(q), lines[k].length
+            if 3 < m < L - 3:
+                by.append([int(k)])
+                continue
+            for e, at in ((0, 0), (1, L)):
+                if tips[2 * k + e].distance(q) < 1:
+                    f = lines[k].interpolate(min(4, L / 2) if e == 0 else L - min(4, L / 2))
+                    ends.append((int(k), np.array([f.x - tips[2 * k + e].x, f.y - tips[2 * k + e].y])))
+        turn = lambda i, j: float(ends[i][1] @ ends[j][1]) / max(np.hypot(*ends[i][1]) * np.hypot(*ends[j][1]), 1e-6)
+        gone: set = set()
+        for c, i, j in sorted((turn(i, j), i, j) for i in range(len(ends)) for j in range(i)):
+            if c < -.8 and not {i, j} & gone:  # the straightest first
+                gone |= {i, j}
+                by.append([ends[i][0], ends[j][0]])
+        if not by:
+            continue
+        # the broadest goes first, then the longest
+        by.sort(key=lambda b: (-max(ways[k][1] for k in b), -sum(lines[k].length for k in b), b))
+        rest = [[ends[i][0]] for i in range(len(ends)) if i not in gone]
+        for n, b in enumerate(by):
+            broad = max(ways[k][1] for k in b)  # over the crossing both halves of it are as broad as the broader
+            for k in b:
+                m = lines[k].project(q)
+                part = SimpleNamespace(geom=ops.substring(lines[k], max(m - 20, 0), min(m + 20, lines[k].length)), wide=broad, props={})  # (only here: elsewhere they may run side by side)
+                for o in by[n + 1:] + rest:
+                    for i in o:
+                        if i not in b:
+                            out[i][0].append(part)
+                            out[k][1].append((q.x, q.y, broad / 2, ways[i][1] / 2))
+    return out
+
+
 def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     """Those streets, written as `kerbs` writes a pavement; but for what lies in an open square (`open_`), which is laid whole."""
     h, pick = habit(w), unkerbed(w, plan)
@@ -718,6 +769,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     inner = plan.asphalt.buffer(tuck) if setts and getattr(plan, "asphalt", None) is not None else None
     soil_ = shapely.union_all(w.data["beds"]) if w.data.get("beds") else None
     whole = [(q, wide, laid, by[0]) for (laid, wide), by in alike.items() for g in [shapely.line_merge(shapely.union_all([shapely.force_2d(s.geom) for s in by]))] for q in getattr(g, "geoms", [g])]
+    yields = _yields([(q, wide) for q, wide, _, _ in whole])
+    broad = lambda q: getattr(q, "wide", None) or surface.width_of(q)
     for k, (way, wide, laid, s) in enumerate(whole):
         half, u = wide / 2 + (tuck if s in plan.kerbed else .04), _seed(s)
         # another street runs across the stones, unless it ends beside them and none goes on over there: then its tar stops
@@ -725,7 +778,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
         tips = [[shapely.Point(q.geom.coords[k][:2]) for k in (0, -1)] for q in others]
         stops = lambda e: way.distance(e) < 1 and 3 < way.project(e) < way.length - 3 and sum(e.distance(f) < 3 for t in tips for f in t) == 1
         over = [q for q, t in zip(others, tips) if not any(map(stops, t))]
-        cross = [q.geom.buffer(surface.width_of(q) / 2, cap_style="flat") for q in over]
+        over += yields[k][0]  # nor do two streets of stones lie one through the other
+        cross = [q.geom.buffer(broad(q) / 2, cap_style="flat") for q in over]
         line = way.intersection(plan.box).difference(shapely.union_all(cross) if cross else shapely.Polygon())
         for piece in getattr(line, "geoms", [line]):
             if piece.geom_type != "LineString" or piece.length < 5:
@@ -738,8 +792,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             # its last courses turn to lie along the street it opens into
             for tip, back in ((0, np.arange(n)), (n - 1, np.arange(n)[::-1])):
                 e = shapely.Point(at[tip])
-                q = min(over, key=lambda q: abs(q.geom.distance(e) - surface.width_of(q) / 2), default=None)
-                if q is None or abs(q.geom.distance(e) - surface.width_of(q) / 2) > .6:
+                q = min(over, key=lambda q: abs(q.geom.distance(e) - broad(q) / 2), default=None)
+                if q is None or abs(q.geom.distance(e) - broad(q) / 2) > .6:
                     continue
                 m = q.geom.project(e)
                 f, g = (np.array(q.geom.interpolate(r).coords[0][:2]) for r in (min(m + 2, q.geom.length), max(m - 2, 0)))
@@ -751,10 +805,15 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 out = out * (1 - k_) + v * k_
                 out /= np.hypot(*out.T)[:, None]
             a, b = np.full(n, half), np.full(n, half)  # to the left and to the right
+            for x, z, wide_, there in yields[k][1]:
+                m = np.hypot(at[:, 0] - x, at[:, 1] - z) < there + .8
+                a[m], b[m] = np.maximum(a[m], half - wide / 2 + wide_), np.maximum(b[m], half - wide / 2 + wide_)
             if knots is not None and inner is not None:
                 # where it opens into a street that crosses, from kerb to kerb round both corners
                 near = np.minimum(np.arange(n), np.arange(n)[::-1]) * piece.length / (n - 1) < 12
                 near &= shapely.distance(shapely.points(at), shapely.points([*plan.knots])[knots.nearest(shapely.points(at))]) < 26
+                if yields[k][1]:  # those that end beside it go round the corners themselves
+                    near &= shapely.distance(shapely.points(at), shapely.MultiPoint([q[:2] for q in yields[k][1]])) > 14
                 for side, d in ((a, -1), (b, 1)):
                     for i in range(n):  # (and elsewhere the kerb draws back a little beside a drive)
                         free = _clear(at[i], out[i] * d, half + 7, inner)
@@ -1125,7 +1184,8 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     if "paved" not in w.data:
         return k
     k, left = squares.rest(w, k, grid)
-    left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w))]
+    steps = [s.geom.buffer(max(surface.width_of(s) / 2, 1.3) + .1, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") == "steps" and s.geom.geom_type == "LineString" and not surface.raised(s)]
+    left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
     _, tint, h = _stone(w)
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
@@ -1172,6 +1232,7 @@ def lay(w) -> None:
     for first, n, *_ in w.data["kerb_runs"]:
         k = w.data["kerbs"][first:first + n]
         strips_.append(shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * k[:, 4:5])[::-1]])))
+    w.data["sidewalks"] = [q for q, r in zip(strips_, w.data["kerb_runs"]) if w.data["kerbs"][r[0]:r[0] + r[1], 10].max() > .05]
     trodden = squares.apart(trodden, strips_ + ledges(w))
     squares.lay(w, plan.houses, trodden, tint, h.high)
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge

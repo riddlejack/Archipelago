@@ -64,7 +64,7 @@ export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE
   const rgb = (c: readonly number[]): N => vec3(c[0], c[1], c[2]), TAR = S.at('pave-asphalt'), SLAB = S.at('pave-concrete');
   mat.colorNode = Fn(() => {
     const at = attribute('at', 'vec4').toVar(), of = attribute('kind', 'vec4').toVar(), who = attribute('who', 'vec4').toVar();
-    const p = positionWorld.toVar(), s = at.x, t = at.y, v0 = at.z, hw = at.w, edge = of.x, use = floor(of.y.add(0.5)).toVar(), stop = of.z, wide = of.w, seed = who.x, worn = who.z, dist = length(p.sub(cameraPosition)).toVar();
+    const p = positionWorld.toVar(), s = at.x, t = at.y, v0 = at.z, hw = at.w, edge = of.x, use = floor(of.y.add(0.5)).toVar(), stop = of.z, wide = of.w, seed = floor(who.x.mul(10000).add(0.5)).div(10000).toVar() /* as it was sent: a hair off, pixel by pixel, and each would roll its own dice */, worn = who.z, dist = length(p.sub(cameraPosition)).toVar();
     const dx = dFdx(p).toVar(), dy = dFdy(p).toVar(), ps = max(fwidth(s), 0.0008).toVar(), pt = max(fwidth(t), 0.0008).toVar();
     const place = floor(who.w.add(0.5)), bridge = step(1.5, place), town = max(step(0.5, place.sub(bridge.mul(2))), bridge);
     const is = (k: number): N => step(abs(use.sub(k)), 0.5);

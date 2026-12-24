@@ -148,6 +148,8 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
     roads = shapely.STRtree(roads) if roads else None
     laid = [q for q, _ in w.data.get("laid") or [] if q.is_valid and not q.is_empty]
     laid = shapely.STRtree(laid) if laid else None
+    walks = [q for q in w.data.get("sidewalks") or [] if q.is_valid and not q.is_empty]
+    walks = shapely.STRtree(walks) if walks else None
     for f in sorted(_lines(w), key=lambda f: f.geom.distance(shapely.Point(0, 0)))[:220]:
         if laid is not None and len(over := laid.query(f.geom, predicate="intersects")):  # steps end where the lane they lead to is paved
             rest = f.geom.difference(shapely.union_all(laid.geometries[over]))
@@ -155,6 +157,11 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             if rest.length < .9:
                 continue
             f = replace(f, geom=rest)
+        if walks is not None and len(over := walks.query(f.geom, predicate="intersects")):  # and at the pavement they come down to; those that climb beside it stay
+            rest = f.geom.difference(shapely.union_all(walks.geometries[over]))
+            rest = max(getattr(rest, "geoms", [rest]), key=lambda q: q.length)
+            if rest.length > .6 * f.geom.length:
+                f = replace(f, geom=rest)
         L = f.geom.length
         told = next((r["value"] for r in f.props.get("width_rules") or [] if r.get("value")), None)
         wide = float(told) if told else 2.0 if L < 25 else 2.6
@@ -222,7 +229,8 @@ def flight(j, M, look, rng):
             a, b = at[i] - n[i] * half, at[i] + n[i] * half
             A, B = a + back * LAP, b + back * LAP
             face, down = (back[0], 0, back[1]), top - .05
-            _put(M, [(a[0], top - r, a[1]), (b[0], top - r, b[1]), (b[0], down, b[1]), (a[0], down, a[1])], face, BLANK, [(20, 0), (20 + W, 0), (20 + W, 1), (20, 1)])
+            foot = top - r - .4 * (k == 1)  # the lowest goes into the ground, which may fall away before it
+            _put(M, [(a[0], foot, a[1]), (b[0], foot, b[1]), (b[0], down, b[1]), (a[0], down, a[1])], face, BLANK, [(20, 0), (20 + W, 0), (20 + W, 1), (20, 1)])
             _put(M, [(A[0], down, A[1]), (B[0], down, B[1]), (B[0], top, B[1]), (A[0], top, A[1])], face, FLAGS, [(0, along[i]), (W, along[i]), (W, along[i] + .05), (0, along[i] + .05)])
             _put(M, [(A[0], top, A[1]), (B[0], top, B[1]), (b[0], top, b[1]), (a[0], top, a[1])], (0, 1, 0), FLAGS, [(0, along[i]), (W, along[i]), (W, along[i]), (0, along[i])])
         for i0, i1 in zip(q := sorted({i, *range(i, e, 8), e}), q[1:]):
