@@ -712,9 +712,16 @@ out.assign(vec3(e.at, 1));
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
             const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
-            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(webs.mul(rafts.mul(0.9).add(1))).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
+            // (three sizes laid askew to one another and curled by a fourth: from a rim the tiles of one would show as a grid)
+            const web = float(0).toVar();
+            if (this.feet.some((f) => f.great)) If(webs.greaterThan(0.02), () => {
+              const q = P.xz.add(texture(noiseTexture(), P.xz.div(151).add(this.clock.mul(0.0007))).rg.sub(0.5).mul(70)).toVar(), at = (size: number, a: number) => texture(noiseTexture(), vec2(q.x.mul(Math.cos(a)).add(q.y.mul(Math.sin(a))), q.y.mul(Math.cos(a)).sub(q.x.mul(Math.sin(a)))).div(size)).level(0).r;
+              const p = at(233, 0.5).mul(0.45).add(at(89, 1.7).mul(0.33)).add(at(37, 2.6).mul(0.22)).sub(0.5).mul(2.6).add(0.5);
+              web.assign(smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).mul(0.88));
+            });
+            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(web).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, max(foamy.mul(foamy).mul(0.6), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
+            milk.assign(max(milk, max(max(foamy.mul(foamy).mul(0.6), webs.mul(0.6)), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));
@@ -829,7 +836,7 @@ out.assign(vec3(e.at, 1));
       const day = sky.key.mul(sunny).mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
       // a wave with the light behind it glows
       const through = K.sea ? max(lift, 0).mul(pow(clamp(dot(V, sky.sunDir.negate()), 0, 1), 3)).mul(0.5) : float(0);
-      const body = mix(K.back.mul(mix(vec3(1), vec3(0.65, 0.92, 2.4), deepens)), vec3(0.085, 0.19, 0.205).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
+      const body = mix(K.back.mul(mix(vec3(1), vec3(0.65, 0.92, 2.4), deepens)), vec3(0.080, 0.21, 0.185).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
