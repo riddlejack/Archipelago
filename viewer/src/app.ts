@@ -694,12 +694,16 @@ export class App {
     maps.updateMatrices(sun, c);
   }
 
+  /** A picture that is gone in a sixtieth of a second, not one to keep. The water's mirror looks up from below its level, and streets lie on their backs: only a kerb's
+   *  height of them could be in it, and they were 140 of the 370 things it drew by the Thames. */
+  private get flying(): boolean { return !this.exposing && !this.posing && !this.q.has('still') && this.q.get('mirror') !== 'full'; }
+
   /** Tell the cliffs what the land hides, and the sun's far shadow map when it has to be drawn again (kept-shadow.ts). */
   private behind(): void {
     const { terrain, trees, plants, seen } = this, kept = (this.sky.sun as { kept?: KeptSunShadow }).kept;
     if (seen.land !== terrain.looks) { this.cliffs.behind(terrain.horizon); this.water.behind(terrain.horizon, (x, z) => terrain.height(x, z)); }
     const mirrors = !!this.water.mirrors;
-    if (seen.land !== terrain.looks || seen.mirrors !== mirrors) for (const q of [this.bridges, this.paving]) q.behind(mirrors ? null : terrain.horizon);
+    if (seen.land !== terrain.looks || seen.mirrors !== mirrors) { this.bridges.behind(mirrors ? null : terrain.horizon); this.paving.behind(mirrors && !this.flying ? null : terrain.horizon); }
     seen.mirrors = mirrors;
     // the nearest houses first
     if (seen.land !== terrain.looks && this.q.get('order') !== 'off') {
@@ -740,6 +744,8 @@ export class App {
     t.begin(renderer, Math.max(1, Math.floor(size.x * s)), Math.max(1, Math.floor(size.y * s)), exposing || this.posing || this.shutter.open.value > 0);
     this.photo.shifted(camera);
     this.finish.phase.value = this.water.phase.value = t.phase.value;
+    this.finish.thrift.value = exposing || this.posing || this.shutter.open.value > 0 || this.q.has('still') || this.q.get('shade') === 'whole' ? 0 : 1;
+    if (this.hollow) this.hollow.thrift.value = this.finish.thrift.value;
     chance.turn.value = (chance.turn.value + 1) % 1024;
     this.pipeline.render();
     t.end();
@@ -950,7 +956,7 @@ export class App {
       if (m) {
         this.terrain.mirror(this.camera, m, full);
         if (!full) this.trees.mirror(true);
-        this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass)], way);
+        this.water.reflect(this.scene, this.tall(), [this.sky.dome, this.sky.dark.stars, ...this.terrain.own, ...(full ? [] : this.plants.grass), ...(this.flying ? [this.paving.group] : [])], way);
         if (!full) this.trees.mirror(false);
       }
       this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
