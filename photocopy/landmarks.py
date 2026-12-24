@@ -498,7 +498,7 @@ def things(w, raw) -> list[Thing]:
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
         if what == "statue" and low < 1 and not f.name and palace is not None and palace.distance(c) < 45:  # nobody's bronze likeness stands before the Hall of Supreme Harmony
-            props = {**props, "tags": {**t, "statue": "lion"}, "direction": 180.0 if props.get("direction") is None else props["direction"]}
+            continue  # (and our lion is a lying one of the West, no guardian with a ball under its paw)
         out.append(Thing(what, shape, props))
     from . import towers
     pools = shapely.unary_union([q.poly for q in out if q.what == "fountain" and q.poly.area > 6])

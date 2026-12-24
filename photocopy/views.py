@@ -212,6 +212,31 @@ def _famed(peaks: list, f) -> np.ndarray:
     return v
 
 
+def _towers(w) -> np.ndarray:
+    """The rocks that stand up like towers, x y z and how high over their feet: a summit with a name and steep ground falling away on nearly all its sides (Meteora, Monument Valley)."""
+    out = []
+    for p in w.data.get("peaks") or []:
+        if math.hypot(p["x"], p["z"]) < 4000:
+            a = np.arange(0, 2 * np.pi, np.pi / 6)
+            foot = np.min([w.height(p["x"] + d * np.sin(a), p["z"] - d * np.cos(a)) for d in (90, 150, 210)], 0)
+            if (high := p["y"] - float(np.quantile(foot, .75))) > 40:
+                out.append((p["x"], p["y"], p["z"], high))
+    return np.array(out).reshape(-1, 4)
+
+
+def _rocks(f, towers: np.ndarray) -> np.ndarray:
+    """How many of them each look holds, by the degrees they rise."""
+    v = np.zeros(len(f.az))
+    if not len(towers):
+        return v
+    d = np.hypot(towers[:, 0] - f.eye[0], towers[:, 2] - f.eye[2])
+    m = (d > 120) & (d < 3500)
+    m[m] = f.sees(towers[m][:, :3] - (0, 3, 0), .4)
+    for (x, _, z, high), far in zip(towers[m], d[m]):
+        v += min(math.degrees(math.atan2(high, far)) / 5, 1.6) * np.clip((36 - _between(f.az, math.degrees(math.atan2(x - f.eye[0], f.eye[2] - z)))) / 12, 0, 1)
+    return 1 - np.exp(-v / 1.4)
+
+
 def _horn(f, wall: np.ndarray) -> np.ndarray:
     """A mountain that stands up by itself, by where it is looked at: the Matterhorn over Zermatt, to which every first view there had its back.
     A far top counts by how high it stands and by how many degrees it rises above the dips on both its sides."""
@@ -961,6 +986,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
+    towers = _towers(w)
     famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
@@ -969,7 +995,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.7 * _rocks(f, towers)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
