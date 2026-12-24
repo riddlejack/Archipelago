@@ -14,7 +14,7 @@ from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
 from . import flora
-from .surface import ASPHALT, BED, COBBLE, DECK, PAVING, PITCH, ROCK, ROOFTOP, SNOW, SOIL, rasterize
+from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
 SPOT = 1500.   # square metres; a garden larger than this is a park, and only its flower beds are beds
@@ -205,13 +205,13 @@ def _beds(w) -> list:
 
 
 def dig(w, k: np.ndarray, grid, c: np.ndarray | None = None):
-    """Turn the ground of the beds: soil under bark, not lawn. Call it for the kinds of ground first, and with their colours after."""
+    """Turn the ground of the beds: dug soil under bark, as on a field, not lawn. Call it for the kinds of ground first, and with their colours after."""
     beds = [(b, 1) for b, _, full in _beds(w) if full]
     if not beds:
         return k if c is None else c
     if c is None:
         w.data["dug"] = on = (rasterize(beds, grid) > 0) & ~np.isin(k, HARD)
-        k[on] = SOIL
+        k[on] = FIELD
         return k
     on = w.data.get("dug")
     if on is not None and on.any():
@@ -329,6 +329,10 @@ def clear(w, low: np.ndarray) -> None:
     shapes = [(a.buffer(.9), 1) for a, _ in hedges] + [(b.buffer(.3), 1) for b, _, full in beds if full]
     if shapes:
         low[(rasterize(shapes, w.grids[0]) > 0) & (low != 255)] = 251
+    on = w.data.get("dug")
+    if on is not None and on.any():  # and where somebody digs, no grass and no stone either
+        at = np.arange(len(low)) * len(on) // len(low)
+        low[ndimage.binary_dilation(on[np.ix_(at, at)], iterations=max(1, round(1.5 / w.grids[0].cell))) & (low != 255) & (low != 254)] = 253
 
 
 def _metres(v) -> float | None:

@@ -10,7 +10,8 @@ import { LeafLight, through } from './leaf-light';
 import { mulberry, noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { GRAVEL, MOWN } from './plant-ground';
-import { pack, patches, worn, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
+import { worn } from './floor';
+import { pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
