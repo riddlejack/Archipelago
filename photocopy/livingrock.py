@@ -47,6 +47,9 @@ def sheets(w) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
             for p in things.check(t["parts"]):
                 if not its(p):
                     continue
+                if p["is"] == "slot":
+                    a, b = things._turned(*slot.along(p["line"], p["wide"], 2.0)[0].T, turn)
+                    w.data.setdefault("clefts", []).append(np.column_stack([a + x, b + z]))
                 for P, N, sky, *_ in slot.walls(p) if p["is"] == "slot" else [(*things.sheet(p)[:2], None)]:
                     P, N, sky = _spread(P, N, np.ones(P.shape[:2]) if sky is None else sky)
                     for q, off in ((P, by), (N, (0, 0, 0))):
@@ -65,17 +68,28 @@ def sheets(w) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
     return out
 
 
+def narrowed(w, was):
+    """How much of its relief a cliff has room for (cliffs.py `_room`), and less by the walls of a cleft that was told: it is as wide as it was told, and what one sees through it stays in sight."""
+    from scipy.spatial import cKDTree
+    if not (narrow := w.data.get("clefts")):
+        return was
+    near = cKDTree(np.vstack(narrow))
+    return lambda x, z: np.minimum(was(x, z), np.interp(near.query(np.column_stack([x, z]), distance_upper_bound=9)[0], [5, 9], [.3, 1]))
+
+
 def tiles(w, rock, tint, room) -> list:
     """These sheets as tiles of the cliffs' skin: points, normals, colours, sky and bareness, quads."""
     out, had = [], 0
     n = rock.n
-    for P, N, sky in sheets(w):
+    laid = sheets(w)
+    room = narrowed(w, room)
+    for P, N, sky in laid:
         shape, q = P.shape[:2], P.reshape(-1, 3)
         x, y, z = q.T
         stands, deep, _ = rock.out(x, y, z, FINE, np.full(len(q), .8))
         rim = np.minimum.reduce([a if s > 0 else a[::-1] if e == 0 else a[:, ::-1] for e in (0, 1) for s in (1, -1) for a in [np.indices(shape)[e]]]) * FINE
         ease = np.clip(rim.ravel() / 2.5, 0, 1)  # where it meets its neighbour it keeps to what was told
-        stands = np.clip(stands - 1.0, -1.2, 1.2) * (.25 + .75 * room(x, z)) * ease
+        stands = np.clip(stands - 1.0, -1.2, 1.2) * (.1 + .9 * room(x, z)) * ease
         P = (q + N.reshape(-1, 3) * stands[:, None]).reshape(P.shape)
         M = _normals(P)
         M *= np.sign((M * N).sum()) or 1

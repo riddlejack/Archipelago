@@ -45,7 +45,7 @@
       {"of": "stone", "colour": "#b67e62", "stones": 5.1, "is": "block", "size": [5.25, 8.9, 1.0], "at": [-4.78, 1.3, -10.0]},
       {"of": "stone", "colour": "#b67e62", "stones": 5.1, "is": "block", "size": [5.25, 8.9, 1.0], "at": [4.78, 1.3, -10.0]},
       {"of": "stone", "colour": "#b67e62", "stones": 5.1, "is": "block", "size": [14.8, 4.0, 1.0], "at": [0.0, 10.2, -10.0]},
-      {"of": "plaster", "colour": "#1d120e", "stones": 5.1, "is": "block", "size": [4.4, 8.95, 0.3], "at": [0.0, 1.3, -11.05]},
+      {"of": "plaster", "colour": "#1d120e", "stones": 5.1, "is": "block", "size": [4.4, 8.95, 0.5], "at": [0.0, 1.3, -9.95]},
       {"of": "stone", "colour": "#b67e62", "stones": 5.1, "is": "block", "size": [0.9, 9.3, 0.4], "at": [-2.6, 1.3, -9.4]},
       {"of": "stone", "colour": "#b67e62", "stones": 5.1, "is": "block", "size": [0.9, 9.3, 0.4], "at": [2.6, 1.3, -9.4]},
       {"of": "stone", "colour": "#b67e62", "stones": 5.1, "is": "block", "size": [6.8, 1.0, 0.7], "at": [0.0, 10.5, -9.25]},
