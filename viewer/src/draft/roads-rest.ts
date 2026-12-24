@@ -78,10 +78,23 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   };
   // streets laid alike are one to what lies between them
   const like = made.map((m, r) => { const w = ((way[r] % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); return made.findIndex((q, i) => q.every((v, k) => Math.abs(v - m[k]) < 1e-3) && Math.abs(Math.sin(2 * (way[i] - w))) < 0.05); });
+  // (a small piece has one owner and one stone, whichever street most of it lies on)
+  const piece = new Uint16Array(n * n), stoneOf: number[] = [-1];
+  for (let o = 0, heap: number[] = []; o < n * n && stoneOf.length < 65000; o++) if (!piece[o] && yard(o)) {
+    heap.length = 0; heap.push(o); piece[o] = stoneOf.length;
+    for (let i = 0; i < heap.length; i++) for (const q of [heap[i] - 1, heap[i] + 1, heap[i] - n, heap[i] + n]) if (q >= 0 && q < n * n && !piece[q] && yard(q)) { piece[q] = stoneOf.length; heap.push(q); }
+    const votes = new Map<number, number>();
+    if (heap.length < 900 * cells * cells) for (let i = 0; i < heap.length; i += Math.max(1, heap.length >> 5)) {
+      const x = ((heap[i] % n) + 0.5) / cells - half, z = (Math.floor(heap[i] / n) + 0.5) / cells - half, q = runOf(nearest(x, z)[0], x, z);
+      if (q >= 0) votes.set(like[q], (votes.get(like[q]) ?? 0) + 1);
+    }
+    stoneOf.push([...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? -1);
+  }
+  const owner = (x: number, z: number): number => { const o = cell(x, z); if (o < n + 1 || o > n * (n - 1) - 2) return -1; for (const q of [0, -1, -n, -n - 1, 1, n, n + 1, 1 - n, n - 1]) if (piece[o + q]) return stoneOf[piece[o + q]]; return -1; };
   const runs = new Map<number, number>(), runAt = (x: number, z: number): number => {
     const key = Math.round(x * 2 + 4096) * 16384 + Math.round(z * 2 + 4096);
     let r = runs.get(key);
-    if (r === undefined) { r = runOf(nearest(x, z)[0], x, z); if (r >= 0) r = like[r]; runs.set(key, r); }
+    if (r === undefined) { r = owner(x, z); if (r < 0) { r = runOf(nearest(x, z)[0], x, z); if (r >= 0) r = like[r]; } runs.set(key, r); }
     return r;
   };
   /** How far it is to the nearest street of those laid like this one. */

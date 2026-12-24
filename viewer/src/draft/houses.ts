@@ -73,7 +73,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean }
+interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -211,14 +211,34 @@ function lowered(all: Lot[], plot: Plot): void {
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 900) l.told = 0;
 }
 
+/** The shops of an American town that stand at the pavement with others beside them: a Main Street, not a row of stores behind its parking. */
+function main(all: Lot[], plot: Plot, streets: Cells<Line>): void {
+  if (!/^(US|CA)$/.test(plot.kit.cc) || !plot.kit.houses.some((k) => k.use === 'shop' && k.roof === 'flat')) return;
+  const doors = new Cells<[number, number]>(32), got: Lot[] = [];
+  for (const s of plot.map.place ?? []) if (s.p[0]) doors.add(s.p[0][0], s.p[0][1], [s.p[0][0], s.p[0][1]]);
+  for (const l of all) {
+    if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 70 || l.area > 3000 || !/^(house|flats|shop|office|)$/.test(l.use) || l.told > 21 || l.floors > 6 || (l.roof && l.roof !== 'flat')) continue;
+    const o = l.rings[0];
+    let near = false, trade = false;
+    for (let i = 0; i < o.length && !near; i += 2) streets.near(o[i], o[i + 1], 24, (s) => { near ||= offLine(s, o[i], o[i + 1]) < s.half + 10; });
+    if (near) doors.near(l.x, l.z, 60, ([x, z]) => { trade ||= inside(o, x, z) || rim(o, x, z) < 6; });
+    if (near && trade) got.push(l);
+  }
+  // (one shop by itself in a street of homes is a house with a shop in it)
+  for (const l of got) l.main = got.filter((q) => Math.hypot(q.x - l.x, q.z - l.z) < 75).length > 3;
+}
+const offLine = (s: Line, x: number, z: number): number => { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - s.ax - dx * t, z - s.az - dz * t); };
+const rim = (o: number[], x: number, z: number): number => { let d = Infinity; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) d = Math.min(d, offLine({ ax: o[j], az: o[j + 1], bx: o[i], bz: o[i + 1], half: 0 }, x, z)); return d; };
+const inside = (o: number[], x: number, z: number): boolean => { let is = false; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) if (o[i + 1] > z !== o[j + 1] > z && x < ((o[j] - o[i]) * (z - o[i + 1])) / (o[j + 1] - o[i + 1]) + o[i]) is = !is; return is; };
+
 /** A street of shops was built house by house, and where the map draws a length of it as one outline there still stand several side by side, each with
  *  its own front, windows and roof. */
 function plots(all: Lot[], plot: Plot): Lot[] {
   const doors = (plot.map.place ?? []).map((s) => s.p[0]).filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 560), out: Lot[] = [];
-  if (plot.living === 'suburb' || (!doors.length && !plot.old)) return all;
+  if (!doors.length && !plot.old) return all;
   for (const l of all) {
     const o = l.rings[0];
-    if (l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > 3000 || !/^(house|flats|shop)$/.test(l.use) || l.told > 21 || l.floors > 6 || l.s.props['@name']) { out.push(l); continue; }
+    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > 3000 || !(l.main || /^(house|flats|shop)$/.test(l.use)) || l.told > 21 || l.floors > 6 || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
@@ -329,14 +349,12 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
   const known = plot.old ? own(plot.kit) : null;
-  // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
-  const street = /^(US|CA)$/.test(plot.kit.cc) && K.some((k) => k.use === 'shop' && k.roof === 'flat');
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
   return (l: Lot, c: Company, flat: boolean, party: number): KitHouse => {
     const la = Math.log(l.area), block = (Math.floor((l.x - ex) / 70) * 7919 + Math.floor((l.z - ez) / 70)) | 0, h = l.told || (l.floors ? l.floors * 3.2 : 0), guess = h || c.high, sure = h ? 1 : 0.35 * c.sure, high = h > 45 && any.has('tower');
-    const want = l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
+    const want = l.main ? 'shop' : l.use === 'office' ? (h > 34 ? 'tower' : 'flats') : l.use === 'mosque' ? 'church' : l.use === 'temple' ? (EAST.test(plot.kit.cc) ? 'house' : 'church') : l.use, pitched = l.roof ? l.roof !== 'flat' : l.use === 'temple';
     let best = Infinity, who = 0;
     for (let i = 0; i < K.length; i++) {
       const k = K[i], u = k.use;
@@ -353,7 +371,8 @@ function chooser(plot: Plot) {
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
-      if (street && want === 'shop' && u === 'shop' && !pitched) s += k.roof === 'flat' ? -1.6 : 1.6;
+      // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
+      if (l.main) s += (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? -1.2 : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
       if (bureau[i] && l.area > 350 && guess > 13 && guess < 45 && (l.use === 'office' || l.use === 'shop' || !l.use) && plot.living === 'city') s -= 1.3;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
@@ -443,7 +462,9 @@ function roads(plot: Plot): Cells<Line> {
 }
 
 export async function houses(plot: Plot): Promise<Part> {
-  const all = terraces(plots(lots(plot), plot), plot), kit = plot.kit;
+  const said = lots(plot);
+  main(said, plot, roads(plot));
+  const all = terraces(plots(said, plot), plot), kit = plot.kit;
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
   if (plot.old) lowered(all, plot);
   const round = company(all), choose = chooser(plot), steps = high(plot);
@@ -480,7 +501,7 @@ export async function houses(plot: Plot): Promise<Part> {
   const chief = new Map<string, number>(), chosen = new Map<string, KitHouse>(), bulk = (l: Lot): number => l.area * Math.max(l.told - l.from, 3), shore = plot.shore;
   const hues = new Map<string, unknown>(); // the colour one part has, for those of which nothing is said
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
-  const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
+  const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.main || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
   const heads = new Map<number, number>();
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
   /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
