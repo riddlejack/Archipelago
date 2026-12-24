@@ -404,10 +404,10 @@ tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.7, .21, "#6b8046"
      form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=225, spray=1.0,
      frond=dict(fan=True, many=205, long=2.75, leaflets=64, span=4.4, stalk=.50, tips=1.5, open=6.2, young=1.55, dead=.62, old=-1.42, short=.88, skirt=3.4, stem="#7f9148", withered="#a08c6a", bends=.42, deep=3.2),
      skin=3, stubs=50, booted=.17, scan="palm_ringed", flute=.005)
-tree("sugar palm", "Borassus flabellifer", "palm", 16, 2.75, .23, "#66803f", "#8c8a55", ("#625c57", "#292421"), ("Borassus *", "Corypha *", "Hyphaene *", "Bismarckia *"),
-     form="palm", base=.68, leader=.835, lean=.03, flare=.9, keep=.72, bulge=.13, sprays=170, spray=1.0,
-     frond=dict(fan="star", many=98, long=3.0, held=.48, nods=.95, leaflets=52, pleats=1.1, folds=.30, span=5.0, stalk=.07, tips=.22, open=2.75, young=1.5, dead=.24, old=-.70, short=.72, skirt=.6, stem="#a8904c", withered="#8f7a5c", bends=.42, deep=2.6),
-     skin=0, stubs=46, booted=.10, scan="palm_ringed", flute=.004)
+tree("sugar palm", "Borassus flabellifer", "palm", 21, 2.75, .23, "#66803f", "#8c8a55", ("#625c57", "#292421"), ("Borassus *", "Corypha *", "Hyphaene *", "Bismarckia *"),
+     form="palm", base=.757, leader=.874, lean=.03, flare=.9, keep=.72, bulge=.13, sprays=170, spray=1.0,
+     frond=dict(fan="star", many=98, long=3.0, held=.48, nods=.95, leaflets=52, pleats=1.1, folds=.30, span=5.0, stalk=.07, tips=.22, open=2.75, young=1.5, dead=.24, old=-.70, short=.72, skirt=.6, stem="#a8904c", withered="#806f50", bends=.42, deep=2.6),
+     skin=0, stubs=46, booted=.08, scan="palm_ringed", flute=.004)
 tree("cabbage palm", "Sabal palmetto", "palm", 12, 2.5, .20, "#6f8356", "#a08e5c", ("#8f8378", "#4c4039"), ("Sabal *", "Mauritia *", "Cordyline *", "Yucca *", "Pandanus *", "Dracaena *"),
      form="palm", base=.70, leader=.82, lean=.04, flare=.4, keep=.95, sprays=150, spray=1.0,
      frond=dict(fan=True, many=50, long=2.3, leaflets=76, span=4.8, stalk=.45, tips=1.2, open=2.6, young=1.4, dead=.12, old=-1.15, short=.75, skirt=.5, stem="#838c55", withered="#94876f"),
