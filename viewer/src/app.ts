@@ -65,6 +65,7 @@ import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
+import { holdRoots } from './held';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -173,6 +174,7 @@ export class App {
     const lost = this.renderer.onDeviceLost;
     this.renderer.onDeviceLost = (info) => { lost.call(this.renderer, info); this.halt(); this.onLost?.(info.message); };
     buildBlocksOnce();
+    holdRoots();
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
