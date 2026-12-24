@@ -374,6 +374,7 @@ def things(w, raw) -> list[Thing]:
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
     runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
     rim = shapely.concave_hull(shapely.union_all(walls), ratio=.3) if walls else None
+    small = castles.stronghold(w, walls)  # a stronghold that held out in the Hundred Years' War, and was given the parapet of its day
     palace = [r[1] for r in raw if r[0].get("eastern")] if (getattr(w, "place", None) or {}).get("cc") in ("CN", "TW", "KR", "VN") else []
     palace = shapely.union_all(palace) if len(palace) > 5 else None
     for f in w.data["near"].get("infrastructure", []):
@@ -415,6 +416,8 @@ def things(w, raw) -> list[Thing]:
                 props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
                 if high > 5 and (c := f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else c).within(rim) and rim.boundary.distance(c) > 14:
                     props |= dict(height=(high := 5.0), battlements=False)  # terraces and walks within the town: teeth stand on its outermost wall alone
+            if high > 5 and props.get("battlements") is not False and small:
+                props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
             for l in getattr(f.geom, "geoms", [f.geom]):
                 ln = l if l.geom_type == "LineString" else None if l.geom_type != "Polygon" else l.exterior
@@ -429,7 +432,11 @@ def things(w, raw) -> list[Thing]:
                     k = max(1, round(q.length / 24))  # pieces short enough to follow the ground
                     for i in range(k):
                         s = shapely.ops.substring(q, i * q.length / k, (i + 1) * q.length / k)
-                        out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": np.asarray(s.coords)[:, :2]}))
+                        xy = np.asarray(s.coords)[:, :2]
+                        way = xy[-1] - xy[0]
+                        side = s.interpolate(.5, normalized=True)
+                        town = rim is not None and rim.contains(shapely.Point(side.x - way[1] / max(np.hypot(*way), .1) * 4, side.y + way[0] / max(np.hypot(*way), .1) * 4))
+                        out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": xy, "inner": 1 if town else -1}))
             continue
         if what == "statue" and low > 1 and tree is not None and len(on := tree.query(c, predicate="intersects")):  # up on a roof: on its parapet, not over the edge of it
             host, inset = raw[on[0]], .16 * max((high or low + 3) - low, 1.0) + .3

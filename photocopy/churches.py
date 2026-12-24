@@ -19,7 +19,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Mass, flat, gable, hip, shed
-from .ornament import ACCENT, BLANK, GILT, IRON, LEVEL, PITCHED, SHEET, TIMBER, TRIM
+from .ornament import BLANK, GLASS, IRON, LEVEL, PITCHED, SHEET, TRIM
 from .roofs import rings
 
 
@@ -364,6 +364,9 @@ def _supply(j, A, look, rng):
             reach = np.ptp(np.asarray(j.poly.exterior.coords if j.poly.geom_type == "Polygon" else shapely.get_coordinates(j.poly))[:, :2] @ n)
             if abs(k) > .18 * reach:
                 d = n * np.sign(k)
+                if look.order:
+                    for m in A:
+                        m.tags = {**m.tags, "between": (a, b)}
     # the height mapped for the whole church runs to the tip of the cross; parts often stop at the drawn dome
     if j.laser is None and not j.tags.get("height") and look.dome == "dome" and look.order:  # nobody has said how high its dome stands: a great one of the Baroque has a drum with windows, clear of the roof, and the lantern goes up with it
         roof = max((m.peak for m in A if m.role in ("nave", "body")), default=None)
@@ -450,7 +453,10 @@ def dress(j, M, A, look, rng):
             n = o.out(s.d)
             ahead = n[0] * front[0] + n[1] * front[1]
             gabled = s.peak - s.eave > 0.8
-            if m.role in ("nave", "body") and ahead > 0.9 and not done_front and (gabled or m is naves[0]) and s.L > 0.3 * math.sqrt(m.poly.area) and s.low < ground + 2.5:
+            if m.tags.get("between") and ahead > .35 and s.low < ground + 2.5 and s.L > 2.2 and (w_ := _between(s, *m.tags["between"])) is not None:
+                done_front = True
+                screen(j, M, s, look, w_)
+            elif m.role in ("nave", "body") and ahead > 0.9 and not done_front and (gabled or m is naves[0]) and s.L > 0.3 * math.sqrt(m.poly.area) and s.low < ground + 2.5:
                 done_front = True
                 facade(j, M, A, m, s, look, rng, towers)
             else:
@@ -599,6 +605,54 @@ def facade(j, M, A, m, s, look, rng, towers):
                     o.opening(M, a, d, L * u, min(L * 0.08, 1.1), g + H * 0.42, g + H * 0.42 + min(H * 0.36, 3.2), look.arch, frame=0.15)
     if G > 3.2 and not look.rose:
         o.wheel(M, a, d, L / 2, s.eave + G * 0.62, min(G * 0.10, 0.8), 0)
+
+
+def _between(s, a, b) -> float | None:
+    """How far a wall's middle lies from the axis between two towers, in halves of the way to either; None if it stands beside them or is hidden."""
+    t = (b - a) / max(np.hypot(*(b - a)), .1)
+    k = abs(float((np.asarray(o.at(s.a, s.d, s.L / 2)) - (a + b) / 2) @ t)) / (np.hypot(*(b - a)) / 2)
+    return k if k < 1.02 else None
+
+
+def screen(j, M, s, look, off: float):
+    """The front of a Baroque church on a square, a wall made for show: one tall order over both floors, a door or a niche below and a window under its own
+    gable above in every bay, and a balustrade against the sky. `off`: how far from the axis; the piece that stands on it has the great door and the pediment."""
+    a, d, L = s.a, s.d, s.L
+    g, y = max(s.low, j.ground), s.eave
+    H = y - g
+    if H < 7:
+        return
+    n = max(1, round(L / 4.4))
+    n += off < .2 and n > 1 and n % 2 == 0
+    b, w = L / n, float(np.clip(H * .062, .55, 1.15))
+    foot, top = g + H * .07, y - H * .13
+    M.ledge(a, o.at(a, d, L), j.base - .4, foot, .34, ends=False)
+    for i in range(n + 1):
+        u = float(np.clip(i * b, w * .6, L - w * .6))
+        for v in ((u - w * .62, u + w * .62) if 0 < i < n and b > 3.6 * w else (u,)):
+            o.pilaster(M, a, d, v, w, foot, top, .26)
+    o.entablature(M, [a, o.at(a, d, L)], y, H * .13, .28, dentils=True)
+    o.balustrade(M, [o.at(a, d, 0, .1), o.at(a, d, L, .1)], y + .02, h=1.25, fine=j.near, every=b, budget=160)
+    main = n // 2 if off < .2 else -1
+    for i in range(n):
+        u, room = (i + .5) * b, b - 2.6 * w
+        if room < .8:
+            continue
+        ww = float(np.clip(room * .62, .8, 2.4 if i != main else 3.2))
+        h = min(ww * 2.05, H * .40)
+        if i == main or n > 2 and off < .2 and abs(i - main) == 1:
+            o.door(M, a, d, u, ww, foot - H * .05, h, 0, steps=2 if i == main else 1, hood=False, y_ground=j.base)
+            classical.aedicule(M, a, d, u, ww * 1.12, foot, h, form=1 if i == main else 2, proud=.42)
+        else:
+            classical.niche(M, a, d, u, ww * .8, foot + H * .05, min(ww * 1.7, H * .3), seed=i, fine=j.near)
+        y0 = g + H * .56
+        h = min(ww * 1.55, top - y0 - H * .07)
+        if h > 1:
+            o.opening(M, a, d, u, ww * .82, y0, y0 + h, 0, GLASS, frame=.1)
+            classical.aedicule(M, a, d, u, ww * .86, y0, h, form=2 if i % 2 else 1, proud=.32)
+    if main >= 0:
+        k = min(L, 3 * b) / 2
+        o.pediment(M, o.at(a, d, (main + .5) * b - k), o.at(a, d, (main + .5) * b + k), y, k * .42, .3, .5)
 
 
 def _coping(M, s, w, h):
@@ -922,7 +976,7 @@ def cupola(j, M, A, m, look, front):
     """A dome on its drum."""
     c = (m.poly.centroid.x, m.poly.centroid.y)
     r, near = math.sqrt(m.poly.area / math.pi), j.near
-    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5], default=m.foot)
+    under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
     y0, y1 = max(m.foot, min(under - r * 0.5, m.eave - 0.2)) if m.foot < under else m.foot, m.eave
     h, rise = y1 - y0, m.rise
     skin = SHEET if look.sheet else PITCHED

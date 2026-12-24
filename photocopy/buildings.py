@@ -423,6 +423,8 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return steps, False
     if kind == "mansard" and not j.shape:
         eave -= min(2.8, j.height * 0.25)
+    if j.tags.get("railway") and j.poly.area > 260 and kind != "flat" and j.poly.area < .8 * j.poly.minimum_rotated_rectangle.area:  # wings that wind round a court, each under a steep roof
+        return roofs.ranges(j.poly, eave, float(np.clip((j.rise or 8.0) / 7, .9, 1.7)), 14.0), False
     way = _ridge_way(j, rng) if f.gable is not None and "roof_orientation" not in j.tags else None
     return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or (10.0 if j.tags.get("range") else 7.0), way, bool(j.tags.get("range"))), False
 
@@ -1495,7 +1497,7 @@ def _eaves(p: dict, poly, laser) -> tuple[float, float] | None:
     if len(low) < 8:
         return None
     eave, ridge = float(np.percentile(low, 35)), float(np.percentile(y, 97))
-    wide = roofs.principal(poly)[2]
+    wide = min(roofs.principal(poly)[2], 16.0)
     return (max(eave, ridge - 1.15 * wide), ridge) if ridge - eave > max(3.0, .18 * wide) else None
 
 
@@ -1619,7 +1621,9 @@ def _once_each(raw: list) -> list:
         return raw
     tree = shapely.STRtree(great)
     within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
-    return [r for r in raw if not within(r[1])]
+    # (or its outline is cut out of the cathedral's: Cologne's south tower)
+    beside = lambda r: r[0].get("what") in ("church", "bell tower") and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    return [r for r in raw if not within(r[1]) and not beside(r)]
 
 
 def raise_all(w, log) -> None:
