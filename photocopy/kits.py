@@ -434,11 +434,17 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
         held = _detached(held)
     if held and _habit(doc["place"].get("cc"), doc["place"].get("rc"), *at)[0] == "cyclades":
         held = _low(held)
-    kit = dict(kit=KIT, id=name or ident(doc["place"], *at), at=list(at), cc=doc["place"].get("cc"), rc=doc["place"].get("rc"), eco=ecoregions.regions().index(eco), biome=eco.biome, kind=kind,
+    kit = dict(kit=KIT, id=name or ident(doc["place"], *at), at=list(at), cc=doc["place"].get("cc"), rc=doc["place"].get("rc"), eco=ecoregions.regions().index(eco), biome=eco.biome, line=_line(*at), kind=kind,
                place={k: doc["place"][k] for k in ("locality", "region", "country") if k in doc["place"]}, month=int(doc["time"]["utc"][5:7]), doc=said, paving=paving(w), sections=sections(w), trees=trees(w),
                rock={k: doc["cliffs"][k] for k in ("kind", "coat", "bedded", "weak") if k in doc["cliffs"]} if doc.get("cliffs") else None, houses=held, shops=[dict(k=s["k"], c=s["c"]) for s in doc.get("buildings", {}).get("shops", [])[:40]], ground=ground(w),
                receipt=[r for r in doc["receipt"] if r["part"] in SAID], credits=doc["credits"])
     return short(kit)
+
+
+def _line(lat: float, lon: float) -> int:
+    """Metres above the sea where the last trees stand; -1 where none grow at all."""
+    from . import flora
+    return max(-1, round(flora.last_trees(flora.at(lat, lon))))
 
 
 def _drive(kit: dict) -> None:
@@ -483,6 +489,7 @@ def renew(kit: dict, lib: Path) -> None:
                 go(q)
     go(kit)
     _drive(kit)
+    kit["line"] = _line(*kit["at"])
     for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
         kind, _, rest = f.partition("_")
         if kind in packs and (packs[kind] / rest).is_file():
@@ -910,6 +917,8 @@ gb-surrey 51.34 -0.22 suburb; gb-outer-london 51.40 -0.264 suburb; gb-midlands 5
 de-taunus 50.20 8.58 suburb; fr-yvelines 48.80 2.05 suburb; fr-paris-suburbs 48.793 2.499 suburb; nl-haarlemmermeer 52.31 4.69 suburb; se-suburbs 59.40 17.90 suburb; za-suburbs -26.05 28.02 suburb; it-venezia 45.4375 12.335 city; it-liguria 44.107 9.728 country; it-amalfi 40.628 14.485 country; ma-chefchaouen 35.169 -5.264 town; at-salzkammergut 47.562 13.649 country
 us-tetons 43.75 -110.70 wild; us-yellowstone 44.60 -110.50 wild; us-glacier 48.70 -113.72 wild; us-yosemite 37.74 -119.58 wild; us-zion 37.25 -112.95 wild; us-grand-canyon 36.06 -112.13 wild; us-sonoran 32.25 -111.15 wild; us-mojave 33.90 -116.10 wild
 us-big-sur 36.27 -121.80 wild; us-redwoods 41.30 -124.02 wild; us-olympic 47.85 -123.90 wild; us-cascades 46.80 -121.75 wild; us-smokies 35.60 -83.50 wild; us-badlands 43.85 -102.30 wild; us-everglades 25.40 -80.85 wild; us-ozarks 36.00 -93.30 wild
+sj-longyearbyen 78.223 15.627 country; ru-norilsk 69.350 88.201 city; aq-mcmurdo -77.846 166.676 country; np-everest 28.004 86.857 wild; ma-merzouga 31.10 -3.98 wild; cl-rapa-nui -27.15 -109.43 country; ar-ushuaia -54.807 -68.307 town
+mx-tijuana 32.532 -117.037 city; ca-whitehorse 60.721 -135.057 town; ru-khabarovsk 48.48 135.07 city; it-napoli 40.852 14.268 city; za-durban -29.86 31.02 city; na-windhoek -22.561 17.066 town; us-marfa 30.309 -104.021 town; us-juneau 58.30 -134.42 town
 us-levittown 40.726 -73.514 suburb; us-asheville 35.595 -82.551 town; us-spokane 47.66 -117.42 town; us-san-diego-suburbs 32.83 -117.13 suburb
 us-great-basin 39.30 -117.00 wild; us-idaho 44.00 -114.80 wild; us-guadalupe 29.25 -103.30 wild; us-denali 63.50 -150.20 wild; us-kauai 22.15 -159.62 wild; us-hawaii-island 19.42 -155.25 wild; ca-banff 51.42 -116.20 wild; ca-newfoundland 49.60 -57.75 wild
 mx-baja 28.50 -113.60 wild; ar-chalten -49.30 -72.95 wild; ar-iguazu -25.68 -54.45 wild; pe-machu-picchu -13.16 -72.54 wild; pe-cordillera -9.05 -77.60 wild; br-chapada -12.60 -41.45 wild; br-pantanal -17.50 -57.00 wild; co-cocora 4.64 -75.48 wild
