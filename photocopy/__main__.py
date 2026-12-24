@@ -474,6 +474,17 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         if image is not None and len(low := stipple.grown(up, w, T, image)):
             gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], low])
             print(f"  {len(low)} bushes on open ground, each where the photo has it")
+        if image is not None:  # none stands in the light of a glade
+            open_, q = unfold.glades(image, up["free"].shape, up.get("river")), gone[ident]
+            then_ = T.copy()
+            then_[:, 3] *= share
+            k = np.where(lost, 1, unfold.below_the_light(up, then_, open_))
+            lost, share = lost | (k == 0), np.where(k > 0, share * k, share)
+            k2 = unfold.below_the_light(up, q["stood"], open_)
+            q["stood"][:, 3] *= k2
+            q["stood"][:, 4] *= np.sqrt(k2)
+            q.update(trees=lost, share=share, stood=q["stood"][k2 > 0])
+            print(f"  {int((k < 1).sum() + (k2 < 1).sum())} trees and bushes make way for the open ground the photo shows behind them")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
@@ -494,7 +505,8 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
     if old and image is not None and len(T):
         q = gone[ident]
-        if len(more := unfold.thicket(up, w, told, w.data.get("library") or [])):
+        more = unfold.thicket(up, w, told, w.data.get("library") or [])
+        if len(more := more[unfold.below_the_light(up, more, open_) == 1]):
             q["stood"] = np.concatenate([q["stood"], more])
             print(f"  {len(more)} second stems and brush at their feet, for young woods")
         if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]), image)):  # (their kind is told by their outline, so after the needles)
