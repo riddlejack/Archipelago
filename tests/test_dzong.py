@@ -27,7 +27,9 @@ def raised(poly=shapely.box(-120, -30, 120, 60), name="布达拉宫 ཕོ་བ
 
 def test_one_outline_becomes_blocks_that_follow_the_slope():
     w, raw, n = raised()
-    blocks = [r for r in raw if r[0].get("eastern")]
+    stairs = [r for r in raw if "leg" in r[0].get("eastern", {})]
+    blocks = [r for r in raw if r[0].get("eastern") and "leg" not in r[0]["eastern"]]
+    assert len(stairs) == 4 and all(r[1].centroid.y > 45 and r[0]["eastern"]["leg"]["y1"] > r[0]["eastern"]["leg"]["y0"] + 4 for r in stairs), "the great stairs climb before its face"
     assert n == 1 and len(blocks) > 12 and raw[0][0]["id"] == "house" and w.said
     assert abs(shapely.union_all([r[1] for r in blocks]).area - 240 * 90) < 300 and sum(r[1].area for r in blocks) < 240 * 90 * 1.01
     top = lambda r: r[0]["stands"] + r[0]["height"]
@@ -35,6 +37,8 @@ def test_one_outline_becomes_blocks_that_follow_the_slope():
     assert min(map(top, back)) > max(map(top, front)) + 5, "the front ones stand lower on the hill"
     assert all(r[0]["stands"] <= 40 - .7 * max(r[1].bounds[3], 0) + .5 for r in blocks), "and each of them reaches the ground at its foot"
     red = [r for r in blocks if r[0]["eastern"]["red"]]
+    x0, _, x1, _ = red[0][1].bounds
+    assert len(red) == 1 and 60 < x1 - x0 < 90 and top(red[0]) > max(map(top, (r for r in blocks if r is not red[0]))) + 10, "one red palace, broad and over all of them"
     assert 1 <= len(red) < len(blocks) / 3 and all(abs(r[1].centroid.x) < 80 for r in red) and sum(r[0]["id"] == "p" for r in blocks) == 1
 
 

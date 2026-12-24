@@ -17,7 +17,7 @@ from . import masses as ms
 from . import ornament as o
 from . import roofs
 from .masses import Mass, flat, gable, hip
-from .ornament import ACCENT, BLANK, GILT, GLASS, IRON, LAMP, LEVEL, PITCHED, SHEET, TIMBER, TRIM
+from .ornament import ACCENT, BLANK, GILT, GLASS, HOLE, IRON, LAMP, LEVEL, PITCHED, SHEET, TIMBER, TRIM
 
 
 def middle(j):
@@ -284,10 +284,69 @@ def bell_tower(j, M, look, rng):
     return m.peak, False, False
 
 
+def _belfry(j, M, H: float):
+    """The belfry of a cloth town in Flanders: two square stages with turrets at their corners, and on them a tall lantern of eight sides, all pointed windows."""
+    g, near = j.ground, j.near
+    c, _ = middle(j)
+    P = [np.array(q) for q in ms.corners(shapely.minimum_rotated_rectangle(j.poly))]
+    d = (P[1] - P[0]) / np.hypot(*(P[1] - P[0]))
+    s = math.sqrt(j.poly.area) / 2
+    y1, y2, y3 = g + .40 * H, g + .63 * H, g + .955 * H
+    spire = lambda q, r, a, b: (o.slab(M, o.ngon(q, r, 8, math.pi / 8), a, b, BLANK), o.tent(M, o.ngon(q, r * 1.12, 8, math.pi / 8), b, (q[0], b + r * 4.2, q[1]), TRIM))
+    for k, (r, a, b) in enumerate(((s, j.base - .4, y1), (s * .88, y1, y2))):
+        q = o.square(c, d, r)
+        o.slab(M, q, a, b, BLANK)
+        o.cornice(M, q, b, .9, .6, True)
+        o.balustrade(M, o.square(c, d, r * 1.05), b, 1.3, near, True, budget=160) if near else o.slab(M, o.square(c, d, r * 1.05), b, b + 1.2, TRIM)
+        for v in o.square(c, d, r * .97):  # a turret on each corner, that grows out of the wall below the gallery
+            spire(v, .15 * s, b - .16 * (b - a), b + .11 * H)
+        for i in range(4):
+            e, f = np.array(q[i]), np.array(q[(i + 1) % 4])
+            l = float(np.hypot(*(f - e)))
+            w = (f - e) / l
+            for u in (.055, .945):  # its corners stand out as buttresses that step back as they rise
+                for m, (z, deep) in enumerate(((.0, .55), (.45, .32))):
+                    lo = max(a, g) + (b - max(a, g)) * z
+                    o.strip(M, e, w, u * l, .11 * l, lo if m else a, a + (b - a) * (.45 if not m else .9), deep, BLANK)
+            rows = ((.30, .56), (.62, .90)) if not k else ((.10, .62),)
+            for lo, hi in rows:
+                for u in (.33, .67) if near else ():
+                    o.opening(M, e, w, u * l, .17 * l, a + (b - a) * lo, a + (b - a) * hi, 3, HOLE, frame=.32, proud=.2, slats=9 if k else 0)
+            if k:
+                o.clock(M, o.at(e, w, l / 2, .06), w, a + (b - a) * .80, l * .13, fine=near)
+    R = s * .74
+    ring = o.ngon(c, R, 8, math.atan2(d[1], d[0]) + math.pi / 8)
+    o.slab(M, ring, y2, y3, BLANK)
+    for i in range(8):
+        e, f = np.array(ring[i]), np.array(ring[(i + 1) % 8])
+        l = float(np.hypot(*(f - e)))
+        w = (f - e) / l
+        for lo, hi in ((.10, .52), (.56, .93)):
+            o.opening(M, e, w, l / 2, l * .5, y2 + (y3 - y2) * lo, y2 + (y3 - y2) * hi, 3, HOLE, frame=.3, proud=.2, slats=11 if near else 0, fine=near)
+        o.slab(M, o.ngon(e, .11 * s, 6), y2, y3 + .4, BLANK)  # a thin pier up each of its corners, and a pinnacle on it
+        o.tent(M, o.ngon(e, .14 * s, 6), y3 + .4, (float(e[0]), g + H + 1.5, float(e[1])), TRIM)
+    if near:  # flying buttresses from the turrets to the lantern
+        for v in o.square(c, d, s * .80):
+            v = np.array(v)
+            n = np.array(c) - v
+            n = n / np.hypot(*n)
+            m = np.array(o.out(n)) * .3
+            for t in np.linspace(0, .84, 6):
+                p, q = v + n * t * s * .36, v + n * (t + .17) * s * .36
+                y = y2 + .10 * H + .05 * H * t ** .7
+                o.slab(M, [p - m, q - m, q + m, p + m], y - .7, y + .5, BLANK)
+    o.cornice(M, ring, y3, 1.0, .7, True)
+    o.slab(M, [tuple(np.array(c) + (np.array(q) - c) * 1.06) for q in ring], y3, y3 + 1.6, TRIM)
+    M.level(ring, y3 + 1.62, BLANK)
+    return g + H, False, False
+
+
 def civic_tower(j, M, look, rng):
     """The tower of a town hall: a plain shaft with slits up the stair, a clock to every side, an open belfry, a stepped top and a copper cap."""
     g = j.ground
     H = mapped(j) or (float(np.max(j.laser[2])) - g if j.laser is not None else j.height)
+    if look.tower == "belfry" and H > 38:
+        return _belfry(j, M, H)
     c, _ = middle(j)
     P = [np.array(q) for q in ms.corners(shapely.minimum_rotated_rectangle(j.poly))]
     d = (P[1] - P[0]) / np.hypot(*(P[1] - P[0]))
@@ -622,8 +681,17 @@ def ward_wall(j, M, look, rng):
     for a, b, k in ((back[0], face[0], 0), (face[-1], back[-1], -1)):
         M.upright(a, b, foot[k], y, y, BLANK)
     o.moulding(M, face, [(0, y - .28), (.14, y - .14), (.14, y), (0, y + .02)], False, TRIM)
-    o.battlements(M, face, y, h=1.25, thick=.5, closed=False, step=2.9, proud=.05)
-    return y + 1.3, False, True
+    coped = [(0, y - .05), (.04, y), (.04, y + 1.12), (-.24, y + 1.42), (-.60, y + 1.12), (-.60, y - .05)]
+    for p, q in zip(face, face[1:]):  # no teeth on a wall that was built for guns: a solid parapet with a sloping coping, and a gap to fire through
+        L = float(np.hypot(*(q - p)))
+        d = (q - p) / max(L, 1e-6)
+        cut = [(0.0, L)] if L < 7 else [(0.0, L / 2 - .5), (L / 2 + .5, L)]
+        for u0, u1 in cut:
+            o.moulding(M, [p + d * u0, p + d * u1], coped, False, BLANK)
+        for u, way in ((L / 2 - .5, 1), (L / 2 + .5, -1)) if len(cut) > 1 else ():
+            a, b = p + d * u, p + d * u - m[0] * .6
+            M.upright(*((a, b) if way > 0 else (b, a)), y, y + 1.12, y + 1.12, BLANK)
+    return y + 1.4, False, True
 
 
 def ward_turret(j, M, look, rng):
@@ -942,6 +1010,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("dzong"):
         from . import dzong
         return dzong.raise_block(j, M, rng)
+    if hall and hall.get("bagan"):
+        from . import bagan
+        return bagan.raise_temple(j, M, rng)
     if hall and hall.get("steps"):
         from . import terrace
         terrace.build(M, hall, g, y0, near)

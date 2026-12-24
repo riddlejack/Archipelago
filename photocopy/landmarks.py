@@ -133,6 +133,17 @@ def stately(p: dict, poly) -> bool:
     return A > .72 * box and b < 1.7 * a
 
 
+HALLS = re.compile(r"\w*hall(e|es|en|s)?\b|loggia|broletto|weigh ?house|\bwaag\b|rådhus|radnice|ratusz|raekoda|\bpalazzo (pubblico|vecchio|comunale)", re.I)
+
+
+def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
+    """Whether the part q with the outline g is the clock tower of the building p: of a town hall, or of a market hall whose use nobody wrote down. Bruges' belfry was an office tower for want of the word."""
+    if not stately(q, g):
+        return False
+    old = cc not in NEW and p.get("class") in (None, "commercial", "retail", "museum") and p.get("subtype") in (None, "commercial", "entertainment") and "glass" not in (q.get("facade_material"), p.get("facade_material"))
+    return civic(p) or old and (bool(HALLS.search(p.get("name") or "")) or q.get("facade_material") in ("stone", "brick", "sandstone", "limestone")) and (p.get("height") or 0) < .5 * (q.get("height") or 0)
+
+
 def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
@@ -359,8 +370,14 @@ def _ring(w, raw, walls) -> list[Thing]:
                 e = np.vstack([e, e[-1:]]) / max(q.length / max(len(e), 1), .1)
                 m = np.column_stack([-e[:, 1], e[:, 0]]) / np.maximum(np.hypot(*e.T), 1e-6)[:, None]
                 foot = np.min([w.height(*(xy + m * k).T) for k in (.6, 2.0, 3.5)], 0) - .7
-                top = max(float(np.max(w.height(*(xy - m * 2.5).T))) + 1.3, float(foot.min()) + 7.0)
+                top = float(np.clip(np.max(w.height(*(xy - m * 2.5).T)) + 1.3, foot.min() + 6.0, foot.min() + 11.0))  # (where the ground climbs on behind it, the crag looks over it)
                 out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .8) * .8, "foot": foot, "wall_of": name, **stone}))
+        ours = [t for t in out if t.what == "ward wall" and t.props["wall_of"] == name]
+        for _ in range(3):  # its top runs on: from one length to the next never more than a man's height
+            for t in ours:
+                by = [q.props["top"] for q in ours if q is not t and q.poly.distance(t.poly) < 15]
+                if by:
+                    t.props["top"] = max(t.props["top"], min(round((max(by) - 1.6) / .8) * .8, round((float(t.props["foot"].min()) + 14) / .8) * .8))
         for p in posts:
             if houses is None or not len(houses.query(shapely.Point(p), predicate="dwithin", distance=3)):
                 y = [t.props["top"] for t in out if t.what == "ward wall" and t.props["wall_of"] == name and t.poly.distance(shapely.Point(p)) < 3]
@@ -583,6 +600,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             base = replace(base, walls=("#8a4a38", "#9b5743", "#7d4637"), skin=fa.BRICK, trim=("#d3cbb9", "#c9c0ac"))
         else:
             base = replace(base, skin=fa.ASHLAR if where != "italy" else fa.BRICK, walls=base.walls if where != "italy" else ("#a8714f", "#b07a58", "#9c6a4c"))
+        if where == "low" or cc == "BE" or cc == "FR" and lat > 49.8:  # the belfries of the cloth towns, of yellow brick and pale stone
+            return Look(what, clock=True, tower="belfry"), replace(base, walls=("#b39a72", "#a98f68", "#ba9f76") if p.get("height", 0) > 60 else base.walls, accent=("#7fa592", "#86aa98", "#6f9a88"))
         return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")

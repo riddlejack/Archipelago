@@ -372,7 +372,9 @@ def choose(p: dict, height: float, area: float, where: str, rng, block: float, l
     new = lambda n: SINCE.get(n, 0) > 1914 or n in SUBURBAN
     if old and new(f.name) and p.get("facade_material") not in ("glass", "concrete", "metal") and height < STEEPLE:
         # nothing says that it is new, and round it hardly anything is: what a street there was made of before the First World War
-        if height > 27 and height > 1.9 * math.sqrt(area):  # the tower of a town hall or of a family that is long gone
+        if where == "italy" and p.get("num_floors") and height > max(13, 4.9 * p["num_floors"]) and area > 400 and (home is None or home.name != "Venice"):
+            return FAMILIES["palazzo"]  # floors so tall are a palace's, or those of the great houses put up round the squares after 1860
+        if height > 27 and height > 1.9 * math.sqrt(area) and area < 260 and not p.get("num_floors"):  # the tower of a town hall or of a family that is long gone
             return FAMILIES["castle tower"]
         for mix in (*((home.high, home.low) if home else ()), MIX[where + "+"], MIX[where]):
             if mix := [q for q in mix if not new(q[0])]:

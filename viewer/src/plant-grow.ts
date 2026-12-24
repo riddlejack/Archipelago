@@ -364,13 +364,13 @@ function bloom(b0: Bloom, seed: number): Plant {
 export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box, face));
-  if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.60, .53, .50][i]));
+  if (form === 'hydrangea') return [0.15, 0.5, 0.85, 0.5].map((t, i) => hydrangea(seed + i * 7, leaf, i < 3 ? extra : null, at(t), [.70, .62, .66, .64][i])); // (and one bush in four has no heads yet)
   if (form === 'mum') return [0, 1, 2].map((i) => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
   if (form === 'fountain') return [0, 1].map((i) => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
   if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
-  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.25]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R));
+  if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.0], [0.6, 1.35], [0.45, 2.0]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R, i === 3));
   if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
   if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
   if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
