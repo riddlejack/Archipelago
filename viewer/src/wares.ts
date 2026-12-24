@@ -15,7 +15,7 @@ const FRUIT: [number, number[]][] = [[0.04, [0xd97a16, 0xe58d1e]], [0.045, [0xb0
 /** clothes on a rail, bolts of cloth, plastic ware */
 const DYES = [0x2f3f5f, 0xb23a2a, 0xe0d6c0, 0x3f7a55, 0x8a3f7a, 0x1f2023, 0xc96a2e, 0x6f8fb0, 0xd9a62e, 0x7a6a5a], WORN = [0x23262d, 0x2e3b54, 0x4d5f7a, 0x8b8d8c, 0xd9d4c8, 0x5a5348, 0x7b2f2c, 0xb9a88c, 0x3c4a3c, 0xa8b4bd, 0x1b1b1d, 0xc7b2a6], LOUD = [0xc4231c, 0x1f63b8, 0xe0b01a, 0x2c8a4a, 0xd65a9a, 0xe8e6e0, 0xe8751a];
 /** the backs of books, the glaze of cups and pots, picture cards, shoes */
-const BINDINGS = [0x7b2f2c, 0x2e3b54, 0xd9d0b8, 0x2f4f3f, 0x1f2023, 0xb0522a, 0xc9a24a, 0x55738a, 0xe6e2d6, 0x6a3a4a, 0x8f8a7c, 0xa8322a], GLAZE = [0xe6e2d8, 0x35566f, 0xb06a42, 0x7f9a86, 0x2b2d30, 0xc9a86a], CARDS = [0x6fa3c4, 0xc98f52, 0x4f7a4a, 0xd9c79a, 0x8a4a3a, 0x3f5f8a, 0xb9c4c9], LEATHER = [0x1b1a1a, 0x4a2c1a, 0x7a4a28, 0x23304a, 0xb9b4aa, 0x6a1f1f, 0x9a8462];
+const BINDINGS = [0x7b2f2c, 0x2e3b54, 0xd9d0b8, 0x2f4f3f, 0x1f2023, 0xb0522a, 0xc9a24a, 0x55738a, 0xe6e2d6, 0x6a3a4a, 0x8f8a7c, 0xa8322a], GLAZE = [0xe6e2d8, 0x35566f, 0xb06a42, 0x7f9a86, 0x2b2d30, 0xc9a86a], CARDS = [0x3f6f8a, 0xb0804a, 0x4f7a4a, 0xc9b080, 0x8a4a3a, 0x2f4f6a, 0x8f8a7c], SKIES = [0x7fb0d4, 0xa9c8dc, 0xe0a870, 0x5f94c4, 0xc8d4d8], LEATHER = [0x1b1a1a, 0x4a2c1a, 0x7a4a28, 0x23304a, 0xb9b4aa, 0x6a1f1f, 0x9a8462];
 const PETALS = [0xd8386a, 0xf0c02c, 0xf3efe6, 0xc4231c, 0x8a4fb0, 0xf08a4a, 0xe88ab0];
 
 /** A tub or a pail with an open top. */
@@ -124,7 +124,7 @@ const WARES = {
     for (let i = 0; i < 4; i++) pot(-0.52 + i * 0.2, 0.22, 0.055 + 0.02 * rnd(i, 2), 0.17 + 0.09 * rnd(i, 3), GLAZE[(i * 3 + 2) % 6], 2);
     // (the cards: two to each side of a post, four high)
     k.own(STEEL, 0.4, 0.7).bar([[0.45, 0.77, 0.38], [0.45, 1.42, 0.38]], 0.01, 0.01, near ? 6 : 3).turned([[0, 0.79], [0.11, 0.78], [0.11, 0.773]], 0.45, 0.38, near ? 14 : 6);
-    for (let q = 0; q < 4; q++) for (let j = 0; j < 4; j++) { const a = (q * TAU) / 4 + 0.4, y = 0.9 + j * 0.135, x = 0.45 + Math.sin(a) * 0.085, z = 0.38 + Math.cos(a) * 0.085; if (!near) { if (!j) k.own(CARDS[q], 0.6).box(0.15, 0.5, 0.006, x, 1.1, z); continue; } const u = Math.cos(a), v = -Math.sin(a); for (const e of [-1, 1]) k.own(CARDS[(q * 5 + j * 3 + (e > 0 ? 2 : 0)) % CARDS.length], 0.45).box(0.074, 0.105, 0.005, x + u * e * 0.041, y, z + v * e * 0.041, 0, a); }
+    for (let q = 0; q < 4; q++) for (let j = 0; j < 4; j++) { const a = (q * TAU) / 4 + 0.4, y = 0.9 + j * 0.135, x = 0.45 + Math.sin(a) * 0.085, z = 0.38 + Math.cos(a) * 0.085; if (!near) { if (!j) k.own(CARDS[q], 0.6).box(0.15, 0.5, 0.006, x, 1.1, z); continue; } const u = Math.cos(a), v = -Math.sin(a); for (const e of [-1, 1]) { const c = q * 5 + j * 3 + (e > 0 ? 2 : 0), low = 0.03 + 0.03 * rnd(c, 41), at = [x + u * e * 0.041, z + v * e * 0.041] as const; k.own(SKIES[c % SKIES.length], 0.45).box(0.066, 0.097 - low, 0.006, at[0], y + low / 2, at[1], 0, a).own(CARDS[c % CARDS.length], 0.45).box(0.066, low, 0.006, at[0], y - 0.0485 + low / 2, at[1], 0, a).own(0xeae6da, 0.6).box(0.074, 0.105, 0.004, at[0], y, at[1], 0, a); } }
   }, 22, 110, 0.5, 0.9, 40),
   /** pairs of shoes on three steps */
   shoes: () => gear((k, near) => {

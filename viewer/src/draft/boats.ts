@@ -70,6 +70,8 @@ function pole(draw: Quad, x: number, y: number, z: number, high: number, striped
   for (let i = 0; i + 2 < m; i += 2) draw([0, i + 1, i + 2, i + 2].map((j) => [x + c[j][0] * r, y + high, z + c[j][1] * r]).reverse(), y, WOOD, POLE, 0);
 }
 
+/** (weed and tide marks are for what stands in the water, not for what floats on it) */
+const DRY = -1e4;
 interface Boat { x: number; y: number; z: number; c: [number, number]; L: number; B: number; kind: Kind; lot: (k: string) => number }
 function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
   const set = PAINT[kind][Math.floor(lot('paint') * PAINT[kind].length)], [hull, wale, wood] = set.map(tone), gondola = kind === 'gondola', narrow = kind === 'narrow', ends = gondola || (kind === 'south' && lot('ends') < 0.7);
@@ -85,7 +87,7 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
       const a = P[Math.min(P.length - 1, i + 1)][j], b = P[Math.max(0, i - 1)][j], d = r[Math.min(r.length - 1, j + 1)], e = r[Math.max(0, j - 1)], u = a.map((v, k) => v - b[k]), v = d.map((q, k) => q - e[k]), m = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = (Math.hypot(...m) || 1) * out;
       return m.map((q) => q / l);
     }));
-    for (let i = 0; i + 1 < P.length; i++) for (let j = 0; j + 1 < P[i].length; j++) { const k: [number, number][] = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]; if (out > 0) k.reverse(); draw(k.map(([a, b]) => P[a][b]), y, stuff, col, 0, k.map(([a, b]) => nor[a][b])); }
+    for (let i = 0; i + 1 < P.length; i++) for (let j = 0; j + 1 < P[i].length; j++) { const k: [number, number][] = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]]; if (out > 0) k.reverse(); draw(k.map(([a, b]) => P[a][b]), DRY, stuff, col, 0, k.map(([a, b]) => nor[a][b])); }
   };
   const V = off ? [0, 0.4, 1] : [0, 0.25, 0.5, 0.75, 1], flare = V.map((v) => (narrow ? Math.min(1, 0.8 + v) : Math.sin((v * Math.PI) / 2) ** 0.8));
   for (const s of [1, -1]) {
@@ -95,27 +97,27 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
     skin(T.map((_, i) => [at(run[i], s * (half[i] + 0.045), sheer[i] + 0.012), at(run[i], s * Math.max(0, half[i] - 0.07), sheer[i] + 0.012)]), gondola ? PLATE : WOOD, gondola ? hull : wood, s);
   }
   const wide = (a: number): number => { const f = Math.min(n - 1.001, Math.max(0, (a / L + 0.5) * (n - 1))), i = Math.floor(f); return half[i] + (half[i + 1] - half[i]) * (f - i); }, edge = (a: number): number => { const f = Math.min(n - 1.001, Math.max(0, (a / L + 0.5) * (n - 1))), i = Math.floor(f); return sheer[i] + (sheer[i + 1] - sheer[i]) * (f - i); };
-  const flat = (a: number, b: number, q: number, r: number, up: number, stuff: number, col: number[]): void => draw([at(a, q, up), at(a, r, up), at(b, r, up), at(b, q, up)].reverse(), y, stuff, col, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
+  const flat = (a: number, b: number, q: number, r: number, up: number, stuff: number, col: number[]): void => draw([at(a, q, up), at(a, r, up), at(b, r, up), at(b, q, up)].reverse(), DRY, stuff, col, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
   /** Four sides and a lid: `lean` how much narrower it is on top. */
   const box = (a: number, b: number, q: number, lo: number, hi: number, lean: number, stuff: number, col: number[], lid: number[], glass = false): void => {
     const u = [[a, -q], [b, -q], [b, q], [a, q]], o = u.map(([s, t]) => [(a + b) / 2 + (s - (a + b) / 2) * (1 - lean), t * (1 - lean)]);
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, f = [at(u[i][0], u[i][1], lo), at(o[i][0], o[i][1], hi), at(o[j][0], o[j][1], hi), at(u[j][0], u[j][1], lo)], m = at((u[i][0] + u[j][0]) / 2, (u[i][1] + u[j][1]) / 2, 0), k = at((a + b) / 2, 0, 0), l = Math.hypot(m[0] - k[0], m[2] - k[2]) || 1, w = [(m[0] - k[0]) / l, 0, (m[2] - k[2]) / l]; draw(f, y, glass ? PANE : stuff, col, 0, f.map(() => w)); }
-    draw(o.map(([s, t]) => at(s, t, hi)).reverse(), y, stuff, lid, 0, o.map(() => [0, 1, 0]));
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, f = [at(u[i][0], u[i][1], lo), at(o[i][0], o[i][1], hi), at(o[j][0], o[j][1], hi), at(u[j][0], u[j][1], lo)], m = at((u[i][0] + u[j][0]) / 2, (u[i][1] + u[j][1]) / 2, 0), k = at((a + b) / 2, 0, 0), l = Math.hypot(m[0] - k[0], m[2] - k[2]) || 1, w = [(m[0] - k[0]) / l, 0, (m[2] - k[2]) / l]; draw(f, DRY, glass ? PANE : stuff, col, 0, f.map(() => w)); }
+    draw(o.map(([s, t]) => at(s, t, hi)).reverse(), DRY, stuff, lid, 0, o.map(() => [0, 1, 0]));
   };
-  if (!ends) { const q = half[0]; draw([at(run[0], -q * 0.8, keel[0]), at(run[0], -q, sheer[0]), at(run[0], q, sheer[0]), at(run[0], q * 0.8, keel[0])], y, PLATE, narrow ? hull : wale, 0, [0, 1, 2, 3].map(() => [-c[0], 0, -c[1]])); }
+  if (!ends) { const q = half[0]; draw([at(run[0], -q * 0.8, keel[0]), at(run[0], -q, sheer[0]), at(run[0], q, sheer[0]), at(run[0], q * 0.8, keel[0])], DRY, PLATE, narrow ? hull : wale, 0, [0, 1, 2, 3].map(() => [-c[0], 0, -c[1]])); }
   if (gondola) {
     // decked at both ends, a red or black seat amidships, and the comb of steel at the bow
-    for (const [a, b] of [[0, Math.round(n * 0.3)], [Math.round(n * 0.6), n - 1]]) for (let i = a; i < b; i++) draw([at(run[i], -half[i], sheer[i]), at(run[i], half[i], sheer[i]), at(run[i + 1], half[i + 1], sheer[i + 1]), at(run[i + 1], -half[i + 1], sheer[i + 1])], y, PLATE, hull, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
+    for (const [a, b] of [[0, Math.round(n * 0.3)], [Math.round(n * 0.6), n - 1]]) for (let i = a; i < b; i++) draw([at(run[i], -half[i], sheer[i]), at(run[i], half[i], sheer[i]), at(run[i + 1], half[i + 1], sheer[i + 1]), at(run[i + 1], -half[i + 1], sheer[i + 1])], DRY, PLATE, hull, 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
     flat(-L * 0.24, L * 0.2, -B * 0.4, B * 0.4, 0.08, WOOD, tone('#4a3524'));
     box(-L * 0.1, -L * 0.03, B * 0.36, 0.08, 0.62, 0.06, PLASTER, tone(lot('seat') < 0.6 ? '#7a1f22' : '#1b1b1f'), tone(lot('seat') < 0.6 ? '#8d2a2a' : '#232327'));
     const e = run[n - 1], t = sheer[n - 1], steel = tone('#b9bec2');
 // a blade bent like an S with a broad head, six teeth forward for the quarters of the town and one back for the Giudecca
     const blade = off ? [[-0.12, -0.75, 0.06], [0.05, 0, 0.08], [0.08, 0.5, 0.14]] : [[-0.20, -0.78, 0.04], [-0.05, -0.5, 0.05], [0.03, -0.22, 0.055], [0.05, 0.06, 0.055], [0.02, 0.22, 0.06], [0.03, 0.31, 0.1], [0.08, 0.40, 0.155], [0.1, 0.48, 0.16], [0.07, 0.55, 0.1], [0.02, 0.58, 0.03]];
-    const plate = (p: number[][]): void => { for (const s of [1, -1]) draw((s > 0 ? p : [...p].reverse()).map(([a, h]) => at(e + a, s * 0.014, t + h)), y, METAL, steel, 0, p.map(() => [-c[1] * s, 0, c[0] * s])); };
+    const plate = (p: number[][]): void => { for (const s of [1, -1]) draw((s > 0 ? p : [...p].reverse()).map(([a, h]) => at(e + a, s * 0.014, t + h)), DRY, METAL, steel, 0, p.map(() => [-c[1] * s, 0, c[0] * s])); };
     for (let i = 1; i < blade.length; i++) {
       const [a, h, w] = blade[i - 1], [b, k, v] = blade[i];
       plate([[a - w, h], [b - v, k], [b + v, k], [a + w, h]]);
-      for (const s of [1, -1]) { const f = [at(e + a + s * w, -0.014, t + h), at(e + b + s * v, -0.014, t + k), at(e + b + s * v, 0.014, t + k), at(e + a + s * w, 0.014, t + h)]; draw(s > 0 ? f : f.reverse(), y, METAL, steel, 0, f.map(() => [c[0] * s, 0, c[1] * s])); }
+      for (const s of [1, -1]) { const f = [at(e + a + s * w, -0.014, t + h), at(e + b + s * v, -0.014, t + k), at(e + b + s * v, 0.014, t + k), at(e + a + s * w, 0.014, t + h)]; draw(s > 0 ? f : f.reverse(), DRY, METAL, steel, 0, f.map(() => [c[0] * s, 0, c[1] * s])); }
     }
     if (!off) for (let i = 0; i < 7; i++) { const back = i > 5, h = back ? -0.12 : -0.46 + i * 0.105, a = back ? -0.2 : 0.03 - 0.6 * Math.max(0, -0.2 - h) ** 1.2; plate([[a, h], [a, h + 0.05], [a + 0.24, h + 0.05], [a + 0.24, h]]); }
     if (lot('cover') < 0.45) skin(T.slice(4, Math.round(n * 0.65)).map((_, k) => [-1, -0.5, 0, 0.5, 1].map((q) => at(run[k + 4], q * (half[k + 4] + 0.03), sheer[k + 4] + 0.05 + 0.32 * (1 - q * q)))), PLASTER, tone('#2f5f94'), -1);
@@ -124,7 +126,7 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
   if (narrow) {
     const a = -L * 0.36, b = L * 0.34, q = B * 0.41, lid = tone('#6f6f68');
     box(a, b, q, H - 0.05, H + 0.85, 0.02, PLATE, wale, lid);
-    for (const s of [1, -1]) for (let k = 0; k < 6; k++) { const m = a + ((k + 0.7) / 6.4) * (b - a), w = 0.42; draw([at(m - w, s * (q + 0.004), H + 0.32), at(m - w, s * (q + 0.002), H + 0.62), at(m + w, s * (q + 0.002), H + 0.62), at(m + w, s * (q + 0.004), H + 0.32)], y, PANE, tone('#20262b'), 0, [0, 1, 2, 3].map(() => [-c[1] * s, 0, c[0] * s])); }
+    for (const s of [1, -1]) for (let k = 0; k < 6; k++) { const m = a + ((k + 0.7) / 6.4) * (b - a), w = 0.42; draw([at(m - w, s * (q + 0.004), H + 0.32), at(m - w, s * (q + 0.002), H + 0.62), at(m + w, s * (q + 0.002), H + 0.62), at(m + w, s * (q + 0.004), H + 0.32)], DRY, PANE, tone('#20262b'), 0, [0, 1, 2, 3].map(() => [-c[1] * s, 0, c[0] * s])); }
     flat(-L * 0.5, -L * 0.36, -B * 0.42, B * 0.42, H * 0.6, WOOD, wood); flat(b, L * 0.46, -B * 0.4, B * 0.4, H * 0.75, WOOD, wood);
     return;
   }
@@ -134,10 +136,10 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
   }
   flat(-L * 0.42, L * 0.3, -B * 0.36, B * 0.36, 0.02, WOOD, wood);
   if (kind === 'launch') { // decked in front, a screen, and seats behind it
-    for (let i = Math.floor(n * 0.6); i < n - 1; i++) draw([at(run[i], -half[i], sheer[i] + 0.02), at(run[i], half[i], sheer[i] + 0.02), at(run[i + 1], half[i + 1], sheer[i + 1] + 0.02), at(run[i + 1], -half[i + 1], sheer[i + 1] + 0.02)], y, PLATE, tone('#e6e4dc'), 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
+    for (let i = Math.floor(n * 0.6); i < n - 1; i++) draw([at(run[i], -half[i], sheer[i] + 0.02), at(run[i], half[i], sheer[i] + 0.02), at(run[i + 1], half[i + 1], sheer[i + 1] + 0.02), at(run[i + 1], -half[i + 1], sheer[i + 1] + 0.02)], DRY, PLATE, tone('#e6e4dc'), 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
     const a = L * 0.12, q = wide(a) * 0.86, up = edge(a);
     if (lot('cabin') < 0.4) { box(-L * 0.1, L * 0.2, q, up - 0.15, up + 0.42, 0.06, PLASTER, tone('#e6e4dc'), tone('#e6e4dc')); box(-L * 0.09, L * 0.17, q * 0.93, up + 0.42, up + 0.76, 0.12, PANE, tone('#2b343a'), tone('#2b343a')); box(-L * 0.11, L * 0.15, q * 0.9, up + 0.76, up + 0.83, 0.03, PLASTER, tone('#e2e0d8'), tone('#e2e0d8')); }
-    else { draw([at(a, -q, up), at(a - 0.35, -q * 0.9, up + 0.48), at(a - 0.35, q * 0.9, up + 0.48), at(a, q, up)], y, PANE, tone('#2b343a'), 0, [0, 1, 2, 3].map(() => [c[0] * 0.8, 0.6, c[1] * 0.8])); box(-L * 0.12, -L * 0.03, q * 0.8, 0.02, up - 0.02, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); box(-L * 0.38, -L * 0.28, q * 0.8, 0.02, up - 0.06, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); }
+    else { draw([at(a, -q, up), at(a - 0.35, -q * 0.9, up + 0.48), at(a - 0.35, q * 0.9, up + 0.48), at(a, q, up)], DRY, PANE, tone('#2b343a'), 0, [0, 1, 2, 3].map(() => [c[0] * 0.8, 0.6, c[1] * 0.8])); box(-L * 0.12, -L * 0.03, q * 0.8, 0.02, up - 0.02, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); box(-L * 0.38, -L * 0.28, q * 0.8, 0.02, up - 0.06, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); }
   } else for (const u of [-0.3, -0.05, 0.18]) { const a = u * L, q = wide(a) * 0.93, up = edge(a) - 0.18; box(a - 0.12, a + 0.12, q, up - 0.05, up, 0, WOOD, wood, wood); } // thwarts
   if (lot('motor') < 0.7) box(-L / 2 - 0.34, -L / 2 - 0.02, 0.15, -0.3, edge(-L / 2) + 0.38, 0.12, PLATE, tone(lot('make') < 0.6 ? '#22262a' : '#e4e4df'), tone('#22262a'));
 }
