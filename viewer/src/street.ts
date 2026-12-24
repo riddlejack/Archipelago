@@ -662,6 +662,7 @@ export class Street {
         const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
         if (!w.walk.deck && this.astray(X, Z)) continue;
         const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
+        if (w.walk.c === 'steps') o.y += 0.1; // the treads lie over the slope that is under them
         o.nth = i;
         if (one) o.brolly = i === 1;
         if (hill && !(wetness && this.people!.shelters(o))) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);

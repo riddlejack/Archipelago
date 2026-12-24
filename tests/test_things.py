@@ -55,3 +55,16 @@ def test_ground_that_a_told_wall_holds_up_does_not_come_out_through_it():
     assert w.ground[0][mid & (z > .3)].max() < .1 and w.height(0, .25)[0] < .3  # nothing before it
     assert w.ground[0][mid & (z < -1)].min() == ground[mid & (z < -1)].min() > 5  # and all of it behind
     assert things._base(w, 0.0, -8.0) == 6
+
+
+def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it():
+    g = Grid(80, 160)
+    x, z = g.centres()
+    ground = (.3 * np.exp(-((z - 1) / 1.2)**2)).astype(np.float32)
+    parts = [{"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, .05, b] for b in (-2.5, 0., 2.5)] for a in np.arange(-22., 23., 4.4).tolist()]}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Walk", "at": "0,0", "parts": parts}]}, grids=[g], ground=[ground], frame=SimpleNamespace(xz=lambda a, b: (0.0, -8.0)))
+    parts[0]["grid"] = [[[a, y, b + 8] for a, y, b in q] for q in parts[0]["grid"]]
+    w.height = lambda x, z, what="ground": g.sample(w.ground[0], np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+    things.floors(w)
+    on = (abs(x) < 20) & (abs(z) < 2)
+    assert -.2 < w.ground[0][on].min() and w.ground[0][on].max() < .04
