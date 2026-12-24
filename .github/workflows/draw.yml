@@ -1,0 +1,105 @@
+# Draws and times worlds on Macs with a real graphics card, which GitHub lends to public repositories for nothing.
+# Ask with tools/mac/draw.py. What is asked for: tools/mac/run.mjs, and "make", the words after `photocopy make` that build the world.
+name: Draw
+
+on:
+  workflow_dispatch:
+    inputs:
+      request:
+        description: What to draw, as JSON
+        required: true
+      macs:
+        description: How many Macs, as a list ([1] or [1,2])
+        default: "[1]"
+  push: # GitHub lets a workflow be started by hand only once it has run
+    branches: [claude/project-thread-kx74wj]
+    paths: [.github/workflows/draw.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  page:
+    name: The page
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, sparse-checkout: viewer }
+      - uses: actions/setup-node@v5
+        with: { node-version: "22", cache: npm, cache-dependency-path: viewer/package-lock.json }
+      - run: npm ci --no-audit --no-fund && PHOTOCOPY_OUT="$PWD/../web" npx vite build --logLevel warn
+        working-directory: viewer
+      - uses: actions/upload-artifact@v4
+        with: { name: web, path: web, retention-days: 1, compression-level: 1 }
+
+  world:
+    name: ${{ matrix.world.name }}
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        world: ${{ fromJSON(inputs.request).worlds }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - id: key
+        env:
+          MAKE: ${{ toJSON(matrix.world.make) }}
+        run: echo "key=world-$( (git ls-tree HEAD photocopy/ earth library | grep -v 'photocopy/web$'; echo "$MAKE") | sha256sum | cut -c1-24)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@v4
+        with: { path: worlds, key: "${{ steps.key.outputs.key }}" }
+      - uses: actions/setup-python@v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: pip install -q -e . 2>&1 | tail -1
+      - if: steps.kept.outputs.cache-hit != 'true'
+        env:
+          WORLD: ${{ toJSON(matrix.world) }}
+        run: |
+          python - <<'EOF'
+          import json, os, re, subprocess, sys
+          w = json.loads(os.environ["WORLD"])
+          assert re.fullmatch(r"[a-z0-9][a-z0-9-]*", w["name"]), "a world's name is small letters, digits and hyphens"
+          sys.exit(subprocess.run([sys.executable, "-m", "photocopy", "make", *w["make"], "--out", f"worlds/{w['name']}"]).returncode)
+          EOF
+          rm -f worlds/*/build.pkl
+          du -sh worlds
+      - uses: actions/cache/save@v4
+        if: steps.kept.outputs.cache-hit != 'true'
+        with: { path: worlds, key: "${{ steps.key.outputs.key }}" }
+      - uses: actions/upload-artifact@v4
+        with: { name: "world-${{ matrix.world.name }}", path: worlds, retention-days: 1, compression-level: 0 }
+
+  mac:
+    name: Draw on Mac ${{ matrix.part }}
+    needs: [page, world]
+    if: ${{ !cancelled() && needs.page.result == 'success' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.macs) }}
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false, sparse-checkout: tools/mac }
+      - uses: actions/download-artifact@v5
+        with: { name: web, path: web }
+      - uses: actions/download-artifact@v5
+        with: { pattern: world-*, path: worlds, merge-multiple: true }
+      - run: npm install -g --no-audit --no-fund playwright-core@1.63.0
+      - env:
+          REQUEST: ${{ inputs.request }}
+          PART: ${{ matrix.part }}/${{ strategy.job-total }}
+        run: |
+          printf %s "$REQUEST" > request.json
+          node tools/mac/run.mjs request.json --web web --worlds worlds --out drawn --part "$PART"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "drawn-${{ matrix.part }}", path: drawn, retention-days: 3, compression-level: 0, if-no-files-found: ignore }

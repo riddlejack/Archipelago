@@ -1,0 +1,139 @@
+// Draws and times worlds on a machine with a graphics card. It runs on GitHub's Macs (.github/workflows/draw.yml), and works on any other computer.
+//   node tools/mac/run.mjs REQUEST.json --web photocopy/web --worlds DIR --out DIR [--part 1/2]
+// REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "query": "&probe=off"}], "size": "1920x1080", "samples": 24}.
+// Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
+import { createReadStream } from 'node:fs';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
+import { execSync } from 'node:child_process';
+import { extname, join, resolve, sep } from 'node:path';
+
+const arg = (n, or) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? or : process.argv[i + 1]; };
+const ask = JSON.parse(await readFile(process.argv[2], 'utf8')), web = resolve(arg('web', 'photocopy/web')), all = resolve(arg('worlds', 'worlds')), out = resolve(arg('out', 'drawn'));
+const [part, parts] = arg('part', '1/1').split('/').map(Number), size = ask.size ?? '1920x1080', samples = ask.samples ?? 24, [w, h] = size.split('x').map(Number);
+const pw = createRequire(`${execSync('npm root -g').toString().trim()}/`)('playwright-core');
+await mkdir(out, { recursive: true });
+
+const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.wasm': 'application/wasm' };
+let came = () => {}; // told of each picture the page hands back
+const server = createServer(async (q, r) => {
+  const path = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+  if (q.method === 'POST') {
+    const b = [];
+    for await (const c of q) b.push(c);
+    r.writeHead(204).end();
+    const n = /\/still\/(\d+)$/.exec(path);
+    if (n) came(Number(n[1]), Buffer.concat(b));
+    return;
+  }
+  const [root, rest] = path.startsWith('/worlds/') ? [all, path.slice(8)] : [web, path.slice(1) || 'index.html'], f = resolve(join(root, rest)), s = f.startsWith(root + sep) ? await stat(f).catch(() => null) : null;
+  if (!s?.isFile()) return r.writeHead(404).end();
+  r.writeHead(200, { 'content-type': TYPE[extname(f)] ?? 'application/octet-stream', 'content-length': s.size });
+  createReadStream(f).pipe(r);
+}).listen(0, '127.0.0.1');
+await new Promise((ok) => server.once('listening', ok));
+const home = `http://127.0.0.1:${server.address().port}`, said = [], sec = (t) => Number(((performance.now() - t) / 1000).toFixed(1));
+
+/** A page of its own for each world: a browser never gives back all of the memory a world took. */
+async function open(url, seen, view) {
+  const browser = await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
+  const page = await browser.newPage(view), trouble = [];
+  page.setDefaultTimeout(600000);
+  page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
+  page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 500)); });
+  page.on('crash', () => trouble.push('the page died'));
+  await page.goto(url, { waitUntil: 'commit' });
+  return { browser, page, trouble };
+}
+
+async function draw(world) {
+  const { name, views } = world, got = views.map(() => null), t0 = performance.now(), marks = [];
+  const done = new Promise((ok) => { came = (i, b) => { got[i] = b; marks.push(sec(t0)); if (got.every(Boolean)) ok(); }; });
+  const q = views.map((v) => `&view=${encodeURIComponent(v)}`).join('');
+  const { browser, page, trouble } = await open(`${home}/?world=/worlds/${name}/&still=${size}x${samples}${world.query ?? ''}${q}`, false, { viewport: { width: w, height: h } });
+  let opened = null;
+  const ready = page.waitForFunction(() => window.photocopy?.ready).then(() => { opened = sec(t0); }, () => {});
+  const died = new Promise((ok) => page.once('crash', ok)), late = new Promise((ok) => setTimeout(ok, 120000 + views.length * 240000).unref());
+  await Promise.race([done, died, late]);
+  await Promise.race([ready, died, late]);
+  await browser.close();
+  for (const [i, b] of got.entries()) {
+    if (b?.[0] === 0xff) await writeFile(join(out, views.length > 1 ? `${name}-${i + 1}.jpg` : `${name}.jpg`), b);
+    else trouble.push(`${views[i]}: ${b ? b.toString().slice(0, 300) : 'no picture'}`);
+  }
+  return { opened, pictures: marks, trouble };
+}
+
+/** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */
+async function clock() {
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
+  const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
+  await sleep(6000); // what comes in late has come
+  a.halt();
+  const meter = a.meter;
+  a.meter = async () => undefined;
+  const time = async (n) => {
+    let flying = null, own = 0, t0 = 0;
+    const each = [];
+    for (let k = -10; k < n; k++) {
+      if (k === 0) t0 = performance.now();
+      const t = performance.now();
+      s.update(1 / 60); a.draw();
+      if (k >= 0) own += performance.now() - t;
+      const done = device ? device.queue.onSubmittedWorkDone() : Promise.resolve(); // two frames under way at once, as on a screen
+      if (flying) await flying;
+      flying = done;
+      if (k >= 0) each.push(performance.now() - t);
+      if (k % 8 === 7) await sleep(0);
+    }
+    await flying;
+    each.sort((x, y) => x - y);
+    return { ms: (performance.now() - t0) / n, page: own / n, slow: each[Math.floor(n * 0.95)], triangles: a.renderer.info.render.triangles, draws: a.renderer.info.render.drawCalls, drawn: `${canvas.width}x${canvas.height}` };
+  };
+  const still = await time(90);
+  let ride, seen;
+  try {
+    a.run();
+    let up = false;
+    s.mountUp(true).then(() => (up = true), (e) => faults.push(`ride: ${e}`));
+    await until(() => up || s.ride?.on, 40);
+    await sleep(5000);
+    a.halt(); ride = await time(150);
+    a.meter = meter; a.run();
+    await sleep(3000);
+    const gaps = [], raf = () => new Promise((r) => requestAnimationFrame(r));
+    let was = await raf();
+    for (const end = performance.now() + 10000; performance.now() < end;) { const t = await raf(); gaps.push(t - was); was = t; }
+    const sum = gaps.reduce((x, y) => x + y, 0);
+    gaps.sort((x, y) => x - y);
+    seen = { fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
+  } catch (e) { faults.push(String(e)); }
+  return { webgpu: !!device, still, ride, seen, faults };
+}
+
+async function time(world) {
+  const t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${world.query ?? ''}`, true, { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2 });
+  try {
+    await page.waitForFunction(() => window.photocopy?.ready && window.photocopy.show, null, { timeout: 180000 });
+    const opened = sec(t0);
+    return { opened, ...(await page.evaluate(clock)), trouble };
+  } catch (e) {
+    return { failed: String(e).slice(0, 300), says: await page.evaluate(() => document.getElementById('status')?.textContent).catch(() => null), trouble };
+  } finally { await browser.close(); }
+}
+
+for (const [i, world] of ask.worlds.entries()) {
+  if (i % parts !== part - 1) continue;
+  if (!(await stat(join(all, world.name, 'world.json')).catch(() => null))) { console.log(`${world.name}: there is no such world`); process.exitCode = 1; continue; }
+  for (const [what, f, wanted] of [['draw', draw, world.views?.length], ['time', time, world.time]]) {
+    if (!wanted) continue;
+    const r = await f(world);
+    said.push({ world: world.name, what, ...r });
+    console.log(`TOLD ${JSON.stringify(said.at(-1), (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))}`);
+    if (r.failed || (what === 'draw' && r.pictures.length < world.views.length)) process.exitCode = 1;
+    await writeFile(join(out, `times-${part}.json`), JSON.stringify(said, null, 1));
+  }
+}
+server.close();
+process.exit();
