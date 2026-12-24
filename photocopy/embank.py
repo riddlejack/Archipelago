@@ -756,7 +756,7 @@ def moved(w, runs: list, reach: float = 2.2) -> None:
     w.data.setdefault("faced", []).extend(q for q, *_ in runs)
     lines, foot = [q for q, *_ in runs], np.concatenate([y0 for *_, y0 in runs])
     tree, g, q = cKDTree(np.vstack(lines)), w.grids[0], w.data.get("close")
-    ends = shapely.union_all([shapely.LineString(c).buffer(reach, cap_style="flat") for c in lines])  # past its ends the survey's wall goes on
+    ends = shapely.union_all([_along(c, reach) for c in lines])  # past its ends the survey's wall goes on
     fine = None
     if q is not None:
         v, near = _signed(lines, q["grid"], reach + 2)
@@ -797,6 +797,14 @@ def below(w):
     return foot
 
 
+def _along(ln: np.ndarray, far: float, **how):
+    """A strip along a line. Where the line folds so sharply that the whole of it can't be drawn at once, piece by piece."""
+    try:
+        return shapely.LineString(ln).buffer(far, cap_style="flat", **how)
+    except shapely.errors.GEOSException:
+        return shapely.union_all([shapely.LineString(q).buffer(far, cap_style="flat", **how).buffer(.01) for q in zip(ln[:-1], ln[1:])])
+
+
 def cut(w):
     """The ground a wall stands on, with the ramp that is hidden behind it: no paving is to be laid over it in one piece, or the terrace's
     stone would hang down through the wall to the foot of it. None without walls."""
@@ -804,7 +812,7 @@ def cut(w):
     for ln in standing(w):
         near = close is not None and close["grid"].contains(ln[:, 0], ln[:, 1], 1).all()
         for side in (-.55, .35) if near else (-2.3, .9):  # the high ground lies to the line's right
-            out.append(shapely.LineString(ln).buffer(side, cap_style="flat", join_style="mitre", single_sided=True))
+            out.append(_along(ln, side, join_style="mitre", single_sided=True))
     return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
 
 

@@ -50,7 +50,7 @@ PLACES = """
 41.88149,-87.62374 42 1000 .042 sights|Crown Fountain
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
 41.8880,-87.6262>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
-41.888301,-87.625611>41.888664,-87.624696 8 2000 .05 sights|the Chicago Riverwalk by Michigan Avenue
+41.888301,-87.625611>41.888664,-87.624696 10 2000 .05 sights|the Chicago Riverwalk by Michigan Avenue
 41.8915,-87.6120>41.8918,-87.6002 30 2400 .10 sights|Navy Pier
 37.7844,-122.4079 70 2800 .04 bright|Powell and Market
 37.7880,-122.4075 90 2000 .024 shops|Union Square

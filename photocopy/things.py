@@ -1364,8 +1364,11 @@ def faced(w) -> None:
             e = np.flatnonzero(parts == k)
             by = shapely.points(low[e])
             face = shapely.get_coordinates(shapely.get_point(shapely.shortest_line([told[m][0] for m in tree.nearest(by)], by), 0))
-            keep = np.r_[True, np.hypot(*np.diff(face, axis=0).T) > .2]
-            if keep.sum() > 1:
+            keep = [0]
+            for m in range(1, len(e)):  # onward only: round a corner of the told wall the nearest point goes back and forth
+                if (face[m] - face[keep[-1]]) @ d[e[m]] > .2:
+                    keep.append(m)
+            if len(keep) > 1:
                 moved.append((face[keep], y1[e][keep], y0[e][keep]))
         parts, n = ndimage.label(~hidden)
         for k in range(1, n + 1):
