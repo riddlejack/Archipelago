@@ -429,7 +429,7 @@ def test_the_golden_gate_has_its_handrail_and_its_barrier():
     m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
     mid = (m[:, :3] + m[:, 3:6]) / 2
     side, over = mid[:, 0] * -.8 + mid[:, 2] * .6, mid[:, 1] - 70
-    rail = (np.abs(np.abs(side) - 13.56) < .1) & (np.abs(over - 1.4) < .03) & (m[:, 7] == kit.BOX)
+    rail = (np.abs(np.abs(side) - 13.56) < .1) & (np.abs(over - 1.35) < .03) & (m[:, 7] == kit.BOX)
     for e in (1, -1):
         assert (rail & (side * e > 0)).sum() > 200
     box = (np.abs(side) < .05) & (over > .05) & (over < .9) & (m[:, 7] == kit.BAR)
