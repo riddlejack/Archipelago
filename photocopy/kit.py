@@ -55,6 +55,7 @@ class Kit(Mesh):
         self.water = -1e4 if water is None else float(water)
         self.S, self.C, self.G, self.F = [], [], [], []  # stuff, colour, how large its pieces are (metres), the height of the water it stands in
         self.members: list[tuple] = []
+        self.wound: list[tuple] = []  # (first corner, how many) of curved surfaces that say themselves how far across each corner lies, in U
 
     def dress(self, kind, k):
         stuff, colour, size = self.wear.get(kind) or self.wear.get(BLANK) or (CONCRETE, "#a9a59c", 0)
@@ -83,6 +84,7 @@ class Kit(Mesh):
 
     def join(self, o: "Kit") -> None:
         n = len(self.P)
+        self.wound += [(a + n, m) for a, m in getattr(o, "wound", ())]
         for k in ("P", "N", "U", "K", "R", "S", "C", "G", "F"):
             getattr(self, k).extend(getattr(o, k))
         self.T += [(a + n, b + n, c + n) for a, b, c in o.T]
@@ -125,6 +127,8 @@ def pack(kit: Kit) -> dict | None:
         bend = np.minimum.reduce([(N[T[:, i]] * N[T[:, (i + 1) % 3]]).sum(1) for i in range(3)])
         turns = T[(bend < .9995) & (bend > .85) & (np.abs(N[T][:, :, 1]).max(1) < .85)].ravel()
         arc[turns] = -np.asarray(kit.U, np.float32)[turns, 0]
+        for a, m in getattr(kit, "wound", ()):
+            arc[a:a + m] = np.asarray(kit.U[a:a + m], np.float32)[:, 0]
         fronts = {f: i for i, f in enumerate(dict.fromkeys(s for s in kit.S if isinstance(s, Front)))}
         S = np.array([(FRONTS + fronts[s] if fronts[s] < MOST_FRONTS else STOREYS) if isinstance(s, Front) else s for s in kit.S])
         own = np.isin(S, (TILE, GLAZING, STOREYS, INLAY)) | (S >= FRONTS)  # rows of tiles and of panes are told where they lie, whichever way their face looks

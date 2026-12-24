@@ -532,3 +532,23 @@ def test_golden_gates_struts_have_eleven_folds():
     there = (P[:, 1] > .23 * 152) & (P[:, 1] < .30 * 152) & (np.abs(across) < 9.4) & (along > 0)
     ridge = there & (along > along[there].max() - .02)
     assert len(np.unique(across[ridge].round(1))) in (10, 11)  # (the outermost may lie behind a leg's edge)
+
+
+def test_manhattan_bridges_middle_bay_has_pointed_arches():
+    """Above the road and below it a tall opening with a point: nothing crosses it, its ribs meet highest in the middle, and globes top it at the published 102 m."""
+    b = bridge(L=1880.0, **facts("manhattan bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    more = dict(b.more)
+    t0 = 730.0
+    greats.lattice_tower(M, b, t0, more["tower"], more["planes"], -45.0, -45.0, more)
+    at = greats.Place(b, t0)
+    assert 56 < max(p[1] for p in M.P) - at.y < 60
+    ends = [(np.subtract(q[:3], at(0, 0, 0)), np.subtract(q[4:7], at(0, 0, 0))) for q in M.members]
+    n = np.array([at.n[0], 0, at.n[1]])
+    for low, tip in ((16, 42), (-27, -10)):
+        for p, q in ends:
+            for u in np.linspace(0, 1, 9):
+                c = p + (q - p) * u
+                assert not (low < c[1] < tip - 1 and abs(c @ n) < 1.5), (c, low, tip)
+        peak = max((max(p[1], q[1]) for p, q in ends if min(abs(p @ n), abs(q @ n)) < .05 and tip - 1 < max(p[1], q[1]) < tip + 3), default=None)
+        assert peak is not None
