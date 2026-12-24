@@ -417,7 +417,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const gaping = smoothstep(0.42, 0.66, at(8.3, 5.9, 0.77).g).mul(laid).toVar(), gape = oneMinus(smoothstep(float(0.012).add(rag.mul(0.02)), max(gaping.mul(mix(float(0.024), float(0.075), smoothstep(0.006, 0.02, px))).add(0.014).add(rag.mul(0.03)), px.mul(1.1)), min(ey, ex.add(id2.mul(0.05))))).mul(gaping).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).toVar();
         const patch = at(21, 27, 0.47).r.sub(0.5).toVar(), warm = smoothstep(0.44, 0.66, at(15, 11.3, 0.91).g.mul(0.6).add(at(29, 41, 0.13).b.mul(0.4))).mul(0.85).toVar(), white = smoothstep(0.50, 0.70, at(17, 43, 0.29).r).mul(oneMinus(warm)).mul(smoothstep(0.2, 2.2, below)).toVar();
         col.mulAssign(patch.mul(0.75).add(1)).mulAssign(at(13.1, 7.9, 0.66).b.sub(0.5).mul(0.55).add(1)).mulAssign(h1(id.mul(41.3)).sub(0.5).mul(0.20).mul(seen).add(1));
-        col.mulAssign(mix(vec3(1), vec3(1.0, 0.845, 0.64), warm)).assign(mix(col, vec3(col.dot(vec3(0.36, 0.40, 0.24))).mul(vec3(1.16, 1.15, 1.12)), white.mul(0.8)));
+        col.mulAssign(mix(vec3(1), vec3(1.0, 0.865, 0.685), warm)).assign(mix(col, vec3(col.dot(vec3(0.36, 0.40, 0.24))).mul(vec3(1.16, 1.15, 1.12)), white.mul(0.8)));
         col.assign(mix(col, col.mul(vec3(0.42, 0.39, 0.36)), gape.mul(0.75)));
         col.assign(mix(col, col.mul(vec3(0.30, 0.295, 0.29)), crust.mul(0.78)));
         col.assign(mix(col, vec3(0.50, 0.48, 0.43), washed.mul(0.40)));
@@ -432,19 +432,19 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         col.mulAssign(oneMinus(strung.mul(0.04).mul(near).mul(oneMinus(nearer)))); // (from further off only their shade is left)
         ao.mulAssign(oneMinus(pit.mul(0.55).mul(nearer)));
         tilt.addAssign(vec2(rag.mul(0.10), beds.mul(0.35)).mul(near)).addAssign(vec2(slopeU, slopeV).mul(0.9).mul(nearer));
-        // Everywhere the bronze clamps between its stones were dug out: ragged black holes, a finger to a head wide, on the joints and beside them, in swarms
-        const upright = oneMinus(flat).mul(laid).mul(smoothstep(0.35, 1.3, below)).toVar(), swarm = smoothstep(0.36, 0.68, at(19, 23, 0.83).b.mul(0.55).add(at(11.7, 13.9, 0.21).g.mul(0.45))).mul(0.85).add(0.12).mul(upright).toVar();
+        // Everywhere the bronze clamps between its stones were dug out: scooped holes, a finger to a hand wide, on the joints and beside them, in swarms. Their roofs are black and their floors catch the light. The small stones of the attic had fewer
+        const upright = oneMinus(flat).mul(laid).mul(smoothstep(0.35, 1.3, below)).toVar(), swarm = smoothstep(0.36, 0.68, at(19, 23, 0.83).b.mul(0.55).add(at(11.7, 13.9, 0.21).g.mul(0.45))).mul(0.62).add(0.07).mul(upright).mul(smoothstep(0.42, 0.70, even).mul(0.72).add(0.28)).toVar();
         If(swarm.greaterThan(0.02).and(px.lessThan(0.2)), () => {
           const right = step(0, dx).toVar(), jid = h2(k.add(right).mul(0.53).add(0.17), row.mul(0.71)).toVar(), across = ex.mul(select(right.greaterThan(0.5), float(-1), float(1))).toVar(), rise = dy.add(high.mul(0.5)).toVar();
-          const pits: { d: N; r: N }[] = [];
+          const pits: { d: N; r: N; up: N }[] = [];
           const dug = (id_: N, x: N, y: N): void => { // one hole, so far from its middle
-            const q = h1(id_.mul(17.3)).toVar(), r = q.mul(q).mul(q).mul(0.13).add(0.036).mul(step(h1(id_.mul(7.7)), swarm)).toVar(), a_ = atan(y, x).toVar();
-            pits.push({ d: length(vec2(x.mul(0.8), y.mul(1.15))).toVar(), r: r.mul(sin(a_.mul(3).add(id_.mul(40))).mul(0.22).add(sin(a_.mul(5).add(id_.mul(90))).mul(0.14)).add(1)).toVar() });
+            const q = h1(id_.mul(17.3)).toVar(), r = q.mul(q).mul(q).mul(0.10).add(0.030).mul(step(h1(id_.mul(7.7)), swarm)).toVar(), a_ = atan(y, x).toVar();
+            pits.push({ d: length(vec2(x.mul(0.78), y.mul(select(y.greaterThan(0), float(1.5), float(1.05))))).toVar(), r: r.mul(sin(a_.mul(2).add(id_.mul(40))).mul(0.10).add(sin(a_.mul(5).add(id_.mul(90))).mul(0.07)).add(1)).toVar(), up: y });
           };
           for (const [m, c] of [[3.1, 0.71], [5.9, 0.27]] as const) { const i_ = h1(jid.mul(m).add(c)).toVar(); dug(i_, across.sub(h1(i_.mul(29.1)).sub(0.5).mul(0.10)), rise.sub(high.mul(h1(i_.mul(11.9)).mul(0.86).add(0.07)))); }
           for (const [m, c] of [[13.7, 0.33], [21.3, 0.59]] as const) { const i_ = h1(id.mul(m).add(c)).toVar(); dug(i_, dx.sub(long.mul(h1(i_.mul(31.7)).sub(0.5).mul(0.8))), rise.sub(high.mul(h1(i_.mul(5.3)).mul(h1(i_.mul(5.3))).mul(0.8).add(0.06)))); }
           const depth = float(0).toVar(), sunlit = float(0).toVar();
-          for (const { d, r } of pits) { depth.assign(max(depth, clamp(r.sub(d).div(px).add(0.5), 0, 1).mul(step(0.01, r)).mul(min(r.mul(1.6).div(px), 1)))); sunlit.assign(max(sunlit, clamp(r.mul(1.22).sub(d).div(px).add(0.5), 0, 1).mul(step(0.01, r)))); }
+          for (const { d, r, up } of pits) { depth.assign(max(depth, clamp(r.sub(d).div(px).add(0.5), 0, 1).mul(step(0.01, r)).mul(min(r.mul(1.6).div(px), 1)).mul(smoothstep(-0.95, 0.05, up.div(r.max(0.01))).mul(0.62).add(0.38)))); sunlit.assign(max(sunlit, clamp(r.mul(1.22).sub(d).div(px).add(0.5), 0, 1).mul(step(0.01, r)))); }
           col.mulAssign(sunlit.sub(depth).max(0).mul(0.22).mul(near).add(1)); col.assign(mix(col, col.mul(vec3(0.13, 0.115, 0.10)), depth.mul(0.92))); ao.mulAssign(oneMinus(depth.mul(0.6)));
         });
         rough.assign(0.92);
@@ -668,8 +668,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         on.assign(mix(float(0.17), max(vine, green), s1)); petal.assign(mix(float(0.05), petal, s1));
       }).ElseIf(kind.greaterThan(4.5), () => {
         // Under a great dome, told in metres round it (`arc`) and up it: from below a fine line, a twisted rope, an arcade hung from round scallops with a flower in each, and a
-        // chain of lozenges between two bands. `size` is 5 and a tenth of its height
-        const y = above.toVar(), each = float(1.18), s = fract(arc.div(each)).sub(0.5).mul(each).toVar(), a = abs(s).toVar(), w = px.toVar(), top = size.sub(5).mul(10).toVar();
+        // chain of lozenges between two bands. It is always 4.9 m high, and its `size` is 5
+        const y = above.toVar(), each = float(1.18), s = fract(arc.div(each)).sub(0.5).mul(each).toVar(), a = abs(s).toVar(), w = px.toVar(), top = float(4.9);
         const down = y.sub(top.sub(4.8)).toVar(); // (counted so that the chain ends where the band does)
         const round = select(down.greaterThan(3.02), abs(length(vec2(s, down.sub(3.02))).sub(0.50)), abs(a.sub(mix(float(0.50), float(0.59), smoothstep(3.02, 2.70, down))))).toVar();
         const t = down.sub(2.0).div(0.66).clamp(0, 1).toVar(), leg = abs(a.sub(t.mul(t).mul(0.52).add(0.07))).div(sqrt(t.mul(1.58).pow(2).add(1))).toVar();

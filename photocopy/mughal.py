@@ -420,9 +420,9 @@ def _cupola(M, p: dict) -> tuple[float, float]:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
     elif d:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
-        if p.get("inlay", True) and r > 8 and d > 6:  # a great dome: the whole border in one, told in metres (the page draws it), round a rope that stands out of the wall
+        if p.get("inlay", True) and r > 8 and d > 6:  # a great dome: the whole border in one, told in metres (the page draws it, and knows it as 4.9 m high), round a rope that stands out of the wall
             tall = 4.9
-            look, first = (K.INLAY, stone[1], 5 + tall / 10), len(M.F)
+            look, first = (K.INLAY, stone[1], 5.0), len(M.F)
             M.wear = {BLANK: look, TRIM: look}
             o.lathe(M, (x, z), [(.93 * r + .04 + .24 * math.sin(math.pi * min(max((q - .76) / .60, 0), 1)), y + d - tall + q) for q in (0, .76, .86, .96, 1.06, 1.16, 1.26, 1.36, tall)], n, BLANK, sweep=o.TAU, crease=1.2)
             M.F[first:] = [y + d - tall] * (len(M.F) - first)
