@@ -38,7 +38,7 @@ def lay(w, before: np.ndarray) -> None:
     others = shapely.STRtree([s.geom.buffer(surface.width_of(s) / 2 + .2, cap_style="flat") for s in ways])
     have = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
     have = shapely.union_all(have).buffer(3) if have else None
-    new, out = [], w.data.setdefault("embanked", [])
+    new, bare, out = [], [], w.data.setdefault("embanked", [])
     wet = (w.data.get("wet") or {}).get(0)
     level = w.data["water_level"][0] if wet is not None and wet.any() and w.data.get("water_level") else None
     out = out if out is not None else []
@@ -56,7 +56,10 @@ def lay(w, before: np.ndarray) -> None:
         for side in (1, -1):  # the way up
             up, on = a * side, (lean * side > STEEP) & inside
             edge = p - up * half
-            top = ndimage.gaussian_filter1d(g.sample(h, *p.T), 1.5, mode="nearest")
+            top = g.sample(h, *p.T)
+            if n > 13:  # (no path goes over a knob and back within a dozen metres: that is the cliff beside it)
+                top = ndimage.grey_closing(ndimage.grey_opening(top, 13, mode="nearest"), 13, mode="nearest")
+            top = ndimage.gaussian_filter1d(top, 1.5, mode="nearest")
             sea = np.zeros(n, bool)
             if level is not None:  # a way along the water is a quay: it was laid level, and goes over no rock that the survey has beside it
                 sea = np.max([g.sample(wet.astype(np.float32), *(edge - up * o).T) for o in (1, 2.5, 4)], 0) > .5
@@ -86,6 +89,10 @@ def lay(w, before: np.ndarray) -> None:
             if len(new):
                 on &= cKDTree(np.vstack([q["edge"] for q in new])).query(edge)[0] > 2
             on = ndimage.binary_closing(np.pad(on, 4), iterations=2)[4:-4] & on | ndimage.binary_opening(on, iterations=1)
+            # where another way comes in the wall stops for a few steps, and the path goes on as level as before
+            gap = ndimage.binary_closing(np.pad(on, 5), iterations=4)[5:-5] & ~on
+            if gap.any():
+                bare.append((p[gap], t[gap], top[gap], half))
             who, m = ndimage.label(on)
             for k in range(1, m + 1):
                 i = np.flatnonzero(who == k)
@@ -112,6 +119,13 @@ def lay(w, before: np.ndarray) -> None:
     to = np.where(off < .9, to, was)
     y = h.ravel().copy()
     y[c] = to
+    if bare:
+        P, A, T_, H_ = (np.concatenate(q) for q in zip(*((p, t, y_, np.full(len(p), half)) for p, t, y_, half in bare)))
+        d, i = cKDTree(P).query(np.column_stack([x.ravel(), z.ravel()]), distance_upper_bound=3)
+        k = np.flatnonzero(np.isfinite(d))
+        i, e = i[k], np.column_stack([x.ravel()[k], z.ravel()[k]]) - P[i[k]]
+        on = (np.abs(e[:, 0] * A[i, 1] - e[:, 1] * A[i, 0]) < H_[i]) & (np.abs((e * A[i]).sum(1)) < .8)
+        y[k[on]] = T_[i[on]]
     w.ground[0] = y.reshape(h.shape).astype(h.dtype)
     if (face := (w.data.get("cliff") or {}).get(0)) is not None:  # nor is it a cliff any more, from the path to the wall's foot
         cut = np.zeros(h.size, bool)
