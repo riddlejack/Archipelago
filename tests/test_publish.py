@@ -84,6 +84,16 @@ def test_what_worlds_have_in_common_lies_there_once(lab, monkeypatch):
         assert list(at) == ["build_brick-red.webp"] and (w / at["build_brick-red.webp"]).resolve() == one.resolve() and not (w / "build_brick-red.webp").exists()
 
 
+def test_large_pictures_have_a_small_copy_beside_them(tmp_path):
+    (tmp_path / "files").mkdir()
+    noise = np.random.default_rng(1).integers(0, 255, (512, 256, 3), np.uint8)
+    Image.fromarray(noise).save(tmp_path / "files/ab12.webp", quality=95)
+    Image.new("RGB", (64, 64)).save(tmp_path / "files/cd34.webp")
+    at = {"stone_a.webp": "../../../../files/ab12.webp", "brush_b.webp": "../../../../files/cd34.webp", "tree_c.gzb": "../../../../files/ef56.gzb"}
+    assert publish.small(at, tmp_path) == ["stone_a.webp"]
+    assert Image.open(tmp_path / "files/ab12.half.webp").size == (128, 256)
+
+
 def test_a_visitor_lands_where_the_place_says(lab):
     q = good(view={"at": [35.16905, -5.2612 + 200 / 111_320 / .8175], "bearing": 150})
     put(lab.home, BLUE, view=q["view"])
