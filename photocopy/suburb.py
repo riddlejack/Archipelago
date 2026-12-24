@@ -364,10 +364,17 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
     for k, _, s in todo:  # whoever has a firm on the map in such a house has no shop window
         if s.props["class"] == "residential" and whose[k].props.get("subtype") in (None, "residential", "outbuilding"):
             whose[k].props["home"] = True
+    said, lost = w.data.get("tract") or {}, set()  # what is known of the garages of a subdivision (tract.py)
     known = [lanes_ is not None and len(lanes_.query(h, predicate="dwithin", distance=7)) > 0 for _, h, _ in todo]
-    if not todo or np.mean(known) > .3:
-        return []  # a map that has them has them all
+    if todo and np.mean(known) > .3:  # a map that has them has them all
+        some = [bool(said.get(whose[q[0]].props.get("id"))) for q in todo]
+        todo, known = ([v for v, ok in zip(q, some) if ok] for q in (todo, known))
+    if not todo:
+        return []
     for (k, h, s), there in zip(todo, known):
+        own = said.get(whose[k].props.get("id"))
+        if own is not None:
+            there = not own or lanes_ is not None and len(lanes_.query(shapely.Point(own["at"]), predicate="dwithin", distance=5)) > 0
         if there:
             continue
         c = shapely.get_coordinates(shapely.geometry.polygon.orient(shapely.Polygon(h.exterior).simplify(.3)))[:, :2]
@@ -404,13 +411,17 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
                 e = 1 if _luck(s.name or "", round(float(u) * 3)) < .5 else -1
                 start = m[i] + along * e * (long[i] / 2 - wide / 2 - .45)
             way, deep = n[i], 0.0
+        if own:
+            start, (x, z), wide, deep = np.array(own["at"]), own["along"], min(own["wide"] - .7, 5.4), 0.0
+            way = np.array([-z, x])
+            lost.add(whose[k].props["id"])
         ray = shapely.LineString([start + way * .3, start + way * 34])
         hit = ray.intersection(shapely.clip_by_rect(road, *ray.buffer(1).bounds))
         if hit.is_empty:
             continue
         run = shapely.Point(start).distance(hit)
         end = start + way * run
-        if run < 4 or knots is not None and len(knots.query(shapely.Point(end), predicate="dwithin", distance=surface.width_of(s) / 2 + 7)):
+        if run < 4 or knots is not None and len(knots.query(shapely.Point(end), predicate="dwithin", distance=surface.width_of(s) / 2 + (4 if own else 7))):
             continue
         line = shapely.LineString([start - way * (deep if deep else .15), end + way * .4])
         shape = line.buffer(wide / 2, cap_style="flat")
@@ -424,9 +435,13 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
         if shape.geom_type != "Polygon" or shape.area < 8:
             continue
         taken.append(shape)
-        if not deep:
+        if own:
+            lost.discard(whose[k].props["id"])
+        elif not deep:
             whose[k].props["garage"] = [round(float(v), 3) for v in (*start, *way, wide)]
-        out.append((shape, _luck(float(h.centroid.x), float(h.centroid.y), "tar") < TARRED.get(w.place.get("rc") or "", .12), start, way, wide, run))
+        tar = (own or {}).get("tar")  # as the picture from the air has it
+        out.append((shape, _luck(float(h.centroid.x), float(h.centroid.y), "tar") < TARRED.get(w.place.get("rc") or "", .12) if tar is None else tar, start, way, wide, run))
+    said.update({key: {} for key in lost})  # where no drive can come there is no garage either
     return out
 
 
