@@ -414,6 +414,8 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
   const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  // (and its bushes are fewer, larger and darker: cliffrose and oak among the boulders, where the flat has saltbush)
+  const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
     // what stands before this point stands nearer the eye
@@ -425,12 +427,12 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
     const best = float(0).toVar(), shade = float(0).toVar(), of = vec4(0, 0, 0, 1).toVar(), across = normalize(vec3(sight.z.negate(), 0, sight.x)).toVar();
     // they gather in some places and leave others bare, in clumps and in drifts: that is what is left of them from miles off
     const drift = texture(noiseTexture(), p.xz.div(61)).r.mul(0.45).add(texture(noiseTexture(), p.xz.div(19).add(0.31)).g.mul(0.3)).add(texture(noiseTexture(), p.xz.div(370).add(0.67)).b.mul(0.35)).toVar();
-    const thick = share.mul(dry ? smoothstep(0.38, 0.68, drift).mul(2.1).add(0.05) : smoothstep(0.32, 0.76, drift).mul(1.75).add(0.08)).clamp(0, 1).toVar();
+    const thick = share.mul(dry ? smoothstep(0.38, 0.68, drift).mul(2.1).add(0.05).mul(broken.mul(-0.33).add(1)) : smoothstep(0.32, 0.76, drift).mul(1.75).add(0.08)).clamp(0, 1).toVar();
     for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
       // (some stand together, large ones among small, and between such groups are a few small ones or none: evenly strewn they were a printed cloth)
       const group = sin(c.x.mul(0.93).add(sin(c.y.mul(0.53)).mul(2.1))).mul(sin(c.y.mul(0.79).add(sin(c.x.mul(0.41)).mul(1.9)))).mul(0.5).add(0.5).toVar();
-      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(broad).min(SQUARE * 0.62).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
+      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(dry ? broken.mul(0.23).add(1).mul(broad) : broad).min(SQUARE * 0.62).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
       const m = vec3(at.x, dot(at, lean).add(r.mul(0.6)), at.y).toVar(), here = step(h.z, thick.mul(group.mul(1.7).add(0.12))).toVar();
       const near = m.sub(sight.mul(dot(m, sight))).toVar(), seen = smoothstep(r.add(foot.mul(0.6)), max(r.sub(foot.mul(0.6)), 0), length(near)).mul(here).mul(r.div(r.add(foot.mul(0.35))).pow(2)).toVar();
       If(seen.greaterThan(best), () => {
@@ -446,6 +448,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
       best.mulAssign(mix(float(1), smoothstep(0.0, 0.10, length(at).oneMinus().sub(tufts.g.sub(0.28).mul(0.7)).add(0.12)), fine));
       lit.assign(mix(float(1), tufts.r.sub(0.5).mul(2.2).add(tufts.b.sub(0.5).mul(1.2)).add(at.y.mul(0.35)).add(1).clamp(0.25, 1.9), fine));
     });
+    if (dry) lit.mulAssign(broken.mul(-0.2).add(1));
     best.mulAssign(whole);
     shade.mulAssign(whole);
     // from low down they stand one behind another, and hide the ground between them long before each can be told from the next

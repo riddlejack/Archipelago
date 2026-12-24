@@ -262,7 +262,7 @@ export class Rocks {
     });
     const shapes = Array.from({ length: SHAPES }, (_, i) => breaks(i));
     for (const lot of R.lots) for (const l of lot.levels) {
-      const h = new Heap(l.cut, l.most, l.shade, shapes, (t) => R.skin(t, layers, MOSS[doc.plants?.kind ?? ''] ?? 0, grain, growth && doc.cliffs?.coat ? { low: doc.cliffs.coat.colours[0], at: (p, n, face, ...a) => coat(doc.cliffs!.coat!, growth, p, n, face, {}, ...a) } : null));
+      const h = new Heap(l.cut, l.most, l.shade, shapes, (t) => R.skin(t, layers, MOSS[doc.plants?.kind ?? ''] ?? 0, grain, growth && doc.cliffs?.coat && !doc.cliffs.coat.painted ? { low: doc.cliffs.coat.colours[0], at: (p, n, face, ...a) => coat(doc.cliffs!.coat!, growth, p, n, face, {}, ...a) } : null));
       lot.heaps.push(h);
       R.group.add(h.mesh);
     }

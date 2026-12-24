@@ -1308,6 +1308,39 @@ def hung(w) -> np.ndarray | None:
     return face & (rng.random(h.shape) < likely)
 
 
+SCRUB = np.array([.150, .118, .042])  # the colour a wall is told to wear where a mat of dry grass and low scrub lies on it: bluer than no rock but red ones, so that the viewer knows it (coat.ts)
+
+
+def _high(w, p: np.ndarray) -> tuple:
+    """How high up its wall each point lies, from 0 at the foot to 1 at the brink, and how much would grow there: none of it in the spray."""
+    hangs, g = w.data["hangs"], w.grids[0]
+    i, j = (np.clip(((p[:, k] - c + g.half) / g.cell / 4).astype(int), 0, hangs.shape[1] - 1) for k, c in ((2, g.cz), (0, g.cx)))
+    top, low, green = hangs[:, i, j].astype(float)
+    if w.data.get("ocean"):
+        green = green * np.interp(p[:, 1] + w.origin_elevation, [6, 16], [0, 1])
+    return (p[:, 1] - low) / np.maximum(top - low, 4), green * g.contains(p[:, 0], p[:, 2], 2)
+
+
+def matted(w, p: np.ndarray, N: np.ndarray) -> np.ndarray:
+    """How much of the rock at each point lies under a mat of dry grass and low scrub, 0 to 1: under the brink the land behind goes on down a wall that leans back, three quarters of it
+    covered, and ends along a ragged line about half way down; under that only its ledges wear it. How far down it comes is inferred."""
+    p = p.astype(float)
+    n = N[:, 1] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1), 1e-6)
+    share, green = _high(w, p)
+    turn = np.random.default_rng(43).normal(size=(6, 3)) * np.array([[.07], [.1], [.2], [.33], [.6], [1.0]])
+    ragged = np.sin(p @ turn.T + np.arange(6)) @ np.array([1, 1, .8, .7, .5, .4]) / 2.6  # (from tens of metres down to a few)
+    return np.clip(np.interp(share, [.3, .55, .8], [-.9, .1, .9]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .3, .6]) + .75 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
+
+
+def _wears(w) -> bool:
+    """Whether such a mat can be told from the rock by its colour, and is not moss (stones.grown), which is laid on by how the stone lies."""
+    from . import stones
+    if w.data.get("hangs") is None or w.data["rock"].stone is not None or stones.grown(w) > .05:
+        return False
+    c = np.median(np.concatenate([C[::max(1, len(C) // 500)] for _, _, C, _, _ in w.data["cliffs"]]), 0)
+    return bool(c[2] > .55 * c[0])
+
+
 def perched(w, most: int = 9000) -> np.ndarray | None:
     """The same bushes on the face of the rock itself, which stands out before the ground: rows like those of `w.data["trees"]`, held to the height they are given. The land behind a brink
     grows on down its wall: over most of the upper third, on the ledges and in the clefts under it, hardly at the foot. How tall each is, is inferred; the nearest come first."""
@@ -1323,16 +1356,12 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
         if not on.any():
             continue
         p = p.astype(float)
-        i, j = (np.clip(((p[:, k] - c + g.half) / g.cell / 4).astype(int), 0, hangs.shape[1] - 1) for k, c in ((2, g.cz), (0, g.cx)))
-        top, low, green = hangs[:, i, j].astype(float)
+        share, green = _high(w, p)
         d = p[Q]
         each = np.linalg.norm(np.cross(d[:, 2] - d[:, 0], d[:, 3] - d[:, 1]), axis=1).sum() / 2 / len(p)  # square metres of wall to a point
         n = N[:, :3] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1, keepdims=True), 1e-6)
-        share = (p[:, 1] - low) / np.maximum(top - low, 4)
         clump = np.sin(p @ turn.T + np.arange(5)).sum(1) / 1.6 + np.interp(share, [.3, .9], [-.9, .9]) + np.interp(n[:, 1], [-.1, .15, .6], [-1.5, 0, 1.4])
         likely = np.interp(share, [.2, .55, .85], [.02, .08, .6]) * np.interp(clump, [-.1, .9], [0, 1]) * green
-        if w.data.get("ocean"):  # (nothing with leaves stands in the spray)
-            likely = likely * np.interp(p[:, 1] + w.origin_elevation, [6, 16], [0, 1])
         m = on & (rng.random(len(p)) < likely * each)
         at.append(p[m]), up.append(n[m])
     if not at or not sum(map(len, at)):
@@ -1341,7 +1370,8 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
     k = rng.permutation(len(at))
     k = k[np.argsort(np.hypot(at[k, 0], at[k, 2]) // 60, kind="stable")][:4 * most]
     at, up = at[k], up[k]
-    h = .7 + 2.1 * rng.random(len(at)) ** 1.5
+    mat = _wears(w)
+    h = .7 + 2.1 * rng.random(len(at)) ** 1.5 if not mat else .45 + 1.9 * rng.random(len(at)) ** 2.2  # (in dry grass they are lower, a few great ones among many small)
     near, dead, keep = cKDTree(at), np.zeros(len(at), bool), []
     for a in range(len(at)):  # crown to crown
         if not dead[a]:
@@ -1354,6 +1384,9 @@ def perched(w, most: int = 9000) -> np.ndarray | None:
     row[:, 1], row[:, 3], row[:, 4], row[:, 5] = at[:, 1] - (.5 - .4 * lies) * h, h, h * rng.uniform(.45, .8, len(h)), trees.SHRUB
     row[:, 9:10] = trees.HELD
     upright._like(T, row, rng)
+    if mat:  # half of what stands in a dry wall is brown: last year's stalks, broom and heather out of flower; and salt and drought have grayed the rest
+        dry = rng.random(len(row)) < .45
+        row[:, 6:9] = np.where(dry[:, None], np.array([.120, .092, .048]) * rng.uniform(.7, 1.25, (len(row), 1)), row[:, 6:9] * [1.12, .84, 1.15])
     return row
 
 
@@ -1747,6 +1780,7 @@ def paint(w, out) -> str | None:
     if not w.data.get("cliffs"):
         return None
     told, rock, col = dress.rocks(w.data.get("seen_rock", {}), w.data.get("seen", {}), w.data.get("witness")), w.data["rock"], []
+    mat = _wears(w)
     for at, N, C, A, Q in w.data["cliffs"]:
         o = _order(len(at), Q)
         if told is not None:
@@ -1758,7 +1792,11 @@ def paint(w, out) -> str | None:
                 on = (np.clip((N[:, 1] - .42) / .16, 0, 1) * np.clip(1.6 - down / 9, 0, 1) * np.clip((1.16 - C[:, 1] / np.maximum(C[:, 0], 1e-3)) / .1, 0, 1))[:, None]
                 own = C @ dress.LUMA
                 C = C * (1 - on) + told.earth * (own / max(float(np.median(own)), 1e-3)).clip(.6, 1.5)[:, None] * on
+        if mat:
+            m = matted(w, at, N)[:, None]
+            C = C * (1 - m) + SCRUB * m
         col.append(np.column_stack([srgb8(C[o]), np.rint(A[o, 0] * 255).astype(np.uint8)]))
+    w.data["matted"] = mat
     return out.bin("c_col", np.vstack(col).T)
 
 
