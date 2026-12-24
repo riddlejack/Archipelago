@@ -192,10 +192,24 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     # peaks: a high skyline that is far off, not the bank across the road
     peaks = np.where(f.d[e.argmax(1)] > 1200, np.clip(sky, 0, 30), 0)
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
-    value += 1.1 * _horn(f, wall)
+    value += .6 * _horn(f, wall)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
+
+
+FAMED = 8  # languages with a name for it: the Matterhorn has 18 of them, Mont Blanc 14, and hardly any summit near them has three
+
+
+def _famed(peaks: list, f) -> np.ndarray:
+    """A summit that the whole world knows, where it can be seen: nobody who comes to Zermatt has his back to the Matterhorn."""
+    v, (x, y, z) = np.zeros(len(f.az)), f.eye
+    for p in peaks:
+        d = math.hypot(p["x"] - x, p["z"] - z)
+        up = math.degrees(math.atan2(p["y"] - y, d))
+        if up > 2 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
+            v = np.maximum(v, min(.5 + (up - 2) / 8, 1.2) * np.clip((30 - _between(f.az, math.degrees(math.atan2(p["x"] - x, z - p["z"])))) / 18, 0, 1))
+    return v
 
 
 def _horn(f, wall: np.ndarray) -> np.ndarray:
@@ -574,12 +588,15 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     halls = eastern.halls(w.place.get("cc") or "", all_) | eastern.keeps(w, all_)  # (the map has no height for the Hall of Supreme Harmony)
     for i, q in halls.items():
         tall[i] = max(tall[i], q["height"] + q.get("stand", 0))
+    court = next((q["chief"] for q in halls.values() if q.get("chief") is not None and q["chief"].contains(Point(0, 0))), None)
     falls = any(q.get("great") for q in w.data.get("falls") or [])  # (nobody goes to Niagara for the visitor centre)
     out, south = [], w.place.get("cc") in ("CN", "TW", "HK", "MO", "KR", "KP", "VN")
     listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
     for i, (f, c, h, mill) in enumerate(zip(near, mid, tall, mills)):
         asked = f.geom.distance(Point(0, 0)) < 12
+        if court is not None and i in halls:  # whoever gives the middle of a palace has not asked for the queen's bedroom, which happens to stand there
+            asked = "chief" in halls[i]
         grand = mill or i in halls and (asked or halls[i]["great"]) or f.props.get("class") in SIGHTS or (bool(f.name) and any(f.geom.contains(p) for p in famed))  # Chichen Itza's pyramid is a building of no class with a monument's name in it
         if asked and f.name and f.geom.area > 150:  # the Potala is on the map as an outline with a name and nothing more, Notre-Dame as ten metres high
             grand, h = grand or any(f.geom.distance(p.geom) < 12 for p in listed), max(h, _above(w, f.geom))
@@ -900,6 +917,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
+    famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
     for x, z in [*map(tuple, P), *decks, *map(tuple, signs)]:
@@ -907,7 +925,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
