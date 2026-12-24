@@ -662,7 +662,7 @@ def lay(w) -> None:
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
     meets.find(B)
-    _dig(w, B)
+    dig(w, B)
     surveyed = sum(bool(b.more.get("seen")) for b in B)
     named = [b.name for b in B if b.name]
     w.note("bridges", "mapped", "OpenStreetMap contributors, via Overture Maps", f"{len(B)}" + (f", {', '.join(dict.fromkeys(named))[:160]}" if named else "") + ": where they are, their outline and often their kind"
@@ -1088,7 +1088,7 @@ def landings(w, more=14.0):
     return shapely.union_all(out) if out else None
 
 
-def _dig(w, B) -> None:
+def dig(w, B) -> None:
     """Take the ground down where it would come through a deck."""
     g = w.grids[0]
     for b in B:
@@ -1103,7 +1103,7 @@ def _dig(w, B) -> None:
         from scipy.spatial import cKDTree
         i = cKDTree(b.c).query(np.column_stack([x, z]))[1]
         end = np.minimum(b.s[i], b.length - b.s[i])
-        cap = b.y[i] - (np.minimum(.03 + .05 * end, .15) if b.more.get("flush") else np.minimum(.12 + .25 * end, .6))
+        cap = b.y[i] - (np.minimum(.03 + .05 * end, .15) if b.more.get("flush") else np.minimum(.05 + .12 * end, .6))
         G = w.ground[0]
         G[m] = np.minimum(G[m], cap)
 

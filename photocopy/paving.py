@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import apron, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface
+from . import apron, bridges, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -1062,6 +1062,20 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
     `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's; `but`: what is laid level already, where those walls have no say."""
     at, up, broad = [], [], []
+    tips = [(b.c[-e], float(b.y[-e]), float(np.asarray(b.half)[-e])) for b in w.data.get("bridges") or [] if b.road is not None and not b.rail for e in (0, 1)]
+    tree_ = shapely.STRtree([shapely.Point(*c) for c, _, _ in tips]) if tips else None
+
+    def decks(s, y):
+        if tree_ is None or s.props.get("class") not in surface.CARRIAGE:
+            return None
+        more = np.zeros(len(y))
+        for e in (0, -1):
+            p = shapely.Point(s.geom.coords[e][:2])
+            near = [(abs(tips[i][1] - y[e]), tips[i][1] - y[e]) for i in tree_.query(p, predicate="dwithin", distance=9) if math.dist(tips[i][0], p.coords[0]) < max(tips[i][2] - 1.5, 1.2)]
+            if near and (off := min(near))[0] < 1.2:
+                far = np.arange(len(y)) * s.geom.length / max(len(y) - 1, 1)
+                more += off[1] * np.clip(1 - (far if e == 0 else far[::-1]) / min(14, max(s.geom.length, 1)), 0, 1) ** 2
+        return more
     for s, reach, *by in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
         brink = np.zeros(n, bool)
@@ -1087,6 +1101,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
             one = _climbs(y if y[-1] > y[0] else -y)
             if np.abs(np.abs(one) - np.abs(y)).max() < 1:
                 y = one if y[-1] > y[0] else -one
+        if (ends := decks(s, y)) is not None:  # it comes to a bridge at the height of the deck
+            y = y + ends
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
@@ -1149,13 +1165,20 @@ def even(w, points: np.ndarray, runs: list) -> None:
     _grade(w, out, .9, 1.8, most=2.8, beside=BESIDE)
 
 
+def _lonely(s, houses) -> bool:
+    """Whether fewer than two houses stand by most of a road: a highway past a village has no pavement."""
+    at = shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, max(3, int(s.geom.length / 10))))
+    return houses is None or np.median(np.bincount(houses.query(at, predicate="dwithin", distance=22)[0], minlength=len(at))) < 2
+
+
 def sections(w, plan: Plan) -> None:
     """What every street holds from kerb to kerb (lanes.py), kept in its properties for the paint and the traffic."""
-    t, kerbed = strips.traffic(w), {id(s) for s in plan.kerbed}
+    t, kerbed, small = strips.traffic(w), {id(s) for s in plan.kerbed}, embank.village(w)
+    houses = shapely.STRtree(plan.houses) if plan.houses else None
     for s in plan.roads:
         u = _seed(s)
         town = id(s) in kerbed or not s.props.get("country")
-        s.props["walked"] = id(s) in kerbed and s.props.get("lawn") is None
+        s.props["walked"] = id(s) in kerbed and s.props.get("lawn") is None and not (small and s.props["class"] in BIG and _lonely(s, houses))
         s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
 
 
@@ -1436,6 +1459,8 @@ def lay(w) -> None:
     plan = Plan(w)
     before = w.ground[0].copy()
     level(w, plan)
+    if w.data.get("bridges"):  # the street comes up to the deck, and goes no farther
+        bridges.dig(w, w.data["bridges"])
     ledge.lay(w, before)
     _unheld(w)
     strips = embank.brinks(w, [(q.geom, surface.width_of(q) / 2) for q in {id(q): q for q in [q for q, _ in unkerbed(w, plan)] + [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and
