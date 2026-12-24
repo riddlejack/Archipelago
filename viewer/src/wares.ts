@@ -14,6 +14,8 @@ const rnd = (i: number, j = 0): number => { const s = Math.sin(i * 127.1 + j * 3
 const FRUIT: [number, number[]][] = [[0.04, [0xd97a16, 0xe58d1e]], [0.045, [0xb01f16, 0xc42a1a]], [0.05, [0x8fae2f, 0x9bb83a]], [0.036, [0xe0c02a, 0xd9b41e]], [0.05, [0x3d6b2a, 0x4a7a30]], [0.045, [0x4a2148, 0x3a1a3a]], [0.05, [0xd8d2b8, 0xc9c09a]], [0.045, [0xc4501e, 0xd9601f]]];
 /** clothes on a rail, bolts of cloth, plastic ware */
 const DYES = [0x2f3f5f, 0xb23a2a, 0xe0d6c0, 0x3f7a55, 0x8a3f7a, 0x1f2023, 0xc96a2e, 0x6f8fb0, 0xd9a62e, 0x7a6a5a], WORN = [0x23262d, 0x2e3b54, 0x4d5f7a, 0x8b8d8c, 0xd9d4c8, 0x5a5348, 0x7b2f2c, 0xb9a88c, 0x3c4a3c, 0xa8b4bd, 0x1b1b1d, 0xc7b2a6], LOUD = [0xc4231c, 0x1f63b8, 0xe0b01a, 0x2c8a4a, 0xd65a9a, 0xe8e6e0, 0xe8751a];
+/** the backs of books, the glaze of cups and pots, picture cards, shoes */
+const BINDINGS = [0x7b2f2c, 0x2e3b54, 0xd9d0b8, 0x2f4f3f, 0x1f2023, 0xb0522a, 0xc9a24a, 0x55738a, 0xe6e2d6, 0x6a3a4a, 0x8f8a7c, 0xa8322a], GLAZE = [0xe6e2d8, 0x35566f, 0xb06a42, 0x7f9a86, 0x2b2d30, 0xc9a86a], CARDS = [0x6fa3c4, 0xc98f52, 0x4f7a4a, 0xd9c79a, 0x8a4a3a, 0x3f5f8a, 0xb9c4c9], LEATHER = [0x1b1a1a, 0x4a2c1a, 0x7a4a28, 0x23304a, 0xb9b4aa, 0x6a1f1f, 0x9a8462];
 const PETALS = [0xd8386a, 0xf0c02c, 0xf3efe6, 0xc4231c, 0x8a4fb0, 0xf08a4a, 0xe88ab0];
 
 /** A tub or a pail with an open top. */
@@ -38,6 +40,14 @@ const stacks = (k: Soft, near: boolean, piles: [number, number, number][]): void
     for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.turned([[0.034, y + 0.02], [0.034, y + 0.17], [0.013, y + 0.22], [0.013, y + 0.262], [0, y + 0.264]], x - 0.14 + i * 0.093, 0.21 + j * 0.09, 8);
   }
 });
+
+/** A trestle under a cloth: its top, and the cloth down to `hem` over the ground, in soft folds, with the legs below it. */
+const trestle = (k: Soft, near: boolean, hem: number): void => {
+  const fold = (u: number, v: number): number => (0.012 * Math.sin(u * 31 + 1.3 * Math.sin(u * 9)) + 0.008 * Math.sin(u * 67)) * v ** 0.7, n = near ? 44 : 5, drop = 0.768 - hem;
+  k.own(STEEL, 0.5, 0.6); for (const x of [-0.56, 0.56]) for (const z of [0.18, 0.62]) k.bar([[x, 0, z], [x, 0.75, z]], 0.014, 0.014, near ? 6 : 3);
+  k.dye(WHITE, 0.95).soft(1.3, 0.02, 0.56, 0, 0.763, 0.4, 0.006).skin(n, near ? 4 : 1, (u, v) => [(u - 0.5) * 1.302, 0.768 - v * drop, 0.683 + 0.012 * v + fold(u, v)]);
+  for (const e of [-1, 1]) k.skin(near ? 18 : 2, near ? 4 : 1, (u, v) => [e * (0.652 + 0.012 * v + fold(u * 0.45 + e, v)), 0.768 - v * drop, 0.4 - e * (u - 0.5) * 0.57 * (1 + 0.04 * v)]);
+};
 
 /** Each stands with its back at z 0.1, on the wall's side, and is about 1.3 m wide. */
 const WARES = {
@@ -90,11 +100,43 @@ const WARES = {
       for (const e of [-1, 1]) k.bar([[x + e * 0.13, y - 0.1, z], [x + e * 0.2, y - 0.24, z + 0.01], [x + e * 0.215, y - (i === 1 ? 0.3 : 0.55), z + 0.03]], 0.05, 0.04, near ? 8 : 4);
     });
   }, 22, 130, 0.6, 1.0, 40),
-  /** a trestle under a cloth with small things in rows on it */
+  /** a trestle with trays of books on it, their backs up, and some lying flat before them */
+  books: () => gear((k, near) => {
+    trestle(k, near, 0.3);
+    for (let i = 0; i < 3; i++) {
+      const x0 = (i - 1) * 0.43;
+      k.own(WOOD, 0.85); for (const e of [-1, 1]) k.soft(0.41, 0.11, 0.012, x0, 0.83, 0.32 + e * 0.115, 0.003).soft(0.012, 0.11, 0.23, x0 + e * 0.2, 0.83, 0.32, 0.003);
+      if (!near) { for (let q = 0; q < 4; q++) k.own(BINDINGS[(i * 5 + q * 3) % BINDINGS.length], 0.8).box(0.088, 0.17, 0.13, x0 - 0.14 + q * 0.094, 0.87, 0.32); continue; }
+      for (let q = 0, x = x0 - 0.185; x < x0 + 0.17; q++) {
+        const t = 0.012 + 0.026 * rnd(q, i), h = 0.165 + 0.05 * rnd(q, i + 4), d = 0.11 + 0.035 * rnd(q, i + 8), hue = BINDINGS[Math.floor(rnd(q >> 1, i + 12) * BINDINGS.length)];
+        k.own(hue, 0.75).box(t, h, d, x + t / 2, 0.785 + h / 2, 0.32, 0, 0, -0.07 - 0.05 * rnd(q, 3)).own(0xe4dcc6, 0.9).box(t * 0.7, 0.002, d * 0.9, x + t / 2 + h * 0.045, 0.7865 + h, 0.322);
+        x += t + 0.003;
+      }
+    }
+    for (let i = 0; i < 6; i++) for (let q = 0, n = near ? 1 + Math.floor(3 * rnd(i, 21)) : 1; q < n; q++) { const w = 0.125 + 0.03 * rnd(i, q), hue = BINDINGS[Math.floor(rnd(i * 3 + q, 22) * BINDINGS.length)], y = 0.785 + q * 0.024; k.own(0xe4dcc6, 0.9).box(w - 0.006, 0.016, 0.175, (i - 2.5) * 0.205, y, 0.56).own(hue, 0.6).box(w, 0.004, 0.185, (i - 2.5) * 0.205, y + 0.01, 0.56); if (near && q === n - 1) k.own(rnd(i, 23) < 0.5 ? 0xe9e4d4 : 0x23262d, 0.7).box(w * 0.7, 0.0015, 0.03, (i - 2.5) * 0.205, y + 0.0126, 0.51); }
+  }, 20, 110, 0.5, 0.9, 40),
+  /** a trestle with mugs, bowls, vases and candles, and a turning stand of cards at one end */
   table: () => gear((k, near) => {
-    k.dye(WHITE, 0.92).soft(1.3, 0.025, 0.56, 0, 0.76, 0.4, 0.006).skin(near ? 24 : 3, 1, (u, v) => [(u - 0.5) * 1.3, 0.765 - v * 0.6, 0.682 + 0.014 * Math.sin(u * 50) * v]).skin(1, 1, (u, v) => [-0.651, 0.765 - v * 0.6, 0.12 + u * 0.56]).skin(1, 1, (u, v) => [0.651, 0.765 - v * 0.6, 0.12 + u * 0.56]);
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 3; j++) { const h = 0.05 + 0.13 * rnd(i, j) + (2 - j) * 0.04; k.own(rnd(i, j + 9) < 0.5 ? LOUD[Math.floor(rnd(i + 3, j) * 7)] : DYES[Math.floor(rnd(i, j + 3) * 10)], 0.7).soft(0.1 + 0.05 * rnd(j, i), h, 0.09 + 0.04 * rnd(i, j + 5), (i - 3) * 0.18, 0.773 + h / 2, 0.21 + j * 0.18, 0.006, 0, (rnd(i, j + 2) - 0.5) * 0.4); }
+    trestle(k, near, 0.05);
+    const n = near ? 14 : 6, pot = (x: number, z: number, r: number, h: number, hue: number, form: number): Soft => k.own(hue, 0.3).turned(([[[0.8, 0], [1, 0.1], [1, 1], [0.93, 1], [0.93, 0.15], [0, 0.12]], [[0.4, 0], [0.45, 0.12], [0.85, 0.55], [1, 1], [0.95, 1], [0.78, 0.55], [0, 0.2]], [[0.55, 0], [1, 0.35], [0.9, 0.6], [0.38, 0.82], [0.5, 1], [0.42, 1], [0.3, 0.84]]][form] as [number, number][]).map(([a, b]): [number, number] => [a * r, 0.773 + b * h]), x, z, n);
+    for (let i = 0; i < 6; i++) { pot(-0.56 + i * 0.125, 0.6, 0.038, 0.088, GLAZE[i < 3 ? 0 : 2], 0); if (near) k.bar([[-0.52 + i * 0.125, 0.845, 0.6], [-0.497 + i * 0.125, 0.835, 0.6], [-0.497 + i * 0.125, 0.8, 0.6], [-0.523 + i * 0.125, 0.79, 0.6]], 0.006, 0.006, 5); }
+    for (let i = 0; i < 4; i++) pot(-0.5 + i * 0.19, 0.42, 0.075 + 0.012 * rnd(i, 1), 0.065, GLAZE[(i * 2 + 1) % 6], 1);
+    for (let i = 0; i < 4; i++) pot(-0.52 + i * 0.2, 0.22, 0.055 + 0.02 * rnd(i, 2), 0.17 + 0.09 * rnd(i, 3), GLAZE[(i * 3 + 2) % 6], 2);
+    // (the cards: two to each side of a post, four high)
+    k.own(STEEL, 0.4, 0.7).bar([[0.45, 0.77, 0.38], [0.45, 1.42, 0.38]], 0.01, 0.01, near ? 6 : 3).turned([[0, 0.79], [0.11, 0.78], [0.11, 0.773]], 0.45, 0.38, near ? 14 : 6);
+    for (let q = 0; q < 4; q++) for (let j = 0; j < 4; j++) { const a = (q * TAU) / 4 + 0.4, y = 0.9 + j * 0.135, x = 0.45 + Math.sin(a) * 0.085, z = 0.38 + Math.cos(a) * 0.085; if (!near) { if (!j) k.own(CARDS[q], 0.6).box(0.15, 0.5, 0.006, x, 1.1, z); continue; } const u = Math.cos(a), v = -Math.sin(a); for (const e of [-1, 1]) k.own(CARDS[(q * 5 + j * 3 + (e > 0 ? 2 : 0)) % CARDS.length], 0.45).box(0.074, 0.105, 0.005, x + u * e * 0.041, y, z + v * e * 0.041, 0, a); }
+  }, 22, 110, 0.5, 0.9, 40),
+  /** pairs of shoes on three steps */
+  shoes: () => gear((k, near) => {
+    k.own(WOOD, 0.8); for (let j = 0; j < 3; j++) k.soft(1.24, 0.022, 0.3, 0, 0.24 + j * 0.25, 0.66 - j * 0.21, 0.005); for (const x of [-0.6, 0.6]) k.soft(0.022, 0.76, 0.05, x, 0.38, 0.16, 0.004).bar([[x, 0.02, 0.78], [x, 0.76, 0.16]], 0.016, 0.016, near ? 6 : 3);
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 5; i++) {
+      const hue = LEATHER[Math.floor(rnd(i + j * 5, 31) * LEATHER.length)], sport = rnd(i + j * 5, 32) < 0.4, x = (i - 2) * 0.235, y = 0.251 + j * 0.25, z = 0.67 - j * 0.21;
+      if (!near) { k.own(hue, 0.6).soft(0.17, 0.08, 0.24, x, y + 0.04, z, 0.02); continue; }
+      for (const e of [-1, 1]) k.own(sport ? 0xe9e6de : 0x2a211b, 0.7).soft(0.078, sport ? 0.026 : 0.014, 0.265, x + e * 0.048, y + 0.012, z, 0.006).own(hue, sport ? 0.8 : 0.35).ball(0.037, 0.034, 0.07, x + e * 0.048, y + 0.032, z + 0.062, 9).ball(0.034, 0.05, 0.075, x + e * 0.047, y + 0.043, z - 0.055, 9).own(0x15120f, 0.95).ball(0.024, 0.012, 0.045, x + e * 0.047, y + 0.088, z - 0.062, 7);
+    }
   }, 20, 110, 0.5, 0.9, 35),
+  /** suitcases that stand on their wheels */
+  luggage: () => gear((k, near) => { [[-0.48, 0.44, 0.68], [-0.08, 0.37, 0.56], [0.24, 0.31, 0.46], [0.52, 0.2, 0.34]].forEach(([x, w, h], i) => { const hue = [0x23262d, 0x7b2f2c, 0x2e4a5f, 0xa8936a][i], z = 0.36 + 0.05 * (i % 2); k.own(hue, 0.5).soft(w, h, w * 0.55, x, h / 2 + 0.05, z, 0.035).own(0x18191b, 0.6); for (const e of [-1, 1]) k.box(0.04, 0.05, w * 0.45, x + e * w * 0.38, 0.026, z); if (near) { for (let q = 0; q < 5; q++) k.own(hue, 0.45).soft(0.018, h * 0.86, 0.012, x + (q - 2) * w * 0.17, h / 2 + 0.05, z + w * 0.275, 0.005); } k.own(STEEL, 0.35, 0.8).bar([[x - w * 0.22, h + 0.04, z - w * 0.2], [x - w * 0.22, h + 0.3, z - w * 0.2], [x + w * 0.22, h + 0.3, z - w * 0.2], [x + w * 0.22, h + 0.04, z - w * 0.2]], 0.009, 0.009, near ? 6 : 3); }); }, 18, 100, 0.5, 0.85, 35),
   /** flowers in pails on two steps */
   flowers: () => gear((k, near) => {
     k.own(WOOD, 0.85).soft(1.3, 0.3, 0.3, 0, 0.15, 0.25, 0.01);
@@ -138,8 +180,8 @@ type Ware = keyof typeof WARES;
 
 /** what stands before a shop that sells these, by goods.ts */
 const OUT: Record<string, Ware[]> = {
-  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['table'], chemist: ['board'], books: ['table', 'table', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
-  fabrics: ['bolts', 'bolts', 'table'], general: ['table', 'table', 'plastics'], luggage: ['table'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
+  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['shoes'], chemist: ['board'], books: ['books', 'books', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
+  fabrics: ['bolts', 'bolts', 'table'], general: ['table', 'table', 'plastics'], luggage: ['luggage'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
 }, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts', 'bolts'] };
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 const share = (s: Record<string, number>, cc: string, or: number): number => { for (const k in s) if (k.includes(cc)) return s[k]; return or; };
