@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import arena, earth, things
+from photocopy import arena, earth, kit, things
 from photocopy.raster import Grid
 
 OVAL = {"is": "amphitheatre", "of": "stone", "colour": "#c2b294", "size": [133, 101], "arena": [68, 38], "bays": 60, "storeys": [9.5, 9.5]}
@@ -46,10 +46,9 @@ def test_an_amphitheatre_fills_its_oval_and_leaves_the_sand_free():
 
 def test_a_bar_of_stone_is_no_steel_member():
     bar = {"is": "bar", "from": [0, 1, 0], "to": [6, 1, 0], "wide": 0.4, "deep": 0.2}
-    k, P, N, T = made(bar | {"of": "stone"})
-    assert not k.members and len(T) == 12 and np.allclose(np.ptp(P, 0), (6, 0.2, 0.4))
-    assert (((P - (3, 1, 0)) * N).sum(1) > 0).all()
-    assert len(things.make([bar | {"of": "metal", "colour": "#444444"}]).members) == 1
+    steel, stone = things.make([bar | {"of": "metal", "colour": "#444444"}]), things.make([bar | {"of": "stone", "colour": "#98584a"}])
+    assert len(steel.members) == len(stone.members) == 1
+    assert kit.HEWN in stone.members[0] and kit.HEWN not in steel.members[0]  # no rivets
 
 
 def test_the_same_ruin_each_time():
@@ -118,3 +117,30 @@ def test_a_great_sight_is_known_to_whoever_picks_a_spot_to_fish():
     frame = geo.Frame(13.4125, 103.8646)
     near = [m for b, e, m in crush.sights(SimpleNamespace(frame=frame)) if crush._far((20, -40), b, e) < m]
     assert near == [160]
+
+
+def test_the_walls_of_a_cleft_have_no_room_to_swell_and_those_of_a_wide_canyon_have(monkeypatch):
+    from photocopy import cliffs
+
+    g = Grid(100, 200)
+    x, z = g.centres()
+    h = np.where((abs(x + 40) < 3.5) | (abs(x - 40) < 20), 0, 50).astype(np.float32)
+    monkeypatch.setattr(cliffs, "_cache", {})
+    monkeypatch.setattr(cliffs, "_smooth", lambda w, r, s: h)
+    w = SimpleNamespace(grids=[g], data={})
+    monkeypatch.setattr(cliffs, "grid", lambda w, r: g)
+    room = cliffs._about(w, 0, 1., "room")
+    inner = abs(z) < 60
+    assert room[(abs(x + 40) < 5) & inner].max() < .4 and room[(abs(x - 40) < 24) & inner].min() > .9
+    # and none swells over the edge of what people cut
+    cliffs._cache.clear()
+    w.data["cut"] = [shapely.box(55, -10, 70, 10)]
+    room = cliffs._about(w, 0, 1., "room")
+    assert room[(abs(z) < 5) & (abs(x - 60) < 2)].max() < .3 and room[(z > 40) & inner & (abs(x - 60) < 2)].min() > .9
+
+
+def test_each_storey_of_an_amphitheatre_has_capitals_of_its_own():
+    three = {**OVAL, "storeys": [10, 10, 10]}
+    k, P, N, T = made(three)
+    plain = made({**three, "order": False})[0]
+    assert len(k.T) > len(plain.T) + 60 * 40 and len(k.T) < arena.MOST
