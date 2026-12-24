@@ -783,7 +783,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     let last = '';
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them
-      let word = !s?.name && roll(f.seed, 60 + q) < 0.88 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
+      let word = !s?.name && roll(f.seed, 60 + q) < 0.96 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
       if (word && word.name === last) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 103 + q * 7 + k));
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.name ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.name ? s.t : word?.t, pot = name ? FASCIA[kind] : PLAIN;
       last = name ?? '';
