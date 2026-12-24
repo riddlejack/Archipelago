@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import floor as underfoot, flora, garden, library, suburb, surface, trees, water
+from . import embank, floor as underfoot, flora, garden, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -226,7 +226,7 @@ def _calm(c: tuple) -> tuple:
 def _quayed(w, pools: list) -> float:
     """How much of the shore near by is a quay's wall, 0 to 1: along Venice's canals nothing roots."""
     near = shapely.box(*(np.array([-1, -1, 1, 1]) * w.grids[0].half + np.array([w.grids[0].cx, w.grids[0].cz] * 2)))
-    walls = [shapely.LineString(np.asarray(q[0])[:, :2]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    walls = [shapely.LineString(q[:, :2]) for q in embank.standing(w)]
     if not walls:
         return 0.0
     shore = sum(q["poly"].boundary.intersection(near).difference(near.boundary.buffer(2)).length for q in pools)
@@ -467,7 +467,7 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[town & (ndimage.distance_transform_edt(~built) * g.cell < 22) & (out < 60)] = 254
         out[built] = 255
     if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel")]:
-        out[(rasterize(trodden, g) > 0) & (out < 60)] = 255  # somebody has seen it bare
+        out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n

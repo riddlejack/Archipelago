@@ -14,7 +14,8 @@ import type { Seen } from './sat';
 const FAR = 160;
 const PURE = [0.35, 0.06, 0.02], CLEAR: Record<string, Rgb> = { sea: [0.006, 0.022, 0.04], lake: [0.012, 0.034, 0.034], river: [0.0075, 0.0135, 0.0118], pool: [0.02, 0.16, 0.22] };
 const RUNS = new Set(['river', 'stream', 'canal', 'tidal_channel', 'ditch', 'drain', 'brook']);
-const NOT = new Set(['physical', 'spring', 'waterfall', 'wastewater', 'human_made/fish_pass']);
+/** what the map calls water and is none: a strait or a bay is a name laid over sea and town alike */
+export const NOT = new Set(['physical', 'spring', 'waterfall', 'wastewater', 'human_made/fish_pass']);
 
 export type Water = Part & { shore: Shore | null; /** the middle square's banks, and how high its water stands */ far: Pick<Shore, 'banks' | 'wet' | 'level'> | null; /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
 
@@ -26,7 +27,7 @@ function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
 
 const median = (a: number[]): number => a.sort((p, q) => p - q)[a.length >> 1] ?? 0;
 const quantile = (a: number[], f: number): number => a.sort((p, q) => p - q)[Math.floor((a.length - 1) * f)] ?? 0;
-const tagOf = (s: Shape): string => String(s.props.subtype ?? s.props.class ?? 'water');
+export const tagOf = (s: Shape): string => String(s.props.subtype ?? s.props.class ?? 'water');
 /** A town's drinking water, kept up on a hill in a tank with a lid: the map has it as a lake, and nobody there sees any water. */
 export function lidded(plot: Plot, s: Shape): boolean {
   if (s.kind !== 3) return false;

@@ -2,7 +2,7 @@
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
-import { BUSTLE, crowds, type Crowds } from './crowds';
+import { BUSTLE, crowds, greeting, type Crowds } from './crowds';
 import type { Coming, WorldDoc } from '../load';
 import { EACH, afield, crossings } from './afield';
 import { measured, risen } from './rise';
@@ -111,7 +111,7 @@ function living(buildings: Shape[], cc: string): Living {
 /** What is said of the land and not of the people, in a kit's papers. */
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
-function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, { walls, sight }: ReturnType<typeof framing>, busy: CrushDoc[]): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
+function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, { walls, sight }: ReturnType<typeof framing>, busy: CrushDoc[], signs: readonly number[]): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
   const posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
   const stand = (v: (typeof views)[0]) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
@@ -173,13 +173,22 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     for (const [x, z, , r] of trunks) { const dx = x - v.x, dz = z - v.z, f = dx * ux + dz * uz, e = -dx * uz + dz * ux; if (f > 13 && f < 60 && r > 1) for (let k = Math.max(0, Math.ceil(((e - r) / f / 0.19) * 10 + 9.5)); k < 20 && k <= ((e + r) / f / 0.19) * 10 + 9.5; k++) cut[k] = 1; }
     return cut.reduce((n, q) => n + q, 0) / 20;
   };
+  // (and the houses that only stand in this part of the world: gables of timber, black boards, painted iron)
+  const known = (v: { x: number; z: number; yaw: number }): number => {
+    const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180);
+    let n = 0;
+    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(16, 0.9 * f + 3)) n += f < 32 ? 1 : 0.5; }
+    return Math.min(1, n / 4);
+  };
+  // (and a town on canals is known by them: Amsterdam, Bruges, Venice)
+  const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), moored = (v: { x: number; z: number; name: string }): boolean => v.name.startsWith('Beside ') && canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; });
   const shopping = held.some((q) => sight(q.v).street > 0.15);
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
     return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - 5 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55))
-      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 2.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35);
+      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 2.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 1.1 * known(v);
   };
-  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? 1.8 * Math.min(1, sight(q.v).built / 0.18) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (with a wall at one's shoulder one turns a little to the other side)
   for (const [i, q] of ranked.entries()) if (i < 12 && q.least > 0.12) for (const turn of [-9, 9]) { const p = stand({ ...q.v, yaw: +((q.v.yaw + turn + 360) % 360).toFixed(1) }), w = worth(p) - 0.12; if (w > ranked[i].worth) ranked[i] = { ...p, worth: w }; }
@@ -187,7 +196,11 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   const all = ranked.map((q, i) => {
     if (i < 14) for (const s of [4, 8, 12, 16]) { const p = q.on(s), w = p ? worth(p) - 0.03 * s : -99; if (p && w > q.worth + 0.15) q = { ...q, ...p, worth: w }; }
     return q;
-  }).sort((a, b) => b.worth - a.worth), got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
+  }).sort((a, b) => b.worth - a.worth);
+  // (where one canal follows on another the town is known by them, and the best quay comes before its best street)
+  const quays = all.filter((q) => moored(q.v)), quay = quays.length > 3 ? quays.find((q) => q.least < 0.2 && q.worth > 7) : undefined;
+  if (quay) all.unshift(...all.splice(all.indexOf(quay), 1));
+  const got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
   for (const q of all) if (got.length < 4 && off(q, 45) && got.every((g) => g.v.name !== q.v.name)) got.push(q);
   for (const q of all) if (got.length < 3 && off(q, 45)) got.push(q);
   // (whoever comes to a town on the water is shown it)
@@ -367,16 +380,28 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
 
-  const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 };
+  let s = sun(lat, lon, ms);
+  const T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 };
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE; };
-  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, wet.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy);
+  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, wet.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls, frame_.walls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy, built.signs ?? []);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
-  const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
+  const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], others = best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
+  // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
+  const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
+  // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
+  if (views[0] && !(main && great)) {
+    const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt) - 0.12 * Math.max(0, (noon - 1.5 * 3.6e6 - t) / 3.6e6); }, was = ms; // (nor before people are about)
+    let most = worth(was) + 0.12;
+    for (let t = noon - 3.5 * 3.6e6; t <= noon + 5.5 * 3.6e6; t += 1.2e6) if (sun(lat, lon, t).alt > Math.min(16, aim * 0.8) && worth(t) > most && !dark(t)) { most = worth(t); ms = t; }
+    s = sun(lat, lon, ms);
+  }
+  const m = moon(lat, lon, ms);
   mark('views');
+  greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views) : [];
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);

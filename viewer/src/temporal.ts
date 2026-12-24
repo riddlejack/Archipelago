@@ -5,8 +5,8 @@
 // adds this frame's samples to it. At rest that is more samples a pixel than 4x MSAA takes, of the shading as well as the
 // edges, for a quarter to a half of the pixels drawn.
 //
-// What it follows is the camera, from the depth drawn: there are no motion vectors, so no material has to know. Things that
-// move by themselves (leaves, water, people, birds) are caught by four tests instead:
+// What it follows is the camera, from the depth drawn, and what tells of its own steps (WHAT MOVES). Other things that
+// move by themselves (leaves, water, birds) are caught by four tests instead, so no material has to know:
 //
 //   the range       what was kept has to lie within the colours round the pixel now (their mean and spread, Salvi 2016);
 //                   what does not is pulled to that range, and trusted less from then on, so a changed pixel is this
@@ -20,6 +20,8 @@
 // ripples is a flat blue. A material that moves by itself may say so in the alpha it leaves in the scene's picture: 1 is
 // still, under a half or over one and a half moves (markMoving does it to a material), and where it moves the past weighs `movers` samples at
 // most. That is a handful of frames: smooth edges, and ripples that are this moment's.
+// People and cars go too far in a frame for that: their past is not under them any more. They say how far they went (motion.ts), are looked for where
+// they were, and keep as long a past as what stands still under a camera that moves. At an outline what counts is the step of the nearest thing there.
 //
 // FLICKER. A rail thinner than a sample is hit in one frame and missed in the next, and in the frames that miss it nothing
 // round the pixel has its colour: held to the range alone, its past is pulled away and the rail goes, or breaks into dots. So
@@ -90,6 +92,7 @@ import {
   type Texture,
   type WebGPURenderer,
 } from 'three/webgpu';
+import { FOLLOWED, last as before, packed, unpacked } from './motion';
 import { Fn, If, abs, bool, context, dot, exp, exp2, float, floor, ivec2, log2, max, min, mix, output, outputStruct, property, screenUV, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -247,7 +250,8 @@ type Marked = NodeMaterial & { outputNode: N };
  * alpha under it down by its own; one that is not writes 2, in the scene's pass alone. So under 1 the alpha is how much of what stands
  * in the depth shows through whatever hangs before it, and finish.ts shades the corners of no more than that. A
  * material whose blending is its own business (additive, multiplied) is left alone. Where only some of what it draws moves,
- * `userData.moves` says how much of it, 0 to 1.
+ * `userData.moves` says how much of it, 0 to 1. `userData.step` is how far it went, for motion.ts; `userData.under`: glass on something that tells its
+ * step, which leaves standing what that says.
  */
 export function markMoving(material: Material): (() => void) | null {
   const m = material as Marked;
@@ -256,6 +260,7 @@ export function markMoving(material: Material): (() => void) | null {
     // light in the air (casters.ts `adds`) hides nothing: its whole square would else count as see-through, and shade be left out of it
     // (and so does a shade lying on the ground: `lies`)
     if (m.userData.adds || m.userData.lies) return null;
+    const under = FOLLOWED && m.userData.under === true;
     const was = { blending: m.blending, blendSrc: m.blendSrc, blendDst: m.blendDst, blendEquation: m.blendEquation, blendSrcAlpha: m.blendSrcAlpha, blendDstAlpha: m.blendDstAlpha, blendEquationAlpha: m.blendEquationAlpha };
     if (m.blending === NormalBlending) {
       m.blendSrc = m.premultipliedAlpha ? OneFactor : SrcAlphaFactor;
@@ -263,7 +268,7 @@ export function markMoving(material: Material): (() => void) | null {
       m.blendEquation = AddEquation;
     }
     m.blendSrcAlpha = ZeroFactor;
-    m.blendDstAlpha = OneMinusSrcAlphaFactor;
+    m.blendDstAlpha = under ? OneFactor : OneMinusSrcAlphaFactor;
     m.blendEquationAlpha = AddEquation;
     m.blending = CustomBlending;
     m.needsUpdate = true;
@@ -276,7 +281,7 @@ export function markMoving(material: Material): (() => void) | null {
   const was = m.outputNode;
   // (in the scene's pass alone, known by its context: the lake's mirror reads this alpha as what stands before the sky)
   const own: N = was ?? output;
-  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, m.userData.moves ? float(1).add(m.userData.moves as N) : 2) : own))();
+  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, FOLLOWED && m.userData.step ? packed(m.userData.step as N) : m.userData.moves ? float(1).add(m.userData.moves as N) : 2) : own))();
   m.needsUpdate = true;
   return () => {
     m.outputNode = was;
@@ -399,9 +404,13 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const z: N = float(SKY).toVar();
       const own: N = float(SKY).toVar();
       const moves: N = bool(false).toVar();
+      const who: N = ivec2(base).toVar();
+      const goes: N = bool(false).toVar();
+      const led: N = bool(false).toVar();
       for (let y = -1; y <= 1; y++)
         for (let x = -1; x <= 1; x++) {
-          const s: N = litNow.load((ivec2(base).add(ivec2(x, y)) as N).clamp(ivec2(0), last)).toVar();
+          const here: N = (ivec2(base).add(ivec2(x, y)) as N).clamp(ivec2(0), last).toVar();
+          const s: N = litNow.load(here).toVar();
           const c: N = squeeze(s.rgb).toVar();
           taps.push({ x, y, c });
           m1.addAssign(c);
@@ -409,6 +418,11 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
           lo.assign(min(lo, c));
           hi.assign(max(hi, c));
           const d: N = farOf(s.a).toVar();
+          if (FOLLOWED)
+            If(d.lessThan(z), () => {
+              who.assign(here);
+              goes.assign(s.a.lessThan(-15));
+            });
           z.assign(min(z, d));
           if (!x && !y) {
             own.assign(d);
@@ -422,6 +436,16 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       const view: N = (vec3 as N)(at.x.mul(2).sub(1).add(uProj.z).div(uProj.x).mul(dist), float(1).sub(at.y.mul(2)).add(uProj.w).div(uProj.y).mul(dist), dist.negate());
       const clip: N = uBack.mul(vec4(view, sky.select(float(0), float(1)))).toVar();
       const was: N = vec2(clip.x.div(clip.w).mul(0.5).add(0.5), float(0.5).sub(clip.y.div(clip.w).mul(0.5))).toVar();
+      // ... and by how much it went there itself, where that is known
+      if (FOLLOWED)
+        If(goes, () => {
+          const told = unpacked(colourNode.load(who).a);
+          If(told.known, () => {
+            was.subAssign(told.step.div(before.size));
+            moves.assign(bool(false));
+            led.assign(bool(true));
+          });
+        });
       const speed: N = was.sub(at).mul(uOut).length().toVar();
       const held: N = float(0).toVar();
       const credit: N = float(0).toVar();
@@ -468,6 +492,8 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         // (over a half: what was kept has been missed since it was last seen)
         missed.assign(kept2.y.greaterThan(0.5));
         credit.assign(missed.select(kept2.y.sub(MISSED), kept2.y).mul(CREDIT).clamp(0, 1));
+        // (credit is for what stands and comes and goes. Whoever walks would lend theirs to the ground they leave, and flecks of a coat would stay on it)
+        if (FOLLOWED) credit.assign(led.select(float(0), credit));
         // hidden last frame: the farthest of the four samples there is still nearer than this
         If(uPast.greaterThan(1.5), () => {
           const c4: N = ivec2(floor(was.mul(uIn).sub(uJitterWas).sub(0.5)) as N);
@@ -492,10 +518,25 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
         });
       });
 
+      // the range
+      const mean: N = m1.div(9).toVar();
+      const spread: N = sqrt(max(m2.div(9).sub(mean.mul(mean)), vec3(0))).mul(u.range).add(1 / 1024).toVar();
+      const from: N = old.sub(mean).toVar();
+      const over: N = abs(from).div(spread);
+      const most: N = max(max(over.x, over.y), over.z).toVar();
+      const pulled: N = min(max(mean.add(from.div(max(most, 1))), lo), hi).toVar();
+      const trust: N = moves.select(float(0), smoothstep(float(0.4), float(0.7), credit).mul(u.flicker)).toVar();
+      const inside: N = mix(pulled, old, trust).toVar();
+      const off: N = smoothstep(float(1), float(3), most).mul(float(1).sub(trust));
+      const asked: N = held.toVar();
+      held.mulAssign(float(1).sub(off.mul(u.doubt)));
+      // (what is followed goes by the past that is left to it, or a spoke would be seen where samples fell on it and not between, as rows of dots)
+      if (FOLLOWED) asked.assign(led.select(held, asked));
+
       // this frame's colour here: with no past a soft read of the samples round the pixel, with one only what falls in it
       const ratio: N = uOut.div(uIn).toVar();
       const fine: N = ratio.x.mul(ratio.x).mul(2.29).toVar();
-      const fall: N = moves.select(float(1.8), mix(float(1.8), fine, smoothstep(float(0), float(4), held))).toVar();
+      const fall: N = moves.select(float(1.8), mix(float(1.8), fine, smoothstep(float(0), float(4), asked))).toVar();
       const sum: N = vec3(0).toVar();
       const w: N = float(0).toVar();
       for (const t of taps) {
@@ -508,26 +549,15 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
       // ... and what it is worth: a whole sample if one fell on the pixel's middle, little if none came near
       // (of what moves, never little: with so short a past, a glint would show in the pixels its samples fell on and not
       // between them, as rows of dots along the sea)
-      const worth: N = exp(dot(f, f).mul(fine).negate()).clamp(moves.select(MOVER_WORTH, 0.04), 1).toVar();
+      const worth: N = exp(dot(f, f).mul(fine).negate()).clamp(moves.select(float(MOVER_WORTH), FOLLOWED ? led.select(mix(float(MOVER_WORTH), float(0.04), smoothstep(float(1), float(5), asked)), float(0.04)) : float(0.04)), 1).toVar();
 
-      // the range
-      const mean: N = m1.div(9).toVar();
-      const spread: N = sqrt(max(m2.div(9).sub(mean.mul(mean)), vec3(0))).mul(u.range).add(1 / 1024).toVar();
-      const from: N = old.sub(mean).toVar();
-      const over: N = abs(from).div(spread);
-      const most: N = max(max(over.x, over.y), over.z).toVar();
-      const pulled: N = min(max(mean.add(from.div(max(most, 1))), lo), hi).toVar();
-      const trust: N = moves.select(float(0), smoothstep(float(0.4), float(0.7), credit).mul(u.flicker)).toVar();
-      const inside: N = mix(pulled, old, trust).toVar();
-      const off: N = smoothstep(float(1), float(3), most).mul(float(1).sub(trust));
-      held.mulAssign(float(1).sub(off.mul(u.doubt)));
       const holds: N = most.lessThan(1.5).and(dot(hi.sub(lo), LUMA).mul(uExposure).greaterThan(0.04));
       const earned: N = holds.select(credit.add(missed.select(RETURN, float(0))).min(1), credit.mul(0.95));
       held.assign(min(held, moves.select(u.movers, mix(u.still, u.moving, speed.div(8).clamp(0, 1)))));
       const total: N = held.add(worth).toVar();
       const c: N = held.lessThanEqual(0).select(now, mix(inside, now, worth.div(total)));
       seen.assign(vec4(open(c), 1));
-      noted.assign(vec4(total.div(MOST).add(0.4 / 255), earned.div(CREDIT).add(most.greaterThan(MISS).or(missed.and(holds.not())).select(float(MISSED), float(0))), 0, 1));
+      noted.assign(vec4(total.div(MOST).add(0.4 / 255), (FOLLOWED ? led.select(float(0), earned) : earned).div(CREDIT).add(most.greaterThan(MISS).or(missed.and(holds.not())).select(float(MISSED), float(0))), 0, 1));
       return vec4(0);
     }) as N)(),
     outputStruct(seen, noted),
@@ -575,6 +605,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
 
   const begin = (renderer: WebGPURenderer, width: number, height: number, averaged = false): void => {
     outSize(renderer);
+    before.size.value.copy(size);
     const ratio = Math.max(1, size.y / Math.max(1, height));
     const length = Math.max(8, Math.min(64, Math.round(8 * ratio * ratio)));
     step = (step + 1) % length;
@@ -650,6 +681,7 @@ export function makeTemporal(scenePass: PassNode, camera: Camera, options: { sha
     RendererUtils.restoreRendererState(renderer, state as never);
     uJitterWas.value.copy(uJitter.value);
     viewProjWas.copy(viewProj);
+    before.clip.value.copy(viewProj);
     count = uPast.value === 0 ? 1 : count + 1;
     forget = false;
     turn = 1 - turn;

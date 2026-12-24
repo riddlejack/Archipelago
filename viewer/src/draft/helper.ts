@@ -4,7 +4,7 @@ import { Frame } from './frame';
 import { ground, work, type Aside, type Grounds, type Roofs } from './ground';
 import { heights, type Heights } from './heights';
 import { houses } from './houses';
-import { overland, type Part, type Plot, type Shape } from './plot';
+import { overland, type Plot, type Shape } from './plot';
 import { seen, type Seen } from './sat';
 
 /** A plot without what can't be sent from one worker to another. */
@@ -20,7 +20,7 @@ export async function picture(a: Aside): Promise<Blob> {
 export interface AfarAsk { plot: Sent; layers: Shape[][]; sats: (Seen | null)[]; wet: (Uint8Array | null)[]; houses: Roofs }
 export const JOBS = {
   picture,
-  raise: async (p: Sent): Promise<Part> => houses(whole(p)),
+  raise: async (p: Sent): ReturnType<typeof houses> => houses(whole(p)),
   heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
   /** the colours of the middle square and of the far ones */
   colours: ({ lat, lon, month }: { lat: number; lon: number; month: number }): Promise<(Seen | null)[]> => { const f = new Frame(lat, lon); return Promise.all([seen(f, 4300, 860, month, 20, 2), seen(f, 33000, 660, month, 160, 5)]); },

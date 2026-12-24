@@ -65,6 +65,8 @@ import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
+import { holdRoots } from './held';
+import { beat } from './motion';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -124,6 +126,8 @@ export class App {
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private governor: Governor | null = null;
+  /** told of every frame right after it is drawn, while the canvas still holds it */
+  drawn: (() => void) | null = null;
   /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
   follows: Follows = { on: false, twins: false, drawn: 0, followed: 0, alike: 0 };
   parcels: Parcels = { on: false };
@@ -171,6 +175,7 @@ export class App {
     const lost = this.renderer.onDeviceLost;
     this.renderer.onDeviceLost = (info) => { lost.call(this.renderer, info); this.halt(); this.onLost?.(info.message); };
     buildBlocksOnce();
+    holdRoots();
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
@@ -213,6 +218,7 @@ export class App {
     const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
+    this.sky.ground = (x, z) => this.terrain.height(x, z);
     await breath();
     const paving = Paving.load(this.src, doc, this.terrain, layers); // (aside, and the street waits for it)
     paving.catch(() => undefined);
@@ -470,6 +476,7 @@ export class App {
       this.show?.update(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       this.shaders.moving(() => this.draw());
+      this.drawn?.();
     });
   }
 
@@ -868,6 +875,7 @@ export class App {
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.tick();
+    beat.begin(this.clock);
     this.aim();
     this.cliffs.update(this.camera, this.tall());
     yield;
@@ -930,6 +938,7 @@ export class App {
       }
       this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     });
+    beat.end(this.clock);
     this.scene.matrixWorldAutoUpdate = true;
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);

@@ -107,3 +107,14 @@ def test_a_picture_older_than_the_bank_does_not_paint_it_green():
     w.data["raw"][20:90, 103:113] = True
     out = cliffs.pale(w, np.full((512, 512, 3), .15, np.float32))[90:110, 210:222]
     assert (out[..., 1] < 1.1 * out[..., 0]).all()
+
+
+def test_the_wall_of_a_gorge_is_no_earth():
+    g = Grid(64, 128)
+    x, z = g.centres()
+    for slope, earth in ((1.1, True), (2.6, False)):
+        h = np.clip((x - 5) * slope, 0, 14 * slope).astype(np.float32)
+        wet = x < 3
+        w = N(grids=[g], ground=[h], data={"bank": {0: (x > 3) & (x < 21)}, "wet": {0: wet}, "sand": {}, "aerial": None})
+        m = cliffs.raw(w)
+        assert (m is not None and m[:, 74:80].mean() > .8) == earth

@@ -299,7 +299,7 @@ def test_a_working_harbour_has_people_by_its_boats(town):
     w.receipt = []
     heaps = [(-120., 90.), (-100., 95.), (-80., 100.), (-60., 92.)]
     w.data = {**town.data, "water_sea": [np.zeros((4, 4), bool)], "gear": [dict(what="net", at=(x, 0., z), turn=0., look=1) for x, z in heaps],
-              "boats": [dict(at=(x - 6, 0., z + 4), ashore=True) for x, z in heaps] * 5}
+              "boats": [dict(at=(x - 6, 0., z + 4), way=(1., 0.), ashore=True) for x, z in heaps] * 5}
     more = [s for s in folk.gather(w).spots if s["do"] == "talk" and any(math.hypot(x - a, z - b) < 14 for x, z, _ in np.reshape(s["at"], (-1, 3)) for a, b in heaps)]
     assert 8 <= sum(s["n"] for s in more) <= 24 and any(s.get("wear") == "work" for s in more)
     w.data["boats"] = w.data["boats"][:2]
@@ -317,12 +317,26 @@ def test_before_a_great_sight_they_sit_on_the_grass(town, monkeypatch):
     assert sitting() < before + 30  # nobody sits down to look at a shop
 
 
+def test_where_the_street_is_the_view_they_stand_in_the_road(town, monkeypatch):
+    from photocopy import crush, folk_spots
+    assert not [s for s in folk.gather(copy.copy(town)).spots if s.get("road")]
+    f = max((f for f in folk_spots.Ground(town).cars if f.geom.length > 60), key=lambda f: -f.geom.distance(shapely.Point(0, 0)))
+    ends = [town.frame.latlon(*f.geom.interpolate(s).coords[0]) for s in (5, 55)]
+    monkeypatch.setattr(crush, "ROADS", ">".join(f"{lat:.6f},{lon:.6f}" for lat, lon in ends) + " 0 30|the street with the view\n")
+    there = [s for s in folk.gather(copy.copy(town)).spots if s.get("road")]
+    assert {s["do"] for s in there} == {"photo", "look"}
+    for s in there:
+        q = np.reshape(s["at"], (-1, 3))
+        assert all(f.geom.distance(shapely.Point(x, z)) < 3.4 for x, z, _ in q) and abs(q[:, 2] - math.pi).max() < .7  # facing north
+
+
 def test_far_people_have_their_own_trousers_on():
     """Who stands far off is painted from the same row of numbers as who stands near (person-dress.ts), and must take the right one: once it took the shirt's second colour."""
     src = Path(__file__).parents[1] / "viewer/src"
     row = (src / "person-dress.ts").read_text().split("const row = [")[1]
     four = [line.strip() for line in row.splitlines() if line.strip()][3]
     names = re.findall(r"pack\(O\.(\w+)\)", four)
+    assert [line.strip() for line in row.splitlines() if line.strip()][5].startswith("cut, low, O.weave,") and "who.row[22]" in (src / "throng.ts").read_text()  # what it knows a pattern by
     far = (src / "throng.ts").read_text()
     for what, name in (("legs", "a"), ("shoe", "shoeHex")):
         assert re.search(rf"{what} = sq\(un\(l3\.{'xyzw'[names.index(name)]}\)\)", far), what

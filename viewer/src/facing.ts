@@ -1,6 +1,6 @@
 // What houses are laid in, up close: the brick, stone, plaster, boards and tiles that the library lends a world (photocopy/facing.py). One read of
 // colour and one of relief at any distance; within some metres the shade that one brick throws on the next, and at arm's length the grit.
-import { Break, If, Loop, abs, dFdx, dFdy, dot, float, floor, fract, int, length, log2, max, min, mix, select, smoothstep, texture, vec2, vec3 } from './nodes';
+import { Break, If, Loop, abs, dFdx, dFdy, dot, float, floor, fract, int, length, log2, max, min, mix, select, sin, smoothstep, step, texture, vec2, vec3 } from './nodes';
 import type { Surfaces } from './materials';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -11,11 +11,28 @@ export interface Skin { layer: N; metres: N; depth: N; level: N; grit: N; gritMe
 
 export interface Face { tint: N; /** slope along the wall and up it */ slope: N; rough: N; /** how much of the sun its own relief lets through */ lit: N; open: N }
 
+/** Where in a tile, from its top, a stone's courses lie on one another; the first at 0. Every course of a wall is slid along by a length of its own, so that no
+ *  patch of masonry comes twice: the wall of a town showed the same thirty stones every two metres. (Not dressed stone, whose joints were set out by rule.) */
+const BEDS: Record<string, number[]> = {
+  'rubble-coursed': [0.065, 0.118, 0.199, 0.257, 0.332, 0.38, 0.452, 0.538, 0.602, 0.655, 0.732, 0.785, 0.856, 0.938],
+  'rubble-dry': [0.07, 0.118, 0.199, 0.236, 0.388, 0.555, 0.631, 0.671, 0.812, 0.935],
+  'stone-golden': [0.111, 0.203, 0.333, 0.435, 0.555, 0.643, 0.759, 0.896],
+  'stone-sandstone': [0.14, 0.305, 0.429, 0.579, 0.715, 0.869],
+};
+
 /** `at`: metres along the wall and down it. `sun`: toward it, along the wall, up it and out of it. */
 export function face(S: Surfaces, k: Skin, at: N, sun: N): Face {
   const tint = vec3(1).toVar(), slope = vec2(0).toVar(), rough = float(0.88).toVar(), lit = float(1).toVar(), open = float(1).toVar();
   const dx = dFdx(at).toVar(), dy = dFdy(at).toVar(), foot = max(min(length(dx), length(dy)), max(length(dx), length(dy)).mul(0.25)).toVar();
   const m = max(k.metres, 0.05).toVar(), uv = at.div(m).toVar(), layer = int(floor(k.layer).sub(1)).toVar();
+  for (const [id, beds] of Object.entries(BEDS)) {
+    const one = S.at(id), many = S.list.find((q) => q.id === id)?.sizes.length ?? 0;
+    if (one < 0) continue;
+    If(layer.greaterThanEqual(one).and(layer.lessThan(one + many)), () => {
+      const v = fract(uv.y).toVar(), course = beds.reduce((sum: N, b) => sum.add(step(b, v)), floor(uv.y).mul(beds.length + 1)).toVar();
+      uv.x.addAssign(fract(sin(course.mul(78.233)).mul(437.58)));
+    });
+  }
   rough.assign(fract(k.layer).div(0.9));
   If(foot.lessThan(m.mul(0.6)), () => {
     const c = texture(S.colour, uv).depth(layer).grad(dx.div(m), dy.div(m)).rgb.toVar(), r = texture(S.relief, uv).depth(layer).grad(dx.div(m), dy.div(m)).toVar();

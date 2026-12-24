@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, facades as fa, fronts
-from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
+from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -41,10 +41,10 @@ NAMED = {"white": "#eceae4", "black": "#2b2b2d", "grey": "#8d8d8d", "gray": "#8d
          "orange": "#c4793f", "green": "#6f8465", "blue": "#6b87a3", "pink": "#d8a59b", "silver": "#b9bcbf", "tan": "#cbb189", "maroon": "#6b2f2c"}
 MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE), "stone": ("#c2b69f", fa.ASHLAR), "wood": ("#8b6a4a", fa.DECK), "metal": ("#a4a8ab", fa.SEAM),
             "plaster": ("#e4dccb", fa.STUCCO), "cement_block": ("#a8a49b", fa.CONCRETE), "timber_framing": ("#dcd0b8", fa.STUCCO), "sandstone": ("#c9a877", fa.ASHLAR),
-            "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "clad": ("#cfcac0", fa.CLAPBOARD)}
+            "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "granite": ("#aca08a", fa.RUBBLE), "clad": ("#cfcac0", fa.CLAPBOARD)}
 ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
-                 "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
+                 "paving": ("#aaa294", fa.FELT), "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
 
 
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
@@ -410,7 +410,7 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
-        kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
+        kind = f.kind if rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or j.tags.get("range")) else "flat"
     if kind == "flat" and not j.shape and not j.min_height and (j.relief is not None or f.name == "cycladic"):
         steps = terraces(j, rng)
         if len(steps) > 1:
@@ -421,7 +421,7 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
     if kind == "mansard" and not j.shape:
         eave -= min(2.8, j.height * 0.25)
     way = _ridge_way(j, rng) if f.gable is not None and "roof_orientation" not in j.tags else None
-    return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or 7.0, way), False
+    return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or (10.0 if j.tags.get("range") else 7.0), way, bool(j.tags.get("range"))), False
 
 
 def _ridge_way(j: Job, rng) -> tuple[float, float] | None:
@@ -730,6 +730,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 and not step_ else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
         n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < (1.2 if j.height > 14 else 3.5)) else max(1, round(L / (f.bay * 1.5))) if n else 0
+    if j.tags.get("range") and n > 1 and beside < foot + 4 and min(ys) - foot > 9:
+        castles.buttresses(M, p, d, L, n, foot, min(ys))
     low = door = mask = dress = shop = units = 0
     door = -1
     if street and n:
@@ -1322,7 +1324,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
-            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **({"castle": True} if p.get("castle") else {})}
+            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town") if p.get(k)}}
             sub = _body(poly, sub)
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
@@ -1525,6 +1527,10 @@ def raise_all(w, log) -> None:
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     castles.mark(w, found)
+    castles.cloisters(w, found)
+    castles.on_walls(w, found)
+    castles.old_town(w, found)
+    eastern.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
@@ -1605,6 +1611,8 @@ def raise_all(w, log) -> None:
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
+            if clear > 7 and laser is not None and np.percentile(laser[2], 98) - mean > .55 * clear > height:  # over one end of it: Fort Point under the Golden Gate had a tower as high as the deck
+                laser = None
             if clear > 7 and height > .55 * clear:
                 laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
             elif 2.8 < clear <= 7 and over.outline.intersection(poly).area > .4 * poly.area and not what:  # a room under the arches of a viaduct: a glazed front up to the deck, no house with steps

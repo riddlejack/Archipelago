@@ -9,10 +9,15 @@ import math
 
 import numpy as np
 import shapely
+from rasterio import Affine
+from rasterio import features
 from scipy import ndimage
+
+from . import surface
 
 RUNS = ("river", "stream")
 MOST = 60  # falls in one world
+BROAD = 70  # metres of brink, from which on a fall is followed along it
 STEP = .5  # metres between looks along a fall
 
 
@@ -124,6 +129,115 @@ def _drops(w, lines, points):
     return kept[:MOST]
 
 
+def _great(w) -> list[dict]:
+    """The great falls, broader than one straight sheet can be: where a mapped river drops off along a line, a horseshoe or a mile of steps, that line itself.
+    Each is a brink (n x 2, the water going over to its right as one walks along it), with the height it falls, the level of the pool, and its ring."""
+    out = []
+    rivers = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and "river" in (f.props.get("class"), f.props.get("subtype"))]
+    if not rivers:
+        return out
+    for ring in (0, 1):
+        g, H = w.grids[ring], w.ground[ring]
+        inner = shapely.box(*(np.array([-1, -1, 1, 1]) * (w.grids[0].half - 4 * w.grids[0].cell) + np.array([w.grids[0].cx, w.grids[0].cz] * 2))) if ring else None
+        wet = surface.rasterize([(q, 1) for q in rivers], g) > 0
+        k = 2 * int(round((8 if ring == 0 else 16) / g.cell)) + 1
+        low = ndimage.gaussian_filter(H, .8)
+        top, foot = ndimage.maximum_filter(low, k), ndimage.minimum_filter(low, k)
+        sheer = (top - foot > max(7, .6 * k * g.cell)) & wet
+        if sheer.sum() * g.cell ** 2 < BROAD * 8:
+            continue
+        lab, n = ndimage.label(ndimage.binary_closing(np.pad(sheer, 8), iterations=2 if ring else 5)[8:-8, 8:-8] & wet)
+        # Half way down, as the brink and the foot lie round about: a slope that the survey made up under the spray has its own middle elsewhere
+        s = 40 / g.cell
+        share = ndimage.gaussian_filter(sheer.astype(float), s) + 1e-9
+        hi, lo = (ndimage.gaussian_filter(np.where(sheer, f(low, 2 * k + 1), 0), s) / share for f in (ndimage.maximum_filter, ndimage.minimum_filter))
+        for i, at in enumerate(ndimage.find_objects(lab), 1):
+            at = tuple(slice(max(0, a.start - 2 * k), a.stop + 2 * k) for a in at)
+            m = ndimage.binary_dilation(lab[at] == i, iterations=k) & wet[at]
+            if (lab[at] == i).sum() * g.cell ** 2 < BROAD * 8:
+                continue
+            above = m & (low[at] > (hi + lo)[at] / 2)
+            for q, big in ((above, 1), (m & ~above, 0)):  # (a boulder is no brink)
+                l2, n2 = ndimage.label(q)
+                small = np.flatnonzero(np.r_[False, ndimage.sum_labels(q, l2, np.arange(1, n2 + 1)) * g.cell ** 2 < 900])
+                above = np.where(np.isin(l2, small) & (l2 > 0), not big, above)
+            if not above.any() or not (m & ~above).any():  # rapids among boulders, with no brink between two waters
+                continue
+            t = Affine(g.cell, 0, g.cx - g.half + at[1].start * g.cell, 0, g.cell, g.cz - g.half + at[0].start * g.cell)
+            area = lambda v: shapely.union_all([shapely.geometry.shape(q) for q, _ in features.shapes(v.astype(np.uint8), mask=v, transform=t)])
+            line = shapely.line_merge(area(above).boundary.intersection(area(m & ~above).buffer(.1 * g.cell)))
+            for l in getattr(line, "geoms", [line]):
+                if l.geom_type != "LineString" or l.length < BROAD:
+                    continue
+                l = l.simplify(1.5 * g.cell)  # (along the cells' own edges it is four parts in three too long)
+                p = shapely.get_coordinates(shapely.line_interpolate_point(l, np.arange(0, l.length, 2.0)))
+                p = ndimage.gaussian_filter1d(p, 4 if ring == 0 else 10, axis=0, mode="nearest")
+                if inner is not None:
+                    a = np.flatnonzero(~shapely.contains_xy(inner, p))
+                    p = p[a[0]:a[-1] + 1] if len(a) else p[:0]
+                long = float(np.hypot(*np.diff(p, axis=0).T).sum()) if len(p) > 1 else 0
+                if long < BROAD:
+                    continue
+                right = _right(p)
+                up, down = (g.sample(low, *(p + f * .5 * k * g.cell * right).T) for f in (-1, 1))
+                if np.median(up - down) < 0:
+                    p, right, up = p[::-1], -right[::-1], down[::-1]
+                # the pool: the lowest it gets within reach, for under the spray no survey sees the foot
+                pool = np.min([g.sample(low, *(p + f * right).T) for f in np.arange(8, 70, 4.0)], 0)
+                pool = float(np.median(pool))
+                if np.median(up) - pool > 7:
+                    out.append(dict(line=p, high=float(np.median(up)) - pool, pool=pool, long=long, ring=ring))
+    return out
+
+
+def _right(p: np.ndarray) -> np.ndarray:
+    e = np.gradient(p, axis=0)
+    return np.stack([-e[:, 1], e[:, 0]], -1) / np.hypot(*e.T).clip(1e-6)[:, None]
+
+
+def _stand(w, b: dict) -> bool:
+    """Under a great fall no laser reaches the ground, and its survey draws flat slopes from the brink to the first water it saw. The rock is stood up again under the
+    brink, and the pool goes in to its foot. Not where it saw boulders lie below."""
+    g, H = w.grids[b["ring"]], w.ground[b["ring"]]
+    x, z = g.centres()
+    p, right = b["line"], _right(b["line"])
+    from scipy.spatial import cKDTree
+    far = 1.6 * b["high"] + 10
+    d, i = cKDTree(p).query(np.stack([x.ravel(), z.ravel()], -1), distance_upper_bound=far)
+    d, i = d.reshape(H.shape), np.minimum(i, len(p) - 1).reshape(H.shape)
+    side = (x - p[i, 0]) * right[i, 0] + (z - p[i, 1]) * right[i, 1]
+    below = np.isfinite(d) & (side > 0) & (np.abs(side) > .8 * d) & (H > b["pool"] + 1.5)
+    if b["ring"] == 0:
+        # Between the points it has a survey runs straight, over boulders it does not
+        share = ndimage.gaussian_filter(below * (np.abs(ndimage.laplace(H)) < .02).astype(float), 6) / (ndimage.gaussian_filter(below.astype(float), 6) + 1e-6)
+        if (below := below & (share > .4)).sum() < 50:
+            return False
+    rubble = b["pool"] + np.clip(.10 * b["high"] - .5 * side, -1.5, None)
+    soft = np.clip(ndimage.gaussian_filter(below.astype(float), 1.5 if b["ring"] == 0 else .5) * 2, 0, 1) * (side > 0) if b["ring"] == 0 else below
+    w.ground[b["ring"]] = (H + soft * (np.minimum(H, rubble) - H)).astype(np.float32)
+    return True
+
+
+def _pieces(brink: dict) -> list[dict]:
+    """A brink cut where it bends into sheets nearly straight, each with its lip, the way its water goes, and whether its first and its last strip go on in the next."""
+    p = ndimage.gaussian_filter1d(brink["line"], 8, axis=0, mode="nearest")  # (each strip finds its own lip, a few metres before or behind this)
+    p += brink["line"].mean(0) - p.mean(0)
+    d = np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    e = np.gradient(p, axis=0)
+    bend = np.r_[0, np.cumsum(np.abs(np.diff(np.unwrap(np.arctan2(e[:, 1], e[:, 0])))))]
+    n = max(1, math.ceil(max(d[-1] / 60, bend[-1] / math.radians(28))))
+    toll = d / d[-1] + (bend / bend[-1] if bend[-1] > .5 else 0)  # short where it bends, long where it runs straight
+    cut = np.interp(np.linspace(0, toll[-1], n + 1), toll, d)
+    out = []
+    for i in range(n):
+        a, b = (np.array([np.interp(t, d, p[:, j]) for j in (0, 1)]) for t in cut[i:i + 2])
+        c = b - a
+        wide = float(np.hypot(*c))
+        if wide > 3:
+            out.append(dict(lip=(a + b) / 2, way=np.array([-c[1], c[0]]) / wide, wide=wide, start=float(cut[i]), long=float(d[-1]), joined=(i < n - 1, i > 0)))
+    return out
+
+
 def _across(w, lip, foot, way, kind, high):
     """How broad the stream is as it reaches the lip."""
     n = np.array([-way[1], way[0]])
@@ -149,7 +263,8 @@ def _across(w, lip, foot, way, kind, high):
     return (6.5 if kind == "river" else 2.4) * (1 + min(high, 60) / 120)
 
 
-def _sheet(w, lip, foot, high, kind, ring, moved=False):
+def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
+    """`part`: this is one piece of a great fall (_pieces), and goes over where that says."""
     g = w.grids[ring]
     mid = (lip + foot) / 2
     # straight down the hill, as the slope about it lies; the mapped line only says where
@@ -162,13 +277,15 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
     down = foot - lip
     way = way / max(np.hypot(*way), 1e-6) + .35 * down / max(np.hypot(*down), 1e-6)
     way /= np.hypot(*way)
+    if part:
+        way, moved = part["way"], True
     n = np.array([-way[1], way[0]])
-    wide = _across(w, lip, foot, way, kind, high)
+    wide = part["wide"] if part else _across(w, lip, foot, way, kind, high)
     if kind != "sometimes":
         if "_season" not in w.data:
             w.data["_season"] = _season(w, float(w.height(lip[:1], lip[1:])[0]))
         season = w.data["_season"]
-        wide *= min(season, 1)  # the map has its brink as broad as it gets
+        wide *= 1 if part else min(season, 1)  # the map has its brink as broad as it gets
     else:
         season = 1.0
     cols = int(np.clip(round(wide / (1.2 if ring == 0 else 3)), 3, 40)) + 1
@@ -195,6 +312,8 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
     brim = H[np.arange(cols), np.maximum(edge - 1, 0)]
     level = np.percentile(brim, 30) + .25
     wet = brim < level + (.9 if ring == 0 else 3) + 2 * max(season - 1, 0)  # and the more there is, the higher it stands there
+    if part:
+        wet[:] = True
     if wet.sum() < 2:
         return None
     if not moved and wet[0] != wet[-1]:  # the map's line keeps to one side of the brink: the water goes on past this end, and the other lies dry
@@ -219,6 +338,9 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
     S = ndimage.gaussian_filter1d(S, reach(2.5), mode="nearest")
     Y = np.maximum(np.minimum(brim, level), brim - .1) + .12
     vs = np.full(cols, 1.6 + .25 * math.sqrt(min(wide, 40))) * ndimage.gaussian_filter1d(r.uniform(.6, 1.4, cols), max(1, reach(2)))
+    if part:  # so broad a river comes deep and fast, and what goes over beside the seam goes over it alike
+        along = part["start"] + wide / 2 - c  # (the strips are counted against the way the brink runs)
+        vs = (1.6 + .25 * math.sqrt(min(part["long"], 300))) * (1 + .12 * np.sin(along / 9) + .1 * np.sin(along / 3.7 + 1))
     vy, dt, t = np.zeros(cols), .04, 0.0
     path, air, live = [np.stack([S, Y, np.zeros(cols), np.zeros(cols)], -1)], np.zeros(cols), np.ones(cols, bool)
     for _ in range(700):
@@ -252,7 +374,7 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
     j = np.argmin(np.abs(path[..., 1] - (bottom + .3 * drop)), 1)
     past = path[np.arange(cols), j, 0]
     past -= np.median(past[wet])
-    corner, keep = past > max(3, .07 * drop), wet.copy()
+    corner, keep = (past > max(3, .07 * drop)) & (not part), wet.copy()
     for order in (range(cols), range(cols - 1, -1, -1)):
         for i in order:
             if wet[i] and not corner[i]:
@@ -288,25 +410,47 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
         f = np.clip((V[:, :1, 1] - V[..., 1]) / 3, 0, 1)
         V[..., 4] = np.maximum.accumulate(V[..., 4] + f * (by - V[..., 4]), 1).clip(0)
     if wet.any():
+        if not part:  # (a great river is as deep all along, and its pieces must agree where they meet)
+            V[..., 4] = _from_the_brink(V, wet, reach(2))
         # The survey's rim goes up and down from cell to cell. Water a foot or two deep closes over that, or it stands against the sky in steps.
         near = np.flatnonzero(wet)[np.abs(np.arange(cols)[:, None] - np.flatnonzero(wet)[None]).argmin(1)]  # (a dry strip counts as the last wet one beside it)
         y = V[near, :, 1]
         level = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(y, 2 * int(np.ceil(reach(1.5))) + 1, axis=0, mode="nearest"), max(reach(2), .5), axis=0, mode="nearest")
-        V[..., 1] += np.clip(level - y, 0, .8) * np.clip(1 - (y[:, :1] - y) / 5, 0, 1)
+        V[..., 1] += np.clip(level - y, 0, .4) * np.clip(1 - (y[:, :1] - y) / 5, 0, 1)
     if wet.any():  # air gets into it and it spreads as it falls, most at its sides
-        out = (.14 * (c - c[wet].mean()))[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
+        spread = .14 * (c - c[wet].mean())
+        if part:  # but not where it goes on in the next piece
+            spread = np.where(spread < 0, 0 if part["joined"][0] else spread, 0 if part["joined"][1] else spread)
+        out = spread[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
         V[..., 0] += n[0] * out
         V[..., 2] += n[1] * out
     V[:, -1, 1] = np.minimum(V[:, -1, 1], ndimage.median_filter(V[:, -1, 1], 9, mode="nearest")) - min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
     side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1
-    V[..., 3] = c[:, None] + r.uniform(0, 50)
-    V[..., 6] = (np.where(wet, side, 0) / max(1.0, wet.sum() / 2))[:, None]
+    if part:
+        far = np.arange(cols, dtype=float)
+        side = np.minimum(cols if part["joined"][0] else far, cols if part["joined"][1] else far[::-1])
+    V[..., 3] = (part["start"] + wide / 2 - c if part else c + r.uniform(0, 50))[:, None]
+    V[..., 6] = np.minimum(np.where(wet, side, 0) / max(1.0, wet.sum() / 2), 1)[:, None] * (2 if part and part["long"] > 300 else 1)  # (up to 2 where a great river goes over metres deep)
     a = (np.arange(cols - 1)[:, None] * rows + np.arange(rows - 1)[None])[(wet[:-1] | wet[1:])].ravel()
     T = np.stack([a, a + 1, a + rows, a + rows, a + 1, a + rows + 1], -1).reshape(-1, 3)
     ends = V[wet, -1]
     return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
                 high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()))
+
+
+OVER = .45  # seconds on the clock of all water when it goes over the brink
+
+
+def _from_the_brink(V: np.ndarray, wet: np.ndarray, wide: float) -> np.ndarray:
+    """The seconds of each strip, set so that all of them pass OVER where the water leaves the level and goes down. A river runs over its brink for a
+    metre in one place and five in another, and how white it is hangs on how long it has fallen, not on how long it has been on its way."""
+    t = V[..., 4]
+    run, fall = np.hypot(np.diff(V[..., 0]), np.diff(V[..., 2])), -np.diff(V[..., 1])
+    row = np.argmax((fall > .55 * run) & (V[:, :1, 1] - V[:, 1:, 1] > .15), 1)
+    lip = np.maximum(t[np.arange(len(t)), row], .02)
+    lip = ndimage.gaussian_filter1d(lip[np.flatnonzero(wet)[np.abs(np.arange(len(t))[:, None] - np.flatnonzero(wet)[None]).argmin(1)]], max(wide, .5), mode="nearest")[:, None]
+    return np.where(t < lip, t * OVER / lip, t - lip + OVER)
 
 
 def find(w, bodies) -> list[dict]:
@@ -315,8 +459,17 @@ def find(w, bodies) -> list[dict]:
     if not lines or float(np.ptp(w.ground[1])) < 5:
         return []
     w.data["_running"] = [q["poly"] for q in bodies]
-    out, sometimes, still = [], None, 0
+    out, sometimes, still, great = [], None, 0, []
+    for b in w.data.get("great") or []:
+        parts = _pieces(b)
+        got = [_sheet(w, p["lip"], p["lip"] + p["way"] * .5 * b["high"], b["high"], "river", b["ring"], part=p) for p in parts]
+        got = [dict(f, flow=1.0, known=True, great=round(b["long"]), heart=round(math.sin(math.pi * (p["start"] + .5 * p["wide"]) / b["long"]) * min(1, b["long"] / 600), 2)) for f, p in zip(got, parts) if f is not None and f["high"] > 6]
+        if got:
+            great.append(shapely.LineString(b["line"]))
+            out += got
     for lip, foot, high, kind, ring, _ in _drops(w, lines, points):
+        if any(q.distance(shapely.LineString([lip, foot])) < 1.5 * high for q in great):
+            continue
         if kind == "sometimes" and sometimes is None:
             sometimes = _running(w)
         if kind == "sometimes" and sometimes < .1:
@@ -334,6 +487,10 @@ def find(w, bodies) -> list[dict]:
         if near and near[0][0] < 60 + f["high"]:
             f["name"] = points[near[0][1]][2]
         out.append(f)
+    for f in out:
+        near = min(((math.hypot(x - f["foot"][0], z - f["foot"][2]), name) for x, z, name in points if name), default=None)
+        if f.get("great") and near and near[0] < f["great"]:
+            f["name"] = near[1]
     del w.data["_running"]
     season = w.data.pop("_season", 1.0)
     if out and abs(season - 1) > .1:
@@ -348,6 +505,10 @@ def plunge(w) -> None:
     about the named point, between the same brink and the same foot."""
     lines, points = _streams(w)
     g, done = w.grids[0], []
+    w.data["great"] = _great(w)
+    stood = [b["long"] for b in w.data["great"] if _stand(w, b)]
+    if stood:
+        w.note("falls", "inferred", "", f"{sum(stood):,.0f} m of brink where spray hid the foot from the survey: the rock is made sheer down to the pool that it saw farther out")
     if not lines or not points:
         return
     x, z = g.centres()
@@ -448,5 +609,5 @@ def struck(w, x: np.ndarray, z: np.ndarray, wide: np.ndarray) -> np.ndarray:
     hit = np.zeros(len(x), bool)
     for f in w.data.get("falls") or []:
         at, foot = shapely.points(x, z), shapely.Point(f["foot"][0], f["foot"][2])
-        hit |= (shapely.distance(gap(f), at) < .8 * wide) | (shapely.distance(foot, at) < .5 * f["wide"] + min(.1 * f["high"], 12) * f.get("flow", 1) + .5 * wide)
+        hit |= (shapely.distance(gap(f), at) < .8 * wide + min(.05 * f["high"], 3)) | (shapely.distance(foot, at) < .5 * f["wide"] + min(.1 * f["high"], 12) * f.get("flow", 1) + .5 * wide)
     return hit

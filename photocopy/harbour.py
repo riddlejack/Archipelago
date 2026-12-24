@@ -78,7 +78,7 @@ def _rows(g, free: np.ndarray, reach: np.ndarray, best: float, gap: tuple[float,
             px, pz = home
             while len(row) < need:
                 r, c = (int(round(float(v))) for v in g.rc(px, pz))
-                if not (0 <= r < free.shape[0] and 0 <= c < free.shape[1]) or not free[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - u, pz - v) < gap[0] + .4 for u, v in had):
+                if not (0 <= r < free.shape[0] and 0 <= c < free.shape[1]) or not free[r, c] or abs(reach[r, c] - keep) > .9 or any(math.hypot(px - q[0], pz - q[1]) < gap[0] - .05 + (.45 if t else 0) for t, q in [(1, q) for q in had] + [(0, q) for q in row if not (way < 0 and (px, pz) == home)]):
                     break
                 n = np.array([xx[r, c], zz[r, c]]) / max(math.hypot(xx[r, c], zz[r, c]), 1e-6)
                 if not (row and way < 0 and (px, pz) == home):  # the one it grew from is in it already
@@ -90,6 +90,34 @@ def _rows(g, free: np.ndarray, reach: np.ndarray, best: float, gap: tuple[float,
         had += [(px, pz) for px, pz, *_ in row[:left]]
         out += row[:left]
         left -= len(row)
+    return out
+
+
+def _by_the_way(g, firm: np.ndarray, ways: list, left: int, had: list, rng) -> list[tuple]:
+    """Places in rows along a harbor's ways, aslant to them, that leave the way itself free: where, how each is turned, and the cell."""
+    out = []
+    for line in sorted(ways, key=lambda q: -q.length):
+        for side, off in ((1, 3.35), (-1, 3.35), (1, 8.6), (-1, 8.6)):  # a second row where there is room for it
+            s, lean, rest = 2.0, .62 + rng.normal(0, .05), int(rng.integers(5, 11))
+            while s < line.length - 1.5 and left > 0:
+                p, q = line.interpolate(s), line.interpolate(s + .6)
+                s += rng.uniform(2.55, 2.9)
+                d = np.array([q.x - p.x, q.y - p.y]) / max(math.hypot(q.x - p.x, q.y - p.y), 1e-6)
+                n = np.array([-d[1], d[0]]) * side
+                x, z = np.array([p.x, p.y]) + n * off
+                t = d * math.cos(lean) - n * math.sin(lean)  # bows to the way
+                cells = [tuple(int(round(float(v))) for v in g.rc(x + t[0] * k, z + t[1] * k)) for k in (0, -1.5, 1.3)]
+                if not all(0 <= r < firm.shape[0] and 0 <= c < firm.shape[1] and firm[r, c] for r, c in cells) or any(math.hypot(x - u, z - v) < 2.3 for u, v in had):
+                    continue
+                if any(w is not line and w.distance(shapely.Point(x, z)) < 2.2 for w in ways):
+                    continue
+                rest -= 1
+                if rest < 0:  # a gap to walk through
+                    rest = int(rng.integers(5, 11))
+                    continue
+                had.append((float(x), float(z)))
+                out.append((float(x), float(z), math.atan2(t[1], t[0]) + rng.normal(0, .05), *cells[0]))
+                left -= 1
     return out
 
 
@@ -207,10 +235,15 @@ def moor(w) -> None:
         turn = math.atan2(-n[1], -n[0]) + .52 + rng.normal(0, .06)
         boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
                           pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.08, .08))))
+    if len(boats) > 5:  # and along the ways of the harbor's yard, that may lie outside its town: Manarola's is round the foot of the cliff
+        firm = ndimage.minimum_filter((np.hypot(gx, gz) < .33) & ~roofs & ~wet & clear, 3) & ring & (over > .3) & (over < 9) & (dry * g.cell < 30) & (shut[back[0], back[1]] > .5) & (ndimage.maximum_filter(town, int(130 / g.cell) | 1))
+        for px, pz, turn, r, c in _by_the_way(g, firm, [f.geom for f in near.get("segment", []) if f.props.get("subtype") == "road" and f.geom.geom_type == "LineString" and f.props.get("class") in ("service", "pedestrian", "footway", "unclassified", "living_street")], MOST * 2 // 3, had, rng):
+            boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.0)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
+                              pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.12, .12))))
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, fewer are left in the water
         few = [b for b in boats if not b["ashore"]][:max(12, 26 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]
-    boats += berthed
+    boats += berthed + _jetties(w, houses, kind, had, where)
     if w.when.year >= 1960:
         ends = np.zeros_like(wet)  # by the way out onto a pier most of it is needed
         for q in w.data["piers"]:
@@ -290,6 +323,61 @@ def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray
     return out
 
 
+def _jetties(w, houses: list, kind: str, had: list, where: str) -> list[dict]:
+    """Along a northern shore whoever lives by the water has a few planks on piles out into it, and a boat there. No map draws them. Out to the second ring,
+    for a village is seen from across its bay. Adds to w.data's `piers`, and returns the boats."""
+    if where not in PLANKS or _city(w):
+        return []
+    rng, out = np.random.default_rng(int(abs(w.frame.lat * 1e4) + abs(w.frame.lon * 1e4)) + 5), []
+    roofs, taken = shapely.STRtree(houses), [np.asarray(q["line"], float) for q in w.data["piers"]]
+    level = -float(w.origin_elevation)
+    left = [q for q in houses if q.area > 34]
+    for r, g in enumerate(w.grids[:2]):
+        wet, sea = (w.data.get("wet") or {}).get(r), w.data["water_sea"][r] if r < len(w.data["water_sea"]) else None
+        if wet is None or sea is None:
+            continue
+        wet, (x, z) = np.asarray(wet) & np.asarray(sea), g.centres()
+        if not wet.any() or wet.all():
+            continue
+        dry, (ri, ci) = ndimage.distance_transform_edt(~wet, return_indices=True)
+        still, far = _land_near(wet, g.cell, 160), ndimage.distance_transform_edt(wet) * g.cell
+        here = [q for q in left if np.hypot(*q.centroid.coords[0]) < g.half - 40]
+        left = [q for q in left if np.hypot(*q.centroid.coords[0]) >= g.half - 40]
+        for k in rng.permutation(len(here)):
+            c = np.array(here[k].centroid.coords[0])
+            i, j = (int(np.clip(round(float(v)), 0, wet.shape[0] - 1)) for v in g.rc(*c))
+            a, b = ri[i, j], ci[i, j]
+            brink = np.array([x[a, b], z[a, b]])
+            away = float(np.hypot(*(brink - c)))
+            if away > 30 or len(out) >= JETTIES or rng.random() > .8:
+                continue
+            # straight out from the shore: the way in which the water widens fastest
+            m, long = np.array([float(g.sample(far, *(brink + 7 * np.array([math.cos(t), math.sin(t)])))) for t in np.arange(0, 2 * np.pi, np.pi / 12)]), float(rng.uniform(8, 15))
+            t = float(np.argmax(np.nan_to_num(m))) * np.pi / 12
+            n = np.array([math.cos(t), math.sin(t)])
+            line = shapely.LineString([brink - n * 2.6, brink + n * long])
+            P = brink + n * np.linspace(1.5, long + 2, 9)[:, None]
+            shore = float(np.nan_to_num(g.sample(w.ground[r], *(brink - n * 2.6)), nan=level))
+            if (g.sample(wet.astype(np.float32), *P.T) < .6).any() or shore > level + 3.2 or float(g.sample(still, *(brink + n * 5))) < .3 or len(roofs.query(line.buffer(2.6), predicate="intersects")):
+                continue
+            if any(line.distance(shapely.LineString(q)) < 17 for q in taken) or any(line.distance(shapely.Point(h)) < 3.4 for h in had):
+                continue
+            taken.append(np.asarray(line.coords))
+            w.data["piers"].append(dict(line=taken[-1], high=level + float(np.clip(shore - level, .8, 1.5)), shore=max(shore, level + .5), level=level, floats=False, half=.8))
+            side = 1 if rng.random() < .5 else -1
+            s = np.array([-n[1], n[0]]) * side
+            for u, one in ((1, rng.random() < .86), (-1, rng.random() < .22)):
+                b = dict(sort=("row", "decked", "decked", "motor")[int(rng.integers(4))], long=float(rng.uniform(4.4, 6.6)))
+                at = brink + n * (long - b["long"] * .5 - rng.uniform(.2, 1.2)) + s * u * (.8 + b["long"] * .19 + .35)
+                if one and (g.sample(wet.astype(np.float32), *(at + n * np.array([[-.5], [0], [.5]]) * b["long"]).T) > .6).all():
+                    way = n * (1 if rng.random() < .4 else -1)
+                    out.append(dict(at=(float(at[0]), level, float(at[1])), way=(float(way[0]), float(way[1])), ashore=False, look=int(rng.integers(1 << 30)), kind=kind, bank=(float(-s[0] * u), float(-s[1] * u)), **b))
+                    had.append((out[-1]["at"][0], out[-1]["at"][2]))
+    if out:
+        w.note("jetties of the houses by the water", "invented", "", f"{len(out)} boats at them; such a shore has them, no map draws them")
+    return out
+
+
 def _quayside(w, free: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray, nearest, kind: str, had: list, rng) -> list[dict]:
     """The biggest of a northern fishing fleet lie along the quay where it is straight, high and has water under it."""
     g, out = w.grids[0], []
@@ -320,7 +408,7 @@ def _quayside(w, free: np.ndarray, ground: np.ndarray, level: float, far: np.nda
 def pier(b: dict) -> K.Kit:
     """A walk of planks out over the water: on floats held by steel posts, with a gangway down to it from the shore; or on piles, at the height of the quay."""
     M = K.Kit({BLANK: (K.WOOD, "#8d8272", 0), DECK_: (K.WOOD, "#9a8f7c", 0), TRIM: (K.WOOD, "#6f6353", 0), FLOAT: (K.CONCRETE, "#8f8f89", 0), ACCENT: (K.PLATE, "#7f868a", 0), WALE: (K.PLATE, "#c9a227", 0)})
-    Q, lvl, half = np.asarray(b["line"], float), b["level"], 1.2
+    Q, lvl, half = np.asarray(b["line"], float), b["level"], b.get("half", 1.2)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
     down = min(8.0, run[-1] * .3) if b["floats"] else 1.0
     high = lambda s: float(np.interp(s, (0, down), (max(b["shore"], b["high"]) + .04, b["high"])))
@@ -374,6 +462,8 @@ def pier(b: dict) -> K.Kit:
     return M
 
 
+JETTIES = 34  # boats at the houses' own planks
+PLANKS = ("north", "us_east", "us_west")  # where a house by still water has some
 HARD = (surface.ASPHALT, surface.PAVING, surface.COBBLE)
 
 

@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import surface
+from . import embank, surface
 
 MADE = (surface.PAVING, surface.ASPHALT, surface.COBBLE)
 WIDE = 4.0  # metres over which such ground is one plane
@@ -51,7 +51,7 @@ def even(w) -> None:
     made = np.isin(k, MADE).reshape(g.n, n, g.n, n).mean((1, 3)) > .6
     if not made.any() or g.cell > 2:
         return
-    off = [(shapely.LineString(ln[0]).buffer(.8), 1) for ln in w.data.get("embanked") or [] if len(ln[0]) > 1]
+    off = [(shapely.LineString(ln).buffer(.8), 1) for ln in embank.standing(w)]
     off += [(f.geom.buffer(1.5), 1) for f in w.data["near"].get("segment", []) if f.props.get("class") == "steps" and f.geom.geom_type == "LineString"]
     off += [(f.geom.buffer(.5), 1) for f in w.data["near"].get("building", []) if f.geom.area > 0]
     if off:

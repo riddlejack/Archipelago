@@ -42,7 +42,7 @@ const ROUND: [RegExp, Custom][] = [
 ];
 const BEDS = /^(US|CA|AU|NZ|GB|IE|DE|NL|BE|DK|SE|NO|FI|CH|AT|FR|SG)$/, NO_BED = /retail|commercial|supermarket|shop|industrial|warehouse|garage|parking|roof|station|hangar|church|cathedral|stadium|shed|barn|kiosk|carport/;
 const HOME = /^(|house|detached|semidetached_house|residential|bungalow|farm|terrace|villa)$/;
-const STONE = 1, CONCRETE = 2, METAL = 5, WOOD = 8, BRICK = 9, PLASTER = 11, REACH = 380, N = 1024, HALF = 512, DRY = -1e5;
+const STONE = 1, CONCRETE = 2, METAL = 5, WOOD = 8, BRICK = 9, PLASTER = 11, REACH = 380, N = 1024, HALF = 512, DRY = -1e4; // (under -1.5e4 it says other things to bridges.ts, and stone and plaster alike came out as boards)
 const tone = (hex: string, f = 1): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.min(255, Math.round(Math.sqrt((v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * f) * 255)); });
 const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434', '#a88a62'], AU: ['#94503a', '#a3634a', '#b08a68'], NL: ['#7a4b3c', '#6b3a2e'] }, RENDER = ['#e6e0d2', '#d9d0bd', '#e9e6dd', '#cfc6b4', '#c9c5ba'], GATES = ['#2f3a36', '#3a3f45', '#5b3b2c', '#6d7274', '#1f3a4a', '#4a2620'], BLOCKS = ['#a5a39c', '#b3afa5', '#97958f', '#bdb7a8', '#8d8a84'], SLATS = ['#a9abab', '#6b6259', '#4a4744', '#c4c2ba'], COPE = tone('#a9a398');
 const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'], IE: ['#7d6248', '#8d7a62'], US: ['#9a7f60', '#8b8073', '#a88c68', '#7f766b'], CA: ['#9a7f60', '#8b8073'], AU: ['#8a8378', '#5f6660', '#c9c0ac', '#4f5558'] }, WHITE = '#e9e6dc';
@@ -202,10 +202,12 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       return near > (lanes ? 9 : 3);
     };
     const among = keeping(plot);
+    /** (what is that long is a row of several houses, houses.ts, and each of them draws for itself whether it keeps a shop: no one wall stands before them all) */
+    const broad = (p: ArrayLike<number>): boolean => { for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1]) > 15) return true; return false; };
     for (const s of plot.map.building ?? []) {
       const p = s.p[0];
       if (s.kind !== 3 || Math.max(Math.abs(p[0]), Math.abs(p[1])) > REACH + 50) continue;
-      const home = !busy(p) && !(plot.living === 'city' && dice(s.id, 'shop') < Math.max(among(s), lanes ? 0.3 : 0)) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
+      const home = !busy(p) && !(plot.living === 'city' && (dice(s.id, 'shop') < Math.max(among(s), 0.3) || (among(s) > 0.12 && broad(p)))) && HOME.test(String(s.props.class ?? '')) && (!s.props.subtype || s.props.subtype === 'residential') ? homes.push(s) - 1 : -1;
       for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) sides.put({ x: p[j], z: p[j + 1], ex: p[i] - p[j], ez: p[i + 1] - p[j + 1], who: home }, Math.min(p[i], p[j]), Math.min(p[i + 1], p[j + 1]), Math.max(p[i], p[j]), Math.max(p[i + 1], p[j + 1]));
     }
     for (const g of Object.values(plot.yards ?? {})) for (let s = 0; s < 26; s += 6) drives.put([g.x, g.z, g.nx, g.nz, g.half + 0.6], g.x + g.nx * s, g.z + g.nz * s);
