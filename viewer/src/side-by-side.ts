@@ -16,7 +16,8 @@
 // and only then did the browser begin to make shaders. So `whole` now goes there in steps, and the page lives on between them:
 //
 //   gather   a frame that is never shown makes ready what is new, for SLICE milliseconds, and passes over what is ready; the browser makes the
-//            first shaders while the page still writes the last
+//            first shaders while the page still writes the last. Where going over the whole city takes long by itself, a slice is as much longer:
+//            a frame's own work once ate up the slice, and Safari's engine went over all of Soho again for each single shader, a minute long
 //   send     large pictures (LARGE) get their room on the card at once, but what is in them follows one at a time, in the gaps
 //
 // The frames that count are drawn after that, as before.
@@ -25,8 +26,8 @@
 import type * as THREE from 'three/webgpu';
 import { SPELL, breath, inSpells } from './breath';
 
-/** milliseconds of a frame that makes things ready; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
-const SLICE = 70, LARGE = 1 << 18, SENDING = 24;
+/** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
+const SLICE = 70, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
 
@@ -39,11 +40,12 @@ export class SideBySide {
   private mode: 'wait' | 'whole' | 'moving' = 'wait';
   private readonly waits = new Set<Promise<unknown>>();
   /** shaders made in `whole`, and on the move */
-  readonly made = { whole: 0, moving: 0 };
+  readonly made = { whole: 0, moving: 0, frames: 0 };
   private readonly on: boolean;
-  /** in slices: until when this frame may make things ready, how many it has, and whether it left any for the next */
+  /** in slices: how long a frame may make things ready, for how long it has, how many it has, and whether it left any for the next */
   private gather = false;
-  private until = 0;
+  private slice_ = SLICE;
+  private making = 0;
   private fresh = 0;
   private left = false;
   private pass: unknown = null;
@@ -94,8 +96,12 @@ export class SideBySide {
         keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
         const ready = O.getChainMap(id).get(keys) !== undefined;
         if (!ready) {
-          if (mine.fresh && performance.now() > mine.until) { mine.left = true; return; }
+          if (mine.fresh && mine.making > mine.slice_) { mine.left = true; return; }
           mine.fresh++;
+          const from = performance.now(), before = mine.making;
+          direct.call(this, object, material, of, camera, lights, group, clipping, id);
+          mine.making = before + performance.now() - from; // (it may have asked for shadows or a mirror, and those for more)
+          return;
         } else if (mine.gather && of === scene) {
           if (mine.pass !== this._currentRenderContext) { mine.pass = this._currentRenderContext; mine.asked = 0; }
           if (++mine.asked > ASKERS) return;
@@ -144,8 +150,10 @@ export class SideBySide {
   async whole(frame: () => void): Promise<void> {
     const next = () => new Promise((r) => requestAnimationFrame(r)); // three.js draws shadows once a browser frame
     for (let i = 0, k = 0; this.on && i < 8 && k < 1000; k++) {
-      this.left = false; this.fresh = 0; this.until = performance.now() + SLICE;
+      this.left = false; this.fresh = this.making = 0; this.made.frames++;
+      const from = performance.now();
       this.as('whole', frame);
+      this.slice_ = Math.min(LONGEST, Math.max(SLICE, 2 * (performance.now() - from - this.making)));
       if (this.left || this.gather) {
         this.gather = this.left; // (after the last slice comes a frame that counts)
         this.sending(SENDING);
