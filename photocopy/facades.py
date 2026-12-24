@@ -529,8 +529,9 @@ PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55
 
 def shop_kind(category: str | None) -> int | None:
     c = (category or "").lower()
+    own = c.split("_")  # (a short word has to be one of its words: every public plaza, fountain and toilet was a pub with its name over the door)
     for k, words in SHOP_WORDS.items():
-        if any(w in c for w in words.split()):
+        if any(w in own or len(w) > 3 and w in c for w in words.split()):
             return k
     return None
 
