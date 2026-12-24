@@ -804,7 +804,7 @@ out.assign(vec3(e.at, 1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
+      const sigma = sqrt(rough.add(K.sea ? float(1e-5) : mix(float(1e-7), float(1e-5), smoothstep(0.0006, 0.002, K.fetch)))).toVar() /* (a canal between kerbs lies like glass: no grain) */, face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
       // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
       const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();

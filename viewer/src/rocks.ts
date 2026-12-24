@@ -274,7 +274,7 @@ export class Rocks {
   /** Is there made ground at the water's edge about here? */
   private paved(x: number, z: number): boolean {
     let n = 0;
-    for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
+    for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.4, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
   /** Is this a road's shoulder, which its builders cleared and graders still scrape? */

@@ -71,7 +71,7 @@ export class Trimmings {
     const shops = doc.buildings.shops;
     // (after the names come the small words beside them, trimmings-lay.ts)
     const small = asidesOf(doc), old = b.facts.length / b.stride > doc.buildings.count ? GHOSTS : [];
-    this.letters = new Lettering([...shops.map((s) => (s.n ? shown(s.n) : null)), ...small.map((a) => a.text), ...old.flat()], Uint8Array.from([...shops.map((s, i) => faceOf(s.k, i)), ...small.map((a) => faceOf(shops[a.shop].k, a.shop)), ...old.flatMap((_, i) => [i % 3 === 1 ? 5 : 1, 5])]));
+    this.letters = new Lettering([...shops.map((s) => (s.n ? shown(s.n) : null)), ...small.map((a) => a.text), ...old.flat()], Uint8Array.from([...shops.map((s, i) => faceOf(s.k, i)), ...small.map((a, i) => faceOf(shops[a.shop].k, a.up ? a.shop + 977 * (i + 1) : a.shop)), ...old.flatMap((_, i) => [i % 3 === 1 ? 5 : 1, 5])]));
 
     this.notes.push({ part: 'balconies, fire escapes, awnings and signs', how: 'invented', source: 'Photocopy', detail: 'hung where such buildings have them; the names on the signs are the map\'s, their boards and lettering are not' });
 
