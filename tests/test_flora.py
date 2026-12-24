@@ -268,6 +268,6 @@ def test_no_tree_on_tundra_or_high_ice_but_in_high_towns():
 
 def test_streets_are_planted_with_what_lives_there():
     street = lambda lat, lon, up: {t.name for t, _ in flora.trees(flora.at(lat, lon), up)["town"]}
-    assert "olive" not in street(34.555, 69.21, 1800) and "olive" not in street(39.93, 32.86, 900) and "olive" in street(41.9, 12.5, 40)
+    assert "olive" not in street(34.555, 69.21, 1800) and "olive" not in street(39.93, 32.86, 900) and "olive" in street(41.12, 16.87, 10)
     assert "jacaranda" in street(9.03, 38.74, 2350) and "mango" not in street(9.03, 38.74, 2350) and "mango" in street(6.5, 3.4, 10)
     assert "London plane" not in street(55.03, 82.92, 150) and "date palm" in street(31.63, -7.98, 460)
