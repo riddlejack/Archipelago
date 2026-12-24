@@ -81,6 +81,8 @@ def check(f: Path, world: Path | None = None) -> list[str]:
     except earth.Refused as e:
         return e.wrong
     tidy = earth.write(q if signed(raw, "somebody") == raw else dict(q, by=[]))
+    if (n := len(tidy.encode("utf-8"))) > earth.BYTES:  # put in order it takes more room, and no world would read it
+        return [f"put in order, the file is larger than {earth.BYTES // 1000} kB ({n // 1000} kB)"]
     if tidy != f.read_text(encoding="utf-8"):
         f.write_text(tidy, encoding="utf-8")
     if world is None:

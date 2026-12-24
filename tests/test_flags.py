@@ -39,10 +39,12 @@ def test_no_flag_on_a_house_nor_in_a_year_whose_flags_are_not_known():
 
 def test_a_told_flag_stands_and_leans_where_its_part_says():
     part = {"is": "flag", "of": "metal", "colour": "#d9d9d4", "whose": "us-ca", "tall": 4, "at": [2, 10, 3], "tilt": 90 - 1}
-    w = N(data={"touches": [{"thing": "A hall", "at": "41.0,-87.0", "turn": 90, "why": "", "parts": [part]}]}, frame=N(xz=lambda a, b: (100.0, 50.0)),
+    w = N(place={"cc": "US", "rc": "US-CA"}, data={"touches": [{"thing": "A hall", "at": "41.0,-87.0", "turn": 90, "why": "", "parts": [part]}]}, frame=N(xz=lambda a, b: (100.0, 50.0)),
           grids=[N(contains=lambda x, z, m: True)], height=lambda x, z: [7.0])
     (x, y, z, dx, dy, dz, tall, wide, whose), = things.flags(w)
     assert np.allclose([dx, dz], [-1, 0], atol=.01) and np.allclose([x, y, z], [100 - 3 - 4, 17, 52], atol=.1) and whose == "us-ca" and wide > .9
+    w.place = {"cc": "FR", "rc": "FR-75"}
+    assert not things.flags(w)  # another country's
     for wrong in ({"whose": "atlantis"}, {"times": {"n": 2, "step": [1, 0, 0]}}):
         with pytest.raises(earth.No):
             things.check([{**part, **wrong}])

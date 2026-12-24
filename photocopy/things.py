@@ -32,7 +32,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
     screen  a wall of light, `size` [across, up], the middle of its foot on `at`, that `shows` one of SHOWS after another: faces are portraits of nobody
             (our own modelled people), a new one every minute and a half. Its light lies just behind `at`
-    flag    a flag on its pole, in the day's own wind: `whose` is a country's two letters ("us", "fr"), one of the United States' ("us-ca"), "eu" or "un"; the pole is `tall`
+    flag    a flag on its pole, in the day's own wind: `whose` is a country's two letters ("us", "fr"), one of the United States' ("us-ca"), "eu" or "un", and only one that belongs where the place lies flies; the pole is `tall`
             long with its foot on `at`, the cloth `wide` (a quarter of the pole if not told), and `tilt` leans the pole forward by so many degrees, as from a wall
     saying  words brushed on a board, `tall` each, the middle of their foot on `at`; `says` is one of SAYINGS, read from right to left
 
@@ -966,7 +966,8 @@ def screens(w) -> list[list[float]]:
 
 def flags(w) -> list[list]:
     """The flags among the things: rows as those of flags.py. One stands on a pole `tall` metres long, whose foot is at `at`; `tilt` leans it toward
-    whoever looks at the front of the thing."""
+    whoever looks at the front of the thing. Only the flags of where the place lies fly: its country's, its state's, the union's, the United Nations'."""
+    here = {str(w.place.get("cc") or "").lower(), str(w.place.get("rc") or "").lower(), "eu", "un", *(("us-sf", "us-chicago") if w.place.get("cc") == "US" else ())}
     out = []
     for t in said(w):
         try:
@@ -974,7 +975,7 @@ def flags(w) -> list[list]:
             if not w.grids[0].contains(x, z, 0):
                 continue
             for p in check(t["parts"]):
-                if p["is"] != "flag":
+                if p["is"] != "flag" or p["whose"] not in here:
                     continue
                 (a, y, b), tall, turn, lean = (float(v) for v in p.get("at", (0, 0, 0))), float(p["tall"]), float(t.get("turn", 0)), math.radians(float(p.get("tilt", 0)))
                 a, b = _turned(a, b, turn)

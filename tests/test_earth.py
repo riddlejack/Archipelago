@@ -47,7 +47,7 @@ def test_a_good_place_reads_and_keeps_its_order():
 
 @pytest.mark.parametrize("raw, word", [
     (b"\xff\xfe", "JSON"), (b"[]", "one object"), (b"[" * 5000, "deep"), (b'{"a":' * 5000, "JSON"), (b'{"name": "a", "name": "b"}', "JSON"), (b'{"within": NaN}', "JSON"),
-    (b'{"within": 1e999}', "within"), (b" " * 200_000, "larger"), (b"import os", "JSON"), (b'{"a": ' + b"9" * 5000 + b"}", "JSON")], ids=range(10))
+    (b'{"within": 1e999}', "within"), (b" " * (earth.BYTES + 1), "larger"), (b"import os", "JSON"), (b'{"a": ' + b"9" * 5000 + b"}", "JSON")], ids=range(10))
 def test_files_that_are_no_places(raw, word):
     assert word in bad(raw)
 
@@ -182,7 +182,7 @@ def test_ground_that_somebody_has_seen():
 
 # ------------------------------------------------------------------------------------------------ the maker's side
 
-def test_beginning_checking_and_going_on(tmp_path):
+def test_beginning_checking_and_going_on(tmp_path, monkeypatch):
     f, had = place.new((35.169, -5.2612), "Chefchaouen", None, tmp_path / "earth")
     assert not had and f.parts[-3:] == ("n35w006", "chefchaouen", "place.json")
     assert any("touches" in w for w in place.check(f))
@@ -190,6 +190,10 @@ def test_beginning_checking_and_going_on(tmp_path):
     assert place.check(f) == [] and json.loads(f.read_text())["by"] == []
     f.write_text(json.dumps(good()))
     assert place.check(f) == [] and f.read_text() == earth.write(good())
+    monkeypatch.setattr(earth, "BYTES", len(f.read_bytes()) - 1)  # tight as somebody wrote it, too large once put in order
+    f.write_text(tight := json.dumps(good(), separators=(",", ":")), encoding="utf-8")
+    assert "put in order" in place.check(f)[0] and f.read_text() == tight
+    monkeypatch.undo()
     assert place.new((35.1692, -5.2613), "Chaouen", None, tmp_path / "earth") == (f, True)
     assert place.new((35.68, 139.767), "東京駅", None, tmp_path / "earth")[0].parent.name.startswith("at-35")
     assert place.by_hand(f).startswith("https://github.com/riddlejack/archipelago/new/main?filename=earth%2Fn35w006%2Fchefchaouen%2Fplace.json&value=%7B")
