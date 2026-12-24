@@ -1383,6 +1383,9 @@ def arms(M, S: Scheme, fine: bool) -> None:
             a, b = (u + e * w, s * h), (u + e * w, s * l)
             p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
             _bayed(M, S, p, q, high - 1, eave, n, 4.0, sill, eave - 1.5, 2, fine=fine)
+            a, b = (u + e * w, s * h), (u + e * w, s * min(l, S.steps[0][0] + .8))  # and down to the aisle's roof, which leans away from under it
+            p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
+            _bayed(M, S, p, q, S.low, high - 1, 1, 0, 0, 0, crown=False, strips=False, fine=fine)
             if l > S.steps[0][0] + .8:
                 a = (u + e * w, s * S.steps[0][0])
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
