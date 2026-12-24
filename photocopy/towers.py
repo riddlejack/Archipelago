@@ -836,7 +836,10 @@ def temple(j, M, look, rng):
         over = hall["over"]
         if lift > .4 and hall["foot"] is not None:  # the block of a gate, or the stone a hall stands on
             gate = lift > 6 and hall["foot"].area > 1.25 * over.area
-            o.slab(M, ms.corners(hall["foot"].simplify(.1)), y0, g + lift, BLANK if gate else TRIM)
+            P = ms.corners(hall["foot"].simplify(.1))
+            o.slab(M, P, y0, g + lift, BLANK if gate else TRIM)
+            if near and lift > 1.4 and hall["foot"].area > 1.12 * over.area:
+                o.balustrade(M, np.array(P) - o.mitre(P, True) * .3, g + lift, h=1.1, closed=True, fine=False, every=2.4, budget=900)
         if over.area > 6:
             kin = replace(j, poly=over, ground=g + lift, base=g + lift - .1, height=hall["height"], tags={**j.tags, "height": hall["height"], "eastern": own}, edges=None)
             return temple(kin, M, look, rng)
@@ -892,7 +895,14 @@ def temple(j, M, look, rng):
             if e not in (0, k - 1) or k < 3:
                 ia, ib = np.array(inner[i]), np.array(inner[(i + 1) % len(q)])
                 il = math.hypot(*(ib - ia))
-                o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
+                if hall and hall["great"]:  # four leaves to a bay, red below and gilded lattice above
+                    y0_, y1_, one = g + .6, g + eave * .8, il / k * .21
+                    for m in range(4):
+                        u = il * (e + .5) / k + (m - 1.5) * il / k * .235
+                        o.opening(M, ia, dd, u, one, y0_, y1_, 0, ACCENT, frame=0)
+                        o.opening(M, ia, dd, u, one * .68, y0_ + .42 * (y1_ - y0_), y1_ - .25, 0, GILT, frame=0, o=.03)
+                else:
+                    o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
@@ -1018,11 +1028,11 @@ def canopy(j, M, look, rng):
     A, g = j.poly.area, j.ground
     H = mapped(j) or (j.height if j.laser is not None else 2.7 if A < 45 else 3.6 if A < 160 else 5.2)
     H = float(np.clip(H, 2.3, 40))
-    t = 0.16 if A < 45 else 0.55 if A < 160 else 0.8
+    t = 0.16 if A < 45 else 0.24 if A < 160 else 0.8
     p = j.poly.simplify(0.2)
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
-    if shape in ("gabled", "hipped") or shape is None and A < 60 and j.where in ("alps", "north", "mountain", "japan"):
+    if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)
         ang, L, W = roofs.principal(p)
         m = ms.gable(p, g + H - 0.25, g + H - 0.12, 0.28 * W, ang, hipped=shape == "hipped")
         S = ms.sides(j, [m], m, None, M, TIMBER)
