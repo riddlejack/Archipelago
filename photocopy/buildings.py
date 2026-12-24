@@ -600,6 +600,20 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 if street:
                     g = in_step(g, street)
                 open_walls[i] = (foot, ys[0], ys[-1])
+                if near and (own := _garage(j.tags.get("garage"), p, d, L)):  # a wall of its own, with a door as wide as it is and no other; the front goes on beside it
+                    at = lambda u: (p[0] + d[0] * u, p[1] + d[1] * u)
+                    for a, z in ((0.0, own[0]), own, (own[1], L)):
+                        if z - a < .05:
+                            continue
+                        cut = [a / L, *(t for t in ts if a / L + 1e-3 < t < z / L - 1e-3), z / L]
+                        P, T, Y = [at(t * L) for t in cut], [(t * L - a) / (z - a) for t in cut], [float(np.interp(t, ts, ys)) for t in cut]
+                        if (a, z) == own:
+                            row = wall_row(M, at(a), d, z - a, g, max(1, round((z - a) / f.bay)), FRONT, fa.GARAGE)
+                            for m in range(len(cut) - 1):
+                                M.upright(P[m], P[m + 1], foot, Y[m], Y[m + 1], WALL, row, u0=T[m] * (z - a))
+                        else:
+                            _wall(j, M, b, P[0], P[-1], d, z - a, P, T, Y, g, int(face), foot, k, t0 * E[2][k] + a, style, rng, beside, room)
+                    continue
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
             _crowns(M)
             eaves.append(out)
@@ -643,6 +657,18 @@ def _uphill(j, k, ground: float) -> float:
         return 0.0
     a, b = float(j.edges[k][2]), float(j.edges[k][3])
     return b - a if abs(b - a) > .8 and ground - min(a, b) > .8 else 0.0
+
+
+def _garage(told, p, d, L: float) -> tuple[float, float] | None:
+    """From where to where along a wall its garage is, if a drive comes to it (suburb.py): x, z and the way out from there, and how wide."""
+    if not told:
+        return None
+    x, z, nx, nz, wide = told
+    u, off = (x - p[0]) * d[0] + (z - p[1]) * d[1], (x - p[0]) * d[1] - (z - p[1]) * d[0]
+    if abs(off) > .6 or d[0] * nz - d[1] * nx < .9 or not wide / 2 - .4 < u < L - wide / 2 + .4:
+        return None
+    a, b = u - wide / 2 - .35, u + wide / 2 + .35
+    return 0.0 if a < 1.2 else a, L if b > L - 1.2 else b
 
 
 def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng, beside, room=0.0):
@@ -1549,7 +1575,7 @@ def raise_all(w, log) -> None:
             if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
                 fam = replace(fam, skin=fa.STUCCO, corners=0.0)
             if near and poly.area > (300 if p.get("part") else 3000) and fam.wall in (fa.PUNCHED, fa.CLASSICAL, fa.CURTAIN) and (guess or seen or 9) < 26 and halls.station(p, poly, rails):
-                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"))
+                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"), guess or seen or 0)
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)

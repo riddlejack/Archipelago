@@ -11,15 +11,16 @@ type Laid = [stone: number, r: number, g: number, b: number];
 
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
 function plain(u: number, h: Habit): Laid {
+  if (h.rough && u < 0.86) return u < 0.44 ? [TAR, 0.152, 0.144, 0.13] : [CONCRETE, 0.27, 0.247, 0.21];
   const other = h.foot.filter((q) => q[0] !== TAR), kind = h.one && other.length ? other[0][0] : u < 0.4 ? TAR : u < 0.72 || !other.length ? BLOCKS : u < 0.82 ? CONCRETE : pick(other, (u * 9.7) % 1);
   return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : dyed(kind, h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length]) as [number, number, number])];
 }
 
 /** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. `bare`: the streets without any; `luck`: a number for the quarter a spot lies in, for what lies side by side was mostly laid alike. */
-export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
+export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
   k.runs.forEach(([first, many, stone, r0, g0, b0, ...more], r) => {
-    made.push(stone === TAR ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit) : [stone, r0, g0, b0]);
+    made.push(stone === TAR || habit.rough ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit) : [stone, r0, g0, b0]);
     let u = 0, v = 0;
     for (let i = first; i < first + many; i++) {
       const o = i * POINT, a = 4 * Math.atan2(k.p[o + 3], k.p[o + 2]);
@@ -51,6 +52,9 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
   for (let o = 0; o < n * n; o++) all[o] = deep[o] = of[o] === PAVING || solid[o] || walk[o] || own[o] ? 1 : 0;
+  // (up to the tar it is cut along the line of its edge, round the corners too: `tar` says how far that is)
+  const edge = new Float32Array(n * n).fill(1);
+  for (let o = 2 * n; o < n * (n - 2); o++) if (of[o] === ASPHALT && tar[o] < 0.4) { all[o] = 1; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) edge[o + j * n + i] = Math.min(1, tar[o + j * n + i]); }
   // (the tar just off a kerb counts too: what lies between two pavements on an island in the road is as high as they are)
   for (let o = 5 * n; o < n * (n - 5); o++) if (of[o] === ASPHALT && !deep[o]) for (const q of [2, 5]) if (walk[o - q] || walk[o + q] || walk[o - q * n] || walk[o + q * n]) { deep[o] = 1; break; }
   let shore: Float32Array | null = null;
@@ -114,7 +118,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   const lay = (x: number, z: number, c: number): void => {
     const pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], whose = [...new Set(pt.map(([a, b]) => runAt(a, b)))];
     if (whose.some((r) => r < 0)) return;
-    const g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
+    const g = clipped(pt, pt.map(([a, b]) => Math.min(smooth(all, a, b) - 0.5, smooth(edge, a, b) + 0.04)));
     for (const r of whose) {
       // (one street's stone meets the next one's along a line, not along the squares of the grid)
       let part = g;
@@ -132,7 +136,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   const B = Math.floor((2 * lim) / (2 * C)), kind = new Uint8Array(B * B), some = new Uint8Array(B * B);
   for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99) whole++; }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99 && edge[o] > 0.3) whole++; }
     const X = a * 2 * C - lim, Z = b * 2 * C - lim, who = has === 16 && whole === 16 ? runAt(X, Z) : -1;
     kind[b * B + a] = !has ? 0 : who >= 0 && runAt(X + 2 * C, Z) === who && runAt(X, Z + 2 * C) === who && runAt(X + 2 * C, Z + 2 * C) === who && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
   }

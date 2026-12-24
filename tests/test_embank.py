@@ -403,6 +403,16 @@ def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) > 350
 
 
+def test_a_rock_out_in_the_sea_gets_no_wall_round_it():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["skerry"] = (x > 29) & (z > 0)
+    embank.lay(w)
+    at = np.concatenate([line[:, :2] for line, *_ in w.data["embanked"]])
+    assert not ((at[:, 0] > 0) & (at[:, 1] > 6)).any()
+    assert ((at[:, 0] > 0) & (at[:, 1] < -6)).sum() > 20 and ((at[:, 0] < 0) & (at[:, 1] > 6)).sum() > 20
+
+
 def test_no_bare_rock_beside_a_river_in_the_middle_of_a_town(monkeypatch):
     from photocopy import embank, folk, surface
     w = quay(2.0)
@@ -421,3 +431,27 @@ def test_no_bare_rock_beside_a_river_in_the_middle_of_a_town(monkeypatch):
     assert near.any() and (new[near] == surface.PAVING).all() and (new[far] == surface.ROCK).all() and (new[midst] == surface.BED).all()
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
     assert (embank.dressed(w, k) == k).all()
+
+
+def test_the_walk_behind_a_quay_does_not_follow_the_ground_down_to_the_walls_foot():
+    q = np.array([[0.0, 0], [6, 0], [12, 0]])
+
+    class Dug:  # level at 2 m, but dug away beside the wall down to its foot, as `again` leaves it
+        @staticmethod
+        def height(x, z):
+            return np.interp(np.abs(z), [1.3, 2.4], [-3.0, 2.0])
+    rows, s = embank._deck(Dug, q, np.full(3, 2.1))
+    assert rows[1:, :, 1].min() > 1.98 and rows[1:, :, 1].max() < 2.14
+    assert (np.diff(rows[1:, :, 1], axis=0) > -1e-6).all()  # and it comes up to the coping evenly
+
+
+def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
+    a, b = np.array([[0.0, 0], [6, 0]]), np.array([[6.0, 0], [11, -3]])
+
+    class Flat:
+        @staticmethod
+        def height(x, z):
+            return 2.0 + .03 * np.asarray(x) + .02 * np.asarray(z)
+    one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
+    assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
+    assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)

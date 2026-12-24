@@ -153,6 +153,12 @@ export class Hollow {
     renderer.setRenderTarget(back);
   }
 
+  /** How much of the sun's light falls on p, against level ground in the open; by its square root, as an eye counts light by stops. What stands within a metre is p's own: leaves, blocks, a hand. */
+  sunlit(p: N, n: N): N {
+    const s = this.uWay.element(SUN).xyz;
+    return min(max(dot(n, s), 0).div(max(s.y, 0.15)), 1).sqrt().mul(this.sees(SUN, p, n, vec2(0.5), float(1)).sky);
+  }
+
   /** 1 where p, lifted off its face n, sees that part of the sky, 0 where something stands before it. Past the maps nothing is known, and it does.
    *  `sunk`: p may lie so far under the ground, along the way there, and the ground is not to count then.
    *  `own`: metres of itself that p may have over it, which are not to count either.

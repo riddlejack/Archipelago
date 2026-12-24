@@ -155,9 +155,29 @@ def test_somebody_s_own_house_is_seen_from_its_street(world):
         hid = views._home(w)
         assert not hid or abs(hid[0][1]) > 12 or hid[0][2] < 12
         assert not any(v["name"] == name for v in views.find(w))  # a photo's spot isn't a house that anybody asked for
+        # a wing of a castle isn't somebody's own house either
+        w.data["near"]["building"].append(Feature(shapely.box(20, -8, 34, 8), {"height": 40.0, "names": {"primary": "Palas"}}))
+        assert views._home(w) == []
     finally:
         w.data["near"].update(had)
         w.data["trees"] = trees
+
+
+def test_one_stands_on_a_high_footbridge(world):
+    """The castle is looked at from the bridge over the gorge, not from the gorge's floor under it."""
+    from types import SimpleNamespace as Bridge
+    deck = lambda up: lambda s: np.full(len(s), float(world.height(40, 30)[0]) + up)
+    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
+    had = world.data.get("bridges")
+    try:
+        world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]
+        (x, z, y), = views._decks(world, 350)
+        assert (x, z) == (40, 30) and y > world.height(40, 30)[0] + 59
+        there = [v for v in views.find(world) if (v["x"], v["z"]) == (40, 30)]
+        assert all(abs(v["y"] - y - views.EYE) < .02 for v in there)
+        assert views._score(world, x, z, floor=y)[2].elev.min() < views._score(world, x, z)[2].elev.min()  # and it's the depth that one sees
+    finally:
+        world.data["bridges"] = had or []
 
 
 def test_the_finest_ground_lies_between_who_looks_and_the_place():

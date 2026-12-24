@@ -33,7 +33,8 @@ export async function land(app: App, hash: string, work: Improved | null, photo:
   }
   if (photo?.ms) show.time(photo.ms);
   let v: ViewDoc | undefined = app.doc.views?.[0];
-  if (work?.view) {
+  // a finished place knows the spot itself, and how high its ledge is; a draft is told of it by whoever made the place better
+  if (work?.view && !v?.told) {
     const p = where(app, work.view.at[0], work.view.at[1]);
     if (Math.hypot(p.x, p.z) < app.doc.rings[0].half) v = { name: work.name, x: p.x, y: work.view.up === undefined ? -1e9 : app.terrain.height(p.x, p.z) + work.view.up, z: p.z, yaw: work.view.bearing ?? 0, pitch: work.view.tilt ?? 3 };
   }

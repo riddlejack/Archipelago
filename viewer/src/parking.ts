@@ -17,6 +17,8 @@ const KERB = 0.12;
 /** Two paints nobody would tell apart in passing. */
 const alike = (a: number, b: number): boolean => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) < 70;
 
+/** where every house has its drive, only who calls stands in the street */
+const GUESTS = 0.12;
 export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
   const look = { ...PLAIN, ...roads.doc.traffic }, rules = { junction: 5, crossing: 5, hydrant: 4, stop: 12, driveway: 1, hill: false, ...look.rules }, out: Slot[] = [];
   const keepOff = new Cells<{ x: number; z: number; r: number }>(32), track = new Cells<[number, number, number, number, number]>(8), steps = new Map<Road, number[]>();
@@ -64,7 +66,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       let ok = Math.abs(p.dx * q.dz - p.dz * q.dx) < 0.12; // not on a tight bend
       const tyre = 0.1 + 0.2 * hash(id, 91), off = how === 'half' ? edge - 1.1 + wid / 2 : edge - (slant ? 0.35 + tyre : tyre) - reach;
       const x = p.x - p.dz * off * sign, z = p.z + p.dx * off * sign;
-      if (lens(x, z)) ok = false;
+      if (lens(x, z) || r.lawns && hash(id, 97) > GUESTS) ok = false;
       // a crossing ahead has to be seen past; one behind is only not to be stood on
       let skip = 0;
       for (const c of steps.get(r) ?? []) {

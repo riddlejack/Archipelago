@@ -119,6 +119,8 @@ export class Sky {
   exposure = 0.25;
   /** How many stops darker open ground is where only the sky lights it, than what the exposure is set for: the sun's share, and what cloud keeps to itself. */
   shaded = 0;
+  /** And how many of those are the sun's. */
+  sunShare = 0;
   /** What a camera set by itself makes of the light's own colour: how much more or less of red, green and blue it lets count. */
   readonly balance = new THREE.Vector3(1, 1, 1);
   /** what the light of the sky comes to on the film, and how far the hour lets the sky be printed for itself */
@@ -507,7 +509,7 @@ export class Sky {
     const snow = THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (1 - 0.35 * this.townGlow.value), g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), snow * 0.8);
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
     { const s = T[1] * SUN * veil * Math.max(0, d.y) / Math.PI; this.sunny = (g.g * s) / Math.max(1e-6, this.groundLight.value.y); }
-    { const v = this.skyLight.value; this.shaded = Math.max(0, Math.log2(E / Math.PI / Math.max(1e-6, 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z))); }
+    { const light = (v: THREE.Vector3): number => Math.max(1e-6, 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z), k = light(this.skyLight.value); this.shaded = Math.max(0, Math.log2(E / Math.PI / k)); this.sunShare = Math.log2(1 + (light(this.key.value) * Math.max(0, d.y)) / Math.PI / k); }
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
     const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));
