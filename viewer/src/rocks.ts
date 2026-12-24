@@ -261,7 +261,7 @@ export class Rocks {
   }
   /** Is this a road's shoulder, which its builders cleared and graders still scrape? */
   private wayside(x: number, z: number): boolean {
-    for (let i = 0; i < 12; i++) { const r = 1.2 * (1 + (i % 3)), a = i * 1.832; if (this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r) === ASPHALT) return true; }
+    for (let i = 0; i < 12; i++) { const r = 1.5 * (1 + (i % 3)), a = i * 1.832; if (this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r) === ASPHALT) return true; }
     return false;
   }
   /** Does the rock come up, or the ground break off, within a stone's roll of here? */
