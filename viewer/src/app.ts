@@ -647,7 +647,7 @@ export class App {
     const wood = THREE.MathUtils.smoothstep(-fill, 3.4, 5.4);
     this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5) * (1 - wood);
     // (a street deep in shade fills the picture, and a camera is set for it, and lets the one sunlit front at its end and the strip of sky go white)
-    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the

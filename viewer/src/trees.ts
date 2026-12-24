@@ -453,7 +453,7 @@ export class Trees {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.25), leaf), leaf, 0.12); // among leaves the shade is several times darker than the sun, but never black: light comes through every leaf and off the ground
+    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.25), leaf), leaf); // among leaves the shade is many times darker than the sun, but never quite black: light comes through every leaf and off the ground
     m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
     m.setupLightingModel = () => new CrownLight(sky, mix(col, col.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;

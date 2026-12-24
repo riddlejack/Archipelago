@@ -85,7 +85,8 @@ class Blocks:
         d = lies[np.arange(len(ids)), best]
         t = np.clip((np.abs(d) - .72) / .2, 0, 1)
         salt = ids % 65521
-        m = m + np.stack(self.axes)[best] * (1.6 * t * t * (3 - 2 * t) * np.sign(d))[:, None] + .24 * np.stack([(chaos(salt, 40 + e) - .5) * (not (self.level and e == 1)) for e in range(3)], 1)
+        m = m + np.stack(self.axes)[best] * (1.6 * t * t * (3 - 2 * t) * np.sign(d))[:, None] + (.12 if self.level else .24) * np.stack([(chaos(salt, 40 + e) - .5) * (not (self.level and e == 1)) for e in range(3)], 1)
+        # (blocks in level courses are square to each other: turned about more than that, a low sun lit one and left the next in the dark like a chessboard)
         m /= np.linalg.norm(m, axis=1, keepdims=True)
         # each stands a little before or behind the next; and where beds lie flat, the whole of a hard one stands out over the weak one under it
         off = 1.1 * (chaos(salt, 9) - .5) if not self.level else 1.1 * (chaos(salt, 9) - .5) + 1.6 * (chaos(ids & 65535, 21) - .5)
