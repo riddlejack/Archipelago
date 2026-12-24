@@ -134,6 +134,13 @@ const chips = (at: N, size: number, much: N, w: N): { on: N; pale: N } => {
   return { on: mix(one, much.mul(0.3), smoothstep(0.25, 0.7, w.div(size))), pale: h.x };
 };
 
+/** Drops of oil that fell and spread, in squares of `size` metres and as many as `much` says: how much of one lies here. */
+const drops = (at: N, size: number, much: N, w: N): N => {
+  const q = at.div(size), c = floor(q), h = fract(sin(vec3(dot(c, vec2(269.5, 183.3)), dot(c, vec2(127.1, 311.7)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+  const r = h.z.mul(h.z).mul(0.2).add(0.09), soft = w.div(size).add(r.mul(0.3)), one = smoothstep(r.add(soft), r.sub(soft).max(0), length(q.sub(c).sub(h.xy.mul(0.4).add(0.3)))).mul(step(fract(h.x.add(h.y).mul(53.3)), much));
+  return mix(one, much.mul(0.09), smoothstep(0.2, 0.6, w.div(size)));
+};
+
 function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   mat.userData.snow = 'road';
@@ -177,6 +184,10 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const pool = smoothstep(0.62, 0.86, noise(vec2(s.div(5.3).add(seed.mul(3)), t.div(3.7))).g.mul(0.7).add(n1.b.mul(0.3))).mul(stood).mul(smoothstep(0.9, 0.2, abs(v0)));
     col.mulAssign(pool.mul(-0.26).add(1).sub(stood.mul(0.07)));
     rough.subAssign(pool.mul(0.12));
+    // close by each drop is seen for itself, small ones in lines and here and there one that a sump let go
+    const sump = max(oil.mul(0.8), pool).mul(drip.mul(0.9).add(0.3)).clamp(0, 1).toVar(), fell = max(drops(vec2(s, t), 0.085, sump.mul(0.8), pt), drops(vec2(s, t).add(0.37), 0.41, sump.mul(0.55), pt)).toVar();
+    col.mulAssign(fell.mul(-0.4).add(1));
+    rough.subAssign(fell.mul(0.16));
 
     // ---- how it was laid: seams along the street and, where a day's work ended, across it
     const seams = look.seams ? 1 : 0.25, along = line(abs(abs(v0).sub(hw)), float(0.007), pt).mul(driven).mul(step(0.4, edge)).mul(step(5.6, wide)) /* a lane is laid in one pass */, cut = abs(fract(s.div(83).add(seed.mul(7)).add(0.5)).sub(0.5)).mul(83), day = line(cut, float(0.008), ps);
