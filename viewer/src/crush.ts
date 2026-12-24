@@ -34,6 +34,6 @@ export function thick(c: CrushDoc, x: number, z: number): number {
 /** The crowd that has most to say about a spot, and how much of it there is. */
 export function crushAt(all: CrushDoc[], x: number, z: number, of: 'walk' | 'stand'): { by: CrushDoc; n: number } | null {
   let by: CrushDoc | null = null, n = 0;
-  for (const c of all) { const v = c[of] * thick(c, x, z); if (v > n) { n = v; by = c; } }
+  for (const c of all) if (c[of] > n) { const v = c[of] * thick(c, x, z); if (v > n) { n = v; by = c; } }
   return by && { by, n };
 }

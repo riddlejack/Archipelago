@@ -105,6 +105,15 @@ def test_a_visitor_lands_where_the_place_says(lab):
     assert v[0]["name"] == q["name"] and v[0]["yaw"] == 150 and abs(v[0]["x"] - 200) < 1 and v[0]["y"] == pytest.approx(12 + publish.EYE) and len(v) == 2
 
 
+def test_a_place_is_built_from_where_one_looks_at_it(lab, monkeypatch):
+    monkeypatch.undo()
+    asked = []
+    monkeypatch.setattr(publish.subprocess, "run", lambda cmd, **k: asked.append(cmd) or SimpleNamespace(stdout="", returncode=0))
+    publish.make(good(view=dict(at=[35.1701, -5.2602], bearing=230)), lab.home, lab.out)
+    publish.make(good(view={}), lab.home, lab.out)
+    assert "--stand=35.1701,-5.2602" in asked[0] and "--bearing=230" in asked[0] and not any(c.startswith(("--stand", "--bearing")) for c in asked[1])
+
+
 def test_only_what_changed_is_built(lab):
     lab.go(BLUE)
     first = lab.list()[BLUE]

@@ -154,6 +154,8 @@ def test_a_bridge_seen_from_above_is_no_gravel_bar():
     w.data["near"] = {"building": [house(s * 60 - 6 + dx * s, z) for s in (-1, 1) for dx in (0, 18, 36, 54) for z in range(-120, 110, 20)]}
     bar = water._bars(w, 0, run, [])  # and between a town's houses there are no spits at all
     assert bar is None or not bar.any()
+    w.data["near"] = {"building": [], "water": [SimpleNamespace(geom=shapely.LineString([(0, -120), (0, 120)]), props={"class": "fairway"})]}
+    assert water._bars(w, 0, run, []) is None  # nor where ships go: those are boats at a quay
 
 
 def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_finer_survey_gives_it():
