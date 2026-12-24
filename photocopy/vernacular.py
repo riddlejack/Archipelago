@@ -211,6 +211,7 @@ LOCALS = (
     L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", 0, 8.0, 4),
     L("Provence and the Riviera", "FR MC", (43.0, 44.5, 3.0, 7.7), "provence 6; stone village 1", "provence 6; italian stucco 2; apartment tower .5", "provence 3; stone village 1", 0, 6.0, 5),
     L("Flanders", "BE FR", (50.6, 51.4, 2.2, 4.6), "flemish house 6; british semi 1", "flemish house 5; canal house 1; modern infill 1", "flemish house 1", 0, 5.5, 4),
+    L("the canal towns of Holland", "NL", ((52.355, 52.392, 4.868, 4.935), (52.372, 52.392, 4.622, 4.652), (52.150, 52.168, 4.475, 4.505), (52.003, 52.020, 4.348, 4.370), (52.080, 52.100, 5.108, 5.132), (52.006, 52.018, 4.700, 4.722), (52.626, 52.638, 4.738, 4.760), (52.636, 52.646, 5.050, 5.072)), "canal house 1", "canal house 12; modern infill .5", "canal house 1", 0, 5.5, 5),
     # --- the Alps and the middle of Europe
     L("the Salzkammergut", "AT", (47.4, 47.95, 13.1, 14.0), "salzkammergut 6; salzkammergut barn 2.5", "salzkammergut 1", "salzkammergut 3; alpine timber 2; salzkammergut barn 1", 0.4, 0, 4),
     L("the Valais and the Bernese Oberland", "CH", ((45.9, 46.75, 7.0, 8.5),), "walser chalet 6; alpine 1", "walser chalet 3; alpine 3", "walser chalet 1", 0, 0, 4),
