@@ -46,7 +46,7 @@ def test_a_species_without_an_entry_goes_as_its_nearest_kin(latin, ident, exact)
 
 
 def test_what_is_like_nothing_here_keeps_its_outline():
-    assert library.stand_in("Nerium oleander") is None
+    assert library.stand_in("Carnegiea gigantea") is None
 
 
 def test_most_trees_of_the_flora_have_an_entry():
@@ -74,8 +74,10 @@ def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
     T = np.column_stack([rng.uniform(-400, 400, (3000, 2)), rng.uniform(1, 25, 3000)])
     kind = rng.choice([trees.OAK, trees.SPRUCE, trees.PINE, trees.COTTONWOOD, trees.LIME, trees.SHRUB], 3000)
     out, held, seen = library.cast(T, kind, here, np.full(3000, 40.), np.zeros(3000), np.full(3000, .5), rng)
-    assert len(out) == 3000 and out.max() < len(held) <= library.MOST
-    assert (out[T[:, 2] < library.SAPLING] < 0).all()
+    assert len(out) == 3000 and out.max() < len(held) <= library.MOST + library.FEW
+    little = {held.index(q) for q in ("salix-cinerea", "corylus-avellana", "crataegus-monogyna", "tilia-cordata-sapling") if q in held} | {-1}
+    assert len(little) > 1 and set(out[(T[:, 2] < library.SAPLING) & np.isin(kind, [trees.OAK, trees.LIME, trees.SHRUB])]) <= little  # a grown tree made small has leaves like a moss
+    assert (out[(T[:, 2] > 1.2) & (kind == trees.OAK)] >= 0).mean() > .9
     assert (out[(T[:, 2] > 6) & (kind == trees.OAK)] >= 0).mean() > .9
     assert abs(sum(seen.values()) - 1) < .5 and "Tilia x europaea" in seen
 
@@ -87,6 +89,15 @@ def test_low_planes_are_pollards_where_squares_are_kept_so(lat, lon, cut):
     out, held, _ = library.cast(T, np.full(2000, trees.PLANE), flora.at(lat, lon), np.full(2000, 40.), np.zeros(2000), np.ones(2000), rng)
     q = held.index("platanus-hispanica-pollard") if "platanus-hispanica-pollard" in held else -2
     assert ((out[T[:, 2] < 9] == q).mean() > .5) == cut and not (out[T[:, 2] > 9] == q).any()
+
+
+@pytest.mark.parametrize("lat, lon, look, held", [(67.93, 13.09, trees.SHRUB, "salix-cinerea"), (43.8, -110.56, trees.WILLOW, "salix-cinerea"), (-25.76, 28.23, trees.OLIVE, "dichrostachys-cinerea"), (37.98, 23.73, trees.SHRUB, "pistacia-lentiscus"),
+                                                  (51.5, -.1, trees.SHRUB, "corylus-avellana"), (40.77, -73.97, trees.SHRUB, "corylus-avellana"), (43.8, -110.56, trees.SPRUCE, None)])
+def test_bushes_and_young_trees_near_the_path_are_models_too(lat, lon, look, held):
+    rng = np.random.default_rng(3)
+    T = np.column_stack([rng.uniform(-60, 60, (300, 2)), rng.uniform(1.6, 3.5, 300)])
+    out, have, _ = library.cast(T, np.full(300, look), flora.at(lat, lon), np.full(300, 40.), np.zeros(300), np.zeros(300), rng)
+    assert (out >= 0).mean() > .95 and (held is None or held in have)
 
 
 def test_a_juniper_three_metres_high_is_one_from_the_library():
