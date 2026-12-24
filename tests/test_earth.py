@@ -255,3 +255,11 @@ def test_what_was_let_in_stays_though_its_columns_grew(monkeypatch):
     assert earth.kept(raw)["name"]
     with pytest.raises(earth.Refused):  # and the next one is held to the rule again
         earth.read(raw)
+
+
+def test_a_file_that_may_just_go_in_comes_back_no_larger():
+    from photocopy import earth
+    part = {"is": "skin", "of": "stone", "colour": "#998877", "grid": [[[float(i), float(j), 0.25] for j in range(40)] for i in range(42)]}
+    q = {"photocopy": 1, "name": "A", "at": [1, 2], "by": ["a"], "touches": [{"thing": "x", "at": "1,2", "parts": [part] * 5}]}
+    said = earth.write(q)
+    assert len(said) <= earth.BYTES < len(earth._said(q, None)) and __import__("json").loads(said)["touches"] == q["touches"]
