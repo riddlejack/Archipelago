@@ -146,14 +146,13 @@ export class Rows {
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, bustle = (this.roads.doc.folk?.crush ?? []).filter((c) => c.bare);
     const elsewhere = (x: number, z: number, r: Road): boolean => { const o = this.roads.beside(x, z, 9); return !!o && o.road !== r && o.d < o.road.w / 2 + 0.5; };
     for (const r of this.roads.roads) {
-      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'service'].includes(r.c) || r.line.len < 14) continue;
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service', 'unknown'].includes(r.c) || r.line.len < 14) continue;
       const [s0, s1] = span(r), lane = r.lanes[0].length + r.lanes[1].length;
       for (const side of [0, 1] as const) {
         if (r.bays[side]) continue;
         // what is left beside the traffic, to the kerb; or else the outer edge of a broad pavement
-        const strip = r.w / 2 - (lane > 1 ? r.w / 4 : 0) - 1.15, walk = r.walls - r.w / 2, sign = side ? 1 : -1;
+        const strip = r.w / 2 - (lane > 1 ? r.w / 4 : 0) - 1.15, sign = side ? 1 : -1;
         const [way, off, gap, on] = strip > 1.75 ? [Math.PI / 2, r.w / 2 - 1.0, 0.74, true] : strip > 1.2 ? [0.75, r.w / 2 - 0.72, 0.95, true] : strip > 0.62 ? [0.08, r.w / 2 - 0.36, 2.05, true] : [0, 0, 0, false];
-        if (!gap && walk < 1.7) continue;
         for (let s = s0 + hash(r.id * 2 + side, 410) * 6, run = 0; s < s1; run++) {
           const id = r.id * 131 + side * 57 + run, many = 2 + Math.floor(hash(id, 411) ** 2 * 14), busy = this.built.density(along(r.line, s, p).x, p.z);
           if (hash(id, 412) < this.share * Math.min(1, busy / 0.22) * (bustle.length && crushAt(bustle, p.x, p.z, 'walk') ? 1.7 : 1)) for (let j = 0; j < many && s < s1; j++, s += gap) {
@@ -164,7 +163,7 @@ export class Rows {
               let wall = r.w / 2 + 0.3;
               while (wall < r.w / 2 + 5 && !this.built.solid(p.x - p.dz * wall * sign, p.z + p.dx * wall * sign)) wall += 0.3;
               const room = wall - r.w / 2, across = room > 3;
-              if (room < 1.7 || (room > 4.8 && walk < 2.4)) { s += 1.5; continue; }
+              if (room < 1.7) { s += 1.5; continue; }
               out = room > 4.8 ? r.w / 2 + 1.05 : wall - (across ? 2 : 1.25); turn = across ? Math.PI / 2 : 0.08; s += across ? 0.76 : 2.05;
             }
             const x = p.x - p.dz * out * sign, z = p.z + p.dx * out * sign, tar = this.ground.classAt(x, z) === ASPHALT;
