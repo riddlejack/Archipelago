@@ -364,7 +364,8 @@ async function time(world, engine) {
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
-/** Runs in the page: what each kind of thing costs the card the first time it is drawn and the second, one after another, all else left out. */
+/** Runs in the page: what each kind of thing costs the card, one after another, all else left out. [what, then milliseconds of the page and of the card and how many shaders were made:
+ *  all of it asked for and nothing drawn, drawn the first time, drawn again]. */
 async function firsts({ size: [w, h], only }) {
   const a = window.photocopy, R = a.renderer, queue = R.backend.device.queue, rows = (window.__firsts = []), raf = () => new Promise((r) => requestAnimationFrame(r)), v = a.doc.views?.[0];
   a.resize(w, h);
@@ -384,10 +385,16 @@ async function firsts({ size: [w, h], only }) {
     draw.call(R, o, m, s, ...rest);
   };
   const once = async () => { await raf(); const t0 = performance.now(); a.draw(); const t1 = performance.now(); await queue.onSubmittedWorkDone(); return [Math.round(t1 - t0), Math.round(performance.now() - t1)]; };
-  for (let i = 0; i < 3; i++) rows.push(['nothing', ...(await once())]);
-  for (const k of [...met.keys()].filter((k) => !only || only.some((o) => k.includes(o)))) { let_ = new Set([k]); rows.push([k, ...(await once()), ...(await once()), R.info.render.triangles]); }
+  // the first time everything is asked for and made, but nothing drawn with it: so the making is told apart from the first use
+  const P = GPURenderPassEncoder.prototype, D = GPUDevice.prototype, kinds = ['draw', 'drawIndexed', 'drawIndirect', 'drawIndexedIndirect'], does = kinds.map((k) => P[k]), make = D.createRenderPipeline;
+  let made = 0;
+  D.createRenderPipeline = function (...x) { made++; return make.apply(this, x); };
+  const dry = async () => { made = 0; for (const k of kinds) P[k] = () => {}; try { return [...(await once()), made]; } finally { kinds.forEach((k, i) => { P[k] = does[i]; }); made = 0; } };
+  rows.push(['nothing', ...(await dry()), ...(await once()), ...(await once())]);
+  for (const k of [...met.keys()].filter((k) => !only || only.some((o) => k.includes(o)))) { let_ = new Set([k]); rows.push([k, ...(await dry()), ...(await once()), made, ...(await once())]); }
+  const before = new Set(met.keys());
   all = true;
-  for (let i = 0; i < 4; i++) rows.push(['all', ...(await once()), R.info.render.triangles]);
+  rows.push(['all', ...(await dry()), ...(await once()), made, ...(await once()), [...met.keys()].filter((k) => !before.has(k))]);
   return rows;
 }
 

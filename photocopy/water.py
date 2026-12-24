@@ -1221,7 +1221,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
         # water and the satellite's green together put its edge right for 86 of 100 points, where green alone managed 72.
         leaf = np.clip((green + .04) / .12, -.5, 1.5) + .6 * np.clip(over / .8, 0, 1.5) + .1
         scan = w.data["scans"][r]
-        if scan is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
+        if scan is not None and scan.intensity is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
             I = scan.intensity
             if I.shape[0] != g.n:
                 q = I.shape[0] // g.n

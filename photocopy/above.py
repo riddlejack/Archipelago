@@ -134,7 +134,7 @@ def look(w) -> dict | None:
             if f.props.get("roof_seen") is None and f.props.get("id") in by:
                 f.props["roof_seen"] = by[f.props["id"]]
         w.data.setdefault("dossier", {})["roofs.seen"] = dict(value=done["roof"], how="surveyed", source="Sentinel-2", sure=done["sure"], detail="linear light; streets " + ", ".join(f"{v:.2f}" for v in done["road"]))
-        w.note("colour of the roofs", "surveyed", "Sentinel-2" + (" and NAIP" if w.data.get("aerial") is not None else ""), "the light of roofs, streets and gardens told apart, quarter by quarter; a large roof has its own, a small one its quarter's")
+        w.note("colour of the roofs", "surveyed", "Sentinel-2" + (" and pictures from the air" if w.data.get("aerial") is not None else ""), "the light of roofs, streets and gardens told apart, quarter by quarter; a large roof has its own, a small one its quarter's")
     return done
 
 
