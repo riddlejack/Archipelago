@@ -87,7 +87,8 @@ def build(M, p: dict) -> tuple[float, float]:
     def half(i, long):  # how far out the course's edge lies; `steps` draws it in in a few great stages instead (Djoser's)
         y = Y[min(i, n)]
         if steps:
-            y = math.floor(y / now * steps) / steps * now * .96
+            low = math.floor(y / now * steps) / steps * now
+            return max(long / 2 * (1 - low * .96 / H) - .27 * (y - low), 0)  # their sides lean in, about fifteen degrees from upright
         return long / 2 * (1 - y / H)
 
     names = {"front": 0, "right": 1, "back": 2, "left": 3}

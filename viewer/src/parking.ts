@@ -15,7 +15,7 @@ export type Pick = (seed: number, fit: (kind: string) => boolean, open: boolean)
 
 const KERB = 0.12;
 /** Two paints nobody would tell apart in passing. */
-const alike = (a: number, b: number): boolean => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) < 70;
+export const alike = (a: number, b: number): boolean => Math.abs((a >> 16) - (b >> 16)) + Math.abs(((a >> 8) & 255) - ((b >> 8) & 255)) + Math.abs((a & 255) - (b & 255)) < 70;
 
 /** where every house has its drive, only who calls stands in the street */
 const GUESTS = 0.12, ALLEYS = 0.55; // (and where garages lie on an alley behind, many leave the car before the house)

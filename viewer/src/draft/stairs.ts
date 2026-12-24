@@ -7,7 +7,7 @@ import { Line, type Houses, type Road } from './roads-net';
 const STONE = 1, CONCRETE = 2, METAL = 5, MOST = 7000;
 
 /** How many metres of climbing it laid. */
-export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half: number): number {
+export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half: number, /** where cars drive, or people walk along beside them: no flight reaches out there, though the map's line ends in the middle of the street */ street: (x: number, z: number) => boolean): number {
   const box = (p: number[][], look: number[], stuff: number, tone: number[], size = 0): void => {
     const [q, r, s, t] = p, u = [s[0] - q[0], s[1] - q[1], s[2] - q[2]], v = [t[0] - r[0], t[1] - r[1], t[2] - r[2]];
     draw((u[1] * v[2] - u[2] * v[1]) * look[0] + (u[2] * v[0] - u[0] * v[2]) * look[1] + (u[0] * v[1] - u[1] * v[0]) * look[2] < 0 ? [...p].reverse() : p, -1e4, stuff, tone, size);
@@ -27,12 +27,13 @@ export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half
     const low = Math.min(...y), step = (v: number): number => Math.floor((v - low) / rise + 1e-6), stuff = u < 0.6 ? STONE : CONCRETE;
     // where the survey has a rock face the map's line is out by a few metres, or a ladder hangs there: no flight of steps goes up that
     const per = n / L, sheer = (i: number): boolean => { const a = Math.max(0, Math.round(i - 1.5 * per)), b = Math.min(n, Math.round(i + 1.5 * per)); return Math.abs(y[b] - y[a]) > 1.35 * ((b - a) / per); };
+    const onStreet = y.map((_, i) => street(...line.at((L * i) / n)));
     // `line.at(s, t)` lies t to the right; the foot of each tread is where the ground passes the next step
     for (let i = 0; i < n && laid < MOST;) {
-      if (sheer(i)) { i++; continue; }
+      if (sheer(i) || onStreet[i]) { i++; continue; }
       let j = i;
       const k = step(y[i]);
-      while (j < n && step(y[j]) === k && (j - i) * (L / n) < 6) j++;
+      while (j < n && !onStreet[j] && step(y[j]) === k && (j - i) * (L / n) < 6) j++;
       const a = (L * i) / n, b = (L * j) / n, h = low + (k + 1) * rise + 0.045, w = line.way((a + b) / 2, 0.5), deep = Math.min(y[i], y[j]) - 0.45;
       const [l0, r0, l1, r1] = [at(a, -side[0], h), at(a, side[1], h), at(b, -side[0], h), at(b, side[1], h)], down = (p: number[]): number[] => [p[0], deep, p[2]];
       box([l0, r0, r1, l1], [0, 1, 0], stuff, tone);
@@ -54,7 +55,7 @@ export function stairs(all: Road[], plot: Plot, houses: Houses, draw: Quad, half
       for (let i = 0; i < 4; i++) { const j = (i + 1) % 4, look = [0, 1, 2].map((v) => corner(p, i)[v] + corner(p, j)[v] - 2 * p[v]); box([corner(p, i), corner(p, j), corner(q, j), corner(q, i)], look, METAL, iron); }
     };
     let was: number[] | null = null;
-    for (let i = 0; i <= m; i++) { const q = Math.min(L - 0.02, (L * i) / m), p = at(q, t, top(q)); if (sheer(q * per)) { was = null; continue; } bar([p[0], p[1] - 1.1, p[2]], p, 0.018); if (was) bar(was, p, 0.022); was = p; }
+    for (let i = 0; i <= m; i++) { const q = Math.min(L - 0.02, (L * i) / m), p = at(q, t, top(q)); if (sheer(q * per) || onStreet[Math.round(q * per)]) { was = null; continue; } bar([p[0], p[1] - 1.1, p[2]], p, 0.018); if (was) bar(was, p, 0.022); was = p; }
   }
   return climbed;
 }

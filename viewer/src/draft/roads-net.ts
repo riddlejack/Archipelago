@@ -302,6 +302,21 @@ function unsaid(plot: Plot, roads: Road[]): void {
 }
 
 /** The number a street goes by: its name's, so that all pieces of it are alike. */
+/** A drive ends where it comes to a street that people walk in: the map leads it to the street's middle, and its gravel or tar lay across the slabs there. */
+export function trimmed(all: Road[]): Road[] {
+  const strolls = all.filter((r) => r.cls === 'pedestrian' && !r.up && !r.deep && r.w > 4).map((r) => ({ l: new Line(r.p), h: r.w / 2 }));
+  if (!strolls.length) return all;
+  return all.filter((r) => {
+    if (r.cls !== 'service' || r.sub !== 'driveway' || r.up || r.deep) return true;
+    const l = new Line(r.p), on = (s: number): boolean => { const [x, z] = l.at(s); return strolls.some((q) => q.l.near(x, z).d < q.h); };
+    let a = 0, b = l.length;
+    while (a < b && on(a)) a += 0.5;
+    while (b > a && on(b)) b -= 0.5;
+    if (b - a < 2.5) return false;
+    if (a || b < l.length) r.p = part(r.p, a, b);
+    return true;
+  });
+}
 function seedOf(n: string): number {
   let h = 0, i = 0;
   for (const ch of n) h += ch.codePointAt(0)! * (i++ * 7 + 3);

@@ -246,6 +246,9 @@ def _road(w, name: str, t: dict) -> None:
                 f.props["road_colour"] = t["colour"]
             if t.get("width"):
                 f.props["width_rules"] = [dict(value=float(t["width"]), between=None)]
+            if t.get("colour") and scope == "near" and f.props.get("class") in ("footway", "path", "pedestrian") and t.get("surface") in ("stones", "bricks"):
+                # a way on foot has no kerbs whose stones could be dyed (paving.stones): it is a patch of ground as wide as the way
+                w.data.setdefault("grounds", []).append(dict(geom=f.geom.buffer(surface.width_of(f) / 2, cap_style="flat"), laid="stone" if t["surface"] == "stones" else "bricks", colour=t["colour"], along=None))
             if "wires" in t:
                 f.props["wires"] = bool(t["wires"])
             if t.get("lanes"):

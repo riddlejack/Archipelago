@@ -25,7 +25,7 @@ def words(number, several, among, colour, size) -> dict:
     spot = several(number(-200, 200), number(-100, 100), number(-200, 200))
     return {"altar": ({"rings": lambda v: [several(number(3, 80), number(.3, 6))(r) for r in v]}, {"at": spot, "stairs": lambda v: [several(number(-360, 360), number(1, 14))(r) for r in v], "which": number(0, 9999, True)}),
             "roundhall": ({"wide": number(4, 60), "tall": number(2, 12), "roofs": lambda v: [several(number(1, 40), number(1, 60), number(.2, 40), number(1, 70))(r) for r in v]},
-                          {"at": spot, "columns": number(6, 36, True), "glaze": colour, "open": lambda v: [number(0, 35, True)(q) for q in v], "sign": several(number(.2, 6), number(.2, 8))})}
+                          {"at": spot, "columns": number(6, 36, True), "glaze": colour, "open": lambda v: [number(0, 35, True)(q) for q in v], "sign": several(number(.2, 6), number(.2, 8)), "says": _known})}
 
 
 class _Round:
@@ -263,7 +263,7 @@ def hall(M, p: dict) -> tuple[float, float]:
         R.turned(line[1:], 96, K.TILE, glaze, TAU * eave / rows, about=eave)
     eave, lip, end, top = roofs[-1]
     ball = float(p.get("ball", end * 1.05))
-    R.turned([(end + .22, top - .15), (end + .22, top + .35), (end + .06, top + .45), (end + .06, top + .95), (end - .1, top + 1.05)], 28, K.TILE, "#2c3a63", .30)
+    R.turned([(end + .16, top - .5), (end + .22, top + .35), (end + .06, top + .45), (end + .06, top + .95), (end - .1, top + 1.05)], 28, K.TILE, "#2c3a63", .30)
     y = top + 1.0
     g = ball / 1.26
     R.turned([(1.0 * g, y), (1.02 * g, y + .22 * g), (.78 * g, y + .34 * g), (.72 * g, y + .8 * g), (.92 * g, y + .95 * g), (.92 * g, y + 1.12 * g), (.62 * g, y + 1.24 * g), (.66 * g, y + 1.5 * g), (.95 * g, y + 2.0 * g), (1.10 * g, y + 2.5 * g), (1.08 * g, y + 2.95 * g), (.86 * g, y + 3.35 * g),
@@ -271,10 +271,47 @@ def hall(M, p: dict) -> tuple[float, float]:
     if "sign" in p:  # the board with its name, tilted forward under the highest eave
         w, h = (float(v) for v in p["sign"])
         d = roofs[-2][2] + .55 if len(roofs) > 1 else r0 + .6
-        y = lip - h * .92
-        R.box(d, 0, y, .16, w, h, K.GOLD, "#b98d33", over=.55)
-        R.box(d + .10 + .32 / h * .55, 0, y + .32, .12, w - .66, h - .64, K.PLASTER, "#23408f", over=.55 * (h - .64) / h)
+        y, lean = lip - h - .35, .42  # its head stands out before the brackets
+        R.box(d, 0, y, .16, w, h, K.GOLD, "#b98d33", over=lean * h)
+        R.box(d + .10 + .32 * lean, 0, y + .32, .12, w - .66, h - .64, K.PLASTER, "#23408f", over=lean * (h - .64))
+        _written(R, str(p.get("says", "")), d + .22 + .32 * lean, y + .32, w - .66, h - .64, lean)
     return at[0], at[2]
+
+
+# The strokes of the characters on boards, each from one point to another in a square of ten by ten
+STROKES = {
+    "祈": [(2.2, 10, 2.8, 9), (.6, 8, 3.8, 8), (3.6, 8, .4, 4.6), (2.3, 6.3, 2.3, 0), (3, 5.6, 3.9, 4.6), (9, 9.8, 5.6, 8.8), (5.6, 8.8, 4.6, .3), (5.6, 5.6, 9.7, 5.6), (7.9, 5.6, 7.9, 0)],
+    "年": [(3, 10, 1.2, 7), (2.2, 8.3, 8.4, 8.3), (2.6, 5.9, 8, 5.9), (2.6, 5.9, 2.6, 3.3), (.5, 3.3, 9.5, 3.3), (5.4, 8.3, 5.4, 0)],
+    "殿": [(1.2, 9.4, 5, 9.4), (1.2, 7.6, 5, 7.6), (5, 9.4, 5, 7.6), (1.2, 9.4, .3, .4), (1.4, 5.6, 5.4, 5.6), (1.2, 2.6, 5.6, 2.6), (2.5, 6.8, 2.5, 2.6), (4.2, 6.8, 4.2, 2.6), (2.4, 1.7, 1.4, .2), (4.2, 1.7, 5.2, .3),
+          (6.6, 9.5, 6.1, 6), (6.6, 9.5, 8.9, 9.5), (8.9, 9.5, 8.9, 6.6), (8.9, 6.6, 9.8, 6.6), (6.1, 4.8, 9, 4.8), (9, 4.8, 5.6, .2), (6.4, 4, 9.8, .2)],
+}
+
+
+def _known(v) -> str:
+    """The name on a board: only characters whose strokes are told above"""
+    from .earth import No
+    if not isinstance(v, str) or not 0 < len(v) < 7 or any(c not in STROKES for c in v):
+        raise No("has to be one to six of the characters " + " ".join(STROKES))
+    return v
+
+
+def _written(R: _Round, says, r, y, wide, tall, lean):
+    """Gilt characters one below the other on a board that leans out by `lean` a metre"""
+    if not says:
+        return
+    each = tall / len(says)
+    size = min(each * .80, wide * .74)
+    pen = size * .085
+    for k, sign in enumerate(says):
+        foot = tall - each * (k + .5) - size / 2
+        for a, b, c, d in STROKES[sign]:
+            a, b, c, d = ((v / 10 - (.5 if n % 2 == 0 else 0)) * size for n, v in enumerate((a, b, c, d)))
+            bits = 1 if a == c or b == d else max(3, round(abs(b - d) / pen))
+            for i in range(bits):  # a slanting stroke goes down in small steps
+                x0, x1, y0, y1 = (a + (c - a) * i / bits, a + (c - a) * (i + 1) / bits, b + (d - b) * i / bits, b + (d - b) * (i + 1) / bits)
+                low = foot + min(y0, y1) - (pen / 2 if b == d else 0)
+                high = max(abs(y1 - y0), pen)
+                R.box(r + low * lean, (x0 + x1) / 2 / r, y + low, .05, abs(x1 - x0) + pen, high, K.GOLD, "#d8a93f", over=lean * high)
 
 
 def _leaf(R: _Round, r, t, y, wide, tall, door):

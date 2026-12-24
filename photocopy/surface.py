@@ -59,6 +59,11 @@ def rasterize(shapes, grid: Grid, dtype=np.uint8, all_touched=False, fill=0):
     from rasterio.features import rasterize as burn
     from rasterio.transform import Affine
     shapes = [(g, v) for g, v in shapes if g is not None and not g.is_empty]
+    if len(shapes) > 50:  # (each one is walked corner by corner: not those that lie outside)
+        lo = shapely.bounds(np.array([g for g, _ in shapes], object))
+        h = grid.half + 2 * grid.cell
+        inside = (lo[:, 2] > grid.cx - h) & (lo[:, 0] < grid.cx + h) & (lo[:, 3] > grid.cz - h) & (lo[:, 1] < grid.cz + h)
+        shapes = [q for q, k in zip(shapes, inside) if k]
     out = np.full((grid.n, grid.n), fill, dtype)
     if shapes:
         t = Affine(grid.cell, 0, grid.cx - grid.half, 0, grid.cell, grid.cz - grid.half)

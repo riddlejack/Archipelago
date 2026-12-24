@@ -5,7 +5,7 @@ import { mulberry } from './noise';
 import { drawNames } from './vehicle-names';
 
 /** `text` holds # for a figure and @ for a letter; sizes in metres. A front of null: that country asks for none. */
-export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean; /** what is given out now, in place of the older ones that many still wear, and the share of cars that have it */ later?: { style: PlateStyle; share: number } }
+export interface PlateStyle { /** what the firms of that town have before their numbers, on the sides of vans */ dial?: string[]; front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean; /** what is given out now, in place of the older ones that many still wear, and the share of cars that have it */ later?: { style: PlateStyle; share: number } }
 interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
 
 /** Pairs of plates, four across, then a sign and a route number at `foot`. */
@@ -82,7 +82,7 @@ export function plateSheet(style: PlateStyle, cc = '', tags = 0): THREE.DataText
   g.fillStyle = 'rgba(10,9,7,0.55)';
   for (let i = 0; i < 256; i += 4) g.fillRect(256 + i, foot, 1, 64);
   for (let i = 0; i < 64; i += 4) g.fillRect(256, foot + i, 256, 1);
-  drawNames(g, SHEET.names, cc, tags);
+  drawNames(g, SHEET.names, cc, tags, style.dial);
   const t = new THREE.DataTexture(new Uint8Array(g.getImageData(0, 0, W, H).data), W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter;

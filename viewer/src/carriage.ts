@@ -187,8 +187,8 @@ export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE
     // where half the streets of a country are of earth its paved ones wear that earth's color in town too: a film over all of it, thinnest under the wheels, thick along the kerb
     const earth = look.soil[0] > 1.6 * look.soil[2] ? Math.min(1, (look.unpaved_share ?? 0) / 0.5) * Math.max(0, Math.min(1, (0.95 - look.smooth) / 0.5)) : 0;
     if (earth > 0.05) {
-      const film = smoothstep(1.7, 0.05, edge.add(n1.b.add(n3.g).sub(1).mul(0.7))).mul(0.5).add(n3.g.sub(0.35).mul(0.34)).add(0.24).sub(track.mul(0.1)).clamp(0, 0.8);
-      col.assign(mix(col, mix(rgb(look.soil), vec3(0.42, 0.36, 0.30), 0.5), film.mul(earth).mul(town).mul(oneMinus(beside))));
+      const film = smoothstep(1.7, 0.05, edge.add(n1.b.add(n3.g).sub(1).mul(0.7))).mul(0.46).add(n3.g.sub(0.35).mul(0.3)).add(0.1).sub(track.mul(0.1)).clamp(0, 0.8);
+      col.assign(mix(col, mix(rgb(look.soil), vec3(0.42, 0.37, 0.32), 0.68), film.mul(earth).mul(town).mul(oneMinus(beside))));
     }
     const wild = oneMinus(town).toVar(), soil = rgb(look.soil), loose = look.shoulder_open === 'gravel' || look.shoulder_open === 'paved';
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge

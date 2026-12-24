@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from . import flora, geysers, library
-from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
+from . import flora, geysers, library, necropolis
+from .surface import ASPHALT, BED, COBBLE, FIELD, FOREST, GRASS, GRAVEL, PAVING, SAND, SCRUB, SOIL
 
 PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
@@ -64,14 +64,22 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
 FINER = {"road-grit": ("gravel", .42, .6)}  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
 
 
-def stones(k: np.ndarray, cell: float, black: bool) -> tuple[str, str, float]:
-    """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes."""
+def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = None) -> tuple[str, str, float]:
+    """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes. `fell`: where they came down from a cliff and
+    no flood has rolled them round, however near the water they lie."""
     if black:
         return "lava-gravel", "gravel", .12
     g, wet = k == GRAVEL, k == BED
+    if fell is not None:
+        n = len(k)
+        near = np.s_[n * 3 // 8:n * 5 // 8, n * 3 // 8:n * 5 // 8]  # (what lies round the viewer has the say, where enough does)
+        near = near if g[near].sum() * cell**2 > 200 else np.s_[:]
+        if (fell & g)[near].sum() > .5 * g[near].sum():
+            return "gravel", "desert-ground", .25
     if g.any() and wet.any():
         near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
-        if near[g[::2, ::2]].mean() > .5:
+        town = np.isin(k, (ASPHALT, PAVING, COBBLE)).mean() > .2  # there it is a trodden walk beside a moat (Himeji), not a river's bar
+        if not town and near[g[::2, ::2]].mean() > .5:
             return "river-stones", "gravel", .30
     return "gravel", "desert-ground", .25
 
@@ -100,9 +108,9 @@ def lay(w) -> dict:
         FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
     }
     black = earth == "dark-grit"
-    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
+    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black, (w.data.get("talus") or {}).get(0)), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
-    if w.data.get("tombs") and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
+    if necropolis.dug(w) and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
         out[SAND] = ["desert-ground", "sand", .15, 0.]
     if geysers.bare(w, 256) is not None:  # sinter: thin plates that break, and their chips
         out[SAND] = ["dry-earth", "dust", .35, 0.]

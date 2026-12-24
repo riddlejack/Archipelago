@@ -27,7 +27,7 @@ const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL P
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
 const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
 /** where little lamps on bent necks lean over a painted board */
-const NECKS = set('GB IE US CA FR BE NL LU DE AT CH DK SE NO FI IS AU NZ');
+const NECKS = set('GB IE US CA AU NZ');
 const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
 /** and where a few people do; in Kanazawa or Nashik nobody hangs geraniums out of a window */
 const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA RO BG AL MK ME LT LV EE UA RU GE');
@@ -380,9 +380,14 @@ export class Layout {
         const g = this.level(u, 0.3), c = casing[Math.floor(this.r(212, k) * casing.length)];
         if (r < 0.34 && met < 2) { // a meter, with what feeds it
           met++;
-          this.put('box', u, g + 0.95 + 0.4 * v, 0, 0.34 + 0.2 * v, 0.46, 0.15, c, SKIN.plain, 55);
-          this.put('ledge', u, g + 1.05 + 0.4 * v, 0.15, 0.2, 0.12, 0.004, [0.05, 0.05, 0.05], SKIN.plain, 25);
-          this.put('pole', u + 0.05, v < 0.6 ? g + 1.4 + 0.4 * v : g, 0.03, 0.022, v < 0.6 ? Math.max(0.4, top - g - 1.5 - 0.4 * v) : 1 + 0.4 * v, 0.022, dim(c, 0.8), SKIN.plain, 40);
+          // (of gray tin or plastic with a lid, a door and a pane to read it by: painted like the wall it was a blank block on a stick)
+          const tin = mix(pick([[0.36, 0.37, 0.36], [0.52, 0.52, 0.49], [0.25, 0.27, 0.27]] as Rgb[], (v * 7) % 1), c, 0.15), y = g + 0.95 + 0.4 * v, wide1 = 0.27 + 0.1 * v;
+          this.put('box', u, y, 0, wide1, 0.4, 0.12, tin, SKIN.plain, 45);
+          this.put('ledge', u, y + 0.4, 0, wide1 + 0.03, 0.025, 0.14, dim(tin, 0.8), SKIN.plain, 40);
+          this.put('ledge', u, y + 0.035, 0.12, wide1 - 0.05, 0.33, 0.006, dim(tin, 1.12), SKIN.plain, 30);
+          this.put('ledge', u, y + 0.2, 0.126, 0.13, 0.1, 0.004, [0.03, 0.035, 0.04], SKIN.plain, 25);
+          this.put('ledge', u + wide1 * 0.33, y + 0.1, 0.126, 0.018, 0.035, 0.006, [0.05, 0.05, 0.05], SKIN.plain, 12);
+          this.put('pole', u + 0.05, v < 0.6 ? y + 0.42 : g, 0.03, 0.016, v < 0.6 ? Math.max(0.4, top - y - 0.5) : y - g, 0.016, dim(tin, 0.8), SKIN.plain, 30);
         } else if (r < 0.52) { // the breath of a kitchen or a cellar
           const y = v < 0.5 ? g + 0.22 : g + Math.min(high - 0.35, 2.35);
           this.put('ledge', u, y, 0, 0.30, 0.20, 0.018, dim(c, 0.9), SKIN.plain, 40);
@@ -910,9 +915,10 @@ export class Layout {
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
       } else if (r(12) < (this.square(u) ? 0.08 : 0.45) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
-        const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
+        // (at the end of its board, not before the name on it; and letters are only stood on their heads where that can still be read, and where there are enough of them)
+        const v = !again && r(13) >= 0.5 ? u + (along - 0.5) * W - 0.16 : u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && letters > 3 && /^[\u0000-\u052f\s\d.,'’&·-]+$/.test(shown(it.n)) && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
-          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.45 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
+          const sy = tallOne ? Math.min(3.1, w.storey * 0.92) : letters > 11 ? 0.42 : 0.5 + r(15) * 0.2, sx = tallOne ? 0.55 : (letters > 11 ? 1.05 : 0.8) + r(16) * 0.15, y = tallOne ? w.first + 0.25 : roof ? roof.y - sy - 0.12 : Math.max(this.level(v, 0.7) + 2.45, w.first + (r(18) < 0.8 && w.escape < 0 && !w.mask && !w.balcony && w.floors > 0 ? 0.3 : -1.15));
           if (y + sy < w.first + w.floors * w.storey + 0.5 && !(w.mask && tallOne) && !(roof && y < this.level(v, 0.7) + 2.2) && !this.screened(v, y, sy, sx)) {
             this.across('board', v, y, 0.16 + sx / 2, sx, sy, 0.13, [pack(back), pack(ink), made + SIGN.blade + (tallOne ? SIGN.upright : 0)], 0, 130, { code: tallOne ? 0.5 : Math.min(sy * 0.8, 0.42), extra: shop });
             for (const e of tallOne ? [0.12, 0.88] : [1.02]) this.put('ledge', v, y + sy * e, 0, 0.035, 0.035, tallOne ? 0.18 : sx + 0.2, IRON, SKIN.iron, 80);

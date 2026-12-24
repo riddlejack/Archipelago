@@ -4,12 +4,12 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from photocopy import castles, facades as fa
+from photocopy import castles, facades as fa, geo
 from photocopy.sources.overture import Feature
 
 
 def _world(name, kind="historic_site"):
-    w = SimpleNamespace(place={"cc": "DE"}, data={"near": {"place": [Feature(shapely.Point(0, 0), {"basic_category": kind, "confidence": .9, "names": {"primary": name}})]}}, said=[])
+    w = SimpleNamespace(place={"cc": "DE"}, frame=geo.Frame(50.0, 10.0), data={"near": {"place": [Feature(shapely.Point(0, 0), {"basic_category": kind, "confidence": .9, "names": {"primary": name}})]}}, said=[])
     w.note = lambda *a: w.said.append(a)
     return w
 
@@ -147,9 +147,10 @@ def test_a_wing_as_white_as_the_rest_is_of_the_same_stone():
 
 def test_no_panels_within_a_towns_wall():
     w = _world("Old town", "attraction")
+    w.frame = SimpleNamespace(latlon=lambda x, z: (48.64, -1.51))
     w.data["near"]["infrastructure"] = [Feature(shapely.box(0, 0, 150, 150).exterior, {"class": "city_wall"})]
     raw = [({"id": "in"}, shapely.box(50, 50, 60, 60), True), ({"id": "out"}, shapely.box(200, 50, 210, 60), True)]
-    assert castles.old_town(w, raw) == 1 and raw[0][0]["old_town"] and "old_town" not in raw[1][0]
+    assert castles.old_town(w, raw) == 1 and raw[0][0]["old_town"] == "stone" and "old_town" not in raw[1][0]  # (granite country)
 
 
 def test_a_range_with_one_stair_drawn_stays_whole():
@@ -213,3 +214,22 @@ def test_a_hotel_called_a_chateau_is_no_castle():
     assert len(castles.asked(w)) == 2
     w.data["near"]["building"].append(f(shapely.box(-50, -50, 40, 20), name="Fairmont Le Château Frontenac", **{"class": "hotel"}))
     assert castles.asked(w) == []
+
+
+def test_no_guessed_house_sticks_out_of_the_crown():
+    from photocopy import buildings, facades
+    family = next(f for f in facades.FAMILIES.values() if f.name == "ligurian tower")
+    job = lambda i, high, **more: SimpleNamespace(poly=shapely.box(9 * i, 0, 9 * i + 8, 8), ground=0.0, height=high, near=True, tags=more, laser=None, family=family)
+    row = [job(0, 9.), job(1, 9.5), job(2, 21.), job(3, 9.), job(4, 10.)]
+    assert buildings.crowned(row) == 1 and 8 < row[2].height < 12.5
+    row = [job(0, 9.), job(1, 9.5), job(2, 21., num_floors=6), job(3, 9.), job(4, 10.)]
+    assert buildings.crowned(row) == 0  # the map has counted its floors
+
+
+def test_what_leans_on_a_cathedral_is_no_townhouse():
+    w = _world("Dom", "attraction")
+    w.frame = SimpleNamespace(latlon=lambda x, z: (50.9413, 6.9583))
+    w.note = lambda *a: None
+    raw = [({"id": "dom", "class": "cathedral", "subtype": "religious"}, shapely.box(0, 0, 140, 60), True), ({"id": "yard"}, shapely.box(20, 60.3, 40, 70), True), ({"id": "inn", "class": "hotel"}, shapely.box(50, 60.3, 70, 70), True),
+           ({"id": "far"}, shapely.box(20, 80, 40, 90), True)]
+    assert castles.cloisters(w, raw) == 1 and raw[1][0]["range"] and "range" not in raw[2][0] and "range" not in raw[3][0]

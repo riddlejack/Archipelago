@@ -104,8 +104,8 @@ export class Rig {
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
     this.off = p.slide ?? [0, 0];
     this.alight();
-    this.looking = false;
     this.setMode(mode);
+    this.looking = mode === 'walk';
     if (mode === 'air') this.findFocus();
     this.apply();
   }
@@ -316,6 +316,7 @@ export class Rig {
         if (f.mode === 'air') this.findFocus();
         this.alight();
         this.setMode(f.mode === 'walk' && this.lifted() > 0.3 && !this.perch ? 'stand' : f.mode); // a view from higher up than one's own eyes is held until something is touched
+        this.looking = this.mode === 'walk';
         f.done();
       }
       return;
