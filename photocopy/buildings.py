@@ -1364,6 +1364,16 @@ def _body(poly, sub: list) -> list:
     return out
 
 
+def _winged(w, p: dict, poly, sub) -> bool:
+    """A great house of wings and towers, each drawn on the map and each of a height of its own. One roof fitted over them all would lie flat, so the laser measures them one at a time."""
+    if not (p.get("castle") or p.get("railway") or p.get("class") == "palace") or len(sub) < 4 or sum(g.area for _, g in sub) < .4 * poly.area:
+        return False
+    s, g = w.data["scans"][0], w.grids[0]
+    c = [q.representative_point() for _, q in sub if q.area > 40]
+    h = g.sample(s.surface - s.ground, np.array([q.x for q in c]), np.array([q.y for q in c])) if c else np.zeros(1)
+    return float(np.ptp(h)) > 6
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
@@ -1382,8 +1392,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 feet = {id(g): float(v) for (_, g), v in zip(c, y)}
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
-        elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
-            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town") if p.get(k)}}
+        elif sub and (scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
+            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway") if p.get(k)}}
             sub = _body(poly, sub)
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
@@ -1564,6 +1574,16 @@ def _bridges_own(w) -> list:
     return own
 
 
+def _once_each(raw: list) -> list:
+    """The map sometimes draws a cathedral's tower a second time, as a building of its own within the cathedral. The church has raised it already."""
+    great = [r[1] for r in raw if r[0].get("what") == "church" and r[1].area > 1200]
+    if not great:
+        return raw
+    tree = shapely.STRtree(great)
+    within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
+    return [r for r in raw if not within(r[1])]
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1605,6 +1625,7 @@ def raise_all(w, log) -> None:
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
     raw = [(vernacular.works(p, poly.area, w.place.get("cc") or ""), poly, near, xy) for p, poly, near, xy in raw]
+    raw = _once_each(raw)
     scan = w.data["scans"][0]
     if home and home.plot and (scan is None or not scan.measured.any()):
         raw = vernacular.plots(raw, home, said)

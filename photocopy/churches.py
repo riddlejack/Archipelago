@@ -354,7 +354,27 @@ def _supply(j, A, look, rng):
         e = apse[0].poly.centroid
         k = float((np.array([e.x, e.y]) - c) @ d)
         d = -d if k > 0.25 * L else d
+    if len(towers) > 1:  # a pair of them flanks the front, on a long side too, where that looks on the square (Sant'Agnese on Piazza Navona)
+        t0, t1 = sorted(towers, key=lambda m: -m.poly.area)[:2]
+        a, b = (np.array([t.poly.centroid.x, t.poly.centroid.y]) for t in (t0, t1))
+        side = math.sqrt(t0.poly.area)
+        if t1.poly.area > .7 * t0.poly.area and abs(t0.eave - t1.eave) < 2 and np.hypot(*(b - a)) > 1.4 * side:
+            n = np.array([-(b - a)[1], (b - a)[0]]) / np.hypot(*(b - a))
+            k = float(((a + b) / 2 - c) @ n)
+            reach = np.ptp(np.asarray(j.poly.exterior.coords if j.poly.geom_type == "Polygon" else shapely.get_coordinates(j.poly))[:, :2] @ n)
+            if abs(k) > .18 * reach:
+                d = n * np.sign(k)
     # the height mapped for the whole church runs to the tip of the cross; parts often stop at the drawn dome
+    if j.laser is None and not j.tags.get("height") and look.dome == "dome" and look.order:  # nobody has said how high its dome stands: a great one of the Baroque has a drum with windows, clear of the roof, and the lantern goes up with it
+        roof = max((m.peak for m in A if m.role in ("nave", "body")), default=None)
+        big = max((m for m in A if m.role == "drum"), key=lambda m: m.poly.area, default=None)
+        if big is not None and roof is not None and big.poly.area > 60:
+            up = roof + .55 * math.sqrt(big.poly.area / math.pi) - big.eave
+            for m in A if up > 0 else ():
+                if m is big or m.poly.area < .3 * big.poly.area and big.poly.contains(m.poly.centroid):
+                    m.eave += up
+                    m.foot = m.foot + up if m is not big and m.foot > j.ground + 1 else m.foot
+                    m.block.planes = m.planes = [(a_, b_, c_ + up) for a_, b_, c_ in m.planes]
     crown = max(A, key=lambda m: m.peak)
     if crown.role == "drum" and j.tags.get("height") and j.laser is None:
         short = j.ground + j.tags["height"] - crown.peak - float(np.clip(0.3 * math.sqrt(crown.poly.area), 0.8, 6.0))
