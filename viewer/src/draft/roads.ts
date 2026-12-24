@@ -47,8 +47,16 @@ export async function roads(plot: Plot): Promise<Roads> {
   }
   slim(all);
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
+  // (a one-way street of three metres has kerbs too, if there is room beside it for somebody to walk)
+  const roomy = (r: Road): boolean => {
+    if (plot.old || r.w < 3.1 || r.w >= 4.6 || r.cls === 'motorway' || NARROW.test(cc)) return r.w >= 4.6;
+    const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 12));
+    let far = 0;
+    for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 9) + houses.ray(x, z, v, -u, 9) > r.w + 2.6) far++; }
+    return far > 0.6 * n;
+  };
   for (const r of drive) {
-    r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && r.w >= (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? 6.2 : 4.6) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
+    r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
     r.x = section(r, traffic, r.kerbed || !r.country);
   }

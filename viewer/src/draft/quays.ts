@@ -45,7 +45,7 @@ export function embank(plot: Plot): void {
     for (let k = 0; k <= m; k++) { const o = cell(p[i] + (dx * k) / m, p[i + 1] + (dz * k) / m); if (o >= 0 && !wet[o]) street[o] = 1; }
   }
   // how much of the dry land round a spot is under a roof
-  const share = blur(Float32Array.from(roof), N, 30), dry = blur(Float32Array.from({ length: N * N }, (_, o) => 1 - wet[o]), N, 30), city = plot.living === 'city', thick = city ? 0.05 : 0.16;
+  const share = blur(Float32Array.from(roof), N, 30), dry = blur(Float32Array.from({ length: N * N }, (_, o) => 1 - wet[o]), N, 30), city = plot.living === 'city', thick = city ? 0.03 : 0.16;
   const toHouse = distance((o) => roof[o] === 1, N, 1, 30), toStreet = distance((o) => street[o] === 1, N, 1, 30), lake = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && wet[o] === 1; };
 
   for (const ring of S.banks) {
@@ -72,12 +72,12 @@ export function embank(plot: Plot): void {
     for (let i = 0; i < m; i++) {
       const [x, z] = p[i], [u, v] = way[i], q = cell(x + u * 2, z + v * 2);
       if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || ![0.7, 1.2, 1.8].some((d) => lake(x - u * d, z - v * d)) || lake(x + u * 1.8, z + v * 1.8) || soft[q]) continue;
-      good[i] = toHouse[q] < 3 || ((toHouse[q] < (city ? 14 : 9) || toStreet[q] < (city ? 16 : 6)) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
+      good[i] = toHouse[q] < 3 || ((toHouse[q] < (city ? 24 : 9) || toStreet[q] < (city ? 22 : 6)) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
     }
     // small gaps are walled too, and nobody builds a few metres of quay
-    const built = (a: number, b: number): boolean => { for (let k = a + 1; k < b; k++) { const i = (from + k) % m, q = cell(p[i][0] + way[i][0] * 2, p[i][1] + way[i][1] * 2); if (q < 0 || soft[q] || (toHouse[q] > 16 && toStreet[q] > 10)) return false; } return true; };
+    const built = (a: number, b: number): boolean => { for (let k = a + 1; k < b; k++) { const i = (from + k) % m, q = cell(p[i][0] + way[i][0] * 2, p[i][1] + way[i][1] * 2); if (q < 0 || soft[q] || (toHouse[q] > 28 && toStreet[q] > 26)) return false; } return true; };
     const runs: [number, number][] = [], first = good.indexOf(0), from = first < 0 ? 0 : first;
-    for (let k = 0; k < m; k++) if (good[(from + k) % m]) { const r = runs[runs.length - 1]; if (r && k - r[1] <= 4 + (plot.living === 'city' && built(r[1], k) ? 10 : 0)) r[1] = k; else runs.push([k, k]); }
+    for (let k = 0; k < m; k++) if (good[(from + k) % m]) { const r = runs[runs.length - 1]; if (r && k - r[1] <= 4 + (plot.living === 'city' && built(r[1], k) ? 14 : 0)) r[1] = k; else runs.push([k, k]); }
     for (const [a, b] of runs) {
       if (b - a < 5) continue;
       const w: Quay = { p: [], n: [], low: [], top: [] }, high: number[] = [];
@@ -129,7 +129,10 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const lift = w.up?.map((_, i, all) => { let q = 0, c = 0; for (let k = -2; k <= 2; k++) if (all[i + k] !== undefined) { q += all[i + k]; c++; } return q / c; }) ?? top.map(() => 0);
     const over = w.p.map(([x, z]) => bridged(x, z)), rail = top.map((y, i) => y - w.low[i] > 2.4);
     // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
-    for (let i = 0; i < m; i++) for (let t = 0.3; t < 2.3; t += 0.5) { const q = at(i, t, 0), o = Math.floor(q[2] + HALF) * N + Math.floor(q[0] + HALF); if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(top[i] - 0.3, Math.min(h[o], top[i] - 0.03)); }
+    for (let i = 0; i < m; i++) for (let k = 0; k < 4 && (i + 1 < m || !k); k++) for (let t = 0.3; t < 3.4; t += 0.5) {
+      const a = at(i, t, top[i]), b = i + 1 < m ? at(i + 1, t, top[i + 1]) : a, f = k / 4, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, z = a[2] + (b[2] - a[2]) * f, o = Math.floor(z + HALF) * N + Math.floor(x + HALF);
+      if (!S.wet[o] && h[o] !== undefined) h[o] = Math.max(y - 0.3, Math.min(h[o], y - 0.03 + Math.max(0, t - 2) * 0.12));
+    }
     for (let i = 0; i + 1 < m; i++) {
       const j = i + 1, foot = (w.low[i] + w.low[j]) / 2, deep = foot - 2.6, fence = rail[i] && rail[j] && !over[i] && !over[j] ? 0.92 : 0, a = top[i] + lift[i] + fence, b = top[j] + lift[j] + fence;
       look = [-w.n[i][0], 0, -w.n[i][1]];

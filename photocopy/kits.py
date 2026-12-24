@@ -503,7 +503,8 @@ def renew(kit: dict, lib: Path) -> None:
     go(kit)
     _drive(kit)
     _pits(kit)
-    kit["line"] = _line(*kit["at"])
+    if "at" in kit:
+        kit["line"] = _line(*kit["at"])
     for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
         kind, _, rest = f.partition("_")
         if kind in packs and (packs[kind] / rest).is_file():
