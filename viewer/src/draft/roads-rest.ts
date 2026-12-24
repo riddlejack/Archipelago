@@ -10,8 +10,9 @@ const ASPHALT = 3, PAVING = 4, COBBLE = 12, FAR = 15;
 type Laid = [stone: number, r: number, g: number, b: number];
 
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
-function plain(u: number, h: Habit): Laid {
-  if (h.rough && u < 0.86) return u < 0.44 ? [TAR, 0.152, 0.144, 0.13] : [CONCRETE, 0.27, 0.247, 0.21];
+/** `paved`: beside a pavement of stones, where whoever has the yard cements it up to them. */
+function plain(u: number, h: Habit, paved = false): Laid {
+  if (h.rough && (paved || u < 0.86)) return u < 0.44 && !paved ? [TAR, 0.152, 0.144, 0.13] : [CONCRETE, 0.27, 0.247, 0.21];
   const other = h.foot.filter((q) => q[0] !== TAR), kind = h.one && other.length ? other[0][0] : u < 0.4 ? TAR : u < 0.72 || !other.length ? BLOCKS : u < 0.82 ? CONCRETE : pick(other, (u * 9.7) % 1);
   return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : dyed(kind, h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length]) as [number, number, number])];
 }
@@ -20,7 +21,7 @@ function plain(u: number, h: Habit): Laid {
 export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
   k.runs.forEach(([first, many, stone, r0, g0, b0, ...more], r) => {
-    made.push(stone === TAR || habit.rough ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit) : [stone, r0, g0, b0]);
+    made.push(stone === TAR || habit.rough ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit, stone !== TAR) : [stone, r0, g0, b0]);
     let u = 0, v = 0;
     for (let i = first; i < first + many; i++) {
       const o = i * POINT, a = 4 * Math.atan2(k.p[o + 3], k.p[o + 2]);
