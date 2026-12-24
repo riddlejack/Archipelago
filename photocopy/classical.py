@@ -458,7 +458,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                 c = o.at(a, d, u + e * (w * 0.56 + k), out_)
                 with of_wall(M, False):
                     o.slab(M, o.square(c, d, k * 1.5), low - 0.3, foot, TRIM)
-                    o.column(M, c, foot, low + h * 0.94, k, "ionic", d, sides=20)
+                    o.column(M, c, foot, low + h * 0.94, k, "ionic", d, sides=28, marble=True)
             x, t = w * 0.56 + k * 2.6, out_ + k
             o.moulding(M, [o.at(a, d, u - x), o.at(a, d, u + x)], [(t, low + h * 0.94), (t + 0.06, low + h * 1.0), (t + 0.4, low + h * 1.02), (t + 0.4, low + h * 1.06), (0, low + h * 1.06)])
 
@@ -467,18 +467,18 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
         if kind in ("middle", "window", "narrow"):  # a ledge runs from column to column over the doors
             o.moulding(M, [o.at(a, d, u - b / 2), o.at(a, d, u + b / 2)], [(0, base + Ho * 0.397), (0.16, base + Ho * 0.402), (0.2, base + Ho * 0.412), (0.42, base + Ho * 0.418), (0.42, base + Ho * 0.426), (0, base + Ho * 0.43)], ends=False)
         if kind == "middle":
-            w = min(clear * 0.42, 3.9)
-            window(w, y, min(Ho * 0.205, w * 2.3), 2, True, 0.6, posts=True)
+            w = min(clear * 0.48, Ho * 0.128)  # (measured on St Peter's: from the balcony to the top of the frame two fifths of the great column)
+            window(w, y, min(Ho * 0.215, w * 2.3), 2, True, 0.6, posts=True)
             portal(min(clear * 0.52, 4.6), Ho * 0.365)
             relief(M, a, d, u, w * 1.25, base + Ho * 0.455, base + Ho * 0.535)
         elif kind == "window":
-            w = min(clear * 0.42, 3.4)
-            window(w, y, min(Ho * 0.205, w * 2.3), 2, True, 0.5, posts=True)
+            w = min(clear * 0.48, Ho * 0.124)
+            window(w, y, min(Ho * 0.215, w * 2.3), 2, True, 0.5, posts=True)
             o.opening(M, a, d, u, w * 1.0, base + Ho * 0.468, base + Ho * 0.53, 0, HOLE, frame=0.32, proud=0.18, fine=near)
             portal(min(clear * 0.50, 4.2), Ho * 0.355)
         elif kind == "narrow":
-            w = min(clear * 0.54, 3.0)
-            h = min(Ho * 0.20, w * 2.3)
+            w = min(clear * 0.58, Ho * 0.105)
+            h = min(Ho * 0.215, w * 2.4)
             window(w, y, h, 1, False)
             if near:  # its round head is walled up
                 q = [(x, v) for x, v in o.arc(w - 0.1, y + h - w / 2 - 0.32, y + h - 0.05, 2, 12) if v > y + h - w / 2 - 0.33]
@@ -493,8 +493,8 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                 if o.afford(M, "festoons", 1, 6):
                     o.carved(M, "fs", o.at(a, d, u, 0.3), low + Ho * 0.246, o.out(d), (Ho * 0.045,) * 3)
         elif kind == "niche":
-            w = min(b * 0.24, 2.6)
-            window(w, y + Ho * 0.01, min(Ho * 0.20, w * 2.3), 1, False, blind=True)  # a blind one with a gable, behind its own rail
+            w = min(b * 0.26, Ho * 0.10)
+            window(w, y + Ho * 0.005, min(Ho * 0.21, w * 2.3), 1, False, blind=True)  # a blind one with a gable, behind its own rail
             if near:
                 ledge_rail(w * 0.75, y)
             niche(M, a, d, u, w * 1.0, base + Ho * 0.19, Ho * 0.165, seed, near, False)
@@ -502,8 +502,8 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                 aedicule(M, a, d, u, w * 1.75, base + Ho * 0.165, Ho * 0.215, 2, 0.5, fine=True)
             o.opening(M, a, d, u, w * 1.25, base + Ho * 0.52, base + Ho * 0.585, 0, BLANK, frame=0.30, proud=0.24, fine=near)
         else:  # the end: a passage the height of a house, and a window over it
-            w = min(b * 0.24, 2.7)
-            window(w * 1.15, y, min(Ho * 0.20, w * 2.6), 2, False, 0.45, posts=True)
+            w = min(b * 0.26, Ho * 0.10)
+            window(w * 1.15, y, min(Ho * 0.215, w * 2.6), 2, False, 0.45, posts=True)
             if near:
                 ledge_rail(w * 0.85, y)
             W = min(b * 0.52, 5.8)
@@ -947,7 +947,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
         if not (look.grand and j.near):
             o.pediment(M, a, b, y, min(0.36 * x, (min(t[1] for t in temple) - y) * 0.85), beyond, q.high * 0.22)
         else:
-            rise = min(0.40 * (x + 0.42 * q.high), (min(t[1] for t in temple) - y) * 0.75) - 0.34 * q.high
+            rise = min(0.47 * (x + 0.42 * q.high), (min(t[1] for t in temple) - y) * 0.82) - 0.34 * q.high
             n = np.array(o.out(d))
             with of_wall(M):  # its slopes are of the wall's stone and carry what the ledge under it does
                 o.pediment(M, a, b, y, rise, beyond, 0, ledge=q.high)

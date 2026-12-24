@@ -337,9 +337,9 @@ def _scrolled(M, c, d, y, h, r, sides) -> None:
                 sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
 
 
-def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True):
+def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
-    is a column half sunk in a wall."""
+    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of."""
     n = sides or sides_for(r, fine)
     n = n if sweep > 6 else max(6, round(n * sweep / TAU))
     start = math.atan2(-d[0], d[1]) if sweep > 6 else start  # the seam of its stone goes to the back
@@ -351,11 +351,16 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     M.box(c, d, (r * 1.4, r * 1.4), y0, y0 + base * 0.37, TRIM)
     top = y1 - cap
     lathe(M, c, [(r, y0 + base), (r * 0.985, y0 + H * 0.36), (r * 0.86, top)] if fine else [(r, y0 + base), (r * 0.86, top)], n, TRIM, start, sweep)
+    if marble:
+        k = -(n + 1) * (3 if fine else 2)
+        M.U[k:] = [(u, v + 300.0) for u, v in M.U[k:]]  # (the page knows it by how high it lies)
     if order == "corinthian":
         R = r * 0.86
         size = "n" if fine and r > 0.8 and afford(M, "capitals", 11500, 104000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1900, 110000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
+            # the block the leaves are cut from: nobody sees through a capital
+            lathe(M, c, [(R * 1.02, top), (R * 1.05, top + cap * 0.30), (R * 1.14, top + cap * 0.55), (R * 1.36, top + cap * 0.80), (R * 1.44, top + cap * 0.88)], n, TRIM, start, sweep, 1.2)
         else:
             bell = [(R * 1.1, top), (R * 1.0, top + cap * 0.07), (R * 1.3, top + cap * 0.45), (R * 1.15, top + cap * 0.5), (R * 1.5, top + cap * 0.88)]
             lathe(M, c, bell if fine else [bell[0], bell[2], bell[4]], n, TRIM, start, sweep, 0.5)

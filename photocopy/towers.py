@@ -207,7 +207,10 @@ def statue(j, M, look, rng):
     f = (math.sin(yaw), math.cos(yaw))
     if low > 1:
         y, h = j.ground + low, max((high or low + 3) - low, 1.0)
-        base = min(h * 0.34, 1.7)
+        if up := p.get("lift", 0.0):  # on the rail of the roof, not behind it
+            M.box(c, f, (h * 0.12 + 0.2, h * 0.12 + 0.2), y, y + up, BLANK)
+            y += up
+        base = min(h * 0.34, 1.7) * (0.5 if up else 1)
         M.box(c, f, (h * 0.12 + 0.12, h * 0.12 + 0.12), y, y + base, BLANK)
         M.box(c, f, (h * 0.12 + 0.24, h * 0.12 + 0.24), y + base * 0.86, y + base, BLANK, under=True)
         o.statue(M, c, y + base, h - base, yaw, j.seed, True)

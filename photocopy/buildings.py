@@ -1497,6 +1497,7 @@ def raise_all(w, log) -> None:
     for j in jobs:
         j.hour = now.hour + now.minute / 60
         oldtowers.suit(j)
+    landmarks.lift(jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
         for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
