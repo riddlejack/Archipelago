@@ -289,7 +289,7 @@ export class Grain {
             slope.subAssign(b.slope.mul(over).mul(cut));
           });
           if (spot.p2 && i > 1 && i < last) If(odd.greaterThan(0.5), () => { col.assign(col.div(max(S.broad(this.which(s, at), to, float(5)).tint, 0.05))); });
-          if (spot.p2 && i === 1) slope.mulAssign(odd.oneMinus()); // (but it lies in the same shade as the wall round it: lit, such facets were pale fingers across a dark hollow, and no moss grew on them)
+          if (spot.p2 && i === 1) { slope.mulAssign(odd.oneMinus()); op.assign(mix(op, 1, odd)); }
           c.addAssign(col.mul(w));
           g.addAssign(q.T.mul(slope.x).add(q.B.mul(slope.y)).mul(w));
           o.addAssign(op.mul(w));

@@ -58,9 +58,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.30, 0.52, tuft).mul(0.35 * wide).add(1 - 0.28 * wide)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
     // (and close by the moss itself is laid on by how the wall runs, or every strip of a step wore a piece from elsewhere)
-    // (a ledge no deeper than a square or two of the mesh looks out like the wall, by its corners, and the moss on it was a band pulled out long: there it is laid as the ledge itself lies)
-    const lies1 = normalize(cross(dx, dy)).toVar(), to = moved.s2 ?? face, true1 = lies1.mul(select(dot(lies1, to).lessThan(0), float(-1), float(1))).toVar(), s2 = select(dot(true1, to).lessThan(0.75), true1, to).toVar();
-    const m = G.lay(near ? { p, n: face, loose: true } : { p, n: select(dot(true1, to).lessThan(0.75), true1, face), loose: true, ...moved, ...(moved.s2 ? { s2 } : {}) }, dx, dy, foot, float(0), null);
+    const m = G.lay(near ? { p, n: face, loose: true } : { p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);
     colour.mulAssign(mix(m.tint, m.tint.sqrt(), smoothstep(0.006, 0.03, foot)));
     grad.assign(m.grad.sub(face.mul(dot(m.grad, face))).add(vec3(0, edge.mul(0.9), 0)));
     lies.assign(m.open);
