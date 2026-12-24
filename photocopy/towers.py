@@ -238,7 +238,7 @@ def statue(j, M, look, rng):
         return y + h, False, False
     who = of_whom(p)
     if who in "dlr":  # beasts, and those who ride them, lie along their plinths
-        H = float(np.clip(high or dict(d=1.9, l=3.4, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
+        H = float(np.clip(high or dict(d=1.6, l=2.2, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
         beast(M, c, f, j.ground, H, who, j.base - 0.4)
         return j.ground + H, False, False
     H = float(np.clip(high or 3.4 + 1.2 * rng.random(), 1.2, 30))

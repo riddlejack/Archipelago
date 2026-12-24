@@ -125,10 +125,17 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         if poly.area < 0.5 and h > 8:
             out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
             continue
-        if poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
+        c = poly.centroid
+        under = max((t["height"] for t, b in parts if t is not q and h - 14 < (t.get("height") or 0) < h - .7 and b.area > 8 * poly.area and b.contains(c)), default=None) if poly.area < 14 and lo < 1 else None
+        if under is not None and q.get("roof_shape") in (None, "flat"):  # what comes out of a roof is a chimney, though the map draws it from the ground up (the Conciergerie wore a row of columns on its roof)
+            out.append(flat(poly, ground + max(under - 6, 0), ground + h, tags=q))
+            continue
+        if poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1 and not (under is not None and q.get("roof_shape") in ("gabled", "hipped", "pyramidal", "skillion")):
             out.append(flat(poly, q["ground"] if q.get("ground") is not None and lo < 1 else ground + lo, ground + h, role="column", tags=q))
             continue
         shape, rise = q.get("roof_shape"), q.get("roof_height")
+        if shape == "onion" and j.tags.get("cc") == "FR":  # a word for the pointed hat of a castle's tower there: nobody builds onions
+            shape = "cone"
         r = math.sqrt(poly.area / math.pi)
         ang, L, W = roofs.principal(poly)
         if rise is None:
@@ -143,7 +150,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
         elif q.get("roof_orientation") == "across":
             ang += math.pi / 2
         if shape in ("dome", "onion", "cone", "round") and compact(poly) > 0.7 and shape != "round":
-            m = Mass(poly, foot, eave, [(0, 0, eave)], role="drum", cap=shape, rise=rise, **k)
+            m = Mass(poly, foot, eave, [(0, 0, eave)], role="tower" if lo < 1 and side < 15 and h - lo > 2.2 * side else "drum", cap=shape, rise=rise, **k)  # (what stands on the ground and is slim is a tower, and no drum under a dome)
         elif shape in ("pyramidal", "cone", "dome") and compact(poly) > 0.5:
             m = hip(poly, foot, eave, 0, rise, apex=True, **k)
             m.rise = rise
