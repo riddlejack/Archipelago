@@ -36,6 +36,10 @@ python -m pytest tests/test_library.py
 and hold the portrait beside the photos, near and far. `portrait.py` opens the finished file, so what you see is what everybody gets. In a
 world: `cd viewer && npx vite`, then a world of yours with `&treerow=64` in its address for its first library tree.
 
+Most species have a near relation that is here already. `like(...)` in the same file begins with that one's recipe and says only what
+differs: a coast live oak is a holm oak with a wider, lower crown, a leaning trunk and small toothed leaves. That is the cheap way to many
+species, and also the easy way to a lazy one: hold it beside photos of its own, not of its relation's.
+
 | file | what it does |
 | --- | --- |
 | `make/leaves.py` | leaves, needles, petals, and twigs set with them, as plain meshes. Leaves sit round a twig as they do in nature, a golden angle from one to the next, turn to the light and hang by their own weight, no two alike |
@@ -61,6 +65,7 @@ What photos taught, and what is easy to get wrong:
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
   `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
+  `heart` is the cone in the middle of a magnolia's; every third of its petals lies open.
 * Twigs don't grow only at the ends. Short shoots stand along the limbs too (`shoots`), or the inside of the crown is bare poles.
 * A palm's frond is no picture. It bends in one arch under its own weight, and is made of as many short lengths as its leaflets ask, so that each leaflet hangs
   by itself with sky beside it (`frond`: `leaflets` to a side, each `leaflet` of the frond long, `twist`, `nuts`; `plumy`: leaflets in two planes, as on a royal palm). A fan is one
