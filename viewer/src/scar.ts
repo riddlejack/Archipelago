@@ -62,16 +62,18 @@ class Line {
     // no more of it hangs than roots can hold, a hand or two; a corner has nothing to hold it on either side, and goes first
     const lip = own((0.42 - 0.24 * juts) * tall) + (0.07 + 0.13 * long) * end * (1 - juts);
     // (it comes away a clod at a time, and where one has just gone there is a notch)
-    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13, rag = (wavy(s / 0.17, id, 3) * 0.09 + wavy(s / 0.06, id, 4) * 0.035 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
+    const gone = smooth(0.16, 0.24, wavy(s / 0.42, id, 11)) * 0.13 + smooth(0.14, 0.19, wavy(s / 1.15, id, 12)) * 0.24, rag = (wavy(s / 0.17, id, 3) * 0.11 + wavy(s / 0.06, id, 4) * 0.05 - gone) * end, thick = 0.15 + 0.10 * wavy(s / 0.35, id, 5);
     const out: number[][] = [], put = (u: number, y: number, light: number, flat: number, deep: number) => out.push([u, y, light, flat, deep]);
     // the turf, from where it lies on the ground to where it hangs
     for (const t of fine ? [0, 0.25, 0.5, 0.75, 0.92] : [0, 0.6]) {
-      const u = -0.6 + (lip + rag + 0.6) * t, sag = 0.10 * t ** 4 + 0.03 * wavy(s / 0.25, u * 4, 6) * t;
+      const u = -0.6 + (lip + rag + 0.6) * t, sag = 0.045 * t ** 4 + (0.03 * wavy(s / 0.25, u * 4, 6) + (fine ? 0.045 * clods(s / 0.19, u / 0.16, id + 31) : 0)) * t;
       put(u, Math.max(h(u) + 0.012 * smooth(0, 0.2, t), top - sag) - (t ? 0 : 0.03), 1, 1, 0);
     }
-    put(lip + rag, top - 0.10 - 0.3 * thick, 0.85, 0.5, thick * 0.5);
-    put(lip + rag - 0.02 * end, top - 0.08 - 0.7 * thick, 0.65, 0, thick * 0.8);
-    put(lip + rag * 0.6 - 0.05 * end, top - 0.08 - thick, 0.45, 0, thick);
+    // its edge, torn off and not cut: lumps held by roots, each with its own lean
+    for (const t of fine ? [0.12, 0.3, 0.48, 0.66, 0.84, 1] : [0.3, 1]) {
+      const lump = fine ? 0.09 * clods(s / 0.13, t * 1.7, id + 33) + 0.05 * wavy(s / 0.045, t * 5, id + 34) : 0;
+      put(lip + rag * (1 - 0.4 * t ** 3) + (lump - 0.05 * t * t) * end, top - 0.045 - (0.035 + thick) * t, 0.9 - 0.45 * t, t < 0.2 ? 0.5 : 0, thick * t);
+    }
     // the face: hollowed under the roots, broken into clods, and further out below, where it has not yet all come away
     const from = thick + 0.09, to = tall * (1.02 + 0.25 * long), n = fine ? 20 : 4;
     let u = lip, y = top;
@@ -143,12 +145,12 @@ function twigs(o: Built, L: Line, a: number, b: number): void {
   const each = (many: number, f: (s: number, q: ReturnType<Line['at']>, c: number[][]) => void) => { for (let i = 0, n = Math.round(many * (b - a)); i < n; i++) { const s = a + r() * (b - a); if (Math.min(s, L.long - s) > 0.5) f(s, L.at(s), L.cut(s, true)); } };
   // fine roots, a beard of them under the turf and single ones further down
   each(46, (_, q, c) => {
-    const k = 5 + Math.floor(r() ** 2.4 * 13), [u, y] = c[k], turn = (r() - 0.5) * 1.6;
+    const k = 7 + Math.floor(r() ** 2.4 * 14), [u, y] = c[k], turn = (r() - 0.5) * 1.6;
     rod(q.x + q.ox * (u - 0.02), y, q.z + q.oz * (u - 0.02), [q.ox * 0.7 - q.oz * turn, 0.1 - r(), q.oz * 0.7 + q.ox * turn], 0.05 + 0.32 * r() ** 2, 0.0008 + 0.0022 * r() ** 3, 5, 0.6, 1.1, r() < 0.25 ? 1 : 0);
   });
   // dead wood of the brush on top, whose ground has gone
   each(1.5, (_, q, c) => {
-    const k = 3 + Math.floor(r() * 6), [u, y] = c[k], turn = (r() - 0.5) * 1.8;
+    const k = 5 + Math.floor(r() * 7), [u, y] = c[k], turn = (r() - 0.5) * 1.8;
     rod(q.x + q.ox * (u - 0.05), y, q.z + q.oz * (u - 0.05), [q.ox - q.oz * turn, 0.35 - r() * 0.8, q.oz + q.ox * turn], 0.22 + 0.38 * r(), 0.004 + 0.007 * r(), 6, 0.55, 0.1, 2);
   });
 }
@@ -183,7 +185,7 @@ function crumbs(o: Built, L: Line, a: number, b: number): void {
   const r = mulberry(L.id * 104729 + Math.round(a * 17)), v = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3(), turn = new THREE.Matrix4(), e = new THREE.Euler();
   for (let i = 0, n = Math.round(34 * (b - a)); i < n; i++) {
     const s = a + r() * (b - a), q = L.at(s), c = L.cut(s, true), k = c.length - 7 + r() ** 1.3 * 5.9, j = Math.floor(k), u = c[j][0] + (c[j + 1][0] - c[j][0]) * (k - j), y = c[j][1] + (c[j + 1][1] - c[j][1]) * (k - j);
-    const size = 0.010 + 0.062 * r() ** 3.4, own = Math.floor(r() * 1e6), BALL = BALLS[size > 0.022 ? 1 : 0];
+    const size = i % 23 === 7 ? 0.07 + 0.10 * r() : 0.010 + 0.062 * r() ** 3.4, own = Math.floor(r() * 1e6), BALL = BALLS[size > 0.022 ? 1 : 0];
     if (Math.min(s, L.long - s) < 0.6) continue;
     turn.makeRotationFromEuler(e.set(r() * 6.3, r() * 6.3, r() * 6.3));
     const at = o.p.length / 3, wide = [0.8 + 0.5 * r(), 0.55 + 0.4 * r(), 0.8 + 0.5 * r()];
@@ -222,9 +224,9 @@ function skin(ground: PlantGround, lying: Floor | null): THREE.MeshStandardNodeM
     const broad = texture(noiseTexture(), vec2(what.y, p.y.mul(1.3)).div(1.9)).toVar(), fine = texture(noiseTexture(), vec2(what.y, p.y).mul(1.7)).toVar();
     // the colour of bare earth here is the one it was seen to have a step down the bank; on top, that of the ground behind
     const seen = ground.colourNode(p.xz).toVar();
-    const top = step(0.5, flat).toVar(), cls = select(top.greaterThan(0.5), float(0), float(BANK)).toVar();
+    const top = step(0.5, flat).mul(step(broad.g.sub(0.5).mul(0.5).add(0.62), n.y)).toVar(), cls = select(top.greaterThan(0.5), float(0), float(BANK)).toVar();
     // (from above, from the south or from the west, whichever it faces, with a crumbled line between them)
-    const f = abs(n).add(vec3(broad.r, fine.r, broad.b).sub(0.5).mul(0.25)).toVar(), level = max(top, step(max(f.x, f.z), f.y)).toVar(), east = step(f.z, f.x).toVar();
+    const f = abs(n).add(vec3(broad.r, fine.r, broad.b).sub(0.5).mul(0.25)).toVar(), level = step(max(f.x, f.z), f.y).toVar(), east = step(f.z, f.x).toVar();
     const lay = (q: N) => select(level.greaterThan(0.5), q.xz, vec2(mix(q.x, q.z, east), q.y.negate()));
     const col = seen.toVar(), lean = vec3(0).toVar(), r = float(0.95).toVar();
     if (lying) If(wood.lessThan(0.5), () => {

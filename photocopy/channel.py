@@ -9,6 +9,7 @@ WIDE = 1280  # pixels across, the picture it is looked for in
 MOVED = 60.0  # metres a bank may have moved
 FARTHEST = 1500.0  # metres from the lens
 LOW = 5.0  # metres over the water: what stands higher was no river bed
+SHELVES = 3.0  # metres over the water: today's ground up to here behind a shore that stood further in was laid down since
 
 
 ISLET = 400.0  # square metres
@@ -185,4 +186,7 @@ def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[
     high = np.where(wet, level, 0)[tuple(ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True))]
     flat = high + .05 + .035 * np.minimum(off, 25)
     ground = np.where(less, np.maximum(ground, flat), np.where(more, np.minimum(ground, high - .05), ground))
+    # where it has grown into the land, today's ground would stand over it in a step: a bar shelves, and what is higher than a bar stays a bluff
+    shelf = high + .05 + .07 * off + .25 * np.maximum(off - 18, 0)
+    ground = np.where(~new & more[tuple(at)] & (ground - high < SHELVES + .1 * off), np.minimum(ground, shelf), ground)
     return new, more, ground.astype(np.float32)

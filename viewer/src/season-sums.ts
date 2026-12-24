@@ -27,7 +27,7 @@ export function turnedColour(c: C3, kind: number, cut: boolean, by: Turn): C3 {
     return by.autumn < -0.02 ? to(LEAF, lum * 0.75, -by.autumn * 0.8) : c;
   }
   const t = kind === PITCH || (cut && kind === GRASS) ? by.lawn * 0.8 : kind === GRASS || kind === FIELD || kind === SCRUB ? by.wild * (kind === GRASS ? 1 : 0.7) : 0;
-  if (Math.abs(t) < 0.02) return c;
+  if (Math.abs(t) < 0.02 || (kind === FIELD && c[1] < c[0] * 0.85)) return c; // (dug earth has no seasons)
   const green = Math.min(1, Math.max(0, (c[1] / Math.max(c[0], 1e-3) - 0.85) / 0.4));
   return t > 0 ? to(STRAW, Math.min(0.2, lum * 1.75 + 0.01), t * (0.3 + 0.7 * green)) : to(GREEN, Math.min(0.085, Math.max(0.045, lum * 0.66)), -t);
 }

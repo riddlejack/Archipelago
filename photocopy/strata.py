@@ -889,13 +889,13 @@ def ledges(q: dict, round_: bool) -> np.ndarray:
     import cv2
     px, mode = q["px"], ("nearest", "wrap" if round_ else "nearest")
     # (a bed runs on for metres: what is no longer than it is high is a stain or a pocket, and moved by it a wall is but lumpy)
-    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.12 / px, 2.4 / px), mode=mode)
+    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.10 / px, 3.2 / px), mode=mode)
     a -= ndimage.gaussian_filter(a, (1.3 / px, 3.0 / px), mode=mode)
     a = a * .26 / max(float(a.std()), 1e-4)
     # rock breaks: a bed ends in a flat face with a hard lip, and does not swell out and back like dough
     # one or two rule a wall and the rest are a hand deep: all alike, they were a stack of bolsters, where such faces are nearly flush
-    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 4 / px), mode=mode) / .3, .15, 1.1) ** 2
-    a = np.where(a < 0, .6, .2) * np.tanh(a / .11) * strong
+    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 5 / px), mode=mode) / .3, .15, 1.1) ** 1.5
+    a = np.where(a < 0, .85, .3) * np.tanh(a / .08) * strong
     a = .3 * a + .7 * ndimage.gaussian_filter(a, (.05 / px, .5 / px), mode=mode)
     a = np.maximum(a + clefts(q, mode), -1.25)
     H, W = a.shape
