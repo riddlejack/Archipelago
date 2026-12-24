@@ -2,7 +2,7 @@
 // and a joint that is no more than a soft step looks like cloth over a chair. Here the same blocks are asked for each pixel: how far it is to the next one, and
 // there lies a crack as wide as a finger or a hand, black inside, with a worn lip on both sides. Which block is which comes from whole numbers alone, so it is the same
 // here, in hew.ts and in photocopy/blocks.py.
-import { If, abs, dot, exp, float, floor, int, max, min, mix, select, sign, smoothstep, texture, uint, vec2, vec3 } from './nodes';
+import { If, abs, dot, exp, float, floor, int, max, min, mix, select, sign, smoothstep, step, texture, uint, vec2, vec3 } from './nodes';
 import { layOut } from './hew';
 import { noiseTexture } from './noise';
 
@@ -88,6 +88,34 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     step(gone(next, beside.at), row.d, row.side, first, row.which);
     step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d, mine.side, second, mine.which.add(row.at.mul(int(13))));
     tint.mulAssign(here.sub(0.8).mul(0.11).mul(w).add(1));
+    lean.subAssign(n.mul(dot(lean, n)));
+  });
+  return { tint, lean, open };
+}
+
+/** The same for rock in level beds, whose courses stone.ts and hew.ts draw: few joints, but they run down through all the beds, some metres to a dozen or two apart, open and
+ *  black. Each bed breaks a little to one side of the one above it, and what stands between two of them leans and has weathered as one. `dip` is how the beds fall to x and z. */
+export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[]): { tint: N; lean: N; open: N } {
+  const tint = float(1).toVar(), lean = vec3(0).toVar(), open = float(1).toVar(), w = on.mul(smoothstep(0.8, 0.25, foot)).mul(smoothstep(0.75, 0.5, abs(n.y))).toVar();
+  const { axes } = layOut(undefined, dip);
+  If(w.greaterThan(0.01), () => {
+    const up = p.y.add(dot(p.xz, vec2(...(dip as [number, number])))).toVar(), east = step(abs(n.z), abs(n.x)).toVar(), flat = (q: N) => vec2(mix(q.x, q.z, east), q.y);
+    const at = flat(p).toVar(), ax = flat(dx).toVar(), ay = flat(dy).toVar(), read = (m: number, over: number) => texture(noiseTexture(), at.div(m).add(over)).grad(ax.div(m), ay.div(m));
+    const fine = read(0.61, 0.37).toVar(), rag = read(4.3, 0.13).toVar(), broad = read(37, 0.71).toVar(), course = cutUp(up, 2.6, int(29)).at.toVar();
+    const jog = chaos(course, int(31)).sub(0.5).mul(0.55).add(rag.r.sub(0.5).mul(0.5)).add(fine.r.sub(0.5).mul(0.05)).toVar();
+    [axes[0], axes[1]].forEach((v, e) => {
+      const across = vec3(...(v as [number, number, number])), square = abs(dot(n, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
+      const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)), e ? 17 : 13, int(41 + e));
+      const its = chaos(q.which, int(43 + e)).toVar(), far = q.d.div(lies).toVar(), bay = chaos(q.at, int(47 + e)).sub(0.5).toVar();
+      // a few stop short, and each is wide in one bed and nearly shut in the next
+      const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).toVar();
+      const gape = its.mul(its).mul(0.30).add(0.035).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.9).add(0.45)).mul(rag.g.add(0.55)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
+      const line = exp(far.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(holds).toVar();
+      tint.mulAssign(line.mul(0.8).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      open.mulAssign(line.mul(0.95).oneMinus().mul(exp(far.div(gape.mul(2.6).add(0.05)).negate()).mul(holds).mul(0.42).oneMinus()));
+      const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
+      lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)).mul(0.7))));
+    });
     lean.subAssign(n.mul(dot(lean, n)));
   });
   return { tint, lean, open };

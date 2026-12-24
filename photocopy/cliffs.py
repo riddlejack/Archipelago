@@ -1110,7 +1110,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     soil = tint * (np.array([.84, .74, .62]) if real else np.array([.66, .50, .40]))  # (what a photographed rock crumbles to is known by the rock)
     if (pile := w.data.get("column")) and not (real and rock.stone["true"]):
         c, soil = column.rock(pile, x, y + rock.sway(x, y, z), z)
-        c = _dusted(look, pile, x, y, z, c, soil)
+        c = _dusted(look, pile, x, y, z, c)
     rust = (0 if real else .35) * np.clip(n[1](x / 9, y / 14, z / 9) - .25, 0, 1)
     c *= np.stack([1 + .10 * rust, 1 - .10 * rust, 1 - .34 * rust], 1)
     if not real:
@@ -1312,7 +1312,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
-        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell),
+        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     jobs = []
     g0 = w.grids[0]
@@ -1381,15 +1381,19 @@ def skin(w, log=None) -> None:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
 
 
-def _dusted(look: dict, pile: dict, x, y, z, c: np.ndarray, soil: np.ndarray) -> np.ndarray:
+def _dusted(look: dict, pile: dict, x, y, z, c: np.ndarray) -> np.ndarray:
     """A low ledge in a hillside wears the hillside's dust. The pile knows each bed's usual colour for miles round: how the slopes right here differ from theirs in hue, a ledge
     differs too, and a great wall, that nothing lies on, hardly."""
-    if look.get("dust") is None:
-        look["dust"] = np.stack([ndimage.gaussian_filter(look["land"][..., b], 14 / look["land_grid"].cell) for b in range(3)], -1)
     w = np.array([.3, .6, .1])
+    if look.get("dust") is None:  # (told by open ground alone: the ledges are known only as the pile has them)
+        g = look["land_grid"]
+        gy, gx = np.gradient(look["lies"], g.cell)
+        open_ = np.interp(np.hypot(gx, gy), [.6, .8], [1, .01]).astype(np.float32)
+        d = ndimage.gaussian_filter(open_, 24 / g.cell)
+        look["dust"] = np.stack([ndimage.gaussian_filter(look["land"][..., b] * open_, 24 / g.cell) / d for b in range(3)], -1)
     here = np.stack([look["land_grid"].sample(look["dust"][..., b], x, z) for b in range(3)], 1)
     hue = lambda q: q / np.maximum(q @ w, 1e-3)[:, None]
-    much = pile.get("gay", 1) * np.interp(column.stands(pile, x, y, z), [8, 45], [.8, .15])[:, None]
+    much = pile.get("gay", 1) * np.interp(column.stands(pile, x, y, z), [10, 60], [.9, .2])[:, None]
     out = hue(np.exp(np.log(np.maximum(hue(c), 1e-3)) * (1 - much) + np.log(np.maximum(hue(here), 1e-3)) * much))
     return out * (c @ w)[:, None]
 

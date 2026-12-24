@@ -63,7 +63,8 @@ export class Afar {
   /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
    *  a hollow is dark, which `open` is multiplied by. Gives a number for the slab the point is in, 0 to 1. */
   private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number }) => N {
-    const bend = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510)).rg.sub(0.5).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
+    // (beds break straight down from one to the next; what has none is bent every way)
+    const bend = texture(noiseTexture(), this.massive ? p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510) : p.xz.div(900)).rg.sub(0.5).mul(this.massive ? 1 : 0.4).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     return (across, along, size, wide, deep, salt, { by, lip, much = 0.66 } = {}) => {
       const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60))).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
@@ -167,7 +168,8 @@ export class Afar {
           open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).oneMinus());
           // and a few run through bed after bed, from the brink to the foot
           const set = this.joints(p, n, foot, w, open, tint), up = new THREE.Vector3(0, 1, 0);
-          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.8, float(0.9), 2.3).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 2.4, float(0.85), 8.9).toVar();
+          const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
+          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.2, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.9, float(0.9), 8.9, { by }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
         });
@@ -222,7 +224,7 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
 export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N): N {
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), share = smoothstep(-0.04, 0.34, seen.g.sub(seen.r.mul(0.45).add(seen.b.mul(0.55))).div(light)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
-  const at = n(173, 0.31).g.sub(0.5).mul(0.6).add(n(41, 0.17).r.sub(0.5).mul(0.6)).add(n(9.7, 0.59).b.sub(0.5).mul(0.5)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
+  const at = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(n(17, 0.59).b.sub(0.5).mul(0.26)).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
   const soft = smoothstep(1, 24, foot).mul(0.2).add(0.04), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
   const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.92, 1.12, 0.62)), 0.7).mul(0.86);
