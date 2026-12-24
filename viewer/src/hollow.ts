@@ -9,9 +9,13 @@
 // What the hidden part would have sent is not all lost. In its place stands a wall or a vault with some light on it, and that light has the
 // colour of the ground and not of the sky: shade in a street is less blue than shade in a field.
 //
+// EVERY THIRD PIXEL. All fifteen, asked three times each, are forty-five looks into a large picture for every pixel, here and there and everywhere: on GitHub's Mac
+// they took as long as drawing all of Chicago (2026-12-24). While the picture moves, a pixel asks five of the fifteen, twice each, and its neighbours the other
+// ten: the blur that follows (finish.ts) spans them all, and so do three frames of temporal.ts. A still has everything asked at every pixel.
+//
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
-import { abs, clamp, dot, float, fract, int, ivec2, length, max, min, mix, oneMinus, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { If, Loop, abs, clamp, dot, float, fract, int, ivec2, length, max, min, mix, oneMinus, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
 import { lampLight, lampStrength, overStreet, thrownLight } from './lamplight';
 import { FOR_KEPT, FOR_THIRD } from './sun-maps';
 
@@ -22,6 +26,8 @@ type N = any;
 const RINGS = [[12, 6, 0.407 / 6], [36, 5, 0.359 / 5], [64, 4, 0.234 / 4]];
 /** What stands before each ring sends back, as a share of what open ground does: low down it is mostly the street and the walls across it, with light on them; overhead the dark underside of something. */
 const WALLS = [0.45, 0.25, 0.1];
+/** Whom one pixel in three asks, while the picture moves: two that stand opposite each other low down, and some from higher up. */
+const THIRDS = [0, 3, 6, 8, 11, 1, 4, 7, 9, 12, 2, 5, 10, 13, 14], EACH = THIRDS.length / 3;
 /** How much redder light may be in there than under the open sky, red against blue. In photographs of canyon walls the darkest tenth of the rock is some 1.5 times as red as the middle of it. */
 const REDDEST = 1.6;
 const SIDE = 4, COUNT = SIDE * SIDE, SUN = COUNT - 1;
@@ -41,6 +47,8 @@ export class Hollow {
   readonly sun = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** the colour of light that has come off the ground, against light from the sky */
   readonly warm = uniform(new THREE.Vector3(1, 1, 1)).setGroup(renderGroup);
+  /** 1 while every pixel asks a third of them */
+  readonly thrift = uniform(0).setGroup(renderGroup);
   /** draw all that is out of date at once, for a still */
   whole = false;
   /** how many maps have been drawn, for checking */
@@ -86,8 +94,9 @@ export class Hollow {
     if (r.lengthSq() < 1e-6) r.set(1, 0, 0);
     r.normalize();
     const u = new THREE.Vector3(d.x, d.y, d.z).cross(r);
-    this.right[i].set(r.x, r.y, r.z, 0);
-    this.up[i].set(u.x, u.y, u.z, 0);
+    // (and in their fourth places: what stands before this ring sends back, and who comes as the i-th when thirds are asked)
+    this.right[i].set(r.x, r.y, r.z, WALLS[i < RINGS[0][1] ? 0 : i < RINGS[0][1] + RINGS[1][1] ? 1 : 2]);
+    this.up[i].set(u.x, u.y, u.z, THIRDS[i] ?? 0);
   }
 
   /** Say where the eye and the sun are. */
@@ -163,10 +172,11 @@ export class Hollow {
    *  `sunk`: p may lie so far under the ground, along the way there, and the ground is not to count then.
    *  `own`: metres of itself that p may have over it, which are not to count either.
    *  And the same of a lamp or a lit board in that direction: what stands taller than those hang is behind them, and hides nothing. */
-  private sees(i: number, p: N, n: N, noise: N, sunk: N = float(0), own: N = float(0)): { sky: N; lamp: N } {
-    const d = this.uWay.element(i).xyz, r = this.uRight.element(i).xyz, u = this.uUp.element(i).xyz;
+  private sees(who: number | N, p: N, n: N, noise: N, sunk: N = float(0), own: N = float(0)): { sky: N; lamp: N } {
+    const i: N = typeof who === 'number' ? int(who) : who, sun = who === SUN, place = vec2(float(i.mod(int(SIDE))), float(i.div(int(SIDE)))).toVar();
+    const d = this.uWay.element(i).xyz.toVar(), r = this.uRight.element(i).xyz.toVar(), u = this.uUp.element(i).xyz.toVar();
     const [fine, coarse] = LEVELS.map(({ half, deep }, l) => {
-      const texel = (2 * half) / this.size, m = this.uMid.element(l * COUNT + i), q = p.add(n.mul(texel * 1.3)).sub(m.xyz).toVar();
+      const texel = (2 * half) / this.size, m = this.uMid.element(i.add(int(l * COUNT))), q = p.add(n.mul(texel * 1.3)).sub(m.xyz).toVar();
       return { at: vec2(dot(q, r), dot(q, u)).toVar(), w: dot(q, d).toVar(), half, deep, texel };
     });
     const out = (a: N, half: number) => max(abs(a.x), abs(a.y)).div(half);
@@ -175,7 +185,7 @@ export class Hollow {
     const at = near.select(fine.at, coarse.at).toVar(), w = near.select(fine.w, coarse.w).toVar(), half = pick('half'), deep = pick('deep'), texel = pick('texel');
     /** how far above p, toward the light, the first thing stands that the light meets */
     const above = (a: N): N => {
-      const uv = vec2(a.x.div(half).mul(0.5).add(0.5).clamp(0, 0.999).add(i % SIDE).add(near.select(0, SIDE)), a.y.div(half).mul(-0.5).add(0.5).clamp(0, 0.999).add(Math.floor(i / SIDE))).mul(this.size).toVar();
+      const uv = vec2(a.x.div(half).mul(0.5).add(0.5).clamp(0, 0.999).add(place.x).add(near.select(0, SIDE)), a.y.div(half).mul(-0.5).add(0.5).clamp(0, 0.999).add(place.y)).mul(this.size).toVar();
       const raw = textureLoad(this.to.depthTexture!, ivec2(int(uv.x), int(uv.y)), int(0)).r;
       return deep.sub(mix(raw, float(1).sub(raw), this.reversed).mul(deep).mul(2)).sub(w).toVar();
     };
@@ -183,41 +193,49 @@ export class Hollow {
     const slack = texel.mul(1.6).add(0.03).add(own).toVar(), side = noise.sub(0.5).toVar();
     const first = above(at.add(side.mul(texel))), step = (h: N) => h.lessThan(slack).select(1, 0), under = (h: N) => h.lessThan(slack).or(h.mul(d.y).greaterThan(HUNG)).select(1, 0);
     // each looks for a whole patch of sky and not one point of it, so the higher that thing stands, the softer its edge
-    const wide = first.clamp(0, i === SUN ? 0 : 40).mul(0.45).toVar();
+    const wide = first.clamp(0, sun ? 0 : 40).mul(0.45).toVar();
     const past = smoothstep(0.85, 0.97, out(coarse.at, coarse.half)).toVar();
-    if (i === SUN) return { sky: max(first.lessThan(slack.add(sunk)).select(1, 0), past), lamp: float(1) };
-    const all = [first, above(at.add(side.yx.mul(vec2(-1, 1)).mul(max(wide, texel)))).toVar(), above(at.add(side.mul(max(wide, texel)))).toVar()];
-    const share = (f: (h: N) => N): N => max(f(all[0]).add(f(all[1])).add(f(all[2])).div(3), past);
+    if (sun) return { sky: max(first.lessThan(slack.add(sunk)).select(1, 0), past), lamp: float(1) };
+    const second = above(at.add(side.yx.mul(vec2(-1, 1)).mul(max(wide, texel)))).toVar(), third = float(0).toVar(), whole = this.thrift.lessThan(0.5);
+    If(whole, () => { third.assign(above(at.add(side.mul(max(wide, texel))))); });
+    const share = (f: (h: N) => N): N => max(whole.select(f(first).add(f(second)).add(f(third)).div(3), f(first).add(f(second)).div(2)), past);
     return { sky: share(step), lamp: share(under) };
   }
 
   /**
    * For a place p with its face toward n: how much is left of its light, with what comes back off the walls in place of the sky they hide.
    * `noise` is two numbers of the pixel's own, and `cut` the part of the lamps' light that something close by keeps off it. `own`: metres about it that it has
-   * shaded itself: a crown's leaves know how much sky their own tree leaves them, and only what stands beyond it is asked for here.
+   * shaded itself: a crown's leaves know how much sky their own tree leaves them, and only what stands beyond it is asked for here. `turn`: 0, 1 or 2, which third
+   * of the sky this pixel asks while the picture moves.
    */
-  over(p: N, n: N, noise: N, cut: N = float(0), own: N = float(0)): N {
+  over(p: N, n: N, noise: N, cut: N = float(0), own: N = float(0), turn: N = int(0)): N {
     const all = float(0).toVar(), open = float(0).toVar(), most = float(0).toVar(), round = float(0).toVar(), walls = float(0).toVar(), lit = float(0).toVar();
     // what faces down is lit off the ground, and how light the ground is there is asked from a little way below
     const from = p.add(vec3(0, min(n.y, 0).mul(1.2), 0)).toVar(), down = smoothstep(-0.2, -0.6, n.y).toVar();
-    for (let i = 0; i < SUN; i++) {
-      const d = this.uWay.element(i), c = dot(n, d.xyz).toVar(), eyes = this.sees(i, from, n, fract(noise.add(vec2(i * 0.7549, i * 0.5698))), float(0), own), s = eyes.sky.toVar();
+    const thrift = this.thrift.greaterThan(0.5), third = int(turn).toVar();
+    Loop({ start: int(0), end: thrift.select(int(EACH), int(SUN)), type: 'int', condition: '<', name: 'way' } as N, ({ way }: N) => {
+      const i = thrift.select(int(this.uUp.element(third.mul(int(EACH)).add(way)).w.add(0.5)), way).toVar();
+      const d = this.uWay.element(i), c = dot(n, d.xyz).toVar(), eyes = this.sees(i, from, n, fract(noise.add(vec2(float(i).mul(0.7549), float(i).mul(0.5698)))), float(0), own), s = eyes.sky.toVar();
       all.addAssign(max(c, 0).mul(d.w));
       open.addAssign(max(c, 0).mul(d.w).mul(s));
       lit.addAssign(max(c, 0).mul(d.w).mul(eyes.lamp));
-      walls.addAssign(max(c, 0).mul(d.w).mul(s.oneMinus()).mul(WALLS[i < RINGS[0][1] ? 0 : i < RINGS[0][1] + RINGS[1][1] ? 1 : 2]));
+      walls.addAssign(max(c, 0).mul(d.w).mul(s.oneMinus()).mul(this.uRight.element(i).w));
       const g = d.y.mul(d.w).mul(max(smoothstep(0, 0.15, c), down));
       most.addAssign(g);
       round.addAssign(g.mul(s));
-    }
+    });
     const seen = open.div(max(all, 1e-3)).toVar(), about = round.div(max(most, 1e-3)).toVar(), up = n.y.mul(0.5).add(0.5);
     const lum = (v: N) => dot(v, vec3(0.2126, 0.7152, 0.0722)), g = lum(this.ground).toVar();
     const S = lum(this.sky).mul(up).toVar(), G = g.mul(up.oneMinus()).toVar();
     const straight = lum(this.sun).div(Math.PI).mul(max(dot(n, this.uWay.element(SUN).xyz), 0)).mul(this.sees(SUN, p, n, noise).sky).toVar();
     // ground and walls round about have most of their light from the sun, and where the street lies in shade they have none of it: asked a few steps out from here, and lower
     const flat = length(n.xz).toVar(), out = vec3(n.x, 0, n.z).toVar(), high = max(this.uWay.element(SUN).y, 0.15).toVar();
-    const floor = [[1.5, 0.8], [4, 2.5], [9, 5]].map(([far, low], k) => { const down = flat.mul(flat).mul(low).toVar(); return this.sees(SUN, p.add(out.mul(far)).sub(vec3(0, down, 0)), n, k % 2 ? noise.yx : noise, min(down.div(high), 8)).sky; })
-      .reduce((a, b) => a.add(b)).div(3).toVar();
+    const floor = float(0).toVar();
+    Loop({ start: int(0), end: thrift.select(int(1), int(3)), type: 'int', condition: '<', name: 'pace' } as N, ({ pace }: N) => {
+      const k = thrift.select(third, pace).toVar(), one = k.equal(int(0)), two = k.equal(int(1)), far = one.select(1.5, two.select(4, 9)), down = flat.mul(flat).mul(one.select(0.8, two.select(2.5, 5))).toVar();
+      floor.addAssign(this.sees(SUN, p.add(out.mul(far)).sub(vec3(0, down, 0)), n, two.select(noise.yx, noise), min(down.div(high), 8)).sky);
+    });
+    floor.divAssign(thrift.select(1, 3));
     const has = mix(float(1), floor, this.sunny).toVar();
     // the ground is seen all the way to the horizon, and further off some of it always has light on it
     // and at dusk the lamps light the street whatever the sky does, but not under a car, an awning or somebody's feet

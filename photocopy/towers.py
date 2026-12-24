@@ -408,17 +408,46 @@ def civic_tower(j, M, look, rng):
     return g + H, False, False
 
 
+def _teeth(j, M, P, y, **how) -> None:
+    """Battlements, or the plain parapet with a coping that castles have north of the Alps, where guns had long come when their walls were last raised."""
+    if not j.tags.get("untoothed"):
+        return o.battlements(M, P, y, **how)
+    k = how.get("thick", .5)
+    q = how.get("proud", .12)
+    o.moulding(M, P, [(0, y - .3), (q, y - .1), (q, y + 1.0), (q + .06, y + 1.02), (q + .06, y + 1.16), (q - k - .06, y + 1.16), (q - k - .06, y + 1.02), (q - k, y + 1.0), (q - k, y - .05)], True, BLANK)
+
+
 def castle_tower(j, M, look, rng):
     side = math.sqrt(j.poly.area)
     H = mapped(j) or (j.height if j.laser is not None else float(np.clip(side * 2.1, 7, 24)))
     if side > 16:
         return castle(j, M, look, rng)
+    if hat := _hat(j):
+        keep(j, M, j.poly, j.base - 0.4, hat[0], look, "cone", hat[1])
+        return hat[1] + .6, False, False
     keep(j, M, j.poly, j.base - 0.4, j.ground + H, look)
     return j.ground + H + 1.2, False, True
 
 
-def keep(j, M, poly, y0, y1, look, cap=None):
-    """A strong tower: thick, few openings, battlements or a cone."""
+def _hat(j) -> tuple[float, float] | None:
+    """The eave and the tip of the steep hat a tower wears, where the laser has seen one: thirty of Carcassonne's had flat tops with teeth."""
+    if j.laser is None or len(j.laser[0]) < 12:
+        return None
+    x, z, y = (np.asarray(v, float) for v in j.laser[:3])
+    R = math.sqrt(j.poly.area / math.pi)
+    r = np.hypot(x - j.poly.centroid.x, z - j.poly.centroid.y) / R
+    rings = [(a, y[(r >= a - .13) & (r < a + .13)]) for a in (.12, .37, .62, .87)]
+    if any(len(v) < 2 for _, v in rings):
+        return None
+    fall, tip = np.polyfit([a for a, _ in rings], [np.median(v) for _, v in rings], 1)
+    off = max(abs(np.median(v) - tip - fall * a) for a, v in rings)
+    if -fall < .9 * R or -fall > 5 * R or off > .22 * -fall or tip + fall < j.ground + 3:
+        return None
+    return float(tip + fall), float(tip + .1 * -fall)  # (its very point is thinner than the laser's cells)
+
+
+def keep(j, M, poly, y0, y1, look, cap=None, tip=None):
+    """A strong tower: thick, few openings, battlements or a cone, whose `tip` may be known."""
     P = ms.corners(poly.simplify(0.15))
     c = np.array([poly.centroid.x, poly.centroid.y])
     side = math.sqrt(poly.area)
@@ -434,11 +463,15 @@ def keep(j, M, poly, y0, y1, look, cap=None):
     M.level([tuple(p) for p in P], y1, LEVEL)
     if cap == "cone":
         r = side / math.sqrt(math.pi)
-        o.lathe(M, c, [(r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, y1 + r * 2.3)], o.sides_for(r, near), PITCHED, crease=0.5)
+        tip = y1 + r * 2.3 if tip is None else tip
+        if ms.rounded(poly) or not near:
+            o.lathe(M, c, [(r * .9, y1 - .3), (r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, tip)], o.sides_for(r, near), PITCHED, crease=0.5)
+        else:
+            o.tent(M, P, y1 - .25, (c[0], tip, c[1]), PITCHED, over=.12 * r)
     elif j.tags.get("battlements") == "brackets" and near:
         brackets(M, P, y1, closed=True)
     else:
-        o.battlements(M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
+        _teeth(j, M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
     if near:
         for i in range(len(P)):
             a, b = P[i], P[(i + 1) % len(P)]
@@ -466,7 +499,7 @@ def _great_tower(j, M, m, turrets, look):
     P, g, y1 = ms.corners(m.poly.simplify(.3)), j.ground, m.eave
     H = y1 - g
     M.level([tuple(p) for p in P], y1, LEVEL)
-    o.battlements(M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
+    _teeth(j, M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
     floors = max(2, round(H / 6.2))
     for i in range(len(P)):
         a, b = P[i], P[(i + 1) % len(P)]
@@ -552,7 +585,7 @@ def castle(j, M, look, rng):
             M.upright(q[i], q[(i + 1) % len(q)], j.base - 0.4, g + H, g + H, BLANK)
     for t in roofs.triangles(j.poly):
         B._slope(M, t, (0, 0, g + H))
-    o.battlements(M, P, g + H, h=1.4, step=1.9, fine=near)
+    _teeth(j, M, P, g + H, h=1.4, step=1.9, fine=near)
     r = float(np.clip(0.055 * math.sqrt(A) + 1.6, 2.2, 5.5))
     turn = 0
     for i in range(len(P)):  # a round tower where the wall turns outward
@@ -639,7 +672,7 @@ def city_wall(j, M, look, rng):
     if ln is None or len(ln) < 2:
         return None
     H = mapped(j) or 7.0
-    t = 0.9 if H > 5 else 0.4
+    t = j.tags.get("thick") or (0.9 if H > 5 else 0.4)
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
     y = j.tags.get("top") or g + H
@@ -653,7 +686,8 @@ def city_wall(j, M, look, rng):
             o.moulding(M, side, [(.05, y - .75), (.05, y - .12)], False, ACCENT)
             o.moulding(M, side, [(0, y - .16), (.22, y - .12), (.22, y), (0, y + .02)], False, TRIM)
         elif j.tags.get("battlements", H > 5):
-            o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
+            forked = bool(j.tags.get("forked"))
+            o.battlements(M, side, y, h=2.2 if forked else 1.3 if H > 5 else 0.7, thick=0.5 if forked else 0.35, closed=False, step=2.6 if forked else 1.7, forked=forked)
         if H > 5 and s != j.tags.get("inner") and not j.tags.get("whitewashed"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
             for a, b in zip(side, side[1:]):
                 l = float(np.hypot(*(b - a)))
@@ -1105,9 +1139,11 @@ def temple(j, M, look, rng):
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
         if hall and hall.get("painted"):
-            deep = min(.17 * eave, 1.5)
+            deep, held = min(.17 * eave, 1.5), float(np.clip(.12 * eave, .5, 1.15)) if grand and near else 0.0
             for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
-                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - held - low, g + eave - held - high, k)
+            if held:
+                o.dougong(M, o.at(a, dd, 0, -.32), o.at(a, dd, l, -.32), g + eave - held, g + eave + .12, 1.0)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -1124,14 +1160,19 @@ def temple(j, M, look, rng):
         return y + rise * 1.4, False, False
     y = g + eave
     if two:
-        sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * 0.17, 0.62, near)
-        q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
-        o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        # over a great hall the lower roof is a narrow one, a third of the upper; brackets fill what there is of a wall between the two
+        rise, inn, inner_, high = (.095, .115, .74, .168) if grand and hall else (.17, .17, .62, .24)
+        sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * rise, inner_, near)
+        q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * inn]
+        o.slab(M, q2, y + W * 0.03, y + W * high + .02, BLANK)  # (no higher than the slope over it, which lies low there: a red line ran along Peking's upper roof)
         for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
             l = math.dist(a, b)
             dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
-            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
-        q, y = q2, y + W * 0.24
+            held = float(np.clip(.032 * W, .5, 1.2)) if grand else 0.0
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * high - held - min(.05 * W, 1.5), y + W * high - held - .05, max(1, round(l / 3.2)))
+            if held:
+                o.dougong(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * high - held - .05, y + W * high + .12, 1.0)
+        q, y = q2, y + W * high
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known
         pitch = float(np.clip((g + H - y - .9) / (.875 * (roofs.principal(shapely.Polygon(q))[2])), .36, .95))
@@ -1166,10 +1207,11 @@ def sweep_roof(M, q, y, over, rise, inner, near):
                 B0, B1 = r1[i] + (r1[k] - r1[i]) * t0, r1[i] + (r1[k] - r1[i]) * t1
                 o.pane(M, [(A0[0], y0 + h(t0, a), A0[1]), (A1[0], y0 + h(t1, a), A1[1]), (B1[0], y1 + h(t1, a + 1), B1[1]), (B0[0], y1 + h(t0, a + 1), B0[1])], PITCHED, (c[0], y - 50, c[1]))
                 if a == 0:
-                    e = 0.16
+                    e = float(np.clip(.11 * over, .16, .32))
+                    # the underside follows the edge up at the corners and ends in the wall
+                    g0, g1 = p[i] + (p[k] - p[i]) * t0, p[i] + (p[k] - p[i]) * t1
+                    o.pane(M, [(A0[0], y0 + h(t0, 0) - e, A0[1]), (A1[0], y0 + h(t1, 0) - e, A1[1]), (g1[0], y + .02, g1[1]), (g0[0], y + .02, g0[1])], TIMBER, (c[0], y + 60, c[1]))
                     o.pane(M, [(A0[0], y0 + h(t0, 0) - e, A0[1]), (A1[0], y0 + h(t1, 0) - e, A1[1]), (A1[0], y0 + h(t1, 0), A1[1]), (A0[0], y0 + h(t0, 0), A0[1])], TIMBER, (c[0], y0, c[1]))
-    r0, y0 = rings_[0]
-    M.level([tuple(v) for v in r0], y0 + 0.02, TIMBER, up=False)
 
 
 def wudian(M, q, y, rise, near) -> float:
@@ -1181,6 +1223,7 @@ def wudian(M, q, y, rise, near) -> float:
     over = float(np.clip(.11 * W, 1.0, 3.2))
     half = L / 2 - W / 2 * .86  # (the ridge is drawn out a little beyond where even slopes would end it)
     corner = [c + d * s * (L / 2 + over) + e * t * (W / 2 + over) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    wall = [c + d * s * (L / 2 - .1) + e * t * (W / 2 - .1) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # (its underside ends in the wall itself: nothing to see through at any corner)
     ends = [c + d * s * half for s in (-1, 1, 1, -1)]
     n, S = (8, 10) if near else (3, 2)
     y0 = y - .30 * over
@@ -1201,11 +1244,9 @@ def wudian(M, q, y, rise, near) -> float:
                 o.pane(M, [at(i, u0, t0), at(i, u1, t0), at(i, u1, t1), at(i, u0, t1)], PITCHED, (c[0], y - 60, c[1]))
         for m in range(S):  # the edge of the eave, and its dark underside
             a, b = at(i, m / S, 0), at(i, (m + 1) / S, 0)
-            o.pane(M, [(a[0], a[1] - .22, a[2]), (b[0], b[1] - .22, b[2]), b, a], PITCHED, (c[0], a[1], c[1]))
-            w0, w1 = (p_ + (c - p_) * .02 for p_ in (corner[i] + (corner[(i + 1) % 4] - corner[i]) * v for v in (m / S, (m + 1) / S)))
-            f = (L / 2) / (L / 2 + over)
-            g0, g1 = c + (w0 - c) * f, c + (w1 - c) * f
-            o.pane(M, [(a[0], a[1] - .22, a[2]), (b[0], b[1] - .22, b[2]), (g1[0], y + .25, g1[1]), (g0[0], y + .25, g0[1])], TIMBER, (c[0], y + 60, c[1]))
+            o.pane(M, [(a[0], a[1] - .3, a[2]), (b[0], b[1] - .3, b[2]), b, a], PITCHED, (c[0], a[1], c[1]))
+            g0, g1 = (wall[i] + (wall[(i + 1) % 4] - wall[i]) * v for v in (m / S, (m + 1) / S))
+            o.pane(M, [(a[0], a[1] - .3, a[2]), (b[0], b[1] - .3, b[2]), (g1[0], y + .1, g1[1]), (g0[0], y + .1, g0[1])], TIMBER, (c[0], y + 60, c[1]))
     top, r = y0 + high, float(np.clip(.016 * W, .16, .42))
     for i in range(4) if near else ():  # the ridges down its hips, and the little row of beasts at their ends
         P = np.array([at(i, 0, t) for t in np.linspace(.02, 1, 10)])
@@ -1220,13 +1261,15 @@ def wudian(M, q, y, rise, near) -> float:
         out_ = out_ / np.hypot(*out_)
         for k in range(int(np.clip(W / 3.4, 3, 10))):
             q_ = at(i, 0, .035 + .022 * k)
-            M.box((q_[0], q_[2]), out_, (.16, .09), q_[1] + 2 * r, q_[1] + 2 * r + .62, PITCHED)
+            o.cut_out(M, (q_[0], q_[2]), out_, q_[1] + 2 * r - .04, .72, o.BEAST, .24)
     M.box(c, d, (half, r * 1.1), top - .2, top + 3.2 * r, PITCHED)
     for s in (-1, 1):
         z = c + d * s * (half - .05 * W)
         big = float(np.clip(.085 * W, .8, 3.4))
-        for (w, a, b), off in zip(((.42, 0, .55), (.34, .5, .85), (.2, .8, 1.0)), (0, .06, .20)):  # its body, its neck, and its tail that curls inward
-            M.box(z - d * s * big * off, d, (big * w, r * 1.35), top + big * a, top + big * b, PITCHED)
+        if near:
+            o.cut_out(M, z, -d * s, top - .1, big * 1.15, o.DRAGON, max(2.6 * r, .22 * big))
+        else:
+            M.box(z, d, (big * .36, r * 1.35), top, top + big, PITCHED)
     return top + 3.2 * r
 
 
@@ -1249,8 +1292,13 @@ def irimoya(j, M, q, y, pitch, near):
     cap = PITCHED if j.tags.get("eastern") else IRON  # (the ridge is laid of the same tiles)
     a, b = c - d * (L / 2 - W * 0.17), c + d * (L / 2 - W * 0.17)
     M.box(c, d, (L / 2 - W * 0.17 + 0.4, 0.22), m.peak - 0.15, m.peak + 0.38, cap)
-    for e in (a - d * .35, b + d * .35):
-        M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, cap)
+    hall = j.tags.get("eastern") or {}
+    for e, s in ((a - d * .35, 1), (b + d * .35, -1)):
+        if near and hall.get("painted") and max(L, W) > 9:  # dragons, where halls are painted: China and Korea
+            big = float(np.clip(.10 * W, .9, 2.4))
+            o.cut_out(M, e + d * s * .3 * big, d * s, m.peak - .05, big, o.DRAGON, .20 * big + .1)
+        else:
+            M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, cap)
     return m.peak + 0.9
 
 
@@ -1301,6 +1349,20 @@ def canopy(j, M, look, rng):
     H = float(np.clip(H, 2.3, 40))
     t = 0.16 if A < 45 else 0.24 if A < 160 else 0.8
     p = j.poly.simplify(0.2)
+    if j.tags.get("leans"):  # a glass awning along a row of shops hangs on their walls: a thin edge of steel, a rib every two metres, no posts
+        H, q = float(np.clip(H, 2.9, 3.5)), ms.corners(p)
+        o.moulding(M, q, [(0, g + H - .12), (0, g + H)], True)
+        for v in roofs.triangles(p):
+            B._slope(M, v, (0, 0, g + H - .03))
+            M.K[-3:] = [B.GLASS] * 3
+            M.level([tuple(x) for x in v], g + H - .05, B.GLASS, up=False)
+        d = axis(p)
+        W = p.area * 2 / p.length
+        for i in range(-60, 61):
+            rib = shapely.LineString([np.array(p.centroid.coords[0]) + np.array(d) * i * 2.1 + np.array((-d[1], d[0])) * s for s in (-3 * W, 3 * W)]).intersection(p)
+            if rib.geom_type == "LineString" and rib.length > .3:
+                M.box(rib.centroid.coords[0], d, (.03, rib.length / 2), g + H - .14, g + H - .04, IRON, under=True)
+        return TRIM, True, True
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
     if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)

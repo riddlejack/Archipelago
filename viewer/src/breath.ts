@@ -18,6 +18,15 @@ export async function breath(now = false): Promise<void> {
   since = performance.now();
 }
 
+/** Work for later, while somebody looks at something else that must not falter (the globe, the plan that is drawn while a draft is made): a few thousandths
+ *  of a second between two of its frames, until it is done or `off` says that nobody wants it any more. */
+export async function between(work: Generator<unknown, void>, off: () => boolean = () => false): Promise<void> {
+  for (let t = performance.now(); !off() && !work.next().done; ) if (performance.now() - t > SPELL) {
+    await new Promise<void>((f) => { let went = false; const on = (): void => { if (!went) { went = true; setTimeout(f, 0); } }; requestAnimationFrame(on); setTimeout(on, 100); });
+    t = performance.now();
+  }
+}
+
 /** Work that says `yield` wherever it can be put down: all at once, or in spells. */
 export function atOnce<T>(work: Generator<unknown, T>): T { for (;;) { const s = work.next(); if (s.done) return s.value; } }
 export async function inSpells<T>(work: Generator<unknown, T>): Promise<T> {

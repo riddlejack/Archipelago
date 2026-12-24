@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import embank, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
+from . import embank, falls, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -214,6 +214,27 @@ def blown(w) -> np.ndarray | None:
     open_ = np.clip(.85 + (up - round_) / 9, .15, 1)  # a knoll or a brink, against a hollow
     out = np.where(wet, 0, np.exp(-(d / 130) ** 1.3) * high * open_).astype(np.float32)
     return out if (out > .1).any() else None
+
+
+def salted(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Which of these points on wild ground lie in the reach of the waves, where salt keeps every woody thing off the rock: less than some three metres
+    and a half over an open sea and ten metres from it, two in a sheltered bay. Mangroves excepted; and what stands in a town's paving or lawn, somebody looks after."""
+    g, sea = w.grids[0], (w.data.get("water_sea") or [None])[0]
+    out = np.zeros(len(x), bool)
+    m = g.contains(x, z)
+    if sea is None or not sea.any() or not m.any():
+        return out
+    d = ndimage.distance_transform_edt(~sea) * g.cell
+    open_ = np.clip(ndimage.uniform_filter(sea.astype(np.float32), max(3, int(160 / g.cell))) / .45, 0, 1)
+    k = w.data["classes"][0]
+    wild = np.isin(k[::k.shape[0] // g.n, ::k.shape[0] // g.n], (ROCK, SCRUB, SAND, GRASS, SOIL, GRAVEL)) & (w.data["plants"]["low"] != 254 if "plants" in w.data and "low" in w.data["plants"] else True)
+    if (cover := (w.data.get("covers") or [None])[0]) is not None:
+        at = np.arange(g.n) * cover.shape[0] // g.n
+        wild &= cover[np.ix_(at, at)] != 95
+    reach = wild & (d < 10) & (w.ground[0] + w.origin_elevation < 2 + 1.6 * open_)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(x[m], z[m]))
+    out[m] = reach[r, c]
+    return out
 
 
 def _calm(c: tuple) -> tuple:
@@ -486,6 +507,8 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
     if w.data.get("springs"):
         out[geysers.steamed(w, g)] = 255
+    if over := [(falls.gap(f).buffer(.5), 1) for f in w.data.get("falls") or [] if f["high"] > 3]:  # nothing roots where a river goes over its brink
+        out[rasterize(over, g) > 0] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
@@ -616,6 +639,10 @@ def bared(w) -> None:
     dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
+    # Sand that is red even from the air, with gray brush and straw mixed into every square, is redder still between them (Munsell 2.5YR 4/6 to 5/8 round Uluru).
+    rust = fade * dry * np.clip((red - 1.9) / .5, 0, 1)
+    for i, part in enumerate((.13, -.10, -.18)):
+        c[..., i] *= 1 + rust * part
 
 
 def grow(w) -> None:

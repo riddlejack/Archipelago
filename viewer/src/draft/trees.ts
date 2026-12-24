@@ -1,6 +1,6 @@
 // TREES OF A DRAFT: those the map has one by one, and the rest sown where woods, scrub, gardens and streets are, in the kinds and sizes that
 // the kit says grow there.
-import { ASPHALT, BED, FOREST, GRASS, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
+import { ASPHALT, BED, FOREST, GRASS, LAWNED, PAVING, PITCH, SCRUB, SOIL, green, spot, type Grounds } from './ground';
 import { RINGS, dice, type Kit, type Part, type Plot } from './plot';
 import { lumps } from './raster';
 import type { Seen } from './sat';
@@ -10,10 +10,12 @@ const MOST = 210_000;
 
 /** the spruce, the cypress and the juniper among the plain shapes (NAMES in photocopy/trees.py) */
 const CONES = new Set([1, 3, 14]);
+/** (nobody plants one in a pavement: broad and leafy to the ground, it shuts a lane) */
+const SHRUB = 4;
 
 export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
-  const { kit, frame } = plot, polar = kit.biome === 11, hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
+  const { kit, frame } = plot, polar = kit.biome === 11, homes = plot.living === 'suburb' && LAWNED.test(kit.cc), hot = kit.biome === 1 || kit.biome === 2 || kit.biome === 7;
   // (in the tropics no cone of dark needles stands in a yard, and no cherry that needs a winter to flower)
   const fits = (k: Kind, w: Kind['where']): boolean => { const l = k.kind >= 64 ? (kit.trees.library as unknown as { id?: string; look?: string }[] | undefined)?.[k.kind - 64] : undefined; return !hot || !(/^prunus-(yedo|avium|serr)/.test(l?.id ?? '') || (w !== 'wood' && (CONES.has(k.kind) || /spruce|cypress|cedar|fir|juniper/.test(l?.look ?? '')))); };
   // (and in a desert town what gives the street its look is what needs no hose: the broad crowns that lists of city trees are full of stand in few places)
@@ -32,7 +34,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const palm = (k: Kind): number => { const l = k.kind >= 64 ? (look?.[k.kind - 64] as { look?: string; h?: number } | undefined) : undefined; return l?.look === 'palm' && (l.h ?? 0) >= 12 ? Math.max(k.h[1], 0.8 * l.h!) : 0; };
   // (where its crown begins; what branches at one's knees is no street tree, and what stands in paving had its lower limbs taken off, or grew past them)
   const foot = (k: Kind): number => (k.kind >= 64 ? (kit.trees.library as unknown as { base?: number }[] | undefined)?.[k.kind - 64]?.base ?? 0.3 : 0.3);
-  const planted = leafy(street).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.6 ? { ...k, share: k.share * 0.04 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
+  const planted = leafy(street).filter((k, _, l) => k.kind !== SHRUB || l.length === 1).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.6 ? { ...k, share: k.share * 0.04 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
   // woods are not mixed evenly: one kind leads in each part of them
   const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
     let all = 0;
@@ -99,7 +101,10 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = gap / 2; t < d; t += gap) for (const e of [-1, 1]) {
-        const x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
+        let x = p[i] + (dx * t) / d - (dz / d) * w * e, z = p[i + 1] + (dz * t) / d + (dx / d) * w * e, q = cls(x, z);
+        // (in a suburb of lawns nobody plants in the sidewalk: the tree stands on the grass behind it)
+        for (let o = 0; homes && q === PAVING && o < 9; o++) { x -= (dz / d) * 0.5 * e; z += (dx / d) * 0.5 * e; q = cls(x - (dz / d) * 0.8 * e, z + (dx / d) * 0.8 * e); if (q === GRASS) { x -= (dz / d) * 0.8 * e; z += (dx / d) * 0.8 * e; } }
+        if (homes && q === PAVING) continue;
         here(x, z);
         if (Math.max(Math.abs(x), Math.abs(z)) > plot.reach || rnd() < 0.18 || ![PAVING, GRASS, SOIL, 12].includes(q) || !clear(x, z, 2) || taken.has(cell(x, z))) continue;
         put(x, z, k, 0.8, 0); taken.add(cell(x, z));
@@ -123,8 +128,8 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     if (rare > thin[ring] || mx > M - 24) continue;
     const X = (i + rnd() * 0.94) * NET + ex, Z = (j + rnd() * 0.94) * NET + ez;
     const c = cls(X, Z);
-    // (behind the houses of a town trees stand in paved yards as well, clear of the streets)
-    const yard = c === PAVING && s0 !== null && plot.living !== 'country' && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
+    // (behind the houses of a town trees stand in paved yards as well, clear of the streets; in a suburb of lawns what is paved is a drive or a walk)
+    const yard = c === PAVING && !homes && s0 !== null && plot.living !== 'country' && mx < H - 8 && ![[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => cls(X + a, Z + b) === ASPHALT);
     if (c !== FOREST && c !== SCRUB && c !== GRASS && c !== SOIL && !yard) continue;
     const g = s0 ? green(s0, X, Z) : 0.5;
     let l: Kind[], keep: number, size = 1, wide = 1;

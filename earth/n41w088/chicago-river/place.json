@@ -12,6 +12,7 @@
     {"url": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Chicago", "for": "names and years"}
   ],
   "touches": [
+    {"clear": "trees", "at": "41.888257,-87.625739", "within": 5, "why": "open pavement in the middle of the walk; photos show lamps there and no tree"},
     {"house": "41.886065,-87.626029", "family": "deco tower", "wall": "#8d684e", "trim": "#b79f7e", "why": "Old Dearborn Bank Building: brown brick with terracotta, 1928"},
     {"house": "41.886530,-87.627550", "family": "stone pier tower", "wall": "#d9d5ca", "trim": "#cfcabe", "why": "One East Wacker: white marble piers, 1962"},
     {"house": "41.886870,-87.623621", "family": "prewar tower", "wall": "#7c5a48", "trim": "#7c5a48", "cornice": [0, 0], "brackets": false, "why": "Hyatt Regency Chicago: two plain towers of brown brick, 1974 and 1980"},
