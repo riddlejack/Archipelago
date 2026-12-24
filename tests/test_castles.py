@@ -93,3 +93,12 @@ def test_a_court_between_walls_is_level():
     w.data["near"]["building"], w.ground[0] = w.data["near"]["building"][:1], h.copy()  # a square open to three sides is what the survey says it is
     build._courts(w)
     assert (w.ground[0] == h).all()
+
+
+def test_a_tower_in_the_town_wall_stands_little_higher_than_the_wall():
+    w = _world("Old town", "attraction")
+    w.data["near"]["infrastructure"] = [Feature(shapely.LineString([(0, 0), (200, 0)]), {"class": "city_wall"}), Feature(shapely.Point(150, 0).buffer(6), {"class": "defensive"})]
+    raw = [({"id": "a", "name": "Tour du Nord"}, shapely.Point(50, 0).buffer(5), True), ({"id": "b"}, shapely.Point(150, 0).buffer(6), True), ({"id": "house"}, shapely.box(80, 1, 90, 9), True),
+           ({"id": "told", "name": "Tour du Roi", "height": 21.0}, shapely.Point(100, 0).buffer(5), True), ({"id": "off", "name": "Tour Eiffel"}, shapely.Point(100, 90).buffer(5), True)]
+    assert castles.on_walls(w, raw) == 2
+    assert [r[0].get("height") for r in raw] == [9.5, 9.5, None, 21.0, None]
