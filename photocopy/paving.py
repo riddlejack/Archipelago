@@ -195,7 +195,7 @@ def _turned(line) -> float:
 
 def ledges(w) -> list:
     """The walls that hold up a bank or a yard (embank.py): paving ends at them, or it would climb up their face as one bent sheet."""
-    return [shapely.LineString(q[0]).buffer(.4, cap_style="flat") for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    return [shapely.LineString(q[0]).buffer(.4, cap_style="flat") for q in w.data.get("embanked") or [] if len(q[0]) > 1] + list(w.data.get("feet") or [])
 
 
 def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
@@ -208,6 +208,9 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
         round_ = asphalt.buffer(4.5).buffer(-4.5).intersection(shapely.union_all([shapely.Point(k).buffer(_mouth(v)) for k, v in plan.knots.items()]))
         asphalt = asphalt.union(round_).buffer(.05)
         w.data["corners"] = round_
+    foot = shapely.union_all(w.data.get("feet") or [])
+    if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
+        asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
     asphalt = plan.asphalt = asphalt.simplify(.012)
     if not plan.kerbed:
         return empty
@@ -246,6 +249,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
             pts = shapely.points(at)
             i = own.nearest(pts)
             good = np.array([id(plan.roads[k]) in ok for k in i]) & shapely.contains_xy(plan.box, *at.T) & ~shapely.contains_xy(lifted, *at.T)
+            if not foot.is_empty:
+                good &= shapely.distance(foot, pts) > .3
             if houses is not None:  # open ground between towns has none; a tower's middle may be far off, but not its walls
                 near = np.bincount(houses.query(pts, predicate="dwithin", distance=45)[0], minlength=n)
                 good &= near >= 2

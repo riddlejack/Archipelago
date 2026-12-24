@@ -5,7 +5,7 @@
   "within": 110,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.89905, -87.62408], "bearing": 245, "when": "2025-09-10T11:00"},
+  "view": {"at": [41.898817, -87.623927], "bearing": 253, "tilt": 14, "when": "2025-09-10T11:00"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Fourth_Presbyterian_Church_(Chicago)", "for": "what it is and its stone"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Fourth_Presbyterian_Church,_Chicago", "for": "the front, the spire and the courtyard"},
