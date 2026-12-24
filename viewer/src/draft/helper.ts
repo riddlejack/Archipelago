@@ -1,11 +1,12 @@
 // What the maker of drafts lets others do beside it (hand.ts, a worker): each needs nothing but what it is given, and is the same to the bit
 // wherever it is done. Pictures come back as files. (The page opens a picture of any kind, whatever its name ends in.)
 import { Frame } from './frame';
-import { ground, work, type Aside, type Grounds, type Roofs } from './ground';
+import { bared, ground, work, type Aside, type Grounds, type Roofs } from './ground';
 import { heights, type Heights } from './heights';
 import { houses } from './houses';
-import { overland, type Plot, type Shape } from './plot';
+import { overland, survey, type Part, type Plot, type Shape } from './plot';
 import { seen, type Seen } from './sat';
+import { lidded, waterAfar, type Held } from './water';
 
 /** A plot without what can't be sent from one worker to another. */
 export type Sent = Omit<Plot, 'frame' | 'ground'> & { lat: number; lon: number };
@@ -17,18 +18,39 @@ export async function picture(a: Aside): Promise<Blob> {
   return c.convertToBlob({ type: 'image/jpeg', quality: 0.93 });
 }
 
-export interface AfarAsk { plot: Sent; layers: Shape[][]; sats: (Seen | null)[]; wet: (Uint8Array | null)[]; houses: Roofs }
+/** What lies past the middle square, as the map and the satellite have it: a third of all there is to fetch, and nothing near the spot waits for it. Whoever fetches it keeps it for `afar`. */
+type Spot = { lat: number; lon: number; month: number };
+const kept = new Map<string, Promise<[Shape[], Shape[], Seen | null]>>();
+function beyond({ lat, lon, month }: Spot): Promise<[Shape[], Shape[], Seen | null]> {
+  const key = `${lat} ${lon} ${month}`, f = new Frame(lat, lon);
+  let p = kept.get(key);
+  if (!p) {
+    kept.set(key, (p = Promise.all([
+      survey(f, 'base', ['water', 'land', 'land_use', 'land_cover'], 33000, [9, 8], true), survey(f, 'base', ['land_cover', 'water'], 131000, [7, 6], true).catch(() => []), seen(f, 33000, 660, month, 160, 5, true).catch(() => null),
+    ])));
+    p.catch(() => kept.delete(key));
+  }
+  return p;
+}
+
+/** `mid`: the middle square's map and what the satellite saw of it; `held`: its water and the near square's. */
+export interface AfarAsk { plot: Sent; month: number; mid: Shape[]; sat: Seen | null; held: Held; houses: Roofs }
+/** ... with the water of all rings, the ground under the far ones' (heights of the two outer rings) and the points of the map out there. */
+export interface Afar extends Grounds { water: Part; wet: (Uint8Array | null)[]; heights: Float32Array[]; points: Shape[] }
 export const JOBS = {
   picture,
   raise: async (p: Sent): ReturnType<typeof houses> => houses(whole(p)),
   heights: ({ lat, lon }: { lat: number; lon: number }, step: (done: number) => void): Promise<Heights> => heights(new Frame(lat, lon), step),
-  /** the colours of the middle square and of the far ones */
-  colours: ({ lat, lon, month }: { lat: number; lon: number; month: number }): Promise<(Seen | null)[]> => { const f = new Frame(lat, lon); return Promise.all([seen(f, 4300, 860, month, 20, 2), seen(f, 33000, 660, month, 160, 5)]); },
-  /** the ground past the near square, with its pictures */
-  afar: async ({ plot, layers, sats, wet, houses: roofs }: AfarAsk): Promise<Grounds> => {
-    const { asides, ...g } = ground(whole(plot), layers, sats, wet, null, roofs, 1, 4);
+  /** the colours of the middle square */
+  colours: ({ lat, lon, month }: Spot): Promise<Seen | null> => seen(new Frame(lat, lon), 4300, 860, month, 20, 2),
+  beyond: (spot: Spot): Promise<void> => beyond(spot).then(() => undefined),
+  /** the ground past the near square, with its pictures, and the far rings' water */
+  afar: async ({ plot, month, mid, sat, held, houses: roofs }: AfarAsk): Promise<Afar> => {
+    const [far, last, wide] = await beyond({ lat: plot.lat, lon: plot.lon, month }), p = whole(plot);
+    const water = waterAfar(p, held, [far, last].map((l) => l.filter((s) => s.layer === 'water' && !lidded(p, s))), [sat, wide]);
+    const { asides, ...g } = ground(p, [[], ...[mid, far, last].map(bared)], [sat, sat, wide, wide], [null, ...held.wet.slice(1)], null, roofs, 1, 4);
     for (const { name, ask } of asides) g.files[`${name}.webp`] = await picture(ask);
-    return g;
+    return { ...g, water, wet: held.wet, heights: p.lands.slice(2).map((l) => l.h), points: far.filter((s) => s.kind === 1) };
   },
 };
 export type Jobs = typeof JOBS;
