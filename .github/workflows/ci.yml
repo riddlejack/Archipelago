@@ -153,6 +153,7 @@ jobs:
           cache-dependency-path: "*/package-lock.json"
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
+      - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts

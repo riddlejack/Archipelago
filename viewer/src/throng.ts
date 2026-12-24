@@ -28,7 +28,8 @@ import { LAYINGS } from './person-rig';
 type N = any;
 
 /** how far each way of drawing them reaches (m, at a 50 degree view), and how many of it at most */
-const NEAR = 32, NEARS = 420, MID = PEOPLE_FULL ? 95 : 62, MIDS = 4200, FARS = 14000, LAST = 140, LASTS = 60000;
+const NEAR = 32, NEARS = 420, MID = PEOPLE_FULL ? 95 : 62, MIDS = 4200, FARS = 14000, LAST = 140, LASTS = 60000,
+  /** where there are no more than these, all but the farthest have arms and legs that do something */ FEW = 600;
 /** the squares they are kept in, metres; people as different from one another as a crowd has to be */
 const CELL = 9, FACES = 420, CAST = 60;
 /** before it begins and after it ends, hours in which they come and go */
@@ -318,7 +319,7 @@ export class Throng {
     const look = (k: number): N => textureLoad(this.people.faces, ivec2(int(k), int(B.x.add(0.5))), int(0)), un = (h: N): N => vec3(h.mod(256), h.div(256).floor().mod(256), h.div(65536).floor()).div(255), sq = (v: N): N => v.mul(v);
     const c = varying(Fn(() => {
       const l2 = look(2).toVar(), l3 = look(3).toVar(), l4 = look(4).toVar(), hat = step(0.5, look(0).w).toVar();
-      const legs = sq(un(l3.y)).toVar(), top = sq(un(l2.z)).toVar(), skin = sq(un(l2.x)).toVar(), hair = mix(sq(un(l2.y)), sq(un(l4.y)), hat).toVar(), shoe = sq(un(l3.z)).toVar();
+      const legs = sq(un(l3.x)).toVar(), top = sq(un(l2.z)).toVar(), skin = sq(un(l2.x)).toVar(), hair = mix(sq(un(l2.y)), sq(un(l4.y)), hat).toVar(), shoe = sq(un(l3.z)).toVar();
       // below shorts and skirts there are legs, and a dress goes on as far as its hem
       If(of.lessThan(0.5).or(of.equal(4)), () => {
         const y = attribute('position', 'vec3').y, bare = select(l4.z.lessThan(0), skin, sq(un(l4.z.max(0)))).toVar(), end = fract(look(11).z).mul(2).toVar(), long = look(7).x.toVar();
@@ -481,7 +482,7 @@ export class Throng {
     const noise = (x: number, z: number, m: number): number => { const u = x / m, v = z / m, i = Math.floor(u), j = Math.floor(v), s = (t: number): number => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900 + m); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
     const level = (x: number, z: number): boolean => { const y = site.terrain.height(x, z); return Math.abs(site.terrain.height(x + 1, z) - y) < 0.35 && Math.abs(site.terrain.height(x, z + 1) - y) < 0.35; };
     const bare = crush.some((c) => c.bare), open = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return (c === PAVING || ((c === SAND || c === GRAVEL || (c === BARE && bare)) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
-    const maps = new Map<CrushDoc, { map: Map<string, number[]>; n: number }>(), done = new Set<string>();
+    const maps = new Map<CrushDoc, { map: Map<string, number[]>; n: number }>(), done = new Set<string>(), stood = new Cells<{ x: number; z: number }>(5);
     for (const c of crush) {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];
       // of the others only those that reach into this one's square have a say in it
@@ -498,7 +499,13 @@ export class Throng {
         let lane = 1;
         ways.near(x, z, 1.6, (w) => { const d = Math.hypot(w.x - x, w.z - z); if (d < w.r) lane = Math.min(lane, 0.12); });
         const p = at.n * (0.8 + 1.8 * noise(x, z, 5) ** 1.4 + 0.8 * (noise(x, z, 23) - 0.4)) * smoothly(5, 14, wide) * lane;
-        if (hash(k, 16) > (p / 2.15) * G * G) continue;
+        if (hash(k, 16) > (p / 2.5) * G * G) continue;
+        // companies keep apart, the further the fewer there are: people who stand in an even row look like a fence
+        const gap = Math.min(5, 0.8 / Math.sqrt(at.n));
+        let alone = true;
+        stood.near(x, z, gap, (o) => { if (Math.hypot(o.x - x, o.z - z) < gap) alone = false; });
+        if (!alone) continue;
+        stood.add(x, z, { x, z });
         const held = maps.get(c) ?? maps.set(c, { map: new Map(), n: 0 }).get(c)!;
         held.n += this.company(c, x, z, k, held.map);
       }
@@ -512,7 +519,7 @@ export class Throng {
 
   /** One, two or a few who have stopped together at a spot; how many found room. */
   private company(c: CrushDoc, x: number, z: number, k: number, map: Map<string, number[]>): number {
-    const { site } = this, u = hash(k, 30), size = u < 0.33 ? 1 : u < 0.68 ? 2 : u < 0.87 ? 3 : 4, kind = hash(k, 31), turn = hash(k, 32) * Math.PI * 2, luck = hash(k, 33) * 0.985;
+    const { site } = this, u = hash(k, 30), size = u < 0.20 ? 1 : u < 0.58 ? 2 : u < 0.81 ? 3 : u < 0.94 ? 4 : 5, kind = hash(k, 31), turn = hash(k, 32) * Math.PI * 2, luck = hash(k, 33) * 0.985;
     // where there is one thing to see they turn to it, and have their picture taken before it
     const mx = c.at.length > 2 ? x : c.at[0], mz = c.at.length > 2 ? z : c.at[1], see = c.hours[11] > 0.9 && Math.hypot(mx - x, mz - z) > 4 && hash(k, 34) < 0.6 ? Math.atan2(mx - x, mz - z) + (hash(k, 35) - 0.5) * 0.7 : turn;
     const who: [x: number, z: number, yaw: number, what: number][] = [], put = (r: number, a: number, yaw: number, what: number): void => { who.push([x + Math.sin(a) * r, z + Math.cos(a) * r, yaw, what]); };
@@ -523,7 +530,7 @@ export class Throng {
       line(size - 1, see + Math.PI, POSE);
       who.push([x + Math.sin(see + Math.PI) * far, z + Math.cos(see + Math.PI) * far, see, way('photo')]);
     } else if (kind < 0.46) line(size, see, SHOW); // all look the same way
-    else { const r = size === 2 ? 0.40 : size === 3 ? 0.50 : 0.60, says = Math.floor(hash(k, 39) * size); for (let i = 0; i < size; i++) { const a = turn + (i / size) * Math.PI * 2 + (hash(k + i, 40) - 0.5) * 0.4; put(r * (0.92 + hash(k + i, 41) * 0.2), a, a + Math.PI + (hash(k + i, 42) - 0.5) * 0.5, i === says ? way('talk') : weigh(HEAR, hash(k + i * 17, 43))); } }
+    else { const r = size === 2 ? 0.40 : size === 3 ? 0.50 : size === 4 ? 0.60 : 0.72, says = Math.floor(hash(k, 39) * size); for (let i = 0; i < size; i++) { const a = turn + (i / size) * Math.PI * 2 + (hash(k + i, 40) - 0.5) * 0.4; put(r * (0.92 + hash(k + i, 41) * 0.2), a, a + Math.PI + (hash(k + i, 42) - 0.5) * 0.5, i === says ? way('talk') : weigh(HEAR, hash(k + i * 17, 43))); } }
     const fit = who.filter(([u, v]) => site.free(u, v, 0.24, 0.4));
     if (fit.length < who.length && (fit.length < 2 || kind < 0.24)) { if (!fit.length) return 0; fit.length = 1; fit[0][3] = weigh(ALONE, hash(k, 37)); }
     fit.forEach(([u, v, yaw, what], i) => {
@@ -752,7 +759,7 @@ export class Throng {
     const n2 = [0, 0], into = [far, last].map((q) => q.at.map((q) => q.array as Float32Array));
     for (const { q, c, d } of seen) {
       const n = this.count(c, q.share), skip = close.get(c);
-      if (d < MID * zoom && m + n <= MIDS) {
+      if ((d < MID * zoom && m + n <= MIDS) || (d < LAST * zoom && m + n <= FEW)) {
         if (!c.a || Math.abs(time - c.t) > 1.2 + hash(c.x, c.z) * 1.5) this.pose(c, time);
         if (skip) { for (let i = 0; i < n; i++) if (!skip.has(i)) { const o = i * 4, t = m++ * 4; for (let k = 0; k < 4; k++) { mid.a[t + k] = c.a![o + k]; mid.b[t + k] = c.b![o + k]; mid.c[t + k] = c.c![o + k]; } } }
         else { mid.a.set(c.a!.subarray(0, n * 4), m * 4); mid.b.set(c.b!.subarray(0, n * 4), m * 4); mid.c.set(c.c!.subarray(0, n * 4), m * 4); m += n; }

@@ -22,6 +22,7 @@ import { Walks, type Walk } from './walks';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
+import { untangle, type Aside } from './untangle';
 import type { Trimmings } from './trimmings';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
@@ -55,7 +56,8 @@ const HALF = DT / 2;
 export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
-interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
+/** ways of standing that need neither a seat nor a stall */
+const LOOSE = /^(left|right|pockets|crossed|clasped|hip|behind|talk|phone|photo|photoHigh|shade|point|wave|cheer)$/;
 
 /** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape. */
 function picker(doc: WorldDoc): Pick {
@@ -369,6 +371,7 @@ export class Street {
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
+    this.walkers.fresh = !this.rider && !this.doc.photos.length && !!this.doc.views?.some((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
@@ -651,8 +654,10 @@ export class Street {
     this.apart(out, out.length - used, e, 48 * Math.max(1, Math.sqrt(reach) / FOOT_REACH));
     if (this.rider) this.dodge(out, out.length - used, this.rider.car);
     this.elbow(out, alone, out.length - used, e);
+    untangle(this.order, this.asides);
   }
   private readonly order: Aside[] = [];
+  private readonly asides = (p: Aside, most: number): void => this.aside(p, most);
   /** which of those on the pavement are up on a bridge */
   private readonly high: boolean[] = [];
   private readonly meet: number[] = [];
@@ -665,8 +670,8 @@ export class Street {
       const o = out[i];
       // further off nobody can tell
       if (Math.abs(o.x - eye.x) > sharp || Math.abs(o.z - eye.z) > sharp || Math.abs(o.y - eye.y) > sharp) continue;
-      const e = (l[m++] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
-      e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
+      const e = (l[m++] ??= { o, free: false, held: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
+      e.o = o; e.free = i >= from; e.held = !e.free && !!o.act && !LOOSE.test(o.act); e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
     }
     l.length = m;
     l.sort((p, q) => p.x - q.x);
