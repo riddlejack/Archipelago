@@ -373,3 +373,11 @@ def test_a_basin_drained_on_the_satellites_day_tells_nothing_of_its_water():
     assert np.allclose(saw([.08, .09, .06], .03), [.08, .09, .06])  # the Thames
     assert saw([.25, .20, .13], .15)[0] > .15  # a river as yellow as mud
     assert np.allclose(saw([.05, .07, .06], .04), [.0182, .0382, .0282], atol=.02)  # a lake with the sun on it
+
+
+def test_pale_stones_are_not_mud():
+    granite, mud, flour = np.array([.179, .190, .161]), np.array([.12, .11, .075]), np.array([.10, .13, .12])
+    assert water._stones(granite, 18) > .95
+    assert water._stones(mud, 18) < .05 and water._stones(flour, 18) < .05
+    assert water._stones(granite, 60) == 0  # broad enough for the satellite to see the water itself
+    assert water._stones(np.array([.02, .021, .018]), 18) == 0  # dark already

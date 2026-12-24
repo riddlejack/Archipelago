@@ -4,7 +4,7 @@
 // a cloud, marched through as the sky's clouds are, which the wind takes, and which bends the sun into a bow when the sun is behind you.
 import * as THREE from 'three/webgpu';
 import {
-  Break, Discard, Fn, If, Loop, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, fract, instanceIndex, int, interleavedGradientNoise, length, max, min, mix, normalize,
+  Break, Discard, Fn, If, Loop, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, instanceIndex, int, interleavedGradientNoise, length, max, min, mix, normalize,
   cos, oneMinus, positionWorld, renderGroup, sin, screenCoordinate, screenUV, select, smoothstep, sqrt, texture, texture3D, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { Source } from './load';
@@ -52,7 +52,7 @@ export class Falls {
     const water = new THREE.Mesh(g, f.water());
     water.renderOrder = 6;
     f.group.frustumCulled = water.frustumCulled = false; // whoever looks among the water's own meshes for a surface to float on passes this by
-    f.group.add(water, f.cloud(d));
+    f.group.add(water, f.boil(d), f.cloud(d));
     return f;
   }
 
@@ -102,12 +102,13 @@ export class Falls {
       If(close.greaterThan(0), () => { d.assign(this.weave.at(q.add(1.9), when.add(2.1), t, 0.31, 0.6)); });
       // some columns come down as smooth veils and others as bumpy plumes, and keep so
       const veil = smoothstep(-0.12, 0.2, noise(23, 0.71, q, t.mul(0.004).add(0.8)).sub(0.5)).mul(smoothstep(0.08, 0.4, down)).mul(0.7).toVar();
-      const lump = a.x.sub(0.62).mul(0.6).add(b.x.sub(0.62).mul(0.6)).add(d.x.sub(0.62).mul(close).mul(0.35)).mul(oneMinus(veil)).toVar(); // -0.7 to 0.45
+      const lump0 = a.x.add(b.x).sub(1.24).toVar(), lump = a.x.sub(0.62).mul(0.6).add(b.x.sub(0.62).mul(0.6)).add(d.x.sub(0.62).mul(close).mul(0.35)).mul(oneMinus(veil)).mul(smoothstep(0.1, 0.95, t).mul(0.8).add(0.2)).toVar(); // -0.7 to 0.45
       // where the lip is dry the rock shows, until the ropes beside it have spread that far: a third of the way down it is all one curtain, thin there
       const shut = smoothstep(0.0, 0.34, down).toVar();
       const much = ropes.mul(mix(float(1.5), float(0.9), shut)).add(lump.mul(mix(float(1.2), float(1.7), shut))).add(mix(float(0.6), float(0.6), shut)).toVar();
       much.assign(mix(much, max(much, lump.mul(1.2).add(0.35)), shut));
       much.assign(mix(min(much, float(-0.65)), much, smoothstep(0, 1, S.w.mul(4.5).add(lump.mul(1.1)).add(thread.mul(0.8)).add(rope.mul(0.8)).add(0.1)))); // frayed at its sides, the strong ropes too
+      much.subAssign(smoothstep(float(-0.12), float(-0.3), broad.add(rope.mul(0.6)).add(lump.mul(0.12))).mul(0.9).mul(smoothstep(0.95, 0.5, down)));
       const body = smoothstep(-0.55, 1.15, much).mul(smoothstep(0, 0.2, S.w.add(lump.add(thread.mul(0.6)).mul(0.16))).mul(smoothstep(0, 0.04, S.w))).mul(fore.select(float(1), float(0.6))).toVar();
       body.assign(body.max(smoothstep(0.14, 0.02, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
       // out at its sides it thins over its last third and is gone before it lands: no strand comes down to the pool as a line
@@ -121,6 +122,12 @@ export class Falls {
       // whoever looks up at the brink sees it end at the rock's own edge: no water stands against the sky above it
       const back1 = this.viewZ(screenUV).sub(zv), under1 = smoothstep(0.02, 0.12, positionWorld.y.sub(cameraPosition.y).div(length(positionWorld.sub(cameraPosition))));
       there.mulAssign(oneMinus(smoothstep(9, 16, back1).mul(under1).mul(smoothstep(0.55, 0.3, t)).mul(oneMinus(this.mirrored))));
+      // where it bends away from the eye its rim is broken by the lumps, or it ends against the sky like cut cloth
+      there.mulAssign(mix(float(1), smoothstep(0.02, float(0.4), dot(normalize(nor), normalize(cameraPosition.sub(positionWorld))).abs().add(lump0.mul(0.3)).add(thread.mul(0.3))), smoothstep(2.2, 1.2, t).mul(oneMinus(this.mirrored))));
+      // the first metre or two are clear: thin water with the dark rock showing through it, white first in the strongest ropes
+      const steep = smoothstep(0.8, 0.3, normalize(nor).y.abs()), milky = smoothstep(0.35, 1.0, t.add(ropes.mul(0.35)).add(lump0.mul(0.3))).mul(mix(steep, float(1), smoothstep(1.2, 2.2, t))).toVar(); // (nor is it white while it still runs over the slope before the brink)
+      there.mulAssign(mix(float(0.55), float(1), milky));
+      there.mulAssign(oneMinus(smoothstep(9, 16, back1).mul(under1).mul(oneMinus(milky)).mul(0.75).mul(oneMinus(this.mirrored)))); // against the sky hardly to be seen
       const thick = oneMinus(oneMinus(body).mul(oneMinus(mist))).mul(there).toVar();
       // rock behind a fall is wet and in its shade, whatever grows beside it
       const wet = fore.not().select(smoothstep(0.02, 0.5, S.w).mul(0.85).mul(there), float(0)), alpha = oneMinus(oneMinus(thick).mul(oneMinus(wet))).toVar();
@@ -133,15 +140,55 @@ export class Falls {
       // (the map of shade is coarse, and takes the foot of a wall for the inside of the hill: ask well out from it)
       const sunny = sky.shade ? sky.shade.at(P.add(normalize(vec3(N0.x, 0, N0.z)).mul(OUT))) : float(1), nl = dot(n, sky.sunDir).toVar(), back = clamp(dot(N0, sky.sunDir).negate(), 0, 1);
       // light goes in and is thrown about: the lit side is soft, thin water glows from behind, the fullest columns are whitest, and what lies between or behind the lumps is dim
-      const own = clamp(ropes.mul(0.26).add(lump.mul(1.1)).add(0.7).add(a.z.sub(0.5).add(b.z.sub(0.5).mul(1.2)).mul(oneMinus(veil)).mul(0.5)), 0.08, 1.12).mul(fore.select(float(1), float(0.72)));
+      const own = clamp(ropes.mul(0.26).add(lump.mul(1.1)).add(0.7).add(a.z.sub(0.5).add(b.z.sub(0.5).mul(1.2)).mul(oneMinus(veil)).mul(0.5)), 0.08, 1.12).mul(fore.select(float(1), a.x.add(b.x).mul(0.5).mul(0.75).add(0.22))); // (what is seen between the plumes of the front sheet is dimmer, and has its own)
       const hollow = mix(float(0.55), own, body.div(body.add(mist).max(0.01))).toVar();
-      const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(body).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y));
+      const sun = sky.key.mul(sunny).mul(max(nl.mul(0.78).add(0.22), 0).add(back.mul(oneMinus(body).mul(0.5).add(0.12)))).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).mul(own.min(1).pow(1.6).mul(0.7).add(0.3));
       const white = sun.mul(this.pale()).div(Math.PI).add(this.round(n.y).mul(ALL).mul(vec3(1.0, 1, 0.99))).mul(hollow).mul(WHITE).toVar();
       // whole water at the brink is dark and green, and shows the sky
       const glass = sky.clear(vec3(0.01, 1, 0)).mul(vec3(0.10, 0.17, 0.17));
-      return vec4(mix(glass, white, smoothstep(-0.5, -0.1, t.add(ropes.mul(0.25)))).mul(thick.div(alpha)), alpha);
+      return vec4(mix(glass, white, milky).mul(thick.div(alpha)), alpha);
     })();
     return m;
+  }
+
+  /** Where it lands the pool leaps up white, a metre or two, in tongues that rise and drop back: rows of them one behind another, torn along their tops. */
+  private boil(d: FallsDoc): THREE.Object3D {
+    const ROWS = 5, g = new THREE.InstancedBufferGeometry(), card = new THREE.PlaneGeometry(1, 1, 24, 1), n = d.each.length * ROWS, at = new Float32Array(n * 4), how = new Float32Array(n * 4);
+    d.each.forEach((f, i) => {
+      const flow = Math.min(1, f.flow ?? 1), up = Math.min(2.6, 0.35 + 0.045 * f.high) * (0.5 + 0.5 * flow); // as high as it leaps
+      for (let k = 0; k < ROWS; k++) {
+        const out = (k - 0.8) * 0.75 * up;
+        at.set([f.foot[0] + f.way[0] * out, f.foot[1], f.foot[2] + f.way[1] * out, up * [0.9, 1, 0.8, 0.5, 0.28][k]], (i * ROWS + k) * 4);
+        how.set([f.way[0], f.way[1], (f.wide / 2) * (1.22 - 0.04 * k) + 0.5 * up, k + i * 7], (i * ROWS + k) * 4);
+      }
+    });
+    g.setAttribute('position', card.getAttribute('position'));
+    g.setIndex(card.getIndex());
+    g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4));
+    g.setAttribute('how', new THREE.InstancedBufferAttribute(how, 4));
+    g.instanceCount = n;
+    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), sky = this.sky;
+    const A = varying(attribute('at', 'vec4')) as N, B = varying(attribute('how', 'vec4')) as N, q = varying(attribute('position', 'vec3')) as N, zv = varying(float(0), 'vBoilZ') as N;
+    m.vertexNode = Fn(() => {
+      const a = attribute('at', 'vec4') as N, b = attribute('how', 'vec4') as N, p = attribute('position', 'vec3') as N, x = p.x.mul(2).mul(b.z), bow = float(1).sub(p.x.mul(p.x).mul(4)).mul(b.z.mul(0.12).min(2)); // (bent round the foot)
+      const v = cameraViewMatrix.mul(vec4(a.x.sub(b.y.mul(x)).add(b.x.mul(bow)), a.y.add(p.y.add(0.5).mul(a.w).mul(1.5)).sub(0.05), a.z.add(b.x.mul(x)).add(b.y.mul(bow)), 1)).toVar();
+      zv.assign(v.z.negate());
+      return cameraProjectionMatrix.mul(v);
+    })();
+    m.colorNode = Fn(() => {
+      const x = q.x.mul(2).mul(B.z).toVar(), y = q.y.add(0.5).mul(1.5).toVar(), up = A.w, row = B.w.mul(0.371).toVar(), T = this.clock;
+      const look = (size: number, pace: number, k: number, v: N = float(0)) => texture(noiseTexture(), vec2(x.div(size).add(row).add(k), T.mul(pace).add(row.mul(3)).add(v))).r.sub(0.5);
+      const tongue = look(9, 0.05, 0).mul(1.5).add(look(3.3, 0.11, 0.4).mul(1.3)).toVar(), torn = look(5.5, -0.07, 0.7, y.mul(up).div(9)).add(look(1.9, -0.12, 0.2, y.mul(up).div(3)).mul(0.8)).toVar();
+      const side = smoothstep(1, 0.45, q.x.abs().mul(2)).toVar(), top = tongue.add(0.72).mul(side).toVar(), body = smoothstep(0.0, 0.5, top.sub(y).add(torn.mul(0.75))).mul(side).mul(smoothstep(0, 0.6, this.viewZ(screenUV).sub(zv)).max(this.mirrored)).mul(0.9).toVar();
+      If(body.lessThan(0.01), () => { Discard(); });
+      const N0 = vec3(B.x, 0, B.y), sunny = sky.shade ? sky.shade.at(positionWorld.add(N0.mul(OUT))) : float(1), lit = clamp(torn.mul(1.1).add(y.mul(0.25)).add(0.72), 0.4, 1.08);
+      const nl = max(dot(normalize(N0.add(vec3(0, 0.8, 0))), sky.sunDir).mul(0.7).add(0.3), 0);
+      return vec4(sky.key.mul(sunny).mul(nl).mul(smoothstep(-0.02, 0.06, sky.sunDir.y)).mul(this.pale()).div(Math.PI).add(this.round(float(0.6)).mul(ALL)).mul(lit).mul(WHITE), body);
+    })();
+    const mesh = new THREE.Mesh(g, m);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 6.5;
+    return mesh;
   }
 
   /** The cloud at the foot. How high and how far it stands follows the power that lands there, and it is marched through in a box round it. */
@@ -186,25 +233,25 @@ export class Falls {
       const from = max(max(lo.x, lo.y), max(lo.z, 0)).toVar(), out0 = min(min(hi.x, hi.y), min(hi.z, pool)).toVar(), own = z.div(ahead).toVar();
       // Mist wraps whatever stands in it: at the edge of a rock some of the cloud beyond it is seen before it, and some of the rock through the cloud beside it.
       // So a few places round about are asked how far they are, and each step counts as many of them as it lies before. What stands clear of the cloud keeps its edge.
-      const turn = interleavedGradientNoise(screenCoordinate.xy.add(17)).add(this.phase).mul(Math.PI * 2).toVar(), apart = H.mul(0.09).clamp(0.4, 4).div(max(from.max(own.min(out0)), 1)).mul(cameraProjectionMatrix[1].y).mul(0.5).min(0.06).toVar();
+      const grain = dot(screenCoordinate.xy.floor(), vec2(12.9898, 78.233)).mod(6.2831853).toVar(), turn = fract(sin(grain).mul(43758.5453)).add(this.phase).mul(Math.PI * 2).toVar(), apart = H.mul(0.09).clamp(0.4, 4).div(max(from.max(own.min(out0)), 1)).mul(cameraProjectionMatrix[1].y).mul(0.5).min(0.06).toVar();
       const inside = smoothstep(-3, 1, own.sub(from)).mul(oneMinus(this.mirrored)).toVar();
       const ask = (k: number) => { const a1 = turn.add(k * 2.4), w = apart.mul(Math.sqrt((k + 0.7) / 6)), d1 = this.viewZ(screenUV.add(vec2(cos(a1).mul(w).mul(cameraProjectionMatrix[0].x).div(cameraProjectionMatrix[1].y), sin(a1).mul(w)))).div(ahead).toVar(); return mix(own, select(d1.lessThan(from.sub(1)), own, d1), inside).toVar(); };
       const near1 = vec3(ask(0), ask(1), ask(2)).toVar(), near2 = vec3(ask(3), ask(4), ask(5)).toVar(), soft = H.mul(0.03).clamp(0.2, 2).toVar();
       const till = min(out0, max(own, max(max(near1.x, near1.y), max(near1.z, max(near2.x, max(near2.y, near2.z)))))).toVar();
       const before = (s: N) => dot(smoothstep(vec3(0), vec3(soft), near1.sub(s)), vec3(1)).add(dot(smoothstep(vec3(0), vec3(soft), near2.sub(s)), vec3(1))).div(6);
       If(till.lessThanEqual(from), () => { Discard(); });
-      const step = till.sub(from).div(STEPS).toVar(), j = fract(interleavedGradientNoise(screenCoordinate.xy).add(this.phase)).toVar();
-      const wind = local(vec3(sky.wind.x, 0, sky.wind.y)).toVar(), left = float(1).toVar(), sunny = float(1).toVar(), glow = vec3(0).toVar(), drops = float(0).toVar();
+      const step = till.sub(from).div(STEPS).toVar(), j = fract(interleavedGradientNoise(screenCoordinate.xy.add(floor(this.phase.mul(61)).mul(vec2(5.588, 3.17)))).add(this.phase)).toVar(); // (shifted from frame to frame, or its weave shows through thin mist)
+      const wind = local(vec3(sky.wind.x, 0, sky.wind.y)).toVar(), left = float(1).toVar(), sunny = float(1).toVar(), lee = wind.x.div(2.5).clamp(-1, 1).toVar(), glow = vec3(0).toVar(), drops = float(0).toVar();
       const sunIn = local(sky.sunDir).toVar(), toLight = normalize(vec3(0, 1, 0).add(sunIn.mul(oneMinus(sky.cover)))).mul(0.09).toVar();
       Loop({ start: int(0), end: int(STEPS), type: 'int' }, ({ i }: N) => {
         const s = from.add(step.mul(float(i).add(j))).toVar(), p = o.add(r.mul(s)).toVar();
         // what has been up longer has been blown further
-        const up = max(p.y, 0).div(H).toVar(), out = p.z.sub(wind.z.mul(up).mul(2.2)).div(H).toVar(), off = max(p.x.sub(wind.x.mul(up.add(out.max(0).mul(0.6))).mul(2.2)).abs().sub(b.z.mul(0.82)), 0).div(H).toVar();
+        const up = max(p.y, 0).div(H).toVar(), out = p.z.sub(wind.z.mul(up).mul(2.2)).div(H).toVar(), aside = p.x.sub(wind.x.mul(up.add(out.max(0).mul(0.6))).mul(2.2)).toVar(), off = max(aside.abs().sub(b.z.mul(0.82)), 0).div(H).mul(mix(float(0.9), float(2.2), smoothstep(-0.4, 0.4, aside.div(b.z).clamp(-1, 1).mul(lee).negate()))).toVar();
         const wall = smoothstep(-0.14, 0.02, p.z.div(H)); // nothing in the rock
-        const burst = exp(up.mul(-9)).mul(exp(off.mul(-7))).mul(exp(max(out.sub(0.06), 0).mul(-7))).mul(2.6);
-        const plume = exp(up.mul(-9)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out, 0).mul(-4.2))).mul(0.4);
+        const burst = exp(up.mul(-12)).mul(exp(off.mul(-7))).mul(exp(max(out.sub(0.06), 0).mul(-7))).mul(2.6);
+        const plume = exp(up.mul(-9)).mul(exp(off.mul(off).mul(-9))).mul(exp(max(out, 0).mul(-4.2))).mul(0.2);
         // and what has fallen again creeps out low over the pool
-        const creep = exp(up.mul(-26)).mul(exp(off.mul(-3.2))).mul(exp(max(out, 0).mul(-2.3))).mul(0.27);
+        const creep = exp(up.mul(-26)).mul(exp(off.mul(-3.2))).mul(exp(max(out, 0).mul(-2.3))).mul(0.06);
         const shape = burst.add(plume).add(creep).mul(wall).toVar();
         // it boils up and rolls out: each size of billow goes at its own pace
         const big = p.div(H.mul(0.62).max(3)).sub(vec3(wind.x.mul(0.004), 0.085, 0.05).mul(this.clock).mul(sqrt(float(40).div(H.max(4))))).toVar(), sm = p.div(H.mul(0.21).max(1.2)).sub(vec3(wind.x.mul(0.01), 0.21, 0.13).mul(this.clock).mul(sqrt(float(40).div(H.max(4))))).toVar();
@@ -212,11 +259,11 @@ export class Falls {
         // (thin between its billows and never quite clear in its midst, or a gap reads as a hole cut in it)
         const billow = n.a.mul(5.2).add(n.r.mul(1.1)).add(f.g.mul(1.0)).add(f.a.mul(2.6)).add(f.b.sub(0.5).mul(1.9)).sub(4.75).add(shape.min(1.6).mul(0.5)).max(smoothstep(0.08, 0.7, shape).mul(0.07).add(smoothstep(0.5, 1.8, shape).mul(0.4))).toVar();
         // each billow is light on the side the light comes from and dim on the other
-        const turned = clamp(n.a.sub(texture3D(bubbles, fract(big.add(toLight))).level(0).a).mul(3.2).add(f.a.sub(0.5).mul(0.5)).add(0.92), 0.5, 1.35).toVar();
+        const turned = clamp(n.a.sub(texture3D(bubbles, fract(big.add(toLight))).level(0).a).mul(3.2).add(f.a.sub(0.5).mul(0.5)).add(0.92), float(0.68), float(1.35)).toVar();
         const edge = smoothstep(1, 0.6, p.x.sub(C.x).abs().div(E.x)).mul(smoothstep(1, 0.66, p.y.sub(C.y).div(E.y))).mul(smoothstep(1, 0.6, p.z.sub(C.z).div(E.z)));
         const dens = shape.mul(billow).mul(edge).mul(b.w).mul(6.2).div(H.max(6)).mul(smoothstep(2, 30, s)).mul(before(s)).toVar(), cut = exp(dens.mul(step).negate()).toVar(), got = left.mul(oneMinus(cut)).toVar();
         // the sun has come through what lies between, and the sky's light through what is above
-        const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-1.15).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), foot = smoothstep(0.08, 0.5, shape), above = mix(smoothstep(0, 0.7, billow).mul(0.65).add(0.42), float(1.05), foot).add(smoothstep(0.5, 2, shape).mul(0.18)); // (whitest where it strikes, and there a thin place is a veil, not a hollow)
+        const through = exp(shape.mul(billow.mul(0.5).add(0.25)).mul(b.w).mul(-0.7).mul(mix(float(1), float(0.55), sunIn.y.max(0)))), foot = smoothstep(0.08, float(0.36), shape), above = mix(smoothstep(0, 0.7, billow).mul(0.65).add(0.55), float(1.05), foot).add(smoothstep(0.5, 2, shape).mul(0.18)); // (whitest where it strikes, and there a thin place is a veil, not a hollow)
         if (sky.shade) If(i.mod(3).equal(0), () => { sunny.assign(sky.shade!.at(cameraPosition.add(ray.mul(s)).add(vec3(b.x, 0, b.y).mul(max(float(OUT).sub(p.z.max(0)), 0))))); }); // the hill's shadow lies through the cloud too
         glow.addAssign(vec3(got.mul(through).mul(sunny), got.mul(above), 0).mul(mix(turned, float(1.05), smoothstep(0.4, 1.6, shape).mul(0.8).max(foot.mul(0.4)))));
         // round the cloud hang fine drops that nobody sees but by their bow, fewer the farther off

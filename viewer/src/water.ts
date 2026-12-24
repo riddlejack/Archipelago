@@ -625,13 +625,18 @@ out.assign(vec3(e.at, 1));
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
-        const pound = float(0).toVar(), foamy = float(0).toVar();
+        const pound = float(0).toVar(), foamy = float(0).toVar(), rings = vec2(0).toVar(), ringed = float(0).toVar();
         for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
           const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
           flow.addAssign(off.div(r).mul(s.mul(0.8 + 0.3 * Math.sqrt(f.high)))); // (thrown out by it as far as it digs)
           pound.assign(max(pound, s.mul(f.hard)));
+          // and waves run out from where it lands, short-crested, a hand or two high, and are spent within a few boat's lengths
+          const run = r.sub(f.wide * 0.4).max(0).toVar(), crook = texture(noiseTexture(), P.xz.div(23)).rg.toVar(), len = 2.6, k1 = (Math.PI * 2) / len, ph1 = r.add(crook.r.sub(0.5).mul(9)).mul(k1).sub(this.clock.mul(Math.sqrt(k1 * 9.81))).toVar(), thin1 = smoothstep(0.5, 0.15, max(length(gx), length(gy)).div(len)).toVar();
+          const a2 = exp(run.div(-14)).mul(smoothstep(0, 3, run)).mul(smoothstep(0.25, 0.6, texture(noiseTexture(), P.xz.div(11).sub(off.div(r).mul(this.clock).mul(0.09))).r)).mul(f.hard).mul(0.28).toVar();
+          rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
+          ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, smoothstep(4 + 0.18 * Math.min(f.high, 90), 2, r.sub(f.wide * 0.4)).mul(f.hard)));
+          foamy.assign(max(foamy, smoothstep(4 + 0.1 * Math.min(f.high, 90), 1.5, r.sub(f.wide * 0.4)).mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -647,6 +652,10 @@ out.assign(vec3(e.at, 1));
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w), px));
         }
+        slope.addAssign(rings);
+        rough.addAssign(ringed);
+        // no river is so flat that what it mirrors keeps straight sides
+        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)));
         // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
         // broad enough for boats feels half of it over the walls and roofs, and their wash
         const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15).mul(mix(float(1), lanes, 0.25)), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
