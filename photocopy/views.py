@@ -7,7 +7,8 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, castles, geo, sight, surface
+from . import bridges, castles, geo, megaliths, sight, surface
+from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
 WIDE = 66.0  # what one look takes in
@@ -420,6 +421,9 @@ def _thing(w, reach: float) -> list[tuple]:
     """Whoever gives the very spot of a fountain or a statue with a name wants to stand before it."""
     here = shapely.Point(0, 0)
     some = [f for f in w.data["near"].get("infrastructure", []) if f.name and f.props.get("class") in THINGS and f.geom.distance(here) < 18]
+    if ring := [(g, p["height"]) for g, p in megaliths.find(w) if g.distance(here) < 40]:  # a circle of stones is looked at whole
+        known = [p for p in w.data["near"].get("place", []) if p.name and p.props.get("basic_category") in castles.KINDS and p.geom.distance(here) < 60]
+        some = [Feature(shapely.union_all([g for g, _ in ring]).convex_hull, {"class": "stone", "height": max(h for _, h in ring), "names": {"primary": max(known, key=lambda p: p.props.get("confidence") or 0).name if known else "The stones"}})]
     if not some:
         return []
     f = max(some, key=lambda f: (math.sqrt(f.geom.area) / 6 - f.geom.distance(here) / 6))
