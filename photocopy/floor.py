@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import flora, geysers, library
-from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
+from .surface import ASPHALT, BED, COBBLE, FIELD, FOREST, GRASS, GRAVEL, PAVING, SAND, SCRUB, SOIL
 
 PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
@@ -78,7 +78,8 @@ def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = No
             return "gravel", "desert-ground", .25
     if g.any() and wet.any():
         near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
-        if near[g[::2, ::2]].mean() > .5:
+        town = np.isin(k, (ASPHALT, PAVING, COBBLE)).mean() > .2  # there it is a trodden walk beside a moat (Himeji), not a river's bar
+        if not town and near[g[::2, ::2]].mean() > .5:
             return "river-stones", "gravel", .30
     return "gravel", "desert-ground", .25
 

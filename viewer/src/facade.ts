@@ -1010,8 +1010,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const age2 = texture(noiseTexture(), vec2(u.div(6.7).add(seed), p.y.div(5.1))).r, tint2 = vec3(q2.tint).toVar(), way2 = n.add(T.mul(q2.relief.x.mul(near))).sub(vec3(0, 1, 0).mul(q2.relief.y.mul(near))).toVar(), open2 = float(1).toVar(), lit2 = float(1).toVar();
         const held2 = lent?.footing ? lent.at(lent.footing) : -1;
         if (lent && held2 >= 0) If(in2.greaterThan(0.01), () => { // field stones as they were photographed
-          const of = (v: number[]): N => float(v[held2]), sun = sky.sunDir;
-          const r2 = facing(lent, { layer: float(held2 + 1 + 0.9 * 0.95), metres: of(lent.metres), depth: of(lent.depth), level: of(lent.level), grit: float(0), gritMetres: float(1) }, skinAt, vec3(dot(sun, T), sun.y, dot(sun, n)));
+          const of = (v: number[]): N => float(v[held2]), sun = sky.sunDir, great2 = mix(float(1), float(2.6), step(7, f8.x.sub(f8.z))); // (a Japanese castle's keep stands on stones a metre across)
+          const r2 = facing(lent, { layer: float(held2 + 1 + 0.9 * 0.95), metres: of(lent.metres).mul(great2), depth: of(lent.depth).mul(great2), level: of(lent.level), grit: float(0), gritMetres: float(1) }, skinAt, vec3(dot(sun, T), sun.y, dot(sun, n)));
           tint2.assign(r2.tint); open2.assign(r2.open); lit2.assign(r2.lit);
           way2.assign(n.sub(T.mul(r2.slope.x).add(vec3(0, 1, 0).mul(r2.slope.y))));
         });

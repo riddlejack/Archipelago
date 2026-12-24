@@ -36,6 +36,10 @@ for (const [what, x, y] of [['over the river', -20, 4], ['under a high wall', 80
   assert.ok(rig.yaw > 5, `${what}: and the head turns (${rig.yaw})`);
   assert.ok(Math.abs(rig.fov - 40) < 0.01, `${what}: and the lens stays`);
 }
+rig.set({ position: [30, 2.65, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40 }, 'walk'); drag();
+assert.ok(Math.abs(rig.fov - 40) < 0.01 && rig.pos.x === 30, `on one's feet the first look keeps the lens too: ${rig.fov}`);
+press('KeyW', 3);
+assert.ok(rig.fov > 59 && rig.pos.distanceTo(new Vector3(30, 2.65, 0)) > 5, `until one walks: ${rig.fov}`);
 stand(-20, 4); drag(); press('KeyD', 4);
 assert.ok(rig.pos.x > 0 && Math.abs(rig.pos.y - 2.65) < 0.1 && rig.mode === 'walk', `from over the river one sets off on the quay: ${rig.pos.toArray()}`);
 stand(30, 5); drag(); press('KeyW', 3);

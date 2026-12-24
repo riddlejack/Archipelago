@@ -4,12 +4,12 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from photocopy import castles, facades as fa
+from photocopy import castles, facades as fa, geo
 from photocopy.sources.overture import Feature
 
 
 def _world(name, kind="historic_site"):
-    w = SimpleNamespace(place={"cc": "DE"}, data={"near": {"place": [Feature(shapely.Point(0, 0), {"basic_category": kind, "confidence": .9, "names": {"primary": name}})]}}, said=[])
+    w = SimpleNamespace(place={"cc": "DE"}, frame=geo.Frame(50.0, 10.0), data={"near": {"place": [Feature(shapely.Point(0, 0), {"basic_category": kind, "confidence": .9, "names": {"primary": name}})]}}, said=[])
     w.note = lambda *a: w.said.append(a)
     return w
 
