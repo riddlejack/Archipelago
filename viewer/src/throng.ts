@@ -252,7 +252,7 @@ export class Throng {
       // nobody comes to this in bathing things
       if (k < FACES * 3 && /Bare|Swim/.test(people.who(seed).wears.top)) continue;
       i++;
-      const child = hash(k, 7) < 0.06;
+      const child = hash(k, 7) < 0.10;
       // a bag across the chest, for a third of them: one comes for hours
       this.face({ seed, child, strap: !child && i % 3 === 0 });
     }

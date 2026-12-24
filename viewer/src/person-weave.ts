@@ -25,6 +25,7 @@ export interface Paint {
   c: N; flesh: N; rough: N; slope: N; uv: N; q: N; ax: N; y: N; w: N; front: N; seed: N; fuzz: N; fine: N; near: boolean; facing: N;
   is: (k: number) => N; edge: (d: N, soft?: N | number) => N; line: (d: N, half: number) => N;
   /** 1 on skin that a garment leaves bare */ bared: N; /** how near the hole for the arm a place on a trunk is: 1 at its edge */ hole: N;
+  /** whether it is a robe that was laid on them as cloth */ laid: N;
 }
 
 const rand = (v: N): N => fract(sin(dot(v, vec2(127.1, 311.7))).mul(43758.5453));
@@ -344,8 +345,8 @@ export function paintDrape(K: Paint): void {
   });
   If(abs(kind.sub(0.5)).lessThan(0.05), () => {
     // a woven band down the middle before and behind, on some with two arms up to the shoulders, on some with none; a narrow one at the neck and along the hem
-    const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = float(0.032), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.40), stem, select(sort.lessThan(0.72), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
-    const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), fall = float(1.50).sub(y).max(0), turned = fall.add(0.088).div(length(vec2(ax, fall.add(0.088)))), past = length(vec2(ax, fall.add(turned.mul(0.088)))).sub(0.090), neck = edge(past.sub(0.015)); // (`past`: how far from the hole for the head)
+    const sort = fract(seed.mul(3.77)), arms = ax.sub(y.sub(1.22).mul(0.62)).mul(0.85), wide = float(0.032), stem = abs(q.x).sub(wide), fork = select(y.greaterThan(1.22), abs(arms).sub(wide), stem), d = select(sort.lessThan(0.62), stem, select(sort.lessThan(0.82), min(fork, stem.max(y.sub(1.22))), float(1))).toVar();
+    const inside = edge(d), rim = line(d.add(0.004), 0.0028), v = fract(vec2(q.x.div(0.064).add(0.5), y.div(0.064))).sub(0.5), cross = edge(min(abs(v.x), abs(v.y)).sub(0.05).max(max(abs(v.x), abs(v.y)).sub(0.30)).mul(0.064)), fall = float(1.50).sub(y).max(0), atSide = ax.div(0.108).pow(2), before = fall.div(0.016).pow(2), neck = edge(atSide.add(before).sqrt().sub(1).mul(atSide.mul(0.108).add(before.mul(0.016)).div(atSide.add(before).max(1e-4)))); // (all the way round the hole for the head)
     c.assign(mix(c, mix(c, B, 0.42), inside)); c.assign(mix(c, B, rim.max(cross.mul(inside).mul(0.8)).max(neck).mul(0.9)));
     rough.assign(mix(float(0.80), float(0.55), inside));
   });
@@ -356,6 +357,12 @@ export function paintDrape(K: Paint): void {
   }).ElseIf(kind.greaterThan(0.5), () => {
     const btn = edge(length(vec2(q.x.sub(0.012), fract(y.div(0.075)).sub(0.5).mul(0.075))).sub(0.007)).mul(front).mul(step(y, 1.23));
     c.mulAssign(oneMinus(btn.mul(0.5)).mul(oneMinus(line(y.sub(1.05).sub(ax.mul(0.1)), 0.0018).mul(edge(abs(ax.sub(0.10)).sub(0.04))).mul(front).mul(0.45))));
+  });
+  // what is laid as cloth has a hem two fingers wide, sewn down. How far it is to the edge, from where a point lies on the cloth when that is flat (`laid` in person-cloth.ts)
+  If(K.laid, () => {
+    const co = q.z.mul(5).clamp(-1, 1).toVar(), si = co.mul(co).oneMinus().max(0).sqrt().toVar(), long = kind.sub(0.5).abs().lessThan(0.05).select(vec2(1.24, 0.60), vec2(0.92, 0.34)).toVar();
+    const far = ax.sub(si.mul(0.092)).mul(si).add(float(1.50).sub(y).mul(co.abs())), left = long.x.sub(long.y.mul(smoothstep(0.12, 0.92, si))).sub(far).toVar();
+    c.mulAssign(oneMinus(line(left.sub(0.026), 0.0013).mul(0.34)).mul(smoothstep(0.0, 0.005, left).mul(0.25).add(0.75)));
   });
 }
 

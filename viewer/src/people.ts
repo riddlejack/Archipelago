@@ -403,7 +403,7 @@ export class People {
     const doing = p.act && this.acts(p.act, k), talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && k.idle === 'talk';
     if (doing) {
       [left, right] = this.poses.loops[doing].hands;
-      if (FLAT.test(doing)) { if (!left) left = 3; if (!right) right = 3; } else if (doing === 'point') right = 4;
+      if (FLAT.test(doing)) { const own = /Lap|Rest/.test(doing) ? p.seed * 7 + Math.round((p.x + p.z) * 31) : 0; if (!left && own % 5 < 2) left = 3; if (!right && own % 7 < 3) right = 3; } // (on a robe most hands lie easy) else if (doing === 'point') right = 4;
     }
     else {
       // each hand: open, round a phone, or closed on a strap or a handle
