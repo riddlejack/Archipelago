@@ -1087,7 +1087,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const bays2 = max(joints(rx, 4.2, 0.012, wx), joints(ry, 4.2, 0.012, wy)), crack = smoothstep(0.045, 0.0, abs(big.y.sub(0.5)).add(fine.r.sub(0.5).mul(0.08))).mul(smoothstep(0.12, 0.02, wx));
         tint.mulAssign(oneMinus(max(bays2, crack.mul(0.8)).mul(max(screed, lime.mul(0.4))).mul(0.5)));
         const stones2 = sampleLayer(L, p.xz.div(0.33), int(7));
-        tint.mulAssign(mix(vec3(1), mix(vec3(1), stones2.tint, smoothstep(34, 6, dist).mul(laid.oneMinus())).mul(big.x.mul(0.5).add(mid3.y.mul(0.3)).add(0.6)), gravel));
+        tint.mulAssign(mix(vec3(1), mix(vec3(1), stones2.tint, smoothstep(34, 6, dist).mul(laid.oneMinus())).mul(big.x.mul(0.24).add(mid3.y.mul(0.10)).add(fine.y.mul(0.08)).add(0.79)), gravel));
+        // slabs are laid across the gravel where those who look after the machines walk
+        const across2 = (x: N, each: number, k: number): N => x.div(each).add(h1(seed.add(k))).fract().sub(0.5).abs().mul(each), path2 = max(cover(across2(ry, 14.7, 71), float(-1), float(0.60), wy), cover(across2(rx, 23.1, 79), float(-1), float(0.60), wx)).mul(gravel).toVar();
+        const slab2 = max(joints(rx, 0.60, 0.012, wx), joints(ry, 0.60, 0.012, wy)), ownS = h2(floor(rx.div(0.60)), floor(ry.div(0.60)));
+        tint.assign(mix(tint, vec3(0.34, 0.33, 0.31).mul(ownS.mul(0.24).add(0.88)).mul(oneMinus(slab2.mul(0.5))).div(max(roof, vec3(0.02))), path2));
         // stonecrop in low cushions: green, gone yellow in flower, red where it is dry, thin over its gravel here and there
         const cushion = fine.y.mul(0.5).add(mid3.x.mul(0.5)).toVar(), crop = mix(mix(vec3(0.085, 0.115, 0.032), vec3(0.20, 0.18, 0.055), smoothstep(0.42, 0.66, mid3.y)), vec3(0.17, 0.075, 0.045), smoothstep(0.52, 0.74, big.x)).mul(cushion.mul(0.9).add(0.55));
         tint.assign(mix(tint, mix(crop, vec3(0.19, 0.17, 0.145), smoothstep(0.60, 0.72, fine.r.mul(0.6).add(big.y.mul(0.4)))).div(max(roof, vec3(0.02))), sedum));
@@ -1098,7 +1102,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         tint.mulAssign(oneMinus(wet.mul(0.45)));
         col.assign(roof.mul(tint).mul(mix(vec3(1), s.tint, amt.mul(0.6))));
         shine.assign(mix(mix(float(0.92), float(0.6), max(silver, sheet.mul(0.7)).add(paint.mul(0.5))), float(0.12), wet));
-        const r2 = mix(vec2(0), stones2.relief.xy, gravel.mul(smoothstep(30, 5, dist)).mul(laid.oneMinus()));
+        const r2 = mix(vec2(0), stones2.relief.xy, gravel.mul(oneMinus(path2)).mul(smoothstep(30, 5, dist)).mul(laid.oneMinus()));
         rolled.assign(normalize(vec3(r2.x, 1, r2.y)));
       }).Else(() => { col.mulAssign(mix(float(1), smoothstep(0.25, 0.75, texture(noiseTexture(), p.xz.div(9).add(seed)).g).mul(0.35).add(0.72), flat)); });
       col.mulAssign(mix(float(1), grime.mul(0.3).add(0.82), tr));
