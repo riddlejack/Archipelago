@@ -81,7 +81,8 @@ def harbour(w, g, sea: bool = True) -> np.ndarray:
     a marina or a row of houses by it. (No survey from space has a quay's wall: it makes a ramp of it.)"""
     out, scope = np.zeros((g.n, g.n), bool), w.data["near" if g.cell < 4 else "mid"]
     waters = [w.data["shore"]] if sea and w.data.get("shore") is not None else []
-    waters += [f.geom for f in scope.get("water", []) if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4]
+    lakes = [f.geom for f in scope.get("water", []) if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4]
+    waters += lakes
     if not waters:
         return out
     ocean = shapely.union_all([shapely.make_valid(q) for q in waters])
@@ -94,6 +95,11 @@ def harbour(w, g, sea: bool = True) -> np.ndarray:
         return out
     trees = [shapely.STRtree(q) if q else None for q in (works, houses, rubble, sand)]
     far = lambda p, k, reach: np.isin(np.arange(len(p)), trees[k].query(shapely.points(p), "dwithin", reach)[0]) if trees[k] is not None else np.zeros(len(p), bool)
+    # a village on a lake has a wall wherever a house or a street stands at the water: nobody leaves a beach between the two, unless the map has it. (By the sea the survey or a cliff may lie between them.)
+    inland = shapely.union_all([shapely.make_valid(q) for q in lakes]) if lakes else None
+    streets = [f.geom for f in scope.get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("subtype", "road") == "road" and f.props.get("class") not in ("track", "path", "cycleway", "bridleway")]
+    streets += [f.geom for f in maps["infrastructure"] + maps["land_use"] if f.props.get("class") in ("parking", "plaza", "pedestrian") and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    streets = shapely.STRtree(streets) if streets else None
     edge = ocean.boundary.intersection(shapely.box(g.cx - g.half + 2, g.cz - g.half + 2, g.cx + g.half - 2, g.cz + g.half - 2))
     edge = shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge
     for ln in getattr(edge, "geoms", [edge]):
@@ -119,6 +125,13 @@ def harbour(w, g, sea: bool = True) -> np.ndarray:
         kept = ndimage.binary_propagation(kept, mask=kept | ruled & houses_)  # (a quay goes on past its last pier as long as it runs straight with houses along it)
         kept = ndimage.binary_closing(np.pad(kept, 12), iterations=int(12 / RULE[0]) + 1)[12:-12]  # (a corner between two quays is one too)
         kept = ndimage.binary_opening(kept, iterations=2) & ~far(p, 2, 8.) & ~far(p, 3, 12.)
+        if inland is not None:
+            at = np.zeros(n + 1, bool)
+            if streets is not None:
+                at[streets.query(shapely.points(p), "dwithin", 9.)[0]] = True
+            at = (far(p, 1, 8.) | at) & far(p, 1, 40.) & shapely.dwithin(shapely.points(p), inland, .5)
+            at = ndimage.binary_closing(np.pad(at, 12), iterations=int(12 / RULE[0]) + 1)[12:-12]
+            kept |= ndimage.binary_opening(at, iterations=max(2, int(8 / RULE[0]))) & ~far(p, 2, 8.) & ~far(p, 3, 12.)
         if kept.any():
             r, q = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(*p[kept].T))
             out[r, q] = True
