@@ -44,7 +44,8 @@ def test_a_told_flag_stands_and_leans_where_its_part_says():
     (x, y, z, dx, dy, dz, tall, wide, whose), = things.flags(w)
     assert np.allclose([dx, dz], [-1, 0], atol=.01) and np.allclose([x, y, z], [100 - 3 - 4, 17, 52], atol=.1) and whose == "us-ca" and wide > .9
     w.place = {"cc": "FR", "rc": "FR-75"}
-    assert not things.flags(w)  # another country's
+    assert not things.flags(w) and not things.flags(w)  # another country's: left out, and said once to whoever sent it
+    assert len(w.data["touches_wrong"]) == 1 and "does not belong here" in w.data["touches_wrong"][0]
     for wrong in ({"whose": "atlantis"}, {"times": {"n": 2, "step": [1, 0, 0]}}):
         with pytest.raises(earth.No):
             things.check([{**part, **wrong}])

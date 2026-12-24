@@ -975,7 +975,11 @@ def flags(w) -> list[list]:
             if not w.grids[0].contains(x, z, 0):
                 continue
             for p in check(t["parts"]):
-                if p["is"] != "flag" or p["whose"] not in here:
+                if p["is"] != "flag":
+                    continue
+                if p["whose"] not in here:
+                    if (no := f"the thing {str(t.get('thing'))[:40]!r}: the flag {p['whose']!r} does not belong here") not in (wrong := w.data.setdefault("touches_wrong", [])):
+                        wrong.append(no)
                     continue
                 (a, y, b), tall, turn, lean = (float(v) for v in p.get("at", (0, 0, 0))), float(p["tall"]), float(t.get("turn", 0)), math.radians(float(p.get("tilt", 0)))
                 a, b = _turned(a, b, turn)
