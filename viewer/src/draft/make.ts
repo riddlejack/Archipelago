@@ -112,7 +112,7 @@ function living(buildings: Shape[], cc: string): Living {
 /** What is said of the land and not of the people, in a kit's papers. */
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
-function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): NonNullable<WorldDoc['views']> {
+function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
   const { walls, sight } = framing(plot, screens, sun, paved), posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
   const held = views.map((v) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
@@ -141,8 +141,8 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     const [a, b, e = a, f = b] = c.at, dx = e - a, dz = f - b, t = Math.max(0, Math.min(1, ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(v.x - a - dx * t, v.z - b - dz * t) < c.r + 5 ? 1.4 * Math.min(1, c.walk / 0.3) : 0;
   }));
-  // (a street in the sun with its houses on both sides comes before a dark one, and before a corner of empty paving)
-  const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 3 * Math.min(0.4, s.built) + 4 * Math.min(0.35, s.shops) - 5 * Math.max(0, s.shade - 0.5) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
+  // (a street in the sun with its houses on both sides comes before a dark one, though a dark one full of people and shops comes before one with nobody in it, and before a corner of empty paving)
+  const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 3 * Math.min(0.4, s.built) + 4 * Math.min(0.35, s.shops) - (life ? 2.8 : 5) * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (a street often starts with two blind walls and empty paving, and its shops a dozen steps on)
@@ -155,7 +155,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   // (whoever comes to a town on the water is shown it)
   const wet = (q: (typeof all)[0]): boolean => q.v.name.startsWith('Beside '), shore = all.find((q) => wet(q) && off(q, 20));
   if (shore && got.length > 1 && !got.some(wet)) got.splice(1, got.length > 3 ? 1 : 0, shore);
-  return got.map((q) => q.v);
+  return { views: got.map((q) => q.v), lively: !!got[0] && got[0].worth > 5.8 && life(got[0].v) > 0.9 };
 }
 /** What grows there; on the bare ground of a city people walk, and little comes up. */
 function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
@@ -323,7 +323,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE; };
-  const best = vista(plot, land, wet.wet, s.az, green.trunks), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), views = [...(falling ? [falling] : []), ...(best ? [best] : []), ...chosen(way.doc.views ?? [], green.trunks, plot, way.screens, busy, s, stones)].slice(0, 5);
+  const best = vista(plot, land, wet.wet, s.az, green.trunks), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, way.screens, busy, s, stones);
+  // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
+  const open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && best.score! < 26 && !best.name.startsWith('From ') ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
   mark('views');
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low) : [];
   if (land.column) files['column.gzb'] = land.column.file;

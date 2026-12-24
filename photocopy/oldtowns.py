@@ -152,7 +152,7 @@ TOWNS = (
     O("in-kochi-fort", ((9.9650, 76.2430, 2.5),), "town", "Fort Kochi", "fort house 1", "fort house 4; painted concrete 1", 0, 3),
     O("lk-galle-fort", ((6.0260, 80.2170, .8),), "town", "the fort of Galle", "fort house 1", "fort house 1", 0, 3),
     # --- North Africa and the Near East
-    O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8925, -5.5660, 1.2)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
+    O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8930, -5.5665, .85)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
     O("ma-essaouira", ((31.5130, -9.7700, 1.5), (35.7870, -5.8120, .7), (36.7870, 3.0600, .7)), "town", "the white harbours of the Maghreb", "medina white 1", "medina white 1", 7.0, 5),
     O("tn-sidi-bou-said", ((36.8700, 10.3430, 1.2), (36.3960, 10.6140, 1.5)), "town", "Sidi Bou Said", "white and blue house 1", "white and blue house 1", 0, 3),
     O("tz-zanzibar", ((-6.1620, 39.1880, 1.6), (-2.2700, 40.9020, 1.0)), "town"),
