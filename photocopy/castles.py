@@ -92,6 +92,7 @@ def mark(w, raw) -> int:
 
 def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -> int:
     """Put the word on all outlines of one castle, and one coat of stone or plaster. `plain`: what it is when nobody has told."""
+    plain_top = w.place.get("cc") in PLAIN and not any(ROMANTIC.search(raw[near[k]][0].get("name") or "") for k in ward)
     coat = {**(plain or {}), **_coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])}
     if not coat.get("facade_color") and w.place.get("cc") in ("GB", "IE"):  # rain and coal smoke on gray and pink stone; the evening sun does the rest (Edinburgh's barracks stood there in butter yellow)
         coat["facade_color"] = "#aaa297"
@@ -107,6 +108,8 @@ def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -
         if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
             p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
             p.pop("roof_color", None)
+        if plain_top:
+            p["untoothed"] = True
         raw[near[k]] = (p, *rest)
     return len(ward)
 
@@ -148,6 +151,8 @@ def curtains(w, raw: list) -> list:
     return out
 
 
+PLAIN = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK"}  # where a castle has parapets, and teeth are a romantic's
+ROMANTIC = re.compile(r"neuschwanstein|hohenzollern|hohenschwangau|marienburg|lichtenstein|stolzenfels|hluboká|bojnice|smolenice", re.I)
 HILL = {"AT": {"facade_color": "#ded9cc", "facade_material": "plaster"}, "ES": {"facade_color": "#b98d69"}, "PT": {"facade_color": "#cdb998"}}  # Salzburg's is limed, the red earth of the Alhambra gave it its name
 
 

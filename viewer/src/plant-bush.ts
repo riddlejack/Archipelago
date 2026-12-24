@@ -112,7 +112,7 @@ export interface Look {
 const BROWN: C3 = [.105, .082, .060], DRAB: C3 = [.19, .17, .145], YELLOW: C3 = [.235, .185, .040]; // (no bush in the open is without leaves on the turn and a few bare twigs)
 const PLAIN: Look = { lobes: 7, low: [.02, .10], even: .55, rough: .05, gap: .10, cards: 3, len: [.12, .20], aspect: .46, cells: [SMALL, BROAD, SMALL], up: .5, out: .7, stray: .42, gaps: .12, dead: .07, inner: .3, feet: 5, spread: .06, crook: .30, tip: .0022, swell: .46, most: .04, wood: BROWN, twigs: 110, foot: .72, old: [.08, YELLOW] };
 export const LOOKS: Record<string, Look> = {
-  sage: { ...PLAIN, old: [.06, [.17, .15, .085]], lobes: 0, low: [.10, .32], even: .42, rough: .11, gap: .080, cards: 4, len: [.085, .165], lead: .16, aspect: .47, cells: [SAGE, SAGE, SAGE2], up: 1.35, out: .42, stray: .26, gaps: .24, dead: .13, inner: .45, feet: 4, spread: .09, crook: .50, tip: .0023, swell: .54, most: .050, wood: [.150, .130, .110], grey: [.27, .255, .235], twigs: 130, foot: .74,
+  sage: { ...PLAIN, old: [.06, [.17, .15, .085]], lobes: 0, low: [-.55, -.08], even: .42, rough: .11, gap: .080, cards: 4, len: [.085, .165], lead: .16, aspect: .47, cells: [SAGE, SAGE, SAGE2], up: 1.35, out: .42, stray: .26, gaps: .24, dead: .13, inner: .45, feet: 4, spread: .09, crook: .50, tip: .0023, swell: .54, most: .050, wood: [.150, .130, .110], grey: [.27, .255, .235], twigs: 130, foot: .74,
     wands: { cell: PANICLE, n: 215, len: [.17, .36], aspect: .25, sunk: .16, stray: .34, colours: [[.36, .345, .235], [.31, .315, .215], [.29, .30, .215], [.25, .235, .20]] } },
   shrub: { ...PLAIN, gaps: .22, lobes: 9, low: [0, .28], even: .42, rough: .10, gap: .098, cards: 4, len: [.11, .19], lead: .14, shoots: [20, .44], feet: 6, crook: .34 },
   cushion: { ...PLAIN, dense: true, broad: [1.0, .9], lobes: 6, low: [-1, -.6], even: .60, rough: .02, gap: .056, cards: 4, len: [.08, .13], cells: [HEATH, ROUND, HEATH], up: .8, out: .5, gaps: .03, inner: .35, twigs: 50, tip: .0016, bloom: { cell: PETALS, share: .30, len: .05, aspect: .5, up: .5, above: .3, tuft: true } },
@@ -221,7 +221,8 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   for (const t of tufts) if (!t.dead) air.add(t.p);
   const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, Math.min(1.1, o.bloom.share * 1.3)) : bloom && (o.bloom?.cell === CORYMB || o.bloom?.cell === HEADS) ? mixed(leaf, bloom, o.bloom.share * 0.6) : leaf;
   const wands = o.wands ? o.wands.colours[1] ?? bloom : null, showy = !!o.wands && !o.wands.colours.length;
-  g.shell(live, scale(wands && !showy ? mixed(leaf, wands, 0.30) : leaf, 0.92), mulberry(seed + 1), wands ? mixed(top, wands, showy ? 0.75 : 0.45) : top, H); // (too far for its seed stalks to be told apart, their straw is in its colour)
+  const dusty = Math.min(1, Math.max(0, (leaf[2] / leaf[1] - 0.52) / 0.2)); // (gray brush shows its bark and last year's leaves between this year's, near by as from far)
+  g.shell(live, scale(mixed(scale(wands && !showy ? mixed(leaf, wands, 0.30) : leaf, 0.92), [.27, .215, .14], 0.24 * dusty), 1 + 0.22 * dusty), mulberry(seed + 1), wands ? mixed(top, wands, showy ? 0.75 : 0.45) : top, H); // (too far for its seed stalks to be told apart, their straw is in its colour)
   if (o.dense) g.heart(live, o.cells[0], Math.round(Math.min(260, 60 + 420 * rad)), o.len[1] * big, o.aspect, scale(mixed(leaf, o.wood, 0.25), 0.8), mulberry(seed + 2), 0.3, 0.86);
   // which way is out, felt from where the others stand
   const N = tufts.map((t) => {

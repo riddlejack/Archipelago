@@ -29,25 +29,31 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
   const live = shoots, top = flower ? mixed(leaf, petal(flower), 0.40) : leaf, tone = 0.94 + r() * 0.12;
   g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
   g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.17, 0.31, leaf, mulberry(seed + 2));
+  // which shoots flower, and where their heads will be: no leaf grows through one
+  const heads = shoots.map((t) => (flower && t.p.y > 0.30 * H && r() < 0.62 ? { big: 0.062 + r() * 0.036, at: new V() } : null)); // (a head is as large on a low bush as on a tall one)
+  heads.forEach((h, i) => h?.at.copy(shoots[i].p).addScaledVector(shoots[i].way, h.big * 0.95));
+  const inHead = (foot: THREE.Vector3, way: THREE.Vector3, len: number) => heads.some((h) => h && [0.35, 0.65, 0.95].some((u) => Math.hypot(foot.x + way.x * len * u - h.at.x, foot.y + way.y * len * u - h.at.y, foot.z + way.z * len * u - h.at.z) < h.big * 0.98));
+  /** One leaf in twelve has turned, or been eaten at. */
+  const aged = (c: C3): C3 => { const q = r(); return q < 0.05 ? mixed(c, [.40, .36, .085], 0.45 + r() * 0.4) : q < 0.085 ? mixed(c, [.17, .115, .055], 0.4 + r() * 0.4) : c; };
   shoots.forEach((t, i) => {
-    const sky = Math.min(1, air.open(t.p) * 1.2), blooms = flower && t.p.y > 0.30 * H && r() < 0.62, x = new V(1, 0, 0).cross(t.way).normalize(), z = t.way.clone().cross(x), turn = r() * 6.283;
-    const big = 0.062 + r() * 0.036; // (a head is as large on a low bush as on a tall one)
+    const own = heads[i], sky = Math.min(1, air.open(t.p) * 1.2), blooms = !!own, x = new V(1, 0, 0).cross(t.way).normalize(), z = t.way.clone().cross(x), turn = r() * 6.283;
     for (let q = 0; q < 3; q++) for (const e of [0, 1]) {
       if (blooms && q === 0 && r() < 0.4) continue;
       const a = turn + q * 1.571 + e * 3.1416 + (r() - 0.5) * 0.5, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), foot = t.p.clone().addScaledVector(t.way, 0.02 - q * 0.055);
       if (foot.y < 0.03) continue;
       const rise = [0.75, 0.35, 0.10][q] - (blooms ? 0.45 : 0), way = d.addScaledVector(t.way, rise).normalize(), len = (blooms ? 0.125 : [0.10, 0.14, 0.15][q]) * (0.85 + r() * 0.35), young = q === 0 && !blooms;
-      blade(g, foot.addScaledVector(way, blooms ? 0.02 : 0), way, len, scale(young ? mixed(leaf, [leaf[0] * 1.5, leaf[1] * 1.22, leaf[2]], 0.6) : leaf, tone * (0.86 + r() * 0.3), (r() - 0.5) * 0.10), 0.10 + 0.90 * sky * [1, 0.86, 0.68][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, r);
+      if (inHead(foot, way, len)) continue;
+      blade(g, foot.addScaledVector(way, blooms ? 0.02 : 0), way, len, aged(scale(young ? mixed(leaf, [leaf[0] * 1.5, leaf[1] * 1.22, leaf[2]], 0.6) : leaf, tone * (0.86 + r() * 0.3), (r() - 0.5) * 0.10)), 0.10 + 0.90 * sky * [1, 0.86, 0.68][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, r);
     }
-    if (!blooms) return;
+    if (!own || !flower) return;
     const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
-    head(g, t.p.clone().addScaledVector(t.way, big * 0.95), t.way.clone().addScaledVector(UP, 0.35).normalize(), big, petal(hue), sky, 0.05 + r() * 0.80, r);
+    head(g, own.at.clone(), t.way.clone().addScaledVector(UP, 0.35).normalize(), own.big, petal(hue), sky, 0.05 + r() * 0.80, r);
   });
   // its lowest leaves hang to the ground all round: from below on a slope they are what is seen
   const low = Math.round(26 + rad * 34);
   for (let i = 0; i < low; i++) {
     const a = i * GOLDEN + ph, k = sag(a) * (0.66 + 0.26 * r()), d = new V(Math.cos(a), 0, Math.sin(a)), foot = d.clone().multiplyScalar(rad * k).setY(H * (0.07 + 0.25 * r()) + 0.03);
-    blade(g, foot, d.addScaledVector(dirOn(r), 0.5).addScaledVector(UP, 0.12).normalize(), 0.12 + r() * 0.06, scale(leaf, tone * (0.80 + r() * 0.3), (r() - 0.5) * 0.10), 0.42 + r() * 0.3, 0.05 + ((i * 0.618) % 1) * 0.7, r);
+    blade(g, foot, d.addScaledVector(dirOn(r), 0.5).addScaledVector(UP, 0.12).normalize(), 0.12 + r() * 0.06, aged(scale(leaf, tone * (0.80 + r() * 0.3), (r() - 0.5) * 0.10)), 0.42 + r() * 0.3, 0.05 + ((i * 0.618) % 1) * 0.7, r);
   }
   // and under all of them a coat of leaves that never goes, laid like shingles from the crown down to the soil: from across a street the others are too few to hide the dark inside
   const coat = Math.round(Math.min(260, 90 + 190 * rad));

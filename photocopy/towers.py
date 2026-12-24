@@ -408,17 +408,46 @@ def civic_tower(j, M, look, rng):
     return g + H, False, False
 
 
+def _teeth(j, M, P, y, **how) -> None:
+    """Battlements, or the plain parapet with a coping that castles have north of the Alps, where guns had long come when their walls were last raised."""
+    if not j.tags.get("untoothed"):
+        return o.battlements(M, P, y, **how)
+    k = how.get("thick", .5)
+    q = how.get("proud", .12)
+    o.moulding(M, P, [(0, y - .3), (q, y - .1), (q, y + 1.0), (q + .06, y + 1.02), (q + .06, y + 1.16), (q - k - .06, y + 1.16), (q - k - .06, y + 1.02), (q - k, y + 1.0), (q - k, y - .05)], True, BLANK)
+
+
 def castle_tower(j, M, look, rng):
     side = math.sqrt(j.poly.area)
     H = mapped(j) or (j.height if j.laser is not None else float(np.clip(side * 2.1, 7, 24)))
     if side > 16:
         return castle(j, M, look, rng)
+    if hat := _hat(j):
+        keep(j, M, j.poly, j.base - 0.4, hat[0], look, "cone", hat[1])
+        return hat[1] + .6, False, False
     keep(j, M, j.poly, j.base - 0.4, j.ground + H, look)
     return j.ground + H + 1.2, False, True
 
 
-def keep(j, M, poly, y0, y1, look, cap=None):
-    """A strong tower: thick, few openings, battlements or a cone."""
+def _hat(j) -> tuple[float, float] | None:
+    """The eave and the tip of the steep hat a tower wears, where the laser has seen one: thirty of Carcassonne's had flat tops with teeth."""
+    if j.laser is None or len(j.laser[0]) < 12:
+        return None
+    x, z, y = (np.asarray(v, float) for v in j.laser[:3])
+    R = math.sqrt(j.poly.area / math.pi)
+    r = np.hypot(x - j.poly.centroid.x, z - j.poly.centroid.y) / R
+    rings = [(a, y[(r >= a - .13) & (r < a + .13)]) for a in (.12, .37, .62, .87)]
+    if any(len(v) < 2 for _, v in rings):
+        return None
+    fall, tip = np.polyfit([a for a, _ in rings], [np.median(v) for _, v in rings], 1)
+    off = max(abs(np.median(v) - tip - fall * a) for a, v in rings)
+    if -fall < .9 * R or -fall > 5 * R or off > .22 * -fall or tip + fall < j.ground + 3:
+        return None
+    return float(tip + fall), float(tip + .1 * -fall)  # (its very point is thinner than the laser's cells)
+
+
+def keep(j, M, poly, y0, y1, look, cap=None, tip=None):
+    """A strong tower: thick, few openings, battlements or a cone, whose `tip` may be known."""
     P = ms.corners(poly.simplify(0.15))
     c = np.array([poly.centroid.x, poly.centroid.y])
     side = math.sqrt(poly.area)
@@ -434,11 +463,15 @@ def keep(j, M, poly, y0, y1, look, cap=None):
     M.level([tuple(p) for p in P], y1, LEVEL)
     if cap == "cone":
         r = side / math.sqrt(math.pi)
-        o.lathe(M, c, [(r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, y1 + r * 2.3)], o.sides_for(r, near), PITCHED, crease=0.5)
+        tip = y1 + r * 2.3 if tip is None else tip
+        if ms.rounded(poly) or not near:
+            o.lathe(M, c, [(r * .9, y1 - .3), (r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, tip)], o.sides_for(r, near), PITCHED, crease=0.5)
+        else:
+            o.tent(M, P, y1 - .25, (c[0], tip, c[1]), PITCHED, over=.12 * r)
     elif j.tags.get("battlements") == "brackets" and near:
         brackets(M, P, y1, closed=True)
     else:
-        o.battlements(M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
+        _teeth(j, M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
     if near:
         for i in range(len(P)):
             a, b = P[i], P[(i + 1) % len(P)]
@@ -466,7 +499,7 @@ def _great_tower(j, M, m, turrets, look):
     P, g, y1 = ms.corners(m.poly.simplify(.3)), j.ground, m.eave
     H = y1 - g
     M.level([tuple(p) for p in P], y1, LEVEL)
-    o.battlements(M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
+    _teeth(j, M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
     floors = max(2, round(H / 6.2))
     for i in range(len(P)):
         a, b = P[i], P[(i + 1) % len(P)]
@@ -552,7 +585,7 @@ def castle(j, M, look, rng):
             M.upright(q[i], q[(i + 1) % len(q)], j.base - 0.4, g + H, g + H, BLANK)
     for t in roofs.triangles(j.poly):
         B._slope(M, t, (0, 0, g + H))
-    o.battlements(M, P, g + H, h=1.4, step=1.9, fine=near)
+    _teeth(j, M, P, g + H, h=1.4, step=1.9, fine=near)
     r = float(np.clip(0.055 * math.sqrt(A) + 1.6, 2.2, 5.5))
     turn = 0
     for i in range(len(P)):  # a round tower where the wall turns outward
@@ -1228,13 +1261,15 @@ def wudian(M, q, y, rise, near) -> float:
         out_ = out_ / np.hypot(*out_)
         for k in range(int(np.clip(W / 3.4, 3, 10))):
             q_ = at(i, 0, .035 + .022 * k)
-            M.box((q_[0], q_[2]), out_, (.16, .09), q_[1] + 2 * r, q_[1] + 2 * r + .62, PITCHED)
+            o.cut_out(M, (q_[0], q_[2]), out_, q_[1] + 2 * r - .04, .72, o.BEAST, .24)
     M.box(c, d, (half, r * 1.1), top - .2, top + 3.2 * r, PITCHED)
     for s in (-1, 1):
         z = c + d * s * (half - .05 * W)
         big = float(np.clip(.085 * W, .8, 3.4))
-        for (w, a, b), off in zip(((.42, 0, .55), (.34, .5, .85), (.2, .8, 1.0)), (0, .06, .20)):  # its body, its neck, and its tail that curls inward
-            M.box(z - d * s * big * off, d, (big * w, r * 1.35), top + big * a, top + big * b, PITCHED)
+        if near:
+            o.cut_out(M, z, -d * s, top - .1, big * 1.15, o.DRAGON, max(2.6 * r, .22 * big))
+        else:
+            M.box(z, d, (big * .36, r * 1.35), top, top + big, PITCHED)
     return top + 3.2 * r
 
 
@@ -1257,8 +1292,13 @@ def irimoya(j, M, q, y, pitch, near):
     cap = PITCHED if j.tags.get("eastern") else IRON  # (the ridge is laid of the same tiles)
     a, b = c - d * (L / 2 - W * 0.17), c + d * (L / 2 - W * 0.17)
     M.box(c, d, (L / 2 - W * 0.17 + 0.4, 0.22), m.peak - 0.15, m.peak + 0.38, cap)
-    for e in (a - d * .35, b + d * .35):
-        M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, cap)
+    hall = j.tags.get("eastern") or {}
+    for e, s in ((a - d * .35, 1), (b + d * .35, -1)):
+        if near and hall.get("painted") and max(L, W) > 9:  # dragons, where halls are painted: China and Korea
+            big = float(np.clip(.10 * W, .9, 2.4))
+            o.cut_out(M, e + d * s * .3 * big, d * s, m.peak - .05, big, o.DRAGON, .20 * big + .1)
+        else:
+            M.box(e, d, (0.2, 0.34), m.peak - 0.1, m.peak + 0.95, cap)
     return m.peak + 0.9
 
 
