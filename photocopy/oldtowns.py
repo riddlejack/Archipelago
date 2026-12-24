@@ -201,7 +201,7 @@ TOWNS = (
     O("es-toledo", ((39.8580, -4.0230, 1.8), (40.9500, -4.1180, 1.0)), "town", "Toledo", "toledan house 1", "toledan house 1", 8.0, 5),
     O("es-salamanca", ((40.9650, -5.6640, 1.5), (39.4740, -6.3700, 1.0)), "city", "Salamanca", "golden stone town 1", "golden stone town 5; spanish town 1", 9.0, 5),
     O("mt-valletta", ((35.8980, 14.5130, 4.0), (35.8860, 14.4030, 2.0)), "city", "Valletta", "maltese house 1", "maltese house 1", 7.0, 6),
-    O("it-firenze", ((43.7700, 11.2550, 3.0), (43.8430, 10.5030, 1.5), (43.7160, 10.4010, 1.5)), "city", "Florence, Lucca and Pisa", "italian stucco 1", "italian stucco 5; tuscan stone 1", 9.0, 6),
+    O("it-firenze", ((43.7700, 11.2550, 3.0), (43.8430, 10.5030, 1.5), (43.7160, 10.4010, 1.5)), "city", "Florence, Lucca and Pisa", "florentine stucco 5; tuscan stone 1", "florentine stucco 9; tuscan stone 1", 9.0, 6),
     O("it-siena", ((43.3190, 11.3310, 1.8),), "town", "Siena", "sienese house 1", "sienese house 1", 8.0, 5),
     O("it-bologna", ((44.4940, 11.3430, 2.0), (44.8380, 11.6200, 1.5), (44.6460, 10.9260, 1.3)), "city", "Bologna", "bolognese house 1", "bolognese house 1", 9.0, 5),
     O("it-burano", ((45.4853, 12.4167, .8),), "town"),
