@@ -30,7 +30,7 @@ export interface Step { part: PartName; done: number; say?: string; /** what the
 /** What the place has in common with its neighbours, and which state of the library that names files of. */
 export interface Common extends Omit<Coming, 'files'> { lib: string; whole: string[] | null }
 export interface Made { files: Files; doc: WorldDoc; /** which state of the library it names files of */ lib: string; /** the pictures that come whole; null: all of them */ whole: string[] | null; took: Record<string, number> }
-interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
+interface KitRow { id: string; at: [number, number]; cc: string; rc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
 interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it, and a 1 where it is only the middle of a big city */ old?: [number, number, number, number, number?][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
@@ -92,26 +92,31 @@ function joined(buildings: Shape[]): number {
 }
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
 function living(buildings: Shape[], cc: string): Living {
-  let near = 0, wide = 0, homes = 0, n = 0;
+  let near = 0, wide = 0, homes = 0, n = 0, core = 0, large = 0, high = 0;
   for (const b of buildings) if (b.layer === 'building' && b.kind === 3) {
     const d = Math.hypot(b.p[0][0], b.p[0][1]), a = Math.abs(turn(b.p[0])) / 2;
     if (d < 350) { near += a / 384845; n++; if (a < 480) homes += a / 384845; }
     if (d < 1200) wide += a / 4523893;
+    if (d < 200) { core += a / 125664; if (a > 480) large += a / 125664; if (Number(b.props.height) > 9 || Number(b.props.num_floors) > 2) high += a / 125664; }
   }
+  // (the middle of a town, though homes on lawns begin three streets on: Berkeley)
+  if (core > 0.3 && large > 0.6 * core && high > 0.45 * core && wide > 0.05) return 'city';
   // (houses with ground all round them, however close the lots: Boise, Seattle, Chicago's bungalows, Los Angeles. No town of terraces is like that)
   if (near > 0.03 && near < 0.4 && wide > 0.12 && homes > 0.4 * near && LAWNS.test(cc) && joined(buildings) < 0.3) return 'suburb';
   // (a house to itself or one of a pair, in the midst of miles of the same; terraces stand closer, and shops and halls are larger)
   if (near > 0.03 && near < 0.28 && wide > 0.12 && n < 1150 && homes > 0.6 * near && LAWNS.test(cc)) return 'suburb';
   // (and on the continent, where a small town's streets would pass for one by that: nearly all of the roofs are small, and it goes on for miles)
   if (near > 0.03 && near < 0.3 && wide > 0.12 && homes > 0.75 * near && VILLAS.test(cc)) return 'suburb';
+  // (south of the Mediterranean and over most of Asia and Africa a town is houses wall to wall as far as it goes: a gap in it is a wadi or a market ground, no suburb)
+  if (near > 0.07 && wide > 0.15 && !LAWNS.test(cc) && !VILLAS.test(cc)) return 'city';
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
-function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): NonNullable<WorldDoc['views']> {
-  const { walls, sight } = framing(plot, screens, sun, paved);
-  const held = views.map((v) => {
+function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
+  const { walls, sight } = framing(plot, screens, sun, paved), posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
+  const stand = (v: (typeof views)[0]) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
     // how much of the picture trunks take, and low crowns one stands in
     const shut = (s: number): number => trunks.reduce((sum, [x, z, w, r, h]) => {
@@ -125,27 +130,36 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     }, 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
     // (not off the quay)
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
-    const spoilt = (s: number): number => shut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
+    // (a lamp post three steps before the middle cuts the picture in two)
+    const cut = (s: number): number => posts.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
+    const spoilt = (s: number): number => shut(s) + cut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
     let best = 0, least = spoilt(0);
     for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
-    if (!best) return { v, least };
-    const x = v.x + ux * best, z = v.z + uz * best;
-    return { v: { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) }, least };
-  });
+    const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
+    return { v: at(best), least, on: (s: number) => (drowned(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
+  };
+  // (with a wall at one's shoulder one turns a little to the other side)
+  const held = views.map((v) => { let q = stand(v); if (q.least > 0.12) for (const turn of [-7, 7, -13, 13]) { const p = stand({ ...v, yaw: +((v.yaw + turn + 360) % 360).toFixed(1) }); if (p.least + Math.abs(turn) * 0.01 < q.least - 0.04) q = p; } return q; });
   // (and where people throng there is more to see than in an empty street)
   const life = (v: { x: number; z: number }): number => Math.max(0, ...busy.map((c) => {
     const [a, b, e = a, f = b] = c.at, dx = e - a, dz = f - b, t = Math.max(0, Math.min(1, ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(v.x - a - dx * t, v.z - b - dz * t) < c.r + 5 ? 1.4 * Math.min(1, c.walk / 0.3) : 0;
   }));
-  // (a street in the sun with its houses on both sides comes before a dark one, and before a corner of empty paving)
-  const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 3 * Math.min(0.4, s.built) + 4 * Math.min(0.35, s.shops) - 5 * Math.max(0, s.shade - 0.5) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
-  const all = held.map((q) => { const l = life(q.v); return { ...q, worth: (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) }; }).sort((a, b) => b.worth - a.worth), got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
+  // (a street in the sun with its houses on both sides comes before a dark one, though a dark one full of people and shops comes before one with nobody in it, and before a corner of empty paving)
+  const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - (life ? 2.8 : 5) * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
+  const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
+  // (a street often starts with two blind walls and empty paving, and its shops a dozen steps on)
+  const all = ranked.map((q, i) => {
+    if (i < 14) for (const s of [4, 8, 12, 16]) { const p = q.on(s), w = p ? worth(p) - 0.03 * s : -99; if (p && w > q.worth + 0.15) q = { ...q, ...p, worth: w }; }
+    return q;
+  }).sort((a, b) => b.worth - a.worth), got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
   for (const q of all) if (got.length < 4 && off(q, 45) && got.every((g) => g.v.name !== q.v.name)) got.push(q);
   for (const q of all) if (got.length < 3 && off(q, 45)) got.push(q);
   // (whoever comes to a town on the water is shown it)
   const wet = (q: (typeof all)[0]): boolean => q.v.name.startsWith('Beside '), shore = all.find((q) => wet(q) && off(q, 20));
   if (shore && got.length > 1 && !got.some(wet)) got.splice(1, got.length > 3 ? 1 : 0, shore);
-  return got.map((q) => q.v);
+  return { views: got.map((q) => q.v), lively: !!got[0] && got[0].worth > 6.2 && life(got[0].v) > 0.9 };
 }
 /** What grows there; on the bare ground of a city people walk, and little comes up. */
 function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
@@ -166,7 +180,9 @@ const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND
 async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
   if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
-  const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  const [town, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  // who lives here is told by the nearer of the two, when the town's lies in another part of the country: nobody in Bali dresses as in Surabaya
+  const kin = land.cc === row.cc && land.rc !== row.rc && far(land) < 0.5 * far(row) && town.doc.folk ? nature.doc.folk?.kin : undefined, home: Kit = kin ? { ...town, doc: { ...town.doc, folk: { ...town.doc.folk!, kin } } } : town;
   // the same woods, or as near: one kit will do, and there is less to fetch
   if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month, biome: land.biome, line: (await wild).line }, row, how }; }
   const kit: Kit = {
@@ -275,6 +291,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     return out > 1;
   };
   for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
+  // (and one goes to a waterfall when the sun is on it: one that looks east is a dark wall with the sun over it all afternoon)
+  const main = wet.doc.water?.falls?.each.filter((f) => Math.hypot(f.foot[0], f.foot[2]) < 480 && (f.name || f.high > 25)).sort((a, b) => b.high - a.high)[0], lit = (t: number): number => { const { alt, az } = sun(lat, lon, t), D = Math.PI / 180; return Math.cos(alt * D) * (Math.sin(az * D) * main!.way[0] - Math.cos(az * D) * main!.way[1]) - Math.abs(alt - aim) / 120; };
+  if (main && lit(ms) < 0.2) for (let t = noon - 6 * 3.6e6, most = lit(ms) + 0.2; t < noon + 6 * 3.6e6; t += 6e5) if (sun(lat, lon, t).alt > 14 && lit(t) > most && !dark(t)) { most = lit(t); ms = t; }
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
   // (the ground past the near square needs no streets, and is made meanwhile)
@@ -313,7 +332,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE; };
-  const best = vista(plot, land, wet.wet, s.az, green.trunks), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), views = [...(falling ? [falling] : []), ...(best ? [best] : []), ...chosen(way.doc.views ?? [], green.trunks, plot, way.screens, busy, s, stones)].slice(0, 5);
+  const best = vista(plot, land, wet.wet, s.az, green.trunks), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, way.screens, busy, s, stones);
+  // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
+  const open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && best.score! < 26 && !best.name.startsWith('From ') ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
   mark('views');
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low) : [];
   if (land.column) files['column.gzb'] = land.column.file;
