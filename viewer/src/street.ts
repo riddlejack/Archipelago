@@ -473,6 +473,7 @@ export class Street {
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
     this.hush(e);
+    this.glance(camera);
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
@@ -575,6 +576,13 @@ export class Street {
     else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
   }
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
+  /** Tell those on foot who is looked at: a little wider and further than they are drawn (crowd). */
+  private glance(camera: THREE.PerspectiveCamera): void {
+    const M = camera.matrixWorld.elements, fx = -M[8], fz = -M[10], n = Math.hypot(fx, fz), t = Math.tan((camera.fov * Math.PI) / 360), wide = Math.atan(t * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(M[9]))) + 0.35;
+    this.walkers.glance = Street.every ? null : { x: camera.position.x, z: camera.position.z, fx: fx / (n || 1), fz: fz / (n || 1), cos: wide > 1.5 || n < 0.5 ? -2 : Math.cos(wide), reach: FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / t) + 30 };
+  }
+  private static readonly every = /[?&](hold|still|walkers=all)\b/.test(location.search);
+
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
@@ -617,7 +625,7 @@ export class Street {
       if (n.d >= line) continue;
       const w = n.o as Walker;
       if (!w.walk) { const s = n.o as Stander; if (s.up || !this.astray(s.x, s.z)) put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3, undefined, undefined, undefined, undefined, s.up); continue; }
-      const a = A[w.half], x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
+      const a = Walkers.along(w, A[w.half]), x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (w.long ?? 1) * (1 - a);
       const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, tail = w.otail + (w.tail - w.otail) * a, fx = Math.sin(tail), fz = Math.cos(tail);
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;

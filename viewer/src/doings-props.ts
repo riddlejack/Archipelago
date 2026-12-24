@@ -318,7 +318,7 @@ const games = {
 // ----------------------------------------------------------------------------------------------------------------- wheels
 
 const spoked = (k: Soft, near: boolean, y: number, z: number, r: number, x = 0, spokes = 14, tyre = 0.017): void => {
-  k.turns(y, z, 1 / r).own(0x0f1011, 0.85).ring(r - tyre, tyre, x, y, z, near ? 30 : 10, TAU, Math.PI / 2, near ? 7 : 3).own(0xa9adb0, 0.3, 0.8);
+  k.turns(y, z, 1 / r).own(0x0f1011, 0.85).ring(r - tyre, tyre, x, y, z, near ? 44 : 20, TAU, Math.PI / 2, near ? 7 : 3).own(0xa9adb0, 0.3, 0.8);
   if (near) { k.ring(r - tyre * 2.3, 0.008, x, y, z, 30, TAU, Math.PI / 2, 4); for (let i = 0; i < spokes; i++) { const a = (i / spokes) * TAU; k.bar([[x + (i % 2 ? 0.022 : -0.022), y, z], [x, y + Math.cos(a) * (r - tyre * 2), z + Math.sin(a) * (r - tyre * 2)]], 0.0012, 0.0012, 3); } }
   k.bar([[x - 0.035, y, z], [x + 0.035, y, z]], 0.014, 0.014, near ? 8 : 4).turns();
 };

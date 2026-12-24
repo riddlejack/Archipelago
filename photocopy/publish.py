@@ -8,7 +8,8 @@
     python -m photocopy publish --host r2                       hand over what lies in the folder already
 
     site-out/worlds/<id>/<key>/     a finished world, as `make` writes it, without what only its builder needs; picture.jpg in it
-    site-out/files/<hash>.webp      pictures and shapes out of the library, once for all the worlds that name them in their world.json
+    site-out/files/<hash>.webp      pictures and shapes out of the library, once for all the worlds that name them in their world.json;
+                                    <hash>.half.webp beside the large ones, for phones and slow lines (`halves` in world.json)
     site-out/worlds/index.json      the list of them: id, name, at, within, ground, path, picture, version, built
     site-out/earth/index.json       the list of improved places (earth.py), and earth/<id>/before-N.jpg, after-N.jpg from the review
     site-out/atlas.json             the same worlds for the globe, and for going on from one into the next (viewer/src/stage.ts)
@@ -22,7 +23,6 @@ Nothing leaves the machine unless a host is named with --host, and its keys are 
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import math
@@ -40,7 +40,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, atlas, earth, geo
+from . import __version__, atlas, earth, geo, squeeze
 
 ID = re.compile(r"[ns]\d\d[ew]\d\d\d/[a-z0-9]+(-[a-z0-9]+){0,9}")
 CELL = re.compile(r"[ns]\d\d[ew]\d\d\d")
@@ -173,7 +173,7 @@ def ground(world: Path, doc: dict, x: float, z: float) -> float | None:
     i, j = math.floor((z - r["cz"] + r["half"]) / r["cell"]), math.floor((x - r["cx"] + r["half"]) / r["cell"])
     if not (0 <= i < n and 0 <= j < n):
         return None
-    b = np.frombuffer(gzip.decompress((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
+    b = np.frombuffer(squeeze.unpack((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
     row = ((b[i * n:i * n + j + 1] << 8) + b[n * n + i * n:n * n + i * n + j + 1]).sum() & 65535
     return float(h["min"] + row * (h["max"] - h["min"]) / 65535)
 
@@ -234,8 +234,20 @@ def lend(world: Path, doc: dict, out: Path):
             f.replace(to)
         at[f.name] = f"{up}{FILES}/{name}"
     if at:
-        doc["files"] = at
+        doc["files"], doc["halves"] = at, small(at, out)
         (world / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+
+def small(at: dict[str, str], out: Path) -> list[str]:
+    """Lays a copy at half the size beside each large picture of a world's `files`, for phones and slow lines, and says which have one."""
+    from . import library
+    got = []
+    for name, path in at.items():
+        f = out / FILES / Path(path).name
+        half = f.with_name(f"{f.stem}.half.webp")
+        if f.suffix == ".webp" and f.is_file() and f.stat().st_size > library.LARGE and (half.is_file() or library.halve(f, half)):
+            got.append(name)
+    return got
 
 
 def finish(i: str, q: dict, k: str, home: Path, out: Path, made_by: str, draw=picture, soft: bool = False) -> dict:
@@ -384,6 +396,12 @@ def join(parts: list[Path], out: Path, home: Path | None = None, say=print):
             known[i], there[i] = {k: v for k, v in q.items() if k != "was"}, round_[i]
         if d != out and (d / FILES).is_dir():  # named by what is in them, so one that is there is the same
             shutil.copytree(d / FILES, out / FILES, dirs_exist_ok=True)
+    for q in known.values():  # one from before there were small copies gets them here
+        f = out / q["path"] / "world.json"
+        doc = json.loads(f.read_text("utf-8"))
+        if doc.get("files") and "halves" not in doc:
+            doc["halves"] = small(doc["files"], out)
+            f.write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
     _write(out / LISTS[1], json.dumps(dict(atlas=1, title=None, worlds=[there[i] for i in sorted(there)]), ensure_ascii=False))
     _write(out / LISTS[0], lines([known[i] for i in sorted(known)]))
     _write(out / LISTS[2], lines(earth.index(home)))

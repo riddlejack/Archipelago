@@ -8,7 +8,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
     {"worlds": [{"name": "times-square",                        small letters, digits and hyphens
                  "make": ["--at=40.758,-73.9855", "--when", "2025-07-03T16:30", "--no-others"],     as for `photocopy make`
                  "views": ["view=1", "at=1,2,3,90,0,48"],       as for `photocopy still`: they come back as times-square-1.jpg, -2.jpg
-                 "query": "&probe=off",                         switches of the viewer, if any
+                 "query": "&probe=off",                         switches of the viewer, if any; or "queries": ["", "&probe=off"], timed one after the other
                  "time": true,                                  also say how long a frame takes, standing and riding
                  "parts": true,                                 and without each kind of thing in turn, and finer and coarser
                  "whose": true,                                 and whose work the page does in a frame, by function (Chrome)
@@ -16,6 +16,9 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
      "drafts": [{"name": "Soho", "at": "51.5136,-0.1365", "kind": "city"}],     rough drafts, opened as a visitor of the site opens them
      "browsers": ["chrome", "webkit"],                          times in these; webkit is Safari's engine
      "size": "1920x1080", "samples": 24}
+
+With the times come `stops`: when the page stood still while it opened, for how many milliseconds, and what it asked of the card meanwhile
+(call, how often, milliseconds).
 
 Worlds are built side by side, one machine each, and kept: the same place with the same builder is not built twice. At most five Macs run at
 once for the whole repository, whoever asks, so ask for many views at a time and for few Macs.
@@ -82,6 +85,7 @@ def get(a) -> None:
         log = run("gh", "api", f"repos/{REPO}/actions/jobs/{j['id']}/logs") if j["conclusion"] != "skipped" else ""
         for line in re.findall(r"TOLD (\{.*\})", log):
             print(line)
+            bad |= '"failed":' in line or '"missing":' in line
         if j["conclusion"] not in ("success", "skipped"):
             bad = 1
             print(f"{j['name']} failed: https://github.com/{REPO}/actions/runs/{its['id']}/job/{j['id']}", file=sys.stderr)

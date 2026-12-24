@@ -1693,8 +1693,8 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
                 M.bar((A[i][0], y + .34, A[i][2]), (A[i][0], y + .85, A[i][2]), .24, sort=K.ROD)
                 if lo[i] - y > 7:  # and is drawn tight by a turned sleeve halfway up, a collar at either end of it
                     h_ = y + (lo[i] - y) * .42
-                    for h0, h1, thick in ((-.30, .30, .185), (-.42, -.30, .235), (.30, .42, .235), (-.56, -.42, .155), (.42, .56, .155)):
-                        M.bar((A[i][0], h_ + h0, A[i][2]), (A[i][0], h_ + h1, A[i][2]), thick, sort=K.ROD)
+                    turned = [(.063, -.60), (.078, -.57), (.078, -.43), (.112, -.415), (.112, -.30), (.090, -.285), (.090, .285), (.112, .30), (.112, .415), (.078, .43), (.078, .57), (.063, .60)]
+                    o.lathe(M, (A[i][0], A[i][2]), [(r, h_ + h) for r, h in turned], 14, ACCENT)
     return s
 
 
