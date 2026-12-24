@@ -22,7 +22,7 @@ WALKED = re.compile(r"(.*长城(\s*段.*)?|.*长城\s*\d+\s*段.*|.*关城城墙
 TOWER = re.compile(r"[一二三四五六七八九十]楼$|敌楼|敌台|烽火台$|watchtower|beacon tower", re.I)
 LANDS = {"CN"}
 HIGH, FOOT, WAY = 6.6, 3.45, 2.25  # metres: over the ridge, half its breadth at the foot, and half the way between the breastworks
-HOLLOW, LOOPS = "#4a433a", 130  # what no sky reaches, and how far off one can see through a loophole
+HOLLOW, LOOPS = "#645b4e", 130  # what no sky reaches, and how far off one can see through a loophole
 THICK, BREAST, MERLON, EVERY, GAP = .42, .85, 1.75, 2.35, .52  # of the breastwork: thickness, height at a gap and at a merlon, from one merlon to the next, how wide a gap is
 GRANITE, BRICK, PAVED = "#aca292", "#94897a", "#c0baac"
 LIME = -1.25e4  # in `foot`: brick laid in lime mortar as wide as a finger, each fired its own shade (bridges.ts)
@@ -258,7 +258,7 @@ def _block(H: _Heap, A, B, k, y0, y1, rng, cap, hole=None) -> None:
     if cap:
         mid, r = (d0 + d1) / 2, y1 + .13
         for q in ([p(A, d1 + .04, y1), p(B, d1 + .04, y1), p(B, mid, r), p(A, mid, r)], [p(B, d0 - .04, y1), p(A, d0 - .04, y1), p(A, mid, r), p(B, mid, r)]):
-            H.quad(q if k > 0 else q[::-1], [(u, 0), (u + long, 0), (u + long, .3), (u, .3)], K.STONE, GRANITE, 5.0)
+            H.quad(q if k > 0 else q[::-1], [(.4, 0), (.4 + long, 0), (.4 + long, .3), (.4, .3)], K.STONE, GRANITE, 5.0)  # (one stone, from its own end)
         for c, turn in ((A, 1), (B, -1)):
             near, far = (d0 - .04, d1 + .04)[::k * turn]
             H.quad([p(c, near, y1), p(c, far, y1), p(c, mid, r), p(c, mid, r)], [(0, 0), (.4, 0), (.2, .13), (.2, .13)], K.STONE, GRANITE, 5.0)
