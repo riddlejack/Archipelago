@@ -27,6 +27,9 @@ const HANGS = /\s+(&|\+|and|und|et|e|y|i|og|och|en|of|the|de|du|der|la|le|for|by
 /** What a shop would paint over its door of the name the map gives it. */
 export function shown(name: string): string {
   let s = name.normalize('NFC').replace(/\s+/g, ' ').replace(/\s*[([].*?[)\]]\s*/g, ' ').trim() || name.trim();
+  // a form of company nobody could mean otherwise ends the name, whatever the register writes after it
+  const form = s.search(/[,.]?\s(sp\.\s?z\s?o|spółka z|gmbh\b|pvt\.?\s|s\.r\.o\.|d\.o\.o\.|sdn\.?\s+bhd|s\.\s?a\. de c)/i);
+  if (form > 2) s = s.slice(0, form);
   for (let i = 0; i < 4; i++) { const t = s.replace(TIDY, '').replace(/\s*[&+,]$/, ''); if (t.length < 3 || t === s) break; s = t; }
   // a name given twice, in two scripts, or with a branch after it, is too long for a board: the first part of it is the name
   if (s.length > 26) s = s.split(/\s+[-–—|•/:]\s+|\s*[|•/]\s*|,\s+/)[0] || s;
