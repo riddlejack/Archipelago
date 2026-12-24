@@ -125,9 +125,13 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (w) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (w[Math.floor(j / f) * m + Math.floor(i / f)]) k[o] = BED;
     if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
     if (r === 0 && city && laid) {
-      // nothing grows in the few steps between a street and the walls along it
-      const wall = distance((o) => roof[o] > 0, 1024, 1, 5), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 5);
-      for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] && (wall[q] < 1.2 || (wall[q] < 4 && way[q] < 4 && !earthen))) { k[o] = PAVING; low[q] = 0; } }
+      // nothing grows in the few steps between a street and the walls along it (a wood the map has there is the crowns of a park over the way)
+      const wall = distance((o) => roof[o] > 0, 1024, 1, 9), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 9);
+      for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && !earthen))) { k[o] = PAVING; low[q] = 0; } }
+      // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
+      const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };
+      const deep = distance((o) => !wood(o), 1024, 1, 4), thick = distance((o) => deep[o] > 2, 1024, 1, 5);
+      for (let o = 0; o < k.length; o++) if (k[o] === FOREST) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (thick[q] > 3.5 && way[q] < 9) { k[o] = PAVING; low[q] = 0; } }
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it
     if (r === 0) for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) {
