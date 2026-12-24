@@ -16,30 +16,33 @@ for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}
 }
 const soft = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 const vulkan = ['--enable-unsafe-webgpu', '--use-webgpu-adapter=swiftshader', '--enable-features=Vulkan', '--use-vulkan=swiftshader'];
-const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || undefined, args: gpu ? [...soft, ...vulkan] : soft });
-const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, offline: true });
-const page = await context.newPage();
-const trouble = [], bad = [];
-page.on('console', (m) => { if (['error'].includes(m.type()) || /THREE\.(?!Clock)/.test(m.text())) trouble.push(m.text().slice(0, 600)); });
-page.on('pageerror', (e) => trouble.push(e.stack?.slice(0, 600) ?? String(e)));
-page.on('request', (r) => { if (!/^(file|blob|data):/.test(r.url())) trouble.push(`it called ${r.url()}`); });
-const check = (what, value, limit, unit = '') => {
-  const ok = value <= limit;
-  console.log(`${ok ? 'ok  ' : 'BAD '} ${what}: ${value.toFixed(3)}${unit} (at most ${limit}${unit})`);
-  if (!ok) bad.push(what);
-};
-
 const began = Date.now();
-await page.goto(`file://${resolve(file)}?hold${gpu ? '' : '&webgl'}`);
-await page.waitForFunction(() => window.photocopy?.ready || document.getElementById('status')?.textContent, null, { timeout: 120000 }).catch(() => {});
-if (!(await page.evaluate(() => window.photocopy?.ready))) {
-  console.log('BAD  the world did not open:', await page.evaluate(() => document.getElementById('status')?.textContent), trouble.join('\n'));
-  process.exit(1);
-}
-console.log(`ok   open and ready in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+const trouble = [], bad = [];
 if (out) mkdirSync(out, { recursive: true });
 
-for (const [i, w] of want.entries()) {
+// Each photo has a browser of its own, all at the same time: without a graphics card, a browser draws on one core.
+const visit = async (i, w, said) => {
+  const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || undefined, args: gpu ? [...soft, ...vulkan] : soft });
+  const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, offline: true });
+  const page = await context.newPage();
+  page.on('console', (m) => { if (['error'].includes(m.type()) || /THREE\.(?!Clock)/.test(m.text())) trouble.push(m.text().slice(0, 600)); });
+  page.on('pageerror', (e) => trouble.push(e.stack?.slice(0, 600) ?? String(e)));
+  page.on('request', (r) => { if (!/^(file|blob|data):/.test(r.url())) trouble.push(`it called ${r.url()}`); });
+  const check = (what, value, limit, unit = '') => {
+    const ok = value <= limit;
+    said.push(`${ok ? 'ok  ' : 'BAD '} ${what}: ${value.toFixed(3)}${unit} (at most ${limit}${unit})`);
+    if (!ok) bad.push(what);
+  };
+
+  await page.goto(`file://${resolve(file)}?hold${gpu ? '' : '&webgl'}`);
+  await page.waitForFunction(() => window.photocopy?.ready || document.getElementById('status')?.textContent, null, { timeout: 120000 }).catch(() => {});
+  if (!(await page.evaluate(() => window.photocopy?.ready))) {
+    bad.push('open');
+    said.push(`BAD  the world did not open: ${await page.evaluate(() => document.getElementById('status')?.textContent)}`);
+    return browser.close();
+  }
+  said.push(`ok   open and ready in ${((Date.now() - began) / 1000).toFixed(1)} s`);
+
   const r = await page.evaluate(async ({ i, w }) => {
     const a = window.photocopy, d = a.doc.photos[i], view = document.getElementById('view');
     // three.js draws the scene for its later passes once per browser frame: two draws in one frame would mix old depth with new colour
@@ -141,7 +144,7 @@ for (const [i, w] of want.entries()) {
     res.checked = stuck.length;
     return res;
   }, { i, w });
-  console.log(`photo ${i + 1}: ${w.points.length} points, ${r.columns} skyline columns, ${r.checked} points from the side (they moved ${r.moved.toFixed(0)} px)`);
+  said.push(`photo ${i + 1}: ${w.points.length} points, ${r.columns} skyline columns, ${r.checked} points from the side (they moved ${r.moved.toFixed(0)} px)`);
   check('  the viewer\'s camera and the solver\'s agree to', r.points, 0.15, ' px');
   check('  the photo sits on itself to', r.slip, 0.05, ' px');
   check('  its colours are its own to', r.colour, 3, ' of 255');
@@ -150,8 +153,12 @@ for (const [i, w] of want.entries()) {
   check('  and covers what it saw but for', r.worn * 100, 15, ' %');
   if (r.checked < 50) bad.push('too few points to say');
   if (out) for (const [k, v] of Object.entries(r.stills)) writeFileSync(`${out}/photo-${i + 1}-${k}.jpg`, Buffer.from(v.split(',')[1], 'base64'));
-}
+  await browser.close();
+};
+
+const said = want.map(() => []);
+await Promise.all(want.map((w, i) => visit(i, w, said[i])));
+for (const line of said.flat()) console.log(line);
 for (const t of trouble) console.log('BAD ', t);
-await browser.close();
 console.log(`${bad.length + trouble.length ? 'NOT RIGHT' : 'all right'}, ${((Date.now() - began) / 1000).toFixed(0)} s`);
 process.exit(bad.length + trouble.length ? 1 : 0);

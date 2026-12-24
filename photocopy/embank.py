@@ -106,6 +106,8 @@ WALKS = ("footway", "path", "pedestrian", "cycleway", "steps", "living_street", 
 
 def _berges(w, g, wet, level) -> np.ndarray | None:
     """The walks at the foot of a river's walls, which a map that draws the river from wall to wall leaves under water."""
+    if (dock := w.data.get("docked")) is not None:  # under a house that stands in the water there is none: what the map draws there lies on its roof
+        wet = wet & ~dock
     dry = ndimage.distance_transform_edt(wet) * g.cell  # how far out in the water
     walks = []
     for f in w.data["near"].get("segment", []):

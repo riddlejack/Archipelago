@@ -26,7 +26,8 @@ BED = Feature(shapely.box(10, 10, 18, 14), {"class": "flowerbed"})
 HOUSE = Feature(shapely.box(-10, -10, 0, 0), {"class": "house"})
 
 
-@pytest.mark.parametrize("lat,lon,want", [(37.80, -122.42, "cool"), (51.5, -0.1, "cool"), (43.7, 7.3, "warm"), (1.3, 103.8, "tropic"), (36.1, -115.2, "dry")])
+@pytest.mark.parametrize("lat,lon,want", [(37.80, -122.42, "cool"), (51.5, -0.1, "cool"), (43.7, 7.3, "warm"), (1.3, 103.8, "tropic"), (36.1, -115.2, "dry"),
+                                          (41.88, -87.62, "snowy"), (40.72, -73.99, "snowy"), (33.75, -84.4, "cool")])
 def test_the_gardeners_of_a_place_choose_from_its_own_list(lat, lon, want):
     assert garden.climate(_place({}, lat, lon)) == want
 
