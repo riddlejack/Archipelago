@@ -53,6 +53,42 @@ def _fit(w: float, h: float) -> int:
     return min(range(4), key=lambda i: abs(math.log(w / h / SHAPES[i])))
 
 
+def _bends(sides, open_to, rng, share: float, lowest: float, highest: float) -> tuple[list[list[float]], dict[int, list[float]]]:
+    """Screens that run round a corner of a house, as the great ones of such squares do: the two halves of each, left one first, and how much of each
+    front they take at its left and its right end. `sides` are (a, d, n, l) as `_outward` gives them, `open_to` says which of them look on a street."""
+    made, taken = [], {}
+    for i, (a, d, n, l) in enumerate(sides):
+        for k, (b, e, m, r) in enumerate(sides):
+            turn = math.atan2(float(d[0] * e[1] - d[1] * e[0]), float(d @ e))  # to the left, seen from above, if the house bulges here
+            if i == k or not (open_to[i] and open_to[k]) or np.hypot(*(a + d * l - b)) > .6 or not .5 < abs(turn) < 2.1 or float(n @ e) > 0 or min(l, r) < 6 or highest - lowest < 4:
+                continue
+            if rng.random() > .75 * share:
+                continue
+            wide = [q if q < 9.5 else float(rng.uniform(6, min(q - 3.5, 15))) for q in (l - taken.get(i, [0, 0])[0], r - taken.get(k, [0, 0])[1])]
+            if min(wide) < 4:
+                continue
+            # their faces meet to a finger's width, out before the corner, wherever that is cut off or has a step in it
+            ends = np.linalg.solve(np.column_stack([d, -e]), (b + m * .965) - (a + n * .965))
+            past = (float(ends[0]) - l, -float(ends[1]))
+            if not (0 < past[0] < 3 and 0 < past[1] < 3):
+                continue
+            whole, y, before = sum(wide) + sum(past), lowest + rng.uniform(.1, .8), len(made)
+            while highest - y > 4:
+                fits = [q for q in range(4) if 4 <= whole / SHAPES[q] <= highest - y]
+                s = int(rng.choice(fits)) if fits else _fit(whole, highest - y)
+                high, seed = whole / SHAPES[s] if fits else highest - y, int(rng.integers(0, 9999))
+                if whole / high > 6:
+                    break
+                half = (wide[0] + past[0]) / whole
+                for at, way, w, part in ((a + d * (l - (wide[0] - past[0]) / 2) + n * .75, d, wide[0] + past[0], (0.0, half)), (b + e * ((wide[1] - past[1]) / 2) + m * .75, e, wide[1] + past[1], (half, 1.0))):
+                    made.append([*map(float, (at[0], y + high / 2, at[1], way[0], way[1], w, high)), s, LIT, seed, *part])
+                y += high + rng.uniform(.3, .8)
+            if len(made) > before:
+                taken.setdefault(i, [0.0, 0.0])[1] = wide[0] + .6
+                taken.setdefault(k, [0.0, 0.0])[0] = wide[1] + .6
+    return made, taken
+
+
 def spots(lat: float, lon: float, frame, year: int | None, reach: float = 700):
     """The bright places within reach of a world, on its own ground: (name, x, z, how far they go, and the rest of the table)."""
     for name, la, lo, r, *more in BRIGHT:
@@ -62,8 +98,15 @@ def spots(lat: float, lon: float, frame, year: int | None, reach: float = 700):
                 yield name, float(x), float(z), r, *more[:-1]
 
 
+def _free(m, n, k: int, near, tree) -> bool:
+    """Does the front of house k with its middle at m look on a street or a square, and not into the next house or down an alley?"""
+    ray = shapely.LineString([m + n * .8, m + n * 16])
+    return not any(near[q].height > 5 for q in tree.query(ray, predicate="intersects") if q != k)
+
+
 def hang(w, jobs, year: int | None = None) -> list[list[float]]:
-    """The boards of a world, each [x, y, z of its middle, dx, dz to the right of whoever reads it, width, height, shape, how it is lit, seed]."""
+    """The boards of a world, each [x, y, z of its middle, dx, dz to the right of whoever reads it, width, height, shape, how it is lit, seed], and
+    for the two halves of one that runs round a corner, which follow each other, from where to where in the picture each goes."""
     here = list(spots(w.frame.lat, w.frame.lon, w.frame, year))
     if not here:
         return []
@@ -76,8 +119,16 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
             before = len(made)
             if (j.min_height or 0) > 3 or j.height < 7 or j.tags.get("what") in ("church", "chapel", "statue") or j.poly.distance(shapely.Point(cx, cz)) > reach:
                 continue
-            for i, (a, d, l) in enumerate(_fronts(j.poly)):
-                a, d, n = _outward(j.poly, a, d, l)
+            sides = [(*_outward(j.poly, a, d, l), l) for a, d, l in _fronts(j.poly)]
+            free = [_free(a + d * l / 2, n, k, near, tree) for a, d, n, l in sides]
+            bent, taken = _bends(sides, free, np.random.default_rng(abs(j.seed) + 31), share, j.ground + 5.2, j.ground + min(j.height - .6, high * 1.05)) if share > .5 else ([], {})
+            dist = float(np.hypot(*(mid - j.poly.centroid.coords[0])))
+            made += [[dist, *q] for q in bent]
+            for i, (a, d, n, l) in enumerate(sides):
+                if i in taken:  # what the corners leave of it
+                    a, l = a + d * taken[i][0], l - sum(taken[i])
+                    if l < 4:
+                        continue
                 m = a + d * l / 2
                 far = float(np.hypot(*(mid - m)))
                 if far > reach:
@@ -126,7 +177,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                         y += H + rng.uniform(.35, 1.3)
                         if not head and rng.random() < .16:
                             break
-                for _ in range(rng.poisson(blades * l / 9)):  # what stands out over the pavement
+                for _ in range(0 if i in taken else rng.poisson(blades * l / 9)):  # what stands out over the pavement
                     W = rng.uniform(.8, 1.5)
                     H = min(W * rng.uniform(2.6, 6), j.height - 4.5)
                     y = j.ground + rng.uniform(3.6, max(3.7, min(j.height - H, 13)))

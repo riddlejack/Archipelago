@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, suburb, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, suburb, surface, talus, things, touches, tract, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -319,6 +319,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
+    relief.crisp(w, lambda g: seen(lambda fr, g: dem.ground(fr, g, cc, own), g))
 
     # --- the map
     try:
@@ -607,6 +608,7 @@ def _classes(w: World):
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
+    w.data["hung"] = cliffs.hung(w)
     w.note("ground materials", "inferred", "Overture land use, WorldCover, slope", "texture close up is invented; its colour is measured")
 
 
@@ -1028,10 +1030,10 @@ def _trees(w: World):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
         r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(U[:, 0], U[:, 1]))
         ground = w.data["classes"][0][::2, ::2][r, c]
-        ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH))
+        ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH)) & ~suburb.mown(w, U[:, 0], U[:, 1])
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
-    T = T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])]
+    T = suburb.in_strips(w, T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])])
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1450,6 +1452,7 @@ def build(w: World, log=None) -> World:
         log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)
     roads.ease(w)
+    tract.plan(w, log)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
@@ -1506,6 +1509,7 @@ def build(w: World, log=None) -> World:
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
+    drywall.mapped(w)
     things.hems(w)
     things.backs(w)
     paving.lay(w)

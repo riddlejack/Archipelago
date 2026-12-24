@@ -282,6 +282,8 @@ def shape(w) -> None:
             new = np.where((~sea & town | pier) & (h < 30), np.maximum(np.maximum(new, np.where(sea, 0, h)), QUAY), new)
         cliffs.put(w, r, new - curve + level)
         w.data["dry"][r], w.data["sea"][r] = (rock | sand) & sea, sea & ~rock & ~sand
+        if r == 0:
+            w.data["skerry"] = rock & sea & ~pier & ~mole  # rock that stands out in what the map calls the sea, and nobody built
         gy, gx = np.gradient(ndimage.gaussian_filter(new, 1), g.cell)
         foot = ~sea & ~town & (new < 6) & (np.hypot(gx, gy) < .4) & (back < 80)  # and sand all the way in to whatever stops it
         if cover is not None:

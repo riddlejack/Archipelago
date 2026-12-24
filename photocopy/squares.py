@@ -12,6 +12,7 @@ from scipy import ndimage, spatial
 
 from . import embank, surface
 
+SLAB = 1.52  # metres from joint to joint of poured walks, as paving.ts draws them
 CELL = 2.0  # how far apart the points are: the ground is not flat
 MOST = 160_000  # square metres of it at most, the nearest first
 PINHOLE = 6.0  # square metres
@@ -125,14 +126,28 @@ def heading(poly, fronts) -> tuple[float, float]:
     return way, float(line[0] @ np.array([-math.sin(way), math.cos(way)]))
 
 
-def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True) -> None:
+def _beside(line, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How far along a line points lie, and across it, where the middle of slab one thousand is."""
+    c = shapely.get_coordinates(line)[:, :2]
+    long = [(c[tip] - c[by]) / max(math.dist(c[tip], c[by]), 1e-6) * 3 for tip, by in ((0, 1), (-1, -2))]
+    line, at = shapely.LineString(np.concatenate([[c[0] + long[0]], c[1:-1], [c[-1] + long[1]]])), shapely.points(p.astype(float))  # (it goes on straight past its ends)
+    s = shapely.line_locate_point(line, at)
+    a, b = (shapely.get_coordinates(shapely.line_interpolate_point(line, np.clip(s + o, 0, line.length)))[:, :2] for o in (-.05, .05))
+    d = (b - a) / np.maximum(np.hypot(*(b - a).T), 1e-9)[:, None]
+    m = shapely.get_coordinates(shapely.line_interpolate_point(line, s))[:, :2]
+    return s, d[:, 0] * (p - m)[:, 1] - d[:, 1] * (p - m)[:, 0] + 1000.5 * SLAB
+
+
+def lay(w, houses: list, found: list, tint, high: float, along=None, poured=()) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
     its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
-    Without `fronts` its courses run as it does itself, whatever houses stand by."""
+    `along`: lines down the middle of walks among gardens;
+    the courses run along those, and else as each piece does itself, whatever houses stand by. `poured`: which of `found` are one sheet of concrete, whose joints lie far apart."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
-    fronts = (shapely.STRtree(houses) if len(houses) and fronts else None, houses)
+    fronts = (shapely.STRtree(houses) if len(houses) and along is None else None, houses)
+    lines = shapely.STRtree(along) if along else None
     walls = embank.cut(w) if found else None
     beside = [*houses, *(g for g, _ in found), *(w.data.get("open") or []), *(w.data.get("walks") or []), *([walls] if walls is not None else [])]
     for first, count, *_ in w.data.get("kerb_runs") or []:
@@ -148,6 +163,13 @@ def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True) ->
         told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
         if told is not None:  # somebody has seen which way its courses run
             way, off = math.radians(told - 90), 0.0
+        line = None
+        if along is not None:  # numbered from a thousand, by which the viewer knows a garden's path (paving.ts)
+            mid = shapely.get_coordinates(g) @ [-math.sin(way), math.cos(way)]
+            off = float(mid.min() + mid.max()) / 2 - 1000 * SLAB
+            by = {int(k): along[k].intersection(g).length for k in lines.query(g, predicate="intersects")} if lines is not None else {}
+            if by and g.area < 1.9 * max(by.values()) + 1:  # one slab from edge to edge
+                line = along[max(by, key=by.get)]
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
             if g.is_empty:
@@ -177,7 +199,9 @@ def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True) ->
         if len(rim):
             a, b = held.query(shapely.points(p[rim]), predicate="dwithin", distance=.35)
             near[np.setdiff1d(rim, rim[a[b != mine]])] = 0
-        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), p @ [co, si], p @ [-si, co] - off, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
+        apart_ = 1 / 7 if mine - len(houses) in poured else 1
+        u, v = _beside(line, p) if line is not None else (p @ [co, si], p @ [-si, co] - off)
+        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), u * apart_, v * apart_, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
         I.append(which.ravel().astype(np.uint32) + n)
         n += len(p)
     if P:

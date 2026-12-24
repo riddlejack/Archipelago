@@ -108,16 +108,32 @@ def test_boards_hang_on_the_fronts_of_bright_places_only():
             self.frame = geo.Frame(lat, lon)
 
     def street(w):
-        jobs = [buildings.Job(shapely.box(x, z, x + 28, z + 30), 0, 0, 50.0, 0, None, None, fa.FAMILIES["tenement"], x + z, True, {}) for x in range(-120, 121, 30) for z in (-45, 15)]
+        jobs = [buildings.Job(shapely.box(x, z, x + 28, z + 30) - shapely.box(x + 27.7, z + 29.6, x + 28, z + 30), 0, 0, 50.0, 0, None, None, fa.FAMILIES["tenement"], x + z, True, {}) for x in range(-120, 121, 30) for z in (-45, 15)]
         return screens.hang(w, jobs)
     assert street(Here(48.0, 2.0)) == []
     made = street(Here(40.7577, -73.9857))
     assert len(made) > 20
-    for x, y, z, dx, dz, wide, high, shape, lit, seed in made:
+    for x, y, z, dx, dz, wide, high, shape, lit, seed, *_ in made:
         assert abs(dx * dx + dz * dz - 1) < 1e-6 and y - high / 2 > 3 and (wide / high < 6 or shape == screens.TICKER)
         if shape != screens.BLADE:  # it faces the street between the two rows, or an end of them
             n = np.array([-dz, dx])
             assert not any(shapely.box(a, b, a + 28, b + 30).contains(shapely.Point(*(np.array([x, z]) + n * 3))) for a in range(-120, 121, 30) for b in (-45, 15))
+    # some run round a corner: two halves of one picture, one after the other, that meet at their edges in the open air before it
+    halves = [(p, q) for p, q in zip(made, made[1:]) if len(p) > 10 and p[10] == 0]
+    assert halves and sum(len(q) > 10 for q in made) == 2 * len(halves)
+    for p, q in halves:
+        assert p[1] == q[1] and p[6:10] == q[6:10] and 0 < p[11] == q[10] < 1 == q[11]
+        assert abs(p[5] / (p[5] + q[5]) - p[11]) < 1e-6 and abs((p[5] + q[5]) / p[6] / screens.SHAPES[p[7]] - 1) < .6
+        # the front of a board is .225 m before its middle
+        ends = [np.array([b[0], b[2]]) + side * np.array(b[3:5]) * b[5] / 2 + .225 * np.array([-b[4], b[3]]) for b, side in ((p, 1), (q, -1))]
+        assert np.hypot(*(ends[0] - ends[1])) < .03
+        assert p[3] * q[3] + p[4] * q[4] < .9
+    # and no other board stands where they do
+    flat = [b for b in made if b[7] < screens.BLADE]
+    for i, b in enumerate(flat):
+        for c in flat[:i]:
+            if abs(b[3] * c[3] + b[4] * c[4]) > .99 and abs((c[0] - b[0]) * -b[4] + (c[2] - b[2]) * b[3]) < .3 and abs(b[1] - c[1]) < (b[6] + c[6]) / 2 - .02:
+                assert abs((c[0] - b[0]) * b[3] + (c[2] - b[2]) * b[4]) > (b[5] + c[5]) / 2 - .02
     assert not list(screens.spots(40.7577, -73.9857, geo.Frame(40.7577, -73.9857), 1890))
 
 

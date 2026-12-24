@@ -257,6 +257,10 @@ def test_no_trunk_stands_in_the_road():
     assert abs(P[0, 1] - 4.15 - .022 * 18) < 1e-3 and P[0, 3] == 5
     assert P[1, 3] == 0
     assert (P[2:] == T[2:]).all()
+    bush = np.array([[0, 3, 3, 2], [10, 3, 9, 4]], np.float32)  # and no bush hangs over a drive, though a crown may
+    P = trees.off_road(bush, np.array([True, True]), [(road, 2.5, True)])
+    assert P[0, 1] > 2.5 + .8 * 2 and (P[1] == bush[1]).all()
+    assert (trees.off_road(bush, np.array([True, True]), [(road, 2.5)]) == bush).all()
 
 
 def test_no_tree_on_tundra_or_high_ice_but_in_high_towns():

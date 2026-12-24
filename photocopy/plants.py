@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import floor as underfoot, flora, garden, library, surface, trees, water
+from . import floor as underfoot, flora, garden, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -438,6 +438,9 @@ def ground(w) -> tuple[np.ndarray, int]:
             likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
             out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
+    if (hung := w.data.get("hung")) is not None and hung.shape == out.shape:  # and in a wall of rock no picture from above shows them
+        out = np.where(hung & (out == 0), (45 + 130 * np.random.default_rng(37).random(out.shape) ** 2).astype(np.uint8), out)
+        n += int(hung.sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of
@@ -668,6 +671,8 @@ def pack(w, out) -> dict:
         low[r[on] * n // fine, c[on] * n // fine] = 255
     if w.data.get("paved"):  # nor on a road or between kerbs, whatever the ground's coarser map says lies there: no stone, no tuft in the gutter
         low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
+    if strips := suburb.strips(w):  # a town mows between kerb and sidewalk
+        low[(low <= 253) & (surface.rasterize([(q, 1) for q in strips], w.grids[0]) > 0)] = 254
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate([np.column_stack([q, np.zeros((len(q), 5 - q.shape[1]))]) for q in shown]), w.grids[0]

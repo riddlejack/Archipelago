@@ -3,10 +3,12 @@
 // REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "whose": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13", "profile": true, "stops": true}],
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
+// "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
+// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there.
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -409,8 +411,17 @@ function busiest(profile, by = 1) {
   return { own: top(sum, 45), withCalled: top(sumAll, 70) };
 }
 
+/** Throws away the shaders that Chrome and macOS have kept: ours, on a Mac that is gone after this. */
+async function forget() {
+  await rm(profile, { recursive: true, force: true });
+  if (!process.env.GITHUB_ACTIONS || process.platform !== 'darwin') return;
+  const gone = execSync('d="$(getconf DARWIN_USER_CACHE_DIR)"; find "$d" -type d -name "com.apple.metal*" -prune -print -exec rm -rf {} + 2>/dev/null | wc -l').toString().trim();
+  log(`${gone} stores of shaders emptied`);
+}
+
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
+  if (place.cold) await forget();
   const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine, !!place.stops);
   const cdp = place.profile && engine === 'chrome' ? await browser.newCDPSession(page) : null;
   if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 1000 }); }
@@ -434,6 +445,7 @@ async function visit(place, engine) {
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    if (place.brief) return { opened, there, stops, pipes, steps, trouble };
     return { opened, there, stops, pipes, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];

@@ -5,7 +5,7 @@
   "within": 900,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [67.9324, 13.088], "bearing": 330, "tilt": 0, "up": 60, "when": "2025-06-12T17:00"},
+  "view": {"at": [67.9324, 13.088], "bearing": 330, "tilt": 1.5, "up": 60, "when": "2025-06-12T17:00"},
   "touches": [
     {"story": "People have traded fish here since 1743. In December 1941 German soldiers burned part of the village, in revenge for a British raid on these islands. Some 35 years later a Norwegian weekly named Reine the most beautiful village in the country.", "title": "Burned, and the most beautiful", "at": "67.93240,13.08800", "why": "told in Wikipedia's article on Reine"}
   ]

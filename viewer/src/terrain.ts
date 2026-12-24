@@ -113,8 +113,8 @@ class RingMesh {
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone: that would be more than sixteen textures)
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && stone) ? null : floor_, index < 3 ? grain : null, afar);
+    // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone or a finer sheet: that would be more than sixteen textures)
+    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || finer?.fine)) ? null : floor_, index < 3 ? grain : null, afar);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -431,9 +431,11 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // and past the last one drawn by itself they are still told apart, as light and dark no broader than a pixel or two. The eye looks
     // along the ground, so a pixel is long and narrow: as wide as it is narrow is how fine they are, and three looks go down its length
     const told = stones.mul(smoothstep(16, 45, dist)).mul(smoothstep(900, 350, dist)).toVar();
+    // the open slopes of a dry land have rubble and single bushes on them for as far as one can see, here close and there thin: without them they are suede
+    if (afar?.column) told.assign(max(told, smoothstep(180, 500, dist).mul(smoothstep(14000, 7000, dist)).mul(smoothstep(0.70, 0.84, n.y)).mul(smoothstep(0.25, 0.75, texture(noiseTexture(), p.xz.div(410)).g).mul(0.7).add(0.35))));
     If(told.greaterThan(0.01), () => {
       const flat = length(dx.xz).lessThan(length(dy.xz)), slim = select(flat, dx.xz, dy.xz), long = select(flat, dy.xz, dx.xz).toVar();
-      const wide = log2(clamp(length(slim).mul(1.1), 0.03, 1.2)).toVar(), whole = floor(wide).toVar();
+      const wide = log2(clamp(length(slim).mul(1.1), 0.03, afar?.column ? 3.5 : 1.2)).toVar(), whole = floor(wide).toVar();
       const at = (l: N) => { const t = exp2(l).mul(256), look = (k: number) => texture(noiseTexture(), p.xz.add(long.mul(k)).div(t)).level(0).a; return look(-0.33).add(look(0)).add(look(0.33)).div(3).sub(0.5); };
       const grain = mix(at(whole), at(whole.add(1)), fract(wide)).toVar();
       col.mulAssign(min(grain, grain.mul(2.9)).add(0.04).mul(told).add(1)); // what shows is the dark between them, more than any bright stone
@@ -536,7 +538,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     // living and loose ground is matt; paving and rock shine a little
     pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
-    pS.assign(open.mul(max(hides, buried)).div(n.y.mul(0.5).add(0.5)).min(1));
+    // (a hollow that is more than a pixel wide from hundreds of metres off is lit by its own other side: it is dark, never black)
+    pS.assign(max(open.mul(max(hides, buried)), smoothstep(80, 400, dist).mul(0.2)).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
   })();
