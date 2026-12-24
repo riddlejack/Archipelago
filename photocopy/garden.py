@@ -24,7 +24,7 @@ MULCH = np.array([.088, .066, .048], np.float32)
 # kind | latin | form | leaf | height | how far apart | how much of it | flowers=colours@months | what it is in winter: green, twigs, gone
 BEDS = {
     "cool": """
-        hydrangea | Hydrangea macrophylla | hydrangea | #527d33 | .7-1.2 | .72 | 7 | #d9c2dc #c22c56 #dd86ac #a184c6 #e6e2cf #d8bcd0 #8f9ed6 @6-9 | twigs
+        hydrangea | Hydrangea macrophylla | hydrangea | #527d33 | .75-1.15 | .94 | 7 | #c9a3d4 #c22c56 #dd7aa6 #8f72c2 #e6e2cf #b02a6a #7d8fd4 @6-9 | twigs
         rose | Rosa × hybrida | rosebush | #3f6530 | .55-1.0 | .6 | 1.3 | #b3182a #e58aa4 #ece2c4 #e07a3c @5-10 | twigs
         lavender | Lavandula angustifolia | lavender | #7c8a6c | .35-.55 | .48 | 1 | #7a68b8 @6-8 | green
         shasta daisy | Leucanthemum × superbum | aster | #46682f | .4-.7 | .42 | .7 | #ece9de @6-8 | gone
@@ -458,7 +458,7 @@ def _fill(b, share: np.ndarray, apart: np.ndarray, rng, full: bool, rise=None, o
     for v in sorts:  # and whoever planted it bought two or three colours for a bed, not one of each, and set like by like
         rows = np.flatnonzero(of == v)
         rows = rng.choice(rows, min(3, len(rows)), replace=False)
-        w = slow(len(rows), (.4, .6, .9, 1.3))
+        w = slow(len(rows), (.9, 1.4, 2., 2.8))
         which[species == v] = rows[(w * .55 + rng.gumbel(size=w.shape) * .06).argmax(1)][species == v]
     wide = apart[which] * (1 if full else 1.5)
     cell, held, out = float(apart.max()) * 1.5, {}, []

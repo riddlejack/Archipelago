@@ -60,12 +60,13 @@ def test_hydrangeas_fill_a_bed_in_san_francisco_and_not_in_london():
     assert held(37.802, -122.419) > .6 > .35 > held(51.5, -.1)
 
 
-def test_a_bed_keeps_to_a_few_colours_set_like_by_like():
+def test_a_bed_keeps_to_a_few_colours_set_in_small_groups():
     got = garden._fill(shapely.box(0, 0, 16, 12), np.full(7, 1.), np.full(7, .7), np.random.default_rng(5), True, None, np.zeros(7, int))
     p, q = got[:, :2], got[:, 2]
     near = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + 99 * np.eye(len(p))
     assert 2 <= len(np.unique(q)) <= 3
-    assert np.mean(q[near.argmin(1)] == q) > .75
+    alike, chance = np.mean(q[near.argmin(1)] == q), ((np.unique(q, return_counts=True)[1] / len(q)) ** 2).sum()
+    assert chance + .15 < alike < .85  # two to four of a colour side by side: not dealt out one by one, and no carpet of one
 
 
 def test_a_bed_on_a_bank_is_planted_as_close_along_its_slope():
@@ -95,7 +96,7 @@ def test_a_bed_is_dug_and_planted_within_its_edge():
     assert (k == FIELD).sum() * .0625 == pytest.approx(32, rel=.2)
     p = garden.plant(w)
     A = p["stand"]
-    assert len(A) > 20 and set(A[:, 0].astype(int)) == set(range(len(p["kinds"])))
+    assert len(A) > 15 and set(A[:, 0].astype(int)) == set(range(len(p["kinds"])))
     assert shapely.contains_xy(BED.geom, A[:, 1], A[:, 2]).all()
     assert any(n[0] == "garden beds" and n[1] == "inferred" for n in w.notes)
 
