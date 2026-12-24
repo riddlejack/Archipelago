@@ -98,3 +98,10 @@ def test_a_palace_on_a_street_is_a_house():
     rng = np.random.default_rng(4)
     name = lambda n: fa.choose({"names": {"primary": n}, "subtype": "entertainment"}, 24, 2400, "italy", rng, .3, old=True).name
     assert name("Palazzo Pamphilj") == "palazzo" and name("Palazzo Vecchio") != "palazzo" and name("Teatro Valle") != "palazzo"
+
+
+def test_the_square_before_a_great_cathedral_is_old():
+    B = lambda i, g, **p: SimpleNamespace(geom=g, props={"id": str(i), **p})
+    blocks = [B(1, shapely.box(0, 0, 150, 70), **{"class": "cathedral"}), B(2, shapely.box(-100, -120, 0, -70), num_floors=5, height=30.0), B(3, shapely.box(600, 0, 700, 60), num_floors=5)]
+    w = SimpleNamespace(data={"near": {"building": blocks}}, frame=SimpleNamespace(latlon=lambda x, z: (np.full(len(x), 45.46), np.full(len(x), 9.19))))
+    assert quarters.old(w, "italy", np.array([[-50., -95.], [650., 30.]])).tolist() == [True, False]

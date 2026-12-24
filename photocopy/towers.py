@@ -622,8 +622,17 @@ def ward_wall(j, M, look, rng):
     for a, b, k in ((back[0], face[0], 0), (face[-1], back[-1], -1)):
         M.upright(a, b, foot[k], y, y, BLANK)
     o.moulding(M, face, [(0, y - .28), (.14, y - .14), (.14, y), (0, y + .02)], False, TRIM)
-    o.battlements(M, face, y, h=1.25, thick=.5, closed=False, step=2.9, proud=.05)
-    return y + 1.3, False, True
+    coped = [(0, y - .05), (.04, y), (.04, y + 1.12), (-.24, y + 1.42), (-.60, y + 1.12), (-.60, y - .05)]
+    for p, q in zip(face, face[1:]):  # no teeth on a wall that was built for guns: a solid parapet with a sloping coping, and a gap to fire through
+        L = float(np.hypot(*(q - p)))
+        d = (q - p) / max(L, 1e-6)
+        cut = [(0.0, L)] if L < 7 else [(0.0, L / 2 - .5), (L / 2 + .5, L)]
+        for u0, u1 in cut:
+            o.moulding(M, [p + d * u0, p + d * u1], coped, False, BLANK)
+        for u, way in ((L / 2 - .5, 1), (L / 2 + .5, -1)) if len(cut) > 1 else ():
+            a, b = p + d * u, p + d * u - m[0] * .6
+            M.upright(*((a, b) if way > 0 else (b, a)), y, y + 1.12, y + 1.12, BLANK)
+    return y + 1.4, False, True
 
 
 def ward_turret(j, M, look, rng):
