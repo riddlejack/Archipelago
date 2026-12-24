@@ -21,6 +21,9 @@ export const BARE = 0;
 /** How far a crowd reaches past its edge, metres. */
 export const EDGE = 26;
 
+/** People come to see something, by day: not a district with a stream of people on every pavement. */
+export const sight = (c: CrushDoc): boolean => c.hours[11] > 0.9 && c.hours[6] < 0.2 && !c.scramble;
+
 /** 1 in the thick of it, less and less past its edge. */
 export function thick(c: CrushDoc, x: number, z: number): number {
   const [ax, az, bx = ax, bz = az] = c.at, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / Math.max(1e-6, dx * dx + dz * dz)));
