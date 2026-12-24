@@ -76,3 +76,36 @@ def test_a_flat_east_end_and_a_tower_over_the_crossing():
     assert S.square and S.lantern and S.lantern[2] == 70 and S.fleche is None
     M = gothic.raise_(S, False)
     assert np.isfinite(np.array(M.P)).all() and np.array(M.P)[:, 1].max() > 70
+
+
+def outline(turn=0.0):
+    """A great church as a map draws one that nobody has taken apart: nave, transept, broad choir with a round end, buttresses all along."""
+    def box(a, b, c, d):
+        return shapely.box(a, b, c, d)
+    choir = shapely.union_all([box(35, -14, 52, 14), shapely.Point(52, 0).buffer(14)])
+    g = shapely.union_all([box(0, -9, 24, 9), box(23, -21, 36, 21), choir])
+    teeth = [box(u - .6, -10.6, u + .6, 10.6) for u in range(3, 22, 5)] + [box(u - .6, -15.6, u + .6, 15.6) for u in range(40, 52, 5)]
+    teeth += [shapely.affinity.rotate(box(64, -.6, 68, .6), t, origin=(52, 0)) for t in range(-75, 80, 15)]
+    return shapely.affinity.rotate(shapely.union_all([g, *teeth]), turn, origin=(0, 0))
+
+
+@pytest.mark.parametrize("turn", [0, -20, 35])
+def test_a_church_is_read_off_its_outline(turn):
+    g = outline(turn)
+    spin = lambda q: shapely.affinity.rotate(q, turn, origin=(0, 0))
+    parts = [(dict(height=79, roof_height=20, roof_shape="pyramidal"), spin(shapely.box(19, -1.5, 22, 1.5))), (dict(height=53, roof_height=13, roof_shape="pyramidal"), spin(shapely.box(14, -6, 26, 6))),
+             (dict(height=38, roof_height=6, roof_shape="gabled"), spin(shapely.box(27, -4.7, 37, 4.7))), (dict(height=79), g)]
+    S = gothic.guess(dict(height=79), g, parts, 5.0, dict(front="gable", rose=0))
+    assert abs(S.cross[0] - 29.5) < 1.5 and S.lantern[0] == S.cross[0], "the tower stands over the crossing, though it was drawn from the air and leans"
+    assert S.choir[2] == 38 and S.ridge < 40 - 10, "a choir higher than its nave, and a tower clear of the nave by its own breadth"
+    assert S.choir[0][0][0] > S.steps[0][0] + 3 and 45 < S.long < 58 and not S.square
+    assert S.helm == 53 and S.fleche[1] == 79
+    P = np.array(gothic.raise_(S, False).P)
+    assert np.isfinite(P).all() and 80 < P[:, 1].max() < 90
+    bare = gothic.guess({}, g, [], 5.0, dict(front="gable", rose=0))
+    assert 22 <= bare.ridge < 32 and bare.fleche[1] > bare.ridge * 1.3 and bare.choir
+
+
+def test_a_plain_hall_is_no_great_church():
+    assert gothic.guess(dict(height=20), shapely.box(0, 0, 60, 20), [], 0.0, {}) is None
+    assert gothic.guess(dict(height=20), shapely.union_all([shapely.box(0, 0, 60, 20), *[shapely.box(u, -1, u + 1, 21) for u in range(2, 58, 5)]]), [], 0.0, {}) is None, "no arms"
