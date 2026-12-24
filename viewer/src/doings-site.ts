@@ -12,6 +12,8 @@ type XZ = [number, number];
 
 /** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
 const ELBOW = 15;
+/** … and how far those who only walk through its picture. */
+const STRIDE = 12;
 /** The first picture of a place has a clear foreground: strangers begin where they are a part of the scene and nobody studies a face or a hand. */
 const FIRST = 25;
 /** `more`: so much further than usual. */
@@ -34,6 +36,8 @@ export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?
 };
 /** Nobody stands right before any of them, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), ELBOW);
+/** Whoever walks by comes nearer than whoever stands about: a main street with nobody on it is no street. */
+export const passing = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), STRIDE);
 /** The same for people, who keep further off from the view that is seen first. */
 export const company = (doc: WorldDoc): Clear => {
   const near = arrival(doc), v = doc.photos.length ? undefined : doc.views?.[0], far = v ? before([{ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 }], v.clear ?? FIRST) : null;

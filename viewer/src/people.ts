@@ -86,9 +86,9 @@ export type Worn = Pick<SpotDoc, 'wear' | 'cover' | 'kin'>;
 /** what is laid as cloth over whoever sits in it (robes.py) */
 const ROBES = /^(vestment|bishop|choir)$/;
 /** what is done with hands laid flat, on something or against one another */
-const FLAT = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
+const FLAT = /^(sit|sitStair|sitStairLean|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** what leaves one free to look about */
-const LOOKS = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
+const LOOKS = /^(sit|sitStair|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 /** from how much colour on a top is noticed (of 255), and how many metres it is to be from the next like it */
