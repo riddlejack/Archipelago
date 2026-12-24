@@ -553,6 +553,11 @@ def make(a):
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
+    if t is None and not s and look is None and not getattr(a, "alone", False):  # the hour that people chose for this very place
+        from . import earth
+        if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
+            t = datetime.fromisoformat(q["view"]["when"])
+            print(f"  no hour was asked for: {q['name']} as the shared world shows it, {t:%-d %B %Y, %H:%M}")
     when, chosen = _local(*at, t), False
     if t is None and not s:  # nobody has said when: a real day with weather worth seeing the place in
         from .sources import weather
@@ -576,6 +581,7 @@ def make(a):
     if not getattr(a, "alone", False):
         from . import earth
         shared, places = earth.laid(*at, _there(*at, when))
+        w.data["places"] = places
         w.data["touches"] = shared + w.data["touches"]  # whoever builds the world has the last word
         if shared:
             who = list(dict.fromkeys(h for q in reversed(places) for h in q["by"]))
