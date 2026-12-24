@@ -258,9 +258,9 @@ def _block(H: _Heap, A, B, k, y0, y1, rng, cap) -> None:
         H.quad(q if k > 0 else q[::-1], [(u, 0), (u + long, 0), (u + long, .4), (u, .4)], K.STONE, GRANITE, 5.0)
 
 
-def _tower(w, q, way: np.ndarray | None, y: float | None, rng, i: int):
+def _tower(w, q, way: np.ndarray | None, y: float | None, rng, i: int, gates=()):
     """A watchtower: a hall of brick on a foot of granite, a door where the way comes in and where it goes out, arched windows between, a platform with a breastwork on top, and on some
-    a small house for the guard."""
+    a small house for the guard. `gates`: where the way crosses its outline."""
     from . import things
     c = q.centroid
     e = np.asarray(q.exterior.coords)
@@ -280,10 +280,22 @@ def _tower(w, q, way: np.ndarray | None, y: float | None, rng, i: int):
     n = max(2, round(L / 3.2))
     arch = lambda long, k: {"wide": .82, "tall": 1.45, "foot": 1.0, "head": "round", "every": round((long - 1.6) / k, 2), "ring": [.24, .04]}
     x, z = L / 2, W / 2
+
+    def end(s: int) -> list[dict]:
+        """The wall across the way, on the side `s` of the hall: with its door where the way comes, or windows if none does"""
+        at = [(float((g - (c.x, c.y)) @ a) / L * s, float((g - (c.x, c.y)) @ (-a[1], a[0])) / L) for g in map(np.asarray, gates)]
+        at = [v for u, v in at if u > x - 2.2 and abs(v) < z - .4]
+        wall = lambda u, v, **k: {"is": "wall", **B, "from": [s * (x - t / 2), s * v], "to": [s * (x - t / 2), s * u], "tall": tall, "thick": t, **k}
+        lo, hi = -z + t, z - t  # (told so that its outer face looks out: from high to low on the side of +x)
+        if not at:
+            return [wall(lo, hi, holes=door if s < 0 and not len(gates) else arch(W - 2 * t, 2))]
+        mid = float(np.clip(s * at[0], lo + 1.0, hi - 1.0))
+        half = min(mid - lo, hi - mid)
+        rest = [(lo, mid - half), (mid + half, hi)]
+        return [wall(mid - half, mid + half, holes=door), *[wall(u, v) for u, v in rest if v - u > .05]]
     parts = [{"is": "block", **S, "size": [L + .5, max(-low - .45, .5), W + .5], "at": [0, low, 0], "top": .985}, {"is": "block", **S, "stones": 5.0, "size": [L + .62, .16, W + .62], "at": [0, -.20, 0]},
              {"is": "wall", **B, "from": [-x, z - t / 2], "to": [x, z - t / 2], "tall": tall, "thick": t, "holes": arch(L, n)}, {"is": "wall", **B, "from": [x, -z + t / 2], "to": [-x, -z + t / 2], "tall": tall, "thick": t, "holes": arch(L, n)},
-             {"is": "wall", **B, "from": [x - t / 2, z - t], "to": [x - t / 2, -z + t], "tall": tall, "thick": t, "holes": door if inside else arch(W - 2 * t, 2)},
-             {"is": "wall", **B, "from": [-x + t / 2, -z + t], "to": [-x + t / 2, z - t], "tall": tall, "thick": t, "holes": door},
+             *end(1), *end(-1),
              {"is": "block", **S, "stones": .40, "colour": PAVED, "size": [L - 2 * t + .1, .1, W - 2 * t + .1], "at": [0, -.08, 0]},
              {"is": "block", **B, "size": [L - .1, .5, W - .1], "at": [0, tall - .02, 0]}, {"is": "block", **S, "stones": 5.0, "size": [L + .30, .14, W + .30], "at": [0, tall + .28, 0]}]
     top = tall + .48
@@ -324,12 +336,13 @@ def stand(w, out) -> int:
         c = t.centroid
         if math.hypot(c.x, c.y) > reach or t.area < 9:
             continue
-        way = y = None
+        way, y, gates = None, None, []
         for r in R:
             on = np.flatnonzero(r["room"] == i)
             if len(on):
                 way, y = r["P"][on[-1]] - r["P"][on[0]] + 1e-6, float(r["y"][on[0]])
-        M = _tower(w, t, way, y, np.random.default_rng(i + 40), i)
+                gates += [r["P"][k] for k, more in ((on[0], on[0] > 2), (on[-1], on[-1] < len(r["P"]) - 3)) if more]
+        M = _tower(w, t, way, y, np.random.default_rng(i + 40), i, gates)
         out.join(M)
         if math.hypot(c.x, c.y) < 200:
             w.data.setdefault("in_the_way", []).extend(things.in_the_way(M, w.height))
@@ -344,10 +357,12 @@ def views(w, reach: float) -> list[tuple]:
     from . import sight
     if not (all_ := runs(w)):
         return []
+    squares = w.data["great_wall"]["squares"]
+    T = np.array([(t.centroid.x, t.centroid.y, math.sqrt(t.area) * .62) for t in squares]).reshape(-1, 3)
     whole = np.vstack([np.column_stack([r["P"][:, 0], r["y"] + 1.0, r["P"][:, 1]]) for r in all_])[::4]
     g, best = w.grids[0], []
     for r in all_:
-        P, s, inside = r["P"], r["s"], shapely.union_all([t.buffer(6) for t in w.data["great_wall"]["squares"]])
+        P, s, inside = r["P"], r["s"], shapely.union_all([t.buffer(6) for t in squares])
         for i in range(8, len(P) - 8, max(1, round(15 / STEP))):
             far = float(np.hypot(*P[i]))
             if far > reach or not g.contains(*P[i], 6) or inside.contains(shapely.Point(P[i])):
@@ -360,6 +375,11 @@ def views(w, reach: float) -> list[tuple]:
             seen = ahead.copy()
             seen[ahead] = v.sees(whole[ahead], .3)
             bear, up = np.degrees(np.arctan2(to[:, 0], -to[:, 2])), np.degrees(np.arctan2(to[:, 1], np.maximum(d, 1)))
+            off = T[:, :2] - P[i]
+            away, side = np.hypot(*off.T), np.degrees(np.arctan2(off[:, 0], -off[:, 1]))
+            for dist, b, half in zip(away, side, T[:, 2]):  # a tower stands before what is behind it
+                if 1 < dist < 400:
+                    seen &= ~((np.abs((bear - b + 180) % 360 - 180) < math.degrees(math.atan2(half, dist))) & (d > dist + half))
             for e in (-1, 1):
                 j = int(np.clip(i + e * round(20 / STEP), 0, len(P) - 1))
                 along = math.degrees(math.atan2(P[j, 0] - P[i, 0], P[i, 1] - P[j, 1]))
@@ -370,6 +390,9 @@ def views(w, reach: float) -> list[tuple]:
                     # so many metres of it, each worth less the further off it is; and rather up to it than down on it
                     much = float((4 * STEP * np.minimum(1, 120 / d[at])).sum())
                     rise = float(np.median(up[at]))
+                    fore = np.abs((side - along - turn + 180) % 360 - 180) < 26
+                    much -= 260 * bool((fore & (away < 32)).any())  # nothing but the wall of the next tower
+                    much += 60 * bool((fore & (away > 45) & (away < 220)).any())
                     best.append((6 + 2 * min(much / 260, 1) + .5 * float(np.clip(rise / 10, -1, 1)) - .012 * abs(turn) - .45 * far / reach, *map(float, P[i]), (along + turn) % 360, float(np.clip(rise, -10, 13)) + 3, None, "The Great Wall"))
     best.sort(key=lambda q: -q[0])
     out = []
