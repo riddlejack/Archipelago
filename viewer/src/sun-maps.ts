@@ -60,6 +60,8 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
   shape = 0;
   /** how far off a surface each map is asked, metres: half a pixel of it. More, and a shadow stands away from the foot that throws it. */
   readonly lifts = Array.from({ length: MAPS }, () => ({ value: 0.06 }));
+  /** how wide a pixel of each is, metres */
+  readonly texels = new Array<number>(MAPS).fill(0);
   private high = 1;
   private readonly was = new THREE.Vector3();
   private readonly down = new THREE.Vector3(0, -1, 0);
@@ -146,6 +148,7 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
       c.y = Math.round(c.y / texel) * texel;
       c.z = top + C.near;
       this.wide[i] = r;
+      this.texels[i] = texel;
       this.lifts[i].value = Math.min(0.06, texel * 0.5);
       const o = s._cameras[i];
       o.position.copy(c).applyMatrix4(this.turn);
