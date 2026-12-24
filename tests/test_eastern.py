@@ -54,7 +54,7 @@ def test_halls_and_galleries_stand_as_high_as_they_are_said_to(poly):
     w, raw = _world("CN"), _court(["太和殿", "中和殿", "保和殿", "太和门"], 45.0)
     raw[1] = (raw[1][0], shapely.affinity.translate(poly, 0, 45), True)
     eastern.mark(w, raw)
-    p = {**raw[1][0], "eastern": eastern.halls(w, raw)[0] | {"great": poly.area > 2000}}
+    p = {**raw[1][0], "eastern": eastern.halls("CN", raw)[0] | {"great": poly.area > 2000}}
     p["height"] = eastern.rise(poly, poly.area > 2000)
     kin, f = landmarks.look("temple", p, "china", poly.area, 7, "CN", 39.9)
     top = build_one(Job(poly, 0.0, 0.0, p["height"], 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0][:, 1].max()
@@ -75,3 +75,42 @@ def test_a_japanese_castle_is_a_keep_of_many_roofs_on_a_stone_foot():
     for near in (True, False):
         top = build_one(Job(raw[0][1], 0.0, 0.0, 46.4, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0][:, 1].max()
         assert 42 < top < 52
+
+
+def _pieces(at=0.0):
+    b = lambda x, z: shapely.box(-x, at - z, x, at + z)
+    wood = lambda h, q, **k: ({"height": h, "facade_material": "wood", **k}, q)
+    return [({"height": 9.0, "facade_material": "stone"}, b(32, 19)), wood(21.0, b(28, 15)), ({"height": 24.0, "min_height": 21.0, "roof_shape": "skillion"}, b(30, 17)),
+            wood(27.0, b(24, 11)), ({"height": 35.0, "min_height": 27.0, "roof_shape": "hipped"}, b(27, 14))]
+
+
+def test_a_hall_that_somebody_drew_in_pieces_stands_as_they_have_it():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    g = shapely.box(-32, -19, 32, 19)
+    q = eastern.drawn(g, _pieces())
+    assert (q["stand"], q["height"], q["eave"], q["great"]) == (9.0, 26.0, 12.0, True)
+    w, raw = _world("CN"), _court(["太和殿", "中和殿", "保和殿", "太和门"], 45.0)
+    raw[0] = ({**raw[0][0], "parts": _pieces(-11.5)}, shapely.box(-32, -30.5, 32, 7.5), True)
+    eastern.mark(w, raw)
+    p = raw[0][0]
+    assert "parts" not in p
+    kin, f = landmarks.look("temple", p, "china", 2432, 7, "CN", 39.9)
+    P = build_one(Job(raw[0][1], 0.0, 0.0, p["height"], 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0]
+    assert 33 < P[:, 1].max() < 38 and P[:, 1].min() > -2
+
+
+def test_an_outline_of_stone_alone_is_a_terrace_in_steps_with_stairs():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    b = lambda h, r: ({"height": h, "facade_material": "stone"}, shapely.box(-r, -r, r, r))
+    parts = [b(3.0, 50), b(6.0, 45), b(9.0, 40), ({"height": 3.0, "facade_material": "stone", "roof_shape": "skillion"}, shapely.box(-4, 50, 4, 58))]
+    g = shapely.box(-50, -50, 50, 58)
+    q = eastern.drawn(g, parts)
+    assert [h for h, _ in q["steps"]] == [3.0, 6.0, 9.0] and not q["great"]
+    p = {"id": "t", "height": 9.0, "eastern": {**eastern._coat("CN", True, ""), **q}}
+    kin, f = landmarks.look("temple", p, "china", g.area, 7, "CN", 39.9)
+    P = build_one(Job(g, 0.0, 0.0, 9.0, 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0]
+    assert 9 < P[:, 1].max() < 11
+    foot = P[(P[:, 2] > 57) & (np.abs(P[:, 0]) < 4.1)]
+    assert len(foot) and foot[:, 1].max() < .1  # the stairs come down to the court

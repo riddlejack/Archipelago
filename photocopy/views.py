@@ -459,10 +459,10 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     tall = np.array([max(float(f.props.get("height") or 0), float(w.height(*c, "top")[0] - w.height(*c)[0])) for f, c in zip(near, mid)])
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
-    all_ = [({**f.props, "name": f.name}, f.geom, True) for f in near]
-    halls = eastern.halls(w, all_) | eastern.keeps(w, all_)  # (the map has no height for the Hall of Supreme Harmony)
+    all_ = eastern.outlines(w.data["near"], near)
+    halls = eastern.halls(w.place.get("cc") or "", all_) | eastern.keeps(w, all_)  # (the map has no height for the Hall of Supreme Harmony)
     for i, q in halls.items():
-        tall[i] = max(tall[i], q["height"])
+        tall[i] = max(tall[i], q["height"] + q.get("stand", 0))
     out = []
     listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]

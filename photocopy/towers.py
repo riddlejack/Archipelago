@@ -812,6 +812,35 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
+    if hall and hall.get("steps"):  # a terrace of marble in steps, a rail along each
+        for h, b in hall["steps"]:
+            for q in getattr(b, "geoms", [b]):
+                P = ms.corners(q.simplify(.1))
+                o.slab(M, P, y0, g + h, TRIM)
+                if near and q.area > 300:
+                    o.balustrade(M, np.array(P) - o.mitre(P, True) * .35, g + h, h=1.2, closed=True, fine=False, every=2.4, budget=1500)
+        for h, b in hall["ramps"]:  # up from the court to the step whose edge they touch
+            P = ms.corners(shapely.minimum_rotated_rectangle(b))
+            at = [q for k, q in hall["steps"] if k >= h - .6]
+            up = sorted(range(4), key=lambda i: min((q.distance(shapely.Point(P[i])) for q in at), default=0))[:2]
+            if len(P) != 4 or (up[0] - up[1]) % 4 == 2:
+                continue
+            y = [g + (h if i in up else max((k for k, q in hall["steps"] if q.distance(shapely.Point(P[i])) < .8 and k < h - .6), default=0)) for i in range(4)]
+            o.pane(M, [(P[i][0], y[i] + .02, P[i][1]) for i in range(4)], TRIM, (b.centroid.x, g - 50, b.centroid.y))
+            for i in range(4):
+                k = (i + 1) % 4
+                M.upright(P[i], P[k], y0, y[i], y[k], TRIM)
+        return g + hall["height"], False, False
+    if hall and hall.get("stand") is not None:
+        lift, own = hall["stand"], {k: v for k, v in hall.items() if k not in ("stand", "foot", "over")}
+        over = hall["over"]
+        if lift > .4 and hall["foot"] is not None:  # the block of a gate, or the stone a hall stands on
+            gate = lift > 6 and hall["foot"].area > 1.25 * over.area
+            o.slab(M, ms.corners(hall["foot"].simplify(.1)), y0, g + lift, BLANK if gate else TRIM)
+        if over.area > 6:
+            kin = replace(j, poly=over, ground=g + lift, base=g + lift - .1, height=hall["height"], tags={**j.tags, "height": hall["height"], "eastern": own}, edges=None)
+            return temple(kin, M, look, rng)
+        return g + lift, False, False
     slim = (H or 0) / math.sqrt(A) > 1.3 and not hall
     if slim or re.search(r"pagoda|tower|塔|tahoto|stupa", name, re.I) and A < 500:  # a pagoda
         side = math.sqrt(A)
@@ -845,7 +874,7 @@ def temple(j, M, look, rng):
         return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
-    eave = float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
+    eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
     rect = shapely.minimum_rotated_rectangle(j.poly)
     q = [tuple(p) for p in ms.corners(rect if A > 0.7 * rect.area else j.poly.convex_hull.simplify(0.4))]
     inner = [tuple(p) for p in np.array(q) - o.mitre(q, True) * min(1.5, 0.1 * W)]
@@ -885,7 +914,10 @@ def temple(j, M, look, rng):
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
         q, y = q2, y + W * 0.24
-    top = irimoya(j, M, q, y, look.pitch, near)
+    pitch = look.pitch
+    if hall and H:  # as steep as it takes to come to the height that is known
+        pitch = float(np.clip((g + H - y - .9) / (.875 * (roofs.principal(shapely.Polygon(q))[2])), .36, .95))
+    top = irimoya(j, M, q, y, pitch, near)
     return top, j.laser is not None, False
 
 
