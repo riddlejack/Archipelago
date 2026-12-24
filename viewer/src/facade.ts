@@ -258,8 +258,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
         const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).mul(oneMinus(smoothstep(0.26, 0.5, dot(wall, vec3(0.21, 0.72, 0.07))).mul(0.62))).mul(oneMinus(sheet1)).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster, and hardly on pale brick, where every patch would show
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
-        const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
-        col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
+        // (a mason works from a scaffold: a stretch of a few windows by a floor or two, its edge a brick this way or that. By a cloud's outline it was lichen on a tower's wall)
+        const lift1 = floor(whole.y.add(where2.mul(0.5)).div(4.9)).toVar(), stretch1 = floor(whole.x.add(where2.mul(0.7)).div(6.3).add(h1(lift1.add(seed.mul(17))).mul(3))), high0 = smoothstep(26, 44, f8.y.sub(f8.x)).toVar();
+        const mended = step(h2(stretch1.add(seed.mul(29)), lift1.mul(1.7)), 0.17), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
+        col.mulAssign(mix(vec3(1), mix(vec3(0.90, 0.89, 0.88), vec3(1.07, 1.05, 1.03), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
         // old brick up close is never one red. A brick in fifty lay next to the fire and is dark, another was hardly baked; soot stays where no rain comes, under the eaves above all;
         // and a pale haze lies in clouds: salt that came out of the wall, or the last of a paint that somebody once gave the ground floor
         If(clay.mul(old).greaterThan(0.05), () => {
@@ -267,7 +269,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const fire1 = mix(float(0.97), mix(mix(float(1), float(0.62), step(one1, 0.018)), float(1.18), step(0.975, one1)), apart1);
           const black1 = texture(noiseTexture(), vec2(u.div(6.1).add(seed.mul(7)), p.y.div(38))).g.toVar(), high1 = f8.y.sub(p.y).toVar();
           const soot1 = max(smoothstep(float(0.8).add(black1.mul(4.5)), 0.0, high1), smoothstep(0.52, 0.80, black1.mul(0.55).add(where2.mul(0.45))).mul(0.85).mul(oneMinus(smoothstep(32, 60, f8.y.sub(f8.x)).mul(0.65))) /* (a tower is washed by every rain) */).toVar();
-          const once1 = step(h1(seed.add(61)), 0.45).mul(smoothstep(4.6, 3.4, y.add(where2.mul(2).sub(1)))).mul(smoothstep(0.48, 0.72, where1.mul(0.7).add(blot.mul(0.3)))).mul(0.55), salt1 = smoothstep(0.62, 0.80, where2.mul(0.6).add(blot.mul(0.4))).mul(0.30).toVar();
+          const once1 = step(h1(seed.add(61)), 0.45).mul(smoothstep(4.6, 3.4, y.add(where2.mul(2).sub(1)))).mul(smoothstep(0.48, 0.72, where1.mul(0.7).add(blot.mul(0.3)))).mul(0.55), salt1 = smoothstep(0.62, 0.80, where2.mul(0.6).add(blot.mul(0.4))).mul(0.30).mul(oneMinus(high0)).toVar();
           const share1 = max(once1, salt1).mul(oneMinus(soot1.mul(0.6))).toVar(), speck1 = texture(noiseTexture(), vec2(u.div(0.43).add(seed), p.y.div(0.31))).r;
           const crust1 = share1.mul(speck1.mul(0.5).add(0.6)).mul(mix(float(1), h1(one1.mul(971)).mul(0.5).add(0.75), apart1)).toVar(); // (a haze that wanders over the bricks, never spots on single ones)
           const by1 = clay.mul(old).toVar();
