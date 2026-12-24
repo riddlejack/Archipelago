@@ -26,13 +26,14 @@ def words(number, several, among, colour, size, plan) -> dict:
         "gallery": ({"from": at2, "to": at2, "wide": size(40), "tall": size(40)},
                     {"foot": number(-30, 850), "roof": number(.2, 20), "sides": several(side, side), "aisle": several(number(0, 12), number(0, 12)), "every": number(1, 12), "gables": number(0, 1), "dark": colour, "turned": among(True, False)}),
         "prasat": ({"wide": size(60), "tall": size(120)}, {"at": at3, "body": number(.1, .7), "tiers": number(1, 9, True), "left": number(0, 1), "doors": number(0, 4, True)}),
+        "naga": ({"from": at2, "to": at2}, {"foot": number(-30, 850), "tall": size(5), "heads": several(among(True, False), among(True, False))}),
         "stair": ({"size": several(size(200), size(80), size(200))}, {"at": at3, "steps": number(2, 90, True), "cheeks": number(0, 6)}),
     }
 
 
 def build(M, p: dict) -> tuple[float, float]:
     """Into the kit, in the axes of the thing; and the spot a `turn` goes round."""
-    return {"podium": _podium, "gallery": _gallery, "prasat": _prasat, "stair": _stair}[p["is"]](M, p)
+    return {"podium": _podium, "gallery": _gallery, "prasat": _prasat, "stair": _stair, "naga": _naga}[p["is"]](M, p)
 
 
 def _shade(c: str, k: float) -> str:
@@ -99,6 +100,60 @@ def _stair(M, p: dict) -> tuple[float, float]:
                 o.moulding(M, _outward(q), [(u * h / m * .4, y + k - h / m + h / m * v) for u, v in PLAIN], True, BLANK)
                 M.level(q, y + k, BLANK)
     return x, z
+
+
+def _naga(M, p: dict) -> tuple[float, float]:
+    """A railing in the shape of a snake: its body lies on low blocks, and at an end it rears up into a fan of seven heads."""
+    a, b, y, H = np.array(p["from"], float), np.array(p["to"], float), float(p.get("foot", 0)), float(p.get("tall", .95))
+    L, stone = float(np.hypot(*(b - a))), M.wear[BLANK]
+    d = (b - a) / L
+    n = np.array([-d[1], d[0]])
+    put = lambda u, v, s: (float(a[0] + d[0] * u + n[0] * s), y + v, float(a[1] + d[1] * u + n[1] * s))
+    r = .24 * H
+    many = max(round(L / (3.0 * H)), 2)
+    for i in range(many):
+        u, w = .55 * H + (L - 1.1 * H) * i / (many - 1), .23 * H
+        for k, y0, y1 in ((1.25, 0, .14 * H), (1.0, .14 * H, .46 * H), (1.2, .46 * H, .58 * H)):
+            o.slab(M, [put(u + e * w * k, 0, f * w * k)[::2] for e, f in ((-1, -1), (1, -1), (1, 1), (-1, 1))], y + y0, y + y1, BLANK)
+    turn = np.linspace(0, o.TAU, 9)
+    ring = lambda u, v, w, h, up: ([put(u - math.cos(t) * h * up, v + math.cos(t) * h * (1 - up * .5), math.sin(t) * w) for t in turn], [(n[0] * math.sin(t) - d[0] * math.cos(t) * up, math.cos(t), n[1] * math.sin(t) - d[1] * math.cos(t) * up) for t in turn])
+    rows = [ring(u, .76 * H, r, r * .92, 0) for u in np.linspace(0, L, max(round(L / 6), 1) + 1)]
+    P, N = np.array([q[0] for q in rows]), np.array([q[1] for q in rows])
+    U = np.stack(np.meshgrid(np.linspace(0, o.TAU * r, 9), np.linspace(0, L, len(rows))), 2)
+    flip = float(np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]) @ N[0, 0]) < 0
+    o.sheet(M, P[:, ::-1] if flip else P, N[:, ::-1] if flip else N, BLANK, U[:, ::-1] if flip else U)
+    for on, u, k in zip(p.get("heads", (True, True)), (0.0, L), (-1.0, 1.0)):
+        if not on:
+            o.pane(M, [put(u, .76 * H + math.cos(t) * r * .92, math.sin(t) * r) for t in turn[:-1]], BLANK, put(L / 2, .76 * H, 0))
+            continue
+        # the hood: a flat stone with seven points, that leans out a little; before each point a neck and a head
+        tops = [(math.radians(18 * i), 1.0 - .016 * i * i) for i in range(-3, 4)]
+        T, w0 = 2.25 * H, .34 * H
+        at = lambda c, q, s: put(u + k * (.12 * H + .16 * q + s), .30 * H + q, c)
+        edge = [(-w0, 0), (-w0 * 1.05, .22 * T)]
+        for i, (c, q) in enumerate(tops):
+            m = lambda t, f: (math.sin(t) * f * T * .62, .30 * T + math.cos(t) * f * T * .62)
+            edge += [m(c - math.radians(8), q * .96), m(c, q * 1.12), m(c + math.radians(8), q * .96)]
+        edge += [(w0 * 1.05, .22 * T), (w0, 0)]
+        mid = (0, .45 * T)
+        for (c0, q0), (c1, q1) in zip(edge, edge[1:] + edge[:1]):
+            for s, far in ((.13 * H, -9), (-.13 * H, 9)):
+                o.pane(M, [at(*mid, s), at(c0, q0, s), at(c1, q1, s)], BLANK, at(*mid, far))
+            o.pane(M, [at(c0, q0, .13 * H), at(c1, q1, .13 * H), at(c1, q1, -.13 * H), at(c0, q0, -.13 * H)], BLANK, at(*mid, 0))
+        for c, q in tops:
+            e = np.array([math.sin(c), math.cos(c)])
+            f = np.array([e[1], -e[0]])
+            base, w = np.array([0, .30 * T]), .085 * H * 1.5
+            for s0, s1, near, wide, out in ((.12, .88 * q, .20, .55, .13), (.70 * q, 1.0 * q, .42, .95, .13)):  # the neck, then the head that looks out over it
+                lo, hi = base + e * T * .62 * s0, base + e * T * .62 * s1
+                q4 = [lo - f * w * wide, lo + f * w * wide, hi + f * w * wide, hi - f * w * wide]
+                front = [at(*(v + (0, -.02 * H)), near * H) for v in q4]
+                back = [at(*v, out * H * .5) for v in q4]
+                o.pane(M, front, BLANK, at(*lo, -9))
+                for i in range(4):
+                    o.pane(M, [front[i], front[(i + 1) % 4], back[(i + 1) % 4], back[i]], BLANK, at(*((lo + hi) / 2), .1 * H))
+    m = (a + b) / 2
+    return float(m[0]), float(m[1])
 
 
 # ------------------------------------------------------------------------------------------------ the gallery
@@ -283,7 +338,7 @@ def _prasat(M, p: dict) -> tuple[float, float]:
     # the tiers draw in as a bud does: hardly at first, then fast. Each has a cornice that hangs out, and stone leaves standing on it
     e = np.linspace(0, 1, n + 1)
     level = body + (H * .88 - body) * (1 - (1 - e) ** 1.22)
-    wide = lambda t: R * (1 - .84 * t ** 2.1)
+    wide = lambda t: R * (1.02 - .86 * t ** 1.62)
     spans = [(y + body * .80, y + body, R)] + [(y + float(level[i]), y + float(level[i + 1]), wide((i + .55) / n)) for i in range(n)]
     for i, (y0, y1, r) in enumerate(spans):
         if (y1 - y) / H > left:
@@ -298,7 +353,7 @@ def _prasat(M, p: dict) -> tuple[float, float]:
         _wear(M, stone)
         if i == len(spans) - 1 or (spans[i + 1][1] - y) / H > left:
             if left < 1:
-                _rubble(M, x, z, y1, r * .85, stone, rng)
+                _rubble(M, x, z, y1, r * .95, stone, rng)
             break
         nxt = spans[i + 1]
         up = (nxt[1] - nxt[0]) * (.86 if i else .74)
@@ -308,7 +363,7 @@ def _prasat(M, p: dict) -> tuple[float, float]:
                 a, b = a * r * 1.0, b * r * 1.0
                 _leaf(M, x + a * c - b * s, z + a * s + b * c, math.atan2(a * s + b * c, a * c - b * s) if abs(b) > .1 else k * math.pi / 2, y1, up * (1 if big > 1.2 else .86) * rng.uniform(.8, 1.08), .17 * r * big, stone)
     if left >= 1:
-        r, y0, h = wide(1.0) * 1.35, y + H * .88, H * .12
+        r, y0, h = wide(1.0) * 1.12, y + H * .88, H * .12
         _wear(M, stone)
         o.lathe(M, (x, z), [(r * .9, y0), (r * 1.25, y0 + .10 * h), (r * 1.25, y0 + .16 * h), (r * .85, y0 + .28 * h), (r * 1.05, y0 + .36 * h), (r * .98, y0 + .46 * h), (r * .6, y0 + .56 * h), (r * .74, y0 + .64 * h), (r * .4, y0 + .78 * h), (r * .2, y0 + .9 * h), (0, y0 + h)], 20, BLANK, sweep=o.TAU, crease=.7, lobes=12, depth=.08)
     return x, z
@@ -351,9 +406,10 @@ def _porch(M, c, w, y: float, half: float, H: float, rise: float, stone, door: b
 
 def _rubble(M, x: float, z: float, y: float, r: float, stone, rng) -> None:
     """What is left on top of a tower that fell: a few courses here, one there."""
-    for _ in range(26):
-        a, k = rng.uniform(0, o.TAU), r * rng.uniform(.25, 1.0)
-        s, h = r * rng.uniform(.18, .36), r * rng.uniform(.08, .42) * (1.3 - k / r)
+    lean = rng.uniform(0, o.TAU)  # it fell to one side: the other stands higher
+    for _ in range(34):
+        a, k = rng.uniform(0, o.TAU), r * rng.uniform(.2, 1.0)
+        s, h = r * rng.uniform(.16, .36), r * rng.uniform(.10, .50) * (1.25 - .8 * k / r) * (1 + .7 * math.cos(a - lean))
         cx, cz, t = x + k * math.cos(a), z + k * math.sin(a), rng.uniform(-.2, .2)
         q = [(cx + s * (i * math.cos(t) - j * math.sin(t)), cz + s * .8 * (i * math.sin(t) + j * math.cos(t))) for i, j in ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5))]
         o.slab(M, q, y - .05, y + h, BLANK)

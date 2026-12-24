@@ -52,10 +52,10 @@ Whole kinds of building that stand in many places have words of their own:
 
     amphitheatre   a Roman one, whole or in ruins, from its two ovals and its number of bays: arena.py
     iwan, chattri, cupola    the great niche, the domed kiosk and the swelling dome of Mughal India and Persia: mughal.py
-    podium, gallery, prasat, stair    platform, vaulted gallery, lotus tower and steep stair of the Khmer: khmer.py
+    podium, gallery, prasat, stair, naga    platform, vaulted gallery, lotus tower, steep stair and snake railing of the Khmer: khmer.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
-cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief).
+cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) and "weathered" (cut stone black with lichen, as in wet heat).
 """
 
 from __future__ import annotations
@@ -79,9 +79,10 @@ from . import paifang
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
-STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0}
+STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0, K.LICHEN: .55}
+MASONRY = {K.ROCK, K.STONE, K.CONCRETE, K.BRICK, K.RUBBLE, K.PLASTER, K.PRECAST, K.MARBLE, K.CARVED, K.LICHEN}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -652,6 +653,20 @@ def _flowers(M, line, foot: float, tall: float, wide: float, colours: list) -> N
     M.wear = {BLANK: leaf, TRIM: leaf}
 
 
+def _beam(M: K.Kit, a, b, wide: float, deep: float) -> None:
+    """A straight piece of stone from one point to another."""
+    d = (b - a) / max(float(np.linalg.norm(b - a)), 1e-6)
+    side = np.cross(d, (0, 1, 0) if abs(d[1]) < .985 else (0, 0, 1))
+    side /= np.linalg.norm(side)
+    up, m = np.cross(side, d) * deep / 2, (a + b) / 2
+    side = side * wide / 2
+    for u, v in ((side, up), (up, side)):
+        for s in (-1, 1):
+            o.pane(M, [a + u * s - v, b + u * s - v, b + u * s + v, a + u * s + v], BLANK, m)
+    for e in (a, b):
+        o.pane(M, [e - side - up, e + side - up, e + side + up, e - side + up], BLANK, m)
+
+
 def _part(p: dict) -> K.Kit:
     stuff = STUFF[p["of"]]
     if stuff == K.STOREYS and p.get("front"):
@@ -691,7 +706,7 @@ def _part(p: dict) -> K.Kit:
         o.statue(M, own, at[1], float(p["tall"]), 0.0, int(p.get("which", 0)))
     elif s in ("iwan", "chattri", "cupola"):
         own = mughal.build(M, p)
-    elif s in ("podium", "gallery", "prasat", "stair"):
+    elif s in ("podium", "gallery", "prasat", "stair", "naga"):
         own = khmer.build(M, p)
     elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
         w, h = (float(v) for v in p["size"])
@@ -732,7 +747,10 @@ def _part(p: dict) -> K.Kit:
     else:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])
-        M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), SORTS[p.get("sort", "box")], BLANK)
+        if stuff in MASONRY and p.get("sort", "box") == "box":  # the page draws a member as steel, rivets and all
+            _beam(M, a, b, float(p["wide"]), float(p.get("deep", p["wide"])))
+        else:
+            M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), SORTS[p.get("sort", "box")], BLANK)
     if isinstance(stuff, K.Front) and M.T:
         _whole_bays(M, stuff.bay)
     return moved(M, float(p["turn"]), about=own) if p.get("turn") else M

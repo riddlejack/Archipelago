@@ -18,6 +18,7 @@ OLD = [
     {"is": "gallery", "of": "stone", "from": [-20, 0], "to": [20, 0], "wide": 3, "tall": 5, "sides": ["windows", "pillars"]},
     {"is": "prasat", "of": "carved", "wide": 9, "tall": 24},
     {"is": "stair", "of": "stone", "size": [3, 9, 6], "steps": 30},
+    {"is": "naga", "of": "weathered", "from": [-20, 3], "to": [20, 3], "tall": 1},
 ]
 
 
@@ -41,6 +42,14 @@ def test_an_amphitheatre_fills_its_oval_and_leaves_the_sand_free():
     inside = (P[:, 0] / 31) ** 2 + (P[:, 2] / 16) ** 2 < 1
     assert not (inside & (P[:, 1] > 1)).any()
     assert arena.pit(OVAL) is None and arena.pit(OVAL | {"cellars": 6})[1] == 6
+
+
+def test_a_bar_of_stone_is_no_steel_member():
+    bar = {"is": "bar", "from": [0, 1, 0], "to": [6, 1, 0], "wide": 0.4, "deep": 0.2}
+    k, P, N, T = made(bar | {"of": "stone"})
+    assert not k.members and len(T) == 12 and np.allclose(np.ptp(P, 0), (6, 0.2, 0.4))
+    assert (((P - (3, 1, 0)) * N).sum(1) > 0).all()
+    assert len(made(bar | {"of": "metal"})[0].members) == 1
 
 
 def test_the_same_ruin_each_time():

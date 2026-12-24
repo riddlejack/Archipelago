@@ -53,7 +53,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -281,7 +281,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     const above = p.y.sub(foot).toVar();
     const lie = vec2(u, v.negate()).toVar(), gx = dFdx(lie).toVar(), gy = dFdy(lie).toVar();
 
-    If(stuff.lessThan(1.5).or(stuff.equal(BRICK)).or(stuff.equal(RUBBLE)), () => { // ------------------------------ stones laid in courses
+    If(stuff.lessThan(1.5).or(stuff.equal(BRICK)).or(stuff.equal(RUBBLE)).or(stuff.equal(LICHEN)), () => { // ------------------------------ stones laid in courses
       const rock = flag(stuff, ROCK).toVar(), brick = flag(stuff, BRICK).toVar(), rubble = flag(stuff, RUBBLE).toVar();
       const even = select(brick.greaterThan(0.5), float(0.075), max(size, 0.12)).toVar(), guess = floor(v.div(even)).toVar();
       // rough courses are as high as the quarry's blocks came: each bed lies a little over or under its even place
@@ -301,10 +301,10 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // red sandstone that was carved where it stands, or left standing: its beds show as bands, from cream to plum, that swing up and down
       const living = oneMinus(laid).mul(oneMinus(max(brick, rubble))).mul(smoothstep(2.1, 2.9, tone.r.div(max(tone.b, 0.02)))).toVar();
       If(living.greaterThan(0.01), () => {
-        const sway = texture(noiseTexture(), vec2(u.div(23), v.div(31))).rg.sub(0.5).toVar(), h = p.y.add(sway.x.mul(3.4)).add(p.x.add(p.z).mul(0.045)).toVar();
+        const sway = texture(noiseTexture(), vec2(u.div(23), v.div(31))).rg.sub(0.5).toVar(), h = p.y.add(sway.x.mul(1.6)).add(p.x.add(p.z).mul(0.045)).toVar();
         const thick = texture(noiseTexture(), vec2(u.div(97), h.div(8.3))).r, thin = texture(noiseTexture(), vec2(u.div(61), h.div(2.1))).g, veins = texture(noiseTexture(), vec2(u.div(37), h.div(0.53))).b.sub(0.5).mul(smoothstep(0.08, 0.02, px));
         const band = thick.mul(0.5).add(thin.mul(0.5)).add(veins.mul(0.25)).toVar();
-        col.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.60, 0.60), vec3(1.16, 1.24, 1.26), smoothstep(0.34, 0.66, band)), living.mul(0.62)));
+        col.mulAssign(mix(vec3(1), mix(vec3(0.72, 0.60, 0.60), vec3(1.16, 1.24, 1.26), smoothstep(0.34, 0.66, band)), living.mul(0.50)));
         run.assign(mix(run, float(0.45), living.mul(0.5)));
       });
       // From afar the upright joints of rough stone close up, and of the level ones only stretches show, where the course over them hangs out
@@ -365,6 +365,15 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.assign(mix(col, col.mul(vec3(0.62, 0.60, 0.56)), smoothstep(0.55, 0.95, blot.mul(0.45).add(run.mul(0.55))).mul(oneMinus(afar.mul(0.6))).mul(0.42)));  // (from afar few and faint: crossed with the courses they would make a plaid)
       col.mulAssign(oneMinus(smoothstep(0.15, 0.75, n.y.negate()).mul(oneMinus(brick)).mul(0.42))); // rain never washes what hangs over: soot stays there
       rough.assign(mix(float(0.82), float(0.93), rock));
+      If(stuff.equal(LICHEN), () => { // centuries of rain and heat: a black crust on all that faces the sky, down from every ledge in tongues, and pale rings of lichen on it; what hangs over stays bare
+        const field = texture(noiseTexture(), vec2(u.div(13), v.div(8.3))).r, tongue = texture(noiseTexture(), vec2(u.div(1.9), v.div(17))).b, rag = texture(noiseTexture(), vec2(u.div(1.3), v.div(0.9))).g, tiny = texture(noiseTexture(), vec2(u, v).div(0.31)).r, course = h1(row.mul(0.417).add(0.63));
+        const crust = smoothstep(0.40, 0.62, field.mul(0.42).add(tongue.mul(0.34)).add(rag.mul(0.24)).add(course.sub(0.5).mul(0.10)).add(n.y.mul(0.24)).add(tiny.sub(0.5).mul(smoothstep(0.03, 0.006, px)).mul(0.12))).toVar();
+        col.assign(mix(col, col.mul(vec3(0.27, 0.27, 0.28)).add(vec3(0.006)), crust.mul(0.80)));
+        const ring = texture(noiseTexture(), vec2(u, v).div(1.07).add(0.31)).g, spot = smoothstep(0.66, 0.74, ring.mul(0.75).add(tiny.mul(0.25))).mul(smoothstep(0.02, 0.006, px).mul(0.6).add(0.25)).toVar();
+        col.assign(mix(col, vec3(0.36, 0.37, 0.33), spot.mul(crust.mul(0.5).add(0.18))));
+        tilt.addAssign(vec2(tiny.sub(0.5), rag.sub(0.5)).mul(0.35).mul(smoothstep(0.02, 0.004, px)));
+        rough.assign(0.95);
+      });
     }).ElseIf(stuff.equal(CONCRETE), () => { // ------------------------------------------ poured between boards, in lifts
       const lift = off(v, 2.4), seamU = off(u, 3.6), board = off(v, 0.15), sB = smoothstep(0.09, 0.02, px), s1 = smoothstep(0.7, 0.1, px);
       const id = h2(floor(u.div(3.6).add(0.5)), floor(v.div(2.4).add(0.5)));

@@ -47,6 +47,9 @@ class Writer:
         return f.name
 
 
+WALLS = .55  # of the light of the sky that a wall of rock takes from the ground at its foot, how much it throws back there
+
+
 def _colour(w: World, W: Writer, r: int) -> str:
     c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1:
@@ -307,7 +310,10 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     rings = []
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
-        sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
+        reach = 80 if r == 0 else 40 * g.cell
+        sky = surface.sky_view(w.top[r], g.cell, reach) if r < 2 else np.ones((g.n, g.n))
+        if r < 2 and (deep := 1 - surface.sky_view(w.ground[r], g.cell, reach)).max() > .4:  # the floor of a gorge is lit by its walls, which the sun reaches higher up
+            sky = np.minimum(sky + WALLS * np.maximum(deep - .25, 0), 1)
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
