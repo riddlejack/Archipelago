@@ -352,7 +352,7 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
     # (whole for tens of metres, and what comes off it comes in shells: few steps, long joints)
     wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 4.6, .26, .06, (84, 90, 5, 38), .010, .14), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 4.2, .28, .06, (80, 88, 4, -40), .010, .22), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
-    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .3, .35), facets(r, 1.0, .04, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .4))),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .35, .4), facets(r, 1.7, .045, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .85))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, lambda r: (quiet(r, .45, .55), crystals(r))),  # (it breaks clean through its crystals: with the scan's own pits it was bark)
 ), True)
 
@@ -388,14 +388,15 @@ kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "gre
     wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .8, .6), turbidite(r, .95, .80, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .6, .3))),
     other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .8, .6), turbidite(r, .75, .70, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .7, .3))),
     block=(rock(scan, "cliff_side", grey=.3), 1, lambda r: (beds(r, .3, .03, spread=.8, slot=.02, fine=.08, tint=.1), grime(r, .12))),
-    again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (over(r, rock(scan, "cliff_side", turn=2, grey=.3), .25, .9), beds(r, .24, .02, spread=.8, slot=.03, fine=.10, tint=.12), grime(r, .12))),
+    again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (quiet(r, 1.1, .6), grime(r, .12))),  # (without beds: grain.ts lays it on the undersides of ledges too, which are beds themselves)
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))
 
-kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.098, .094, .089), .86, dict(
-    wall=(rock(scan, "marble_cliff_01", grey=.93), 2, lambda r: over(r, rock(scan, "marble_cliff_02", grey=.93), .16, .25)),
-    other=(rock(scan, "marble_cliff_03", turn=1, grey=.93), None, lambda r: over(r, rock(scan, "marble_cliff_02", grey=.93), .16, .25)),
-    block=(rock(scan, "marble_cliff_02", cut=(2.2, .3, .3), grey=.93), 1, plain),
+kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.094, .083, .069), .86, dict(
+    # (as it cooled it shrank, and cracked upright and across into rough blocks; rain has rusted it, and it is brown by day where a fresh break is black)
+    wall=(rock(scan, "marble_cliff_01", grey=.8), 1.4, lambda r: (quiet(r, .7, .7), facets(r, 1.0, .26, .16, (76, 88, -82, 5, 14), .014, .5), over(r, rock(scan, "rock_face_03", grey=.8), .8, .4), lichen(r, .16, .35, .7), grime(r, .17, (.03, .12, .4)), streaks(r, .5, .6))),
+    other=(rock(scan, "marble_cliff_03", turn=1, grey=.8), None, lambda r: (quiet(r, .6, .7), facets(r, .8, .22, .16, (80, -86, 3, 12, -74), .014, .55), over(r, rock(scan, "dark_rock_02", grey=.8), .7, .4), lichen(r, .14, .35, .7), grime(r, .17, (.03, .12, .4)), streaks(r, .5, .6))),
+    block=(rock(scan, "rock_face_03", grey=.8), 1, lambda r: (quiet(r, 1.1, .8), facets(r, .3, .03, .14, (78, 88, -80, 6, 15), .003, .4), lichen(r, .022, .4, .5), pits(r, .016, .005, .003, .3), grime(r, .15))),
     skin=(rock(scan, "rock_3", res="8k", cut=(SKIN, .3, .3), grey=.5), 1, plain),
 ), True)
 

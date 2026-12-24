@@ -815,7 +815,7 @@ def _mountain(w, r: int) -> np.ndarray | None:
     seen = w.data.setdefault("rock_greens", [])
     seen += [(float(q), len(v) * g.cell**2 / 21) for q in np.quantile(green, np.linspace(0, 1, 21))]
     q, much = np.array(sorted(seen)).T
-    w.data["rock_grown"] = float(np.interp(q[np.searchsorted(np.cumsum(much), much.sum() / 2)], [1.03, 1.35], [0, 1]))  # stones.grown
+    w.data["rock_grown"] = float(np.interp(q[np.searchsorted(np.cumsum(much), much.sum() / 2)], [1.03, 1.08, 1.17, 1.3], [0, .15, .7, 1]))  # stones.grown (three quarters moss and grass over grey rock, seen as one, are no greener than 1.17)
     v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
     lum = v @ np.array([.3, .6, .1])
     q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
