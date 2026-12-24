@@ -668,7 +668,7 @@ def clock(M, c, d, y, r, dark=False, fine=True):
         for r0, r1 in ((.955, .985), (.60, .635)):
             for i in range(k):
                 M.face([P(A[i], r * r0, 0.13), P(A[i], r * r1, 0.13), P(A[i] + TAU / k, r * r1, 0.13), P(A[i] + TAU / k, r * r0, 0.13)], N, mark)
-        disc(r * .46, 0.13, GILT)
+        disc(r * .27, 0.13, GILT)
     else:
         for i in range(12):
             t, w = i * TAU / 12, 0.035 if i % 3 else 0.055

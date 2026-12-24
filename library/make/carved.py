@@ -714,7 +714,7 @@ def wing(P, root, tip, wide, rows=3):
 
 
 def dial(P):
-    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with its wings thrown up and out, garlands
+    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with its wings half folded, garlands
     climbing its shoulders, and high over it all a crown on crossed keys. One high, and half as wide again."""
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     m = .345  # the middle of the ring
@@ -748,8 +748,12 @@ def dial(P):
         body = np.minimum(body, egg(P, (s * .366, .506, .100), (.031, .041, .036)))
         body = np.minimum(body, egg(P, (s * .362, .518, .088), (.040, .040, .040)) - .005 * np.cos(x * 210) * np.cos(y * 170))
         d = np.minimum(d, body)
-        d = np.minimum(d, wing(P, (s * .400, .400, .035), (s * .730, .520, -.010), .22))
-        d = np.minimum(d, wing(P, (s * .345, .410, .010), (s * .470, .700, -.040), .13, 2))
+        # wings half folded: they come out of its back at the shoulder, droop behind it and run into the scroll, so that ring, angel and scroll are one heap of stone
+        d = blend(d, wing(P, (s * .385, .425, .030), (s * .680, .395, .000), .17), .012)
+        d = blend(d, wing(P, (s * .350, .440, .005), (s * .520, .545, -.030), .12, 2), .012)
+        # cloth that has slipped off its lap, and cloud under it, where else one would see through
+        d = blend(d, limb(P, (s * .330, .170, .030), (s * .640, .130, .020), .085, .060) - .012 * ridge(x * 40 * s + y * 30), .02)
+        d = blend(d, limb(P, (s * .300, .330, .010), (s * .420, .270, .010), .060, .070), .03)
     # the crest: a scrolled shield with the crossed keys behind it and the crown on top, garlands hanging to the ring
     d = np.minimum(d, keys(P, (0, .70, .035), .36))
     d = np.minimum(d, slab(P, (0, .655, 0), (.12, .030, .062), soft=.01))
