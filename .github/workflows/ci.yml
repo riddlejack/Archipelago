@@ -16,6 +16,8 @@ concurrency:
 jobs:
   tests:
     name: ${{ matrix.name }}
+    # a branch of ours has had its run when it was pushed; its pull request need not run all of it again
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 8
     strategy:
@@ -33,10 +35,15 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e ".[test,usd]"
-      - run: python -m pytest -q --durations=5 ${{ matrix.what }}
+      # each of the runner's four cores takes files of its own
+      - run: python -m pytest -q -n 4 --dist loadfile --durations=5 ${{ matrix.what }}
+        env:
+          OPENBLAS_NUM_THREADS: 1
+          OMP_NUM_THREADS: 1
 
   visitor:
     name: Robot visitor
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -55,7 +62,9 @@ jobs:
       - name: Build the viewer
         working-directory: viewer
         run: npm ci --no-audit --no-fund && npm run build
+      # Only where the branches come together: whoever merges builds the page once for all of them. Elsewhere photocopy/web is left alone.
       - name: The viewer that is checked in is the one just built
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m'
         run: test -z "$(git ls-files photocopy/web)" || test -z "$(git status --porcelain photocopy/web | tee /dev/stderr)"
       - name: Build a world and pack it into one file
         run: |
@@ -76,6 +85,7 @@ jobs:
 
   shaders:
     name: Shaders on a real card
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -106,6 +116,7 @@ jobs:
 
   islands:
     name: The six islands
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -128,6 +139,7 @@ jobs:
 
   site:
     name: Shared world site
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:

@@ -88,7 +88,7 @@ export interface FinishSpec {
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
   /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
-  hollow?: { over(p: N, n: N, noise: N, cut?: N): N; warm: N } | null;
+  hollow?: { over(p: N, n: N, noise: N, cut?: N): N; warm: N; sky: N; ground: N } | null;
   /** The lamps nearest to the eye, for the shadows they throw: how many there are, where each stands in the world, and in `tone` its light, with w above nought for one that doesn't count. */
   lamps?: { many: N; at(i: N): N; tone(i: N): N } | null;
 }
@@ -511,18 +511,26 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           }
           const g: N = sum.div(w).toVar();
           const lum: N = max(dot(was, LUMA), 1e-4).toVar();
+          // the light a white thing would send back that has all the sky and none of the sun; by night, when that is next to nothing, twice what the eye is set for
+          const ambient: N = max(exp2(u.middle).mul(2), spec.hollow ? dot(spec.hollow.sky.add(spec.hollow.ground), LUMA).mul(0.5) : float(0));
           // the surface's own colour, near enough: its hue at a middling reflectance
           const own: N = min(was.div(lum), vec3(2.5)).mul(0.32);
           const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004));
           // occlusion keeps a coloured surface's colour: light between two reds is red
           // (a cloud of spray writes no depth: the cracks of the rock behind it are no darker for being looked for through it,
           // and as spray is far brighter than wet rock, the rock's share of the light is less again than its share of the pixel)
-          const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows);
+          const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows).toVar();
+          // and a white one its light: what falls into the folds of a plaster cornice goes to and fro there and most of it comes out again, where a dark one
+          // swallows it (Jimenez et al., the same paper: their fit to many bounces). How white it is, is told by how bright it stands in the shade; in the sun it is not asked
+          const pale: N = lum.div(ambient).min(0.8).mul(float(1).sub(smoothstep(u.sunLum.mul(0.35), u.sunLum, lum))).mul(0.85).toVar();
+          const again: N = left.mul(left.mul(pale.mul(2.0404).sub(0.3324)).add(pale.mul(-4.7951).add(0.6417))).add(pale.mul(2.7552).add(0.6903)).mul(left);
+          left.assign(max(left, again.min(1)));
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
           // (a place that has lost half its sky has most of its light from walls and ground already)
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
           // a corner is never brighter than the open wall beside it, unless what stands before it sends more than that wall has: red rock glowed along every edge
-          const hid: N = left.oneMinus().toVar(), most: N = max(was, own.mul(g.rgb).div(hid.max(0.6))).mul(hid.mul(0.6).oneMinus());
+          const hid: N = left.oneMinus().toVar(), sent: N = g.rgb.div(hid.max(0.6)).toVar(), sunny: N = smoothstep(1.6, 4, dot(sent, LUMA).div(lum));
+          const most: N = mix(was, max(was, own.mul(sent)), sunny).mul(hid.mul(0.6).oneMinus());
           c.rgb.assign(min(was.mul(kept).add(back.mul(shows)), most));
           // an eye that opened for a street in the shade holds back what stands in the sun beside it, as a phone does, or red brick there goes pink
           const over: N = u.middle.sub(uOpened).sub(w4.a).toVar();

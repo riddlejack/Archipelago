@@ -106,3 +106,13 @@ def test_what_is_of_the_wall_s_own_stone_says_so():
     M.box((5, 0), (1, 0), (1, 1), 0, 1)
     U = np.array(M.U)
     assert (U[:20, 0] == buildings.OWN).all() and (np.abs(U[20:, 0] - buildings.OWN) > 50).all()
+
+
+def test_what_is_told_of_a_whole_tower_goes_for_its_parts():
+    from photocopy import houses
+    t = {"area": 1e9, "height": 80.0, "told": {"height": 80.0, "wall": "#b3a896", "piers": [.7, .65, 1]}}
+    k = houses.kin(t)
+    assert "height" not in k and "height" not in k["told"] and k["told"]["wall"] == "#b3a896" and houses.kin(None) == {}
+    from photocopy import facades as fa
+    f = houses.dressed(k, fa.FAMILIES["glass tower"])
+    assert f.pier == .7 and f.proud == .65 and f.every == (1,) and f.walls == ("#b3a896",)

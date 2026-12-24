@@ -13,6 +13,11 @@ const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLE
 async function world(path: string, back: string | null): Promise<void> {
   const app = new App(path.endsWith('/') ? path : `${path}/`);
   (window as unknown as { photocopy: App }).photocopy = app;
+  if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {
+    if (q.has('joined')) return Stage.of(q)?.failed(`the graphics card was lost: ${why}`);
+    if (app.show) history.replaceState(null, '', `#${app.show.view}`); // opened again, it is the same view
+    status.replaceChildren('The graphics card stopped drawing this place. Closing other tabs often helps. ', Object.assign(document.createElement('button'), { textContent: 'Open it again', onclick: () => location.reload() }));
+  };
   app.src.onProgress = (f) => { bar.style.width = `${Math.round(f * 100)}%`; };
   const pick = (d: WorldDoc) => d.photos.find((p) => p.id === q.get('photo')) ?? d.photos[0];
   // the photo shows while the place is still coming

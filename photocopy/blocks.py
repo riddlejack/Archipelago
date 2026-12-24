@@ -54,7 +54,7 @@ class Blocks:
         h = 0 if level is not None else float(np.hypot(b[0], b[2]))
         a = np.array((-b[2] / h, 0, b[0] / h) if h else (.83, 0, .56))
         self.level, self.axes = level is not None, (a, np.cross(b, a) if h else np.array((-a[2], 0, a[0])), b)
-        self.size = (20, 20, 8) if self.level else (13, 17, 4.6) if lie is not None else (15, 19, 8.5)
+        self.size = (20, 20, 8) if self.level else (9, 40, 4.6) if lie is not None else (15, 19, 8.5)
 
     def at(self, p: np.ndarray):
         """The block each point is in, metres to its nearest side, the one across that, and the beds the two are of."""
@@ -145,8 +145,8 @@ def lies(beds):
     return float(np.sin(d) * np.sin(t)), float(np.cos(d)), float(-np.sin(d) * np.cos(t))
 
 
-def set_out(tiles: list, lie=None, level=None) -> list:
-    """Moves the points of a cliff's tiles (points, normals, colours, sky and bareness, quads) onto the faces of its blocks."""
+def set_out(tiles: list, lie=None, level=None, room=None) -> list:
+    """Moves the points of a cliff's tiles (points, normals, colours, sky and bareness, quads) onto the faces of its blocks, by as much of the way as there is `room` for, from 0 to 1 at x and z."""
     if not tiles:
         return tiles
     P, N = (np.vstack([q[k] for q in tiles]).astype(float) for k in (0, 1))
@@ -169,6 +169,8 @@ def set_out(tiles: list, lie=None, level=None) -> list:
     # (what lies back is worn, things stand on it, and a brink is where it was measured)
     much = ramp(N[:, 1], .74, .44) if b.level else ramp(N[:, 1], .95, .75)
     much = much * ramp((N * D).sum(1), .15, .7) * ramp(_from_rim(tiles, P, first), 0, 5)
+    if room is not None:
+        much = much * room(P[:, 0], P[:, 2])
     move = (to(own) * (1 - t) + to(over) * t) * much
     Q = np.vstack([q[4] + o for q, o in zip(tiles, first)])
     new = P + D * move[:, None]

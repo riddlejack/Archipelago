@@ -247,7 +247,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         return v
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak", "bow"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
-             "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
+             "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
@@ -366,9 +366,9 @@ def read(raw: bytes, path: str | None = None) -> dict:
     hold("by", hands)
 
     def view(v):
-        if not isinstance(v, dict) or any(k not in ("at", "bearing", "when") for k in v):
-            raise No("may have: at, bearing, when")
-        for k, f in (("at", pair), ("bearing", number(0, 360)), ("when", moment)):
+        if not isinstance(v, dict) or any(k not in ("at", "bearing", "tilt", "up", "when") for k in v):
+            raise No("may have: at, bearing, tilt, up, when")
+        for k, f in (("at", pair), ("bearing", number(0, 360)), ("tilt", number(-60, 45)), ("up", number(0, 150)), ("when", moment)):
             if k in v:
                 try:
                     f(v[k])
@@ -404,7 +404,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
             touch(t)
             if "parts" in t:
                 from . import things
-                heavy += things.measured(t["parts"])[0]
+                heavy += things.measured(t["parts"])[0] if most < math.inf else 0
                 if heavy > most:
                     raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
                 called = set(re.findall(r"[A-Z0-9]+", str(q.get("name", "")).upper()))
@@ -535,6 +535,17 @@ def kept(raw: bytes, path: str | None = None) -> dict:
         KEPT.reset(was)
 
 
+def listed(raw: bytes, path: str | None = None) -> dict:
+    """A place that was let in once, for a list of them all: every word is read, but its things are not put together to weigh them, which takes a third of a
+    second each and minutes for the whole Earth. Whatever draws a place reads it with `kept`, what somebody sends goes through `better`."""
+    from .things import KEPT
+    was = KEPT.set(math.inf)
+    try:
+        return read(raw, path)
+    finally:
+        KEPT.reset(was)
+
+
 def better(raw: bytes, path: str | None = None, now=None) -> dict:
     """What somebody sends in, by the limits of today. If the place as merged (`now`, or a call that fetches it) is itself over them by now, whoever
     improves it has the room it takes up, and no more."""
@@ -614,7 +625,7 @@ def index(home: Path | None = None) -> list[dict]:
     out = []
     for p in sorted((home or HOME).glob("*/*/place.json")):
         try:
-            q = kept(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+            q = listed(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
         except Refused:
             continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],

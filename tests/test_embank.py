@@ -52,6 +52,14 @@ def test_a_house_built_out_over_the_water_has_the_wall_round_it():
     assert front.intersection(got).length > 25
 
 
+def test_a_bridge_in_the_survey_is_no_wall_across_the_river():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.where((abs(z) < 6) & (abs(x) < 34) & (x > -12), .5, w.data["survey"]).astype(np.float32)  # what the laser left of it
+    embank.lay(w)
+    assert w.data["embanked"] and all(np.all(abs(line[:, 0]) > 27) for line, *_ in w.data["embanked"])
+
+
 def test_open_country_has_no_walls():
     w = quay(3.0)
     w.data["near"]["building"] = w.data["near"]["building"][:2]
@@ -168,3 +176,21 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     things.floors(w)
     across = [w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(q), np.float64(0)))] for q in np.arange(-8.5, 11)]
     assert min(across) > 5.2 and max(across) < 5.45  # neither a ditch under the kerb nor a ridge under the rail
+
+
+def test_the_ground_stays_under_a_floor_of_any_height(monkeypatch):
+    from photocopy import things
+    slab = lambda y: {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 20], "at": [0, y, 0]}
+    for y in (.0, .16, .17, .22, .28, .3):
+        w = quay(2.0)
+        g = w.grids[0]
+        w.data["wet"] = {}
+        w.height = lambda x, z: np.array([5.0])
+        w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+        w.ground[0][:, g.n // 2:] = 5.4  # half of it too low for the floor, and half standing through it
+        monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [slab(y)]}])
+        monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+        things.floors(w)
+        i, j = (int(round(float(v))) for v in g.rc(np.float64(0), np.float64(0)))
+        k = int(6 / g.cell)
+        assert w.ground[0][i - k:i + k, j - k:j + k].max() <= 5 + y + .1 - .055

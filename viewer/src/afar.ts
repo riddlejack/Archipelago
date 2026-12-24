@@ -72,12 +72,12 @@ export class Afar {
       const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60) * (this.massive ? 0.35 : 1))).add(this.massive ? crook(size * 0.42, 1.1).mul(size * 0.16).add(crook(size * 0.13, 2.9).mul(size * 0.055)) : 0).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
-      const cuts = smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))); // (one that lies along the face is no line on it, but a smear)
+      const cuts = (this.massive ? smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))) : smoothstep(0.76, 0.56, abs(dot(n, vec3(across))))); // (one that lies along the face is no line on it, but a smear)
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
-      const dark = exp(min(lo, hi).mul(size).div(seen).pow(this.massive ? 4 : 2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
+      const dark = exp(min(lo, hi).mul(size).div(seen).pow(this.massive ? 4 : 6).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not
@@ -95,7 +95,7 @@ export class Afar {
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
-    const away = smoothstep(0.7, 3, foot).toVar();
+    const away = smoothstep(0.7, 3, foot).toVar(), old = float(0).toVar(); // (`old`: rock without beds, under the lowest of them)
     If(on.greaterThan(0.01), () => {
       if (this.beds) {
         const { low, high } = this.column!, u = s.sub(low).div(high - low).toVar(), tall = max(abs(dx.y), abs(dy.y)).div(high - low).toVar();
@@ -106,7 +106,9 @@ export class Afar {
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
         if (this.column!.lines === 3) {
-          tint.mulAssign(pow(max(line(2).rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
+          const differ = line(2).toVar();
+          old.assign(differ.a.sub(0.502).mul(2).clamp(0, 1));
+          tint.mulAssign(pow(max(differ.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
           open.mulAssign(own.sub(bare).max(0).mul(w).mul(-0.12).add(1));
           face.assign(own);
         }
@@ -121,7 +123,7 @@ export class Afar {
           const lay_ = (k: N, w: N) => {
             const m = exp2(k.mul(2)).mul(LEAST).toVar();
             // rock without beds is jointed every which way: its square stands askew, and otherwise at every other size
-            const lean = this.massive ? mix(float(0.62), float(-0.85), k.mod(2)).toVar() : null, co = lean ? cos(lean).toVar() : null, si = lean ? sin(lean).toVar() : null;
+            const lean = this.massive ? mix(float(0.62), float(-0.85), k.mod(2)).toVar() : this.beds ? step(0.5, old).mul(mix(float(1.2), float(1.75), k.mod(2))).toVar() : null, co = lean ? cos(lean).toVar() : null, si = lean ? sin(lean).toVar() : null;
             const turn = (q: N): N => (co ? vec2(q.x.mul(co).sub(q.y.mul(si)), q.x.mul(si).add(q.y.mul(co))) : q); // (for its slopes, which are told upward and not down, the way there is the way back)
             const uv = turn(flat(p, s)).div(m).toVar();
             // no two bays of a wall are alike: every so often the square is laid from somewhere else
@@ -167,11 +169,11 @@ export class Afar {
           const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);
           const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
           open.mulAssign(max(gap(a.edge), gap(b.edge)).mul(thin).mul(0.75).mul(w).oneMinus());
-          open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).oneMinus());
-          // and a few run through bed after bed, from the brink to the foot
-          const set = this.joints(p, n, foot, w, open, tint), up = new THREE.Vector3(0, 1, 0);
+          open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).mul(old.oneMinus()).oneMinus());
+          // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
+          const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
-          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.2, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.9, float(0.9), 8.9, { by }).toVar();
+          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
         });
