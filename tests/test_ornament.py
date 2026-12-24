@@ -1,6 +1,7 @@
 """Mouldings, openings, letters and what is carved: closed, turned outward, and within what the page can be told."""
 
 import numpy as np
+import shapely
 
 from photocopy import buildings, landmarks, ornament as o
 
@@ -86,3 +87,16 @@ def test_the_end_of_a_moulding_keeps_to_its_outline():
     area = np.linalg.norm(np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), axis=1).sum() / 2
     assert abs(area - 2 * (.3 + .4 * .7 + .2 * 1.1 + .02 * .55)) < 1e-6 and M.plain is False
     assert not ((q[:, :, 1] < .9) & (np.abs(q[:, :, 2]) > .21)).any()
+
+
+def test_the_dragons_on_a_ridge_are_closed_figures():
+    for shape in (o.DRAGON, o.BEAST):
+        assert shapely.Polygon(shape).is_valid
+        M = buildings.Mesh()
+        o.cut_out(M, np.array([3.0, 4.0]), np.array([0.0, 1.0]), 10, 2.0, shape, .3)
+        P, T, N = np.array(M.P), np.array(M.T), np.array(M.N)
+        assert P[:, 1].min() == 10 and abs(P[:, 1].max() - 12) < 1e-6 and np.ptp(P[:, 0]) < .31
+        g = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        assert (np.einsum("ij,ij->i", g, N[T[:, 0]]) > 0).all(), "every face looks out"
+        volume = np.einsum("ij,ij->i", P[T[:, 0]] - P.mean(0), g).sum() / 6
+        assert abs(volume - shapely.Polygon(shape).area * 4 * .3) < .01

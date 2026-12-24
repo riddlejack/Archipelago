@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
+import shapely
 
 # what a triangle is made of, as in buildings.py, and more that few but landmarks have
 WALL, PITCHED, LEVEL, BLANK, TRIM, IRON, ACCENT, TIMBER, SHEET, GILT, LAMP, GLASS, BRICKS = range(13)
@@ -563,6 +564,26 @@ def dougong(M, a, b, y0, y1, reach=.9, step=1.25, fall=.42):
             low = y0 + h * k
             block((i + .5) * each, .075, 0, far + .10, low, low + .62 * h, one)
             block((i + .5) * each, each * (.24, .33, .41)[k], far - .13, far, low + .34 * h, low + h, other)
+
+
+# What sits on the ridges of China's halls, and Korea's and Vietnam's after them, from the side: x toward the middle of the ridge, one high. The dragon has the ridge in its mouth and its tail curls up and back.
+DRAGON = [(-.30, 0), (.26, 0), (.40, .07), (.30, .17), (.25, .22), (.44, .30), (.38, .40), (.29, .47), (.33, .60), (.29, .76), (.18, .90), (.03, .98), (-.13, 1.0), (-.28, .95), (-.38, .84),
+          (-.38, .71), (-.29, .63), (-.17, .65), (-.12, .74), (-.17, .82), (-.24, .80), (-.24, .85), (-.14, .89), (-.04, .83), (-.01, .71), (-.07, .58), (-.21, .52), (-.32, .42), (-.35, .25), (-.32, .10)]
+BEAST = [(-.26, 0), (.30, 0), (.30, .08), (.20, .12), (.19, .42), (.34, .56), (.33, .68), (.22, .74), (.19, .90), (.08, 1.0), (.03, .84), (-.08, .72), (-.14, .46), (-.30, .52), (-.38, .38), (-.28, .22)]
+
+
+def cut_out(M, c, d, y, h, shape, thick, kind=PITCHED):
+    """A figure cut out of a slab `thick` through, standing at c with its face to d."""
+    from . import roofs
+    n, q = out(d), shapely.Polygon(shape)
+    P = lambda x, v, k: (c[0] + d[0] * x * h + n[0] * k, y + v * h, c[1] + d[1] * x * h + n[1] * k)
+    for t in roofs.triangles(q):
+        for k in (-1, 1):
+            pane(M, [P(x, v, k * thick / 2) for x, v in t], kind, P(*t.mean(0), 0))
+    ring = shape if q.exterior.is_ccw else shape[::-1]
+    for (x0, v0), (x1, v1) in zip(ring, ring[1:] + ring[:1]):
+        inside = P((x0 + x1) / 2 - (v1 - v0) * .1, (v0 + v1) / 2 + (x1 - x0) * .1, 0)
+        pane(M, [P(x0, v0, -thick / 2), P(x1, v1, -thick / 2), P(x1, v1, thick / 2), P(x0, v0, thick / 2)], kind, inside)
 
 
 def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0, hollow=False):
