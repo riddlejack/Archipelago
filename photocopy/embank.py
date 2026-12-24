@@ -99,7 +99,8 @@ def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.nd
     front = np.zeros((g.n, g.n), bool)
     if lakes and built:
         front = (surface.rasterize([(q, 1) for q in lakes], g) > 0) & ndimage.binary_dilation(surface.rasterize(built, g) > 0, iterations=max(1, round(6 / g.cell)))
-    sea = w.data["water_sea"][0] if port is not None and port.any() else None  # (and where the sea comes up to a harbour's quays)
+    # (and where the sea, or a lake, comes up to a harbour's quays)
+    sea = w.data["wet"][0] & (ndimage.distance_transform_edt(~port) * g.cell < 30) if port is not None and port.any() else None
     if not shapes and not front.any() and sea is None:
         return np.ones((g.n, g.n), np.float32), np.zeros((g.n, g.n), bool)
     mapped = (surface.rasterize([(q, 1) for q in shapes], g) > 0 if shapes else np.zeros_like(front)) | front
@@ -369,10 +370,11 @@ def lay(w) -> None:
     g = w.grids[0]
     town, roofs = _town(w, g)
     fine, city = float(np.median(w.data["native"][0])) <= 2, _built(w)
-    port = None if fine else quays.harbour(w, g)
+    port = quays.harbour(w, g, sea=not fine) if (w.data.get("wet") or {}).get(0) is not None else None
     if port is not None and port.any():
         town |= port
-        w.data["port"] = port
+        if (salt := (w.data.get("water_sea") or [None])[0]) is not None and salt.any():
+            w.data["port"] = port & (ndimage.distance_transform_edt(~salt) * g.cell < 12)
     if not town.any():
         return
     level, survey = _flood(w, g), w.data["survey"]
@@ -406,7 +408,7 @@ def lay(w) -> None:
         if city:  # but not under a walk that a thing lays there: that one has an edge, and whoever stood near it would stand behind this wall's
             from . import things as told
             by &= ~ndimage.binary_dilation(told.walks(w), iterations=max(round(3 / g.cell), 1))
-        D, edge = _mapped(w, g, town, wet, by)
+        D, edge = _mapped(w, g, town, wet, by, port)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
         least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
@@ -424,7 +426,7 @@ def lay(w) -> None:
         i, j = ndimage.distance_transform_edt(~((back > 7) & (back < 26)), return_distances=False, return_indices=True)
         street = ndimage.gaussian_filter(G[i, j], 14 / g.cell)
         L = ndimage.gaussian_filter(level, 14 / g.cell)
-        top = np.clip(street, L + np.where(port, 2.1, 1.4), L + 8)
+        top = np.clip(street, L + (1.4 if w.data.get("port") is None else np.where(w.data["port"], 2.1, 1.4)), L + 8)
         near, nb = _signed(lines, g, 16)
         t = np.clip((near - 5) / 10, 0, 1)
         G = np.where(nb & (near > 0) & ~wet, top * (1 - t) + np.maximum(G, top * (1 - t) + G * t) * t, G).astype(np.float32)
@@ -472,7 +474,7 @@ def lay(w) -> None:
     land = touched & (v > 0) & wet
     if (deep := k["under"] & k["good"]).any() and wet.any():
         _deepen(w, g, k, deep, touched & (v < 0), land, level)
-        if port is not None and port.any():  # a harbour is dredged as deep as its boats, all the way across or till well out from the quay
+        if (port := w.data.get("port")) is not None and port.any():  # a harbour is dredged as deep as its boats, all the way across or till well out from the quay
             far = ndimage.distance_transform_edt(~port) * g.cell
             w.ground[0] = np.where(w.data["wet"][0] & ~land & (far < 90), np.minimum(w.ground[0], level - 4 + .1 * np.maximum(far - 45, 0)), w.ground[0]).astype(np.float32)
     if k["under"].any() and wet.any():  # what lies between a river's walls is paved, not a shore
@@ -480,7 +482,7 @@ def lay(w) -> None:
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*k["p"][k["under"] & k["good"]].T))
         quay[r, c] = True
         touched |= (ndimage.distance_transform_edt(~quay) * g.cell < 14) & ~wet & (ndimage.distance_transform_edt(~wet) * g.cell < 16) if quay.any() else False
-    if port is not None and port.any():  # what lies behind a harbour's quays is a floor to work on
+    if (port := w.data.get("port")) is not None and port.any():  # what lies behind a harbour's quays is a floor to work on
         touched |= (ndimage.distance_transform_edt(~port) * g.cell < 20) & ~w.data["wet"][0]
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: touched | (w.data.get("made_ground") or {}).get(0, False)}
     if land.any():
