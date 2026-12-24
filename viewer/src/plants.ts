@@ -344,9 +344,10 @@ export class Plants {
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most && !given) return;
     const open = Math.max(...[SOIL, GRASS, 6, GRAVEL, SCRUB].map((c) => per[c])), mat = MATS.includes(form);
-    const afar = !given && o.wide && !o.wet && !mat && o.h[1] >= 0.9 && open > 0.25 * most ? Math.max(o.reach, Math.min(1300, 700 * o.h[1])) : o.reach;
+    const afar = !given && o.wide && !o.wet && !mat && o.h[1] >= 0.9 && open > 0.25 * most ? Math.max(o.reach, Math.min(form === 'bracken' ? 480 : 1300, 700 * o.h[1])) : o.reach; // (a sea of fern is all tops from there on, and the ground wears its green)
+    if (form === 'bracken' && per[SCRUB] > 0.3) this.fern = this.kinds.length;
     this.kinds.push({ form, leaf, afar, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box, o.face).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
-      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), closed: !!o.closed, seen: !given && !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
+      drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion', 'bracken'].includes(form), closed: !!o.closed, seen: !given && !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
     this.afar = Math.max(this.afar, afar);
   }
@@ -362,6 +363,13 @@ export class Plants {
       if (off < 50) most = Math.min(most, Math.max(eye - Math.max(1.1, 0.42 * c) - y, 0.55 + Math.max(0, d - 10) * (0.5 - 0.4 * falls)));
     }
     return most;
+  }
+
+  /** Which kind is bracken, -1 if there is none; and how far a spot of rough ground belongs to it, 0 to 1. */
+  private fern = -1;
+  private sea(x: number, z: number): number {
+    const seed = this.kinds[this.fern].seed, t = Math.min(1, Math.max(0, (drifts(x / 47, z / 47, seed + 9) + 0.22 * drifts(x / 9, z / 9, seed + 10) - 0.42) / 0.09));
+    return t * t * (3 - 2 * t);
   }
 
   /** Brush of green country keeps to ground of its own, some fifty paces wide: here the heather, there the bracken, and little of one in the other. As much of each in all. */
@@ -454,10 +462,12 @@ export class Plants {
         const like = K.closed ? stand(x, z, K.seed) : K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? (0.45 + 1.2 * t) * (0.25 + 1.05 * Math.min(1, Math.max(0, (drifts(x / 34, z / 34, 977) - 0.28) / 0.3))) : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere, but for the bare pans that all its kinds leave open)
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
-        const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
+        // bracken spreads from the root, and where it has spread it is a sea with an edge to it, crown over crown, and nothing else gets up through it
+        const sea = K.bush && c === SCRUB && this.fern >= 0 ? this.sea(x, z) : 0, own = k === this.fern && c === SCRUB;
+        const held = own ? 1 : K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) * (1 - 0.97 * sea) : 1;
         // what stands close with its like keeps off the stones a flood turns over, and gets sparser and lower over the last paces before them
         const open = K.closed ? (c === GRAVEL ? 1 : [1.3, 2.8, 4.5].reduce((t, l) => t + AROUND8.reduce((n, [u, v]) => n + (stones(g.classAt(x + u * l, z + v * l)) ? 1 : 0), 0) / 12, 0)) : 0;
-        if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        if (own ? a * K.most > per * (0.02 + 0.68 * sea) : a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1), r); // (on bare stones they are this year's seedlings)
@@ -813,7 +823,8 @@ export class Plants {
         const P = this.herbs.plants[p[q + 7]], R = P.ranks, keep = kept(far, P.solid), skip = P.solid && keep >= SHELL_IN ? SHELL : 0;
         let a = 0, b = R.length;
         while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
-        const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
+        // (of bracken only the upper fronds: one crown hides the underside of the next)
+        const count = P.solid && dots < small * (K.form === 'bracken' ? 2.6 : 1) && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
         if (h > TALL && L > PAST && L < K.reach) this.tall.add(p, q, now, P.first + skip, count - skip);
         if (past) K.drawn += this.yonder.add(p, q, now, P.first + skip, dots < 2.5 ? FEW : count - skip);
         else if (seen) K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
