@@ -915,6 +915,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
+    if hall and hall.get("dzong"):
+        from . import dzong
+        return dzong.raise_block(j, M, rng)
     if hall and hall.get("steps"):
         from . import terrace
         terrace.build(M, hall, g, y0, near)
