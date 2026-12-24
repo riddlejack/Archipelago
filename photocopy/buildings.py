@@ -912,7 +912,8 @@ def _above(j, M, blocks, main, rng):
     d = (math.cos(ang), math.sin(ang))
     if not j.tags.get("deck"):  # (trains run there: platforms.py)
         rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
-    if rng.random() < f.chimney:
+    bells = j.tags.get("bells")  # Venice's own chimneys
+    if bells or rng.random() < f.chimney:
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
             c = np.array([b.poly.centroid.x, b.poly.centroid.y])
@@ -929,6 +930,9 @@ def _above(j, M, blocks, main, rng):
                 if not shapely.contains_xy(b.poly, *e):
                     continue
                 y = float(b.top(*e))
+                if bells:
+                    palazzi.chimney(M, e, y, (-way[1], way[0]) if b.kind != FLAT else (d[1], -d[0]), rng)
+                    continue
                 w = (.3, .3) if thin else (0.55, 0.34) if b.kind != FLAT else (0.95, 0.36)
                 up = .85 if thin else 1.15
                 way_ = (-way[1], way[0]) if b.kind != FLAT else (d[1], -d[0])

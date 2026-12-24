@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 
 from . import ornament as o
-from .ornament import BLANK, HOLE, IRON, TRIM
+from .ornament import BLANK, BRICKS, HOLE, IRON, TRIM
 
 VENICE = (45.40, 45.47, 12.28, 12.38)
 BROAD = 14.0  # metres: a canal as wide as this is one that palaces were built to be seen from
@@ -24,6 +24,9 @@ def tell(w, jobs) -> None:
     f = w.frame
     if not (VENICE[0] < f.lat < VENICE[1] and VENICE[2] < f.lon < VENICE[3]):
         return
+    for j in jobs:
+        if j.near and not (j.tags.get("look") or j.min_height) and j.poly.area > 35 and (j.height or 0) > 5 and j.seed % 5:
+            j.tags = {**j.tags, "bells": True}
     water = shapely.union_all([q.geom for q in w.data["near"].get("water", []) if q.geom.geom_type in ("Polygon", "MultiPolygon")])
     broad = water.buffer(-BROAD / 2).buffer(BROAD / 2 + 1)
     if broad.is_empty:
@@ -39,6 +42,15 @@ def tell(w, jobs) -> None:
             many += 1
     if many:
         w.note("palace fronts", "invented", "", f"{many} houses on the great canals of Venice, by the height and width the map gives them")
+
+
+def chimney(M, e, y: float, way, rng) -> None:
+    """One as Carpaccio painted them: a plastered shaft, and on it a bell turned upside down that kept sparks off the timber roofs of the town."""
+    r, up = rng.uniform(.20, .27), rng.uniform(1.1, 1.9)
+    M.box(e, way, (r * 1.15, r * 1.15), y - 1.0, y + up, BLANK)
+    top = y + up
+    o.lathe(M, e, [(r * 1.25, top - .02), (r * 1.25, top + .07), (r * .95, top + .10), (r * 1.15, top + .28), (r * 2.05, top + 1.02), (r * 2.05, top + 1.14), (r * 1.75, top + 1.16)], 10, BLANK)
+    o.lathe(M, e, [(r * 1.75, top + 1.16), (r * 1.2, top + 1.10), (r * .9, top + 1.30), (0, top + 1.42)], 10, BRICKS)
 
 
 def looks(j, p, d, L: float) -> bool:
