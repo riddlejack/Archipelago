@@ -1534,7 +1534,8 @@ def _hour(w: World, log):
     """Where nobody asked for an hour, the one of that day with the sun on what the first view shows."""
     def cloud(t):
         try:
-            return (weather.at(w.frame.lat, w.frame.lon, t)[0].get("cloud_cover_low") or 0) / 100
+            h = weather.at(w.frame.lat, w.frame.lon, t)[0]
+            return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
         except net.Unavailable:
             return 0.0
     if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:

@@ -353,6 +353,16 @@ def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
     return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=4000)) for x, z in q]
 
 
+def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
+    """How much of the way ahead is water, 0 to 1."""
+    d, wet = np.linspace(8, max(far, 9), 24), w.data.get("wet") or {}
+    X, Z, out = x + to[0] * d, z + to[1] * d, np.zeros(24)
+    for r in (1, 0):
+        if wet.get(r) is not None and (on := w.grids[r].contains(X, Z, w.grids[r].cell)).any():
+            out[on] = w.grids[r].sample(wet[r].astype(np.float32), X[on], Z[on])
+    return float(out.mean())
+
+
 def _above(w, g) -> float:
     """How high most of a building stands over its lowest ground, courts left out: a palace climbs its hill."""
     x0, z0, x1, z1 = g.bounds
@@ -396,6 +406,7 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
                 continue
             up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
             v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
+            v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
             if best is None or v > best[0]:
                 best = v, x, z, yaw, (up + max(down, -12)) / 2, q
