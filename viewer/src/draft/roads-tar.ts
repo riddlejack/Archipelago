@@ -32,6 +32,19 @@ function ahead(q: Way, s: number, way: number): number {
   return out;
 }
 
+/** What of a square lies where `f` is more than nothing. Where the edge runs through it, it is cut in four and those in four again, or the notch between three streets is missed. */
+function quarter(c: number[][], f: number[], deep: number, of: (x: number, z: number) => number, lay: (poly: number[][]) => void): void {
+  if (f.every((v) => v >= 0)) { lay(c); return; }
+  if (deep < 2 && Math.max(...f) > -Math.hypot(c[2][0] - c[0][0], c[2][1] - c[0][1])) {
+    const mid = (p: number[], q: number[]): number[] => p.map((v, i) => (v + q[i]) / 2), m = [mid(c[0], c[1]), mid(c[1], c[2]), mid(c[2], c[3]), mid(c[3], c[0]), mid(c[0], c[2])], g = m.map((p) => of(p[0], p[1]));
+    quarter([c[0], m[0], m[4], m[3]], [f[0], g[0], g[4], g[3]], deep + 1, of, lay); quarter([m[0], c[1], m[1], m[4]], [g[0], f[1], g[1], g[4]], deep + 1, of, lay);
+    quarter([m[4], m[1], c[2], m[2]], [g[4], g[1], f[2], g[2]], deep + 1, of, lay); quarter([m[3], m[4], m[2], c[3]], [g[3], g[4], g[2], f[3]], deep + 1, of, lay);
+    return;
+  }
+  const poly = clipped(c, f);
+  if (poly.length > 2) lay(poly);
+}
+
 /** `ways`: the streets that get tar, the greater ones first, as `tar` counts them; `field`: every carriageway. */
 export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, half: number, half2: number, sheet: Float32Array, n: number): Tar {
   const at: number[] = [], index: number[] = [], lim = half - 6;
@@ -72,10 +85,10 @@ export function layTar(ways: Way[], tar: Field, field: Field, look: RoadLook, ha
         for (let a = 0; a < N; a++) for (let b = 0; b < M; b++) {
           const c = [a * (M + 1) + b, a * (M + 1) + b + 1, (a + 1) * (M + 1) + b + 1, (a + 1) * (M + 1) + b];
           if (c.every((v) => fs[v] >= 0)) { tri(own(c[0]), own(c[1]), own(c[2])); tri(own(c[0]), own(c[2]), own(c[3])); continue; }
-          const poly = clipped(c.map((v) => g[v]), c.map((v) => fs[v]));
-          if (poly.length < 3) continue;
-          const v = poly.map((p) => cols(q, k, p[0], p[1], p[2], p[3], j));
-          for (let e = 1; e + 1 < v.length; e++) tri(v[0], v[e], v[e + 1]);
+          quarter(c.map((v) => g[v]), c.map((v) => fs[v]), Math.hypot(mx, mz) < 100 ? 0 : 2, free, (poly) => {
+            const v = poly.map((p) => cols(q, k, p[0], p[1], p[2], p[3], j));
+            for (let e = 1; e + 1 < v.length; e++) tri(v[0], v[e], v[e + 1]);
+          });
         }
       }
     }

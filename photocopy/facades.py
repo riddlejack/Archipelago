@@ -398,6 +398,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         f = FAMILIES["nordic cabin" if area < 75 or r < .45 else "nordic timber"]
         f = replace(f, roof_skin=SEAM, roof=FAMILIES["nordic cabin"].roof, pitch=.55)
         return replace(f, roof=("#5f6b3c", "#6a7040"), roof_skin=STUCCO, chimney=.4) if f.name == "nordic cabin" and rng.random() < .16 else f  # turf
+    if not home and lone and where == "mountain" and height < 13 and m in (None, "wood") and s not in ("commercial", "transportation", "education", "medical") and rng.random() < .88:
+        return FAMILIES["log cabin"]  # a lodge by a lake and the cabins about it, a ranch: the painted boards are the towns'
     if m == "glass":
         return FAMILIES["curtain wall"]
     if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass

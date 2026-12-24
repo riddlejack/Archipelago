@@ -1246,6 +1246,19 @@ def _without(found: list, said: dict) -> tuple[list, list]:
     return out, under
 
 
+def _body(poly, sub: list) -> list:
+    """A church drawn in parts is sometimes drawn whole once more, with the height of its spire: taken at its word it is a block as high as the
+    spire. That part ends where the walls of the lowest part standing beside the spire do."""
+    tops = [q.get("height") or 0 for q, _ in sub]
+    out = []
+    for q, g in sub:
+        others = [(o["height"] - (o.get("roof_height") or 0)) for o, a in sub if a is not g and a.area > 20 and o.get("height") and not (o.get("min_height") or 0)]
+        if others and g.area > .85 * poly.area and not q.get("roof_shape") and not q.get("min_height") and tops and (q.get("height") or 0) > .9 * max(tops) and min(others) < .75 * q["height"]:
+            q = {**q, "height": max(min(others), 5.0)}
+        out.append((q, g))
+    return out
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
@@ -1265,6 +1278,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **({"castle": True} if p.get("castle") else {})}
+            sub = _body(poly, sub)
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
@@ -1494,7 +1508,7 @@ def raise_all(w, log) -> None:
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
     tree = shapely.STRtree([r[1] for r in raw[:houses]])
-    pairs = tree.query([r[1] for r in raw], predicate="dwithin", distance=5)
+    pairs = tree.query(np.array([r[1] for r in raw], object), predicate="dwithin", distance=5)  # (told what they are: far from anywhere there are none)
     company = np.bincount(pairs[0], minlength=len(raw)) - 1  # how many others stand against or beside it
     # open country: fewer than thirty buildings within a hundred and fifty metres
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)
@@ -1555,6 +1569,7 @@ def raise_all(w, log) -> None:
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
             kin, fam = landmarks.look(what, p, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)
             kin = replace(kin, cross="none") if p.get("crossless") else kin

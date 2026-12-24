@@ -162,18 +162,6 @@ def quiet(r: Rock, shape, colour):
     r.h, r.tilt, r.col = r.h * shape, [t * shape for t in r.tilt], r.col ** colour
 
 
-def square(r: Rock, left=.25, least=.12):
-    """Less of what runs aslant: rock in beds parts along them and straight across, and the slanting joints of a scan, a metre long and cut deep, come out up close as torn flakes
-    laid on at odd angles. What is shorter than `least` metres stays as it broke. The square still meets itself, for it is the waves it is made of that are weighed."""
-    n = r.h.shape[0]
-    ky, kx = np.abs(np.fft.fftfreq(n, 1 / n))[:, None], np.arange(n // 2 + 1)[None]
-    turn = np.degrees(np.arctan2(np.minimum(kx, ky), np.maximum(kx, ky)))          # 0 along either way, 45 between them
-    keep = 1 - (1 - left) * step(8, 24, turn) * step(1.6, .8, np.hypot(kx, ky) * least / r.metres)
-    even = lambda a: np.fft.irfft2(np.fft.rfft2(a) * keep, a.shape).astype(F)
-    r.h, r.tilt = even(r.h), [even(t) for t in r.tilt]
-    r.col = np.exp(np.stack([even(np.log(np.maximum(r.col[..., k], 1e-3))) for k in range(3)], -1))
-
-
 def dull(r: Rock, most=1.3):
     """Shells, salt and lichen that shine out of a scan, taken most of the way down: up a whole cliff they would be a sprinkling of white dots."""
     r.col = np.where(r.col > most, most + (r.col - most) * .25, r.col).astype(F)
@@ -397,12 +385,11 @@ kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dach
 
 kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "greywacke", "graywacke", "molasse", "clastic", "siliciclastic", "red beds", "eolian", "sedimentary"], (.42, .255, .145), .94, dict(
     # (beds a man high at most, cut square across: some blocks stand out by a foot, others have dropped, and each has its lip and its own shade)
-    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .8, .6), square(r), turbidite(r, .95, .80, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .6, .3))),
-    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .8, .6), square(r), turbidite(r, .75, .70, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .7, .3))),
+    wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .8, .6), turbidite(r, .95, .80, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .6, .3))),
+    other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .8, .6), turbidite(r, .75, .70, slate=.03, rust=.35), beds(r, .9, .12, slot=.0, fine=.05, tint=.12, dark=.25), streaks(r, .7, .3))),
     block=(rock(scan, "cliff_side", grey=.3), 1, lambda r: (beds(r, .3, .03, spread=.8, slot=.02, fine=.08, tint=.1), grime(r, .12))),
-    again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (quiet(r, 1.1, .6), grime(r, .12))),  # (without beds: grain.ts lays it on the undersides of ledges too, which are beds themselves)
+    again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (over(r, rock(scan, "cliff_side", turn=2, grey=.3), .25, .9), beds(r, .24, .02, spread=.8, slot=.03, fine=.10, tint=.12), grime(r, .12))),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
-    bare=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .62, .12), grey=.3), None, plain),  # (for ledges and their undersides: beds as thin as a finger, cut along instead of across, were the grain of planed wood)
 ))
 
 kind("basalt", "basalt and other dark lava", ["basalt", "mafic", "lava", "andesit", "volcanic", "dolerit", "diabase", "trachy", "phonolit", "dacit", "tholeiit", "flood basalt", "scoria"], (.098, .090, .080), .86, dict(
@@ -457,7 +444,7 @@ kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
 ))
 
 
-SECOND = dict(other="wall", again="block", bare="skin")  # a size may have two squares, laid by turns, so that nothing in it comes round in a row
+SECOND = dict(other="wall", again="block")  # a size may have two squares, laid by turns, so that nothing in it comes round in a row
 
 
 def grow(name: str, size: str) -> Rock:
@@ -469,8 +456,8 @@ def grow(name: str, size: str) -> Rock:
     r = Rock(got, scale, sum(map(ord, name + size)) * 7, source.name)
     r.shallow(r.metres * .02)
     touch(r)
-    if size in ("skin", "bare", "block", "again"):
-        nowhere(r, 1.2 if size in ("skin", "bare") else 2.0)
+    if size in ("skin", "block", "again"):
+        nowhere(r, 1.2 if size == "skin" else 2.0)
     r.col = np.clip(r.col, .03, 3.9)
     return r
 

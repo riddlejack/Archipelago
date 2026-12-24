@@ -167,7 +167,8 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
     things.floors(w)
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
-    assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
+    assert at(0) == pytest.approx(5.4 - things.LAID, abs=.02)  # the top of the slab lies at 5.4
+    assert at(0) + .081 < 5.4  # and the map's own path, 8 cm of tar on the ground (paving-sums.ts), stays under it
     assert at(40) == at(-40) == 5  # not under a roof, nor beside it
     high = {"is": "prism", "of": "stone", "colour": "#999999", "line": [[-20, -20], [20, -20], [20, 20], [-20, 20]], "foot": 2, "tall": 6}
     for walked in (False, True):  # a platform as high as a house carries people if it is told to, and its slope stays inside it
@@ -200,7 +201,7 @@ def test_the_floor_of_a_house_heaps_no_ground_against_its_walls(monkeypatch):
         things.floors(w)
         x, z = g.centres()
         up = w.ground[0] > 5.1
-        assert w.ground[0][(abs(x) < 8) & (abs(z) < 8)].min() == pytest.approx(5.74, abs=.02)
+        assert w.ground[0][(abs(x) < 8) & (abs(z) < 8)].min() == pytest.approx(5.8 - things.LAID, abs=.02)
         assert bool(up[np.maximum(abs(x), abs(z)) > 9].any()) is not house  # the ground slopes down inside the walls, over the last metre
 
 
