@@ -429,9 +429,10 @@ export class Water {
     return Fn(() => {
       const open = p.x.mul(Math.cos(from) * k).add(p.y.mul(Math.sin(from) * k));
       const out = vec4(open, 60, 1, 0).toVar(), found = float(0).toVar();
-      if (!this.surfs.length) { // a world built before the swell was: count waves in from the shore
+      if (!this.surfs.length) { // a rough draft, or a world built before the swell was: how long a wave takes from here to the shore over a bed that falls as below.
+        // (counted closer than they can run, the waves' fronts are thinner than the sea's grid, which cuts them into saw teeth)
         const s = this.shore(this.near(p).b).toVar();
-        out.assign(vec4(s.div(s.mul(0.055).add(9)).negate(), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
+        out.assign(vec4(pow(s.add(1), 0.64).sub(1).div(-1.18 * (d.period ?? 10)), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
       }
       for (const m of this.surfs) {
         if (!m) continue;
