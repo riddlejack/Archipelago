@@ -63,7 +63,7 @@ def _stations(b: Bridge, *more, most=MOST) -> np.ndarray:
     """The places along a deck where its corners must be."""
     from .bridges import _thin
     a = np.column_stack([b.c, b.y, b.half])
-    s = np.unique(np.concatenate([b.s[_thin(a, .03)], *[np.atleast_1d(np.asarray(q, float)) for q in more]]).clip(0, b.length))
+    s = np.unique(np.concatenate([b.s[_thin(a, .03)], *[np.atleast_1d(np.asarray(q, float)) for q in (*more, b.more.get("breaks", ()))]]).clip(0, b.length))
     s = s[np.r_[True, np.diff(s) > .02]]
     out = [s[:1]]
     for p, q in zip(s, s[1:]):
@@ -1161,15 +1161,17 @@ def feet(b) -> list:
 
 def raise_bridge(j, M, look, rng):
     """The deck, which goes with the streets. What carries it is `raise_all`'s."""
+    from . import meets
     b = j.tags["bridge"]
     floor(M, b, j.where)
+    meets.clear(M, b, (FLAGS, TRIM))
     return float(max(p[1] for p in M.P)), bool(b.more.get("seen")), True
 
 
 def raise_all(w) -> None:
     """w.data["spans"]: what carries every bridge, as arrays for the bundle."""
     from .facades import FAMILIES, region
-    from . import greats
+    from . import greats, meets
     B = w.data.get("bridges") or []
     where = region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation)
     out = K.Kit()
@@ -1179,6 +1181,7 @@ def raise_all(w) -> None:
             M.wear[TIMBER] = (K.WOOD, b.more["timber"], 0)
         rng = np.random.default_rng(int(abs(b.c[0][0] * 7 + b.c[-1][1] * 13)) + i)
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
+        meets.clear(M, b)
         out.join(M)
     from . import elevated, fences, harbour, skyline, things
     elevated.stand(w, out)

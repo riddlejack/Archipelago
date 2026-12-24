@@ -608,7 +608,7 @@ def lay(w) -> None:
         _over_the_street(b, need[i], thick[i])
     _beside(B)
     _once(B)
-    from . import bascule, galata, greats
+    from . import bascule, galata, greats, meets
     bascule.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
@@ -616,6 +616,7 @@ def lay(w) -> None:
         greats.layout(b)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
+    meets.find(B)
     _dig(w, B)
     surveyed = sum(bool(b.more.get("seen")) for b in B)
     named = [b.name for b in B if b.name]
@@ -780,11 +781,26 @@ def _scanned(w, scans, b) -> bool:
     ok = np.abs(h - calm) < 1.2
     h = np.interp(k, k[ok], h[ok]) if ok.sum() > 3 else calm
     h = ndimage.gaussian_filter1d(ndimage.median_filter(h, 5, mode="nearest"), 5 if b.length > 100 else 2.5, mode="nearest")
+    h = _under_a_roof(h)
     if np.abs(np.diff(h)).max() > .16 * STEP and np.quantile(np.abs(np.diff(h)), .9) > .11 * STEP:
         return False
     b.y = np.maximum(h, b.low - 3)
     b.more["seen"] = True
     return True
+
+
+def _under_a_roof(h, steep=.16):
+    """Where a street in the air goes in under a house, as Park Avenue does, the laser saw the house: before it climbs there the deck runs on level."""
+    n, up = len(h), np.abs(np.diff(h)) > steep * STEP
+    for turn in (1, -1):
+        g, u = h[::turn], up[::turn]
+        late = np.flatnonzero(u[int(.7 * n):])
+        if len(late) and np.abs(g[-1] - g[int(.7 * n)]) > 4 and not u[:int(.7 * n)].any():
+            k = max(int(.7 * n) + int(late[0]) - 6, 1)  # the smoothing began to lift it a little sooner
+            g = g.copy()
+            g[k:] = g[k - 1]
+            h = g[::turn]
+    return h
 
 
 def _long(b, h) -> bool:

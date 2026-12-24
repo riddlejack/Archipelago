@@ -424,18 +424,19 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.mulAssign(oneMinus(seam.mul(mix(float(0.30), float(0.08), smoothstep(0.012, 0.05, px))))).mulAssign(oneMinus(max(line(su, 0.08, px), line(sv, 0.085, px)).mul(smoothstep(0.012, 0.03, px)).mul(smoothstep(0.14, 0.06, px)).mul(0.06))); // where heads are too small to draw, the band they make
       col.mulAssign(oneMinus(line(sv, 0.05, px).mul(smoothstep(0.03, 0.08, px)).mul(smoothstep(0.9, 0.3, px)).mul(upright).mul(0.15)));  // and of the level ones a faint line stays, as on photographs
       If(px.lessThan(0.034), () => {
-        const rv = off(v.add(step(0, su).mul(0.075)), 0.15).toVar(), ru = off(u, 0.15).toVar(), a = rivet(abs(su).sub(0.055), rv, r, px), b = rivet(ru, abs(sv).sub(0.06), r, px); // in two rows either side of a seam, the heads of one between those of the other
-        const cu = abs(su).sub(0.20).toVar(), at3 = rivet(off(cu, 0.09), off(abs(sv).sub(0.17), 0.075), r, px), splice = step(abs(cu), 0.135).mul(step(0.13, abs(sv))).mul(step(abs(sv), 0.36)).mul(step(0.45, h2(floor(u.div(U).add(0.5)), floor(v.div(V).add(0.5))))).toVar(); // and where a plate ends on the frame behind it, a close block of them
-        const ka = step(0.125, abs(off(v.sub(rv), V))), kb = step(0.11, abs(off(u.sub(ru), U))); // neither row runs on through the other's: by where a head's middle is, so that none is cut in two
-        tilt.assign(at3.tilt.mul(vec2(select(su.greaterThan(0), float(1), float(-1)), select(sv.greaterThan(0), float(1), float(-1)))).mul(splice)); tilt.addAssign(a.tilt.mul(vec2(select(su.greaterThan(0), float(1), float(-1)), 1)).mul(ka).add(b.tilt.mul(vec2(1, select(sv.greaterThan(0), float(1), float(-1)))).mul(kb)));
-        ao.mulAssign(oneMinus(max(at3.shade.mul(splice), max(a.shade.mul(ka), b.shade.mul(kb))).mul(0.45)));
-        const heads = max(at3.on.mul(splice), max(a.on.mul(ka), b.on.mul(kb))).toVar(), up = a.tilt.y.mul(ka).add(b.tilt.y.mul(kb)); // smooth and glossy, they gather the sky from all round
+        const rv = off(v, 0.1).toVar(), ru = off(u, 0.1).toVar(), a = rivet(abs(su).sub(0.055), rv, r, px), b = rivet(ru, abs(sv).sub(0.06), r, px); // close even rows either side of a seam, and nowhere else
+        const ka = step(0.105, abs(off(v.sub(rv), V))), kb = step(0.09, abs(off(u.sub(ru), U))); // neither row runs on through the other's: by where a head's middle is, so that none is cut in two
+        tilt.assign(a.tilt.mul(vec2(select(su.greaterThan(0), float(1), float(-1)), 1)).mul(ka).add(b.tilt.mul(vec2(1, select(sv.greaterThan(0), float(1), float(-1)))).mul(kb)));
+        ao.mulAssign(oneMinus(max(a.shade.mul(ka), b.shade.mul(kb)).mul(0.45)));
+        const heads = max(a.on.mul(ka), b.on.mul(kb)).toVar(), up = a.tilt.y.mul(ka).add(b.tilt.y.mul(kb)); // smooth and glossy, they gather the sky from all round
         col.mulAssign(up.mul(0.42).add(heads.mul(0.08)).add(1)); shine.assign(heads);
       });
       // thin plate buckles a little between its rivets, and a brush leaves its marks
       const lean = idp.sub(0.5).mul(2), bow = vec2(sin(su.mul(Math.PI * 2 / U)).mul(lean), sin(sv.mul(Math.PI * 2 / V * 2).add(idp.mul(6))).mul(0.7)).mul(0.030), dent = texture(noiseTexture(), vec2(u, v).div(3.1)).rg.sub(0.5).mul(mix(float(0.075), float(0.045), close)).mul(by.mul(0.85).add(0.15));
       const brush = texture(noiseTexture(), vec2(u.div(0.83), v.div(3.7))).b.sub(0.5).mul(smoothstep(0.012, 0.002, px));
       tilt.addAssign(bow.add(dent)).addAssign(vec2(brush.mul(0.05), 0));
+      col.mulAssign(brush.mul(0.13).add(texture(noiseTexture(), vec2(u.div(2.7).add(0.4), v.div(3.9))).r.sub(0.5).mul(0.15)).mul(close).add(1)); // laid on by hand, thicker here than there
+      col.assign(mix(col, col.add(vec3(0.06, 0.055, 0.05)), smoothstep(0.55, 0.8, fine).mul(down.mul(-5).exp()).mul(smoothstep(0.02, 0.07, down)).mul(upright).mul(close).mul(0.7))); // salt dries under a ledge
       // one plate laps over the next: its edge stands out by its thickness, and the paint has run thick into the corner under it
       const edgeU = smoothstep(0.010, 0.001, abs(su.sub(0.003))).mul(smoothstep(0.02, 0.004, px)).toVar(), edgeV = smoothstep(0.010, 0.001, abs(sv.add(0.003))).mul(smoothstep(0.02, 0.004, px)).toVar();
       tilt.addAssign(vec2(edgeU.mul(0.55), edgeV.mul(-0.55)));
@@ -611,7 +612,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
 
     // what stands in water: black and wet as far as the tide comes, weed and barnacles above that, then a pale line of salt and silt
     If(above.lessThan(tide + 4).and(foot.greaterThan(-9e3)).and(stuff.lessThan(FRONTS - 0.5)), () => {
-      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), wav = slow.mul(0.55).add(blot.sub(0.5).mul(0.28)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.42), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
+      const patch = texture(noiseTexture(), vec2(u.div(1.9), v.div(1.4))).b.sub(0.5), slow = texture(noiseTexture(), vec2(u.div(37), v.div(61).add(0.31))).g.sub(0.5), rag = texture(noiseTexture(), vec2(u.div(0.83).add(v.div(7)), v.div(0.61))).r.sub(0.5), runs = smoothstep(0.52, 0.86, texture(noiseTexture(), vec2(u.div(3.7), v.div(29).add(0.6))).b).mul(0.34), wav = slow.mul(1.25).add(blot.sub(0.5).mul(0.35)).add(patch.mul(0.42)).add(rag.mul(0.30)).mul(0.55).sub(runs), top = float(tide).add(0.35).toVar(), h = above.add(wav).toVar();
       const wet = smoothstep(top.mul(0.78).add(0.12), top.mul(0.62), h).toVar(), weed = smoothstep(top.add(0.14), top.sub(0.06), h).mul(oneMinus(wet)).toVar(), silt = smoothstep(top.add(1.1), top.add(0.1), h).mul(oneMinus(max(wet, weed)));
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.5)));
       col.assign(mix(col, mix(vec3(0.036, 0.046, 0.018), vec3(0.070, 0.080, 0.030), patch.add(rag).mul(0.8).add(0.5).clamp(0, 1)), weed.mul(rag.mul(0.5).add(0.72))));
@@ -787,8 +788,8 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const turn = atan(at.y, at.x).div(Math.PI * 2);
       // strands lie round a rope; a great cable is wound in wire, and painted over
       const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(7)).add(turn).mul(6)).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.5)), w.mul(0.1), px).mul(oneMinus(flag(sort, ROD)));
-      N0.assign(normalize(n.add(Dn.mul(lie.mul(select(sort.equal(CABLE), float(0.30), float(0.42))).mul(vis)))));
-      col.mulAssign(oneMinus(smoothstep(0.30, 0.5, abs(lie)).mul(select(sort.equal(CABLE), float(0.25), float(0.50))).mul(vis)));
+      N0.assign(normalize(n.add(Dn.mul(lie.mul(select(sort.equal(CABLE), float(0.10), float(0.42))).mul(vis)))));
+      col.mulAssign(oneMinus(smoothstep(0.30, 0.5, abs(lie)).mul(select(sort.equal(CABLE), float(0.10), float(0.50))).mul(vis)));
       const wire = off(s.div(w.mul(2.6)).sub(turn.mul(3)).mul(13), 1).toVar(), fine = smoothstep(w.mul(0.10), w.mul(0.02), px).mul(flag(sort, ROPE)); // and each strand is of wires, laid the other way
       col.mulAssign(oneMinus(smoothstep(0.22, 0.5, abs(wire)).mul(0.30).mul(fine))); N0.assign(normalize(N0.add(Dn.mul(wire.mul(0.30).mul(fine))))); // dark in the grooves between strands
       rough.assign(0.72);
@@ -796,6 +797,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       const to = p.sub(cameraPosition).toVar(), l = length(to).toVar(), e = l.mul(float(2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))).toVar(), side = normalize(cross(Dn, to)).toVar();
       alpha.assign(line(dot(Rn.mul(at.x).add(Un.mul(at.y)), side).mul(w.add(e.mul(1.5))), w.mul(0.5), e));
       alpha.assign(alpha.pow(mix(float(0.72), float(1), max(smoothstep(0.35, 1.1, w.div(e)), smoothstep(0.24, 0.10, w.div(e)))))); // an eye, and a lens that sharpens, keep more of a thin dark line before the sky than its share of a pixel. Not of the farthest: they hang one behind another there, and together would be a slab
+      alpha.mulAssign(mix(mix(float(0.5), float(1), smoothstep(0.08, 0.42, w.div(e))), float(1), max(flag(sort, CABLE), flag(sort, ROD)))); // nor can one know here how many cross a pixel: Roebling's fans are lines with sky between them, so each gives up some
       col.mulAssign(mix(float(0.72), float(1), max(smoothstep(1.2, 5, w.div(e)), oneMinus(flag(sort, CABLE))))); // a round thing is dark along its edges and beneath, which a pixel holds along with its lit side
     } else {
       const h = wide.z, y = at.y.add(0.5).mul(h).toVar(), py = max(fwidth(y), 1e-4).toVar(), each = max(wide.w, 0.05);

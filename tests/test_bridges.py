@@ -160,3 +160,11 @@ def test_a_long_way_up_to_a_great_bridge_is_not_another_one(monkeypatch):
     B = laid(valley([road([(-45, 0), (115, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"})], [deck]))
     assert len(B) == 2 and sorted(b.kind for b in B) == ["arch", "suspension"]
     assert max(B, key=lambda b: b.length).kind == "suspension"
+
+
+def test_a_deck_that_goes_in_under_a_house_does_not_climb_onto_its_roof():
+    s = np.arange(0, 290, bridges.STEP)
+    roof = 5 + np.clip((s - 268) / 4, 0, 1) ** 2 * 31
+    assert np.ptp(bridges._under_a_roof(roof)) < .5 and np.ptp(bridges._under_a_roof(roof[::-1])) < .5
+    ramp = 5 + s * .05
+    assert np.array_equal(bridges._under_a_roof(ramp), ramp)
