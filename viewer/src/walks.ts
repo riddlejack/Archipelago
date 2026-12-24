@@ -224,7 +224,7 @@ export class Walks {
     const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
     this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
     const tar = (x: number, z: number): boolean => { const o = roads.beside(x, z, 14); return !!o && o.road.rank > 0 && o.d < o.road.w / 2 + 0.2; };
-    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z);
+    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z) && !this.wet(x, z);
     for (const { c, i } of ends) {
       if (this.walks.length > old + 160) break;
       // it must be wide open here, not a gap between two houses

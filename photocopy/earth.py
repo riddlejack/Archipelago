@@ -180,7 +180,7 @@ def facts() -> dict:
     out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
     out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
     out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:2]}
-    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
+    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS), "rock.colour": colour, "rock.beds": number(0, 1)}
 
 
 def species(v) -> str:
@@ -209,8 +209,11 @@ def outline(v) -> list:
     import shapely
     if not isinstance(v, list) or not 3 <= len(v) <= 80:
         raise No("is a list of 3 to 80 corners, [metres east, metres south] of the spot")
-    if not shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v]).is_valid:
+    around = shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v])
+    if not around.is_valid:
         raise No("has to be an outline that doesn't cross itself")
+    if around.area < .05:
+        raise No("goes round nothing: its corners are metres from the spot, not latitude and longitude")
     return v
 
 

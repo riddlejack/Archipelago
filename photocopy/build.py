@@ -521,6 +521,8 @@ def _classes(w: World):
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
+            if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
+                k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
@@ -557,6 +559,12 @@ def _classes(w: World):
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
+        for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
+            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel"):
+                m = surface.rasterize([(q["geom"], 1)], grid) > 0
+                if m.any():
+                    light = c[m] @ np.array([.3, .6, .1], np.float32)
+                    c[m] = B.fa.linear(q["colour"]) * np.clip(light / max(float(np.median(light)), 1e-3), .8, 1.25)[:, None]
         if r == 0:
             c = garden.dig(w, k, grid, plants.shores(w, k, plants.floor(w, k, cliffs.pale(w, c))))
         K.append(k)
@@ -1259,6 +1267,7 @@ def build(w: World, log=None) -> World:
     _stubs(w)
     _standing(w)
     _squares(w)
+    things.lands(w)
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)

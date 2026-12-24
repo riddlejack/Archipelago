@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+import cv2
 import numpy as np
 import shapely
 from PIL import Image
@@ -47,6 +48,16 @@ class Writer:
         return f.name
 
 
+WALLS = .9  # of the light of the sky that a wall of rock takes from the ground at its foot, how much it throws back there
+
+
+def _walled(w: World, r: int) -> np.ndarray | None:
+    """How much light the walls of a gorge throw on its floor, as a share of the open sky's: the sun reaches them higher up. None where no ground lies so deep."""
+    g = w.grids[r]
+    deep = 1 - surface.sky_view(w.ground[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.zeros(1)
+    return WALLS * np.maximum(deep - .25, 0) if deep.max() > .45 else None
+
+
 def _colour(w: World, W: Writer, r: int) -> str:
     c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1:
@@ -55,6 +66,11 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
+    if r < 2 and (seen := w.data.get("rock_seen")) is not None and (walls := _walled(w, r)) is not None:  # what falls there has the colour of the rock
+        dye = np.asarray(seen, np.float32) / max(float(np.dot(seen, (.2126, .7152, .0722))), 1e-3)
+        floor_ = np.hypot(*np.gradient(w.ground[r], w.grids[r].cell)) < .6  # not the walls themselves, which have that colour already
+        walls, n = cv2.GaussianBlur((walls * floor_).astype(np.float32), (0, 0), 1), c.shape[0] // walls.shape[0]
+        c = c * (1 + np.kron(walls, np.ones((n, n), np.float32))[..., None] * (np.clip(dye, .4, 1.8) - 1) * .7).astype(np.float32)
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
@@ -121,7 +137,6 @@ def srgb8(lin: np.ndarray) -> np.ndarray:
 
 def _marks(w: World, n: int = 4096) -> np.ndarray:
     """Painted lines on the near ring as seen from afar: red channel white paint, green channel yellow."""
-    import cv2
     g = Grid(w.grids[0].half, n, w.grids[0].cx, w.grids[0].cz)
     white, yellow = np.zeros((n, n), np.uint8), np.zeros((n, n), np.uint8)
     F = 16  # sub-pixel bits for cv2
@@ -309,6 +324,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
+        if (walls := _walled(w, r)) is not None:
+            sky = np.minimum(sky + walls, 1)
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
