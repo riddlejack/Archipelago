@@ -63,6 +63,13 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), 
 
 // ------------------------------------------------------------------------------------------------ colours, with how often each is met
 
+/** A colour a little otherwise: rounder toward its neighbours, paler or fuller, lighter or darker, as three numbers from 0 to 1 say. Gray stays gray. */
+function tinged(c: number, [round, full, light]: readonly [number, number, number]): number {
+  const R = c >> 16, G = (c >> 8) & 255, B = c & 255, mid = R * 0.3 + G * 0.59 + B * 0.11, t = (round - 0.5) * 0.8, a = 0.72 + full * 0.42, k = Math.min(0.84 + light * 0.32, 238 / Math.max(R, G, B)); // (white cloth is not whiter than white)
+  // (t turns the colour about the line of grays, by up to twenty-three degrees each way)
+  const x = R - mid, y = G - mid, z = B - mid, s = Math.sin(t) / Math.sqrt(3), q = Math.cos(t), put = (v: number): number => Math.max(0, Math.min(255, Math.round((mid + a * v) * k)));
+  return (put(x * q + (z - y) * s) << 16) | (put(y * q + (x - z) * s) << 8) | put(z * q + (y - x) * s);
+}
 type Hues = readonly (readonly [number, number])[];
 const hues = (s: string): Hues => s.split(' ').map((q) => { const [h, w] = q.split(':'); return [parseInt(h, 16), Number(w ?? 1)] as const; });
 // Faces at the colours measured on 960 people: L* 56 to 61, a* 11 to 12, b* 14 to 18 on average (Xiao and others, Skin
@@ -235,9 +242,9 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     street: () => { everyday(true); if (child) return; if (m) { if (F > 18.5) tee('mTeeWide'); else if (F > 11) { knit('mHood'); } O.bottom = F > 25 && has(0.5) ? 'mShorts' : one('mWide:4 mCargo:3 mJogger:3 mSlim:1'); if (O.bottom !== 'mShorts') { O.a = has(0.45) ? of(DENIM) : of(hues('17181a:6 4a4a48:2 5c6152:2 a3947a:1')); O.low = O.bottom === 'mWide' && has(0.6) ? Low.JEANS : undefined; } } else { if (F > 18.5) tee(has(0.7) ? 'fTeeWide' : 'fTank'); else if (F > 11) knit('fHood'); O.bottom = one('fWide:5 fMom:3 fJogger:2 fSkinny:2'); O.low = undefined; if (O.bottom !== 'fSkinny') { O.a = has(0.6) ? of(DENIM) : of(TIGHT); if (has(0.6)) O.low = Low.JEANS; } } O.shoe = 'sneaker'; },
     sport: () => {
       if (child) { kid(); if (F > 12) { tee('cTee'); O.A = of(GIFT); O.weave = 0; O.bottom = F > 15 ? 'cShorts' : 'cLong'; O.a = 0x17181a; O.low = Low.SPORT; } return; }
-      const h = has(0.45) ? of(GIFT) : of(LIGHT);
-      if (f) { set({ top: F > 24 && !islam ? one('fSport:3 fTank:4 fTee:3') : F > 12 ? one('fTee:3 fLongSport:4') : F > 4 ? 'fLongSport' : 'fJacket', A: h, weave: 0, inner: h, bottom: F > 23 && !islam && has(0.55) ? 'fKit' : 'fSkinny', a: of(TIGHT), low: undefined }); if (O.bottom === 'fKit') O.low = Low.SPORT; }
-      else set({ top: F > 26 && has(0.3) ? 'mTank' : F > 13 ? 'mTee' : F > 5 ? 'mZip' : 'mPuffer', A: h, weave: 0, inner: h, chest: F < 13 && has(0.4), bottom: F > 10 && has(clamp(F / 22, 0.2, 0.9)) ? 'mKit' : 'mJogger', a: of(hues('17181a:7 23283a:3 5d6166:2')), low: Low.SPORT, b: has(0.5) ? 0xe0ded8 : h });
+      const h = has(0.45) ? mine(GIFT) : mine(LIGHT);
+      if (f) { set({ top: F > 24 && !islam ? one('fSport:3 fTank:4 fTee:3') : F > 18 ? one('fTee:3 fLongSport:4') : F > 4 ? 'fLongSport' : 'fJacket', A: h, weave: 0, inner: h, bottom: F > 23 && !islam && has(0.55) ? 'fKit' : 'fSkinny', a: of(TIGHT), low: undefined }); if (O.bottom === 'fKit') O.low = Low.SPORT; }
+      else set({ top: F > 26 && has(0.3) ? 'mTank' : F > 18 ? 'mTee' : F > 5 ? 'mZip' : 'mPuffer', A: h, weave: 0, inner: h, chest: F < 18 && has(0.4), bottom: F > 10 && has(clamp((F - 8) / 16, 0.05, 0.9)) ? 'mKit' : 'mJogger', a: of(hues('17181a:7 23283a:3 5d6166:2')), low: Low.SPORT, b: has(0.5) ? 0xe0ded8 : h });
       O.B = h > 0x9a0000 ? 0x1b1b1d : 0xe4e1d8; O.b = O.low === Low.SPORT && has(0.4) ? 0xdad8d2 : O.a; O.shoe = 'sneaker'; O.shoeHex = has(0.5) ? of(CANVAS) : of(GIFT);
     },
     beach: () => {
@@ -499,6 +506,8 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const headScale = child ? 1 + (1.75 / height - 1) * 0.62 : f ? 1.02 + (1.63 / height - 1) * 0.4 : 1 + (1.76 / height - 1) * 0.4;
   const cut = O.cut ?? CUT[tops] ?? Cut.PLAIN, low = O.low ?? LOW[O.bottom] ?? (G.hem < 0 ? Low.PLAIN : /Skirt|Knee|Pencil|Pleat|Gym|Sari|Sarong|Lungi|Wrap|Pollera|Chima|Corte/.test(O.bottom) ? Low.SKIRT : /Legs|none/.test(O.bottom) ? Low.PLAIN : Low.CHINO), N = G.neck, strap = STRAP[tops];
   const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : O.drape.startsWith('chasuble') ? 0.5 : /shawl|blanket|poncho|surplice/.test(O.drape) ? 0.4 : 0;
+  // no two shops sell quite the same blue, and no two have washed it as often: whoever has the same colour on out of the few there are here does not have the same one
+  if (!wish.kit && !/hivis|monk|vestment|bishop|choir|formal/.test(style)) { const dye = stir(seed, 0x2b91), by = [dye(), dye(), dye()] as const, low = [dye(), dye(), dye()] as const; O.A = tinged(O.A, by); if (O.inner !== O.A) O.inner = tinged(O.inner, by); O.a = tinged(O.a, low); }
   // how far a brim reaches ahead, and whether all round; without a hat where the hair is parted
   const brim = HATS[hat]?.brim, part = hat === 'none' ? HAIRS[hair]?.part : undefined;
   const row = [

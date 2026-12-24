@@ -7,6 +7,7 @@ import {
   texture, transformNormalToView, uniform, uniformArray, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { beat, stepped } from './motion';
 import { MAT } from './vehicle-kit';
 import { BOARDS, NAMES, lettered } from './vehicle-names';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
@@ -59,7 +60,7 @@ export const wall = (far: number, high: number): number => Math.round(Math.min(9
 
 /**
  * Instance attributes of a body: carA = x y z yaw; carB = pitch, roll, lamps + 2 * brake, seed; carC = paint, speed;
- * carD = second colour, wall to the left, wall to the right, somebody at the wheel. Of a wheel: carA and carB as the car's;
+ * carD = second colour, wall to the left, wall to the right, somebody at the wheel. Of a wheel: carA and carB as the car's, with its speed for the lamps;
  * carC = x of its outer face (below zero on the right), its height, z, scale; carD = turn, steer, width's scale, second.
  */
 function frame(k: Shared, wheel: boolean) {
@@ -78,7 +79,9 @@ function frame(k: Shared, wheel: boolean) {
   const crew = wheel ? float(0) : max(is('skin'), max(is('cloth'), is('hair'))).mul(oneMinus(D.w));
   const placed = select(crew.greaterThan(0.5), vec3(0, 0.5, 0), body);
   const position = toWorld(placed, A.w, B.x, B.y).add(A.xyz), normal = toWorld(turned(nor.xyz), A.w, B.x, B.y);
-  return { A, B, C, D, P, nor, part, one, two, is, position, normal, placed };
+  return { A, B, C, D, P, nor, part, one, two, is, position, normal, placed,
+    // how far it came since the last frame (motion.ts). A wheel goes along with its car: what turns in it goes by too fast to be followed, and its rim stays where it is
+    step: stepped(position, toWorld(vec3(0, 0, (wheel ? B.z : C.w).mul(beat.since)), A.w, B.x, B.y)) };
 }
 
 function setting(k: Shared, f: ReturnType<typeof frame>, wheel: boolean): Setting {
@@ -92,6 +95,7 @@ function setting(k: Shared, f: ReturnType<typeof frame>, wheel: boolean): Settin
 export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPhysicalNodeMaterial {
   const m = solid(new THREE.MeshPhysicalNodeMaterial()), f = frame(k, wheel), { B, C, D, P, part, one, two, is } = f, s = setting(k, f, wheel), sky = k.sky;
   m.positionNode = f.position;
+  m.userData.step = varying(f.step);
   // what throws the shadow is the middle level, whose skin lies now over and now under the near one's: let in a little, it cannot mottle it
   m.castShadowPositionNode = f.position.sub(f.normal.mul(wheel ? 0.004 : 0.03));
   const nW = varying(f.normal) as N;
@@ -200,6 +204,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
 /** Glass one sees through: the darker and the more of a mirror, the more aslant one looks. */
 export function glassMaterial(k: Shared): THREE.MeshBasicNodeMaterial {
   const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  m.userData.under = true;
   const f = frame(k, false), s = setting(k, f, false), nW = varying(f.normal) as N, sky = k.sky;
   // glass, darkened glass, or the clear cover of a lamp
   const tint = varying(f.is('glass').mul(0.36).add(f.is('tinted').mul(0.86)).add(f.is('lens').mul(0.05))) as N, dusty = varying(vec3(fract(f.B.w.mul(29.3)), f.B.w, f.nor.w)) as N;

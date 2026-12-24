@@ -295,6 +295,7 @@ export class Cars {
         for (let j = 0; j < 8; j++) t[q + j] = a[o + j];
         t[q + 8] = lone ? d.wheelW / 2 : (d.wheelX - (i ? 0 : inward)) * e; t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
         t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : -way; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
+        t[q + 6] = a[o + 11]; // it goes as fast as the car
       }
     });
   }

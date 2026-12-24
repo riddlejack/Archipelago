@@ -65,6 +65,7 @@ import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
+import { beat } from './motion';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -869,6 +870,7 @@ export class App {
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.tick();
+    beat.begin(this.clock);
     this.aim();
     this.cliffs.update(this.camera, this.tall());
     yield;
@@ -931,6 +933,7 @@ export class App {
       }
       this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     });
+    beat.end(this.clock);
     this.scene.matrixWorldAutoUpdate = true;
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);
