@@ -1216,7 +1216,10 @@ def _part(w: World):
     T = w.data["trees"]
     if w.data["scans"][0] is not None or not len(T):
         return
-    keep = np.ones(len(T), bool)
+    from scipy.spatial import cKDTree
+    keep, fronts, mapped = np.ones(len(T), bool), w.data.get("beheld") or {}, np.zeros(len(T), bool)
+    if fronts and (on := [f.geom.coords[0][:2] for f in w.data.get("near", {}).get("land", []) if f.props.get("class") == "tree" and f.geom.geom_type == "Point"]):
+        mapped = cKDTree(on).query(T[:, [0, 2]])[0] < 3
     for x, z, eye, yaw in w.data["stands"]:
         dx, dz = T[:, 0] - x, T[:, 2] - z
         c = np.hypot(dx, dz)
@@ -1225,6 +1228,12 @@ def _part(w: World):
         falls = np.clip((eye - 1.65 - T[:, 1]) / d.clip(1) / .15, 0, 1)
         most = np.maximum(eye - np.maximum(1.1, .42 * c) - T[:, 1], .5 + np.maximum(d - 10, 0) * (.5 - .4 * falls))
         keep &= ~((d < 24 + 26 * falls) & ((off < 50) | (yaw is None) | (d < 2.5)) & (T[:, 3] > most))
+        if (x, z) in fronts:  # nor does one stand before the doors of a cathedral that nobody has mapped there: a square is what lies between
+            (top, _, wide), c0 = fronts[x, z], np.hypot(dx, dz)
+            far = float(np.hypot(top[0] - x, top[2] - z))
+            if wide > 25:
+                aside = np.abs((np.degrees(np.arctan2(dx, -dz)) - math.degrees(math.atan2(top[0] - x, z - top[2])) + 180) % 360 - 180)
+                keep &= ~((c0 < far) & (aside < .36 * wide) & (T[:, 3] > 2.5) & ~mapped)
     w.data["trees"] = T[keep]
 
 

@@ -12,6 +12,8 @@ export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5,
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254;
 export const DUG = 253;
+/** how much of what lies or grows on a river's gravel is left on that of a town's square, of 255 */
+const SWEPT = 16;
 
 /** Does a metre of path or wall lie by a lawn? What grass its edge still holds is mown along with the rest. */
 const trimmed = (low: Uint8Array, i: number, j: number, n: number): boolean => {
@@ -73,12 +75,13 @@ export class PlantGround {
     g.imageSmoothingQuality = 'high';
     g.drawImage(colour, 0, 0, M, M);
     const px = new Uint8Array(g.getImageData(0, 0, M, M).data.buffer), f = new Uint8Array(M * M * 4);
+    const town = this.town(low);
     for (let k = 0; k < M * M; k++) {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
       const x = this.x0 + (i + 0.5) * this.cell, z = this.z0 + (j + 0.5) * this.cell;
-      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(x, z) || (this.water[k] > -10 && this.water[k] < 2 && this.quay(x, z)) ? 0 : 255;
+      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(x, z) || (this.water[k] > -10 && this.water[k] < 2 && this.quay(x, z)) ? 0 : town[(j >> 3) * (M >> 3) + (i >> 3)] && this.classAt(x, z) === GRAVEL && !this.bar(x, z) ? SWEPT : 255;
       f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
@@ -95,6 +98,17 @@ export class PlantGround {
     this.cover = tex(px);
     this.cover.colorSpace = THREE.SRGBColorSpace;
     this.facts = tex(f);
+  }
+
+  /** Which squares of eight cells have paving or a wall in them or in a square close by: gravel there was brought by the cart, is raked, and is walked on all day. */
+  private town(low: Uint8Array | null): Uint8Array {
+    const n = M >> 3, made = new Uint8Array(n * n), out = new Uint8Array(n * n), s = this.cn / M;
+    for (let j = 1; j < M; j += 3) for (let i = 1; i < M; i += 3) {
+      const c = this.classes[Math.floor((j + 0.5) * s) * this.cn + Math.floor((i + 0.5) * s)];
+      if (c === PAVING || c === COBBLE || low?.[j * M + i] === BUILT) made[(j >> 3) * n + (i >> 3)] = 1;
+    }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (made[j * n + i]) for (let b = Math.max(0, j - 2); b <= Math.min(n - 1, j + 2); b++) for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) out[b * n + a] = 1;
+    return out;
   }
 
   /** Metres from fresh water, less than nothing in it; ground that stands high over it counts as further. The one place that says where water is. */

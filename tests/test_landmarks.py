@@ -20,3 +20,16 @@ def test_a_belfry_over_a_market_hall_is_no_office_tower():
     assert 82 < P[:, 1].max() < 86
     wide = lambda y: np.abs(P[(P[:, 1] > y) & (P[:, 1] < y + 6)][:, [0, 2]]).max()
     assert wide(70) < .75 * wide(10), "eight-sided and slender at the top"
+
+
+def test_walls_round_a_palace_of_tibet_are_whitewashed():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    line, p = np.array([(0.0, 0.0), (40.0, 0.0)]), {"height": 6.0, "battlements": False}
+    raised = {}
+    for white in (True, False):
+        kin, f = landmarks.look("city wall", {**p, "whitewashed": white}, "china", 40, 7, "CN", 29.7)
+        raised[white] = f, np.asarray(build_one(Job(shapely.LineString(line).buffer(.9, cap_style="flat"), 0., 0., 6., 0, None, None, fa.settle(f, 7), 7, True, {**p, "whitewashed": white, "line": line, "top": 6.0, "what": "city wall", "look": kin}))[0], float)
+    (f, P), (g, Q) = raised[True], raised[False]
+    assert f.skin == fa.STUCCO and g.skin == fa.RUBBLE
+    assert P[:, 1].max() < 6.1 and (abs(P[:, 1] - 5.25) < .01).any() and not (abs(Q[:, 1] - 5.25) < .01).any(), "no teeth, but a band under its coping"

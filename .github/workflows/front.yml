@@ -9,9 +9,6 @@ on:
       places:
         description: Ids to build (n40w074/dumbo n44e009/manarola); nothing means all of earth/front.json
         required: false
-  push:
-    branches: [claude/project-thread-vkfffv]
-    paths: [earth/front.json, .github/workflows/front.yml, photocopy/publish.py]
 
 permissions:
   contents: read

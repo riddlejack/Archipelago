@@ -181,7 +181,7 @@ function blunt(all: { P: Float32Array; I: Uint32Array; who: Int32Array; out: Flo
 }
 
 /** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow, and little in a cleft whose width was told, or its walls close over what one came to see through it. */
-export function room(falls: Float32Array | null, tight: readonly number[] = []): (x: number, y: number, z: number) => number {
+export function room(falls: Float32Array | null, tight: readonly number[] = [], least = 0.3, within = 6): (x: number, y: number, z: number) => number {
   const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
   if (falls) for (let i = 0; i < falls.length; i += 8) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) wet.add(key(falls[i] + a * 3, falls[i + 2] + b * 3));
   let lo = [1e9, 1e9], hi = [-1e9, -1e9];
@@ -190,7 +190,7 @@ export function room(falls: Float32Array | null, tight: readonly number[] = []):
     if (x < lo[0] || z < lo[1] || x > hi[0] || z > hi[1]) return Infinity;
     let d = 1e9;
     for (let i = 0; i < tight.length; i += 2) d = Math.min(d, Math.hypot(x - tight[i], z - tight[i + 1]));
-    return 0.3 + Math.max(0, d - 6) * 0.4;
+    return least + Math.max(0, d - within) * 0.4;
   };
   return (x, _y, z) => (off || wet.has(key(x, z)) ? 0 : Math.min(Math.max(0, Math.hypot(x, z) - 9) * 0.4, cleft(x, z)));
 }

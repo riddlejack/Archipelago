@@ -1,4 +1,5 @@
 """Walls that hold a street up over a river: found in a survey that smeared them, and the ground on either side made level."""
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import numpy as np
@@ -19,7 +20,7 @@ def quay(slope: float, native: float = .5):
     wet = abs(x) < 30 - slope / 2
     houses = [Feature(shapely.box(s * a, b, s * (a + 12), b + 14) if s > 0 else shapely.box(-a - 12, b, -a, b + 14), {"id": f"{s}{a}{b}", "class": "apartments"})
               for s in (-1, 1) for a in (42, 62, 82) for b in range(-200, 200, 16)]
-    w = SimpleNamespace(place={"cc": "FR"}, frame=SimpleNamespace(lat=48.8, lon=2.3), origin_elevation=30.0, grids=[g], ground=[ground.copy()], notes=[],
+    w = SimpleNamespace(place={"cc": "FR"}, frame=SimpleNamespace(lat=48.8, lon=2.3), when=datetime(2026, 6, 1, 12, tzinfo=timezone.utc), origin_elevation=30.0, grids=[g], ground=[ground.copy()], notes=[],
                         data={"near": {"segment": [], "building": houses, "infrastructure": [], "water": []}, "scans": [None], "native": [np.full((g.n, g.n), native)], "survey": ground,
                               "wet": {0: wet}, "water_wet": [wet], "water_level": [np.full((g.n, g.n), -5., np.float32)]})
     w.note = lambda *a: w.notes.append(a)
@@ -546,7 +547,7 @@ def harbour(shore, native: float = 30.0):
     ground = np.interp(off, [-30, 30], [-6, -1]).astype(np.float32)
     houses = [Feature(shapely.box(a, b, a + 14, b + 14), {"id": f"{a}{b}", "class": "warehouse"}) for a in range(-230, 230, 20) for b in (-90, -60)]
     pier = Feature(shapely.LineString([(40, -20), (40, 60)]), {"class": "pier"})
-    w = SimpleNamespace(place={"cc": "ZA"}, frame=SimpleNamespace(lat=-33.9, lon=18.4), origin_elevation=5.0, grids=[g], ground=[ground.copy()], notes=[],
+    w = SimpleNamespace(place={"cc": "ZA"}, frame=SimpleNamespace(lat=-33.9, lon=18.4), when=datetime(2026, 6, 1, 12, tzinfo=timezone.utc), origin_elevation=5.0, grids=[g], ground=[ground.copy()], notes=[],
                         data={"near": {"segment": [], "building": houses, "infrastructure": [pier], "water": []}, "scans": [None], "native": [np.full((g.n, g.n), native)],
                               "survey": ground.copy(), "shore": sea, "water_sea": [wet], "wet": {0: wet}, "water_wet": [wet], "water_level": [np.full((g.n, g.n), -5., np.float32)]})
     w.note = lambda *a: w.notes.append(a)
