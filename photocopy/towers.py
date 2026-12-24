@@ -872,6 +872,31 @@ def platform(j, M, look, rng):
     return j.ground + H, False, True
 
 
+def _ceiling(M, p, y) -> None:
+    """What hangs under a great flat canopy: ribs across it, and a row of flat lamps in every other bay."""
+    d = np.array(axis(p))
+    e = np.array([-d[1], d[0]])
+    q = np.asarray(shapely.get_coordinates(p))
+    c = q.mean(0)
+    u, v = (q - c) @ d, (q - c) @ e
+    n = min(60, max(2, int(np.ptp(u) / 2.6)))
+    s = np.ptp(u) / n
+    for i in range(n):
+        for k in (0.0, .5) if i % 2 else (0.0,):
+            x = u.min() + s * (i + .5 + k)
+            a, b = c + d * x + e * v.min(), c + d * x + e * v.max()
+            for ln in shapely.get_parts(p.intersection(shapely.LineString([a, b]))):
+                if ln.length < 1:
+                    continue
+                if not k:
+                    m = ln.interpolate(.5, normalized=True)
+                    M.box((m.x, m.y), e, (ln.length / 2, .06), y - .22, y, TRIM, under=True)
+                else:
+                    for w in np.arange(2.0, ln.length - 1, 4.0):
+                        m = ln.interpolate(w)
+                        M.box((m.x, m.y), e, (.55, .09), y - .05, y + .01, LAMP, under=True)
+
+
 def canopy(j, M, look, rng):
     """A roof on posts, open all round."""
     A, g = j.poly.area, j.ground
@@ -893,7 +918,9 @@ def canopy(j, M, look, rng):
         for v in roofs.triangles(p):
             B._slope(M, v, (0, 0, g + H))
             M.K[-3:] = [TRIM] * 3
-            M.level([tuple(x) for x in v], g + H - t, TRIM, up=False)
+            M.level([tuple(x) for x in v], g + H - t, BLANK, up=False)
+        if A > 160 and j.near:
+            _ceiling(M, p.buffer(-.35), g + H - t)
         post, top = TRIM, g + H
     inn = p.buffer(-min(0.5, 0.08 * math.sqrt(A)))
     if not inn.is_empty and inn.geom_type == "Polygon":
