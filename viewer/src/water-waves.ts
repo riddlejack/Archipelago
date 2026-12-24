@@ -28,6 +28,9 @@ export const laceTile = (): THREE.DataTexture => tile('lacePixels');
 const from = THREE.DataUtils.fromHalfFloat;
 const AZ = 256, EL = 64; // the far land's panorama: round the compass, and up as the square root of the height
 
+/** metres after which it can't wait */
+const JUMP = 30, WHOLE = new URLSearchParams(globalThis.location?.search ?? '').get('shore') === 'whole';
+
 interface Far { h: Float32Array; c: Float32Array; n: number; cx: number; cz: number; half: number; cell: number }
 
 /** What stands round the water, as its mirror sees it: far ground drawn small on a panorama from the eye's own image under
@@ -63,18 +66,37 @@ export class FarShore {
     this.rings.push({ h: H, c: C, n, cx: r.cx, cz: r.cz, half: r.half, cell: (2 * r.half) / n });
   }
 
-  /** Draw it again if the eye or the sun has moved enough to show. `sky` gives the light: sun, its direction, the air's take and the sky's table. */
+  /** Draw it again if the eye or the sun has moved enough to show: a millisecond of it in each frame, eight in all, and shown once it is whole; at once
+   *  where the eye has jumped (`?shore=whole` always). `sky` gives the light: sun, its direction, the air's take and the sky's table. */
   update(eye: THREE.Vector3, level: number, now: number, sky: { key: THREE.Vector3; dir: THREE.Vector3; ext: THREE.Vector3; table: { data: Uint16Array; w: number; h: number } }): void {
+    if (this.under) { if (this.on(this.at.distanceTo(eye) > JUMP ? Infinity : 1)) return; }
     if (!this.rings.length || now - this.when < 0.1) return;
     if (this.at.distanceTo(eye) < Math.max(1.5, Math.abs(eye.y - level) * 0.05) && this.sun.distanceToSquared(sky.dir) < 1e-6) return;
+    const whole = WHOLE || this.at.distanceTo(eye) > JUMP;
     this.at.copy(eye); this.sun.copy(sky.dir); this.when = now;
-    const d = this.texture.image.data as unknown as Uint16Array, y0 = 2 * level - eye.y, T = sky.table, one = half(1), lit = [0, 0, 0];
+    this.under = this.walk(this.at, level, { key: sky.key.clone(), dir: this.sun, ext: sky.ext.clone(), table: sky.table });
+    this.on(whole ? Infinity : 1);
+  }
+  private under: Generator<undefined, void> | null = null;
+
+  /** Goes on with what is under way for so many milliseconds. Whether some is left. */
+  private on(ms: number): boolean {
+    for (const t = performance.now(); this.under; ) {
+      if (this.under.next().done) this.under = null;
+      else if (performance.now() - t > ms) return true;
+    }
+    return false;
+  }
+
+  private *walk(eye: THREE.Vector3, level: number, sky: Parameters<FarShore['update']>[3]): Generator<undefined, void> {
+    const d = this.next, y0 = 2 * level - eye.y, T = sky.table, one = half(1), lit = [0, 0, 0];
     d.fill(0);
     const key = [sky.key.x, sky.key.y, sky.key.z], ext = [sky.ext.x, sky.ext.y, sky.ext.z];
     // the table runs from the sun round to its far side, and up as the cube root
     const seen = (az: number, up: number, c: number) => 20 * from(T.data[(Math.min(T.h - 1, Math.floor((Math.cbrt(up) * 0.5 + 0.5) * T.h)) * T.w + Math.min(T.w - 1, Math.floor(az * T.w))) * 4 + c]);
     const above = [0, 1, 2].map((c) => seen(0.5, 0.95, c) * 2.4), sunAz = Math.atan2(sky.dir.z, sky.dir.x);
     for (let a = 0; a < AZ; a++) {
+      if (a && !(a & 7)) yield;
       const t0 = ((a + 0.5) / AZ) * Math.PI * 2, dx = Math.cos(t0), dz = Math.sin(t0), off = Math.abs(((t0 - sunAz + Math.PI * 5) % (Math.PI * 2)) - Math.PI) / Math.PI;
       const haze = [0, 1, 2].map((c) => seen(off ** (1 / 1.5), 0.012, c));
       let wet = false; // only what lies across the water
@@ -107,6 +129,8 @@ export class FarShore {
         }
       }
     }
+    (this.texture.image.data as unknown as Uint16Array).set(d);
     this.texture.needsUpdate = true;
   }
+  private readonly next = new Uint16Array(AZ * EL * 4);
 }

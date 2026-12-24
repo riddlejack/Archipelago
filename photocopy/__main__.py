@@ -543,6 +543,15 @@ def _ask_others(w, a) -> None:
         print(f"  colours not checked against others' photos: {e}")
 
 
+def _meant(at: tuple[float, float]) -> tuple[float, float]:
+    from . import earth, shifted
+    from .net import Unavailable
+    try:
+        return at if earth.near(*at) else shifted.meant(*at)
+    except (Unavailable, OSError):
+        return at
+
+
 def _overlook(at: tuple[float, float], alone: bool) -> dict | None:
     """Where one sees the mountain from whose own top was given; nobody has made a place of it yet."""
     from . import earth, overlook
@@ -567,6 +576,8 @@ def make(a):
     if at is None:
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
+    if a.at and not getattr(a, "here", False) and not getattr(a, "alone", False):
+        at = _meant(at)
     seen = None if s or look is not None or getattr(a, "stand", None) or getattr(a, "here", False) else _overlook(at, getattr(a, "alone", False))
     if seen:
         at, look = seen["at"], seen["bearing"]
@@ -955,7 +966,7 @@ def main(argv=None):
     q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
     q.add_argument("--gathered", type=Path, metavar="FILE", help="keep there what was fetched of the place, or begin with what is kept there: the next build of the same spot and hour is some minutes shorter")
     q.add_argument("--stand", type=_place, metavar="LAT,LON", help="where one looks at the place from, if not from its middle; goes with --bearing, and has the finest ground lie between the two")
-    q.add_argument("--here", action="store_true", help="stay on the very top of a mountain given by its own position, and don't go to where it is seen from")
+    q.add_argument("--here", action="store_true", help="stay on the very spot: on a mountain given by its own position, not where it is seen from; and in China where it was typed, though maps there lay their pins off")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
