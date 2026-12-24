@@ -418,7 +418,8 @@ export class Street {
     this.walkers.fresh = (!this.rider && (this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5) ?? (up > 12 ? this.eyes[0] : null))) || null;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
-      if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
+      // (the long strides before anybody looks take some of them over the edge of what is kept clear)
+      if (this.k === WARM * 2 && (this.t0 < 0 || this.walkers.fresh)) this.walkers.makeWay();
       const feet = this.traffic.feet;
       this.walkers.early = !!camera && this.k < WARM * 2 - 90;
       this.walkers.warming = !!camera && this.k < WARM * 2 - 12; // (the last steps are as short as those to come)

@@ -1105,9 +1105,11 @@ def temple(j, M, look, rng):
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
         if hall and hall.get("painted"):
-            deep = min(.17 * eave, 1.5)
+            deep, held = min(.17 * eave, 1.5), float(np.clip(.12 * eave, .5, 1.15)) if grand and near else 0.0
             for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
-                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - held - low, g + eave - held - high, k)
+            if held:
+                o.dougong(M, o.at(a, dd, 0, -.32), o.at(a, dd, l, -.32), g + eave - held, g + eave + .12, 1.0)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -1124,14 +1126,19 @@ def temple(j, M, look, rng):
         return y + rise * 1.4, False, False
     y = g + eave
     if two:
-        sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * 0.17, 0.62, near)
-        q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
-        o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        # over a great hall the lower roof is a narrow one, a third of the upper; brackets fill what there is of a wall between the two
+        rise, inn, inner_, high = (.095, .115, .74, .168) if grand and hall else (.17, .17, .62, .24)
+        sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * rise, inner_, near)
+        q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * inn]
+        o.slab(M, q2, y + W * 0.03, y + W * (high + .02), BLANK)
         for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
             l = math.dist(a, b)
             dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
-            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
-        q, y = q2, y + W * 0.24
+            held = float(np.clip(.032 * W, .5, 1.2)) if grand else 0.0
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * high - held - min(.05 * W, 1.5), y + W * high - held - .05, max(1, round(l / 3.2)))
+            if held:
+                o.dougong(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * high - held - .05, y + W * high + .12, 1.0)
+        q, y = q2, y + W * high
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known
         pitch = float(np.clip((g + H - y - .9) / (.875 * (roofs.principal(shapely.Polygon(q))[2])), .36, .95))
@@ -1166,10 +1173,11 @@ def sweep_roof(M, q, y, over, rise, inner, near):
                 B0, B1 = r1[i] + (r1[k] - r1[i]) * t0, r1[i] + (r1[k] - r1[i]) * t1
                 o.pane(M, [(A0[0], y0 + h(t0, a), A0[1]), (A1[0], y0 + h(t1, a), A1[1]), (B1[0], y1 + h(t1, a + 1), B1[1]), (B0[0], y1 + h(t0, a + 1), B0[1])], PITCHED, (c[0], y - 50, c[1]))
                 if a == 0:
-                    e = 0.16
+                    e = float(np.clip(.11 * over, .16, .32))
+                    # the underside follows the edge up at the corners and ends in the wall
+                    g0, g1 = p[i] + (p[k] - p[i]) * t0, p[i] + (p[k] - p[i]) * t1
+                    o.pane(M, [(A0[0], y0 + h(t0, 0) - e, A0[1]), (A1[0], y0 + h(t1, 0) - e, A1[1]), (g1[0], y + .02, g1[1]), (g0[0], y + .02, g0[1])], TIMBER, (c[0], y + 60, c[1]))
                     o.pane(M, [(A0[0], y0 + h(t0, 0) - e, A0[1]), (A1[0], y0 + h(t1, 0) - e, A1[1]), (A1[0], y0 + h(t1, 0), A1[1]), (A0[0], y0 + h(t0, 0), A0[1])], TIMBER, (c[0], y0, c[1]))
-    r0, y0 = rings_[0]
-    M.level([tuple(v) for v in r0], y0 + 0.02, TIMBER, up=False)
 
 
 def wudian(M, q, y, rise, near) -> float:
@@ -1181,6 +1189,7 @@ def wudian(M, q, y, rise, near) -> float:
     over = float(np.clip(.11 * W, 1.0, 3.2))
     half = L / 2 - W / 2 * .86  # (the ridge is drawn out a little beyond where even slopes would end it)
     corner = [c + d * s * (L / 2 + over) + e * t * (W / 2 + over) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    wall = [c + d * s * (L / 2 - .1) + e * t * (W / 2 - .1) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]  # (its underside ends in the wall itself: nothing to see through at any corner)
     ends = [c + d * s * half for s in (-1, 1, 1, -1)]
     n, S = (8, 10) if near else (3, 2)
     y0 = y - .30 * over
@@ -1201,11 +1210,9 @@ def wudian(M, q, y, rise, near) -> float:
                 o.pane(M, [at(i, u0, t0), at(i, u1, t0), at(i, u1, t1), at(i, u0, t1)], PITCHED, (c[0], y - 60, c[1]))
         for m in range(S):  # the edge of the eave, and its dark underside
             a, b = at(i, m / S, 0), at(i, (m + 1) / S, 0)
-            o.pane(M, [(a[0], a[1] - .22, a[2]), (b[0], b[1] - .22, b[2]), b, a], PITCHED, (c[0], a[1], c[1]))
-            w0, w1 = (p_ + (c - p_) * .02 for p_ in (corner[i] + (corner[(i + 1) % 4] - corner[i]) * v for v in (m / S, (m + 1) / S)))
-            f = (L / 2) / (L / 2 + over)
-            g0, g1 = c + (w0 - c) * f, c + (w1 - c) * f
-            o.pane(M, [(a[0], a[1] - .22, a[2]), (b[0], b[1] - .22, b[2]), (g1[0], y + .25, g1[1]), (g0[0], y + .25, g0[1])], TIMBER, (c[0], y + 60, c[1]))
+            o.pane(M, [(a[0], a[1] - .3, a[2]), (b[0], b[1] - .3, b[2]), b, a], PITCHED, (c[0], a[1], c[1]))
+            g0, g1 = (wall[i] + (wall[(i + 1) % 4] - wall[i]) * v for v in (m / S, (m + 1) / S))
+            o.pane(M, [(a[0], a[1] - .3, a[2]), (b[0], b[1] - .3, b[2]), (g1[0], y + .1, g1[1]), (g0[0], y + .1, g0[1])], TIMBER, (c[0], y + 60, c[1]))
     top, r = y0 + high, float(np.clip(.016 * W, .16, .42))
     for i in range(4) if near else ():  # the ridges down its hips, and the little row of beasts at their ends
         P = np.array([at(i, 0, t) for t in np.linspace(.02, 1, 10)])

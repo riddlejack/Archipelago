@@ -35,7 +35,8 @@ import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('./site', import.meta.url))), beside = resolve(root, '../..');
 // places built in full, which come as downloads of their own: every folder "Finished places..." beside this one. A Mac unpacks a download in two
-// halves into two folders, so each file is looked for in all of them, and first in the newest that has a list of the places
+// halves into two folders, so each file is looked for in all of them, and first in the newest that has a list of the places. What was too
+// much for that download lies in the folder "site" itself
 const folders = [];
 for (const e of await readdir(beside, { withFileTypes: true }).catch(() => [])) {
   const at = join(beside, e.name);
@@ -48,7 +49,7 @@ const server = createServer(async (q, r) => {
   let path;
   try { path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); } catch { r.writeHead(400); return r.end(); }
   let file, s = null;
-  for (const from of /^[\\\\/](worlds[\\\\/]|files[\\\\/]|atlas\\.json$)/.test(path) && places.length ? places : [root]) {
+  for (const from of /^[\\\\/](worlds[\\\\/]|files[\\\\/]|atlas\\.json$)/.test(path) && places.length ? [...places, root] : [root]) {
     file = resolve(join(from, path === '/' ? 'index.html' : path));
     s = file.startsWith(from + sep) ? await stat(file).catch(() => null) : null;
     if (s?.isFile()) break;

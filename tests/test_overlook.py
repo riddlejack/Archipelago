@@ -137,8 +137,8 @@ def test_a_walled_hill_is_seen_from_across_the_valley():
     h = 60 * np.exp(-((x / 320) ** 2 + (z / 160) ** 2) ** 2) + 45 * np.clip((-z - 380) / 200, 0, 1)  # the hill, the valley north of it, and a hill across from it
     towers = np.array([(a, b) for a in np.linspace(-240, 240, 7) for b in (-90, 90)], float)
     whole = shapely.convex_hull(shapely.MultiPoint(towers))
-    sx, sz, sign, (tx, tz, y) = overlook.across(g, h, None, whole, towers, np.array([(40.0, -640.0), (60.0, 20.0)]), 1)
+    sx, sz, sign, (tx, tz, y), wide = overlook.across(g, h, None, whole, towers, np.array([(40.0, -640.0), (60.0, 20.0)]), 1)
     assert sign and (sx, sz) == (40, -640), "from the viewpoint across the valley, and not from the one inside the walls"
-    assert abs(tx) < 60 and -100 < tz < 40 and 60 < y < 90
-    sx, sz, sign, _ = overlook.across(g, h, None, whole, towers, np.zeros((0, 2)), 1)
+    assert abs(tx) < 60 and -100 < tz < 40 and 60 < y < 90 and 30 < wide < 60
+    sx, sz, sign, *_ = overlook.across(g, h, None, whole, towers, np.zeros((0, 2)), 1)
     assert not sign and whole.distance(shapely.Point(sx, sz)) > overlook.BEFORE[0]
