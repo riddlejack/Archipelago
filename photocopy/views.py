@@ -391,7 +391,7 @@ def told(w) -> tuple[list[dict], list[dict]]:
         if not w.grids[own].contains(x, z, 10):  # (a skyline is looked at from across the water, past the finest ground)
             continue
         y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
-        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True)
+        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **({"clear": v["clear"]} if "clear" in v else {}))
         if own:
             here.append(one)
         elif r < 380:
