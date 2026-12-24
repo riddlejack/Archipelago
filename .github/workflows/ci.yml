@@ -1,30 +1,172 @@
-name: Viewer CI
+name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
+    paths-ignore: ["earth/**"]  # places are data, and places.yml looks after them
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  viewer:
+  tests:
+    name: ${{ matrix.name }}
+    # a branch of ours has had its run when it was pushed; its pull request need not run all of it again
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "World, camera and exports, A to E", python: "3.11", what: "tests/test_[a-e]*.py" }
+          - { name: "World, camera and exports, F and G", python: "3.11", what: "tests/test_[fg]*.py" }
+          - { name: "World, camera and exports, H to Z", python: "3.11", what: "tests/test_[h-z]*.py --deselect tests/test_solve.py" }
+          - { name: "Solver", python: "3.13", what: "tests/test_solve.py" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[test,usd]"
+      # each of the runner's four cores takes files of its own
+      - run: python -m pytest -q -n 4 --dist loadfile --durations=5 ${{ matrix.what }}
+        env:
+          OPENBLAS_NUM_THREADS: 1
+          OMP_NUM_THREADS: 1
+
+  visitor:
+    name: Robot visitor, photo ${{ matrix.photo }}
+    strategy:
+      fail-fast: false
+      matrix:
+        photo: [1, 2]
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: viewer/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Build the viewer
+        working-directory: viewer
+        run: npm ci --no-audit --no-fund && npm run build
+      # Only where the branches come together: whoever merges builds the page once for all of them. Elsewhere photocopy/web is left alone.
+      - name: The viewer that is checked in is the one just built
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/project-thread-gvxt3m'
+        run: test -z "$(git ls-files photocopy/web)" || test -z "$(git status --porcelain photocopy/web | tee /dev/stderr)"
+      - name: Build a world and pack it into one file
+        run: |
+          python tests/make_world.py worlds/valley
+          photocopy export worlds/valley --out valley.html
+      - name: Visit it with the network off
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          npm install -g --no-audit --no-fund playwright-core@1.56.1
+          node tests/visit.mjs valley.html worlds/valley/expected.json --photo ${{ matrix.photo }} --out stills
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: what-the-robot-saw-${{ matrix.photo }}
+          path: stills
+          if-no-files-found: ignore
+
+  shaders:
+    name: Shaders on a real card, ${{ matrix.world }}
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        world: [valley, town]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: viewer/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+      - name: Build the viewer
+        working-directory: viewer
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Build a world and pack it into one file
+        run: |
+          python tests/make_world.py ${{ matrix.world == 'town' && '--town' || '' }} worlds/${{ matrix.world }}
+          photocopy export worlds/${{ matrix.world }} --out ${{ matrix.world }}.html
+      - name: Every shader it asks for, made by Chrome's own WebGPU
+        run: |
+          npm install -g --no-audit --no-fund playwright-core@1.63.0
+          playwright-core install --only-shell chromium
+          node tests/shaders.mjs ${{ matrix.world }}.html
+      - name: The smaller copies of a picture are what three.js would make
+        if: matrix.world == 'valley'
+        run: node tests/pictures.mjs
+
+  islands:
+    name: The six islands
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: islands/site/package-lock.json
       - name: Check CLI and restore script syntax
         run: |
-          python3 -m py_compile starter/make_island.py
-          node --check site/scripts/restore-islands.mjs
+          python3 -m py_compile islands/starter/make_island.py
+          node --check islands/site/scripts/restore-islands.mjs
       - name: Install site dependencies
-        working-directory: site
+        working-directory: islands/site
         run: npm ci --no-audit --no-fund
       - name: Build standalone WebGPU island viewer
-        working-directory: site
+        working-directory: islands/site
         run: npm run build:islands
+
+  site:
+    name: Shared world site
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: "*/package-lock.json"
+      - run: node --experimental-strip-types --no-warnings tests/govern.mjs
+      - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
+      - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
+      - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
+      - run: node --experimental-strip-types --no-warnings tests/axis.mjs
+      - run: npm ci --no-audit --no-fund
+        working-directory: viewer
+      - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
+        working-directory: site

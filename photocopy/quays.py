@@ -1,0 +1,210 @@
+"""Where a crowded town meets the sea it ends in a wall, not a beach: made ground, level to the edge, and deep enough water
+for boats right under it. No survey from space is fine enough to see that, and the map only has the line."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+from . import barges, facades, surface, water
+
+TOP, FOOT = 1.25, -1.7  # metres over the sea: the made ground, and the bed under the wall
+PIECE = 24.0
+WALLED = {"s_asia", "se_asia", "tropics", "caribbean", "latin", "china", "arid"}  # elsewhere a town may as well end in rock, sand or boathouses
+
+
+def _town(w, g) -> np.ndarray:
+    """Cells of dense town: a fifth of the ground round about is under roofs."""
+    b = w.data["near" if g.cell < 4 else "mid"].get("building", [])
+    a = surface.rasterize([(f.geom, 1) for f in b if f.geom.geom_type in ("Polygon", "MultiPolygon")], g).astype(np.float32)
+    return ndimage.uniform_filter(a, int(120 / g.cell) | 1)
+
+
+def stand(w) -> None:
+    """A big house whose mapped outline runs out over the water stands on made ground there, with the quay round it, and not in the water up to
+    its sills. Huts and boathouses do stand over it, on their own legs."""
+    waters = {r: [f for f in w.data[r].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2000 and f.props.get("subtype") != "human_made"] for r in ("near", "mid")}
+    for r in waters:  # what is long, narrow and in the river is a barge, whatever the map calls it
+        for f in w.data[r].get("building", []):
+            if f.geom.geom_type == "Polygon" and 60 < f.geom.area < 900 and not (f.props.get("num_floors") or 0) > 2 and f.props.get("class") not in ("pier", "bridge_structure", "boathouse", "ferry_terminal") and barges.is_one(f.geom):
+                if any(q.geom.intersection(f.geom).area > .85 * f.geom.area for q in waters[r] if q.geom.intersects(f.geom)):
+                    f.props.update({"class": "houseboat", "afloat": True, "venue": barges.told({**f.props, "name": f.name})})
+    houses = {f.props.get("id") or id(f): f.geom for r in ("near", "mid") for f in w.data[r].get("building", [])
+              if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area >= 150 and f.props.get("class") not in ("boathouse", "houseboat", "hut", "cabin", "static_caravan", "bridge_structure")}
+    if not houses:
+        return
+    houses = np.array(list(houses.values()), object)
+    tree, wet, sea = shapely.STRtree(houses), np.zeros(len(houses)), -w.origin_elevation
+    for q in {id(f.geom): f.geom for r in waters for f in waters[r]}.values():
+        shapely.prepare(q)
+        for k in tree.query(q, "dwithin", 25):
+            wet[k] = max(wet[k], houses[k].intersection(shapely.make_valid(shapely.clip_by_rect(q, *houses[k].bounds))).area / houses[k].area)
+            if wet[k] <= .03 and houses[k].distance(q) < 25:  # beside it, but on ground the tide would stand on: the survey has the mud under it
+                x, z = np.array(houses[k].segmentize(6).exterior.coords if houses[k].geom_type == "Polygon" else houses[k].convex_hull.exterior.coords).T
+                y = np.percentile(w.height(x, z), 25)
+                wet[k] = 1. if sea - 3 < y < sea + .8 else wet[k]
+    decks = [q.buffer(2.4, join_style="mitre") for q in houses[wet > .03]]
+    if not decks:
+        return
+    deck = shapely.unary_union(decks)
+    sheet = w.data.get("sheet")
+    for g, h, r in [(w.grids[0], w.ground[0], "near"), (w.grids[1], w.ground[1], "mid")] + ([(sheet["grid"], sheet["ground"], "mid")] if sheet else []):
+        lab, n = ndimage.label(surface.rasterize([(deck, 1)], g, all_touched=True) > 0) if g.cell > 4 else ndimage.label(surface.rasterize([(deck, 1)], g) > 0)
+        if not n:
+            continue
+        if g is w.grids[0]:
+            w.data["decked"] = lab > 0  # the walls round it are found with the town's others (embank.py)
+        water_ = surface.rasterize([(f.geom, 1) for f in waters[r]], g) > 0
+        for k, box in enumerate(ndimage.find_objects(lab)):
+            q = max(3, int(16 / g.cell))
+            box = tuple(slice(max(t.start - q, 0), t.stop + q) for t in box)
+            m = lab[box] == k + 1
+            ring = ndimage.binary_dilation(m, iterations=q) & ~m & ~water_[box] & (lab[box] == 0)
+            low = float(np.percentile(h[box][water_[box]], 20)) if water_[box].any() else -1e9
+            lie = float(np.percentile(h[box][ring], 60)) if ring.sum() > 4 else low + TOP + 1
+            up = sea + TOP if ring.sum() > 4 and float(np.percentile(h[box][ring], 80)) > sea else -1e9  # (a survey with a sea bed in it has no water level; behind a dyke land lies lower)
+            h[box] = np.where(m, np.maximum(h[box], max(lie, low + TOP, up)), h[box])
+    for r in ("near", "mid"):
+        for f in waters[r]:
+            if f.geom.intersects(deck):
+                f.geom = f.geom.difference(deck)
+        w.data[r]["water"] = [f for f in w.data[r].get("water", []) if not f.geom.is_empty]
+    w.note("ground under houses by the water", "inferred", "", f"{len(decks)} big houses that the map or the survey has in the water stand on made ground with a quay round it")
+
+
+def lay(w) -> None:
+    """Level the ground behind the walls and dredge in front of them. w.data gets `quays`: lines along the near shore."""
+    w.data["quays"], w.data["made_ground"] = [], {}
+    if facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation) not in WALLED:
+        return
+    ocean = w.data.get("shore")
+    if ocean is None or not w.data["near"].get("building"):
+        return
+    curbs = None
+    for r in (0, 1):
+        g, scan = w.grids[r], w.data["scans"][r]
+        sea = w.data["water_sea"][r]
+        if sea is None or not sea.any() or sea.all() or scan is not None:
+            continue
+        over = w.ground[r] + water._curve(g) + w.origin_elevation
+        dl, ds = ndimage.distance_transform_edt(~sea) * g.cell, ndimage.distance_transform_edt(sea) * g.cell
+        roof = _town(w, g) / np.maximum(ndimage.uniform_filter((~sea).astype(np.float32), int(120 / g.cell) | 1), .15)
+        sand = ndimage.distance_transform_edt(~water._strand(w, g)) * g.cell
+        rock = ndimage.maximum_filter(np.where((dl > 0) & (dl < 25), over, 0), int(30 / g.cell) | 1) > 6  # a cliff needs no wall
+        wall = (roof > .14) & (sand > 14) & ~rock
+        soft = np.clip(ndimage.gaussian_filter(wall.astype(np.float32), 6 / g.cell) * 2 - .5, 0, 1)
+        if soft.max() == 0:
+            continue
+        lie = np.where(sea, np.where(ds < 14, np.minimum(over, FOOT), over), np.where(dl < 60, np.maximum(over, TOP + np.minimum(dl, 40) * .006), over))
+        lie = np.where(~sea & (dl < 10), np.minimum(lie, TOP + .5 + dl * .1), lie)
+        w.ground[r] = (w.ground[r] + (lie - over) * soft).astype(np.float32)
+        w.data["made_ground"][r] = ~sea & (soft > .5) & (dl < 30)
+        if r == 0:
+            curbs = wall
+    if curbs is None:
+        return
+    g = w.grids[0]
+    edge = ocean.boundary.intersection(shapely.box(g.cx - g.half + 5, g.cz - g.half + 5, g.cx + g.half - 5, g.cz + g.half - 5))
+    for ln in getattr(shapely.line_merge(edge) if edge.geom_type == "MultiLineString" else edge, "geoms", [edge]):
+        if ln.geom_type != "LineString" or ln.length < 4:
+            continue
+        ln = ln.simplify(.3)
+        k = max(1, round(ln.length / PIECE))
+        for i in range(k):
+            q = shapely.ops.substring(ln, i * ln.length / k, (i + 1) * ln.length / k)
+            m = q.interpolate(.5, normalized=True)
+            a, b = (int(np.clip(round(float(v)), 0, g.n - 1)) for v in g.rc(m.x, m.y))
+            if curbs[a, b]:
+                w.data["quays"].append(np.asarray(q.coords)[:, :2])
+    if w.data["quays"]:
+        w.note("sea wall", "invented", "", f"{sum(math.hypot(*d) for q in w.data['quays'] for d in np.diff(q, axis=0)):,.0f} m along the mapped shore of the town; its height is an ordinary one")
+
+
+def _yard(w, g, k: np.ndarray, twice) -> np.ndarray:
+    """The yard and the slipway of a harbour are one floor, from wall to wall: seen from above it is pale here and brown there, where boats were painted and nets lay to dry, and that is
+    neither sand nor earth. It is known by the ways that end on it, the sea beside it and the houses behind."""
+    near, sea = w.data["near"], (w.data.get("sea") or {}).get(0)
+    if sea is None or not sea.any() or len(near.get("building", [])) < 40:
+        return k
+    ways = [(f.geom.buffer(3), 1) for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in ("service", "pedestrian", "living_street", "residential", "unclassified")]
+    if not ways:
+        return k
+    n = k.shape[0] // g.n
+    share = lambda q: q.reshape(g.n, n, g.n, n).mean((1, 3)) > .5
+    shore = ndimage.distance_transform_edt(~sea) * g.cell < 70
+    wet = (w.data.get("wet") or {}).get(0)
+    land = 1 if wet is None else np.maximum(ndimage.uniform_filter((~wet).astype(np.float32), int(120 / g.cell) | 1), .25)
+    houses = ndimage.maximum_filter(_town(w, g) / land, int(80 / g.cell) | 1) > .22  # (where they stand wide apart, a yard is grass or gravel)
+    even = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 1.5 / g.cell), g.cell)) < .58
+    beach = ndimage.binary_dilation(water._strand(w, g), iterations=max(1, round(3 / g.cell)))
+    paved, bare = share(k == surface.PAVING), share(np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL)))
+    floor = shore & houses & even & ~beach & ~sea & (paved | bare)
+    if (rock := w.data.get("foreshore")) is not None:
+        floor &= ~rock
+        even = even & ~rock
+    seed = floor & paved & (surface.rasterize(ways, g) > 0)
+    floor = ndimage.binary_opening(floor, iterations=max(1, round(1.5 / g.cell)))
+    floor = ndimage.binary_propagation(seed & floor, mask=floor & (ndimage.distance_transform_edt(~seed) * g.cell < 35)) if (seed & floor).any() else np.zeros_like(floor)
+    floor = ndimage.binary_closing(floor, iterations=max(1, round(2 / g.cell))) & even & ~sea
+    return np.where(twice(floor) & np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL)), surface.PAVING, k).astype(k.dtype)
+
+
+def pave(w, r: int, k: np.ndarray) -> np.ndarray:
+    """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
+    a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
+    g, bare = w.grids[r], np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL))
+    twice = lambda m: np.kron(m, np.ones((2, 2), bool)) if k.shape[0] == 2 * m.shape[0] else m
+    m = (w.data.get("made_ground") or {}).get(r)
+    if m is not None:
+        if r == 0 and (rock := w.data.get("foreshore")) is not None:
+            m = m & ~rock
+        # what somebody has drawn on the map as bare rock is no floor, though a quay's yard goes round it
+        if drawn := [(f.geom, 1) for f in w.data["near"].get("land", []) if f.props.get("class") in ("bare_rock", "rock", "stone") and 0 < f.geom.area < 2e4]:
+            m = m & (surface.rasterize(drawn, g) == 0)
+        if (wet := (w.data.get("wet") or {}).get(r)) is not None and wet.shape == m.shape:  # (nor is the bottom of a river laid with flagstones at a quay's foot)
+            m = m & ~wet
+        # a rock that rises out of the made ground stays rock; the edge of a quay is steep too, but only a step wide
+        steep = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], 1.5 / g.cell), g.cell)) > .5
+        steep = ndimage.binary_opening(steep, iterations=max(1, round(2 / g.cell)))
+        k = np.where(twice(m & ~steep) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k)
+        k = np.where(twice(m & steep) & bare, surface.ROCK, k).astype(k.dtype)
+    if r == 0:
+        k = _yard(w, g, k, twice)
+    houses = [(f.geom, 1) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")] if r == 0 else []
+    if len(houses) < 40 or not bare.any():
+        return k
+    wet = (w.data.get("wet") or {}).get(0)
+    land = 1 if wet is None else np.maximum(ndimage.uniform_filter((~wet).astype(np.float32), int(120 / g.cell) | 1), .25)
+    near = ndimage.distance_transform_edt(surface.rasterize(houses, g) == 0) * g.cell < 14
+    lie = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 1.5), g.cell)) < .4
+    beach = ndimage.binary_dilation(water._strand(w, g), iterations=int(3 / g.cell))
+    return np.where(twice((_town(w, g) / land > .22) & near & lie & ~beach) & bare, surface.PAVING, k).astype(k.dtype)
+
+
+def things(w):
+    """(outline, tags) of each piece of wall."""
+    for q in w.data.get("quays") or []:
+        yield shapely.LineString(q).buffer(.5, cap_style="flat", join_style="mitre"), {"line": q}
+
+
+def raise_wall(j, M, look, rng):
+    """A plain concrete wall with a cap, knee high over the ground behind it."""
+    from . import ornament as o
+    from .buildings import BLANK, TRIM
+    ln = j.tags["line"]
+    m = o.mitre(ln)
+    y = j.tags["sea"] + TOP + .75
+    for half, y0, y1, kind in ((.34, j.tags["sea"] + FOOT - .8, y - .16, BLANK), (.42, y - .16, y, TRIM)):
+        L, R = ln + m * half, ln - m * half
+        for side in (L, R[::-1]):
+            for a, b in zip(side, side[1:]):
+                M.upright(a, b, y0, y1, y1, kind)
+        for a, b in ((R[0], L[0]), (L[-1], R[-1])):
+            M.upright(a, b, y0, y1, y1, kind)
+        if kind == TRIM:
+            for i in range(len(ln) - 1):
+                M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y1, TRIM)
+    return y, False, True

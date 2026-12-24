@@ -1,0 +1,336 @@
+// Rock faces: meshes grown by photocopy/cliffs.py out of the surveyed slope, dressed in rock looked at from the side.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, abs, attribute, cameraPosition, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, oneMinus, positionWorld, pow, property, select, sign, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+} from './nodes';
+import { solid } from './casters';
+import { RockLight, keeps } from './rock-light';
+import type { Source, WorldDoc } from './load';
+import { scree, scrub, type Afar, type ColumnDoc } from './afar';
+import type { CliffTile } from './cliff-sums';
+import { aside } from './aside';
+import { BigWall } from './bigwall';
+import type { Relief } from './relief';
+import { noiseReady, noiseTexture } from './noise';
+import { loadStone, loadWalls, readStone, readWalls, roughness, sharp, type StoneDoc } from './stone';
+import { chance, dice } from './pick';
+import { SHADE, TILE, sampleLayer, type Layers } from './terrain';
+import type { Horizon } from './horizon';
+import type { Grain, Spot } from './grain';
+import { coat, type CoatDoc } from './coat';
+import { NearFace } from './near-face';
+import { clefts, cracks } from './cracks';
+import { loose, type HewDoc } from './hew';
+import { Hewn } from './hewn';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+const ROCK = 6;
+/** how many doublings lie between one size of broken rock and the next */
+const STEP = 1.6;
+
+export interface CliffsDoc extends HewDoc {
+  /** 0 one mass of rock, 1 flat beds */
+  bedded: number;
+  /** the pile of beds, bottom to top: colour, and which way the rock leans; how many metres it covers, and how it dips to x and z */
+  beds: string; pile: number; dip: [number, number];
+  /** which way the top of a bed looks, where they stand on end */
+  lie?: [number, number, number];
+  /** one per square of faces: its corner, the size of a step, and how much of the files is its own */
+  tiles: { at: [number, number, number]; step: number; points: number; quads: number }[];
+  position: string; normal: string; colour: string; quads: string;
+  /** What photographs show of this rock (photocopy/strata.py): a picture of the face, whose rows keep their height, and its relief: tilt along
+   *  and up the wall, and how open it lies. `px` is the metres each of its pixels covers, `way` is which way the wall looks at each point (x, z), and how much of it is bare stone. */
+  stone?: StoneDoc & { way: string };
+  /** the kind of rock it is, among the world's `materials` */
+  kind?: string;
+  /** what grows on it, if much does */
+  coat?: CoatDoc;
+}
+
+/** What a point of a face carries: which way the survey has it look (w: how far the beds are swayed there), its colour with how open it lies, which way the
+ *  wall looks on the whole with how much of it is bare stone, which two photographed walls show it (`who`), which way the mesh itself faces, and where it was before the grain moved it;
+ *  then which way it faces (`bk`) and where it is (`now`) with its big forms in it. */
+export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
+
+/** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers });
+
+export class Cliffs {
+  readonly group = new THREE.Group();
+  private readonly tiles: THREE.Mesh[] = [];
+
+  /** Leave out the tiles that the land hides. They still throw their shadows. */
+  behind(land: Horizon): void {
+    for (const m of this.tiles) {
+      const b = m.geometry.boundingBox!;
+      m.layers.set(land.hides(b.min.x, b.min.z, b.max.x, b.max.z, b.max.y) ? SHADE : 0);
+    }
+  }
+  /** the faces within reach of the eye, drawn with their true relief */
+  near: NearFace | null = null;
+  /** what cuts the faces near the eye finer than they came (?hew=off: nothing) */
+  hew: Hewn | null = null;
+  /** walls that were scanned from the ground */
+  great: BigWall[] = [];
+
+  /** The numbers of its mesh. `faces`: whether to work out which way the mesh itself looks, for a stone that is laid on by it. */
+  static async tiles(src: Source, doc: WorldDoc, faces: boolean, column: ColumnDoc | null): Promise<CliffTile[]> {
+    const d = doc.cliffs;
+    if (!d) return [];
+    const [pos, nor, col, quads, ways, whose] = await Promise.all([src.bin(d.position), src.bin(d.normal), src.bin(d.colour), src.bin(d.quads), d.stone ? src.bin(d.stone.way) : null, d.stone?.walls ? src.bin(d.stone.walls.who) : null]);
+    return aside('cliffTiles', { pos, nor, col, quads, ways, whose, tiles: d.tiles.map(({ at, step, points, quads }) => ({ at, step, points, quads })), faces, column }, [pos, nor, col, quads, ...(ways ? [ways] : []), ...(whose ? [whose] : [])]);
+  }
+
+  static async load(src: Source, doc: WorldDoc, tiles: Promise<CliffTile[]>, layers: Layers, reliefs: Relief[] = [], grain: Grain | null = null, sun: N | null = null, afar: Afar | null = null, moss: Grain | null = null): Promise<Cliffs> {
+    const c = new Cliffs(), d = doc.cliffs;
+    c.great = await Promise.all((doc.bigwalls ?? []).map((q) => BigWall.load(src, q, grain, sun, afar)));
+    for (const q of c.great) c.group.add(q.group);
+    if (!d) return c;
+    const beds = await src.bin(d.beds);
+    const S = d.stone;
+    const seen = S ? await loadStone(src, S) : null;
+    if (grain && S && !d.lie) grain.beds = roughness(S);
+    const photo = S?.walls ? await loadWalls(src, S.walls) : null;
+    const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
+    const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };
+    const feet = (doc.water?.falls?.each ?? []).filter((f) => f.high > 6 && Math.hypot(f.foot[0], f.foot[2]) < 3000).slice(0, 3).map((f) => ({ at: f.foot, wide: f.wide }));
+    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss, feet), d.coat?.much);
+    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss, feet);
+    if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
+    let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
+    if (grain && made.length) {
+      const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
+      made = await aside('bulge', { tiles: made, broad, falls, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
+    }
+    for (const { xyz, nk, rgba, wk, ok, gk, idx, big, bk } of made) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(xyz, 3));
+      g.setAttribute('nk', new THREE.BufferAttribute(nk, 4, true));
+      g.setAttribute('paint', new THREE.BufferAttribute(rgba, 4, true));
+      if (wk) g.setAttribute('way', new THREE.BufferAttribute(wk, 4, true));
+      if (ok) g.setAttribute('who', new THREE.BufferAttribute(ok, 2));
+      if (gk) g.setAttribute('gk', new THREE.BufferAttribute(gk, 4, true));
+      if (big) g.setAttribute('big', new THREE.BufferAttribute(big, 1));
+      if (bk) g.setAttribute('bk', new THREE.BufferAttribute(bk, 4, true));
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      g.computeBoundingBox();
+      c.near?.add(g);
+      const m = new THREE.Mesh(g, mat);
+      m.castShadow = m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      c.group.add(m);
+      c.tiles.push(m);
+    }
+    if (grain && d.weak && made.length && new URLSearchParams(location.search).get('hew') !== 'off') {
+      const near = c.near, falls = doc.water?.falls ? new Float32Array(await src.bin(doc.water.falls.verts)) : null;
+      c.hew = new Hewn({ doc: plain(d), falls, seen: S?.ledges ? { stone: S, ledges: new Uint8Array(await src.bin(S.ledges.bin)) } : null }, (a, b) => near?.swap(a, b));
+      c.tiles.forEach((m, i) => c.hew!.add(m, made[i].far!));
+    }
+    if (c.near) c.group.add(c.near.group);
+    return c;
+  }
+
+  /** Have the walls near a place cut as they are to be seen from there, before a picture from it that has to have everything in it. `alone`: `update` for that eye comes next, whatever the page draws meanwhile. */
+  async ready(eye: THREE.Vector3, alone = false): Promise<boolean> { return (await this.hew?.ready(eye, alone)) ?? false; }
+
+  update(camera: THREE.PerspectiveCamera, tall: number): void {
+    this.hew?.update(camera.position);
+    this.near?.update(camera, tall);
+    for (const q of this.great) q.update(camera, tall);
+  }
+}
+
+function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null, feet: { at: number[]; wide: number }[] = []): THREE.MeshStandardNodeMaterial {
+  const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
+  strata.wrapS = THREE.RepeatWrapping;
+  strata.magFilter = THREE.LinearFilter;
+  strata.minFilter = THREE.LinearMipmapLinearFilter;
+  strata.generateMipmaps = strata.needsUpdate = true;
+  const mat = solid(new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }));
+  const { paint, nk, way, who } = skin;
+  const S = seen ? d.stone! : null;
+  const pN = property('vec3', 'cN'), pR = property('float', 'cR'), pA = property('float', 'cA'), pL = property('float', 'cL'), pW = property('vec3', 'cW'), pC = property('vec3', 'cC'), pO = property('vec3', 'cO'), pS = property('float', 'cS');
+  mat.colorNode = Fn(() => {
+    const p = vec3(skin.at).toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
+    // far off the mesh is coarser than the survey, which then says how the rock is cut up
+    const open = float(1).toVar(), ledge = float(0).toVar();
+    if (finer) {
+      // (The faces of its blocks are the mesh's own. In layered land the slopes between the walls are part of the mesh too, and have ledges far thinner than its steps.)
+      const ours = d.blocks ? (afar?.column ? smoothstep(0.42, 0.62, n.y).mul(0.75).add(0.15) : float(0.15)) : float(0.8);
+      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(ours), true);
+      open.assign(known.sky);
+      n.assign(known.n);
+      ledge.assign(known.ledge);
+    }
+    if (d.blocks) {
+      // Its blocks end in flat faces and hard edges. The mesh has a corner every metre or two and turns softly from one to the next: a lip was a smudge five metres wide
+      const flat = normalize(cross(dFdx(p), dFdy(p))).toVar(), much = smoothstep(35, 90, dist).mul(smoothstep(900, 450, dist)).mul(0.65);
+      n.assign(normalize(mix(n, flat.mul(sign(dot(flat, n))), much.mul(smoothstep(0.35, 0.7, abs(dot(flat, n)))))));
+    }
+    const mid = smoothstep(4000, 300, dist).toVar();
+    // nearer than this the photographed face has nothing finer to show, and the grain of any such rock takes over
+    const px = S?.px ?? 0.05, close = smoothstep(1400 * px, 120 * px, dist).toVar();
+    // the photographed face, read along whichever two of eight directions run nearest to the wall
+    const great = px >= 0.2; // seen from miles off: its stains are where they are
+    const real = { on: float(0) as N, col: vec3(1) as N, tilt: vec3(0) as N, open: float(1) as N, px: float(0) as N };
+    if (S) {
+      const m = normalize(G ? skin.bk.xyz : nk.xyz).toVar();
+      const face = own ? readWalls(S, seen!, own, p, way.xy, who, way.w, m) : readStone(S, seen!, p, way.xy, m), fine = sharp(face.px, face.square);
+      const broad = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.71, 0.70)).div(310), p.y.div(150))).rg.sub(0.5).toVar(); // no two bays quite alike
+      real.on = way.z.clamp(0, 1).mul(fine.on).toVar();
+      real.px = fine.px.toVar();
+      real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
+      // A photo has the shade in it that lay there when it was taken, smeared to a stain with no edge. Close by, what is dark is what the stone itself shades, and most of the photo's own is
+      // taken out, or every ledge has two shadows
+      const light = dot(real.col, vec3(0.2126, 0.7152, 0.0722)).max(0.02).toVar();
+      real.col.mulAssign(mix(float(1), max(light, light.sub(0.85).mul(0.35).add(0.85)).div(light), smoothstep(80, 25, dist)));
+      real.tilt = face.tilt;
+      real.open = face.open;
+    }
+    const dx = dFdx(p).toVar(), dy = dFdy(p).toVar();
+    const moved = skin.p2 ? { p2: skin.p2, n2: skin.n2, s2: skin.s2, d2: [dFdx(skin.p2).toVar(), dFdy(skin.p2).toVar()] as [N, N] } : {};
+    const now = vec3(skin.now).toVar(), ex = G ? dFdx(now).toVar() : dx, ey = G ? dFdy(now).toVar() : dy;
+    const gk = G ? normalize(skin.gk.xyz).toVar() : null;
+    // Close by, the side of a block that stands square to the wall as it was wears the colour of its photograph, but not its relief: it lies on it pulled out long, as fur
+    const held = G && gk && skin.p2 ? mix(float(1), smoothstep(0.3, 0.68, abs(dot(normalize(cross(ex, ey)), gk))), G.near(p).mul(smoothstep(12, 6, dist))).toVar() : null;
+    if (held && S) real.tilt = real.tilt.mul(held);
+    // The great size lies as the wall did before its big forms; on the sides of a step or a pit that were cut into it since it would be fur as well, and there it
+    // lies as the stone stands now
+    let was: { p: N; g: N; dx: N; dy: N; held?: N } = { p, g: gk, dx, dy };
+    if (gk && held) {
+      const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), G!.frayed(p, gk, vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y))).div(2.3)).level(0).b.sub(0.5).mul(0.2);
+      const cut = abs(dot(s2, gk)).add(rag).lessThan(0.78).toVar(), [ax, ay] = moved.d2!;
+      was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
+    }
+    const laid = G ? kindred(G, { p: now, n: normalize(nk.xyz).toVar(), g: gk, b: normalize(skin.bk.xyz).toVar(), was, photo: true, ...moved }, ex, ey, real.on, real.px, sun) : blocks(L, p, n, dx, dy, dist, mid, close, S ? real.on : null);
+    if (G && afar?.column) { // on the flat of a ledge the wall's stone would lie pulled out long, as a combed hem: the slope's ground lies there
+      const lay = mix(float(1), smoothstep(0.76, 0.6, nk.y), smoothstep(40, 160, dist)).toVar();
+      laid.tint = mix(vec3(1), vec3(laid.tint), lay).toVar(); laid.lean = laid.lean.mul(lay).toVar(); laid.open = mix(float(1), laid.open, lay).toVar();
+    }
+    // beds thinner than the mesh can hold, printed plainer in some places than in others
+    const plain = texture(noiseTexture(), vec2(dot(p.xz, vec2(0.7, 0.72)).div(170), p.y.div(90))).r.mul(1.5).add(0.1).clamp(0.25, 1).mul(S ? oneMinus(real.on) : 1).mul(afar?.column ? smoothstep(400, 60, dist).mul(0.75).add(0.15) : 1).toVar(); // (far.tint has the land's own beds, and a second set over them is the grain of wood)
+    const bed = texture(strata, vec2((d.lie ? dot(p, vec3(...d.lie)) : p.y.add(dot(p.xz, vec2(...d.dip)))).add(nk.w.mul(1.1)).div(d.pile), 0.5)).toVar();
+    n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(G ? smoothstep(4, 60, dist).mul(0.7).add(0.3) : 1).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
+    n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
+    // (no joint is seen through turf, and the survey's colour tells where that lies; the flat of a ledge is painted as the slope is: `_paint` in photocopy/cliffs.py)
+    const seenBy = paint.rgb.mul(paint.rgb).toVar(), turf = smoothstep(0.08, 0.24, seenBy.g.sub(max(seenBy.r, seenBy.b)).div(max(seenBy.g, 0.01))).toVar();
+    const far = afar?.read(p, n, skin.gk.w.mul(afar.reach), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.6).div(0.14).clamp(0, 1).oneMinus().max(ledge) : float(1),
+      S ? real.on.oneMinus() : afar.column ? smoothstep(0.88, 0.76, normalize(nk.xyz).y).max(ledge) : float(1), true);
+    // and between its blocks, where a photograph does not show them already (but few in a great wall of one stone: there they hung like plumb lines)
+    const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
+    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(-0.7).add(1) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a)) : null;
+    const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
+    const whole = parted && d.coat ? looks.toVar() : looks; // (as if it were not cracked: plants root in a crack and close over it, and by its overhanging side it ran through the moss as a bare, pale worm. And on bare rock they are green lines along its cracks: so it goes by whichever of the two lies flatter)
+    if (parted) {
+      looks.assign(normalize(looks.add(parted.lean)));
+      lies.mulAssign(parted.open);
+    }
+    // (the mesh knows its hollows from corner to corner; close by, the stone's own cracks are what is dark)
+    // The shade its corners carry fades over as many metres as they are apart: a soft smear along every ledge. Close by hollow.ts knows better, down to the width of a hand, and is not said twice
+    const shade = (G && S ? mix(paint.a, 1, smoothstep(75, 30, dist).mul(0.85)) : paint.a).toVar();
+    const hollow = (G ? pow(max(shade, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
+    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).toVar();
+    if (afar?.column && sun) { // a ledge gathers what falls from the wall above it, and brush roots in that
+      const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
+      const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
+      col.mulAssign(fell.tint.mul(b.tint));
+      col.assign(mix(col, vec3(...afar.brush.colour).mul(b.lit), b.on));
+      looks.assign(normalize(mix(mix(looks, fell.n, fell.on), b.n, b.on)));
+    }
+    pR.assign(laid.rough);
+    pL.assign(laid.lit);
+    if (d.coat && moss) {
+      const close = G && skin.s2 ? G.near(now).toVar() : null;
+      const foot = max(length(ex), length(ey)).mul(0.5).add(length(ex).min(length(ey)).mul(0.5)), c = coat(d.coat, moss, now, whole === looks ? looks : vec3(looks.x, max(looks.y, whole.y), looks.z), G ? normalize(skin.bk.xyz) : normalize(nk.xyz), moved, lies.mul(paint.a), ex, ey, foot, close), on = (S ? c.on.mul(real.on.oneMinus()) : c.on).toVar();
+      // (where moss does so well the stone between it is no clean break: a film of algae and washed-out soil has browned it. At Skógafoss its blue is 0.7 to 0.8 of its red in photographs, and was 0.88 here)
+      const film = Math.min(1, d.coat.much / 0.7) * (1 - 0.7 * (d.coat.sheer ?? 0)); // (granite is washed gray in its streaks)
+      // (and in its clefts, where water runs last and the sun never dries it, it is black with it, more here and less there)
+      const damp = smoothstep(0.95, 0.60, paint.a.mul(laid.open.mul(0.5).add(0.5))).mul(texture(noiseTexture(), vec2(p.x.add(p.z).div(4.1), p.y.div(9.7))).r.mul(1.4).add(0.1).clamp(0, 1)).mul(smoothstep(90, 25, dist)).toVar();
+      col.mulAssign(mix(vec3(1), vec3(0.42, 0.40, 0.39), damp));
+      col.mulAssign(vec3(1 + 0.03 * film, 1 - 0.02 * film, 1 - 0.27 * film));
+      col.assign(mix(col, c.colour, on));
+      // a cushion rounds off what is smaller than itself, and lies over the ledges and hollows that are greater
+      const wide = smoothstep(0.008, 0.05, foot).mul(0.6).add(0.4).toVar();
+      looks.assign(normalize(mix(looks, normalize((close ? mix(n, normalize(skin.bk.xyz), close.mul(0.7)) : n).add(laid.lean.mul(close ? wide.mul(1.15).mul(close.mul(-0.7).add(1)) : wide.mul(1.15))).sub(c.grad)), on)));
+      lies.assign(mix(lies.mul(c.under.mul(0.7).oneMinus()), mix(float(1), far ? lies.div(max(far.open, 0.12).pow(0.75)) : lies, wide).mul(c.open), on)); // (and most of a joint in the rock ends where turf begins)
+      pR.assign(mix(pR, 0.97, on));
+      pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
+    }
+    if (sun && gk) {
+      // The sun that only brushes along a wall leaves no small bump black: it is dimmed by half at most, and the great corners throw the shade. (Each block's face turned its own way tore
+      // the light on the Grand Canyon's walls to rags.)
+      const along = dot(gk, sun).toVar(), lacks = along.mul(0.5).sub(dot(looks, sun)).max(0).mul(smoothstep(0, 0.06, along)).mul(smoothstep(0.55, 0.25, along)).mul(smoothstep(25, 120, dist));
+      looks.assign(normalize(looks.add(vec3(sun).mul(lacks))));
+    }
+    if (feet.length) { // beside a fall the spray never lets the wall dry: a third darker, and with a shine, along no straight line
+      const far = feet.map((f) => length(p.xz.sub(vec2(f.at[0], f.at[2]))).sub(f.wide / 2)).reduce((a, b) => min(a, b)), wet = smoothstep(21, 7, far.add(texture(noiseTexture(), vec2(p.x.add(p.z).div(31), p.y.div(47))).g.sub(0.5).mul(16))).toVar();
+      col.mulAssign(mix(vec3(1), vec3(0.62, 0.64, 0.66), wet));
+      pR.assign(mix(pR, pR.mul(0.6), wet));
+    }
+    pN.assign(looks);
+    pA.assign(hollow.mul(lies));
+    pS.assign(1);
+    pW.assign(G ? skin.gk.xyz : nk.xyz);
+    pC.assign(paint.rgb.mul(paint.rgb));
+    pO.assign(col);
+    return vec4(col, 1);
+  })();
+  // a shadow map's cells grow with distance, as the steps of the rock do: ask a little way out from the face
+  const off = length(positionWorld.sub(cameraPosition)).mul(0.006).add(0.12);
+  mat.receivedShadowPositionNode = positionWorld.add(normalize(nk.xyz).mul(off)) as never;
+  mat.normalNode = transformNormalToView(pN);
+  mat.roughnessNode = pR;
+  mat.aoNode = pA;
+  mat.metalnessNode = float(0);
+  keeps(mat, pS, () => new RockLight({ wall: pW, rock: pC, own: pO, open: pA, shade: pS, lit: pL }));
+  return mat;
+}
+
+interface Laid { tint: N; lean: N; rough: N; open: N; lit: N }
+
+/** The very kind of rock it is, down to its crystals (grain.ts). Where a photograph shows the wall, only what is finer than its pixels. */
+function kindred(G: Grain, at: Spot, dx: N, dy: N, on: N, px: N, sun: N | null): Laid {
+  // (looked along, a face shows its grain still across the look: by its longer side alone a pixel would be all blur)
+  const long = max(length(dx), length(dy)).toVar(), foot = max(sqrt(long.mul(min(length(dx), length(dy)))), long.div(8)).toVar();
+  const g = G.lay(at, dx, dy, foot, step(0.5, on).mul(px), sun);
+  // only what turns it aside: the part along its own normal does nothing
+  return { tint: g.tint, lean: g.grad.sub(at.n.mul(dot(g.grad, at.n))).negate(), rough: g.rough, open: g.open, lit: g.lit };
+}
+
+/** Rock of no kind in particular, for worlds that do not say. */
+function blocks(L: Layers, p: N, n: N, dx: N, dy: N, dist: N, mid: N, close: N, on: N | null): Laid {
+  // the grain is laid on from the two sides and from above, whichever the rock faces
+  const w = abs(n).pow(vec3(4)).toVar();
+  w.divAssign(w.x.add(w.y).add(w.z));
+  const s = TILE[ROCK];
+  // rock is cut up alike at every size: the further off, the larger the blocks, so a wall two miles away is as broken as one at hand
+  const far = log2(max(dist.div(22), 1)).div(STEP).toVar(), k0 = floor(far).toVar(), up = fract(far).toVar();
+  const sides = [vec2(p.z, p.y.negate()), p.xz, vec2(p.x, p.y.negate())];
+  const sx = [vec2(dx.z, dx.y.negate()), dx.xz, vec2(dx.x, dx.y.negate())], sy = [vec2(dy.z, dy.y.negate()), dy.xz, vec2(dy.x, dy.y.negate())];
+  const size = [exp2(k0.mul(STEP)).mul(s * 0.45).toVar(), exp2(k0.add(1).mul(STEP)).mul(s * 0.45).toVar()];
+  // its lines wander, more so in the great blocks, or it would look laid by a mason
+  const wander = (q: N) => { const t = texture(noiseTexture(), vec2(p.x.add(p.z), p.y.add(p.x.sub(p.z).mul(0.6))).div(q.mul(2.6))).level(3); return vec2(t.r, t.g).sub(0.5).mul(0.07).toVar(); };
+  let grain: { tint: N; lean: N; rough: N };
+  if (chance.on) {
+    // one side and one size of the six, by their weights (pick.ts)
+    const r = dice(0), x = r.lessThan(w.x).toVar(), y = r.lessThan(w.x.add(w.y)).toVar(), large = dice(1).lessThan(up).toVar();
+    const of = (q: N[]) => select(x, q[0], select(y, q[1], q[2])).toVar(), q = select(large, size[1], size[0]).toVar();
+    const s = sampleLayer(L, of(sides).div(q).add(k0.add(select(large, float(1), float(0))).mul(0.37)).add(wander(q)), int(ROCK), [of(sx).div(q), of(sy).div(q)]);
+    const t = s.relief.toVar();
+    grain = { tint: s.tint.toVar(), rough: t.z, lean: select(x, vec3(0, t.y.negate(), t.x), select(y, vec3(t.x, 0, t.y), vec3(t.x, t.y.negate(), 0))).toVar() };
+  } else {
+    const stray = size.map(wander);
+    const [a, b] = size.map((q, m) => sides.map((uv, i) => sampleLayer(L, uv.div(q).add(k0.add(m).mul(0.37)).add(stray[m]), int(ROCK), [sx[i].div(q), sy[i].div(q)])));
+    const sum = (q: { tint: N; relief: N }[], f: (t: { tint: N; relief: N }) => N) => f(q[0]).mul(w.x).add(f(q[1]).mul(w.y)).add(f(q[2]).mul(w.z));
+    // each side's tilt, turned to lie along it
+    const lean = (q: { relief: N }[]) => vec3(0, q[0].relief.y.negate(), q[0].relief.x).mul(w.x).add(vec3(q[1].relief.x, 0, q[1].relief.y).mul(w.y)).add(vec3(q[2].relief.x, q[2].relief.y.negate(), 0).mul(w.z));
+    grain = { tint: mix(sum(a, (q) => q.tint), sum(b, (q) => q.tint), up), lean: mix(lean(a), lean(b), up), rough: sum(a, (q) => q.relief.z) };
+  }
+  return {
+    tint: mix(vec3(1), grain.tint, on ? mix(mid.mul(0.45).add(0.35), close.mul(0.55), on) : mid.mul(0.45).add(0.35)),
+    lean: grain.lean.mul(on ? mix(mid.mul(0.25).add(0.55), close.mul(0.6), on) : mid.mul(0.25).add(0.55)),
+    rough: mix(float(0.92), grain.rough, smoothstep(160, 12, dist).mul(0.6)), open: float(1), lit: float(1),
+  };
+}

@@ -1,0 +1,68 @@
+"""Needles that a survey from orbit cut short."""
+import numpy as np
+import pytest
+from types import SimpleNamespace
+
+import shapely
+
+from photocopy import summits
+from photocopy.raster import Grid
+
+G = Grid(2000, 500)
+X, Z = G.centres()
+ROUND = 2300 + 240 * np.exp(-((X / 260) ** 2 + (Z / 260) ** 2)).astype(np.float32)  # a shoulder 2,540 m high where a horn of 2,690 stands
+COARSE = np.full(X.shape, 30.0, np.float32)
+peak = lambda x, z, high, name="Horn": SimpleNamespace(geom=shapely.Point(x, z), props={"elevation": high}, name=name)
+
+
+def test_a_horn_is_as_high_as_the_map_says_and_no_higher():
+    q, = summits.missing([peak(40, 20, 2690)], [(G, ROUND, COARSE)])
+    new = summits.put_back(ROUND, COARSE, G, [q])
+    assert abs(new.max() - 2690) < 6 and ROUND.max() < 2541  # what was given is left alone
+    far = np.hypot(X - q.x, Z - q.z) > 1.3 * q.reach
+    assert (new[far] == ROUND[far]).all() and (new >= ROUND - 1e-3).all()
+    ring = np.abs(np.hypot(X - q.x, Z - q.z) - 90) < 5
+    assert 40 < 2690 - new[ring].mean() < 160  # steep
+
+
+@pytest.mark.parametrize("feats,native", [
+    ([peak(0, 0, 2545)], 30.0),  # the survey's usual error
+    ([peak(0, 0, 8900)], 30.0),  # feet, or a slip of the pen
+    ([peak(0, 0, 2690)], 1.0),  # surveyed from the air
+    ([peak(700, 0, 2420)], 30.0),  # a name on the slope
+    ([peak(0, 0, None)], 30.0),
+    ([peak(9000, 0, 2690)], 30.0),
+])
+def test_everything_else_stays_as_surveyed(feats, native):
+    assert summits.missing(feats, [(G, ROUND, np.full(X.shape, native, np.float32))]) == []
+
+
+def test_ground_flown_over_is_not_touched():
+    q, = summits.missing([peak(0, 0, 2690)], [(G, ROUND, COARSE)])
+    fine = np.where(X < 0, 1.0, 30.0).astype(np.float32)
+    new = summits.put_back(ROUND, fine, G, [q])
+    assert (new[X < 0] == ROUND[X < 0]).all() and new[X > 0].max() > 2600
+
+
+def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
+    h = (1500 + 1.2 * X).astype(np.float32)  # falls to the west
+    d = (summits.fluted(h, COARSE, G) - h)[60:-60, 60:-60]
+    assert 3 < d.std() < 12 and abs(d.mean()) < 1.5
+    across, down = np.abs(np.diff(d, axis=0)).mean(), np.abs(np.diff(d, axis=1)).mean()
+    assert across > 2.5 * down  # long down the slope, thin across it
+
+
+def test_gullies_are_the_same_in_every_ring():
+    fine = Grid(500, 500)
+    a = summits.fluted((1500 + 1.2 * fine.centres()[0]).astype(np.float32), np.full(fine.centres()[0].shape, 30.0, np.float32), fine)
+    b = summits.fluted((1500 + 1.2 * X).astype(np.float32), COARSE, G)
+    x, z = fine.centres()
+    keep = np.hypot(x, z) < 380
+    off = (a - G.sample(b, x, z))[keep]
+    assert off.std() < 2
+
+
+@pytest.mark.parametrize("lean,native", [(.3, 30.0), (1.2, 10.0)])
+def test_gentle_or_well_surveyed_ground_gets_none(lean, native):
+    h = (1500 + lean * X).astype(np.float32)
+    assert (summits.fluted(h, np.full(h.shape, native, np.float32), G) == h).all()

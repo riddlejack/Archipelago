@@ -1,0 +1,44 @@
+{
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "moss",
+   "name": "moss on wet rock",
+   "for": [
+    "moss"
+   ],
+   "colour": [
+    0.088,
+    0.096,
+    0.026
+   ],
+   "rough": 0.97,
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 2.4,
+     "of": "grown",
+     "depth": 0.05,
+     "level": 0.7807,
+     "files": {
+      "colour": "moss-0.webp",
+      "relief": "moss-0-relief.webp"
+     },
+     "bytes": 929688
+    },
+    {
+     "metres": 0.42,
+     "of": "grown",
+     "depth": 0.0206,
+     "level": 0.7324,
+     "files": {
+      "colour": "moss-1.webp",
+      "relief": "moss-1-relief.webp"
+     },
+     "bytes": 2097388
+    }
+   ]
+  }
+ ]
+}

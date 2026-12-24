@@ -1,0 +1,140 @@
+// THE GROUND UNDER THE STREETS: laid level across them (paving.py, _grade), and what each half metre of it is made of (surface.py, _roads).
+import { blur } from './raster';
+import { fill, type Field } from './roads-field';
+import { CARRIAGE, LOOSE, Line, type Road, type Way } from './roads-net';
+import type { Land, Plot } from './plot';
+
+const ASPHALT = 3, PAVING = 4, GRAVEL = 7, SOIL = 0, COBBLE = 12;
+
+/** Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls. */
+export function level(ways: Way[], land: Land, ground: Plot['ground'], houses: ArrayLike<number>[][] = []): void {
+  const { n, cell, half, h } = land, sum = new Float32Array(n * n), all = new Float32Array(n * n), near = new Float32Array(n * n), off = new Float32Array(n * n).fill(99), soft = 2.5;
+  for (const q of ways) {
+    const L = q.line.length, m = Math.max(3, Math.round(L / 2) + 1), reach = q.half + (q.kerbed ? 3.2 : 1.6), wide = q.town ? (q.half < 3.2 ? 6 : 3.5) : 5, y: number[] = [], p: [number, number][] = [], r: [number, number][] = [];
+    for (let i = 0; i < m; i++) {
+      const s = (L * i) / (m - 1), v = [-1, 0, 1].map((t) => ground(...q.line.at(s, t))).sort((a, b) => a - b), w = q.line.way(s, 0.75);
+      p.push(q.line.at(s)); y.push(v[1]); r.push([-w[1], w[0]]);
+    }
+    // smoothed along it; its ends stay where the next street begins
+    const k = Math.min(m - 1, Math.ceil(wide * 2.6)), at = (i: number) => (i < 0 ? 2 * y[0] - y[-i] : i >= m ? 2 * y[m - 1] - y[2 * (m - 1) - i] : y[i]), up = y.map((_, i) => { let a = 0, b = 0; for (let d = -k; d <= k; d++) { const g = Math.exp((-d * d) / (1.125 * wide * wide)); a += at(i + d) * g; b += g; } return a / b; });
+    for (let i = 0; i + 1 < m; i++) {
+      const [ax, az] = p[i], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az, l2 = dx * dx + dz * dz, far = reach + soft;
+      if (l2 < 1e-6) continue;
+      const i0 = Math.max(0, Math.ceil((Math.min(ax, ax + dx) - far + half) / cell - 0.5)), i1 = Math.min(n - 1, Math.floor((Math.max(ax, ax + dx) + far + half) / cell - 0.5)), j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
+      for (let j = j0; j <= j1; j++) for (let c = i0; c <= i1; c++) {
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, f = (x * dx + z * dz) / l2, g = f < 0 ? 0 : f > 1 ? 1 : f, ox = x - dx * g, oz = z - dz * g, d2 = ox * ox + oz * oz;
+        if (d2 >= far * far) continue;
+        const d = Math.sqrt(d2), e = Math.max(d, 0.5), t = Math.min(1, (far - d) / soft), w = t / (e * e * e) / (1 + 4 * Math.abs(f - g)), o = j * n + c;
+        sum[o] += (up[i] * (1 - g) + up[i + 1] * g) * w; all[o] += w; if (t > near[o]) near[o] = t; if (d < off[o]) off[o] = d;
+      }
+    }
+  }
+  for (let o = 0; o < n * n; o++) if (all[o] > 0) {
+    const more = sum[o] / all[o] - h[o], keep = Math.min(0.15, Math.max(-0.15, more * 0.15)), t = near[o], steep = off[o] * 1.1, most = 1.6 + steep, same = Math.min(1, Math.max(0, (4 + steep - Math.abs(more)) / 2)); // (on a hillside its edge is cut in, or built up, by as much as it is wide)
+    h[o] += Math.min(most, Math.max(-most, more - keep)) * t * t * (3 - 2 * t) * same;
+  }
+  if (!houses.length) return;
+  // Between houses a survey is guesswork: what it saw of stoops, sunk yards and walls is left as humps. People have made it even there.
+  const roof = new Float32Array(n * n);
+  for (const r of houses) fill(r, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
+  const thick = roof.slice(), even = h.slice() as Float32Array;
+  blur(thick, n, Math.round(9 / cell)); blur(even, n, Math.round(6 / cell));
+  for (let o = 0; o < n * n; o++) if (thick[o] > 0.08) {
+    const more = even[o] - h[o], t = Math.min(1, (thick[o] - 0.08) / 0.17) * (1 - near[o] * near[o]);
+    h[o] += more * t * Math.min(1, Math.max(0, (1.8 - Math.abs(more)) / 0.9));
+  }
+}
+
+/** The ground under lanes that are paved from wall to wall, level across all their breadth: the stones lie on it, and a hump would come through.
+ *  `lanes`: along each, a point of its left edge, the way across and how broad it is. */
+export function even(lanes: number[][][], land: Land, ground: Plot['ground']): void {
+  const { n, cell, half, h } = land, sum = new Map<number, [number, number, number]>(), rim = 0.8, soft = 1.6;
+  for (const p of lanes) {
+    const raw = p.map(([x, z, ox, oz, w]) => { const y = [0.12, 0.3, 0.5, 0.7, 0.88].map((t) => ground(x + ox * w * t, z + oz * w * t)).sort((a, b) => a - b); return (y[1] + y[2] + y[3]) / 3; });
+    const up = raw.map((_, i) => { let a = 0, b = 0; for (let d = -2; d <= 2; d++) if (raw[i + d] !== undefined) { const f = 3 - Math.abs(d); a += raw[i + d] * f; b += f; } return a / b; });
+    for (let i = 0; i + 1 < p.length; i++) {
+      const [q, r] = [p[i], p[i + 1]], ax = q[0] + (q[2] * q[4]) / 2, az = q[1] + (q[3] * q[4]) / 2, bx = r[0] + (r[2] * r[4]) / 2, bz = r[1] + (r[3] * r[4]) / 2, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, far = Math.max(q[4], r[4]) / 2 + rim + soft;
+      for (let j = Math.max(0, Math.floor((Math.min(az, bz) - far + half) / cell)); j <= Math.min(n - 1, (Math.max(az, bz) + far + half) / cell); j++) for (let c = Math.max(0, Math.floor((Math.min(ax, bx) - far + half) / cell)); c <= Math.min(n - 1, (Math.max(ax, bx) + far + half) / cell); c++) {
+        const x = (c + 0.5) * cell - half - ax, z = (j + 0.5) * cell - half - az, g = Math.min(1, Math.max(0, (x * dx + z * dz) / l2)), d = Math.hypot(x - dx * g, z - dz * g), wide = (q[4] * (1 - g) + r[4] * g) / 2, t = Math.min(1, (wide + rim + soft - d) / soft);
+        if (t <= 0) continue;
+        const o = j * n + c, w = t / (0.5 + d) ** 2, e = sum.get(o), y = up[i] * (1 - g) + up[i + 1] * g;
+        if (e) { e[0] += y * w; e[1] += w; if (t > e[2]) e[2] = t; } else sum.set(o, [y * w, w, t]);
+      }
+    }
+  }
+  for (const [o, [y, w, t]] of sum) { const more = y / w - h[o]; h[o] += more * t * t * (3 - 2 * t) * Math.min(1, Math.max(0, (5 - Math.abs(more)) / 2)); }
+}
+
+/** What a road is made of, where the map says or by what such roads are. */
+export function madeOf(r: Road): number {
+  const said = [...r.said], loose = said.find((v) => LOOSE.has(v)), stone = said.find((v) => /sett|cobble|pebble/.test(v)), hard = said.some((v) => v === 'paved' || v === 'asphalt' || v === 'concrete');
+  const told = stone ? COBBLE : said.some((v) => /paving|plates|brick|stone|tiles/.test(v)) ? PAVING : loose ? (['dirt', 'ground', 'earth', 'mud', 'grass'].includes(loose) || (loose === 'unpaved' && !r.country) ? SOIL : GRAVEL) : hard ? ASPHALT : -1;
+  if (r.rail) return GRAVEL;
+  if (CARRIAGE.has(r.cls) || r.cls === 'cycleway') return told >= 0 ? told : r.country && (r.cls === 'service' || r.cls === 'unknown') ? GRAVEL : ASPHALT;
+  if (['track', 'path', 'bridleway'].includes(r.cls)) return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'path' ? SOIL : GRAVEL;
+  return told >= 0 && told !== ASPHALT ? told : r.country && r.cls === 'footway' ? GRAVEL : PAVING; // (nobody lays slabs through a wood)
+}
+
+const NOISE = 256;
+/** Numbers about nought that change over so many cells, to look up. */
+function noise(over: number, seed: number): Float32Array {
+  const m = Math.round(NOISE / over), g = new Float32Array(m * m), out = new Float32Array(NOISE * NOISE);
+  let a = seed;
+  for (let i = 0; i < g.length; i++) { a = Math.imul(a ^ (a >>> 15), 2246822507) + 0x9e3779b9 | 0; g[i] = ((a >>> 8) & 0xffff) / 32768 - 1; }
+  const s = (t: number) => t * t * (3 - 2 * t);
+  for (let j = 0; j < NOISE; j++) for (let i = 0; i < NOISE; i++) {
+    const u = (i * m) / NOISE, v = (j * m) / NOISE, a0 = Math.floor(u), b0 = Math.floor(v), f = s(u - a0), h = s(v - b0), at = (x: number, y: number) => g[(y % m) * m + (x % m)];
+    out[j * NOISE + i] = (at(a0, b0) * (1 - f) + at(a0 + 1, b0) * f) * (1 - h) + (at(a0, b0 + 1) * (1 - f) + at(a0 + 1, b0 + 1) * f) * h;
+  }
+  return out;
+}
+
+/** The class of every half metre a road lies on, 255 where none does. `drawn`: streets without a kerb in a town, whose tar is a mesh with a clean edge:
+ * the ground's own tar stays a foot inside it, or its steps of half a metre show along the paving. */
+export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: (q: Way) => boolean, drawn: Set<Road>, half: number, n: number): Uint8Array {
+  const of = new Uint8Array(n * n).fill(255), cell = (2 * half) / n, edge = noise(3, 11), wild = noise(5, 29);
+  // along a line, so far each way; `wear`: how much its edge crumbles; `when`: only where that says so
+  const stroke = (p: number[], hw: number, cls: number, wear: number, when: ((o: number, k: number) => boolean) | null = null): void => {
+    const l = new Line(p), far = hw + wear;
+    for (let i = 0; i + 1 < l.n; i++) {
+      const ax = l.x[i], az = l.z[i], dx = l.x[i + 1] - ax, dz = l.z[i + 1] - az, l2 = dx * dx + dz * dz, open0 = i === 0, open1 = i + 2 === l.n;
+      const j0 = Math.max(0, Math.ceil((Math.min(az, az + dz) - far + half) / cell - 0.5)), j1 = Math.min(n - 1, Math.floor((Math.max(az, az + dz) + far + half) / cell - 0.5));
+      for (let j = j0; j <= j1; j++) {
+        const z = (j + 0.5) * cell - half - az;
+        // the stretch of this row that can be near
+        let lo = Math.min(0, dx) - far, hi = Math.max(0, dx) + far;
+        if (Math.abs(dz) > 1e-3) { const reach = (far * Math.sqrt(l2)) / Math.abs(dz), mid = (z * dx) / dz; lo = Math.max(lo, mid - reach); hi = Math.min(hi, mid + reach); }
+        for (let c = Math.max(0, Math.ceil((lo + ax + half) / cell - 0.5)), e = Math.min(n - 1, Math.floor((hi + ax + half) / cell - 0.5)); c <= e; c++) {
+          const x = (c + 0.5) * cell - half - ax, f = (x * dx + z * dz) / l2;
+          if ((f < 0 && open0) || (f > 1 && open1)) continue;
+          const g = f < 0 ? 0 : f > 1 ? 1 : f, k = (j % NOISE) * NOISE + (c % NOISE), r = hw + wear * edge[k], ox = x - dx * g, oz = z - dz * g;
+          if (ox * ox + oz * oz < r * r) { const o = j * n + c; if (!when || when(o, k)) of[o] = cls; }
+        }
+      }
+    }
+  };
+  const ground = roads.filter((r) => !r.up && !r.deep);
+  for (const r of ground) if (r.kerbed && !r.lawn) stroke(r.p, r.w / 2 + 2.4, PAVING, 0.06);
+  // beside a road through open country the ground is bare a little way
+  for (const r of ground) if (r.country && !r.rail && CARRIAGE.has(r.cls) && madeOf(r) === ASPHALT) stroke(r.p, r.w / 2 + 0.35, SOIL, 0.3, (_, k) => wild[k] > -0.2);
+  for (const r of ground) if (r.rail && r.cls !== 'tram' && r.cls !== 'subway' && r.cls !== 'monorail') stroke(r.p, 1.7, GRAVEL, 0.3);
+  const order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + r.w / 100 : 1);
+  for (const r of ground.filter((q) => !q.rail).sort((a, b) => order(a) - order(b))) {
+    const m = madeOf(r), clean = m === ASPHALT && drawn.has(r);
+    stroke(r.p, Math.max(r.w / 2 - (clean ? 0.35 : 0), 0.45), m, clean ? 0 : m === PAVING || m === COBBLE || (m === ASPHALT && !r.country) ? 0.06 : 0.3);
+    if (r.country && (m === GRAVEL || m === SOIL) && r.cls !== 'path' && r.w < 6 && r.w > 2.4) stroke(r.p, 0.42, 255, 0.2, (_, k) => wild[k] > -0.1); // grass between the wheels
+  }
+  // the rounded corners of the tar
+  for (let o = 0; o < n * n; o++) if (sheet[o] < 0 && of[o] !== ASPHALT && of[o] !== COBBLE) {
+    const i = o % n, j = (o - i) / n;
+    const deep = field.read((i + 0.5) * cell - half, (j + 0.5) * cell - half), q = field.who >= 0 ? field.ways[field.who] : null;
+    if (q && tars(q) && (deep < -0.35 || q.kerbed || !q.town)) of[o] = ASPHALT;
+  }
+  return of;
+}
+
+/** Paints an area over it. */
+export function area(of: Uint8Array, rings: ArrayLike<number>[], cls: number, half: number, n: number, over: (was: number) => boolean = () => true): void {
+  fill(rings, half, n, (j, a, b) => { for (let i = a; i <= b; i++) if (over(of[j * n + i])) of[j * n + i] = cls; });
+}
+export { ASPHALT, PAVING, GRAVEL, SOIL, COBBLE };

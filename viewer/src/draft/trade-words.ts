@@ -1,0 +1,119 @@
+// What stands over the door of a shop that the map has no name for: its trade, in the language of the street. Half the shops of the world are not on
+// the map, and a row of blank boards is seen in no town. A trade is no claim about anybody: no firm's name is made up here.
+
+import { BUSTLE } from './crowds';
+import type { Plot, Shape } from './plot';
+
+// which words of a place's kind make it a shop: photocopy/facades.py's own, but a bank has desks in it like a hotel, not a chemist's shelves
+const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eatery buffet deli sandwich', 'cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie', 'bar pub brewery wine nightlife lounge cocktail beer',
+  'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
+  'pharmacy drugstore optician optical laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'bank atm post_office hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
+export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
+
+/** Whether a place on the map is a shop with a window on the street, and not an office behind some door. */
+export function windowed(s: Shape): boolean {
+  return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
+}
+
+/** How likely a house keeps a shop that the map has not heard of. Where life is lived in the street every other ground floor is one, a roller beside the
+ * next; elsewhere it is those between shops that are known. */
+export function keeping(plot: Plot): (s: Shape) => number {
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = plot.living !== 'city' ? [] : (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]);
+  return (s) => {
+    if (!lively && known.length < 4) return 0;
+    const p = s.p[0], m = p.length / 2;
+    let x = 0, z = 0, n = 0;
+    for (let i = 0; i < p.length; i += 2) { x += p[i] / m; z += p[i + 1] / m; }
+    for (const q of known) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2025) n++;
+    return lively ? Math.min(0.92, 0.38 + 0.13 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
+  };
+}
+
+/** kind of shop as facades.py counts them, the map's word for the trade (the goods in the window go by it), and how many there are of it */
+const TRADES: [number, string, number][] = [[0, 'restaurant', 5], [1, 'cafe', 3], [1, 'bakery', 3], [2, 'bar', 2], [3, 'grocery_store', 5], [3, 'butcher_shop', 2], [4, 'clothing_store', 4], [4, 'shoe_store', 2], [4, 'fabric_store', 2], [5, 'hair_salon', 4],
+  [6, 'pharmacy', 2], [6, 'optician', 1], [6, 'laundry', 1], [7, 'hardware_store', 2], [7, 'stationery_store', 2], [7, 'mobile_phone_store', 3], [7, 'florist', 1], [7, 'gift_shop', 2]];
+
+/** by language, the trades in that order; `|` between words for the same one, `-` where there is no such shop */
+const WORDS: Record<string, string> = {
+  en: 'Restaurant|Takeaway;Café|Coffee Shop;Bakery;Bar;Grocery|Mini Market|Convenience Store;Butcher;Clothing|Fashions;Shoes;Tailor|Alterations;Hair Salon|Barber;Pharmacy;Optician;Laundry|Dry Cleaners;Hardware;Books & Stationery;Phone Repairs;Florist;Gifts',
+  us: 'Restaurant|Pizza|Diner;Coffee Shop;Bakery|Donuts;Bar & Grill|Tavern;Market|Deli|Liquors;Meat Market;Boutique|Clothing;Shoes;Tailor|Alterations;Barber Shop|Hair & Nails;Pharmacy;Eye Care;Laundromat|Dry Cleaners;Hardware;Books;Phone Repair;Flowers;Gifts|Antiques',
+  in: 'Restaurant|Family Restaurant|Pure Veg;Tea Stall|Juice Centre;Sweets & Bakery|Sweet Mart;-;Kirana & General Store|Provision Store|Super Market;-;Garments|Readymade Garments|Sarees;Footwear;Tailors|Cloth Centre|Textiles;Hair Saloon|Beauty Parlour;Medical Store|Medical & General;Opticians;Dry Cleaners;Hardware & Paints|Electricals;Stationery & Xerox|Book Depot;Mobile Shop|Mobile Repairing;Flowers;Gift Centre|Jewellers',
+  af: 'Restaurant|Fast Food|Chop Bar;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
+  es: 'Restaurante|Comidas|Pollos;Cafetería|Heladería;Panadería|Pastelería;Bar;Alimentación|Supermercado|Frutería;Carnicería;Moda|Ropa;Zapatería|Calzados;Mercería|Tejidos;Peluquería|Barbería;Farmacia;Óptica;Tintorería|Lavandería;Ferretería;Papelería|Librería;Móviles;Floristería;Regalos|Bazar',
+  mx: 'Taquería|Cocina Económica|Tortas|Restaurante;Cafetería|Jugos y Licuados;Panadería|Pastelería;Cantina;Abarrotes|Miscelánea|Minisúper;Carnicería|Pollería;Ropa|Boutique;Zapatería;Mercería|Telas;Estética|Barbería|Peluquería;Farmacia;Óptica;Lavandería|Tintorería;Ferretería|Tlapalería;Papelería;Celulares|Reparación de Celulares;Florería;Regalos|Novedades',
+  pt: 'Restaurante|Churrasqueira;Café|Snack-Bar;Padaria|Pastelaria;Bar|Cervejaria;Mercearia|Minimercado|Frutaria;Talho;Pronto a Vestir|Modas;Sapataria;Retrosaria|Tecidos;Cabeleireiro|Barbearia;Farmácia;Óptica;Lavandaria;Ferragens|Drogaria;Papelaria|Livraria;Telemóveis;Florista;Bazar',
+  br: 'Restaurante|Lanchonete|Pizzaria|Pastelaria;Cafeteria|Sorveteria|Sucos;Padaria|Confeitaria;Bar|Boteco;Mercado|Mercearia|Hortifruti;Açougue;Modas|Roupas|Moda Infantil;Calçados;Tecidos|Armarinho;Cabeleireiro|Barbearia|Salão de Beleza;Farmácia|Drogaria;Ótica;Lavanderia;Ferragens|Materiais Elétricos;Papelaria|Livraria;Celulares|Assistência Técnica;Floricultura;Presentes|Utilidades',
+  fr: 'Restaurant|Brasserie|Traiteur;Café|Salon de Thé;Boulangerie|Pâtisserie;Bar|Tabac;Alimentation Générale|Épicerie|Primeurs;Boucherie|Charcuterie;Prêt-à-Porter|Mode;Chaussures|Cordonnerie;Mercerie|Tissus;Coiffure|Coiffeur|Barbier;Pharmacie;Opticien;Pressing|Laverie;Quincaillerie|Droguerie;Librairie|Papeterie|Presse;Téléphonie;Fleuriste;Cadeaux|Antiquités',
+  it: 'Trattoria|Pizzeria|Ristorante|Rosticceria;Caffè|Gelateria;Panificio|Pasticceria;Bar|Enoteca;Alimentari|Frutta e Verdura|Salumeria;Macelleria;Abbigliamento;Calzature|Calzolaio;Merceria|Tessuti|Sartoria;Parrucchiere|Barbiere;Farmacia;Ottica;Lavanderia;Ferramenta|Casalinghi;Cartoleria|Libreria|Edicola;Telefonia;Fiori;Tabacchi|Articoli da Regalo',
+  de: 'Restaurant|Imbiss|Gasthaus;Café|Eiscafé;Bäckerei|Konditorei;Kneipe|Weinstube;Lebensmittel|Feinkost|Getränke;Metzgerei|Fleischerei;Mode|Damenmoden;Schuhe|Schuhmacher;Änderungsschneiderei|Stoffe;Friseur|Friseursalon;Apotheke;Optiker;Reinigung|Waschsalon;Eisenwaren|Haushaltswaren;Buchhandlung|Schreibwaren;Handyreparatur;Blumen;Geschenke|Antiquitäten',
+  nl: 'Restaurant|Snackbar|Eetcafé;Koffie & Thee|Lunchroom;Bakkerij|Banketbakker;Café;Supermarkt|Groenten en Fruit|Kaas;Slagerij;Mode|Kleding;Schoenen|Schoenmaker;Stoffen|Kledingreparatie;Kapper|Kapsalon;Apotheek|Drogist;Opticien;Wasserette|Stomerij;IJzerhandel|Fietsen;Boekhandel|Kantoorboekhandel;Telefoonreparatie;Bloemen;Cadeaus|Antiek',
+  da: 'Restaurant|Grill|Pizzeria;Café|Kaffe;Bageri|Konditori;Bodega;Kiosk|Købmand;Slagter;Tøj|Modetøj;Sko|Skomager;Skrædder|Stoffer;Frisør|Barber;Apotek;Optiker;Renseri|Vaskeri;Isenkram|Cykler;Boghandel;Mobilreparation;Blomster;Antikviteter|Gaver',
+  no: 'Restaurant|Gatekjøkken;Kafé|Kaffebar;Bakeri|Konditori;Pub;Dagligvarer|Kiosk;Slakter;Klær|Motebutikk;Sko|Skomaker;Skredder|Garn;Frisør;Apotek;Optiker;Renseri;Jernvare|Sport;Bokhandel;Mobilreparasjon;Blomster;Gaver|Interiør',
+  sv: 'Restaurang|Grill|Pizzeria;Café|Konditori;Bageri;Pub;Livs|Kiosk|Närköp;Kött & Chark;Kläder|Mode;Skor|Skomakeri;Skrädderi|Tyger;Frisör;Apotek;Optiker;Kemtvätt;Järnhandel|Cyklar;Bokhandel;Mobilreparation;Blommor;Presenter|Antikt',
+  fi: 'Ravintola|Grilli;Kahvila;Leipomo;Baari|Olutravintola;Ruokakauppa|Kioski;Lihakauppa;Vaatteet|Muoti;Kengät|Suutari;Ompelimo|Kankaat;Parturi-Kampaamo;Apteekki;Optikko;Pesula;Rautakauppa;Kirjakauppa;Puhelinhuolto;Kukkakauppa;Lahjatavarat',
+  is: 'Veitingastaður;Kaffihús;Bakarí;Bar;Matvörur|Söluturn;Kjötbúð;Fatabúð;Skóbúð;Garn;Hárgreiðsla|Rakarastofa;Apótek;Gleraugu;Þvottahús;Járnvörur;Bókabúð;Símaviðgerðir;Blómabúð;Gjafavörur',
+  pl: 'Restauracja|Bar Mleczny|Pierogarnia;Kawiarnia|Lody;Piekarnia|Cukiernia;Pub;Sklep Spożywczy|Delikatesy|Warzywa Owoce;Sklep Mięsny;Odzież;Obuwie|Szewc;Pasmanteria|Krawiec;Fryzjer|Salon Fryzjerski;Apteka;Optyk;Pralnia;Artykuły Metalowe;Księgarnia|Papiernik;Serwis Telefonów;Kwiaty|Kwiaciarnia;Upominki|Antyki',
+  cs: 'Restaurace|Občerstvení;Kavárna|Cukrárna;Pekařství;Hospoda|Pivnice|Vinotéka;Potraviny|Večerka|Ovoce Zelenina;Řeznictví;Oděvy;Obuv;Galanterie|Krejčovství;Kadeřnictví;Lékárna;Optika;Čistírna;Železářství|Domácí Potřeby;Knihkupectví|Papírnictví;Mobily;Květiny|Květinářství;Dárky|Starožitnosti',
+  sk: 'Reštaurácia|Občerstvenie;Kaviareň|Cukráreň;Pekáreň;Pivnica|Vináreň;Potraviny|Ovocie Zelenina;Mäsiarstvo;Odevy;Obuv;Galantéria|Krajčírstvo;Kaderníctvo;Lekáreň;Optika;Čistiareň;Železiarstvo;Kníhkupectvo|Papiernictvo;Mobily;Kvety|Kvetinárstvo;Darčeky',
+  hu: 'Étterem|Büfé;Kávézó|Cukrászda;Pékség;Söröző|Borozó;Élelmiszer|Zöldség-Gyümölcs;Húsbolt|Hentes;Ruházat|Divat;Cipőbolt|Cipész;Méteráru|Varroda;Fodrászat;Gyógyszertár|Patika;Optika;Tisztító|Mosoda;Vasbolt;Könyvesbolt|Papír-Írószer;Telefonszerviz;Virágbolt|Virág;Ajándék',
+  ro: 'Restaurant|Fast Food;Cafenea|Cofetărie;Brutărie|Patiserie;Bar|Terasă;Magazin Mixt|Alimentara|Legume Fructe;Carmangerie;Îmbrăcăminte|Haine;Încălțăminte|Cizmărie;Croitorie|Mercerie;Frizerie|Coafor|Salon;Farmacie;Optică;Curățătorie;Fierărie;Librărie|Papetărie;Service GSM;Florărie|Flori;Cadouri|Amanet',
+  hr: 'Restoran|Konoba|Pečenjara;Kavana|Slastičarna;Pekara;Caffe Bar;Mini Market|Voće i Povrće;Mesnica;Moda|Odjeća;Obuća|Postolar;Krojač|Galanterija;Frizer|Frizerski Salon;Ljekarna;Optika;Kemijska Čistionica;Željezarija;Knjižara|Papirnica;Servis Mobitela;Cvjećarnica;Suveniri|Pokloni',
+  sr: 'Restoran|Ćevabdžinica|Pečenjara;Kafe|Poslastičarnica;Pekara;Kafana;Mini Market|Voće i Povrće;Mesara;Butik|Odeća;Obuća|Obućar;Krojač|Metraža;Frizer|Frizerski Salon;Apoteka;Optika;Hemijsko Čišćenje;Gvožđara;Knjižara;Servis Mobilnih;Cvećara;Pokloni',
+  sl: 'Restavracija|Gostilna;Kavarna|Slaščičarna;Pekarna;Bar;Živila|Sadje in Zelenjava;Mesnica;Oblačila;Čevlji|Čevljar;Krojač;Frizer|Frizerski Salon;Lekarna;Optika;Čistilnica;Železnina;Knjigarna|Papirnica;Servis Telefonov;Cvetličarna;Darila',
+  sq: 'Restorant|Fast Food|Zgara;Kafe|Pastiçeri;Furrë Buke;Bar Kafe;Market|Ushqimore|Fruta Perime;Mish;Veshje|Butik;Këpucë;Rrobaqepësi;Berber|Parukeri;Farmaci;Optikë;Lavanteri|Pastrim Kimik;Elektrike|Hidraulike;Librari;Celularë;Lule;Dhurata',
+  et: 'Restoran;Kohvik;Pagariäri;Pubi;Toidukaubad;Lihapood;Rõivad;Kingad;Õmblustöökoda;Juuksur;Apteek;Optika;Puhastus;Ehituskaubad;Raamatupood;Telefonide Remont;Lilled;Kingitused|Antiik',
+  lv: 'Restorāns;Kafejnīca|Konditoreja;Maizes Veikals;Bārs;Pārtika;Gaļa;Apģērbi;Apavi;Audumi|Šūšana;Frizētava;Aptieka;Optika;Ķīmiskā Tīrītava;Saimniecības Preces;Grāmatas;Telefonu Remonts;Ziedi;Dāvanas|Antikvariāts',
+  lt: 'Restoranas|Užeiga;Kavinė;Kepyklėlė;Baras|Aludė;Maisto Prekės;Mėsa;Drabužiai;Avalynė;Audiniai|Siuvykla;Kirpykla;Vaistinė;Optika;Valykla;Ūkinės Prekės;Knygos;Telefonų Remontas;Gėlės;Dovanos|Antikvariatas',
+  ru: 'Кафе|Столовая|Шаурма;Кофейня|Кофе;Пекарня|Кулинария|Хлеб;Бар|Пиво;Продукты|Овощи Фрукты|Магазин;Мясо;Одежда;Обувь|Ремонт Обуви;Ткани|Ателье;Парикмахерская|Салон Красоты;Аптека;Оптика;Химчистка;Хозтовары|Электротовары;Книги|Канцтовары;Ремонт Телефонов|Связь;Цветы;Подарки',
+  uk: 'Кафе|Їдальня|Піцерія;Кавʼярня|Кава;Пекарня|Хліб;Бар|Пиво;Продукти|Овочі Фрукти;Мʼясо;Одяг;Взуття|Ремонт Взуття;Тканини|Ательє;Перукарня|Салон Краси;Аптека;Оптика;Хімчистка;Господарські Товари;Книги|Канцтовари;Ремонт Телефонів;Квіти;Подарунки',
+  bg: 'Ресторант|Закуски|Скара;Кафе|Сладкарница;Хлебарница|Баничарница;Бар|Механа;Хранителни Стоки|Плод и Зеленчук;Месо;Дрехи;Обувки|Обущар;Шивач|Платове;Фризьор|Фризьорски Салон;Аптека;Оптика;Химическо Чистене;Железария;Книжарница;Телефони;Цветя;Подаръци',
+  mk: 'Ресторан|Скара;Кафе|Слаткарница;Пекара|Бурекџилница;Бар;Маркет|Овошје и Зеленчук;Месарница;Облека|Бутик;Обувки|Чевлар;Кројач|Ткаенини;Фризер|Бербер;Аптека;Оптика;Хемиско Чистење;Железарија;Книжарница;Мобилни;Цвеќарница;Подароци',
+  el: 'Ταβέρνα|Ψησταριά|Εστιατόριο;Καφέ|Ζαχαροπλαστείο;Αρτοποιείο|Φούρνος;Μπαρ|Κάβα;Παντοπωλείο|Μίνι Μάρκετ|Οπωροπωλείο;Κρεοπωλείο;Ενδύματα|Μόδα;Υποδήματα;Ραφείο|Υφάσματα;Κομμωτήριο|Κουρείο;Φαρμακείο;Οπτικά;Καθαριστήριο;Σιδηρικά|Χρώματα;Βιβλιοπωλείο|Χαρτικά;Κινητά;Άνθη;Δώρα|Είδη Δώρων',
+  tr: 'Lokanta|Kebap Salonu|Dönerci|Pide Salonu;Kahvehane|Çay Ocağı|Pastane;Fırın|Unlu Mamuller;Birahane|Tekel Bayii;Market|Bakkal|Manav|Kuruyemiş;Kasap;Giyim|Butik;Ayakkabı|Kundura;Terzi|Kumaş|Tuhafiye;Kuaför|Berber|Erkek Kuaförü;Eczane;Optik;Kuru Temizleme;Nalbur|Hırdavat|Elektrik;Kırtasiye|Kitabevi;Cep Telefonu|İletişim;Çiçekçi;Hediyelik Eşya|Kuyumcu',
+  az: 'Restoran|Kafe|Dönər;Çay Evi|Kofe;Çörək|Şirniyyat;-;Market|Ərzaq|Meyvə Tərəvəz;Ət Dükanı;Geyim;Ayaqqabı;Dərzi|Parça;Bərbər|Gözəllik Salonu;Aptek;Optika;Kimyəvi Təmizləmə;Təsərrüfat Malları;Kitab|Dəftərxana;Telefon Təmiri;Gül;Hədiyyələr',
+  ka: 'რესტორანი|სასადილო|ხინკალი;კაფე|ყავა;პური|საცხობი;ბარი|ღვინო;მარკეტი|სურსათი|ხილი ბოსტნეული;ხორცი;ტანსაცმელი;ფეხსაცმელი;ატელიე|ქსოვილები;სილამაზის სალონი|საპარიკმახერო;აფთიაქი;ოპტიკა;ქიმწმენდა;სამეურნეო;წიგნები;მობილურები;ყვავილები;საჩუქრები',
+  hy: 'Ռեստորան|Խորտկարան;Սրճարան|Սուրճ;Հաց|Հրուշակեղեն;Բար|Գինի;Մթերք|Մրգեր;Միս;Հագուստ;Կոշիկ;Կարի Սրահ;Վարսավիրանոց|Գեղեցկության Սրահ;Դեղատուն;Օպտիկա;Քիմմաքրում;Տնտեսական Ապրանքներ;Գրքեր;Հեռախոսներ;Ծաղիկներ;Նվերներ',
+  ar: 'مطعم|مشويات|فطائر;مقهى|عصائر;مخبز|حلويات;-;بقالة|سوبر ماركت|خضار وفواكه;ملحمة|جزارة;ملابس|أزياء;أحذية;خياط|أقمشة;حلاق|صالون حلاقة;صيدلية;نظارات;مغسلة;أدوات كهربائية|خردوات|دهانات;مكتبة|قرطاسية;هواتف|صيانة جوالات;زهور;هدايا|مجوهرات|عطور',
+  he: 'מסעדה|פלאפל|שווארמה;בית קפה|מיצים;מאפייה;פאב;מכולת|מינימרקט|פירות וירקות;אטליז;אופנה|בגדים;נעליים|סנדלר;תופרת|בדים;מספרה;בית מרקחת;אופטיקה;מכבסה;חומרי בניין|כלי בית;ספרים;סלולר;פרחים;מתנות|תכשיטים',
+  fa: 'رستوران|کبابی|ساندویچی;کافه|آبمیوه بستنی;نانوایی|شیرینی;-;سوپرمارکت|میوه و تره بار;قصابی;پوشاک;کفش;خیاطی|پارچه;آرایشگاه;داروخانه;عینک;خشکشویی;ابزار|الکتریکی|لوازم خانگی;لوازم التحریر|کتاب;موبایل|تعمیرات موبایل;گل;هدیه|طلا و جواهر',
+  ur: 'ہوٹل|ریسٹورنٹ|تکہ کباب;چائے|جوس کارنر;بیکری|سویٹس;-;جنرل سٹور|کریانہ سٹور;گوشت;گارمنٹس|کلاتھ ہاؤس;شوز;ٹیلرز;ہیئر سیلون;میڈیکل سٹور|فارمیسی;آپٹکس;ڈرائی کلینرز;ہارڈویئر|الیکٹرک سٹور;بک ڈپو|سٹیشنری;موبائل سنٹر;پھول;جیولرز|گفٹ سنٹر',
+  hi: 'भोजनालय|ढाबा|रेस्टोरेंट;चाय|जूस सेंटर;मिष्ठान भंडार|स्वीट्स;-;किराना स्टोर|जनरल स्टोर;-;वस्त्र भंडार|गारमेंट्स|साड़ी सेंटर;फुटवियर|शू सेंटर;टेलर्स;हेयर सैलून|ब्यूटी पार्लर;मेडिकल स्टोर;चश्मा घर;ड्राई क्लीनर्स;हार्डवेयर|इलेक्ट्रिकल्स;बुक डिपो|स्टेशनरी;मोबाइल सेंटर;फूल माला;ज्वैलर्स|गिफ्ट सेंटर',
+  bn: 'রেস্তোরাঁ|হোটেল|বিরিয়ানি হাউস;চা|জুস বার;মিষ্টান্ন ভান্ডার|বেকারি;-;জেনারেল স্টোর|মুদি দোকান;-;বস্ত্রালয়|গার্মেন্টস;জুতা;টেইলার্স;সেলুন|বিউটি পার্লার;ফার্মেসী|মেডিকেল হল;চশমা ঘর;লন্ড্রি;হার্ডওয়্যার|ইলেকট্রিক;লাইব্রেরী|স্টেশনারী;মোবাইল সেন্টার;ফুল;জুয়েলার্স',
+  th: 'ร้านอาหาร|ข้าวแกง|ก๋วยเตี๋ยว;กาแฟ|ร้านน้ำชา;เบเกอรี่;-;ร้านชำ|มินิมาร์ท;-;เสื้อผ้า;รองเท้า;ร้านตัดผ้า|ผ้าไหม;เสริมสวย|ร้านตัดผม;ร้านขายยา;แว่นตา;ซักรีด|ซักอบรีด;วัสดุก่อสร้าง|เครื่องไฟฟ้า;เครื่องเขียน;มือถือ|ซ่อมมือถือ;ดอกไม้;ร้านทอง|ของฝาก',
+  vi: 'Phở|Cơm Bình Dân|Bún Chả|Quán Ăn;Cà Phê|Trà Sữa|Sinh Tố;Bánh Mì|Tiệm Bánh;Bia Hơi;Tạp Hóa|Siêu Thị Mini;-;Thời Trang|Quần Áo;Giày Dép;May Đo|Vải;Cắt Tóc|Làm Tóc|Làm Nails;Nhà Thuốc;Kính Mắt;Giặt Ủi;Điện Nước|Sơn|Kim Khí;Văn Phòng Phẩm|Nhà Sách;Điện Thoại|Sửa Điện Thoại;Hoa Tươi;Vàng Bạc|Quà Tặng',
+  id: 'Rumah Makan|Warung Makan|Nasi Goreng|Bakso;Warung Kopi|Es Teh;Roti & Kue;-;Toko Kelontong|Minimarket|Sembako;-;Toko Baju|Busana Muslim;Toko Sepatu;Penjahit|Toko Kain;Pangkas Rambut|Salon;Apotek;Optik;Laundry Kiloan;Toko Bangunan|Toko Listrik;Alat Tulis|Fotokopi;Pulsa & Aksesoris HP|Servis HP;Toko Bunga;Toko Emas|Oleh-Oleh',
+  ms: 'Restoran|Nasi Kandar|Kedai Makan;Kopitiam|Kedai Kopi;Kedai Roti|Kek;-;Kedai Runcit|Pasar Mini;-;Butik|Pakaian;Kasut;Kedai Jahit|Tekstil;Kedai Gunting Rambut|Salun;Farmasi;Optik|Cermin Mata;Dobi;Hardware|Kedai Elektrik;Alat Tulis|Buku;Telefon Bimbit;Kedai Bunga;Kedai Emas|Cenderamata',
+  tl: 'Carinderia|Eatery|Lechon Manok;Coffee Shop|Milk Tea;Bakery|Bakeshop;Videoke Bar;Sari-Sari Store|Mini Mart|Grocery;Meat Shop;RTW|Boutique;Shoes;Tailoring;Barber Shop|Beauty Salon|Parlor;Botika|Pharmacy;Optical Clinic;Laundry Shop;Hardware|Electrical Supply;School Supplies|Xerox;Cellphone Repair|Load;Flower Shop;Pawnshop|General Merchandise',
+  lo: 'ຮ້ານອາຫານ|ເຝີ;ກາເຟ;ເຂົ້າຈີ່;-;ຮ້ານຂາຍເຄື່ອງ|ມິນິມາກ;-;ເສື້ອຜ້າ;ເກີບ;ຕັດຫຍິບ;ຕັດຜົມ|ເສີມສວຍ;ຮ້ານຂາຍຢາ;ແວ່ນຕາ;ຊັກລີດ;ວັດສະດຸກໍ່ສ້າງ;ເຄື່ອງຂຽນ;ໂທລະສັບ;ດອກໄມ້;ຂອງທີ່ລະນຶກ',
+  km: 'អាហារដ្ឋាន|បាយសាច់ជ្រូក;កាហ្វេ;នំប៉័ង;-;ទំនិញចម្រុះ;-;សម្លៀកបំពាក់;ស្បែកជើង;កាត់ដេរ;កាត់សក់|អ៊ុតសក់;ឱសថស្ថាន;វ៉ែនតា;បោកអ៊ុត;គ្រឿងសំណង់;សៀវភៅ;ទូរស័ព្ទ;ផ្កាស្រស់;ហាងមាស',
+  ja: '食堂|そば処|ラーメン|居酒屋|定食;喫茶|珈琲;パン|和菓子;スナック|酒場;食料品|酒|青果;精肉店;洋品店|婦人服;靴;呉服|手芸;理容|美容室;薬局;めがね;クリーニング;金物|電器;書店|文具;携帯電話修理;生花店;雑貨|時計',
+  ko: '식당|분식|국밥|치킨|삼겹살;커피|카페;베이커리|떡집;호프|포차;슈퍼|마트|과일;정육점;의류|옷가게;신발;수선|커튼;미용실|헤어;약국;안경;세탁소;철물|전기;문구|서점;휴대폰;꽃집;금은방|잡화',
+  zh: '餐馆|小吃|面馆|烧烤;咖啡|奶茶;面包房|糕点;酒吧;便利店|超市|水果店|烟酒;鲜肉店;服装|女装;鞋店;裁缝|布艺;美发|理发店;药房|大药房;眼镜;干洗;五金|电器;文具|书店;手机维修|手机;鲜花;礼品|茶叶',
+  tw: '小吃|麵館|便當|火鍋;咖啡|手搖飲|茶行;麵包店|糕餅;酒吧;雜貨|超市|水果行;肉舖;服飾|童裝;鞋店;裁縫|布行;美髮|理髮;藥局;眼鏡;洗衣店|自助洗衣;五金行|水電行;文具|書局;通訊行|手機維修;花店;銀樓|禮品',
+  mn: 'Зоогийн Газар|Цайны Газар;Кофе;Талх|Бялуу;Паб;Хүнсний Дэлгүүр;Мах;Хувцас;Гутал;Оёдол;Үсчин;Эмийн Сан;Оптик;Хими Цэвэрлэгээ;Барилгын Материал;Ном;Гар Утас;Цэцэг;Бэлэг',
+  sw: 'Mgahawa|Hoteli;Chai|Juisi Baridi;Mkate;-;Duka la Jumla|Duka|Supermarket;Bucha;Nguo|Mitumba;Viatu;Fundi Cherehani|Vitenge;Kinyozi|Saluni;Duka la Dawa|Famasia;Miwani;Dobi;Vifaa vya Ujenzi|Umeme;Vitabu|Stationery;Simu|Wakala;-;Zawadi',
+  am: 'ምግብ ቤት;ቡና|ሻይ ቤት;ዳቦ ቤት|ኬክ ቤት;-;ሱቅ|ሱፐር ማርኬት;ስጋ ቤት;ልብስ;ጫማ;ልብስ ስፌት;ፀጉር ቤት|የውበት ሳሎን;ፋርማሲ;መነፅር;ላውንደሪ;የግንባታ ዕቃዎች;የጽህፈት መሳሪያ;ሞባይል;አበባ;ጌጣጌጥ',
+};
+
+/** the languages over the shops of a country, the commonest first; the second one on every third board */
+const SPOKEN: Record<string, string> = {
+  US: 'us', CA: 'us', GB: 'en', IE: 'en', AU: 'en', NZ: 'en', ZA: 'en', NA: 'en', BW: 'en', JM: 'en', TT: 'en', MT: 'en', SG: 'en zh', FJ: 'en', LK: 'in', IN: 'in hi', NP: 'in hi', BT: 'in', MV: 'en', PK: 'ur in', BD: 'bn in',
+  NG: 'af', GH: 'af', SL: 'af', LR: 'af', GM: 'af', ZM: 'af', ZW: 'af', MW: 'af', UG: 'af', RW: 'af', SS: 'af', KE: 'af sw', TZ: 'sw af', ET: 'am af',
+  ES: 'es', AR: 'es', CL: 'es', UY: 'es', PY: 'es', PE: 'mx', BO: 'mx', EC: 'mx', CO: 'mx', VE: 'mx', MX: 'mx', GT: 'mx', HN: 'mx', SV: 'mx', NI: 'mx', CR: 'mx', PA: 'mx', CU: 'mx', DO: 'mx', PR: 'mx',
+  PT: 'pt', BR: 'br', AO: 'pt', MZ: 'pt', CV: 'pt', FR: 'fr', LU: 'fr', MC: 'fr', BE: 'nl fr', NL: 'nl', DE: 'de', AT: 'de', LI: 'de', CH: 'de', IT: 'it', SM: 'it',
+  SN: 'fr', CI: 'fr', ML: 'fr', BF: 'fr', NE: 'fr', TG: 'fr', BJ: 'fr', CM: 'fr', GA: 'fr', CG: 'fr', CD: 'fr', MG: 'fr', GN: 'fr', TD: 'fr', CF: 'fr', BI: 'fr', DJ: 'fr ar', HT: 'fr', RE: 'fr', MU: 'en fr',
+  DK: 'da', GL: 'da', FO: 'da', NO: 'no', SE: 'sv', FI: 'fi', IS: 'is', PL: 'pl', CZ: 'cs', SK: 'sk', HU: 'hu', RO: 'ro', MD: 'ro', HR: 'hr', BA: 'hr', RS: 'sr', ME: 'sr', SI: 'sl', AL: 'sq', XK: 'sq', EE: 'et', LV: 'lv', LT: 'lt',
+  RU: 'ru', BY: 'ru', KZ: 'ru', KG: 'ru', UA: 'uk', BG: 'bg', MK: 'mk', GR: 'el', CY: 'el', TR: 'tr', AZ: 'az', GE: 'ka', AM: 'hy', MN: 'mn',
+  MA: 'ar fr', DZ: 'ar fr', TN: 'ar fr', LY: 'ar', EG: 'ar', SD: 'ar', JO: 'ar', PS: 'ar', LB: 'ar fr', SY: 'ar', IQ: 'ar', SA: 'ar en', AE: 'ar en', QA: 'ar en', KW: 'ar en', BH: 'ar en', OM: 'ar en', YE: 'ar', MR: 'ar fr', IL: 'he', IR: 'fa', AF: 'fa',
+  TH: 'th', VN: 'vi', ID: 'id', MY: 'ms zh', BN: 'ms', PH: 'tl', KH: 'km', LA: 'lo', JP: 'ja', KR: 'ko', CN: 'zh', HK: 'tw', MO: 'tw', TW: 'tw',
+};
+
+/** The board of a shop without a name in that country: what is written there, its kind and the map's word for it. Null where the shop keeps its board blank. `r` gives chances from 0 to 1. */
+export function boardOf(cc: string, r: (k: number) => number): { name: string; kind: number; t: string } | null {
+  const tongues = (SPOKEN[cc] ?? '').split(' ').filter((q) => WORDS[q]);
+  if (!tongues.length) return null;
+  const words = WORDS[tongues[1] && r(0) < 0.33 ? tongues[1] : tongues[0]].split(';'), have = TRADES.map(([kind, t, n], i) => ({ kind, t, n, w: words[i] ?? '-' })).filter((q) => q.w !== '-');
+  let left = r(1) * have.reduce((s, q) => s + q.n, 0);
+  const got = have.find((q) => (left -= q.n) <= 0) ?? have[have.length - 1], of = got.w.split('|');
+  return { name: of[Math.floor(r(2) * of.length) % of.length], kind: got.kind, t: got.t };
+}

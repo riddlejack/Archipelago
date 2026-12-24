@@ -1,0 +1,102 @@
+"""Where a mountain is seen from, for whoever gave its top."""
+
+import math
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+
+from photocopy import overlook, views
+from photocopy.geo import Frame
+from photocopy.raster import Grid
+
+G = Grid(13000, 500)
+X, Z = G.centres()
+
+
+def _horn(high=900.0, wall=False):
+    h = 400 + high * np.exp(-np.hypot(X, Z) / 700).astype(np.float32)
+    if wall:  # a ridge as high as the horn, all along its south side
+        h = np.maximum(h, 400 + high * np.exp(-((Z - 1800) / 200) ** 2))
+    return h.astype(np.float32)
+
+
+def _up(h, x, z):
+    return math.degrees(math.atan2(h.max() - G.sample(h, np.array([x]), np.array([z]))[0], math.hypot(x, z)))
+
+
+def test_one_stands_where_the_mountain_fills_the_picture():
+    h = _horn()
+    x, z, sign = overlook.choose(G, h, None, (0.0, 0.0), 420.0, np.zeros((0, 2)), 6000.0)
+    assert not sign and 6 < _up(h, x, z) < 20
+    assert z > 0  # from the south, where the sun is
+
+
+def test_a_viewpoint_goes_before_a_better_field():
+    x, z, sign = overlook.choose(G, _horn(), None, (0.0, 0.0), 420.0, np.array([[-3600.0, 900.0], [300.0, 100.0]]), 6000.0)
+    assert sign and (x, z) == (-3600.0, 900.0)
+
+
+def test_nobody_looks_at_a_mountain_through_another():
+    x, z, _ = overlook.choose(G, _horn(wall=True), None, (0.0, 0.0), 420.0, np.array([[0.0, 4000.0]]), 6000.0)
+    assert z < 1800 or z < 2200 and _up(_horn(wall=True), x, z) > 0
+
+
+def test_nobody_stands_in_the_lake_but_on_its_shore():
+    cover = np.where(Z > 1500, 80, 30)
+    for north in (1, -1):
+        x, z, _ = overlook.choose(G, _horn(), cover, (0.0, 0.0), 420.0, np.zeros((0, 2)), 6000.0, north)
+        assert G.sample((cover == 80).astype(np.float32), np.array([x]), np.array([z]))[0] < .5
+
+
+def _asked(monkeypatch, h, feats):
+    monkeypatch.setattr(overlook.dem, "terrarium", lambda fr, g: G.sample(h, *(v.ravel() for v in g.centres())).reshape(g.n, g.n).astype(np.float32))
+    monkeypatch.setattr(overlook.imagery, "worldcover", lambda fr, g: None)
+    monkeypatch.setattr(overlook.overture, "index", lambda: {})
+    monkeypatch.setattr(overlook.overture, "query", lambda ty, fr, half, idx, classes=None: [f for f in feats if f.props["class"] in classes])
+    return overlook.find(46.0, 7.0)
+
+
+def _peak(name, x, z, high, tongues=0, kind="peak"):
+    return SimpleNamespace(name=name, geom=shapely.Point(x, z), props={"class": kind, "elevation": high, "names": dict(common=[("en", name)] * tongues)})
+
+
+def test_the_top_of_a_mountain_is_told_from_a_place_beside_one(monkeypatch):
+    got = _asked(monkeypatch, _horn(), [_peak("The Knob", 5, 5, 1300), _peak("Great Horn (Grosses Horn)", 60, -90, 1295, 40, "volcano")])
+    assert got["name"] == "Great Horn"  # as the world calls it
+    x, z = Frame(46.0, 7.0).xz(*got["at"])
+    assert abs(math.hypot(x, z) - got["off"]) < 20 and abs((math.degrees(math.atan2(-x, z)) - got["bearing"] + 180) % 360 - 180) < 1
+    assert _asked(monkeypatch, _horn(), [_peak("Far Horn", 2500, 0, 700)]) is None
+    assert _asked(monkeypatch, _horn(60), [_peak("Mole Hill", 0, 0, 460)]) is None  # one sees all of a hill from beside it
+    assert _asked(monkeypatch, _horn(), [_peak(None, 0, 0, 1300)]) is None
+
+
+def test_a_village_under_a_horn_is_not_its_top(monkeypatch):
+    h = np.roll(_horn(), 3, 1)  # the horn stands 156 m to the east of the spot, and a higher one just past it
+    h = np.maximum(h, np.roll(_horn(1200), 12, 1))
+    assert _asked(monkeypatch, h, [_peak("Little Horn", 156, 0, 1300)]) is None
+
+
+def test_the_first_look_is_at_the_mountain(world):
+    far = world.height(0, 0)[0] + world.origin_elevation + 900
+    world.data["overlook"] = dict(name="Great Horn", top=(-300.0, -5000.0, far))
+    try:
+        best = views.find(world, many=1)[0]
+    finally:
+        del world.data["overlook"]
+    assert best["name"] == "Great Horn" and abs(best["yaw"] - math.degrees(math.atan2(-300 - best["x"], 5000 + best["z"])) % 360) < 1
+    assert 3 < best["pitch"] < 14
+
+
+def test_a_long_bridge_is_seen_from_the_shore_and_not_from_its_deck():
+    """A strait 900 m wide, a hill on its southern shore, and a bridge from north to south across it."""
+    g = Grid(2000, 250)
+    x, z = g.centres()
+    wet = np.abs(z) < 450
+    h = np.where(wet, -90.0, np.clip(np.abs(z) - 450, 0, 60) * .5 + 5).astype(np.float32)
+    h += 70 * np.exp(-((x - 600) ** 2 + (z - 750) ** 2) / 120 ** 2)
+    line = shapely.LineString([(0, -700), (0, 700)])
+    got = overlook.beside(g, h, np.where(wet, 80, 30), line, np.zeros((0, 2)))
+    assert got and overlook.BESIDE[0] < abs(got[0]) < overlook.BESIDE[1] + 1 and abs(got[1]) > 440 and not got[2]
+    assert overlook.beside(g, h, np.where(wet, 80, 30), line, np.array([[-400.0, 760.0]]))[2]  # a viewpoint on the map
+    assert overlook.beside(g, h, np.full(h.shape, 80), line, np.zeros((0, 2))) is None  # nowhere to stand

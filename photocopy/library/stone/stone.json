@@ -1,0 +1,759 @@
+{
+ "steep": 2.0,
+ "licence": "CC0 1.0",
+ "kinds": [
+  {
+   "id": "granite",
+   "name": "granite and its kin",
+   "for": [
+    "granit",
+    "granodiorit",
+    "tonalit",
+    "monzonit",
+    "quartz diorit",
+    "syenit",
+    "plutonic",
+    "intrusive",
+    "diorit",
+    "batholith",
+    "leucogranit",
+    "aplit",
+    "pegmatit",
+    "gabbro"
+   ],
+   "colour": [
+    0.36,
+    0.33,
+    0.29
+   ],
+   "rough": 0.88,
+   "stain": [
+    0.06,
+    0.06,
+    0.059
+   ],
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 20.0,
+     "of": "Poly Haven, marble_cliff_05, marble_cliff_04",
+     "depth": 1.1894,
+     "level": 0.506,
+     "files": {
+      "colour": "granite-wall.webp",
+      "relief": "granite-wall-relief.webp"
+     },
+     "bytes": 528550,
+     "other": {
+      "colour": "granite-other.webp",
+      "relief": "granite-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.7,
+     "of": "Poly Haven, rock_face_03",
+     "depth": 0.0672,
+     "level": 0.5033,
+     "files": {
+      "colour": "granite-block.webp",
+      "relief": "granite-block-relief.webp"
+     },
+     "bytes": 441404
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, dry_riverbed_rock",
+     "depth": 0.0008,
+     "level": 0.5023,
+     "files": {
+      "colour": "granite-skin.webp",
+      "relief": "granite-skin-relief.webp"
+     },
+     "bytes": 341034
+    }
+   ]
+  },
+  {
+   "id": "limestone",
+   "name": "soft pale limestone and marl",
+   "for": [
+    "limestone",
+    "calcarenit",
+    "marl",
+    "coquina",
+    "grainstone",
+    "packstone",
+    "wackestone",
+    "bioclastic",
+    "carbonate",
+    "travertin",
+    "calcareous"
+   ],
+   "colour": [
+    0.47,
+    0.33,
+    0.185
+   ],
+   "rough": 0.93,
+   "stain": [
+    0.082,
+    0.08,
+    0.08
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 9.18,
+     "of": "Poly Haven, coastal_cliff_02, coastal_cliff_01",
+     "depth": 0.6181,
+     "level": 0.5372,
+     "files": {
+      "colour": "limestone-wall.webp",
+      "relief": "limestone-wall-relief.webp"
+     },
+     "bytes": 777976,
+     "other": {
+      "colour": "limestone-other.webp",
+      "relief": "limestone-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.43,
+     "of": "Poly Haven, rock_face_03, rock_face",
+     "depth": 0.0909,
+     "level": 0.6029,
+     "files": {
+      "colour": "limestone-block.webp",
+      "relief": "limestone-block-relief.webp"
+     },
+     "bytes": 1710364,
+     "other": {
+      "colour": "limestone-again.webp",
+      "relief": "limestone-again-relief.webp"
+     }
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, rock_2",
+     "depth": 0.0064,
+     "level": 0.4651,
+     "files": {
+      "colour": "limestone-skin.webp",
+      "relief": "limestone-skin-relief.webp"
+     },
+     "bytes": 294776
+    }
+   ]
+  },
+  {
+   "id": "karst",
+   "name": "hard grey limestone and dolomite",
+   "for": [
+    "dolomit",
+    "dolostone",
+    "dachstein",
+    "dachstein limestone",
+    "reef",
+    "micrit",
+    "marble",
+    "massive limestone",
+    "platform carbonate",
+    "jurassic limestone",
+    "triassic limestone",
+    "cretaceous limestone",
+    "devonian limestone",
+    "carboniferous limestone",
+    "mississippian limestone"
+   ],
+   "colour": [
+    0.37,
+    0.365,
+    0.345
+   ],
+   "rough": 0.8,
+   "stain": [
+    0.153,
+    0.155,
+    0.158
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 12.21,
+     "of": "Poly Haven, marble_cliff_06, marble_cliff_03",
+     "depth": 0.5237,
+     "level": 0.4945,
+     "files": {
+      "colour": "karst-wall.webp",
+      "relief": "karst-wall-relief.webp"
+     },
+     "bytes": 979098,
+     "other": {
+      "colour": "karst-other.webp",
+      "relief": "karst-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.0,
+     "of": "Poly Haven, marble_rock_01",
+     "depth": 0.0303,
+     "level": 0.6235,
+     "files": {
+      "colour": "karst-block.webp",
+      "relief": "karst-block-relief.webp"
+     },
+     "bytes": 490238
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, quarry_wall_02, rock_01",
+     "depth": 0.0079,
+     "level": 0.4802,
+     "files": {
+      "colour": "karst-skin.webp",
+      "relief": "karst-skin-relief.webp"
+     },
+     "bytes": 524242
+    }
+   ]
+  },
+  {
+   "id": "sandstone",
+   "name": "sandstone",
+   "for": [
+    "sandstone",
+    "arenit",
+    "arkos",
+    "quartzit",
+    "greywacke",
+    "graywacke",
+    "molasse",
+    "clastic",
+    "siliciclastic",
+    "red beds",
+    "eolian",
+    "sedimentary"
+   ],
+   "colour": [
+    0.42,
+    0.255,
+    0.145
+   ],
+   "rough": 0.94,
+   "stain": [
+    0.129,
+    0.146,
+    0.173
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 9.2,
+     "of": "Poly Haven, marble_cliff_03",
+     "depth": 0.9963,
+     "level": 0.5271,
+     "files": {
+      "colour": "sandstone-wall.webp",
+      "relief": "sandstone-wall-relief.webp"
+     },
+     "bytes": 1095924,
+     "other": {
+      "colour": "sandstone-other.webp",
+      "relief": "sandstone-other-relief.webp"
+     }
+    },
+    {
+     "metres": 1.83,
+     "of": "Poly Haven, cliff_side, dark_rock_02",
+     "depth": 0.052,
+     "level": 0.5272,
+     "files": {
+      "colour": "sandstone-block.webp",
+      "relief": "sandstone-block-relief.webp"
+     },
+     "bytes": 835488,
+     "other": {
+      "colour": "sandstone-again.webp",
+      "relief": "sandstone-again-relief.webp"
+     }
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, sandstone_cracks",
+     "depth": 0.0044,
+     "level": 0.5548,
+     "files": {
+      "colour": "sandstone-skin.webp",
+      "relief": "sandstone-skin-relief.webp"
+     },
+     "bytes": 426154
+    }
+   ]
+  },
+  {
+   "id": "basalt",
+   "name": "basalt and other dark lava",
+   "for": [
+    "basalt",
+    "mafic",
+    "lava",
+    "andesit",
+    "volcanic",
+    "dolerit",
+    "diabase",
+    "trachy",
+    "phonolit",
+    "dacit",
+    "tholeiit",
+    "flood basalt",
+    "scoria"
+   ],
+   "colour": [
+    0.098,
+    0.09,
+    0.08
+   ],
+   "rough": 0.86,
+   "stain": [
+    0.075,
+    0.078,
+    0.082
+   ],
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 6.02,
+     "of": "Poly Haven, marble_cliff_01, rock_face_03, marble_cliff_03, dark_rock_02",
+     "depth": 0.6447,
+     "level": 0.6849,
+     "files": {
+      "colour": "basalt-wall.webp",
+      "relief": "basalt-wall-relief.webp"
+     },
+     "bytes": 1020028,
+     "other": {
+      "colour": "basalt-other.webp",
+      "relief": "basalt-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.7,
+     "of": "Poly Haven, rock_face_03",
+     "depth": 0.1292,
+     "level": 0.4882,
+     "files": {
+      "colour": "basalt-block.webp",
+      "relief": "basalt-block-relief.webp"
+     },
+     "bytes": 673092
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, rock_3",
+     "depth": 0.0042,
+     "level": 0.4981,
+     "files": {
+      "colour": "basalt-skin.webp",
+      "relief": "basalt-skin-relief.webp"
+     },
+     "bytes": 613282
+    }
+   ]
+  },
+  {
+   "id": "gneiss",
+   "name": "gneiss and other banded rock",
+   "for": [
+    "gneiss",
+    "migmatit",
+    "metamorphic",
+    "amphibolit",
+    "granulit",
+    "mangerit",
+    "charnockit",
+    "anorthosit",
+    "orthogneiss",
+    "paragneiss",
+    "basement"
+   ],
+   "colour": [
+    0.31,
+    0.295,
+    0.275
+   ],
+   "rough": 0.85,
+   "stain": [
+    0.058,
+    0.058,
+    0.057
+   ],
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 20.0,
+     "of": "Poly Haven, marble_cliff_05, marble_cliff_02",
+     "depth": 0.9808,
+     "level": 0.7072,
+     "files": {
+      "colour": "gneiss-wall.webp",
+      "relief": "gneiss-wall-relief.webp"
+     },
+     "bytes": 926836,
+     "other": {
+      "colour": "gneiss-other.webp",
+      "relief": "gneiss-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.7,
+     "of": "Poly Haven, rock_face_03",
+     "depth": 0.1127,
+     "level": 0.6335,
+     "files": {
+      "colour": "gneiss-block.webp",
+      "relief": "gneiss-block-relief.webp"
+     },
+     "bytes": 494356
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, dry_riverbed_rock",
+     "depth": 0.0017,
+     "level": 0.5186,
+     "files": {
+      "colour": "gneiss-skin.webp",
+      "relief": "gneiss-skin-relief.webp"
+     },
+     "bytes": 538076
+    }
+   ]
+  },
+  {
+   "id": "slate",
+   "name": "slate, shale and schist",
+   "for": [
+    "slate",
+    "shale",
+    "schist",
+    "phyllit",
+    "mudstone",
+    "siltstone",
+    "claystone",
+    "argillit",
+    "pelit",
+    "mica schist",
+    "turbidit",
+    "flysch",
+    "mudrock"
+   ],
+   "colour": [
+    0.185,
+    0.182,
+    0.18
+   ],
+   "rough": 0.8,
+   "stain": [
+    0.184,
+    0.188,
+    0.193
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 6.45,
+     "of": "Poly Haven, marble_cliff_01, rock_face_01, marble_cliff_06",
+     "depth": 0.5066,
+     "level": 0.611,
+     "files": {
+      "colour": "slate-wall.webp",
+      "relief": "slate-wall-relief.webp"
+     },
+     "bytes": 1296776,
+     "other": {
+      "colour": "slate-other.webp",
+      "relief": "slate-other-relief.webp"
+     }
+    },
+    {
+     "metres": 1.6,
+     "of": "Poly Haven, rock_face_01",
+     "depth": 0.1589,
+     "level": 0.4523,
+     "files": {
+      "colour": "slate-block.webp",
+      "relief": "slate-block-relief.webp"
+     },
+     "bytes": 770102
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, quarry_wall_02",
+     "depth": 0.0087,
+     "level": 0.4851,
+     "files": {
+      "colour": "slate-skin.webp",
+      "relief": "slate-skin-relief.webp"
+     },
+     "bytes": 582258
+    }
+   ]
+  },
+  {
+   "id": "turbidite",
+   "name": "sandstone and slate by turns (flysch)",
+   "for": [
+    "turbidit",
+    "flysch",
+    "macigno",
+    "sandstone and shale",
+    "sandstone and mudstone",
+    "sandstone and siltstone",
+    "sandstone-shale",
+    "alternating sandstone",
+    "marl and sandstone"
+   ],
+   "colour": [
+    0.3,
+    0.27,
+    0.228
+   ],
+   "rough": 0.92,
+   "stain": [
+    0.141,
+    0.141,
+    0.139
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 9.2,
+     "of": "Poly Haven, marble_cliff_03, marble_cliff_05",
+     "depth": 0.3355,
+     "level": 0.5292,
+     "files": {
+      "colour": "turbidite-wall.webp",
+      "relief": "turbidite-wall-relief.webp"
+     },
+     "bytes": 979538,
+     "other": {
+      "colour": "turbidite-other.webp",
+      "relief": "turbidite-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.7,
+     "of": "Poly Haven, rock_face_03",
+     "depth": 0.0693,
+     "level": 0.6534,
+     "files": {
+      "colour": "turbidite-block.webp",
+      "relief": "turbidite-block-relief.webp"
+     },
+     "bytes": 344410
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, sandstone_cracks",
+     "depth": 0.0036,
+     "level": 0.5476,
+     "files": {
+      "colour": "turbidite-skin.webp",
+      "relief": "turbidite-skin-relief.webp"
+     },
+     "bytes": 437228
+    }
+   ]
+  },
+  {
+   "id": "conglomerate",
+   "name": "conglomerate and breccia",
+   "for": [
+    "conglomerat",
+    "breccia",
+    "fanglomerat",
+    "puddingstone",
+    "till",
+    "diamict",
+    "agglomerat",
+    "gravel",
+    "alluvial",
+    "nagelfluh"
+   ],
+   "colour": [
+    0.36,
+    0.28,
+    0.2
+   ],
+   "rough": 0.92,
+   "stain": [
+    0.128,
+    0.135,
+    0.143
+   ],
+   "turns": true,
+   "sizes": [
+    {
+     "metres": 7.34,
+     "of": "Poly Haven, ganges_river_pebbles, rocks_ground_09, marble_cliff_03, marble_cliff_06",
+     "depth": 0.3002,
+     "level": 0.6165,
+     "files": {
+      "colour": "conglomerate-wall.webp",
+      "relief": "conglomerate-wall-relief.webp"
+     },
+     "bytes": 2051240,
+     "other": {
+      "colour": "conglomerate-other.webp",
+      "relief": "conglomerate-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.16,
+     "of": "Poly Haven, ganges_river_pebbles, rock_01",
+     "depth": 0.0238,
+     "level": 0.4619,
+     "files": {
+      "colour": "conglomerate-block.webp",
+      "relief": "conglomerate-block-relief.webp"
+     },
+     "bytes": 659212
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, ganges_river_pebbles, rock_01",
+     "depth": 0.0036,
+     "level": 0.5291,
+     "files": {
+      "colour": "conglomerate-skin.webp",
+      "relief": "conglomerate-skin-relief.webp"
+     },
+     "bytes": 429380
+    }
+   ]
+  },
+  {
+   "id": "tuff",
+   "name": "tuff and volcanic ash",
+   "for": [
+    "tuff",
+    "ignimbrit",
+    "pyroclastic",
+    "ash",
+    "pumice",
+    "volcaniclastic",
+    "tephra",
+    "rhyolit"
+   ],
+   "colour": [
+    0.44,
+    0.37,
+    0.285
+   ],
+   "rough": 0.95,
+   "stain": [
+    0.114,
+    0.109,
+    0.104
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 8.09,
+     "of": "Poly Haven, rock_face, coastal_cliff_01, coastal_cliff_02",
+     "depth": 0.7473,
+     "level": 0.4298,
+     "files": {
+      "colour": "tuff-wall.webp",
+      "relief": "tuff-wall-relief.webp"
+     },
+     "bytes": 1467410,
+     "other": {
+      "colour": "tuff-other.webp",
+      "relief": "tuff-other-relief.webp"
+     }
+    },
+    {
+     "metres": 1.5,
+     "of": "Poly Haven, rock_04",
+     "depth": 0.0418,
+     "level": 0.4433,
+     "files": {
+      "colour": "tuff-block.webp",
+      "relief": "tuff-block-relief.webp"
+     },
+     "bytes": 820504
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, rock_05",
+     "depth": 0.0069,
+     "level": 0.7438,
+     "files": {
+      "colour": "tuff-skin.webp",
+      "relief": "tuff-skin-relief.webp"
+     },
+     "bytes": 420292
+    }
+   ]
+  },
+  {
+   "id": "chalk",
+   "name": "chalk",
+   "for": [
+    "chalk",
+    "diatomit"
+   ],
+   "colour": [
+    0.7,
+    0.68,
+    0.62
+   ],
+   "rough": 0.97,
+   "stain": [
+    0.101,
+    0.104,
+    0.107
+   ],
+   "turns": false,
+   "sizes": [
+    {
+     "metres": 11.4,
+     "of": "Poly Haven, marble_cliff_06, marble_cliff_03",
+     "depth": 0.3076,
+     "level": 0.571,
+     "files": {
+      "colour": "chalk-wall.webp",
+      "relief": "chalk-wall-relief.webp"
+     },
+     "bytes": 901830,
+     "other": {
+      "colour": "chalk-other.webp",
+      "relief": "chalk-other-relief.webp"
+     }
+    },
+    {
+     "metres": 2.3,
+     "of": "Poly Haven, marble_cliff_06, worn_rock_natural_01",
+     "depth": 0.0549,
+     "level": 0.5501,
+     "files": {
+      "colour": "chalk-block.webp",
+      "relief": "chalk-block-relief.webp"
+     },
+     "bytes": 307036
+    },
+    {
+     "metres": 0.32,
+     "of": "Poly Haven, marble_rock_02, sandstone_cracks",
+     "depth": 0.0041,
+     "level": 0.5291,
+     "files": {
+      "colour": "chalk-skin.webp",
+      "relief": "chalk-skin-relief.webp"
+     },
+     "bytes": 375560
+    }
+   ]
+  }
+ ]
+}

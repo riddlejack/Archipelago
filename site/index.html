@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Photocopy: any place on Earth, in 3D</title>
+<meta name="description" content="Type any place on Earth and walk into a 3D copy of it, made in your browser from open data. Anybody can make it better, and then it is better for everyone.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Photocopy">
+<meta property="og:title" content="Photocopy: any place on Earth, in 3D">
+<meta property="og:description" content="Type any place on Earth and walk into a 3D copy of it.">
+<meta property="og:image:alt" content="A cable car on Hyde Street in San Francisco, half of it still a black and white photocopy and half a 3D copy in color.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f4f4f2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23f4f4f2'/%3E%3Ccircle cx='16' cy='16' r='12' fill='%23131313'/%3E%3Cpath d='M0 16h32' stroke='%23f4f4f2' stroke-width='7'/%3E%3Cpath d='M0 16h32' stroke='%23087a3c' stroke-width='3'/%3E%3C/svg%3E">
+<!-- where the open data lies: the doors are open by the time somebody has typed a place -->
+<link rel="preconnect" href="https://overturemaps-extras-us-west-2.s3.amazonaws.com" crossorigin>
+<link rel="preconnect" href="https://s3.us-west-2.amazonaws.com" crossorigin>
+<link rel="preconnect" href="https://sentinel-cogs.s3.us-west-2.amazonaws.com" crossorigin>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body data-at="globe">
+<main id="glass"><div id="held"></div></main>
+<div id="lamp" aria-hidden="true"></div>
+<!-- toner: a ragged edge and a few holes. main.ts wears it out a little more with every copy of the copy -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="toner" x="-2%" y="-4%" width="104%" height="108%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency=".62" numOctaves="3" seed="4" result="grit"/>
+<feDisplacementMap in="SourceGraphic" in2="grit" scale="2.200" xChannelSelector="R" yChannelSelector="G" result="rough"/>
+<feGaussianBlur in="rough" stdDeviation=".35" result="soft"/>
+<feColorMatrix in="grit" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 -15 0 0 11.200" result="holes"/>
+<feComposite in="soft" in2="holes" operator="in"/>
+</filter></svg>
+<h1 id="name"></h1>
+<div id="page"></div>
+<noscript><p style="padding:24px">Photocopy draws places in 3D with JavaScript, so it needs it turned on.</p></noscript>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

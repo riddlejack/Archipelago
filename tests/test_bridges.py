@@ -1,0 +1,272 @@
+"""Bridges over a made-up river: where their decks lie, what carries them, and who goes under."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import bridges, bundle, spans, surface
+from photocopy.buildings import Mesh
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
+
+BRIDGE = [dict(values=["is_bridge"], between=None)]
+
+
+def road(points, c="residential", **props):
+    return Feature(shapely.LineString(points), {"subtype": "road", "class": c, **props})
+
+
+def valley(segments, infrastructure=(), cc="FR", deep=8.0, half=25.0):
+    """A river from north to south, its banks `deep` metres over the bed."""
+    g = Grid(200, 400)
+    x, z = g.centres()
+    ground = np.where(abs(x) < half, -deep, 0).astype(np.float32)
+    wet = abs(x) < half - 5
+    w = SimpleNamespace(place={"cc": cc}, frame=SimpleNamespace(lat=48.8, lon=2.3), origin_elevation=30.0, grids=[g], ground=[ground], notes=[],
+                        data={"near": {"segment": list(segments), "building": [], "infrastructure": list(infrastructure), "water": []}, "scans": [None], "wet": {0: wet}, "water_level": [np.full((g.n, g.n), 1.5 - deep, np.float32)]})
+    w.note = lambda *a: w.notes.append(a)
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+    return w
+
+
+def laid(w):
+    bridges.split(w.data["near"])
+    bridges.find(w)
+    bridges.lay(w)
+    return w.data["bridges"]
+
+
+def test_a_street_is_cut_where_it_goes_onto_a_bridge():
+    w = valley([road([(-100, 0), (100, 0)], road_flags=[dict(values=["is_bridge"], between=[.35, .65])])])
+    bridges.split(w.data["near"])
+    parts = w.data["near"]["segment"]
+    assert [bridges.on_bridge(p) for p in parts] == [False, True, False]
+    assert [surface.raised(p) for p in parts] == [False, True, False]
+    assert parts[1].geom.length == pytest.approx(60, abs=.1)
+
+
+def test_a_deck_reaches_from_bank_to_bank_over_the_water():
+    w = valley([road([(-100, 0), (-30, 0)]), road([(-30, 0), (30, 0)], road_flags=BRIDGE), road([(30, 0), (100, 0)])])
+    b, = laid(w)
+    assert b.ends == (True, True) and abs(b.y[0]) < .2 and abs(b.y[-1]) < .2
+    assert b.y.min() > -.3 and (b.y - b.low).max() > 5
+    assert b.kind == "arch" or b.length > 45
+
+
+def test_one_outline_is_one_bridge_whatever_runs_over_it():
+    lines = [road([(-30, v), (30, v)], c, road_flags=BRIDGE) for v, c in ((-7, "footway"), (0, "secondary"), (7, "footway"))]
+    deck = Feature(shapely.box(-30, -9, 30, 9), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("bridge:structure", "arch"), ("name", "Pont")]})
+    b, = laid(valley(lines, [deck]))
+    assert b.kind == "arch" and len(b.lines) == 3
+    assert np.median(b.half) == pytest.approx(9, abs=.3)
+    assert b.road[0] < -3 and b.road[1] > 3 and max(map(abs, b.road)) < 7  # between the pavements
+
+
+def test_a_bridge_rises_over_the_road_beneath():
+    flat = valley([road([(-90, 0), (90, 0)], "primary", road_flags=BRIDGE), road([(0, -90), (0, 90)], "secondary")], deep=0.0)
+    flat.data["wet"], flat.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(flat)
+    assert b.deck(b.length / 2) - b.ground(b.length / 2) > 4.9 and abs(b.y[0]) < .3
+
+
+def test_two_bridges_end_to_end_meet_at_one_height():
+    w = valley([road([(-60, 0), (0, 0)], "motorway", road_flags=BRIDGE), road([(0, 0), (50, 45)], "primary", road_flags=BRIDGE)], half=55.0)
+    a, b = laid(w)
+    ends = {tuple(np.round(q.c[i]).tolist()): q.y[i] for q in (a, b) for i in (0, -1) if np.hypot(*q.c[i]) < 2}
+    y = [q.y[i] for q in (a, b) for i in (0, -1) if np.hypot(*q.c[i]) < 2]
+    assert ends and len(y) == 2 and abs(y[0] - y[1]) < .3
+
+
+@pytest.mark.parametrize("kind", sorted(spans.MAKE))
+@pytest.mark.parametrize("points", [[(-30, 0), (30, 0)], [(-90, -30), (0, 0), (90, -30)]])
+def test_every_kind_can_be_built_and_looks_outward(kind, points):
+    w = valley([road(points, "secondary", road_flags=BRIDGE)], half=25 if len(points) == 2 else 80)
+    b, = laid(w)
+    b.kind = kind
+    M = Mesh()
+    top, _, _ = spans.raise_bridge(SimpleNamespace(tags={"bridge": b}, where="france"), M, None, np.random.default_rng(1))
+    P, N, U, K, _, T, _ = M.arrays()
+    assert np.isfinite(P).all() and np.isfinite(N).all() and top < 200 and len(T) < 60000
+    assert U.min() >= 0 and U.max() < 655  # they are kept as centimetres in two bytes
+    n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 1]])
+    ok = np.linalg.norm(n, axis=1) > 1e-6
+    assert ((n[ok] * N[T[ok, 0]]).sum(1) < 0).mean() < .02
+    deck = P[np.isin(K, (spans.ROAD, spans.FLAGS, spans.PLANKS))]
+    assert deck[:, 0].min() < points[0][0] + 1 and deck[:, 0].max() > points[-1][0] - 1
+
+
+def test_the_viewer_gets_the_deck_and_the_street_on_it():
+    w = valley([road([(-100, 0), (-30, 0)]), road([(-30, 0), (30, 0)], road_flags=BRIDGE), road([(30, 0), (100, 0)])])
+    laid(w)
+    streets = bundle._streets(w)
+    up = [s for s in streets if s.get("b")]
+    assert len(up) == 1 and min(up[0]["p"][1::3]) > -.5
+    d, = bridges.pack(w)
+    assert len(d["p"]) % 4 == 0 and d["road"][0] < 0 < d["road"][1]
+    assert np.isnan(bridges.deck_height(w, [0.0], [40.0])[0]) and bridges.deck_height(w, [0.0], [0.0])[0] > -.5
+
+
+def test_only_a_bridge_people_visit_is_marked_as_a_sight():
+    for name in ("Tower Bridge", "Golden Gate Bridge", "Karlův most", "Széchenyi lánchíd", "Ponte dell'Accademia", "Ponte Dom Luís I"):
+        assert bridges.SIGHTS.search(name.lower()), name
+    for name in ("Manhattan Bridge", "Water Tower Bridge", "George Washington Bridge", "Pont Mirabeau"):
+        assert not bridges.SIGHTS.search(name.lower()), name
+
+
+def test_a_street_forgotten_over_an_anchorage_is_still_on_the_bridge():
+    flags = [dict(values=["is_bridge"], between=[.1, .4]), dict(values=["is_tunnel"], between=[.4, .5]), dict(values=["is_bridge"], between=[.5, .9])]
+    near = dict(segment=[road([(0, 0), (400, 0)], "trunk", road_flags=flags)],
+                infrastructure=[Feature(shapely.box(30, -9, 370, 9), dict(subtype="bridge", **{"class": "bridge"}))])
+    bridges.split(near)
+    on = [f for f in near["segment"] if bridges.on_bridge(f)]
+    assert len(on) == 1 and abs(on[0].geom.length - 320) < 1
+
+
+def test_a_great_deck_is_told_from_its_towers_and_cables():
+    s = np.arange(0, 2000.0, 2)
+    deck = 60 + 14 * np.sin(np.pi * s / 2000)
+    rng = np.random.default_rng(2)
+    h = deck[:, None] + rng.normal(0, .5, (len(s), 5))
+    for t in (350, 1630):  # towers, and the cables coming down from them
+        far = np.abs(s - t)
+        h[far < 45] += 150
+        h[:, 3:] = np.maximum(h[:, 3:], (deck + 150 - far * .9)[:, None])
+    c = np.column_stack([s, 0 * s])
+    b = bridges.Bridge(s, c, np.tile([0.0, 1.0], (len(s), 1)), np.full(len(s), 13.0), 0 * s, 0 * s, (-11.0, 11.0), "Great Bridge", {}, kind="suspension")
+    assert bridges._long(b, h)
+    assert np.abs(b.y - deck).max() < 2.5
+    a, z, high = b.more["legs"]
+    assert abs(a - 350) < 12 and abs(z - 1630) < 12 and abs(high - 150) < 8
+
+
+def test_a_viaduct_that_leads_up_to_a_hung_bridge_is_no_hung_bridge():
+    w = valley([road([(-90, 0), (90, 0)], "trunk", road_flags=BRIDGE)], half=80)
+    b, = laid(w)
+    b.tags.update({"bridge": "viaduct", "bridge:structure": "suspension"})
+    assert bridges._kind(b, "us_west", {})[0] == "trestle"
+
+
+def test_a_roofed_deck_over_a_street_is_no_covered_bridge_of_wood():
+    deck = laid(valley([road([(-30, 0), (30, 0)], "footway", road_flags=BRIDGE)], half=80))[0]
+    lane = laid(valley([road([(-30, 0), (30, 0)], "unclassified", road_flags=BRIDGE)], half=80))[0]
+    for b in (deck, lane):
+        b.tags.update({"covered": "yes", "wet": 0.0})
+    assert bridges._kind(deck, "east_asia", {})[0] == "beam" and bridges._kind(lane, "us_east", {})[0] == "covered"
+    deck.tags["wet"] = .8  # Lucerne's
+    assert bridges._kind(deck, "alps", {})[0] == "covered"
+
+
+def test_a_passage_between_two_houses_clears_the_street_below():
+    """Eleven metres are too few to climb over a street from the ground: it lies level overhead, and nobody walks onto it from the street."""
+    w = valley([road([(-5.5, 0), (5.5, 0)], "footway", road_flags=BRIDGE), road([(0, -90), (0, 90)], "residential")], cc="GB", deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(w)
+    assert np.ptp(b.y) < .01 and b.y[0] - b.ground(b.length / 2) > 4.9
+    assert np.isnan(bridges.deck_height(w, [0.0], [0.0])).all() and not bridges.pack(w)
+    w = valley([road([(-90, 0), (90, 0)], "footway", road_flags=BRIDGE), road([(0, -90), (0, 90)], "residential")], cc="GB", deep=0.0)
+    w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
+    b, = laid(w)
+    assert abs(b.y[0]) < .3 and "aloft" not in b.more  # a long one ramps up
+
+
+def test_a_long_way_up_to_a_great_bridge_is_not_another_one(monkeypatch):
+    """Brooklyn Bridge had a third tower: what the map draws beyond the bridge's outline is as long as its main span."""
+    monkeypatch.setattr(bridges, "FAMOUS", [("great bridge", "", {"kind": "suspension", "main": 60, "towers": "stone"})])
+    deck = Feature(shapely.box(-45, -8, 45, 8), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("name", "Great Bridge")], "names": {"primary": "Great Bridge"}})
+    B = laid(valley([road([(-45, 0), (115, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"})], [deck]))
+    assert len(B) == 2 and sorted(b.kind for b in B) == ["arch", "suspension"]
+    assert max(B, key=lambda b: b.length).kind == "suspension"
+
+
+def test_a_deck_that_goes_in_under_a_house_does_not_climb_onto_its_roof():
+    s = np.arange(0, 290, bridges.STEP)
+    roof = 5 + np.clip((s - 268) / 4, 0, 1) ** 2 * 31
+    assert np.ptp(bridges._under_a_roof(roof)) < .5 and np.ptp(bridges._under_a_roof(roof[::-1])) < .5
+    ramp = 5 + s * .05
+    assert np.array_equal(bridges._under_a_roof(ramp), ramp)
+
+
+def test_a_room_under_a_ramp_ends_below_its_low_end():
+    from photocopy.buildings import _under
+    s = np.linspace(0, 80, 41)
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0.0, 1.0], (41, 1)), half=np.full(41, 6.0), y=6 - s * .03, low=np.zeros(41), road=(-5, 5), name=None, tags={}, kind="beam", more={})
+    b.outline = shapely.box(0, -6, 80, 6)
+    assert abs(_under(b, shapely.box(20, -5, 50, 5)) - 4.5) < .02
+    assert abs(_under(b, shapely.box(20, -5, 50, 40)) - 4.5) < .02  # only what lies beneath it counts
+
+
+def test_nothing_stands_on_a_roof_that_a_deck_lies_over():
+    from photocopy.buildings import _above
+    assert _above(SimpleNamespace(tags={"beneath": True}), None, [], [], None) is None  # no tank, no chimney
+
+
+def test_a_promenade_called_after_a_great_bridge_is_none(monkeypatch):
+    """Brooklyn's third tower came back when the map called the way up to it "Brooklyn Bridge Promenade"."""
+    monkeypatch.setattr(bridges, "FAMOUS", [("great bridge", "", {"kind": "suspension", "main": 60, "towers": "stone"})])
+    w = valley([road([(-45, 0), (50, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"}),
+                     road([(-45, 60), (30, 60)], "secondary", road_flags=BRIDGE, names={"primary": "Great Bridge Promenade"})])
+    w.data["wet"][0] &= abs(w.grids[0].centres()[1]) < 30  # it stands on dry land
+    B = laid(w)
+    assert {b.name: b.kind == "suspension" for b in B} == {"Great Bridge": True, "Great Bridge Promenade": False}
+
+
+def test_great_towers_stand_where_the_laser_saw_them():
+    from photocopy.geo import Frame
+    for name, ((a, b), (c, d)) in bridges.STAND.items():
+        f = Frame((a + c) / 2, (b + d) / 2)
+        p, q = np.array(f.xz(a, b)), np.array(f.xz(c, d))
+        facts = next(x for _, _, x in bridges.FAMOUS if x.get("stand") == name)
+        assert abs(np.hypot(*(q - p)) - facts["main"]) < 4, name  # the published span
+        u = (q - p) / np.hypot(*(q - p))
+        for past, seen in ((300, True), (-20, False)):  # the whole bridge, and a piece of it that ends before the towers
+            line = np.array([p - past * u, q + past * u])
+            deck = SimpleNamespace(c=line, length=float(np.hypot(*(line[1] - line[0]))), more={"stand": name, "tower": facts["tower"]})
+            bridges._stand(SimpleNamespace(frame=f), deck)
+            assert ("legs" in deck.more) == seen
+            if seen:
+                assert np.allclose(deck.more["legs"][:2], (300, 300 + np.hypot(*(q - p))), atol=.1)
+
+
+def test_a_gangway_comes_down_to_a_float_and_not_to_the_bed():
+    w = valley([road([(-28, 0), (-14, 0)], "footway", road_flags=BRIDGE)], deep=4.0)
+    b = laid(w)[0]
+    y = float(b.y[int(np.argmax(b.c[:, 0]))])
+    level = float(w.data["water_level"][0].flat[0])
+    assert level + .3 < y < level + 1.2
+    assert float(b.y[int(np.argmin(b.c[:, 0]))]) > y + .5
+
+
+def test_a_great_bridges_towers_are_no_houses():
+    """The map holds the Golden Gate's south tower as a building of forty parts, and its legs stand outside the deck."""
+    s = np.linspace(0, 1966, 60)
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0, 1.0], (60, 1)), half=np.full(60, 13.7), y=np.full(60, 70.0), low=np.zeros(60), road=(-9, 9), name="", tags={}, kind="suspension",
+                       more={"legs": (343.0, 1623.0, 150.0), "tower": 150, "planes": (13.72,)})
+    one, two = bridges.footings(b)
+    assert all(two.contains(shapely.Point(1623, e * 13.7).buffer(6)) for e in (1, -1)) and not two.intersects(shapely.Point(1560, 0)) and one.distance(two) > 1000
+    b.more.pop("tower")
+    assert bridges.footings(b) == []
+
+
+def test_a_path_the_map_calls_a_bridge_on_level_ground_is_a_path():
+    w = valley([road([(60, 0), (72, 0)], "footway", road_flags=BRIDGE, level_rules=[dict(value=1, between=None)]),
+                road([(-40, 50), (-20, 50), (20, 50), (40, 50)], "footway", road_flags=BRIDGE)])
+    assert len(laid(w)) == 1  # the one over the river
+    flat, over = w.data["near"]["segment"]
+    assert not surface.raised(flat) and surface.raised(over)
+
+
+def test_a_little_bridge_over_a_stream_that_is_only_a_line_stays():
+    w = valley([road([(60, 0), (72, 0)], "footway", road_flags=BRIDGE)])
+    w.data["near"]["water"] = [Feature(shapely.LineString([(66, -40), (66, 40)]), {"subtype": "stream"})]
+    assert len(laid(w)) == 1
+
+
+def test_a_footbridge_ends_at_the_path_it_leads_to_and_not_on_the_terrace_past_it():
+    w = valley([road([(40, 0), (52, 0)], "footway", road_flags=BRIDGE), road([(52, 0), (52.5, 20)], "footway")])
+    x, _ = w.grids[0].centres()
+    w.ground[0] = np.where(x > 54, 5, w.ground[0]).astype(np.float32)
+    assert not laid(w)  # it lies on the ground all the way
+    w = valley([road([(40, 0), (52, 0)], "footway", road_flags=BRIDGE)])  # with no path there it does go up to the terrace
+    w.ground[0] = np.where(x > 54, 5, w.ground[0]).astype(np.float32)
+    assert float(laid(w)[0].y.max()) > 4

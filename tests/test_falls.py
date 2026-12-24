@@ -1,0 +1,161 @@
+"""Waterfalls and steep rivers, on ground made up for the purpose."""
+import numpy as np
+import shapely
+from types import SimpleNamespace
+
+from photocopy import falls, surface, water
+from photocopy.raster import Grid
+
+
+class Feature:
+    def __init__(self, geom, **props):
+        self.geom, self.props, self.name = geom, props, props.get("name")
+
+
+class Place:
+    """A plateau 40 m up that ends in a sheer step across the middle, with a stream running south over it."""
+
+    def __init__(self, slope=False):
+        self.grids = [Grid(128, 256, 0, 0), Grid(512, 128, 0, 0)]
+        self.ground = []
+        for g in self.grids:
+            x, z = np.broadcast_arrays(*g.centres())
+            step = np.clip((z + 30) / 60, 0, 1) if slope else (z > 0)
+            self.ground.append((40 * (1 - step) - z * .01).astype(np.float32))
+        line = Feature(shapely.LineString([(0, -120), (0, 120)]), id="s", **{"class": "river"})
+        mark = Feature(shapely.Point(0, 0), id="p", name="Test Falls", **{"class": "waterfall"})
+        self.data = dict(near=dict(water=[line, mark]), mid=dict(water=[]))
+        self.receipt = []
+
+    def note(self, *a):
+        self.receipt.append(a)
+
+    def height(self, x, z):
+        return self.grids[0].sample(self.ground[0], np.atleast_1d(x), np.atleast_1d(z))
+
+
+def test_a_stream_over_a_step_falls_from_brink_to_foot():
+    w = Place()
+    got = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    assert len(got) == 1 and got[0]["name"] == "Test Falls"
+    f = got[0]
+    assert 34 < f["high"] < 43 and 8 < f["wide"] < 14 and f["way"][1] > .95
+    v = f["verts"].reshape(-1, 8)
+    assert np.isfinite(v).all() and v[:, 5].max() > .9  # it leaves the rock
+    # forty metres take a stone 2.9 seconds, and water no less
+    assert 2.4 < np.median(v[v[:, 7] == 1, 4]) < 5
+    assert f["tris"].max() < len(v)
+
+
+def test_a_stream_that_dries_up_falls_only_in_its_wet_months():
+    w = Place()
+    w.data["near"]["water"][0].props["is_intermittent"] = True
+    w.frame, w.origin_elevation, w.credits = SimpleNamespace(lat=37.72, lon=-119.64), 1210, {}
+    w.when = SimpleNamespace(month=8)
+    assert falls.find(w, []) == [] and w.receipt[-1][0] == "dry falls"
+    w.when = SimpleNamespace(month=2)
+    assert 0 < falls.find(w, [])[0]["flow"] < 1
+
+
+def test_level_ground_has_no_falls():
+    w = Place()
+    w.ground = [np.zeros_like(a) for a in w.ground]
+    assert falls.find(w, []) == []
+
+
+def test_a_named_fall_smeared_to_a_slope_is_stood_up_again():
+    w = Place(slope=True)
+    falls.plunge(w)
+    h = w.height(np.zeros(121), np.arange(-60, 61.0))
+    assert -np.diff(h).min() > 3 and abs(h[0] - 40.6) < .5 and abs(h[-1] + .6) < .5
+    assert w.receipt and w.receipt[0][1] == "inferred"
+
+
+def test_a_brook_beside_a_river_keeps_its_own_height():
+    wet, h = np.zeros((120, 80), bool), np.zeros((120, 80))
+    y, x = np.mgrid[:120, :80]
+    wet[:, 10:20] = True
+    h[:] = (120 - y) * .02
+    arm = (y > 58) & (y < 63) & (x >= 20) & (x < 75)
+    wet |= arm
+    h[arm] += (x[arm] - 20) * .4  # it comes down twenty metres on the way in
+    lev, u, v = water._run(wet, h, 1.0)
+    assert np.abs(lev - h)[wet].mean() < .6 and lev[60, 72] > 18 and lev[5, 15] < 4
+    assert np.isfinite(u[wet]).all() and np.isfinite(v[wet]).all()
+
+
+def test_streams_beside_each_other_fall_in_step():
+    w = Place()
+    g = w.grids[0]
+    x, z = np.broadcast_arrays(*g.centres())
+    w.ground[0] = np.where((x > 0) & (z > 0) & (z < 4), 22, w.ground[0]).astype(np.float32)  # a ledge under half of it
+    f = falls.find(w, [dict(poly=shapely.box(-9, -120, 9, 120), kind="river")])[0]
+    v = f["verts"].reshape(-1, 8)
+    rows = int((v[:, 7] == 1).nonzero()[0][0]) + 1
+    v = v.reshape(-1, rows, 8)
+    assert (np.diff(v[..., 4], axis=1) >= 0).all()
+    late = [np.interp(-12, -q[:, 1], q[:, 4]) for q in v]
+    assert np.abs(np.diff(late)).max() < .12
+
+
+def test_water_stands_clear_of_rock_grown_through_it():
+    cols, rows = 9, 12
+    V = np.zeros((cols, rows, 8))
+    V[..., 0] = np.linspace(-6, 6, cols)[:, None]
+    V[..., 1] = np.linspace(40, 0, rows)[None]
+    V[..., 7] = np.linspace(0, 1, rows)[None]
+    rock = np.array([[x, y, 3.0 if y < 25 else -1.0] for x in np.arange(-8, 8, .5) for y in np.arange(0, 42, .5)])
+    out = falls.stand_clear(V.reshape(-1, 8), (0, 1), rock).reshape(cols, rows, 8)
+    assert np.abs(out[:, 0] - V[:, 0]).max() < .02  # it lies on the brink
+    assert (out[:, -3:, 2] > 2.8).all() and (out[:, 1:3, 2] < 1).all()
+
+
+def test_the_brink_is_one_smooth_line_and_time_runs_from_it():
+    """A survey steps from cell to cell along a brink; water does not. And what is just over it has not been falling for long."""
+    w = Place()
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    ragged = np.where(np.floor(x / 2) % 2 > 0, 2.0, -1.0)
+    w.ground[0] = (40 * (z <= ragged) - z * .01).astype(np.float32)
+    f = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])[0]
+    v = f["verts"]
+    q = v.reshape(-1, int(np.argmax(v[1:, 7] == 0)) + 1, 8)
+    wet = q[:, 0, 6] > 0
+    brink = q[:, 0, 2]
+    assert np.abs(np.diff(brink[wet])).max() < .6
+    assert q[wet, 0, 4].max() < .15 and (np.diff(q[..., 4], axis=1) >= 0).all()
+    assert (np.diff(q[wet][:, :, 7], axis=1) > 0).all() and q[0, 1, 7] < 1 / (q.shape[1] - 1)  # finer where it bends
+
+
+def test_nothing_stands_in_a_fall_or_in_its_blast():
+    w = Place()
+    w.data["falls"] = falls.find(w, [dict(poly=shapely.box(-6, -120, 6, 120), kind="river")])
+    f = w.data["falls"][0]
+    x, z = np.array([f["foot"][0], f["foot"][0] + 60, f["foot"][0]]), np.array([f["foot"][2], f["foot"][2], f["foot"][2] + 80])
+    assert falls.struck(w, x, z, np.full(3, 2.0)).tolist() == [True, False, False]
+    k = np.full((2 * w.grids[0].n,) * 2, surface.GRASS, np.uint8)
+    b = falls.scoured(w, 0, k)
+    at = lambda dx: b[tuple(int((v + w.grids[0].half) * 2) for v in (f["foot"][2], f["foot"][0] + dx))]
+    assert at(0) == surface.BED and at(60) == surface.GRASS and (k == surface.GRASS).all()
+    w.data["falls"] = []
+    assert not falls.struck(w, x, z, np.full(3, 2.0)).any()
+
+
+def test_a_fall_is_where_the_water_is_not_only_where_the_line_runs():
+    """The map's line keeps to one side of a brink 20 m broad; beside it the rock stands 3 m higher."""
+    w = Place()
+    w._running = None
+    for h, g in zip(w.ground, w.grids):
+        x, z = g.centres()
+        x, z = np.broadcast_arrays(x, z)
+        h[(x > 7) & (z < 0)] += 3
+    river = [dict(poly=shapely.box(-14, -120, 14, 120), kind="river")]
+    f = falls.find(w, river)[0]
+    v = f["verts"].reshape(-1, 8)
+    assert f["wide"] > 20 and f["foot"][0] < -2 and v[v[:, 6] > 0, 0].max() < 9
+
+
+def test_a_river_is_fullest_when_the_snow_melts():
+    from datetime import datetime
+    place = lambda m: SimpleNamespace(when=datetime(2025, m, 20), frame=SimpleNamespace(lat=37.73, lon=-119.55), origin_elevation=1500.0, ground=[np.full((4, 4), 700.0)], credits={})
+    got = [falls._season(place(m), 0.0) for m in range(1, 13)]
+    assert int(np.argmax(got)) in (3, 4, 5) and got[4] > 1.3 and got[8] < .9 and falls._season(SimpleNamespace(when=None), 0.0) == 1

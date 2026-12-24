@@ -1,0 +1,94 @@
+// PMTILES: a whole map of tiles in one file, read by asking for pieces of it (github.com/protomaps/PMTiles, version 3).
+
+import { ask } from '../ask';
+
+type Packed = number;
+const Packed = { Gzip: 2 } as const;
+interface Entry { id: number; run: number; at: number; size: number }
+
+export async function gunzip(b: BlobPart): Promise<ArrayBuffer> {
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+}
+
+/** A piece of a file. */
+export const piece = (url: string, at: number, size: number, signal?: AbortSignal): Promise<ArrayBuffer> =>
+  ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal });
+
+/** Where a tile comes in the file's order: along a Hilbert curve, zoom after zoom. */
+export function tileId(z: number, x: number, y: number): number {
+  let id = (4 ** z - 1) / 3;
+  for (let s = 2 ** (z - 1); s >= 1; s /= 2) {
+    const rx = (x & s) > 0 ? 1 : 0, ry = (y & s) > 0 ? 1 : 0;
+    id += s * s * ((3 * rx) ^ ry);
+    if (!ry) { if (rx) { x = s - 1 - (x & (s - 1)); y = s - 1 - (y & (s - 1)); } [x, y] = [y, x]; }
+    x &= s - 1; y &= s - 1;
+  }
+  return id;
+}
+
+function directory(b: Uint8Array): Entry[] {
+  let p = 0;
+  const v = () => { let r = 0, m = 1, c; do { c = b[p++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
+  const n = v(), out: Entry[] = [];
+  for (let i = 0, id = 0; i < n; i++) out.push({ id: (id += v()), run: 0, at: 0, size: 0 });
+  for (const e of out) e.run = v();
+  for (const e of out) e.size = v();
+  for (let i = 0; i < n; i++) { const o = v(); out[i].at = o === 0 && i ? out[i - 1].at + out[i - 1].size : o - 1; }
+  return out;
+}
+
+export class PMTiles {
+  private readonly dirs = new Map<number, Promise<Entry[]>>();
+  private front: Promise<{ b: ArrayBuffer; root: number; rootSize: number; leaf: number; data: number; inside: Packed; tiles: Packed; min: number; max: number }> | null = null;
+  readonly url: string;
+  constructor(url: string) { this.url = url; }
+
+  private head() {
+    return (this.front ??= piece(this.url, 0, 16384).then((b) => {
+      const d = new DataView(b), q = (o: number) => Number(d.getBigUint64(o, true));
+      if (d.getUint16(0, true) !== 0x4d50) throw new Error(`${this.url} is no PMTiles`);
+      return { b, root: q(8), rootSize: q(16), leaf: q(40), data: q(56), inside: d.getUint8(97) as Packed, tiles: d.getUint8(98) as Packed, min: d.getUint8(100), max: d.getUint8(101) };
+    }));
+  }
+  async zooms(): Promise<[number, number]> { const h = await this.head(); return [h.min, h.max]; }
+
+  private dir(at: number, size: number): Promise<Entry[]> {
+    let p = this.dirs.get(at);
+    if (!p) {
+      this.dirs.set(at, (p = this.head().then(async (h) => {
+        const raw = at + size <= h.b.byteLength ? h.b.slice(at, at + size) : await piece(this.url, at, size);
+        return directory(new Uint8Array(h.inside === Packed.Gzip ? await gunzip(raw) : raw));
+      })));
+      p.catch(() => this.dirs.delete(at));
+    }
+    return p;
+  }
+
+  /** Where a tile lies in the file, and how large it is packed; null where the map has none. */
+  private async find(z: number, x: number, y: number): Promise<{ at: number; size: number } | null> {
+    const h = await this.head(), id = tileId(z, x, y);
+    if (z < h.min || z > h.max) return null;
+    let at = h.root, size = h.rootSize;
+    for (let deep = 0; deep < 4; deep++) {
+      const d = await this.dir(at, size);
+      let lo = 0, hi = d.length - 1;
+      while (lo <= hi) { const m = (lo + hi) >> 1; if (d[m].id <= id) lo = m + 1; else hi = m - 1; }
+      const e = d[hi];
+      if (!e) return null;
+      if (!e.run) { at = h.leaf + e.at; size = e.size; continue; }
+      if (id >= e.id + e.run) return null;
+      return { at: h.data + e.at, size: e.size };
+    }
+    return null;
+  }
+  /** How many bytes some tiles are together, before any of them is fetched. */
+  async weigh(l: [number, number, number][]): Promise<number> { return (await Promise.all(l.map((t) => this.find(...t)))).reduce((a, t) => a + (t?.size ?? 0), 0); }
+
+  /** A tile's bytes, unpacked; null where the map has none. */
+  async tile(z: number, x: number, y: number): Promise<ArrayBuffer | null> {
+    const h = await this.head(), t = await this.find(z, x, y);
+    if (!t) return null;
+    const b = await piece(this.url, t.at, t.size);
+    return h.tiles === Packed.Gzip ? gunzip(b) : b;
+  }
+}

@@ -1,0 +1,51 @@
+// The worker a draft is made in.
+import '../hypot';
+import { memory } from './give';
+import type { Done, Task } from './hand';
+import Hand from './hand?worker';
+import { here, type Ask as AskOf, type Got, type Job, type Lend } from './helper';
+import { make, type Common, type Made, type Step } from './make';
+
+export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[] };
+export type Word = { step: Step } | { kit: Common } | { made: Made } | { error: string };
+const post = (w: Word, give: Transferable[] = []): void => (self as unknown as Worker).postMessage(w, give);
+
+// Two or three hands, so that a phone's memory lasts. They are hired before there is anything to do: a worker can't start one of its own while it is busy itself.
+interface Hired { worker: Worker; busy: number }
+const most = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), hands: Hired[] = [], out = new Map<number, { by: Hired; step?: (done: number) => void; done: (d: Done) => void }>();
+let asked = 0;
+function hire(): void {
+  let h: Hired;
+  try { h = { worker: new Hand(), busy: 0 }; } catch { return; }
+  h.worker.onmessage = ({ data }: MessageEvent<Done>) => {
+    const w = out.get(data.id);
+    if (data.step !== undefined) return w?.step?.(data.step);
+    out.delete(data.id); h.busy--;
+    w?.done(data);
+  };
+  h.worker.onerror = (e) => {
+    const k = hands.indexOf(h);
+    if (k >= 0) hands.splice(k, 1);
+    for (const [id, w] of [...out]) if (w.by === h) { out.delete(id); w.done({ id, error: e.message || 'it did not start' }); }
+  };
+  hands.push(h);
+}
+/** One job to whoever has the least to do; done here if nobody can be had, or it failed there. */
+const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: number) => void): Promise<Got<J>> => {
+  const by = hands.reduce<Hired | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
+  if (by) {
+    by.busy++;
+    const id = ++asked, d = await new Promise<Done>((done) => { out.set(id, { by, step, done }); by.worker.postMessage({ id, job, ask } satisfies Task); });
+    if (!d.error) return d.got as Got<J>;
+  }
+  return here(job, ask, step);
+};
+
+self.onmessage = (e: MessageEvent<Ask>) => {
+  const { lat, lon, data, half, name, stories } = e.data;
+  if (most > 1) for (let i = 0; i < most; i++) hire();
+  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }) }, (step) => post({ step })).then((made) => {
+    for (const h of hands) h.worker.terminate();
+    post({ made }, memory(made.files));
+  }, (err) => post({ error: err instanceof Error ? `${err.message}\n${err.stack}` : String(err) }));
+};

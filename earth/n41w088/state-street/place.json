@@ -1,0 +1,39 @@
+{
+  "photocopy": 1,
+  "name": "State Street",
+  "at": [41.8836, -87.629],
+  "within": 900,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.88455, -87.628], "bearing": 155, "when": "2025-09-10T13:30"},
+  "world": true,
+  "sources": [
+    {"url": "https://www.openstreetmap.org/copyright", "for": "which outline is which building"},
+    {"url": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Chicago", "for": "names and years"}
+  ],
+  "touches": [
+    {"house": "41.880960,-87.628168", "family": "office grid", "wall": "#cdc4b0", "trim": "#cdc4b0", "floor": 3.9, "bay": 3.3, "window": [2.3, 2.3, 0.75], "panes": [3, 1], "cornice": [0.8, 1.0], "why": "North American Building: cream terracotta, 1912"},
+    {"house": "41.881170,-87.629123", "family": "curtain wall", "wall": "#5c8481", "trim": "#b6bbbd", "floor": 3.75, "bay": 1.6, "why": "Inland Steel Building: stainless steel and blue-green glass, 1958"},
+    {"house": "41.881175,-87.628598", "family": "prewar tower", "wall": "#cbc2ad", "trim": "#d6cebb", "why": "Majestic Building: cream terracotta, 1905"},
+    {"house": "41.881652,-87.628733", "family": "glass tower", "wall": "#7f98a5", "trim": "#bcc1c3", "why": "One South Dearborn: blue glass and pale steel, 2005"},
+    {"house": "41.881873,-87.626703", "family": "office grid", "wall": "#b3946f", "trim": "#b3946f", "floor": 3.9, "bay": 2.9, "window": [1.8, 2.1, 0.8], "panes": [2, 1], "cornice": [0.8, 1.0], "why": "Heyworth Building: tan brick and terracotta, 1904"},
+    {"house": "41.882213,-87.630098", "family": "office grid", "wall": "#835a4e", "trim": "#835a4e", "floor": 3.9, "why": "Three First National Plaza: the middle part of the same tower"},
+    {"house": "41.882320,-87.632029", "family": "deco tower", "wall": "#c3b69e", "trim": "#c3b69e", "why": "One North LaSalle: limestone, 1930"},
+    {"house": "41.882335,-87.630449", "family": "office grid", "wall": "#835a4e", "trim": "#835a4e", "floor": 3.9, "why": "Three First National Plaza: red-brown granite, stepped back in bays, 1981"},
+    {"house": "41.882343,-87.628673", "family": "office grid", "wall": "#b7a489", "trim": "#b7a489", "floor": 3.9, "bay": 3.3, "window": [2.3, 2.3, 0.75], "panes": [3, 1], "cornice": [0.8, 1.0], "why": "State-Madison Building: tan terracotta, 1905 to 1917"},
+    {"house": "41.882388,-87.627290", "family": "office grid", "wall": "#cabda2", "trim": "#cabda2", "floor": 3.9, "bay": 3.3, "window": [2.3, 2.3, 0.75], "panes": [3, 1], "cornice": [0.8, 1.0], "why": "One North State: cream terracotta, 1912"},
+    {"house": "41.882664,-87.626741", "family": "office grid", "wall": "#d5cebe", "trim": "#d5cebe", "floor": 3.9, "bay": 3.3, "window": [2.3, 2.3, 0.75], "panes": [3, 1], "cornice": [0.8, 1.0], "why": "Stevens Building: white terracotta, 1912"},
+    {"house": "41.882713,-87.627371", "family": "office grid", "wall": "#d5cebe", "trim": "#d5cebe", "floor": 3.9, "bay": 3.3, "window": [2.3, 2.3, 0.75], "panes": [3, 1], "cornice": [0.8, 1.0], "why": "Stevens Building: white terracotta, 1912"},
+    {"house": "41.882859,-87.630615", "family": "stone pier tower", "wall": "#bfb298", "trim": "#bfb298", "why": "Chicago Temple: Indiana limestone, 1923"},
+    {"house": "41.882861,-87.631414", "family": "office grid", "wall": "#cbc2b0", "trim": "#cbc2b0", "floor": 3.9, "bay": 3.0, "window": [1.8, 2.1, 0.8], "panes": [2, 1], "cornice": [1.0, 1.4], "why": "Burnham Center: cream terracotta, 1913"},
+    {"house": "41.882925,-87.626677", "family": "office grid", "wall": "#bab1a1", "trim": "#bab1a1", "floor": 3.9, "bay": 3.4, "window": [1.8, 2.2, 0.8], "panes": [2, 1], "cornice": [1.0, 1.4], "why": "Marshall Field's annex: the 1914 annex"},
+    {"house": "41.882943,-87.629953", "family": "concrete grid tower", "wall": "#b2a897", "trim": "#b2a897", "floor": 3.6, "bay": 2.85, "why": "Dunne Cook County Building: grey-tan concrete, close piers, 1965"},
+    {"house": "41.883849,-87.631385", "family": "office grid", "wall": "#b5ad9e", "trim": "#b5ad9e", "floor": 4.3, "bay": 4.0, "window": [2.2, 2.8, 0.8], "cornice": [1.2, 2.2], "why": "Cook County Building: grey granite, 1908"},
+    {"house": "41.883849,-87.631951", "family": "office grid", "wall": "#b5ad9e", "trim": "#b5ad9e", "floor": 4.3, "bay": 4.0, "window": [2.2, 2.8, 0.8], "cornice": [1.2, 2.2], "why": "Chicago City Hall: grey granite, 1911"},
+    {"house": "41.884807,-87.630551", "family": "stone pier tower", "wall": "#b4b1a9", "trim": "#a9a79f", "why": "161 North Clark: grey granite and glass, 1992"},
+    {"house": "41.885351,-87.631682", "family": "glass tower", "wall": "#9db3ba", "trim": "#c0c6c8", "why": "Thompson Center: being given new clear glass, 2024 to 2026"},
+    {"house": "41.886430,-87.629095", "family": "office grid", "wall": "#7d7f76", "trim": "#9a9d97", "floor": 3.95, "bay": 3.0, "window": [1.9, 2.2, 0.9], "why": "35 West Wacker: green-grey granite with a steel mullion down each window, 1989"},
+    {"house": "41.886517,-87.629899", "family": "concrete grid tower", "wall": "#a69d8e", "trim": "#a69d8e", "why": "55 West Wacker: rough concrete, 1968"},
+    {"house": "41.886517,-87.630551", "family": "stone pier tower", "wall": "#d6d3ca", "trim": "#cbc8bf", "why": "77 West Wacker: white granite and silver glass, 1992"}
+  ]
+}

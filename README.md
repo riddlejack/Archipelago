@@ -1,63 +1,137 @@
-# Archipelago
+# Photocopy: turn any photo into the real place in 3D
 
-A WebGPU/WebGL2 real-terrain world engine built with Three.js and TSL, plus the survey pipeline and coding-agent skill for turning real locations into full-detail interactive 3D islands.
+Give it a photo. It works out where the camera stood and which way it faced, builds that place from laser surveys, satellite pictures and open maps, and lines the two up so that from the exact spot the photo and the world are one picture. Then you can walk out of the frame.
 
-Every island in this repository is built from national LiDAR/DEM elevation, OpenStreetMap footprints, historical weather, exact astronomical sun angles, multi-scale PBR rock and ground shaders, real-time shallow-water ocean physics, dynamic wind-swaying regional flora, and wildlife or crowd touches. None of my personal photographs are in this repo; all six finished 3D worlds run locally at full production quality.
+![One view of the Tetons and the Snake River, split down the middle by a white line. Left, Ansel Adams' photograph of 1942. Right, the 3D model of the same place, in color. The ridges, the terrace and the river run on across the line.](docs/photocopy/pictures/adams-1942.jpg)
 
-[Six finished islands](#six-finished-islands) · [Run all six locally](#run-all-six-islands-locally) · [Build your own with an agent](#build-your-own-full-detail-island-with-a-coding-agent) · [Engine architecture](#engine-architecture) · [Sources and license](#sources-and-license)
+*One view, split down the middle. Left: Ansel Adams' photograph, 1942 (public domain). Right: our 3D model of the place, carrying on from it.*
 
+![The photograph; a white line crosses it and leaves the 3D model in the same frame; then the camera leaves the spot, flies out over the river and comes down beside the gravel bar.](docs/photocopy/pictures/adams-1942-flight.webp)
 
-> **Commit history:** `main` is kept squashed for fast cloning; the full 2,678-commit scrubbed development history lives on the [`history`](../../tree/history) branch.
+*The same place as he saw it, as we built it, and from where he never stood.*
 
-## Six finished islands
+From the photo and a rough guess at the place, `make` found his spot, his lens and his tilt by itself. It laid the river back where it ran in 1942, cut the woods back to their height then, and set some 23,000 trees and 12,000 bushes where his photo shows them and none stand today. The shapes are measured or read from the photo; the colors are our own, for his are black and white.
 
-Captured live from the WebGPU engine (`npm run islands`):
+No photo? A latitude and longitude is enough for your block or your town. These two began as nothing else:
+
+![The Grand Canyon from the South Rim on a June evening: red and buff walls in their layers, buttes lit from the left, blue shade in the side canyons.](docs/photocopy/pictures/grand-canyon.jpg)
+
+*The Grand Canyon from Mather Point, 17 June, six in the evening. The shape is the survey's, the light is that hour's.*
+
+![Reine in the Lofoten islands: a grey peak streaked with green over a still fjord, red and yellow wooden houses round the harbour, summer clouds.](docs/photocopy/pictures/reine.jpg)
+
+*Reine, Lofoten, 12 June 2025, five in the afternoon, with the clouds the weather record has for that hour.*
+
+A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
+
+## Try it
+
+    git clone --depth 1 https://github.com/riddlejack/archipelago && cd archipelago
+    pip install -e .
+    python -m photocopy make holiday.jpg
+    python -m photocopy view worlds/holiday
+
+No photo at hand? The one above comes along:
+
+    python -m photocopy make docs/photocopy/examples/adams-1942.jpg --at 43.754,-110.624 --accuracy 60 --bearing 264 --old --when 1942-06-05T17:30
+
+Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no graphics card to build with; a world takes two to five minutes, an old photo's some ten. The download is some 400 MB: scanned stone, bark, earth and plants that every world draws on, and the six islands.
+
+**With an agent:** point Claude Code, Codex or any coding agent at this repository, hand it a photo and say "make this place". [The skill](skills/photocopy/SKILL.md) tells it how to find out where a photo was taken when the file does not say, how to check the match with its own eyes, and what to do when a photo is hard.
 
 | | |
-| :---: | :---: |
-| ![Twelve Apostles, Australia — Geoscience Australia LiDAR cliffs, real-time Stelling-Duinmeijer shallow-water surf and breaking foam](docs/screenshots/australia.jpg)<br/>**Australia (Twelve Apostles)** · 5 m LiDAR cliffs, real-time shallow-water surf, breaking foam lace, coastal heath, gulls | ![St. Peter's Square, Vatican — OSM plan, Letarouilly dome surveys, travertine colonnade, dusk light, crowd](docs/screenshots/vatican.jpg)<br/>**Vatican (St. Peter's Square)** · OSM plan + architectural surveys, Bernini colonnade, obelisk, animated crowd & palms |
-| ![Cap de Formentor, Mallorca — IGN 5 m DEM limestone cliffs, Ma-2210 road, lighthouse, Aleppo pines, Mediterranean ocean](docs/screenshots/mallorca.jpg)<br/>**Mallorca (Cap de Formentor)** · IGN 5 m DEM limestone cliffs, winding Ma-2210 road, lighthouse, Aleppo pines, ocean | ![Hallstatt, Austria — BEV 1 m ALS LiDAR terrain and roofs, forest canopy, Hallstätter See, dawn light](docs/screenshots/hallstatt.jpg)<br/>**Hallstatt, Austria** · BEV 1 m ALS DTM + DSM (surveyed roof shapes & tree heights), Alpine village, dawn shadow line |
-| ![Abisko, Sweden — Arctic night, geomagnetic aurora borealis, cracked frozen lake ice, husky sled team](docs/screenshots/abisko.jpg)<br/>**Abisko, Sweden** · Real geomagnetic Kp aurora borealis, clickable cracking lake ice, birch woods, husky sled team | ![Grand Teton, Wyoming — USGS DEM peaks, wind-swept sagebrush, wildflowers, conifers, elk & riders](docs/screenshots/wyoming.jpg)<br/>**Wyoming (Grand Teton)** · USGS DEM range, instanced wind-swept sagebrush & conifers, elk, horseback riders |
+| --- | --- |
+| `make PHOTO` | a world from a photo |
+| `make --at 48.8584,2.2945` | a world from a place alone |
+| `album FOLDER` | many photos, sorted into places, on one globe |
+| `add WORLD PHOTO` | another photo in a world you have |
+| `nearby WORLD` | what other people have photographed there: openly licensed pictures from Wikimedia Commons, each lined up and credited |
+| `still WORLD --view "photo right=5"` | a fine picture from any spot, saved to a file with no window open |
+| `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
+| `place start LAT,LON` | [a place made better](#make-a-place-better-for-everybody), for yourself or for everybody |
+| `view WORLD` | open one world, or a folder of them |
+| `export WORLD` | the place as one HTML file, a website, a Blender scene, a rendered film, a game project, GLB or USD: [see below](#take-it-with-you) |
 
-## Run all six islands locally
+## What you can do in there
 
-Requires **Node.js 22+**.
+- **Slide between the photo and the place.** Drag the light across. They share every ridge and roofline.
+- **Walk out of the frame**, or rise above it, with the photo left hanging where it was taken.
+- **Step into the photo.** Walk away from the spot and what you photographed stands up where it stood: the gate, the tower, the tree, each at its own distance. Trees the builder only guessed at make way for the real ones. Snow lies in the gullies where it lay that day.
+- **Start from a place alone.** With no photo, it looks out from a hundred spots nearby, keeps the five with the best view, names what they face and opens at the first. Ask for the Eiffel Tower and you stand where the whole of it comes into view; give the spot of your own house and you stand on its street, looking at it; where people have made a place better, you arrive at the view and the hour they chose.
+- **See its real colours.** Most photos worth keeping have been edited. On their own spot they look as you left them; draw the photo off, step away or press C, and the edit comes off with it.
+- **Leave the people in.** Whoever was in the picture goes on standing there, cut out, in the real place.
+- **Ride through it.** Press R and you are on a bicycle, or on the scooter most people there ride, with the real hills under you and the traffic of that country round you. V shows you from behind, G lets it find its own way along the streets. A phone on the bars shows the streets around you, the name of the one you are on and your speed.
+- **Ride on.** Come near the edge of one place while its neighbour is in the atlas, and you go over into the next without a stop.
+- **Hear it.** Press M: the cars that are there, that country's sirens, that region's birds at that hour, leaves, rain, sea, bells. None of it is a recording.
+- **Move the sun.** The light is the true light for that hour, day and spot. So are the moon and the dark.
+- **Let the day pass.** Press T and a whole day goes by in twenty-four minutes.
+- **Trams and cable cars.** Where the map has tracks in the street, rails lie in the road and cars run on them: San Francisco's cable cars with people on the running boards, Lisbon's little yellow ones, long low trams elsewhere. They wait at their real stops and at red lights. Press B to hop on a cable car.
+- **Boats on the bay.** Off a town by the sea or a great lake, sailing boats cross the wind there and back, motor boats and a ferry go their rounds, and a container ship passes far out. The water is measured; who is out on it is made up.
+- **Find stories.** Something true that happened on a corner is told when you come by, on foot or on wheels, and gold dots on the phone show where more are waiting. You and your agents write them, one line each, with where it was read.
+- **Run errands.** Press E and somebody a few streets away is waiting for flowers, soup or a forgotten key. The way there shows on your phone, along the real streets, and they wave from the kerb when you come. It works in every town.
+- **Film your ride.** Press J while riding and again to stop: the clip is saved with its sound, ready to share.
+- **See the real weather of any day.** Press O and pick a date back to 1940, or now: the sky, the haze, the wind and the rain of that very hour, out of the public record. If it snowed in the days before, it lies on roofs, cars and branches, the ploughs have been along the streets, and everybody is dressed for it. The hours of that day pass as they did. `&when=2020-12-17T09:30` in the address does the same, by the place's own clock, and so does `&when=now`.
+- **Let it rain.** Press K: the streets darken, puddles gather where the ground is low, and every lamp and lit window stands in them upside down.
+- **Hold the shutter open.** Press L and fifteen seconds of the place go into one picture: water turns smooth and cars draw lines of light. A photo that was itself a long exposure is met with one just as long.
+- **Go back.** An old photo of a street takes down the towers built since, and one of a valley cuts its woods back to the height they had and plants again the ones that have gone. Black and white works too: the photo stays grey, the place has its colours.
+- **Read the names** of the peaks and towers in view.
+- **See what is real.** Every world carries a receipt: what was surveyed, what was mapped, what was worked out from its surroundings and what was made up.
+- **Take it away** as a side-by-side still, a short film, a link to one exact view, or a single file.
 
-```bash
-cd site
-npm install
-npm run islands:restore   # downloads & checksum-verifies baked terrain + CC0 PBR textures (~99 MB)
-npm run islands
-```
+## How it lines a photo up
 
-Open **http://localhost:4321/viewer.html** and use the top-right switcher to orbit, zoom, and interact with all six finished worlds at full detail (click the ice in Abisko to crack it and send the sled team, click the sea in Australia for waves, or click St. Peter's Square for wind gusts).
+A phone's compass can be 45 degrees out inside a car. So the compass is only a hint. Photocopy marches rays out from the spot over the surveyed ground, 120 km in every direction, to get the skyline that must be there. It slides that skyline over the photo's edges at every quarter of a degree, every tilt and roll, and takes the one that fits and falls apart on either side. Then the whole outline of the place, ridges, tree tops, roofs, shores and roads, is drawn onto the photo's own edges until position, direction and lens settle. On clear mountain views it ends within a pixel at 1600 across. Every result comes with a picture of the lines over the photo, so you can judge for yourself.
 
-## Build your own full-detail island with a coding agent
+It also reads what each part of the photo shows, water, sand, rock, trees, houses, road, with a small network that runs on your machine, and turns the map under it until the kinds agree. On a river bank or a clifftop that finds the very spot, by how much of the water shows. Given Ansel Adams' 1942 picture of the Snake River and a guess, it walked 45 metres down the slope to where his river lies in the right place.
 
-[`skills/photo-to-island/SKILL.md`](skills/photo-to-island/SKILL.md) is an end-to-end skill for Claude Code, Codex, and Antigravity. Instead of stopping at a bare elevation mesh, it guides an agent to build a Mallorca- or Hallstatt-grade world from openly licensed sources:
+A street has no skyline worth the name. There it goes by the corners and roof lines of the houses, from every spot nearby and from the windows and roofs above it. It found by itself that a 1995 picture of Ludlow Street in New York was shot from fifteen metres up.
 
-- **Location, sun, and historical atmosphere:** reads EXIF GPS/UTC/bearing (or anchors from map landmarks), pulls exact historical weather & wind from Open-Meteo Archive, swell from Open-Meteo Marine, and geomagnetic Kp from GFZ Potsdam, then places the real astronomical sun (`site/src/islands/sun.ts`).
-- **Highest-resolution national LiDAR & OSM vectors:** prefers open 1–5 m national LiDAR (USGS 3DEP, BEV Austria DTM+DSM, IGN Spain, Geoscience Australia, DEFRA, swissALTI3D) plus Overpass building footprints, roads, and coastlines (`pipeline/island_heights.py`, `pipeline/island_high_places_town.py`), with a zero-API-key global fallback (`starter/make_island.py`) for fast prototyping.
-- **Openly licensed field research & regional ecology:** pulls Wikimedia Commons and Mapillary photos to read rock strata, cliff color, sand grain, and local architecture; queries iNaturalist and GBIF around the coordinate for the actual trees, scrub, grasses, and wildlife of that region and season; fetches matched CC0 2K PBR textures from Poly Haven (`pipeline/island_textures.py`).
-- **Full engine composition:** wires multi-scale triplanar TSL rock/ground shaders (`ground.ts`), real-time shallow-water ocean physics & breaking foam (`water/`), wind-swaying instanced regional plants with ground shade pools (`kit/plants/`), extruded architecture, and wildlife/crowd touches (`touches/`).
-- **Camera-vantage alignment & headless WebGPU QA:** solves camera `(east, north, height, yaw, pitch, fov)` against DEM ridgelines (`pipeline/australia_vantage/`, `pipeline/holy_cities_vantage/`), captures headless screenshots across 5+ angles (`tools/page-checks/`), and fixes seams, tiling, NaN pixels, or post-reveal shader compiles before sign-off.
+A wood, a wall, a hill in cloud: some photos give it too little. Those need two landmarks pinned, which is what `plate` is for. Indoor photos cannot be matched to anything.
 
-## Engine architecture
+## Where the world comes from
 
-- **Renderer & continuous LOD (`site/src/islands/`):** Three.js `WebGPURenderer` + TSL with automatic WebGL2 fallback (`renderer.ts`), zero-pop CDLOD terrain patches (`cdlod.ts`), lean cut-slab skirts and plinth (`slab.ts`), and a live frame-budget governor (`governor.ts`) that steps render scale before dropping frames.
-- **Ground & rock materials (`ground.ts`, `rock-detail.ts`):** multi-scale triplanar PBR layering with `fwidth` frequency filtering to prevent tiling and moire, slope/altitude/cavity masks, sedimentary bedding, and wet shoreline bands.
-- **Real-time shallow water (`water/`):** Stelling–Duinmeijer (2003) staggered conservative shallow-water wave solver (`solver.ts`), Bruneton / Cox–Munk wind-ripple Fresnel surface (`surface.ts`), depth absorption, and semi-Lagrangian shore foam (`foam.ts`, `lace.ts`).
-- **Dynamic flora & living touches (`kit/plants/`, `touches/`):** wind-swaying instanced vegetation seated on `ctx.groundHeight(xz)` with projected canopy shade pools, plus animated gulls, sled dogs, elk, riders, ferries, and crowds.
-- **Survey pipeline & headless checks (`pipeline/`, `tools/page-checks/`):** Python LiDAR/DEM/OSM/texture bakers, camera-vantage ridgeline solvers, and automated WebGPU screenshot and shader-compile verification.
+| | |
+| --- | --- |
+| Ground, trees and roofs | Laser surveys of some forty countries, two-metre models of the Arctic and Antarctic, Copernicus elsewhere; tree heights from a 1 m map of the whole world |
+| Colour of the land | Sentinel-2, from the photo's own month. Your photo sharpens it once its edit is worked out and taken off, and so do up to 24 openly licensed photos by others, by what they agree on |
+| Buildings, roads, water, names | Overture Maps, OpenStreetMap |
+| Kind of land | ESA WorldCover |
+| Sun, moon, sky | worked out for the minute, the air scattered in physical units |
 
-## What is in this repo (and what is not)
+All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
 
-- **Included in Git:** the full WebGPU island engine (`site/src/islands/`), all six island implementations, the standalone 6-island viewer (`site/viewer.html`), the `skills/photo-to-island/` agent skill, the `pipeline/` survey tools, the `starter/make_island.py` global DEM quick-prototyper, and `tools/`. The full scrubbed development history since September 29, 2026 lives on the `history` branch.
-- **Included via `npm run islands:restore` (`islands-v1` release):** the 100 gitignored baked heightfields, geometry meshes, and CC0 Poly Haven PBR textures (~99 MB) needed to run all six finished islands at full quality.
-- **Not included:** my personal photographs (they live on the website, never in Git), pre-rendered fallback videos, and personal likeness meshes.
+## Make a place better for everybody
 
-## Sources and license
+The first draft of a place is right in its bones and wrong in a hundred small things: this street is brick, that tower is octagonal, those trees are palms. One file of words and numbers corrects them, and everybody's world of that place gets better:
 
-Every third-party dataset, national LiDAR survey, architectural reference, and CC0 texture is credited in [`site/src/islands/SOURCES.md`](site/src/islands/SOURCES.md).
+    python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen
 
-Code in this repository is MIT licensed ([LICENSE](LICENSE)). Third-party datasets, maps, and textures remain under their respective licenses.
+Your agent looks at open photos, writes down what is wrong, looks at the result and sends a pull request. A review draws the place with and without the change and holds both against photos; the closer one goes in. [How it goes, step by step](skills/photocopy/PLACES.md). What people have made so far lies in [`earth/`](earth), and every `make` nearby uses it.
+
+## Take it with you
+
+The browser is only where a place is made. The whole of it, with its finished walls, ground, trees, water and the light of that hour, goes wherever you work:
+
+| | |
+| --- | --- |
+| `export WORLD --out place.html` | one file anybody can open, with the network off |
+| `export WORLD --out place.blend` | a Blender scene with the photo behind the camera that took it, lit and ready to render |
+| `export WORLD --out place.mp4` | a film, rendered in Blender: it starts from your photo's own frame, rises and flies round |
+| `export WORLD --to godot` | a Godot project: press F5 and walk about on solid ground |
+| `export WORLD --to unity` | a folder to drag into a Unity project; it builds the scene by itself |
+| `export WORLD --to unreal` | a folder with a script that builds the level |
+| `export WORLD --out place.usdz` | USD, for Houdini, Maya, Omniverse or Quick Look (`pip install "photocopy-3d[usd]"`) |
+| `export WORLD --out place.glb` | GLB, for nearly everything else |
+| `export worlds --to site` | a folder for any web host, many worlds on one globe |
+
+Projects and films are sharpest within about a hundred metres of where the photo was taken: there every tree has its own bark, and those in reach every single leaf. `--detail 0.5` makes any of them lighter, and `--detail 2` finer and sharp for longer. To have it sharpest somewhere else, fly there in the browser, copy the link to that view, and hand it to `--from`: that is where the first camera stands, too. Blender and Godot have been run on whole worlds. Unity's scripts were compiled against Unity's own libraries and Unreal's checked against its published interface, but neither has been opened in the program itself yet: if you try one, please say how it went. Waterfalls and the wind stay in the browser for now.
+
+## Your photos stay yours
+
+Everything runs on your computer. The only things sent out are requests for map tiles round the spot, and a search of Wikimedia Commons for photos of the same few kilometres (`--no-others` leaves that out). Exports remove what the camera wrote into the file and round the location to about a kilometre unless you ask otherwise. A place is still recognisable to anyone who knows it, so think before you publish your own front door.
+
+## Also here
+
+[`islands/`](islands/README.md) holds six islands made by hand for [the photography pages](https://jackriddle.com) this grew out of. Their code stands alone.
+
+MIT licensed. The data, the scans and the code it stands on have their own terms, all listed in [CREDITS.md](CREDITS.md); each world carries the credits it needs.

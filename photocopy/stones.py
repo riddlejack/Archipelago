@@ -1,0 +1,145 @@
+"""Which rock a place's cliffs are made of, and lending it to the world out of the library (library/make/stone.py).
+
+What was measured of a cliff ends at some size: a metre, or the pixel of a photo. Finer than that, the viewer draws the kind of rock it
+is (viewer/src/grain.ts). Which that is, a geological map says in broad terms, as the fact `rock` (dossier.py), and the colour from above and
+whether the slope lies in beds choose among what the map allows."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy import ndimage
+
+from . import library
+from .almanac.rock import BEDS
+from .sources import climate
+
+PACK = "stone"
+KINDS = ("granite", "limestone", "karst", "sandstone", "basalt", "gneiss", "slate", "turbidite", "conglomerate", "tuff", "chalk")
+
+
+def named(words: str) -> str | None:
+    """The kind that a geological map's words for a rock mean: the longest word of ours that is in them."""
+    said = words.lower()
+    best = max(((len(q), k["id"]) for k in library.surfaces(PACK)["kinds"] for q in k["for"] if q in said), default=None)
+    return best and best[1]
+
+
+def suits(colour, bedded: float, hue: float = 1.) -> dict[str, float]:
+    """How well each kind's own cliffs go with what is seen from above: `colour` in linear light, `bedded` from 0, massive, to 1, in level beds.
+    `hue` is how far its hue tells one kind from another."""
+    def told(q):
+        r, g, b = (max(float(v), 1e-3) for v in q)
+        return np.array([math.log(.21 * r + .72 * g + .07 * b) * .5, math.log(r / b) * hue, math.log(g / r) * 1.5 * hue])  # light, which soil and wet change most, then hue
+    at, out = told(colour), {}
+    for k in library.surfaces(PACK)["kinds"]:
+        off = at - told(k["colour"])
+        out[k["id"]] = float(np.exp(-(off @ off) / .22) * (1 - .6 * abs(BEDS[k["id"]] - bedded))) + .02
+    return out
+
+
+def _relief(w) -> float:
+    """Metres from the low ground to the high ground within six kilometres."""
+    if not getattr(w, "ground", None) or not getattr(w, "grids", None):
+        return 1e4
+    at = min((q for q in range(len(w.grids)) if w.grids[q].half >= 4000), default=len(w.grids) - 1)
+    g, h = w.grids[at], w.ground[at]
+    k = max(0, int((g.half - 6000) / g.cell))
+    h = h[k:h.shape[0] - k, k:h.shape[1] - k]
+    h = h[h + w.origin_elevation > .5]
+    return float(np.subtract(*np.percentile(h[::7], [97, 3]))) if h.size > 500 else 1e4
+
+
+def scores(w, colour, bedded: float) -> dict[str, float]:
+    """How likely each kind is here, adding up to one: what a map or somebody says of the place (the fact `rock`), weighed by what is seen from above."""
+    # (in a desert every rock wears the same rust, grey limestone and all)
+    wet = w.fact("climate.wet")
+    told, seen = w.fact("rock"), suits(colour, bedded, float(np.clip((wet.value - .1) / .1, .3, 1)) if wet else 1.)
+    if told and told.how == "told" and told.value in KINDS:
+        return {k: float(k == told.value) for k in KINDS}
+    maps = (told and told.shares) or {}
+    if maps.get("karst") and maps.get("limestone"):  # the world's map can't tell them apart, but the land can: hard limestone stands up in mountains, marl is worn down to a plain
+        both, low = maps["karst"] + maps["limestone"], float(np.interp(_relief(w), [180, 450], [1, 0]))
+        hard = maps["karst"] / both * (1 - .8 * low)
+        maps = {**maps, "karst": both * hard, "limestone": both * (1 - hard)}
+    score = {k: seen[k] * (maps.get(k, 0) + .03) for k in KINDS}
+    if w.data.get("column"):  # a stair of flat beds miles wide (column.py): limestone that stands in one mass, as karst does, doesn't wear into one
+        score["karst"] *= .25
+    total = sum(score.values())
+    return {k: v / total for k, v in score.items()}
+
+
+def usual(w, colour, bedded: float) -> np.ndarray:
+    """The colour of the kinds of rock it can be, each by how likely it is. A wall is a sliver from above, and grass, dust and glare are most of what is seen there."""
+    score = scores(w, colour, bedded)
+    return np.exp(sum(score[k["id"]] * np.log(np.maximum(k["colour"], 1e-3)) for k in library.surfaces(PACK)["kinds"]))
+
+
+def choose(w) -> tuple[str, str, str, str]:
+    """The kind, and for the receipt how it is known, where from, and more of it."""
+    told, seen = w.fact("rock"), w.data.get("rock_seen")
+    if seen is None:
+        seen = np.median(np.concatenate([t[2][:: max(1, len(t[2]) // 500)] for t in w.data["cliffs"]]), 0)
+    score = scores(w, seen, w.data["rock"].bedded)
+    first, second = sorted(score, key=score.get, reverse=True)[:2]
+    if told and told.how == "told" and told.value == first:
+        return first, "surveyed", told.source, told.detail
+    by = "colour from above, and how the slope is stepped"
+    return first, "inferred", f"{told.source}, {by}" if told else by, f"{score[first]:.0%} sure; else {second}"
+
+
+MOSS = ((.044, .062, .013), (.098, .082, .021))  # wet, and dried on top, in linear light
+SUMMER = ((.040, .066, .012), (.078, .088, .020))  # once it has grown, and grass and herbs with it
+
+
+SHEER = ("granite", "gneiss")  # without beds: their great walls have no ledge every few metres for green to hold on to
+
+
+def mossy(w) -> tuple:
+    """What grows on a wall is brown when the cold ends, and green from early summer until the cold comes back."""
+    now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["warm"][w.when.month - 1]
+    green = float(np.interp(now, [3, 9], [0, 1]))
+    return tuple(tuple(round(a + (b - a) * green, 4) for a, b in zip(p, q)) for p, q in zip(MOSS, SUMMER))
+
+
+def _salt(w) -> float:
+    """How much of the cliffs, from 0 to 1, stands within the sea's spray: next to nothing green lives on such a face, however much it rains."""
+    data = getattr(w, "data", {})
+    sea, face = (data.get(q) or {} for q in ("sea", "cliff"))
+    sea, face = sea.get(0), face[0] if len(face) else None
+    if sea is None or face is None or not sea.any() or not face.any():
+        return 0.
+    near = ndimage.distance_transform_edt(~sea) * w.grids[0].cell < 120
+    if near.shape != face.shape:
+        near = near[::2, ::2][:face.shape[0], :face.shape[1]]
+    return float(np.interp(near[face].mean(), [.3, .8], [0, 1]))
+
+
+def grown(w) -> float:
+    """How much of a wall moss and turf cover, from 0 to 1: they need rain on most days, and summers that are not hot. Where faces are
+    broad enough for the satellite to have seen how green they are, there is no more of it than that: a wet mountain may be bare all the same."""
+    wet, warm = w.fact("climate.wet"), w.fact("climate.warm")
+    if not wet or not warm:
+        return 0.
+    can = float(np.clip((wet.value - .34) / .26, 0, 1) * np.interp(warm.value, [-6, 0, 14, 20], [0, 1, 1, .5]))
+    can *= 1 - .85 * _salt(w)
+    return round(min(can, max(getattr(w, "data", {}).get("rock_grown", 1.), .15)), 2)  # (what sits in the seams is not seen from above)
+
+
+def lend(w, doc: dict, out) -> int:
+    """Write the place's rock into a world that has cliffs. Gives its size in bytes."""
+    if not doc.get("cliffs"):
+        return 0
+    kind, how, source, more = choose(w)
+    lent, size = library.lend_surfaces(PACK, [kind], out)
+    doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
+    doc["cliffs"]["kind"] = kind
+    if (much := grown(w)) > .05:
+        moss, little = library.lend_surfaces("growth", ["moss"], out)
+        doc["materials"]["list"] += moss["list"]
+        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=mossy(w), sheer=int(kind in SHEER))
+        size += little
+        w.note("moss on the rock", "inferred", w.fact("climate.wet").source, f"it rains or snows on {w.fact('climate.wet').value:.0%} of days here; which ledges it sits on is drawn")
+    w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))
+    return size

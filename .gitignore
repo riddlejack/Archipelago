@@ -4,30 +4,40 @@ dist/
 *.tsbuildinfo
 
 # triage thumbnails and index (regenerated)
-tools/triage/cache/
-tools/triage/cache-build.log
+islands/tools/triage/cache/
+islands/tools/triage/cache-build.log
 
 # island rasters over 1 MB (reproduced by pipeline/island_abisko.py)
-site/public/_islands/abisko/*.bin
-pipeline/terrain_cache/island-sand-to-sea/*50CM*.tif
-site/public/_islands/holy-cities/*.bin
+islands/site/public/_islands/abisko/*.bin
+islands/pipeline/terrain_cache/island-sand-to-sea/*50CM*.tif
+islands/site/public/_islands/holy-cities/*.bin
 # the Australia stacks' baked meshes (reproduced by pipeline/australia_rock/bake_stacks.mjs)
-site/public/_islands/australia/stacks/*.bin
+islands/site/public/_islands/australia/stacks/*.bin
 # the seas' warm starts over 1 MB (reproduced by pipeline/water_warm.mjs; Wyoming's folder ignores its own .bin)
-site/public/_islands/australia/sea-*.bin
+islands/site/public/_islands/australia/sea-*.bin
 # the islands page's fallback stills and films (reproduced by tools/ship/fallback-capture.mjs from a static build)
-site/public/_islands/*/fallback/
+islands/site/public/_islands/*/fallback/
 
 # the Wyoming room's move as films (reproduced by tools/ship/wyfilm-capture.mjs from a static build)
-site/public/_islands/wyoming/film/
+islands/site/public/_islands/wyoming/film/
 
 # the islands' intro flights (reproduced by tools/ship/flight-capture.mjs --publish intro from a static build)
-site/public/_islands/*/intro/
+islands/site/public/_islands/*/intro/
 
 # Python bytecode caches (the kit's font scripts import each other)
 __pycache__/
 # br doctor per-run artifacts
 .doctor/
 # standalone viewer build & restored islands-v1 stamp
-site/dist-viewer/
-site/public/_islands/.restored-islands-v1
+islands/site/dist-viewer/
+islands/site/public/_islands/.restored-islands-v1
+
+# Photocopy: worlds people build, the download cache, and anyone's photos
+/worlds/
+/.cache/
+/photos/
+islands/site/public/_islands/custom/
+*.egg-info/
+node_modules
+.vite/
+site-out/

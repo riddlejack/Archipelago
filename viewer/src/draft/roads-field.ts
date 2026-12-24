@@ -1,0 +1,177 @@
+// HOW FAR IT IS TO THE NEAREST KERB. All the carriageways of a place as one signed distance: metres to their edge, less than nothing
+// on the tar. Where two of them meet at an angle the corner is rounded for cars to turn, by the very circle that touches both.
+import { Files, type Knot, type Way } from './roads-net';
+
+interface Piece { q: number; ax: number; az: number; ux: number; uz: number; l: number; /** whether the way ends here, at its start and at its end, and how far it is drawn out there */ a: number; b: number; s: number; /** the way the piece before runs, and the next */ px: number; pz: number; nx: number; nz: number }
+
+const REACH = 13;
+/** the radius of a street corner */
+const TURN = 4.5;
+
+export class Field {
+  private readonly pieces = new Files<Piece>(16);
+  private readonly knots = new Files<Knot>(16);
+  /** the way nearest to the spot asked for last, and how far along it that was */
+  who = -1; along = 0;
+  readonly ways: readonly Way[];
+  private readonly d: Float64Array; private readonly nx: Float64Array; private readonly nz: Float64Array; private readonly side: Uint8Array; private readonly at: Float64Array;
+  private readonly met: number[] = [];
+  private i16 = NaN; private j16 = NaN; private list: readonly Piece[] = [];
+
+  constructor(ways: readonly Way[], knots: readonly Knot[], drawn = true) {
+    this.ways = ways;
+    const n = ways.length;
+    this.d = new Float64Array(n).fill(99); this.nx = new Float64Array(n); this.nz = new Float64Array(n); this.side = new Uint8Array(n); this.at = new Float64Array(n);
+    ways.forEach((w, q) => {
+      const { x, z, s, n } = w.line, r = w.half + REACH;
+      for (let i = 0; i + 1 < n; i++) {
+        const l = s[i + 1] - s[i], ux = (x[i + 1] - x[i]) / l, uz = (z[i + 1] - z[i]) / l, c = Math.max(1, Math.ceil(l / 24));
+        const p: Piece = { q, ax: x[i], az: z[i], ux, uz, l, a: i ? -1 : drawn ? w.out[0] : 0, b: i + 2 < n ? -1 : drawn ? w.out[1] : 0, s: s[i], px: i ? x[i] - x[i - 1] : 0, pz: i ? z[i] - z[i - 1] : 0, nx: i + 2 < n ? x[i + 2] - x[i + 1] : 0, nz: i + 2 < n ? z[i + 2] - z[i + 1] : 0 };
+        const seen = new Set<string>();
+        for (let k = 0; k < c; k++) { // a long slanting piece is not filed under all of its box
+          const x0 = p.ax + (ux * l * k) / c, z0 = p.az + (uz * l * k) / c, x1 = p.ax + (ux * l * (k + 1)) / c, z1 = p.az + (uz * l * (k + 1)) / c;
+          for (let j = Math.floor((Math.min(z0, z1) - r) / 16); j <= Math.floor((Math.max(z0, z1) + r) / 16); j++) for (let h = Math.floor((Math.min(x0, x1) - r) / 16); h <= Math.floor((Math.max(x0, x1) + r) / 16); h++) {
+            const key = `${h},${j}`;
+            if (!seen.has(key)) { seen.add(key); this.pieces.put(p, h * 16 + 8, j * 16 + 8); }
+          }
+        }
+      }
+    });
+    for (const k of knots) if (k.arms.length > 2) this.knots.put(k, k.x - 20, k.z - 20, k.x + 20, k.z + 20);
+  }
+
+  /** Is there a carriageway within reach of this square of 16 metres? */
+  any(x: number, z: number): boolean { return this.pieces.at(x, z).length > 0; }
+
+  /** Metres to the edge of the nearest carriageway, 99 where none is near. `but`: only of ways before this one; `round`: with
+   *  the corners rounded, and as if a way did not stop where another takes over. */
+  read(x: number, z: number, but = Infinity, round = true): number {
+    const { d, nx, nz, side, at, met, ways } = this;
+    met.length = 0;
+    let best = 99;
+    this.who = -1;
+    const i16 = Math.floor(x / 16), j16 = Math.floor(z / 16);
+    if (i16 !== this.i16 || j16 !== this.j16) { this.i16 = i16; this.j16 = j16; this.list = this.pieces.at(x, z); }
+    const list = this.list;
+    for (let h = 0; h < list.length; h++) {
+      const p = list[h];
+      if (p.q >= but) continue;
+      const ox = x - p.ax, oz = z - p.az, s = ox * p.ux + oz * p.uz, half = ways[p.q].half;
+      let v: number, ex = 0, ez = 0, flank = 1;
+      const past = s < 0 ? -s : s - p.l, end = s < 0 ? p.a : p.b;
+      if (past <= 0 || (end >= 0 && past <= end)) { const t = ox * -p.uz + oz * p.ux; v = Math.abs(t); ex = t < 0 ? p.uz : -p.uz; ez = t < 0 ? -p.ux : p.ux; v -= half; if (past > 0) v = Math.max(v, past - end); else if (!round) { if (p.a >= 0) v = Math.max(v, -s - p.a); if (p.b >= 0) v = Math.max(v, s - p.l - p.b); } } else if (end >= 0) { // it ends square
+        v = Math.max(Math.abs(ox * -p.uz + oz * p.ux) - half, past - end); flank = 0;
+      } else { // round a joint of it, but only where the piece that joins on there does not lie
+        const f = s < 0 ? 0 : p.l;
+        if (s < 0 ? ox * p.px + oz * p.pz < 0 : (ox - p.ux * f) * p.nx + (oz - p.uz * f) * p.nz > 0) continue;
+        ex = ox - p.ux * f; ez = oz - p.uz * f; const l = Math.sqrt(ex * ex + ez * ez) || 1; ex /= l; ez /= l; v = l - half; }
+      if (d[p.q] === 99) met.push(p.q);
+      if (v < d[p.q]) { d[p.q] = v; nx[p.q] = ex; nz[p.q] = ez; side[p.q] = flank; at[p.q] = p.s + Math.min(Math.max(s, 0), p.l); }
+      if (v < best) { best = v; this.who = p.q; this.along = at[p.q]; }
+    }
+    if (round && best > -0.01 && best < TURN && met.length > 1 && this.knots.at(x, z).length && this.close(x, z)) {
+      for (let i = 0; i < met.length; i++) for (let j = i + 1; j < met.length; j++) {
+        const a = met[i], b = met[j];
+        if (d[a] >= TURN || d[b] >= TURN || !side[a] || !side[b]) continue;
+        const c = nx[a] * nx[b] + nz[a] * nz[b], k = 1 - c * c;
+        if (k < 0.12) continue;
+        const r = Math.min(TURN, 0.8 * Math.min(ways[a].half, ways[b].half) + 1.5), u = d[a] - r, w = d[b] - r;
+        if (u >= 0 || w >= 0 || c * w - u <= 0 || c * u - w <= 0) continue; // between the two edges, and this side of where the circle touches them
+        const v = r - Math.sqrt((u * u + w * w - 2 * u * w * c) / k);
+        if (v < best) best = v;
+      }
+    }
+    for (const q of met) d[q] = 99;
+    return best;
+  }
+  private close(x: number, z: number): boolean { for (const k of this.knots.at(x, z)) if (Math.hypot(k.x - x, k.z - z) < 20) return true; return false; }
+
+  /** The distance read over a square: `half` metres each way, n points a side. */
+  sheet(half: number, n: number): Float32Array {
+    const out = new Float32Array(n * n).fill(99), cell = (2 * half) / n, per = Math.round(16 / cell), at = (i: number) => (i + 0.5) * cell - half;
+    // square by square, each a quarter of the last: where its middle is far from any edge all of it is alike
+    const go = (a: number, b: number, w: number): void => {
+      if (w === 1) { out[b * n + a] = this.read(at(a), at(b)); return; }
+      const v = this.read(at(a + (w - 1) / 2), at(b + (w - 1) / 2));
+      if (Math.abs(v) > (w * cell) * 0.72 + 0.6) { for (let j = b; j < b + w; j++) out.fill(v, j * n + a, j * n + a + w); return; }
+      const h = w / 2;
+      go(a, b, h); go(a + h, b, h); go(a, b + h, h); go(a + h, b + h, h);
+    };
+    for (let b = 0; b < n; b += per) for (let a = 0; a < n; a += per) if (this.any(at(a), at(b))) go(a, b, per);
+    return out;
+  }
+}
+
+/** The lines along which a sheet is nothing, each a row of x, z; closed ones say their first point again at the end. The tar is on the left hand. */
+export function contours(g: Float32Array, half: number, n: number): number[][] {
+  // a crossing is known by the edge of the grid it lies on: 2 k for the one to the right of point k, 2 k + 1 for the one below it
+  const cell = (2 * half) / n, to = new Int32Array(2 * n * n), from = new Uint8Array(2 * n * n), begun: number[] = [], out: number[][] = [];
+  const go = (p: number, q: number): void => { to[p] = q + 1; from[q] = 1; begun.push(p); };
+  for (let j = 0; j + 1 < n; j++) for (let i = 0, k = j * n; i + 1 < n; i++, k++) {
+    const a = g[k] < 0, b = g[k + 1] < 0, c = g[k + n + 1] < 0, d = g[k + n] < 0;
+    if (a === b && b === c && c === d) continue;
+    if (Math.max(g[k], g[k + 1], g[k + n], g[k + n + 1]) > 50) continue;
+    const N = 2 * k, E = 2 * (k + 1) + 1, S = 2 * (k + n), W = 2 * k + 1;
+    switch ((a ? 1 : 0) + (b ? 2 : 0) + (c ? 4 : 0) + (d ? 8 : 0)) {
+      case 1: go(N, W); break; case 2: go(E, N); break; case 4: go(S, E); break; case 8: go(W, S); break;
+      case 3: go(E, W); break; case 6: go(S, N); break; case 12: go(W, E); break; case 9: go(N, S); break;
+      case 14: go(W, N); break; case 13: go(N, E); break; case 11: go(E, S); break; case 7: go(S, W); break;
+      case 5: go(N, W); go(S, E); break; case 10: go(E, N); go(W, S); break;
+    }
+  }
+  const walk = (first: number): void => {
+    const p: number[] = [];
+    let e = first;
+    for (;;) {
+      const k = e >> 1, i = k % n, j = (k - i) / n, f = g[k] / (g[k] - g[e & 1 ? k + n : k + 1]), next = to[e] - 1;
+      p.push((i + 0.5 + (e & 1 ? 0 : f)) * cell - half, (j + 0.5 + (e & 1 ? f : 0)) * cell - half);
+      to[e] = 0;
+      if (next === first) { p.push(p[0], p[1]); break; }
+      if (next < 0) break;
+      e = next;
+    }
+    if (p.length >= 8) out.push(p);
+  };
+  for (const e of begun) if (!from[e] && to[e]) walk(e);
+  for (const e of begun) if (to[e]) walk(e);
+  return out;
+}
+
+/** Whether the spots of a sheet lie in an area: even and odd crossings, row by row. Calls back with each run of cells. */
+export function fill(rings: ArrayLike<number>[], half: number, n: number, run: (row: number, from: number, to: number) => void): void {
+  const cell = (2 * half) / n, first = new Map<number, number>();
+  let top = n, end = -1;
+  // each side tells the rows it crosses where it does: `next` strings together those of one row, and `first` says where that begins
+  const at: number[] = [], next: number[] = [], cuts: number[] = [];
+  for (const p of rings) for (let i = 0, m = p.length, k = m - 2; i < m; k = i, i += 2) {
+    const a = p[i + 1], b = p[k + 1], lo = a < b ? a : b, hi = a < b ? b : a;
+    if (lo === hi) continue;
+    // (one row more at each end, for what is asked is asked of the row's own middle)
+    for (let j = Math.max(0, Math.floor((lo + half) / cell - 0.5)), to = Math.min(n - 1, Math.ceil((hi + half) / cell - 0.5)); j <= to; j++) {
+      const z = (j + 0.5) * cell - half;
+      if (a > z === b > z) continue;
+      const was = first.get(j);
+      first.set(j, at.length); next.push(was ?? -1);
+      at.push(((p[k] - p[i]) * (z - a)) / (b - a) + p[i]);
+      if (j < top) top = j;
+      if (j > end) end = j;
+    }
+  }
+  for (let j = top; j <= end; j++) {
+    cuts.length = 0;
+    for (let q = first.get(j) ?? -1; q >= 0; q = next[q]) cuts.push(at[q]);
+    if (cuts.length === 2) { if (cuts[0] > cuts[1]) { const c = cuts[0]; cuts[0] = cuts[1]; cuts[1] = c; } } else if (cuts.length > 2) cuts.sort((a, b) => a - b);
+    for (let c = 0; c + 1 < cuts.length; c += 2) { const a = Math.max(0, Math.ceil((cuts[c] + half) / cell - 0.5)), b = Math.min(n - 1, Math.floor((cuts[c + 1] + half) / cell - 0.5)); if (b >= a) run(j, a, b); }
+  }
+}
+
+/** The part of a triangle where f is more than nothing, f lying straight between its corners. Corners are rows of numbers. */
+export function clipped(p: number[][], f: number[]): number[][] {
+  const out: number[][] = [];
+  for (let i = 0; i < p.length; i++) {
+    const j = (i + 1) % p.length, a = f[i] >= 0, b = f[j] >= 0;
+    if (a) out.push(p[i]);
+    if (a !== b) { const t = f[i] / (f[i] - f[j]); out.push(p[i].map((v, k) => v + (p[j][k] - v) * t)); }
+  }
+  return out;
+}

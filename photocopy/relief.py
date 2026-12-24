@@ -1,0 +1,354 @@
+"""The lie of the land finer than its mesh. Ground a mile off is drawn with a point every eight metres and a mountain behind it
+with one every thirty, but many surveys know both far better. What they know goes along as pictures of which way the
+ground faces and how much sky it sees, so that light falls on gullies and ledges the mesh has no points for.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+from scipy import ndimage
+
+from . import column, dress, geo, knolls, rills, surface
+from .raster import Grid
+
+
+def ahead(mid: float, look: float | None, h: np.ndarray | None = None, far: float = 0) -> Grid:
+    """Where the mountains in the picture are: sixteen kilometres square, most of it past the middle ring. `h` is a quick look at the ground of
+    the far ring, `far` half its width: with it the sheet goes to where the peaks stand against the sky, or, for
+    whoever looks down into a canyon, to the buttes below: the ring rounds both off to thirty metres."""
+    half, step = mid * 2, 32.0
+    lean = 0 if look is None else half * .6
+    a = np.radians(look or 0)
+    x0, z0 = np.sin(a) * lean, -np.cos(a) * lean
+    if h is not None:
+        n = h.shape[0]
+        cell, k = 2 * far / n, int(round(half / far * n))
+        x, z = Grid(far, n).centres()
+        d = np.maximum(np.hypot(x, z), cell)
+        gy, gx = np.gradient(h, cell)
+        over = (h - h[n // 2 - 1:n // 2 + 1, n // 2 - 1:n // 2 + 1].mean()) / d  # how high it stands in the picture, or how far below the eye
+        # and only what nothing nearer hides counts
+        way, order = (np.degrees(np.arctan2(x, -z)) % 360).astype(int).ravel(), np.argsort(d, axis=None)
+        order = order[np.argsort(way[order], kind="stable")]
+        clear = np.empty(d.size, bool)
+        for part in np.split(order, np.flatnonzero(np.diff(way[order])) + 1):
+            clear[part] = over.ravel()[part] >= np.maximum.accumulate(over.ravel()[part]) - .004
+        much = clear.reshape(d.shape) * np.clip(np.hypot(gx, gy), 0, 1.2) * np.clip(np.maximum(over, -.7 * over) * 10, 0, 1) / (1 + d / half) * (d > mid)
+        if look is not None:
+            off = np.abs((np.degrees(np.arctan2(x, -z)) - look + 180) % 360 - 180)
+            much *= np.clip((60 - off) / 25, 0, 1)
+        sums = np.pad(much.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+        got = sums[k:, k:] - sums[:-k, k:] - sums[k:, :-k] + sums[:-k, :-k]
+        at = (np.arange(n - k + 1) + k / 2) * cell - far
+        got = got - (.12 * much.sum() + 10) * np.hypot(at[None] - x0, at[:, None] - z0) / far  # not for a trifle
+        r, c = np.unravel_index(got.argmax(), got.shape)
+        x0, z0 = at[c], at[r]
+    return Grid(half, 2048, float(round(x0 / step) * step), float(round(z0 / step) * step))
+
+
+def stage(h: np.ndarray | None, near: Grid, mid: float, look: float | None) -> tuple[float, float]:
+    """Where the finer sheet that cliffs are cut from should lie, half as wide as the middle ring and always with the near ring on it: ahead of the lens,
+    and shifted to take in the great walls there. `h` is a quick look at the ground of the middle ring."""
+    step = mid / 512
+    lean = 0 if look is None else mid * .34
+    a = np.radians(look or 0)
+    x0, z0 = np.sin(a) * lean, -np.cos(a) * lean
+    snap = lambda x, z: (float(round(x / step) * step), float(round(z / step) * step))
+    if h is None:
+        return snap(x0, z0)
+    n = h.shape[0]
+    cell = 2 * mid / n
+    x, z = Grid(mid, n).centres()
+    gy, gx = np.gradient(h, cell)
+    s = np.hypot(gx, gy)
+    wall = np.clip((s - .9) / .5, 0, 1) * s  # so much face to a cell
+    d = np.hypot(x, z)
+    if look is not None:
+        off = np.abs((np.degrees(np.arctan2(x, -z)) - look + 180) % 360 - 180)
+        wall *= .1 + .9 * np.clip((60 - off) / 25, 0, 1)
+    wall /= 1 + (d / mid) ** 2
+    sums = np.pad(wall.cumsum(0).cumsum(1), ((1, 0), (1, 0)))
+    k, most, best = n // 2, mid / 2 - near.half, None  # the sheet is half the ring, in cells of h
+    for j in range(0, n - k + 1, 2):
+        for i in range(0, n - k + 1, 2):
+            cx, cz = (i + k / 2) * cell - mid, (j + k / 2) * cell - mid
+            if abs(cx - near.cx) > most or abs(cz - near.cz) > most:
+                continue
+            got = sums[j + k, i + k] - sums[j, i + k] - sums[j + k, i] + sums[j, i]
+            score = got - (.12 * wall.sum() + 20) * np.hypot(cx - x0, cz - z0) / mid  # not for a trifle
+            if best is None or score > best[0]:
+                best = score, cx, cz
+    return snap(best[1], best[2])
+
+
+def seat(g: Grid, dem, sat, e0: float) -> dict:
+    x, z = g.centres()
+    return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)
+
+
+def crisp(w, ask) -> None:
+    """The mountains ahead twice as fine as they are drawn: a gully five kilometres off is two pixels wide, and a point every eight metres smears it over four. The shape is not needed so
+    fine, only which way it leans, and `ask` gives the ground of any grid. Where the survey is no finer there is nothing to ask for."""
+    a = w.data["ahead"]
+    if np.median(a["native"]) > .45 * a["grid"].cell:
+        return
+    g = a["grid"]
+    if (got := ask(Grid(g.half, 2 * g.n, g.cx, g.cz))) is not None:
+        a["was"], a["crisp"] = a["ground"], got.height.astype(np.float32)
+
+
+def _leans(a: dict) -> np.ndarray:
+    """Two grey squares one under the other: how far the ground leans to x and to z, twice as fine as the sheet, with all that was done to the sheet since."""
+    more = ndimage.zoom(a["ground"] - a["was"], 2, order=1, grid_mode=True, mode="nearest")
+    gy, gx = np.gradient(a["crisp"] + more, a["grid"].cell / 2)
+    up = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    return np.concatenate([np.clip((.5 - .5 * q * up) * 255 + .5, 0, 255).astype(np.uint8) for q in (gx, gy)])
+
+
+OVER = {"near": (1, "sheet"), "far": (2, "ahead")}  # each finer sheet, by the ring that it lies over
+RIM = .06  # of its half, over which it settles into that ring
+
+
+HARD = {"granite", "gneiss", "basalt", "quartzite", "slate"}
+
+
+def clefts(h: np.ndarray, cell: float, native: float) -> np.ndarray:
+    """How much deeper the gullies of a rock wall go than a map of heights has them, metres. A cleft a few metres wide between two slabs has walls that stand upright, and
+    its floor sees little of the sky: the map has one height for all of it, or none, and leaves a dent. So a dent on a steep wall that is long and narrow is cut on down."""
+    fine, d = ndimage.gaussian_filter(h, max(.7, .5 * native / cell)), np.zeros_like(h)
+    broad = ndimage.gaussian_filter(h, 30 / cell)
+    gy, gx = np.gradient(broad, cell)
+    own = (h - broad).astype(np.float64)  # (a kernel cut short adds up to a little more than nought, and that times a mountain is metres)
+    steep = np.clip((np.hypot(gx, gy) - .75) / .5, 0, 1)
+    if not steep.any():
+        return d
+    for wide, most in ((9, 7.0), (22, 11.0)):
+        if wide < 2 * cell:
+            continue
+        # across the slope a gully is a hollow; down it, a step is one as well, and that is a ledge
+        n = np.maximum(np.hypot(gx, gy), 1e-3)
+        s = ndimage.gaussian_filter(h, wide / cell / 2)
+        xx, zz, xz = (ndimage.gaussian_filter(own, wide / cell / 2, order=o) / cell**2 for o in ((0, 2), (2, 0), (1, 1)))
+        ax, az = -gy / n, gx / n
+        across = (xx * ax * ax + zz * az * az + 2 * xz * ax * az) * wide * wide / 8  # metres that it lies under a line from side to side
+        out = np.clip((across - .05 * wide) / (.12 * wide), 0, 1)
+        d = np.maximum(d, most * out * out * (3 - 2 * out) * np.clip((s - fine) / (.08 * wide) + .6, 0, 1))
+    return (d * steep).astype(np.float32)
+
+
+def drained(h: np.ndarray, d: np.ndarray, cell: float) -> np.ndarray:
+    """`d`, what is cut out of the ground `h`, without the pits in it. Water and falling stones made a cleft, so it runs on down to where they leave it: what would be a hole with a rim
+    all round is cut no deeper than its lowest side, and a dent that is not much longer than broad was none."""
+    import cv2
+    lab, n = ndimage.label(d > .5, np.ones((3, 3)))
+    if not n:
+        return d
+    i = np.arange(1, n + 1)
+    tall = ndimage.maximum(h, lab, i) - ndimage.minimum(h, lab, i)
+    size = np.bincount(lab.ravel(), minlength=n + 1)[1:] * cell**2
+    keep = np.clip((tall / np.sqrt(size) - 1.4) / .8, 0, 1) * np.clip((tall - 25) / 25, 0, 1)
+    share = np.concatenate([[1], keep])[lab].astype(np.float32)
+    d = d * np.where(lab > 0, share, np.minimum(1, ndimage.minimum_filter(share, 3)))
+    low = (h - d).astype(np.float32)
+    cut = ndimage.binary_dilation(d > .01)
+    full, square = np.where(cut, 1e6, low).astype(np.float32), np.ones((3, 3), np.uint8)
+    for _ in range(400):
+        now = np.where(cut, np.maximum(low, cv2.erode(full, square) + .15 * cell), low).astype(np.float32)
+        if np.array_equal(now, full):
+            break
+        full = now
+    return np.clip(h - full, 0, d).astype(np.float32)
+
+
+def run_on(h: np.ndarray, d: np.ndarray, cell: float, long: float = 220.0) -> np.ndarray:
+    """`d`, what is cut out of the ground `h`, with every cleft carried on down the fall line below its lowest end, shallower and shallower, as far as the wall is steep: what comes down a cleft
+    goes on down the wall and has worn that too. Without this a cleft was a pit in the middle of a wall, and with its pits taken out there was none."""
+    from scipy.spatial import cKDTree
+    lab, n = ndimage.label(d > 1.5, np.ones((3, 3)))
+    if not n:
+        return d
+    low, soft = h - d, ndimage.gaussian_filter(h, 14 / cell)
+    gz, gx = np.gradient(soft, cell)
+    deep, tall = ndimage.maximum(d, lab, np.arange(1, n + 1)), ndimage.maximum(h, lab, np.arange(1, n + 1)) - ndimage.minimum(h, lab, np.arange(1, n + 1))
+    at, much = [], []
+    for k in np.flatnonzero((deep > 4) & (tall > 40)):
+        p = np.array(ndimage.minimum_position(low, lab, k + 1), float)
+        r, c = p.round().astype(int)
+        most, way = .85 * float(d[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3].max()), None
+        for t in np.arange(0, long, cell * .7):
+            r, c = p.round().astype(int)
+            if not (2 < r < h.shape[0] - 3 and 2 < c < h.shape[1] - 3):
+                break
+            v = np.array([-gz[r, c], -gx[r, c]])
+            fall = float(np.hypot(*v))
+            if fall < .45:
+                break
+            way = v / fall if way is None else way * .6 + v / fall * .4  # (it does not turn at once)
+            way /= max(float(np.hypot(*way)), 1e-6)
+            at.append(p.copy()), much.append(most * (1 - t / long))
+            p = p + way * .7
+    if not at:
+        return d
+    box = np.zeros(h.shape, bool)
+    at = np.asarray(at)
+    i = at.round().astype(int)
+    box[i[:, 0], i[:, 1]] = True
+    broad = max(7.0 / cell, 1.4)
+    r, c = np.nonzero(ndimage.binary_dilation(box, iterations=int(broad) + 1))
+    far, k = cKDTree(at).query(np.stack([r, c], 1))
+    out = d.copy()
+    out[r, c] = np.maximum(out[r, c], np.asarray(much)[k] * np.clip(1 - (far / broad) ** 2, 0, 1))
+    return out.astype(np.float32)
+
+
+def cleave(w) -> None:
+    kind = w.fact("rock")
+    if w.data.get("column") or not kind or kind.value not in HARD:
+        return
+    cut = 0.0
+    for key in ("sheet", "ahead"):
+        a = w.data.get(key)
+        if a is None or (native := float(np.median(a["native"]))) > 6:
+            continue
+        d = clefts(a["ground"], a["grid"].cell, native)
+        d = drained(a["ground"], run_on(a["ground"], d, a["grid"].cell), a["grid"].cell)
+        a["ground"] = a["ground"] - d
+        cut = max(cut, float((d > 2).sum()) * a["grid"].cell**2 / 1e4)
+    if cut:
+        w.note("clefts in the mountain walls", "inferred", "", f"where the survey has a gully in a wall it is cut deeper, up to 11 m, over {cut:.0f} ha: a map of heights cannot show one with upright sides")
+
+
+def settle(w) -> None:
+    """Which of the finer sheets are to be drawn as ground of their own, `w.data["lands"]`: those of a survey that knows ridges and ledges which the
+    ring under them is a pixel or more off. What the build has since done to the ring (a road laid, a bed cut) goes for them too."""
+    w.data["lands"] = {}
+    for name, (r, key) in OVER.items():
+        a, was = w.data.get(key), (w.data.get("lay") or {}).get(r)
+        if a is None or was is None or np.median(a["native"]) > .5 * w.grids[r].cell:
+            continue
+        g, ring = a["grid"], w.grids[r]
+        x, z = g.centres()
+        now = ring.sample(w.ground[r], x, z).astype(np.float32)
+        off = np.percentile(np.abs(a["ground"] - now)[::3, ::3], 95)
+        if off < .0006 * (.45 * g.half):
+            continue
+        done = ring.sample(w.ground[r] - was, x, z).astype(np.float32)
+        kept = np.clip((.6 - np.abs(done)) / .3, 0, 1)  # a road or a river's bed is as the ring has it
+        edge = np.maximum(np.abs(x - g.cx), np.abs(z - g.cz)) / g.half
+        kept *= np.clip((1 - edge) / RIM, 0, 1)
+        w.data["lands"][name] = dict(ring=r, grid=g, ground=(now + (a["ground"] + done - now) * kept).astype(np.float32))
+
+
+def more(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """What the finer sheets say beyond the rings at these points."""
+    out, free = np.zeros(np.shape(x)), np.ones(np.shape(x), bool)
+    lands = w.data.get("lands") or {}
+    for r, ring in enumerate(w.grids):
+        for a in lands.values():
+            if a["ring"] == r and (m := free & a["grid"].contains(x, z, a["grid"].cell)).any():
+                m &= ring.contains(x, z, ring.cell)
+                out[m] = a["grid"].sample(a["ground"], x[m], z[m]) - ring.sample(w.ground[r], x[m], z[m])
+        free &= ~ring.contains(x, z, ring.cell)
+    return out
+
+
+def slopes(h: np.ndarray, cell: float) -> tuple[np.ndarray, np.ndarray]:
+    """How steep the ground is next to its surroundings, and where it is a mountainside at all."""
+    gy, gx = np.gradient(ndimage.gaussian_filter(h, 1), cell)
+    s = np.arctan(np.hypot(gx, gy))
+    broad = ndimage.gaussian_filter(s, 150 / cell)
+    return s - broad, (broad > .35) & (broad < 1.3)
+
+
+def layered(h: np.ndarray, cell: float) -> float | None:
+    """Whether the land is built of flat beds, 0 to 1: hard ones make cliffs and soft ones make benches, at one height for miles.
+    So how much of the slope can be told from the height alone? Granite and folded rock give about a fifth, the Grand Canyon half."""
+    d, on = slopes(h, cell)
+    k, got = int(1024 / cell), []
+    for j in range(0, h.shape[0], k):
+        for i in range(0, h.shape[1], k):
+            m = on[j:j + k, i:i + k]
+            if m.mean() < .3:
+                continue
+            y, v = h[j:j + k, i:i + k][m], d[j:j + k, i:i + k][m]
+            q = ((y - y.min()) / 8).astype(int)
+            n = np.bincount(q)
+            mean = np.bincount(q, v) / np.maximum(n, 1)
+            got.append(float((n * (mean - v.mean()) ** 2)[n > 30].sum() / max(((v - v.mean()) ** 2).sum(), 1e-6)))
+    return float(np.clip((np.median(got) - .24) / .16, 0, 1)) if len(got) > 1 else None
+
+
+def _picture(h: np.ndarray, cell: float) -> np.ndarray:
+    """Three grey squares one under another: how far the ground leans to x, to z, and how much of the sky it sees."""
+    gy, gx = np.gradient(h, cell)
+    up = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    q = np.concatenate([.5 - .5 * gx * up, .5 - .5 * gy * up, surface.sky_view(h, cell, 30 * cell, 8)])
+    return np.clip(q * 255 + .5, 0, 255).astype(np.uint8)
+
+
+def _near(w, a: dict) -> np.ndarray | None:
+    """Layered land's beds on the finer sheet, which the middle ring has too few points for; and every bush, wash and ledge, where a picture from the
+    air has them."""
+    air = w.data.get("aerial_sheet")
+    hills = w.data.get("unsorted") if air is None and np.median(a["native"]) < 6 else None
+    if not w.data.get("column") and air is None and hills is None:
+        return None
+    g, o = a["grid"], w.grids[1]
+    x, z = g.centres()
+    was = np.stack([o.sample((w.data["colours"][1] if hills is None else hills)[..., b], x, z) for b in range(3)], -1).astype(np.float32)
+    kinds = w.data["classes"][1]
+    f = kinds.shape[0] / o.n
+    j, i = (np.clip(np.rint((q + .5) * f - .5).astype(int), 0, kinds.shape[0] - 1) for q in o.rc(x, z))
+    kinds = kinds[j, i]
+    if hills is not None:
+        was = knolls.sheet(w, a, was, kinds)
+    c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
+    return rills.paint(a, c) if air is None else rills.paint(a, surface.sharper(c, air, g.cell), .5)  # (the picture has the brush that really stands there)
+
+
+def _far(w, a: dict) -> np.ndarray | None:
+    """The satellite's own ten metres for the far ring's colours, which are stored at thirty."""
+    g, o = a["grid"], w.grids[2]
+    if a["sat"] is None or w.data["sats"][2] is None:
+        return None
+    x, z = g.centres()
+    told = dress.dress(w.data["colours"][2], w.data["classes"][2], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
+    j, i = (np.clip(np.rint(q).astype(int), 0, o.n - 1) for q in o.rc(x, z))
+    kinds = w.data["classes"][2][j, i]
+    s = surface.relight(a["sat"], kinds, a["ground"], g.cell)
+    c = np.stack([o.sample(told[..., b], x, z) for b in range(3)], -1)
+    soft = lambda q: ndimage.gaussian_filter(q, (12, 12, 0))
+    c = np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92)
+    if knolls.scraped(w):
+        c = knolls.heath(c, np.isin(kinds, knolls.SOFT), a["ground"], g.cell, 80)
+    return rills.paint(a, column.paint(w, g, a["ground"], c, kinds, a["sat"]))
+
+
+def paint(w, out, name: str) -> str | None:
+    from .bundle import srgb8
+    a = w.data.get(dict(near="sheet", far="ahead")[name])
+    c = dict(near=_near, far=_far)[name](w, a) if a else None
+    return None if c is None else out.image(f"colour_{name}", srgb8(c), 84)
+
+
+def pack(w, out) -> list[dict]:
+    """The bundle's `reliefs`, finest first: only where the survey has more to say than the ring under it."""
+    got = []
+    for name, a, ring in (("near", w.data.get("sheet"), 1), ("far", w.data.get("ahead"), 2)):
+        if a is None:
+            continue
+        g, native = a["grid"], float(np.median(a["native"]))
+        fine, land = native < .75 * w.grids[ring].cell, (w.data.get("lands") or {}).get(name)
+        c = paint(w, out, name)
+        if land:  # drawn as ground of its own, whose shape says how light falls on it
+            h = w.data.get("under", {}).get(name, land["ground"])
+            sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
+            faced = name == "near" and w.data.get("column") and w.data.get("cliffs")  # layered land's slopes between its walls are drawn with these, and their ledges are thinner than that mesh
+            ledges = dict(ledges=out.image("lie_near", _picture(a["ground"], g.cell), 82)) if faced else {}
+            if a.get("crisp") is not None:
+                ledges["leans"] = out.image(f"leans_{name}", _leans(a), 70)
+            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky, **ledges))
+        elif fine or c:
+            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
+                            colour=c))
+    return got

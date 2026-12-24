@@ -1,0 +1,142 @@
+"""What the ground is made of, told from land cover, the picture from the air and the laser."""
+
+import numpy as np
+
+from photocopy import surface
+
+
+def test_land_covers_lose_their_ten_metre_squares():
+    """A bank of grass by a gravel bar, told in squares, with a picture from the air that has the true winding line and a clearing no square knew of."""
+    n = 256
+    yy, xx = np.mgrid[:n, :n]
+    line = 128 + 9 * np.sin(xx / 23)
+    true = np.where(yy < line, 30, 60)
+    told = np.kron(np.where(np.add.reduceat(np.add.reduceat(true == 30, np.arange(0, n, 8), 0), np.arange(0, n, 8), 1) > 32, 30, 60), np.ones((8, 8), int)).astype(np.uint8)
+    seen = np.where((true == 30)[..., None], [.05, .09, .035], [.3, .27, .23]).astype(np.float32)
+    got = surface.settled(1.0, told, seen)
+    assert (got != true).mean() < .4 * (told != true).mean()
+    alone = surface.settled(1.0, told)
+    runs = lambda k: np.mean([(np.diff(np.argmax(k == 60, 0)) == 0).mean()])
+    assert runs(alone) < .7 * runs(told)  # it wanders where nothing was seen
+    seen[60:75, 100:120] = [.3, .27, .23]
+    assert (surface.opened(1.0, got, seen)[63:72, 103:117] == 60).all()
+    wood = np.full((n, n), 10, np.uint8)
+    top = np.zeros((n, n), np.float32)
+    top[40:60, 40:60] = 9
+    out = surface.opened(1.0, wood, np.broadcast_to(np.float32([.05, .09, .035]), (n, n, 3)), top)
+    assert out[50, 50] == 10 and out[150, 150] == 30
+
+
+def test_a_shadow_in_the_picture_from_the_air_is_not_the_colour_of_the_ground():
+    rng = np.random.default_rng(3)
+    grass = np.array([.46, .47, .36], np.float32) * (1 + .05 * rng.standard_normal((200, 200, 1)).astype(np.float32))
+    seen = grass.copy()
+    seen[80:104, 60:140] = grass[80:104, 60:140] * [.28, .33, .46]  # behind a row of trees: dark, and lit by the sky alone
+    out = surface.sunlit(seen, .5)
+    shade, about = out[84:100, 64:136].mean((0, 1)), out[:60].mean((0, 1))
+    assert np.all(np.abs(shade / about - 1) < .15)
+    assert np.allclose(out[:60], seen[:60], atol=.01)  # and what lay in the sun is left as it was
+
+
+def test_dry_ground_in_a_square_of_water_is_what_the_nearest_land_is():
+    cover = np.full((40, 40), 30, np.uint8)
+    cover[:, 20:] = 80
+    wet = np.zeros((40, 40), bool)
+    wet[:, 26:] = True
+    out = surface.ashore(cover, wet)
+    assert (out[:, 20:26] == 30).all() and (out[:, 26:] == 80).all()
+
+
+def test_snow_of_a_mountain_starts_where_it_lies_and_not_where_a_far_ring_dips_under_the_horizon():
+    from types import SimpleNamespace as S
+
+    n = 64
+    up = np.linspace(0, 1500, n)[:, None] * np.ones((1, n))
+    k = np.where(up > 1000, surface.SNOW, surface.ROCK)
+    k[:, ::3] = surface.ROCK
+    c = np.where((k == surface.SNOW)[..., None], surface.ALBEDO[surface.SNOW], np.array([.02, .05, .02]))
+    w = S(grids=[S(cell=8)] * 4, ground=[up, up, up, up - 900], data=dict(classes=[k] * 4, colours=[c] * 4))
+    doc = surface.patchy(w)
+    assert 800 < doc["low"] < 1050
+    grey = np.array(doc["bare"])
+    assert grey.min() > .05 and np.ptp(grey) < .1  # a shadow under a wood is no colour for rock
+    w.data["classes"] = [np.full((n, n), surface.ROCK)] * 4
+    assert surface.patchy(w) is None
+
+
+def test_no_dry_land_is_teal():
+    c, k = np.full((64, 64, 3), (.14, .11, .07), np.float32), np.full((64, 64), surface.SOIL, np.uint8)
+    c[20:30, 20:30] = (.01, .12, .14)
+    c[40:50, 40:50] = (.05, .09, .02)  # grass may be green
+    got = surface.earthly(c, k)
+    assert got[25, 25, 0] > got[25, 25, 2] and np.allclose(got[45, 45], c[45, 45]) and np.allclose(got[0, 0], c[0, 0])
+
+
+def test_rock_at_a_wood_s_edge_is_the_hue_of_the_rock():
+    k = np.full((256, 256), surface.FOREST, np.uint8)
+    k[:, :128] = surface.ROCK
+    c = np.where((k == surface.ROCK)[..., None], np.array([.30, .29, .27]), np.array([.05, .08, .03])).astype(np.float32)
+    c[:, 120:128] = (.12, .18, .11)  # a square of the satellite's with some of both
+    out = surface.bare_edges(c, k, 1.0)
+    assert np.all(out[50:200, 124, 1] < 1.08 * out[50:200, 124, 0])
+    assert np.allclose(out[50:200, 124] @ [.3, .6, .1], c[50:200, 124] @ [.3, .6, .1], rtol=.02)
+    assert np.allclose(out[:, 128:], c[:, 128:]) and np.allclose(out[:, :100], c[:, :100])
+
+
+def test_a_street_is_as_wide_as_the_tracks_in_it():
+    from types import SimpleNamespace
+
+    import shapely
+    piece = lambda kind, c, y: SimpleNamespace(props={"subtype": kind, "class": c}, geom=shapely.LineString([(0, y), (80, y)]))
+    street, lane, far = piece("road", "residential", 0), piece("road", "residential", 40), piece("rail", "tram", 48)
+    surface.fit_roads([street, lane, piece("rail", "tram", -1.5), piece("rail", "tram", 2.9), far], [], "PT")
+    assert street.props["tracks"] and street.props["fits"] >= 2 * 2.9 + 2.7
+    assert "tracks" not in lane.props and lane.props["fits"] < street.props["fits"]
+
+
+def test_the_sea_leaves_no_turquoise_on_dry_rocks():
+    sat = np.full((200, 200, 3), (.22, .20, .17), np.float32)
+    wet = np.zeros((200, 200), bool)
+    wet[:, :80] = True
+    sat[:, :95] = (.05, .22, .24)
+    sat[150:, 95:] = (.10, .18, .05)
+    got = surface.undyed(sat, wet, 4.0)
+    assert (got[wet] == sat[wet]).all() and np.allclose(got[:, 130:], sat[:, 130:])
+    dry = got[20:120, 82:93]
+    assert (dry[..., 0] > dry[..., 2]).all()
+    assert surface.undyed(sat, ~wet & False, 4.0) is sat
+
+
+def test_a_beach_goes_on_to_the_foot_of_its_cliff():
+    k = np.full((60, 60), surface.GRASS, np.uint8)
+    sand, face = np.zeros((60, 60), bool), np.zeros((60, 60), bool)
+    sand[:, :20], face[:, 34:38] = True, True
+    high = np.where(np.arange(60) < 34, 4., 40.) * np.ones((60, 1))
+    got = surface.to_the_foot(k, sand, face, high, np.zeros((60, 60)), 1.0)
+    assert (got[:, 21:34] == surface.SAND).all() and (got[:, 38:] == surface.GRASS).all()
+    assert (surface.to_the_foot(k, sand, face & False, high, np.zeros((60, 60)), 1.0) == k).all()
+
+
+def test_under_the_trees_of_a_suburb_lies_lawn_and_round_a_cabin_a_wood():
+    import shapely
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(128, 256)
+    k, flat = np.full((256, 256), surface.FOREST, np.uint8), np.zeros((256, 256), np.float32)
+    rows = [Feature(shapely.box(x - 7, z - 5, x + 7, z + 5), {}) for x in range(-110, 111, 24) for z in range(-100, 101, 40)]
+    lawn = surface.under_garden_trees(g, k, flat, {"building": rows})
+    middle = lawn[64:192, 64:192]
+    assert (middle == surface.GRASS).mean() > .9
+    assert (surface.under_garden_trees(g, k, flat + 1, {"building": rows}) == surface.FOREST).all()  # not on a hillside
+    assert (surface.under_garden_trees(g, k, flat, {"building": rows[30:32]}) == surface.FOREST).all()
+
+
+def test_a_building_site_in_the_middle_of_a_city_is_no_meadow():
+    import shapely
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(128, 256)
+    site = Feature(shapely.box(-30, -20, 30, 20), {"class": "construction"})
+    blocks = [Feature(shapely.box(x, z, x + 40, z + 40), {}) for x in range(-128, 100, 56) for z in range(-128, 100, 56) if not (-60 < x < 40 and -50 < z < 30)]
+    k = lambda b: surface.classify(g, np.full((256, 256), 50, np.uint8), np.zeros((256, 256), np.float32), {"land_use": [site], "building": b})[118:138, 108:148]
+    assert (k(blocks) == surface.PAVING).all() and (k([]) == surface.SOIL).all()

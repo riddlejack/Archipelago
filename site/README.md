@@ -1,0 +1,46 @@
+# The shared world's site
+
+One page: a globe with a search, a rough draft of any place made in the visitor's own browser, and a prompt that hands the place to somebody's coding agent to be made better. All of it is static files. There is no server of ours, no account and no counting of visitors.
+
+    npm ci && (cd ../viewer && npm ci)
+    npm run build                     # dist/
+    node tools/serve.mjs --data DIR   # http://127.0.0.1:8080, DIR holding kits/, lib/ and places/
+
+What a host has to serve, beside `dist/`:
+
+| where | what | made by |
+| --- | --- | --- |
+| `data/kits/`, `data/lib/` | what each region has in common, and the files it names | `python -m photocopy.kits all`; after a change to `photocopy/library`, `python -m photocopy.kits renew`, or trees of the old kind stop drafts from opening |
+| `data/places/` | the place search | `tools/places.py` |
+| `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
+| `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |
+
+The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS). `VITE_HOME=https://the.site npm run build` puts the picture of a link (`card.jpg`, made by `tools/card.py`) into the page's head.
+
+| file | |
+| --- | --- |
+| `src/main.ts` | the three states of the page (the globe, on the way, in the place), its addresses, the lamp that turns the drawing into the place |
+| `src/earth.ts`, `map.ts`, `map-worker.ts` | the globe (viewer/src/atlas.ts) with lights on it, and closer in a map of every street out of Overture's own tiles |
+| `src/finder.ts`, `search.ts` | the search: names from our own files, street addresses from Photon, only when Enter is pressed |
+| `src/world.ts` | from straight above down to where one stands; what a finger points at in a place |
+| `src/panel.ts`, `prompt.ts` | "Make it better" |
+| `view.html` | the viewer, opened in a frame by viewer/src/stage.ts; going past the edge of a place asks for a draft of the next one |
+
+Addresses: `/?at=LAT,LON&name=NAME`, with `#v=…` for an exact view and hour (Share makes these), and `&ride=led` to be taken along the streets. Names that come in an address may have been written by anybody. They are cut down to letters, numbers and plain points before they go into the page or the prompt (`plain` in `src/places.ts`), and always set as text.
+
+`?stub` plays a draft with a finished world: `node tools/serve.mjs --stub WORLD`.
+
+## Putting it up
+
+`node tools/pack.mjs out --data DIR` lays everything a host serves in `out/site`. `host/` has the settings for Cloudflare (Workers static assets):
+
+| | |
+| --- | --- |
+| `host/wrangler.jsonc` | a private preview. `gate.js` stands before every file and lets in only who opens `https://HOST/?key=KEY` once; a cookie remembers it for 30 days. `KEY` is a secret of 20 letters or more (`wrangler secret put KEY`). Without one the door stays shut |
+| `host/wrangler.public.jsonc` | the public site: files only, no code, so requests cost nothing |
+| `host/_headers` | how long browsers keep what |
+
+    npx wrangler dev -c host/wrangler.jsonc       # here, with KEY=… in host/.dev.vars (not in git)
+    npx wrangler deploy -c host/wrangler.jsonc    # needs CLOUDFLARE_API_TOKEN
+
+Finished worlds don't go along: `python -m photocopy publish --host r2` sends them to a bucket (earth/README.md).

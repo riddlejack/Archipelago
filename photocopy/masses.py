@@ -1,0 +1,294 @@
+"""The masses a landmark is made of: each an outline, a foot, an eave and a roof, and what part it plays.
+
+They come from the map's building parts where somebody drew them, from the laser where it flew, and otherwise from the
+outline alone (churches.py). They may stand in one another: only what shows above a neighbour gets windows.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+import numpy as np
+import shapely
+
+from . import buildings as B
+from . import ornament as o
+from . import roofs
+from .roofs import FLAT, GABLE, HIP, SHED, Block, rings
+
+
+@dataclass
+class Mass:
+    poly: object
+    foot: float  # where its walls start
+    eave: float
+    planes: list  # as in roofs.Block
+    kind: int = FLAT
+    role: str = "body"  # body, aisle, apse, transept, tower, drum, lantern, porch, column, deck, pole
+    cap: str | None = None  # a roof that is not flat planes: dome, onion, cone, needle ...
+    rise: float = 0.0  # of the cap
+    tags: dict = field(default_factory=dict)
+    block: Block = None
+
+    def __post_init__(self):
+        self.block = Block(self.poly, self.planes, self.kind)
+
+    def top(self, x, z):
+        return np.full(np.shape(x), self.eave) if self.cap else self.block.top(x, z)
+
+    @property
+    def peak(self) -> float:
+        xy = np.asarray(self.poly.exterior.coords)[:, :2]
+        c = self.poly.centroid
+        return self.eave + self.rise if self.cap else max(self.eave, float(np.max(self.block.top(*np.vstack([xy, (xy[:-1] + xy[1:]) / 2, [[c.x, c.y]]]).T))))
+
+
+def flat(poly, foot, eave, **k) -> Mass:
+    return Mass(poly, foot, eave, [(0.0, 0.0, eave)], FLAT, **k)
+
+
+def corners(poly) -> np.ndarray:
+    return rings(poly)[0]
+
+
+def gable(poly, foot, eave, rise, ang, hipped=False, **k) -> Mass:
+    """A ridge running along bearing ang, over the whole width of the outline."""
+    xy = np.asarray(poly.exterior.coords)[:, :2]
+    c, s = math.cos(ang), math.sin(ang)
+    u, v = xy @ (c, s), xy @ (-s, c)
+    w = max((v.max() - v.min()) / 2, 0.5)
+    m = rise / w
+    P = [(-s * m, c * m, eave - m * v.min()), (s * m, -c * m, eave + m * v.max())]
+    if hipped:
+        P += [(c * m, s * m, eave - m * u.min()), (-c * m, -s * m, eave + m * u.max())]
+    return Mass(poly, foot, eave, P, HIP if hipped else GABLE, **k)
+
+
+def hip(poly, foot, eave, slope, most=99.0, free=None, apex=False, **k) -> Mass:
+    """A roof rising inward from every edge of an outline that bulges everywhere (its hull stands in for it). `free` says which
+    edges, by their middle and outward normal, have an eave; `apex` brings all to one point `most` up."""
+    hull = shapely.convex_hull(poly) if poly.area < 0.995 * shapely.convex_hull(poly).area else poly
+    r = corners(hull.simplify(0.05))
+    ctr = np.array([hull.centroid.x, hull.centroid.y])
+    P = []
+    for i in range(len(r)):
+        a, b = r[i], r[(i + 1) % len(r)]
+        L = math.hypot(*(b - a))
+        if L < 0.15:
+            continue
+        n = np.array([-(b - a)[1], (b - a)[0]]) / L
+        if free is not None and not free((a + b) / 2, n):
+            continue
+        m = most / max(float((a - ctr) @ n), 0.3) if apex else slope
+        P.append((-n[0] * m, -n[1] * m, eave + m * float(a @ n)))
+    if not P:
+        return flat(poly, foot, eave, **k)
+    if not apex and most < 90:
+        P.append((0.0, 0.0, eave + most))
+    return Mass(poly, foot, eave, P, HIP, **k)
+
+
+def shed(poly, foot, eave, rise, n, **k) -> Mass:
+    """One slope, falling toward n."""
+    xy = np.asarray(poly.exterior.coords)[:, :2]
+    t = xy @ np.asarray(n)
+    m = rise / max(t.max() - t.min(), 0.5)
+    return Mass(poly, foot, eave, [(-n[0] * m, -n[1] * m, eave + m * float(t.max()))], SHED, **k)
+
+
+def compact(poly) -> float:
+    """1 for a circle, 0.785 for a square, little for a sliver."""
+    return 4 * math.pi * poly.area / poly.length ** 2
+
+
+def rounded(poly) -> bool:
+    return len(poly.exterior.coords) > 8 and compact(poly) > 0.86
+
+
+# ------------------------------------------------------------------------------------------------ from building parts
+
+def from_parts(j, parts: list, guess: float) -> list[Mass]:
+    """What the map's own three-dimensional parts say. `parts` is [(tags, outline)]."""
+    out, lit, ground = [], [], j.ground
+    total = j.tags.get("height") or guess
+    tallest = max([q.get("height") or 0 for q, _ in parts] + [total])
+    for q, poly in parts:
+        h, lo = q.get("height"), q.get("min_height") or 0.0
+        side = math.sqrt(poly.area)
+        if h is None:
+            h = (q["num_floors"] * 3.4 if q.get("num_floors") else None)
+        if h is None:
+            h = total if poly.area > 0.3 * j.poly.area else min(total * 1.35, total + side * 2)
+        if h - lo < 0.6 and poly.area < 12:
+            continue  # a column's plinth; the column brings its own
+        if poly.area < 0.5 and h > 8:
+            out.append(flat(poly, ground + lo, ground + h, role="pole", tags=q))
+            continue
+        if poly.area < 14 and (h - lo) > 4.5 * side and compact(poly) > 0.7 and not (q.get("roof_height") or 0) > 1:
+            out.append(flat(poly, q["ground"] if q.get("ground") is not None and lo < 1 else ground + lo, ground + h, role="column", tags=q))
+            continue
+        shape, rise = q.get("roof_shape"), q.get("roof_height")
+        r = math.sqrt(poly.area / math.pi)
+        ang, L, W = roofs.principal(poly)
+        if rise is None:
+            rise = {"dome": min(r, h - lo), "onion": min(2.2 * r, 0.6 * (h - lo)), "pyramidal": min(0.9 * side, 0.45 * (h - lo)), "cone": min(1.2 * r, 0.5 * (h - lo)), "gabled": min(0.35 * W, 0.45 * (h - lo)),
+                    "hipped": min(0.3 * W, 0.5 * (h - lo)), "skillion": min(0.25 * W, 0.4 * (h - lo)), "gambrel": 0.35 * W, "half_hipped": 0.35 * W, "round": W / 2, "mansard": 3.0}.get(shape, 0.0)
+        rise = min(rise, h - lo)
+        foot = ground + lo if lo > 0.3 else j.base - 0.4
+        eave, top = ground + h - rise, ground + h
+        k = dict(tags=q)
+        if q.get("roof_direction") is not None and shape in ("gabled", "hipped", "round", "gambrel", "half_hipped"):
+            ang = math.radians(q["roof_direction"])  # it falls that way, so the ridge runs across
+        elif q.get("roof_orientation") == "across":
+            ang += math.pi / 2
+        if shape in ("dome", "onion", "cone", "round") and compact(poly) > 0.7 and shape != "round":
+            m = Mass(poly, foot, eave, [(0, 0, eave)], role="drum", cap=shape, rise=rise, **k)
+        elif shape in ("pyramidal", "cone", "dome") and compact(poly) > 0.5:
+            m = hip(poly, foot, eave, 0, rise, apex=True, **k)
+            m.rise = rise
+        elif shape in ("gabled", "round", "gambrel", "half_hipped", "saltbox"):
+            m = gable(poly, foot, eave, rise, ang, **k)
+        elif shape in ("hipped", "pyramidal", "mansard"):
+            m = hip(poly, foot, eave, 2.2 if shape == "mansard" else 2 * rise / max(W, 1), rise, **k)
+        elif shape == "skillion" or shape == "lean_to":
+            deg = q.get("roof_direction")
+            if deg is not None:
+                n = (math.sin(math.radians(deg)), -math.cos(math.radians(deg)))
+            else:  # away from the middle of the building
+                c, b = poly.centroid, j.poly.centroid
+                v = np.array([c.x - b.x, c.y - b.y])
+                a = [np.array([math.cos(ang + t), math.sin(ang + t)]) for t in (0, math.pi / 2, math.pi, -math.pi / 2)]
+                n = tuple(max(a, key=lambda e: float(e @ v)))
+            m = shed(poly, foot, eave, rise, n, **k)
+        else:
+            m = flat(poly, foot, top, **k)
+        # a little dome over a great one is its lantern's roof, whatever the map leaves open under it
+        if m.role == "drum" and poly.area < 60 and (below := [t.get("height") or 0 for t, b in parts if t.get("roof_shape") in ("dome", "onion") and b.area > 3 * poly.area and b.contains(poly.centroid) and (t.get("height") or 0) <= lo + 1]):
+            if lo - max(below) < 10:
+                m.role, m.foot = "lantern", ground + max(below)
+                lit.append(m)
+        # what part it plays: slim and higher than what is round it, a tower; round on top of others, a drum
+        if m.role == "body":
+            slim = (h - lo) / max(side, 0.5)
+            if lo > 0.55 * h and lo > 9 and compact(poly) > 0.8 and slim > 0.9 and side < 14 and any((t.get("roof_shape") in ("dome", "onion")) and g.area > 3 * poly.area and g.contains(poly.centroid) for t, g in parts):
+                m.role = "lantern"
+            elif side < 15 and slim > 1.9 and compact(poly) > 0.62 and h > 0.42 * tallest and not any(t is not q and g.area > 1.5 * poly.area and (t.get("height") or 0) > h - 1 and g.distance(poly) < 0.5 and (t.get("min_height") or 0) < h - 5 for t, g in parts):
+                m.role = "tower"
+            elif rounded(poly) and lo > 2 and m.kind != FLAT:
+                m.role = "drum"
+            elif lo > 2.5 and h - lo - rise < 5.5 and m.kind == FLAT:
+                m.role = "deck"
+        out.append(m)
+    for m in lit:  # and the thin posts round it are its columns, not crosses
+        round_ = [q for q in out if q.role == "pole" and q.poly.distance(m.poly) < 1]
+        out = [q for q in out if len(round_) < 4 or not any(q is t for t in round_)]
+    # what of the outline no part stands on is a plain body
+    grounded = [m.poly.buffer(0.3) for m in out if m.foot < ground + 1 and m.role != "column"]
+    decks = [m.poly.buffer(0.3) for m in out if m.role == "deck" or m.foot >= ground + 1]
+    rest = j.poly.difference(shapely.unary_union(grounded + (decks if any(m.role == "column" for m in out) else [])))
+    if rest.area > 0.2 * j.poly.area:
+        lows = [m.foot - ground for m in out if m.foot > ground + 2]
+        h = min(min(lows, default=99), guess if not j.tags.get("height") else min(j.tags["height"], guess))
+        for p in roofs._parts(shapely.make_valid(rest.buffer(-0.2).buffer(0.2)) if not grounded else rest.buffer(-0.4).buffer(0.4), 10):
+            p = j.poly if not grounded else p
+            ang, L, W = roofs.principal(p)
+            out.append(gable(p, j.base - 0.4, ground + max(h * 0.72, 3), min(0.4 * W, 5.0), ang))
+            if not grounded:
+                break
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ walls
+
+@dataclass
+class Side:
+    """One stretch of wall and how much of it shows."""
+    a: tuple
+    d: tuple
+    L: float
+    low: float  # above this all of it shows
+    eave: float
+    peak: float
+    party: bool
+    face: int
+    i: int
+
+
+def outline_edges(j):
+    E = []
+    for r in rings(j.poly):
+        d = np.roll(r, -1, 0) - r
+        L = np.hypot(d[:, 0], d[:, 1])
+        E.append((r, d / np.maximum(L, 1e-9)[:, None], L))
+    return tuple(np.concatenate([e[i] for e in E]) for i in range(3))
+
+
+def sides(j, all_: list[Mass], m: Mass, E=None, draw=None, kind=o.BLANK) -> list[Side]:
+    """Walk a mass's walls. `draw` puts the plain wall in the mesh; the dressing is up to who asked."""
+    out = []
+    E = outline_edges(j) if E is None else E
+    info = j.edges if j.edges is not None and len(j.edges) == len(E[2]) else None
+    solid = [q for q in all_ if q is not m and q.role not in ("column", "pole")]
+    for ring in rings(m.poly):
+        n = len(ring)
+        for i in range(n):
+            p, q = ring[i], ring[(i + 1) % n]
+            L = math.hypot(*(q - p))
+            if L < 0.05:
+                continue
+            d = (q - p) / L
+            ts = B._breaks(tuple(p), tuple(q), m.block.planes) if not m.cap else [0.0, 1.0]
+            pts = [p + (q - p) * t for t in ts]
+            ys = [float(m.top(*s)) for s in pts]
+            lows = []
+            for t in (0.06, 0.3, 0.5, 0.7, 0.94):
+                s = p + (q - p) * t + np.array([-d[1], d[0]]) * 0.35
+                k = [float(g.top(*s)) for g in solid if g.foot < max(m.foot, j.ground) + 1.5 and shapely.contains_xy(g.poly, *s)]
+                lows.append(max(k, default=-1e9))
+            least, most = max(min(lows), m.foot), max(max(lows), m.foot)
+            if least >= max(ys) - 0.02:
+                continue
+            k = B._match(tuple(p), tuple(q), E)
+            face, beside = (int(info[k][0]), float(info[k][1])) if k >= 0 and info is not None else (B.SIDE, -1e9)
+            if k < 0 and info is not None and (k := B._match(tuple(p), tuple(q), E, 2.5)) >= 0:  # a mapped part drawn a little off its building
+                face = int(info[k][0])
+            party = beside > min(ys) - 2.0
+            if draw:
+                for a in range(len(ts) - 1):
+                    draw.upright(pts[a], pts[a + 1], least - (0.2 if least > m.foot else 0), ys[a], ys[a + 1], kind, u0=ts[a] * L)
+            out.append(Side(tuple(p), tuple(d), L, max(most, j.ground if m.foot < j.ground + 1 else m.foot, beside if beside > -1e8 and not party else -1e9), min(ys[0], ys[-1]), max(ys), party, face, i))
+    return out
+
+
+def windows(M, s: Side, y0: float, y1: float, n: int, w: float, h: float, foot: float, arch: int, kind=o.WALL, over=None, lift=0.02):
+    """Lay a strip of wall with a row of n windows on a side, between y0 and y1; each w by h, its foot `foot` above y0. The strip
+    stands a hair in front of the plain wall."""
+    if n < 1 or y1 - y0 < 1:
+        return
+    a, b = o.at(s.a, s.d, 0, lift), o.at(s.a, s.d, s.L, lift)
+    r = M.row(0, s.L, y0, y0, y1 - y0, 1, n, B.FRONT, -1, 0, 0, own(w, h, foot, arch), a[0], a[1], s.d[0], s.d[1])
+    M.upright(a, b, y0, y1, y1, kind, r)
+
+
+def own(w: float, h: float, foot: float, arch: int) -> float:
+    """A wall's own windows, packed in the number that ordinary walls keep their shops in, below zero. facade.ts unpacks it."""
+    q = [min(511, max(1, round(w * 20))), min(511, max(1, round(h * 20))), min(15, max(0, round(foot * 4)))]
+    return -float(q[0] + 512 * q[1] + 262144 * q[2] + 4194304 * arch)
+
+
+def roof(j, M, m: Mass, eaves: float, near=True, party=()):
+    """Its planes, with eaves and the boards under them."""
+    if m.cap:
+        return
+    loops = rings(m.poly)
+    e = [[0.0 if (r, i) in party or not near else eaves for i in range(len(ring))] for r, ring in enumerate(loops)]
+    B._roof(j, M, m.block, loops, e, 0.0, near)
+
+
+def soffit(M, m: Mass, kind=o.TRIM):
+    """The underside of what does not reach the ground."""
+    for t in roofs.triangles(m.poly):
+        a = (t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])
+        t = t if a > 0 else t[::-1]
+        M.face([(x, m.foot, z) for x, z in t], (0.0, -1.0, 0.0), kind)

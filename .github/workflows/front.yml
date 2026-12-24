@@ -1,0 +1,86 @@
+# Builds the front places (earth/front.json), the first that a visitor of the site sees, each on a machine of its own, and lays them together.
+# What comes out is the artifact `front`: worlds/, files/, atlas.json and earth/, ready to be laid into the site (site/README.md).
+# It holds no secret, may only read, and sends nothing anywhere.
+name: Front places
+
+on:
+  workflow_dispatch:
+    inputs:
+      places:
+        description: Ids to build (n40w074/dumbo n44e009/manarola); nothing means all of earth/front.json
+        required: false
+  push:
+    branches: [claude/project-thread-vkfffv]
+    paths: [earth/front.json, .github/workflows/front.yml, photocopy/publish.py]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: front-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  which:
+    name: Which
+    runs-on: ubuntu-latest
+    outputs:
+      places: ${{ steps.which.outputs.places }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: earth/front.json, sparse-checkout-cone-mode: false }
+      - id: which
+        env:
+          ASKED: ${{ inputs.places }}
+        run: |
+          if [ -n "$ASKED" ]; then places=$(jq -cn --arg a "$ASKED" '$a | split(" ") | map(select(length > 0))'); else places=$(jq -c . earth/front.json); fi
+          echo "places=$places" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.place }}
+    needs: which
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      max-parallel: 8 # of the twenty machines the account has at a time; the tests of everybody else need some too
+      matrix:
+        place: ${{ fromJSON(needs.which.outputs.places) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: pip install -e .
+      - id: name
+        env:
+          PLACE: ${{ matrix.place }}
+        run: echo "name=${PLACE//\//_}" >> "$GITHUB_OUTPUT"
+      # what a place was measured from doesn't change from one build to the next, and some of its servers take minutes for a picture
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/photocopy
+          key: front-${{ steps.name.outputs.name }}-${{ github.run_id }}
+          restore-keys: front-${{ steps.name.outputs.name }}-
+      - env:
+          PLACE: ${{ matrix.place }}
+          CHROME: /usr/bin/google-chrome
+        run: python -m photocopy publish "$PLACE" --only --out site-out --soft
+      - uses: actions/upload-artifact@v4
+        with: { name: "front-${{ steps.name.outputs.name }}", path: site-out, retention-days: 5, compression-level: 1, if-no-files-found: error }
+
+  together:
+    name: Lay them together
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13", cache: pip, cache-dependency-path: pyproject.toml }
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with: { pattern: front-*, path: parts }
+      - run: python -m photocopy publish --join parts/* --out front
+      - uses: actions/upload-artifact@v4
+        with: { name: front, path: front, retention-days: 14, compression-level: 1 }

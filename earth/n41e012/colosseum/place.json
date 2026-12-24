@@ -1,0 +1,38 @@
+{
+  "photocopy": 1,
+  "name": "Colosseum",
+  "at": [41.890206, 12.492318],
+  "within": 300,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.890758, 12.490706], "bearing": 110, "tilt": 18.5, "when": "2026-05-02T17:00", "clear": 32},
+  "sources": [
+    {"url": "https://www.openstreetmap.org/copyright", "for": "the two ovals, how they are turned, and where the tall outer wall still stands"},
+    {"url": "https://en.wikipedia.org/wiki/Colosseum", "for": "188 by 156 m, 48.5 m high, 80 bays, an arena of 83 by 48 m"},
+    {"url": "https://www.flickr.com/search/?text=colosseum%20rome&license=4%2C5%2C9%2C10", "for": "openly licensed photos: the orders, the attic's windows and corbels, both buttresses, the vaults and cellars inside"}
+  ],
+  "touches": [
+    {"plant": "Pinus pinea", "at": "41.890823,12.491151", "height": 14, "crown": 11, "why": "the stone pine on the lawn before the wall"},
+    {"clear": "trees", "at": "41.890823,12.491151", "within": 9, "why": "one pine stands here alone; the survey made a palm, a cypress and a second trunk of its crown"},
+    {"clear": "trees", "at": "41.890842,12.491284", "within": 3, "why": "a cypress stood right before the arches; photographs show none there"},
+    {"thing": "Base of the Colossus of Nero", "at": "41.890868,12.490991", "turn": 19.0, "instead": true, "why": "a low square of tuff blocks in the grass, about 17 by 15 m and knee high, not a house", "parts": [
+      {"is": "block", "of": "rubble", "colour": "#8d8371", "size": [16.8, 0.7, 14.6], "at": [0, -0.2, 0], "stones": 0.6},
+      {"is": "ground", "line": [[-9.6, -8.4], [9.6, -8.4], [9.6, 8.4], [-9.6, 8.4]], "foot": 0.1, "soft": 16}
+    ]},
+    {"thing": "Colosseum", "at": "41.890206,12.492318", "turn": 19.9, "instead": true, "why": "both ovals fitted to the map's outlines within half a metre; storeys, bays and arches as surveyed; the tall wall stands only on the north, stepped down at its west end and leaning on brick at its east end", "parts": [
+      {"is": "amphitheatre", "of": "weathered", "colour": "#bfb9ae", "stones": 0.86, "size": [188.6, 155.6], "arena": [83, 48], "bays": 80, "storeys": [10.5, 11.85, 11.65], "attic": 13.9, "arch": [4.2, 7.05], "rings": [13, 24, 36], "front": [186.5, 170], "ends": ["steps", "rake"], "inner": 29.5, "seats": 0, "cellars": 6, "gates": true, "core": "#907a66", "ruin": 0.8},
+      {"is": "ground", "line": [[102.3, 0.0], [100.75, 14.9], [96.13, 29.35], [88.59, 42.9], [78.37, 55.15], [65.76, 65.73], [51.15, 74.3], [34.99, 80.63], [17.76, 84.5], [0.0, 85.8], [-17.76, 84.5], [-34.99, 80.63], [-51.15, 74.3], [-65.76, 65.73], [-78.37, 55.15], [-88.59, 42.9], [-96.13, 29.35], [-100.75, 14.9], [-102.3, 0.0], [-100.75, -14.9], [-96.13, -29.35], [-88.59, -42.9], [-78.37, -55.15], [-65.76, -65.73], [-51.15, -74.3], [-34.99, -80.63], [-17.76, -84.5], [-0.0, -85.8], [17.76, -84.5], [34.99, -80.63], [51.15, -74.3], [65.76, -65.73], [78.37, -55.15], [88.59, -42.9], [96.13, -29.35], [100.75, -14.9]], "foot": -0.4, "soft": 24}
+    ]},
+    {"thing": "Colosseum, arena floor", "at": "41.890206,12.492318", "turn": 19.9, "why": "a floor of boards covers the east end of the arena, and a walkway runs over the cellars", "parts": [
+      {"is": "prism", "of": "wood", "colour": "#9a8c78", "line": [[22.11, -19.46], [25.55, -18.03], [28.71, -16.4], [31.55, -14.6], [34.05, -12.64], [36.17, -10.53], [37.9, -8.31], [39.22, -6.0], [40.1, -3.63], [40.54, -1.21], [40.54, 1.21], [40.1, 3.63], [39.22, 6.0], [37.9, 8.31], [36.17, 10.53], [34.05, 12.64], [31.55, 14.6], [28.71, 16.4], [25.55, 18.03], [22.11, 19.46]], "foot": -0.35, "tall": 0.4},
+      {"is": "block", "of": "wood", "colour": "#9a8c78", "size": [62, 0.25, 2.0], "at": [-9, -0.2, 0]},
+      {"is": "bar", "of": "metal", "colour": "#4c4a46", "from": [22.0, 0.6, -18.6], "to": [22.0, 0.6, 18.6], "wide": 1.05, "sort": "rail"},
+      {"is": "bar", "of": "metal", "colour": "#4c4a46", "from": [-40, 0.6, 1.0], "to": [22, 0.6, 1.0], "wide": 1.05, "sort": "rail"},
+      {"is": "bar", "of": "metal", "colour": "#4c4a46", "from": [-40, 0.6, -1.0], "to": [22, 0.6, -1.0], "wide": 1.05, "sort": "rail"}
+    ]},
+    {"thing": "Meta Sudans", "at": "41.890316,12.490763", "instead": true, "why": "of the fountain only a low round of brick is left", "parts": [
+      {"is": "round", "of": "brick", "colour": "#9b8168", "line": [[8.2, 0], [8.2, 0.45], [7.2, 0.45], [7.2, 0.1]]},
+      {"is": "round", "of": "brick", "colour": "#9b8168", "line": [[3.4, 0], [3.2, 0.7]]}
+    ]}
+  ]
+}

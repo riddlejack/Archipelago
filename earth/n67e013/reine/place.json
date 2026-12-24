@@ -1,0 +1,12 @@
+{
+  "photocopy": 1,
+  "name": "Reine, Lofoten",
+  "at": [67.9324, 13.088],
+  "within": 900,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [67.933252, 13.086212], "bearing": 321, "tilt": 4, "up": 78, "when": "2025-06-12T17:00"},
+  "touches": [
+    {"story": "People have traded fish here since 1743. In December 1941 German soldiers burned part of the village, in revenge for a British raid on these islands. Some 35 years later a Norwegian weekly named Reine the most beautiful village in the country.", "title": "Burned, and the most beautiful", "at": "67.93240,13.08800", "why": "told in Wikipedia's article on Reine"}
+  ]
+}

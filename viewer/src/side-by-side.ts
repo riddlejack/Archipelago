@@ -1,0 +1,240 @@
+// SHADERS MADE SIDE BY SIDE. A world is some hundred and fifty shaders. Asked for as they are first drawn, a browser makes them one
+// after another while the page stands still: once before the first picture, and again whenever something new comes into view. Asked
+// for without waiting, it makes several at once on other cores, and meanwhile what they draw is left out.
+//
+//   whole(frame)   draws a frame until nothing was left out of it: for a first picture, which has to have everything in it. What it drew
+//                  before that is not fit to be kept: `spoilt` says so to whoever keeps something of a frame (shadow maps, temporal.ts).
+//   moving(frame)  a frame on the move: what is new to it comes in a few frames later, and the page never stops for it. `came` is
+//                  called when it has, again for whoever keeps something.
+//   sparing(frame) for a world nobody sees yet: a few new things to a frame until all have been drawn once, so that the page is never held up.
+//
+// The frame itself says which part of its drawing may be done so: again(draw), what is drawn anew every time. All else, a texture painted
+// once and kept, and any frame drawn outside of the two, waits for its shaders as three.js does by itself.
+//
+// A FIRST PICTURE IN SLICES. Its first frame used to do everything at once: write a hundred and fifty shaders and hand the card a gigabyte of
+// pictures. On a slow Mac (GitHub's, 2026-12-24) that one call held the page for 14.5 s, half of it waiting for the card to take the pictures,
+// and only then did the browser begin to make shaders. So `whole` now goes there in steps, and the page lives on between them:
+//
+//   gather   a frame that is never shown makes ready what is new, for SLICE milliseconds, and passes over what is ready; the browser makes the
+//            first shaders while the page still writes the last. Where going over the whole city takes long by itself, a slice is as much longer:
+//            a frame's own work once ate up the slice, and Safari's engine went over all of Soho again for each single shader, a minute long
+//   send     large pictures (LARGE) get their room on the card at once, but what is in them follows one at a time, in the gaps
+//   use      a card may make the last of a shader only when it first draws with it, in the midst of a frame. A hundred and fifty of those in one
+//            frame took GitHub's Macs 7 to 14 s, and a card that is kept so long is taken away (Nairobi, 2026-12-24, was lost every time). So what
+//            is new is drawn a few shaders to a frame, more or fewer as the card keeps up, and the next frame waits until it is done
+//
+// The frames that count are drawn after that, as before.
+//
+// Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go.
+import type * as THREE from 'three/webgpu';
+import { SPELL, breath, inSpells } from './breath';
+
+/** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
+const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
+const SLICE = 70, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
+/** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
+const ASKERS = 3;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+type Ask = (o: { scene: unknown }, promises?: Promise<unknown>[] | null) => unknown;
+
+export class SideBySide {
+  private want: 'wait' | 'whole' | 'moving' = 'wait';
+  private mode: 'wait' | 'whole' | 'moving' = 'wait';
+  private readonly waits = new Set<Promise<unknown>>();
+  /** shaders made in `whole`, and on the move */
+  readonly made = { whole: 0, moving: 0, frames: 0 };
+  private readonly on: boolean;
+  /** in slices: how long a frame may make things ready, for how long it has, how many it has, and whether it left any for the next */
+  private gather = false;
+  private slice_ = SLICE;
+  private making = 0;
+  private fresh = 0;
+  private left = false;
+  private pass: unknown = null;
+  private asked = 0;
+  /** pictures that have their room on the card, and not yet what belongs in it */
+  private readonly unsent = new Map<THREE.Texture, { options: unknown; mips: boolean }>();
+  private send: (t: THREE.Texture) => void = () => undefined;
+
+  /** while what is new is drawn with for the first time: the shaders that have been, how many more may be in this frame, and whether any had to wait */
+  private readonly used = new WeakSet<object>();
+  private room: number | null = null;
+  private over = false;
+  private done: (() => Promise<unknown>) | null = null;
+
+  /** while things are brought in a few at a time: which have been, and since when this frame has been at it */
+  private few: { had: Set<string>; since: number; left: number } | null = null;
+
+  /** `scene`: on the move only what belongs to it may be left out, never one of the passes laid over the whole picture. */
+  constructor(renderer: THREE.WebGPURenderer, scene: THREE.Scene, private readonly spoilt: () => void, private readonly came: () => void) {
+    const p = (renderer as unknown as { _pipelines?: { getForRender?: Ask } })._pipelines, ask = p?.getForRender;
+    this.on = !!ask && new URLSearchParams(location.search).get('shaders') !== 'wait';
+    const r = renderer as unknown as { _renderObjectDirect?: (o: THREE.Object3D, m: THREE.Material, s: THREE.Scene, ...rest: unknown[]) => void; _currentRenderContext?: { id: number } | null }, draw = r._renderObjectDirect;
+    if (draw) r._renderObjectDirect = (o, m, s, ...rest) => {
+      const f = this.few;
+      if (f && s === scene) {
+        const k = `${o.id}/${m.uuid}/${r._currentRenderContext?.id}/${rest[4] ?? ''}`;
+        if (f.had.has(k)) return;
+        if (f.since && performance.now() - f.since > SPELL) { f.left++; return; }
+        f.since ||= performance.now();
+        f.had.add(k);
+      }
+      draw.call(renderer, o, m, s, ...rest);
+    };
+    if (!this.on || !p || !ask) return;
+    p.getForRender = (o, promises = null) => {
+      if (promises || this.mode === 'wait' || (this.mode === 'moving' && o.scene !== scene)) return ask.call(p, o, promises);
+      const got: Promise<unknown>[] = [], out = ask.call(p, o, got), mode = this.mode;
+      for (const g of got) {
+        this.made[mode]++;
+        this.waits.add(g);
+        void g.finally(() => { this.waits.delete(g); if (mode === 'moving' && !this.waits.size) this.came(); });
+      }
+      return out;
+    };
+    if ((renderer.backend as N).isWebGPUBackend && new URLSearchParams(location.search).get('slices') !== 'off') { this.slice(renderer as N, scene); this.sip(renderer.backend as N, scene); }
+  }
+
+  private sip(b: N, scene: THREE.Scene): void {
+    const mine = this, draw = b.draw;
+    if (!draw || !b.device?.queue) return;
+    this.done = () => b.device.queue.onSubmittedWorkDone();
+    b.draw = function (o: N, info: N) {
+      const p = this.get(o.pipeline).pipeline;
+      if (mine.room !== null && o.scene === scene) {
+        if (!p || mine.used.has(p)) return;
+        if (!mine.room) { mine.over = true; return; }
+        mine.room--;
+      }
+      if (p) mine.used.add(p);
+      draw.call(this, o, info);
+    };
+  }
+
+  /** Draw with every shader once, a few to a frame that is never shown. */
+  private async use(frame: () => void): Promise<void> {
+    if (!this.done) return;
+    let n = FIRST;
+    for (let k = 0; k < 90; k++) {
+      this.room = n; this.over = false; this.fresh = this.making = 0;
+      try { this.as('whole', frame); } finally { this.room = null; }
+      const from = performance.now();
+      await this.done();
+      const ms = performance.now() - from;
+      this.spoilt();
+      if (!this.over) return;
+      n = ms < QUICK ? n * 2 : ms > SLOW ? Math.max(3, n >> 1) : n;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  }
+
+  private slice(r: N, scene: THREE.Scene): void {
+    const { _objects: O, _textures: T, backend: b } = r, direct = r._renderObjectDirect, keys: unknown[] = [];
+    if (!O?.getChainMap || !T?.updateTexture || !direct) return;
+    const mine = this;
+    const wrapped = function (this: N, object: N, material: N, of: N, camera: N, lights: N, group: N, clipping: N, id: N) {
+      if (mine.mode === 'whole') {
+        keys[0] = object; keys[1] = material; keys[2] = this._currentRenderContext; keys[3] = lights;
+        const ready = O.getChainMap(id).get(keys) !== undefined;
+        if (!ready) {
+          if (mine.fresh && mine.making > mine.slice_) { mine.left = true; return; }
+          mine.fresh++;
+          const from = performance.now(), before = mine.making;
+          direct.call(this, object, material, of, camera, lights, group, clipping, id);
+          mine.making = before + performance.now() - from; // (it may have asked for shadows or a mirror, and those for more)
+          return;
+        } else if (mine.gather && of === scene) {
+          if (mine.pass !== this._currentRenderContext) { mine.pass = this._currentRenderContext; mine.asked = 0; }
+          if (++mine.asked > ASKERS) return;
+        }
+      }
+      direct.call(this, object, material, of, camera, lights, group, clipping, id);
+    };
+    if (r._handleObjectFunction === direct) r._handleObjectFunction = wrapped;
+    r._renderObjectDirect = wrapped;
+
+    const data = b.updateTexture, mips = b.generateMipmaps, update = T.updateTexture;
+    b.updateTexture = function (t: N, options: N) {
+      if (mine.mode !== 'whole' || t.isRenderTargetTexture || t.isCubeTexture || !(options.width * options.height * (options.depth ?? 1) * 4 > LARGE)) return data.call(this, t, options);
+      mine.unsent.set(t, { options, mips: false });
+    };
+    b.generateMipmaps = function (t: N, ...more: N[]) {
+      const u = mine.unsent.get(t);
+      if (u) u.mips = true; else mips.call(this, t, ...more);
+    };
+    this.send = (t) => {
+      const u = this.unsent.get(t);
+      if (!u) return;
+      this.unsent.delete(t);
+      data.call(b, t, u.options);
+      if (u.mips) mips.call(b, t);
+      // slim.ts may have put a smaller one in its place: whoever holds the first has to look again
+      T.get(t).version = ++t.version;
+    };
+    // whoever paints with one before its turn has it sent at once
+    T.updateTexture = function (t: N, options?: N) { if (mine.unsent.has(t) && mine.mode !== 'whole') mine.send(t); return update.call(this, t, options); };
+  }
+
+  /** Send some of what waits, for so long. */
+  private sending(ms: number): void {
+    const from = performance.now();
+    for (const t of this.unsent.keys()) { this.send(t); if (performance.now() - from > ms) return; }
+  }
+
+  again(draw: () => void): void {
+    this.mode = this.want;
+    try { draw(); } finally { this.mode = 'wait'; }
+  }
+
+  moving(frame: () => void): void { this.as('moving', frame); }
+
+  async whole(frame: () => void): Promise<void> {
+    const next = () => new Promise((r) => requestAnimationFrame(r)); // three.js draws shadows once a browser frame
+    for (let i = 0, k = 0; this.on && i < 8 && k < 1000; k++) {
+      this.left = false; this.fresh = this.making = 0; this.made.frames++;
+      const from = performance.now();
+      this.as('whole', frame);
+      this.slice_ = Math.min(LONGEST, Math.max(SLICE, 2 * (performance.now() - from - this.making)));
+      if (this.left || this.gather) {
+        this.gather = this.left; // (after the last slice comes a frame that counts)
+        this.sending(SENDING);
+        this.spoilt();
+        await next();
+        if (!this.gather) await this.settle(frame, next);
+        continue;
+      }
+      i++;
+      if (!this.waits.size && !this.unsent.size) return;
+      await this.settle(frame, next);
+    }
+    this.gather = false;
+    while (this.unsent.size) this.sending(1e3);
+    frame();
+  }
+
+  /** Until all that was asked for is there, and has been drawn with once. */
+  private async settle(frame: () => void, next: () => Promise<unknown>): Promise<void> {
+    while (this.unsent.size) { this.sending(SENDING); await next(); }
+    await Promise.all(this.waits);
+    this.spoilt();
+    await next();
+    await this.use(frame);
+    await next();
+  }
+
+  async sparing(frame: () => Generator<void, void>): Promise<void> {
+    const f = (this.few = { had: new Set<string>(), since: 0, left: 0 });
+    this.want = this.on ? 'whole' : 'wait';
+    try {
+      do { f.since = f.left = 0; await inSpells(frame()); await Promise.all(this.waits); await breath(true); } while (f.left);
+    } finally { this.few = null; this.want = 'wait'; }
+    this.spoilt();
+  }
+
+  private as(how: 'whole' | 'moving', frame: () => void): void {
+    this.want = this.on ? how : 'wait';
+    try { frame(); } finally { this.want = 'wait'; }
+  }
+}

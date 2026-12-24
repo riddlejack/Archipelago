@@ -1,0 +1,53 @@
+"""Old sites: walls without roofs where nobody lives."""
+
+from types import SimpleNamespace as N
+
+import shapely
+
+from photocopy import ruins
+from photocopy.sources.overture import Feature
+
+HOUSE = lambda x, z=0, **p: Feature(shapely.box(x, z, x + 9, z + 6), {"id": f"h{x}-{z}", **p})
+SITE = lambda x, z: Feature(shapely.Point(x, z), {"basic_category": "historic_site"})
+
+
+def world(**near):
+    return N(data={"near": near, "mid": {"building": list(near["building"])}}, notes=[], note=lambda *a: None)
+
+
+def test_houses_of_an_old_site_are_walls_without_roofs():
+    old, hotel, told = HOUSE(0), HOUSE(40, **{"class": "hotel"}), HOUSE(60, names={"primary": "Sanctuary Lodge"})
+    w = world(building=[old, hotel, told], place=[SITE(x, 20) for x in (0, 10, 30, 50)], segment=[Feature(shapely.LineString([(0, 9), (90, 9)]), {"class": "footway"})],
+              infrastructure=[Feature(shapely.LineString([(0, -20), (40, -20)]), {"class": "retaining_wall"})])
+    assert ruins.fell(w) == 1
+    assert w.data["near"]["building"] == [hotel, told] and w.data["mid"]["building"] == [hotel, told]
+    walls = w.data["near"]["infrastructure"]
+    assert all(f.props["class"] == "wall" for f in walls) and len(walls) >= 2
+    mine = [f for f in walls if f.props["id"].startswith("h0")] if all("id" in f.props for f in walls) else walls[1:]
+    long = sum(f.geom.length for f in mine)
+    assert .6 * old.geom.length < long < old.geom.length - 1  # there is a door in it
+    assert all(old.geom.buffer(.01).contains(f.geom) for f in mine)
+
+
+def test_a_town_with_history_keeps_its_roofs():
+    sights = [SITE(x, 20) for x in (0, 10, 30, 50)]
+    w = world(building=[HOUSE(0)], place=sights, segment=[Feature(shapely.LineString([(0, 40), (90, 40)]), {"class": "residential"})])
+    assert ruins.fell(w) == 0 and len(w.data["near"]["building"]) == 1
+    assert ruins.fell(world(building=[HOUSE(0)], place=sights[:2], segment=[])) == 0
+    assert ruins.fell(world(building=[HOUSE(0, **{"class": "ruins"})], segment=[])) == 1
+
+
+def test_a_town_no_car_gets_into_keeps_its_roofs_too():
+    sights = [SITE(x, 20) for x in (0, 10, 30, 50)]
+    lived = [HOUSE(12 * k, 30, num_floors=4) for k in range(8)]
+    assert ruins.fell(world(building=[HOUSE(12 * k) for k in range(8)] + lived, place=sights, segment=[])) == 0
+    assert ruins.fell(world(building=[HOUSE(12 * k) for k in range(8)] + lived[:3], place=sights, segment=[])) == 8  # guards' huts and a hotel
+
+
+def test_nobody_lights_the_lanes_of_a_dead_city():
+    w = world(building=[HOUSE(12 * i, 8 * k, **{"class": "ruins"}) for i in range(4) for k in range(3)], segment=[])
+    assert ruins.fell(w) == 12
+    (x, z, r), = w.data["dark"]
+    assert abs(x - 22) < 5 and abs(z - 11) < 5 and 50 < r < 90
+    few = world(building=[HOUSE(0, **{"class": "ruins"})], segment=[])
+    assert ruins.fell(few) == 1 and "dark" not in few.data

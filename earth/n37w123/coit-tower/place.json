@@ -1,0 +1,38 @@
+{
+  "photocopy": 1,
+  "name": "Coit Tower",
+  "at": [37.802374, -122.405836],
+  "within": 120,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [37.80282, -122.40587], "bearing": 178, "when": "2026-05-14T16:00"},
+  "sources": [
+    {"url": "https://commons.wikimedia.org/wiki/Category:Coit_Tower", "for": "its shape and colours"},
+    {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned and how high it is"}
+  ],
+  "touches": [
+    {"thing": "Coit Tower", "at": "37.802374,-122.405836", "turn": 167.3, "instead": true, "why": "a white fluted shaft of raw concrete, 64 m high by the map, eight tall arches round its top, small windows by threes over them and eight more arches in the ring above", "parts": [
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [20, 4.4, 20], "at": [0, 0, 0]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [20.4, 0.5, 20.4], "at": [0, 4.3, 0]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [13.6, 11, 13.6], "at": [0, 0, 0]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [12.6, 1.4, 12.6], "at": [0, 11, 0]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [7.6, 9.4, 2.6], "at": [0, 0, 8]},
+      {"is": "wall", "of": "concrete", "colour": "#dad6cb", "from": [-3.8, 9.6], "to": [3.8, 9.6], "foot": 0, "tall": 8.6, "thick": 0.7, "holes": {"wide": 1.5, "tall": 5.6, "foot": 1.2, "every": 2.2}},
+      {"is": "block", "of": "plaster", "colour": "#2c2b2a", "size": [6.6, 5.7, 0.1], "at": [0, 1.1, 9.33]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [9, 0.4, 1.4], "at": [0, 0.8, 10.6]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [10, 0.4, 2.2], "at": [0, 0.4, 10.8]},
+      {"is": "block", "of": "concrete", "colour": "#dad6cb", "size": [11, 0.4, 3], "at": [0, 0, 11]},
+      {"is": "round", "of": "concrete", "colour": "#dad6cb", "line": [[5.95, 8], [5.75, 30], [5.5, 49.2], [5.5, 49.6]], "lobes": 24, "deep": 0.045},
+      {"is": "round", "of": "concrete", "colour": "#dad6cb", "line": [[5.62, 49.5], [5.62, 50.1], [5.45, 50.1]]},
+      {"is": "round", "of": "concrete", "colour": "#8f8b83", "line": [[2.6, 50], [2.6, 62.5]]},
+      {"is": "wall", "of": "concrete", "colour": "#dad6cb", "from": [-15.645, 4.98], "to": [15.645, 4.98], "foot": 50.1, "tall": 9.4, "thick": 0.9, "bend": 4.98, "holes": {"wide": 2.35, "tall": 6.4, "foot": 0.35, "every": 3.911, "head": "round"}},
+      {"is": "wall", "of": "concrete", "colour": "#dad6cb", "from": [-15.645, 4.98], "to": [15.645, 4.98], "foot": 59.5, "tall": 0.1, "thick": 0.9, "bend": 4.98},
+      {"is": "wall", "of": "concrete", "colour": "#dad6cb", "from": [-15.708, 5.0], "to": [15.708, 5.0], "foot": 50.1, "tall": 1.0, "thick": 0.16, "bend": 5.0},
+      {"is": "wall", "of": "concrete", "colour": "#dad6cb", "from": [-14.765, 4.7], "to": [14.765, 4.7], "foot": 59.4, "tall": 4.4, "thick": 0.7, "bend": 4.7, "holes": {"wide": 1.75, "tall": 2.3, "foot": 0.9, "every": 3.691, "head": "round"}},
+      {"is": "wall", "of": "concrete", "colour": "#dad6cb", "from": [-14.922, 4.75], "to": [14.922, 4.75], "foot": 63.8, "tall": 0.3, "thick": 0.95, "bend": 4.75},
+      {"is": "block", "of": "plaster", "colour": "#3a3a39", "size": [0.42, 0.75, 0.12], "at": [-0.75, 57.4, 5.42], "times": {"n": 8, "round": [0, 0]}},
+      {"is": "block", "of": "plaster", "colour": "#3a3a39", "size": [0.42, 0.75, 0.12], "at": [0, 57.4, 5.42], "times": {"n": 8, "round": [0, 0]}},
+      {"is": "block", "of": "plaster", "colour": "#3a3a39", "size": [0.42, 0.75, 0.12], "at": [0.75, 57.4, 5.42], "times": {"n": 8, "round": [0, 0]}}
+    ]}
+  ]
+}

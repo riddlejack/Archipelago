@@ -1,0 +1,39 @@
+{
+  "photocopy": 1,
+  "name": "Wolf Point",
+  "at": [41.8868, -87.6355],
+  "within": 900,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.88527, -87.63388], "bearing": 350, "when": "2025-09-10T13:00"},
+  "world": true,
+  "sources": [
+    {"url": "https://www.openstreetmap.org/copyright", "for": "which outline is which building"},
+    {"url": "https://en.wikipedia.org/wiki/List_of_tallest_buildings_in_Chicago", "for": "names and years"}
+  ],
+  "touches": [
+    {"house": "41.882249,-87.640485", "family": "glass tower", "wall": "#4d6d8c", "trim": "#6f8291", "why": "Accenture Tower: blue glass, falling in steps like water, Helmut Jahn, 1987"},
+    {"house": "41.882296,-87.636141", "family": "glass tower", "wall": "#7890a0", "trim": "#aeb5b8", "why": "One North Wacker: blue-grey glass, 2001"},
+    {"house": "41.882538,-87.639244", "family": "stone pier tower", "wall": "#c6bba5", "trim": "#bbb09a", "why": "2 North Riverside Plaza: limestone, 1929"},
+    {"house": "41.882555,-87.637321", "family": "stone pier tower", "wall": "#c4b8a0", "trim": "#b9ad95", "why": "Civic Opera Building: limestone, 1929"},
+    {"house": "41.883665,-87.637319", "family": "glass tower", "wall": "#7b95a2", "trim": "#bfc5c7", "why": "110 North Wacker: blue-grey glass with steel fins, 2020"},
+    {"house": "41.883681,-87.637476", "family": "glass tower", "wall": "#7b95a2", "trim": "#bfc5c7", "why": "110 North Wacker: blue-grey glass with steel fins, 2020"},
+    {"house": "41.884049,-87.638791", "family": "banded glass tower", "wall": "#59666c", "trim": "#9b9c99", "why": "100 North Riverside: grey granite and glass, 1990"},
+    {"house": "41.884686,-87.633626", "family": "prewar tower", "wall": "#cec2a9", "trim": "#d5cab4", "cornice": [0, 0], "brackets": false, "why": "Randolph Tower: cream terracotta with Gothic edges, 1929"},
+    {"house": "41.884901,-87.633669", "family": "prewar tower", "wall": "#cec2a9", "trim": "#d5cab4", "cornice": [0, 0], "brackets": false, "why": "Randolph Tower: the lower part of the same tower"},
+    {"house": "41.884903,-87.633516", "family": "prewar tower", "wall": "#cec2a9", "trim": "#d5cab4", "cornice": [0, 0], "brackets": false, "why": "Randolph Tower: the lower part of the same tower"},
+    {"house": "41.885280,-87.638454", "family": "glass tower", "wall": "#86a0ac", "trim": "#b3bbbe", "why": "150 North Riverside: blue-grey glass, 2017"},
+    {"house": "41.886036,-87.631699", "family": "banded glass tower", "wall": "#74828a", "trim": "#cfcdc6", "why": "203 North LaSalle: white bands and glass, 1985"},
+    {"house": "41.886129,-87.639446", "family": "glass tower", "wall": "#809aa6", "trim": "#aeb6b9", "why": "River Point: blue-grey glass, 2017"},
+    {"house": "41.886382,-87.635094", "family": "stone pier tower", "wall": "#a99b91", "trim": "#a99b91", "why": "225 West Wacker: grey-pink granite, 1989"},
+    {"house": "41.886505,-87.631452", "family": "glass tower", "wall": "#7f99a6", "trim": "#a9b1b4", "why": "OneEleven: blue-grey glass, 2014"},
+    {"house": "41.886513,-87.632003", "family": "deco tower", "wall": "#c4b69c", "trim": "#c4b69c", "why": "LaSalle-Wacker Building: limestone and pale brick, 1930"},
+    {"house": "41.886513,-87.633255", "family": "prewar tower", "wall": "#c5b89e", "trim": "#c5b89e", "why": "Builders Building: pale brick and terracotta, 1927"},
+    {"house": "41.886513,-87.634294", "family": "prewar tower", "wall": "#c2b296", "trim": "#c2b296", "why": "Engineering Building: limestone and terracotta, 1928"},
+    {"house": "41.887511,-87.637661", "family": "glass tower", "wall": "#7f98a6", "trim": "#aab3b7", "why": "Salesforce Tower: blue-grey glass, 2023"},
+    {"house": "41.887801,-87.636763", "family": "glass tower", "wall": "#7f8c91", "trim": "#6c7376", "why": "Wolf Point East: grey glass, 2020"},
+    {"house": "41.888187,-87.630614", "family": "banded glass tower", "wall": "#4e6e72", "trim": "#8d9899", "why": "321 North Clark: blue-green glass, 1987"},
+    {"house": "41.888255,-87.633118", "family": "glass tower", "wall": "#7d949c", "trim": "#b5bbbc", "why": "300 North LaSalle: clear glass and steel, 2009"},
+    {"house": "41.888483,-87.637805", "family": "concrete grid tower", "wall": "#b8ab97", "trim": "#b8ab97", "why": "Apparel Center: pale concrete, 1977"}
+  ]
+}

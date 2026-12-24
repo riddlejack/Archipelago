@@ -1,0 +1,141 @@
+"""Cars on the open floors of a garage, told as parts of a thing."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from photocopy import things
+from photocopy.earth import No
+from photocopy.raster import Grid
+
+
+def test_a_garage_tells_its_cars_in_one_line_and_each_stands_on_its_floor_with_its_nose_where_it_is_told():
+    parts = [{"is": "block", "of": "concrete", "colour": "#888888", "size": [1, 1, 1]},
+             {"is": "car", "at": [0, 10.0, 16.0], "turn": 180, "times": {"n": 32, "round": [0, 0], "rows": [14, 2.7]}}]
+    things.check(parts)
+    w = SimpleNamespace(data={"touches": [{"thing": "Garage", "at": "0,0", "parts": parts}]}, grids=[Grid(200, 400)], frame=SimpleNamespace(xz=lambda a, b: (30.0, 5.0)),
+                        height=lambda x, z, what="ground": np.full(np.size(x), 2.0))
+    A = np.array(things.cars(w))
+    assert .8 * 448 < len(A) < 448
+    x, z, yaw = A[:, 0] - 30, A[:, 1] - 5, A[:, 2]
+    assert np.allclose(np.hypot(x, z), 16)
+    assert np.allclose(np.sin(yaw) * x + np.cos(yaw) * z, -16)  # each looks at the middle
+    assert set(np.round((A[:, 4] - 12) / 2.7, 3)) == set(range(14))
+
+
+def test_a_car_needs_neither_stuff_nor_colour():
+    with pytest.raises(No):
+        things.check([{"is": "car", "at": [0, 0, 0], "colour": "#ff0000"}])
+
+
+def test_a_string_of_lamps_spaces_them_evenly_and_a_ring_of_them_has_no_two_in_one_spot():
+    ring = [[np.cos(a), 5.0, float(np.sin(a))] for a in np.linspace(0, 2 * np.pi, 61)]
+    parts = [{"is": "block", "of": "metal", "colour": "#888888", "size": [1, 1, 1]}, {"is": "bulbs", "line": [[0, 3, 0], [2, 3, 0]], "apart": .2, "wide": .1},
+             {"is": "bulbs", "line": [[float(v) for v in q] for q in ring], "apart": .2, "wide": .1, "colour": "#ff0000"}]
+    things.check(parts)
+    w = SimpleNamespace(data={"touches": [{"thing": "Sign", "at": "0,0", "parts": parts}]}, grids=[Grid(200, 400)], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)),
+                        height=lambda x, z, what="ground": np.full(np.size(x), 2.0))
+    B = things.bulbs(w)
+    line, ring = B[:11], B[11:]
+    assert np.allclose(np.diff(line[:, 0]), .2) and np.allclose(line[:, 1], 5) and np.allclose(B[:, 3], .05)
+    far = np.linalg.norm(ring[:, None, :3] - ring[None, :, :3], axis=2) + 9 * np.eye(len(ring))
+    assert far.min() > .15 and ring[0, 4] == 1 and ring[0, 5] == 0
+
+
+def test_ground_that_a_told_wall_holds_up_does_not_come_out_through_it():
+    g = Grid(80, 160)
+    x, z = g.centres()
+    ground = np.clip(3 - 2.5 * z, 0, 6).astype(np.float32)  # as a survey sees it: a slope, its foot 1.2 m before the wall
+    parts = [{"is": "prism", "of": "stone", "colour": "#b5ab98", "line": [[-20, -.25], [20, -.25], [20, .25], [-20, .25]], "foot": -7, "tall": 7.2}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Terrace", "at": "0,0", "parts": parts}]}, grids=[g], ground=[ground], frame=SimpleNamespace(xz=lambda a, b: (0.0, -8.0)))
+    w.height = lambda x, z, what="ground": g.sample(w.ground[0], np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+    parts[0]["line"] = [[a, b + 8] for a, b in parts[0]["line"]]  # its spot is up on the terrace
+    things.backs(w)
+    mid = abs(x) < 18
+    assert w.ground[0][mid & (z > .3)].max() < .1 and w.height(0, .25)[0] < .3  # nothing before it
+    assert w.ground[0][mid & (z < -1)].min() == ground[mid & (z < -1)].min() > 5  # and all of it behind
+    assert things._base(w, 0.0, -8.0) == 6
+
+
+def test_of_a_wall_surveyed_and_told_the_told_one_stands():
+    g = Grid(80, 160)
+    wall = {"is": "wall", "of": "stone", "colour": "#b5ab98", "from": [-20, 0], "to": [20, 0], "foot": -.1, "tall": 6, "thick": .4}
+    def left(run, **more):
+        w = SimpleNamespace(data={"touches": [{"thing": "Terrace", "at": "0,0", "parts": [{**wall, **more}]}], "embanked": [run]}, grids=[g], ground=[np.zeros((160, 160), np.float32)],
+                            frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+        things.faced(w)
+        return w.data["embanked"]
+    run = lambda *q, top=5.0: (np.array(q, float), np.full(len(q), top), np.zeros(len(q)), False, False)
+    (q, top, foot, *_), = left(run((-15, .6), (0, -.5), (35, .3)))  # a step off, and it goes on past the end of the told one
+    assert 19 < q[0, 0] < 23 and q[-1, 0] == 35 and len(q) == len(top) == len(foot) and (top == 5).all()
+    assert len(left(run((-15, .6), (15, .6)))) == 0
+    for kept in (left(run((-15, 5), (15, 5))), left(run((0, -12), (.5, 12))), left(run((-15, .6), (15, .6), top=9.0)), left(run((-15, .6), (15, .6)), holes={"wide": 2, "tall": 3, "foot": 1, "every": 4})):
+        assert len(kept) == 1 and len(kept[0][0]) == 2
+
+
+def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it():
+    g = Grid(80, 160)
+    x, z = g.centres()
+    ground = (.3 * np.exp(-((z - 1) / 1.2)**2)).astype(np.float32)
+    parts = [{"is": "skin", "of": "stone", "colour": "#a59e92", "grid": [[[a, .05, b] for b in (-2.5, 0., 2.5)] for a in np.arange(-22., 23., 4.4).tolist()]}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Walk", "at": "0,0", "parts": parts}]}, grids=[g], ground=[ground], frame=SimpleNamespace(xz=lambda a, b: (0.0, -8.0)))
+    parts[0]["grid"] = [[[a, y, b + 8] for a, y, b in q] for q in parts[0]["grid"]]
+    w.height = lambda x, z, what="ground": g.sample(w.ground[0], np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+    things.floors(w)
+    on = (abs(x) < 20) & (abs(z) < 2)
+    assert -.2 < w.ground[0][on].min() and w.ground[0][on].max() < .04
+
+
+@pytest.mark.parametrize("shift", [0.0, .3, .45, .7])
+def test_the_ground_comes_through_none_of_the_steps_of_a_stack_of_slabs(shift):
+    g = Grid(80, 160)
+    x, z = g.centres()
+    rows = [(16 + .9 * i, .76 - .15 * i) for i in range(4)]  # how far each reaches, and its top
+    parts = [{"is": "block", "of": "stone", "colour": "#cfc4a8", "size": [2 * a, .75, 2 * a + 30], "at": [shift, top - .75, shift], "stones": 3.2} for a, top in rows]
+    ground = np.where(x < 17, .64, .04).astype(np.float32) + (.5 * np.exp(-((z + 3.5)**2 + (x - 17)**2) / .5)).astype(np.float32)
+    w = SimpleNamespace(data={"touches": [{"thing": "Steps", "at": "0,0", "parts": parts}]}, grids=[g], ground=[ground], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)))
+    w.height = lambda x, z, what="ground": np.zeros(np.size(x))
+    things.floors(w)
+    X, Z = np.meshgrid(np.arange(10, shift + rows[-1][0] - .05, .1), np.arange(-25, 25, .25))
+    tread = np.select([X - shift < a for a, _ in rows], [top for _, top in rows])
+    assert (g.sample(w.ground[0], X, Z) < tread + .07).all()  # (a tread narrower than a cell may lie between two of them)
+
+
+def test_a_square_of_the_maps_does_not_come_through_a_floor_that_a_thing_lays(monkeypatch):
+    g = Grid(64, 128)
+    x, z = g.centres()
+    X, Z = (q.ravel() for q in np.meshgrid(np.arange(-20., 21), np.arange(-20., 21)))
+    P = np.column_stack([X, Z, np.full(len(X), .1), np.zeros((len(X), 6))]).astype(np.float32)
+    at = lambda i, j: i * 41 + j
+    tri = np.array([[at(i, j), at(i + 1, j), at(i, j + 1)] for i in range(40) for j in range(40)] + [[at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)] for i in range(40) for j in range(40)], np.uint32).ravel()
+    w = SimpleNamespace(grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], data={"squares": (P, tri), "floored": (abs(x) < 8) & (abs(z) < 8)})
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z)) - .05
+    things._unpaved(w)
+    Q, new = w.data["squares"]
+    assert new.dtype == np.uint32 and new.ndim == 1 and 0 < len(new) < len(tri)
+    near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 7
+    assert not near[new].any()  # no slab left inside the floor
+    assert Q[(abs(Q[:, 0]) > 11) | (abs(Q[:, 1]) > 11), 2] == pytest.approx(.1)  # and beside it they lie as they did
+
+
+def test_no_bush_comes_up_through_a_told_floor_but_trees_stay():
+    from photocopy import build
+    g = Grid(20, 40)
+    x, z = g.centres()
+    w = SimpleNamespace(data={"floored": x < 0}, grids=[g])
+    T = np.array([[-5, 0, 1.0, .5], [-5, 3, 9.0, 3], [5, 0, 1.0, .5], [60, 0, 1.0, .5]], np.float32)
+    assert build._through_floor(w, T).tolist() == [True, False, False, False]
+    assert not build._through_floor(SimpleNamespace(data={}, grids=[g]), T).any()
+
+
+def test_a_lamp_told_by_the_brink_of_a_quay_stands_on_the_quay():
+    from photocopy import touches
+    g = Grid(20, 40)
+    x, z = g.centres()
+    quay = np.where(z > 0, 0.0, -4.0).astype(np.float32)
+    w = SimpleNamespace(grids=[g], height=lambda x, z: g.sample(quay, np.asarray(x, float), np.asarray(z, float)),
+                        data={"lamps": [(0.0, .2, {"sort": "globe"}), (5.0, 6.0, {"sort": "globe"}), (5.0, -9.0, {})]})
+    touches.footed(w)
+    (a, b, how), away, below = w.data["lamps"]
+    assert w.height(a, b) > -.1 and np.hypot(a, b - .2) < 1 and how == {"sort": "globe"}
+    assert away[:2] == (5.0, 6.0) and below[:2] == (5.0, -9.0)

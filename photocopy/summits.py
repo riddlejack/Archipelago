@@ -1,0 +1,136 @@
+"""Summits as high as they are, where only a survey from orbit knows the ground.
+
+A radar in orbit sees a point every thirty metres, and a steep needle hides its own top from it: what comes back is a round shoulder. Huayna Picchu, the
+horn behind every picture of Machu Picchu, is 140 metres too low in it. How high a summit is, though, somebody measured, and the map says so. Where
+the map's height stands well above all that the survey has near by, the horn is put back: steep, with ribs, no higher than the map says anywhere, and
+no farther out than it takes. A ground surveyed from the air is never touched."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import ndimage
+
+COARSE = 20.0  # metres between a survey's points, from which on it can miss a summit
+LEAST, MOST = 15.0, 170.0  # metres that are missing: less is the survey's usual error, and more a slip of somebody's pen
+ABOUT = 200.0  # metres in which the survey's own top of that mountain is looked for
+
+
+@dataclass
+class Horn:
+    x: float
+    z: float
+    top: float  # metres over the sea
+    lift: float
+    reach: float
+    seed: int
+    name: str | None = None
+
+
+def missing(feats, rings: list[tuple]) -> list[Horn]:
+    """The summits that a survey cut off. feats: the map's peaks; rings: (grid, height over the sea, metres between the survey's points), finest first."""
+    out: list[Horn] = []
+    for f in feats:
+        top = f.props.get("elevation")
+        if not top or f.geom.geom_type != "Point":
+            continue
+        x, z = f.geom.x, f.geom.y
+        ring = next((r for r in rings if bool(r[0].contains(x, z, 600))), None)
+        if ring is None:
+            continue
+        g, h, native = ring
+        at = lambda a, px, pz: g.sample(a, np.asarray(px, float), np.asarray(pz, float))
+        if float(at(native, [x], [z])[0]) < COARSE:
+            continue
+        t = np.linspace(-ABOUT, ABOUT, 33)
+        px, pz = (v.ravel() for v in np.meshgrid(x + t, z + t))
+        r = np.hypot(px - x, pz - z)
+        px, pz, r = (v[r <= ABOUT] for v in (px, pz, r))
+        near = at(h, px, pz)
+        if not LEAST < top - near.max() < MOST:
+            continue
+        a = np.arange(0, 2 * np.pi, .26)
+        round_ = at(h, x + 450 * np.cos(a), z + 450 * np.sin(a))
+        if near.max() < max(np.quantile(round_, .7), np.median(round_) + .3 * (top - near.max())):
+            continue  # nothing rises there, or something higher beside it does: a point set down wrong
+        i = int((near - .6 * r).argmax())  # between where the map has it and where the survey has its top
+        lift = float(top - near[i])
+        out.append(Horn(float(px[i]), float(pz[i]), float(top), lift, float(np.clip(1.25 * lift, 60, 380)), abs(hash((round(x), round(z)))) % 2**31, f.name))
+    return out
+
+
+def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.ndarray:
+    """The heights of a ring (metres over the sea) with the horns on it."""
+    if not horns or not (native >= COARSE).any():
+        return h
+    h, (X, Z) = h.copy(), grid.centres()
+    for q in horns:
+        n = int(1.3 * q.reach / grid.cell) + 2
+        r0, c0 = (int(v) for v in grid.rc(q.x, q.z))
+        sl = tuple(slice(max(k - n, 0), min(k + n + 1, grid.n)) for k in (r0, c0))
+        if sl[0].start >= sl[0].stop or sl[1].start >= sl[1].stop:
+            continue
+        dx, dz = X[sl] - q.x, Z[sl] - q.z
+        r, a = np.hypot(dx, dz), np.arctan2(dz, dx)
+        p = np.random.default_rng(q.seed).random(6) * 2 * np.pi
+        lean = 2.6 + .35 * np.sin(a + p[0]) + .3 * np.sin(2 * a + p[1]) + .22 * np.sin(3 * a + p[2] + r / 90)  # one side is sheer and another a shoulder; `fluted` gives it its ribs
+        falls = lean * (np.hypot(r, 32) - 32)
+        up, old = q.top - falls, h[sl]
+        soft = np.clip(.5 + (up - old) / 44, 0, 1)  # and it grows out of the old shoulder without a seam
+        new = old + (up - old) * soft + 22 * soft * (1 - soft)
+        new = old + (np.minimum(np.maximum(new, old), np.maximum(q.top, old)) - old) * np.clip((1.3 * q.reach - r) / (.3 * q.reach), 0, 1)
+        h[sl] = np.where(native[sl] >= COARSE, new, old)
+    return h
+
+
+def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
+    """The ribs and gullies of a steep mountainside, which points thirty metres apart have ironed out. Rain and falling stones wear them straight down the slope, so a noise is drawn out along
+    the way the ground falls: what is thin across a slope is long down it, and bends as the slope does. The mean height stays what was surveyed."""
+    coarse = native >= COARSE
+    if not coarse.any() or grid.cell > 10:
+        return h
+    k = max(1, round(8 / grid.cell))
+    n = grid.n // k
+    low = h[:n * k, :n * k].reshape(n, k, n, k).mean((1, 3)) if k > 1 else h
+    cell = grid.cell * k
+    f = ndimage.gaussian_filter(low, 24 / cell)
+    gz, gx = np.gradient(f, cell)
+    steep = np.hypot(gx, gz)
+    much = np.clip((steep - .65) / .5, 0, 1) * coarse[::k, ::k][:n, :n]
+    j, i = np.nonzero(much > 0)
+    if not len(j):
+        return h
+    X, Z = grid.centres()
+    x0, z0 = float(X[:k, :k].mean()), float(Z[:k, :k].mean())
+    ux, uz = (gx / np.maximum(steep, 1e-3)).astype(np.float32), (gz / np.maximum(steep, 1e-3)).astype(np.float32)
+    tile = np.random.default_rng(29).random((2, 256, 256)).astype(np.float32) - .5
+
+    def noise(t, x, z, size):  # (the same in every ring: it goes by where on the ground a point lies)
+        a, b = x / size, z / size
+        ia, ib = np.floor(a).astype(np.int32), np.floor(b).astype(np.int32)
+        a, b = a - ia, b - ib
+        ia, ib, ja, jb = ia & 255, ib & 255, (ia + 1) & 255, (ib + 1) & 255
+        return (t[ib, ia] * (1 - a) + t[ib, ja] * a) * (1 - b) + (t[jb, ia] * (1 - a) + t[jb, ja] * a) * b
+
+    wide, thin = np.zeros(len(j), np.float32), np.zeros(len(j), np.float32)
+    step, sums = 14.0, 0
+    for way in (1, -1):
+        x, z = (x0 + i * cell).astype(np.float32), (z0 + j * cell).astype(np.float32)
+        for m in range(9):
+            if m or way > 0:
+                wide += noise(tile[0], x, z, 46.0)
+                if m < 6:
+                    thin += noise(tile[1], x, z, 19.0)
+                sums += 1
+            c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
+            x, z = x + way * step * ux[r, c], z + way * step * uz[r, c]
+    some = noise(tile[1], (x0 + i * cell) + 999, z0 + j * cell, 310.0) + .5  # deep here, hardly there
+    wide, thin = np.abs(wide / max(wide.std(), 1e-6)), np.abs(thin / max(thin.std(), 1e-6))  # sharp where it is least: a gully; the ribs between are round
+    d = np.zeros((n, n), np.float32)
+    d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
+    if k > 1:
+        d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
+        d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])
+    return h + d.astype(h.dtype)

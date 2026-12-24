@@ -1,0 +1,151 @@
+"""What lies on the ground here, seen from a hand's breadth: which soil, and what the trees and grasses of the place let fall on it.
+
+The satellite gives the colour of open ground, and the crowns over a wood. The rest comes from scanned squares of real ground
+(`library/ground/`, baked by library/make/ground.py): for every kind of ground two of them, laid in patches, by the trees and
+grasses that grow here, the month and the colour of the soil.
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+from scipy import ndimage
+
+from . import flora, library
+from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
+
+PACK, LOOSE = "ground", "loose"
+NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
+PALE = re.compile(r"^(Populus|Betula|Acer|Tilia|Platanus|Liriodendron|Ulmus|Ginkgo|Salix|Alnus|Fraxinus)\b")
+EVERGREEN = re.compile(r"^(Eucalyptus|Corymbia|Angophora|Laurus|Olea|Ceratonia|Arbutus|Ficus|Magnolia|Nothofagus|Metrosideros|Syzygium|Quercus (ilex|suber|agrifolia|wislizeni|virginiana|coccifera)|Acacia|Banksia|Citrus|Ilex|Cinnamomum|Castanopsis|Camellia|Cocos|Phoenix|Mangifera)\b")
+
+
+def soil(kind: str, region: str, seen: np.ndarray, elev: float, dry: bool = False) -> str:
+    """The bare earth of a place: by its climate, and by the colour open ground was seen to have."""
+    r, g, b = (float(v) for v in seen)
+    if re.search(r"Iceland|Hawai|Azores|Canary|volcan|Galápagos|Kamchatka", region, re.I) or kind == "alpine":
+        return "dark-grit"
+    if r > 2.0 * b and r > 1.42 * g and kind in ("tropic", "desert", "mediterranean", "steppe", "temperate"):
+        return "red-earth"
+    if kind in ("steppe", "heath"):  # wind-laid silt under sagebrush, bleached sand under heather: both fine, with what the shrubs let fall in every hollow
+        return "steppe-earth"
+    return "dry-earth" if kind == "mediterranean" else "dust" if kind == "desert" or kind == "tropic" and dry else "loam"
+
+
+RAINFOREST = re.compile(r"Pacific Northwest|Pacific Alaskan|Fiordland|Westland|temperate rain ?forest|Valdivian|Magellanic|Celtic", re.I)
+
+
+def drenched(region: str) -> bool:
+    """Do the woods of this region stand in rain most of the year? There moss lies over everything that holds still."""
+    return bool(RAINFOREST.search(region))
+
+
+def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) -> tuple[str, str, float]:
+    """What a wood of these trees lets fall: the commoner, the rarer, and the share of ground that is the rarer's."""
+    total = sum(m for _, m in T) or 1
+    of = lambda p: sum(m for t, m in T if p.match(t.latin)) / total
+    needle, pale, green = of(NEEDLE), of(PALE), of(EVERGREEN)
+    leafy = 1 - needle
+    autumn = 9 <= season <= 12
+    if kind == "tropic":
+        return ("dark-mould", "laurel-litter", .45) if damp else ("laurel-litter", "straw", .40)
+    leaves = "laurel-litter" if green > .5 * leafy else ("pale-leaves" if pale > .5 * leafy else "leaf-litter") if autumn else "winter-leaves" if season <= 4 else "leaf-mould"
+    if drenched:  # moss over all of it, and what fell last where it is thin
+        return "moss-and-leaves", "needles" if needle > .4 else leaves, .28
+    if needle > .6:
+        return "needles", "moss-and-leaves" if damp else "dry-earth" if kind in ("desert", "steppe") else "leaf-mould", .35
+    if needle > .25:
+        return leaves, "needles", needle
+    return leaves, "moss-and-leaves" if damp else "leaf-mould" if leaves != "leaf-mould" else "winter-leaves", .30
+
+
+# a square that is another one laid smaller and pressed flatter, at no bytes of its own: which, how much smaller, how much flatter
+FINER = {"road-grit": ("gravel", .42, .6)}  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
+
+
+def stones(k: np.ndarray, cell: float, black: bool) -> tuple[str, str, float]:
+    """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes."""
+    if black:
+        return "lava-gravel", "gravel", .12
+    g, wet = k == GRAVEL, k == BED
+    if g.any() and wet.any():
+        near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
+        if near[g[::2, ::2]].mean() > .5:
+            return "river-stones", "gravel", .30
+    return "gravel", "desert-ground", .25
+
+
+def lay(w) -> dict:
+    """For each kind of living ground: the square laid on most of it, the one in patches between, the share of the second, and how much
+    of the colour is the square's own rather than what was seen from above."""
+    d, lat, lon, elev = w.data["plants"], w.frame.lat, w.frame.lon, w.origin_elevation
+    kind, season, straw = d["kind"], d["season"], d["straw"]
+    here = flora.at(lat, lon)
+    k, c = w.data["classes"][0], w.data["colours"][0]
+    c = c.reshape(-1, c.shape[-1])[:, :3] if c.shape[:2] == k.shape else None
+    bare = np.isin(k, (SOIL, SCRUB)).ravel()
+    seen = np.median(c[bare], 0) if c is not None and bare.sum() > 400 else np.array([.12, .10, .07])
+    damp = kind in ("heath", "boreal", "coast") or kind == "temperate" and straw < .35 or kind == "tropic" and straw < .45
+    earth = soil(kind, here.region.name, seen, elev, straw > .5)
+    under = wood(flora.trees(here, elev)["land"], kind, season, damp, drenched(here.region.name))
+    dry = straw > .5 or kind in ("desert", "steppe")
+    grass = k[::k.shape[0] // len(d["low"]), ::k.shape[0] // len(d["low"])] == GRASS if "low" in d else None
+    mown = float((d["low"][grass] == 254).mean()) if grass is not None and grass.any() else 0.  # (nobody rakes a meadow, and twigs lie in it)
+    out = {
+        FOREST: [*under, .45],  # (plants.floor has browned it already, where the crowns close)
+        GRASS: ["straw", earth, .25, .25] if dry else ["thin-turf", "turf", .20, .10] if mown > .5 else ["turf", "thin-turf", .40, .15],
+        SCRUB: [earth, "straw", .65 if kind == "tropic" else .45, 0.] if dry else ["thin-turf" if kind != "heath" else "moss-and-leaves", earth, .35, .15],
+        SOIL: [earth, "cracked-clay" if kind == "desert" else "straw" if dry else "thin-turf", .25, 0.],
+        FIELD: ["tilth", "straw", .5 if season in (8, 9, 10) else .15, 0.],
+    }
+    black = earth == "dark-grit"
+    out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
+    out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
+    much = {q: v for q, v in shares(k).items() if q in out}
+    if (dug := w.data.get("dug")) is not None and dug.sum() > 400:  # garden beds are few, but one stands right before them
+        much[FIELD] = max(much.get(FIELD, 0.), .01)
+    laid = {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
+    if (k == ASPHALT).any() and (ndimage.binary_dilation(k == ASPHALT, iterations=6) & (k == GRAVEL)).sum() > 200:  # (the page knows such a place by the road beside it)
+        laid["verge"] = ["road-grit", "road-grit", 0., 0.]
+    if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
+        rounded = out[GRAVEL][0] == "river-stones" and earth not in ("red-earth", "dark-grit")
+        laid["bank"] = [earth, "river-stones", .22, .35] if rounded else ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]
+    return laid
+
+
+def shares(k: np.ndarray) -> dict[int, float]:
+    """How much of the ground is of each kind, in all of the square round the viewer or in the middle of it, whichever is more."""
+    n = k.shape[0]
+    whole, inner = (np.bincount(a.ravel(), minlength=256) / a.size for a in (k, k[n * 3 // 8:n * 5 // 8, n * 3 // 8:n * 5 // 8]))
+    return {int(q): float(max(whole[q], inner[q])) for q in np.flatnonzero(whole)}
+
+
+def thrift(out: dict, much: dict[int, float]) -> dict:
+    """What is hardly there borrows a square that is lent anyway: each is half a megabyte for whoever opens the world. `much`: the share of the ground that is of each kind."""
+    kept: dict = {}
+    for q in sorted(much, key=lambda q: -much[q]):
+        a, b, s, own = out[q]
+        held = [i for r in kept.values() for i in r[:2]]
+        stone = q in (GRAVEL, SAND)
+        if a not in held and much[q] < .01 and not stone:  # (stones are not to be taken for soil, however few)
+            a = next((i for i in (out[SOIL][0], out[SCRUB][0]) if i in held), a)
+        if b not in held and b != a and much[q] * s < .012:
+            b, s = a, 0.
+        kept[q] = [a, b, s, own]
+    return kept
+
+
+def lend(floor: dict, doc: dict, out: Path) -> int:
+    """Copy the squares a world lies on into its own folder, among its `materials`. Gives their bytes."""
+    held, size = [q for r in floor.values() for q in r[:2]], 0
+    held += [FINER[q][0] for q in held if q in FINER]
+    for pack, only in ((PACK, None), (LOOSE, 1)):
+        lent, n = library.lend_surfaces(pack, held, out, only=only)
+        doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
+        size += n
+    for name, (of, share, flat) in FINER.items():
+        if name in held:
+            q = next(q for q in doc["materials"]["list"] if q["id"] == of)
+            doc["materials"]["list"].append(q | dict(id=name, sizes=[z | dict(metres=round(z["metres"] * share, 3), depth=round(z["depth"] * share * flat, 4)) for z in q["sizes"]]))
+    return size
