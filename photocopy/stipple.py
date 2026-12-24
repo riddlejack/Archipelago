@@ -119,6 +119,7 @@ def scrub(u: dict, world, image: np.ndarray) -> np.ndarray:
 def grown(u: dict, world, trees: np.ndarray, image: np.ndarray) -> np.ndarray:
     """Rows like those of `trees`: the scrub near enough to be told metre by metre, and beyond it a bush for each spot. By the water they are willows, if any grow here, and else twins of the small broadleaves near by."""
     from scipy.spatial import cKDTree
+    from .unfold import in_water
     if u.get("wet") is None or len(trees) < 50:
         return trees[:0]
     S, away = spots(u, image, _told(u, image))
@@ -129,6 +130,8 @@ def grown(u: dict, world, trees: np.ndarray, image: np.ndarray) -> np.ndarray:
     rng = np.random.default_rng(17)
     x, z, h = P[:, 0], P[:, 2], S[:, 2] * rng.uniform(.75, 1.15, len(S))
     x, z, h = np.append(x, low[:, 0]), np.append(z, low[:, 1]), np.append(h, low[:, 2])
+    dry = ~in_water(world, x, z, .5)  # a gravel bar far off is a pixel or two high, so a bush on its edge can come down in the river behind it
+    x, z, h = x[dry], z[dry], h[dry]
     if not len(x):
         return trees[:0]
     leafy, willow = np.ones(len(trees), bool), np.zeros(len(trees), bool)

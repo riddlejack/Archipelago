@@ -284,6 +284,17 @@ export function markMoving(material: Material): (() => void) | null {
   };
 }
 
+/** The alpha of what knows its own shade: over 1, for nothing shows through it, and under 1.5, for it does not move. */
+export const OWN_SHADE = 1.25;
+/**
+ * Have a material say in the scene's pass that its corners are shaded already. A crown is: every leaf in it carries how much sky is left to it, counted
+ * among all the others (crowns.py). Shaded again by what is seen before it in the picture, a tree in a house's shadow went black.
+ */
+export function keepsOwnShade(material: Material): void {
+  const m = material as Marked, own: N = m.outputNode ?? output;
+  m.outputNode = (Fn as N)((builder: Builder) => (builder.context.pixelShare ? vec4(own.rgb, OWN_SHADE) : own))();
+}
+
 export function makeTemporal(scenePass: PassNode, camera: Camera, options: { shade?: (colour: N, at: N) => N; spec?: TemporalSpec } = {}): Temporal {
   patchNodes();
   const spec: Required<TemporalSpec> = { ...TEMPORAL_DEFAULTS, ...options.spec };
