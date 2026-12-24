@@ -379,12 +379,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
   const across = Math.round(Math.sqrt(land.classes[0].length)), cell = (q: number): number => Math.max(0, Math.min(across - 1, Math.floor(((q + 512) / 1024) * across))), stones = (x: number, z: number): boolean => { const c = land.classes[0][cell(z) * across + cell(x)]; return c === PAVING || c === COBBLE; };
-  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, wet.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy, built.signs ?? []);
+  const frame_ = framing(plot, way.screens, s, stones), outlook = vista(plot, land, wet.wet, s.az, green.trunks, frame_.walls), falling = below(plot, land, wet.wet[0], wet.doc.water?.falls, frame_.walls), { views: streets, lively } = chosen(way.doc.views ?? [], green.trunks, plot, frame_, busy, built.signs ?? []);
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
-  const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
+  const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], others = best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets];
+  // (a great fall is what one came for; a thread of water behind the houses is one more thing to see)
+  const great = !!falling && falling.score! > 9, views = (falling ? (great ? [falling, ...others] : falling.score! > 4.5 ? [...others.slice(0, 2), falling, ...others.slice(2)] : others) : others).slice(0, 5);
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
-  if (views[0] && !main) {
+  if (views[0] && !(main && great)) {
     const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt) - 0.12 * Math.max(0, (noon - 1.5 * 3.6e6 - t) / 3.6e6); }, was = ms; // (nor before people are about)
     let most = worth(was) + 0.12;
     for (let t = noon - 3.5 * 3.6e6; t <= noon + 5.5 * 3.6e6; t += 1.2e6) if (sun(lat, lon, t).alt > Math.min(16, aim * 0.8) && worth(t) > most && !dark(t)) { most = worth(t); ms = t; }
