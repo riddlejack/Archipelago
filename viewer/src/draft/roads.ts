@@ -150,9 +150,9 @@ export async function roads(plot: Plot): Promise<Roads> {
     ...(bridges.boats ? [{ part: 'boats', how: 'invented' as const, source: 'Photocopy', detail: `${bridges.boats} along the quays, of the kinds that lie on such water there` }] : []),
     ...(over.length ? [{ part: 'bridges', how: 'inferred' as const, source: 'Overture Maps', detail: `${doc.decks?.length ?? 0}, plain slabs where the map has a road in the air: what they really look like is not known` }] : []),
   ];
-  // once the ground is known: in the thick of a town what is paved between the pavements and the houses lies as high as they do
+  // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array): Files => {
-    if (plot.living !== 'city' || !rest(K, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N)) return {};
+    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && !stoneOf.has(q) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N)) return {};
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array(K.p), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };
