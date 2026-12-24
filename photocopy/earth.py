@@ -35,6 +35,7 @@ HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent
 BYTES, TOUCHES, SOURCES, HANDS = 200_000, 400, 24, 40  # the most a file may hold
 HEAVY = 280_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
+HORIZON, TALL = 30_000, 60  # metres: how far off a landmark may be seen, and how high it stands to be one
 TERMS = "CC0-1.0"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+){0,9}")
 LOGIN = re.compile(r"[A-Za-z0-9](-?[A-Za-z0-9]){0,38}")
@@ -645,13 +646,20 @@ def better(raw: bytes, path: str | None = None, now=None) -> dict:
     raise said
 
 
+def _whereabouts(raw: bytes) -> tuple[float, float] | None:
+    """Where a place says it is, before anything else of it is read."""
+    m = re.search(rb'"at"\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]', raw[:100_000])
+    return (float(m[1]), float(m[2])) if m else None
+
+
 def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
     """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
     out = []
     for c in _round(lat, lon, reach + FAR):
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
-                raw = p.read_bytes()
+                if (at := _whereabouts(raw := p.read_bytes())) and apart(at, (lat, lon)) > reach + FAR:
+                    continue  # (to read a place through takes its time, and a large town has dozens)
                 q = kept(raw.replace(b'"by": []', b'"by": ["somebody"]', 1))  # one that is being written here and names nobody yet
             except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
                 print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
@@ -662,16 +670,38 @@ def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> 
     return [q for _, q in sorted(out, key=lambda v: -v[0])]
 
 
+def _seen_from(q: dict) -> dict[str, float]:
+    """How far off the things of a place are still seen for what they are, by the spot they stand on: a tower to ninety times its height."""
+    from .things import measured
+    tops: dict[str, float] = {}
+    for t in q["touches"]:
+        if "parts" in t and (b := measured(t["parts"])[1]):
+            tops[t["at"]] = max(tops.get(t["at"], 0), b[4])
+    return {k: min(90 * v, HORIZON) for k, v in tops.items() if v >= TALL}
+
+
 def laid(lat: float, lon: float, when: datetime | None = None, reach: float = 4096, home: Path | None = None) -> tuple[list[dict], list[dict]]:
     """Every touch the shared world has for a place built here, those that go before the others last; and the places they come from.
-    A fact holds for the whole of a world, so it is taken only from a place that the world's middle lies in."""
+    A fact holds for the whole of a world, so it is taken only from a place that the world's middle lies in. A great tower is laid over
+    every world that sees it (it says `_afar` there), for a town is known by it from many miles away."""
     out, used = [], []
-    for q in near(lat, lon, reach, home):
-        inside = apart(q["at"], (lat, lon)) < q["within"]
-        some = []
+    for q in near(lat, lon, max(reach, HORIZON), home):
+        away = apart(q["at"], (lat, lon))
+        inside, some = away < q["within"], []
+        if away >= reach + q["within"]:  # nothing of it is near, but it may stand on the horizon
+            seen = _seen_from(q) if away < HORIZON else {}
+            some = [{**t, "_afar": True} for t in q["touches"] if "thing" in t and seen.get(t["at"], 0) > away]
+            if some:
+                out += some
+                used.append(q)
+            continue
+        tall = _seen_from(q) if away + q["within"] > reach else {}
         for t in q["touches"]:
             k = kind(t)
             if k == "fact" and not inside or k == "gathering" and (when is None or t["on"] != f"{when:%Y-%m-%d}"):
+                continue
+            if "thing" in t and tall.get(t["at"], 0) > apart(t["at"], (lat, lon)) > reach:
+                some.append({**t, "_afar": True})
                 continue
             if any(apart(s, (lat, lon)) > reach for s in spots(t)) or k == "road" and not spots(t) and apart(q["at"], (lat, lon)) > reach:
                 continue

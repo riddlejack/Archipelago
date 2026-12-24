@@ -8,7 +8,8 @@ export interface Layer { extent: number; features: Raw[] }
 const text = new TextDecoder();
 
 /** What is said of each thing and never used here: most of a tile's text. */
-const IDLE = new Set(['sources', 'version', 'websites', 'socials', 'phones', 'emails', 'hierarchies', 'update_time', 'address_levels']);
+const IDLE = new Set(['sources', 'version', 'websites', 'socials', 'phones', 'emails', 'hierarchies', 'update_time', 'address_levels',
+  'addresses', 'taxonomy', 'brand', 'subclass_rules', 'speed_limits', 'destinations', 'routes', 'prohibited_transitions']);
 
 export function read(buf: ArrayBuffer, want?: Set<string>): Record<string, Layer> {
   const b = new Uint8Array(buf), dv = new DataView(buf);

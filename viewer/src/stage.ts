@@ -7,7 +7,7 @@
 // Switch: ?join=off, or ?join=on where it would be left out (phones, which have no room for two worlds).
 import type { App } from './app';
 import type { AtlasDoc } from './atlas';
-import type { Pose } from './load';
+import type { Coming, Pose } from './load';
 import type { Ride } from './ride';
 
 type Ring = { half: number; cx: number; cz: number };
@@ -149,9 +149,15 @@ export class Stage {
     let tell!: (w: string | Files) => void;
     const world = new Promise<string | Files>((f) => { tell = f; });
     this.spare = { frame: this.frame(null, '').frame, world, tell };
+    let soon!: (c: Coming) => void;
+    this.sooner = { is: new Promise((f) => { soon = f; }), tell: soon };
     this.telling = world;
   }
   private telling: Promise<string | Files> | null = null;
+  /** What is known of that world before it is there: it is told to the frame that waits, so that the pictures are open by then. */
+  private sooner: { is: Promise<Coming>; tell: (c: Coming) => void } | null = null;
+  soon(c: Coming): void { this.sooner?.tell(c); }
+  coming(): Promise<Coming> { return this.sooner?.is ?? new Promise(() => undefined); }
   /** Asked by a frame that was opened early: which world it is to show. */
   told(): Promise<string | Files> { return this.telling ?? new Promise(() => undefined); }
   /** The first world of a page that shows all of them in frames (site/). It is up to that page to show it. */
@@ -171,7 +177,7 @@ export class Stage {
     if (this.spare) {
       try { (this.spare.frame.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
       this.spare.frame.remove();
-      this.spare = this.telling = null;
+      this.spare = this.telling = this.sooner = null;
     }
     const f = this.shown;
     this.shown = null;

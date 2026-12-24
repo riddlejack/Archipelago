@@ -1,7 +1,7 @@
 // What a shop has in its window and on its shelves: pictures of goods that were built and photographed for this (library/make/goods),
 // a sheet for each kind of shop, of which a world loads only those it has shops for. All makers' names on them are made up.
 import * as THREE from 'three/webgpu';
-import { aside, later } from './aside';
+import { aside, before, later, once } from './aside';
 import { GOODS_H, GOODS_W } from './goods-sums';
 import { Source, type WorldDoc } from './load';
 
@@ -70,6 +70,13 @@ export interface Goods {
   of(shop: Shop, nth: number): [number, number, number, number];
 }
 
+async function opened(src: Source, name: string): Promise<Uint8Array | null> {
+  const image = await src.bitmap(`goods/${name}.webp`).catch(() => null);
+  return image && aside('goodsPixels', { image }, [image]);
+}
+/** Open the pictures of all there is to sell before it is known who sells what. */
+export function goodsAhead(): void { const src = new Source(''); for (const k of Object.keys(GOODS)) for (const name of [k, `${k}-2`]) before(`goods ${name}`, () => opened(src, name)); }
+
 /** For the shops that are there; nothing if none of them sells goods. */
 export function goodsFor(shops: Shop[], year: number): Goods | null {
   // (flat screens and telephones to touch would be wrong in an old street)
@@ -92,9 +99,9 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
   t.anisotropy = 4;
   const src = new Source(''); // (they lie beside the page, not in the world's folder)
   const bring = async (name: string, layer: number, many: number) => {
-    const image = await src.bitmap(`goods/${name}.webp`).catch(() => null);
+    const px = await once(`goods ${name}`, () => opened(src, name));
     // (without its picture a shop has bare shelves)
-    if (image) data.set(await aside('goodsPixels', { image }, [image]), layer * one);
+    if (px) data.set(px, layer * one);
     else for (let q = layer * one; q < (layer + many) * one; q += 4) data.set([150, 143, 130, 0], q);
   };
   later(Promise.all([...kinds.map((k, i) => bring(k, i * 2, 2)), ...again.map((k, i) => bring(`${k}-2`, kinds.length * 2 + i, 1))]).then(() => { t.needsUpdate = true; }));

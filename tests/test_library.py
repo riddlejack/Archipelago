@@ -82,6 +82,23 @@ def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
     assert abs(sum(seen.values()) - 1) < .5 and "Tilia x europaea" in seen
 
 
+def test_a_clipped_cypress_stands_only_where_a_place_asks_for_it():
+    clipped, wild = library.to_hand("Cupressus sempervirens clipped"), library.to_hand("Cupressus sempervirens")
+    assert clipped == ("cupressus-sempervirens-clipped", True) and wild == ("cupressus-sempervirens", True)
+    a = library.assets()[clipped[0]]
+    assert not a["for"] and a["h"] < library.BUSH
+
+
+def test_stone_pines_fork_each_in_their_own_way():
+    """Eight ribs out of one point on a straight pole made every one a lollipop: the stoutest limbs leave the trunk at heights of their own."""
+    for k in range(3):
+        trunk, *limbs = library.read("pinus-pinea", k)["tubes"]
+        line = np.asarray(trunk[0])
+        arms = [np.asarray(q[0])[0] for q in sorted(limbs, key=lambda q: -np.max(q[1])) if np.linalg.norm(line - np.asarray(q[0])[0], axis=1).min() < .6][:4]
+        assert np.ptp([a[1] for a in arms]) > .5
+        assert np.hypot(*(line[np.argmin(np.abs(line[:, 1] - 6.5))] - line[0])[[0, 2]]) > .25  # and none stands plumb
+
+
 @pytest.mark.parametrize("lat, lon, cut", [(48.86, 2.29, True), (37.779, -122.418, True), (40.72, -73.99, False)])
 def test_low_planes_are_pollards_where_squares_are_kept_so(lat, lon, cut):
     rng = np.random.default_rng(2)

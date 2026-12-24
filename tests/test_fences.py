@@ -26,7 +26,7 @@ ROAD = Feature(shapely.LineString([(0, -50), (0, 50)]), {"class": "residential",
 @pytest.mark.parametrize("kind,tags,open_,want", [
     ("fence", {"fence_type": "barbed_wire"}, True, "wire"), ("fence", {"fence_type": "split_rail"}, False, "rails"), ("fence", {"fence_type": "wood"}, False, "boards"),
     ("fence", {"fence_type": "wood"}, True, "rails"), ("wall", {"wall": "dry_stone"}, True, "drystone"), ("wall", {"material": "brick"}, False, "brick"),
-    ("fence", {"material": "brick"}, False, None), ("wall", {"material": "wood"}, False, None), ("fence", {}, True, None), ("wall", {"wall": "a word nobody knows"}, True, None)])
+    ("fence", {"material": "brick"}, False, None), ("wall", {"material": "wood"}, False, None), ("fence", {}, True, None), ("wall", {"fence_type": "glass"}, False, "glass"), ("wall", {"wall": "a word nobody knows"}, True, None)])
 def test_what_the_map_says_one_is_made_of(kind, tags, open_, want):
     assert fences.said(_line(kind, [(0, 0), (9, 0)], tags), open_) == want
 

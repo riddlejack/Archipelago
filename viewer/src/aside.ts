@@ -26,10 +26,12 @@ const IDLE = 8000;
 
 /** jobs a worker has at once: the one it does, and the next, so that it need not wait for it */
 const DEEP = 2;
+/** jobs that take seconds: they are begun before all that waits, and nothing waits behind one of them while another worker could have it */
+const LONG = new Set<Job>(['paved', 'treeSheet']);
 
 interface One { worker: Worker; busy: number }
 interface Wait { id: number; job: Job; ask: unknown; give: Transferable[]; done: (a: AsideAnswer) => void }
-const pool: One[] = [], queue: Wait[] = [], out = new Map<number, { one: One; done: (a: AsideAnswer) => void }>();
+const pool: One[] = [], queue: Wait[] = [], out = new Map<number, { one: One; load: number; done: (a: AsideAnswer) => void }>();
 let asked = 0, timer = 0;
 /** whether workers can be had at all: known when the first of them has spoken */
 let alive: Promise<boolean> | null = null;
@@ -37,7 +39,7 @@ let alive: Promise<boolean> | null = null;
 function idle(): void {
   clearTimeout(timer);
   timer = window.setTimeout(() => {
-    if (out.size || queue.length) return;
+    if (out.size || queue.length || held) return;
     for (const { worker } of pool.splice(0)) worker.terminate();
   }, IDLE);
 }
@@ -50,7 +52,7 @@ function hire(): Promise<boolean> {
       const w = out.get(e.data.id);
       if (!w) return spoke(true); // (its first word)
       out.delete(e.data.id);
-      one.busy--;
+      one.busy -= w.load;
       w.done(e.data);
       hand();
     };
@@ -72,8 +74,9 @@ function hand(): void {
     if ((!one || one.busy) && pool.length < MOST) { void hire(); one = pool[pool.length - 1] ?? null; }
     if (!one || one.busy >= DEEP) return;
     const w = queue.shift()!;
-    one.busy++;
-    out.set(w.id, { one, done: w.done });
+    const load = LONG.has(w.job) ? DEEP : 1;
+    one.busy += load;
+    out.set(w.id, { one, load, done: w.done });
     one.worker.postMessage({ id: w.id, job: w.job, ask: w.ask, page: location.href } satisfies AsideAsk, w.give);
   }
 }
@@ -86,14 +89,40 @@ async function here<J extends Job>(job: J, ask: Parameters<Run<J>>[0]): Promise<
 /** Do a job aside. `give`: buffers of `ask` the page does not need again. (They are gone from the page: only give what nobody
  *  else reads. A job that gave any can't be done again here if its worker fails, and is an error then.) */
 export async function aside<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[] = []): Promise<Awaited<ReturnType<Run<J>>>> {
+  return plainly(ask) ? once(`${job} ${ask}`, () => done(job, ask, give)) : done(job, ask, give);
+}
+/** Whether a job is told all by its name and a number: such ones can be done before anybody asks (`ahead`). */
+const plainly = (ask: unknown): boolean => ask === undefined || typeof ask === 'number';
+async function done<J extends Job>(job: J, ask: Parameters<Run<J>>[0], give: Transferable[]): Promise<Awaited<ReturnType<Run<J>>>> {
   if (!ON || !(await (alive ??= hire()))) return here(job, ask);
-  const a = await new Promise<AsideAnswer>((done) => { queue.push({ id: ++asked, job, ask, give, done }); hand(); });
+  const a = await new Promise<AsideAnswer>((done) => { const w = { id: ++asked, job, ask, give, done }; if (LONG.has(job)) queue.unshift(w); else queue.push(w); hand(); });
   idle();
   if (a.error === undefined) return a.got as Awaited<ReturnType<Run<J>>>;
   if (give.length) throw new Error(`${String(job)}, aside: ${a.error}`);
   console.warn(`${String(job)}, aside: ${a.error}; done on the page's thread`);
   return here(job, ask);
 }
+
+// What a world will need, worked out while it is still being made (App.ahead): by name, and each handed on once.
+const early = new Map<string, Promise<unknown>>();
+let held = false;
+/** Do this now, for whoever asks for it by that name later. */
+export function before(name: string, work: () => Promise<unknown>): void {
+  if (early.has(name)) return;
+  const p = work();
+  p.catch(() => undefined); // (whoever asks for it tries again)
+  early.set(name, p);
+}
+/** The same for a job that needs nothing, or only a number. */
+export function ahead<J extends Job>(job: J, ask: Parameters<Run<J>>[0]): void { before(`${job} ${ask}`, () => done(job, ask, [])); }
+/** What was done before under this name, or else done now. */
+export function once<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const p = early.get(name) as Promise<T> | undefined;
+  early.delete(name);
+  return p ? p.catch(work) : work();
+}
+/** Whether the workers stay although nothing is asked of them: more is to come. */
+export function hold(on: boolean): void { held = on; if (!on) { early.clear(); idle(); } }
 
 const coming: Promise<unknown>[] = [];
 /** Something the first picture needs, but nothing before it: textures that are filled when their numbers come. */

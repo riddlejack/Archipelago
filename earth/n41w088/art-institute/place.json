@@ -5,7 +5,7 @@
   "within": 120,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.87961, -87.62447], "bearing": 95, "when": "2025-09-10T14:30"},
+  "view": {"at": [41.87961, -87.62447], "bearing": 95, "when": "2025-09-10T14:00"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Art_Institute_of_Chicago_Building", "for": "the building of 1893 and Kemeys's lions of 1894"},
     {"url": "https://www.flickr.com/search/?text=art%20institute%20of%20chicago&license=1%2C2%2C4%2C5%2C9%2C10", "for": "the front square on, the lions from close by, an old card of the south side"},

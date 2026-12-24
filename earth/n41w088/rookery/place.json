@@ -5,7 +5,7 @@
   "within": 100,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.87941, -87.63252], "bearing": 120, "when": "2025-09-10T15:00"},
+  "view": {"at": [41.87941, -87.63252], "bearing": 120, "when": "2025-09-10T13:15"},
   "sources": [
     {"url": "https://commons.wikimedia.org/wiki/Category:Rookery_Building", "for": "its shape and colours"},
     {"url": "https://en.wikipedia.org/wiki/Rookery_Building", "for": "height, floors, material"},
