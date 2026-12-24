@@ -891,12 +891,14 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
     if not len(x):
         return none
     q = px[:, 0].astype(int)
+    bare = np.full(40, np.inf)  # the line the bank would draw with nothing on it, to within a step
+    np.minimum.at(bare, part, px[:, 1])
     up = px[:, 1] - top[q]  # pixels from its foot to the line
     tall = up * d / c.f * rng.uniform(.7, 1.0, len(x))
     old = cKDTree(trees[:, [0, 2]]).query(np.column_stack([x, z]))[0]
     tree = (top[q] < edge[part] - .01 * H) & (tall > 2.5) & (tall < 16) & (old > .22 * tall) & (rng.random(len(x)) < (step / 4) ** 2)
     # between them the bank is dark with brush up to the line, down to the water
-    brush = ~tree & (top[q] < edge[part] - .006 * H) & (tall > 1) & (old > .8) & (rng.random(len(x)) < .5)
+    brush = ~tree & ((bare[part] - top[q]) * d / c.f > .4 + 1.8 * step * (c.y - y) / d) & (tall > .8) & (old > .8) & (rng.random(len(x)) < .5)
     # a conifer draws a spike on the water, a cottonwood or a juniper a dome
     aside = np.maximum(.15 * up, 1).astype(int)
     fall = (top[np.clip(q - aside, 0, W - 1)] + top[np.clip(q + aside, 0, W - 1)]) / 2 - top[q]
