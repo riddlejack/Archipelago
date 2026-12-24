@@ -67,7 +67,9 @@ export class Afar {
     const bend = texture(noiseTexture(), this.massive ? p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510) : p.xz.div(900)).rg.sub(0.5).mul(this.massive ? 1 : 0.4).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     return (across, along, size, wide, deep, salt, { by, lip, much = 0.66 } = {}) => {
-      const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60))).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
+      // it does not swing from side to side like a river, but goes straight on, and then straight on another way
+      const crook = (step_: number, by: number) => { const r = dot(p, vec3(along)).add(dot(p, vec3(across)).mul(0.31)).div(step_).toVar(), k = floor(r), at = (k: N) => chaos(k.mul(4.7).add(salt + by)).sub(0.5); return mix(at(k), at(k.add(1)), fract(r)); };
+      const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60) * (this.massive ? 0.35 : 1))).add(this.massive ? crook(size * 0.42, 1.1).mul(size * 0.16).add(crook(size * 0.13, 2.9).mul(size * 0.055)) : 0).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
       const cuts = smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))); // (one that lies along the face is no line on it, but a smear)
@@ -75,7 +77,7 @@ export class Afar {
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
-      const dark = exp(min(lo, hi).mul(size).div(seen).pow(2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
+      const dark = exp(min(lo, hi).mul(size).div(seen).pow(this.massive ? 4 : 2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not

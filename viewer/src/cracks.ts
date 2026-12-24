@@ -102,7 +102,7 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
     const up = p.y.add(dot(p.xz, vec2(...(dip as [number, number])))).toVar(), east = step(abs(n.z), abs(n.x)).toVar(), flat = (q: N) => vec2(mix(q.x, q.z, east), q.y);
     const at = flat(p).toVar(), ax = flat(dx).toVar(), ay = flat(dy).toVar(), read = (m: number, over: number) => texture(noiseTexture(), at.div(m).add(over)).grad(ax.div(m), ay.div(m));
     const fine = read(0.61, 0.37).toVar(), rag = read(4.3, 0.13).toVar(), broad = read(37, 0.71).toVar(), course = cutUp(up, 2.6, int(29)).at.toVar();
-    const jog = chaos(course, int(31)).sub(0.5).mul(0.55).add(rag.r.sub(0.5).mul(0.5)).add(fine.r.sub(0.5).mul(0.05)).toVar();
+    const jog = chaos(course, int(31)).sub(0.5).mul(0.5).add(rag.r.sub(0.5).mul(0.22)).add(fine.r.sub(0.5).mul(0.14)).add(read(0.13, 0.59).g.sub(0.5).mul(0.045)).toVar();
     [axes[0], axes[1]].forEach((v, e) => {
       const across = vec3(...(v as [number, number, number])), square = abs(dot(n, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
       const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)), e ? 17 : 13, int(41 + e));
@@ -110,9 +110,9 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
       // a few stop short, and each is wide in one bed and nearly shut in the next
       const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).toVar();
       const gape = its.mul(its).mul(0.30).add(0.035).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.9).add(0.45)).mul(rag.g.add(0.55)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
-      const line = exp(far.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(holds).toVar();
-      tint.mulAssign(line.mul(0.8).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
-      open.mulAssign(line.mul(0.95).oneMinus().mul(exp(far.div(gape.mul(2.6).add(0.05)).negate()).mul(holds).mul(0.42).oneMinus()));
+      const line = exp(far.div(wide).pow(6).negate()).mul(gape.div(wide)).mul(holds).toVar(); // (its edge is an edge)
+      tint.mulAssign(line.mul(0.72).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      open.mulAssign(line.mul(0.95).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
       const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
       lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)).mul(0.7))));
     });

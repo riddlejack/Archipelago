@@ -1394,6 +1394,9 @@ def _dusted(look: dict, pile: dict, x, y, z, c: np.ndarray) -> np.ndarray:
     here = np.stack([look["land_grid"].sample(look["dust"][..., b], x, z) for b in range(3)], 1)
     hue = lambda q: q / np.maximum(q @ w, 1e-3)[:, None]
     much = pile.get("gay", 1) * np.interp(column.stands(pile, x, y, z), [10, 60], [.9, .2])[:, None]
+    # (red washes over grey, and never the other way about)
+    redder = np.log(np.maximum(here[:, 0], 1e-3) / np.maximum(here[:, 1], 1e-3)) - np.log(np.maximum(c[:, 0], 1e-3) / np.maximum(c[:, 1], 1e-3))
+    much *= np.interp(redder, [0, .08], [.15, 1])[:, None]
     out = hue(np.exp(np.log(np.maximum(hue(c), 1e-3)) * (1 - much) + np.log(np.maximum(hue(here), 1e-3)) * much))
     return out * (c @ w)[:, None]
 
