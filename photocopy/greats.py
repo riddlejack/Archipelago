@@ -2638,4 +2638,9 @@ def _rialto(M, b, where, rng):
     rialto(M, b, where, rng)
 
 
-MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto}
+def _ronda(M, b, where, rng):
+    from .ronda import ronda
+    ronda(M, b, where, rng)
+
+
+MAKE = {"tower bridge": tower_bridge, "galata": _galata, "rialto": _rialto, "ronda": _ronda}

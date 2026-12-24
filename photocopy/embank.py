@@ -960,7 +960,7 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
-BACK = (2.8, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground
+BACK = (2.8, 2.78, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground; they end in one straight edge a finger above the paving that goes on there, which else came through them in teeth
 
 
 def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
@@ -980,7 +980,7 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
         g = w.height(x, z)
         if level is None and np.quantile(g - top, .9) > 1.1:
             return None
-        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .05  # (the ends as they are: the next piece begins there)
+        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .07  # (the ends as they are: the next piece begins there)
         level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
         down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
         rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < BACK[0] else g - .12, z]))
@@ -1035,6 +1035,11 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, w, foot - .3 if odd else top - .7 - high * .62, foot + high if odd else top - .7, 2, HOLE, frame=0, sill=False)
             elif top - foot > 1.6:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
+
+
+def _landing(run, y1, bed: float) -> bool:
+    """Whether a boat can lie along it: as good as level, and no higher over the bed than one climbs. The rest is a road above a lake, with a railing (Hallstatt)."""
+    return float(np.max(y1)) - bed < 5.5 and float(np.ptp(y1)) < .3 + .02 * float(run[-1] - run[0])
 
 
 def _fenders(j, M, ln, y1, bed: float) -> None:
@@ -1164,7 +1169,7 @@ def raise_wall(j, M, look, rng):
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
     if j.tags.get("arcade"):
         _arcade(M, ln, y1, y0)
-    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
+    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH and _landing(run, y1, float(np.max(y0))):
         _fenders(j, M, ln, y1, float(np.max(y0)))
     elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)

@@ -53,6 +53,16 @@ export function keeping(plot: Plot): (s: Shape) => number {
   };
 }
 
+/** Whether a spot lies before shops, by squares of four metres out to half a kilometre: nobody grows a lawn up to a shop window, nor before the door between two of them. */
+export function shopfronts(plot: Plot): (x: number, z: number) => boolean {
+  const near = new Uint8Array(256 * 256), all = (plot.map.place ?? []).filter((s) => s.p[0] && windowed(s) && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < 540).map((s) => s.p[0]);
+  for (const [x, z] of all) {
+    const r = all.filter((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 1600).length > 3 ? 26 : 11, k = Math.ceil(r / 4), a = Math.floor((x + 512) / 4), b = Math.floor((z + 512) / 4);
+    for (let j = Math.max(0, b - k); j <= Math.min(255, b + k); j++) for (let i = Math.max(0, a - k); i <= Math.min(255, a + k); i++) if ((i * 4 - 510 - x) ** 2 + (j * 4 - 510 - z) ** 2 < r * r) near[j * 256 + i] = 1;
+  }
+  return (x, z) => near[Math.floor((z + 512) / 4) * 256 + Math.floor((x + 512) / 4)] === 1;
+}
+
 /** kind of shop as facades.py counts them, the map's word for the trade (the goods in the window go by it), and how many there are of it */
 const TRADES: [number, string, number][] = [[0, 'restaurant', 5], [1, 'cafe', 3], [1, 'bakery', 3], [2, 'bar', 2], [3, 'grocery_store', 5], [3, 'butcher_shop', 2], [4, 'clothing_store', 4], [4, 'shoe_store', 2], [4, 'fabric_store', 2], [5, 'hair_salon', 4],
   [6, 'pharmacy', 2], [6, 'optician', 1], [6, 'laundry', 1], [7, 'hardware_store', 2], [7, 'stationery_store', 2], [7, 'mobile_phone_store', 3], [7, 'florist', 1], [7, 'gift_shop', 2]];

@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
+from . import dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -1621,9 +1621,18 @@ def _once_each(raw: list) -> list:
         return raw
     tree = shapely.STRtree(great)
     within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
-    # (or its outline is cut out of the cathedral's: Cologne's south tower)
-    beside = lambda r: r[0].get("what") in ("church", "bell tower") and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    # (or its outline is cut out of the cathedral's: Cologne's north tower, which goes by nothing but that name)
+    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
     return [r for r in raw if not within(r[1]) and not beside(r)]
+
+
+def _renumbered(pairs, before: list, after: list) -> np.ndarray:
+    """Pairs of neighbours by their places in the list of outlines `before`, by those in `after`, where the outlines that gave no house are missing."""
+    if len(after) == len(before):
+        return np.asarray(pairs)
+    at = {key: i for i, key in enumerate(after)}
+    pairs = np.array([at.get(key, -1) for key in before])[np.asarray(pairs)]
+    return pairs[:, (pairs >= 0).all(0)]
 
 
 def raise_all(w, log) -> None:
@@ -1653,6 +1662,7 @@ def raise_all(w, log) -> None:
     castles.on_walls(w, found)
     castles.old_town(w, found)
     eastern.mark(w, found)
+    dzong.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
@@ -1743,6 +1753,8 @@ def raise_all(w, log) -> None:
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
+        if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
+            continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
@@ -1753,6 +1765,7 @@ def raise_all(w, log) -> None:
             elif 2.8 < clear <= 7 and over.outline.intersection(poly).area > .4 * poly.area and not what:  # a room under the arches of a viaduct: a glazed front up to the deck, no house with steps
                 laser, height = None, max(_under(over, poly) - mean - .7 - PARAPET, 2.4)
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, "num_floors": 1, "beneath": True}
+        small = False  # a hut that the map only outlines
         slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part") and not p.get("name") and not p.get("has_parts"):
             laser, height = None, 4.0  # what was measured is the tree over a hut
@@ -1779,7 +1792,10 @@ def raise_all(w, log) -> None:
                 guess = 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
             elif guess and not laser and p.get("height") and p.get("num_floors") and poly.area < 400 and p.get("class") not in SLENDER and guess > 7 * p["num_floors"] + 6:
                 guess = 3.6 * p["num_floors"] + 1.5  # nor is a small shop or a pavilion of one floor as high as a ship's mast
-            if guess is None and not seen and as_high == as_high:  # in an old center a house is as high as those round it
+            if small := guess is None and not seen and near and poly.area < 34 and not beside and not any(p.get(k) for k in ("class", "subtype", "name", "num_floors", "roof_shape")) and where not in HILLS:
+                p = {**p, "class": "shed"} if where in ("alps", "north") else p  # a hut, a boathouse, a place for a car (one below Hallstatt's road stood three floors high)
+                floors = 1
+            elif guess is None and not seen and as_high == as_high:  # in an old center a house is as high as those round it
                 floors = int(as_high)
             elif guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
@@ -1827,7 +1843,7 @@ def raise_all(w, log) -> None:
             guess = max(seen, 2.6)
         elif guess is None:
             slope = max(fam.knee, .42 * fam.fh) if floors % 1 else fam.knee
-            guess = {"church": 9.0, "civic": 11.0, "shed": 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (int(floors) - 1) * fam.fh + .3 + slope)
+            guess = {"church": 9.0, "civic": 11.0, "shed": 2.6 if small else 4.2 if poly.area < 300 else 6.5, "log cabin": 2.7 if poly.area < 90 else 3.4}.get(fam.name, fam.gh + (int(floors) - 1) * fam.fh + .3 + slope)
         elif what and what != "palace":
             pass
         elif not laser and p.get("roof_height"):
@@ -1855,6 +1871,7 @@ def raise_all(w, log) -> None:
         if stilts:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
+    pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))

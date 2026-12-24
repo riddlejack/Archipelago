@@ -465,6 +465,8 @@ def _drive(kit: dict) -> None:
         return
     said = [json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"], town)))) for town in (None, name)]
     kit["doc"]["traffic"].update({k: v for k, v in said[1].items() if v != said[0].get(k)})
+    # (a kit stands for a whole countryside too: a town out there has neither the city's black cabs nor its few motorbikes)
+    kit["beyond"] = {k: said[0][k] for k, v in said[1].items() if v != said[0].get(k)}
 
 
 # the only conifers that cities plant in holes in their pavements
@@ -1220,7 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--month", type=int, help="1 to 12; else July in the north and January in the south")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--missing", action="store_true", help="with all: only those that are not there yet")
-    ap.add_argument("--only", help="with all: only ids with this in them")
+    ap.add_argument("--only", help="with all: only ids with this in them, or just the ids of a list with commas")
     a = ap.parse_args(argv)
     if a.do == "streets":  # tell finished kits again how their country lays its streets
         for f in sorted((a.out / "kits").glob("*.json")):
@@ -1247,7 +1249,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     jobs = [(a.id, *map(float, q.split(",")), a.kind, a.month, a.out) for q in a.at] if a.do == "bake" else []
     if a.do == "all":
-        jobs = [(*q, a.month, a.out) for q in places() + old_towns() if (not a.only or a.only in q[0]) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
+        jobs = [(*q, a.month, a.out) for q in places() + old_towns() if (not a.only or (q[0] in a.only.split(",") if "," in a.only else a.only in q[0])) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
     bad = 0
     if jobs:
         from concurrent.futures import ProcessPoolExecutor

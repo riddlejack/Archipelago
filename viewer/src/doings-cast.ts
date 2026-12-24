@@ -28,6 +28,8 @@ export const BRIGHT = [0xc8402f, 0xe07a2a, 0xe8b93a, 0x3f8f5a, 0x2f7fa8, 0x274b8
 /** People who are together, and what they have with them. */
 export interface Party {
   x: number; z: number; /** how far it spreads from there */ r: number;
+  /** how high they are, if not on the ground */
+  y?: number;
   people: PersonAt[];
   /** metres to each side that whoever comes along must leave free, of a company strolling about */
   band?: number;

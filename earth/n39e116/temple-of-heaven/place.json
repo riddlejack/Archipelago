@@ -17,7 +17,7 @@
     {"clear": "lamps", "at": "39.882245,116.407127", "within": 40, "why": "the court has none"},
     {"thing": "Hall of Prayer for Good Harvests", "at": "39.882251,116.406623", "turn": 0, "instead": true, "why": "three terraces 91, 80 and 68 m across and 2 m high each, and on them a round hall of timber, 24.5 m from post to post and 32 m to its gilt ball under three roofs of deep blue tiles", "parts": [
       {"is": "altar", "of": "marble", "colour": "#d6d1c5", "rings": [[45.4, 2.0], [39.8, 2.0], [34.1, 2.0]], "stairs": [[0, 6.6], [24, 4], [-24, 4], [90, 6.6], [180, 6.6], [156, 4], [204, 4], [270, 6.6]]},
-      {"is": "roundhall", "of": "plaster", "colour": "#8c3324", "at": [0, 6, 0], "wide": 24.5, "tall": 5.0, "roofs": [[14.6, 7.0, 10.35, 9.1], [12.45, 14.2, 6.9, 16.0], [9.25, 20.8, 1.15, 27.1]], "columns": 12, "sign": [2.6, 3.9]}
+      {"is": "roundhall", "of": "plaster", "colour": "#8c3324", "at": [0, 6, 0], "wide": 24.5, "tall": 5.0, "roofs": [[14.6, 7.0, 10.35, 9.1], [12.45, 14.2, 6.9, 16.0], [9.25, 20.8, 1.15, 27.1]], "columns": 12, "sign": [2.6, 3.9], "says": "祈年殿"}
     ]}
   ]
 }

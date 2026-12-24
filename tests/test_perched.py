@@ -71,3 +71,10 @@ def test_a_small_roof_over_a_heap_of_rock_is_left_out():
     assert _on_a_hump(there(heap), {"class": "roof"}, roof)
     assert not _on_a_hump(there(level), {"class": "roof"}, roof)
     assert not _on_a_hump(there(heap), {"class": "house"}, roof)
+
+
+def test_an_outline_that_gives_no_house_does_not_shift_its_neighbours():
+    from photocopy.buildings import _renumbered
+    pairs = [[0, 0, 1, 2, 2, 3], [0, 1, 2, 3, 0, 3]]
+    assert _renumbered(pairs, list("abcd"), list("abcd")).tolist() == pairs
+    assert _renumbered(pairs, list("abcd"), list("acd")).tolist() == [[0, 1, 1, 2], [0, 2, 0, 2]]

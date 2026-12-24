@@ -147,3 +147,21 @@ def test_the_ground_of_a_palace_is_laid_with_gray_bricks():
     assert tint(paving.BLOCKS, c.x + 3000, c.y) != paving.OLD_BRICK
     w.place, w.data = {"cc": "FR"}, {"near": near}
     assert eastern.court(w) is None
+
+
+def test_the_walls_of_a_japanese_castle_go_on_from_turret_to_turret():
+    w = _world("JP")
+    raw = [({"id": "k", "name": "姫路城", "height": 46.4}, shapely.box(-16, -12, 16, 12), True)]
+    raw += [({"id": f"t{i}", "name": f"{c}の渡櫓"}, shapely.box(60 + 75 * i, 0, 90 + 75 * i, 6), True) for i, c in enumerate("イロハニホ")]
+    raw += [({"id": "s", "name": "ヘの渡櫓"}, shapely.box(60, 900, 90, 906), True), ({"id": "h"}, shapely.box(400, 30, 412, 42), True)]
+    assert eastern.mark(w, raw) == 6 and "eastern" not in raw[-1][0] and "eastern" not in raw[-2][0]
+
+
+def test_a_gallery_that_turns_corners_is_cut_into_plain_halls():
+    """Seoul's goes round three sides of the throne hall's court: whole, it carried the one broad roof of a barn."""
+    from photocopy import towers
+    gallery = shapely.box(-40, -50, 40, 50).difference(shapely.box(-32, -60, 32, 42))  # three sides of a court, eight metres deep
+    halls = towers._straight(gallery)
+    assert len(halls) == 3 and all(eastern.oblong(h) for h in halls)
+    assert sum(h.area for h in halls) == pytest.approx(gallery.area, rel=.01)
+    assert len(towers._straight(shapely.box(0, 0, 30, 9))) == 1  # a plain hall stays as it is

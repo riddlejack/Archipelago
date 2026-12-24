@@ -1,5 +1,6 @@
 // THE GROUND OF A DRAFT: what each spot of the four squares is made of, and its colour. The map says what it knows, land cover the rest, the
 // satellite what is green within a town and which colour the grass, the rock and the earth of this place are (photocopy/surface.py's rules).
+import { shopfronts } from './trade-words';
 import type { ColumnDoc } from '../afar';
 import type { Ring, WorldDoc } from '../load';
 import { beds, strip, worn, type Beds } from './beds';
@@ -194,6 +195,11 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     const w = wet[r];
     if (w) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (w[Math.floor(j / f) * m + Math.floor(i / f)]) k[o] = BED;
     if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
+    if (r === 0 && laid && !earthen && !/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
+      // before a shop it is paved however far its windows stand back: a green strip along them is seen in no High Street
+      const shops = shopfronts(plot), wall = distance((o) => roof[o] > 0, 1024, 1, 9), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 9);
+      for (let o = 0; o < k.length; o++) if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (wall[q] + way[q] < 10 && wall[q] < 9 && way[q] < 9 && shops((q & 1023) - 511.5, (q >> 10) - 511.5)) { k[o] = PAVING; low[q] = 0; } }
+    }
     if (r === 0 && city && laid) {
       // nothing grows in the few steps between a street and the walls along it (a wood the map has there is the crowns of a park over the way)
       const far = earthen ? 42 : /^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc) ? 16 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far), paved = earthen && !plot.old ? forecourts(plot, thick, sandy && plot.kit.cc !== 'IN') : null;
