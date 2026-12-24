@@ -732,18 +732,16 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         guess = whole + (round_ - whole) * trust
         fair &= plain & (top * T[:, 3] > 4.5)  # (lower than that was brush along the water, which says nothing of a wood)
         if fair.sum() > 30:
-            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 60 if fair.sum() >= 60 else 30)
+            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], min(100, int(fair.sum())))
             k = np.exp(-(near / 260) ** 2) + 1e-3
-            v = top[fair][n]  # how tall a wood looks is up to its taller ones: nine in ten stand no higher
-            order = np.argsort(v, 1)
-            v, k = np.take_along_axis(v, order, 1), np.take_along_axis(k, order, 1)
-            guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .9 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
+            # A tree puts on metres, not shares: what those by the river have grown since is what the others have, so that an old wood was a wood then too
+            grew = ((1 - top) * T[:, 3])[fair][n]
+            order = np.argsort(grew, 1)
+            grew, k = np.take_along_axis(grew, order, 1), np.take_along_axis(k, order, 1)
+            grew = np.take_along_axis(grew, (np.cumsum(k, 1) >= .5 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0] * (.7 + .6 * np.random.default_rng(3).random(len(T)))
+            guess = np.clip(1 - grew / np.maximum(T[:, 3], 1), .25, 1)
         # One that is told but has no river behind it was only no taller than what is seen over it, and that may be a hill: the wood says how tall.
-        top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .3) * np.where(told, 1.15, 1)))
-        if fair.sum() > 30:  # and those about them were of the same ages, a few as tall as the tallest
-            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], min(100, int(fair.sum())))  # (many, for the youngest of a wood stand next to the water, and those are the ones told)
-            most = np.quantile((top * T[:, 3])[fair][n], .9, axis=1) * (.45 + .6 * np.random.default_rng(3).random(len(T)))
-            top = np.where(plain & told | (near[:, 9] > 400), top, np.minimum(top, most / np.maximum(T[:, 3], 1)))
+        top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .25) * np.where(told, 1.15, 1)))
     share[far] = np.clip(top, 0, 1)
     if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
         px, d = c.project(T[:, :3] + np.array([[0, 1, 0]]) * .35 * T[:, 3:4])
@@ -761,7 +759,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         # streaks by themselves on it are a clump of young ones.
         wide = np.where(on, cv2.GaussianBlur(pic, (0, 0), w / 28)[y, x], 1)
         young = (3 + 3 * luck) / np.maximum(T[:, 3], 1)
-        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1) * np.clip(.4 + (wide - .45) * 2, 0, 1)))  # (the looser a wood, the younger)
+        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1) * np.clip(.5 + (wide - .42) * 4, 0, 1)))  # (the looser a wood, the younger)
         share[far] = np.minimum(share[far], 1)
     none = share < .22
     none[far] |= bare
