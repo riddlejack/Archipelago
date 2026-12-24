@@ -623,11 +623,10 @@ out.assign(vec3(e.at, 1));
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
-        const pound = float(0).toVar(), thrown = vec2(0).toVar();
+        const pound = float(0).toVar();
         for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
           const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
           flow.addAssign(off.div(r).mul(s.mul(0.8 + 0.3 * Math.sqrt(f.high)))); // (thrown out by it as far as it digs)
-          If(s.mul(f.hard).greaterThan(pound), () => { thrown.assign(vec2(r, atan(off.y, off.x).mul(18))); });
           pound.assign(max(pound, s.mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
@@ -644,13 +643,6 @@ out.assign(vec3(e.at, 1));
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
           for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w), px));
         }
-        // what lands heaves the pool about: steep short waves from every side, and they are most of what tells such a pool from a pond
-        If(pound.greaterThan(0.03), () => {
-          const up = pound.mul(0.9).toVar(), roll = this.clock.mul(1.3);
-          put(this.chop(P.xz, 5.3, 1.1, vec2(roll, roll.mul(-0.7)), up.mul(0.8), px));
-          put(this.chop(P.xz, 3.4, 3.3, vec2(roll.negate(), roll.mul(0.5)), up, px));
-          put(this.chop(P.xz, 1.7, 5.2, vec2(roll.mul(0.4), roll), up.mul(0.8), px));
-        });
         // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
         // broad enough for boats feels half of it over the walls and roofs, and their wash
         const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15).mul(mix(float(1), lanes, 0.25)), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
@@ -681,14 +673,12 @@ out.assign(vec3(e.at, 1));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(pound.greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
-            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.4)).add(slope.mul(0.25)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
-            // on the pool it is drawn out into streaks, away from where the fall strikes
-            const w1 = length(gx).toVar(), w2 = length(gy).toVar(), run = (f: N, o: number) => { const q = vec2(thrown.x.sub(f.sub(0.5).mul(T).mul(2)).div(4.5), thrown.y.add(texture(noiseTexture(), P.xz.div(61)).r.mul(3))).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(vec2(w1.mul(0.3), w1.mul(0.7)).div(size), vec2(w2.mul(0.3), w2.mul(0.7)).div(size)).g; return at(7.1).mul(0.62).add(at(2.3).mul(0.42)); };
-            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).toVar();
-            net.assign(mix(net, run(f0, 0).mul(oneMinus(k0)).add(run(f1, 3.1).mul(k0)), smoothstep(0.02, 0.1, pound).mul(oneMinus(smoothstep(0.75, 0.95, pound))).mul(0.8)));
-            net.addAssign(boil.sub(0.5).mul(0.4));
-            const w = pound.mul(pound).mul(0.55).min(1), cut = oneMinus(w);
-            white.assign(max(white, mix(smoothstep(cut.sub(0.1), cut.add(0.2), net), w.mul(w), smoothstep(0.6, 3, wide1)).mul(0.92)));
+            const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
+            const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
+            // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
+            const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.68, 1.05, pound.add(rafts.mul(1.2))).toVar();
+            const w = pound.mul(pound).mul(0.55).add(hot.mul(0.5)).min(1).toVar(), cut = oneMinus(w).toVar();
+            white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
             milk.assign(max(milk, pound.mul(pound).mul(0.8)));
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
