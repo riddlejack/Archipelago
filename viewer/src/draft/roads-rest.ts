@@ -215,3 +215,19 @@ export function flush(k: Kerbs, of: Uint8Array, n: number, land: Land): void {
     if (w === 255 || w === PAVING) h[c] += up[c];
   }
 }
+
+/** The ground between a town's pavements and its houses is even, as somebody laid it: on a slope it climbs in one plane and not in waves. `kept`: what stays as it is, the walls that hold a hill. */
+export function evened(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array, land: Land, kept: readonly (readonly [number, number])[]): void {
+  const { h, n: m, half, cell } = land, f = n / m, DEEP = 16, mine = new Uint8Array(m * m), at = (x: number, z: number): number => { const a = Math.floor((x + half) / cell), b = Math.floor((z + half) / cell); return a < 2 || b < 2 || a >= m - 2 || b >= m - 2 ? -1 : b * m + a; };
+  const seen = (c: number): number => Math.floor((Math.floor(c / m) + 0.5) * f) * n + Math.floor(((c % m) + 0.5) * f);
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = k.p[o + 4] + 0.7; d < k.p[o + 4] + DEEP; d += cell * 0.7) {
+    const c = at(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d);
+    if (c < 0 || solid[seen(c)] || (of[seen(c)] !== 255 && of[seen(c)] !== PAVING)) break;
+    mine[c] = 1;
+  }
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = 0; d < k.p[o + 4] + 0.6; d += cell * 0.5) { const c = at(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d); if (c >= 0) mine[c] = 0; }
+  for (const [x, z] of kept) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const c = at(x + a, z + b); if (c >= 0) mine[c] = 0; }
+  const cells: number[] = [];
+  for (let c = 0; c < m * m; c++) if (mine[c]) cells.push(c);
+  for (let turn = 0; turn < 60; turn++) for (let i = 0; i < cells.length; i++) { const c = cells[turn & 1 ? cells.length - 1 - i : i]; h[c] = (h[c - 1] + h[c + 1] + h[c - m] + h[c + m]) / 4; }
+}
