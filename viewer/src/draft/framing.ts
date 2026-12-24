@@ -1,6 +1,7 @@
 // WHAT A VISITOR SEES FIRST: whether a place to stand gives a picture, once everything round it is known. One wall over a fifth of what one sees, a shed's
 // long side or a church's, a garden wall before one's nose: each has cost a town its first impression though the street ran on past it for miles.
 import type { ViewDoc } from '../load';
+import type { Screen } from './fronts';
 import type { Plot } from './plot';
 import { Files as Filed } from './roads-net';
 import { windowed } from './trade-words';
@@ -14,7 +15,7 @@ type Stand = Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>;
 export interface Sight { /** how much of the ground before one lies in shade, 0 to 1 */ shade: number; /** how much of the picture houses fill, none of them for more than a tenth */ built: number; /** how much of it shop fronts fill, those in the sun for twice as much */ shops: number; /** how much of the ground before one is bare paving, 0 to 1 */ bare: number }
 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
-export function framing(plot: Plot, screens: [number[][], number][], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight } {
+export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight } {
   const faces = new Filed<Face>(16), doors = new Filed<[number, number]>(16), put = (f: Face): void => faces.put(f, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]));
   for (const q of plot.map.place ?? []) if (q.p[0] && windowed(q)) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
   for (const b of plot.map.building ?? []) {
@@ -31,7 +32,7 @@ export function framing(plot: Plot, screens: [number[][], number][], sun: { alt:
       put([r[j], r[j + 1], r[i], r[i + 1], h, b.id, shops && !dull ? SHOPPING : dull ? 0.12 : 0.24]);
     }
   }
-  for (const [n, [p, h]] of screens.entries()) for (let i = 1; i < p.length; i++) put([p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], h, `wall ${n}`, 0.07]);
+  for (const [n, [p, h, may = 0.07, whose = `wall ${n}`]] of screens.entries()) for (let i = 1; i < p.length; i++) put([p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], h, whose, may]);
 
   const cover = (v: Stand): Map<string, [share: number, may: number, front: number, close: number, touch: number]> => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), tilt = (v.pitch * Math.PI) / 180, sum = new Map<string, [number, number, number, number, number]>(), eye = plot.ground(v.x, v.z) + 1.62;

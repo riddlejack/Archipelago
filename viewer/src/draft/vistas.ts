@@ -20,8 +20,8 @@ export function hidden(plot: Plot, trees: number[][], x0: number, z0: number, ya
   }
   return cut.reduce((n, q) => n + q, 0) / 56;
 }
-/** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands. */
-export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][]): ViewDoc | null {
+/** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands; `walls`: how badly what stands near by spoils a view. */
+export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][], walls: (v: Pick<ViewDoc, 'x' | 'z' | 'yaw' | 'pitch'>) => number): ViewDoc | null {
   // (the kit's own kind is that of its region: what stands here says how much of a town this is)
   const kind = on.built > 0.2 ? 'city' : on.built > 0.07 ? 'town' : on.built > 0.008 ? 'country' : 'wild', H = RINGS[0].half, M = RINGS[1].half, reach = { wild: 500, country: 450, town: 260, city: 160 }[kind];
   const n0 = Math.round(Math.sqrt(on.classes[0].length)), n1 = Math.round(Math.sqrt(on.classes[1].length)), tall = kind === 'city' ? 15 : 8;
@@ -78,10 +78,13 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
 
   // the best few again, more closely, and a step or two about them
   all.sort((a, b) => b.score - a.score);
+  // (over the roofs and the garden walls one may look only as far as the next of them: those count here as they stand)
+  for (const q of all.slice(0, 60)) q.score -= 22 * Math.min(1.5, walls(q));
+  all.sort((a, b) => b.score - a.score);
   const top = all.slice(0, 8);
   all.length = 0;
   for (const t of top) for (const [dx, dz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) look(t.x + dx, t.z + dz, t.name, (t.name !== null ? 5 : 1) - (dx || dz ? 0.3 : 0), false);
-  for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2);
+  for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2) + 22 * Math.min(1.5, walls(q));
   const b = all.sort((p, q) => q.score - p.score)[0];
   if (!b || b.score < { wild: 3, country: 7, town: 14, city: 22 }[kind]) return null;
   return { name: b.name ? `From ${b.name}` : `Looking ${NAMES[Math.round(b.yaw / 45) % 8]}`, x: +b.x.toFixed(2), z: +b.z.toFixed(2), y: +(plot.ground(b.x, b.z) + EYE).toFixed(2), yaw: +b.yaw.toFixed(1), pitch: +b.pitch.toFixed(1), score: +b.score.toFixed(2) };

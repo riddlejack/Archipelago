@@ -260,8 +260,10 @@ LOCALS = (
     L("the mill towns", "GB", ((53.33, 53.66, -2.72, -1.98), (53.70, 53.88, -1.72, -1.32), (53.32, 53.46, -1.56, -1.30)), "red london brick 6; british semi 4", "red london brick 5; postwar brick 1.5; modern infill 1.5", "dales stone 2; british semi 1", 0, 5.0, 5),
     L("the Dales and the Peak", "GB", ((53.1, 54.7, -2.7, -1.45),), "dales stone 7; british semi 2", "dales stone 5; london stock 1; british semi 1", "dales stone 1", 0, 5.0),
     L("Cornwall and the Welsh coast", "GB", ((49.8, 50.95, -6.5, -4.15), (51.6, 53.5, -5.4, -3.9), (54.3, 54.95, -3.7, -2.75)), "whitewashed cottage 5; dales stone 3; british semi 1", "harled house 3; whitewashed cottage 3; dales stone 2", "whitewashed cottage 3; dales stone 2", 0.2, 5.0),
-    L("the Scottish cities", "GB", ((55.8, 56.0, -4.45, -4.0), (55.88, 56.0, -3.4, -3.05)), "harled house 3; scots tenement 2; british semi 2", "scots tenement 8; modern infill 1", "harled house 1", 0, most=5),
-    L("Scotland", "GB", (54.95, 61.0, -8.0, -0.5), "harled house 4; whitewashed cottage 3; dales stone 1", "harled house 2; scots tenement 3", "whitewashed cottage 3; harled house 3", 0.6, 6.0),
+    L("the northeast of England", "GB", ((54.45, 55.12, -1.9, -1.1),), "red london brick 5; british semi 4", "red london brick 4; craigleith tenement 3; postwar brick 1; modern infill 1", "dales stone 2; british semi 1", 0, 5.0, 5),
+    L("Lothian", "GB", ((55.85, 56.0, -3.45, -2.9),), "harled house 3; craigleith tenement 2; british semi 1", "craigleith tenement 8; modern infill 1", "harled house 1", 0, most=5),
+    L("the Scottish cities", "GB", ((55.7, 56.0, -4.7, -3.9),), "harled house 3; scots tenement 2; british semi 2", "scots tenement 8; modern infill 1", "harled house 1", 0, most=5),
+    L("Scotland", "GB", (54.95, 61.0, -8.0, -0.5), "harled house 4; whitewashed cottage 3; dales stone 1", "harled house 2; craigleith tenement 3", "whitewashed cottage 3; harled house 3", 0.6, 6.0),
     L("inner London", "GB", (51.43, 51.575, -.24, .03), "london stock 9; red london brick 1", "london stock 4; red london brick 4; portland stone 1.2; postwar brick .8; modern infill .8", "london stock 3; british semi 1", 0, 5.5, 6),
     # (the inter-war belt round it, semi-detached and in short rows: brick below, often render or pebbledash above)
     L("outer London", "GB", (51.27, 51.71, -.53, .3), "british semi 6; red london brick 1; london stock 1.5; village villa 2.5; half timbered 1", "red london brick 4; london stock 4; british semi 2; modern infill 1", "british semi 1", .2, 7.5, 5),
