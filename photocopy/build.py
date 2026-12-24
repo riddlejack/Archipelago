@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -546,7 +546,7 @@ def _classes(w: World):
         scan = w.data["scans"][r] if r < 2 else None
         if r == 0 and scan is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
-        k = quays.pave(w, r, water.banks(w, r, k))
+        k = armour.paint(w, r, quays.pave(w, r, water.banks(w, r, k)))
         if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
@@ -1239,6 +1239,7 @@ def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
+    roads.ease(w)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])
@@ -1279,6 +1280,7 @@ def build(w: World, log=None) -> World:
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
     water.fill(w)
+    things.docks(w)
     quays.lay(w)
     embank.lay(w)
     embank.afar(w)

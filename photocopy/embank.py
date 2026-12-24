@@ -247,6 +247,8 @@ def lay(w) -> None:
         return
     fine = float(np.median(w.data["native"][0])) <= 2
     level, survey = _flood(w, g), w.data["survey"]
+    if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
+        survey = np.where(decked, w.ground[0], survey).astype(np.float32)
     walk = None
     if fine and level is not None and (walk := _berges(w, g, w.data["wet"][0], level)) is not None:
         survey = np.where(walk, level + 1.35, survey).astype(np.float32)
@@ -255,6 +257,9 @@ def lay(w) -> None:
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
     step &= ~_driven(w, g)
+    if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
+        dock = ndimage.binary_dilation(dock, iterations=max(round(3 / g.cell), 1))
+        step &= ~dock
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
     lines = _lines(D, step, g) if step.any() else []
@@ -263,7 +268,7 @@ def lay(w) -> None:
         D, edge = _mapped(w, g, town, wet)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
-        lines += _lines(D, edge & ~have & (high > LEAST) & (high < 1e3), g)
+        lines += _lines(D, edge & ~have & (high > LEAST) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
     wet = np.zeros((g.n, g.n), bool) if wet is None else wet

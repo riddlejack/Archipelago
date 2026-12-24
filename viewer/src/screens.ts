@@ -6,6 +6,7 @@ import { Fn, attribute, clamp, float, floor, fract, fwidth, int, length, max, mi
 import { solid } from './casters';
 import { Source, type WorldDoc } from './load';
 import { ROWS, SIDE, album, faces, paint, portraits, type Album } from './screens-art';
+import { BRIGHT, TELLS } from './spill';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -41,7 +42,7 @@ export class Screens {
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
     const ads = boards.filter((b) => b[7] !== FACES), walls = boards.filter((b) => b[7] === FACES);
     if (ads.length) {
-      const show = this.hang(ads, album);
+      const show = this.hang(ads, album, boards);
       let shows = '';
       this.tell = (h, m, t) => {
         const warm = t == null ? '' : cc === 'US' ? `${Math.round(t * 1.8 + 32)}°F` : `${Math.round(t)}°C`, says = `${h}${warm}`;
@@ -52,14 +53,14 @@ export class Screens {
       this.tell(there.getUTCHours(), there.getUTCMinutes(), t);
     }
     if (walls.length) {
-      const lit = faces(new Source('')).then(this.hang(walls, portraits));
+      const lit = faces(new Source('')).then(this.hang(walls, portraits, boards));
       this.here = Promise.all([this.here, lit]).then(() => undefined);
     }
   }
 
   /** Put these up, dark; what it gives back lights them with their pictures. */
-  private hang(boards: Board[], album: Album): (data: Uint8Array) => void {
-    const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits;
+  private hang(boards: Board[], album: Album, all: Board[]): (data: Uint8Array) => void {
+    const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits, names = boards.map((b) => all.indexOf(b)); // their numbers in the world's own list
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
     const starts: number[] = [];
@@ -96,12 +97,32 @@ export class Screens {
       const was = pic.value as THREE.Texture;
       pic.value = layers(data, SIDE, album.count);
       was.dispose();
+      const mean = Array.from({ length: album.count }, (_, l) => {
+        const c = [0, 0, 0], all = SIDE * SIDE, from = l * all;
+        let n = 0;
+        for (let k = 0; k < all; k += 397, n++) for (let j = 0; j < 3; j++) c[j] += (data[(from + k) * 4 + j] / 255) ** 2.5;
+        return c.map((v) => v / n);
+      });
+      const tell = (time: number): void => boards.forEach((b, i) => {
+        const still = b[8] || b[7] === BLADE, go = still ? 0 : time / (wall ? STAY : TURN) + b[9] / 10000, k = Math.floor(go), f = THREE.MathUtils.smoothstep(go - k, wall ? 0.985 : 0.94, 1), many = album.many[b[7]], first = album.first[b[7]];
+        const one = mean[first + ((starts[i] + k) % many)], two = mean[first + ((starts[i] + k + 1) % many)], c = (TELLS[names[i]] ??= [0, 0, 0]), much = (b[8] ? 1 : BRIGHT) * 3;
+        for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f);
+        // the walls and the air round it send it back paler than it came
+        const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.35;
+      });
+      tell(this.time.value as number);
+      this.tells.push(tell);
     };
   }
+
+  /** What each board throws on the street: the mean colour of its picture, and of the next as that comes on. */
+  private readonly tells: ((time: number) => void)[] = [];
 
   /** `eased`: how much wider than the sky asks the eye is open. In a shaded street by day it opens far, and a board's colours would all run to white, as they don't for a camera set between the two. */
   update(time: number, eased = 1): void {
     this.time.value = time;
+    for (const f of this.tells) f(time);
     const dark = this.sky.darkness.value as number;
     this.share = dark + (1 - dark) / Math.max(1, eased) ** 0.7;
     this.screen.value = this.share / this.sky.exposure;

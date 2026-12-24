@@ -60,6 +60,10 @@ function one(sides: Side[]): Side[] {
 
 export interface Laid { tint: N; /** slope of the face in the world's axes, to be taken from its normal */ grad: N; open: N; rough: N }
 
+/** How long a piece of a course is in the small sizes, in squares. Those have one square each, and joints cut what is in it off after a step or two: every piece starts at a height of
+ *  its own, or the same block comes round at the same level again and again. */
+const SHORT = 0.72;
+
 export class Grain {
   /** the sizes it is laid in, coarse to fine: which layer, and the metres a square covers */
   private readonly steps: { layer: number; other?: number; metres: number; depth: number }[];
@@ -86,8 +90,9 @@ export class Grain {
   /** How much each size shows where a pixel covers `foot` metres: it comes in once a fair part of it can be made out, and the one
    *  drawn larger than life stays as its broad forms alone, those that are wider than what the wall itself has. */
   private shows(foot: N): N[] {
-    // (the wall's own cracks stay in till they are a pixel's breadth: without them it is clay)
-    const [a, ...rest] = this.steps.map((s, i) => (i === 1 ? smoothstep(s.metres / 28, s.metres / 160, foot) : smoothstep(s.metres / 110, s.metres / 420, foot)));
+    // (each stays in till its marks are a pixel's breadth: let go while they were ten, the wall lay bare of all that is as large as a hand, and looked painted. The greatest gives way
+    //  sooner, being larger than life)
+    const [a, ...rest] = this.steps.map((s, i) => (i === 0 ? smoothstep(s.metres / 110, s.metres / 420, foot) : i === 1 ? smoothstep(s.metres / 28, s.metres / 160, foot) : smoothstep(s.metres / 36, s.metres / 150, foot)));
     return [a, ...rest];
   }
 
@@ -121,7 +126,8 @@ export class Grain {
    *  beds has ragged bands, each less than a square high, that lie as the beds do, in pieces. Any other has patches with no order in them: bands would run along
    *  some slant of the square sooner or later, and show the same crack every few steps. Both places, and how far over to the second. A whole square
    *  more along it (`x` from 1 on) says that it is the kind's other one that is laid there (`which`). */
-  private bays(uv: N, metres: number): { a: N; b: N; t: N } {
+  private bays(uv: N, metres: number, small = false): { a: N; b: N; t: N } {
+    const piece = small ? SHORT : PIECE;
     const wave = texture(noiseTexture(), uv.div(vec2(metres * (this.turns ? 5.2 : 9), metres * 5.2))).level(0);
     if (this.turns) {
       const q = uv.div(metres * PATCH).add(wave.rg.sub(0.5).mul(1.6)).toVar(), c = floor(q).toVar(), near = vec3(9, 0, 0).toVar(), next = vec3(9, 0, 0).toVar();
@@ -134,9 +140,9 @@ export class Grain {
     }
     // a band is cut across as well, and its pieces shoved along it: the beds run on from one to the next
     const q = uv.y.div(metres * 0.83).add(wave.r.mul(5)).toVar(), i = floor(q).toVar(), f = q.sub(i).toVar();
-    const r = (k: N) => uv.x.div(metres * PIECE).add(wave.g.mul(3)).add(k.mul(0.381966));
-    const x = r(i).toVar(), j = floor(x).toVar(), g = x.sub(j).toVar(), up = min(f, f.oneMinus()).mul(0.83).toVar(), over = min(g, g.oneMinus()).mul(PIECE).toVar();
-    const at = (k: N, l: N) => { const h = chaos(vec2(k, l)).toVar(); return vec4(h.x.add(mod(l.add(step(0.5, chaos(vec2(k, 7.5)).z)), 2)), fract(k.mul(0.56984)), 1, 1); }; // (next to each other never from the same square)
+    const r = (k: N) => uv.x.div(metres * piece).add(wave.g.mul(3)).add(k.mul(0.381966));
+    const x = r(i).toVar(), j = floor(x).toVar(), g = x.sub(j).toVar(), up = min(f, f.oneMinus()).mul(0.83).toVar(), over = min(g, g.oneMinus()).mul(piece).toVar();
+    const at = (k: N, l: N) => { const h = chaos(vec2(k, l)).toVar(); return vec4(h.x.add(mod(l.add(step(0.5, chaos(vec2(k, 7.5)).z)), 2)), fract(k.mul(0.56984).add(small ? h.y : 0)), 1, 1); }; // (next to each other never from the same square)
     const k = i.add(step(0.5, f).mul(2).sub(1)).toVar(), beside = up.greaterThan(over).toVar();
     const b = at(select(beside, i, k), select(beside, j.add(step(0.5, g).mul(2).sub(1)), floor(r(k)))).toVar();
     return { a: at(i, j).toVar(), b, t: float(1).sub(smoothstep(0, 0.05, min(up, over))).mul(0.5).toVar() };
@@ -197,7 +203,7 @@ export class Grain {
       // what is coarser than this was measured, and is taken out of it again: nothing but its mean shade, where the whole square is finer
       const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
       for (const q of sides) If(q.w.greaterThan(0.02), () => {
-        const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
+        const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
         // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left
         if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
         if (chance.on) bay.t.assign(step(dice(3), bay.t));
@@ -225,13 +231,14 @@ export class Grain {
         });
       });
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(even) : 1).toVar();
+      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : even.mul(0.35).add(0.65)) : 1).toVar(); // (a smooth bed has few great cracks, but it broke in the same facets)
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
-      const deep = smoothstep(0.46, 0.2, o).mul(i < last ? 0.7 : 0.35);
+      const deep = smoothstep(0.36, 0.14, o).mul(i < last ? 0.4 : 0.25);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));
       grad.addAssign(g.mul(w).mul(i < last - 1 ? ledge.oneMinus() : 1));
       // a crack inside a crack is not darker for each size it is drawn in
-      open.assign(min(open, mix(float(1), smoothstep(0.02, 0.62, o).mul(0.7).add(0.3), w)));
+      // (what lies level among the bumps sees a little less of the sky than their tops do: on a day without sun that is all there is to show them)
+      open.assign(min(open, mix(float(1), min(smoothstep(0.08, 0.74, o).mul(0.92).add(0.23), 1), w)));
     }));
     // the stains of a wall, which in a square would come back with it: drawn out along the beds, and nowhere twice
     if (this.stain && !at.loose) {
@@ -262,7 +269,7 @@ export class Grain {
       const high = (sides: Side[], lean: boolean) => {
         const h = float(0).toVar();
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
-          const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres);
+          const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
             const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();
             If(known.greaterThan(0), () => { z.subAssign(this.set.height(this.which(s, at), to, max(coarse, level))); });
@@ -275,7 +282,7 @@ export class Grain {
         return h;
       };
       // (steps as deep as a hand would have been in the photographs: where there are any, what they did not show stands out less, or the wall is all odd little corners)
-      const by = show[i].mul(much).mul(i < last ? even : 1).mul(i === 1 ? select(known.greaterThan(0), float(PLAIN), float(1)) : 1).toVar();
+      const by = show[i].mul(much).mul(i === 1 ? even : i < last ? even.mul(0.35).add(0.65) : 1).mul(i === 1 ? select(known.greaterThan(0), float(PLAIN), float(1)) : 1).toVar();
       if (i < last) {
         const h = high(wall[0], true);
         // as steep as corners so far apart can stand, where one bay goes over to the next as well as within it

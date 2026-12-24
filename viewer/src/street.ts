@@ -13,6 +13,7 @@ import { smooth } from './doings-cast';
 import { Rows } from './scooters';
 import { Riders, type Placed } from './riders';
 import { fullness, parked, parking, type Pick } from './parking';
+import { stations } from './docks';
 import { FOUR, colourOf } from './vehicle-choice';
 import { PLAIN, TWO, drawn, kindOf } from './vehicles';
 import { Walks, type Walk } from './walks';
@@ -30,7 +31,7 @@ import type { Water } from './water';
 import { Trams } from './trams';
 import { wallsOf, type Walls } from './vehicle-walls';
 import { Doings } from './doings';
-import { chooseGlints } from './glint';
+import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, kept } from './doings-site';
@@ -154,7 +155,7 @@ export class Street {
     roads.lay();
     s.decks = roads.decks;
     s.roads = roads;
-    const pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, slots = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
+    const pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
     s.start = () => {
       for (const c of roads.crosses) c.on = c.want = c.cars = c.patience = 0;
       s.traffic = new Traffic(roads, plan, s.now, pick, { weekend: [0, 6].includes(new Date(at.getTime() + doc.time.offset_h * 3.6e6).getUTCDay()), riding: s.riding, quiet: s.quiet });
@@ -222,8 +223,14 @@ export class Street {
       // nobody stands in a bush, or with their head in a low tree
       low.push([x, z, h < 6 ? Math.max(0.4, Math.abs(crown) * (h < 3.5 ? 0.85 : 0.5)) : 0.4]);
     }
-    setPanes([...boardPanes(doc.screens, (x, z) => terrain.height(x, z)), ...shopPanes(buildings, doc.buildings?.shop_row ?? 0)]);
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1 }, sky, roads, walks, plan, trunks, slots, rows, bikes)), n = f.count;
+    const shops = shopPanes(buildings, doc.buildings?.shop_row ?? 0), throw_ = (): void => {
+      const all = [...boardPanes(doc.screens, (x, z) => terrain.height(x, z)), ...shops];
+      setPanes(all);
+      setSheen(all);
+    };
+    throw_();
+    if (doc.screens?.length) s.told = () => { throw_(); s.lit = -1; s.lamps(); };
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1 }, sky, roads, walks, plan, trunks, slots, rows, bikes, hired.list)), n = f.count;
     s.group.add(f.group);
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
@@ -248,6 +255,7 @@ export class Street {
     }
     if (n.lamps + n.mapped) s.notes.push({ part: 'street furniture', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.lamps + n.mapped} lamps, benches, stops, hydrants and the like stand; how they look is the usual for the country` });
     if (n.bikes) s.notes.push({ part: 'parked scooters and motorcycles', how: 'invented', source: 'Photocopy', detail: `${n.bikes}, as many as the country rides` });
+    if (n.docks) s.notes.push({ part: 'shared bicycles', how: 'mapped', source: 'OpenStreetMap contributors, via Overture Maps', detail: `where ${n.docks} stations are and how many docks they have; the ${n.hired} bicycles that stand in them are made up` });
     if (n.filled) s.notes.push({ part: 'street lamps', how: 'invented', source: 'Photocopy', detail: `${n.filled} at the usual spacing where the map has none` });
     if (n.poles + n.signs + n.covers) s.notes.push({ part: 'poles, wires, signs and covers', how: 'invented', source: 'Photocopy', detail: `${n.poles} poles, ${n.signs} signs and ${n.covers} covers and drains, where such streets usually have them; the names on them are the map's` });
     if (n.markers + n.rails + n.small) s.notes.push({ part: 'what stands along the kerb and the open road', how: 'invented', source: 'Photocopy', detail: `${n.small} meters, cupboards, sacks and cones, ${n.markers} marker posts and ${Math.round(n.rails)} m of guard rail, by the custom of the country and the lie of the ground` });
@@ -371,12 +379,14 @@ export class Street {
   private lit = 0;
   /** The light of the lamps people have hung up over what they sell joins that of the street's, for as long as they are there. */
   private lamps(): void {
-    if (!this.ring || !this.doings) return;
-    const own = this.doings.all.flatMap((k) => (k.here && k.party.lamp ? [k.party.lamp] : []));
+    if (!this.ring) return;
+    const own = (this.doings?.all ?? []).flatMap((k) => (k.here && k.party.lamp ? [k.party.lamp] : []));
     // who is there comes and goes in one order, so that as many are the same
     if (own.length !== this.lit) castLamps([...(this.furniture?.lights ?? []), ...own], this.ring);
     this.lit = own.length;
   }
+  /** The lit boards show their pictures now: the pavement before them takes the colours. */
+  told = (): void => undefined;
   private at = NaN;
   /** hours that the clocks there are before Greenwich's, on the day it is */
   offset = 0;
@@ -435,6 +445,7 @@ export class Street {
     if (!this.furniture) return;
     this.furniture.update(camera, time, height);
     chooseGlints(camera, this.furniture.lights, this.shownCars, this.furniture.night);
+    chooseSheen(camera, this.furniture.night);
     if (!this.people) this.boats?.update(camera, time, null);
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
