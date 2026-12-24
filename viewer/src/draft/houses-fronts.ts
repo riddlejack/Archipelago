@@ -222,3 +222,39 @@ export function walled(M: Mesh, e: Edge, line: readonly Pt[], from: number, u0: 
     M.upright(e.x + e.dx * a, e.z + e.dz * a, e.x + e.dx * b, e.z + e.dz * b, from, y(a), y(b), kind ?? WALL, row, a - u0);
   }
 }
+
+// ------------------------------------------------------------------------------------------------------------ covered walks
+
+/** Towns whose houses stand over their pavements: a box of the world, how many of the houses with shops do, how deep the walk is and whether it has arches. The
+ *  five-foot ways of the Straits, the qilou of Taiwan and the south of China, the porticoes of Bologna, the Lauben of Bern. */
+const WALKS: [cc: string, south: number, north: number, west: number, east: number, share: number, deep: number, arched: boolean][] = [
+  ['TW', 21, 26, 119, 123, 0.9, 2.9, false], ['MY', 0, 8, 99, 120, 0.88, 1.9, false], ['SG', 1, 2, 103, 105, 0.8, 1.9, false], ['ID', 3.5, 3.7, 98.6, 98.75, 0.6, 1.9, false], ['TH', 7.6, 8.2, 98.2, 98.6, 0.6, 1.9, true],
+  ['CN', 18, 25.2, 106, 119, 0.6, 2.7, false], ['MO', 22, 23, 113, 114, 0.6, 2.2, false], ['HK', 22, 23, 113, 115, 0.3, 2.4, false],
+  ['IT', 44.485, 44.505, 11.325, 11.36, 0.92, 3, true], ['IT', 45.4, 45.415, 11.87, 11.885, 0.7, 2.8, true], ['IT', 45.06, 45.076, 7.675, 7.695, 0.45, 3.2, true], ['CH', 46.946, 46.95, 7.438, 7.462, 0.95, 2.8, true], ['CH', 46.9465, 46.949, 7.449, 7.46, 0.95, 2.8, true],
+];
+export function walks(cc: string, lat: number, lon: number): { share: number; deep: number; arched: boolean } | null {
+  const w = WALKS.find((q) => q[0] === cc && lat > q[1] && lat < q[2] && lon > q[3] && lon < q[4]);
+  return w ? { share: w[5], deep: w[6], arched: w[7] } : null;
+}
+/** The walk under a house, along one front: `beam` is the underside of what carries the wall over it. The house's wall there stands `deep` metres back; its piers
+ *  stand in the line of the front, one to a shop. */
+export function walkway(M: Mesh, e: Edge, g: Grid, deep: number, beam: number, units: number, arched: boolean, from: number, to: number): void {
+  const nx = -e.dz, nz = e.dx, L = e.L, at = (u: number, o: number): Pt => [e.x + e.dx * u - nx * o, e.z + e.dz * u - nz * o], thick = 0.36, floor = Math.max(e.ga, e.gb) + 0.03, low = Math.min(e.ga, e.gb) - 0.4;
+  // the floor, a step up where the street falls, and the ceiling
+  const q = [at(0, 0), at(L, 0), at(to, deep), at(from, deep)];
+  M.level([q.flat() as number[]], floor, TRIM); M.upright(q[0][0], q[0][1], q[1][0], q[1][1], low, floor, floor, TRIM);
+  M.level([q.flat() as number[]], g.first - 0.14, TRIM, false);
+  M.upright(...at(L, thick), ...at(0, thick), beam, g.first - 0.14, g.first - 0.14, BLANK); face(M, [at(0, 0), at(L, 0), at(L, thick), at(0, thick)].map(([x, z]): V3 => [x, beam, z]), [0, -1, 0], BLANK);
+  const n = Math.max(1, Math.round(L / Math.max(2.6, Math.min(5.2, L / Math.max(1, units))))), half = Math.min(0.24, L / n / 7);
+  for (let i = 0; i <= n; i++) { const u = Math.min(L - half, Math.max(half, (L * i) / n)), [x, z] = at(u, thick / 2); M.box(x, z, e.dx, e.dz, half, thick / 2 - 0.002, low, beam, BLANK); M.box(x, z, e.dx, e.dz, half + 0.03, thick / 2 + 0.03, low, floor + 0.35, TRIM); if (arched) M.box(x, z, e.dx, e.dz, half + 0.05, thick / 2 + 0.05, beam - Math.min(L / n / 2 - half, 1.5) - 0.14, beam - Math.min(L / n / 2 - half, 1.5), TRIM, TRIM, true); }
+  if (!arched) return;
+  // arches: what fills the corners between piers and beam, its face, its back and the round underside
+  for (let i = 0; i < n; i++) {
+    const a = i ? (L * i) / n + half : half * 2, b = i < n - 1 ? (L * (i + 1)) / n - half : L - half * 2, r = (b - a) / 2, rise = Math.min(r, 1.5), m = 8, pt = (k: number): [number, number] => { const t = Math.PI * (1 - k / m); return [a + r + r * Math.cos(t), beam - rise + rise * Math.sin(t)]; };
+    for (let k = 0; k < m; k++) {
+      const [u0, y0] = pt(k), [u1, y1] = pt(k + 1), P = (u: number, o: number, y: number): V3 => { const [x, z] = at(u, o); return [x, y, z]; }, l = Math.hypot(u1 - u0, y1 - y0) || 1, s = (y1 - y0) / l, c = (u1 - u0) / l;
+      if (Math.min(y0, y1) < beam - 0.004) for (const [o, w] of [[0.004, 1], [thick, -1]]) face(M, [P(u0, o, y0), P(u1, o, y1), P(u1, o, beam), P(u0, o, beam)], [nx * w, 0, nz * w], BLANK);
+      face(M, [P(u0, 0, y0), P(u1, 0, y1), P(u1, thick, y1), P(u0, thick, y0)], [e.dx * s, -c, e.dz * s], BLANK);
+    }
+  }
+}

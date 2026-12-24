@@ -203,7 +203,7 @@ export class Wares {
     const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4)), [down] = rollers(doc);
     for (let r = 0; r < first; r++) {
       const o = r * 16, code = Math.round(R[o + 7]), L = R[o + 1];
-      if (code < 0 || code % 4 !== 3 || (code >> 2) % 4 !== 1 || L < 3) continue;
+      if (code < 0 || code % 4 !== 3 || (code >> 2) % 4 !== 1 || L < 3 || Math.round(R[o + 8]) === -2) continue; // (-2: that front stands on piers over the pavement, its shops are farther back: draft/houses-raise.ts)
       const many = Math.max(1, code >> 5), wide = L / many, dx = R[o + 14], dz = R[o + 15], foot = R[o + 2];
       for (let i = 0; i < many; i++) {
         const id = Math.round(R[o + 11]) - first + i, shop = B.shops[id];

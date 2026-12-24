@@ -166,7 +166,7 @@ export class Layout {
     if (facet) return;
     if (w.face === SIDE && !w.bays && w.b >= this.doc.buildings!.count) this.ghost();
     this.courses();
-    if (w.low === SHOPS && w.face === FRONT) this.shops();
+    if (w.low === SHOPS && w.face === FRONT && Math.round(w.door) !== -3) this.shops(); // (-3: at the back of a covered walk, and its boards hang at the street)
     if (w.low === LOBBY && w.face === FRONT) this.lobby();
     if (w.face === FRONT && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
     this.pipes(taken);

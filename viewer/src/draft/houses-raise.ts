@@ -2,7 +2,7 @@
 // is told in its row and a house in its record follows photocopy/buildings.py; what is flat on a wall is the shader's affair.
 import { Mesh, BLANK, BRICKS, GILT, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TIMBER, TRIM, WALL, type Pt } from './houses-mesh';
 import { skeleton, type Skeleton } from './houses-skeleton';
-import { FRAMED, PORCH, SKIRT, crowned, gable, outline, porch, skirt, timbers, walled } from './houses-fronts';
+import { FRAMED, PORCH, SKIRT, crowned, gable, outline, porch, skirt, timbers, walled, walkway } from './houses-fronts';
 import { arcade, pier, type Span } from './houses-spans';
 import type { Garage, KitHouse } from './plot';
 
@@ -22,6 +22,8 @@ export interface House {
   use: string;
   /** what rises over a big church's middle where the map draws nothing */
   dome: '' | 'dome' | 'onion' | 'cone';
+  /** it stands over the pavement: how deep the walk under it is (houses-fronts.ts) */
+  walk?: { deep: number; arched: boolean };
   /** part of a bridge that the map draws as a building (houses-spans.ts) */
   span?: { of: Span; body: boolean; first: boolean };
   /** no walls: a roof on posts */
@@ -118,17 +120,35 @@ export function raise(M: Mesh, h: House): boolean {
   // (all its timbers near by; from the next streets a post between every two windows; and further off none, for they run into one)
   const off = Math.hypot(h.x, h.z), framed = off < 330 && roll(h.seed, 62) < (FRAMED[k.family] ?? 0);
   let door = false;
+  // which fronts stand on piers over the pavement: those with houses' walls square to them at both ends, long enough to give up so much of their ground floor
+  const under = edges.map((e, i) => {
+    if (!h.walk || !close || h.hung || h.garage || h.span || e.face !== FRONT || e.wet || e.L < 2.8 || Math.abs(e.ga - e.gb) > 0.7 || h.eave > 60 || e.beside > h.ground + 1) return null;
+    const p = edges[(i + edges.length - 1) % edges.length], q = edges[(i + 1) % edges.length], g = storeys(k, f, Math.max(e.ga, e.gb), top + upstand, crown, h.floors);
+    if (g.floors < 1 || g.first - g.ground < 2.7 || Math.hypot(p.x + p.dx * p.L - e.x, p.z + p.dz * p.L - e.z) > 0.1 || Math.hypot(e.x + e.dx * e.L - q.x, e.z + e.dz * e.L - q.z) > 0.1) return null;
+    // (both corners stand out from the house)
+    return [p, q].every((o) => o.L > h.walk!.deep + 3 && Math.abs(o.dx * e.dx + o.dz * e.dz) < 0.4) && p.dx * e.dz - p.dz * e.dx < 0 && e.dx * q.dz - e.dz * q.dx < 0 ? { deep: h.walk.deep, beam: g.first - (h.walk.arched ? 0.3 : 0.5) } : null;
+  });
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
     if (e.L < 0.03) continue;
     const ax = e.x, az = e.z, bx = e.x + e.dx * e.L, bz = e.z + e.dz * e.L, peak = roof?.peak.get(i);
     const party = e.beside > wallTop - 2.2, ends = roof?.ends.get(i), line = ends && peak ? outline(ends, e.L, peak, wallTop) : null;
-    const put = (kind: number, row: number, from: number, u0 = 0, u1 = e.L): void => {
+    // (its own front stands on piers, or the walk goes out through this wall at one end of it)
+    const walk = under[i], before = under[(i + edges.length - 1) % edges.length], after = under[(i + 1) % edges.length];
+    const put = (kind: number, row: number, from: number, u0 = 0, u1 = e.L, zero = u0): void => {
+      if (from === h.foot && walk) { put(kind, row, walk.beam, u0, u1, zero); return; }
+      if (from === h.foot && ((before && u0 < before.deep) || (after && u1 > e.L - after.deep)) && !line) {
+        const a = before ? Math.max(u0, before.deep) : u0, b = after ? Math.min(u1, e.L - after.deep) : u1;
+        if (a > u0) put(kind, row, before!.beam, u0, a, zero);
+        put(kind, row, from - 1e-4, a, b, zero);
+        if (b < u1) put(kind, row, after!.beam, b, u1, zero);
+        return;
+      }
       if (line && kind === WALL) { walled(M, e, line, from, u0, u1, kind, row); return; }
       if (u0 > 0 || u1 < e.L) { // a stretch of it, under whatever part of the gable is over that
         const top = (u: number): number => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0]));
         const cuts = peak && peak[0] > u0 && peak[0] < u1 ? [u0, peak[0], u1] : [u0, u1];
-        for (let c = 0; c + 1 < cuts.length; c++) M.upright(ax + e.dx * cuts[c], az + e.dz * cuts[c], ax + e.dx * cuts[c + 1], az + e.dz * cuts[c + 1], from, top(cuts[c]), top(cuts[c + 1]), kind, row, cuts[c] - u0);
+        for (let c = 0; c + 1 < cuts.length; c++) M.upright(ax + e.dx * cuts[c], az + e.dz * cuts[c], ax + e.dx * cuts[c + 1], az + e.dz * cuts[c + 1], from, top(cuts[c]), top(cuts[c + 1]), kind, row, cuts[c] - zero);
       } else if (peak && peak[1] > wallTop + 0.05) {
         const mx = ax + e.dx * peak[0], mz = az + e.dz * peak[0];
         M.upright(ax, az, mx, mz, from, wallTop, peak[1], kind, row, 0);
@@ -158,7 +178,8 @@ export function raise(M: Mesh, h: House): boolean {
       if (low) dress &= ~8;
       if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
       const deep = GALLERIES[k.family] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
-      if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, deep > 1 && roll(h.seed, 61) < 0.55, deep > 1); }
+      if (walk) dress &= 23;
+      else if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, deep > 1 && roll(h.seed, 61) < 0.55, deep > 1); }
       else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
     } else if (street && !garaged) dress = 0;
     const lift = peak ? peak[1] - wallTop : 0;
@@ -172,6 +193,12 @@ export function raise(M: Mesh, h: House): boolean {
       part(a, b, GARAGE, false);
       if (b < e.L) part(b, e.L, 0, a === 0);
       if (a > 0 || b < e.L) door = true;
+    } else if (walk && n) {
+      const u0 = before?.deep ?? 0, u1 = e.L - (after?.deep ?? 0), W = u1 - u0, x = ax + e.dz * walk.deep + e.dx * u0, z = az - e.dx * walk.deep + e.dz * u0, level = { ...g, ground: Math.max(g.ground, e.ga, e.gb) + 0.03 }, m = Math.max(1, Math.round((n * W) / e.L)), all = FRONT + 4 * low + 32 * units;
+      // the wall at the back of the walk with its shops, and the front over it (door -2: goods.ts and wares.ts leave it alone; -3: signs do)
+      M.upright(x, z, x + e.dx * W, z + e.dz * W, h.foot, g.first - 0.1, g.first - 0.1, WALL, M.row(W, { ...level, floors: 0 }, m, all, low === 1 ? -3 : Math.min(m - 1, Math.max(0, way)), 0, 0, shop, x, z, e.dx, e.dz));
+      put(WALL, M.row(e.L, low === 1 ? g : { ...g, ground: walk.beam }, n, all, -2, dress, 0, shop, ax, az, e.dx, e.dz), h.foot);
+      walkway(M, e, g, walk.deep, walk.beam, units || Math.round(e.L / 4), h.walk!.arched, u0, u1);
     } else if (low === 1 && Math.abs(e.ga - e.gb) > 0.3 && !mask) {
       // on a slope every shop has its own floor, so far down as the street is before it
       const w = e.L / units, m = Math.max(1, Math.round(n / units));
@@ -186,7 +213,7 @@ export function raise(M: Mesh, h: House): boolean {
     if (!near) continue;
     // ---- what stands out from it
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
-    if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && e.L > 2.6) {
+    if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
       if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && roll(h.seed, 63) < some) porch(M, e, g, u0, u1, garaged ? (style[1] < 0.5 ? 0 : m - 1) : way, m, h.foot, wallTop, roll(h.seed, 65) < all, h.seed, off < 130);
       if (SKIRT[k.family] && g.floors > 0 && !garaged) skirt(M, e, g);

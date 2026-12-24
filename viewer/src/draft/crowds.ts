@@ -47,7 +47,8 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
       // (some four hundred an hour past six doors, two thousand past thirty)
       // (and where life is lived in the street two and three times that: a bazaar of Delhi's is full from wall to wall)
       const full = bustle ? 2.4 : 1, walk = (full * Math.min(2400, 45 * thick ** 1.12)) / 3600 / 1.15;
-      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(3), stand: +(full * Math.min(0.045, 0.012 + thick * 0.0012)).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
+      // (of two such streets the one nearer to where a visitor begins: a dozen and a half is all there is room for)
+      runs.push({ n: thick * Math.min(L, 160) * Math.exp(-Math.hypot((a[0] + a[2]) / 2, (a[1] + a[3]) / 2) / 240), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(3), stand: +(full * Math.min(0.045, 0.012 + thick * 0.0012)).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
     }
   }
   return [...out, ...runs.sort((a, b) => b.n - a.n).slice(0, Math.max(0, MOST - out.length)).map((q) => q.c)];
