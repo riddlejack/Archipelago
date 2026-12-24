@@ -121,7 +121,7 @@ export class Paving {
     for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed, bare = 0] of runs) {
       // a lane paved from wall to wall, or across a square, has neither kerb nor channel
       let flat = true;
-      for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05;
+      for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05 || P[i * POINT + 8] === 8; // (8: a line of flat stones set into such a lane)
       const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
       for (let i = first; i < first + count - 1; i++) {
         if (!(i & 15)) yield;

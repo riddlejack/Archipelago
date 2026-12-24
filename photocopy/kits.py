@@ -24,6 +24,7 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -354,6 +355,8 @@ def streets(kit: dict, lib: Path) -> None:
     if not q:
         q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
     place.place = dict(kit["place"], cc=kit["cc"], rc=kit["rc"])
+    if kit.get("at"):
+        place.frame = SimpleNamespace(lat=kit["at"][0], lon=kit["at"][1])
     h = pv.habit(place)
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
     kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}
@@ -541,10 +544,11 @@ class Town:
     """Streets, houses and what else a map has, drawn by rule. `kind` is city, town, suburb, country or wild. Every house carries in its name the part
     of the town it stands in (kit/centre/12), which is how `houses` knows it again."""
 
-    def __init__(self, kind: str, rng):
-        self.kind, self.rng, self.n = kind, rng, Counter()
+    def __init__(self, kind: str, rng, main: bool = False):
+        self.kind, self.rng, self.n, self.main = kind, rng, Counter(), main  # `main`: its shops stand along a Main Street
         self.features: dict[str, list] = {k: [] for k in ("building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment")}
         self.taken: list = []
+        self.doors: list[tuple[float, float]] = []  # where a shop surely is
 
     def add(self, type_: str, geom, **props):
         from .sources.overture import Feature
@@ -693,6 +697,9 @@ class Town:
                         x += wide + r.uniform(5, 9)
         for x0, x1, z in ((-150, -14, -1), (14, 110, -1), (-150, -14, 1)):  # the old middle of it, by the crossing
             u = x0
+            if self.main and x0 < 0 and z < 0:
+                self._main_street(x0, x1, -13, -1)
+                continue
             while u < x1 - 8:
                 w, d = r.uniform(7, 14), r.uniform(11, 16)
                 self.house("centre", u + w / 2, z * (13 + d / 2), w, d, 0 if z > 0 else math.pi)
@@ -710,10 +717,22 @@ class Town:
         self._country()
         self._furnish(30)
 
+    def _main_street(self, x0: float, x1: float, z: float, side: int):
+        """The shops of an American town, however small it is: wall to wall, deep and narrow, two floors of brick or one, behind a cornice."""
+        r, u = self.rng, x0
+        while u < x1 - 5:
+            w, d = min(float(r.uniform(6.2, 9.5)), x1 - u), float(r.uniform(17, 26))
+            self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice([1, 2, 2, 2, 3])), **{"class": "retail", "subtype": "commercial"})
+            self.doors.append((u + w / 2, z + side * 1.0))
+            u += w
+
     def _village(self, up):
         r = self.rng
         for x0, x1, z, side in ((-140, -6, -9, -1), (8, 140, -9, -1), (-140, -6, 9, 1), (8, 140, 9, 1)):  # along the road, some wall to wall
             u = x0
+            if self.main and side < 0:
+                self._main_street(-78 if x0 < 0 else x0, x1 if x0 < 0 else 48, z, side)
+                continue
             while u < x1 - 8:
                 if min(abs(u + 5 - q) for q in (-90, 60)) < 13:  # where a side street comes in
                     u += 4
@@ -741,12 +760,18 @@ class Town:
             if r.random() < .5:
                 self.house("country", x - 17, z + 9, r.uniform(4, 6), r.uniform(3.5, 5), r.uniform(-.6, .6), **{"class": "hut"})
 
+    def _trade(self, x: float, z: float, i: int):
+        import shapely
+        self.add("place", shapely.Point(x, z), names=dict(primary=f"kit {i}", common=None), basic_category=("restaurant", "cafe", "grocery_store", "clothing_store", "bank", "pharmacy", "hotel", "bar", "hardware_store")[i % 9], confidence=.9, operating_status="open")
+
     def _furnish(self, places: int):
         """Shops and services by their trade, whose names no kit keeps, and a few things by the kerb."""
         import shapely
+        for i, (x, z) in enumerate(self.doors):
+            self._trade(x, z, i)
         for i in range(places):
             x, z = (float(self.rng.uniform(-140, 140)), 8.0 * (1 if i % 2 else -1))
-            self.add("place", shapely.Point(x, z), names=dict(primary=f"kit {i}", common=None), basic_category=("restaurant", "cafe", "grocery_store", "clothing_store", "bank", "pharmacy", "hotel", "bar", "hardware_store")[i % 9], confidence=.9, operating_status="open")
+            self._trade(x, z, i)
         for x in range(-140, 141, 28):
             self.add("infrastructure", shapely.Point(x, 7), subtype="transit" if x % 5 else "pedestrian", **{"class": "street_lamp"})
         # a tree every dozen metres along some of the streets: the builder gives them the kinds that the country plants
@@ -855,7 +880,7 @@ def synthetic(lat: float, lon: float, kind: str = "town", month: int | None = No
     w.place, sat = place or {}, None if sat is None else np.asarray(sat[0], np.float32)
     w.origin_elevation = max(float(up or 0), 2.0)
     rng = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)))
-    town = Town(kind, rng)
+    town = Town(kind, rng, w.place.get("cc") in ("US", "CA"))
     near = town.lay()
     fine = _cover(town, w.grids[0], cover, rng)
     wide = np.full((view.n, view.n), GRASS, np.uint8) if cover is None else np.where(cover == 80, GRASS, cover)
@@ -895,7 +920,7 @@ def bake(lat: float, lon: float, kind: str = "town", month: int | None = None, o
 # land, has one near by; where one is missing, add a line. A kit's first two letters are its country.
 PLACES = """
 is-reykjavik 64.145 -21.93 town; is-highlands 64.6 -19.0 wild; no-lofoten 68.15 13.61 country; no-oslo 59.915 10.75 city; no-sogn 61.0 6.6 country; se-stockholm 59.32 18.07 city; se-dalarna 60.75 14.9 country; fi-helsinki 60.17 24.94 city
-fi-lapland 68.42 27.4 wild; dk-copenhagen 55.68 12.57 city; gl-nuuk 64.18 -51.72 country; ee-tallinn 59.437 24.745 town; lv-riga 56.95 24.11 city; gb-london 51.515 -0.13 city; gb-cotswolds 51.93 -1.72 country; gb-manchester 53.48 -2.24 city
+fi-lapland 68.42 27.4 wild; dk-copenhagen 55.68 12.57 city; gl-nuuk 64.18 -51.72 country; ee-tallinn 59.437 24.745 town; lv-riga 56.95 24.11 city; gb-london 51.545 -0.115 city; gb-cotswolds 51.93 -1.72 country; gb-manchester 53.48 -2.24 city
 gb-cornwall 50.21 -5.48 country; gb-edinburgh 55.95 -3.19 city; gb-highlands 57.27 -5.51 country; gb-norfolk 52.63 1.29 town; ie-dublin 53.345 -6.26 city; ie-galway 53.27 -9.05 country; fr-paris 48.857 2.352 city; fr-loire 47.41 0.69 town
 fr-brittany 48.10 -4.10 country; fr-alsace 48.08 7.36 town; fr-provence 43.53 5.45 town; fr-lyon 45.76 4.835 city; nl-amsterdam 52.37 4.89 city; be-ghent 51.05 3.72 town; de-berlin 52.52 13.405 city; de-frankfurt 50.11 8.68 city
 de-bavaria 48.14 11.58 city; de-odenwald 49.65 8.85 country; at-vienna 48.21 16.37 city; at-tyrol 47.27 11.39 country; ch-valais 46.09 7.78 country; ch-zurich 47.37 8.54 city; pl-warsaw 52.23 21.01 city; pl-mazury 53.8 21.57 country
@@ -1033,7 +1058,7 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
     lies: a town in a basin has nothing of the mountains round it. A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
-    towns, which come before all of them: kit, latitude, longitude, kilometres."""
+    towns, which come before all of them: kit, latitude, longitude, kilometres, and a 1 for the middle of a big city that is not old."""
     from . import folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives, towns
@@ -1083,7 +1108,7 @@ def index(out: Path) -> dict:
             tables[t].append(rows[t])
     from scipy import ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
-    old = [[row[q.kit], *spot] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
+    old = [[row[q.kit], *spot, *([1] if q.core else [])] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
     doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
     for t, q in tables.items():
         a = np.array(q)
@@ -1112,7 +1137,7 @@ def _land(lat: float, lon: float):
 def find(doc: dict, lat: float, lon: float, table: str = "cells") -> dict:
     """What a browser does with one table of the index, for whoever wants to see it here."""
     if table != "cells":
-        for k, la, lo, km in doc.get("old", ()):
+        for k, la, lo, km, *_ in doc.get("old", ()):
             if math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km:
                 return doc["kits"][k]
     c = doc[table]

@@ -254,7 +254,7 @@ def green(w) -> None:
         if small := flora.by_name(str(t["plant"])):
             low.append((small, x, z, float(np.clip(t.get("height", np.mean(small.h)), .05, 4))))
             continue
-        found = library.stand_in(t["plant"])
+        found = library.to_hand(t["plant"])
         if found is None:
             _complain(w, f"no tree {t['plant']!r} in the library, nor a flower or a bush in the floras")
             continue
@@ -329,7 +329,7 @@ def trees_in(touches: list[dict], ident: str, camera, height, trees: np.ndarray,
     from . import flora, library
     rows, room, wrong = [], np.zeros(len(trees), bool), []
     for t in touches:
-        if "plant" not in t or "top" not in t or t.get("photo") not in (None, ident) or flora.by_name(str(t["plant"])) or (found := library.stand_in(t["plant"])) is None:
+        if "plant" not in t or "top" not in t or t.get("photo") not in (None, ident) or flora.by_name(str(t["plant"])) or (found := library.to_hand(t["plant"])) is None:
             continue
         try:
             (u, v), away = (float(e) for e in t["top"]), float(t["away"])

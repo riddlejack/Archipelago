@@ -52,8 +52,8 @@ export function framing(plot: Plot, screens: [number[][], number][]): (v: Pick<V
         sum.set(f[5], s); low = top;
       }
     }
-    let bad = 0;
-    for (const [share, may] of sum.values()) bad += Math.max(0, share - may);
-    return bad;
+    let bad = 0, sheds = 0;
+    for (const [share, may] of sum.values()) { bad += Math.max(0, share - may); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); }
+    return bad + Math.max(0, sheds - 0.14); // (nor one shed beside another)
   };
 }
