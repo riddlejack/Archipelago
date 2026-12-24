@@ -786,7 +786,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       col.assign(mix(col, col.mul(vec3(0.72, 0.68, 0.58)), silt.mul(0.5)));
       col.assign(mix(col, mix(vec3(0.026, 0.040, 0.012), vec3(0.058, 0.078, 0.022), patch.add(rag).mul(0.8).add(0.5).clamp(0, 1)), weed.mul(rag.mul(0.5).add(0.72))));
       col.assign(mix(col, col.mul(0.17).add(vec3(0.003, 0.004, 0.002)), wet));
-      rough.assign(mix(rough, float(0.5), wet)); metal.mulAssign(oneMinus(wet));
+      rough.assign(mix(rough, float(0.62), wet)); metal.mulAssign(oneMinus(wet)); tilt.mulAssign(oneMinus(wet.mul(0.6))); // (a film of water and slime lies level over the stones: in a low sun one that leans must not flash beside its neighbour)
     });
     pN.assign(normalize(n.add(T.mul(tilt.x)).add(B.mul(tilt.y).mul(select(B.y.lessThan(0), float(-1), float(1))))));
     pR.assign(rough); pM.assign(metal); pA.assign(ao); pS.assign(sunny);
@@ -838,10 +838,13 @@ function depthOnly(): THREE.MeshBasicNodeMaterial {
   return mat;
 }
 
-/** Pickets between two rails, a post every few metres: the share of a pixel each of them fills. y runs up from the foot, h is the whole height. */
-function pickets(s: N, y: N, h: N, each: N, px: N, py: N): { pick: N; th: N; top: N; foot: N; stand: N; pk: N } {
-  const pick = off(s, each).toVar(), post = off(s, 2.6), broad = step(0.16, each), th = mix(float(0.011), each.mul(0.23), broad).toVar(), pk = mix(line(pick, th, px), th.mul(2).div(each), smoothstep(each.mul(0.35), each.mul(0.8), px)).mul(step(0.1, y)).toVar();
-  const deep = mix(float(0.035), float(0.06), broad), top = line(y.sub(h.sub(deep)), deep, py).toVar(), foot = line(y.sub(0.11), 0.022, py).toVar(), stand = line(post, 0.034, px).toVar();
+/**
+ * Pickets between two rails, a post every few metres: the share of a pixel each of them fills. y runs up from the foot, h is the whole height.
+ * They are drawn on a sheet, but are round. `aslant`: how many times its own width each hides of the row behind it, looked at along it.
+ */
+function pickets(s: N, y: N, h: N, each: N, px: N, py: N, aslant: N = float(1)): { pick: N; th: N; top: N; foot: N; stand: N; pk: N } {
+  const pick = off(s, each).toVar(), post = off(s, 2.6), broad = step(0.16, each), th = mix(aslant.mul(0.0095), each.mul(0.23).add(aslant.sub(1).mul(0.011)), broad).toVar(), pk = mix(line(pick, th, px), min(th.mul(2).div(each), 1), smoothstep(each.mul(0.35), each.mul(0.8), px)).mul(step(0.1, y)).toVar();
+  const deep = mix(float(0.035), float(0.06), broad), top = line(y.sub(h.sub(deep)), deep, py).toVar(), foot = line(y.sub(0.11), 0.022, py).toVar(), stand = line(post, aslant.mul(0.030), px).toVar();
   return { pick, th, top, foot, stand, pk };
 }
 
@@ -924,9 +927,12 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
         const w = sampleLayer(L, vec2(floor(seed.mul(97)).div(8).add(0.0625).add(t.div(e).mul(0.05)), s.div(1.6).add(seed.mul(17))), int(15)), g = smoothstep(0.03, 0.006, q), cut = s.sub(long.mul(floor(h1(seed.mul(29)).mul(3)).mul(0.22).add(0.28))).toVar(), butt = step(3.2, long).toVar(), piece = step(0, cut).mul(butt), id = h1(seed.mul(53).add(piece.mul(0.37))).toVar();
         const dirt = texture(noiseTexture(), p.xz.div(6.1)).r, stain = texture(noiseTexture(), p.xz.div(1.3)).g, fine = smoothstep(0.05, 0.008, pt).toVar(), aside = abs(at.z.sub(0.5)), worn = smoothstep(0.36, 0.13, aside.add(dirt.sub(0.5).mul(0.10))).mul(smoothstep(0.2, 0.6, dirt).mul(0.35).add(0.65)).toVar(), damp = smoothstep(0.36, 0.48, aside.add(stain.sub(0.5).mul(0.10))).toVar(); // trodden pale along the middle, dark and damp by the rails
         const grey = vec3(1.02, 1.0, 0.97).mul(dot(paint, vec3(0.33)));
-        col.assign(mix(paint, grey, mix(float(0.25), id.mul(0.5), smoothstep(0.16, 0.05, pt))).mul(h1(id.mul(91)).sub(0.5).mul(smoothstep(0.16, 0.05, pt)).mul(0.54).add(0.95)).mul(worn.mul(0.25).add(0.90)).mul(mix(vec3(1), vec3(0.75, 0.74, 0.72), damp)).mul(oneMinus(smoothstep(0.58, 0.85, stain).mul(0.16))).mul(mix(vec3(1), w.tint, g)));
+        col.assign(mix(paint, grey, mix(float(0.25), id.mul(0.5), smoothstep(0.16, 0.05, pt))).mul(h1(id.mul(91)).sub(0.5).mul(smoothstep(0.20, 0.08, pt)).mul(0.56).add(0.99)).mul(worn.mul(0.25).add(0.90)).mul(mix(vec3(1), vec3(0.75, 0.74, 0.72), damp)).mul(oneMinus(smoothstep(0.58, 0.85, stain).mul(0.16))).mul(mix(vec3(1), w.tint, g)));
+        // the grain stands out where feet and rain have taken the soft wood between: long streaks, some boards more than others, and never a patch with an edge (that was camouflage)
+        const strip = texture(noiseTexture(), vec2(s.div(5.3).add(id.mul(7)), t.div(0.47).add(id.mul(3)))).b.sub(0.5), wear = texture(noiseTexture(), vec2(s.div(9.7).add(id.mul(11)), t.div(3.1).add(id.mul(5)))).g.sub(0.5);
+        col.mulAssign(strip.mul(h1(id.mul(23)).mul(0.36).add(0.18)).mul(smoothstep(0.06, 0.015, pt)).add(1)).mulAssign(wear.mul(0.26).add(1));
         const nail = max(rivet(rest.sub(0.12), abs(t).sub(e.mul(0.55)), 0.006, q).on, max(rivet(off(s, 1.7), abs(t).sub(e.mul(0.55)), 0.006, q).on, rivet(abs(cut).sub(0.05), abs(t).sub(e.mul(0.55)), 0.006, q).on.mul(butt)));
-        col.mulAssign(oneMinus(line(cut, 0.0035, q).mul(butt).mul(0.75))).mulAssign(oneMinus(clamp(float(0.007).sub(e.sub(abs(t))).div(pt).add(0.5), 0, 1).mul(smoothstep(0.07, 0.012, pt)).mul(0.78))); // the gap to the next, dark
+        col.mulAssign(oneMinus(line(cut, 0.0035, q).mul(butt).mul(0.75))).mulAssign(oneMinus(clamp(float(0.007).sub(e.sub(abs(t))).div(pt).add(0.5), 0, 1).mul(smoothstep(0.13, 0.05, pt)).mul(0.92))); // the gap to the next, black: a finger wide, and to be read as far as a pixel holds less than a board
         col.mulAssign(oneMinus(nail.mul(0.6))).mulAssign(mix(float(0.97), smoothstep(0, 0.008, e.sub(abs(t))).mul(0.25).add(0.75), fine));
         N0.assign(normalize(n.add(across.mul(w.relief.x.mul(g).mul(0.4))).add(Dn.mul(w.relief.y.mul(g).mul(0.4))).add(across.mul(smoothstep(0.012, 0, e.sub(abs(t))).mul(fine).mul(select(t.greaterThan(0), float(0.6), float(-0.6)))))));
         rough.assign(0.88);
@@ -992,13 +998,14 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       col.mulAssign(mix(float(0.72), float(1), max(smoothstep(1.2, 5, w.div(e)), oneMinus(flag(sort, CABLE))))); // a round thing is dark along its edges and beneath, which a pixel holds along with its lit side
     } else {
       const h = wide.z, y = at.y.add(0.5).mul(h).toVar(), py = max(fwidth(y), 1e-4).toVar(), each = max(wide.w, 0.05);
+      const gaze = normalize(p.sub(cameraPosition)).toVar(), aslant = min(length(vec2(dot(Dn, gaze), dot(n, gaze))).div(max(abs(dot(n, gaze)), 0.02)), 12).toVar();
       If(sort.equal(RAIL), () => {
-        const { pick, th, top, foot, stand, pk } = pickets(s, y, h, each, px, py);
+        const { pick, th, top, foot, stand, pk } = pickets(s, y, h, each, px, py, aslant);
         alpha.mulAssign(max(max(top, foot), max(stand, pk)));
         N0.assign(normalize(n.add(Dn.mul(pick.div(th).clamp(-1, 1).mul(oneMinus(max(top, max(foot, stand)))).mul(smoothstep(0.02, 0.004, px))))));
       }).ElseIf(sort.equal(FENCE), () => { // rails and posts, open between
         const post = off(s, 2.2), k = floor(h.div(0.38).add(0.5)), bars = line(off(y.sub(0.03), h.sub(0.06).div(max(k, 1))), 0.026, py);
-        alpha.mulAssign(max(line(post, 0.045, px), bars));
+        alpha.mulAssign(max(line(post, aslant.mul(0.045), px), bars));
       }).Else(() => { // a net of wire
         const m = 0.1, w = max(px, py), wire = max(line(off(s.add(y), m), 0.0035, w), line(off(s.sub(y), m), 0.0035, w));
         alpha.mulAssign(mix(wire, float(0.13), smoothstep(0.02, 0.06, w)));
