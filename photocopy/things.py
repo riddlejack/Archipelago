@@ -965,7 +965,7 @@ def covered(w, shape, name: str | None = None) -> bool:
         return True  # a large sculpture on three thin feet may have its point well outside them
     # (a row of spouts down the middle of a canal does not stand in the place of the canal)
     much = lambda hull: hull.intersection(shape).area / shape.area if shape.area > 0 else 1.0
-    return any(hull.intersects(shape) and much(hull) > (.35 if hull.contains(at) else .5) or hull.area < 400 and hull.distance(at) < 6 and shape.area < 2.5 * hull.area for hull, *_ in grounds(w))
+    return any(hull.intersects(shape) and much(hull) > (.35 if hull.contains(at) else .5) or hull.area < 400 and hull.length ** 2 < 60 * hull.area and hull.distance(at) < 6 and shape.area < 2.5 * hull.area for hull, *_ in grounds(w))
 
 
 def bare(w) -> list:

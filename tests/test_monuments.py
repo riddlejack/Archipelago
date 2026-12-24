@@ -86,3 +86,12 @@ def test_corners_told_by_latitude_are_noticed():
 def test_the_monuments_are_in_order(name):
     path = Path(__file__).parents[1] / "earth" / name / "place.json"
     assert earth.read(path.read_bytes(), f"earth/{name}/place.json")
+
+
+def test_a_row_of_spouts_is_not_the_canal_it_stands_in(monkeypatch):
+    canal, spouts, fountain = shapely.box(-3, -50, 3, 50), shapely.box(-0.6, -49, 0.6, 49), shapely.box(-4, -4, 4, 4)
+    monkeypatch.setattr(things, "said", lambda w: [])
+    monkeypatch.setattr(things, "grounds", lambda w: [(w, w.centroid, False)])
+    assert not things.covered(spouts, canal)
+    assert things.covered(fountain, shapely.box(-5, -5, 5, 5)) and things.covered(fountain, shapely.Point(5, 0).buffer(.5))
+    assert not things.covered(fountain, canal)
