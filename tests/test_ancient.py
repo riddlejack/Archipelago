@@ -296,3 +296,67 @@ def test_a_lawn_named_like_nothing_old_gets_no_stones():
     w = world("FR")
     w.data["near"] = {"land_use": [Feature(shapely.box(-90, -45, 90, 45), {"id": "k", "class": "grass", "names": {"primary": "Rue des Alignements"}, "source_tags": {"landuse": "grass"}})]}
     assert megaliths.find(w) == [] and megaliths.views(w, 380) == []
+
+
+def _maya():
+    """A square of an old city: a steep temple whose height is known on its east side, a mound on its west, a church with the same word in its name and a house."""
+    w = world("GT")
+    w.frame.lat, w.frame.lon, w.when = 17.2, -89.6, __import__("datetime").datetime(2025, 3, 20, 20, tzinfo=__import__("datetime").timezone.utc)
+    w.ground[0][:] = 0
+    height = w.height
+    w.height = lambda x, z, what="ground": height(x, z)
+    w.data["near"] = {"building": [
+        Feature(shapely.box(40, -20, 80, 20), {"id": "jaguar", "height": 47.0, "names": {"primary": "Templo del Gran Jaguar", "common": [("en", "Temple of the Great Jaguar")]}}),
+        Feature(shapely.box(-90, -15, -60, 15), {"id": "mound"}),
+        Feature(shapely.box(-90, 60, -60, 80), {"id": "church", "class": "church", "names": {"primary": "Templo de San Juan"}}),
+        Feature(shapely.box(90, 90, 100, 100), {"id": "h", "class": "house"})]}
+    return w, [w.data["near"]["building"][1]]
+
+
+def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the_square():
+    from photocopy import teocalli
+    w, old = _maya()
+    assert teocalli.take(w, "GT", old) == old
+    assert [f.props["id"] for f in w.data["near"]["building"]] == ["mound", "church", "h"] and "stepped pyramids" in w.said
+    parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
+    M = things.moved(things.make(things.check(parts)), turn, (middle[0], 0, middle[1]))
+    P = np.asarray(M.P)
+    assert abs(P[:, 1].max() - 47) < .5 and 25 < parts[0]["tall"] < 35  # up to the comb on its roof
+    assert P[:, 0].min() < 39.5 and P[:, 0].max() < 80.5  # the stairs stand out to the west
+    out = kit.Kit()
+    assert necropolis.stand(w, out) == 1
+    (v, x, z, yaw, *_, name), = necropolis.views(w, 380)
+    assert v > 5 and x < 30 and name == "Temple of the Great Jaguar"
+
+
+def test_a_temple_in_peru_or_in_a_living_town_is_left_to_the_houses():
+    from photocopy import teocalli
+    w, old = _maya()
+    assert teocalli.take(w, "PE", old) == old and "tombs" not in w.data
+    assert teocalli.take(w, "GT", []) == [] and "tombs" not in w.data
+
+
+def test_the_map_s_own_terraces_are_the_pyramid_s():
+    from photocopy import teocalli
+    w, _ = _maya()
+    ring = lambda a, b, h: Feature(shapely.box(-a, -a, a, a).difference(shapely.box(-b, -b, b, b)), {"height": h})
+    w.data["near"] = {"building": [Feature(shapely.box(-120, -100, 100, 100), {"id": "sun", "names": {"primary": "Pirámide del Sol"}})],
+                      "building_part": [ring(100, 70, 16.0), ring(70, 40, 32.0), Feature(shapely.box(-40, -40, 40, 40), {"height": 48.0}), Feature(shapely.box(-119, -10, -101, 10), {"height": 8.0})]}
+    teocalli.take(w, "MX", [])
+    parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
+    assert parts[0]["tiers"] == 2 and parts[0]["tall"] == 48 and np.allclose(parts[0]["size"], 200, atol=1) and np.allclose(middle, 0, atol=1) and len(parts) == 2
+    assert w.data["near"]["building_part"] == []
+
+
+def test_the_first_pyramid_rises_in_six_steps_and_is_looked_at_whole():
+    w, _ = _maya()
+    w.place = {"cc": "EG"}
+    w.data["near"] = {"building": [Feature(shapely.box(-50, -40, 50, 40), {"id": "z", "names": {"primary": "هرم زوسر المدرج", "common": [("en", "Pyramid of Djoser")]}})]}
+    necropolis.take(w, "EG", [])
+    (v, x, z, yaw, up, _, name), = necropolis.views(w, 380)
+    assert v > 5 and max(abs(x), abs(z)) > 60 and name == "Pyramid of Djoser" and 5 < up < 20
+    out = kit.Kit()
+    necropolis.stand(w, out)
+    P = np.asarray(out.P)
+    wide = lambda a, b: np.abs(P[(P[:, 1] > a) & (P[:, 1] < b)][:, 2]).max()
+    assert abs(wide(4.5, 6) - wide(6, 7.5)) < .5 and wide(4.5, 6) - wide(10, 14) > 3  # upright for a bench's height, then drawn in
