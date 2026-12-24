@@ -247,6 +247,12 @@ def day(p, a, clock: str) -> float:
     return k * float(np.interp(a.wind, [0, 10, 15, 20], [1, 1, .7, .3]))
 
 
+def sights(w, reach: float = 150) -> list[tuple]:
+    """The great sights near by, each as the ends of its crowd and how far round it people behave as at a sight: nobody fishes in a temple's pond."""
+    here = lambda q: tuple(float(v) for v in w.frame.xz(*q))
+    return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
+
+
 def find(w, p, a) -> list[dict]:
     """The crowds in reach, for the viewer: where, how many walk past in an hour and how many stand to a square metre at the busiest hour of this day, and the hours."""
     out, half = [], w.grids[0].half if getattr(w, "grids", None) else 200.

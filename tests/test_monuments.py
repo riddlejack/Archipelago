@@ -110,3 +110,11 @@ def test_flowers_run_along_the_foot_of_an_iwan():
     wall = {"is": "iwan", "of": "marble", "colour": "#e6e0d6", "from": [-12, 0], "to": [12, 0], "tall": 28, "arch": [13.8, 20], "deep": 6.6}
     plain, flowers = (things.make([w]) for w in (wall, {**wall, "flowers": 1.4}))
     assert len(flowers.T) > len(plain.T) + 100
+
+
+def test_a_great_sight_is_known_to_whoever_picks_a_spot_to_fish():
+    from photocopy import crush, geo
+
+    frame = geo.Frame(13.4125, 103.8646)
+    near = [m for b, e, m in crush.sights(SimpleNamespace(frame=frame)) if crush._far((20, -40), b, e) < m]
+    assert near == [160]
