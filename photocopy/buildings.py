@@ -50,6 +50,13 @@ ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLA
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
 
 
+def _fired(wall: np.ndarray) -> np.ndarray:
+    """The colour of a brick wall for the colour somebody named. Only a red one is held back: cream bricks keep their red, or they would come out mint green."""
+    if wall[0] > wall[1] > wall[2]:
+        wall = np.array([min(wall[0], max(.5, wall[1] * 1.3)), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)])
+    return (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+
+
 def tag_colour(v: str | None) -> np.ndarray | None:
     if not v:
         return None
@@ -1153,8 +1160,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
-        wall = np.array([min(wall[0], .5), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)]) if wall[0] > wall[1] > wall[2] else wall
-        wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+        wall = _fired(wall)
     own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
@@ -1484,6 +1490,17 @@ def era(w: World) -> int:
     return min(w.when.year, max(old.values())) if old else w.when.year
 
 
+def _bridges_own(w) -> list:
+    """Where no house of the map stands: the foot of a hung bridge's tower is on the map as a house, and so may be a bridge with shops on it. The bridge brings its own."""
+    from .bridges import footings, supports
+    B = w.data.get("bridges") or []
+    own = [b.outline for b in B if (b.kind in ("suspension", "stayed", "towers", "anchorage") or b.more.get("build")) and b.outline is not None]
+    if own:
+        own = [shapely.union_all([o, *(p for p in supports(w) if p.intersects(o))]) for o in own]
+        own += [q for b in B for q in footings(b)]
+    return own
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1495,12 +1512,7 @@ def raise_all(w, log) -> None:
     from . import landmarks, pueblo, skyline, things
     raw = []
     said, year = fronts.merge(w), era(w)
-    # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
-    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
-    if towers:
-        from .bridges import footings, supports
-        towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
-        towers += [q for b in w.data["bridges"] for q in footings(b)]
+    towers = _bridges_own(w)
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
@@ -1620,6 +1632,8 @@ def raise_all(w, log) -> None:
         else:
             if guess and not laser and p.get("height") and p.get("class") in ("apartments", "house", "residential", "terrace") and guess > 4.8 * (p.get("num_floors") or 99) + 5:
                 guess = 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
+            elif guess and not laser and p.get("height") and p.get("num_floors") and poly.area < 400 and p.get("class") not in SLENDER and guess > 7 * p["num_floors"] + 6:
+                guess = 3.6 * p["num_floors"] + 1.5  # nor is a small shop or a pavilion of one floor as high as a ship's mast
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors

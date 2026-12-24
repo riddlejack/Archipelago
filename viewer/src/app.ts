@@ -777,6 +777,7 @@ export class App {
     this.plants.high = height;
     this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     try {
+      if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) await this.shaders.whole(() => this.draw()); // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();

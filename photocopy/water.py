@@ -1221,7 +1221,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
         # water and the satellite's green together put its edge right for 86 of 100 points, where green alone managed 72.
         leaf = np.clip((green + .04) / .12, -.5, 1.5) + .6 * np.clip(over / .8, 0, 1.5) + .1
         scan = w.data["scans"][r]
-        if scan is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
+        if scan is not None and scan.intensity is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
             I = scan.intensity
             if I.shape[0] != g.n:
                 q = I.shape[0] // g.n
@@ -1435,6 +1435,13 @@ def _believed(seen: np.ndarray, clear: np.ndarray, trust: float, wide: float) ->
     can = np.maximum(seen, np.array([1, .85, .35]) * seen[0])
     seen, trust = seen * clean + can * (1 - clean), trust * (.15 + .85 * clean)
     return clear * (1 - trust) + seen * trust
+
+
+def _stones(seen: np.ndarray, wide: float) -> float:
+    """How surely what the satellite saw of a river no more than a few of its pixels broad is not water at all, but pale stones under a foot of it and
+    the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
+    red, green, blue = np.maximum(seen, 1e-3)
+    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
 
 
 def _wind(w) -> tuple[float, float]:
@@ -1761,8 +1768,8 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud = np.clip((colour[0] - .03) / .04, 0, 1)
-            trust = max(mud, .9 if muddy else .2 if runs else .7)  # held behind a lock it has a colour one knows it by
+            mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
+            trust = max(mud, .9 if muddy else .2 if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves

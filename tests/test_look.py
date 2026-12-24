@@ -331,3 +331,10 @@ def test_a_short_town_wall_is_plain_and_a_long_one_is_not():
     w = NS(place={}, grids=[grid], data={"near": {"infrastructure": [line(40, 0), line(300, 100), line(300, 101)]}})
     high = {t.props["wall_of"]: t.props["height"] for t in landmarks.things(w, []) if t.what == "city wall"}
     assert high["0"] < 5 < high["100"] == high["101"]
+
+
+def test_a_town_s_wall_is_of_stones_as_they_came():
+    from photocopy import landmarks
+    skin = lambda what, where: landmarks.look(what, {}, where, 400, 3, "FR", 48.6)[1].skin
+    assert skin("city wall", "france") == skin("castle tower", "france") == fa.RUBBLE != skin("bell tower", "france")
+    assert skin("city wall", "arid") != fa.RUBBLE  # there it is of clay

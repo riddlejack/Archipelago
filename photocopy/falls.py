@@ -287,6 +287,12 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
         # over the brink itself it runs level, and height says nothing of when: there each keeps its own
         f = np.clip((V[:, :1, 1] - V[..., 1]) / 3, 0, 1)
         V[..., 4] = np.maximum.accumulate(V[..., 4] + f * (by - V[..., 4]), 1).clip(0)
+    if wet.any():
+        # The survey's rim goes up and down from cell to cell. Water a foot or two deep closes over that, or it stands against the sky in steps.
+        near = np.flatnonzero(wet)[np.abs(np.arange(cols)[:, None] - np.flatnonzero(wet)[None]).argmin(1)]  # (a dry strip counts as the last wet one beside it)
+        y = V[near, :, 1]
+        level = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(y, 2 * int(np.ceil(reach(1.5))) + 1, axis=0, mode="nearest"), max(reach(2), .5), axis=0, mode="nearest")
+        V[..., 1] += np.clip(level - y, 0, .8) * np.clip(1 - (y[:, :1] - y) / 5, 0, 1)
     if wet.any():  # air gets into it and it spreads as it falls, most at its sides
         out = (.14 * (c - c[wet].mean()))[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
         V[..., 0] += n[0] * out
