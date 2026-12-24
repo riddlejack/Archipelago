@@ -7,15 +7,16 @@
 //
 //   down   a frame is late (LATE): fewer pixels, as many times as it takes, down to `lo`; at once to there if the first step brought nothing
 //   back   it got there and is not much quicker than from where it began (PAYS): the pixels come back, and it holds still for a while,
-//          longer each time (HOLD). A frame that then takes much longer than when it was let be is a new matter
+//          longer each time (HOLD). A frame that then takes much longer than when it was let be is a new matter. If with all its pixels
+//          back it is slower after all (the shaders were still being made when it was tried), it goes down again there and then
 //   up     a frame is in time: a little more, if that was not too much lately. A frame is late but the picture is not whole: a little more
-//          is tried now and then, and kept if it costs nothing (FREE)
+//          is tried now and then, and kept if it costs nothing (FREE), nor all such tries together much (SUM)
 //
 // Frames are judged by the middle one of each spell (SPELL), for one that waits for a shader says nothing of the others, and the first spell
 // after a step is not judged: the picture is built anew in it. `?govern=down` is the old rule, `?pixels=1.2` holds it at that many a side. tests/govern.mjs
 // tries it on imitated computers.
 
-const SPELL = 0.7, LATE = 21, GOOD = 17.6, PAYS = 0.86, FREE = 1.05, HOLD = 60, LONGEST = 600;
+const SPELL = 0.7, LATE = 21, GOOD = 17.6, PAYS = 0.86, FREE = 1.05, SUM = 1.12, HOLD = 15, LONGEST = 600;
 
 export class Governor {
   private readonly each: number[] = [];
@@ -27,6 +28,12 @@ export class Governor {
   /** what a frame took when it was let be */
   private let = 0;
   private skip = 1;
+  /** frames in a row that were longer than any should be */
+  private away = 0;
+  /** where the pixels came back from for want of a gain, and what a frame took there */
+  private doubt: { ratio: number; ms: number } | null = null;
+  /** the last changes, for whoever asks: seconds, pixels a side before, what a frame took with them */
+  readonly trail: [number, number, number][] = [];
   /** where a way down began */
   private from: { ratio: number; ms: number } | null = null;
   /** a try for more: where it began, and what a frame took there */
@@ -48,7 +55,7 @@ export class Governor {
   /** A frame took so many seconds. True when `ratio` is another than before. */
   frame(dt: number): boolean {
     this.now += dt;
-    if (dt > 0.25) return false; // the page was away, or something was being made
+    if (dt <= 0.25) this.away = 0; else if (++this.away < 4) return false; // the page was away, or something was being made; but not time after time
     this.each.push(dt * 1000);
     this.spell += dt;
     if (this.spell < SPELL) return false;
@@ -57,15 +64,18 @@ export class Governor {
     if (this.skip) { this.skip--; return false; }
     this.judge(ms);
     if (this.ratio === was) return false;
+    if (this.trail.push([Math.round(this.now), +was.toFixed(2), Math.round(ms)]) > 60) this.trail.shift();
     this.skip = 1;
     return true;
   }
 
   private judge(ms: number): void {
-    const { lo, hi, now } = this, T = this.trying;
+    const { lo, hi, now } = this, T = this.trying, D = this.doubt;
+    this.doubt = null;
+    if (D && ms > LATE && D.ms < ms * PAYS) { this.ratio = D.ratio; this.let = D.ms; this.next = now; this.pause = 6; return; }
     if (T) {
       this.trying = null;
-      if (ms > Math.max(GOOD, (now < this.held ? Math.min(T.ms, this.let) : T.ms) * FREE)) { // too much: back, and not so soon again
+      if (ms > Math.max(GOOD, Math.min((now < this.held ? Math.min(T.ms, this.let) : T.ms) * FREE, (this.let || 1e9) * SUM))) { // too much: back, and not so soon again
         this.ratio = T.ratio;
         this.next = now + this.pause;
         this.pause = Math.min(LONGEST, this.pause * 2);
@@ -87,6 +97,7 @@ export class Governor {
       const F = this.from;
       this.from = null;
       if (F && ms > F.ms * PAYS) { // all of that for nothing
+        this.doubt = { ratio: this.ratio, ms };
         this.ratio = F.ratio;
         this.let = Math.max(ms, F.ms);
         this.held = now + this.hold;
