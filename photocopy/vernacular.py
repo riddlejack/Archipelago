@@ -271,7 +271,7 @@ LOCALS = (
     # --- France
     L("Paris inside its boulevards", "FR", (48.814, 48.903, 2.252, 2.416), "old french town 3; haussmann 2", "haussmann 7; old french town 4; modern infill .3", "haussmann 1", 0, 14.0, 9),
     L("the suburbs of Paris", "FR", (48.4, 49.2, 1.6, 3.0), "pavillon 7; millstone pavillon 2.4; old french town .6", "haussmann 2; old french town 3; modern infill 2; postwar brick 1", "pavillon 3; stone village 2", .1, 9.0, 5),
-    L("Brittany", "FR", (47.2, 48.95, -5.2, -1.6), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", 0.6, 6.5),
+    L("Brittany and the granite end of Normandy", "FR", ((47.2, 48.95, -5.2, -1.6), (48.45, 49.75, -1.96, -1.15)), "breton granite 6; harled house 2", "breton granite 5; harled house 1", "breton granite 1", 0.6, 6.5),
     L("Normandy and Alsace", "FR", ((48.6, 50.1, -1.0, 1.7), (47.5, 49.1, 6.9, 8.3)), "half timbered 5; german house 2", "half timbered 4; town of the middle 3", "half timbered 2; german house 1", 0.4, 6.5, 4),
     L("the Basque country", "FR ES", (42.9, 43.55, -2.6, -1.0), "basque house 1", "basque house 3; spanish town 2", "basque house 1", 0, 8.0, 4),
     L("Provence and the Riviera", "FR MC", (43.0, 44.5, 3.0, 7.7), "provence 6; stone village 1", "provence 6; italian stucco 2; apartment tower .5", "provence 3; stone village 1", 0, 6.0, 5),
@@ -418,6 +418,17 @@ def local(place: dict, lat: float, lon: float) -> Local | None:
     """The region with houses of its own that a place lies in."""
     cc = (place or {}).get("cc") or ""
     return next((q for q in LOCALS if q.holds(cc, lat, lon)), None)
+
+
+GRANITE = {"breton granite", "granite village"}
+
+
+def quarried(home: Local | None, f: Family) -> Family:
+    """A church, a castle or a town's wall in the stone its houses are built of: in Brittany and Galicia all of them are grey granite, whatever
+    the country's other churches are."""
+    if home is None or home.low[0][0] not in GRANITE or f.skin not in (ASHLAR, RUBBLE):
+        return f
+    return replace(f, walls=("#a39d90", "#989286", "#aca698"), trim=("#b3ad9f", "#a8a294"))
 
 
 def waterside(home: Local) -> Local:

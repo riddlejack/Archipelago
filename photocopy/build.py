@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, suburb, surface, talus, things, touches, tract, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -224,6 +224,17 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
            [(lambda g=g: seen(canopy.height, g)) for g in w.grids[:3]] + [lambda: dem.ground(fr, wide, cc, own), lambda: dem.ground(fr, far_off, cc, own)]
     got = net.many(lambda j: j(), jobs, len(jobs))
     dems, covers, leaves, sheet, hills = got[:4], got[4:8], got[8:11], got[11], got[12]
+    try:  # a survey from orbit cuts needles short; how high they are the map knows
+        tops = overture.query("land", fr, far, overture.index(), ("peak", "volcano"))
+    except (net.Unavailable, OSError):
+        tops = []
+    horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
+    for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
+        d.height = summits.put_back(d.height, d.native, g, horns)
+    if horns:
+        named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
+        w.note("summits", "inferred", "OpenStreetMap", f"{len(horns)} that the survey from orbit cut short are as high as the map says: {', '.join(named[:5])}")
+        log(f"summits put back: {len(horns)}, {', '.join(named[:3])}")
     if any(c is not None for c in covers):
         w.credits["worldcover"] = imagery.CREDIT["worldcover"]
     for c, k in zip(leaves, covers):  # surf and bright sand can look like leaves
@@ -319,7 +330,11 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
-    relief.crisp(w, lambda g: seen(lambda fr, g: dem.ground(fr, g, cc, own), g))
+    def finer(fr, g):
+        d = dem.ground(fr, g, cc, own)
+        d.height = summits.put_back(d.height, d.native, g, horns)
+        return d
+    relief.crisp(w, lambda g: seen(finer, g))
 
     # --- the map
     try:
@@ -336,7 +351,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         for scope in ("near", "mid"):
             w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         w.credits["overture"] = overture.CREDIT
-        w.data["peaks"] = _peaks(w, overture.query("land", fr, far, idx, ("peak", "volcano")))
+        w.data["peaks"] = _peaks(w, tops or overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
     except (net.Unavailable, OSError) as e:
         w.data["near"], w.data["mid"] = {}, {}
@@ -812,6 +827,9 @@ def _trees(w: World):
     decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
+    # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples
+    woods = None if covers[1] is None else ndimage.gaussian_filter((covers[1] == 10).astype(np.float32), 180 / g1.cell)
+    homes = np.array([p.centroid.coords[0] for p, _ in foot]).reshape(-1, 2)
     for r, g in enumerate(w.grids[:2]):
         wet = (w.data.get("wet") or {}).get(r)
         if decks:
@@ -847,7 +865,8 @@ def _trees(w: World):
     def settled(T):
         """0 in open country to 1 among houses. A park in the middle of a city was planted too, and has the city's trees, not the wood that stood there before."""
         x, z = T[:, 0], T[:, 1]
-        return np.clip(np.maximum(g1.sample(houses, x, z, 0) * 6, np.minimum(g1.sample(quarter, x, z, 0) * 9 - .5, .85)), 0, 1)
+        town = np.clip(np.maximum(g1.sample(houses, x, z, 0) * 6, np.minimum(g1.sample(quarter, x, z, 0) * 9 - .5, .85)), 0, 1)
+        return town if woods is None else town * (1 - trees.wild(T, homes, g1.sample(woods, x, z, 0)))
 
     usual = {}
 
@@ -1502,6 +1521,7 @@ def build(w: World, log=None) -> World:
     quays.lay(w)
     foreshore.find(w)
     embank.lay(w)
+    embank.inland(w)
     embank.afar(w)
     bridges.lay(w)
     elevated.lay(w)
@@ -1513,6 +1533,7 @@ def build(w: World, log=None) -> World:
     things.hems(w)
     things.backs(w)
     paving.lay(w)
+    embank.joined(w)
     embank.again(w)
     embank.sharp(w)
     water.stumps(w)

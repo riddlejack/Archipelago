@@ -403,7 +403,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["trams"] = rails
     if told := w.fact("walk.lamps") if hasattr(w, "fact") else None:  # which lamps stand along the footpaths, where somebody has looked
         doc["lamps"] = told.value
-    if dark := w.data.get("unlit"):  # and where there is none
+    if dark := [*(w.data.get("unlit") or []), *(w.data.get("dark") or [])]:  # and where there is none
         doc["unlit"] = [[round(float(v), 2) for v in q] for q in dark]
     if told := touches.stories(w):
         doc["stories"] = told

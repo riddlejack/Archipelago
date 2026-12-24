@@ -29,8 +29,24 @@ function opened(v: number[], ring: boolean): number[] {
 }
 
 /** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small.
+ *  `malls`: streets for people on foot; one that runs down the middle between two carriageways is one pavement with those beside it.
  *  `tarry`: whether a street without kerbs is of tar, so that the kerb of a street it comes into turns the corner and ends a step inside. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, tarry: (q: Way) => boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean, malls: Way[] = []): void {
+  const mall = new Files<Way>(16);
+  for (const q of malls) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); mall.put(q, x - 14, z - 14, x + 14, z + 14); }
+  const axis = (x: number, z: number, ox: number, oz: number): number => {
+    let best = 0;
+    for (const q of new Set(mall.at(x, z))) {
+      let d = 9, at = 0;
+      for (let s = 1.5; s < 13; s += 0.5) { const v = q.line.near(x + ox * s, z + oz * s).d; if (v < d) { d = v; at = s; } }
+      const v = q.line.near(x + ox * at, z + oz * at), [ux, uz] = q.line.way(v.s, 1);
+      if (d > 0.4 || Math.abs(ux * ox + uz * oz) > 0.3 || houses.room(x + ox * 0.35, z + oz * 0.35, ox, oz, at) < at) continue;
+      let beyond = false, before = false;
+      for (let s = 1; s < 2 * at + 6; s += 0.6) if (field.read(x + ox * s, z + oz * s) < 0) { if (s < at) before = true; else beyond = true; break; }
+      if (beyond && !before && (!best || at < best)) best = at;
+    }
+    return best;
+  };
   for (const line of lines) {
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
@@ -78,6 +94,11 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     const flat = opened(wide, closed);
     for (let i = 0; i < n; i++) { wide[i] = Math.min(wide[i], flat[i] + 0.15); if (wide[i] <= 0.45) good[i] = false; }
     if (good.filter(Boolean).length < 4) continue;
+    // a promenade down the middle: paved from here to its axis, and from the other side as well
+    if (malls.length) {
+      const to = x.map((_, i) => (good[i] && !wall[i] ? axis(x[i], z[i], ox[i], oz[i]) : 0)), all = opened(to, closed);
+      for (let i = 0; i < n; i++) if (to[i] && all[i]) wide[i] = Math.max(wide[i], to[i] + 0.03);
+    }
     const whole = closed && good.every(Boolean), cut: [number, number][] = [];
     if (whole) cut.push([0, n + 1]);
     else {
@@ -144,6 +165,8 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
       }
       if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
       const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
+      // (a tarred lane ends where a paved one passes: that lies on top)
+      const high = stone === TAR ? 0.013 + (k % 5) * 0.0022 : 0.026 + (k % 5) * 0.004; // (below 0.05, which tells a lane from a pavement in `joints` and in the viewer)
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;
@@ -152,12 +175,12 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           const first = out.p.length / POINT, l: number[] = [], r: number[] = [];
           for (let i = a; i < b; i++) {
             const [x, z] = at[i], [ox, oz] = way[i];
-            out.p.push(x - ox * sides[0][i], z - oz * sides[0][i], ox, oz, sides[0][i] + sides[1][i], 0.024 + (k % 5) * 0.004, (i - a) * step, walls[1][i] ? 1 : 0, 0, 0, 0);
+            out.p.push(x - ox * sides[0][i], z - oz * sides[0][i], ox, oz, sides[0][i] + sides[1][i], high, (i - a) * step, walls[1][i] ? 1 : 0, 0, 0, 0);
             l.push(x - ox * sides[0][i], z - oz * sides[0][i]); r.unshift(x + ox * sides[1][i], z + oz * sides[1][i]);
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
-          if (stone !== TAR && flag >= 0) gutter(bands, flag, 0.036 + (k % 5) * 0.004, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
+          if (stone !== TAR && flag >= 0) gutter(bands, flag, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
