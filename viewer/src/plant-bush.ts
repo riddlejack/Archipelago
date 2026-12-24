@@ -356,7 +356,7 @@ export interface Face { cells: number[]; across: number }
 /** A piece of clipped hedge, `long` by `broad` metres and H tall, to be set end to end with the next: leaves (`blade` long, metres, and set as photocopy/garden.py says) in short shoots on five sides, cut to one
  *  face, and dark within. `ragged`: how far a shoot stands out of the face, metres: little under the shears, a hand's breadth between fields. */
 export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [long, broad, ragged, blade = 0.02, twigs = 0]: readonly number[], own?: Face): Grown {
-  if (own) leaf = [leaf[0] * 0.56, leaf[1] * 0.44, leaf[2] * 0.24]; // (so many small waxed leaves take light, and blue, from the sky)
+  if (own) leaf = [leaf[0] * 0.70, leaf[1] * 0.64, leaf[2] * 0.26]; // (so many small waxed leaves take light, and blue, from the sky)
   const r = mulberry(seed), g = new Plant(), hx = long / 2, hz = broad / 2, top = 2 * hx * 2 * hz, side = 2 * hx * H, end = 2 * hz * H, area = top + 2 * side + (own ? 0.55 : 0.7) * end, batter = 0.05;
   // a twig as long as its leaves ask for: a leaf is that share of its picture
   const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(own ? own.across * 0.35 : shoot / 3.4, Math.sqrt(area / 850));
