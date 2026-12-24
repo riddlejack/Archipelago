@@ -50,6 +50,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+from contextvars import ContextVar
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -68,6 +69,7 @@ SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "ro
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
+KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
@@ -216,7 +218,7 @@ def check(parts) -> list[dict]:
                 except No as e:
                     raise No(f"{i + 1}: {k} {e}") from None
     much, b, _ = measured(parts)
-    if much > PIECES:
+    if much > PIECES * KEPT.get():
         raise No(f"come to more than {PIECES:,} triangles")
     if b is None:
         raise No("come to nothing")
@@ -761,8 +763,8 @@ def _make(parts: str) -> K.Kit:
     for p in parts:
         one, t = _part(p), p.get("times")
         n = min(int(t["n"]), TIMES) if t else 1
-        if weight(out) + n * weight(one) > PIECES:
-            out.T += [(0, 0, 0)] * (PIECES + 1)
+        if weight(out) + n * weight(one) > 1.4 * PIECES:
+            out.T += [(0, 0, 0)] * (2 * PIECES)
             return out
         if not t:
             out.join(one)

@@ -111,6 +111,13 @@ class Site {
   }
   /** Whether a bush stands within r metres. */
   bushy(x: number, z: number, r: number): boolean { return this.bushes.some((b) => Math.hypot(b[0] - x, b[1] - z) < b[3] + r); }
+  /** How high whatever grows here comes: the grass, or a bush within three metres. */
+  cover(x: number, z: number): number {
+    const g = this.sward[this.ground.classAt(x, z)];
+    let up = g && g[1] > 0.12 ? g[0] : 0;
+    for (const b of this.scrub) if (Math.hypot(b[0] - x, b[1] - z) < b[3] + 3) up = Math.max(up, b[4]);
+    return up;
+  }
   wet(x: number, z: number): boolean { return this.water.near0?.wet(x, z) ?? false; }
   /** Water, salt or fresh, within r metres. */
   shore(x: number, z: number, r: number): boolean {
@@ -310,7 +317,9 @@ export class Life {
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
       const male = i < males ? 1 : 0, size = S * (male ? s.male!.size : 0.93 + r() * 0.12);
       const k = out.length;
-      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, 0.16 + (male ? 0.2 : 0) + r() * 0.12, 0, 0, 0, 0);
+      // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log
+      const calm = 0.16 + (male ? 0.2 : 0) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - 0.25) / 0.2));
+      out.push(x, z, h, row + male, size, r(), (pace * size) / S, r(), straight, turn, steps, calm + (0.92 - calm) * deep, 0, 0, 0, 0);
       if (t < 420 && placed.some((_, j) => this.meet(out, k, k - (j + 1) * NUM, B.stride, long * 0.8))) { out.length = k; continue; }
       tall.push(size * 1.2);
       placed.push([x, z]);

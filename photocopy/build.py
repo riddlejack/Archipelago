@@ -1301,6 +1301,8 @@ def build(w: World, log=None) -> World:
     w.data.pop("lay")
     if strata.lay(w):
         log(f"the cliffs' stone as photographs show it: {len(w.data['walls'])} walls")
+        for r in w.data.get("talus", {}):  # and what fell off them is the same stone
+            w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
     aboard()
     B.raise_all(w, log)

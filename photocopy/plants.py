@@ -401,7 +401,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
 
 def ground(w) -> tuple[np.ndarray, int]:
     """One byte for each metre of the near ring: 0 nothing known, 1 to 250 a bush that many centimetres tall that the laser met,
-    251 (put in by `pack`) ground a photo shows to be free of bushes, or a bank the river is cutting, 254 grass that is cut, 255 a building. Also how many bushes that makes."""
+    251 (put in by `pack`) ground a photo shows to be free of bushes, or a bank the river is cutting, 253 a bed that is dug (garden.clear), 254 grass that is cut, 255 a building. Also how many bushes that makes."""
     g = w.grids[0]
     out = np.zeros((g.n, g.n), np.uint8)
     n = 0
@@ -436,7 +436,11 @@ def ground(w) -> tuple[np.ndarray, int]:
     from . import things
     foot += [(q.buffer(.7), 1) for q in things.solid(w, .2)]  # (the rim of a fountain looks to a laser like a hedge)
     if foot:
-        out[rasterize(foot, g, all_touched=True) > 0] = 255
+        built = rasterize(foot, g, all_touched=True) > 0
+        # among the houses of a town no grass grows as it likes
+        town = ndimage.uniform_filter(built.astype(np.float32), max(3, round(90 / g.cell))) > .14
+        out[town & (ndimage.distance_transform_edt(~built) * g.cell < 22) & (out < 60)] = 254
+        out[built] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
@@ -644,7 +648,14 @@ def pack(w, out) -> dict:
         p["ceiling"] = tops
     p["low"] = dict(file=out.bin("low", low), n=int(w.grids[0].n))
     if (sown := p.pop("garden", None)) is not None:
-        p["garden"] = dict(kinds=sown["kinds"], file=out.bin("garden", sown["stand"]))
+        worn = {i: f for i, k in enumerate(sown["kinds"]) if k["form"] == "hedge" and (f := library.face(k["latin"]))}
+        faces, size = library.lend_faces(list(worn.values()), out.out)
+        out.bytes += size
+        clad = {i: f for i, k in enumerate(sown["kinds"]) if i not in worn and (f := garden.twigs(k))}  # and its shrubs their own twigs
+        twigs, size = library.lend_twigs(list(clad.values()), out.out)
+        out.bytes += size
+        p["garden"] = dict(file=out.bin("garden", sown["stand"]), kinds=[
+            k | dict(face=faces[worn[i]]) if i in worn else k | dict(brush=garden.wear(k, twigs[clad[i]])) if i in clad else k for i, k in enumerate(sown["kinds"])])
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)
         srgb = np.where(lin <= .0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - .055)
