@@ -145,6 +145,15 @@ def lay(w, ident: str, up: dict, image: np.ndarray, named, people: np.ndarray | 
     short = ndimage.gaussian_filter(count(low), 1.0) > .5 * ndimage.gaussian_filter(count(np.isin(tell, GREEN)), 1.0)
     change |= seen & short & (new == surface.GRASS) & (old == surface.SCRUB)  # no brush where the photo has a strip of dry grass
     change = ndimage.binary_opening(change, iterations=1)
+    # bare ground seen from above, of which a good part of what the photo sees is gravel, is a yard of it to its far end
+    yards, many = ndimage.label(old == surface.SOIL)
+    if many:
+        much = np.bincount(yards[seen], minlength=many + 1)
+        laid = np.bincount(yards[change & (new == surface.GRAVEL)], minlength=many + 1)
+        yard = (laid > .2 * much) & (laid * cell**2 > 15)
+        yard[0] = False
+        new = np.where(yard[yards], surface.GRAVEL, new)
+        change |= yard[yards]
     # the gravel the map or the picture from above has too, as pale as the photo has it, and what lies beyond the frame with it
     loose = (old == surface.GRAVEL) & ~change & (seen & (new == surface.GRAVEL)).any()
     R, Q = np.mgrid[0:shape[0], 0:shape[1]]
