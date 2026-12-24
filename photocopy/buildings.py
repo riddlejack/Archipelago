@@ -1575,7 +1575,7 @@ def raise_all(w, log) -> None:
             if fam.skin == fa.CLAPBOARD and (guess or seen or 0) > 16.5:  # nobody frames six floors in timber boards
                 fam = replace(fam, skin=fa.STUCCO, corners=0.0)
             if near and poly.area > (300 if p.get("part") else 3000) and fam.wall in (fa.PUNCHED, fa.CLASSICAL, fa.CURTAIN) and (guess or seen or 9) < 26 and halls.station(p, poly, rails):
-                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"))
+                fam = halls.walls(fam, where, bool(p.get("part")) and not p.get("facade_material"), guess or seen or 0)
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)

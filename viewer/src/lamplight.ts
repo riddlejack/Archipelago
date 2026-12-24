@@ -28,6 +28,9 @@ export const thrownKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N
 export const floorKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N;
 /** 1 while the finish darkens what lies between houses, 0 where it doesn't */
 export const hollowed = uniform(0).setGroup(renderGroup) as N;
+/** what lit boards throw on upright things counts by this: nought by day and where there are none */
+const boardKey = uniform(0).setGroup(renderGroup) as N;
+let boarded = false;
 const lampAt = (x: N, z: N): N => vec2(x.sub(frame.x).mul(frame.z).clamp(0, 1 - 0.5 / SIZE).mul(SIZE / WIDE), z.sub(frame.y).mul(frame.z));
 
 /**
@@ -63,7 +66,13 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   // one wall's paint does not stain the next: most of what it throws has been to the pavement and other walls first, and half of any wall is glass, trim and grime
   const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.6);
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two
-  return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI);
+  const sum = thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI).toVar();
+  // after dark the lit boards across the way, strongest as high as they hang
+  If(boardKey.greaterThan(0), () => {
+    const c = map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), held.y.mul(PLAN).add(PLAN).div(SIZE))).level(0), from = c.gb.mul(255).sub(128).div(127).toVar(), off = c.a.mul(64).sub(above).div(28);
+    sum.addAssign(vec3(1, 0.96, 0.97).mul(max(dot(n.xz, from), 0).mul(length(from)).mul(4).mul(boardKey).div(off.mul(off).add(1)).mul(inside)));
+  });
+  return sum;
 })();
 
 /** How high p, a step before its face n, stands over the street, for whoever knows only where it is. */
@@ -143,13 +152,17 @@ export const paned = (): boolean => panes.length > 0;
 let asked = 0;
 
 /** Work the map out for these lamps, aside (lamp-sums.ts). The first picture waits for it; when a lamp is hung up later the map follows some frames on. */
-export function castLamps(lights: Light[], ring: Ring): void {
+export function castLamps(lights: Light[], ring: Ring, glow = 1): void {
   const own = ++asked, from = panes;
   later(aside('lampsCast', {
-    size: SIZE, x0: ring.cx - ring.half, z0: ring.cz - ring.half, cell: (ring.half * 2) / SIZE, spill, panes: spill ? [] : panes,
+    size: SIZE, x0: ring.cx - ring.half, z0: ring.cz - ring.half, cell: (ring.half * 2) / SIZE, spill, panes: spill ? [] : panes, glow,
     lights: lights.map(({ x, y, z, ground, lumen, tone }) => ({ x, y, z, ground, lumen, tone })),
   }).then((got) => {
     if (from === panes) spill = got.spill;
+    if (got.boards && from === panes) {
+      boarded = panes.some((p) => p.board !== undefined);
+      for (let j = 0, k = 0; j < PLAN; j++) for (let i = 0; i < PLAN; i++, k += 3) for (let c = 0; c < 3; c++) sheet[((j + PLAN) * WIDE + SIZE + PLAN * 2 + i) * 4 + 1 + c] = got.boards[k + c];
+    }
     if (own !== asked) return;
     for (let j = 0; j < SIZE; j++) sheet.set(got.lamps.subarray(j * SIZE * 4, (j + 1) * SIZE * 4), j * WIDE * 4);
     hang(ring);
@@ -189,8 +202,12 @@ function hang(ring: Ring): void {
   frame.value.set(ring.cx - ring.half, ring.cz - ring.half, 1 / (ring.half * 2));
 }
 
+/** How much more than a street lamp a lit board or a shop window still counts while there is day left: they burn as bright as ever, and a lamp has yet to come up. */
+export const paneGlow = (sky: Sky): number => 1 / Math.sqrt(Math.max(0.1, sky.lamplit.value as number));
+
 /** After the sky changes. A lamp's light on the ground is held to what the eye is open to, and is hardly seen while there is day left. */
 export const lampPower = (sky: Sky): void => {
   power.value = (15 * (sky.lamplit.value as number)) / sky.exposure;
+  boardKey.value = boarded ? power.value * (2 / 15) * paneGlow(sky) : 0;
   indoors.value = (1.35 * sky.darkness.value ** 1.5) / sky.exposure;
 };

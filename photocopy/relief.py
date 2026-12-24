@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import column, dress, geo, rills, surface
+from . import column, dress, geo, knolls, rills, surface
 from .raster import Grid
 
 
@@ -86,6 +86,25 @@ def seat(g: Grid, dem, sat, e0: float) -> dict:
     return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)
 
 
+def crisp(w, ask) -> None:
+    """The mountains ahead twice as fine as they are drawn: a gully five kilometres off is two pixels wide, and a point every eight metres smears it over four. The shape is not needed so
+    fine, only which way it leans, and `ask` gives the ground of any grid. Where the survey is no finer there is nothing to ask for."""
+    a = w.data["ahead"]
+    if np.median(a["native"]) > .45 * a["grid"].cell:
+        return
+    g = a["grid"]
+    if (got := ask(Grid(g.half, 2 * g.n, g.cx, g.cz))) is not None:
+        a["was"], a["crisp"] = a["ground"], got.height.astype(np.float32)
+
+
+def _leans(a: dict) -> np.ndarray:
+    """Two grey squares one under the other: how far the ground leans to x and to z, twice as fine as the sheet, with all that was done to the sheet since."""
+    more = ndimage.zoom(a["ground"] - a["was"], 2, order=1, grid_mode=True, mode="nearest")
+    gy, gx = np.gradient(a["crisp"] + more, a["grid"].cell / 2)
+    up = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    return np.concatenate([np.clip((.5 - .5 * q * up) * 255 + .5, 0, 255).astype(np.uint8) for q in (gx, gy)])
+
+
 OVER = {"near": (1, "sheet"), "far": (2, "ahead")}  # each finer sheet, by the ring that it lies over
 RIM = .06  # of its half, over which it settles into that ring
 
@@ -117,6 +136,30 @@ def clefts(h: np.ndarray, cell: float, native: float) -> np.ndarray:
     return (d * steep).astype(np.float32)
 
 
+def drained(h: np.ndarray, d: np.ndarray, cell: float) -> np.ndarray:
+    """`d`, what is cut out of the ground `h`, without the pits in it. Water and falling stones made a cleft, so it runs on down to where they leave it: what would be a hole with a rim
+    all round is cut no deeper than its lowest side, and a dent that is not much longer than broad was none."""
+    import cv2
+    lab, n = ndimage.label(d > .5, np.ones((3, 3)))
+    if not n:
+        return d
+    i = np.arange(1, n + 1)
+    tall = ndimage.maximum(h, lab, i) - ndimage.minimum(h, lab, i)
+    size = np.bincount(lab.ravel(), minlength=n + 1)[1:] * cell**2
+    keep = np.clip((tall / np.sqrt(size) - 1.4) / .8, 0, 1) * np.clip((tall - 25) / 25, 0, 1)
+    share = np.concatenate([[1], keep])[lab].astype(np.float32)
+    d = d * np.where(lab > 0, share, np.minimum(1, ndimage.minimum_filter(share, 3)))
+    low = (h - d).astype(np.float32)
+    cut = ndimage.binary_dilation(d > .01)
+    full, square = np.where(cut, 1e6, low).astype(np.float32), np.ones((3, 3), np.uint8)
+    for _ in range(400):
+        now = np.where(cut, np.maximum(low, cv2.erode(full, square) + .15 * cell), low).astype(np.float32)
+        if np.array_equal(now, full):
+            break
+        full = now
+    return np.clip(h - full, 0, d).astype(np.float32)
+
+
 def cleave(w) -> None:
     kind = w.fact("rock")
     if w.data.get("column") or not kind or kind.value not in HARD:
@@ -126,7 +169,7 @@ def cleave(w) -> None:
         a = w.data.get(key)
         if a is None or (native := float(np.median(a["native"]))) > 6:
             continue
-        d = clefts(a["ground"], a["grid"].cell, native)
+        d = drained(a["ground"], clefts(a["ground"], a["grid"].cell, native), a["grid"].cell)
         a["ground"] = a["ground"] - d
         cut = max(cut, float((d > 2).sum()) * a["grid"].cell**2 / 1e4)
     if cut:
@@ -205,15 +248,18 @@ def _near(w, a: dict) -> np.ndarray | None:
     """Layered land's beds on the finer sheet, which the middle ring has too few points for; and every bush, wash and ledge, where a picture from the
     air has them."""
     air = w.data.get("aerial_sheet")
-    if not w.data.get("column") and air is None:
+    hills = w.data.get("unsorted") if air is None and np.median(a["native"]) < 6 else None
+    if not w.data.get("column") and air is None and hills is None:
         return None
     g, o = a["grid"], w.grids[1]
     x, z = g.centres()
-    was = np.stack([o.sample(w.data["colours"][1][..., b], x, z) for b in range(3)], -1).astype(np.float32)
+    was = np.stack([o.sample((w.data["colours"][1] if hills is None else hills)[..., b], x, z) for b in range(3)], -1).astype(np.float32)
     kinds = w.data["classes"][1]
     f = kinds.shape[0] / o.n
     j, i = (np.clip(np.rint((q + .5) * f - .5).astype(int), 0, kinds.shape[0] - 1) for q in o.rc(x, z))
     kinds = kinds[j, i]
+    if hills is not None:
+        was = knolls.sheet(w, a, was, kinds)
     c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
     return rills.paint(a, c) if air is None else rills.paint(a, surface.sharper(c, air, g.cell), .5)  # (the picture has the brush that really stands there)
 
@@ -231,6 +277,8 @@ def _far(w, a: dict) -> np.ndarray | None:
     c = np.stack([o.sample(told[..., b], x, z) for b in range(3)], -1)
     soft = lambda q: ndimage.gaussian_filter(q, (12, 12, 0))
     c = np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92)
+    if knolls.scraped(w):
+        c = knolls.heath(c, np.isin(kinds, knolls.SOFT), a["ground"], g.cell, 80)
     return rills.paint(a, column.paint(w, g, a["ground"], c, kinds, a["sat"]))
 
 
@@ -255,6 +303,8 @@ def pack(w, out) -> list[dict]:
             sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
             faced = name == "near" and w.data.get("column") and w.data.get("cliffs")  # layered land's slopes between its walls are drawn with these, and their ledges are thinner than that mesh
             ledges = dict(ledges=out.image("lie_near", _picture(a["ground"], g.cell), 82)) if faced else {}
+            if a.get("crisp") is not None:
+                ledges["leans"] = out.image(f"leans_{name}", _leans(a), 70)
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky, **ledges))
         elif fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,

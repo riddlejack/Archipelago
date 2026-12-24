@@ -18,7 +18,7 @@ import type { Water } from './water';
 
 export interface Species {
   name: string; plan: 'bird' | 'beast'; form: string; /** metres: a bird bill to tail, a beast at the shoulder */ size: number; count: number;
-  /** where it stands or floats: grass pasture crag bare paving rock shore edge water sea tree; or air */
+  /** where it stands or floats: grass pasture common crag bare paving rock shore edge water sea tree; or air */
   on: string; dress: Record<string, C3>;
   air?: 'soar' | 'loop' | 'dart' | 'line' | null; rest?: number; /** how many of those that rest do so in a tree */ perch?: number; female?: Record<string, C3>;
   horns?: string; male?: { size: number; count: number; horns?: string }; marks?: Marks; /** out only at the edge of the trees */ shade?: boolean;
@@ -172,7 +172,8 @@ class Site {
     if (on === 'paving') return (c === PAVING || c === COBBLE) && s < 0.2;
     if (on === 'crag') return c !== ASPHALT && c !== PAVING && s > 0.12 && s < 1.05;
     if (on === 'rock') return (c === ROCK || c === SCRUB || c === GRASS || (c === GRAVEL && this.stony(x, z))) && s < 0.7;
-    const green = c === GRASS || c === MOWN || c === FIELD || (on !== 'pasture' && c === SCRUB) || (on === 'bare' && (c === SOIL || c === SAND || c === GRAVEL));
+    const stock = on === 'pasture' || on === 'common'; // cattle and sheep are kept off lawns, in a park or among tombs, and jackals and coyotes stay away by themselves
+    const green = c === GRASS || (c === MOWN && !stock) || c === FIELD || (on !== 'pasture' && c === SCRUB) || (on === 'bare' && (c === SOIL || c === SAND || c === GRAVEL));
     if (!green || s > 0.36) return false;
     // a beast keeps off the road and away from walls
     r = Math.min(r, this.berth);
@@ -298,9 +299,9 @@ export class Life {
     // room to walk side on to the eye is the best way to be seen; on a crag good ground comes in scraps and a turn will do
     const shy = s.on === 'pasture' || small ? 0 : crag ? 80 : 30, side = Math.max(1.6, S * 1.7), room0 = (on: string, L: number, x: number, z: number) => this.loop(site, on, x, z, site.across(x, z) + 1.571, L, side) > 0.75;
     const seek = (on: string, L: number, shy: number) => site.find(r, (x, z) => site.suits(on, x, z, 6) && (!s.shade || site.edge(x, z)) && site.lonely(x, z, shy) && (!L || room0(on, L, x, z)), S * 0.8, best, crag ? 90 : small ? 9 : before ? 40 : 16, crag ? 420 : small ? 110 : 240, 1400, false, crag ? 0 : Math.min(long * 0.85 * Math.sqrt(s.count), 9));
-    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.on === 'bare' || (small && s.on !== 'haul') ? seek('grass', 0, shy) : null) ?? (small && s.on !== 'haul' ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
+    const c = seek(s.on, crag ? 2 : 10, shy) ?? seek(s.on, 0, shy / 2) ?? (s.on === 'pasture' || s.form === 'jackal' ? seek('common', 0, shy) : s.on === 'bare' || (small && s.on !== 'haul') ? seek('grass', 0, shy) : null) ?? (small && s.on !== 'haul' && s.form !== 'jackal' ? seek('rock', 0, shy) ?? seek('bare', 0, shy) : null);
     if (!c) return false;
-    const on = [s.on, 'grass', 'rock'].find((q) => site.suits(q, c[0], c[1], 6)) ?? 'bare', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
+    const on = [s.on, s.on === 'pasture' || s.form === 'jackal' ? 'common' : 'grass', 'rock'].find((q) => site.suits(q, c[0], c[1], 6)) ?? 'bare', turnR = Math.max(1.6, S * 1.7) * (B.rear ? 2 : 1), across = site.across(c[0], c[1]) + (r() < 0.5 ? 1 : -1) * Math.PI / 2, placed: [number, number][] = [];
     // the way they face: side on to the eye if the ground lets them, and room to walk on
     let face = across, room = -1, straight = 14, hand = 1;
     for (let i = 0; i < 14; i++) for (const L of [16, 10, 5, 2]) for (const side of [-1, 1]) {

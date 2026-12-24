@@ -64,6 +64,15 @@ export interface Laid { tint: N; /** slope of the face in the world's axes, to b
  *  its own, or the same block comes round at the same level again and again. */
 const SHORT = 0.72;
 
+/** Whichever of a wall's three square ways `v` is nearest to: out of it, along it, or up and down. A step in the true relief is a row of thin triangles that each lean a little their own
+ *  way, and each dressed from its own side they were a strip of upright fibres. */
+function squared(face: N, v: N): N {
+  const U = normalize(select(abs(face.y).lessThan(0.9), vec3(face.z, 0, face.x.negate()), vec3(1, 0, 0))).toVar(), W = cross(face, U).toVar();
+  const a = dot(v, face).toVar(), b = dot(v, U).toVar(), c = dot(v, W).toVar(), A = abs(a), B = abs(b).toVar(), C = abs(c).toVar();
+  // (what leans no more than halfway is laid on from in front, for that is where it is looked at from)
+  return select(A.mul(1.7).greaterThan(max(B, C)), face.mul(sign(a)), select(B.greaterThan(C), U.mul(sign(b)), W.mul(sign(c))));
+}
+
 export class Grain {
   /** the sizes it is laid in, coarse to fine: which layer, and the metres a square covers */
   private readonly steps: { layer: number; other?: number; metres: number; depth: number }[];
@@ -201,6 +210,7 @@ export class Grain {
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
     let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
+    const aside = float(0).toVar(), dressed = vec3(face).toVar();
     if (at.p2) {
       // where its own relief has turned it right round, on a ledge or in a crack, it is dressed as it stands now: drawn on from the wall as it was, it would
       // be a few pixels pulled out long
@@ -209,7 +219,12 @@ export class Grain {
       stands = at.s2 ?? at.n2;
       // (in the sides of a deep pit a facet can stand far from what its corners say, and is dressed by itself: a chip shows less than a smear)
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, stands).toVar();
-      stands = select(abs(turn).lessThan(SQUARE), flat.mul(select(turn.lessThan(0), float(-1), float(1))), stands).toVar();
+      const own = flat.mul(select(turn.lessThan(0), float(-1), float(1))).toVar();
+      aside.assign(select(min(abs(turn), dot(stands, face)).lessThan(SQUARE), float(1), float(0)));
+      dressed.assign(squared(face, normalize(own.add(stands.mul(3)))));
+      // (never so far from how it truly lies that the stone is drawn out to twice its length)
+      dressed.assign(select(abs(dot(dressed, own)).lessThan(0.45), squared(face, own), dressed));
+      stands = mix(select(abs(turn).lessThan(SQUARE), own, stands), dressed, aside).toVar();
       ledge = smoothstep(0.78, 0.6, abs(dot(stands, face))).toVar();
       // (between two corners of the net a ledge is one long strip, and each strip leans a little its own way: lit by that, the underside of a bed was a row of fibres. It faces up or down as a whole)
       const steady = this.lie ? at.n2 : normalize(mix(at.n2, vec3(0, sign(stands.y), 0), smoothstep(0.45, 0.7, abs(stands.y)).mul(0.8))).toVar();
@@ -232,13 +247,13 @@ export class Grain {
       const flat = normalize(cross(dx, dy)).toVar(), turn = dot(flat, turned).toVar();
       If(abs(turn).lessThan(SQUARE), () => {
         leant.assign(1);
-        const own = () => { turned.assign(flat.mul(select(turn.lessThan(0), float(-1), float(1)))); };
+        const own = () => { turned.assign(mix(flat.mul(select(turn.lessThan(0), float(-1), float(1))), dressed, aside)); };
         // (only where the finer stone is there to take its place: further off the facet would be bare)
         if (at.p2 && round) If(finer.greaterThan(0.5), () => {
           If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
           fit.assign(smoothstep(0.55, SQUARE, abs(dot(flat, turned))));
           // (rock comes away in pieces a chair or a table wide, and what stands square to the wall there is no chip but a face of the rock: laid on from the wall it was a dent, or under a thick bed a row of wood fibres)
-          If(abs(dot(flat, turned)).lessThan(0.62), () => { own(); fit.assign(1); });
+          If(abs(dot(flat, turned)).lessThan(0.62).or(aside.greaterThan(0.5)), () => { own(); fit.assign(1); });
         }).Else(own);
         else own();
       });
@@ -254,7 +269,7 @@ export class Grain {
       const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
       for (const q of sides) If(q.w.greaterThan(0.02), () => {
         const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
-        if (bare && i === 2 && s.other !== undefined) for (const k of [bay.a, bay.b]) k.x.assign(select(bare.greaterThan(0.5), fract(k.x).add(1), k.x)); // (its second square has no beds in it)
+        if (bare && (i === 2 || i === last) && s.other !== undefined) for (const k of [bay.a, bay.b]) k.x.assign(select(bare.greaterThan(0.5), fract(k.x).add(1), i === last ? fract(k.x) : k.x)); // (its second square has no beds in it: neither its ledges nor, in the finest size, hairlines, which there were the grain of planed wood)
         // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left (Hard rock breaks in flat steps at every size, whose edges stay sharp: blurred they were chalk lines)
         if (i === 0) { const soft = max(show[1].mul(s.metres / (this.turns ? 200 : 40)).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
         // (from a mile off its upright cracks are ticks a few pixels long, all of one size, and with the level ones they wove a wall of wicker: there its beds are left, and what stands upright is the wall's own)
@@ -331,6 +346,7 @@ export class Grain {
         const h = float(0).toVar();
         for (const q of sides) If(q.w.greaterThan(0.02), () => {
           const uv = q.uv.div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
+          if (i === last) for (const k of [bay.a, bay.b]) k.x.assign(fract(k.x));
           if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
           const one = (at: N, w: N) => If(w.greaterThan(0.02), () => {
             const over = at.zw, to = uv.mul(over).add(at.xy).toVar(), z = this.set.height(this.which(s, at), to, level).toVar();

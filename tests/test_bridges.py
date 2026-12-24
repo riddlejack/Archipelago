@@ -147,6 +147,16 @@ def test_a_viaduct_that_leads_up_to_a_hung_bridge_is_no_hung_bridge():
     assert bridges._kind(b, "us_west", {})[0] == "trestle"
 
 
+def test_a_roofed_deck_over_a_street_is_no_covered_bridge_of_wood():
+    deck = laid(valley([road([(-30, 0), (30, 0)], "footway", road_flags=BRIDGE)], half=80))[0]
+    lane = laid(valley([road([(-30, 0), (30, 0)], "unclassified", road_flags=BRIDGE)], half=80))[0]
+    for b in (deck, lane):
+        b.tags.update({"covered": "yes", "wet": 0.0})
+    assert bridges._kind(deck, "east_asia", {})[0] == "beam" and bridges._kind(lane, "us_east", {})[0] == "covered"
+    deck.tags["wet"] = .8  # Lucerne's
+    assert bridges._kind(deck, "alps", {})[0] == "covered"
+
+
 def test_a_passage_between_two_houses_clears_the_street_below():
     """Eleven metres are too few to climb over a street from the ground: it lies level overhead, and nobody walks onto it from the street."""
     w = valley([road([(-5.5, 0), (5.5, 0)], "footway", road_flags=BRIDGE), road([(0, -90), (0, 90)], "residential")], cc="GB", deep=0.0)

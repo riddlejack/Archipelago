@@ -986,6 +986,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
                 continue
             if brink.any():
                 y = np.interp(np.arange(n), np.flatnonzero(~brink), y[~brink])
+        if slopes and n > 8:  # up a hill or down it, but not over a knob and back within a dozen metres: beside a cliff that is the cliff, which the survey has smeared over the path
+            y = ndimage.grey_closing(ndimage.grey_opening(y, 9, mode="nearest"), 9, mode="nearest")
         m = min(n - 1, round(long * 3.2))
         y = ndimage.gaussian_filter1d(np.pad(y, m, mode="reflect", reflect_type="odd"), long)[m:-m]  # its ends stay where the next street begins
         at.append(p), up.append(y), broad.append(np.where(brink, -9, reach))
@@ -1187,6 +1189,21 @@ def join(w, laid: list) -> None:
     k[p[near], 7] = 2
 
 
+def _slips(w, left: list) -> set:
+    """Which yards are the slip of a harbour, where boats are hauled out: it slopes to the sea, and is poured in one piece. Laid with slabs it looked like a net thrown over a rock."""
+    sea = (w.data.get("sea") or {}).get(0)
+    if sea is None or not sea.any() or not left:
+        return set()
+    g, out = w.grids[0], set()
+    far = ndimage.distance_transform_edt(~sea) * g.cell
+    lean = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 2 / g.cell), g.cell))
+    for i, q in enumerate(left):
+        on = surface.rasterize([(q, 1)], g) > 0
+        if on.any() and far[on].min() < 25 and np.median(lean[on]) > .07:
+            out.add(i)
+    return out
+
+
 def yards(w, k: np.ndarray, grid) -> np.ndarray:
     """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
     if "paved" not in w.data:
@@ -1197,7 +1214,8 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     _, tint, h = _stone(w)
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
-    squares.lay(w, houses, [(g, _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for g in left], tint, h.high)
+    ramps_ = _slips(w, left)
+    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_)
     join(w, left)
     if w.data.get("squares"):
         w.note("squares and yards", "inferred", "Overture Maps, WorldCover", f"{len(w.data['open'])} with an outline on the map, {len(left)} traced from the ground; the stone is what such places are laid with there unless the map says, its courses set to the longest front")

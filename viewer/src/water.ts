@@ -429,9 +429,10 @@ export class Water {
     return Fn(() => {
       const open = p.x.mul(Math.cos(from) * k).add(p.y.mul(Math.sin(from) * k));
       const out = vec4(open, 60, 1, 0).toVar(), found = float(0).toVar();
-      if (!this.surfs.length) { // a world built before the swell was: count waves in from the shore
+      if (!this.surfs.length) { // a rough draft, or a world built before the swell was: how long a wave takes from here to the shore over a bed that falls as below.
+        // (counted closer than they can run, the waves' fronts are thinner than the sea's grid, which cuts them into saw teeth)
         const s = this.shore(this.near(p).b).toVar();
-        out.assign(vec4(s.div(s.mul(0.055).add(9)).negate(), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
+        out.assign(vec4(pow(s.add(1), 0.64).sub(1).div(-1.18 * (d.period ?? 10)), pow(s, 0.72).mul(0.35).sub(0.05), 1, 0.5));
       }
       for (const m of this.surfs) {
         if (!m) continue;
@@ -467,8 +468,8 @@ export class Water {
       const fade = smoothstep(0, 0.25, deep);
       // white on the falling face, then left behind to thin out
       const after = max(u, 0).mul(T), roller = smoothstep(ahead.mul(-1.5), ahead.mul(-0.5), u).mul(exp(after.mul(-0.55)));
-      const old = u.add(1).mul(T).mul(-0.11).exp().mul(0.62); // the wave before's
-      const white = broke.mul(max(roller.mul(1.25), max(exp(after.mul(-0.17)).mul(0.78).mul(step(0, u)), old))).add(smoothstep(0.8, 1, near).mul(smoothstep(0.93, 1, h)).mul(0.5));
+      const old = u.add(1).mul(T).mul(-0.185).exp().mul(0.52); // the wave before's
+      const white = broke.mul(max(roller.mul(1.25), max(exp(after.mul(-0.27)).mul(0.92).mul(step(0, u)), old))).add(smoothstep(0.8, 1, near).mul(smoothstep(0.93, 1, h)).mul(0.5));
       return vec4(h.sub(flat).mul(H).mul(fade), white.mul(smoothstep(0, 0.12, big)), rise.mul(H).mul(fade), near);
     })();
   }
@@ -720,7 +721,7 @@ out.assign(vec3(e.at, 1));
         // where waves have been breaking the water is full of fine air, which turns it pale, and rags of foam drift about on it
         const surf = K.swell ? oneMinus(smoothstep(0.8, 2.3, m.y.div(m.z.mul(K.swell).max(0.05)))).mul(smoothstep(0.1, 0.6, m.z.mul(K.swell))).mul(smoothstep(0.1, 0.5, m.y)).toVar() : float(0);
         milk.assign(surf.mul(0.4).add(b.y.mul(0.5)).min(1));
-        const w = max(b.y, film.y).max(surf.mul(texture(noiseTexture(), P.xz.div(61).add(this.clock.mul(0.002))).level(0).r.mul(0.9).add(K.swell ? smoothstep(0.8, 3, K.swell).mul(0.17).sub(0.05) : -0.05))).add(cap).toVar();
+        const w = max(b.y, film.y).max(surf.mul(texture(noiseTexture(), P.xz.div(61).add(this.clock.mul(0.002))).level(0).r.mul(0.9).add(K.swell ? smoothstep(0.8, 3, K.swell).mul(0.17).sub(0.05) : -0.05)).mul(0.55)).add(cap).toVar();
         froth.assign(0.7);
         If(w.greaterThan(0.02), () => {
           const sway = slope.mul(1.4), grain = (size: number, o: N) => texture(this.lace, P.xz.add(sway).div(size).add(o)).grad(gx.div(size), gy.div(size));
@@ -737,7 +738,7 @@ out.assign(vec3(e.at, 1));
           // how much is white here: a cut through the net, or far off just its share
           const cut = oneMinus(w.min(1.1)), sharp = smoothstep(cut.sub(0.13), cut.add(0.17), net), share = smoothstep(0.08, 0.95, w).mul(0.95);
           white.assign(mix(sharp, share, soft).mul(smoothstep(0.02, 0.16, w)));
-          froth.assign(l1.g.mul(0.38).add(l0.g.mul(0.26)).add(l1.a.mul(0.16)).add(0.28).add(n.r.sub(0.5).mul(0.3)).add(smoothstep(0.7, 1.3, w).mul(0.16)).clamp(0.3, 1));
+          froth.assign(l1.g.mul(0.38).add(l0.g.mul(0.26)).add(l1.a.mul(0.16)).add(0.44).add(n.r.sub(0.5).mul(0.3)).add(smoothstep(0.4, 1.3, w).mul(0.34)).clamp(0.3, 1.15));
         });
       }
       if (K.sea) white.addAssign(pow(U, 3.41).mul(3.84e-6).mul(0.8).mul(smoothstep(1.5, 6, length(dFdx(P.xz)).max(length(dFdy(P.xz))))));

@@ -17,7 +17,7 @@ export interface Pane {
 }
 
 /** A screen's light against white paper as the eye is open there. No picture can show it: on Times Square the boards give the pavement several times what the street lamps do. */
-export const BRIGHT = 4.5;
+export const BRIGHT = 12;
 
 /** What each lit board throws at this moment, by its number: the colour of the picture it shows (screens.ts tells). */
 export const TELLS: ([number, number, number] | undefined)[] = [];

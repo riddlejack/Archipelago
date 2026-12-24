@@ -15,13 +15,13 @@ const done = (g: Plant, tops: { p: P3; len: number }[], leaf: C3, r: R, H: numbe
 
 /** A tall grass in a clump: tufts arching from one foot, single blades before them, seed heads over all. */
 export function tussock(seed: number, leaf: C3, bloom: C3 | null, H: number): Grown {
-  const r = mulberry(seed), g = new Plant(), foot = 0.11 * H + 0.03, tops: { p: P3; len: number }[] = [], straw = bloom ?? mixed(leaf, [.34, .27, .15], 0.6);
+  const r = mulberry(seed), g = new Plant(), foot = 0.15 * H + 0.03, tops: { p: P3; len: number }[] = [], straw = bloom ?? mixed(leaf, [.34, .27, .15], 0.6);
   const arch = (d: P3, s: number, len: number, lean: number): P3[] => [0, 0.36, 0.7, 1].map((t) => new V(d.x * (s + len * lean * (0.35 * t + 0.75 * t * t)), -0.03 + len * (1.02 * t - (0.18 + lean * 0.42) * t * t), d.z * (s + len * lean * (0.35 * t + 0.75 * t * t))));
-  for (let i = 0; i < 52; i++) {
-    const a = i * GOLDEN + r() * 0.5, q = Math.sqrt((i + 0.5) / 52), d = flat(a), len = H * (0.92 - q * 0.10) * (0.85 + r() * 0.3), path = arch(d, foot * q, len, q * (0.72 + r() * 0.55)), old = q > 0.75 && r() < 0.6, k = 0.78 + r() * 0.44, c = old ? scale([.26, .205, .115], k) : scale(leaf, k, (r() - 0.5) * 0.1), wide = flat(a + 1.57 + (r() - 0.5) * 0.7);
+  for (let i = 0; i < 74; i++) {
+    const a = i * GOLDEN + r() * 0.5, q = Math.sqrt((i + 0.5) / 74), d = flat(a), len = H * (0.92 - q * 0.10) * (0.85 + r() * 0.3), path = arch(d, foot * q, len, q * (0.72 + r() * 0.55)), old = q > 0.75 && r() < 0.6, k = 0.78 + r() * 0.44, c = old ? scale([.26, .205, .115], k) : scale(leaf, k, (r() - 0.5) * 0.1), wide = flat(a + 1.57 + (r() - 0.5) * 0.7);
     tops.push({ p: path[3].clone(), len: 0.1 * H }, { p: path[2].clone(), len: 0.1 * H }, { p: path[1].clone(), len: 0.1 * H });
-    g.group(((i * 0.7549) % 1) * 0.6, path[0]);
-    g.strap(path, (t) => len * (0.09 + 0.30 * t - 0.06 * t * t), wide, (t) => scale(c, 0.56 + 0.44 * t), (t) => 0.30 + 0.70 * Math.min(1, t * 1.4), TUFT);
+    g.group(((i * 0.7549) % 1) * 0.42, path[0]);
+    g.strap(path, (t) => len * (0.12 + 0.36 * t - 0.06 * t * t), wide, (t) => scale(c, 0.56 + 0.44 * t), (t) => 0.30 + 0.70 * Math.min(1, t * 1.4), TUFT);
   }
   for (let i = 0; i < 90; i++) {
     const a = r() * 6.283, q = Math.sqrt(r()), len = H * (0.75 + r() * 0.35), path = arch(flat(a), foot * q, len, q * (0.75 + r() * 0.8)), k = 0.8 + r() * 0.6, c = r() < 0.25 ? straw : leaf, w = flat(r() * 6.283);
@@ -77,16 +77,16 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     g.limb([neck, rib(0.35), rib(0.75)], [0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
     for (const t of [0, 0.4, 0.9]) tops.push({ p: rib(t), len: 0.16 });
     fronds.push({ neck, a, L });
-    const pairs = 13; // (each a long narrow feather: as broad as a third of its length they were kites from five metres on)
+    const pairs = 10; // (each a long narrow feather: as broad as a third of its length they were kites from five metres on)
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
-      const t = 0.02 + (j / pairs) ** 0.90 * 0.90, at = rib(t), l = L * 0.54 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.16 + r() * 0.20, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
+      const t = 0.02 + (j / pairs) ** 0.90 * 0.70, at = rib(t), l = L * 0.54 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.16 + r() * 0.20, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
       g.group([0, 0.26, 0.12, 0.38][j % 4] + (j / pairs) * 0.08 + i * 0.025, at); // (as they go, every other pair goes first, and those that stay close up over the gap)
       const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.16 + 0.95 * (at.y / H) ** 1.6) * (0.72 + 0.28 * r()); // the top of the stand takes the light, and what is under it is in the dark
       g.strap(path, () => l * 0.135 + 0.006, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
-    const e = rib(0.86), way = rib(1).sub(e).normalize();
-    g.group(0.03 + i * 0.03, e);
-    g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.10), BRACKEN, UP, c, 0.95);
+    const e = rib(0.62), way = rib(0.96).sub(e).normalize(); // its last third is one piece
+    g.group(0.30 + i * 0.02, e); // (it goes with the rib that bears it, or it hangs in the air)
+    g.card(e, way.clone().multiplyScalar(L * 0.40), side.clone().multiplyScalar(L * 0.21), BRACKEN, UP, scale(c, 0.9), 0.78);
   }
   // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
   g.solid = true;
@@ -154,9 +154,9 @@ export function yucca(seed: number, leaf: C3, bloom: C3 | null, H: number): Grow
 
 /** Prickly pear: pads on the rims of pads, facing every way, reaching up from a sprawl. */
 export function pricklypear(seed: number, leaf: C3, bloom: C3 | null, H: number): Grown {
-  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], size = 0.085 + 0.05 * Math.min(1.6, H), pads: { foot: P3; up: P3; side: P3; a: number; b: number; gen: number }[] = [];
+  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], size = Math.min(0.085 + 0.05 * Math.min(1.6, H), 0.03 + 0.15 * H), pads: { foot: P3; up: P3; side: P3; a: number; b: number; gen: number }[] = [];
   const add = (foot: P3, up: P3, face: number, k: number, gen: number) => { const side = flat(face).addScaledVector(up, -flat(face).dot(up)).normalize(); pads.push({ foot, up: up.clone().normalize(), side, a: size * k * (0.92 + r() * 0.2), b: size * k * (0.74 + r() * 0.16), gen }); };
-  const first = Math.round(4 + H * 4);
+  const first = Math.round(6 + H * 5);
   for (let i = 0; i < first; i++) { const a = i * GOLDEN + r(), q = Math.sqrt(i / first) * H * 0.55; add(new V(Math.cos(a) * q, -0.03, Math.sin(a) * q), new V(Math.cos(a) * 0.55 * r(), 1, Math.sin(a) * 0.55 * r()), r() * 3.14, 1.1, 0); }
   for (let i = 0; i < pads.length && pads.length < 66; i++) {
     const p = pads[i], high = p.foot.y + p.up.y * p.a * 2;
@@ -165,7 +165,7 @@ export function pricklypear(seed: number, leaf: C3, bloom: C3 | null, H: number)
     for (let q = 0; q < n; q++) { const w = ((q + 0.5) / n - 0.5) * 2.1 + gauss(r) * 0.3, foot = p.foot.clone().addScaledVector(p.up, p.a * (1 + Math.cos(w) * 0.95)).addScaledVector(p.side, p.b * Math.sin(w) * 0.95), out = p.up.clone().multiplyScalar(Math.cos(w)).addScaledVector(p.side, Math.sin(w)).addScaledVector(UP, 0.65).add(dirOn(r).multiplyScalar(0.3)); if (foot.y > 0.02) add(foot, out, r() * 3.14, 0.96, p.gen + 1); }
   }
   for (const p of pads) {
-    const mid = p.foot.clone().addScaledVector(p.up, p.a), n = p.up.clone().cross(p.side).normalize(), young = p.gen > 1 && r() < 0.3, wood = p.gen === 0, c = wood ? scale(mixed(leaf, [.16, .14, .09], 0.45), 1.1) : scale(leaf, (young ? 1.7 : 1.4) * (0.88 + r() * 0.24), (r() - 0.45) * 0.12), occ = 0.42 + 0.58 * Math.min(1, mid.y / H + 0.25), M = 12, thick = 0.007 + 0.075 * p.a, rank = p.gen < 2 ? 0.03 : 0.05 + r() * 0.35;
+    const mid = p.foot.clone().addScaledVector(p.up, p.a), n = p.up.clone().cross(p.side).normalize(), young = p.gen > 1 && r() < 0.3, wood = p.gen === 0, c = wood ? scale(mixed(leaf, [.16, .14, .09], 0.45), 1.1) : scale(leaf, (young ? 1.7 : 1.4) * (0.88 + r() * 0.24), (r() - 0.45) * 0.12), occ = 0.42 + 0.58 * Math.min(1, mid.y / H + 0.25), M = 12, thick = 0.005 + 0.055 * p.a, rank = p.gen < 2 ? 0.012 : 0.02 + r() * 0.12;
     tops.push({ p: mid, len: p.a });
     g.group(rank, p.foot);
     const bulge = (q: number) => thick * Math.sqrt(1.06 - q * q); // plump, and round at its rim

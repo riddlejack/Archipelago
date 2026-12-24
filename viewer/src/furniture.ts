@@ -8,7 +8,7 @@ import { ahead } from './doings-site';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
-import { castLamps, lampPower, paned, type Light } from './lamplight';
+import { castLamps, lampPower, paned, paneGlow, type Light } from './lamplight';
 import { fountainLights } from './fountains';
 import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, walkTime, type Arm, type At, type Built, type Ground, type Node, type Road, type Roads, type Signal, type Slot } from './roads';
 import { paint, sideOf, type Side } from './roadside-look';
@@ -149,7 +149,7 @@ export class Furniture {
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
     yield;
     this.lights.push(...fountainLights(doc.fountains));
-    if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0]);
+    if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0], paneGlow(this.sky));
   }
 
   // ------------------------------------------------------------------------------------------------------- finding room
@@ -270,8 +270,11 @@ export class Furniture {
   /** Scooters and motorcycles, where the country has them. */
   private twoWheelers(rows: Rows, slots: Slot[], bikes: Set<number>): void {
     const put = (kind: 'scooter' | 'motorcycle' | 'bicycle', x: number, z: number, yaw: number, tint: number): void => {
+      // what stands on two wheels and a prop is not left on a slope
+      const y = this.ground.height(x, z);
+      if (Math.hypot(this.ground.height(x + 1, z) - y, this.ground.height(x, z + 1) - y) > 0.12) return;
       if (this.before(x, z)) return;
-      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, this.ground.height(x, z), z, yaw, { tint });
+      this.stock(kind, kind === 'scooter' ? scooter : kind === 'bicycle' ? P.bicycle : motorcycle).add(x, y, z, yaw, { tint });
       this.count.bikes++;
     };
     rows.bays(slots, bikes, put);

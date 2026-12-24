@@ -110,3 +110,28 @@ def test_a_way_along_the_sea_is_level_and_has_no_arches():
     assert walls and all(q[3] and len(q) == 6 for q in walls)
     tops = np.concatenate([q[1] for q in walls])
     assert np.ptp(tops) < 1.2 and tops.min() > 1.3
+
+
+def test_a_path_across_a_cliff_goes_over_no_knob_and_on_past_the_mouth_of_another():
+    from photocopy import ledge
+    n = 128
+    g = Grid(n / 2, n)
+    x, z = g.centres()
+    slope = (x * 1.1).astype(np.float32)
+    h = slope + (3.0 * np.exp(-((z / 3) ** 2)) * (np.abs(x) < 5)).astype(np.float32)  # what a survey smeared over the path
+    way = Feature(shapely.LineString([(0, a) for a in range(-50, 51, 4)]), {"id": "a", "class": "footway", "subtype": "road", "road_surface": [{"value": "paved"}]})
+    down = Feature(shapely.LineString([(-1, 1), (-14, 2)]), {"id": "b", "class": "steps", "subtype": "road"})
+    w = world(h, np.zeros((n, n), np.uint8), {"segment": [way, down]})
+    w.data.update(embanked=[], cliff={0: np.abs(slope) < 30}, cliff_steep={0: np.ones((n, n), np.float32)})
+    ledge.lay(w, slope)
+    along = g.sample(w.ground[0], np.zeros(81), np.arange(-40., 41))
+    assert w.data["embanked"] and np.ptp(along) < .8
+
+
+def test_the_ground_under_a_floor_that_a_place_tells_is_not_evened_up_through_it():
+    _, met, yard, k = rough_yard()
+    w = world(met, k)
+    x, _ = w.grids[0].centres()
+    w.data["floored"] = under = yard & (x > 5)
+    apron.even(w)
+    assert np.array_equal(w.ground[0][under], met.astype(np.float32)[under]) and w.notes

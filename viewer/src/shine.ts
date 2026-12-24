@@ -29,6 +29,9 @@ export const away: N = uniform(0).setGroup(renderGroup);
 
 export class Shine {
   private readonly target = new THREE.RenderTarget(SIDE * 3, SIDE * 2, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  /** what the mirror reads: the picture, or nothing while that is being drawn. WebGPU throws away a whole pass that could read what it writes, even if the mirror has no size in it. */
+  private readonly nothing = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+  private readonly seen = texture(this.target.texture) as N;
   /** it sees as far as the eye does (app.ts): the sky hangs just before the end of that */
   private readonly camera = new THREE.PerspectiveCamera((Math.atan(EDGE) * 360) / Math.PI, 1, 0.3, 160000);
   private readonly on = uniform(0) as N;
@@ -41,6 +44,7 @@ export class Shine {
 
   /** `box` is what the mirror fills */
   constructor(private readonly box: THREE.Box3) {
+    this.nothing.needsUpdate = true;
     box.getCenter(this.mid.value);
     this.mid.value.y = box.min.y + (box.max.y - box.min.y) * 0.3;
     this.ground.value = box.min.y;
@@ -66,6 +70,7 @@ export class Shine {
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
     away.value = 1;
+    this.seen.value = this.nothing;
     for (; n > 0; n--) {
       const f = this.next, [ahead, up] = FACES[f], x = (f % 3) * SIDE, y = Math.floor(f / 3) * SIDE;
       c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(ahead, up), up, ahead.clone().negate()));
@@ -87,6 +92,7 @@ export class Shine {
       this.owed = Math.max(this.owed - 1, 0);
     }
     away.value = 0;
+    this.seen.value = t.texture;
     if (!this.owed) this.on.value = 1;
   }
 
@@ -102,7 +108,7 @@ export class Shine {
           .ElseIf(a.y.greaterThanEqual(a.z), () => { const s = side(w.y); uv.assign(vec2(w.x.mul(s), w.z)); deep.assign(a.y); cell.assign(select(s.greaterThan(0), vec2(2, 0), vec2(0, 1))); })
           .Else(() => { const s = side(w.z); uv.assign(vec2(w.x.mul(s).negate(), w.y)); deep.assign(a.z); cell.assign(vec2(select(s.greaterThan(0), float(1), float(2)), 1)); });
         const near = 1.5 / SIDE, at = vec2(uv.x.div(deep).div(EDGE).mul(0.5).add(0.5), float(0.5).sub(uv.y.div(deep).div(EDGE).mul(0.5))).clamp(near, 1 - near);
-        return texture(this.target.texture, cell.add(at).div(vec2(3, 2))).level(log2(max(wide.mul(SIDE / 2), 1)).min(4)).rgb;
+        return this.seen.sample(cell.add(at).div(vec2(3, 2))).level(log2(max(wide.mul(SIDE / 2), 1)).min(4)).rgb;
       };
       // A bent mirror squeezes the world far more one way than the other. One soft look as wide as the longer way made a smear of the paving:
       // so several sharp ones, laid along it.
