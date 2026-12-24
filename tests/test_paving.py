@@ -474,3 +474,14 @@ def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
     way = [g for g, k in out if k == paving.MAPPED["stone"]]
     assert len(way) == 1 and abs(way[0].area - 6 * 30) < 1e-6
     assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)
+
+
+def test_a_highway_past_a_village_has_a_verge_and_no_slabs():
+    w = town("CA", [road([(-100, -110), (100, -110)], "secondary")])
+    g = Grid(120, 240)
+    x, z = g.centres()
+    w.data.update(paved=[shapely.box(-1, -1, 1, 1)], village=True)
+    k = np.where(np.abs(z + 110) < 7, surface.PAVING, surface.GRASS).astype(np.uint8)
+    assert (paving._bare(w, k, g)[(np.abs(z + 110) < 6) & (np.abs(x) < 100)] == surface.GRAVEL).all()
+    w.data["village"] = False
+    assert (paving._bare(w, k, g) == k).all()  # in a city it has its pavement, park or no park beside it

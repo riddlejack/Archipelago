@@ -1385,6 +1385,25 @@ def _loose(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list]:
     return np.where(on & np.isin(k, (surface.PAVING, surface.COBBLE)), surface.GRAVEL, k).astype(k.dtype), [g for i, g in enumerate(left) if i not in set(loose)]
 
 
+def _bare(w, k: np.ndarray, grid) -> np.ndarray:
+    """The verge of a highway past a village is gravel, where `kerbs` has laid no pavement."""
+    if not embank.village(w):
+        return k
+    houses = shapely.STRtree([f.geom for f in w.data["near"].get("building", []) if not f.props.get("is_underground")])
+    spots = []
+    for s in w.data["near"].get("segment", []):
+        if s.props.get("class") in BIG and s.geom.geom_type == "LineString" and s.geom.length > 1 and not surface.raised(s):
+            at = shapely.line_interpolate_point(s.geom, np.arange(0, s.geom.length + 2, 4))
+            far = surface.width_of(s) / 2
+            lone = np.bincount(houses.query(at, predicate="dwithin", distance=22 + far)[0], minlength=len(at)) < 2
+            spots += [(q, 1) for q in shapely.buffer(at[lone], far + 3.6)]
+    if not spots:
+        return k
+    laid = [q for q in w.data["paved"][1:] if not q.is_empty]
+    verge = (surface.rasterize(spots, grid) > 0) & (k == surface.PAVING)
+    return np.where(verge & ~(surface.rasterize([(q, 1) for q in laid], grid) > 0) if laid else verge, surface.GRAVEL, k).astype(k.dtype)
+
+
 def _to_the_edge(w, k: np.ndarray, grid, left: list) -> tuple[np.ndarray, list, list]:
     """A court of gravel lies up to the pavement it was strewn beside. What a picture from space, with a point every ten metres, has between the two is neither of them, and becomes gravel.
     The classes, the yards that are left, and the lines where gravel and stone meet."""
@@ -1443,7 +1462,7 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     """Lays what the ground's classes say is paved and the map has no outline for. Gives the classes back, tidied."""
     if "paved" not in w.data:
         return k
-    k, left = squares.rest(w, k, grid)
+    k, left = squares.rest(w, _bare(w, k, grid), grid)
     steps = [s.geom.buffer(max(surface.width_of(s) / 2, 1.3) + .1, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") == "steps" and s.geom.geom_type == "LineString" and not surface.raised(s)]
     left = [g for g, _ in squares.apart([(g, 0) for g in left], ledges(w) + steps)]  # (no sheet of slabs climbs over a flight of steps)
     k, left = _loose(w, k, grid, left)
