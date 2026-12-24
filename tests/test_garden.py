@@ -53,6 +53,27 @@ def test_a_hedge_stands_along_its_line_at_the_height_the_map_tells():
     assert any(n[0] == "hedges" and n[1] == "mapped" for n in w.notes)
 
 
+def test_hydrangeas_fill_a_bed_in_san_francisco_and_not_in_london():
+    def held(lat, lon):
+        p = garden.plant(_place({"land_use": [Feature(shapely.box(10, 10, 40, 24), {"class": "flowerbed"})]}, lat, lon))
+        return np.mean([p["kinds"][int(k)]["form"] == "hydrangea" for k in p["stand"][:, 0]])
+    assert held(37.802, -122.419) > .6 > .35 > held(51.5, -.1)
+
+
+def test_a_bed_on_a_bank_is_planted_as_close_along_its_slope():
+    b, one = shapely.box(0, 0, 12, 12), (np.array([1.]), np.array([.8]))
+    level, bank = (len(garden._fill(b, *one, np.random.default_rng(3), True, rise)) for rise in (None, lambda x, z: 1.2 * x))
+    assert 1.25 * level < bank < 1.8 * level
+
+
+def test_a_clipped_hedge_goes_round_a_bend_and_keeps_a_square_corner():
+    way = lambda q: np.degrees(np.abs(np.diff(np.unwrap(np.arctan2(*np.diff(q, axis=0).T)))))
+    bend, corner = np.array([(0., 0.), (5., 0.), (9., 3.)]), np.array([(0., 0.), (5., 0.), (5., 5.)])
+    eased = garden._eased(bend)
+    assert way(eased).max() < 20 < way(bend).max() and (eased[[0, -1]] == bend[[0, -1]]).all()
+    assert np.allclose(garden._eased(corner), corner)
+
+
 def test_a_hedge_leaves_the_road_free():
     w = _place({"infrastructure": [_hedge([(-20, 5), (20, 5)])]})
     w.data["classes"][0][:, 246:266] = ASPHALT  # a lane five metres wide, across it

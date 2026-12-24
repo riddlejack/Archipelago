@@ -260,6 +260,20 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
+        // old brick up close is never one red. A brick in fifty lay next to the fire and is dark, another was hardly baked; soot stays where no rain comes, under the eaves above all;
+        // and a pale haze lies in clouds: salt that came out of the wall, or the last of a paint that somebody once gave the ground floor
+        If(clay.mul(old).greaterThan(0.05), () => {
+          const bed1 = floor(p.y.div(0.075)), one1 = h2(floor(u.div(0.215).add(mod(bed1, 2).mul(0.5))), bed1.add(seed.mul(53))).toVar(), apart1 = smoothstep(0.24, 0.10, max(du, dv)).toVar();
+          const fire1 = mix(float(0.97), mix(mix(float(1), float(0.62), step(one1, 0.018)), float(1.18), step(0.975, one1)), apart1);
+          const black1 = texture(noiseTexture(), vec2(u.div(6.1).add(seed.mul(7)), p.y.div(38))).g.toVar(), high1 = f8.y.sub(p.y).toVar();
+          const soot1 = max(smoothstep(float(0.8).add(black1.mul(4.5)), 0.0, high1), smoothstep(0.52, 0.80, black1.mul(0.55).add(where2.mul(0.45))).mul(0.85).mul(oneMinus(smoothstep(32, 60, f8.y.sub(f8.x)).mul(0.65))) /* (a tower is washed by every rain) */).toVar();
+          const once1 = step(h1(seed.add(61)), 0.45).mul(smoothstep(4.6, 3.4, y.add(where2.mul(2).sub(1)))).mul(smoothstep(0.48, 0.72, where1.mul(0.7).add(blot.mul(0.3)))).mul(0.55), salt1 = smoothstep(0.62, 0.80, where2.mul(0.6).add(blot.mul(0.4))).mul(0.30).toVar();
+          const share1 = max(once1, salt1).mul(oneMinus(soot1.mul(0.6))).toVar(), speck1 = texture(noiseTexture(), vec2(u.div(0.43).add(seed), p.y.div(0.31))).r;
+          const crust1 = share1.mul(speck1.mul(0.5).add(0.6)).mul(mix(float(1), h1(one1.mul(971)).mul(0.5).add(0.75), apart1)).toVar(); // (a haze that wanders over the bricks, never spots on single ones)
+          const by1 = clay.mul(old).toVar();
+          col.mulAssign(mix(vec3(1), vec3(fire1).mul(mix(vec3(1), vec3(0.50, 0.47, 0.46), soot1)), by1));
+          col.assign(mix(col, vec3(0.50, 0.45, 0.40).mul(speck1.mul(0.5).add(0.75)), crust1.mul(by1).mul(0.42)));
+        });
         col.mulAssign(mix(float(1), smoothstep(0.022, 0.03, rib1).mul(0.16).add(0.86).mul(line(fract(u.div(3)).sub(0.5).mul(3), 0.006, du).mul(-0.25).add(1)), sheet1.mul(ribbed1)));
         // limewash by the sea: bleached here, damp there, gone over in patches with a bucket that never quite matched, and flaked down to gray render low on the wall
         const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, rec(12).x)).toVar();
@@ -308,8 +322,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const type = f3.w, curtain = step(0.5, type).mul(step(type, 1.5)).toVar(), shed = step(1.5, type).mul(step(type, 2.5)).toVar(), church = step(2.5, type).mul(step(type, 3.5)).toVar(), classical = step(3.5, type).toVar();
         const sash = f3.rgb, accent = f4.rgb;
         // a landmark's wall brings its own windows, packed below zero where others keep their shops: width, height, foot, arch
-        const own = step(r2.w, -0.5).toVar(), pack = max(r2.w.negate(), 0).toVar();
-        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), own));
+        const told2 = step(r2.w, -0.5).toVar(), own = told2.mul(step(first.sub(ground), 0.01)).toVar() /* a house whose fronts differ has them too, and stays a house: it has a floor at the street */, pack = max(r2.w.negate(), 0).toVar();
+        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), told2));
         const yg = p.y.sub(ground).toVar(), under = step(p.y, first).mul(step(0.5, first.sub(ground))).toVar();
         const stoop = floor(mod(r2.y.div(8), 2)).toVar(), lift = stoop.mul(1.05).toVar();
 
@@ -490,12 +504,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const esc = mod(floor(r2.y.div(32)), 16).sub(1).toVar(), runs = floor(r2.y.div(512)), rusty = step(-0.5, esc).mul(oneMinus(under)).mul(step(cv, floors)).mul(cover(uu.div(bw), esc, esc.add(max(runs, 2)), du.div(bw))).toVar();
         const below = fract(cv.sub(max(sill.sub(0.34), 0.06).div(storey))).oneMinus().mul(storey).toVar(), bolts = smoothstep(0.55, 0.85, texture(noiseTexture(), vec2(uu.div(0.9).add(seed.mul(3)), floor(cv).mul(0.37).add(py.div(90)))).g);
         col.mulAssign(mix(vec3(1), vec3(0.72, 0.50, 0.36), rusty.mul(bolts).mul(smoothstep(1.5, 0.05, below)).mul(oneMinus(win)).mul(0.75)));
-        // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them: a boss between two leaves
+        // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them, a lozenge or a round one by the house
         const pb1 = bw.mul(max(f11.w, 1)), tieX = u.sub(floor(u.div(pb1).add(0.5)).mul(pb1)).mul(1.3).toVar(), tieY = p.y.sub(first).add(0.16).toVar(), tieAt = tieY.sub(floor(tieY.div(storey).add(0.5)).mul(storey)).mul(1.3).toVar();
-        const tieR = min(length(vec2(tieX, tieAt)).div(0.11), min(length(vec2(abs(tieX).sub(0.17), tieAt).div(vec2(0.13, 0.085))), length(vec2(tieX, abs(tieAt).sub(0.10)).div(vec2(0.075, 0.08))))).toVar();
-        const tied = stood.mul(step(0.1, f10.y)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(1.12, 0.92, tieR).mul(tied).toVar();
+        const lozenge = step(0.45, h1(seed.mul(17).add(3))).toVar(), tieR = mix(length(vec2(tieX, tieAt)).div(0.20), abs(tieX).div(0.25).add(abs(tieAt).div(0.21)), lozenge).toVar(), tieW = du.mul(6).add(0.03).toVar();
+        const tied = stood.mul(step(0.1, f10.y)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(tieW.add(1), oneMinus(tieW), tieR).mul(tied).toVar(), rimT = smoothstep(0.80, 0.98, tieR).toVar(), nutT = smoothstep(0.24, 0.18, tieR).toVar();
         col.assign(mix(col, mix(vec3(0.030, 0.029, 0.029), vec3(0.055, 0.036, 0.026), smoothstep(0.45, 0.62, texture(noiseTexture(), vec2(uu.div(0.5), p.y.div(0.7))).r)), tie));
-        N0.assign(normalize(mix(N0, n.add(T.mul(tieX.mul(2.2))).add(vec3(0, 1, 0).mul(tieAt.mul(2.2))), tie))); ao.assign(mix(ao.mul(oneMinus(smoothstep(1.9, 1.0, tieR).mul(step(tieAt, 0)).mul(tied).mul(0.25))), float(1), tie)); // cast smooth, a little proud, its shade on the brick under it
+        N0.assign(normalize(mix(N0, n.add(T.mul(tieX).add(vec3(0, 1, 0).mul(tieAt)).mul(max(rimT.mul(2.4), nutT.mul(9)))), tie))); sunny.assign(mix(sunny, clear, tie)); ao.assign(mix(ao.mul(oneMinus(smoothstep(1.9, 1.0, tieR).mul(step(tieAt, 0)).mul(tied).mul(0.25))), float(1), tie)); // flat, its edge rounded, a nut in the middle, its shade on the brick under it
         // a grille through the wall for the room's air conditioner
         const mid0 = x0.add(x1).mul(0.5), grille = cover(fu, mid0.sub(0.34), mid0.add(0.34), du).mul(cover(fv, v0.sub(0.62), v0.sub(0.2), dv)).mul(inGrid).mul(keep).mul(sleeve).mul(oneMinus(cutIn)).mul(step(0.5, iv.add(1))).toVar();
         const slits = clamp(float(0.5).sub(abs(fract(fv.div(0.055)).sub(0.5))).mul(2), 0, 1);
@@ -567,7 +581,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const wb = h2(iu.mul(3.1).add(seed), iv.mul(1.7)).sub(0.5).mul(0.012), wc = h2(iv.mul(2.3), iu.add(seed.mul(9))).sub(0.5).mul(0.012);
         const gN = normalize(n.add(T.mul(wb)).add(vec3(0, 1, 0).mul(wc))).toVar();
         const glass = pane.mul(oneMinus(frame)).mul(oneMinus(blank1)).toVar();
-        const tinted = wall.mul(2.6).clamp(0, 1.4), coat = mix(vec3(1), mix(vec3(dot(tinted, vec3(0.3, 0.6, 0.1))), tinted, 0.62), curtain).toVar(); // (a tint in glass is a gray with a lean, never the color of a paint)
+        const tinted = wall.mul(2.6).clamp(0, 1.4), coat = mix(vec3(1), mix(vec3(dot(tinted, vec3(0.3, 0.6, 0.1))), tinted, 0.36), curtain).toVar(); // (a tint in glass is a gray with a lean, never the color of a paint)
         const facing = float(1).sub(max(dot(view.negate(), n), 0)).pow(5);
         // (dark glass is dark for what lies behind it; its face mirrors the sky nearly as well as clear glass does, and aslant quite as well)
         const skin2 = mix(coat.max(vec3(0.76, 0.79, 0.82).mul(curtain)), vec3(1), smoothstep(0.02, 0.35, facing)).toVar();
@@ -585,7 +599,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const sunR = step(0, dot(sky.sunDir, n).negate()).mul(oneMinus(cityShare(p))).mul(smoothstep(roofline.mul(0.25), roofline.mul(0.45), looks.add(sin(across.mul(0.9)).mul(1.2)))).toVar();
         const wallR = mix(mix(vec3(0.24, 0.12, 0.08), vec3(0.34, 0.27, 0.18), step(0.45, hutR)), vec3(0.42, 0.40, 0.36), step(0.78, hutR)).mul(sunR.mul(1.5).add(mix(float(0.55), float(0.26), cityShare(p))));
         const housesR = mix(mix(wallR, vec3(0.05, 0.055, 0.06), paneR), wallR.mul(0.73), smoothstep(0.5, 1.8, wideR));
-        const share = paneShare(p, n, p.y.sub(f8.x), view.sub(n.mul(dot(view, n).mul(2)))).toVar(), slant1 = facing.mul(0.96).add(0.04), fres = mix(slant1.mul(1.94).div(slant1.add(1)), facing.mul(0.72), curtain).add(max(mix(float(0.004), mix(float(0.09), float(0.24), smoothstep(4, 9, p.y.sub(f8.x))), curtain) /* at the pavement a glass wall is clear */, work.mul(step(24, f8.y.sub(f8.x))).mul(mix(float(0.17), float(0.33), curtain)))).mul(mix(mix(housesR, vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), max(sees, share))).mul(mix(vec3(1), vec3(0.50, 0.43, 0.34), classical)).toVar(); // (a great old front's panes stand deep in their stone, under the dust of an age)
+        const share = paneShare(p, n, p.y.sub(f8.x), view.sub(n.mul(dot(view, n).mul(2)))).toVar(), slant1 = facing.mul(0.96).add(0.04), fres = mix(slant1.mul(1.94).div(slant1.add(1)), facing.mul(0.72), curtain).add(max(mix(float(0.004), mix(float(0.09), float(0.24), smoothstep(4, 9, p.y.sub(f8.x))), curtain) /* at the pavement a glass wall is clear */, work.mul(step(24, f8.y.sub(f8.x))).mul(mix(float(0.17), float(0.27), curtain)))).mul(mix(mix(housesR, vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), max(sees, share))).mul(mix(vec3(1), vec3(0.50, 0.43, 0.34), classical)).toVar(); // (a great old front's panes stand deep in their stone, under the dust of an age)
         // and where the sun lies on the fronts across the way, they burn in the panes of the shaded side, bent as the glass is bent
         const bent = texture(noiseTexture(), vec2(uu.add(jog), qy.add(rnd.mul(9))).div(1.6)).rg.sub(0.5).mul(mix(float(0.045), float(0.03), curtain)).toVar(), gB = normalize(gN.add(T.mul(bent.x)).add(vec3(0, 1, 0).mul(bent.y))).toVar();
         const across1 = mirrored(p, view.sub(gB.mul(dot(view, gB).mul(2))), n, p.y.sub(f8.x)).toVar(), burn = across1.w.mul(oneMinus(church)).mul(oneMinus(share)).toVar();
@@ -764,12 +778,17 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             ware.mulAssign(mix(float(1), sqrt(max(oneMinus(across.mul(across).mul(3.4)), 0.05)).mul(0.75).add(0.4), round2));
             ware.assign(mix(ware, mix(vec3(0.66, 0.64, 0.58), vec3(0.09, 0.09, 0.12), step(0.7, brand)).mul(oneMinus(print.mul(0.55))), label2.mul(0.8)));
             const shelf2 = step(0.94, up), stock = mix(wallC.mul(0.55).mul(up.mul(0.5).add(0.6)), mix(ware, wallC.mul(1.1), shelf2), max(thing, shelf2)), served = max(kindIs(5), max(kindIs(6), kindIs(8))).toVar(), stocked = step(R.y, 2.05).mul(step(0.12, R.y)).mul(oneMinus(eat)).mul(oneMinus(lobby)).mul(oneMinus(kindIs(8))).mul(oneMinus(served.mul(max(oneMinus(onBack).mul(oneMinus(kindIs(6))), onBack.mul(step(R.y, 0.95)))))).toVar();
-            // where people eat: boards to the elbow, pictures, bottles behind the counter
-            const pics = step(abs(fract(wallS.div(1.5)).sub(0.5)), 0.27).mul(step(abs(R.y.sub(1.75)), 0.28)), nthP = h1(floor(wallS.div(1.5)).add(sr.mul(9))), inP = max(abs(fract(wallS.div(1.5)).sub(0.5)).div(0.27), abs(R.y.sub(1.75)).div(0.28)), blot = texture(noiseTexture(), vec2(wallS.div(2.3).add(nthP.mul(7)), R.y.div(1.1).add(nthP))).toVar(), land = step(R.y.sub(1.75), blot.g.sub(0.5).mul(0.35).sub(nthP.mul(0.1)));
-            const scene = mix(mix(vec3(0.50, 0.47, 0.38), vec3(0.30, 0.40, 0.46), nthP), mix(vec3(0.12, 0.15, 0.08), vec3(0.34, 0.15, 0.08), step(0.5, fract(nthP.mul(7)))), land).mul(blot.b.mul(0.9).add(0.5)), picC = select(inP.greaterThan(0.9), mix(vec3(0.05, 0.04, 0.035), vec3(0.32, 0.22, 0.10), step(0.6, fract(nthP.mul(13)))), select(inP.greaterThan(0.74), vec3(0.62, 0.60, 0.54), scene));
-            const bottles = kindIs(2).mul(step(1.1, R.y)).mul(step(R.y, 2.1)).mul(onBack), glint = step(0.35, h2(floor(wallS.mul(11)), floor(R.y.div(0.33)))).mul(step(fract(R.y.div(0.33)), 0.78));
-            const dining = mix(mix(wallC, wallC.mul(0.45), step(R.y, 1.0)), picC, pics).toVar();
-            dining.assign(mix(dining, mix(vec3(0.05, 0.035, 0.025), vec3(0.36, 0.24, 0.09).mul(h1(floor(wallS.mul(11)).add(5)).add(0.4)), glint), bottles));
+            // where people eat: boards to the elbow, plaster or bare brick over them, and on it a slate with the day's dishes, a looking glass or a bill; a bar is dark wood, and its bottles stand in rows before a warm light
+            const pub = kindIs(2).toVar(), frameN = floor(wallS.div(1.5)), nthP = h1(frameN.add(sr.mul(9))).toVar(), halfP = vec2(nthP.mul(0.24).add(0.20), fract(nthP.mul(5)).mul(0.22).add(0.24)).toVar(), offP = vec2(abs(fract(wallS.div(1.5)).sub(0.5)).mul(1.5), R.y.sub(fract(nthP.mul(3)).mul(0.25).add(1.6))).toVar();
+            const inP = max(offP.x.div(halfP.x), abs(offP.y).div(halfP.y)).toVar(), sortP = fract(nthP.mul(7)).toVar(), chalk = step(0.45, fract(offP.y.mul(15))).mul(step(0.38, h2(floor(wallS.mul(34)), floor(offP.y.mul(15)).add(nthP.mul(40))))).mul(step(inP, 0.78)).mul(0.34);
+            const picC = select(inP.greaterThan(0.90), mix(vec3(0.05, 0.04, 0.035), vec3(0.30, 0.20, 0.09), step(0.6, fract(nthP.mul(13)))), select(sortP.lessThan(0.4), vec3(0.030, 0.034, 0.032).add(chalk), select(sortP.lessThan(0.66), vec3(0.30, 0.27, 0.22).mul(offP.x.sub(offP.y).mul(0.9).add(0.8)), mix(mix(hue.mul(1.2).add(0.05), vec3(0.62, 0.56, 0.42), step(0.5, fract(nthP.mul(17)))), vec3(0.50, 0.10, 0.05), smoothstep(0.02, 0, length(vec2(offP.x, offP.y.sub(0.05))).sub(halfP.x.mul(0.5)))))));
+            const bedW = floor(R.y.div(0.075)), brickW = vec2(wallS.div(0.215).add(mod(bedW, 2).mul(0.5)), R.y.div(0.075)).toVar(), bare = step(0.52, h1(sr.add(91))).mul(oneMinus(pub)), brickC = mix(vec3(0.44, 0.40, 0.35), vec3(0.34, 0.145, 0.085).mul(h2(floor(brickW.x), bedW).mul(0.7).add(0.65)), step(0.03, fract(brickW.x)).mul(step(0.10, fract(brickW.y))));
+            const wood1 = mix(vec3(0.17, 0.090, 0.048), vec3(0.075, 0.085, 0.080), step(0.6, hang)).mul(h1(floor(wallS.div(0.14)).add(sr.mul(7))).mul(0.4).add(0.8));
+            const dining = mix(mix(mix(mix(wallC, brickC, bare), wood1, pub), mix(wallC.mul(0.45), wood1, max(pub, step(0.4, hang))), step(R.y, 1.0)), picC, step(inP, 1).mul(step(nthP, 0.82))).toVar();
+            const rowG = floor(R.y.sub(1.02).div(0.36)), upG = fract(R.y.sub(1.02).div(0.36)).toVar(), offG = abs(fract(wallS.mul(10.5)).sub(0.5)).toVar(), idG = h2(floor(wallS.mul(10.5)), rowG.add(sr.mul(19))).toVar(), shelvesG = pub.mul(step(1.02, R.y)).mul(step(R.y, 2.46)).mul(oneMinus(onLevel)).mul(step(0.24, h1(floor(wallS.div(2.6)).add(sr.mul(29))))).toVar();
+            const bottle = step(0.16, idG).mul(max(step(offG, 0.36).mul(step(upG, idG.mul(0.16).add(0.44))), step(offG, 0.13).mul(step(upG, idG.mul(0.16).add(0.70))))).mul(step(0.05, upG)).toVar(), glassG = mix(mix(vec3(0.42, 0.17, 0.030), vec3(0.035, 0.11, 0.045), step(0.52, idG)), mix(vec3(0.55, 0.50, 0.42), vec3(0.16, 0.02, 0.02), step(0.9, idG)), step(0.72, idG));
+            const lightG = mix(vec3(1.0, 0.60, 0.27).mul(oneMinus(upG).mul(0.55).add(0.35)), glassG.mul(0.95), bottle).mul(step(0.05, upG)).mul(oneMinus(step(0.485, abs(fract(wallS.div(1.3)).sub(0.5))))).mul(shelvesG).toVar();
+            dining.assign(mix(dining, vec3(0.05, 0.03, 0.02), shelvesG));
             const lamps2 = smoothstep(0.17, 0.12, max(abs(fract(R.x.div(1.6)).sub(0.5)).mul(1.6).sub(mix(float(0), float(0.35), step(2.5, sort))), abs(fract(tR.div(1.9)).sub(0.5)).mul(1.9))).mul(oneMinus(onFloor)).mul(onLevel).toVar();
             const boards3 = h1(sr.add(5)), tile3 = vec2(R.x, tR).div(1.2).toVar(), floorC = mix(mix(mix(vec3(0.30, 0.19, 0.11), vec3(0.42, 0.38, 0.32), step(0.45, boards3)), select(mod(floor(R.x.mul(2)).add(floor(tR.mul(2))), 2).lessThan(0.5), vec3(0.45), vec3(0.09)), step(0.86, boards3)), mix(vec3(0.46, 0.44, 0.40), vec3(0.24, 0.225, 0.205), step(0.6, boards3)).mul(h2(floor(tile3.x), floor(tile3.y)).mul(0.16).add(0.88)).mul(oneMinus(max(step(0.494, abs(fract(tile3.x).sub(0.5))), step(0.494, abs(fract(tile3.y).sub(0.5)))).mul(0.45))), lobby);
             // how far in the tables or racks stand, and which of them this is
@@ -818,6 +837,15 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             });
             back0.assign(mix(back0, boardsN.rgb, boardsN.a));
             const seen2 = mix(back0, mix(vec3(0.55, 0.53, 0.49), floorC, onFloor), onLevel).mul(glow(tR)).add(warmth.mul(lamps2).mul(lamps.mul(2.6).add(day.mul(0.9)))).toVar();
+            If(eat.greaterThan(0.5), () => { seen2.addAssign(lightG.mul(lamps.mul(0.75).add(day.mul(0.24)))); });
+            // whoever is there: some on their feet farther in, some at the tables
+            const whose = (seed1: N): { cloth: N; skin: N; hair: N } => ({ cloth: mix(mix(vec3(0.045, 0.05, 0.065), vec3(0.42, 0.40, 0.36), step(0.45, fract(seed1.mul(7)))), mix(vec3(0.17, 0.055, 0.045), vec3(0.07, 0.12, 0.17), step(0.5, fract(seed1.mul(23)))), step(0.68, fract(seed1.mul(11)))), skin: mix(vec3(0.46, 0.27, 0.18), vec3(0.14, 0.075, 0.045), step(0.6, fract(seed1.mul(31)))), hair: mix(vec3(0.025, 0.018, 0.014), vec3(0.20, 0.12, 0.06), step(0.6, fract(seed1.mul(41)))) });
+            const faceOf = (q: N, y: N, w: { cloth: N; skin: N; hair: N }): N => mix(w.cloth, mix(w.skin, w.hair, step(0.035, y.add(abs(q).mul(0.35)))), step(-0.13, y)).mul(oneMinus(q.div(mix(float(0.20), float(0.09), step(-0.13, y))).pow2().mul(0.62)).max(0.3)).mul(smoothstep(-1.1, 0.1, y).mul(0.45).add(0.55));
+            If(eat.greaterThan(0.5), () => {
+              const zC = zB.add(1.5).toVar(), C = at(zC).toVar(), cellC = floor(C.x.div(0.85)), idC = h2(cellC, sr.mul(97)).toVar(), qC = fract(C.x.div(0.85)).sub(0.5).mul(0.85).sub(idC.sub(0.5).mul(0.3)).toVar(), tall1 = fract(idC.mul(13)).mul(0.16).add(1.56).toVar(), yC = C.y.sub(tall1).toVar();
+              const body = max(step(length(vec2(qC.div(0.20), yC.add(0.50).div(0.33))), 1), max(step(abs(qC), 0.15).mul(step(C.y, 0.98)), step(length(vec2(qC.div(0.085), yC.div(0.115))), 1)));
+              seen2.assign(mix(seen2, faceOf(qC, yC, whose(idC)).mul(glow(zC)).mul(1.2), body.mul(step(zC, tR)).mul(step(mix(float(0.72), float(0.42), max(pub, lamps.mul(0.6))), idC))));
+            });
             // the middle of the floor
             const table = max(step(abs(bx), 0.38).mul(step(abs(B.y.sub(0.74)), 0.025)), step(abs(bx), 0.03).mul(step(B.y, 0.74)));
             const seat = max(step(abs(abs(bx).sub(0.52)), 0.17).mul(step(abs(B.y.sub(0.45)), 0.022)), max(step(abs(abs(bx).sub(0.67)), 0.02).mul(step(B.y, 0.88)), step(abs(abs(bx).sub(0.37)), 0.015).mul(step(B.y, 0.45)))), cup = step(abs(bx.sub(0.12)), 0.04).mul(step(abs(B.y.sub(0.80)), 0.05));
@@ -827,6 +855,11 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const deskX = abs(B.x.sub(inW.mul(sr.mul(0.3).add(0.35)))).toVar(), desk = step(deskX, inW.mul(0.27)).mul(step(B.y, 1.06)), deskTop = step(1.01, B.y), deskC = mix(mix(vec3(0.52, 0.50, 0.46), mix(vec3(0.26, 0.15, 0.08), hue.mul(0.8).add(0.05), step(0.7, idB)), step(0.4, h1(sr.add(67)))), vec3(0.62, 0.60, 0.56), deskTop);
             const mid2 = mix(mix(mix(vec3(0.10, 0.07, 0.05), goods, pile), deskC, max(served, lobby)), vec3(0.24, 0.14, 0.075), eat).toVar(), hasB = mix(mix(rack.mul(oneMinus(has)), desk, max(served, lobby.mul(step(0.45, h1(sr.add(77)))))), max(max(table, seat), max(cup, cord)), eat).mul(max(oneMinus(lobby), step(0.45, h1(sr.add(77))))).mul(inB).toVar();
             mid2.assign(mix(mid2, rackN.rgb, rackN.a)); hasB.assign(max(hasB, rackN.a));
+            If(eat.greaterThan(0.5), () => {
+              const idS = h2(cellB.mul(2).add(step(0, bx)), sr.mul(83)).toVar(), qS = abs(bx).sub(0.52).toVar(), yS = B.y.sub(1.22).toVar();
+              const sits = max(step(length(vec2(qS.div(0.20), yS.add(0.44).div(0.32))), 1), step(length(vec2(qS.div(0.085), yS.div(0.115))), 1)).mul(step(mix(float(0.66), float(0.36), lamps.min(1)), idS)).mul(inB).mul(oneMinus(table)).toVar();
+              mid2.assign(mix(mid2, faceOf(qS, yS, whose(idS)).mul(1.15), sits)); hasB.assign(max(hasB, sits));
+            });
             seen2.assign(mix(seen2, mix(mid2, vec3(0.6), cup.mul(eat)).mul(glow(zB)), hasB));
             seen2.addAssign(vec3(1, 0.66, 0.32).mul(lampB).mul(eat).mul(inB).mul(lamps.mul(2.6).add(day.mul(0.55))));
             // the window itself: figures in clothes, crates of fruit, plants, a few fine things on a step
@@ -1197,7 +1230,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
   mat.metalnessNode = pM;
   mat.emissiveNode = pE;
   mat.aoNode = pA;
-  mat.envNode = cityLight(() => ({ p: positionWorld, n: pW.xyz, above: pW.w }));
+  mat.envNode = cityLight(() => ({ p: positionWorld, n: pW.xyz, above: pW.w }), sky.sunDir);
   mat.receivedShadowNode = ((shade: N) => shade.mul(pS)) as never;
   return mat;
 }

@@ -26,7 +26,8 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // and what turned a little ran through all of them, in rings
   const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), along = smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)));
   // (one or the other along a ragged line: by a throw for each pixel the two lay over each other as a fog where a slope is neither)
-  const rag = (over: number) => { const m = 1.7, q = p.xz.add(vec2(p.y.mul(0.7), p.y.mul(-0.4))).div(m); return texture(noiseTexture(), q.add(over)).level(max(log2(foot.mul(256 / m)), 0)).r; };
+  const spread = G.frayed(p, face, p.xz.add(vec2(p.y.mul(0.7), p.y.mul(-0.4)))).toVar();
+  const rag = (over: number) => { const m = 1.7, q = spread.div(m); return texture(noiseTexture(), q.add(over)).level(max(log2(foot.mul(256 / m)), 0)).r; };
   const top = rag(0.19).lessThan(flat).toVar(), over = rag(0.73).lessThan(along).toVar();
   const laid = (q: N): N => select(top, q.xz, select(over, q.xy, q.zy)).toVar(), uv = laid(p), gx = laid(dx), gy = laid(dy);
   const read = (uv: N, m: number, s = 0): N => texture(noiseTexture(), uv.div(m).add(s)).grad(gx.div(m), gy.div(m)), at = (m: number, s = 0): N => read(uv, m, s);
@@ -51,10 +52,15 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const reach = max(foot.mul(1.5), 0.05).toVar(), beside = (by: number) => { const up = uv.add(vec2(0, reach.mul(by))); return there(s.add(small(read(up, 3.1, 0.67).r, read(up, 0.43, 0.13).g))); };
   const above = beside(1).toVar(), edge = above.sub(beside(-1)).mul(flat.oneMinus()).mul(smoothstep(0.2, 0.05, foot)).toVar();
   const dry = smoothstep(0.2, 1,  field.g.mul(0.5).add(mid.r.mul(0.5)).add(sits.mul(0.25)));
-  // It is no lawn: tussocks a hand to an arm wide, each lit on top and dark where it hangs over the next, and among the green a third that is straw and brown heath (less where it is wet all year)
-  const lump = (q: N) => read(q, 1.9, 0.77).r.mul(0.6).add(read(q, 0.71, 0.23).g.mul(0.4)), tuft = lump(uv).toVar(), hangs = tuft.sub(lump(uv.add(vec2(0, max(foot, 0.035))))).div(max(foot, 0.035)).mul(0.035).mul(smoothstep(0.06, 0.02, foot)).toVar();
-  const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(by(0.75, 0.25)).toVar();
-  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.30, 0.52, tuft).mul(0.35).add(0.72)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  // Where it covers a wall it is no lawn: tussocks a hand to an arm wide, each lit on top and dark where it hangs over the next. (On open slabs, where little grows, they were dark smears in rows across the slope: there
+  // it is turf without them, a tenth of it in patches of rust and straw)
+  // (three sizes, each turned its own way and pushed about by a slower noise, thick in some places and flat in others: two laid straight stood in level rows, and from the river a wall of moss was knitted)
+  const pushed = vec2(low.r, low.g).sub(0.5).mul(0.8).toVar(), turn = (v: N, a: number) => vec2(v.x.mul(Math.cos(a)).sub(v.y.mul(Math.sin(a))), v.x.mul(Math.sin(a)).add(v.y.mul(Math.cos(a))));
+  const turned = (q: N, m: number, a: number): N => texture(noiseTexture(), turn(q.add(pushed), a).div(m).add(a)).grad(turn(gx, a).div(m), turn(gy, a).div(m));
+  const lump = (q: N) => turned(q, 6.1, 0.5).r.mul(0.42).add(turned(q, 2.3, 2.2).g.mul(0.36)).add(turned(q, 0.83, -0.9).b.mul(0.22)), tuft = lump(uv).toVar(), thick = smoothstep(0.36, 0.62, mid.r.mul(0.6).add(low.b.mul(0.4))).mul(0.85).add(0.15).toVar();
+  const hangs = tuft.sub(lump(uv.add(vec2(0, max(foot, 0.035))))).div(max(foot, 0.035)).mul(0.035).mul(smoothstep(0.06, 0.02, foot)).mul(thick).toVar();
+  const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(0.25 * wide).add(smoothstep(0.60, 0.67, low.b.mul(0.7).add(mid.b.mul(0.3))).mul(0.6 * (1 - wide))).toVar();
+  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), dry).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   If(on.greaterThan(0.01), () => {
     // (and close by the moss itself is laid on by how the wall runs, or every strip of a step wore a piece from elsewhere)
     const m = G.lay(near ? { p, n: face, loose: true } : { p, n: face, loose: true, ...moved }, dx, dy, foot, float(0), null);

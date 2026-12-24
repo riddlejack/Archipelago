@@ -158,6 +158,21 @@ def test_a_bridge_seen_from_above_is_no_gravel_bar():
     assert water._bars(w, 0, run, []) is None  # nor where ships go: those are boats at a quay
 
 
+def test_an_arm_of_a_lake_in_the_hills_is_no_sea_nor_is_a_salt_lake_below_it():
+    from types import SimpleNamespace
+    rings, box = [Grid(512, 256), Grid(4096, 256), Grid(32768, 512)], shapely.box(-3000, -2000, 3000, 2000)
+    of = lambda id, **p: SimpleNamespace(geom=box, name=None, props=dict(id=id, **p))
+    look = lambda high, *what: water._bodies(SimpleNamespace(grids=rings, origin_elevation=high, ground=[np.zeros((g.n, g.n), np.float32) for g in rings], data=dict(near={}, mid=dict(water=list(what)))))
+    lake, bay, salt = of("lake", subtype="lake", **{"class": "lake"}), of("arm", **{"class": "bay"}), of("salt", subtype="lake", is_salt=True, **{"class": "lake"})
+    out, sea = look(310, lake, bay)  # Queenstown
+    assert sea is None and [q["id"] for q in out] == ["lake"]
+    assert look(1, bay)[1] is not None and look(-60, bay)[1] is not None  # a survey may tell the bed of a real one
+    for high in (1280, -431):  # the Great Salt Lake, the Dead Sea
+        out, sea = look(high, salt)
+        assert sea is None and [q["id"] for q in out] == ["salt"]
+    assert look(0, salt)[1] is not None  # a lagoon
+
+
 def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_finer_survey_gives_it():
     from types import SimpleNamespace
     ring, basin = Grid(512, 1024), shapely.Point(40, 30).buffer(5)
@@ -358,3 +373,11 @@ def test_a_basin_drained_on_the_satellites_day_tells_nothing_of_its_water():
     assert np.allclose(saw([.08, .09, .06], .03), [.08, .09, .06])  # the Thames
     assert saw([.25, .20, .13], .15)[0] > .15  # a river as yellow as mud
     assert np.allclose(saw([.05, .07, .06], .04), [.0182, .0382, .0282], atol=.02)  # a lake with the sun on it
+
+
+def test_pale_stones_are_not_mud():
+    granite, mud, flour = np.array([.179, .190, .161]), np.array([.12, .11, .075]), np.array([.10, .13, .12])
+    assert water._stones(granite, 18) > .95
+    assert water._stones(mud, 18) < .05 and water._stones(flour, 18) < .05
+    assert water._stones(granite, 60) == 0  # broad enough for the satellite to see the water itself
+    assert water._stones(np.array([.02, .021, .018]), 18) == 0  # dark already

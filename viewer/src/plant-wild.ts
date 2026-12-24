@@ -156,8 +156,8 @@ export function yucca(seed: number, leaf: C3, bloom: C3 | null, H: number): Grow
 export function pricklypear(seed: number, leaf: C3, bloom: C3 | null, H: number): Grown {
   const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], size = Math.min(0.085 + 0.05 * Math.min(1.6, H), 0.03 + 0.15 * H), pads: { foot: P3; up: P3; side: P3; a: number; b: number; gen: number }[] = [];
   const add = (foot: P3, up: P3, face: number, k: number, gen: number) => { const side = flat(face).addScaledVector(up, -flat(face).dot(up)).normalize(); pads.push({ foot, up: up.clone().normalize(), side, a: size * k * (0.92 + r() * 0.2), b: size * k * (0.74 + r() * 0.16), gen }); };
-  const first = Math.round(6 + H * 5);
-  for (let i = 0; i < first; i++) { const a = i * GOLDEN + r(), q = Math.sqrt(i / first) * H * 0.55; add(new V(Math.cos(a) * q, -0.03, Math.sin(a) * q), new V(Math.cos(a) * 0.55 * r(), 1, Math.sin(a) * 0.55 * r()), r() * 3.14, 1.1, 0); }
+  const first = Math.round(6 + H * 5), lie = H < 0.6 ? 1.5 : 0.55; // (the low kinds of the plains and the desert lean on the ground, two or three pads high)
+  for (let i = 0; i < first; i++) { const a = i * GOLDEN + r(), q = Math.sqrt(i / first) * H * 0.55; add(new V(Math.cos(a) * q, -0.03, Math.sin(a) * q), new V(Math.cos(a) * lie * (0.3 + r()), 1, Math.sin(a) * lie * (0.3 + r())), r() * 3.14, 1.1, 0); }
   for (let i = 0; i < pads.length && pads.length < 66; i++) {
     const p = pads[i], high = p.foot.y + p.up.y * p.a * 2;
     if (high > H * (0.80 + r() * 0.2) || p.gen > 6) continue;
@@ -165,7 +165,7 @@ export function pricklypear(seed: number, leaf: C3, bloom: C3 | null, H: number)
     for (let q = 0; q < n; q++) { const w = ((q + 0.5) / n - 0.5) * 2.1 + gauss(r) * 0.3, foot = p.foot.clone().addScaledVector(p.up, p.a * (1 + Math.cos(w) * 0.95)).addScaledVector(p.side, p.b * Math.sin(w) * 0.95), out = p.up.clone().multiplyScalar(Math.cos(w)).addScaledVector(p.side, Math.sin(w)).addScaledVector(UP, 0.65).add(dirOn(r).multiplyScalar(0.3)); if (foot.y > 0.02) add(foot, out, r() * 3.14, 0.96, p.gen + 1); }
   }
   for (const p of pads) {
-    const mid = p.foot.clone().addScaledVector(p.up, p.a), n = p.up.clone().cross(p.side).normalize(), young = p.gen > 1 && r() < 0.3, wood = p.gen === 0, c = wood ? scale(mixed(leaf, [.16, .14, .09], 0.45), 1.1) : scale(leaf, (young ? 1.7 : 1.4) * (0.88 + r() * 0.24), (r() - 0.45) * 0.12), occ = 0.42 + 0.58 * Math.min(1, mid.y / H + 0.25), M = 12, thick = 0.005 + 0.055 * p.a, rank = p.gen < 2 ? 0.012 : 0.02 + r() * 0.12;
+    const mid = p.foot.clone().addScaledVector(p.up, p.a), n = p.up.clone().cross(p.side).normalize(), young = p.gen > 1 && r() < 0.3, wood = p.gen === 0, c = wood ? scale(mixed(leaf, [.16, .14, .09], 0.45), 1.1) : scale(mixed(leaf, [.17, .145, .095], lie > 1 ? 0.30 : 0.15), (young ? 1.55 : 1.25) * (0.88 + r() * 0.24), (r() - 0.45) * 0.12), occ = 0.42 + 0.58 * Math.min(1, mid.y / H + 0.25), M = 12, thick = 0.0045 + 0.030 * p.a, rank = p.gen < 2 ? 0.012 : 0.02 + r() * 0.12;
     tops.push({ p: mid, len: p.a });
     g.group(rank, p.foot);
     const bulge = (q: number) => thick * Math.sqrt(1.06 - q * q); // plump, and round at its rim
@@ -175,11 +175,18 @@ export function pricklypear(seed: number, leaf: C3, bloom: C3 | null, H: number)
       for (let i = 0; i < M; i++) { const e = (i + 1) % M; g.tri(ring[i], ring[e], brow[e], ring[i], brow[e], brow[i]); }
       for (let i = 0; i < M; i += 2) g.tri(hub, brow[i], brow[i + 1], hub, brow[i + 1], brow[(i + 2) % M]);
     }
-    if (!wood) { g.group(0.2 + r() * 0.5, mid); g.card(mid.clone().addScaledVector(p.up, -p.a * 1.32), p.up.clone().multiplyScalar(p.a * 2.64), p.side.clone().multiplyScalar(p.b * 1.36), SPINES, UP, scale([.42, .37, .26], 0.8 + r() * 0.4), 0.9, undefined, 1); }
-    if (p.gen > 1 && r() < 0.30) for (let q = 0; q < 3; q++) { // flowers, and the red fruit that follows them, along the top of the rim
-      const w = (q - 1) * 0.42 + gauss(r) * 0.2, out = p.up.clone().multiplyScalar(Math.cos(w)).addScaledVector(p.side, Math.sin(w)), f = mid.clone().addScaledVector(p.up, p.a * Math.cos(w) * 0.97).addScaledVector(p.side, p.b * Math.sin(w) * 0.97), l = 0.034 + r() * 0.012;
+    if (!wood) for (let q = 0, m = 50; q < m; q++) { // from each eye on both its faces a few spines stand off, straw on dark, no thicker than a needle
+      const s = q & 1 ? 1 : -1, u = Math.sqrt((q + 0.5) / m) * 0.92, w = q * GOLDEN, x = Math.sin(w) * u, y = Math.cos(w) * u, eye = mid.clone().addScaledVector(p.up, y * p.a).addScaledVector(p.side, x * p.b).addScaledVector(n, s * bulge(u)), pale = scale([.46, .39, .27], 0.65 + r() * 0.6);
+      g.group(0.10 + r() * 0.85, eye);
+      for (let e = 0; e < 3; e++) {
+        const way = n.clone().multiplyScalar(s * (0.55 + r() * 0.5)).addScaledVector(p.up, y * 0.5 - 0.35 * r()).addScaledVector(p.side, x * 0.6).add(dirOn(r).multiplyScalar(0.55)).normalize(), l = (0.014 + r() * 0.020) * (0.6 + p.a * 6), wide = way.clone().cross(dirOn(r)).normalize().multiplyScalar(0.00055), v = (k: number, t: number) => g.vert(eye.x + wide.x * k + way.x * l * t, eye.y + wide.y * k + way.y * l * t, eye.z + wide.z * k + way.z * l * t, n.clone().multiplyScalar(s).addScaledVector(UP, 0.5).normalize(), ...onSheet(SOLID, 0, 0.5), pale, occ);
+        g.tri(v(-1, 0), v(1, 0), v(0, 1));
+      }
+    }
+    if (p.gen > 1 && r() < (lie > 1 ? 0.14 : 0.30)) for (let q = 0; q < 3; q++) { // flowers, and the red fruit that follows them, along the top of the rim
+      const w = (q - 1) * 0.42 + gauss(r) * 0.2, out = p.up.clone().multiplyScalar(Math.cos(w)).addScaledVector(p.side, Math.sin(w)), f = mid.clone().addScaledVector(p.up, p.a * Math.cos(w) * 0.97).addScaledVector(p.side, p.b * Math.sin(w) * 0.97), big = lie > 1 && !bloom ? 0.55 : 1, l = (0.034 + r() * 0.012) * big;
       g.group(0.12 + r() * 0.4, f);
-      g.limb([f, f.clone().addScaledVector(out, l * 0.3), f.clone().addScaledVector(out, l * 0.85), f.clone().addScaledVector(out, l)], [0.006, 0.0125, 0.0125, 0.007], 6, bloom ? scale(leaf, 0.9) : scale([.24, .035, .045], 0.7 + r() * 0.6), -0.8, SOLID);
+      g.limb([f, f.clone().addScaledVector(out, l * 0.3), f.clone().addScaledVector(out, l * 0.85), f.clone().addScaledVector(out, l)], [0.006 * big, 0.0125 * big, 0.0125 * big, 0.007 * big], 6, bloom ? scale(leaf, 0.9) : scale(lie > 1 ? [.25, .165, .095] : [.24, .035, .045], 0.7 + r() * 0.6), -0.8, SOLID);
       if (bloom) { const e = f.clone().addScaledVector(out, l * 0.9); for (let i = 0; i < 8; i++) { const a = i * 0.785, d = p.side.clone().multiplyScalar(Math.cos(a)).addScaledVector(n, Math.sin(a)), t = e.clone().addScaledVector(out, 0.026).addScaledVector(d, 0.030), s2 = d.clone().cross(out).multiplyScalar(0.012), v = (x: P3, m: number) => g.vert(x.x, x.y, x.z, out, ...onSheet(SOLID, 0, 0.5), scale(bloom, m), 0.95); g.tri(v(e, 0.6), v(t.clone().add(s2), 0.8), v(t.clone().sub(s2), 0.8)); } }
     }
   }

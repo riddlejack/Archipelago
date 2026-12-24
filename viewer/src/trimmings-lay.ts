@@ -99,11 +99,13 @@ export class Layout {
 
   /** Put a part on the wall in hand: its middle u metres along, its foot at height y, starting `out` metres from the wall. */
   private put(part: Part, u: number, y: number, out: number, sx: number, sy: number, sz: number, c: Rgb, skin: number, reach: number, m: More = {}): void {
+    if (this.bare && reach * this.reach < 160) return;
     const w = this.w, above = Math.max(0, Math.min(4000, Math.round((y - w.ground) * 4)));
     this.cell[part].push(w.x0 + w.dx * u, y, w.z0 + w.dz * u, this.yaw + (m.yaw ?? 0), sx, sy, sz, m.shear ?? 0, c[0], c[1], c[2], m.code ?? skin, m.pitch ?? 0, out, m.extra ?? 0, Math.min(255, Math.floor(reach * this.reach)) + 256 * above);
   }
   /** The same for what runs out from the wall: its middle `out` metres from it, its thickness across. */
   private across(part: Part, u: number, y: number, out: number, long: number, sy: number, thick: number, c: Rgb, skin: number, reach: number, m: More = {}): void {
+    if (this.bare && reach * this.reach < 160) return;
     const w = this.w, above = Math.max(0, Math.min(4000, Math.round((y - w.ground) * 4)));
     this.cell[part].push(w.x0 + w.dx * u - w.dz * out, y, w.z0 + w.dz * u + w.dx * out, this.yaw - Math.PI / 2, long, sy, thick, m.shear ?? 0, c[0], c[1], c[2], m.code ?? skin, m.pitch ?? 0, -thick / 2, m.extra ?? 0, Math.min(255, Math.floor(reach * this.reach)) + 256 * above);
   }
@@ -112,7 +114,7 @@ export class Layout {
     const [tw, th] = TILE[k], nx = m.whole ? 1 : Math.max(0.5, Math.round((sx / tw) * 2) / 2), ny = k === CUT.ladder || k === CUT.grating ? Math.max(1, Math.round(sy / th)) : 1;
     const more: More = { ...m, code: k + (m.sway ? 32 : 0), extra: ny, pitch: m.flat ? Math.PI / 2 : m.pitch };
     if (m.side) this.across('sheet', u, y, out, sx, sy, 0, c, 0, reach, more); else this.put('sheet', u, y, out, sx, sy, nx, c, 0, reach, more);
-    if (m.side) this.cell.sheet[this.cell.sheet.length - 10] = nx;
+    if (m.side && !(this.bare && reach * this.reach < 160)) this.cell.sheet[this.cell.sheet.length - 10] = nx;
   }
   private at(u: number, out: number): [number, number] { const w = this.w; return [w.x0 + w.dx * u - w.dz * out, w.z0 + w.dz * u + w.dx * out]; }
   private level(u: number, out: number): number { const [x, z] = this.at(u, out); return this.ground.height(x, z); }
@@ -133,12 +135,14 @@ export class Layout {
     return (this.doc.screens ?? []).some(([bx, by, bz, rx, rz, w, h]) => Math.abs(y + sy / 2 - by) < (h + sy) / 2 + 0.1 && Math.abs((x - bx) * rx + (z - bz) * rz) < w / 2 + 0.35 && Math.abs((x - bx) * rz - (z - bz) * rx) < sx / 2 + 0.5);
   }
   /** The same draw for the whole building, for a wall of it, and for a window. */
+  private bare = false;
   private house(k: number): number { return lot(k, 7, Math.round(this.w.f.seed * 997) + 3000); }
   private r(k: number, j = 0): number { return lot(k + 100, j, this.w.row); }
 
   // ------------------------------------------------------------------------------------------------------------- a wall
 
-  dress(row: number, cell: Cell): void {
+  /** `bare`: from far off, only what shapes the front, its balconies and fire escapes. */
+  dress(row: number, cell: Cell, bare = false): void {
     const b = this.rows[row * 16];
     let f = this.facts.get(b);
     if (!f) this.facts.set(b, (f = readFacts(this.F, this.stride, b)));
@@ -150,6 +154,7 @@ export class Layout {
     if (f.type === 3) return; // a church has its own stone
     // the sides of a bay window, and dormers, are walls too but nothing hangs there except round the glass
     const facet = w.face === FRONT && w.first <= w.ground && w.door < 0;
+    if (bare) { if ((w.balcony || w.escape >= 0) && !facet) { this.bare = true; this.fixtures(facet); this.bare = false; } return; }
     const taken = this.fixtures(facet);
     if (w.bays > 0) this.windows(facet, taken);
     if (facet) return;
@@ -192,7 +197,12 @@ export class Layout {
         const o = windowAt(w, i, k, usual), top = y0 + o.sill + o.wh, u = o.u, y = y0 + o.sill, there = taken(k, i), span = o.ww + 0.24;
         if ((f.surround || !shed) && !(back0 > 0.02 && (!under || f.skin === 16))) { // (piers of brick come down to the pavement, and the sill lies behind them)
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
-          if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
+          if (o.sill > 0.2 && there !== 1) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
+        }
+        if (there === 1 && o.sill > 0.3) for (const e of [-1, 1]) { // people step out onto a balcony: under the glass the two leaves of a door go down to its floor
+          const wide = o.ww / 2 - 0.012, at = u + (e * o.ww) / 4;
+          this.put('box', at, y0 + 0.05, 0, wide, o.sill - 0.03, 0.03, f.sash, SKIN.plain, 95);
+          if (o.sill > 0.45 && wide > 0.3) this.put('box', at, y0 + 0.17, 0.03, wide - 0.2, o.sill - 0.29, 0.014, f.sash, SKIN.plain, 45);
         }
         const crowned = front && !facet && f.frieze > 0 && k === w.floors - 1; // the band over the top row is all the hood it has
         if (front && f.surround && !crowned) {
@@ -528,7 +538,7 @@ export class Layout {
     let a = Math.max(c0 * w.bw + past, 0.6), b = Math.min((c1 + 1) * w.bw - past, w.L - 0.6);
     if (b - a > (w.over ? 7 : 4.6)) { const m = (a + b) / 2; const h = w.over ? 3.5 : 2.3; a = m - h; b = m + h; }
     if (b - a < 2 || !this.free(a, b, D)) return;
-    const step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
+    const step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 220 / this.reach;
     const paint = w.f.iron || (s < 0.45 ? 1 : s < 0.72 ? 2 : s < 0.84 ? 4 : 5);
     const c: Rgb = paint === 1 ? IRON : paint === 2 ? [0.082, 0.032, 0.019] : paint === 3 ? w.f.trim : paint === 4 ? [0.018, 0.038, 0.028] : mix(w.f.wall, w.f.trim, 0.5), run = Math.min(W - 1.0, w.storey * 0.62);
     const last = w.floors - 1;
@@ -675,7 +685,7 @@ export class Layout {
 
   /** A floor standing out from the wall with a rail round it. */
   private balcony(a: number, b: number, y: number, deep: number, k: number, rail: Rgb, slab: Rgb, thick: number, brackets: boolean): void {
-    const u = (a + b) / 2, W = b - a, R = 150, h = k === CUT.turned ? 0.86 : 0.98, stone = k === CUT.turned, skin = stone ? SKIN.stone : k === CUT.solid ? SKIN.stucco : k === CUT.glass ? SKIN.iron : SKIN.iron;
+    const u = (a + b) / 2, W = b - a, R = 250 / this.reach, h = k === CUT.turned ? 0.86 : 0.98, stone = k === CUT.turned, skin = stone ? SKIN.stone : k === CUT.solid ? SKIN.stucco : k === CUT.glass ? SKIN.iron : SKIN.iron;
     this.put('box', u, y - thick, 0, W, thick, deep, slab, SKIN.stone, R);
     if (brackets) {
       const n = Math.max(2, Math.round(W / 1.5));
@@ -810,7 +820,7 @@ export class Layout {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
-      } else if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      } else if (r(12) < (this.square(u) ? 0.08 : 0.45) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {

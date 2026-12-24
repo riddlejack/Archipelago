@@ -118,3 +118,27 @@ export function thrownCast({ W, tops, feet, cell, x0, z0, sun: [sx, sy, sz] }: {
   }
   return { a, b, floor: thrownFloor({ tops, feet, cell, sun: [sx, sy, sz] }) };
 }
+
+/**
+ * The plan of the town for across-town.ts: how high every house stands, and what colour it is. `walls`: for each the corner it begins at, which way
+ * it goes, how long it is, its foot and top, and its colour. Whoever comes from outside meets it at a wall, so that only the first metres behind each are filled.
+ */
+export function townPlan({ walls, x, z, wide, side, full }: { walls: Float32Array; x: number; z: number; wide: number; side: number; full: number }): { plan: Uint8Array; base: number; high: number } {
+  const cell = wide / side, tops = new Float32Array(side * side), plan = new Uint8Array(side * side * 4), feet: number[] = [];
+  for (let k = 5; k < walls.length; k += 10 * 16) feet.push(walls[k]);
+  const base = feet.sort((a, b) => a - b)[feet.length >> 3] ?? 0;
+  let high = 0;
+  for (let k = 0; k < walls.length; k += 10) {
+    const L = walls[k + 4], top = walls[k + 6] - base, dx = walls[k + 2], dz = walls[k + 3], n = Math.max(1, Math.ceil(L / (cell * 0.7)));
+    if (!(top > 3)) continue;
+    high = Math.max(high, top);
+    const h = Math.round(Math.sqrt(Math.min(top / full, 1)) * 255), r = Math.round(Math.sqrt(Math.min(walls[k + 7], 1)) * 255), g = Math.round(Math.sqrt(Math.min(walls[k + 8], 1)) * 255), b = Math.round(Math.sqrt(Math.min(walls[k + 9], 1)) * 255);
+    for (let i = 0; i <= n; i++) for (let d = 0.4; d < 14; d += cell * 0.7) {
+      const u = Math.floor((walls[k] + (dx * L * i) / n + dz * d - x) / cell + side / 2), v = Math.floor((walls[k + 1] + (dz * L * i) / n - dx * d - z) / cell + side / 2), o = v * side + u;
+      if (u < 0 || v < 0 || u >= side || v >= side || tops[o] >= top) continue;
+      tops[o] = top;
+      plan[o * 4] = h; plan[o * 4 + 1] = r; plan[o * 4 + 2] = g; plan[o * 4 + 3] = b;
+    }
+  }
+  return { plan, base, high };
+}

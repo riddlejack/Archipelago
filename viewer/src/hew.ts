@@ -2,8 +2,7 @@
 // the air can vouch for and all that is seen from across a valley. As the eye comes closer the squares of that mesh are cut finer here, and the wall is
 // given what such rock is like and no survey sees, since it lies under the brinks: beds that hold stand out, the weak ones between them are eaten
 // back, the last hard bed makes a cap, and joints cut it all into bays. It is worked out from the place alone, so the same wall is the same every time.
-import * as THREE from 'three/webgpu';
-import { ease } from './bulge';
+import { ease, room as spare } from './bulge';
 import type { StoneDoc } from './stone';
 
 export interface HewDoc {
@@ -19,15 +18,11 @@ export interface HewDoc {
   layers?: number[][];
 }
 
-/** metres from the eye within which a square is at most so wide */
-const RINGS: readonly [number, number][] = [[24, 0.15], [45, 0.3], [130, 0.65], [220, 1.3], [360, 2.6]];
-/** and past those, out to where a ledge is still a few pixels of an outline; a mesh coarser than that keeps its own squares */
-const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
-const CUTS = 8;
+/** what is known of each corner of a wall besides which way it looks now, in the order in which it is handed on */
+export const REST = ['nk', 'paint', 'way', 'who', 'big', 'gk'];
 const WIDE = 4; // metres
 /** how much of a wall of each kind stands in courses (photocopy/cliffs.py) */
 const COURSES: Record<string, number> = { turbidite: 0.5, basalt: 0.55, sandstone: 0.55, limestone: 0.5, karst: 0.3, tuff: 0.4, conglomerate: 0.35, chalk: 0.3 };
-const TRIANGLES = 700_000;
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -172,14 +167,34 @@ export function carver(doc: HewDoc, blocks: Blocks, ends: boolean): (x: number, 
   };
 }
 
-interface Tile {
-  mesh: THREE.Mesh;
-  /** the mesh as it came, how wide its squares are, and into how many each is cut now (0: left as it came, 1: carved but not cut) */
-  plain: THREE.BufferGeometry; cell: number; cuts: number;
-  /** metres from each corner to where the rock ends */
-  far: Float32Array;
+/** A square of the wall as it came: its corners, what else is known of each (by name), its triangles, and metres from each corner to where the rock ends. */
+export interface Rock { at: Float32Array; idx: Uint32Array; far: Float32Array; rest: Known[] }
+export interface Known { name: string; a: Float32Array | Int8Array | Uint8Array; w: number; norm: boolean }
+/** One that has been cut: the same of the new corners, the box they fill (least and greatest) and the ball round them. */
+export interface Cut { at: Float32Array; idx: Uint32Array; rest: Known[]; box: number[]; ball: number[] }
+/** What a wall is cut by: how the rock lies, the triangles of falling water it may not stand out into, and the ledges that photographs show. */
+export interface Wall { doc: HewDoc; falls: Float32Array | null; seen: { stone: StoneDoc; ledges: Uint8Array } | null }
+
+interface Tile extends Rock {
+  /** how wide its squares are, and the box it fills */
+  cell: number; box: number[];
   /** edges that a neighbour may share: by place, their two ends */
   rim?: Map<string, [number, number]>;
+}
+
+/** The box round some corners: least x, y, z, greatest x, y, z. */
+function boxOf(P: Float32Array): number[] {
+  const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i += 3) for (let e = 0; e < 3; e++) { const v = P[i + e]; if (v < b[e]) b[e] = v; if (v > b[e + 3]) b[e + 3] = v; }
+  return b;
+}
+export const meet = (a: ArrayLike<number>, b: ArrayLike<number>): boolean => !(b[3] < a[0] || b[0] > a[3] || b[4] < a[1] || b[1] > a[4] || b[5] < a[2] || b[2] > a[5]);
+/** How wide the squares of a mesh are, in the middle. */
+export function widthOf(P: Float32Array, I: Uint32Array): number {
+  const m = Math.min(I.length / 6, 300), by = Math.floor(I.length / 6 / m) * 6;
+  let cell = 0;
+  for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; cell += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
+  return cell;
 }
 
 const near = (q: number) => { const r = q * 8, i = Math.round(r), d = r - i; return Math.abs(d) > 0.4 ? [i, i + Math.sign(d)] : [i]; };
@@ -322,6 +337,8 @@ export class Blocks {
   }
 }
 
+/** Cuts the squares of a wall finer. All of it is sums on plain lists, done in a worker of its own (hew-worker.ts), where what was summed up of the whole wall stays;
+ *  hewn.ts says which are to be cut. */
 export class Hew {
   private readonly tiles: Tile[] = [];
   private readonly brink = new Map<number, number>();
@@ -334,14 +351,13 @@ export class Hew {
   /** metres in and out at most. A wall whose mesh is set out in blocks already only has its edges sharpened: moved as far again, its blocks hang over each
    *  other, and all that is seen of them are undersides */
   private readonly most: readonly [number, number];
-  private readonly last = new THREE.Vector3(1e9, 0, 0);
-  private todo: Tile[] = [];
-  /** triangles that have been added */
-  triangles = 0;
+  /** how far out a wall may stand at a place */
+  private readonly free: (x: number, y: number, z: number) => number;
+  private readonly ledges: ReturnType<typeof shown> | null;
 
-  /** `free` is how far out a wall may stand at a place, `changed` is told of every tile that gets another mesh, and `ledges` are
-   *  those that photographs show. */
-  constructor(doc: HewDoc, private readonly free: (x: number, y: number, z: number) => number, private readonly changed: (from: THREE.BufferGeometry, to: THREE.BufferGeometry) => void, private readonly ledges: ReturnType<typeof shown> | null = null) {
+  constructor({ doc, falls, seen }: Wall) {
+    this.free = spare(falls);
+    this.ledges = seen ? shown(seen.stone, seen.ledges) : null;
     this.blocks = loose(doc) ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
     this.ends = loose(doc);
     this.most = doc.blocks && this.ends ? [0.45, 0.6] : [2, 2.6];
@@ -350,13 +366,11 @@ export class Hew {
 
   private static key(x: number, z: number): number { return Math.round(x / 6) * 65536 + Math.round(z / 6); }
 
-  add(mesh: THREE.Mesh, far: Float32Array): void {
-    const g = mesh.geometry, P = g.getAttribute('position').array as Float32Array, I = g.index!.array as Uint32Array, m = Math.min(I.length / 6, 300), by = Math.floor(I.length / 6 / m) * 6;
-    let cell = 0;
-    for (let i = 0; i < m; i++) { const p = I[i * by] * 3, q = I[i * by + 1] * 3; cell += Math.hypot(P[p] - P[q], P[p + 1] - P[q + 1], P[p + 2] - P[q + 2]) / m; }
-    this.tiles.push({ mesh, plain: g, cell, cuts: 0, far });
+  add(rock: Rock): void {
+    const { at: P, far, rest } = rock;
+    this.tiles.push({ ...rock, cell: widthOf(P, rock.idx), box: boxOf(P) });
     for (let k = 0; k < P.length; k += 3) { const id = Hew.key(P[k], P[k + 2]), y = this.brink.get(id); if (y === undefined || y < P[k + 1]) this.brink.set(id, P[k + 1]); }
-    const B = g.getAttribute('gk')?.array as Int8Array | undefined;
+    const B = rest.find((q) => q.name === 'gk')?.a;
     if (B) for (let k = 0; k < far.length; k++) {
       const id = Hew.node(Math.round(P[k * 3] / WIDE), Math.round(P[k * 3 + 1] / WIDE), Math.round(P[k * 3 + 2] / WIDE)), q = this.broad.get(id) ?? [0, 0, 0];
       for (let e = 0; e < 3; e++) q[e] += B[k * 4 + e];
@@ -387,64 +401,26 @@ export class Hew {
     return y;
   }
 
-  /** Cuts what the eye has come near. One tile a frame, or all of them at once where it has jumped. */
-  update(eye: THREE.Vector3): void {
-    const step = this.last.distanceTo(eye), jump = step > 40;
-    if (step > 6) {
-      this.last.copy(eye);
-      let sum = 0;
-      const want = this.tiles.map((t) => ({ t, d: Math.max(0, t.plain.boundingBox!.distanceToPoint(eye)) })).sort((a, b) => a.d - b.d).map(({ t, d }) => {
-        // (what has been cut stays so a little longer than it takes to be cut)
-        const back = t.cuts ? 1.15 : 1, ring = RINGS.find(([r]) => d < r * back) ?? (d < AFAR[0] * back ? AFAR : undefined);
-        let cuts = ring ? 1 : 0;
-        while (ring && (ring !== AFAR || t.cell < COARSE) && cuts < CUTS && t.cell / cuts > ring[1] * 1.4) cuts *= 2;
-        const n = (t.plain.index!.count / 3) * cuts * cuts;
-        if (cuts > 1 && sum + n > TRIANGLES) cuts = 1; else if (cuts > 1) sum += n;
-        return { t, cuts };
-      });
-      this.triangles = sum;
-      const turned = new Set(want.filter(({ t, cuts }) => t.cuts !== cuts).map(({ t }) => t));
-      if (turned.size) {
-        for (const { t, cuts } of want) t.cuts = cuts;
-        // whoever meets one of them has to meet its new edge
-        const again = want.filter(({ t }) => turned.has(t) || (t.cuts && [...turned].some((q) => q.plain.boundingBox!.intersectsBox(t.plain.boundingBox!)))).map(({ t }) => t);
-        this.todo = [...again, ...this.todo.filter((t) => !again.includes(t))];
-      }
-    }
-    do {
-      const t = this.todo.shift();
-      if (!t) return;
-      this.cut(t);
-    } while (jump);
-  }
-
   private rim(t: Tile): Map<string, [number, number]> {
     if (t.rim) return t.rim;
-    const P = t.plain.getAttribute('position').array as Float32Array, I = t.plain.index!.array as Uint32Array, n = P.length / 3, uses = new Map<number, number>();
+    const P = t.at, I = t.idx, n = P.length / 3, uses = new Map<number, number>();
     for (let i = 0; i < I.length; i += 6) { const v = [I[i], I[i + 1], I[i + 2], I[i + 5]]; for (let e = 0; e < 4; e++) { const a = v[e], b = v[(e + 1) % 4], k = Math.min(a, b) * n + Math.max(a, b); uses.set(k, (uses.get(k) ?? 0) + 1); } }
     t.rim = new Map();
     for (const [k, u] of uses) if (u === 1) { const a = Math.floor(k / n), b = k % n; t.rim.set([0, 1, 2].map((e) => Math.round((P[a * 3 + e] + P[b * 3 + e]) * 4)).join(','), [a, b]); }
     return t.rim;
   }
 
-  private cut(t: Tile): void {
-    const was = t.mesh.geometry, g = t.cuts === 0 ? t.plain : this.finer(t);
-    if (was === g) return;
-    t.mesh.geometry = g;
-    this.changed(was, g);
-    if (was !== t.plain) was.dispose();
-  }
-
-  private finer(t: Tile): THREE.BufferGeometry {
-    const c = t.cuts, src = t.plain, I = src.index!.array as Uint32Array, quads = I.length / 6;
-    const P = src.getAttribute('position').array as Float32Array, G = src.getAttribute(this.ends && src.getAttribute('gk') ? 'gk' : 'bk').array as Int8Array, n = P.length / 3;
-    const rest = ['nk', 'paint', 'way', 'who', 'big', 'gk'].map((name) => ({ name, a: src.getAttribute(name) as THREE.BufferAttribute | undefined })).filter((q) => q.a).map((q) => ({ name: q.name, a: q.a!.array as Float32Array, w: q.a!.itemSize, norm: q.a!.normalized }));
+  /** One of them (in the order they were added) cut anew, into `cuts` of it each way; the others are, or will be, cut into so many of theirs (1: carved but not cut, 0: left as it came). */
+  finer(which: number, cuts: ArrayLike<number>): Cut {
+    const t = this.tiles[which], c = cuts[which], P = t.at, I = t.idx, quads = I.length / 6, n = P.length / 3, had = (name: string) => t.rest.find((q) => q.name === name);
+    const G = ((this.ends && had('gk')) || had('bk'))!.a;
+    const rest = REST.flatMap((name) => had(name) ?? []);
     // how finely each edge on the rim may be cut: as finely as whoever is on its other side
-    const mates = this.tiles.filter((q) => q !== t && q.plain.boundingBox!.intersectsBox(src.boundingBox!)), edgeCuts = new Map<number, number>();
+    const mates = this.tiles.map((_, i) => i).filter((i) => i !== which && meet(this.tiles[i].box, t.box)), edgeCuts = new Map<number, number>();
     for (const [, [a, b]] of this.rim(t)) {
       const at = [0, 1, 2].map((e) => near((P[a * 3 + e] + P[b * 3 + e]) / 2));
       let k = 0;
-      for (const q of mates) { const r = this.rim(q); if (at[0].some((x) => at[1].some((y) => at[2].some((z) => r.has(`${x},${y},${z}`))))) { k = q.cuts; break; } }
+      for (const q of mates) { const r = this.rim(this.tiles[q]); if (at[0].some((x) => at[1].some((y) => at[2].some((z) => r.has(`${x},${y},${z}`))))) { k = cuts[q]; break; } }
       edgeCuts.set(Math.min(a, b) * n + Math.max(a, b), Math.min(k, c)); // (0: nobody is, and the rock ends)
     }
     const inner = c - 1, most = n + quads * (inner * inner + 4 * inner), xyz = new Float32Array(most * 3), base = new Float32Array(most * 3), dir = new Float32Array(most * 3), push = new Float32Array(most), dark = new Float32Array(most);
@@ -534,14 +510,10 @@ export class Hew {
       for (let e = 0; e < 3; e++) { bk[q + e] = Math.round(N[e] * 127); nk[q + e] = Math.round((M[e] / s) * 127); }
       paint[q + 3] *= 1 - 0.6 * Math.min(1, dark[k]);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(xyz.slice(0, count * 3), 3));
-    rest.forEach((q, m) => g.setAttribute(q.name, new THREE.BufferAttribute(out[m].slice(0, count * q.w), q.w, q.norm)));
-    g.setAttribute('bk', new THREE.BufferAttribute(bk, 4, true));
-    g.setIndex(new THREE.BufferAttribute(idx, 1));
-    g.computeBoundingSphere();
-    g.computeBoundingBox();
-    return g;
+    const at = xyz.slice(0, count * 3), box = boxOf(at), mid = [0, 1, 2].map((e) => (box[e] + box[e + 3]) * 0.5);
+    let far = 0;
+    for (let i = 0; i < at.length; i += 3) { const x = mid[0] - at[i], y = mid[1] - at[i + 1], z = mid[2] - at[i + 2]; far = Math.max(far, x * x + y * y + z * z); }
+    return { at, idx, box, ball: [...mid, Math.sqrt(far)], rest: [...rest.map((q, m) => ({ ...q, a: out[m].slice(0, count * q.w) as Known['a'] })), { name: 'bk', a: bk, w: 4, norm: true }] };
   }
 
   /** The normal of a corner on the rim, where only half of what is about it is in this tile: from the wall's own and how the carving changes there. */

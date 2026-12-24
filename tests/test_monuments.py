@@ -158,11 +158,21 @@ def test_each_storey_of_an_amphitheatre_has_capitals_of_its_own():
 def test_flowers_tell_the_page_where_in_their_panel_a_corner_lies():
     k = made({"is": "iwan", "of": "marble", "from": [-10, 0], "to": [10, 0], "tall": 24, "arch": [11, 17], "flowers": 1.2, "thick": 6})[0]
     k = things.moved(k, 30, (5, 100, -3))
-    told = np.asarray(k.F) < -2.5e4
+    told = (np.asarray(k.F) < -2.5e4) & (np.asarray(k.F) > -3.5e4)
     assert told.any() and {s for s, t in zip(k.S, told) if t} == {things.K.CARVED}
     up, across = -np.asarray(k.F)[told] - 3e4, np.asarray(k.U, float)[told, 0]
     assert abs(up.min()) < 1e-6 and abs(up.max() - .82 * 1.2) < 1e-6  # counted from the panel's own foot, wherever the thing was moved to
     assert abs(across.min() + across.max()) < 1e-6
+    rope = np.asarray(k.F) < -4.2e4  # and the rope round a great arch tells how far across it one is, 0 to 1
+    assert rope.any() and np.ptp(np.asarray(k.F)[rope]) <= 1 and np.asarray(k.F).min() >= -4.3e4 - 1
+
+
+def test_a_small_niche_is_carved_with_rows_of_blind_arches():
+    k = made({"is": "iwan", "of": "marble", "from": [-4, 0], "to": [4, 0], "foot": 6, "tall": 12, "arch": [5, 9], "sill": 1})[0]
+    F, up = np.asarray(k.F), np.asarray(k.P)[:, 1]
+    told = (F < -3.5e4) & (F > -4.2e4)
+    assert told.any() and {s for s, t in zip(k.S, told) if t} == {things.K.CARVED}
+    assert np.allclose(-F[told] - 4e4, up[told] - 7)  # counted from the sill
 
 
 def test_an_amphitheatre_tells_how_far_below_a_ledge_its_walls_lie_and_props_its_broken_end_in_steps():
