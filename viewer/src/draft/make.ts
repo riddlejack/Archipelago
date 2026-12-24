@@ -229,15 +229,18 @@ function seenWalls(all: KitIndex, lat: number, lon: number, cc: string): Kit['hu
 }
 
 /** What people call the spot, off the map: its part of town, and its town. In English where there is such a name. */
-async function names(frame: Frame): Promise<{ part?: string; town?: string }> {
+export async function names(frame: Frame): Promise<{ part?: string; town?: string }> {
   const all = (await survey(frame, 'divisions', ['division'], 9000, 12)).map(({ props: q, p }) => {
     const of = (s: unknown) => { try { return JSON.parse(String(s)) as Record<string, never>; } catch { return {}; } }, n = of(q.names) as { primary?: string; common?: Record<string, string> };
-    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0) };
+    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population };
   }).filter((q) => q.name && q.name.length < 40);
-  // (a square or an office's district is no part of town, and a city's middle lies further off than a village's)
-  const part = all.filter((q) => /hood$/.test(q.sort) && !/square|block/.test(q.local) && !/\d|district|board|ward$/i.test(q.name) && q.d < 1200).sort((a, b) => a.d - b.d)[0];
   const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) ** 1.7 - b.d / (4 + b.much) ** 1.7)[0];
-  return { part: part?.name.split('/')[0], town: town?.name };
+  // A part of town is one that people elsewhere have heard of too: the map is full of housing estates, blocks and squares. Of two, the larger
+  // one is meant. Near a town's own middle it is just the town, and a "Town Centre" could be anywhere.
+  const near = (q: (typeof all)[0]): number => q.d * ({ macrohood: 0.45, microhood: 1.35 }[q.sort] ?? 1) * (q.counted ? 0.8 : 1);
+  const part = all.filter((q) => /hood$/.test(q.sort) && (q.known || q.sort === 'macrohood') && !/square|block/.test(q.local) && !/\d|board|ward$|arrondissement/i.test(q.name)
+    && !/^(alt|innen)stadt$|^stadtmitte$|^(town |city |old )?cent(re|er|ro|rum)( ville)?$|^centre-ville$|^zentrum$|^(downtown|uptown|old town)$/i.test(q.name) && near(q) < 1000).sort((a, b) => near(a) - near(b))[0];
+  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -252,7 +255,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   halves = !!o.half;
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
   const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`).catch((e) => { index = null; throw e; })).then((all) => find(all, all.cells, lat, lon, false));
-  const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: n.part ?? n.town }); return n; });
+  const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); return n; });
   let maps = 0;
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 8 }); return v; });
   const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
