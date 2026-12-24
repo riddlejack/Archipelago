@@ -878,7 +878,12 @@ def _castle(w):
         seen = np.mean([q.sees(np.column_stack([near[:, 0], foot + (top - foot) * k, near[:, 1]]), 2.0) for k in (.1, .4, .9)], 0)
         yaw = math.degrees(math.atan2(m[0] - x, z - m[1])) % 360
         az = (np.degrees(np.arctan2(c[:, 0] - x, z - c[:, 1])) - yaw + 180) % 360 - 180
-        return float((seen * a).sum() / a.sum()), yaw, float(np.ptp(az)) + math.degrees(a.mean() / d.min()), *(math.degrees(math.atan2(float(y) - q.eye[1], float(d.mean()))) for y in (top.max(), foot.min()))
+        wide = float(np.ptp(az)) + math.degrees(a.mean() / d.min())
+        up, down = (math.degrees(math.atan2(float(y) - q.eye[1], float(d.mean()))) for y in (top.max(), foot.min()))
+        across = _between(q.az, yaw + float(az.min() + az.max()) / 2) < max(wide / 2, 3)
+        if across.any():  # (a keep at the far end of a town is not as high in the look as one in its middle)
+            up = max(min(up, float(q.skyline[across].max())), down + 1)
+        return float((seen * a).sum() / a.sum()), yaw, wide, up, down
     named = [f for f in [*walls, *w.data["near"].get("place", [])] if f.name and castles.NAME.search(f.name) and f.geom.distance(shapely.Point(0, 0)) < 60]
     of.name = max(named, key=lambda f: ("castle" in (f.props.get("class"), f.props.get("basic_category")), round(f.props.get("confidence") or 0, 1), -len(f.name))).name if named else "The castle"
     return of
@@ -1021,6 +1026,27 @@ def _on_deck(w, x: float, z: float) -> float | None:
             if y > float(w.height(x, z)[0]) + .3:
                 return y
     return None
+
+
+def _to_rail(w, one: dict) -> dict:
+    """On a bridge one leans on the rail to look out: from the middle of the deck it lies across half the picture."""
+    p, a = shapely.Point(one["x"], one["z"]), math.radians(one["yaw"])
+    look = np.array([math.sin(a), -math.cos(a)])
+    for b in w.data.get("bridges") or []:
+        way = shapely.LineString(b.c)
+        half = float(np.mean(b.half))
+        s = way.project(p)
+        if way.distance(p) > half + 8 or not 1 < half < 12 or not .8 < one["y"] - float(b.deck(np.array([s]))[0]) < 3:
+            continue
+        u, v = (np.array(way.interpolate(t).coords[0][:2]) for t in (max(s - 1, 0), min(s + 1, way.length)))
+        d = (v - u) / max(np.hypot(*(v - u)), 1e-6)
+        n, off = np.array([-d[1], d[0]]), np.array([p.x, p.y]) - np.array(way.interpolate(s).coords[0][:2])
+        side = float(n @ look)
+        if abs(off @ d) > 8 or abs(off @ n) > half + .3 or abs(side) < .3:  # (its rail goes on for a few steps beyond the deck; and along the deck it is in nobody's way)
+            continue
+        c = np.array([p.x, p.y]) + n * (math.copysign(half - .45, side) - off @ n)
+        return dict(one, x=round(float(c[0]), 2), z=round(float(c[1]), 2))
+    return one
 
 
 def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
@@ -1222,12 +1248,18 @@ def _found(w, reach: float, many: int) -> list[dict]:
         one, against = dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)), 0.0
         if (x, z) not in hung:
             one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z))
-            one = frame.forward(w, one)
+            one, held = frame.forward(w, one), False
             if fall and (w.data.get("overlook") or {}).get("walls") and name == w.data["overlook"]["name"]:  # its walls and towers from end to end, and not the sky over them
                 one = dict(one, lens=min(one.get("lens") or 48, float(np.clip(w.data["overlook"].get("wide", 60) / 1.45, 30, 48))))
+                held = True
             if fall and (x, z) in tops:  # (another look from the same spot, over the lake, keeps its lens)
                 one = frame.whole(one, *tops[x, z])
                 fronts[one["x"], one["z"]] = tops[x, z]
+            one = _to_rail(w, one)
+            if held:  # a town on its hill is broad and low: its highest tower stands a third from the picture's top, not under a sheet of sky
+                q = frame.Look(w, (one["x"], one["y"], one["z"]), one["yaw"]).f
+                up = float(q.skyline[_between(q.az, one["yaw"]) < min(w.data["overlook"].get("wide", 40) / 2, 25)].max())
+                one = dict(one, pitch=round(min(one["pitch"], up - .2 * one.get("lens", 48)), 1))
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))
