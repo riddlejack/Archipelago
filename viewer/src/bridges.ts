@@ -53,7 +53,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -469,6 +469,11 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const f = sampleLayer(L, vec2(u, v).div(0.9), int(14)), g = smoothstep(0.03, 0.005, px);
       tilt.assign(f.relief.xy.mul(g).mul(0.18)); col.mulAssign(mix(vec3(1), f.tint, g.mul(0.25)));
       rough.assign(0.86);
+    }).ElseIf(stuff.equal(SOIL), () => { // dug earth, or bark on it: crumbs and lumps with dark between them, and paler where it has dried
+      const g = smoothstep(0.05, 0.008, px), big = sampleLayer(L, vec2(u, v).div(1.7), int(10)), fine = sampleLayer(L, vec2(v, u).div(0.61).add(0.31), int(3));
+      col.mulAssign(blot.sub(0.5).mul(0.35).add(1)).mulAssign(mix(vec3(1), big.tint.mul(fine.tint), g.mul(0.85)));
+      tilt.assign(big.relief.xy.add(fine.relief.xy).mul(g).mul(0.7)); ao.assign(mix(float(1), big.relief.z.add(fine.relief.z).mul(0.5).add(0.45).clamp(0, 1), g.mul(0.6)));
+      rough.assign(0.97);
     }).ElseIf(stuff.equal(PRECAST), () => { // smooth panels, half as tall as they are wide, hung edge to edge: `size` is how wide
       const wide = max(size, 0.3).toVar(), tall = wide.mul(0.5).toVar(), s1 = smoothstep(wide.mul(0.6), wide.mul(0.12), px).toVar(), seam = max(line(off(u, wide), 0.012, px), line(off(v, tall), 0.012, px)).mul(s1).toVar();
       const id = h2(floor(u.div(wide).add(0.5)), floor(v.div(tall).add(0.5))).toVar(), f = sampleLayer(L, vec2(u, v).div(1.3).add(id.mul(7)), int(14)), g = smoothstep(0.03, 0.005, px);
