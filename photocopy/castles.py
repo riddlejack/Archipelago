@@ -157,9 +157,9 @@ def on_walls(w, raw) -> int:
 
 
 def old_town(w, raw) -> int:
-    """Within a town's wall nobody may put panels on a roof."""
+    """Within a town's wall nobody may put panels on a roof, or build in another way than the neighbours."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "city_wall"]
-    if sum(q.length for q in walls) < 400:
+    if not 400 < sum(q.length for q in walls) < 9000:  # (a wall as long as Xi'an's has a city of today within it)
         return 0
     rim, n = shapely.concave_hull(shapely.union_all(walls), ratio=.3).buffer(5), 0
     for i, (p, g, near, *rest) in enumerate(raw):
