@@ -1018,11 +1018,11 @@ def canopy(j, M, look, rng):
     A, g = j.poly.area, j.ground
     H = mapped(j) or (j.height if j.laser is not None else 2.7 if A < 45 else 3.6 if A < 160 else 5.2)
     H = float(np.clip(H, 2.3, 40))
-    t = 0.16 if A < 45 else 0.55 if A < 160 else 0.8
+    t = 0.16 if A < 45 else 0.24 if A < 160 else 0.8
     p = j.poly.simplify(0.2)
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
-    if shape in ("gabled", "hipped") or shape is None and A < 60 and j.where in ("alps", "north", "mountain", "japan"):
+    if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)
         ang, L, W = roofs.principal(p)
         m = ms.gable(p, g + H - 0.25, g + H - 0.12, 0.28 * W, ang, hipped=shape == "hipped")
         S = ms.sides(j, [m], m, None, M, TIMBER)

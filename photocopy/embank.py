@@ -819,6 +819,14 @@ def cut(w):
     return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
 
 
+def _worn(trim: str, wall: str) -> str:
+    """The coping of a quay that people sit and haul ropes on: hardly paler than the wall, and grayer."""
+    a, b = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in (trim, wall))
+    m = [.45 * x + .55 * y for x, y in zip(a, b)]
+    gray = sum(m) / 3
+    return "#" + "".join(f"{round((.55 * x + .45 * gray) * .97):02x}" for x in m)
+
+
 def stone(where: str, plain, p: dict | None = None):
     """What such walls are built of there. One river is walled in one stone: `kin` keeps its pieces alike."""
     from . import facades as fa
@@ -828,6 +836,7 @@ def stone(where: str, plain, p: dict | None = None):
         "germany": (("#9a9184", "#a3988a", "#8d8477"), fa.ASHLAR, ("#b1aaa0",)), "alps": (("#918b80", "#9d978c"), fa.ASHLAR, ("#aaa59b",)), "east_europe": (("#978e80", "#a1998b"), fa.ASHLAR, ("#b1aa9e",)), "balkans": (("#b3a88f", "#a79c85"), fa.ASHLAR, ("#c2b9a5",)),
         "greece": (("#b9ae98", "#ada38f"), fa.ASHLAR, ("#cbc3b2",)), "levant": (("#c2ae88", "#b7a480"), fa.ASHLAR, ("#cdbd9c",)), "caucasus": (("#94897a", "#8a8073"), fa.ASHLAR, ("#aca497",)),
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))
+    trim = tuple(_worn(t, walls[0]) for t in trim)
     if p and (p.get("under") or skin == fa.ASHLAR):  # by a river it is of big blocks, black with crust and green where the water stands (viewer/src/facade.ts reads that off `stain` and `reveal`)
         return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#7d7a73",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
     return replace(plain, walls=walls, skin=skin, trim=trim, roof=("#7d7a73", "#86827a"))
