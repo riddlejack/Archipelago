@@ -53,7 +53,7 @@ export function stations(doc: WorldDoc, roads: Roads, slots: Slot[]): { list: St
     // it is mapped to a metre or two: over the kerb by more than that, and it is on the pavement; a pavement with no room for it sends it down
     const lane = b.d < road.w / 2 + 0.5 || road.walls - road.w / 2 < 3.4;
     if (lane && best && best.cost < 26 && best.to - best.from > 5 * PITCH + POST) {
-      n = at.n = Math.min(n, Math.floor((best.to - best.from - POST) / PITCH));
+      n = at.n = Math.min(n, Math.floor((best.to - best.from - POST) / PITCH + 0.01));
       at.by = { road, side, from: best.from, to: best.from + n * PITCH + POST, lane: true };
       for (const { slot, m } of kept) if (m + slot.len / 2 > at.by.from - 0.4 && m - slot.len / 2 < at.by.to + 0.4) gone.add(slot);
     } else at.by = { road, side, from: b.s - long / 2, to: b.s + long / 2, lane: false };
