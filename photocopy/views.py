@@ -329,7 +329,12 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
             seen = float(np.mean(f.sees(lips, 3.0) & (np.abs(off) < 38)))
             v = 1.6 * seen - .3 * abs(back - .6) - .002 * abs(side) - .5 * min(abs(y - foot[1] - high) / high, 1)  # level with the brink the whole curve lies open
             if seen > .4 and (best is None or v > best[0]):
-                best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .6 * high - y - EYE, d)), f
+                up = math.degrees(math.atan2(foot[1] + .6 * high - y - EYE, d))
+                if "classes" in w.data:  # at the railing, and not across the lawn from it
+                    p = frame.Look(w, f.eye, yaw).seen(yaw, max(up - 3, -22))
+                    v -= 2 * max(p.floor - .08, 0) + 3 * p.near
+                if best is None or v > best[0]:
+                    best = v, x, z, yaw, up, f
     if best is None:
         return []
     v, *spot = best
@@ -825,10 +830,12 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     own = _home(w) if w.data.get("asked") else []
     home = own[0][-1] if own else None
-    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach) + _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own + _keep(w, castle, stood, reach) + _thing(w, reach) + _mountain(w, stood, reach):
+    hung = _falls(w, reach, stood) + _bridges(w, stood, reach)  # (the heights know neither a sheet of water nor a deck: to them such a picture is all sky)
+    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach) + hung + _sights(w, stood, reach) + own + _keep(w, castle, stood, reach) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"), *down)))
+    hung = {(r[1], r[2]) for r in hung}
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
@@ -851,7 +858,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
             if name == getattr(castle, "name", None):  # what people come for stands in the middle half, on its own feet
                 off = (k[1] - yaw + 180) % 360 - 180
                 yaw, pitch = (yaw + off - float(np.clip(off, -8, 8))) % 360, min(pitch, k[4] + 16)
-        one, against = frame.better(w, dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)), lambda X, Z: _open(w, X, Z))
+        one, against = dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)), 0.0
+        if (x, z) not in hung:
+            one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z))
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))
