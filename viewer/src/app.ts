@@ -712,8 +712,8 @@ export class App {
   private reflect(way: unknown, open: boolean): void {
     const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
-    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock); this.trimmings.update(this.camera, this.clock); this.screens.update(this.clock); }
-    const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors);
+    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock); this.trimmings.update(this.camera, this.clock); this.screens.update(this.clock, this.eye); }
+    const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
     if (!n) return;
     const also = this.camera.userData.also, whole = still || n > 1;
     const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v); this.trees.update(v); this.plants.update(v); this.rocks.update(v); } : null;
@@ -756,7 +756,7 @@ export class App {
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;
     this.street.update(this.camera, this.clock);
     this.trimmings.update(this.camera, this.clock);
-    this.screens.update(this.clock);
+    this.screens.update(this.clock, this.eye);
     this.fountains.update(this.camera, this.clock);
     this.sails.update(this.camera, this.clock);
     this.rooftops.update(this.camera);

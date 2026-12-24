@@ -67,7 +67,9 @@ class CityNode extends THREE.TempNode {
       to.assign(c.to);
     });
     const all = vec3(pmremTexture(env.value, to, rough)).toVar();
-    If(share.mul(sky).greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), share.mul(sky))); });
+    // (too far up the street to have what stands across from it in the picture, a pane has the sky, and makes up the houses itself: not the boards round the eye)
+    const open = max(share.mul(sky), on.mul(oneMinus(smoothstep(0.35, 0.6, rough))).sub(share).max(0)).toVar();
+    If(open.greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), open)); });
     return all;
   }
 }
@@ -91,6 +93,7 @@ export class Probe {
   private stale = true;
   /** how wide the eye was open for the picture */
   private open = 0;
+  private wide = 1;
   private settling = 0;
   private frame = 0;
 
@@ -120,8 +123,10 @@ export class Probe {
   }
 
   /** How many squares to draw now: all for a picture to keep, one in some frames for whoever walks. `high`: the eye over the street; null where there are no houses. */
-  due(eye: THREE.Vector3, high: number | null, still: boolean, wait: boolean): number {
+  due(eye: THREE.Vector3, high: number | null, still: boolean, wait: boolean, eased = 1): number {
     this.frame++;
+    // (boards are held back by how wide the eye was open: once it has got used to a shaded street they would burn in every pane)
+    if (!this.next && Math.abs(Math.log2(eased / this.wide)) > 0.5) this.stale = true;
     if (high === null || high > LOW) {
       if (this.much.value) { this.much.value = 0; on.value = 0; this.next = 0; this.was.x = 1e9; this.lay(1); }
       return 0;
@@ -138,7 +143,7 @@ export class Probe {
   draw(scene: THREE.Scene, eye: THREE.Vector3, n: number, exposure: number, eased: number, dark: number, hide: THREE.Object3D[], look: ((c: THREE.PerspectiveCamera) => void) | null, way: unknown): void {
     const c = this.camera, t = this.round, r = this.renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, bg = scene.background, clear = r.getClearColor(new THREE.Color() as never), alpha = r.getClearAlpha();
     const shown = hide.map((o) => o.visible), lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
-    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.cap.value = (0.6 + 2.4 * dark) / (exposure * eased); } // (a lit board is dimmer than a wall in the sun: by day no pane shows it glowing)
+    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.wide = eased; this.cap.value = (0.6 + 2.4 * dark) / (exposure * eased); } // (a lit board is dimmer than a wall in the sun: by day no pane shows it glowing)
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
