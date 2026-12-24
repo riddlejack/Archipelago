@@ -245,6 +245,6 @@ def test_no_trunk_stands_in_the_road():
     road = shapely.LineString([(-50, 0), (50, 0)])
     T = np.array([[0, 2.9, 18, 5], [10, -.5, 18, 5], [20, 6, 18, 5], [30, 2.9, 18, 9]], np.float32)
     P = trees.off_road(T, np.array([True, True, True, False]), [(road, 4.1)])
-    assert abs(P[0, 1] - 4.15) < 1e-3 and P[0, 3] == 5
+    assert abs(P[0, 1] - 4.15 - .022 * 18) < 1e-3 and P[0, 3] == 5
     assert P[1, 3] == 0
     assert (P[2:] == T[2:]).all()

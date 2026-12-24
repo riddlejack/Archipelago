@@ -368,7 +368,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.84, 0.05, 0.4][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
     // of oneself: no head, chest or bag, but both arms from near the shoulder on. (In the pose of the mould they hang a little out, so a slanting line parts them from the ribs.)
     const off = length(cameraPosition.sub(positionWorld)).toVar(), ribs = float(0.118).add(float(1.4).sub(q.y).mul(0.141));
-    gone.assign(gone.or(off.lessThan(blind).and(off.lessThan(0.47).or(part.equal(Part.STRAP)).or(part.equal(Part.BAG)).or(q.y.greaterThan(1.33)).or(q.y.greaterThan(0.93).and(part.notEqual(Part.SLEEVE)).and(abs(q.x).lessThan(ribs))))));
+    gone.assign(gone.or(off.lessThan(blind).and(off.lessThan(select(part.equal(Part.SLEEVE), float(0.12), float(0.47))).or(part.equal(Part.STRAP)).or(part.equal(Part.BAG)).or(q.y.greaterThan(1.33)).or(q.y.greaterThan(0.93).and(part.notEqual(Part.SLEEVE)).and(abs(q.x).lessThan(ribs))))));
     if (near) gone.assign(gone.or(frontFacing.not().and(part.notEqual(Part.DRAPE)).and(part.notEqual(Part.SKIRT))));
     if (level > 1) return gone.not();
     gone.assign(gone.or(part.equal(Part.HAT).and(vU.x.greaterThan(1.2))));

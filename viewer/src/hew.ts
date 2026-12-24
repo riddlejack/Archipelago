@@ -20,7 +20,7 @@ export interface HewDoc {
 }
 
 /** metres from the eye within which a square is at most so wide */
-const RINGS: readonly [number, number][] = [[130, 0.65], [220, 1.3], [360, 2.6]];
+const RINGS: readonly [number, number][] = [[45, 0.3], [130, 0.65], [220, 1.3], [360, 2.6]];
 /** and past those, out to where a ledge is still a few pixels of an outline; a mesh coarser than that keeps its own squares */
 const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
 const CUTS = 8;
@@ -102,13 +102,13 @@ function slabs(doc: HewDoc): (x: number, y: number, z: number, cell: number, n: 
   }
 }
 
-/** Metres to a pixel of the ledges read off photographs, and how many directions the stone is laid along (photocopy/strata.py). */
-const LEDGE = 0.25, WAYS = 8;
+/** How many directions the stone is laid along (photocopy/strata.py). */
+const WAYS = 8;
 
 /** How far the beds of a photographed wall stand out, metres, where its picture shows them light and dark: the same picture in the same place as the
  *  shader hangs it (stone.ts). `way` is where the wall looks and how much of the second picture it wears, `who` the two of them. */
 export function shown(S: StoneDoc, bytes: Uint8Array): (x: number, y: number, z: number, way: number[], who: number[], cell: number) => number {
-  const size = S.ledges!.size, from: number[] = [];
+  const size = S.ledges!.size, LEDGE = S.ledges!.px ?? 0.25, from: number[] = [];
   size.reduce((n, [w, h], i) => { from[i] = n; return n + w * h; }, 0);
   const read = (i: number, px: number, u: number, y: number, round: boolean): number => {
     const [w, h] = size[i], k = px / LEDGE, r0 = (Math.abs(S.top - y) / LEDGE) % (2 * h), r = clamp(Math.min(r0, 2 * h - r0) - 0.5, 0, h - 1.001), c0 = u * k - 0.5;
@@ -324,6 +324,9 @@ export class Hew {
   /** its beds stand on end, or it has none: it comes away in blocks that are pushed straight out of the wall, not level */
   private readonly ends: boolean;
   private readonly blocks: Blocks;
+  /** metres in and out at most. A wall whose mesh is set out in blocks already only has its edges sharpened: moved as far again, its blocks hang over each
+   *  other, and all that is seen of them are undersides */
+  private readonly most: readonly [number, number];
   private readonly last = new THREE.Vector3(1e9, 0, 0);
   private todo: Tile[] = [];
   /** triangles that have been added */
@@ -335,6 +338,7 @@ export class Hew {
     const broken = !doc.lie && Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0) < 0.1;
     this.blocks = doc.lie || broken ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
     this.ends = !!doc.lie || broken;
+    this.most = doc.blocks && this.ends ? [0.45, 0.6] : [2, 2.6];
     this.carve = carver(doc, this.blocks, this.ends);
   }
 
@@ -465,7 +469,7 @@ export class Hew {
       } else { dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat; }
       if (!still && much > 0) {
         const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, this.ends ? [dir[o], dir[o + 1], dir[o + 2]] : N), room = Math.min(far * 0.45 * ease(far), this.free(x, y, z));
-        push[id] = clamp(d, -Math.min(2, room), Math.min(2.6, room)) * much;
+        push[id] = clamp(d, -Math.min(this.most[0], room), Math.min(this.most[1], room)) * much;
         dark[id] = h * Math.min(1, room) * much;
       }
       if (!still && this.ledges && W && O && seen > 0.02 && steep > 0) {

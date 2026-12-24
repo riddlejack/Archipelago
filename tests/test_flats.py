@@ -67,3 +67,33 @@ def test_a_scrap_of_a_far_crown_is_as_far_as_its_wood():
     q[120:, 20:60] = 1 / 12  # and a post that stands before it
     out = unfold._of_the_wood(q, q > 0)
     assert np.allclose(out[96:102, 200:206], 1 / 130) and np.allclose(out[120:, 20:60], 1 / 12)
+
+
+def test_a_scar_on_a_bluff_lies_bare_as_the_photo_has_it():
+    w, u, river = place()
+    g = w.grids[0]
+    x, z = np.broadcast_arrays(*g.centres())
+    w.ground[0] = np.where(z < -141, 1 + .7 * (-141 - z), w.ground[0]).astype(np.float32)  # over the river a slope climbs
+    c = u["camera"] = Camera(W, H, x=0.0, y=31.0, z=0.0, yaw=0.0, pitch=0.0, f=600.0)
+    r, q = np.mgrid[0:H, 0:W]
+    ray = c.rays(np.column_stack([q.ravel() + .5, r.ravel() + .5]))
+    t = np.linspace(1, 320, 1400)
+    depth = np.full(H * W, np.inf)
+    for s in t[::-1]:  # the slope as a ray meets it first
+        P = c.position + ray * s
+        top = np.where(P[:, 2] < -141, 1 + .7 * (-141 - P[:, 2]), 0.0)
+        depth = np.where(P[:, 1] <= top, s, depth)
+    P = c.position + ray * np.where(np.isfinite(depth), depth, 0)[:, None]
+    land = np.where(np.isfinite(depth), 1 / np.maximum(depth * (ray @ -c.rotation()[:, 2]), 1e-6), 0).reshape(H, W).astype(np.float32)
+    water = ((P[:, 2] < -40) & (P[:, 2] > -140)).reshape(H, W)
+    u = dict(land=land, free=land, camera=c, river=water, wet=water)
+    scar = (np.abs(P[:, 0]) < 12).reshape(H, W) & np.isfinite(depth).reshape(H, W) & ~water
+    image = np.where(scar, 190, 40).astype(np.uint8)
+    assert flats.lay(w, "old", u, image, log=lambda *_: None)
+    K = w.data["classes"][0][::2, ::2]
+    seen = (z < -146) & (z > -165)
+    assert (K == surface.SOIL)[seen & (np.abs(x) < 9)].mean() > .8 and not (K == surface.SOIL)[seen & (np.abs(x) > 16)].any()
+    on = flats.bared(w, "old", np.array([[0., 0, z] for z in range(-162, -148, 2)] + [[40., 0, -152], [900., 0, 0]]))
+    assert on[:7].sum() > 4 and not on[7:].any()  # and no tree stands on it
+    flats.undo(w, "old" + flats.BLUFF)
+    assert not (w.data["classes"][0] == surface.SOIL).any()

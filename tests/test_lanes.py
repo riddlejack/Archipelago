@@ -207,3 +207,16 @@ def test_a_photo_of_a_road_says_what_tar_it_is():
     dark, _ = dress.tarmac({"a": ground | {surface.ASPHALT: (.5, 0., 0., 21000, 0., 0.)}}, laid)
     assert sure > .8 and .12 < pale.mean() < .17 and dark.mean() < .06 and np.ptp(pale) < .03
     assert dress.tarmac({"a": ground}, laid) is None and dress.tarmac({"a": ground | {surface.ASPHALT: (1.6, 0., 0., 300, 0., 0.)}}, laid) is None
+
+
+def test_a_private_road_is_told_to_the_viewer():
+    from types import SimpleNamespace
+
+    from photocopy import bundle
+    line = np.column_stack([np.linspace(0, 40, 5), np.zeros(5), np.zeros(5)])
+    of = lambda rules: SimpleNamespace(name=None, props={"class": "residential", "subtype": "road", "access_restrictions": rules}, geom=shapely.LineString(line[:, [0, 2]]))
+    w = SimpleNamespace(data=dict(near={}))
+    own = [dict(access_type="allowed", when=dict(recognized=["as_private"]), between=None)]
+    assert bundle._street(w, of(own), "residential", None, line)["v"] == 1
+    assert "v" not in bundle._street(w, of(None), "residential", None, line)
+    assert "v" not in bundle._street(w, of([dict(access_type="designated", when=dict(recognized=None, mode=["hgv"]))]), "residential", None, line)

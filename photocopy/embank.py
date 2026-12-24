@@ -83,9 +83,15 @@ def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
     runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
     shapes = [f.geom for f in water if f.geom.geom_type in ("Polygon", "MultiPolygon") and (
         f.props.get("subtype") in sorts or f.props.get("subtype") == "water" and f.geom.intersection(runs).length > max(8, .5 * math.sqrt(f.geom.area)))]
-    if not shapes:
+    # a lake's shore shelves, but not where somebody built out into it: a pier, or a promenade along the front
+    lakes = [f.geom for f in water if f.props.get("subtype") in ("lake", "water", "reservoir") and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2e4] if wet is not None else []
+    built = [(f.geom.buffer(1), 1) for k in ("land_use", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") in ("pedestrian", "plaza", "pier", "quay") and f.geom.area > 0]
+    front = np.zeros((g.n, g.n), bool)
+    if lakes and built:
+        front = (surface.rasterize([(q, 1) for q in lakes], g) > 0) & ndimage.binary_dilation(surface.rasterize(built, g) > 0, iterations=max(1, round(6 / g.cell)))
+    if not shapes and not front.any():
         return np.ones((g.n, g.n), np.float32), np.zeros((g.n, g.n), bool)
-    mapped = surface.rasterize([(q, 1) for q in shapes], g) > 0
+    mapped = (surface.rasterize([(q, 1) for q in shapes], g) > 0 if shapes else np.zeros_like(front)) | front
     wet = mapped if wet is None else ndimage.gaussian_filter((wet & ndimage.binary_dilation(mapped, iterations=3)).astype(np.float32), 1.2) > .5
     d = (ndimage.distance_transform_edt(~wet) - ndimage.distance_transform_edt(wet)) * g.cell
     d = d - np.sign(d) * g.cell / 2
@@ -251,13 +257,11 @@ def lay(w) -> None:
     step &= ~_driven(w, g)
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
-    if not step.any():
-        return
-    lines = _lines(D, step, g)
+    lines = _lines(D, step, g) if step.any() else []
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
-    if fine and wet is not None and wet.any() and lines:  # and along the water, wherever a town's bank stands over it with no wall seen
+    if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
         D, edge = _mapped(w, g, town, wet)
-        have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0
+        have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
         lines += _lines(D, edge & ~have & (high > LEAST) & (high < 1e3), g)
     if not lines:
@@ -424,6 +428,17 @@ def below(w):
     y = w.ground[0][band]
     foot[band] = (v[band] < 0) & k["good"][i] & (y < (k["top"][i] + k["foot"][i]) / 2)
     return foot
+
+
+def cut(w):
+    """The ground a wall stands on, with the ramp that is hidden behind it: no paving is to be laid over it in one piece, or the terrace's
+    stone would hang down through the wall to the foot of it. None without walls."""
+    close, out = w.data.get("close"), []
+    for ln, *_ in w.data.get("embanked") or []:
+        near = close is not None and close["grid"].contains(ln[:, 0], ln[:, 1], 1).all()
+        for side in (-.55, .35) if near else (-2.3, .9):  # the high ground lies to the line's right
+            out.append(shapely.LineString(ln).buffer(side, cap_style="flat", join_style="mitre", single_sided=True))
+    return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
 
 
 def stone(where: str, plain):

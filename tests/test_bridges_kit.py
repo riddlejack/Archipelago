@@ -29,6 +29,27 @@ def built(b, make=None):
     return M
 
 
+def test_a_great_bridge_drawn_road_by_road_stands_once():
+    from dataclasses import replace
+
+    from photocopy.bridges import _once
+    def road(v, back=False, **more):
+        b = replace(bridge(L=1880.0, **facts("manhattan bridge"), **more), name="Manhattan Bridge")
+        b.c = b.c + b.n * v
+        b.more["half"] = 18.1
+        if back:
+            b.c, b.n = b.c[::-1], -b.n
+        return b
+
+    left, middle, right = road(-11, seen=True), road(0, seen=True), road(11, back=True)
+    other = replace(bridge(L=1960.0, main=486), name="Brooklyn Bridge")
+    B = [left, right, other, middle]
+    _once(B)
+    assert len(B) == 2 and B[0] is other and B[1] is middle
+    assert np.isclose(middle.y[40], 70 - 6.1) and np.isclose(middle.y[0], 70)  # the laser saw the upper roads
+    assert np.isclose(other.y[40], 70)
+
+
 def test_every_corner_knows_what_it_is_made_of():
     from photocopy import ornament
     M = kit.Kit({BLANK: (kit.ROCK, "#808080", .5), TRIM: (kit.GOLD, "#c9962f", 0)})
@@ -402,3 +423,19 @@ def test_tower_bridges_hangers_land_behind_the_parapet():
     rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - .15) < .01)
     assert rods.sum() > 30 and np.abs(v[rods]).max() < 8.7  # the parapet stands at 9
     assert m[rods][:, [1, 4]].min() >= 70  # and none hangs down over the edge
+
+
+def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
+    from photocopy import galata
+    b = bridge(L=490.0, half=21.0, **{k: v for k, v in facts("galata (bridge|k[öo]pr)").items() if k not in ("half", "road")})
+    b.low = np.full(80, -12.0)
+    b.more["on"] = np.full(80, True)
+    b.y = np.full(80, 3.0)
+    galata.profile(b)
+    assert np.isclose(b.y[[0, -1]], 3.0).all() and 8 < b.deck(245) < 9
+    M = built(b, greats.MAKE["galata"])
+    P = np.asarray(M.P)
+    s = (P[:, [0, 2]] - b.c[0]) @ [.6, .8]
+    under = (P[:, 1] > .5) & (P[:, 1] < 4)
+    assert under[np.abs(s - 245) < 38].sum() == 0 and under[np.abs(s - 120) < 30].sum() > 500  # ships pass in the middle, and beside it people eat
+    assert P[:, 1].max() > b.deck(245) + 9  # the towers

@@ -27,13 +27,16 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     return l[l.length - 1];
   };
   const put = (x: number, z: number, k: Kind, size: number, gap: number, wide = 1) => {
-    const [lo, hi] = k.h, h = Math.max(1, (lo + (hi - lo) * (0.35 * rnd() + 0.65 * Math.sqrt(rnd()))) * size);
+    const [lo, hi] = k.h, wild = Math.max(1, (lo + (hi - lo) * (0.35 * rnd() + 0.65 * Math.sqrt(rnd()))) * size);
+    // a forest giant stays small where its roots lie under a town's paving
+    const h = wild > 13 && kit.kind !== 'wild' && pent(x, z) ? 13 + (wild - 13) * 0.3 : wild;
     T.push({ x, z, k, h, r: h * k.r * (0.85 + 0.3 * rnd()) * wide, s: gap, d: x * x + z * z, c: 0.86 + 0.28 * rnd() });
   };
   const H = RINGS[0].half, near = on.classes[0], mid = on.classes[1], M = RINGS[1].half, cls = (x: number, z: number): number => { const e = Math.max(Math.abs(x), Math.abs(z)); return e < H ? near[Math.floor((z + H) * 2) * 2048 + Math.floor((x + H) * 2)] : e < M ? mid[Math.floor((z + M) / 8) * 1024 + Math.floor((x + M) / 8)] : BED; };
   const built = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < H && on.low[Math.floor(z + H) * 1024 + Math.floor(x + H)] === 255;
   // no crown through a wall
   const clear = (x: number, z: number, r: number): boolean => { if (Math.max(Math.abs(x), Math.abs(z)) > H - 4) return true; for (let i = 0; i < 6; i++) if (built(x + Math.cos(i * 1.047) * r, z + Math.sin(i * 1.047) * r)) return false; return !built(x, z); };
+  const pent = (x: number, z: number): boolean => { const q = cls(x, z); return q === PAVING || q === 12 || q === 3; };
   const taken = new Set<number>(), cell = (x: number, z: number) => Math.floor((x + 6000) / 4) * 4000 + Math.floor((z + 6000) / 4);
 
   // ---- the map's own

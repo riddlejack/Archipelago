@@ -111,7 +111,7 @@ class RingMesh {
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 0 ? null : floor_, index < 3 ? grain : null, afar);
+    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 ? null : floor_, index < 3 ? grain : null, afar);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
@@ -314,6 +314,17 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const near_ = smoothstep(90, 25, dist).toVar(), shaded = smoothstep(50, 12, dist).toVar(), both = near_.mul(k).mul(oneMinus(k)).greaterThan(0.003).toVar(), ray = normalize(p.sub(cameraPosition)).toVar();
     // (one side of the two by its weight, pick.ts, or both)
     const steep = chance.on ? step(dice(0), wall).toVar() : wall;
+    // (beyond the near ring what lies on the ground is looked up only about the eye: most of it is seen from far off)
+    const still = float(1).toVar(), by = (is: N): N => (g.index === 0 ? is : is.and(still.greaterThan(0.001)));
+    if (g.index > 0) still.assign(smoothstep(260, 120, dist));
+    // the gravel of a road's shoulder is crushed fine
+    const wayside = float(0).toVar();
+    if (lying?.verges && g.index === 0) If(max(step(abs(main.sub(7)), 0.5), step(abs(other.sub(7)), 0.5)).mul(near_).greaterThan(0.003), () => {
+      for (let q = 0; q < 8; q++) {
+        const r = q % 2 ? 4 : 2, at = uv.add(vec2(Math.cos(q * 0.785) * r, Math.sin(q * 0.785) * r).div(half * 2));
+        wayside.assign(max(wayside, step(abs(textureLoad(g.classTex, ivec2(floor(at.mul(cn))).clamp(ivec2(0), ivec2(cn - 1)), int(0)).r.mul(255).sub(3)), 0.5)));
+      }
+    });
     const layer = (cls: N, on: N) => {
       const tint = vec3(0).toVar(), rel = vec4(0).toVar(), rough = float(0).toVar(), high = float(0.5).toVar(), self = vec4(0).toVar();
       If(on, () => {
@@ -330,10 +341,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         };
         If(oneMinus(steep).greaterThan(0.004), () => {
           if (!lying) return old(0, oneMinus(steep));
-          If(lying.lies(q).greaterThan(0.5), () => {
-            const g = lying.read(q, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
-            tint.addAssign(g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(mix(float(1), lying.shade(q), shaded)).mul(share)); // (what the sun cannot reach has the sky)
-            rel.addAssign(vec4(g.lean.mul(share), 0, 0));
+          If(by(lying.lies(q).greaterThan(0.5)), () => {
+            const e = lying.verges ? lying.verge(q, wayside).toVar() : q, g = lying.read(e, p.xz, dx.xz, dy.xz, ray), share = oneMinus(steep);
+            tint.addAssign(mix(vec3(1), g.tint.mul(mix(vec3(0.42, 0.46, 0.55), vec3(1), g.lit)).mul(mix(float(1), lying.shade(q), shaded)), still).mul(share)); // (what the sun cannot reach has the sky)
+            rel.addAssign(vec4(g.lean.mul(share).mul(still), 0, 0));
             rough.addAssign(g.rough.mul(share));
             high.assign(g.high);
             self.assign(vec4(g.own, lying.say(q).mul(near_).mul(share)));
@@ -343,10 +354,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
           if (!lying) return old(1, steep);
           // earth is earth on a bank too; what lies loose on it does not stay there
           const e = lying.bank(q).toVar();
-          If(lying.lies(e).greaterThan(0.5), () => {
+          If(by(lying.lies(e).greaterThan(0.5)), () => {
             const g = lying.read(e, spots[1], sx[1], sy[1], vec3(0, -1, 0));
-            tint.addAssign(g.tint.mul(steep));
-            rel.addAssign(vec4(0, 0, g.lean.mul(steep).mul(0.7)));
+            tint.addAssign(mix(vec3(1), g.tint, still).mul(steep));
+            rel.addAssign(vec4(0, 0, g.lean.mul(steep).mul(0.7).mul(still)));
             rough.addAssign(g.rough.mul(steep));
             self.assign(mix(self, vec4(g.own, lying.say(e).mul(near_)), steep));
           }).Else(() => old(1, steep));
@@ -575,7 +586,7 @@ export class Terrain {
     parts.forEach((p, i) => {
       const f = reliefs.find((q) => q.doc.ring === i), own = sheets.find((o) => o.q === f);
       if (own) {
-        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.land, [...inside], p.colour, p.cls, layers, null, i, bed, f, false, p.r, stone, afar, null, grain));
+        add(new RingMesh({ ...p.r, ...own.q.doc, colour: p.r.colour, sky: null, height: own.q.doc.height! }, own.land, [...inside], p.colour, p.cls, layers, null, i, bed, f, false, p.r, stone, afar, floor_, grain));
         inside.push(own.q.doc);
       }
       t.rings.push(add(new RingMesh(p.r, p.land, [...inside], p.colour, p.cls, layers, i === 0 ? mk : null, i, bed, own ? null : f, !!doc.paving, p.r, stone, afar, floor_, grain)));

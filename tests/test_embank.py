@@ -77,3 +77,23 @@ def test_a_wall_on_bare_rock_is_built_of_that_rock():
     grey = embank._native(SimpleNamespace(data={"rock_seen": np.array([.2, .2, .2])}))
     assert grey[1:3] == grey[3:5] and 0x70 < int(grey[1:3], 16) < 0xa0
     assert embank._native(SimpleNamespace(data={})) is None
+
+
+def test_a_pier_in_a_lake_stands_in_it_with_walls_and_the_shore_beside_it_shelves():
+    w = quay(2.0)
+    g = w.grids[0]
+    x, _ = g.centres()
+    x = np.broadcast_to(x, (g.n, g.n))
+    # the laser gave nothing back off the lake, and what is between its last returns was filled in level
+    w.data["survey"] = np.zeros((g.n, g.n), np.float32)
+    w.data["wet"][0] = w.data["water_wet"][0] = abs(x) < 30
+    w.data["water_level"] = [np.full((g.n, g.n), -1.8, np.float32)]
+    w.ground[0] = np.interp(abs(x), [20, 34], [-4, 0]).astype(np.float32)
+    w.data["near"]["water"] = [Feature(shapely.box(-30, -256, 30, 256), {"id": "l", "subtype": "lake", "class": "lake"})]
+    embank.lay(w)
+    assert not w.data["embanked"]
+    w.data["near"]["land_use"] = [Feature(shapely.box(30, -256, 41, 256), {"id": "p", "subtype": "pedestrian", "class": "pedestrian"})]
+    embank.lay(w)
+    assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) > 350
+    for line, top, foot, under, _ in w.data["embanked"]:
+        assert under and np.all(abs(line[:, 0] - 30) < 2) and np.allclose(top, 0, atol=.2) and foot.max() < -2.5
