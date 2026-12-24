@@ -1169,6 +1169,37 @@ def _standing(w: World):
         w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
 
 
+LUMP = 2.5  # metres that the ground under a house stands over all the ground round it, before it is the house
+
+
+def _under(g: Grid, h: np.ndarray, shapes: list) -> tuple[np.ndarray, int]:
+    """The ground without the great buildings that a survey took for hills. A laser's program tells roof from ground by its edges, and a dome,
+    a spire or a shell has none that it knows: there was a hill 23 m high in the Sagrada Familia, and one of 14 m came out of the Sydney Opera House."""
+    h, done = h.copy(), 0
+    for p in shapes:
+        if p.area < 120 or not p.is_valid:
+            continue
+        a, b, c, d = p.bounds
+        (r0, r1), (c0, c1) = ((int(np.clip(v, 0, g.n)) for v in q) for q in zip(g.rc(a - 45, b - 45), g.rc(c + 45, d + 45)))
+        s = np.s_[r0:r1, c0:c1]
+        if min(h[s].shape) < 8:
+            continue
+        x, z = (q[s] for q in g.centres())
+        inn = shapely.contains_xy(p, x, z)
+        off = ndimage.distance_transform_edt(~inn) * g.cell
+        near = (off > 0) & (off < 4)
+        if inn.sum() < 20 or near.sum() < 8 or np.percentile(h[s][inn], 98) - np.percentile(h[s][near], 95) < LUMP:
+            continue
+        for wide in (3, 6, 10, 15, 21, 28):  # it runs out past the walls, more or less far
+            low, rim = fill(np.where(off < wide, np.nan, h[s])), (off >= wide) & (off < wide + 3)
+            if not rim.any() or not (off >= wide + 6).any() or np.percentile((h[s] - fill(np.where(off < wide + 6, np.nan, h[s])))[rim], 98) < 1:
+                break
+        out = (off < wide) & (h[s] > low + .3)
+        h[s] = np.where(out, low, h[s])
+        done += 1
+    return h, done
+
+
 def _afloat(w: World):
     """Ships the map keeps among its buildings are no houses while the ground is made: the water goes on beneath them. Gives back what puts them back."""
     kept = {k: w.data[k]["building"] for k in ("near", "mid") if w.data[k].get("building")}
@@ -1356,6 +1387,9 @@ def build(w: World, log=None) -> World:
     w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
+    w.ground[0], lumps = _under(w.grids[0], w.ground[0], [q for f in w.data["near"].get("building", []) for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"])
+    if lumps:
+        w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     things.lands(w)
     shelf.cut(w)
