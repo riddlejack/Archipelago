@@ -220,7 +220,7 @@ export class Screens {
       // photographs have lights in them that are brighter than paper: what is nearly white goes beyond it, after dark till it burns out as it does in
       // any photo of such a square, the middle stays (and what is dark is a
       // little darker, as on any wall of diodes)
-      const top = max(c.r, max(c.g, c.b)), pale = min(c.r, min(c.g, c.b)).toVar(), full = c.mul(top.mul(top).mul(top).mul(0.9).add(pale.mul(pale).mul(pale).mul(dark).mul(1.5)).mul(oneMinus(blade)).add(1));
+      const top = max(c.r, max(c.g, c.b)), pale = min(c.r, min(c.g, c.b)).toVar(), full = c.mul(top.mul(top).mul(top).mul(0.9).add(pale.mul(pale).mul(pale).mul(dark).mul(0.7)).mul(oneMinus(blade)).add(1));
       // a diode looks straight ahead, and is dimmer from the side
       const square = clamp((positionViewDirection as N).dot(ahead), 0, 1), side = mix(float(0.6), float(1), smoothstep(0.05, 0.62, square)), dim = mix(float(1), side, lit.mul(oneMinus(blade)));
       // panels as big as a door never match to a hair, and between two there is a gap as fine as one
@@ -231,7 +231,7 @@ export class Screens {
         const from = float(0.5).sub(fract(block).sub(0.5).abs()).mul(vec2(0.254, 0.127)), wide = max(fwidth(s.metres.x), fwidth(s.metres.y)), joint = smoothstep(0.0025, wide.add(0.004), min(from.x, from.y)).toVar();
         return c.mul(mix(float(0.9), clear.mul(mix(float(0.42), float(1), joint)), smoothstep(0.06, 0.02, wide))).mul(dim).mul(mix(float(0.95), float(1.25), dark)).mul(s.on).mul(this.screen);
       }
-      const strong = mix(mix(float(0.92), float(2.1), dark), mix(float(0.22), float(1.15), dark), blade);
+      const strong = mix(mix(float(0.92), float(1.9), dark), mix(float(0.22), float(1.15), dark), blade);
       const lamps = mix(float(1.15), float(0.5), s.uv.y).mul(dark).mul(0.55); // lamps on arms over a printed one
       return full.mul(mix(dots, float(1), blade)).mul(mix(off, float(1), blade)).mul(seam).mul(dim).mul(select(lit.greaterThan(0.5), strong, lamps)).mul(s.on).mul(this.screen);
     })();
