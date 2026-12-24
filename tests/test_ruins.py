@@ -35,3 +35,12 @@ def test_a_town_with_history_keeps_its_roofs():
     assert ruins.fell(w) == 0 and len(w.data["near"]["building"]) == 1
     assert ruins.fell(world(building=[HOUSE(0)], place=sights[:2], segment=[])) == 0
     assert ruins.fell(world(building=[HOUSE(0, **{"class": "ruins"})], segment=[])) == 1
+
+
+def test_nobody_lights_the_lanes_of_a_dead_city():
+    w = world(building=[HOUSE(12 * i, 8 * k, **{"class": "ruins"}) for i in range(4) for k in range(3)], segment=[])
+    assert ruins.fell(w) == 12
+    (x, z, r), = w.data["dark"]
+    assert abs(x - 22) < 5 and abs(z - 11) < 5 and 50 < r < 90
+    few = world(building=[HOUSE(0, **{"class": "ruins"})], segment=[])
+    assert ruins.fell(few) == 1 and "dark" not in few.data
