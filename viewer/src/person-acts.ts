@@ -221,8 +221,8 @@ const inRobe = (how: Laying, w: 1 | -1) => act(20, 14 + (how.charCodeAt(0) + (w 
 const mouth = (p: Pose): P3 => p.on(BONE.HEAD, [0, 1.553, 0.10]);
 
 /** The same on broad steps: the seat is STAIR above the feet, which stand a tread or two farther down. */
-export const STAIR = 0.37;
-const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.07; m(p, u); };
+export const STAIR = 0.37, /** … and their heels are so far ahead of it */ HEEL = 0.53;
+const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.15; m(p, u); };
 
 const SEATS = {
   sit: act(20, 14, (p, u) => { seated(p, u); p.lap(L, 0.56, 0.45); p.lap(R, 0.50, 0.7); }),
@@ -808,13 +808,13 @@ const riding = (race: boolean): Make => (p, u) => {
   }
 };
 
-/** Upright on a seat with both hands on the bars. `down`: standing, and the feet are on the road. */
+/** Upright on a seat with both hands on the bars. `down`: waiting, still in the saddle, with one foot on the road and the other on its peg. */
 const mounted = (at: Ride, down: boolean): Make => (p, u) => {
   const n = 0.004 * sin(u);
-  p.trunk([0, at.seat[0] + (down ? 0.09 : 0.115), at.seat[1] + (down ? 0.06 : 0)], [0, at.lean * 0.7], [0, at.lean + 0.06 + n], [down ? 0.22 * sin(u) : 0.05 * sin(u), 0.04]);
+  p.trunk([down ? -0.02 : 0, at.seat[0] + (down ? 0.105 : 0.115), at.seat[1]], [0, at.lean * 0.7], [0, at.lean + 0.06 + n], [down ? 0.22 * sin(u) : 0.05 * sin(u), 0.04]);
   for (const i of [L, R]) {
     const s = SIDES[i];
-    if (down) p.step(i, [0.27, ANKLE, at.seat[1] + 0.12], 0.25, 0, 0, [0.35, 0.3, 1]);
+    if (down && i === L) p.step(i, [0.30, ANKLE, at.seat[1] + 0.2], 0.25, 0, 0, [0.35, 0.3, 1]);
     else p.step(i, [at.foot[0], at.foot[1] + ANKLE, at.foot[2] - 0.05], 0.14, at.foot[2] > 0 ? -0.1 : 0.05, 0, [0.12, 0.6, 1]);
     p.grip(i, [s * at.hand[0], at.hand[1], at.hand[2]], [1, 0.1 * s, -0.35 * s], [0, -1, -0.2], [0.7, -0.6, -0.5]);
   }
