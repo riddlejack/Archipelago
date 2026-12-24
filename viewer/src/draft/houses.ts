@@ -471,6 +471,27 @@ function roads(plot: Plot): Cells<Line> {
   return cells;
 }
 
+/** Nobody builds a wall of fifty metres in one plane: a long front that the map draws as one line steps back a little, stretch by stretch, and forward
+ *  again. It goes inward, so that nothing comes to stand on the pavement. */
+function setBack(l: Lot, edges: Edge[]): { rings: number[][]; edges: Edge[] } | null {
+  const long = (e: Edge): boolean => e.beside < 0 && e.L > 42 && l.area / e.L > 9;
+  if (l.rings.length > 1 || edges.length > 24 || !edges.some(long)) return null;
+  const ring: number[] = [], out: Edge[] = [], in_ = 0.45 + 0.5 * roll(l.seed, 51);
+  const wall = (e: Edge, x: number, z: number, dx: number, dz: number, L: number): void => { ring.push(x, z); out.push({ ...e, x, z, dx, dz, L }); };
+  for (const e of edges) {
+    if (!long(e)) { wall(e, e.x, e.z, e.dx, e.dz, e.L); continue; }
+    const n = 2 * Math.max(1, Math.round((e.L / (13 + 5 * roll(l.seed, 52)) - 1) / 2)) + 1, w = e.L / n, ix = e.dz * in_, iz = -e.dx * in_;
+    for (let i = 0; i < n; i++) {
+      const x = e.x + e.dx * w * i, z = e.z + e.dz * w * i;
+      if (i % 2 === 0) { wall(e, x, z, e.dx, e.dz, w); continue; }
+      wall(e, x, z, e.dz, -e.dx, in_);
+      wall(e, x + ix, z + iz, e.dx, e.dz, w);
+      wall(e, x + ix + e.dx * w, z + iz + e.dz * w, -e.dz, e.dx, in_);
+    }
+  }
+  return { rings: [ring], edges: out };
+}
+
 export async function houses(plot: Plot): Promise<Part> {
   const said = lots(plot);
   main(said, plot, roads(plot));
@@ -600,8 +621,8 @@ export async function houses(plot: Plot): Promise<Part> {
     f[11] = 0; f[32] = ground; f[34] = FIELDSTONE.test(kit.cc) ? lo : Math.max(lo, ground - 0.55); f[35] = l.far < 2 ? 1 : 0; f[36] = l.told ? 0.5 : 0; f[39] = roll(l.seed, 16);
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
-    const hung = l.from > 1;
-    made.push({ rings: l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
+    const hung = l.from > 1, stepped = roof === 'flat' && l.far < 2 && !l.part && !hung && !l.open && eave > 7 && !GLAZED.test(k.family) ? setBack(l, edges) : null;
+    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
     owner.push(l);
   });
   // ---- which way each wall looks
