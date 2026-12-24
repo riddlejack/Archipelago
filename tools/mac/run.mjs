@@ -8,7 +8,7 @@
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
 // "say": ["a.trimmings.letters.waiting"] with "opens" gives back what these come to twenty seconds after the place showed; `a` is window.photocopy.
 // "changes": [0.6, 0.55] with "opens": the place held still, drawn at the first sharpness until it has settled and then at the second: NAME-changes-1.jpg is
-// the first frame after, -2 the third, -settled what it comes to; -anew-1 and -2 the same with the memory of the frames before thrown away at the change.
+// the first frame after, -2 the third, -settled what it comes to; -anew-1 and -2 the same with the memory of the frames before thrown away at the change. (Lit boards, clouds and the brightness go on meanwhile: compare a still wall.)
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
