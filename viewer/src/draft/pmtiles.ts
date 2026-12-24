@@ -29,9 +29,16 @@ export function door(url: string, at: number): (go: number) => string {
   return (go) => { if (go && own !== url) shut.add(host); return shut.has(host) ? url : own; };
 }
 
-/** A piece of a file. `later`: what else is asked for of the same store comes before it. */
-export const piece = (url: string, at: number, size: number, signal?: AbortSignal, later = false): Promise<ArrayBuffer> =>
-  ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(later ? { priority: 'low' as const } : {}) }, door(url, at));
+/** A piece of a file. `later`: what else is asked for of the same store comes before it.
+ *  A PIECE CAN COME SHORT, and nothing says so: the street plan and the draft ask for the same tiles at the same time, Chrome's own store then fetches only what
+ *  it lacks, up to the next 4096 bytes, and now and then hands over that much and no more (seen in 11 of 24 openings of Soho; the draft ended there, with "Failed to
+ *  fetch", for that is what a cut gzip is called). So its length is looked at, and a short one is fetched once more past that store. A file that is itself shorter
+ *  than what was asked for comes short twice, and is taken as it is. */
+export async function piece(url: string, at: number, size: number, signal?: AbortSignal, later = false): Promise<ArrayBuffer> {
+  const get = (cache?: RequestCache) => ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal, ...(cache ? { cache } : {}), ...(later ? { priority: 'low' as const } : {}) }, door(url, at));
+  const b = await get();
+  return b.byteLength < size ? get('no-store') : b;
+}
 
 /** Where a tile comes in the file's order: along a Hilbert curve, zoom after zoom. */
 export function tileId(z: number, x: number, y: number): number {
