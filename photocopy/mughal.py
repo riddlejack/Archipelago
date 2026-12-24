@@ -135,23 +135,34 @@ def _vine(W: Wall, field, mid: float, w: float) -> None:
         W.wear(plaster(colour))
         o.pane(W.M, [W.put(mid + side * (c[0] + u - mid), c[1] + v, s) for u, v in pts], BLANK, W.put(mid, c[1], -1))
 
+    kite = lambda k: [(0, 0), *((q * math.cos(t), q * math.sin(t)) for t, q in ((.4 * math.pi * k - .628, .52), (.4 * math.pi * k, 1), (.4 * math.pi * k + .628, .52)))]
     hand = []
     for i, (x, y, r) in enumerate(rounds):
         near = min(range(i), key=lambda j: math.hypot(x - rounds[j][0], y - rounds[j][1]) - rounds[j][2] - r, default=None)
         way = 1 if near is None else -hand[near]
         hand.append(way)
         start = -math.pi / 2 if near is None else math.atan2(rounds[near][1] - y, rounds[near][0] - x)
-        t = np.linspace(0, 1, 17 if r > .05 * w else 11)
-        a, q = start + way * t * 1.45 * o.TAU, r * (1 - .62 * t ** .9)
+        big = r > .045 * w
+        t = np.linspace(0, 1, 15 if big else 10)
+        a, q = start + way * t * (1.12 if big else .95) * o.TAU, r * (1 - .70 * t ** 1.25)
+        P_ = np.column_stack([x + q * np.cos(a), y + q * np.sin(a)])
+        if near is not None:  # it leaves the older round's own stem, so that all is one plant
+            u = rounds[near]
+            P_ = np.vstack([[u[0] + (x - u[0]) * .80 * u[2] / math.hypot(x - u[0], y - u[1]), u[1] + (y - u[1]) * .80 * u[2] / math.hypot(x - u[0], y - u[1])], P_])
         for side in (-1, 1):
-            band(np.column_stack([x + q * np.cos(a), y + q * np.sin(a)]), max(.12 * r, .008 * w), STEM, side)
-            f = .30 * r
-            shape((x, y), [(f * (1 if k % 2 else .55) * math.cos(k * math.pi / 5), f * (1 if k % 2 else .55) * math.sin(k * math.pi / 5)) for k in range(10)], FLOWER, side)
-            for k, out in ((4, 1), (8, -1), (12, 1)) if r > .05 * w else ((4, 1), (7, -1)):  # leaves, turned out from the stem and back along it
-                b, d = a[k] + way * .5 * math.pi - way * out * .7, .34 * r
+            band(P_, max(.075 * r, .0055 * w), STEM, side)
+            n_ = len(a)
+            for k, out, size, what in ((n_ - 1, 0, .24, 1), (n_ // 6, 1, .15, 1), (n_ // 3, -1, .15, 2), (n_ // 2, 1, .17, 1), (2 * n_ // 3, 1, .13, 2)) if big else ((n_ - 1, 0, .26, 1), (n_ // 3, 1, .19, 2)):
+                c = np.array([x + q[k] * math.cos(a[k]), y + q[k] * math.sin(a[k])]) + out * .20 * r * np.array([math.cos(a[k]), math.sin(a[k])]) * (1 if out > 0 or k > 2 else 0)
+                if out > 0 and not half.contains(shapely.Point(*c).buffer(size * r * .8)):
+                    continue
+                for petal in range(5):
+                    shape(tuple(c), [(size * r * u, size * r * v) for u, v in kite(petal)], FLOWER if what == 1 else OCHRE, side)
+            for k, out in ((n_ // 5 + 1, -1), (2 * n_ // 5, 1), (3 * n_ // 5, -1), (4 * n_ // 5, 1)) if big else ((n_ // 2, 1),):  # leaves, turned out from the stem and back along it
+                b, d = a[k] + way * .5 * math.pi - way * out * .8, .24 * r
                 c = (x + q[k] * math.cos(a[k]), y + q[k] * math.sin(a[k]))
                 u, v = np.array([math.cos(b), math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
-                shape(c, [tuple(m * d * u + g * d * v) for m, g in ((0, 0), (.45, .26), (1, 0), (.45, -.26))], STEM if out > 0 else OCHRE, side, .014)
+                shape(c, [tuple(m * d * u + g * d * v) for m, g in ((0, 0), (.45, .22), (1, 0), (.45, -.22))], STEM, side, .014)
     e = field.buffer(-.010 * w)
     W.plate(e.difference(e.buffer(-.008 * w)), .014, plaster(OCHRE))
 
@@ -206,10 +217,13 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         lines = .05 * band
         across = lambda e: (lambda x, y: (x - e) / band)
         ink = lambda up: (K.INLAY, white, (1.0 if up else 0.0) + min(band / 2, .98))
+        plain = .10 * H  # the writing begins over a plain foot
         if inlaid:
+            for x in (m0, L - m0 - band):
+                W.plate(shapely.box(x, 0, x + band, plain), .09, trim, .0)
             W.plate(shapely.box(m0, top - m1 - band, L - m0, top - m1), .02, ink(False), told=lambda x, y: (y - (top - m1 - band)) / band)
-            W.plate(shapely.box(m0, 0, m0 + band, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (x - m0) / band)
-            W.plate(shapely.box(L - m0 - band, 0, L - m0, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (L - m0 - x) / band)
+            W.plate(shapely.box(m0, plain, m0 + band, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (x - m0) / band)
+            W.plate(shapely.box(L - m0 - band, plain, L - m0, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (L - m0 - x) / band)
         else:
             W.plate(r1.difference(r2), .02, trim)
         W.plate(r2.difference(r2.buffer(-max(lines, .06), join_style="mitre")), .09, trim, .01)
@@ -310,14 +324,32 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         if float(F.n @ (np.array([centre[0], centre[2]]) - F.a)) < 0:
             F.n = -F.n
         m, l, room = F.long / 2, F.long, springs - sill
-        if w > 8:  # two rows of them, one over the other
-            for y, tall, wide in ((sill, .40 * room, min(.42 * l, 3.4)), (sill + .52 * room, .36 * room, min(.38 * l, 3.0))):
-                box = shapely.box(m - .72 * wide, y, m + .72 * wide, y + 1.16 * tall)
-                F.plate(shapely.box(.06 * l, y, .94 * l, y + 1.22 * tall).difference(box), .10, trim, .0)
-                if i == 1 and open_ and y == sill:
-                    continue
-                _screen(F, m, y + (.02 if y == sill else .12 * tall), wide, tall, trim, .02, panes=True)
-            F.plate(shapely.box(0, sill + .495 * room - .15, l, sill + .495 * room + .15), .16, trim, .0)
+        if w > 8:  # in the back a door in a frame of writing and a window high over it; everything else is blind panels
+            belt = .455 * h
+            F.plate(shapely.box(0, belt - .15, l, belt + .15), .16, trim, .0)
+            bare = shapely.box(0, 0, 0, 0)
+            if i == 1:
+                wide = min(.245 * w, .5 * l)
+                bare = shapely.box(m - .98 * wide, sill, m + .98 * wide, .40 * h).union(shapely.box(m - .72 * wide, .47 * h, m + .72 * wide, .74 * h))
+                if not open_:
+                    _screen(F, m, sill + .02, wide, .265 * h, trim, .02, panes=True)
+                    e, high, thin = .90 * wide, .385 * h, .26 * wide  # a frame, a line of writing, a frame
+                    F.plate(shapely.box(m - e - .1, sill, m + e + .1, high + .1).difference(shapely.box(m - e, sill, m + e, high)), .12, trim, .0)
+                    if inlaid:
+                        F.plate(shapely.box(m - e, high - thin, m + e, high), .03, (K.INLAY, white, min(thin / 2, .98)), told=lambda x, y: (y - high + thin) / thin)
+                        for x0, x1, off in ((m - e, m - e + thin, lambda x, y: 1 - (x - m + e) / thin), (m + e - thin, m + e, lambda x, y: 1 - (m + e - x) / thin)):
+                            F.plate(shapely.box(x0, sill, x1, high - thin), .03, (K.INLAY, white, 1 + min(thin / 2, .98)), told=off)
+                _screen(F, m, .49 * h, wide, .215 * h, trim, .02, panes=True)
+            across = max(round(l / 1.5), 1)
+            for low, top_, many in ((max(1.8 / h, .11), .43, 3), (.48, min(.80, (springs - .1) / h), 2)):
+                for k in range(many):
+                    for j in range(across):
+                        x0, x1 = l * (j + .10) / across, l * (j + .90) / across
+                        y0, y1 = h * (low + (top_ - low) * (k + .06) / many), h * (low + (top_ - low) * (k + .94) / many)
+                        if shapely.box(x0, y0, x1, y1).intersects(bare):
+                            continue
+                        e = (x1 - x0) / 2
+                        F.plate(shapely.box(x0, y0, x1, y1).difference(arched((x0 + x1) / 2, .80 * e, y0 + .2 * e, y1 - .95 * e, .72 * e, 3)), .07, trim, .0)
         elif i == 1 and room > 2:
             _screen(F, m, sill + .30 * room, min(.42 * l, 1.5), min(.40 * room, 2.0), trim, .0, False)
             F.plate(shapely.box(0, sill + .2 * room - .06, l, sill + .2 * room + .06), .08, trim, .0)
@@ -384,13 +416,13 @@ def _cupola(M, p: dict) -> tuple[float, float]:
     elif d:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
         if p.get("inlay", True) and r > 4:
-            for lo, hi in ((.60, .965),):  # one band of tall petals under the dome
+            for lo, hi in ((max(.60, 1 - 3.5 / d), .965),):  # one band of tall petals under the dome, and under that the drum is plain
                 look, first = (K.INLAY, stone[1], 4 + min((hi - lo) * d / 2, .98)), len(M.F)
                 M.wear = {BLANK: look, TRIM: look}
                 o.lathe(M, (x, z), [(.93 * r + .04, y + lo * d), (.93 * r + .04, y + hi * d)], n, BLANK, sweep=o.TAU)
                 M.F[first:] = [y + lo * d] * (len(M.F) - first)  # from where the pattern counts its height
             M.wear = {BLANK: stone, TRIM: stone}
-        for k, w in ((.0, .05), (.58, .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
+        for k, w in ((.0, .05), (max(.58, 1 - 3.9 / d), .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
             o.lathe(M, (x, z), [(.93 * r, y + k * d), ((.93 + w) * r, y + k * d + .1 * w * r), ((.93 + w) * r, y + k * d + .5 * w * r), (.93 * r, y + k * d + .7 * w * r)], n, BLANK, sweep=o.TAU)
     o.lathe(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n, BLANK, sweep=o.TAU, crease=1.2)
     _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5, h)
@@ -414,7 +446,7 @@ def _chattri(M, p: dict) -> tuple[float, float]:
     stone = M.wear[BLANK]
     top, eave = (stone[0], p.get("dome", stone[1]), stone[2]), (stone[0], p.get("eave", stone[1]), stone[2])
     ring = lambda r: o.ngon((x, z), r / math.cos(math.pi / n), n, math.pi / n)
-    post, room, shaft = .055 * R + .05, .40 * H, min(.10 * R, .28)
+    post, room, shaft = .055 * R + .05, .40 * H, min(.10 * R, .28) if R < 3 else .105 * R
     fine = R > .9
     M.wear = {BLANK: stone, TRIM: stone}
     o.slab(M, ring(R * 1.06), y - .02 * H, y + .02 * H, BLANK)

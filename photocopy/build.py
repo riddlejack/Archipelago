@@ -5,8 +5,10 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
 import pickle
 import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -162,10 +164,16 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
-    try:
-        return imagery.naip(fr, grid, patience)
-    except net.Unavailable:
-        return None
+    # A world that is finished for everybody (publish.py) waits out the server's bad day: without this picture Lombard Street's red bricks were tar.
+    # The pieces that came are kept, so each round asks only for the rest
+    rounds = 5 if os.environ.get("PHOTOCOPY_THOROUGH") else 1
+    for left in reversed(range(rounds)):
+        try:
+            return imagery.naip(fr, grid, patience * (1 if rounds == 1 else 4))
+        except net.Unavailable as e:
+            if not left:
+                print(f"    | no aerial picture {2 * grid.half:.0f} m wide: {str(e)[:120]}", file=sys.stderr)
+    return None
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
@@ -368,7 +376,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             q = w.data["sheet"]["grid"]
             # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
-            aerial, slopes = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60)], 2)
+            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
             if slopes is not None:
                 w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
                 w.credits["naip"] = imagery.CREDIT["naip"]
@@ -376,7 +384,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
-            round_ = _picture_of(fr, Grid(mid, 3072), 40)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And

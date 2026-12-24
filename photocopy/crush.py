@@ -147,7 +147,7 @@ PLACES = """
 41.9058,12.4822 60 3400 .34 sights|the Spanish Steps
 41.8992,12.4768 45 2500 .34 sights|the Pantheon
 41.8990,12.4731 100 2000 .12 sights|Piazza Navona
-41.8905,12.4915 100 2400 .18 sights|the Colosseum
+41.8905,12.4915 100 1100 .18 sights|the Colosseum
 41.9060,12.4785>41.8985,12.4810 26 4500 .01 shops|Via del Corso
 41.9022,12.4568 120 1500 .07 sights|St Peter's Square
 43.7731,11.2555 60 3000 .28 sights|the cathedral of Florence
