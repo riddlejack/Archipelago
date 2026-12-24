@@ -616,6 +616,10 @@ def bared(w) -> None:
     dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
+    # Sand that is red even from the air, with gray brush and straw mixed into every square, is redder still between them (Munsell 2.5YR 4/6 to 5/8 round Uluru).
+    rust = fade * dry * np.clip((red - 1.9) / .5, 0, 1)
+    for i, part in enumerate((.13, -.10, -.18)):
+        c[..., i] *= 1 + rust * part
 
 
 def grow(w) -> None:

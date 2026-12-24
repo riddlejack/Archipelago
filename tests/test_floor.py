@@ -220,5 +220,8 @@ def test_ground_between_the_bushes_gets_back_the_light_they_took():
     spots[::12, ::12] = spots[1::12, ::12] = (.06, .08, .04)  # bushes seen one by one: the earth is laid where they stood
     plants.bared(w("desert", spots))
     assert np.allclose(spots[252, 252], spots[258, 258], rtol=.12) and spots[252, 252, 0] > 1.1 * spots[252, 252, 1]
+    rust = np.full_like(c, 1) * np.float32([.20, .084, .041])
+    plants.bared(w("desert", red := rust.copy()))
+    assert (red[..., 0] / red[..., 1]).max() > 1.1 * .20 / .084, "red sand is redder than the picture from the air, which has gray brush in every square"
     plants.bared(w("temperate", same := c.copy()))
     assert np.allclose(same, c)
