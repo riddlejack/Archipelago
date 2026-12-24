@@ -13,6 +13,7 @@ from scipy import ndimage
 
 from .camera import Camera
 SHAVED = .005  # of the photo's width: so much of a log is left along its edge where its own picture is a little crooked
+EDGE = .012  # of the photo's width: what ends so close to its side goes on beyond it
 SILVER, GREYS = np.array([.33, .30, .262]), (.045, .078)  # bare wood after some twenty winters, and between which radii in metres it has got there
 
 
@@ -450,6 +451,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         al = np.clip((((np.column_stack([xx, yy]) + 0.5) - ends[0]) @ (ends[1] - ends[0])) / ((ends[1] - ends[0]) ** 2).sum(), 0, 1)
         same = np.ones(len(yy), bool) if by_hand else np.abs(q[yy, xx] / np.polyval(line, al) - 1) < (0.12 if s.r.mean() > 2.5 * k else 0.3)  # (the distances of a thin one are half those of what is behind it)
         places.append((yy[same], xx[same]))
+        out[-1]["leaves"] = [-1 if e[0] < EDGE * W else int(e[0] > (1 - EDGE) * W) for e in (s.a, s.b)]
     whole = [a or b for a, b in zip(_built(out), [s.pop("told") for s in out])]
     for s in out:
         s.pop("stands")
@@ -461,7 +463,74 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         s["row"] = i * (ROWS + 4)
         taken[at] = 1
     strips = _of_one_wood(strips, out)
-    return out, np.concatenate(strips), taken > 0
+    return out + _runs_on(out, c, world), np.concatenate(strips), taken > 0
+
+
+def _runs_on(out: list[dict], c: Camera, world, reach: float = 45.0, panel: float = 4.2) -> list[dict]:
+    """The rest of a fence whose rails leave the photo at its side: it goes on beyond the frame the way it was going, panel by panel, with rails as high
+    over the ground as those and the wood of those, on crossed bucks if that is what holds them up and on posts if not, until there is a road,
+    water, a building or a bank too steep to build on. (Takes "leaves" out of every log: which of its ends lie at the photo's left edge, -1, or right, 1.)"""
+    from . import surface
+    left = [s.pop("leaves", [0, 0]) for s in out]
+    if not getattr(world, "grids", None):
+        return []
+    g, more, rng = world.grids[0], [], np.random.default_rng(31)
+    ground = lambda p: float(np.ravel(world.height(p[0], p[2]))[0])
+    kinds, wet = (world.data.get(k) for k in ("classes", "water_wet"))
+    ways = [(np.asarray(s["b"]) - s["a"]) / max(np.linalg.norm(np.subtract(s["b"], s["a"])), 1e-6) for s in out]
+    standing = [i for i, d in enumerate(ways) if abs(d[1]) > .7 and np.mean(out[i]["r"]) < .13]
+    for side in (-1, 1):
+        rails = [(s, np.asarray(s["b" if l[1] == side else "a"], float), d * (1 if l[1] == side else -1)) for s, l, d in zip(out, left, ways)
+                 if side in l and l[0] != l[1] and abs(d[1]) < .3 and np.mean(s["r"]) < .12 and .15 < np.asarray(s["b" if l[1] == side else "a"])[1] - ground(s["b" if l[1] == side else "a"]) < 2.2]
+        rails = [q for q in rails if np.hypot(*(q[1] - rails[0][1])[[0, 2]]) < 2.5]
+        if not rails or not standing:
+            continue
+        way = sum((q[2] for q in rails), np.zeros(3))[[0, 2]]
+        way /= max(np.hypot(*way), 1e-6)
+        at = np.mean([q[1] for q in rails], 0)[[0, 2]]
+        high = sorted({round(q[1][1] - ground(q[1]), 2): q[0] for q in rails}.items())
+        high = [h for i, h in enumerate(high) if not i or h[0] - high[i - 1][0] > .18]
+        top = high[-1][0]
+        near = sorted(standing, key=lambda i: min(np.hypot(*(np.asarray(out[i][e])[[0, 2]] - at)) for e in "ab"))[:4]
+        near = [i for i in near if min(np.hypot(*(np.asarray(out[i][e])[[0, 2]] - at)) for e in "ab") < 9]
+        if not near or top < .5:
+            continue
+        crossed = np.median([abs(ways[i][1]) for i in near]) < .985  # ten degrees off upright
+        thick = float(np.median([np.mean(out[i]["r"]) for i in near]))
+
+        def log(p, q, of, r):
+            one = dict(of, a=[round(float(v), 3) for v in p], b=[round(float(v), 3) for v in q], past=0.0)
+            k = r / max(float(np.mean(of["r"])), 1e-3)
+            return dict(one, r=[round(v * k, 4) for v in of["r"]], bend=[round(v * min(1.0, float(np.linalg.norm(np.subtract(q, p))) / max(float(np.linalg.norm(np.subtract(of["b"], of["a"]))), .1)), 4) for v in of["bend"]])
+
+        def holds(p):
+            i, j = (int(np.rint(np.ravel(v)[0])) for v in g.rc(np.array([p[0]]), np.array([p[1]])))
+            if not (1 <= i < g.n - 1 and 1 <= j < g.n - 1) or np.hypot(p[0] - c.x, p[1] - c.z) < 3 or wet is not None and wet[0] is not None and wet[0][i, j]:
+                return False
+            by = kinds[0].shape[0] // g.n if kinds is not None else 1
+            return kinds is None or int(kinds[0][i * by, j * by]) not in (surface.ASPHALT, surface.PAVING, surface.BED, surface.ROOFTOP, surface.DECK)
+
+        here, turn, gone = at, 0.0, 0.0
+        while gone < reach:
+            turn = .7 * turn + rng.normal(0, .025)
+            long = panel * rng.uniform(.9, 1.08)
+            way = np.array([way[0] * np.cos(turn) - way[1] * np.sin(turn), way[0] * np.sin(turn) + way[1] * np.cos(turn)])
+            to = here + way * long
+            y0, y1 = (ground((p[0], 0, p[1])) for p in (here, to))
+            if not all(holds(here + way * long * t) for t in (.25, .5, .75, 1)) or abs(y1 - y0) > .45 * long:
+                break
+            for h, of in high:
+                sag, past = rng.normal(0, .05, 2), way * .18
+                more.append(log((here[0] - past[0], y0 + h + sag[0], here[1] - past[1]), (to[0] + past[0], y1 + h + sag[1], to[1] + past[1]), of, float(np.mean(of["r"])) * rng.uniform(.9, 1.1)))
+            over = np.array([-way[1], way[0]])
+            for lean in ((-1, 1) if crossed else (0,)):
+                foot = to + over * lean * .55 * top + way * rng.uniform(-.06, .06) + way * .07 * lean
+                head = to - over * lean * .3 * top + way * rng.uniform(-.06, .06) + way * .07 * lean
+                tall = (1.28 if crossed else 1.12) * top * rng.uniform(.95, 1.05)
+                y = ground((foot[0], 0, foot[1]))
+                more.append(log((foot[0], y - .15, foot[1]), (head[0], y + tall, head[1]), out[near[int(rng.integers(len(near)))]], thick))
+            here, gone = to, gone + long
+    return more
 
 
 def _of_one_wood(strips: list[np.ndarray], out: list[dict]) -> list[np.ndarray]:

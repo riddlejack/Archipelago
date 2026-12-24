@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 from photocopy import sticks
+from photocopy.raster import Grid
 
 
 def drawn(*bars, size=(600, 900)):
@@ -264,3 +265,23 @@ def test_brush_in_a_row_is_no_log():
     stood = lambda colour: sticks.stand(u, world, np.where(alpha[..., None] > 0, colour, (150, 180, 220)).astype(np.uint8), alpha)
     assert len(stood((125, 108, 90))[0]) == 3
     assert stood((104, 108, 80)) is None
+
+
+def test_a_fence_that_leaves_the_photo_goes_on_beside_it_as_far_as_the_road():
+    from types import SimpleNamespace
+    from photocopy import surface
+    g = Grid(64, 128)
+    x, z = np.broadcast_arrays(*g.centres())
+    kinds = np.where(x < -30, surface.ASPHALT, surface.GRASS)
+    world = SimpleNamespace(grids=[g], height=lambda x, z, *_: np.full(np.shape(np.atleast_1d(x)), 3.0), data=dict(classes=[kinds], water_wet=[None]))
+    log = lambda a, b, r, leaves=(0, 0): dict(a=list(a), b=list(b), r=[r] * 8, bend=[0.0] * 8, row=52, long=200, past=0.0, rough=.5, leaves=list(leaves))
+    rails = [log((-4, 3 + h, -10), (-9, 3 + h, -10), .05, (0, -1)) for h in (.4, .8, 1.2)]
+    posts = [log((-5, 3, -10.7), (-5, 4.5, -9.6), .06), log((-5, 3, -9.3), (-5, 4.5, -10.4), .06)]
+    c = SimpleNamespace(x=0.0, z=0.0)
+    more = sticks._runs_on(rails + posts, c, world)
+    level = [s for s in more if abs(s["b"][1] - s["a"][1]) < .5]
+    assert len(level) % 3 == 0 and len(more) - len(level) == 2 * len(level) // 3  # three rails and a buck a panel
+    ends = np.array([s["b"] for s in level])
+    assert -31 < ends[:, 0].min() < -22 and np.abs(ends[:, 2] + 10).max() < 5
+    assert {round(float(np.mean([s["a"][1], s["b"][1]])) - 3, 1) for s in level} <= {.3, .4, .5, .7, .8, .9, 1.1, 1.2, 1.3}
+    assert not sticks._runs_on([log((-4, 3.8, -10), (-9, 3.8, -10), .05)] + posts[:1], c, world)  # it ends within the photo: it ends
