@@ -1685,14 +1685,15 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
                     M.bar(P[i] - t * .62 + (0, e * .42, 0), P[i] + t * .62 + (0, e * .42, 0), .40, .46, K.BOX)
             y = float(b.deck(s[i]))
             if lo[i] - y > 1.0:
-                M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .15, sort=K.ROD)
+                M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .125, sort=K.ROD)
                 M.bar((A[i][0], lo[i] - 1.25, A[i][2]), (A[i][0], lo[i] - .30, A[i][2]), .24, .20, K.BAR)  # it hangs in a fork, by a pin
                 M.bar((A[i][0], lo[i] - 1.42, A[i][2]), (A[i][0], lo[i] - 1.22, A[i][2]), .20, sort=K.ROD)
                 M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], y + .34, A[i][2]), .34, .34, K.BAR)  # it lands on the edge beam of the deck, behind the parapet
                 M.bar((A[i][0], y + .34, A[i][2]), (A[i][0], y + .85, A[i][2]), .24, sort=K.ROD)
-                if lo[i] - y > 7:  # and is drawn tight by a sleeve halfway up
+                if lo[i] - y > 7:  # and is drawn tight by a turned sleeve halfway up, a collar at either end of it
                     h_ = y + (lo[i] - y) * .42
-                    M.bar((A[i][0], h_ - .36, A[i][2]), (A[i][0], h_ + .36, A[i][2]), .19, sort=K.ROD)
+                    for h0, h1, thick in ((-.30, .30, .185), (-.42, -.30, .235), (.30, .42, .235), (-.56, -.42, .155), (.42, .56, .155)):
+                        M.bar((A[i][0], h_ + h0, A[i][2]), (A[i][0], h_ + h1, A[i][2]), thick, sort=K.ROD)
     return s
 
 
@@ -1951,10 +1952,21 @@ def tower_bridge(M, b, where, rng):
             M.bar((l[0], y - .95, l[1]), (r[0], y - .95, r[1]), .35, 1.1, K.ROLLED)
     on = st[(st >= ends[0]) & (st <= ends[1])]
     with _painted(M, NAVY):
-        for v0, v1, side in S.both(b, -.12, .3):
-            for part, foot in ((on[on <= q0], -1.5), (on[(on >= q0) & (on <= q1)], -.62), (on[on >= q1], -1.5)):  # a shallow edge over the arch
-                if len(part) > 1:
-                    S.beam(M, b, part, v0, v1, foot, .16, ACCENT)
+        for out, thick, h0, h1 in ((-.20, .38, -.04, .16), (-.04, .22, -.60, -.04), (-.14, .32, -.72, -.60)):  # its edge in steps: a cornice, a flat band, a fillet
+            for v0, v1, side in S.both(b, out, thick):
+                S.beam(M, b, on, v0, v1, h0, h1, ACCENT)
+    for part in (on[on <= q0], on[on >= q1]):  # and set back beneath it, in shade, a girder with its stiffeners; over the arch there is none
+        if len(part) < 2:
+            continue
+        with _painted(M, "#22384a"):
+            for out, thick, h0, h1 in ((.22, .12, -1.42, -.72), (.02, .36, -1.50, -1.42)):
+                for v0, v1, side in S.both(b, out, thick):
+                    S.beam(M, b, part, v0, v1, h0, h1, ACCENT)
+            for e in np.arange(part[0] + .66, part[-1], 1.32):
+                if min(abs(e - a), abs(e - z)) > 11:
+                    for side in (1, -1):
+                        f = Place(b, e, side * (float(b.wide(e)) - .13))
+                        M.bar(f(0, 0, -1.43), f(0, 0, -.71), .18, .05, K.BAR, up=(f.d[0], 0, f.d[1]))
     # the parapet: navy posts and rails round panels of white quatrefoils
     for g0, g1 in ((ends[0] + 4, a - 11), (a + 11, z - 11), (z + 11, ends[1] - 4)):
         n = max(1, round((g1 - g0) / 1.32))
@@ -1971,7 +1983,7 @@ def tower_bridge(M, b, where, rng):
                             M.bar(p0(0, side * 0, h0), p0(0, 0, h1), .46 + 2 * g, x, K.BAR, up=(p0.d[0], 0, p0.d[1]))
                 with wearing(M, ACCENT=(K.METAL, "#b98f35", 0)):
                     if i % 3 == 0:
-                        c = p0(0, side * .36, -.34 if q0 < e[i] < q1 else -.62)
+                        c = p0(0, side * .10, -.32)
                         M.bar(c - np.array([p0.n[0], 0, p0.n[1]]) * .1, c + np.array([p0.n[0], 0, p0.n[1]]) * .1, .26, sort=K.ROD)
                 if i == n:
                     continue
