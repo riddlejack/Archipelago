@@ -67,6 +67,16 @@ function rubbed(tight: readonly number[]): (p: N) => N {
   };
 }
 
+/** The dark gray film that desert rock bears where rain has run down it, as a factor on its color: curtains a few paces wide and up to fifteen metres long, and thin streaks between them,
+ *  over about half of a wall. What lies as good as level has none of it, and what is left free is a little less red than rock freshly broken. */
+function varnish(p: N, n: N, dx: N, dy: N): N {
+  const read = (along: N, ax: N, ay: N, wide: number, tall: number, over: number) => { const m = vec2(wide, tall); return texture(noiseTexture(), vec2(along, p.y).div(m).add(over)).grad(vec2(ax, dx.y).div(m), vec2(ay, dy.y).div(m)); };
+  const from = (along: N, ax: N, ay: N) => read(along, ax, ay, 13, 71, 0.37).r.mul(0.62).add(read(along, ax, ay, 3.7, 37, 0.81).g.mul(0.38));
+  const turn = smoothstep(0.42, 0.58, abs(n.x).div(abs(n.x).add(abs(n.z)).max(0.01)));
+  const ran = mix(from(p.x, dx.x, dy.x), from(p.z, dx.z, dy.z), turn), film = smoothstep(0.475, 0.60, ran).mul(smoothstep(0.75, 0.5, abs(n.y)));
+  return mix(vec3(0.92, 1, 1.10), vec3(0.63, 0.74, 0.88), film);
+}
+
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
 const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight });
 
@@ -105,7 +115,7 @@ export class Cliffs {
     const S = d.stone;
     const seen = S ? await loadStone(src, S) : null;
     if (grain && S && !d.lie) grain.beds = roughness(S);
-    if (grain && d.tight) { const was = grain.beds, worn = rubbed(d.tight); grain.beds = (p) => (was ? was(p) : float(1)).mul(worn(p).mul(0.8).oneMinus()); }
+    if (grain && d.tight) { const was = grain.beds, worn = rubbed(d.tight); grain.worn = worn; grain.beds = (p) => (was ? was(p) : float(1)).mul(worn(p).mul(0.8).oneMinus()); }
     const photo = S?.walls ? await loadWalls(src, S.walls) : null;
     const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };
@@ -247,7 +257,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     // The shade its corners carry fades over as many metres as they are apart: a soft smear along every ledge. Close by hollow.ts knows better, down to the width of a hand, and is not said twice
     const shade = (G && S ? mix(paint.a, 1, smoothstep(75, 30, dist).mul(0.85)) : paint.a).toVar();
     const hollow = (G ? pow(max(shade, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
-    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).toVar();
+    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).mul(d.tight ? varnish(p, faces, dx, dy) : 1).toVar();
     if (afar?.column && sun) { // a ledge gathers what falls from the wall above it, and brush roots in that
       const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
       const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));

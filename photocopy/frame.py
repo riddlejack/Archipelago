@@ -204,7 +204,7 @@ def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dic
         return dict(v, lens=round(near, 1), pitch=round(up - .32 * near, 1))
     if up <= v["pitch"] + .45 * lens:
         return v
-    for lens in (lens, 48.0, 54.0, 60.0):
+    for lens in (lens, 48.0, 54.0, 60.0, 66.0, 72.0):  # (from a cathedral's own square one takes it with the broadest a phone has)
         pitch = max(v["pitch"], up - .45 * lens)
         if pitch - lens / 2 < -4:
             break
