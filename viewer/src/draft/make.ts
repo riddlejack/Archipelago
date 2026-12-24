@@ -138,8 +138,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
     return { v: at(best), least, on: (s: number) => (drowned(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
   };
-  // (with a wall at one's shoulder one turns a little to the other side)
-  const held = views.map((v) => { let q = stand(v); if (q.least > 0.12) for (const turn of [-7, 7, -13, 13]) { const p = stand({ ...v, yaw: +((v.yaw + turn + 360) % 360).toFixed(1) }); if (p.least + Math.abs(turn) * 0.01 < q.least - 0.04) q = p; } return q; });
+  const held = views.map(stand);
   // (and where people throng there is more to see than in an empty street)
   const life = (v: { x: number; z: number }): number => Math.max(0, ...busy.map((c) => {
     const [a, b, e = a, f = b] = c.at, dx = e - a, dz = f - b, t = Math.max(0, Math.min(1, ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1)));
@@ -149,6 +148,8 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - (life ? 2.8 : 5) * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
+  // (with a wall at one's shoulder one turns a little to the other side)
+  for (const [i, q] of ranked.entries()) if (i < 12 && q.least > 0.12) for (const turn of [-9, 9]) { const p = stand({ ...q.v, yaw: +((q.v.yaw + turn + 360) % 360).toFixed(1) }), w = worth(p) - 0.12; if (w > ranked[i].worth) ranked[i] = { ...p, worth: w }; }
   // (a street often starts with two blind walls and empty paving, and its shops a dozen steps on)
   const all = ranked.map((q, i) => {
     if (i < 14) for (const s of [4, 8, 12, 16]) { const p = q.on(s), w = p ? worth(p) - 0.03 * s : -99; if (p && w > q.worth + 0.15) q = { ...q, ...p, worth: w }; }
