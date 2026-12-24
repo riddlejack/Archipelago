@@ -89,7 +89,7 @@ export function wildflower(b: Bloom, seed: number): Grown {
           }
         }
       }
-      for (let i = 0; i < wheels; i++) { const f = spot(i, wheels, R), out = f.length() / R, y = H * (0.08 + r() * ((b.closed ? 0.64 : 0.74) - (b.closed ? 0.14 : 0.38) * out)), a = Math.atan2(f.z, f.x) + gauss(r) * 0.6, e = f.clone().multiplyScalar(1.2).setY(y), n0 = flat(a).multiplyScalar(0.55).addScaledVector(UP, 0.8).normalize(), x = new V(-Math.sin(a), 0, Math.cos(a)), z = n0.clone().cross(x), l = Math.min(0.062, H * 0.085) * (0.75 + r() * 0.5); stem(f.multiplyScalar(0.5), e, 0.0014, GREEN, 0.3 + r() * 0.4); g.group(0.004 + ((i * 0.618) % 1) ** 1.7 * 0.9, e); g.card(e.clone().addScaledVector(z, -l), z.multiplyScalar(2 * l), x.multiplyScalar(l), PALMATE, n0, tint(b.leaf ? mixed(b.leaf, [.082, .146, .036], 0.5) : [.082, .146, .036], 0.24), 0.35 + 0.65 * Math.min(1, y / (H * 0.6)), undefined, 1); }
+      for (let i = 0; i < wheels; i++) { const f = spot(i, wheels, R), out = f.length() / R, y = H * (0.08 + r() * ((b.closed ? 0.64 : 0.74) - (b.closed ? 0.14 : 0.38) * out)), a = Math.atan2(f.z, f.x) + gauss(r) * 0.6, e = f.clone().multiplyScalar(1.2).setY(y), n0 = flat(a).multiplyScalar(0.55).addScaledVector(UP, 0.8).normalize(), x = new V(-Math.sin(a), 0, Math.cos(a)), z = n0.clone().cross(x), l = Math.min(0.062, H * 0.085) * (0.75 + r() * 0.5); stem(f.multiplyScalar(0.5), e, 0.0014, GREEN, 0.3 + r() * 0.4); g.group(0.004 + ((i * 0.618) % 1) ** 1.7 * 0.9, e); g.card(e.clone().addScaledVector(z, -l), z.multiplyScalar(2 * l), x.multiplyScalar(l), PALMATE, n0, tint(b.leaf ? mixed(b.leaf, [.090, .124, .050], 0.5) : [.090, .124, .050], 0.34), 0.35 + 0.65 * Math.min(1, y / (H * 0.6)), undefined, 1); }
       break;
     }
     case 'paintbrush': {

@@ -8,7 +8,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 /** How a country lays its streets: `Habit` in photocopy/paving.py, brought by the kit. */
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
-  /** an old town: one stone for its streets, squares and yards alike */ one?: boolean;
+  /** an old town: one stone for its streets, squares and yards alike */ one?: boolean; /** where yards are tarred or cemented over whenever somebody has the money, and dusty all year */ rough?: boolean;
   foot: [number, number][]; shared: number; setts: number; sett: number[] | null; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
@@ -329,7 +329,8 @@ function fit(r: Road, own: number, houses: Houses, cc: string, open: Record<stri
 const PARKS: Record<string, number> = { primary: 0.35, secondary: 0.6, tertiary: 0.8, residential: 1, living_street: 0.8, unclassified: 0.7 };
 const DEEP: Record<string, number> = { park: 2.15, angled: 4.7, square: 4.9, half: 1.15 };
 const STANDS: Record<string, string | null> = { parallel: 'park', angled: 'angled', perpendicular: 'square', half_on_pavement: 'half', none: null };
-export function section(r: Road, t: TrafficLook, town: boolean): Strip[] {
+/** `trade`: shops along it for every 100 m. Whoever drives to a main street leaves the car before the shops. */
+export function section(r: Road, t: TrafficLook, town: boolean, trade = 0): Strip[] {
   const c = r.cls, way = r.one, wide = r.w, keep = t.left ? -1 : 1, luck = luckOf(r.seed), left: [number, string, number][] = [], right: [number, string, number][] = [];
   let room = wide;
   const one = BUSY.has(c) ? 2.9 : 2.6, need = way ? one : ['residential', 'living_street', 'service', 'unclassified', 'unknown'].includes(c) ? one + 0.5 : 2 * one;
@@ -337,7 +338,7 @@ export function section(r: Road, t: TrafficLook, town: boolean): Strip[] {
   if (!town) {
     const shoulder = wide < 5.8 ? 0 : BUSY.has(c) ? Math.min(1.5, 0.2 + Math.max(0, wide - 6.6) / 2) : 0.22;
     if (shoulder) for (const side of [left, right]) put(side, shoulder, 'edge');
-  } else if (c in PARKS && luck(1) < PARKS[c]) {
+  } else if (c in PARKS && luck(1) < Math.max(PARKS[c], Math.min(0.95, 0.24 * trade))) {
     let u = luck(2), kind: string | null = STANDS[Object.keys(t.park)[0]] ?? null;
     for (const [k, v] of Object.entries(t.park)) { u -= v; if (u < 0) { kind = STANDS[k] ?? null; break; } }
     (luck(3) < 0.5 ? [left, right] : [right, left]).forEach((side, i) => {

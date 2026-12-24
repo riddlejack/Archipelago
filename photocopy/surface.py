@@ -287,6 +287,9 @@ def yards(grid: Grid, k: np.ndarray, town: np.ndarray, slope: np.ndarray, over: 
         green = np.zeros(k.shape, np.float32) + .1
     else:  # roofs and lanes grey every pixel of a town, so only a little green is needed
         green = (sat[..., 1] - .5 * (sat[..., 0] + sat[..., 2])) / np.maximum(sat.mean(-1), .02)
+    if sat is not None:  # a gap in the middle of a city, where a station is being built anew or a square has no outline on the map: nothing green is seen there, so it is floor
+        midst = ndimage.uniform_filter(houses.astype(np.float32), min(int(260 / grid.cell) | 1, 2 * grid.n - 1)) > .2
+        paved |= midst & (green < .08) & (slope < .3)
     yard = np.where(green + .03 * wob > .0, GRASS, SOIL)
     walk = ndimage.binary_dilation(houses, iterations=max(1, int(1.5 / grid.cell))) & (wob > -.6)
     yard = np.where(walk, GRAVEL, yard)
@@ -580,12 +583,19 @@ def classify(grid: Grid, wc: np.ndarray | None, slope: np.ndarray, over: dict, s
             k[wc == v] = m
         if grid.cell <= 8:
             k = yards(grid, under_garden_trees(grid, k, slope, over), wc == 50, slope, over, sat)
-    order = []
+    order, midtown = [], None
     for f in over.get("land_use", []) + over.get("land", []) + [f for f in over.get("infrastructure", []) if f.props.get("class") in LAID]:
         c = f.props.get("class") or f.props.get("subtype")
         if c in LAND_USE and f.geom.geom_type in ("Polygon", "MultiPolygon"):
             laid = LAID_WITH.get(f.props.get("surface") or "") if c in OPEN else None
             if laid is None:
+                if c == "construction" and midtown is None:
+                    midtown = shapely.STRtree([f.geom for f in over.get("building", [])])
+                if c == "construction" and grid.cell <= 2:  # in the middle of a city people walk over it on a floor laid for the time being, or it was done long before the map heard of it
+                    round_ = f.geom.centroid.buffer(130)
+                    if sum(midtown.geometries[i].intersection(round_).area for i in midtown.query(round_)) > .2 * round_.area:
+                        order.append((f.geom.area, f.geom, PAVING))
+                        continue
                 laid = COBBLE if c in ("plaza", "pedestrian", "marketplace") and cc in SMALL_STONES else LAND_USE.get(c)
             order.append((f.geom.area, f.geom, laid))
     # squares drawn side by side leave slivers between them where nobody would let grass grow

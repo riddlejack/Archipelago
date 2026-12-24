@@ -70,9 +70,22 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return 1 - np.exp(-np.maximum(held - 6, 0) / 45)
 
 
-def _score(w, x: float, z: float, houses: np.ndarray | None = None):
-    """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays."""
-    eye = np.array([x, float(w.height(x, z)[0]) + EYE, z])
+def _decks(w, reach: float) -> list[tuple[float, float, float]]:
+    """The middles of the bridges that people walk over high above the ground: x, z and how high the deck lies. Many a place is looked at from one."""
+    out = []
+    for b in w.data.get("bridges") or []:
+        if b.road is not None or b.rail or b.length < 25:
+            continue
+        s = np.array([b.length / 2])
+        (x, z), y = b.at(s)[0], float(b.deck(s)[0])
+        if math.hypot(x, z) < reach and w.grids[0].contains(x, z, 30) and y - float(w.height(x, z)[0]) > 5:
+            out.append((float(x), float(z), y))
+    return out
+
+
+def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float | None = None):
+    """How much there is to see each way from a spot: the value of a look centred on each ray, its share of water, and the rays. `floor`: what one stands on, if not the ground."""
+    eye = np.array([x, (float(w.height(x, z)[0]) if floor is None else floor) + EYE, z])
     f = sight.fan(w, eye, 0, 360 - STEP, STEP, far=60000)
     e, seen = f.elev, f.elev > f.best
     sky = f.skyline
@@ -215,7 +228,8 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
                 best = v, x, z, float((az.min() + az.max()) / 2) % 360, float(np.median(tall)), f
         if best:
             v, *spot = best
-            out.append((1.9 + v + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
+            plain = 1.0 if b.kind == "beam" and b.length < 300 or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road: nobody comes for those
+            out.append((1.9 + v - plain + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
 
@@ -279,6 +293,9 @@ def _home(w) -> list[tuple]:
     if d > (15 if home.props.get("class") in HOMES or home.props.get("subtype") == "residential" else 1):
         return []
     n = max(int(home.geom.exterior.length / 1.5), 12)
+    if any(f.geom.distance(home.geom) < 50 and (f.props.get("class") in SIGHTS or f.name and float(f.props.get("height") or 0) >= 18) for f in near) or any(
+            f.props.get("basic_category") in ("historic_site", "monument", "castle") and f.geom.distance(home.geom) < 40 for f in w.data["near"].get("place", [])):
+        return []  # a wing of a castle, or a house at a cathedral's foot: that is what was asked for
     ring = np.array([home.geom.exterior.interpolate(k / n, normalized=True).coords[0][:2] for k in range(n)])
     c = np.array(home.geom.centroid.coords[0][:2])
     high = max(float(home.props.get("height") or 0), float(w.height(*c, "top")[0] - w.height(*c)[0]), 3.0)
@@ -399,8 +416,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
     rows, houses, stood = [], _houses(w, reach), []
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
-    for x, z in P:
-        v, wet, f = _score(w, x, z, houses)
+    decks = {(x, z): y for x, z, y in _decks(w, reach)}
+    for x, z in [*map(tuple, P), *decks]:
+        v, wet, f = _score(w, x, z, houses, decks.get((x, z)))
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
@@ -441,7 +459,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if name in names:
             continue
         names.add(name)
-        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(float(w.height(x, z)[0]) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
+        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round((decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
         if len(out) == many:
             break
     return out
