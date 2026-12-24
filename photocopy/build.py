@@ -5,7 +5,9 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
 import pickle
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -161,10 +163,16 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
-    try:
-        return imagery.naip(fr, grid, patience)
-    except net.Unavailable:
-        return None
+    # A world that is finished for everybody (publish.py) waits out the server's bad day: without this picture Lombard Street's red bricks were tar.
+    # The pieces that came are kept, so each round asks only for the rest
+    rounds = 5 if os.environ.get("PHOTOCOPY_THOROUGH") else 1
+    for left in reversed(range(rounds)):
+        try:
+            return imagery.naip(fr, grid, patience * (1 if rounds == 1 else 4))
+        except net.Unavailable as e:
+            if not left:
+                print(f"    | no aerial picture {2 * grid.half:.0f} m wide: {str(e)[:120]}", file=sys.stderr)
+    return None
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
