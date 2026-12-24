@@ -68,7 +68,7 @@ const hues = (s: string): Hues => s.split(' ').map((q) => { const [h, w] = q.spl
 // Research and Technology 23, 2017). Dark skin is not in that study: the last four follow the same curve down, and are estimates.
 const SKIN = [0xc7a492, 0xbf9a87, 0xb7907d, 0xad8671, 0x9f7760, 0x8a634d, 0x75513f, 0x604235, 0x4c352c];
 const HAIR = [[0x15110f, 0x1a1512], [0x241a14, 0x2c1f17], [0x3b2a1c, 0x4d3521], [0x6b4c2c, 0x7d5c38], [0x9c7b4c, 0xb0925f], [0x6a3620, 0x7d4426]], GREY = [0x7d7b78, 0x93918d, 0xb4b2ad, 0x625f5c];
-const LIGHT = hues('17181a:25 25272b:6 e9e7e1:21 d9d5cb:4 8b8e92:9 5d6166:4 232c45:12 38465f:5 c9b99a:4 cfc6b5:3 a9bccf:6 4b5240:3 6e5a45:2'), LIGHT2 = hues('8e2f2b:14 b3403a:7 2f5f9a:13 4f87b8:9 2f6b4a:9 7d9a62:6 c98b2e:4 d9b13c:4 b5628a:7 d99aa8:8 6a4c86:4 c2613a:4 37888a:5');
+const LIGHT = hues('17181a:25 25272b:6 e9e7e1:21 d9d5cb:4 8b8e92:9 5d6166:4 232c45:12 38465f:5 c9b99a:4 cfc6b5:3 a9bccf:6 4b5240:3 6e5a45:2'), LIGHT2 = hues('8e2f2b:14 b3403a:7 2f5f9a:13 4f87b8:9 2f6b4a:9 6f7d5c:4 c98b2e:4 d9b13c:4 b5628a:7 d99aa8:8 6a4c86:4 c2613a:4 37888a:5');
 const SHIRT = hues('eceae5:26 d5dde8:12 b9c8dc:14 e3dccd:8 9fb0c2:7 6e8199:7 2f3a52:9 1c1d20:7 c9b8a4:4 74806a:4 d9c3bd:3 8a4a44:2'), KNIT = hues('1d1e21:20 23283a:16 5f646b:14 9a9b9b:9 cfc6b5:11 8b7156:7 33463c:5 6b2f34:5 4b5a72:5 b3a189:4 7a5a63:2');
 const OUTER = hues('131416:44 1d2433:16 2c3038:9 5a5e63:8 a58b66:6 7a6449:4 3c4433:8 cbbfa8:3 35302b:3'), OUTER2 = hues('8a2c29:15 c4452f:6 2b5580:16 3f7f9a:8 3a5d3f:12 c08a2b:8 94465f:8 5b4a78:5 d2cfc7:14 b5502c:6'), WOOL = hues('15161a:32 262b38:16 3c3f44:14 a5875f:16 6d5a45:6 5a5f66:7 cabfae:5 6e2c30:3 38483f:3');
 const SUIT = hues('1b1d24:34 23293a:32 3b3e44:18 55585d:8 5b4a3a:4 7c7466:4'), DENIM = hues('27324a:26 34466a:20 1a1c22:24 4a6285:14 7b8fa8:8 1f2637:8'), CHINO = hues('1b1c20:30 262c3a:16 4a4a48:12 a3947a:14 6f6452:8 514538:6 5c6152:8 8b8c8c:4 cfc5b0:3'), TIGHT = hues('121214:66 1e1f24:10 2b3244:8 3a3330:4 4a4d52:6 5a3640:2 3c4a44:2'), SHORTS = hues('a99878:16 3b475c:18 1d1e21:26 687055:10 8b8c8c:12 c0b299:8 566f8f:8');
@@ -328,7 +328,7 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     vestment: () => {
       if (f || child) return make.habit!();
       if (style === 'vestment' && has(0.16)) return make.choir!();
-      const c = of(hues('f1eee6:5 e9e2d0:4 f4f1ea:3 e6dcc0:2 dcc994:1')), gold = any([0xb8923e, 0xb8923e, 0xa87c30, 0x8a2a30]), bishop = style === 'bishop';
+      const c = of(hues('f1eee6:12 e9e2d0:4 f4f1ea:7 e6dcc0:2 dcc994:1')), gold = has(0.90) ? any([0xb8923e, 0xb8923e, 0xa87c30]) : 0x8a2a30, bishop = style === 'bishop';
       set({ top: 'mAlb', bottom: 'mLegs', A: 0xf3f1ec, B: 0xe9e6de, weave: 0, cut: Cut.PLAIN, drape: 'chasuble', da: c, db: gold, dc: c, drapeWeave: 0, ribbon: has(0.8) ? 1 : 0, hat: bishop ? 'mitre' : has(0.14) ? 'kippah' : 'none', hb: gold, ha: bishop ? any([0xf1eee7, 0xf4f2ec, 0xe8e2d2]) : has(0.4) ? 0x8a1219 : 0x701c58, shoe: 'leather', shoeHex: 0x141313 });
     },
     bishop: () => make.vestment!(),

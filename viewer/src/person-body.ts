@@ -304,6 +304,9 @@ export class Shapes {
     const nc = g.cols + 1, nr = g.rows + 1, pt = (c: number, r: number, out: THREE.Vector3) => out.fromArray(P, (r * nc + c) * 3);
     let volume = 0;
     if (g.mesh) return false;
+    // Collars are all worked round the same way, up outside and down by the neck. A thin one has as much inside as out and gives the wrong answer; where such a one came first,
+    // every other collar and hood in the place was drawn inside out.
+    if (g.part === Part.COLLAR) return true;
     if (g.part === Part.STRAP) for (let r = 4; r < nr - 4; r++) { pt(0, r, e1).add(pt(1, r, nn)).sub(pt(2, r, nn)).sub(pt(3, r, nn)); for (const c of [0, 1]) volume += e1.dot(nn.fromArray(N, (r * nc + c) * 3)) * 100; }
     else if (own[nc * (nr >> 1) + 1] && (g.part === Part.DRAPE || g.apart)) {
       // a sheet says itself which way it faces: see whether its columns and rows agree

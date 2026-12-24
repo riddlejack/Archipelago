@@ -242,8 +242,10 @@ export function plates(list: Plate[], cc: string): THREE.Mesh {
   const bars = step(0.42, fract(r.div(0.062))).mul(step(0.25, r)), spokes = step(abs(fract(atan(p.y, p.x).div(6.2832).mul(8)).sub(0.5)), float(0.035).div(r.max(0.1))).mul(step(0.23, r)), rimmed = max(step(edge, 0.05), step(abs(r.sub(0.24)), 0.018)), metal = clamp(max(max(bars, spokes), rimmed), 0, 1);
   const square = mix(mix(soil, setts, kerbed), mix(soil.mul(0.45), vec3(0.060, 0.056, 0.052), metal), iron);
   // round it the tar that was cut to set it, filled again in a ring or a square, black at first
-  const luck = fract(seed.mul(7.31)) as N, far = select(fract(seed.mul(23.7)).lessThan(0.4), max(abs(p.x), abs(p.y)).add(0.03), r) as N;
-  const ring = step(far, luck.mul(0.24).add(0.32).add(rust.g.sub(0.5).mul(0.02))), tar = mix(vec3(0.030), vec3(0.085, 0.083, 0.080), fract(seed.mul(3.7))).mul(texture(noiseTexture(), p.div(0.11)).b.mul(0.5).add(0.75)) as N;
+  // (one in three stands in the road's own tar, and has only a seam of dirt round it; what was broken out by hand is no circle)
+  const luck = fract(seed.mul(7.31)) as N, sawn = step(fract(seed.mul(23.7)), 0.5) as N, spread = smoothstep(0.33, 1, luck).mul(0.26).add(0.335) as N;
+  const far = mix(r.add(texture(noiseTexture(), p.div(1.7).add(seed.mul(5))).g.sub(0.5).mul(0.22).mul(smoothstep(0.35, 0.5, spread))), max(abs(p.x), abs(p.y).mul(luck.mul(0.5).add(0.85))).add(0.03), sawn) as N;
+  const ring = step(far, spread.add(rust.g.sub(0.5).mul(0.03))), rimmed_ = smoothstep(0.02, 0.004, spread.sub(far)).mul(0.6).add(smoothstep(0.375, 0.345, r).mul(0.5)).min(0.8), tar = mix(float(1), float(0.45), rimmed_).mul( mix(vec3(0.040), vec3(0.130, 0.127, 0.120), sqrt(fract(seed.mul(3.7)))).mul(texture(noiseTexture(), p.div(0.05)).b.mul(0.5).add(0.75)).mul(rust.b.mul(0.5).add(0.75))) as N;
   const shade = vec4(mix(mix(mix(tar, cover, lid), mix(worn, vec3(0.003), slot), grate).mul(seed.mul(0.4).add(0.8)), square, pit), select(grate.greaterThan(0.5), float(1), max(lid, ring))) as N;
   m.colorNode = shade;
   m.emissiveNode = shade.rgb.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));

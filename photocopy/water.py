@@ -275,6 +275,11 @@ def _streets(w, g: Grid) -> np.ndarray:
     return surface.rasterize([(q, 1) for q in on], g) > 0 if on else np.zeros((g.n, g.n), bool)
 
 
+def _basin(q) -> bool:
+    """Standing water that people walled in: it has a rim, and its edge is laid, not strewn with pebbles."""
+    return q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
+
+
 def _bodies(w):
     """What the map calls water: standing and running polygons, and the sea."""
     out, ocean, seen = [], None, set()
@@ -282,7 +287,8 @@ def _bodies(w):
     box = shapely.box(-g.half, -g.half, g.half, g.half)
     pools = lambda f: f.props.get("class") in ("swimming_pool", "pool")
     houses = shapely.STRtree([f.geom for scope in ("near", "mid") for f in w.data[scope].get("building", [])]) if any(pools(f) for scope in ("near", "mid") for f in w.data[scope].get("water", [])) else None
-    basins = fountains.basins(w)
+    basins, pools_ = fountains.basins(w), w.data.get("pools") or []
+    told = shapely.union_all(pools_)
     for scope in ("near", "mid"):
         for f in w.data[scope].get("water", []):
             if f.props["id"] in seen or f.geom.geom_type not in ("Polygon", "MultiPolygon"):
@@ -300,10 +306,13 @@ def _bodies(w):
                 continue  # the fountain brings its own (fountains.py)
             if scope == "near" and f.geom.area < 5000 and things.covered(w, f.geom):
                 continue  # and so does a pool told in parts
+            if pools_ and f.geom.area < 20000 and f.geom.intersection(told).area > .4 * f.geom.area:
+                continue  # somebody has said where its edges run
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
                 if p.geom_type == "Polygon" and p.area > 12:
                     out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"]))
+    out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     return _joined(out, lines), ocean
 
@@ -622,6 +631,7 @@ def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndar
 def fill(w) -> None:
     """Put the water in the world: levels, flow, beds under it and a map of it for each ring."""
     out, ocean = _bodies(w)
+    w.data["basins"] = [q["poly"] for q in out if _basin(q)]
     sea_y = -w.origin_elevation
     cover, covers = w.data["covers"][2], w.data["covers"]
     g2 = w.grids[2]
@@ -789,7 +799,7 @@ def fill(w) -> None:
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if q["kind"] == "human_made" and q["poly"].area < 2500])  # a pool has a rim, and what lies lower round it is dry
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q)])  # a pool has a rim, and what lies lower round it is dry
             reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)

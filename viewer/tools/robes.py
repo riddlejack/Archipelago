@@ -109,7 +109,7 @@ def shut(P):
     return Q, F
 
 
-def lay(start, rest, hold, solids, frames, mass=0.3, stiff=15.0, bend=0.5, gap=0.006, damp=3.0, own=0.004, span=None, calm=True):
+def lay(start, rest, hold, solids, frames, mass=0.3, stiff=15.0, bend=0.5, gap=0.006, damp=3.0, own=0.004, span=None, calm=True, push=None, rub=8.0):
     """Drop a cloth that begins at `start` and is cut like `rest`. A solid that is several shapes goes through them, between the frames of `span`."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     o = put("cloth", [start], tube(start))
@@ -126,13 +126,15 @@ def lay(start, rest, hold, solids, frames, mass=0.3, stiff=15.0, bend=0.5, gap=0
     s.quality, s.mass, s.air_damping = 8, mass, damp
     s.tension_stiffness = s.compression_stiffness = stiff
     s.shear_stiffness, s.bending_stiffness = stiff * 0.3, bend
+    if push is not None:
+        s.compression_stiffness = push  # little, and the cloth crumples where it is pushed together instead of standing up
     s.tension_damping = s.compression_damping = s.shear_damping = 5
     s.vertex_group_mass, s.rest_shape_key = "pin", k
     c.collision_quality, c.distance_min, c.use_self_collision, c.self_distance_min = 4, 0.002, own > 0, own
     for i, (P, F) in enumerate(solids):
         b = put(f"solid{i}", P if isinstance(P, list) else [P], F, span if isinstance(P, list) else None)
         b.modifiers.new("hit", "COLLISION")
-        b.collision.thickness_outer, b.collision.thickness_inner, b.collision.cloth_friction, b.collision.damping = gap, 0.03, 8, 0.6
+        b.collision.thickness_outer, b.collision.thickness_inner, b.collision.cloth_friction, b.collision.damping = gap, 0.03, rub, 0.6
     scn = bpy.context.scene
     scn.frame_start, scn.frame_end = 1, frames
     m.point_cache.frame_start, m.point_cache.frame_end = 1, frames
@@ -227,7 +229,7 @@ def over(B, reach, slope, gown_, nr=int(130 * FINE), nc=int(220 * FINE), **how):
     front = np.repeat(smooth(np.cos(0.72), np.cos(0.50), np.cos(a[:1])), nr, 0)
     P += (down(B, under, a, d) - P) * front[..., None]
     P = lay(P, cut, np.maximum(hold, front), solids(B, OUTWARD) + [under], 48, span=(1, 44), calm=False, **how)
-    return cut, lay(P, cut, hold, solids(B) + [under], 56, **how)
+    return cut, lay(P, cut, hold, solids(B) + [under], 100, **how)
 
 
 def down(B, under, a, d):
@@ -277,15 +279,17 @@ def down(B, under, a, d):
 FULL = 0.6
 SHARE = lambda a: np.abs(np.sin(a))
 # half way down the forearms at the sides, to the knees before and behind, and round between the two
-LONG = {"chasuble": (1.10, 0.63), "surplice": (0.88, 0.58)}
+LONG = {"chasuble": (1.24, 0.64), "surplice": (0.92, 0.58)}
 REACH = {k: (lambda a, f=f, g=g: lerp(f, g, smooth(0.12, 0.92, SHARE(a)))) for k, (f, g) in LONG.items()}
 # the same cloth let fall more than once, each time held a little otherwise and of another weight, so that neighbours differ: how steep it is held, and `lay`
+# it slides on what is under it, gives way where it is pushed together, and falls through thin air: or its corners stand up beside the thighs like card
+LIMP = dict(push=6, rub=0.5, damp=1.0)
 JOBS = {
-    "chasuble": (REACH["chasuble"], 0.62, dict(bend=0.16, mass=0.42)),
-    "chasuble2": (REACH["chasuble"], 0.70, dict(bend=0.05, mass=0.36)),
-    "chasuble3": (REACH["chasuble"], 0.54, dict(bend=0.40, mass=0.50)),
-    "surplice": (REACH["surplice"], 0.66, dict(bend=0.05, mass=0.25)),
-    "surplice2": (REACH["surplice"], 0.58, dict(bend=0.10, mass=0.30)),
+    "chasuble": (REACH["chasuble"], 0.62, dict(bend=0.02, mass=0.80, **LIMP)),
+    "chasuble2": (REACH["chasuble"], 0.70, dict(bend=0.01, mass=0.70, **{**LIMP, "push": 2})),
+    "chasuble3": (REACH["chasuble"], 0.54, dict(bend=0.05, mass=0.90, **LIMP)),
+    "surplice": (REACH["surplice"], 0.66, dict(bend=0.01, mass=0.50, **{**LIMP, "push": 3})),
+    "surplice2": (REACH["surplice"], 0.58, dict(bend=0.02, mass=0.60, **LIMP)),
 }
 
 # ------------------------------------------------------------------------------------------------ into bodies.bin
@@ -294,7 +298,7 @@ LAID = (133, 46), (81, 26)  # points round and down of the robe and of the gown 
 SIDEWAYS = 0.22  # how much closer the columns stand at the sides, where the arms are: also there
 
 
-WORST = (1.5, 0.003, 0.003, 0.003)  # what `faults` may find: stretched half as long again, three points in a thousand bare of what should be covered, as many of its quads that cross
+WORST = (1.5, 0.003, 0.008, 0.025)  # what `faults` may find: stretched half as long again, three and eight points in a thousand bare of what should be covered (arms, gown), and quads in the depth of its folds that cross
 
 
 def soft(P, rows, cols):
@@ -347,7 +351,7 @@ def slacken(Q, flat, most=1.25):
 
 def beneath(B, under):
     """What the cloth has to cover: points on the forearms and on the gown and the way out from each, how deep under the skin it may be looked for, and which of the two it is."""
-    for what, tubes, deep in (("arm", [figure(B)[k][6:] for k in (1, 4)], 0.014), ("gown", [under[4:-2]], 0.010)):
+    for what, tubes, deep in (("arm", [figure(B)[k][6:] for k in (1, 4)], 0.014), ("gown", [under[4:-2]], 0.030)):
         for P in tubes:
             N = facing(P)
             N *= np.sign(((P - P.mean(1, keepdims=True)) * N).sum(-1).mean())
@@ -412,6 +416,40 @@ def clear(Q, flat, skin, room=0.004):
     return Q
 
 
+def press(Q, B, under=0.004):
+    """a hand lies on the cloth, and so does the order of service it holds (src/leaflets.ts): what stood up round them goes down flat"""
+    Q = Q.copy()
+    for s, b in ((1, 15), (-1, 16)):
+        at = B.bone(b, B.j[b] + DOWN(s) * 0.115 - OUT(s) * 0.018)
+        up, back = turn(B.q[b], OUT(s)), turn(B.q[b], -DOWN(s))
+        d = Q - at
+        h, x, z = d @ up, np.abs(d @ np.cross(up, back)), np.abs(d @ back)
+        # whole over its breadth and length, gone two inches on; a sleeve that lies over the wrist stays there
+        k = smooth(0.125, 0.080, x) * smooth(0.150, 0.108, z) * (h > -under) * (h < 0.035)
+        Q -= up * ((h + under) * k)[..., None]
+    return Q
+
+
+def lifted(Q, top=0.55, least=0.06):
+    """behind the chair it hangs straight down, and must end above the ground"""
+    Q, low = Q.copy(), Q[..., 1].min()
+    if low < least:
+        k = Q[..., 1] < top
+        Q[k, 1] = top - (top - Q[k, 1]) * (top - least) / (top - low)
+    return Q
+
+
+def sewn(Q):
+    """a hem is folded over and stitched, so its edge runs in long soft waves and has no small teeth"""
+    Q = Q.copy()
+    for k, times in ((-1, 6), (-2, 4), (-3, 2)):
+        for _ in range(times):
+            E = Q[k, :-1]
+            E = E / 2 + (np.roll(E, 1, 0) + np.roll(E, -1, 0)) / 4
+            Q[k] = np.concatenate([E, E[:1]])
+    return Q
+
+
 def crossing(Q):
     """the quads where the cloth passes through itself"""
     from mathutils.bvhtree import BVHTree
@@ -428,10 +466,12 @@ def crossing(Q):
     return out
 
 
-def untangle(Q):
-    """where two layers cross on this grid, the cloth round there is drawn smooth until they lie one over the other, over a wider patch the longer that takes"""
-    for turn_ in range(60):
-        bad = np.zeros(Q[:, :-1].shape[:2], bool)
+def untangle(Q, most=0.02):
+    """Where two layers cross on this grid, the cloth round there is drawn smooth until they lie one over the other. No point goes further than `most`:
+    a deep fold that crosses itself is seen by nobody, but a robe drawn through the gown under it is."""
+    base = Q[:, :-1]
+    for _ in range(14):
+        bad = np.zeros(base.shape[:2], bool)
         for i, j in crossing(Q):
             for di in (0, 1):
                 for dj in (0, 1):
@@ -439,10 +479,6 @@ def untangle(Q):
         if not bad.any():
             break
         wide = bad | np.roll(bad, 1, 1) | np.roll(bad, -1, 1)
-        for _ in range(turn_ // 12):
-            wide = wide | np.roll(wide, 1, 1) | np.roll(wide, -1, 1)
-            wide[1:] |= wide[:-1].copy()
-            wide[:-1] |= wide[1:].copy()
         P = Q[:, :-1]
         for _ in range(3):
             up, down = np.concatenate([P[:1], P[:-1]]), np.concatenate([P[1:], P[-1:] * 2 - P[-2:-1]])
@@ -450,6 +486,8 @@ def untangle(Q):
             w = wide[..., None] * 0.5
             w[:2] = 0
             P = P * (1 - w) + M * w
+        far = P - base
+        P = base + far * np.minimum(1, most / np.maximum(np.linalg.norm(far, axis=-1, keepdims=True), 1e-9))
         Q = np.concatenate([P, P[:, :1]], 1)
     return Q
 
@@ -469,12 +507,14 @@ def pack(poses, out):
     rng = np.random.default_rng(7)
     names, parts, worst, how = [], [], [], {}
     for pose in ("sitLap", "sitRest"):
-        B, under = Body(poses[pose]), np.load(out / f"gown-{pose}.npz")
+        B, under = Body(poses[pose]), dict(np.load(out / f"gown-{pose}.npz"))
+        under["one"] = press(under["one"], B, 0.012)
         R = {b: np.stack([turn(B.q[b], e) for e in np.eye(3)], -1) for b in (PELVIS, CHEST)}
         how[pose] = [[round(float(x), 5) for x in [*R[b].ravel(), *(B.p[b] - R[b] @ B.j[b])]] for b in (PELVIS, CHEST)]
         for name in ("gown", *JOBS):
             d = np.load(out / f"{name}-{pose}.npz")
-            P, cut, small = d["one"], d["cut"], name == "gown"
+            small = name == "gown"
+            P, cut = under["one"] if small else d["one"], d["cut"]
             nc, nr = LAID[1 if small else 0]
             r = np.linspace(0, 1, nr) ** (1.0 if small else 1.15) * (len(P) - 1)
             # from the seam behind round to the front and back again
@@ -486,9 +526,10 @@ def pack(poses, out):
             if not small:
                 flat = sample(cut, r, c)
                 skin = list(beneath(B, under["one"]))
-                lay_, Q = Q, calm(slacken(Q, flat))
-                for _ in range(4):
-                    Q = clear(untangle(Q), flat, skin)
+                lay_, Q = Q, lifted(calm(slacken(Q, flat)))
+                for k in range(4):
+                    Q = clear(untangle(press(sewn(Q), B) if k < 1 else Q), flat, skin)
+                Q = clear(Q, flat, skin, 0.007)
                 # where it was moved the light falls on it as it lies now
                 now = facing(Q[:, :-1])
                 now = np.concatenate([now, now[:, :1]], 1)

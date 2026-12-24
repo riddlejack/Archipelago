@@ -73,11 +73,19 @@ def signed(raw: bytes, who: str) -> bytes:
     return json.dumps(dict(q, by=[who]), ensure_ascii=False).encode() if isinstance(q, dict) and not q.get("by") else raw
 
 
+def _there(path: str) -> bytes | None:
+    """The merged file, or None too where nobody can be asked."""
+    try:
+        return merged(path)
+    except net.Unavailable:
+        return None
+
+
 def check(f: Path, world: Path | None = None) -> list[str]:
     """What is wrong with a file, and nothing if it can go. A good file is put in order on the way."""
     raw = f.read_bytes()
     try:
-        q = earth.read(signed(raw, "somebody"), path_of(f))
+        q = earth.better(signed(raw, "somebody"), path_of(f), lambda: _there(path_of(f)))
     except earth.Refused as e:
         return e.wrong
     tidy = earth.write(q if signed(raw, "somebody") == raw else dict(q, by=[]))
@@ -135,10 +143,10 @@ def send(f: Path, repo: str = REPO, gh=_gh) -> str:
     """Open the pull request, or put the new state into the one that is open already. Returns its address."""
     path = path_of(f)
     me = gh("user")["login"]
-    q = earth.read(signed(f.read_bytes(), me), path)
+    q = earth.better(signed(f.read_bytes(), me), path, lambda: _there(path))
     if me.lower() not in {h.lower() for h in q["by"]}:
         q["by"] = [*q["by"], me]
-        earth.read(earth.write(q).encode(), path)
+        earth.better(earth.write(q).encode(), path, lambda: _there(path))
     f.write_text(earth.write(q), encoding="utf-8")
     owner = repo.split("/")[0]
     mine = repo if owner.lower() == me.lower() else gh(f"repos/{repo}/forks", body={"default_branch_only": True}, method="POST")["full_name"]
