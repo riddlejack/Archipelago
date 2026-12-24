@@ -266,6 +266,10 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       const which = (uniformArray(Array.from({ length: 8 }, (_, i) => Math.max(0, S.at(skins[i] ?? ''))), 'float') as N).element(int(kind)).toVar(), m = S.fact(S.metres, which).toVar(), q = G.div(m).toVar();
       const r = S.read(which, q, dFdx(q), dFdy(q));
       T.tint.assign(r.tint); T.slope.assign(r.slope); T.rough.assign(S.fact(S.rough, which)); T.on = 1;
+      // burnt clay goes from orange to blue, brick by brick. Under a grey those are pinks and blues that no works ever cast, so grey blocks
+      // keep only a little of it, and are more alike
+      const burnt = smoothstep(1.25, 1.7, tint.r.div(tint.b.max(0.01))), grey = dot(T.tint, vec3(0.3, 0.55, 0.15)), plain = mix(float(1), grey, 0.6);
+      T.tint.assign(mix(T.tint, mix(vec3(plain), T.tint, mix(float(0.1), float(1), burnt)), is(5)));
     }
     // the library's slabs lie in courses of 60 cm, 90 and 60 long by turns: no two are of one batch, and where they are dark, as on New
     // York's plazas, some are ground down to the pale stones in them

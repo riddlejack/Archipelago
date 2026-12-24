@@ -315,7 +315,7 @@ function chooser(plot: Plot) {
       if (high && u === 'tower') s -= 3;
       // (a great hall in the thick of a town is a market or a department store: works are out where there is room)
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
-      else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (l.area > 1500 && c.where > 0) || (l.area < 26 && c.where > 1) ? 0.6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
+      else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
       if (flat ? k.roof !== 'flat' : pitched && k.roof === 'flat') s += 0.7; else if (l.roof && k.roof === l.roof) s -= 0.5;

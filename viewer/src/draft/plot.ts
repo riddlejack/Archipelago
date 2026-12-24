@@ -248,3 +248,10 @@ export function told<T>(props: Props, name: string): T | null {
   if (typeof v !== 'string') return (v as T) ?? null;
   try { return JSON.parse(v) as T; } catch { return null; }
 }
+
+/** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
+const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
+/** And where at least the old towns that people travel to see are rid of them. */
+const SHOWN = /^(VN|CN|JP|KR|TW|MX|CO|EC|CU|PA|DO|PR|BR|HR|ME|MY|CA|UZ)$/;
+/** The share of streets with wires over them. */
+export const wiresOf = (plot: Plot): number => ((plot.living === 'city' && BURIED.test(plot.kit.cc)) || (plot.old && SHOWN.test(plot.kit.cc)) ? 0 : (plot.kit.doc.roads as { wires?: number } | undefined)?.wires ?? 0);

@@ -76,6 +76,16 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     for (const o of stand.near(x, z, FAR)) { const a = spots[o][0] - x, b = spots[o][1] - z, e = a * a + b * b; if (e < d) { d = e; who = o; } }
     return [who, Math.sqrt(d)];
   };
+  // streets laid alike are one to what lies between them
+  const like = made.map((m, r) => { const w = ((way[r] % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); return made.findIndex((q, i) => q.every((v, k) => Math.abs(v - m[k]) < 1e-3) && Math.abs(Math.sin(2 * (way[i] - w))) < 0.05); });
+  const runs = new Map<number, number>(), runAt = (x: number, z: number): number => {
+    const key = Math.round(x * 2 + 4096) * 16384 + Math.round(z * 2 + 4096);
+    let r = runs.get(key);
+    if (r === undefined) { r = runOf(nearest(x, z)[0], x, z); if (r >= 0) r = like[r]; runs.set(key, r); }
+    return r;
+  };
+  /** How far it is to the nearest street of those laid like this one. */
+  const away = (r: number, x: number, z: number): number => { let d = FAR * FAR; if (r !== like[open]) for (const o of stand.near(x, z, FAR)) if (like[spots[o][3]] === r) d = Math.min(d, (spots[o][0] - x) ** 2 + (spots[o][1] - z) ** 2); return Math.sqrt(d); };
   const level = (x: number, z: number): number => Math.min(1, Math.max(0, (smooth(deep, x, z) - 0.52) / 0.33));
   const known = new Map<string, number>(), put = (x: number, z: number, r: number): number => {
     const key = `${r} ${Math.round(x * 50)} ${Math.round(z * 50)}`;
@@ -89,11 +99,15 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   let laid = 0;
   const C = 1, lim = half - 8, tri = (r: number, a: number[], b: number[], c: number[]): void => { const t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-3) return; laid += Math.abs(t) / 2; const u = put(a[0], a[1], r), v = put(b[0], b[1], r), w = put(c[0], c[1], r); if (t < 0) sq.index.push(u, v, w); else sq.index.push(u, w, v); };
   const lay = (x: number, z: number, c: number): void => {
-    const [o] = nearest(x + c / 2, z + c / 2);
-    const r = runOf(o, x, z);
-    if (r < 0) return;
-    const pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
-    for (let v = 1; v + 1 < g.length; v++) tri(r, g[0], g[v], g[v + 1]);
+    const pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], whose = [...new Set(pt.map(([a, b]) => runAt(a, b)))];
+    if (whose.some((r) => r < 0)) return;
+    const g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
+    for (const r of whose) {
+      // (one street's stone meets the next one's along a line, not along the squares of the grid)
+      let part = g;
+      for (const q of whose) if (q !== r && part.length > 2) part = clipped(part, part.map(([a, b]) => away(q, a, b) - away(r, a, b)));
+      for (let v = 1; v + 1 < part.length; v++) tri(r, part[0], part[v], part[v + 1]);
+    }
   };
   // blocks of two metres where all of it is open, else metre by metre; a block with small neighbours has their corners along its sides too, or on
   // a hill the ground would show through the cracks between
@@ -106,7 +120,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99) whole++; }
-    kind[b * B + a] = !has ? 0 : has === 16 && whole === 16 && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
+    const X = a * 2 * C - lim, Z = b * 2 * C - lim, who = has === 16 && whole === 16 ? runAt(X, Z) : -1;
+    kind[b * B + a] = !has ? 0 : who >= 0 && runAt(X + 2 * C, Z) === who && runAt(X, Z + 2 * C) === who && runAt(X + 2 * C, Z + 2 * C) === who && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
   }
   // (from the middle outwards: in a town that is paved all over not all of it can be laid)
   const order: number[] = [], far = (o: number): number => Math.max(Math.abs((o % B) - B / 2), Math.abs(Math.floor(o / B) - B / 2));
@@ -119,8 +134,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     if (kind[o] !== 2) continue;
     const sides = [o - 1, o + B, o + 1, o - B].map((e) => kind[e] === 1);
     if (!sides.includes(true)) { lay(x, z, 2 * C); continue; }
-    const [w] = nearest(x + C, z + C);
-    const r = runOf(w, x, z);
+    const r = runAt(x, z);
     if (r < 0) continue;
     const ring = [[x, z], [x, z + C], [x, z + 2 * C], [x + C, z + 2 * C], [x + 2 * C, z + 2 * C], [x + 2 * C, z + C], [x + 2 * C, z], [x + C, z]].filter((_, q) => !(q & 1) || sides[q >> 1]);
     ring.forEach((e, q) => tri(r, [x + C, z + C], e, ring[(q + 1) % ring.length]));

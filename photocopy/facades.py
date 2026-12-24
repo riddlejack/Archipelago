@@ -257,7 +257,7 @@ MIX = {
     "japan": (("japan house", 7), ("tokyo pencil", 1)), "japan+": (("tokyo pencil", 4), ("mansion block", 4)),
     "china": (("tropical concrete", 3), ("chinese tiled house", 3)), "china+": (("chinese walk-up", 6), ("panel slab", 1), ("korean shop block", 1)),
     "se_asia": (("shophouse", 3), ("tropical concrete", 3)), "se_asia+": (("shophouse", 3), ("tropical concrete", 3), ("painted concrete", 2), ("tiled front", 1)),
-    "s_asia": (("painted concrete", 5), ("tiled front", 1.5), ("tin roof house", 2)), "s_asia+": (("painted concrete", 5), ("tiled front", 2.5), ("modern infill", .2)),
+    "s_asia": (("painted concrete", 6), ("tiled front", 1), ("unfinished brick", 1.2), ("tin roof house", .5)), "s_asia+": (("painted concrete", 6), ("tiled front", 2), ("unfinished brick", .8), ("modern infill", .2)),
     "tropics": (("tropical concrete", 4), ("tin roof house", 3), ("painted concrete", 1)), "tropics+": (("tropical concrete", 4), ("painted concrete", 2), ("tiled front", 1), ("modern infill", .4)),
     "caribbean": (("australian weatherboard", 2), ("tin roof house", 4), ("tropical concrete", 1)), "caribbean+": (("tropical concrete", 3), ("painted concrete", 2), ("spanish town", 1)),
     "south_africa": (("ranch stucco", 5), ("australian weatherboard", .5), ("flat concrete", 1)), "south_africa+": (("flat concrete", 2), ("postwar brick", 2), ("modern infill", 1), ("terrace lace", .5)),

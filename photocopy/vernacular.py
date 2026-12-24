@@ -336,6 +336,8 @@ LOCALS = (
     L("North Korea", "KP", (), "chinese tiled house 4; hanok 1; steppe house 1", "panel slab 5; stalinka 2; chinese walk-up 2", "chinese tiled house 3; hanok 1", 0, 0, 8, tall="panel slab 3; point block 4; rendered tower 2"),
     L("the towns of China", "CN", (), "chinese tiled house 5; chinese walk-up 1.5", "chinese walk-up 7; korean shop block .7", "chinese tiled house 5; stone village .5", 0, 0, 8, tall="point block 5; korean flats 1.5; rendered tower 1.5; mansion tower 1; glass flats 1"),
     L("old Kyoto", "JP", (34.96, 35.06, 135.70, 135.80), "machiya 3; machiya plaster 3; japan house 3", "tokyo pencil 3; mansion block 3", "japan house 1", 0, 5.5, 5),
+    # (a black glaze keeps the wet snow off the tiles there, and boards keep it off the walls)
+    L("the snowy coast of Japan", "JP", (35.9, 37.6, 136.0, 137.9), "japan house 5; machiya 2; machiya plaster 1.5", "japan house 4; machiya 1.5; machiya plaster 1.5; tokyo pencil 2; mansion block 1.5", "japan house 3; machiya 1", 0, 6.0, 4),
     # --- North America
     L("Cape Cod and the islands", "US", (41.2, 42.1, -71.2, -69.9), "shingle cottage 5; new england house 3", "new england house 2; shingle cottage 2", "shingle cottage 1", 0.5, 0, 3),
     # (small houses of a floor and a half on their own lawns, thousands to one plan)

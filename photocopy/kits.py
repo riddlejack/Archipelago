@@ -463,6 +463,19 @@ def _drive(kit: dict) -> None:
     kit["doc"]["traffic"].update({k: v for k, v in said[1].items() if v != said[0].get(k)})
 
 
+# the only conifers that cities plant in holes in their pavements
+PAVED = {"Casuarina equisetifolia", "Pinus thunbergii", "Pinus canariensis", "Pinus pinea", "Pinus halepensis", "Pinus brutia", "Cupressus sempervirens", "Araucaria heterophylla", "Araucaria columnaris", "Taxodium distichum", "Metasequoia glyptostroboides", "Podocarpus macrophyllus", "Juniperus chinensis"}
+
+
+def _pits(kit: dict) -> None:
+    """Pines, spruces and yews stand in a town's parks and gardens, not in the holes in its pavements."""
+    kinds, lib = kit["trees"]["kinds"], kit["trees"]["library"]
+    tree = lambda k: lib[k["kind"] - 64] if 64 <= k["kind"] < 64 + len(lib) else {}
+    needles = [k for k in kinds if k["where"] == "street" and tree(k).get("look") in ("pine", "spruce") and tree(k).get("latin") not in PAVED]
+    if sum(k["share"] for k in kinds if k["where"] == "street" and k not in needles) > .2:
+        kit["trees"]["kinds"] = [k for k in kinds if k not in needles]
+
+
 def renew(kit: dict, lib: Path) -> None:
     """Give a finished kit the library of today: its trees, twigs and surfaces as they are now, what the kit says of them and the files in `lib` alike."""
     from . import library
@@ -489,6 +502,7 @@ def renew(kit: dict, lib: Path) -> None:
                 go(q)
     go(kit)
     _drive(kit)
+    _pits(kit)
     kit["line"] = _line(*kit["at"])
     for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
         kind, _, rest = f.partition("_")
@@ -899,7 +913,7 @@ pk-lahore 31.56 74.33 city; pk-karachi 24.875 67.04 city; af-kabul 34.53 69.17 c
 th-chiang-mai 18.79 98.98 town; la-mekong 19.89 102.14 country; kh-siem-reap 13.36 103.86 town; vn-hanoi 21.03 105.85 city; vn-mekong 10.05 105.77 country; my-penang 5.415 100.335 city; my-borneo 5.0 117.0 wild; sg-singapore 1.29 103.85 city
 id-jakarta -6.18 106.83 city; id-bali -8.51 115.26 country; id-sulawesi -5.14 119.43 town; ph-manila 14.59 120.98 city; pg-highlands -6.08 145.39 country; cn-beijing 39.915 116.40 city; cn-shanghai 31.23 121.47 city; cn-huizhou 29.71 118.32 town
 cn-guangzhou 23.13 113.26 city; cn-chengdu 30.66 104.07 city; cn-xian 34.265 108.95 city; cn-harbin 45.77 126.63 city; cn-yunnan 26.87 100.23 country; cn-gobi 41.0 100.5 wild; cn-tibet 30.5 91.1 wild; cn-hongkong 22.28 114.16 city
-tw-taipei 25.04 121.51 city; kr-seoul 37.57 126.98 city; kr-jeolla 35.05 126.99 country; jp-tokyo 35.69 139.70 city; jp-kyoto 35.0116 135.7681 city; jp-nagano 36.65 138.18 country; jp-hokkaido 43.06 141.35 town; jp-okinawa 26.21 127.68 town
+tw-taipei 25.04 121.51 city; kr-seoul 37.57 126.98 city; kr-jeolla 35.05 126.99 country; jp-tokyo 35.69 139.70 city; jp-kyoto 35.0116 135.7681 city; jp-nagano 36.65 138.18 country; jp-kanazawa 36.5545 136.6440 city; jp-hokkaido 43.06 141.35 town; jp-okinawa 26.21 127.68 town
 us-new-york 40.73 -73.99 city; us-boston 42.35 -71.07 city; us-vermont 44.26 -72.58 country; us-washington 38.905 -77.03 city; us-atlanta 33.76 -84.39 city; us-charleston 32.78 -79.93 town; us-miami 25.78 -80.21 city; us-new-orleans 29.95 -90.07 city
 us-chicago 41.88 -87.64 city; us-iowa 41.98 -93.0 country; us-nashville 36.16 -86.78 town; us-dallas 32.79 -96.80 city; us-kansas 38.7 -98.6 country; us-flint-hills 38.64 -96.56 wild; us-nebraska 42.1 -100.6 wild; us-denver 39.74 -104.99 city; us-rockies 40.38 -105.52 country; us-montana 47.05 -109.4 wild
 us-santa-fe 35.685 -105.94 town; us-phoenix 33.45 -112.07 city; us-death-valley 36.45 -116.86 wild; us-utah 38.57 -109.55 country; us-los-angeles 34.05 -118.25 city; us-san-francisco 37.78 -122.42 city; us-central-valley 36.6 -119.6 country

@@ -71,7 +71,7 @@ export function embank(plot: Plot): void {
     if (turned > 0) for (const w of way) { w[0] = -w[0]; w[1] = -w[1]; }
     for (let i = 0; i < m; i++) {
       const [x, z] = p[i], [u, v] = way[i], q = cell(x + u * 2, z + v * 2);
-      if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || !lake(x - u * 1.8, z - v * 1.8) || lake(x + u * 1.8, z + v * 1.8) || soft[q]) continue;
+      if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || ![0.7, 1.2, 1.8].some((d) => lake(x - u * d, z - v * d)) || lake(x + u * 1.8, z + v * 1.8) || soft[q]) continue;
       good[i] = toHouse[q] < 3 || ((toHouse[q] < (city ? 14 : 9) || toStreet[q] < (city ? 16 : 6)) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
     }
     // small gaps are walled too, and nobody builds a few metres of quay
@@ -84,7 +84,7 @@ export function embank(plot: Plot): void {
       for (let k = a; k <= (first < 0 ? m : b); k++) {
         const i = (from + k) % m, [x, z] = p[i], [u, v] = way[i];
         let low = NaN;
-        for (const d of [1.5, 2.5, 4]) { const o = cell(x - u * d, z - v * d); if (o >= 0 && wet[o] && Number.isFinite(level[o])) { low = level[o]; break; } }
+        for (const d of [1.5, 0.8, 2.5, 4]) { const o = cell(x - u * d, z - v * d); if (o >= 0 && wet[o] && Number.isFinite(level[o])) { low = level[o]; break; } }
         if (!Number.isFinite(low)) low = w.low[w.low.length - 1] ?? NaN;
         if (!Number.isFinite(low)) continue;
         const g = [4, 7, 10, 13].map((d) => (lake(x + u * d, z + v * d) ? low : plot.ground(x + u * d, z + v * d))).sort((q, r) => q - r);
