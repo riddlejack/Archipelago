@@ -47,6 +47,8 @@ function useOf(s: Shape): string {
 const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eatery buffet deli sandwich', 'cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie', 'bar pub brewery wine nightlife lounge cocktail beer',
   'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
   'bank atm pharmacy drugstore optician optical post_office laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
+/** A wall of raw or tarred boards, and one of painted ones. */
+const BOARDS = 15, CLAPS = 17;
 const FASCIA = ['6b1f1a 1f2a24 2a211b 8a4a1c 18181a', 'e3d7bd 3b2a20 2f4a44 d8c4a4 7a4a30', '17261f 1a1a1d 3a1c18 22303f', '1f5a34 a5261d d9a21b 1d4a7a', '141416 e6e3dc 2b2b2d 8a7a68', 'caa9a4 2a2a2c e6e0d4 5a7a7a', '1d3a6a 1f5a4a a5261d e6e3dc', '22303f 7a5a2c 2f4a3a 4a2030 c9b48c', '1a1a1d 3a2c1e 22303f'].map((s) => s.split(' '));
 const PLAIN = 'd8d4c8 b9b6ae 8d9194 55585a 2b2b2d 6a4a36 e6e3dc 7d8f99 2f4a55 7a2f28'.split(' ');
 const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
@@ -303,6 +305,21 @@ function chooser(plot: Plot) {
     return K[who];
   };
 }
+/** Where a house on a slope stands on a foot of rough stone, as the page draws one that has over 60 cm of it; elsewhere its wall goes down to the ground. */
+const FIELDSTONE = /^(IT|SM|ES|PT|AD|GR|CY|MT|TR|FR|MC|CH|AT|LI|HR|SI|ME|AL|XK|MK|BA|RS|BG|GE|AM|MA|DZ|GB|IE|NO|IS|FO|NP|BT|PE|BO|LB|IL|PS|JO|YE)$/;
+/** Of a hundred houses in a town, how many have a flat roof to sit and hang the washing on, where most do. Who draws a map writes down the pitched ones, so its own
+ *  counts say half as many. */
+const TERRACES: [RegExp, number][] = [
+  [/^(EG|LY|SA|AE|QA|KW|BH|OM|YE|JO|SY|IQ|PS|DZ|TN|MA|EH|MR|MT|HK|PR)$/, 0.96], [/^(IN|PK|IR|AF|MX|PE|SN|ML|BF|NE|TD|SD|SO|DJ|CV)$/, 0.92], [/^(BD|NP|IL|LB|DO)$/, 0.9],
+  [/^(GR|CY|CU|CN|TW|KR|EC|BO|GT|HT|SG)$/, 0.82], [/^(VN|KH|SV)$/, 0.62],
+];
+function terraced(plot: Plot): number {
+  const cc = plot.kit.cc, { lat, lon } = plot.frame;
+  if (plot.living === 'country') return 0;
+  // (the rainy coast of Kerala and Goa is tiled, and so are the hills)
+  if (cc === 'IN' && ((lat < 16 && lon < 76.7) || lat > 30.9 || lon > 91)) return 0.35;
+  return TERRACES.find(([c]) => c.test(cc))?.[1] ?? 0;
+}
 /** Walls that are painted or rendered, and so may have any colour. */
 const PAINTED = new Set([17, 18, 23]), BRICK = 16, RENDER = 18;
 /** What walls were seen to be painted hereabouts. Where a town keeps to one colour, as Santorini does to white, it is left at that. */
@@ -310,10 +327,13 @@ function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | nul
   const own = kit.houses.filter((k) => PAINTED.has(k.facts[3]) && k.use !== 'tower').map((k) => [0, 1, 2].map((q) => Math.sqrt(k.facts[q]))), h = kit.hues;
   if (!h?.pot.length || own.length < 5) return { weight: 0, pick: () => null };
   const mid = [0, 1, 2].map((q) => own.reduce((a, c) => a + c[q], 0) / own.length), off = (c: number[]): number => Math.hypot(...c.map((v, q) => v - mid[q])), spread = own.reduce((a, c) => a + off(c), 0) / own.length;
-  // where they build in brick, a wall that people called brown or dark red is one, and no paint
-  const bricks = kit.houses.filter((k) => k.facts[3] === BRICK).length > 0.2 * kit.houses.length, clay = ([r, g, b]: number[]): boolean => bricks && r > g && g > b && b * b < 0.62 * r * r && 0.3 * r * r + 0.6 * g * g + 0.1 * b * b < 0.3;
+  // where they build in brick, there or not far off, a wall that people called brown or dark red is one, and no paint
+  const bricks = kit.houses.filter((k) => k.facts[3] === BRICK).length > 0.2 * kit.houses.length, north = /^(FR|BE|LU|NL|DE|DK|PL|CZ)$/.test(kit.cc), clay = ([r, g, b]: number[]): boolean => (bricks || north) && r > g && g > b && b * b < 0.62 * r * r && 0.3 * r * r + 0.6 * g * g + 0.1 * b * b < (north ? 0.37 : 0.3);
+  // (in Japan and Korea a wall that somebody called blue is a grayish tile: full blues and greens are a shop's there, not a house's)
+  const loud = ([r, g, b]: number[]): boolean => /^(JP|KR)$/.test(kit.cc) && Math.max(g, b) > r + 0.07;
+  // (black is a new villa here and there, which its own entry on the map tells, and no custom)
   // (what is common somewhere in the country need not be so here; and in a street of brick the odd bright front is what people wrote down)
-  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !clay(q.c) && (!h.wide || off(q.c) < 2.4 * spread)), all = pot.reduce((a, q) => a + q.w, 0);
+  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !clay(q.c) && !loud(q.c) && Math.max(...q.c) > 0.33 && (!h.wide || off(q.c) < 2.4 * spread)), all = pot.reduce((a, q) => a + q.w, 0);
   return { weight: all ? h.weight * (h.wide && bricks ? 0.4 : 1) * Math.min(1, Math.max(0, (spread - 0.06) / 0.07)) : 0, pick: (u) => { let left = u * all; for (const q of pot) if ((left -= q.w) <= 0) return q.c.map((v) => v * v); return pot[pot.length - 1].c.map((v) => v * v); } };
 }
 /** What towers are faced with, by how high they are: glass above all where they are highest, stone and brick among the lower ones; and each lot its own. */
@@ -392,7 +412,7 @@ export async function houses(plot: Plot): Promise<Part> {
   const chief = new Map<string, number>(), chosen = new Map<string, KitHouse>(), bulk = (l: Lot): number => l.area * Math.max(l.told - l.from, 3), shore = plot.shore;
   const hues = new Map<string, unknown>(); // the colour one part has, for those of which nothing is said
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
-  const flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof); };
+  const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
   const pick = (l: Lot, i: number, flatly: boolean): KitHouse => {
     const lead = l.part ? chief.get(l.group)! : i;
     if (!l.part) return choose(l, round[i], flatly, plans[i].party);
@@ -458,11 +478,15 @@ export async function houses(plot: Plot): Promise<Part> {
     // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that
     if (f[3] === RENDER && f[58] > 0.006) f[58] *= 0.16 + 0.6 * roll(l.seed, 29) ** 4;
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
+    // (whole blocks of flats are seldom painted as brightly as a house is: the higher, the paler)
+    if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - 0.6 * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
+    // (boards painted pale show no grain, and raw ones are never white)
+    if (f[3] === BOARDS && Math.min(f[0], f[1]) > 0.38) f[3] = CLAPS;
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;
     for (const q of [0, 1, 2]) f[4 + q] = roofed ? (roofed[q] * 0.5 + mean * 0.5) * 0.7 : f[4 + q] * old;
     if ((roof === 'dome' || roof === 'onion' || l.use === 'mosque') && !roofed) { f[16] = 0.27; f[17] = 0.29; f[18] = 0.29; } // the lead of its dome
-    f[11] = 0; f[32] = ground; f[34] = lo; f[35] = l.far < 2 ? 1 : 0; f[36] = l.told ? 0.5 : 0; f[39] = roll(l.seed, 16);
+    f[11] = 0; f[32] = ground; f[34] = FIELDSTONE.test(kit.cc) ? lo : Math.max(lo, ground - 0.55); f[35] = l.far < 2 ? 1 : 0; f[36] = l.told ? 0.5 : 0; f[39] = roll(l.seed, 16);
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1;

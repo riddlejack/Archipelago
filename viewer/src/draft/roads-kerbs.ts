@@ -83,12 +83,16 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
   }
 }
 
+/** Where the lanes between the houses are of tar like any street. */
+const TARRED = /^(JP|KR|TW|US|CA|AU|NZ)$/;
 /** What a street with no kerb is laid with from wall to wall, or null if it is none of those. */
-export function bareStone(r: Road, h: Habit): number | null {
+export function bareStone(r: Road, h: Habit, cc = ''): number | null {
   const loose = [...r.said].some((v) => LOOSE.has(v)), narrow = ['residential', 'unclassified', 'living_street', 'service', 'tertiary', 'secondary'].includes(r.cls) && r.w < 6.5;
   if (r.country || r.up || r.deep || r.rail || loose || !(r.cls === 'pedestrian' || r.alley || (narrow && !r.kerbed))) return null;
   const said = [...r.said].find((v) => v in LAID);
-  if (said) return LAID[said];
+  // (paving stones are blocks of concrete in most countries, and round the Adriatic slabs of trachyte or limestone)
+  if (said) return said === 'paving_stones' && /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : LAID[said];
+  if (r.alley && TARRED.test(cc) && r.seed < 0.97) return TAR;
   return r.cls === 'pedestrian' || r.alley || (r.seed * 5.3) % 1 < h.shared * (r.cls === 'living_street' ? 1.5 : 1) ? pick(h.foot, r.seed) : TAR;
 }
 
@@ -120,7 +124,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
         walls.push(wall);
       }
       if (stone === TAR && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
-      const u = q.seed, tint = stone === SETTS && h.sett ? h.sett : h.tint[Math.floor(u * 97) % h.tint.length];
+      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : h.tint[Math.floor(u * 97) % h.tint.length];
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;

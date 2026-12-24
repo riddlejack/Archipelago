@@ -9,6 +9,7 @@ WIDE = 1280  # pixels across, the picture it is looked for in
 MOVED = 60.0  # metres a bank may have moved
 FARTHEST = 1500.0  # metres from the lens
 LOW = 5.0  # metres over the water: what stands higher was no river bed
+SHELVES = 3.0  # metres over the water: today's ground up to here behind a shore that stood further in was laid down since
 
 
 ISLET = 400.0  # square metres
@@ -146,8 +147,8 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     top = np.where(before.all(0), 0, h - np.argmin(before[::-1], 0))
     behind = (px[:, 1] >= top[px[:, 0]]) & (top[px[:, 0]] > .7 * h)
     # but between them it is seen down to the bank they stand on: where no gap shows any lower, the ground begins (further up a wood hides it all)
-    foot = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(np.where(top > .7 * h, top, 0), round(.1 * S)).astype(float), .02 * S, mode="nearest")
-    shore = np.where((foot > .9 * h) & (foot < h - 3), foot + 1, np.inf)[px[:, 0]]
+    foot = ndimage.gaussian_filter1d(ndimage.percentile_filter(np.where(top > .7 * h, top, 0), 85, round(.1 * S)).astype(float), .01 * S, mode="nearest")
+    shore = np.where((foot > .9 * h) & (foot < h - 3), foot - 1, np.inf)[px[:, 0]]
     wet[i, j] = shows & beside[i, j]
     dry[i, j] = now[i, j] & (~shows & open_ & ~behind | (px[:, 1] > shore))
     # an islet of today's that the photo has water over is gone whole, however small
@@ -180,9 +181,17 @@ def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[
     if not (more | less).any():
         return None
     new = (wet | more) & ~less
+    # specks of dry ground out in the stream, where a survey met a snag or a standing wave
+    lab, n = ndimage.label(~new)
+    if n:
+        speck = np.append(True, np.bincount(lab.ravel(), minlength=n + 1)[1:] * g.cell ** 2 > 150)[lab]
+        more, new = more | ~speck & in_, new | ~speck & in_
     off, at = ndimage.distance_transform_edt(~new, return_indices=True)
     off = off * g.cell
     high = np.where(wet, level, 0)[tuple(ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True))]
     flat = high + .05 + .035 * np.minimum(off, 25)
     ground = np.where(less, np.maximum(ground, flat), np.where(more, np.minimum(ground, high - .05), ground))
+    # where it has grown into the land, today's ground would stand over it in a step: a bar shelves, and what is higher than a bar stays a bluff
+    shelf = high + .05 + .07 * off + .25 * np.maximum(off - 18, 0)
+    ground = np.where(~new & more[tuple(at)] & (ground - high < SHELVES + .1 * off), np.minimum(ground, shelf), ground)
     return new, more, ground.astype(np.float32)

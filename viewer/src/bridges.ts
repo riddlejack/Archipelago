@@ -277,7 +277,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     const T = normalize(select(flat.greaterThan(0.5), vec3(1, 0, 0), vec3(n.z, 0, n.x.negate()))).toVar(), B = cross(n, T).toVar(); // along the face, and up it
     const u = select(round.greaterThan(0.5), arc, dot(p, T)).toVar(), v = select(flat.greaterThan(0.5), p.z, p.y.div(mix(float(1), sqrt(max(n.y.mul(n.y).oneMinus(), 0.06)), round.mul(step(0.3, abs(n.y)))))).toVar(), px = max(max(abs(dFdx(u)), abs(dFdy(u))), max(abs(dFdx(v)), abs(dFdy(v)))).max(1e-4).toVar();
     const col = vec3(tone).toVar(), tilt = vec2(0).toVar(), rough = float(0.9).toVar(), metal = float(0).toVar(), ao = float(1).toVar(), glow = vec3(0).toVar(), sunny = float(1).toVar();
-    const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), run = select(flat.greaterThan(0.5), float(0.45), texture(noiseTexture(), vec2(u.div(2.1), v.div(41))).b).toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
+    const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
+    // where water runs down: here and there and not everywhere, never dead straight, and it gives out on the way. (Even and straight from top to foot it was the grain of sawn wood.)
+    const run = select(flat.greaterThan(0.5), float(0.45), mix(float(0.45), texture(noiseTexture(), vec2(u.add(cloud.sub(0.5).mul(0.5)).div(2.7), v.div(75))).b, smoothstep(0.42, 0.68, texture(noiseTexture(), vec2(u.div(13), v.div(9)).add(0.37)).b))).toVar();
     const above = p.y.sub(foot).toVar();
     const lie = vec2(u, v.negate()).toVar(), gx = dFdx(lie).toVar(), gy = dFdy(lie).toVar();
 
@@ -350,7 +352,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       run.assign(mix(run, float(0.45), dressed.mul(laid).mul(0.8)));
       const under1 = high.sub(low).max(0).toVar(), leaks = smoothstep(0.48, 0.78, texture(noiseTexture(), vec2(u.div(7.1), row.mul(0.291))).r), streaks = smoothstep(0.30, 0.86, texture(noiseTexture(), vec2(u.div(2.3), row.mul(0.37).add(v.div(9)))).b);
       col.mulAssign(oneMinus(leaks.mul(streaks.mul(under1.mul(-3).exp()).mul(0.26).add(under1.mul(-9).exp().mul(0.10))).mul(dressed).mul(laid).mul(smoothstep(0.05, 0.012, px))));
-      const broad = texture(noiseTexture(), vec2(u.div(9), v.div(97))).r, grime = max(smoothstep(0.42, 0.82, run.mul(0.6).add(cloud.mul(0.4))), smoothstep(0.52, 0.80, broad).mul(oneMinus(flat)).mul(oneMinus(dressed.mul(laid).mul(0.65))).mul(0.9)).toVar();
+      const broad = texture(noiseTexture(), vec2(u.add(cloud.sub(0.5).mul(1.6)).div(9), v.div(43))).r, grime = max(smoothstep(0.42, 0.82, run.mul(0.6).add(cloud.mul(0.4))), smoothstep(0.52, 0.80, broad).mul(oneMinus(flat)).mul(oneMinus(dressed.mul(laid).mul(0.65))).mul(0.9)).toVar();
       col.mulAssign(oneMinus(grime.mul(mix(float(0.20), float(0.42).sub(afar.mul(0.14)), rock)))).mulAssign(cloud.sub(0.5).mul(0.3).add(1));
       col.assign(mix(col, col.mul(vec3(0.62, 0.60, 0.56)), smoothstep(0.55, 0.95, blot.mul(0.45).add(run.mul(0.55))).mul(oneMinus(afar.mul(0.6))).mul(0.42)));  // (from afar few and faint: crossed with the courses they would make a plaid)
       col.mulAssign(oneMinus(smoothstep(0.15, 0.75, n.y.negate()).mul(oneMinus(brick)).mul(0.42))); // rain never washes what hangs over: soot stays there
@@ -360,7 +362,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const id = h2(floor(u.div(3.6).add(0.5)), floor(v.div(2.4).add(0.5)));
       const seam = max(line(lift, 0.012, px), line(seamU, 0.008, px).mul(0.7)).mul(s1);
       col.mulAssign(id.sub(0.5).mul(0.14).mul(s1).add(1)).mulAssign(oneMinus(seam.mul(0.38))).mulAssign(oneMinus(line(board, 0.004, px).mul(sB).mul(0.2)));
-      const wash = smoothstep(0.38, 0.8, run).mul(0.36), dark = smoothstep(0.45, 0.85, cloud.mul(0.5).add(blot.mul(0.5))).mul(0.26);
+      const wash = smoothstep(0.42, 0.85, run).mul(0.24), dark = smoothstep(0.45, 0.85, cloud.mul(0.5).add(blot.mul(0.5))).mul(0.26);
       col.mulAssign(oneMinus(wash)).mulAssign(oneMinus(dark));
       const f = sampleLayer(L, vec2(u, v).div(1.3), int(14)), g = smoothstep(0.05, 0.01, px);
       col.mulAssign(mix(vec3(1), f.tint, g.mul(0.6)));
@@ -523,6 +525,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     pN.assign(normalize(n.add(T.mul(tilt.x)).add(B.mul(tilt.y).mul(select(B.y.lessThan(0), float(-1), float(1))))));
     pR.assign(rough); pM.assign(metal); pA.assign(ao); pS.assign(sunny);
     pE.assign(glow.add(col.mul(oneMinus(metal)).mul(lampLight(p.add(n.mul(1.2)), float(9)))));
+    // a painted tower stands among its own sunlit steel and over a sunlit deck, and what they throw on its shaded side is as red as they are: without it, shade had only the blue of the sky
+    const lit = oneMinus(flat).mul(oneMinus(dot(n, sky.sunDir).clamp(-1, 1))).mul(0.5).mul(oneMinus(sky.cover.mul(0.8))).mul(step(PLATE - 0.5, stuff)).mul(step(stuff, PLATE + 0.5));
+    pE.addAssign(col.mul(sky.key).mul(mix(vec3(0.24), col, 0.5)).mul(lit).mul(0.85 / Math.PI));
     return vec4(max(col, vec3(0)), 1);
   })();
   mat.normalNode = transformNormalToView(pN);

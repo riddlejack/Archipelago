@@ -3,7 +3,7 @@
   python library/make/vehicles.py [names]      needs numpy scipy scikit-image manifold3d fast-simplification embreex
 
 vehicles_shape.py is how bodywork is worked out, vehicles_kinds.py how it is dressed,
-vehicles_cars.py, vehicles_old.py and vehicles_work.py every design, vehicles_wheels.py the wheels. Everything is ours,
+vehicles_cars.py, vehicles_new.py, vehicles_old.py and vehicles_work.py every design, vehicles_wheels.py the wheels. Everything is ours,
 stands for no maker's car, and is given to the public domain (CC0).
 
 Each design is kept at four levels: near, with gaps, lamps, grille and cabin all cut and built; middle; far, a thousand or two
@@ -340,10 +340,11 @@ def finish(b: Build, rays=48, seen=None):
 def main(argv):
     import vehicles_cars as K
     import vehicles_kinds as D
+    import vehicles_new
     import vehicles_old
     import vehicles_wheels as W
     import vehicles_work
-    K.KINDS.update(vehicles_old.KINDS | vehicles_work.KINDS)
+    K.KINDS.update(vehicles_new.KINDS | vehicles_old.KINDS | vehicles_work.KINDS)
     names = argv or [*K.KINDS, *W.WHEELS]
     for name in names:
         t0 = time.time()

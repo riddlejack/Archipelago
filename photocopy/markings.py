@@ -137,7 +137,7 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 q, at = home[id(s)]
                 for end, away in ((0, 1), (1, -1)):
                     c = s.geom.coords[-end]
-                    if math.dist(c[:2], k) < 1.5:
+                    if math.dist(c[:2], k) < 2.2:
                         here[(id(q), round(at + end * s.geom.length, 1), away)] = (q, at + end * s.geom.length, away)
         if len(here) < 3:
             continue
@@ -183,6 +183,8 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         elif found is None and q.town and length > mouth + 6:  # a corner lets the kerb down whether it is painted or not
             plain.append((q, s + away * (mouth + .9 + deep / 2)))
         mouths[id(q), round(s, 1), away] = found
+        if found:  # no line goes on past the crossing into the junction
+            shut[id(q)].append((min(s, found[1]), max(s, found[1])))
     w.data["crossed"] = [*(c[:2] for c in cross), *plain]  # where the kerb is let down (paving.ramps)
     for q, at, how, _ in cross:
         _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5))
@@ -234,6 +236,10 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
                 _word(P, q, word, at + away * (6.8 if word == "止まれ" else 3.9), (r[0] + r[1]) / 2, toward, .3 + .3 * q.age, min(2.0, (r[1] - r[0]) * .62))
 
     # ---- lines along the road
+    for q, a, b in _over(streets):
+        shut[id(q)].append((a, b))
+    for q in streets:  # nor is there any line on the few metres from one mouth to the next, where three streets meet
+        shut[id(q)] += [(a, b) for a, b in _free(q, shut[id(q)]) if b - a < 12 and a > .5 and b < q.length - .5]
     for q in [*streets, *decks]:
         if q.cls in ("service", "unknown", "living_street") or q.cls in ("residential", "unclassified") and not q.town and 2 * q.half < look.middle_from:
             if not any(r[2] in PARKED for r in q.x):
@@ -337,13 +343,38 @@ def _way(q: Way, s, away) -> np.ndarray:
     return e / max(np.hypot(*e), 1e-6)
 
 
+def _over(streets: list[Way]):
+    """Where another street runs across one, whatever points the map has them meet at: (way, from, to). Two that run side by side do not count."""
+    some = [q for q in streets if q.cls not in ("service", "unknown", "living_street") and q.length > 3]
+    if len(some) < 2:
+        return
+    lines = [shapely.LineString(q.c) for q in some]
+    band = [g.buffer(q.half, cap_style="flat") for g, q in zip(lines, some)]
+    for i, j in np.stack(shapely.STRtree(band).query(band, predicate="intersects"), 1):
+        if i == j:
+            continue
+        both = band[i].intersection(band[j])
+        for g in getattr(both, "geoms", [both]):
+            if g.geom_type != "Polygon" or g.area < 6:
+                continue
+            c = g.representative_point()
+            if abs(np.dot(*(_way(some[k], min(lines[k].project(c), some[k].length - 3.1), 1) for k in (i, j)))) > .94:
+                continue
+            p = shapely.get_coordinates(g)
+            s = shapely.line_locate_point(lines[i], shapely.points(p))
+            t = ((p - some[i].at(s)) * (some[i].at(s, 1.0) - some[i].at(s))).sum(1)
+            if t.min() > -.85 * some[i].half or t.max() < .85 * some[i].half:  # it only ends here
+                continue
+            yield some[i], float(s.min()), float(s.max())
+
+
 def _leg(q: Way, s, away, plan) -> float:
     """How far it is from one junction to the next along a street."""
     best = q.length - s if away > 0 else s
     for g, at in q.parts:
         for end in (0, 1):
             c = g.geom.coords[-end]
-            if (round(c[0]), round(c[1])) in plan.knots and (d := (at + end * g.geom.length - s) * away) > 1:
+            if any((round(c[0]) + i, round(c[1]) + j) in plan.knots for i in (0, -1, 1) for j in (0, -1, 1)) and (d := (at + end * g.geom.length - s) * away) > 1:
                 best = min(best, d)
     return best
 
@@ -427,7 +458,8 @@ def _middle(P: Paint, q: Way, free, v, look, old, right=1) -> None:
                 for i, o in enumerate((-.1 - w_ / 2 + .05, .1 + w_ / 2 - .05)):
                     P.along(q, [(c, d)], v + o, w_, colour, dash if k == "double_dash" or k == "solid_dash" and i == 0 or k == "dash_solid" and i else None, old)
             else:
-                P.along(q, [(c, d)], v, w_, colour, dash if k == "dash" else None, old)
+                # where two lines forbid it farther on, the dashes run on in the track of the left one: one gun goes on, the other is shut off
+                P.along(q, [(c, d)], v - (.05 + w_ / 2 if ban[1] == "double" and kind == "dash" else 0), w_, colour, dash if k == "dash" else None, old)
 
 
 def _eyes(P: Paint, q: Way, free, v, look) -> None:

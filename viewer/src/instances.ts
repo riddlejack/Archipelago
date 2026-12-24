@@ -219,6 +219,7 @@ export function plates(list: Plate[], cc: string): THREE.Mesh {
   const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.kind, h.seed]), 4] });
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), grille = STUDS.has(cc) ? [0.46, 0.29] : [0.25, 0.25], oblong = OBLONG.has(cc), filled = FILLED.has(cc);
+  m.userData.snow = 'paved'; m.userData.flat = true;
   const at = attribute('at', 'vec4') as N, told = attribute('lie', 'vec4') as N, small = step(4.5, told.z) as N, lie = vec4(told.xy, told.z.mul(oneMinus(small)), told.w) as N, n = normalize(vec3(lie.x, 1, lie.y)), cs = cos(at.w), sn = sin(at.w);
   const flat = positionGeometry.xy.mul(select(lie.z.lessThan(0.5), vec2(0.60, 0.60), select(lie.z.lessThan(1.5), vec2(...grille), select(abs(lie.z.sub(3)).lessThan(0.5), vec2(1.05, 0.62), vec2(0.64, 0.64))))) as N, tree = step(1.5, lie.z) as N;
   const size = mix(float(1), float(0.4), small) as N, x = flat.x.mul(cs).add(flat.y.mul(sn)).mul(size), z = flat.y.mul(cs).sub(flat.x.mul(sn)).mul(size), w = at.xyz.add(vec3(x, x.mul(lie.x).add(z.mul(lie.y)).negate(), z)), d = cameraPosition.sub(w);

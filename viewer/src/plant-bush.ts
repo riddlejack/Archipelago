@@ -148,7 +148,7 @@ export const LOOKS: Record<string, Look> = {
 /** What the library has for a species (photocopy/library/brush): how its bush differs from the usual of its form, and its flowers. */
 export interface BrushDoc { file: string; look: Partial<Look> | Great; bloom?: { share: number; len: number; spike?: boolean; dome?: boolean } }
 /** bushes whose flowers are drawn here unless the library brings some */
-const OWN = ['protea', 'gorse', 'broom', 'lavender'];
+const OWN = ['protea', 'gorse', 'broom', 'lavender', 'rosebush'];
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
@@ -318,14 +318,17 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   return { plant: g.sized(high), radius: wide / high, tall: high };
 }
 
+/** A hedge's clipped face out of the library: the places of its two pictures, and how many metres one is across. */
+export interface Face { cells: number[]; across: number }
+
 /** A piece of clipped hedge, `long` by `broad` metres and H tall, to be set end to end with the next: leaves (`blade` long, metres, and set as photocopy/garden.py says) in short shoots on five sides, cut to one
  *  face, and dark within. `ragged`: how far a shoot stands out of the face, metres: little under the shears, a hand's breadth between fields. */
-export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [long, broad, ragged, blade = 0.02, twigs = 0]: readonly number[]): Grown {
-  const r = mulberry(seed), g = new Plant(), hx = long / 2, hz = broad / 2, top = 2 * hx * 2 * hz, side = 2 * hx * H, end = 2 * hz * H, area = top + 2 * side + 0.7 * end, batter = 0.05;
+export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [long, broad, ragged, blade = 0.02, twigs = 0]: readonly number[], own?: Face): Grown {
+  const r = mulberry(seed), g = new Plant(), hx = long / 2, hz = broad / 2, top = 2 * hx * 2 * hz, side = 2 * hx * H, end = 2 * hz * H, area = top + 2 * side + (own ? 0.55 : 0.7) * end, batter = 0.05;
   // a twig as long as its leaves ask for: a leaf is that share of its picture
-  const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(shoot / 3.4, Math.sqrt(area / 850));
+  const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(own ? own.across * 0.35 : shoot / 3.4, Math.sqrt(area / 850));
   g.clings = true; // it is cut to follow the ground
-  onSheet(cell, 0, 0); // (the picture of many stands beside that of one, so that one comes first)
+  for (const c of own?.cells ?? [cell]) onSheet(c, 0, 0); // (the picture of many stands beside that of one, so that one comes first)
   const box = (out: number, rank: number, skin: number, dark: number) => { // the whole of it in fourteen faces: as many as a bush's (Plant.shell)
     const y0 = -0.05, y1 = H * (out > 1 ? 1 : 0.96), X = hx * (out > 1 ? 1.02 : 1), quad = (a: P3, b: P3, c: P3, d: P3, n: P3, w: number, h: number, lo: number, hi: number) => {
       const u = r() * 0.5, v = [[-0.9 + u, 0.04], [-0.9 + u + w, 0.04], [-0.9 + u + w, 0.04 + h], [-0.9 + u, 0.04 + h]].map(([s, t], i) => { const p = [a, b, c, d][i], q = i < 2 ? lo : hi; return g.vert(p.x, p.y, p.z, n, ...onSheet(skin, Math.min(0.95, s), Math.min(0.96, t)), scale(leaf, dark * (0.8 + r() * 0.4)), -q); });
@@ -343,20 +346,44 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
   g.group(-2, new V());
   const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * (hx + 0.12), 0, z * (hz + 0.16), UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
   g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
-  // the dark inside, so that no light comes through between the leaves
   g.group(0.01, new V());
-  const at = onSheet(SOLID, 0, 0.5), dark = scale(leaf, 0.50), c = [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1], [-1, 1, -1], [1, 1, -1], [1, 1, 1], [-1, 1, 1]].map(([x, y, z]) => g.vert(x * hx, y ? H * 0.88 : -0.05, z * hz * 0.80, new V(x * 0.3, y ? 1 : 0.4, z).normalize(), ...at, dark, y ? -0.4 : -0.15));
-  for (const [a, b, d, e] of [[0, 1, 5, 4], [2, 3, 7, 6], [4, 5, 6, 7], [1, 2, 6, 5], [3, 0, 4, 7]]) g.tri(c[a], c[b], c[d], c[a], c[d], c[e]);
+  // the dark inside, so that no light comes through between the leaves; narrower and lower toward its ends, or it would show past the next piece where the hedge turns
+  const at = onSheet(SOLID, 0, 0.5), dark = scale(leaf, own ? 0.16 : 0.50), rows = [-1, -0.72, 0.72, 1].map((x) => {
+    const k = Math.abs(x) === 1 ? 0.45 : 0.84, y1 = Math.abs(x) === 1 ? H * 0.74 : H - Math.max(0.03, H * 0.07);
+    return [[-0.05, -k], [y1, -k], [y1, k], [-0.05, k]].map(([y, z]) => g.vert(x * hx * 0.98, y, z * hz, new V(x * 0.3, y > 0 ? 1 : 0.4, z).normalize(), ...at, dark, y > 0 ? -0.45 : -0.2));
+  });
+  for (let i = 0; i < 3; i++) for (let q = 0; q < 3; q++) { const [a, b, d, e] = [rows[i][q], rows[i + 1][q], rows[i + 1][q + 1], rows[i][q + 1]]; g.tri(a, b, d, a, d, e); }
+  for (const e of [rows[0], rows[3]]) g.tri(e[0], e[1], e[2], e[0], e[2], e[3]);
+  if (own) { // and before it a dim layer of the same leaves that never goes, so that however few of the outer ones are left there is no black between them
+    const S = own.across * 1.9, lay = (at: P3, n: P3, i: number) => {
+      const up = dirOn(r).projectOnPlane(n).normalize();
+      g.group(0.012 + i * 1e-4, at);
+      g.card(at.clone().addScaledVector(up, -S / 2), up.clone().multiplyScalar(S), new V().crossVectors(up, n).multiplyScalar(S / 2), own.cells[i & 1], n, scale(leaf, 0.46 + r() * 0.12), 0.55, undefined, 1);
+    }, over = (w: number) => { const k = Math.max(1, Math.round(w / (S * 0.62))); return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * w); };
+    let i = 0;
+    for (const x of over(long)) {
+      for (const y of over(H * 0.94)) for (const s of [-1, 1]) lay(new V(x, y + H * 0.46, s * hz * 0.88), new V(0, 0.12, s).normalize(), i++);
+      for (const z of over(broad * 0.86)) lay(new V(x, H - Math.max(0.02, H * 0.045), z), UP.clone(), i++);
+    }
+  }
   const n = Math.round(area / gap ** 2), p = new V(), way = new V(), wd = new V(), wave = (x: number, y: number, z: number) => Math.sin(x * 5.1 + seed) * Math.sin(y * 4.3 + z * 3.7 + seed * 1.7);
   for (let i = 0; i < n; i++) {
     let q = ((i * 0.618034) % 1) * area, sky: number; // (spread evenly, or there are holes)
-    const out = wave(p.x, p.y, p.z) * ragged * 0.6 + gauss(r) * (ragged * 0.55 + 0.006), u = (((i * 0.754878 + 0.3) % 1) + (r() - 0.5) * 0.06 - 0.5) * 2, v = Math.min(1, Math.max(0, ((i * 0.56984) % 1) + (r() - 0.5) * 0.06));
+    const out = wave(p.x, p.y, p.z) * ragged * 0.6 + gauss(r) * (ragged * 0.55 + 0.006), u = (((i * 0.754878 + 0.3) % 1) + (r() - 0.5) * 0.06 - 0.5) * (own ? 2.12 : 2), v = Math.min(1, Math.max(0, ((i * 0.56984) % 1) + (r() - 0.5) * 0.06));
     if ((q -= top) < 0) { p.set(u * hx, H - gap * 0.4 + out, (v - 0.5) * 2 * hz * (1 - batter)); way.set(0, 1, 0); sky = 1; }
     else if ((q -= 2 * side) < 0) { const s = r() < 0.5 ? -1 : 1; p.set(u * hx, v * H, s * (hz * (1 - batter * v) - gap * 0.3 + out)); way.set(0, 0.35, s); sky = 0.38 + 0.5 * v; }
-    else { const s = r() < 0.5 ? -1 : 1; p.set(s * (hx - gap * 0.3), v * H, u * hz); way.set(s, 0.35, 0); sky = 0.3 + 0.4 * v; }
+    else { const s = r() < 0.5 ? -1 : 1; p.set(s * (hx - gap * (own ? 0.7 : 0.3)), own ? 0.05 * H + v * H * 0.86 : v * H, u * hz * (own ? 0.72 : 1)); way.set(s, 0.35, 0); sky = 0.3 + 0.4 * v; }
     way.normalize();
     const face = way.clone().add(dirOn(r).multiplyScalar(0.55)).normalize(), dir = dirOn(r).addScaledVector(UP, 0.45).projectOnPlane(way).normalize().addScaledVector(way, (ragged < 0.05 ? 0.04 : 0.3) + r() * (ragged < 0.05 ? 0.22 : 0.35)).normalize(), len = shoot * (0.8 + r() * 0.4), k = 0.74 + r() * 0.52, young = r() < 0.25;
     wd.crossVectors(dir, way.clone().add(dirOn(r).multiplyScalar(0.6))).normalize().multiplyScalar(len * 0.48); // it lies in the face, more or less
+    if (own) { // it is a picture of a piece of the face, looked at from in front: it lies in it any way round, all but flat
+      const n = way.addScaledVector(dirOn(r), 0.24).normalize(), up = dirOn(r).projectOnPlane(n).normalize(), wide = own.across * (0.92 + r() * 0.3);
+      wd.crossVectors(up, n).multiplyScalar(wide * 0.5);
+      g.group(0.03 + r() * 0.96, p.clone());
+      g.card(p.clone().addScaledVector(up, -wide * 0.5), up.multiplyScalar(wide), wd, own.cells[i & 1], n, scale(young ? mixed(leaf, [leaf[0] * 1.35, leaf[1] * 1.15, leaf[2]], 0.6) : [leaf[0], leaf[1], leaf[2] * 0.8], 0.66 + r() * 0.28, (r() - 0.5) * 0.06), sky, undefined, 1);
+      if (flower && r() < 0.06) g.card(p.clone().addScaledVector(n, 0.01), up.multiplyScalar(0.3), wd.multiplyScalar(0.3), PETALS, n, petal(flower), sky);
+      continue;
+    }
     const foot = p.clone().addScaledVector(dir, -len * 0.55);
     g.group(0.03 + r() * 0.96, foot);
     const bloom = flower && r() < 0.06;

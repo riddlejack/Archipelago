@@ -195,3 +195,25 @@ def test_a_flower_pointed_at_in_a_photo_stands_where_the_photo_has_it():
     q, x, z, tall = got[0]
     px, _ = c.project(np.array([[x, .1 + tall, z]]))
     assert q.latin == "Carduus nutans" and abs(np.hypot(x - 3, z + 2) - 1.8) < .01 and np.allclose(px[0], [.51 * 1600, .69 * 1200], atol=.5)
+
+
+def test_what_stands_further_off_is_told_by_its_foot():
+    from photocopy.camera import Camera
+    c = Camera(1600, 1200, x=3.0, y=6.0, z=-2.0, yaw=250.0, pitch=-4.0, f=1270.0)
+    said = [dict(plant="log jam", foot=[.3, .55], height=1.8), dict(plant="driftwood", foot=[.3, .1]), dict(plant="driftwood", foot=[.3, 2])]
+    got, wrong = touches.in_front(said, "mine", c, lambda x, z: -.5 + .001 * np.asarray(x))
+    assert len(got) == 1 and "horizon" in wrong[0] and len(wrong) == 2
+    q, x, z, tall = got[0]
+    px, _ = c.project(np.array([[x, -.5 + .001 * x, z]]))
+    assert q.form == "jam" and tall == 1.8 and np.allclose(px[0], [.3 * 1600, .55 * 1200], atol=1.5)
+
+
+def test_a_heap_of_driftwood_put_by_hand_takes_the_place_of_the_bushes_the_laser_met():
+    from photocopy import flora, plants
+    from photocopy.raster import Grid
+    low = np.full((200, 200), 40, np.uint8)
+    low[:, 110] = 255  # and leaves what is built
+    grid = Grid(100.0, 200)
+    plants.clear_of_wood(low, grid, [(flora.by_name("log jam"), 4.0, -20.0, 2.0), (flora.by_name("musk thistle"), -40.0, 40.0, 1.2)])
+    at = lambda x, z: low[int(z + 100), int(x + 100)]
+    assert at(4, -20) == at(0, -20) == at(4, -17) == 251 and at(4, -30) == at(-4, -20) == at(-40, 40) == 40 and at(10, -20) == 255
