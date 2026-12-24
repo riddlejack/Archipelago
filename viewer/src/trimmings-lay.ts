@@ -731,7 +731,7 @@ export class Layout {
         const free = (long - Math.min(long, shown(it.n).length * Math.min(tall * 0.94, 0.72) * 0.62)) / 2 - 0.5;
         if (free > 1.3 && how !== SIGN.neon) (this.small.get(shop) ?? []).slice(0, 2).forEach((id, j) => {
           const panel = Math.min(free, 1.9), high = Math.min(tall * 0.42, 0.34);
-          this.put('board', mid + (j ? 1 : -1) * (long / 2 - 0.22 - panel / 2), y0 + (tall - high) / 2, 0, panel, high, depth + 0.012, [pack(back), pack(ink), how === SIGN.lit ? SIGN.lit : SIGN.raised], 0, 60, { code: high * 0.72, extra: id });
+          this.put('board', mid + (j ? 1 : -1) * (long / 2 - 0.22 - panel / 2), y0 + (tall - high) / 2, 0, panel, high, depth + 0.004, [pack(back), pack(ink), how === SIGN.lit ? SIGN.lit : SIGN.raised], 0, 60, { code: high * 0.72, extra: id });
         });
         if (lamps && !w.balcony) for (let j = 0, m = Math.max(2, Math.round(long / 1.7)); j < m; j++) {
           const v = mid + ((j + 0.5) / m - 0.5) * long;
