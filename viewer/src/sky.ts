@@ -340,18 +340,21 @@ export class Sky {
 
   /** Air: each colour fades on its own, blue first, and the light gathered on the way comes in its place. */
   private fog(): N {
-    return Fn(() => {
-      const v = positionWorld.sub(cameraPosition), dist = length(v).toVar(), d = v.div(max(dist, 0.001));
-      const a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a).toVar(), level = abs(dy).lessThan(2).toVar(), rise = select(level, float(1), dy).toVar();
-      // how thick the air is on the whole along the way: it thins with height, and haze much the faster
-      const mean = (h: N) => { const ea = exp(a.negate().div(h)), eb = exp(b.negate().div(h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
-      const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(this.thin))).mul(dist).toVar();
-      const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
-      const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
-      const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
-      const thin = exp(deep.negate()).toVar(), t = mix(thin, vec3(dot(thin, vec3(1 / 3))), this.lid.mul(0.9)).toVar(), print = this.printed(own.div(max(oneMinus(t.y), 0.02)));
-      return vec4(output.rgb.mul(t).add(own.mul(print)).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))), output.a);
-    })();
+    return Fn(() => { const { left, gained } = this.between(); return vec4(output.rgb.mul(left).add(gained), output.a); })();
+  }
+
+  /** The air between the eye and this pixel's place: how much of each colour is left on the way, and what the way adds. (Inside a Fn.) */
+  between(): { left: N; gained: N } {
+    const v = positionWorld.sub(cameraPosition), dist = length(v).toVar(), d = v.div(max(dist, 0.001));
+    const a = cameraPosition.y.max(-2000), b = positionWorld.y.max(-2000), dy = b.sub(a).toVar(), level = abs(dy).lessThan(2).toVar(), rise = select(level, float(1), dy).toVar();
+    // how thick the air is on the whole along the way: it thins with height, and haze much the faster
+    const mean = (h: N) => { const ea = exp(a.negate().div(h)), eb = exp(b.negate().div(h)); return select(level, ea, ea.sub(eb).mul(h).div(rise)).clamp(0, 4); };
+    const deep = this.extAir.mul(mean(8000)).add(this.extHaze.mul(mean(this.thin))).mul(dist).toVar();
+    const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
+    const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
+    const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
+    const thin = exp(deep.negate()).toVar(), t = mix(thin, vec3(dot(thin, vec3(1 / 3))), this.lid.mul(0.9)).toVar(), print = this.printed(own.div(max(oneMinus(t.y), 0.02)));
+    return { left: t, gained: own.mul(print).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))).toVar() };
   }
 
   private air(): ConstructorParameters<typeof Atmosphere>[0] {
