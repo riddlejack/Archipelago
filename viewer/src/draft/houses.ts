@@ -1,9 +1,10 @@
 // THE DRAFT'S HOUSES: every outline of the map gets the house of the kit that suits it best, stood on its own ground, turned to its
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
-import { boardOf } from './trade-words';
+import { boardOf, keeping, trade } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { BUSTLE } from './crowds';
+import { WALLED } from './fronts';
 import { Mesh, ROW } from './houses-mesh';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
 
@@ -47,17 +48,13 @@ function useOf(s: Shape): string {
   return '';
 }
 
-// what a trade's sign is painted in, and which words of a place's kind make it one: photocopy/facades.py's own
-const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eatery buffet deli sandwich', 'cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie', 'bar pub brewery wine nightlife lounge cocktail beer',
-  'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
-  'bank atm pharmacy drugstore optician optical post_office laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
+// what a trade's sign is painted in: photocopy/facades.py's own
 /** A wall of raw or tarred boards, and one of painted ones. */
 const BOARDS = 15, CLAPS = 17, ASHLAR = 19;
 const FASCIA = ['6b1f1a 1f2a24 2a211b 8a4a1c 18181a', 'e3d7bd 3b2a20 2f4a44 d8c4a4 7a4a30', '17261f 1a1a1d 3a1c18 22303f', '1f5a34 a5261d d9a21b 1d4a7a', '141416 e6e3dc 2b2b2d 8a7a68', 'caa9a4 2a2a2c e6e0d4 5a7a7a', '1d3a6a 1f5a4a a5261d e6e3dc', '22303f 7a5a2c 2f4a3a 4a2030 c9b48c', '1a1a1d 3a2c1e 22303f'].map((s) => s.split(' '));
 const PLAIN = 'd8d4c8 b9b6ae 8d9194 55585a 2b2b2d 6a4a36 e6e3dc 7d8f99 2f4a55 7a2f28'.split(' ');
 /** who else puts up a sign, from upstairs */
 const UPSTAIRS = /dent|clinic|school|tutor|language|accountant|real_estate|travel|insurance|photo|yoga|karaoke|dance|music|optometr|chiro|acupunct|agency/;
-const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
 // ------------------------------------------------------------------------------------------------------------ the outlines
 
@@ -693,13 +690,13 @@ function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, square
 interface Shop { n: string | null; k: number; c: string; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops */ up?: string[] }
 /** Shops: those the map names, at the front nearest to where it puts them, and others where the kit's houses have them. */
 function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
-  interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; up: string[]; seed: number }
+  interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; up: string[]; seed: number; lot: Lot }
   const cells = new Cells<Front>(16), fronts: Front[] = [], out: Shop[] = [], names = new Set<string>();
   made.forEach((h, i) => {
     if (h.far > 1 || h.hung || h.open || h.use === 'church' || h.use === 'mosque' || h.use === 'temple' || h.use === 'civic' || h.use === 'shed' || owner[i].from > 0.5) return;
     h.edges.forEach((e, j) => {
       if (e.face !== FRONT || e.wet || e.beside > h.ground + 3 || e.L < 2.8) return;
-      const f: Front = { h, e, have: [], up: [], seed: (owner[i].seed + j * 977) | 0 };
+      const f: Front = { h, e, have: [], up: [], seed: (owner[i].seed + j * 977) | 0, lot: owner[i] };
       fronts.push(f);
       for (let u = 4; u < e.L + 8; u += 8) cells.add(e.x + e.dx * Math.min(u, e.L), e.z + e.dz * Math.min(u, e.L), f);
     });
@@ -718,19 +715,13 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   }
   // Where life is lived in the street every other ground floor is a shop, one roller shutter beside the next, though the map has heard of few of them;
   // elsewhere, houses between shops mostly have one as well.
-  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = new Cells<[number, number]>(32);
-  for (const p of places) if (p.kind >= 0) known.add(p.s.p[0][0], p.s.p[0][1], [p.s.p[0][0], p.s.p[0][1]]);
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), among = keeping(plot);
   for (const f of fronts) {
-    const { h, e } = f;
-    if (!f.have.length && e.L >= 3) {
-      let n = 0;
-      known.near(e.x + (e.dx * e.L) / 2, e.z + (e.dz * e.L) / 2, 45, ([x, z]) => { if (Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 45) n++; });
-      const among = lively ? Math.min(0.85, 0.3 + 0.11 * n) : plot.living === 'city' && n > 3 ? Math.min(0.6, 0.1 * n) : 0;
-      if (roll(f.seed, 3) < among && h.kit.use !== 'tower') f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
-    }
+    const { h, e, lot } = f, whole = lot.group === lot.s.id, own = dice(lot.s.id, 'shop'); // (fronts.ts leaves the wall away by the same draw)
+    if (!f.have.length && e.L >= 3 && h.kit.use !== 'tower' && (whole ? own : roll(f.seed, 3)) < among(lot.s)) f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     if (!f.have.length) {
       // the kit's house shows whether such a house has a shop; along quiet streets only some do
-      if (!h.kit.front[4] || e.L < 3 || roll(f.seed, 1) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
+      if (!h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
       f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     }
     const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / (lively ? 3.7 : 6)), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);

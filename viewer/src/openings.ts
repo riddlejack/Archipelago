@@ -95,6 +95,8 @@ export function lot(bay: number, floor: number, row: number): number {
   h = Math.imul(h ^ (h >>> 13), 1540483477) >>> 0;
   return ((h ^ (h >>> 15)) & 65535) / 65536;
 }
+/** `lot(SHUT + shop, 0, row)`: over one less the share of shut shops, this one stands behind its roller. facade.ts and wares.ts both ask. */
+export const SHUT = 300;
 export function lotNode(bay: N, floor: N, row: N): N {
   const u = (v: N, k: number): N => uint(int(v.add(k + 0.5)));
   let h = u(bay, 1).mul(uint(73856093)).bitXor(u(floor, 2).mul(uint(19349663))).bitXor(uint(row.add(int(1))).mul(uint(83492791))).toVar();
