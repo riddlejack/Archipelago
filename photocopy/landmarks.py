@@ -253,6 +253,8 @@ def know(w, raw) -> dict[int, dict]:
             k = "castle"  # the White Tower, not a block of flats with domes on it
         if k == "palace" and len(cols) < 6 and not GRAND.search(p.get("name") or "") and (h > 34 or A < 700 and h < 14 or c in ("library", "theatre", "theater") and cc in NEW):
             k = None  # that high, that small, or in that new a country, and it is more likely an ordinary building of its time and place
+        if k == "palace" and own == "palace" and cc == "IT" and A < 6000 and not p.get("parts") and w.place.get("locality") not in ("Venice", "Venezia") and fa.TOWN_PALACE.match(p.get("name") or ""):
+            k = None  # it stands in a street like its neighbours, only grander (facades.py)
         if arches.known(p, A, h):
             k = "triumphal arch"
         if paifang.known(p, A, h):

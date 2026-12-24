@@ -162,7 +162,7 @@ def steamed(w, g: Grid) -> np.ndarray:
     s, out = w.data["springs"], np.zeros((g.n, g.n), bool)
     crust = bare(w, g.n)
     x, z = g.cx - g.half + (np.arange(g.n) + .5) * g.cell, g.cz - g.half + (np.arange(g.n) + .5) * g.cell
-    round_ = [(q["poly"], .6 * reach(0, q["poly"].area), 2.5) for q in s["pools"]] + [(shapely.Point(v["x"], v["z"]), .9 * reach(v["high"], 0), .8 + v["wide"]) for v in s["vents"]]
+    round_ = [(q["poly"], .6 * reach(0, q["poly"].area), 3 + .2 * math.sqrt(q["poly"].area / math.pi)) for q in s["pools"]] + [(shapely.Point(v["x"], v["z"]), .9 * reach(v["high"], 0), .8 + v["wide"]) for v in s["vents"]]
     for p, far, edge in round_:
         x0, z0, x1, z1 = p.bounds
         j, i = (slice(*np.searchsorted(v, (a - far, b + far))) for v, a, b in ((x, x0, x1), (z, z0, z1)))

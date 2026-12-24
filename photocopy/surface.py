@@ -827,6 +827,28 @@ def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = 
     return out
 
 
+def domes(ground: np.ndarray, cell: float, wc: np.ndarray) -> np.ndarray:
+    """In a land where it hardly ever rains: what stands high over the plain with bare ground on it and walls round it is rock all over, its top too, and what the land cover takes for grass there
+    is rock of another colour. A dune is as high and as bare, but sand never lies steeper than 34 degrees."""
+    h = ndimage.gaussian_filter(ground, 12 / cell)
+    high = h - ndimage.minimum_filter(h, 2 * round(400 / cell) + 1) > 25
+    out = np.zeros(high.shape, bool)
+    if high.mean() * high.size * cell**2 < 2e4:
+        return out
+    wide = max(3, round(300 / cell))
+    share = lambda m: ndimage.uniform_filter(m.astype(np.float32), wide)
+    all_ = np.maximum(share(high), 1e-3)
+    top = high & (wc != 10) & (share(high & (wc == 60)) > .55 * all_)
+    parts, n = ndimage.label(ndimage.binary_dilation(top, iterations=max(1, round(24 / cell))))
+    if not n:
+        return out
+    gz, gx = np.gradient(h, cell)
+    steep = ndimage.mean(high & (np.hypot(gx, gz) > .85), parts, np.arange(n + 1))
+    steep[0] = 0
+    top &= (steep > .04)[parts]
+    return high & (wc != 10) & ndimage.binary_dilation(top, iterations=max(1, round(90 / cell)))
+
+
 def greenness(sat: np.ndarray, cell: float) -> np.ndarray:
     """0 where the satellite saw bare ground, 1 where it saw it grown over."""
     s = max(6 / cell, .5)

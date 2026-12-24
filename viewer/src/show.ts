@@ -325,7 +325,7 @@ export class Show {
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 }, 'walk', seconds);
+    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }, 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;
@@ -405,12 +405,21 @@ export class Show {
   }
 
   private mounting = false;
+  /** a ride was asked for in flight */
+  private awaited = false;
   /** Get on a bicycle, or whatever two wheels most people ride here, on the nearest street. */
   async mountUp(led = false): Promise<void> {
-    if (this.rig.flying || this.ride.on) return;
+    if (this.ride.on || this.awaited) return;
+    if (this.rig.flying) { // a place begins with a long flight, and whoever asks for a ride meanwhile gets it on landing
+      this.awaited = true;
+      this.ui.say('You ride as soon as you land');
+      for (let i = 0; i < 100 && this.rig.flying; i++) await new Promise((r) => setTimeout(r, 200));
+      this.awaited = false;
+      if (this.rig.flying || this.ride.on) return;
+    }
     this.leave();
     const id = this.run, from = this.rig.pose();
-    if (!(await this.ride.start()) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
+    if (!(await this.ride.start(undefined, led)) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
     this.ride.led = led;
     // where no photo holds the hour, the day goes by as one rides
     if (!this.chosen && !this.app.doc.photos.length) this.pass(true);
@@ -476,7 +485,7 @@ export class Show {
   private riding(code: string): boolean {
     const r = this.ride;
     if (code === 'KeyV') r.own = !r.own;
-    else if (code === 'KeyG') { r.led = !r.led; this.ui.say(r.led ? 'Hands off. Steer to take over' : 'Yours to steer'); }
+    else if (code === 'KeyG') { r.led = !r.led && !!r.track; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.track ? 'Yours to steer' : 'No street here to be taken along'); }
     else if (code === 'KeyB') this.sound.bell();
     else return code === 'Space';
     return true;
