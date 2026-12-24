@@ -471,7 +471,7 @@ def test_tower_bridges_high_walks_have_one_cross_to_a_bay():
     M = built(b, greats.tower_bridge)
     ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
-    leaning = (np.minimum(h0, h1) > 29.9) & (np.maximum(h0, h1) < 34.5) & (np.abs(h1 - h0) > 3.5) & (np.abs(h1 - h0) < 4.5) & (np.hypot(ends[:, 0] - ends[:, 3], ends[:, 2] - ends[:, 5]) > .5)
+    leaning = (np.minimum(h0, h1) > 32.6) & (np.maximum(h0, h1) < 35.2) & (np.abs(h1 - h0) > 2.1) & (np.abs(h1 - h0) < 2.5) & (np.hypot(ends[:, 0] - ends[:, 3], ends[:, 2] - ends[:, 5]) > .5)
     assert leaning.sum() / (4 * 2) == 40  # four sides, two ways (this one spans 77 m, the real one 61)
 
 
@@ -565,3 +565,33 @@ def test_the_arms_on_tower_bridge_fit_their_panel():
     for _, z, parts in greats._city_arms():
         x0, y0, x1, y1 = shapely.union_all(parts).bounds
         assert .42 < z < .8 and x0 > -1.65 and x1 < 1.65 and x0 == pytest.approx(-x1, abs=.01) and 30 < y0 and y1 < 35.9
+
+
+def test_the_hollows_in_a_turret_are_cut_into_it_and_point_both_ways():
+    """Eight of them, a third of a metre deep and more at the widest, and the drum whole above and below."""
+    M = kit.Kit({greats.BLANK: (kit.STONE, "#aaaaaa", 0)})
+    greats._broached(M, (0.0, 0.0), 1.8, 0.0, 2.8, 0.0)
+    P, T, N = np.array(M.P, float), np.array(M.T), np.array(M.N, float)
+    r = np.hypot(P[:, 0], P[:, 2])
+    assert abs(r.max() - 1.8) < 1e-3 and abs(r.min() - 1.44) < .02
+    ends = (P[:, 1] < 1e-3) | (P[:, 1] > 2.8 - 1e-3)
+    assert np.allclose(r[ends], 1.8, atol=1e-3)
+    deepest = P[r < 1.5]
+    assert len(np.unique(np.round(np.degrees(np.arctan2(deepest[:, 2], deepest[:, 0])) % 360))) == 8
+    f = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    assert (np.einsum("ij,ij->i", f, N[T].mean(1)) >= 0).all()
+
+
+def test_the_golden_gates_portal_narrows_by_uneven_steps():
+    """Measured on two photographs: under the lowest strut the brackets run some fifteen metres down the leg, in few steps, the lower the taller."""
+    b = bridge(L=2100.0, half=13.7, **facts("golden gate"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    greats.deco_tower(M, b, 400.0, 152.0, 13.7, -70.0, -67.0, dict(b.more))
+    P = np.array(M.P, float)
+    at = greats.Place(b, 400.0)
+    across, h = (P - at(0, 0, 0))[:, [0, 2]] @ at.n, P[:, 1] - at.y
+    low = .213 * 152
+    foot = np.unique(np.round(h[(abs(across) < 9.6) & (h > low - 16) & (h < low - .5)], 1))
+    gaps = np.diff(foot[::2])
+    assert low - foot.min() > 14 and len(foot) == 10
+    assert gaps[0] > 3 * gaps[-1]
