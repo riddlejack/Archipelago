@@ -125,6 +125,9 @@ jobs:
       - name: The smaller copies of a picture are what three.js would make
         if: matrix.world == 'valley'
         run: node tests/pictures.mjs
+      - name: No shader asks for the root of what is below nought
+        if: matrix.world == 'valley'
+        run: node tests/held.mjs
 
   islands:
     name: The six islands
