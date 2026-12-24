@@ -6,7 +6,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, clamp, dot, float, floor, fract, fwidth, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionWorld, pow, property, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
-import { solid } from './casters';
+import { solid, stands } from './casters';
 import { madeOf } from './houses-seen';
 import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
@@ -66,7 +66,7 @@ export class Buildings {
   stride = FACTS;
   /** What throws the houses' shadows. Near by, where the sun's maps are drawn in every frame (sun-maps.ts), the houses are cut into squares a fifth as wide as those that are seen:
    *  one basilica is a quarter of a million triangles, and a map 50 m wide would draw them all for one of its corners. */
-  readonly casters = new THREE.Group();
+  readonly casters = stands(new THREE.Group());
   /** those squares by the large one they were cut from. Midtown Manhattan has four thousand of them, and every picture taken of the world, from the eye or
    *  from the sun, would ask each whether it is in it. */
   private readonly near: { group: THREE.Group; ball: THREE.Sphere }[] = [];
@@ -134,7 +134,6 @@ export class Buildings {
         for (const part of parts) near.add(caster(part, mat, FOR_LIVE));
         madeOf(m, parts.map((part) => ({ start: part.drawRange.start, count: part.drawRange.count, box: part.boundingBox! })));
       }
-      near.matrixAutoUpdate = near.matrixWorldAutoUpdate = false; // (they stand where they stand)
       out.near.push({ group: near, ball: g.boundingSphere });
       out.casters.add(near);
     }
