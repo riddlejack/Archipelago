@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import arena, earth, things
+from photocopy import arena, earth, slot, things
 from photocopy.raster import Grid
 
 OVAL = {"is": "amphitheatre", "of": "stone", "colour": "#c2b294", "size": [133, 101], "arena": [68, 38], "bays": 60, "storeys": [9.5, 9.5]}
@@ -19,6 +19,7 @@ OLD = [
     {"is": "prasat", "of": "carved", "wide": 9, "tall": 24},
     {"is": "stair", "of": "stone", "size": [3, 9, 6], "steps": 30},
     {"is": "naga", "of": "weathered", "from": [-20, 3], "to": [20, 3], "tall": 1},
+    {"is": "podium", "of": "weathered", "line": [[-30, -20], [30, -20], [30, 20], [-30, 20]], "tall": 3, "steps": 2, "paved": "#a59a8c"},
 ]
 
 
@@ -186,3 +187,33 @@ def test_an_amphitheatre_tells_how_far_below_a_ledge_its_walls_lie_and_props_its
     top = lambda Q, a, b: Q[(np.hypot(Q[:, 0] / 66.5, Q[:, 2] / 50.5) < .93) & (np.hypot(Q[:, 0] / 66.5, Q[:, 2] / 50.5) > .75) & (np.degrees(np.arctan2(Q[:, 2], Q[:, 0])) % 360 > a) & (np.degrees(np.arctan2(Q[:, 2], Q[:, 0])) % 360 < b), 1].max()
     bare = made({**OVAL, "storeys": [9.5, 9.5, 9.5], "attic": 9, "front": [180, 180], "ends": ["cut", "cut"], "ruin": .8})[1]
     assert top(P, 174, 180) < top(bare, 174, 180) - 1 and abs(top(P, 150, 165) - top(bare, 150, 165)) < .1
+
+
+def test_weathered_khmer_stone_tells_how_far_below_a_ledge_it_lies_and_where_people_walk():
+    M, *_ = made({"is": "podium", "of": "weathered", "line": [[-30, -20], [30, -20], [30, 20], [-30, 20]], "tall": 3, "steps": 2, "paved": "#a59a8c"})
+    F, y = np.asarray(M.F), np.asarray(M.P)[:, 1]
+    walked = F == -1.4e4
+    assert walked.any() and np.allclose(y[walked], 3)
+    below = -1.2e4 - F[~walked]
+    assert below.min() >= 0 and below.max() < 1.6  # a ledge to each step, not one for the whole
+    rail, *_ = made({"is": "naga", "of": "weathered", "from": [-20, 3], "to": [20, 3], "tall": 1})
+    assert (-1.2e4 - np.asarray(rail.F)).max() < 1.1  # under its own back, however high its heads rear
+
+
+def test_a_slot_canyon_is_smooth_and_leaves_its_way_open():
+    line, wide = [[0, 0], [15, 3], [30, 0], [45, -8]], [8, 5, 4.5, 6]
+    M, *_ = made({"is": "slot", "of": "stone", "colour": "#a5674c", "stones": 5.1, "line": line, "wide": wide, "tall": 40})
+    P, N = np.asarray(M.P), np.asarray(M.N)
+    at, _, left, how = slot.along(line, wide, .7)
+    near = np.hypot(P[:, None, 0] - at[None, :, 0], P[:, None, 2] - at[None, :, 1])
+    k = near.argmin(1)
+    walkers = P[:, 1] < 2
+    assert (near.min(1)[walkers] > how[k[walkers]] * .40).all()
+    deep = (P[:, 1] < 30) & (k > 8) & (k < len(at) - 9)
+    inward = -np.sign(((P[:, [0, 2]] - at[k]) * left[k]).sum(1)) * (N[:, [0, 2]] * left[k]).sum(1)
+    assert (inward[deep] > 0).mean() > .97  # both walls look into the cleft
+    one, *_ = made({"is": "slot", "of": "stone", "colour": "#a5674c", "stones": 5.1, "line": line, "wide": wide, "tall": 40, "side": "left"})
+    assert len(one.P) * 2 == len(M.P)
+    tone = lambda c: int(c[1:3], 16)
+    low, high = [np.mean([tone(c) for c, m in zip(M.C, q) if m]) for q in (deep & (P[:, 1] < 5), deep & (P[:, 1] > 25))]
+    assert low < high  # hardly any sky gets down to its floor
