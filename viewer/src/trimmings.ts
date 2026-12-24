@@ -9,7 +9,8 @@ import {
 } from './nodes';
 import { adds, solid } from './casters';
 import * as S from './trimmings-shapes';
-import { EACH, Layout, PARTS, SIGN, SKIN, faceOf, type Part, type Place } from './trimmings-lay';
+import { EACH, Layout, PARTS, SIGN, SKIN, asidesOf, faceOf, type Part, type Place } from './trimmings-lay';
+import { GHOSTS } from './sign-words';
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
@@ -26,7 +27,7 @@ type N = any;
 const CELL = 24, FAR = 150, STEP = 4;
 /** how many of each at most: the nearest squares come first, so what is left out is the farthest */
 const MOST: Record<Part, number> = {
-  box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, pool: 700,
+  box: 9000, ledge: 26000, moulding: 9000, arch: 900, peak: 400, bracket: 5000, post: 2600, pole: 500, windowUnit: 900, fanUnit: 700, awning: 260, dish: 200, lantern: 200, swanNeck: 500, leaves: 700, sheet: 6000, board: 520, ghost: 90, pool: 700,
 };
 const SHADOWS: Part[] = ['box', 'awning', 'sheet'];
 
@@ -68,14 +69,16 @@ export class Trimmings {
       s.walls.push(r);
     }
     const shops = doc.buildings.shops;
-    this.letters = new Lettering(shops.map((s) => (s.n ? shown(s.n) : null)), Uint8Array.from(shops, (s, i) => faceOf(s.k, i)));
+    // (after the names come the small words beside them, trimmings-lay.ts)
+    const small = asidesOf(doc), old = b.facts.length / b.stride > doc.buildings.count ? GHOSTS : [];
+    this.letters = new Lettering([...shops.map((s) => (s.n ? shown(s.n) : null)), ...small.map((a) => a.text), ...old.flat()], Uint8Array.from([...shops.map((s, i) => faceOf(s.k, i)), ...small.map((a) => faceOf(shops[a.shop].k, a.shop)), ...old.flatMap((_, i) => [i % 3 === 1 ? 5 : 1, 5])]));
 
     this.notes.push({ part: 'balconies, fire escapes, awnings and signs', how: 'invented', source: 'Photocopy', detail: 'hung where such buildings have them; the names on the signs are the map\'s, their boards and lettering are not' });
 
-    const wall = this.solid(layers, true, false), shape = this.solid(layers, false, false), thing = this.solid(layers, false, true), cloth = this.solid(layers, false, false, true), sheet = this.sheets(), board = this.boards(), pool = this.pools();
-    const mats: Record<Part, THREE.Material> = { box: wall, ledge: wall, moulding: shape, arch: shape, peak: shape, bracket: shape, post: shape, pole: shape, windowUnit: thing, fanUnit: thing, awning: cloth, dish: thing, lantern: thing, swanNeck: thing, leaves: cloth, sheet, board, pool };
+    const wall = this.solid(layers, true, false), shape = this.solid(layers, false, false), thing = this.solid(layers, false, true), cloth = this.solid(layers, false, false, true), sheet = this.sheets(), board = this.boards(), ghost = this.ghosts(), pool = this.pools();
+    const mats: Record<Part, THREE.Material> = { box: wall, ledge: wall, moulding: shape, arch: shape, peak: shape, bracket: shape, post: shape, pole: shape, windowUnit: thing, fanUnit: thing, awning: cloth, dish: thing, lantern: thing, swanNeck: thing, leaves: cloth, sheet, board, ghost, pool };
     for (const part of PARTS) {
-      const shapeOf = part === 'pool' ? S.sheet() : S[part](), g = new THREE.InstancedBufferGeometry(), data = new Float32Array(MOST[part] * EACH), buf = new THREE.InstancedInterleavedBuffer(data, EACH, 1);
+      const shapeOf = part === 'pool' || part === 'ghost' ? S.sheet() : S[part](), g = new THREE.InstancedBufferGeometry(), data = new Float32Array(MOST[part] * EACH), buf = new THREE.InstancedInterleavedBuffer(data, EACH, 1);
       for (const k of ['position', 'anchor', 'normal', 'stuff']) g.setAttribute(k, shapeOf.attributes[k]);
       g.setIndex(shapeOf.index);
       buf.setUsage(THREE.DynamicDrawUsage);
@@ -86,7 +89,7 @@ export class Trimmings {
       mesh.frustumCulled = mesh.visible = false;
       mesh.receiveShadow = part !== 'pool';
       mesh.castShadow = SHADOWS.includes(part);
-      mesh.renderOrder = part === 'pool' ? 2 : part === 'sheet' ? 1 : 0;
+      mesh.renderOrder = part === 'pool' ? 2 : part === 'sheet' || part === 'ghost' ? 1 : 0;
       this.group.add(mesh);
       this.kinds.push({ part, mesh, buf, data, tris: shapeOf.index!.count / 3 });
     }
@@ -120,13 +123,13 @@ export class Trimmings {
       this.started = true;
       for (const s of this.near) if (!s.parts) this.work(s);
       for (const k of this.kinds) this.gather(k, e);
-      if (this.still) { while (this.letters.next(true)); this.gather(this.kinds.find((k) => k.part === 'board')!, e); }
+      if (this.still) { while (this.letters.next(true)); for (const p of ['board', 'ghost']) this.gather(this.kinds.find((k) => k.part === p)!, e); }
       this.dirty.clear();
     } else if (!this.still) { // or one thing a frame
       const s = this.near.find((q) => !q.parts);
       if (s) { this.work(s); if (!this.near.some((q) => !q.parts)) for (const k of this.kinds) this.dirty.add(k.part); }
       else if (this.dirty.size) { const p = this.dirty.values().next().value as Part; this.dirty.delete(p); this.gather(this.kinds.find((k) => k.part === p)!, e); }
-      else if (this.letters.waiting) { const n = this.letters.waiting; this.letters.next(false); if (this.letters.waiting < n && n % 5 === 1) this.dirty.add('board'); }
+      else if (this.letters.waiting) { const n = this.letters.waiting; this.letters.next(false); if (this.letters.waiting < n && n % 5 === 1) this.dirty.add('board').add('ghost'); }
     }
     pools.mesh.visible = night && (pools.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount > 0;
   }
@@ -148,10 +151,10 @@ export class Trimmings {
 
   /** Fill one part's list with what is in reach. */
   private gather(k: Kind, e: THREE.Vector3): void {
-    const { data, part } = k, most = MOST[part], order = part === 'sheet' ? this.order : null, signs = part === 'board';
+    const { data, part } = k, most = MOST[part], order = part === 'sheet' ? this.order : null, signs = part === 'board' || part === 'ghost';
     let n = 0;
     if (order) order.length = 0;
-    if (signs) this.letters.begin();
+    if (part === 'board') this.letters.begin(); // (what is painted on walls comes after it, and asks for more)
     for (const s of this.near) {
       const a = s.parts?.[part];
       if (!a) continue;
@@ -161,7 +164,7 @@ export class Trimmings {
         if (order) { order.push({ d, a, i }); n++; continue; }
         const o = n++ * EACH;
         for (let c = 0; c < EACH; c++) data[o + c] = a[i + c];
-        if (!signs) continue;
+        if (!signs || a[i + 14] < 0) continue;
         // the name, if it has been drawn: which layer, how much of it, and how big it can be
         const it = this.letters.find(a[i + 14], d), up = a[i + 10] >= SIGN.upright, room = (up ? a[i + 5] : a[i + 4]) * 0.95;
         if (!it) { data[o + 7] = 0; continue; }
@@ -389,6 +392,33 @@ export class Trimmings {
     m.normalNode = transformNormalToView(pN);
     m.emissiveNode = pE;
     m.roughnessNode = pR;
+    return m;
+  }
+
+  /** Paint a hundred years old on bare brick: gone from the joints, worn through in patches, and washed down the wall. */
+  private ghosts(): THREE.MeshStandardNodeMaterial {
+    const m = solid(new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })), at = attribute('at', 'vec4') as N, size = attribute('size', 'vec4') as N, tint = attribute('tint', 'vec4') as N, more = attribute('more', 'vec4') as N, anchor = attribute('anchor', 'vec3') as N;
+    const cs = cos(at.w), sn = sin(at.w), out = more.y;
+    m.positionNode = vec3(anchor.x.mul(size.x).mul(cs).add(out.mul(sn)), anchor.y.mul(size.y), out.mul(cs).sub(anchor.x.mul(size.x).mul(sn))).add(at.xyz);
+    const open = (h: N): N => { const c = vec3(floor(h.div(65536)), floor(mod(h.div(256), 256)), mod(h, 256)).div(255); return c.mul(c); };
+    const ink = varying(mix(open(tint.y), open(tint.x), step(0.5, tint.z))) as N, field = varying(step(0.5, tint.z)) as N, words = varying(vec4(size.w, tint.w, more.x, more.z)) as N, q = varying(vec2(anchor.x.mul(size.x), anchor.y.sub(0.5).mul(size.y))) as N, box = varying(size.xy) as N;
+    const nw = varying(vec3(sn, 0, cs)) as N, seen = varying(oneMinus(smoothstep(mod(more.w, 256).mul(0.8), mod(more.w, 256), length(at.xyz.sub(this.eye))))) as N, above = varying(floor(more.w.div(256)).mul(0.25)) as N, map = this.letters.texture, pE = property('vec3', 'hE');
+    m.colorNode = Fn(() => {
+      const wide = max(words.x, 0.01), uv = vec2(q.x.div(wide).add(0.5).mul(words.z), q.y.div(max(words.y, 0.01)).add(0.5)).toVar(), px = vec2(uv.x.mul(WIDE), uv.y.mul(TALL)), w = length(vec2(fwidth(px.x), fwidth(px.y))).mul(0.62).max(0.5).toVar();
+      const p = positionWorld, d = texture(map, uv).depth(int(max(words.w, 0).add(0.5))).r.mul(255).sub(127.5).div(127.5).mul(REACH), inside = step(abs(q.x), wide.mul(0.5)).mul(step(abs(q.y), words.y.mul(0.5))).mul(step(0.02, words.x));
+      const letter = clamp(d.div(w).add(0.5), 0, 1).mul(inside), edge = min(box.x.mul(0.5).sub(abs(q.x)), box.y.mul(0.5).sub(abs(q.y))), panel = smoothstep(0, 0.03, edge);
+      const along = p.x.mul(nw.z).sub(p.z.mul(nw.x)), n1 = texture(noiseTexture(), vec2(along.div(5.1), p.y.div(4.3))).r, n2 = texture(noiseTexture(), vec2(along.div(0.9), p.y.div(0.55))).b, run = texture(noiseTexture(), vec2(along.div(1.4), p.y.div(17))).g;
+      // whole bricks have lost it, and all the joints
+      const brick = texture(noiseTexture(), vec2(floor(along.div(0.215)).mul(0.137), floor(p.y.div(0.075)).mul(0.071))).level(0).g, near = smoothstep(45, 12, length(p.sub(cameraPosition)));
+      const joint = mix(float(0.86), smoothstep(0.0, 0.16, abs(fract(p.y.div(0.075)).sub(0.5)).mul(2).oneMinus()).mul(0.55).add(0.45), near);
+      const kept = smoothstep(0.16, 0.62, n1.mul(0.45).add(n2.mul(0.25)).add(run.mul(0.2)).add(brick.mul(0.22))).toVar();
+      const alpha = mix(letter.mul(0.70), panel.mul(0.52), field).mul(kept).mul(joint).mul(seen), col = ink.mul(mix(float(0.82), float(1.06), n2));
+      pE.assign(col.mul(lampLight(p.add(nw.mul(0.6)), above).add(thrownLight(p, nw, above))));
+      return vec4(col, alpha);
+    })();
+    m.normalNode = transformNormalToView(normalize(nw));
+    m.emissiveNode = pE;
+    m.roughnessNode = float(0.92);
     return m;
   }
 
