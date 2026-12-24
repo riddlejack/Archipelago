@@ -608,6 +608,7 @@ def _classes(w: World):
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
+    w.data["hung"] = cliffs.hung(w)
     w.note("ground materials", "inferred", "Overture land use, WorldCover, slope", "texture close up is invented; its colour is measured")
 
 
