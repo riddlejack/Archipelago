@@ -163,6 +163,7 @@ jobs:
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
+      - run: node --experimental-strip-types --no-warnings tests/forehand.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: node --experimental-strip-types --no-warnings tests/axis.mjs
       - run: npm ci --no-audit --no-fund

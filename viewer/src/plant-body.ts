@@ -71,19 +71,16 @@ export class Plant {
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
-  /** The dark inside of a close plant, so that no ground shows through it. */
-  core(tufts: { p: THREE.Vector3 }[], c: C3, r: R, slim = 1): void {
-    const K = 10, tall = Math.max(...tufts.map((t) => t.p.y)), wide = Math.max(...tufts.map((t) => Math.hypot(t.p.x, t.p.z))), mean = Array.from({ length: K }, (_, i) => {
-      const a = (i / K) * 6.283, d = tufts.filter((t) => t.p.y < tall * 0.6 && t.p.x * Math.cos(a) + t.p.z * Math.sin(a) > 0.86 * Math.hypot(t.p.x, t.p.z)).map((t) => Math.hypot(t.p.x, t.p.z)).sort((p, q) => q - p);
-      return d[Math.floor(d.length * 0.4)] ?? wide * 0.6;
-    }), feet = mean.map((m, i) => { // where nothing grows down to the ground it draws in at its foot, or it stands there like a pot
-      const a = (i / K) * 6.283, d = tufts.filter((t) => t.p.y < tall * 0.3 && t.p.x * Math.cos(a) + t.p.z * Math.sin(a) > 0.7 * Math.hypot(t.p.x, t.p.z)).map((t) => Math.hypot(t.p.x, t.p.z)).sort((p, q) => q - p);
-      return Math.min(m, d.length > 2 ? d[Math.floor(d.length * 0.4)] : 0.35 * m);
-    }), at = onSheet(SOLID, 0, 0.5), row = (y: number, k: number, occ: number) => mean.map((m, i) => { const a = (i / K) * 6.283, q = (y ? Math.min(m, 0.4 * m + feet[i]) : feet[i]) * k * (0.95 + r() * 0.1); return this.vert(Math.cos(a) * q, y * tall, Math.sin(a) * q, new V(Math.cos(a), 0.6, Math.sin(a)).normalize(), ...at, c, -occ); });
-    this.group(0.05, new V(0, 0, 0));
-    const rows = [row(0, 0.72 * slim, 0.10), row(0.34, 0.64 * slim, 0.22), row(0.56, 0.36 * slim, 0.30)], top = this.vert(0, 0.63 * tall, 0, UP, ...at, c, -0.35);
-    for (const [lo, hi] of [[rows[0], rows[1]], [rows[1], rows[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
-    for (let i = 0; i < K; i += 2) this.tri(top, rows[2][i], rows[2][i + 1], top, rows[2][i + 1], rows[2][(i + 2) % K]);
+  /** The inside of a close plant: `n` of its own sprays or leaves (`cell`, `len` long, `half` that share of it to a side) set within its tufts, in their shade, and never thinned out.
+   *  What is seen between them is its wood and the soil under it. A dark body in there showed as a ball wherever leaves were few. */
+  heart(tufts: { p: THREE.Vector3 }[], cell: number, n: number, len: number, half: number, c: C3, r: R, in0 = 0.35, in1 = 0.80): void {
+    const top = Math.max(...tufts.map((t) => t.p.y));
+    for (let i = 0; i < n; i++) {
+      const q = tufts[Math.floor(((i * 0.618 + r() * 0.2) % 1) * tufts.length)].p, k = in0 + (in1 - in0) * r() ** 0.6, l = len * (0.8 + r() * 0.4), foot = new V(q.x * k, Math.max(0.01, q.y * (0.45 + 0.45 * r())), q.z * k), out = new V(q.x, 0, q.z).normalize();
+      const way = out.clone().multiplyScalar(0.5 + r() * 0.5).addScaledVector(UP, r() * 1.1 - 0.35).add(dirOn(r).multiplyScalar(0.4)).normalize(), a = r() * 6.283;
+      this.group(0.010 + 0.03 * r(), foot);
+      this.card(foot, way.clone().multiplyScalar(l), new V(Math.cos(a), 0.3, Math.sin(a)).cross(way).normalize().multiplyScalar(l * half), cell, out.addScaledVector(UP, 0.7).normalize(), scale(c, 0.62 + r() * 0.36, (r() - 0.5) * 0.1), 0.30 + 0.30 * (foot.y / top), undefined, 0.8);
+    }
   }
 
   /** A spray: its foot, the way it points, the way its width runs, and how the crown faces there. */

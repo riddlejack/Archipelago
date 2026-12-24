@@ -467,3 +467,25 @@ def test_no_wall_stands_out_in_the_stream_where_two_flights_of_the_survey_meet()
     for line, *_ in w.data["embanked"]:
         assert np.all(abs(abs(line[:, 0]) - 30) < 3)
     assert w.data["wet"][0][(abs(x) < 25)].all()  # and no land behind it
+
+
+def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():
+    g = Grid(64, 128)
+    x, z = g.centres()
+    path = Feature(shapely.LineString([(1, -60), (1, 60)]), {"id": "p", "class": "footway", "subtype": "road"})
+    at = np.column_stack([np.zeros(60), np.arange(-30., 30)])
+    k = dict(p=at, up=np.tile([1., 0.], (60, 1)), top=np.full(60, 4.0), at=[0, 60])
+    w = SimpleNamespace(data={"near": {"segment": [path]}})
+    cliff, street = (2.5 * x).astype(np.float32), np.clip(4 * x, 0, 4).astype(np.float32) * (x > 1.2)
+    assert embank._buries(w, g, k, cliff - .5).all()
+    assert not embank._buries(w, g, k, street).any()  # a street lies level behind its wall, though the map draws the path on the brink
+    w.data["near"] = {}
+    assert not embank._buries(w, g, k, cliff).any()
+
+
+def test_a_harbours_wall_goes_on_level_where_the_cliff_comes_down_to_its_walk():
+    top = np.where(np.arange(60) < 20, 6.0, 2.0)
+    k = dict(at=[0, 60, 90], top=np.concatenate([top, np.full(30, 7.0)]), under=np.arange(90) < 60)
+    over = (np.arange(90) < 20) | (np.arange(90) > 70)
+    gone = embank._kept_low(k, over)
+    assert not gone[:60].any() and np.all(k["top"][:60] == 2) and gone[71:].all()

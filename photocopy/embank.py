@@ -446,6 +446,8 @@ def lay(w) -> None:
         for a, b in zip(k["at"], k["at"][1:]):
             out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
         k["good"] &= ~out
+    if not city:
+        k["good"] &= ~_kept_low(k, _buries(w, g, k, survey))
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -573,6 +575,37 @@ def afar(w) -> None:
             total += ln.length
     if total:
         w.note("quays farther off", "inferred", "", f"{total:,.0f} m of wall along the water inside the town, as high as the streets behind")
+
+
+def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
+    """Where a wall would lift its ground over the path that runs along it, on a slope that goes on up behind: the path is a shelf in a cliff, and what the survey has as a wall is the cliff over it
+    (ledge.py builds what holds such a path)."""
+    ways = [f.geom for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in ("footway", "path", "pedestrian", "cycleway", "track") and not surface.raised(f)]
+    out = np.zeros(len(k["p"]), bool)
+    if not ways or not len(out):
+        return out
+    pts = shapely.points(k["p"])
+    (i, j), far = shapely.STRtree(ways).query_nearest(pts, max_distance=2.5, return_distance=True, all_matches=False)
+    if not len(i):
+        return out
+    q = shapely.get_coordinates(shapely.line_interpolate_point(np.asarray(ways, object)[j], shapely.line_locate_point(np.asarray(ways, object)[j], pts[i])))[:, :2]
+    up = k["up"][i]
+    out[i] = (((q - k["p"][i]) * up).sum(1) > -.5) & (k["top"][i] - g.sample(survey, *q.T) > 1.2) & (g.sample(survey, *(k["p"][i] + up * 6).T) > k["top"][i] + 1.5)
+    for a, b in zip(k["at"], k["at"][1:]):
+        out[a:b] = ndimage.maximum_filter1d(ndimage.median_filter(out[a:b].astype(np.uint8), 5, mode="nearest"), 5, mode="nearest") > 0
+    return out
+
+
+def _kept_low(k: dict, over: np.ndarray) -> np.ndarray:
+    """Such a stretch over the water is the harbour's wall all the same, and stays as high as the walk on it is elsewhere. Gives the stretches that are to go."""
+    over = over.copy()
+    for a, b in zip(k["at"], k["at"][1:]):
+        wet = k["under"][a:b]
+        rest = k["top"][a:b][wet & ~over[a:b]]
+        if (quay := over[a:b] & wet).any() and len(rest) > 12:
+            k["top"][a:b] = np.where(quay, np.minimum(k["top"][a:b], np.percentile(rest, 60)), k["top"][a:b])
+            over[a:b] &= ~quay
+    return over
 
 
 def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarray, over: float) -> tuple[np.ndarray, np.ndarray]:

@@ -21,7 +21,7 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
   for (let i = 0; i < 60; i++) { const v = 1 - (i + 0.5) / 60, p = skin(v, i * GOLDEN + ph, 0.93); tufts.push({ p, way: new V(p.x / rad, v + 0.2, p.z / rad).normalize(), len: 0.03 }); }
   const hue: C3 = flower ? petal(flower) : leaf;
   g.shell(tufts, scale(mixed(leaf, hue, flower ? 0.72 : 0), 0.62), mulberry(seed + 1), scale(mixed(leaf, hue, flower ? 0.9 : 0), 0.86), H);
-  g.core(tufts, scale(mixed(leaf, hue, flower ? 0.45 : 0), 0.30), mulberry(seed + 2));
+  g.heart(tufts, SMALL, 120, 0.10, 0.46, leaf, mulberry(seed + 2), 0.45, 0.9);
   if (flower) for (let i = 0; i < n; i++) {
     const v = 1 - (i + 0.4) / n * 1.02, a = i * GOLDEN + ph, at = skin(v, a, 0.985 + r() * 0.05), face = new V((at.x / rad) * 1.05, 0.30 + 0.9 * Math.max(0, v), (at.z / rad) * 1.05).add(dirOn(r).multiplyScalar(0.24)).normalize();
     const x = new V(1, 0, 0.02).cross(face).normalize().applyAxisAngle(face, r() * 6.283), z = face.clone().cross(x), l = size * (0.80 + r() * 0.42), age = r();
@@ -70,7 +70,6 @@ export function fountain(seed: number, leaf: C3, tail: C3, H: number): Grown {
     for (const w of [side, up]) { g.group(rank, b); g.card(b, ax, w.clone().multiplyScalar(0.019), PLUMELET, UP, scale(c, 0.85), 0.95, c, 0.85); }
   }
   g.shell(tufts, scale(leaf, 0.7), r, scale(mixed(leaf, tail, 0.3), 0.9), H);
-  g.core(tufts.map((t) => ({ p: new V(t.p.x * 0.4, t.p.y * 0.62, t.p.z * 0.4) })), scale(leaf, 0.35), mulberry(seed + 2)); // no fuller than the heart of it, or it stands there as a pot
   return { plant: g.sized(H), radius: 0.72, tall: H };
 }
 

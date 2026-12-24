@@ -5,7 +5,7 @@ import { blossom, type Blossom } from './plant-blossom';
 import { mulberry } from './noise';
 import type { Great } from './plant-great';
 import { GOLDEN, Plant, UP, V, dirOn, gauss, mixed, petal, scale, type C3, type R } from './plant-body';
-import { BARK, BELLS, BIGLEAF, BLOT, BODY, BROAD, BROOM, BRUSH, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, NET, PANICLE, PEAS, PEASTEM, PETAL, PETALS, POSY, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TASSEL, TWIG, WHORL, WINGS, onSheet } from './plant-sheet';
+import { BARK, BELLS, BIGLEAF, BLOT, BODY, BROAD, BROOM, BRUSH, CORYMB, CREO, GORSE, HEADS, HEATH, HEATHER, LANCE, LAVENDER, NARROW, NEEDLE, NET, OVATE, PANICLE, PEAS, PEASTEM, PETAL, PETALS, POSY, ROUND, SAGE, SAGE2, SALT, SMALL, SOLID, TASSEL, TWIG, WHORL, WINGS, onSheet } from './plant-sheet';
 
 export interface Grown { plant: Plant; radius: number; tall: number }
 type P3 = THREE.Vector3;
@@ -106,6 +106,8 @@ export interface Look {
   stilts?: number;
   /** so close that nothing is seen through it but its own dark */
   dense?: boolean;
+  /** its outer sprays are built leaf by leaf, each of so many leaflets: how long one is, metres, and half how wide for its length; how many leaves a spray */
+  each?: readonly [leaflets: number, long: number, half: number, leaves: number];
 }
 const BROWN: C3 = [.105, .082, .060], DRAB: C3 = [.19, .17, .145];
 const PLAIN: Look = { lobes: 7, low: [.02, .10], even: .55, rough: .05, gap: .10, cards: 3, len: [.12, .20], aspect: .46, cells: [SMALL, BROAD, SMALL], up: .5, out: .7, stray: .42, gaps: .12, dead: .02, inner: .3, feet: 5, spread: .06, crook: .30, tip: .0022, swell: .46, most: .04, wood: BROWN, twigs: 110, foot: .72 };
@@ -142,7 +144,7 @@ export const LOOKS: Record<string, Look> = {
   // finger-long leaves in whorls, and brushes standing up among them, last year's grey beside this year's
   banksia: { ...PLAIN, lobes: 7, low: [-.4, .05], even: .60, rough: .06, gap: .095, cards: 4, len: [.10, .16], aspect: .48, cells: [WHORL, BROAD], up: .75, out: .6, stray: .30, gaps: .14, inner: .2, feet: 4, crook: .26, tip: .0036, wood: [.16, .125, .095], twigs: 90, foot: .60, vase: .3, lead: .12,
     bloom: { cell: BRUSH, share: .085, len: .135, aspect: .5, up: 1.6, above: .3, tuft: true } },
-  broadshrub: { ...PLAIN, lobes: 8, low: [-.12, .20], even: .56, rough: .08, gap: .145, cards: 3, len: [.22, .34], aspect: .48, cells: [BIGLEAF, BIGLEAF, BROAD], shoots: [9, .30], up: .42, out: .75, stray: .44, gaps: .18, inner: .35, feet: 7, spread: .09, crook: .24, wood: [.125, .105, .082], twigs: 110, foot: .55, lead: .16,
+  broadshrub: { ...PLAIN, lobes: 8, low: [-.12, .20], even: .56, rough: .08, gap: .145, cards: 3, len: [.22, .34], aspect: .48, cells: [BIGLEAF, BIGLEAF, BROAD], each: [1, .098, .40, 4], shoots: [9, .30], up: .42, out: .75, stray: .44, gaps: .18, inner: .35, feet: 7, spread: .09, crook: .24, wood: [.125, .105, .082], twigs: 110, foot: .55, lead: .16,
     bloom: { cell: CORYMB, share: .30, len: .16, aspect: .52, up: .9, above: .25, tuft: true } },
 };
 
@@ -158,7 +160,8 @@ const OWN = ['rabbitbrush', 'protea', 'gorse', 'broom', 'lavender', 'rosebush', 
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
   const o = LOOKS[form] ?? PLAIN, look: Look = { ...o, ...(d.look as Partial<Look>) }, k = form === 'dwarf' ? Math.min(1, Math.max(0.6, (H / 0.2) ** 0.5)) : Math.min(1, Math.max(0.45, (H / 1.1) ** 0.5)); // (a creeping one is low by its kind, and its twigs are measured on low plants)
-  return { ...look, len: [look.len[0] * k, look.len[1] * k], gap: look.gap * k, cells: cells.slice(0, 2),
+  const each = d.file.includes('rubus') ? [3, 0.066, 0.36, 2] as const : look.each;
+  return { ...look, each, len: [look.len[0] * k, look.len[1] * k], gap: look.gap * k, cells: cells.slice(0, 2),
     bloom: d.bloom && cells[2] && !o.wands ? { cell: d.file.includes('rubus') ? POSY : cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : OWN.includes(form) ? o.bloom : undefined };
 }
 
@@ -219,7 +222,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   const live = tufts.filter((t) => !t.dead), top = bloom && o.bloom && !o.bloom.tuft ? mixed(leaf, bloom, Math.min(1.1, o.bloom.share * 1.3)) : bloom && (o.bloom?.cell === CORYMB || o.bloom?.cell === HEADS) ? mixed(leaf, bloom, o.bloom.share * 0.6) : leaf;
   const wands = o.wands ? o.wands.colours[1] ?? bloom : null, showy = !!o.wands && !o.wands.colours.length;
   g.shell(live, scale(wands && !showy ? mixed(leaf, wands, 0.30) : leaf, 0.92), mulberry(seed + 1), wands ? mixed(top, wands, showy ? 0.75 : 0.45) : top, H); // (too far for its seed stalks to be told apart, their straw is in its colour)
-  if (o.dense) g.core(live, scale(mixed(leaf, o.wood, 0.4), 0.24), mulberry(seed + 2), o.vase ? 0.70 : 1);
+  if (o.dense) g.heart(live, o.cells[0], Math.round(Math.min(260, 60 + 420 * rad)), o.len[1] * big, o.aspect, scale(mixed(leaf, o.wood, 0.25), 0.8), mulberry(seed + 2), 0.3, 0.86);
   // which way is out, felt from where the others stand
   const N = tufts.map((t) => {
     const m = new V(0, 0.35, 0);
@@ -244,7 +247,20 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
       const q = c / Math.max(1, many - 1), dir = t.way.clone().add(dirOn(r).multiplyScalar(o.stray * (0.4 + q * 1.3))).normalize(), len = t.len * (1.12 - q * 0.34) * (0.86 + r() * 0.28), hue = (r() - 0.5) * 0.10 + (o.warm ?? 0);
       const lit = old ? scale(old, k) : scale(leaf, k * (0.90 + r() * 0.26), hue), foot = scale(old ?? leaf, k * o.foot, 0.05);
       const flowers = bloom && o.bloom && !o.bloom.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share;
-      put(flowers ? o.bloom!.cell : o.cells[Math.floor(r() * o.cells.length)], len, o.aspect, dir, Math.min(0.999, (t.inner ? 0.35 : 0) + ((c + r()) / many) * (t.inner ? 0.64 : 0.999)), foot, flowers ? scale(bloom!, 0.75 + r() * 0.5, (r() - 0.5) * 0.12 - (o.bloom!.cell === BELLS ? 0.16 : 0)) : lit, 0.12 + 0.88 * sky * (t.inner ? 0.6 : 1));
+      if (o.each && !flowers && !t.inner) { // each leaf by itself, held out flat from its twig to one side and the other, so that none is cut off where two sprays cross
+        const [leaflets, long, half, leaves] = o.each, side = dirOn(r).cross(dir).normalize(), face = N[ti].clone().addScaledVector(UP, 0.7).normalize();
+        for (let k = 0; k < leaves; k++) {
+          const u = (k + 0.4 + r() * 0.4) / leaves, stem = t.p.clone().addScaledVector(dir, len * (u - 0.5)), out = side.clone().multiplyScalar(k & 1 ? -1 : 1).addScaledVector(dir, 0.35 + u * 0.8).addScaledVector(UP, -0.10 - r() * 0.30).add(dirOn(r).multiplyScalar(0.25)).normalize(), size = long * (0.72 + r() * 0.5) * Math.min(1.25, big);
+          if (stem.y < 0.01) stem.y = 0.01;
+          g.group(Math.min(0.999, 0.03 + ((c + (k + r()) / leaves) / many) * 0.96), stem);
+          for (let q = 0; q < leaflets; q++) {
+            const way = q ? out.clone().multiplyScalar(0.35).add(out.clone().cross(face).normalize().multiplyScalar(q & 1 ? 1 : -1)).normalize() : out, at = stem.clone().addScaledVector(out, leaflets > 1 ? size * (q ? 0.35 : 0.62) : size * 0.15), l = size * (q ? 0.82 : 1), flat = face.clone().add(dirOn(r).multiplyScalar(0.55)).normalize();
+            g.card(at, way.clone().multiplyScalar(l), way.clone().cross(flat).normalize().multiplyScalar(l * half), OVATE, flat, scale(lit, 0.86 + r() * 0.24, (r() - 0.5) * 0.08), 0.12 + 0.88 * sky, undefined, 0.85);
+          }
+        }
+        continue;
+      }
+      put(flowers ? o.bloom!.cell : o.cells[Math.floor(r() * o.cells.length)], len, o.aspect, dir, Math.min(0.999, (t.inner ? (o.each ? 0.02 : 0.35) : 0) + ((c + r()) / many) * (t.inner ? (o.each ? 0.25 : 0.64) : 0.999)), foot, flowers ? scale(bloom!, 0.75 + r() * 0.5, (r() - 0.5) * 0.12 - (o.bloom!.cell === BELLS ? 0.16 : 0)) : lit, 0.12 + 0.88 * sky * (t.inner ? 0.6 : 1));
     }
     if (bloom && o.bloom?.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share) {
       const dir = t.way.clone().addScaledVector(UP, o.bloom.up).normalize(), len = o.bloom.len * (0.75 + r() * 0.5) * Math.min(1.4, big);
@@ -356,7 +372,7 @@ export interface Face { cells: number[]; across: number }
 /** A piece of clipped hedge, `long` by `broad` metres and H tall, to be set end to end with the next: leaves (`blade` long, metres, and set as photocopy/garden.py says) in short shoots on five sides, cut to one
  *  face, and dark within. `ragged`: how far a shoot stands out of the face, metres: little under the shears, a hand's breadth between fields. */
 export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [long, broad, ragged, blade = 0.02, twigs = 0]: readonly number[], own?: Face): Grown {
-  if (own) leaf = [leaf[0] * 0.70, leaf[1] * 0.64, leaf[2] * 0.26]; // (so many small waxed leaves take light, and blue, from the sky)
+  if (own) leaf = [leaf[0] * 0.60, leaf[1] * 0.64, leaf[2] * 0.18]; // (so many small waxed leaves take light, and blue, from the sky)
   const r = mulberry(seed), g = new Plant(), hx = long / 2, hz = broad / 2, top = 2 * hx * 2 * hz, side = 2 * hx * H, end = 2 * hz * H, area = top + 2 * side + (own ? 0.55 : 0.7) * end, batter = 0.05;
   // a twig as long as its leaves ask for: a leaf is that share of its picture
   const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(own ? own.across * 0.35 : shoot / 3.4, Math.sqrt(area / 850));

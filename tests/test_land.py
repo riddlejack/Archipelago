@@ -613,3 +613,27 @@ def test_paving_ends_where_the_shore_gets_rough_and_the_tide_line_is_dark():
     c = w.data["colours"][0][..., 0]
     foot = (fx > -19.8) & (fx < -19.7) & (fz < -40)
     assert c[foot].mean() < .15 and (c[(fx > -14) & (fx < -3) & (fz < -40) & (k == surface.ROCK)] > .29).all()
+
+
+def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
+    from photocopy import drywall
+    from photocopy.sources.overture import Feature
+    g = Grid(64, 256)
+    x, z = g.centres()
+    rough = np.sin(z / 5) * .8  # a coarse survey's noise along the slope
+    line = lambda *q, kind="retaining_wall": Feature(shapely.LineString(q), {"class": kind})
+    walls = [line((-6, -30), (-6, 30)), line((0, -30), (0, 30)), line((6, 30), (6, -30)), line((-20, 40), (20, 40))]
+    w = SimpleNamespace(grids=[g], ground=[(-.4 * x + rough).astype(np.float32)], data={"near": {"infrastructure": walls}}, note=lambda *a: None)
+    assert drywall.mapped(w) == 3  # the fourth runs straight down the hill
+    assert [f.props["class"] for f in walls] == ["terraced"] * 3 + ["retaining_wall"]
+    h = lambda a, b: float(w.ground[0][np.unravel_index(np.argmin((x - a) ** 2 + (z - b) ** 2), x.shape)])
+    for b in (-15, 0, 12):
+        assert h(-1.2, b) - h(1.2, b) > 1.2  # a step at the wall
+        assert abs(h(1.4, b) - h(4.6, b)) < .7  # and a field between two of them that is nearly level (it was 1.3 m)
+    on = [h(1.5, b) for b in range(-20, 21, 2)]
+    assert np.ptp(on) < 1.0  # along the wall too, where the survey went up and down by 1.6
+    v = w.data["drywalls"][0]
+    assert v.shape[1] == 7 and (v[:, 5] > v[:, 4]).all() and v[:, 2].mean() > .99  # the way down
+    street = Feature(shapely.LineString([(8, -40), (8, 40)]), {"class": "residential", "subtype": "road"})
+    w = SimpleNamespace(grids=[g], ground=[(-.4 * x).astype(np.float32)], data={"near": {"infrastructure": [line((6, 30), (6, -30))], "segment": [street]}}, note=lambda *a: None)
+    assert drywall.mapped(w) == 0  # a street's own wall is not the hill's
