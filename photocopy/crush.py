@@ -141,6 +141,7 @@ PLACES = """
 48.8725,2.3005>48.8690,2.3095 55 4500 .02 bright|the Champs-Elysees
 48.8620,2.2885 80 2000 .12 sights|the Trocadero
 48.8583,2.2945 110 2400 .08 sights|the Eiffel Tower
+48.8573,2.2961>48.8529,2.3028 70 1900 .01 sights|the Champ de Mars
 48.8862,2.3431 60 2500 .18 sights|the steps of Sacre-Coeur
 48.8865,2.3408 40 2500 .13 sights|Place du Tertre
 48.8610,2.3358 90 2500 .054 sights|the Louvre
@@ -263,6 +264,24 @@ def sights(w, reach: float = 150) -> list[tuple]:
     """The great sights near by, each as the ends of its crowd and how far round it people behave as at a sight: nobody fishes in a temple's pond."""
     here = lambda q: tuple(float(v) for v in w.frame.xz(*q))
     return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
+
+
+def axes(w) -> list[tuple]:
+    """The great walks up to a sight near by, from end to end: the best of its lawns lie along them."""
+    ends = [[tuple(float(v) for v in w.frame.xz(*q)) for q in at] for at, _, _, stand, clock, *_ in KNOWN if clock == "sights" and len(at) > 1 and stand < .02] if hasattr(w, "frame") else []
+    return [(a, b) for a, b in ends if _far((0, 0), a, b) < 1500]
+
+
+def drawn(w, poly) -> float:
+    """How many an hour a great sight brings within a walk of a lawn, for those who sit down on it to look: the sight that has most to say about it."""
+    if not hasattr(w, "frame"):
+        return 0.
+    mid, most = poly.centroid, 0.
+    for at, r, flow, stand, clock, *_ in KNOWN:
+        if clock == "sights" and (len(at) == 1 or stand < .02):
+            d = _far((mid.x, mid.y), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) - r
+            most = max(most, flow * math.exp(-max(d, 0) / 250)) if d < 700 else most
+    return most
 
 
 def find(w, p, a) -> list[dict]:

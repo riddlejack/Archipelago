@@ -34,7 +34,7 @@ export const HAIRS: Record<string, Hair> = {
   crop: { top: 0.012, side: 0.005, rough: 0.0025, comb: 'fore', len: 0.042, wide: 0.013, lift: 0.005, locks: S },
   sidePart: { top: 0.018, side: 0.007, rough: 0.002, part: 0.028, comb: 'part', len: 0.078, wide: 0.014, lift: 0.005, locks: S },
   curly: { top: 0.022, side: 0.012, rough: 0.0065, comb: 'curl', len: 0.036, wide: 0.017, lift: 0.011, locks: C },
-  thin: { top: 0.006, side: 0.006, rough: 0.0015, back: 0.034, comb: 'back', len: 0.040, wide: 0.012, lift: 0.0025, locks: [Lock.THIN, Lock.STRAIGHT] },
+  thin: { top: 0.0045, side: 0.0045, rough: 0.0015, back: 0.034, comb: 'back', len: 0.030, wide: 0.011, lift: 0.0018, locks: [Lock.THIN, Lock.STRAIGHT] },
   wavyMan: { top: 0.020, side: 0.014, rough: 0.005, comb: 'back', len: 0.085, wide: 0.016, lift: 0.008, locks: W },
   bob: { top: 0.015, side: 0.012, rough: 0.002, hang: 0.105, full: 1.0, part: 0.02, comb: 'down', wide: 0.017, lift: 0.005, locks: S },
   long: { top: 0.013, side: 0.010, rough: 0.002, hang: 0.27, full: 0.9, part: 0.0, comb: 'down', wide: 0.019, lift: 0.005, locks: S },
@@ -65,9 +65,13 @@ const V = THREE.Vector3, _g = new V(), _d = new V(), _h = new V(), _n = new V(),
 const MID = 1.645, CROWN = 1.750;
 const HAIR_COLS = 34, SHELL = 9, HANG = 7, F = [0, 0.06, 0.18, 0.34, 0.5, 0.66, 0.80, 0.91, 1];
 
+/** How bare the top of a balding head is there, 0 to 1: a broad way back from the brow with a round end behind the crown. (Told by the way round from
+ *  the crown instead, it came to a point there, and the hair looked like a wig split open.) */
+const bald = (x: number, y: number, z: number): number => (1 - smooth(0.82, 1.14, hypot(x / 0.053, max(0, HEAD_Z + 0.006 - z) / 0.056))) * smooth(1.67, 1.70, y);
+
 /** Hair stands off a scalp point by this much. f runs from the crown (0) to the hairline (1), and on below it. */
 function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
-  const y = CROWN + (hairline(a, H.back ?? 0) - CROWN) * f, C = cos(a), S = abs(sin(a));
+  const y = CROWN + (hairline(a, H.back ?? 0) - CROWN) * f, C = cos(a);
   scalp(a, y, o);
   const s0 = o.x, side = smooth(1.735, 1.66, y);
   let t = lerp(H.top, H.side, side) * (1 - 0.92 * smooth(C > 0 ? 0.52 : 0.72, 1, f) ** 1.3);
@@ -78,7 +82,7 @@ function shellAt(H: Hair, a: number, f: number, o: THREE.Vector3): void {
   t += H.rough * (0.7 * noise((a / PI) * 7, y * 60, 14, 3) + 0.5 * noise((a / PI) * 13, y * 110, 26, 6)) * smooth(1, 0.8, f) * smooth(0, 0.3, f);
   if (H.top > 0.01) t += 0.007 * smooth(0.40, 0.05, f); // round on top, not flat
   if (H.part !== undefined) t -= 0.006 * bell(s0, H.part, 0.006) * smooth(-0.07, -0.02, o.z) * smooth(0.02, 0.1, f);
-  if (H.back) { const gone = smooth(1.67, 1.70, y), round = S + max(0, -C); t = t * (lerp(1, smooth(0.45, 0.8, round), gone) * 0.98 + 0.02) - 0.004 * (1 - smooth(0.42, 0.62, round)) * gone; } // bare skin above
+  if (H.back) { const gone = bald(o.x, o.y, o.z); t = t * (1 - 0.98 * gone) - 0.004 * gone; } // bare skin above
   const dx = o.x, dy = o.y - MID, dz = o.z - HEAD_Z, L = hypot(dx, dy, dz) || 1, k = 1 + max(t, -0.002) / L;
   o.set(dx * k, MID + dy * k, HEAD_Z + dz * k);
 }
@@ -122,7 +126,7 @@ grid(Part.HAIR, Set.HAIR, HAIR_COLS, SHELL + HANG, (m, _w, c, r, _s, o) => {
   const f = F[min(r, SHELL - 1)], open = surface(H, a, r > SHELL - 1 && !H.hang ? SHELL - 1 : r >= SHELL && r < SHELL + HANG ? r : min(r, SHELL + HANG), o.p), t = (r - SHELL + 3) / (HANG + 3);
   o.u = (a * 0.09) + 3; o.v = f * 0.16; o.s = one(BONE.HEAD);
   o.ao = lerp(0.95, 0.75, smooth(0.6, 1, f)); o.crease = smooth(lerp(0.80, 0.90, smooth(0.7, 1.1, abs(a))), 1.02, f) * (H.side > 0.035 ? 0.4 : 1);
-  if (H.back) o.crease = max(o.crease, smooth(1.67, 1.70, o.p.y) * 1.2 * (1 - smooth(0.55, 1.0, abs(sin(a)) + max(0, -cos(a)))));
+  if (H.back) o.crease = max(o.crease, 1.2 * bald(o.p.x, o.p.y, o.p.z));
   if (H.shorn) o.crease = max(o.crease, smooth(H.shorn - 0.04, H.shorn + 0.10, f + (cos(a) > 0 ? -0.22 * cos(a) : 0)));
   // its edge goes in under the skin, which at some people's temples lies deeper than on the plain head
   if (!open && f > 0.8) { const k = 1 - ((H.comb === 'curl' ? 0.06 : 0.10) * smooth(0.80, 1, f) * smooth(0.45, 0.9, abs(a)) + 0.02 * smooth(0.88, 1, f)); o.p.x *= k; o.p.z = HEAD_Z + (o.p.z - HEAD_Z) * k; }
@@ -374,7 +378,7 @@ function lay(m: number): Float32Array {
         const y = 1 - (1.58 * (i + 0.5)) / M, c = sqrt(max(0, 1 - y * y)), a = i * 2.399963 + rnd(i, 21) * 0.5;
         _d.set(sin(a) * c, y, cos(a) * c);
         const f = toward(H, _d, _p), front = max(0, _d.z / max(hypot(_d.x, _d.z), 1e-4));
-        if (f > (H.fringe ? 0.97 : 0.93) || (H.shorn && f - 0.22 * front > H.shorn - 0.04) || (H.back && _p.y > 1.69)) continue;
+        if (f > (H.fringe ? 0.97 : 0.93) || (H.shorn && f - 0.22 * front > H.shorn - 0.04) || (H.back && bald(_p.x, _p.y, _p.z) > 0.25)) continue;
         ok.push(_d.clone());
       }
       if (ok.length >= all || !ok.length) break;

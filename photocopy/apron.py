@@ -26,6 +26,8 @@ def even(w) -> None:
     off += [(f.geom.buffer(.5), 1) for f in w.data["near"].get("building", []) if f.geom.area > 0]
     if off:
         made &= surface.rasterize(off, g) == 0
+    if (told := w.data.get("floored")) is not None:  # what lies under a floor of a place's own is out of sight, and evened it would come up through that floor
+        made &= ~told
     made &= np.hypot(*np.gradient(ndimage.gaussian_filter(h, 2 / g.cell), g.cell)) < .55
     made = ndimage.binary_opening(made, iterations=max(1, round(1 / g.cell)))
     lab, many = ndimage.label(made)

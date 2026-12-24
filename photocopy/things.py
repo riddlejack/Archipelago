@@ -1153,6 +1153,7 @@ def floors(w) -> None:
         low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
         low[at] = y
     if low is not None:
+        w.data["floored"] = low > -1e3  # `apron` leaves it as it is
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
@@ -1641,7 +1642,7 @@ def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float,
     if M.T:
         P = np.asarray(M.P, float)[np.asarray(M.T)]
         X, Z = np.meshgrid(*(np.linspace(ends[:, k].min(), ends[:, k].max(), 48) for k in (0, 2)))
-        land = height(X.ravel(), Z.ravel())
+        land = np.asarray(height(X.ravel(), Z.ravel()))
         P = P[(P[..., 1].min(1) < land.max() + 2.5) & (P[..., 1].max(1) > land.min() - .5)]  # (a tower of seventy floors was looked at a hand's breadth at a time up to its top: 14 million spots)
         long = np.sqrt(np.maximum.reduce([((P[:, i] - P[:, i - 1]) ** 2).sum(1) for i in range(3)]))
         for n in sorted({*(k := np.clip(np.ceil(long / cell * 1.4), 1, 256).astype(int)).tolist()}):

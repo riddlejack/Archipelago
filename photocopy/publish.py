@@ -167,11 +167,13 @@ def gone(L: list[dict], home: Path) -> set[str]:
 # ------------------------------------------------------------------------------------------------ one world
 
 def ground(world: Path, doc: dict, x: float, z: float) -> float | None:
-    """How high the ground is there, out of a finished world's own nearest square; None outside it."""
-    r = doc["rings"][0]
-    n, h = r["height"]["n"], r["height"]
-    i, j = math.floor((z - r["cz"] + r["half"]) / r["cell"]), math.floor((x - r["cx"] + r["half"]) / r["cell"])
-    if not (0 <= i < n and 0 <= j < n):
+    """How high the ground is there, out of the finest square of a finished world that has the spot; None outside them all."""
+    for r in doc["rings"]:
+        n, h = r["height"]["n"], r["height"]
+        i, j = math.floor((z - r["cz"] + r["half"]) / r["cell"]), math.floor((x - r["cx"] + r["half"]) / r["cell"])
+        if 0 <= i < n and 0 <= j < n:
+            break
+    else:
         return None
     b = np.frombuffer(squeeze.unpack((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
     row = ((b[i * n:i * n + j + 1] << 8) + b[n * n + i * n:n * n + i * n + j + 1]).sum() & 65535
@@ -199,6 +201,7 @@ def make(q: dict, home: Path, out: Path, patience: float = PATIENCE):
     cmd = [sys.executable, "-m", "photocopy", "make", f"--at={la},{lo}", f"--title={q['name']}", "--no-others", f"--out={out}"]
     cmd += [f"--when={v['when']}"] if "when" in v else []
     cmd += [f"--bearing={v['bearing']}"] if "bearing" in v else []
+    cmd += ["--stand={},{}".format(*v["at"])] if "at" in v else []
     try:
         got = subprocess.run(cmd, env={**os.environ, "PHOTOCOPY_EARTH": str(home.resolve()), "PHOTOCOPY_THOROUGH": "1"}, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=patience,
                              cwd=Path(__file__).resolve().parent.parent)
