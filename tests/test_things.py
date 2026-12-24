@@ -61,7 +61,7 @@ def test_of_a_wall_surveyed_and_told_the_told_one_stands():
     g = Grid(80, 160)
     wall = {"is": "wall", "of": "stone", "colour": "#b5ab98", "from": [-20, 0], "to": [20, 0], "foot": -.1, "tall": 6, "thick": .4}
     def left(run, **more):
-        w = SimpleNamespace(data={"touches": [{"thing": "Terrace", "at": "0,0", "parts": [{**wall, **more}]}], "embanked": [run]}, grids=[g], ground=[np.zeros((160, 160), np.float32)],
+        w = SimpleNamespace(data={"touches": [{"thing": "Terrace", "at": "0,0", "parts": [{k: v for k, v in {**wall, **more}.items() if v is not None}]}], "embanked": [run]}, grids=[g], ground=[np.zeros((160, 160), np.float32)],
                             frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
         things.faced(w)
         return w.data["embanked"]
@@ -71,6 +71,9 @@ def test_of_a_wall_surveyed_and_told_the_told_one_stands():
     assert len(left(run((-15, .6), (15, .6)))) == 0
     for kept in (left(run((-15, 5), (15, 5))), left(run((0, -12), (.5, 12))), left(run((-15, .6), (15, .6), top=9.0)), left(run((-15, .6), (15, .6)), holes={"wide": 2, "tall": 3, "foot": 1, "every": 4})):
         assert len(kept) == 1 and len(kept[0][0]) == 2
+    ribbon = lambda deep: {"is": "prism", "line": [[-20, -deep], [20, -deep], [20, deep], [-20, deep]], "from": None, "to": None, "thick": None}
+    assert len(left(run((-15, .9), (15, .9)), **ribbon(.25))) == 0  # a wall told by its outline
+    assert len(left(run((-15, .9), (15, .9)), **ribbon(4))) == 1  # but not a whole house
 
 
 def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it():
