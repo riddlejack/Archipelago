@@ -274,3 +274,18 @@ def test_a_wing_and_the_main_house_do_not_both_build_one_wall():
                     hits += 1
             seen.append(hits)
     assert set(seen) == {1}
+
+
+def test_raising_a_town_again_builds_only_the_houses_that_changed(monkeypatch):
+    town = lambda tall: [job("gruenderzeit", shapely.box(i * 20, 0, i * 20 + 12, 10), height=12.0 + (tall if i == 7 else 0)) for i in range(201)]
+    names = [str(i) for i in range(201)]
+    B._RAISED.clear()
+    B.assemble(town(0), names, workers=1)
+    asked, was = [], B.build_one
+    monkeypatch.setattr(B, "build_one", lambda j: asked.append(j) or was(j))
+    again = B.assemble(town(6), names, workers=1)
+    assert len(asked) == 1
+    B._RAISED.clear()
+    fresh = B.assemble(town(6), names, workers=1)
+    assert all(np.array_equal(again[k], fresh[k]) for k in ("position", "index", "rows", "facts", "row"))
+    B._RAISED.clear()

@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+import pickle
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 
@@ -1032,14 +1033,29 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     return dict(infill=infill, cover=cover, boards=boards, wall=wall, skin=skin, roof=roof, roof_skin=roof_skin, trim=trim, sash=fa.paint(f.sash, rng, .06), accent=fa.paint(f.accent, rng, .12))
 
 
+_RAISED: dict[bytes, tuple | None] = {}  # the last town's houses, by all that they are made from
+
+
 def assemble(jobs: list[Job], keys: list[str], workers: int | None = None) -> dict:
     """Build every job and pack the results."""
     workers = workers or os.cpu_count() or 2
-    if len(jobs) > 200 and workers > 1:
+    # a photo or a told house has a town raised again, and all but a few of its houses come out as they were
+    known = [hashlib.blake2b(pickle.dumps(j, 5), digest_size=16).digest() for j in jobs] if len(jobs) > 200 else []
+    todo = [i for i, k in enumerate(known) if k not in _RAISED] if known else range(len(jobs))
+    new = [jobs[i] for i in todo]
+    if len(new) > 200 and workers > 1:
         with ProcessPoolExecutor(workers) as ex:
-            res = list(ex.map(build_one, jobs, chunksize=max(8, len(jobs) // (workers * 16))))
+            done = list(ex.map(build_one, new, chunksize=max(8, len(new) // (workers * 16))))
     else:
-        res = [build_one(j) for j in jobs]
+        done = [build_one(j) for j in new]
+    if known:
+        got = dict(zip(todo, done))
+        res = [got[i] if i in got else _RAISED[k] for i, k in enumerate(known)]
+        _RAISED.clear()
+        _RAISED.update(zip(known, res))
+        res = [r and (*r[:6], r[6].copy(), *r[7:]) for r in res]  # the rows are written in below
+    else:
+        res = done
     out = {k: [] for k in ("position", "normal", "uv", "kind", "row", "index", "building", "rows", "facts", "spans")}
     nv = nt = nr = 0
     things: list[tuple] = []
@@ -1424,6 +1440,8 @@ def raise_all(w, log) -> None:
                 guess, laser = said[key]["told"]["height"], None
             guess = guess or float(np.clip(0.26 * math.sqrt(poly.area) + 6, 7, 21))
         else:
+            if guess and not laser and p.get("height") and p.get("class") in ("apartments", "house", "residential", "terrace") and guess > 4.8 * (p.get("num_floors") or 99) + 5:
+                guess = 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
@@ -1466,6 +1484,8 @@ def raise_all(w, log) -> None:
             guess = max(guess - p["roof_height"], 2.2)
         elif not laser and p.get("height") and fam.pitched >= .9 and guess < 14 and fam.kind != "mansard":
             guess = max(2.4, guess - min(0.22 * math.sqrt(poly.area) * fam.pitch, guess * 0.35))  # mapped heights are to the ridge
+        elif not laser and p.get("height") and fam.pitched >= .9 and guess < 42 and fam.kind != "mansard" and where in fa.OLD_WORLD:
+            guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam

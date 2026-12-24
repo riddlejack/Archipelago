@@ -7,6 +7,7 @@ outside, and its outside is (-dz, dx). Round things get as many sides as their s
 from __future__ import annotations
 
 import math
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -94,34 +95,10 @@ def _pack() -> dict:
         return {k: z[k] for k in z.files}
 
 
-@lru_cache(None)
-def _flat(name: str) -> dict:
-    """A round capital rolled out into a pilaster's: the front leaf, those beside it and the two scrolls at its corners, on a flat face. One across is half the
-    pilaster's width, and nought out its face; its sides close at -1."""
-    z, most = _pack(), math.radians(56)
-    p, n = z[name + "p"] / 2000, z[name + "n"] / 127
-    t, r = np.arctan2(p[:, 0], p[:, 2]), np.hypot(p[:, 0], p[:, 2])
-    seen = np.abs(t) <= most
-    tri = z[name + "t"].astype(int)
-    tri = tri[seen[tri].any(1) & (np.ptp(t[tri], axis=1) < 1.5)]
-    bell = 1 + .32 * np.clip(p[:, 1] / 2.56, 0, 1) ** 2  # it widens towards the slab on top
-    P = np.stack([np.clip(t / most, -1, 1) * bell, p[:, 1], np.where(seen, .46 * np.maximum(r - .98, 0), -1.0)], 1)
-    c, s = np.cos(-t), np.sin(-t)
-    N = np.stack([n[:, 0] * c + n[:, 2] * s, n[:, 1], -n[:, 0] * s + n[:, 2] * c], 1)
-    N[~seen] = np.stack([np.sign(t[~seen]), 0 * t[~seen], 0 * t[~seen]], 1)
-    keep, tri = np.unique(tri, return_inverse=True)
-    return {"p": P[keep], "n": N[keep], "a": z[name + "a"][keep], "t": tri.reshape(-1, 3)}
-
-
 def carved(M, name: str, c, y: float, way, scale, kind=TRIM):
-    """A figure or a capital from the library, standing at c on y. `way` is where its face looks, `scale` its size across, up and out. "flat" before a capital's
-    name: as a pilaster has it."""
-    if name.startswith("flat "):
-        z, name = {name[5:] + k: v for k, v in _flat(name[5:]).items()}, name[5:]
-        p, n = z[name + "p"], z[name + "n"]
-    else:
-        z = _pack()
-        p, n = z[name + "p"] / 20000 * (10 if name.endswith("c") else 1), z[name + "n"] / 127
+    """A figure or a capital from the library, standing at c on y. `way` is where its face looks, `scale` its size across, up and out."""
+    z = _pack()
+    p, n = z[name + "p"] / 20000 * (10 if name[1:] in ("c", "q") else 1), z[name + "n"] / 127
     l = math.hypot(*way)
     f, g = (way[0] / l, way[1] / l), (-way[1] / l, way[0] / l)  # out, and across: to its left, the viewer's right
     turn = lambda q: np.stack([-g[0] * q[:, 0] + f[0] * q[:, 2], q[:, 1], -g[1] * q[:, 0] + f[1] * q[:, 2]], 1)
@@ -169,7 +146,8 @@ def lathe(M, c, profile, sides=16, kind=TRIM, start=0.0, sweep=TAU, crease=0.6, 
         big = max(float(q[i][0]) for i in r)
         mark = ROUND if sweep * big < 180 else 0.0
         own = (abs(c[0]) * 7.3 + abs(c[1]) * 3.1) % 1 if kind == TRIM and mark else 0.0  # no two columns are of the same blocks
-        uv = np.array([[(mark + own * 9 + (t - start) * big, (v[-1] - v[i]) % 600 if kind != TRIM else own * 60) for t in a] for i in r])
+        # the page wraps it by height: where the outline runs flat, the way along it is longer than it climbs, and what is laid on it would smear
+        uv = np.array([[(mark + own * 9 + (t - start) * big, (v[-1] - v[i]) % 600 if kind != TRIM else own * 60 + (max(v[i] - (q[i][1] - q[0][1]), 0.0) % 600 if mark else 0.0)) for t in a] for i in r])
         sheet(M, P3, N3, kind, uv)
 
 
@@ -221,7 +199,7 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True, own=0):
             if l < 1e-4:
                 continue
             q = (nx * dy / l, -do / l, nz * dy / l)
-            M.plain = plain or k < own
+            M.plain = True if k < own else plain
             M.face([A[k], B[k], B[k + 1], A[k + 1]], q, kind, [(0, 0), (L % 600, 0), (L % 600, l), (0, l)])
     M.plain = plain
     if ends and not closed:
@@ -235,6 +213,52 @@ def moulding(M, path, profile, closed=False, kind=TRIM, ends=True, own=0):
                     q = [Q(back, y0), Q(r0, y0), Q(r1, y1), Q(back, y1)]
                     q = q[1:] if r0 - back < 1e-3 else q[:2] + q[2:3] if r1 - back < 1e-3 else q
                     M.face(q[::-1] if s > 0 else q, (d[0], 0.0, d[1]), kind)
+
+
+def rolled(M, path, profile, kind=TRIM, crease=0.5):
+    """A moulding of rolls and hollows, as `moulding` but with round light on it: only turns sharper than `crease` stay edges. It turns the corners of its path,
+    and its ends are left open, so they belong in a wall."""
+    p, q = np.asarray(path, float), np.asarray(profile, float)
+    m = mitre(p)
+    d = np.diff(q, axis=0)
+    d /= np.maximum(np.hypot(*d.T), 1e-9)[:, None]
+    n = np.stack([d[:, 1], -d[:, 0]], 1)
+    runs, run = [], [0]
+    for i in range(1, len(q) - 1):
+        run.append(i)
+        if d[i - 1] @ d[i] < math.cos(crease):
+            runs.append(run)
+            run = [i]
+    runs.append(run + [len(q) - 1])
+    plain = getattr(M, "plain", False)
+    for i in range(len(p) - 1):
+        L = math.hypot(*(p[i + 1] - p[i]))
+        if L < 0.01:
+            continue
+        e = (p[i + 1] - p[i]) / L
+        for r in runs:
+            w = [n[r[k - 1]] if k == len(r) - 1 else n[r[0]] if k == 0 else n[r[k - 1]] + n[r[k]] for k in range(len(r))]
+            w = [v / max(np.hypot(*v), 1e-9) for v in w]
+            P = np.array([[(*(c := p[j] + m[j] * q[k][0])[:1], q[k][1], c[1]) for j in (i, i + 1)] for k in r])
+            N = np.array([[(-e[1] * v[0], v[1], e[0] * v[0])] * 2 for v in w])
+            sheet(M, P[:, ::-1], N, kind, np.full((len(r), 2, 2), (390.0 if plain is True else 391.0, 0.0)) if plain and kind == TRIM else None)
+
+
+def wire(M, a, d, u, o, line, r, kind=IRON, sides=6, closed=False):
+    """A round bar bent along points (across from u, height) before a wall, o out from it."""
+    p, n = np.asarray(line, float), out(d)
+    if closed:
+        p = np.concatenate([p, p[:1]])
+    t = np.gradient(p, axis=0)
+    if closed:
+        t[0] = t[-1] = p[1] - p[-2]
+    t /= np.maximum(np.hypot(*t.T), 1e-9)[:, None]
+    c = np.arange(sides + 1) * TAU / sides
+    side, up = np.cos(c), np.sin(c)
+    x, y, z = p[:, :1] - t[:, 1:] * side * r, p[:, 1:] + t[:, :1] * side * r, o + r * up[None] + 0 * p[:, :1]
+    P = np.stack([a[0] + d[0] * (u + x) + n[0] * z, y, a[1] + d[1] * (u + x) + n[1] * z], 2)
+    N = np.stack([-d[0] * t[:, 1:] * side + n[0] * up, t[:, :1] * side, -d[1] * t[:, 1:] * side + n[1] * up], 2)
+    sheet(M, P, N, kind)
 
 
 def slab(M, pts, y0, y1, kind=TRIM, top=None):
@@ -277,6 +301,11 @@ def tent(M, pts, y, apex, kind=PITCHED, over=0.0, y_over=None):
 
 # a column's foot: a thick roll, a hollow, a thin roll; how far out, and how high in the base
 FOOT = [(1.30, .35), (1.37, .39), (1.40, .46), (1.37, .53), (1.29, .58), (1.24, .60), (1.18, .64), (1.15, .70), (1.18, .75), (1.22, .77), (1.25, .81), (1.22, .86), (1.13, .89), (1.05, .92), (1.0, 1.0)]
+
+
+# and a flat column's, from the top of its square foot: how far out in the roll's own reach, and how high
+TORUS = [(.78, 0), (.93, .03), (1.03, .10), (1.06, .18), (1.03, .26), (.93, .33), (.80, .36), (.80, .40), (.70, .42), (.55, .47), (.47, .54), (.45, .60), (.50, .66), (.62, .70), (.62, .73), (.70, .75), (.77, .80), (.77, .86), (.70, .91),
+         (.58, .93), (.40, .94), (.40, .98), (.24, 1.00), (.12, 1.06), (.04, 1.14), (0, 1.26)]
 
 
 def _scrolled(M, c, d, y, h, r, sides) -> None:
@@ -324,7 +353,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
     lathe(M, c, [(r, y0 + base), (r * 0.985, y0 + H * 0.36), (r * 0.86, top)] if fine else [(r, y0 + base), (r * 0.86, top)], n, TRIM, start, sweep)
     if order == "corinthian":
         R = r * 0.86
-        size = "n" if fine and r > 0.8 and afford(M, "capitals", 8000, 72000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1700, 76000) else None
+        size = "n" if fine and r > 0.8 and afford(M, "capitals", 11500, 104000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 1900, 110000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
         else:
@@ -354,16 +383,16 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
     if base > .16 and afford(M, "pilaster feet", 1, 260):  # a square plinth, two rolls with a hollow between them, and the shaft grows out of the last
         t, k = base * .42, min(base * .30, o * .6 + .05)
         M.ledge(p - (q - p) / w * k, q + (q - p) / w * k, y0, y0 + t, o + k)
-        roll = [(k, 0), (k * 1.12, .10), (k * .98, .24), (k * .60, .30), (k * .46, .44), (k * .52, .58), (k * .74, .64), (k * .80, .74), (k * .66, .86), (k * .28, .90), (k * .10, .97), (0, 1.12)]
-        moulding(M, [p, q], [(o + e, y0 + t + v * (base - t)) for e, v in roll])
+        c = [at(a, d, u - w / 2), at(a, d, u - w / 2, o), at(a, d, u + w / 2, o), at(a, d, u + w / 2)]
+        rolled(M, c, [(k * e, y0 + t + v * (base - t)) for e, v in TORUS])
         M.ledge(p, q, y0 + t, y1 - cap, o)
     else:
         M.ledge(p, q, y0, y0 + base, o * 1.35)
         M.ledge(p, q, y0 + base, y1 - cap, o)
-    if rich and w > 1 and afford(M, "flat capitals", 600, 76000):
+    if rich and w > 1 and afford(M, "flat capitals", 760, 90000):
         k = min(w * 1.15, H * 0.14)
         M.ledge(at(a, d, u - w * .48), at(a, d, u + w * .48), y1 - k - .02, y1, o)
-        carved(M, "flat " + ("nc" if w > 1.6 and afford(M, "flat capitals near", 2757, 36000) else "fc"), at(a, d, u, o), y1 - k, out(d), (w * 0.5, k / 2.55, w * 0.5))
+        carved(M, "nq" if w > 1.6 and afford(M, "flat capitals near", 4830, 63000) else "fq", at(a, d, u, o), y1 - k, out(d), (w * 0.5, k / 2.55, w * 0.5))
     elif rich:
         A, B = at(a, d, u - w * 0.5), at(a, d, u + w * 0.5)
         moulding(M, [A, B], [(o, y1 - cap), (o * 1.25, y1 - cap * 0.92), (o * 1.05, y1 - cap * 0.85), (o * 1.3, y1 - cap * 0.4), (o * 1.75, y1 - cap * 0.14), (o * 1.75, y1), (0, y1)], ends=True)
@@ -371,14 +400,24 @@ def pilaster(M, a, d, u, w, y0, y1, o, rich=True):
         M.ledge(at(a, d, u - w * 0.58), at(a, d, u + w * 0.58), y1 - cap, y1, o * 1.4)
 
 
+# what stands out over a frieze: how far out, and how high, in heights of the whole entablature; the last three are the ledge the rain drips from
+LEDGE = [(0, .66), (.07, .68), (.10, .71), (.10, .77), (.13, .775), (.16, .80), (.386, .80), (.386, .90), (.40, .905), (.42, .945), (.42, 1.0)]
+
+
 def entablature(M, path, y, h, o, closed=False, dentils=False, back=0.0, fine=True, own=False):
-    """Architrave, frieze and cornice: h high, its top edge standing out by about 0.45 h. `own`: all but the cornice is of the wall's own stone."""
+    """Architrave, frieze and cornice: h high, its top edge standing out by about 0.45 h. `own`: it is of the wall's own stone, but for the ledge at the top that
+    the rain washes, which is between that and the columns'."""
     k = o + h * 0.42
+    if own and getattr(M, "plain", False) is False:
+        M.plain = "half"
+        try:
+            return entablature(M, path, y, h, o, closed, dentils, back, fine, 14)
+        finally:
+            M.plain = False
     if not fine:
         moulding(M, path, [(o, y), (o + h * 0.05, y + h * 0.30), (o, y + h * 0.33), (o, y + h * 0.68), (k, y + h * 0.82), (k, y + h), (-back, y + h + 0.02)], closed)
         return
-    moulding(M, path, [(-back, y), (o, y), (o, y + h * 0.13), (o + h * 0.03, y + h * 0.13), (o + h * 0.03, y + h * 0.27), (o + h * 0.07, y + h * 0.31), (o, y + h * 0.33), (o, y + h * 0.66),
-                       (o + h * 0.10, y + h * 0.71), (o + h * 0.10, y + h * 0.77), (k * 0.92, y + h * 0.80), (k * 0.92, y + h * 0.90), (k, y + h), (-back, y + h + 0.02)], closed, own=9 if own else 0)
+    moulding(M, path, [(-back, y), (o, y), (o, y + h * 0.13), (o + h * 0.03, y + h * 0.13), (o + h * 0.03, y + h * 0.27), (o + h * 0.07, y + h * 0.31), (o, y + h * 0.33), *((o + h * e, y + h * v) for e, v in LEDGE), (-back, y + h + 0.02)], closed, own=int(own))
     if dentils:
         p = np.asarray(path, float)
         for i in range(len(p) if closed else len(p) - 1):
@@ -386,7 +425,7 @@ def entablature(M, path, y, h, o, closed=False, dentils=False, back=0.0, fine=Tr
             L = math.hypot(*(b - a))
             step = max(h * 0.22, 0.4)
             n = min(int(L / step), 90)
-            if n < 2 or not afford(M, "dentils", n, 150):
+            if n < 2 or not afford(M, "dentils", n, 230):
                 continue
             d = (b - a) / L
             for c in range(n):
@@ -400,14 +439,43 @@ def cornice(M, path, y, h, o, closed=False, kind=TRIM):
     moulding(M, path, [(0, y - h), (o * 0.35, y - h), (o * 0.4, y - h * 0.55), (o * 0.8, y - h * 0.4), (o, y - h * 0.15), (o, y), (-0.25, y + 0.03)], closed, kind)
 
 
-def pediment(M, a, b, y, rise, o, h, kind=TRIM, statue=False):
-    """A low gable over a front from a to b: the field, and the cornice up both slopes. o is how far the front stands out."""
+def pediment(M, a, b, y, rise, o, h, kind=TRIM, statue=False, ledge=0.0):
+    """A low gable over a front from a to b: the field, and the cornice up both slopes. o is how far the front stands out. `ledge`: how high the entablature
+    under it is, if the slopes are to carry the same mouldings and blocks as that does along its top; they then start from its outer edge."""
     a, b = np.asarray(a, float), np.asarray(b, float)
     L = math.hypot(*(b - a))
     d = (b - a) / L
     n = out(d)
     c = (a + b) / 2
     P = lambda u, yy, oo: (a[0] + d[0] * u + n[0] * oo, yy, a[1] + d[1] * u + n[1] * oo)
+    if ledge:
+        H, K = ledge, ledge * LEDGE[-1][0]
+        q = [(o + H * e, H * (v - LEDGE[0][1])) for e, v in LEDGE] + [(0, H * (1 - LEDGE[0][1]) + 0.02)]
+        line = lambda x: y + rise * (x + K) / (L / 2 + K)
+        M.face([P(0, y, o), P(L, y, o), P(L, line(0), o), P(L / 2, y + rise, o), P(0, line(0), o)], (n[0], 0, n[1]), kind)
+        plain = getattr(M, "plain", False)
+        for s in (-1, 1):
+            U = lambda x: L / 2 + s * (L / 2 - x)  # x from the outer end of this slope inward
+            for i, ((o0, v0), (o1, v1)) in enumerate(zip(q, q[1:])):
+                M.plain = plain if i < len(q) - 5 else "half" if plain is True else plain
+                mid = (o0 + o1) / 2
+                pane(M, [P(U(-K), line(-K) + v0, o0), P(U(L / 2), line(L / 2) + v0, o0), P(U(L / 2), line(L / 2) + v1, o1), P(U(-K), line(-K) + v1, o1)], kind,
+                     P(U(L / 4), line(L / 4) + (v0 + v1) / 2 + (0 if v1 - v0 > 1e-3 and v1 - v0 > .3 * abs(o1 - o0) else -9 if o1 < o0 else 9), mid - (9 if v1 - v0 > .3 * abs(o1 - o0) else 0)))
+                if v1 - v0 > 1e-4:
+                    M.face([P(U(-K), line(-K) + v0, 0), P(U(-K), line(-K) + v0, o0), P(U(-K), line(-K) + v1, o1), P(U(-K), line(-K) + v1, 0)][::1 if s < 0 else -1], (d[0] * s, 0, d[1] * s), kind)
+            M.plain = plain
+            step = max(H * 0.22, 0.4)
+            many = int((L / 2) / step)
+            if many > 1 and afford(M, "dentils", many, 330):
+                for i in range(many):  # and the blocks under it, which stay upright on the slope
+                    x0, x1 = ((i + e) * (L / 2) / many for e in (0.23, 0.77))
+                    lo, hi, f0, f1 = H * .045, H * .145, o + H * .03, o + H * .27
+                    F = [[P(U(x), line(x) + v, w) for x, v in ((x0, lo), (x1, lo), (x1, hi), (x0, hi))] for w in (f0, f1)]
+                    at_ = P(U((x0 + x1) / 2), line((x0 + x1) / 2) + (lo + hi) / 2, (f0 + f1) / 2)
+                    pane(M, F[1], kind, at_)
+                    for j, m in ((0, 1), (1, 2), (3, 0)):
+                        pane(M, [F[0][j], F[0][m], F[1][m], F[1][j]], kind, at_)
+        return
     M.face([P(0, y, o), P(L, y, o), P(L / 2, y + rise, o)], (n[0], 0, n[1]), kind)
     k = h * 0.9
     for s in (0, 1):
@@ -548,37 +616,63 @@ def wheel(M, a, d, u, y, r, spokes=8, fine=True, kind=IRON, o=0.0):
 
 def clock_group(M, c, y, h, way, fine=True):
     """A clock on a great roof, h high with the figures and the crown round it, its foot at c on y, looking along `way`."""
-    carved(M, "nk" if fine and afford(M, "groups", 5200, 11000) else "fk", c, y, way, (h, h, h))
+    carved(M, "nk" if fine and afford(M, "groups", 9500, 19500) else "fk", c, y, way, (h, h, h))
     l = math.hypot(*way)
     n = (way[0] / l, way[1] / l)
-    clock(M, (c[0] + n[0] * h * .076, c[1] + n[1] * h * .076), (n[1], -n[0]) if out((n[1], -n[0]))[0] * n[0] + out((n[1], -n[0]))[1] * n[1] > 0 else (-n[1], n[0]), y + h * .425, h * .195, fine=fine)
+    clock(M, (c[0] + n[0] * h * .074, c[1] + n[1] * h * .074), (n[1], -n[0]) if out((n[1], -n[0]))[0] * n[0] + out((n[1], -n[0]))[1] * n[1] > 0 else (-n[1], n[0]), y + h * .345, h * .180, fine=fine)
 
 
 def arms(M, c, y, h, way, fine=True):
     """A coat of arms h high against a wall, its foot at c on y."""
-    carved(M, "ns" if fine and afford(M, "groups", 3600, 16000) else "fs", c, y, way, (h, h, h * 1.3))
+    carved(M, "ns" if fine and afford(M, "arms", 3600, 7500) else "fs", c, y, way, (h, h, h * 1.3))
+
+
+HOURS = ("XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI")
 
 
 def clock(M, c, d, y, r, dark=False, fine=True):
-    """A clock on a wall: c is the point of the wall it hangs on."""
+    """A clock on a wall: c is the point of the wall it hangs on. A great pale one has its hours in Roman numerals on a ring of their own, their heads outward,
+    round a gilt middle."""
     n = out(d)
-    k = 24 if fine else 12
+    k = 40 if fine and r > 1 else 24 if fine else 12
     P = lambda t, rr, q: (c[0] + d[0] * rr * math.sin(t) + n[0] * q, y + rr * math.cos(t), c[1] + d[1] * rr * math.sin(t) + n[1] * q)
     N = (n[0], 0, n[1])
     A = [-i * TAU / k for i in range(k)]
-    M.face([P(t, r * 1.1, 0.10) for t in A], N, IRON if not dark else GILT)
-    M.face([P(t, r, 0.115) for t in A], N, IRON if dark else TRIM)
+    disc = lambda rr, q, kind: M.face([P(t, rr, q) for t in A], N, kind)
+    disc(r * 1.1, 0.10, IRON if not dark else GILT)
+    disc(r, 0.115, IRON if dark else TRIM)
     if not fine:
         return
     mark = GILT if dark else IRON
-    for i in range(12):
-        t, w = i * TAU / 12, 0.035 if i % 3 else 0.055
-        M.face([P(t - w, r * 0.76, 0.125), P(t + w, r * 0.76, 0.125), P(t + w * 0.85, r * 0.93, 0.125), P(t - w * 0.85, r * 0.93, 0.125)], N, mark)
+    if r > 1 and not dark:
+        for t in range(12):  # each hour in the ring, between two thin circles
+            text = HOURS[t]
+            glyphs = [[_stroke(s) for s in STROKES[ch].split("|")] for ch in text]
+            wide = [g[0][:, 0].max() if len(g) > 1 or np.ptp(g[0][:, 0]) > .01 else 0.0 for g in glyphs]
+            gap, h = .30, r * .27
+            full = sum(wide) + gap * (len(text) - 1)
+            squeeze, x = min(1.0, 1.55 / max(full, .1)), 0.0
+            for g, w in zip(glyphs, wide):
+                for s in g:
+                    for p, q in zip(s, s[1:]):
+                        e = (q - p) / max(np.hypot(*(q - p)), 1e-6)
+                        f = np.array([-e[1], e[0]]) * (.060 if e[0] * e[1] <= .02 else .035)
+                        put = lambda v: P(t * TAU / 12 + math.atan2((((v[0] + x) - full / 2) * squeeze) * h * (.72 + .28 * v[1]), r * .82), r * .665 + v[1] * h, 0.13)
+                        M.face([put(v) for v in (p - f, q - f, q + f, p + f)], N, mark)
+                x += w + gap
+        for r0, r1 in ((.955, .985), (.60, .635)):
+            for i in range(k):
+                M.face([P(A[i], r * r0, 0.13), P(A[i], r * r1, 0.13), P(A[i] + TAU / k, r * r1, 0.13), P(A[i] + TAU / k, r * r0, 0.13)], N, mark)
+        disc(r * .46, 0.13, GILT)
+    else:
+        for i in range(12):
+            t, w = i * TAU / 12, 0.035 if i % 3 else 0.055
+            M.face([P(t - w, r * 0.76, 0.125), P(t + w, r * 0.76, 0.125), P(t + w * 0.85, r * 0.93, 0.125), P(t - w * 0.85, r * 0.93, 0.125)], N, mark)
     hour = getattr(M, "hour", 10.17)  # what the clocks of the place said
     for t, l, w in ((hour % 12 / 12 * TAU, 0.5, 0.06), (hour % 1 * TAU, 0.78, 0.04)):
         s, e = (math.sin(t), math.cos(t)), (math.cos(t), -math.sin(t))
         q = [(-e[0] * w, -e[1] * w), (e[0] * w, e[1] * w), (s[0] * l, s[1] * l)]
-        M.face([(c[0] + d[0] * x * r + n[0] * 0.13, y + yy * r, c[1] + d[1] * x * r + n[1] * 0.13) for x, yy in q], N, mark)
+        M.face([(c[0] + d[0] * x * r + n[0] * 0.15, y + yy * r, c[1] + d[1] * x * r + n[1] * 0.15) for x, yy in q], N, mark)
 
 
 # ---------------------------------------------------------------------------------------------------- tops
@@ -590,6 +684,9 @@ STROKES = {"A": "0,0 .4,1 .8,0|.17,.36 .64,.36", "B": "0,0 0,1 .24,1 @.24,.76,.2
            "J": ".2,1 .2,.1 .02,-.14", "K": "0,0 0,1|.6,1 0,.44|.2,.62 .68,0", "L": "0,1 0,0 .5,0", "M": "0,0 .14,1 .5,.12 .86,1 1,0", "N": "0,0 0,1 .76,0 .76,1", "O": "@.5,.5,.5,.5,90,450", "P": "0,0 0,1 .24,1 @.24,.74,.27,.26,90,-90 0,.48",
            "Q": "@.5,.5,.5,.5,90,450|.52,.06 1.1,-.2", "R": "0,0 0,1 .24,1 @.24,.75,.26,.25,90,-90 0,.5|.26,.5 .72,0", "S": "@.25,.75,.22,.25,40,250 @.25,.27,.25,.27,70,-140", "T": "0,1 .76,1|.38,1 .38,0", "U": "0,1 0,.32 @.33,.32,.33,.32,180,360 .66,1",
            "V": "0,1 .39,0 .78,1", "W": "0,1 .3,0 .56,.9 .82,0 1.12,1", "X": "0,0 .72,1|0,1 .72,0", "Y": "0,1 .36,.5 .72,1|.36,.5 .36,0", "Z": "0,1 .66,1 0,0 .66,0", "·": ".02,.44 .1,.58"}
+
+
+TIGHT = .09  # how much closer than usual letters may stand where there is not the room
 
 
 def _stroke(s: str) -> np.ndarray:
@@ -613,41 +710,51 @@ def _runs(back, lo: float, hi: float) -> list[tuple[float, float]]:
     return [(float(x[p]), float(x[q - 1])) for p, q in zip(cut, cut[1:]) if x[q - 1] - x[p] > .5]
 
 
-def _set(words: list[float], runs: list[tuple[float, float]], space: float) -> tuple[float, list[int]]:
-    """Which stretch each word stands on, in order, so that the lettering is as large as it can be: the size, and the first word of each stretch and the end."""
+def _set(words: list[float], runs: list[tuple[float, float]], space: float, most=math.inf) -> tuple[float, list[int]]:
+    """Which stretch each word stands on, in order, so that the lettering is as large as it can be: the size, and the first word of each stretch and the end.
+    It need not be larger than `most`, and of the ways that allow as much the one wins that fills all stretches alike."""
     wide = lambda i, k: sum(words[i:k]) + space * (k - i - 1)
-    best = {0: (math.inf, [0])}  # words set so far: the size they allow
+    best = {0: (most, 0.0, [0])}  # words set so far: the size they allow, how unevenly they lie, and where they are cut
     for lo, hi in runs:
         room = {}
-        for i, (size, cuts) in best.items():
+        for i, (size, rough, cuts) in best.items():
             for k in range(i, len(words) + 1):
-                new = min(size, (hi - lo) / wide(i, k)) if k > i else size
-                if new > room.get(k, (0, 0))[0]:
-                    room[k] = (new, [*cuts, k])
+                fits = (hi - lo) / wide(i, k) if k > i else math.inf
+                new = (min(size, fits), rough + fits ** -2, [*cuts, k])
+                if k not in room or (round(new[0], 3), -new[1]) > (round(room[k][0], 3), -room[k][1]):
+                    room[k] = new
         best = room
-    return best[len(words)]
+    return best[len(words)][::2]
 
 
 def inscribe(M, a, d, u, y, h, text, room=1e9, o=0.02, kind=IRON, back=None):
     """Letters h high along a wall, centred u along it, their feet on y; smaller if there is not the room. `back` says how far the wall stands back at a place along it:
     where it steps, whole words stand on each level stretch of it, as they were cut.
     Drawn as with a broad pen: what falls to the right is thick, what climbs is thin, and every end on a line has its small foot."""
+    told = text.split("/") if "/" in text else []  # a stroke: here one stretch of the wall ends and the next begins
+    text = re.sub(r"(?<=[MDCLXVI])/(?=[MDCLXVI]+·)", "", text).replace("/", "·") if told else text  # through a number too, which is else in one piece
     if back and room < 1e8 and "·" in text:
         runs = _runs(back, u - room / 2, u + room / 2)
         words = [w for w in text.split("·") if w]
-        size = lambda w: sum(max(_stroke(s)[:, 0].max() for s in STROKES[ch].split("|")) + .28 if ch in STROKES else .42 for ch in w)
+        size = lambda w: sum(max(_stroke(s)[:, 0].max() for s in STROKES[ch].split("|")) + .28 - TIGHT if ch in STROKES else .42 for ch in w)
+        if told and len(told) == len(runs):  # it is known where they are cut
+            fit = min([h, *((q - p - .5) / size(w) for w, (p, q) in zip(told, runs))])
+            if fit > .45 * h:
+                for (p, q), w in zip(runs, told):
+                    inscribe(M, a, d, (p + q) / 2, y + (h - fit) / 2, fit, w, min(q - p - .5, 1.5 * fit * size(w)), o + .03, kind, back)
+                return
         if len(runs) > 1 and len(words) >= len(runs):
-            fit, cuts = _set([size(w) for w in words], [(p + .5, q - .5) for p, q in runs], size("·"))
+            fit, cuts = _set([size(w) for w in words], [(p + .25, q - .25) for p, q in runs], size("·"), h)
             if fit > .55 * h:
                 for (p, q), i, k in zip(runs, cuts, cuts[1:]):
                     if k > i:
-                        inscribe(M, a, d, (p + q) / 2, y + (h - min(h, fit)) / 2, min(h, fit), "·".join(words[i:k]), min(q - p - 1, 1.5 * min(h, fit) * sum(size(w) for w in words[i:k])), o + .03, kind, back)
+                        inscribe(M, a, d, (p + q) / 2, y + (h - min(h, fit)) / 2, min(h, fit), "·".join(words[i:k]), min(q - p - .5, 1.5 * min(h, fit) * sum(size(w) for w in words[i:k])), o + .03, kind, back)
                 return
     signs = [[_stroke(s) for s in STROKES.get(ch, "").split("|") if s] for ch in text]
     wide = [max(g[:, 0].max() for g in got) + (.28 if len(got) > 1 or np.ptp(got[0][:, 0]) > .01 else .36) if got else .42 for got in signs]
     if not any(signs):
         return
-    h = min(h, room / sum(wide))
+    h = min(h, room / (sum(wide) - TIGHT * len(text)))
     gap = min(0.95, (room / h - sum(wide)) / len(text)) if room < 1e8 else 0.0  # on a long frieze they stand apart to fill it
     start, pen = np.cumsum([0.0] + [w + gap for w in wide]), sum(wide) + gap * len(text)
     n, lines = out(d), []
@@ -883,7 +990,7 @@ def eye(M, c, a, r, y, w, deep, kind=TRIM):
 
 def great_lantern(M, c, r, y, h, pairs=16, kind=SHEET):
     """The lantern of a great dome: a walk round its foot, columns in pairs before the piers, a crown of candlesticks,
-    and a hollow fluted spire. Returns the height of the spire's tip."""
+    and a hollow spire with a rib to every pair, and on its neck a gilt ball. Returns the height of the ball's top."""
     foot, top, crown = y + h * 0.12, y + h * 0.46, y + h * 0.64
     lathe(M, c, [(r * 1.22, y - h * 0.1), (r * 1.22, y + h * 0.03), (r * 1.30, y + h * 0.05), (r * 1.30, foot), (r * 1.24, foot), (r * 1.24, foot - h * 0.05), (r * 0.7, foot - h * 0.05)], 32, TRIM, crease=0.3)
     lathe(M, c, [(r * 0.72, foot - h * 0.05), (r * 0.72, top)], 32, IRON)
@@ -900,9 +1007,13 @@ def great_lantern(M, c, r, y, h, pairs=16, kind=SHEET):
         k = h * 0.15
         lathe(M, p, [(r * 0.055, top + h * 0.05), (r * 0.03, top + h * 0.05 + k * 0.3), (r * 0.055, top + h * 0.05 + k * 0.5), (r * 0.022, top + h * 0.05 + k * 0.7), (r * 0.045, top + h * 0.05 + k * 0.88), (0.0, top + h * 0.05 + k * 1.1)], 6, TRIM, crease=1)
     lathe(M, c, [(r * 0.70, top), (r * 0.96, top), (r * 0.96, top + h * 0.03), (r * 1.02, top + h * 0.05), (r * 0.80, top + h * 0.06), (r * 0.76, crown - h * 0.03), (r * 0.82, crown), (r * 0.6, crown + h * 0.01)], 32, TRIM, crease=0.3)
-    spire = [(r * 0.70, crown), (r * 0.42, crown + h * 0.09), (r * 0.24, crown + h * 0.19), (r * 0.14, crown + h * 0.28), (r * 0.10, y + h)]
+    ball = r * 0.21
+    neck = y + h - ball * 2.5
+    spire = [(r * 0.72, crown), (r * 0.70, crown + h * 0.012), (r * 0.52, crown + (neck - crown) * 0.18), (r * 0.36, crown + (neck - crown) * 0.42), (r * 0.24, crown + (neck - crown) * 0.70), (r * 0.17, neck)]
     lathe(M, c, spire, 32, kind, crease=1.0)
-    ribs(M, c, spire, pairs, r * 0.055, TRIM, proud=r * 0.05)
+    ribs(M, c, spire, pairs, r * 0.06, TRIM, proud=r * 0.085)
+    lathe(M, c, [(r * 0.17, neck), (r * 0.26, neck + ball * 0.10), (r * 0.26, neck + ball * 0.22), (r * 0.12, neck + ball * 0.34), (r * 0.10, neck + ball * 0.55)], 20, TRIM, crease=0.6)
+    lathe(M, c, [(ball * math.sin(t), y + h - ball - ball * math.cos(t)) for t in np.linspace(0.15, math.pi, 11)], 20, GILT, crease=3)
     return y + h
 
 
