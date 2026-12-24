@@ -583,7 +583,7 @@ def raise_(w, k: np.ndarray) -> None:
     d, i = tree.query(at, k=min(9, len(at)), distance_upper_bound=6)
     g = np.where(np.isfinite(d), np.exp(-(np.where(np.isfinite(d), d, 0) / 2.5) ** 2), 0)
     foot = (np.append(foot, 0)[i] * g).sum(1) / g.sum(1)
-    broad = _broad(w, at, out)
+    broad, top = _broad(w, at, out), k[stand, 5].astype(float)
     aprons = [q[0] for q in w.data.get("drives") or []] + [shapely.LineString([p + d * .3, p - d * 5]).buffer(wide / 2 + .15, cap_style="flat") for p, d, wide in w.data.get("stepped") or []]
 
     def lifted(x, z, now, first: float, reach: float = 3.5):
@@ -598,12 +598,13 @@ def raise_(w, k: np.ndarray) -> None:
         far, base = (broad[j] * g).sum(1), (foot[j] * g).sum(1)
         t = np.clip(1 - (off - far) / reach, 0, 1)
         t = np.where(off < first, 0, t * t * (3 - 2 * t)) * ok
-        high = w._high
-        if aprons:  # the apron climbs from the gutter to the sidewalk
+        lip = np.minimum((top[j] * g).sum(1) - .012, w._high)  # beside a drive, where the kerb comes down, the earth does too
+        high = lip + (w._high - lip) * np.clip((off - .3) / 1.2, 0, 1)
+        if aprons:  # the apron climbs from the gutter to the sidewalk, and the earth stays under the lip of the kerb
             on = np.flatnonzero((t > 0) & (off < far))
             hit = np.unique(shapely.STRtree(shapely.points(x[on], z[on])).query(shapely.union_all(aprons), predicate="intersects")) if len(on) else on
-            up = np.full(len(x), high)
-            up[on[hit]] = high * np.clip((off[on[hit]] + .1) / np.maximum(far[on[hit]] - .8, .8), .12, 1)
+            up = high.copy()
+            up[on[hit]] = w._high * np.clip((off[on[hit]] - .3) / np.maximum(far[on[hit]] - 1.1, .7), 0, 1)
             high = up
         return now + t * (base + high + ACROSS * np.maximum(off, 0) - now)
 
