@@ -110,7 +110,8 @@ export function raise(M: Mesh, h: House): boolean {
 
   // ---- walls
   const style = [0, 1, 2, 3, 4, 5].map((i) => roll(h.seed, 20 + i));
-  const framed = near && roll(h.seed, 62) < (FRAMED[k.family] ?? 0);
+  // (all its timbers near by; from the next streets a post between every two windows; and further off none, for they run into one)
+  const off = Math.hypot(h.x, h.z), framed = off < 330 && roll(h.seed, 62) < (FRAMED[k.family] ?? 0);
   let door = false;
   for (let i = 0; i < edges.length; i++) {
     const e = edges[i], wallTop = top + upstand + (roof?.lift(i) ?? 0);
@@ -177,7 +178,7 @@ export function raise(M: Mesh, h: House): boolean {
     }
     if (!near) continue;
     // ---- what stands out from it
-    if (framed && !nave && !garaged && f[3] === 18) timbers(M, e, g, n, f, (u) => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0])), peak ? peak[1] : wallTop, h.seed, low === 1, !close);
+    if (framed && !nave && !garaged && f[3] === 18 && (off < 130 || street || peak)) timbers(M, e, g, n, f, (u) => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0])), peak ? peak[1] : wallTop, h.seed, low === 1, off > 130);
     const a: Pt = [ax, az], b: Pt = [bx, bz];
     if (shape === 'flat' && flat && out > 0.02 && e.L > 1 && (street || (e.face === SIDE && style[4] < 0.25 && !over)) && h.far < 1) {
       if (out > 0.3 && Math.hypot(h.x, h.z) < 260) {
@@ -543,15 +544,16 @@ function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top
   if (!levels.length || L < 1.6) return;
   levels.push(Math.min(eave, g.first + g.floors * g.storey));
   const m = Math.max(n, 1), bw = L / m, half = n ? f[20] * 0.53 + 0.09 : 9, posts = [0.1, L - 0.1];
-  if (half * 2 < bw - 0.1) for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
+  if (sketch) for (let i = 1; i < m; i++) posts.push(i * bw);
+  else if (half * 2 < bw - 0.1) for (let i = 0; i < m; i++) posts.push((i + 0.5) * bw - half, (i + 0.5) * bw + half);
   else for (let i = 1, k = Math.round(L / 1.25); i < k; i++) posts.push((L * i) / k);
   posts.sort((a, b) => a - b);
   for (const y of levels) bar(0, y, L, y, 0.2);
-  for (let k = 0; k + 1 < levels.length; k++) {
+  if (sketch) for (const u of posts) bar(u, levels[0], u, levels[levels.length - 1], 0.17);
+  for (let k = 0; k + 1 < levels.length && !sketch; k++) {
     const y0 = levels[k], y1 = levels[k + 1], own = roll(seed, 80 + k);
     if (y1 - y0 < 0.8) continue;
     for (const u of posts) bar(u, y0, u, y1, 0.15);
-    if (sketch) continue;
     const sill = (y0 === foot ? g.ground : y0) + f[22] - 0.08, head = sill + 0.16 + f[21];
     for (let i = 0; i + 1 < posts.length; i++) {
       const a = posts[i], b = posts[i + 1], glass = half * 2 < bw - 0.1 && Math.abs((((a + b) / 2 / bw) % 1) - 0.5) < 0.03 && Math.abs(b - a - 2 * half) < 0.02;
@@ -564,7 +566,7 @@ function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<number>, top
       } else if (b - a > 0.6 && roll(seed, 200 + k * 31 + i) < 0.7) { const out = a < L / 2; bar(out ? a : b, y0 + 0.1, out ? b : a, y1 - 0.1, 0.14); }
     }
   }
-  if (peak - eave < 1.5) return;
+  if (peak - eave < 1.5 || sketch) return;
   const y = levels[levels.length - 1];
   for (let u = (L / 2) % 1.15; u < L; u += 1.15) if (top(u) - y > 0.6) bar(u, y, u, top(u) - 0.15, 0.14);
   for (let q = y + 1.7; q < peak - 0.7; q += 1.7) {
