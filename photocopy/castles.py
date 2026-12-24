@@ -74,6 +74,9 @@ def mark(w, raw) -> int:
         # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
         if len(ward) > 60 or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
+        if known and len(ward) > 3:  # nobody has a town house inside a fortress: what stands among its ranges and is called nothing else is the garrison's
+            court = shapely.concave_hull(shapely.union_all([G[k] for k in ward]), ratio=.5)
+            ward |= {int(k) for k in tree.query(court, predicate="intersects") if free[k] and k not in done and G[k].area > 60 and raw[near[k]][0].get("name") is None and court.contains(G[k].centroid)}
         done |= ward
         coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
         for k in ward:
@@ -201,6 +204,52 @@ def old_town(w, raw) -> int:
             raw[i] = ({**p, "old_town": True}, g, near, *rest)
             n += 1
     return n
+
+
+DROP, REACH, STEP = 4.0, 34.0, 3.0  # metres: how far the ground has to fall in eight for an edge, how far from the houses it is looked for, and between two posts
+
+
+def enceinte(w, raw) -> list:
+    """A castle on a crag is closed all round: one wall along the edge of the rock, its top a walk that steps down with the ground, a turret where it turns.
+
+    The map has a piece of it here and there, or none. The edge is where the survey's ground falls away. Gives back (line, heights along it, turrets); on level
+    ground nothing, since there it may as well have had a moat, or a village at its door."""
+    ward = [g for p, g, near, *_ in raw if near and p.get("castle") and not p.get("guns")]
+    if len(ward) < 4:
+        return []
+    out, G = [], shapely.union_all([g.buffer(24) for g in ward])
+    for blob in getattr(G, "geoms", [G]):
+        own = [g for g in ward if g.intersects(blob)]
+        hull = shapely.concave_hull(shapely.union_all(own), ratio=.45).buffer(9).buffer(-5)
+        if len(own) < 4 or hull.geom_type != "Polygon" or hull.area < 5000 or not bool(w.grids[0].contains(hull.centroid.x, hull.centroid.y, 40)):
+            continue
+        ring = shapely.geometry.polygon.orient(shapely.Polygon(hull.exterior), 1.0).exterior
+        n = max(24, int(ring.length / STEP))
+        p = np.array([ring.interpolate(k / n, normalized=True).coords[0] for k in range(n)])
+        t = np.roll(p, -2, 0) - np.roll(p, 2, 0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        o = np.column_stack([t[:, 1], -t[:, 0]])
+        d = np.arange(0, REACH + 9)
+        h = w.height((p[:, :1] + o[:, :1] * d).ravel(), (p[:, 1:] + o[:, 1:] * d).ravel()).reshape(n, -1)
+        fall = h[:, :-8] - h[:, 8:]
+        edge = fall > DROP
+        if edge.any(1).mean() < .5:  # no crag
+            continue
+        at = np.where(edge.any(1), edge.argmax(1), 0).astype(float)
+        for _ in range(3):  # a wall runs straight past a notch in the rock and never out over the drop
+            at = np.minimum(at, np.median([np.roll(at, k) for k in range(-3, 4)], 0) + 1)
+        at = np.mean([np.roll(at, k) for k in range(-2, 3)], 0)
+        q = shapely.Polygon(p + o * at[:, None]).buffer(0)
+        q = max(getattr(q, "geoms", [q]), key=lambda g: g.area).simplify(1.6)
+        xy = np.asarray(q.exterior.coords)[:-1]
+        turn = lambda i: math.degrees(abs((math.atan2(*(xy[(i + 1) % len(xy)] - xy[i])[::-1]) - math.atan2(*(xy[i] - xy[i - 1])[::-1]) + math.pi) % math.tau - math.pi))
+        posts, last = [], None
+        for i in range(len(xy)):
+            if turn(i) > 38 and (last is None or np.hypot(*(xy[i] - last)) > 26):
+                posts.append(xy[i])
+                last = xy[i]
+        out.append((q.exterior, posts))
+    return out
 
 
 def asked(w) -> list:
