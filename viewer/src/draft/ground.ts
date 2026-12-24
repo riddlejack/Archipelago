@@ -27,6 +27,8 @@ export const EARTHEN = /^(A[FO]|B[DFIJTWO]|C[DFGIMUV]|D[JZ]|E[GRTH]|G[AHMNQW]|HT
 const OPEN = new Set(['pedestrian', 'plaza', 'marketplace', 'parking', 'playground', 'jetty', 'quay']);
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 /** short grass that somebody cuts */
+/** Where people have lawns: streets of houses lie as thick there as a small town's middle does elsewhere, and are none. */
+export const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
 const CUT = new Set(['grass', 'park', 'garden', 'lawn', 'village_green', 'cemetery', 'grave_yard', 'golf_course', 'fairway', 'green', 'pitch', 'recreation_ground']);
 const BUILT = new Set([ASPHALT, PAVING, COBBLE, ROOFTOP, DECK]);
 const LUM = [0.3, 0.6, 0.1];
@@ -62,7 +64,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   // (a terrace or a yard lies against its house: a paved patch out on a lawn is nobody's)
   const tidal = !!plot.shore?.level.some((v, o) => plot.shore!.wet[o] === 1 && Math.abs(v - plot.sea) < 1.2); // (by the sea a bank is rock or wall)
   // (round the houses of a suburb the grass is mown, whatever the map's coarse cover takes it for)
-  const yard = plot.living === 'suburb' ? distance((o) => roof[o] > 0, 1024, 1, 24) : null;
+  // (and out of town, in the countries of lawns, a smaller piece round every house)
+  const mown = plot.living === 'suburb' ? 22 : !city && !dry && LAWNS.test(plot.kit.cc) ? 15 : 0, yard = mown ? distance((o) => roof[o] > 0, 1024, 1, mown + 2) : null;
   const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
 
   for (let r = 0; r < 4; r++) {
@@ -94,7 +97,8 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
       if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
     }
-    if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && !told[o] && (cover[o] === PAVING + 1 || (yard && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < 22))) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
+    if (r === 0 && yard && !dry && !earthen) for (let o = 0; o < k.length; o++) if (k[o] === SCRUB && !told[o] && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown) k[o] = GRASS;
+    if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && !told[o] && (cover[o] === PAVING + 1 || (yard && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown))) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
 
     // ---- steep ground sheds its soil; snow lies where it was seen in a month cold enough
     const m = l.n, h = l.h, seen = !!s, bank = r === 0 && plot.shore && plot.living !== 'country' && !earthen && !dry && !tidal ? distance((o) => plot.shore!.wet[o] === 1, 1024, 1, 9) : null;
@@ -134,7 +138,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (firm) for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (firm[q] && (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB || k[o] === BED || k[o] === SAND) && !(k[o] === GRASS && told[o])) { k[o] = PAVING; low[q] = 0; } }
     if (r === 1) roads(plot, k, n, l.half);
     // (and so is what grass a metre beside a walk or a drive still has)
-    if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < 23) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }
+    if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
     classes.push(k);
     files[`class${r}.gzb`] = k;
@@ -168,7 +172,7 @@ function usual(s: Seen): number {
 }
 
 const got: Rgb = [0, 0, 0];
-function spot(s: Seen, x: number, z: number): Rgb {
+export function spot(s: Seen, x: number, z: number): Rgb {
   const c = (2 * s.half) / s.n, i = Math.floor((x + s.half) / c), j = Math.floor((z + s.half) / c), o = (j * s.n + i) * 3;
   if (i < 0 || j < 0 || i >= s.n || j >= s.n) { got[0] = got[1] = got[2] = -1; return got; }
   got[0] = s.rgb[o]; got[1] = s.rgb[o + 1]; got[2] = s.rgb[o + 2];
