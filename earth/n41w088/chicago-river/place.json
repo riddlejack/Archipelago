@@ -5,7 +5,7 @@
   "within": 900,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.888199, -87.625866], "bearing": 24, "tilt": 15, "when": "2025-09-10T14:30"},
+  "view": {"at": [41.888206, -87.625872], "bearing": 24, "tilt": 15, "up": 1.75, "clear": 25, "when": "2025-09-10T14:30"},
   "world": true,
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "which outline is which building"},
