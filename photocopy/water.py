@@ -1401,7 +1401,9 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
         # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky
         # mirrored on it, as bright in every colour.
         red, dark = v[:, 0], near[1][part][m]
-        v = np.maximum(v - np.clip(red - (red - dark) / .55, 0, None)[:, None], .001)
+        less = v - np.clip(red - (red - dark) / .55, 0, None)[:, None]
+        # Nor is it water that is as bright in infrared as in red (the muddiest river is little over half so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
+        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .012) & (less[:, 1:].min(1) < .002))]
     v = v[v.max(1) < .3]  # not cloud, not glint
     return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 
@@ -1753,7 +1755,7 @@ def pack(w, out) -> dict | None:
                 takes = [round(max(v, .9 * v / min(takes)), 4) for v in takes]
         area, still = sum(q["poly"].area for q in qs), 1.0
         if all(q["id"].startswith("told/") and q["poly"].buffer(-10).is_empty for q in qs):  # a canal or tank in a garden, too narrow for any satellite: grey-green, its floor just to be seen where one looks steeply in, and out of the wind between its kerbs
-            back, takes, still = [.050, .057, .041], [3.6, 3.2, 4.1], .02
+            back, takes, still = [.078, .088, .060], [3.6, 3.2, 4.1], .02
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])) * still, 4)))
         if qs[0].get("ice") is not None:

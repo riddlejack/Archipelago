@@ -21,7 +21,7 @@ import type { Ring, Source, WorldDoc } from './load';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-export interface PavingDoc { carriage?: CarriageDoc; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ /** along the middle of the open road: x, z, yaw, is it yellow */ studs?: { kind: 'iron' | 'plastic'; at: number[][] }; mats?: number[][] }
+export interface PavingDoc { carriage?: CarriageDoc; /** how far the floors that things bring lie over the ground, in the cells and steps of `up` */ floors?: string; /** squares and terraces: photocopy/squares.py */ squares?: { points: number; at: string; index: string }; skins?: { steep: number; list: Surface[] }; /** the library's material for each kind of pavement */ laid?: (string | null)[]; points: number; kerbs: string; strips: number; paint: string; /** first point, how many, surface, tint, the kerb's two colours, length of a painted band, a number of its own */ runs: number[][]; /** studs for the blind: x, z, the way in, how long, how deep, how far in, colour, bars instead */ /** along the middle of the open road: x, z, yaw, is it yellow */ studs?: { kind: 'iron' | 'plastic'; at: number[][] }; mats?: number[][] }
 
 /** plain concrete among the close-up layers */
 const FINE = 23;
@@ -56,8 +56,9 @@ export class Paving {
         squares: square && tri ? { points: square, index: tri } : null, paint: d.strips && d.skins ? paint : null,
       });
     };
-    const [got, S] = await Promise.all([files(), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep)]);
+    const [got, S, floors] = await Promise.all([files(), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep), d.floors && src.bin(d.floors)]);
     p.up = got.up;
+    if (floors) new Uint8Array(floors).forEach((h, i) => { if (h > p.up![i]) p.up![i] = h; });
     p.road = got.bed && new Bed(got.bed);
     const stone = stoneMaterial(layers, S ?? null, d.laid ?? []);
     if (got.road.length) p.add(got.road, roadMaterial(doc.roads!, S!, layers));

@@ -3,7 +3,7 @@
 import { lent } from './shelf';
 import type { CrushDoc } from '../crush';
 import { crowds, type Crowds } from './crowds';
-import type { WorldDoc } from '../load';
+import type { Coming, WorldDoc } from '../load';
 import { EACH, afield, crossings } from './afield';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
@@ -27,6 +27,8 @@ import { yards } from './yards';
 
 export type PartName = 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water';
 export interface Step { part: PartName; done: number; say?: string; /** what the place is called, once that is known */ name?: string }
+/** What the place has in common with its neighbours, and which state of the library that names files of. */
+export interface Common extends Omit<Coming, 'files'> { lib: string; whole: string[] | null }
 export interface Made { files: Files; doc: WorldDoc; /** which state of the library it names files of */ lib: string; /** the pictures that come whole; null: all of them */ whole: string[] | null; took: Record<string, number> }
 interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
@@ -201,7 +203,7 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** told as soon as it is known */ kit?: (c: Common) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half;
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
   const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`)).then((all) => find(all, all.cells, lat, lon, false));
@@ -218,7 +220,11 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   ]);
   const looking = rows.then(({ month }) => o.lend('colours', { lat, lon, month }).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   const [{ kit, row, how }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
-    kitting.then((k) => { mark('kit'); return k; }),
+    kitting.then(async (k) => {
+      const { facing, materials } = k.kit.doc as unknown as WorldDoc, none = { list: [] }, { lib = '', whole = null } = await index!;
+      o.kit?.({ facing: facing ?? none, materials: materials ?? none, trees: k.kit.trees.library as unknown as Coming['trees'], city: k.how === 'city', lib, whole: halves ? whole : null });
+      mark('kit'); return k;
+    }),
     o.lend('heights', { lat, lon }, (d) => step({ part: 'heights', done: d * 0.98 })).then((h) => { mark('heights'); step({ part: 'heights', done: 1, say: h.native < 3.4 ? `Measured by laser, a point every ${h.native < 1.6 ? 'meter' : `${Math.round(h.native)} meters`}` : h.native < 15 ? `Surveyed every ${Math.round(h.native)} meters` : 'Seen from space, a point every 30 meters' }); return h; }),
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);

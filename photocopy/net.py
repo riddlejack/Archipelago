@@ -51,8 +51,8 @@ def cache_path(url: str, suffix: str = "") -> Path:
     return CACHE / h[:2] / (h + suffix)
 
 
-def kept(url: str) -> bool:
-    return cache_path(requests.Request("GET", url).prepare().url).is_file()
+def kept(url: str, params: dict | None = None) -> bool:
+    return cache_path(requests.Request("GET", url, params=params).prepare().url).is_file()
 
 
 def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: float = 60, tries: int = 3,
