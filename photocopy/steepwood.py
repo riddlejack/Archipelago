@@ -27,8 +27,12 @@ def fill(w) -> None:
     area = 0.
     for r, c in enumerate(leaves[:3]):
         cov, sat, g = w.data["covers"][r], w.data["sats"][r], w.grids[r]
-        if c is None or cov is None or sat is None or r < 2 and w.data["scans"][r] is not None:
+        if c is None or cov is None or sat is None:
             continue
+        # where a laser flew nothing has to be guessed: it met the trees. (Over Milford Sound they stand on 97% of what the map calls wood between 45 and 58 degrees.)
+        scan = w.data["scans"][r] if r < 2 else None
+        flown = np.zeros(cov.shape, bool) if scan is None else ndimage.gaussian_filter(scan.measured.astype(np.float32), 6) > .15
+        met = flown if scan is None else flown & (scan.surface - scan.ground > 2.4) & (scan.veg > 0)
         slope = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], .7), g.cell))
         tall = c.top / np.clip(c.cover, .35, 1) if r == 2 else c.top
         wood = cov == 10
@@ -41,15 +45,15 @@ def fill(w) -> None:
         rng = np.random.default_rng(int(abs(w.frame.lat * 1e4)) + r)
         rough = ndimage.gaussian_filter(rng.standard_normal(slope.shape), max(22 / g.cell, .7))
         edge = SHEER - .22 + .16 * rough / max(float(rough.std()), 1e-6)  # (slips and slabs break it, the more the steeper)
-        new = wood & grown & (tall < 2.5) & (slope > STEEP) & (slope < edge)
+        new = ~flown & wood & grown & (tall < 2.5) & (slope > STEEP) & (slope < edge)
         new = ndimage.binary_opening(new, iterations=1) if g.cell < 6 else new
+        out[r] = new | (wood & grown & (met | (tall > 2.5)) & (slope > STEEP) & (slope < edge))
         if not new.any():
             continue
         h = usual * np.interp(slope, [STEEP, 1.2, SHEER], [.85, .6, .35]) * (.8 + .4 * rng.random(slope.shape))
         close = .85 * share
         c.top = np.where(new, h * (np.clip(close, .35, 1) if r == 2 else 1), c.top).astype(c.top.dtype)
         c.cover = np.where(new, close, c.cover).astype(c.cover.dtype)
-        out[r] = new | (wood & grown & (tall > 2.5) & (slope > STEEP) & (slope < edge))
         area += float(new.sum()) * g.cell**2 * (r < 2)
     w.data["steepwood"] = out
     if area > 1e4:

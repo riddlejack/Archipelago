@@ -614,6 +614,8 @@ def _classes(w: World):
         if r == 0:
             k = _rough_shore(w, k, slope)
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
+            if (sheer := (slope > 1.7) & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD))).any():  # what stands so steep against a house is the rock it is built on, never a tent of turf
+                k[sheer & (surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near"].get("building", []) if f.geom.area > 40], grid) > 0)] = surface.ROCK
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             if (w.place or {}).get("cc") in ("US", "CA", "AU", "NZ") and (k == surface.ROCK).any():  # a bank no higher than a house between a pavement and a front door is planted, never bare rock
