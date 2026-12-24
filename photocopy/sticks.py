@@ -840,6 +840,8 @@ def without(alpha: np.ndarray, taken: np.ndarray) -> np.ndarray:
     own = cv2.morphologyEx(((left > 40) & ~close).astype(np.uint8), cv2.MORPH_OPEN, size(2))
     left[close & (cv2.dilate(own, size(6)) == 0)] = 0
     left[cv2.dilate(scrap[tag].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0] = 0
+    _, tag, stat, _ = cv2.connectedComponentsWithStats((left > 40).astype(np.uint8), connectivity=8)  # (which leaves crumbs)
+    left[(stat[:, cv2.CC_STAT_AREA] < (0.011 * W) ** 2)[tag] & (tag > 0)] = 0
     return left
 
 
