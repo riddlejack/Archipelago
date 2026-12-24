@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -651,10 +651,10 @@ def _classes(w: World):
         if r == 0:
             k = water.turfed(w, k)
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
-        k = falls.scoured(w, r, k)
+        k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
             k = embank.dressed(w, k)
-        c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
+        c = geysers.paint(w, r, k, water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
@@ -1122,7 +1122,7 @@ def _trees(w: World):
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH)) & ~suburb.mown(w, U[:, 0], U[:, 1])
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
-    T = suburb.in_strips(w, T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])])
+    T = suburb.in_strips(w, T[~(falls.struck(w, T[:, 0], T[:, 1], T[:, 3]) | geysers.struck(w, T[:, 0], T[:, 1]))])
     T = T[~_through_floor(w, T)]
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
@@ -1691,6 +1691,7 @@ def build(w: World, log=None) -> World:
     bridges.split(w.data["near"])
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
+    geysers.find(w)
     water.fill(w)
     things.docks(w)
     quays.lay(w)
@@ -1738,7 +1739,7 @@ def build(w: World, log=None) -> World:
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)
     log(f"trees: {len(w.data['trees']):,}")
-    w.data["classes"] = [falls.scoured(w, r, k, True) for r, k in enumerate(w.data["classes"])]
+    w.data["classes"] = [geysers.crusted(w, r, falls.scoured(w, r, k, True)) for r, k in enumerate(w.data["classes"])]
     plants.grow(w)
     life.grow(w)
     _tops(w)

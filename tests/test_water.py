@@ -380,26 +380,25 @@ def test_a_small_pond_is_not_the_colour_of_its_bushes():
 
 def test_a_basin_drained_on_the_satellites_day_tells_nothing_of_its_water():
     m = np.ones((12, 12), bool)
-    # (the numbers are in the scale that these rules were set in: see water._seen)
-    saw = lambda colour, ir: water._seen(SimpleNamespace(data=dict(sats=[np.tile(np.array(colour) / 1.42, (12, 12, 1))], infrared=[(None, np.full((12, 12), ir))]), grids=[Grid(6, 12)]), 0, m)
-    assert saw([.38, .33, .24], .336) is None  # the pond before the Sagrada Familia
-    assert np.allclose(saw([.08, .09, .06], .03), [.08, .09, .06])  # the Thames
-    assert saw([.25, .20, .13], .15)[0] > .15  # a river as yellow as mud
-    assert np.allclose(saw([.05, .07, .06], .04), [.0182, .0382, .0282], atol=.02)  # a lake with the sun on it
+    saw = lambda colour, ir: water._seen(SimpleNamespace(data=dict(sats=[np.tile(np.array(colour), (12, 12, 1))], infrared=[(None, np.full((12, 12), ir))]), grids=[Grid(6, 12)]), 0, m)
+    assert saw([.268, .232, .169], .336) is None  # the pond before the Sagrada Familia
+    assert np.allclose(saw([.056, .063, .042], .03), [.056, .063, .042])  # the Thames
+    assert saw([.176, .141, .092], .15)[0] > .11  # a river as yellow as mud
+    assert np.allclose(saw([.035, .049, .042], .04), [.012, .026, .019], atol=.01)  # a lake with the sun on it
 
 
 def test_pale_stones_are_not_mud():
-    granite, mud, flour = np.array([.179, .190, .161]), np.array([.12, .11, .075]), np.array([.10, .13, .12])
+    granite, mud, flour = np.array([.126, .134, .113]), np.array([.085, .077, .053]), np.array([.070, .092, .085])
     assert water._stones(granite, 18) > .95
     assert water._stones(mud, 18) < .05 and water._stones(flour, 18) < .05
     assert water._stones(granite, 60) == 0  # broad enough for the satellite to see the water itself
-    assert water._stones(np.array([.02, .021, .018]), 18) == 0  # dark already
+    assert water._stones(np.array([.014, .015, .013]), 18) == 0  # dark already
 
 
 def test_a_lake_milky_with_flour_is_believed():
-    assert water._flour(np.array([.018, .094, .130])) == 1  # Moraine Lake in July
-    assert water._flour(np.array([.012, .030, .035])) == 0  # deep and clear
-    assert water._flour(np.array([.030, .050, .020])) == 0  # green with weed
+    assert water._flour(np.array([.013, .066, .092])) == 1  # Moraine Lake in July
+    assert water._flour(np.array([.008, .021, .025])) == 0  # deep and clear
+    assert water._flour(np.array([.021, .035, .014])) == 0  # green with weed
 
 
 def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():
@@ -426,3 +425,22 @@ def test_a_river_lays_no_stones_along_a_quay():
         embanked=[(np.array([[-30.5, -128.], [-30.5, 128.]]), 1.0, -2.0, False, False)]))
     k = water.banks(w, 0, np.full(h.shape, surface.SOIL))
     assert not (k[:, x[0] < 0] == surface.GRAVEL).any() and (k[:, (x[0] > 32) & (x[0] < 55)] == surface.GRAVEL).mean() > .8
+
+
+def test_a_river_held_above_a_fall_is_not_held_below_it():
+    """Niagara stands level behind its dam, goes over its brink, and runs free fifty metres lower."""
+    g = Grid(512, 512, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    runs = np.abs(x) < 120
+    ground = np.where(z > -300, 10., -45.) + np.where(runs, 0, 6.) + np.where(z > -300, 0, .02 * (z + 300))
+    w = SimpleNamespace(grids=[g], origin_elevation=0., data={"scans": {0: SimpleNamespace(water=runs.astype(float), measured=np.ones_like(runs), ground=ground)}})
+    held, level = water._held(w, 0, runs)
+    assert level == 10 and held[runs & (z > -270)].all() and not held[z < -330].any()
+
+
+def test_a_great_tide_over_silt_is_neither_clear_nor_turquoise():
+    here = lambda lat, lon: water.stirred(SimpleNamespace(frame=SimpleNamespace(lat=lat, lon=lon)))
+    assert here(48.636, -1.5114) == 13 and here(51.5, -2.8) >= 10 and here(44.13, 9.68) == 0 and here(48.707, -4.0) == 0
+    seen = np.array([.04, .075, .066])
+    (R, G, B), takes = water.ocean(seen, tide=13)
+    assert B < R < G < 1.3 * R and min(takes) > 1 > max(water.ocean(seen)[1])
