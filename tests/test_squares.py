@@ -5,7 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from photocopy import squares
+from photocopy import paving, squares
+from photocopy.raster import Grid
 
 
 def _town(turn=.3):
@@ -110,3 +111,21 @@ def test_paving_is_cut_where_a_wall_holds_the_ground_up():
     z = p[i.astype(int), 1].reshape(-1, 3)
     assert not ((z.min(1) < -.5) & (z.max(1) > .5)).any()
     assert z[z > 0].min() > 2.2 and z[z < 0].max() < -.85 and (z > 2.4).any() and (z < -1).any()
+
+
+def test_a_slip_by_the_sea_is_poured_in_one_piece_and_a_level_yard_beside_it_is_laid():
+    g = Grid(64, 256)
+    x, z = g.centres()
+    ground = np.where(z < 0, np.clip((20 - x) * .2, 0, 6), 1.5).astype(np.float32)
+    w = SimpleNamespace(grids=[g], ground=[ground], data={"sea": {0: x > 20}})
+    slip, yard, inland = shapely.box(0, -20, 18, -5), shapely.box(0, 5, 18, 20), shapely.box(-50, -20, -30, -5)
+    assert paving._slips(w, [slip, yard, inland]) == {0}
+    w.data = {}
+    assert paving._slips(w, [slip]) == set()
+    # and its joints lie seven times as far apart
+    w = SimpleNamespace(data={"kerbs": np.zeros((0, 11), np.float32), "near": {}, "ground": None})
+    w.data["embanked"] = []
+    squares.lay(w, [], [(shapely.box(0, 0, 14, 14), 3), (shapely.box(20, 0, 34, 14), 3)], lambda *_: (.1, .1, .1), .14, poured={0})
+    p = w.data["squares"][0]
+    a, b = p[p[:, 0] < 17], p[p[:, 0] > 17]
+    assert abs(np.ptp(b[:, 3]) / np.ptp(a[:, 3]) - 7) < .01

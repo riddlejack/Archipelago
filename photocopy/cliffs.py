@@ -1246,6 +1246,22 @@ def _lush(w, r: int) -> np.ndarray | None:
     return (ndimage.gaussian_filter(seen * land, s) / np.maximum(ndimage.gaussian_filter(land, s), 1e-6)).astype(np.float32)
 
 
+def hung(w) -> np.ndarray | None:
+    """Where bushes hold on in the walls of the near ground: in green country that is not cold, on ledges and in hollows, above the spray, in clumps, the fewer the steeper it is."""
+    face, sea = (w.data.get("cliff") or {}).get(0), (w.data.get("sea") or {}).get(0)
+    if face is None or not face.any() or abs(w.frame.lat) > 56 or w.data["sats"][0] is None or (lush := _lush(w, 0)) is None:
+        return None
+    g, rng = w.grids[0], np.random.default_rng(int(abs(w.frame.lat * 1e4)) + 5)
+    h = ndimage.gaussian_filter(w.ground[0], .8 / g.cell)
+    slope, hollow = np.hypot(*np.gradient(h, g.cell)), ndimage.gaussian_filter(w.ground[0], 5 / g.cell) - h
+    clump = ndimage.gaussian_filter(rng.standard_normal(h.shape), 2.5 / g.cell)
+    lush = np.maximum(lush, np.median(lush[face]))  # (round the walls under a town it saw roofs)
+    likely = np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [.7, 1.5, 2.6], [.34, .2, .03]) * np.interp(hollow, [-.6, .6], [.4, 1.7]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.2, .7], [.05, 1.6])
+    if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
+        likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
+    return face & (rng.random(h.shape) < likely)
+
+
 def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
     """How green the satellite saw the ground at each point, 0 to 1, and 1 where it is too coarse to say."""
     sat, g = w.data["sats"][0], w.grids[0]

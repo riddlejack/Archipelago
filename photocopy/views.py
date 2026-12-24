@@ -337,8 +337,8 @@ def _home(w) -> list[tuple]:
             leaves = (off < T[:, 4, None] * .85) & (line > low[:, None]) & (line < (T[:, 1] + T[:, 3])[:, None])
             seen.append(free & ~((t < 1) & (leaves | (off < .25))).any(0))
         seen = float(np.mean(seen))
-        hung = .35 * bool(len(T) and (stand < T[:, 4] + .5).any())  # leaves hang into the picture
-        v = seen + .4 * min(wide / 45, 1) + 2 * way - .25 * abs(far - 18) / 18 - hung
+        hung = .15 * bool(len(T) and (stand < T[:, 4] + .5).any())  # leaves hang into the picture
+        v = seen + .4 * min(wide / 45, 1) - .6 * max(wide - 48, 0) / 30 + 2 * way - .25 * abs(far - 20) / 18 - hung
         if seen > (.08 if way else .2) and (best is None or v > best[0]):
             best = v, x, z, to % 360, up + 3, None, home.name or "The house at this spot"
     return [(4.6, *best[1:])] if best else []
@@ -391,7 +391,7 @@ def told(w) -> tuple[list[dict], list[dict]]:
         if not w.grids[own].contains(x, z, 10):  # (a skyline is looked at from across the water, past the finest ground)
             continue
         y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
-        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True)
+        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **({"clear": v["clear"]} if "clear" in v else {}))
         if own:
             here.append(one)
         elif r < 380:

@@ -6,6 +6,7 @@ import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
 import { ahead, hold, settled } from './aside';
+import { Lists, forehand, keep, type Forehand } from './forehand';
 import { Source, detailLayers, files, hand, type Coming, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -67,6 +68,8 @@ import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
+/** milliseconds after the first picture: by then what one meets on the way down has been drawn too */
+const KEPT_AFTER = 20000;
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
 
@@ -136,7 +139,7 @@ export class App {
   /** What needs no world: the graphics card, and what all worlds share. A frame that waits for its draft does it meanwhile (stage.ts). */
   static begin(q: URLSearchParams): Promise<THREE.WebGPURenderer> {
     return (App.begun ??= (async () => {
-      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init();
+      const renderer = new THREE.WebGPURenderer({ canvas: document.getElementById('view') as HTMLCanvasElement, antialias: true, forceWebGL: q.has('webgl'), powerPreference: 'high-performance', reversedDepthBuffer: !q.has('norev') } as never), there = renderer.init(), lists = (App.lists = new Lists(document.documentElement.dataset.shaders ?? null));
       if (q.has('early')) {
         hold(true);
         noiseTexture(); posesAhead(); App.shared(); loadKit().catch(() => undefined);
@@ -144,6 +147,8 @@ export class App {
         STONES.forEach((_, i) => { ahead('pebbles', i); ahead('heap', i); });
       }
       await there;
+      App.forehand = forehand((renderer.backend as unknown as { device?: unknown }).device, lists);
+      if (q.has('near')) App.towards(q.get('near')!);
       return renderer;
     })());
   }
@@ -156,6 +161,14 @@ export class App {
     if (city) goodsAhead();
   }
   private static begun: Promise<THREE.WebGPURenderer> | null = null;
+  /** shaders that the browser makes before the place asks for them */
+  static forehand: Forehand | null = null;
+  private static lists: Lists | null = null;
+  /** Where one is going, as `lat,lon`: whose shaders to make. */
+  static towards(at: string): void {
+    const p = at.split(',').map(Number), f = App.forehand;
+    if (f && p.length === 2 && p.every(Number.isFinite)) void App.lists?.towards(f, p as [number, number]);
+  }
   /** the close-up layers beside the page */
   private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
   private static layers: ReturnType<typeof detailLayers> | null = null;
@@ -623,6 +636,8 @@ export class App {
   async whole(): Promise<void> {
     if (unseen()) await this.shaders.sparing(() => this.frame());
     await this.shaders.whole(() => this.draw());
+    const f = App.forehand, { lat, lon } = this.doc.anchor;
+    if (!this.open && f) { f.shown(); setTimeout(() => void keep(f, [lat, lon]), KEPT_AFTER); }
     this.open = true;
   }
 
@@ -733,7 +748,7 @@ export class App {
    *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
    *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
-    const { over, best, fill, lost } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0, fill: 0, lost: 0 }));
+    const { over, best, fill, lost, sun } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0, fill: 0, lost: 0, sun: 0 }));
     const dark = this.sky.darkness.value as number;
     // where something bright is in view, what is dark beside it stays so; deep in a wood there is nothing to be dark beside
     // (streets in full shade read two to three stops under the middle, the floor of a rainforest six)
@@ -741,8 +756,8 @@ export class App {
     this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5) * (1 - wood);
     // (a street deep in shade fills the picture, and a camera is set for it, and lets the one sunlit front at its end and the strip of sky go white)
     // moss and wet lava are dark in the best of light, and a camera held close to them that took them for shade would wash them out: the eye opens no further than
-    // light is missing, which is what the sun gives beside the sky, and what walls and hollows keep off. (Under trees it is the leaves that take it; and after sunset nobody can tell.)
-    const missing = this.sky.shaded - lost + 3 * wood + 3 * (1 - THREE.MathUtils.smoothstep(this.sky.sunDir.value.y, 0.02, 0.2));
+    // light is missing: the sun's, where it does not reach what is in view, what cloud keeps back, and what walls and hollows keep off. (Under trees it is the leaves that take it; and after sunset nobody can tell.)
+    const missing = this.sky.shaded - sun * this.sky.sunShare - lost + 0.3 + 3 * wood + 3 * (1 - THREE.MathUtils.smoothstep(this.sky.sunDir.value.y, 0.02, 0.2));
     this.wide = 2 ** (Math.min(3.4, missing, Math.max(-0.35, -0.5 * over, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 

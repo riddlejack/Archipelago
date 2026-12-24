@@ -14,6 +14,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
                  "whose": true,                                 and whose work the page does in a frame, by function (Chrome)
                  "tries": [["no cars", "a.x = 1", "a.x = 0"]]}],  and with something changed by hand and changed back: `a` is window.photocopy
      "drafts": [{"name": "Soho", "at": "51.5136,-0.1365", "kind": "city"}],     rough drafts, opened as a visitor of the site opens them
+     "lists": ["40.7215,-73.9880"],                             places whose shaders the site has made while a draft is in the works (site/tools/shaders.mjs)
      "browsers": ["chrome", "webkit"],                          times in these; webkit is Safari's engine
      "size": "1920x1080", "samples": 24}
 

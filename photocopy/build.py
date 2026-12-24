@@ -319,6 +319,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
+    relief.crisp(w, lambda g: seen(lambda fr, g: dem.ground(fr, g, cc, own), g))
 
     # --- the map
     try:
@@ -607,6 +608,7 @@ def _classes(w: World):
         K.append(k)
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
+    w.data["hung"] = cliffs.hung(w)
     w.note("ground materials", "inferred", "Overture land use, WorldCover, slope", "texture close up is invented; its colour is measured")
 
 
