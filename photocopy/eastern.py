@@ -109,13 +109,17 @@ def halls(cc: str, raw) -> dict[int, dict]:
         house = [i for i in house if not (WALL.search(raw[i][0].get("name") or "") and not oblong(raw[i][1]) and raw[i][1].area > 1500)]  # (not the wall round it all)
         sizes = sorted(raw[i][1].area for i in house if oblong(raw[i][1]))
         coat = _coat(cc, emperor, " ".join(raw[i][0].get("name") or "" for i in own))
+        thrones = [i for i in house if i in own and oblong(raw[i][1]) and raw[i][1].area > 500 and THRONE.search(raw[i][0].get("name") or "")]
+        chief = max(thrones, key=lambda i: raw[i][1].area) if len(thrones) > 1 else -1  # the one that the whole palace leads up to: two roofs, one over the other, also in Seoul where it is no larger than a barn
         for i in house:
             g = raw[i][1]
-            great = oblong(g) and g.area > max(1200, 2.5 * sizes[len(sizes) // 2])
+            great = oblong(g) and g.area > max(1200, 2.5 * sizes[len(sizes) // 2]) or i == chief
             if (sub := raw[i][0].get("parts")) and max((q.get("height") or 0) for q, _ in sub) > 2:
-                out[i] = {**coat, "great": great, **drawn(g, sub)}
+                out[i] = {**coat, "great": great, **(own_ := drawn(g, sub)), **({"great": True, "height": max(own_["height"], rise(g, True))} if i == chief and "over" in own_ else {})}
             else:
                 out[i] = {**coat, "great": great, "height": raw[i][0].get("height") or rise(g, great)}
+            if i == chief:
+                out[i]["chief"] = shapely.convex_hull(shapely.union_all([raw[k][1] for k in own]))
     for i in near:  # one that stands by itself in its cloister, as Nara's Great Buddha Hall does
         p, g = raw[i][0], raw[i][1]
         if i not in out and THRONE.search(p.get("name") or "") and (p.get("class") in ("temple", "shrine", "monastery") or p.get("subtype") == "religious") and g.area > 120 and oblong(g):

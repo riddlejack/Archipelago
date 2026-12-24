@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from .pyramid import into
+from .slot import _shade
 
 SIDES = {"front": (0, 1), "right": (1, 0), "back": (0, -1), "left": (-1, 0)}
 
@@ -42,8 +43,9 @@ def build(M, p: dict) -> tuple[float, float]:
     batter, count, band = float(p.get("batter", .16)), int(p.get("panels", 0)), float(p.get("band", .3))
     gone, s = p.get("ruined", {}), p.get("stairs") or {}
     P, N, U, C, G, F, T = [], [], [], [], [], [], []
+    dark, light = (_shade(tone, k) for k in (.32, 1.18))
 
-    def quad(q, uv):
+    def quad(q, uv, tone=tone):
         k = len(P)
         m = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0]))
         m = m / max(float(np.linalg.norm(m)), 1e-9)
@@ -59,9 +61,9 @@ def build(M, p: dict) -> tuple[float, float]:
         half = lambda i, w0=(W if far else D) / 2, w1=(tw if far else td) / 2: w0 + (w1 + (w0 - w1) / n - w0) * i / max(n - 1, 1) if n > 1 else w0
         deep = lambda i, w0=(D if far else W) / 2, w1=(td if far else tw) / 2: w0 + (w1 + (w0 - w1) / n - w0) * i / max(n - 1, 1) if n > 1 else w0
         pt = lambda u, y, d: (at[0] + a[0] * u + dx * d, at[1] + y, at[2] + a[1] * u + dz * d)
-        def face(u0, u1, y0, y1, d0, d1, e0=0.0, e1=0.0):
+        def face(u0, u1, y0, y1, d0, d1, e0=0.0, e1=0.0, tone=tone):
             """A stretch of wall from u0 to u1, its foot d0 and its top d1 from the middle; e0 and e1: how much less far its top reaches to either side"""
-            quad([pt(u0, y0, d0), pt(u1, y0, d0), pt(u1 - e1, y1, d1), pt(u0 + e0, y1, d1)], [(u0, y0), (u1, y0), (u1 - e1, y1), (u0 + e0, y1)])
+            quad([pt(u0, y0, d0), pt(u1, y0, d0), pt(u1 - e1, y1, d1), pt(u0 + e0, y1, d1)], [(u0, y0), (u1, y0), (u1 - e1, y1), (u0 + e0, y1)], tone)
         for i in range(n):
             y, w, d = i * h, half(i), deep(i)
             d2 = deep(i + 1) if i < n - 1 else (td if far else tw) / 2 - .5
@@ -100,8 +102,9 @@ def build(M, p: dict) -> tuple[float, float]:
                 pier = 2 * w1 / k * .32
                 for c in np.linspace(-w1 + pier / 2, w1 - pier / 2, k + 1):
                     b0, b1 = c - pier / 2, c + pier / 2
-                    face(b0, b1, y + lo, y + h - hi, on(lo), on(h - hi))
-                    for u, flip in ((b0, False), (b1, True)):
+                    first_, last_ = b0 < -w1 + .01, b1 > w1 - .01  # the two at the corners lean in with them
+                    face(b0, b1, y + lo, y + h - hi, on(lo), on(h - hi), (w1 - w2) * first_, (w1 - w2) * last_)
+                    for u, flip in [(b0, False)] * (not first_) + [(b1, True)] * (not last_):
                         q = [pt(u, y + lo, on(lo) - sunk), pt(u, y + lo, on(lo)), pt(u, y + h - hi, on(h - hi)), pt(u, y + h - hi, on(h - hi) - sunk)]
                         quad(q[::-1] if flip else q, [(0, lo), (sunk, lo), (sunk, h - hi), (0, h - hi)])
             wt = w - lean  # the walk along its top
@@ -113,7 +116,10 @@ def build(M, p: dict) -> tuple[float, float]:
             worn = rng.normal(0, .012 + .05 * ruin, (m, 2)).clip(-.12, .12)
             for i in range(m):
                 y, d = i * r, first - i * g
-                face(-wide / 2, wide / 2, y - (.3 if i == 0 else .05), y + r + worn[i, 0], d + worn[i, 1], d - .02)
+                top, lip = y + r + worn[i, 0], min(.05, r * .2)
+                face(-wide / 2, wide / 2, y - (.3 if i == 0 else .05), top - 2 * lip, d + worn[i, 1] - .02, d - .03)
+                face(-wide / 2, wide / 2, top - 2 * lip, top - lip, d - .03, d - .03, tone=dark)  # the shade under the worn lip of each step, by which one counts them from far off
+                face(-wide / 2, wide / 2, top - lip, top, d + worn[i, 1], d - .02, tone=light)
                 quad([pt(-wide / 2, y + r + worn[i, 0], d - .02), pt(wide / 2, y + r + worn[i, 0], d - .02), pt(wide / 2, y + r, d - g - .06), pt(-wide / 2, y + r, d - g - .06)], [(-wide / 2, 0), (wide / 2, 0), (wide / 2, g), (-wide / 2, g)])
             for e in (-1, 1):  # its flanks, and the rails on them
                 u0, u1 = e * wide / 2, e * (wide / 2 + rail)

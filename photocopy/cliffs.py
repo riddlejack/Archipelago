@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, embank, facades, facets, folk, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, embank, facades, facets, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -1672,12 +1672,13 @@ def skin(w, log=None) -> None:
         return got
     with ThreadPoolExecutor(4) as ex:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
+    tiles += livingrock.tiles(w, rock, tint, _room(w))
     if rock.stone is None and not rock.whole:  # (what was photographed breaks as it does there)
-        was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
+        was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, livingrock.narrowed(w, _room(w)))
         if pile := w.data.get("column"):
             tiles = facets.cut(tiles, *(lambda x, y, z, of=of: of(pile, x, y, z) for of in (column.stands, column.over_foot)))
         else:  # (that wall's joints are its corners)
-            tiles = facets.gutted(tiles, lambda x, z: _stands(w, x, z), _room(w))
+            tiles = facets.gutted(tiles, lambda x, z: _stands(w, x, z), livingrock.narrowed(w, _room(w)))
         _give_way(w, was, tiles)
         w.data["blocks"] = True
     elif rock.whole:  # (nor is it to be cut in blocks near by)

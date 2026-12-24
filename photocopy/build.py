@@ -159,7 +159,7 @@ def _peaks(w: World, feats) -> list[dict]:
         gx, gz = np.meshgrid(x + t * r, z + t * r)
         y = w.height(gx.ravel(), gz.ravel())
         i = int(y.argmax())
-        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation")))
+        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation"), known=len((f.props.get("names") or {}).get("common") or [])))  # in how many languages it has a name
     return out
 
 

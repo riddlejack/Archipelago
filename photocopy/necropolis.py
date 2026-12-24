@@ -45,7 +45,7 @@ def take(w, cc: str, gone: list) -> list:
     if cc not in LANDS:
         return gone
     from . import things
-    near = w.data["near"]
+    near = (w.data.get("near") or {})
     houses = [f for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     p = lambda f: f.props
     peaks = [f for f in houses if f.geom.area > 100 and p(f).get("class") in (None, "pyramid", "monument", "ruins", "tomb") and PYRAMID.search(_name(f))]

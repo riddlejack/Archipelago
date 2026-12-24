@@ -10,6 +10,7 @@
     {"url": "https://en.wikipedia.org/wiki/Great_Pyramid_of_Giza", "for": "sides, heights and courses"}
   ],
   "touches": [
+    {"road": "29.974942,31.138026", "surface": "stones", "colour": "#bfab8a", "why": "the way up beside the Sphinx is laid with slabs of the plateau's own limestone"},
     {"thing": "Great Pyramid of Giza", "at": "29.979175,31.134205", "turn": 0, "instead": true, "why": "230.3 m to a side as Petrie and Glen Dash measured it, 146.6 m high once and 138.5 now, 203 courses, the lowest 1.49 m high", "parts": [
       {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [230.3, 230.3], "tall": 146.6, "now": 138.0, "course": [1.49, 0.69], "rubble": 0.45, "which": 1}
     ]},
