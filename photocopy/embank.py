@@ -595,6 +595,33 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
 
 
+def _fenders(j, M, ln, y1, bed: float) -> None:
+    """What a quay has where boats come alongside to work, in the north: timbers bolted to its face, a beam along its edge to trip on before the water does it,
+    and a ladder now and then."""
+    from . import ornament as o
+    from .buildings import IRON, TIMBER
+    for i in range(len(ln) - 1):
+        l = float(np.hypot(*(ln[i + 1] - ln[i])))
+        if l < .8 or abs(y1[i + 1] - y1[i]) > .3 * l:
+            continue
+        d, m = (ln[i + 1] - ln[i]) / l, max(1, round(l / 2.4))
+        n = np.array(o.out(d))
+        top = lambda u: float(y1[i] + (y1[i + 1] - y1[i]) * u)
+        for k in range(m):
+            u = (k + .5) / m
+            c = ln[i] + d * l * u
+            if top(u) - bed < 1.4:
+                continue
+            M.box(tuple(c + n * .36), tuple(d), (.13, .11), bed - .4, top(u) + .16, TIMBER)
+            M.box(tuple(c - n * .02), tuple(d), (l / m / 2, .11), top(u) + .14, top(u) + .34, TIMBER, under=True)
+            if (int(abs(c[0]) * 3 + abs(c[1]) * 5) + j.seed) % 9 == 0:
+                e = c + d * min(.8, l / m / 2)
+                for q in (-.22, .22):
+                    M.box(tuple(e + d * q + n * .34), tuple(d), (.03, .03), bed - .2, top(u) + .75, IRON)
+                for r in np.arange(bed, top(u) + .1, .3):
+                    M.box(tuple(e + n * .34), tuple(d), (.22, .018), float(r), float(r) + .035, IRON, under=True)
+
+
 def _arcade(M, ln, y1, y0) -> None:
     """A high wall under a path is a row of arches filled in: that takes less stone and stands as firm. Each is a round-headed niche."""
     from . import ornament as o
@@ -642,12 +669,14 @@ def _railing(M, ln, y, crossed=False) -> None:
 def raise_wall(j, M, look, rng):
     """Coursed stone with a coping, and a parapet over a deep drop."""
     from . import facades as fa
+    from . import harbour
     from . import ornament as o
     from .buildings import BLANK, TRIM
     from .spans import FLAGS
     ln, y1, y0 = j.tags["line"], np.asarray(j.tags["tops"]), np.asarray(j.tags["feet"])
     m = o.mitre(ln)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
+    working = False
     iron = j.tags["rail"] and j.family.skin == fa.RUBBLE  # over rough stone people put up a railing; a parapet is for a quay of cut blocks
     rail = .92 if j.tags["rail"] and not iron else .06
     for half, back, a, b, kind in ((.25, .25, y0 - .9, y1 + rail - (.16 if rail > .5 else .22), BLANK), (.31, .31 if rail > .5 else .45, y1 + rail - (.16 if rail > .5 else .22), y1 + rail, TRIM)):
@@ -663,11 +692,13 @@ def raise_wall(j, M, look, rng):
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
     if j.tags.get("arcade"):
         _arcade(M, ln, y1, y0)
+    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
+        _fenders(j, M, ln, y1, float(np.max(y0)))
     elif j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if j.tags.get("kept") and not j.tags["rail"]:
         _railing(M, ln, y1 + rail)
-    if iron:
+    if iron and not working:
         _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6 and run[-1] - run[0] > 9 and float(np.ptp(y1)) < .12 * (run[-1] - run[0]))
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     if j.tags.get("deck") is not None:

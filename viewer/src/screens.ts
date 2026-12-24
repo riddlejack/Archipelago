@@ -63,14 +63,15 @@ export class Screens {
     const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits, names = boards.map((b) => all.indexOf(b)); // their numbers in the world's own list
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
-    const starts: number[] = [];
-    boards.forEach((b, i) => {
+    const starts: number[] = [], large = (b: Board): number => b[5] * b[6], order = boards.map((_, i) => i).sort((i, j) => large(boards[j]) - large(boards[i]) || i - j), dealt: number[] = []; // the great ones first: they are seen from everywhere
+    for (const i of order) {
+      const b = boards[i];
       // each begins with the picture that will meet its own likeness least on the boards round it, now and in the turns to come
       const many = album.many[b[7]], shows = (j: number, start: number, turn: number): number => { const s = boards[j][7]; return album.of[album.first[s] + (start + (s === BLADE ? 0 : turn)) % album.many[s]]; };
       const round: number[] = [], beyond: [number, number][] = []; // those beside it, and those one sees in the same look
-      for (let j = 0; j < i; j++) {
+      for (const j of dealt) {
         const far = Math.hypot(boards[j][0] - b[0], boards[j][1] - b[1], boards[j][2] - b[2]) - (boards[j][5] + b[5]) / 2;
-        if (far < 12) round.push(j); else if (far < 70 && b[7] !== BLADE) beyond.push([j, 0.4 * (1 - far / 70)]);
+        if (far < 12) round.push(j); else if (far < 170 && b[7] !== BLADE) beyond.push([j, 0.5 * (1 - far / 170) * Math.min(1, 0.15 + large(boards[j]) / 60)]);
       }
       let mine = 0, least = Infinity;
       for (let c = 0; c < many; c++) {
@@ -80,11 +81,12 @@ export class Screens {
         for (const [j, near] of beyond) for (let t = 0; t < 4; t++) if (shows(i, start, t + 1) === shows(j, starts[j], t + 1)) met += near * (t ? 1 : 4);
         if (met < least) { least = met; mine = start; }
       }
-      starts.push(mine);
+      starts[i] = mine;
+      dealt.push(i);
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
       size.set([b[5], b[6], wall ? 0.04 : b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
       show.set([album.first[b[7]] + mine / 64, many, b[8], b[9] / 10000], i * 4);
-    });
+    }
     g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setIndex(box.index);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('show', new THREE.InstancedBufferAttribute(show, 4));
     g.instanceCount = n;
