@@ -48,7 +48,8 @@ export function readFacts(F: Float32Array, stride: number, b: number): Facts {
 }
 
 export function readWall(R: Float32Array, row: number, f: Facts): Wall {
-  const o = row * ROW, at = (i: number): number => R[o + i], code = Math.round(at(7)), dress = Math.round(at(9)), L = Math.max(at(1), 0.3), bays = at(6), stoop = (dress >> 3) % 2 === 1;
+  const o = row * ROW, at = (i: number): number => R[o + i], code = Math.round(at(7)), dress = Math.round(at(9)), L = Math.max(at(1), 0.3), bays = at(6), stoop = (dress >> 3) % 2 === 1, own = Math.max(0, Math.round(-at(11)));
+  if (own) f = { ...f, ww: (own % 512) * 0.05, wh: (Math.floor(own / 512) % 512) * 0.05, sill: (Math.floor(own / 262144) % 16) * 0.25, arch: Math.floor(own / 4194304) }; // (a wall with windows of its own: masses.py `own`)
   return {
     row, b: at(0), L, ground: at(2), first: at(3), storey: Math.max(at(4), 1), floors: at(5), bays, face: code % 4, low: (code >> 2) % 4, units: Math.max(1, code >> 5),
     door: at(8), balcony: dress % 8, stoop, ac: (dress >> 4) % 2 === 1, escape: ((dress >> 5) & 15) - 1, over: dress >> 9, mask: Math.round(at(10)), deck: at(10) % 1 > 0.1, shop: Math.round(at(11)), x0: at(12), z0: at(13), dx: at(14), dz: at(15),
@@ -131,7 +132,7 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
   const bright = (doc.screens?.length ?? 0) > 20;
   const cc = (doc.place.cc ?? '').toUpperCase(), year = Number(doc.time.utc.slice(0, 4)), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
   const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP TH VN KH LA ID PH MY BR AR MX CO PE EC BO NG KE GH'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : Math.hypot(doc.anchor.lat - 40.73, doc.anchor.lon + 73.95) < 0.4 ? 0.09 : 0.012) : 0.05;
-  return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc), bright ? 0.06 : 0.28];
+  return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : bright ? Math.min(share, 0.04) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc), bright ? 0.06 : 0.28];
 }
 
 /** Which leaves of a window's shutters are shut: the left, the right. facade.ts has the same sums. */

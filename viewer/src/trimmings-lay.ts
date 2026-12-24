@@ -192,7 +192,12 @@ export class Layout {
         const o = windowAt(w, i, k, usual), top = y0 + o.sill + o.wh, u = o.u, y = y0 + o.sill, there = taken(k, i), span = o.ww + 0.24;
         if ((f.surround || !shed) && !(back0 > 0.02 && (!under || f.skin === 16))) { // (piers of brick come down to the pavement, and the sill lies behind them)
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
-          if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
+          if (o.sill > 0.2 && there !== 1) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
+        }
+        if (there === 1 && o.sill > 0.3) for (const e of [-1, 1]) { // people step out onto a balcony: under the glass the two leaves of a door go down to its floor
+          const wide = o.ww / 2 - 0.012, at = u + (e * o.ww) / 4;
+          this.put('box', at, y0 + 0.05, 0, wide, o.sill - 0.03, 0.03, f.sash, SKIN.plain, 95);
+          if (o.sill > 0.45 && wide > 0.3) this.put('box', at, y0 + 0.17, 0.03, wide - 0.2, o.sill - 0.29, 0.014, f.sash, SKIN.plain, 45);
         }
         const crowned = front && !facet && f.frieze > 0 && k === w.floors - 1; // the band over the top row is all the hood it has
         if (front && f.surround && !crowned) {
@@ -810,7 +815,7 @@ export class Layout {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16);
         if (Math.abs(v - taken) > 0.7) this.tower(shop, v, pile, r);
-      } else if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      } else if (r(12) < (this.square(u) ? 0.08 : 0.45) && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = !roof && (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {

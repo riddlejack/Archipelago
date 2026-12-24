@@ -340,3 +340,18 @@ def test_a_climbing_lane_never_comes_down_again():
     y = np.array([0, 1, 2, 3.4, 2.8, 2.9, 4, 5.])
     got = _climbs(y)
     assert np.all(np.diff(got) >= -1e-9) and np.allclose(got[[0, 1, 2, 6, 7]], y[[0, 1, 2, 6, 7]]) and abs(got[3:6] - y[3:6].mean()).max() < 1e-6
+
+
+def test_a_square_is_laid_true_and_keeps_its_slope_its_steps_and_its_quay():
+    w = town("IT", [])
+    w.data["near"]["land_use"] = [Feature(shapely.box(-100, 20, -30, 100), {"subtype": "pedestrian", "class": "pedestrian"})]
+    x, z = w.grids[0].centres()
+    lumps = .12 * np.sign(np.sin(x * 1.1) * np.sin(z * .9))
+    true = x * .03 + 1.2 * (z > 60) - 5.0 * (z > 90)  # it leans, a terrace stands across it, and it ends over a harbor
+    w.ground[0] = (true + lumps).astype(np.float32)
+    paving._squares(w)
+    left = np.abs(w.ground[0] - true)
+    for inside in ((z > 24) & (z < 56), (z > 64) & (z < 86), (z > 94) & (z < 98)):
+        assert left[inside & (x > -96) & (x < -34)].max() < .06
+    lawn = (x > 20) & (z > 20)
+    assert np.array_equal(w.ground[0][lawn], (true + lumps).astype(np.float32)[lawn])

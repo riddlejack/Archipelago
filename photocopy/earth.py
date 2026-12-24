@@ -255,17 +255,20 @@ def grammar() -> dict[str, tuple[dict, dict]]:
     def parts(v):
         from . import things
         return things.check(v)
-    def kerbs(v):
-        for k in v.values() if isinstance(v, dict) and v and set(v) <= set(touches.SIDES) else [v]:
-            among(*touches.PARKING)(k)
-        return v
-    house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
+    def sided(check):
+        def look(v):
+            for k in v.values() if isinstance(v, dict) and v and set(v) <= set(touches.SIDES) else [v]:
+                check(k)
+            return v
+        return look
+    entrance = lambda v: sided(number(0, 60, True))(v) if isinstance(v, dict) else among(*touches.SIDES)(v)
+    house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": sided(metres(.8, 12)), "window": sided(several(metres(.2, 8), metres(.2, 8), metres(0, 4))),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak", "bow"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
              "reveal": metres(.02, .6), "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "battlements": yes, "frieze": metres(0, 4),
-             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
+             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": sided(among(True, False, "black", "rust", "trim")), "landing": sided(number(0, 60, True)), "entrance": entrance, "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500), "wires": yes, "colour": colour}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": sided(among(*touches.PARKING)), "block": yes, "within": metres(5, 500), "wires": yes, "colour": colour}),
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour, "along": number(-180, 360)}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
