@@ -352,6 +352,8 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
   const known = plot.old ? own(plot.kit) : null;
+  // (an American Main Street is of brick, but for the hot Southwest's, which its kit shows plastered)
+  const flats = K.filter((k) => k.use === 'shop' && k.roof === 'flat'), bricky = flats.filter((k) => k.facts[3] === BRICK).length >= 0.5 * flats.length ? -1.2 : 0;
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
@@ -375,7 +377,7 @@ function chooser(plot: Plot) {
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
       // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
-      if (l.main) s += (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? -1.2 : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
+      if (l.main) s += (u === 'shop' ? 0 : 2) + (k.roof === 'flat' ? 0 : 5) + (k.facts[3] === BRICK ? bricky : k.facts[3] === BOARDS || k.facts[3] === CLAPS ? 4 : 0);
       // (what stands on a whole plot of a city's middle, five floors and more, and is nobody's home, was built for offices: in pale stone or the plain grids of later)
       if (bureau[i] && l.area > 350 && guess > 13 && guess < 45 && (l.use === 'office' || l.use === 'shop' || !l.use) && plot.living === 'city') s -= 1.3;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
