@@ -209,7 +209,7 @@ export class Layout {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
-        if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.09 : 0) && this.r(i + 60, k) < 0.55 && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
+        if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.09 : 0) && this.r(i + 60, k) < (FLOWERS.has(this.cc) ? 0.55 : 0.16) && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
     }
     if (iron) this.ironFront();
