@@ -925,20 +925,24 @@ def floors(w) -> None:
         if flat.any():
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
             near_by = level & (area > .05) & (np.abs(A[:, 1] - w.height(A[:, 0], A[:, 2])) < 4)
-            tops = list(_heights(cut(near_by & (n[:, 1] > 0)) + _copings(M, w), g, True))
-            for y, at in _heights([(p, math.floor(y * 20 + .02) / 20) for p, y in cut(flat)], g, fine=2):  # never above the floor itself: rounded up, the ground came through it in rags
+            under = lambda q: [(p, math.floor(y * 20 + .02) / 20) for p, y in q]  # never above the floor itself: rounded up, the ground came through it in rags
+            tops = list(_heights(under(cut(near_by & (n[:, 1] > 0)) + _copings(M, w)), g, True, fine=2))
+            P = np.asarray(M.P, float)
+            r, c = g.rc(P[:, 0], P[:, 2])
+            here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
+            for y, at in _heights(under(cut(flat)), g, fine=2):
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
                 if not near.any():
                     continue
                 for top, on in tops:  # nor is the underside of a kerb, or the top of a wall that has a coping on it
                     if y + .15 < top < y + 1.2:
                         near &= ~on
-                near |= ndimage.binary_dilation(near, iterations=max(round(3 / g.cell), 1)) & at & (w.ground[0] > y)  # at the foot of a wall the laser's grid has a slope
+                near[here] |= ndimage.binary_dilation(near[here], iterations=max(round(3 / g.cell), 1)) & at[here] & (w.ground[0][here] > y)  # at the foot of a wall the laser's grid has a slope
                 low[near] = np.maximum(low[near], y - .12)  # the top of a slab, not its underside
                 up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
                 onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
                 if onto.any():  # with its kerb; but a rail, a bench or a table top is not broad enough for one
-                    onto = ndimage.binary_opening(np.logical_or.reduce([at, *(on for top, on in tops if abs(top - y) < .25)]), np.ones((3, 3)))
+                    onto[here] = ndimage.binary_opening(np.logical_or.reduce([at[here], *(on[here] for top, on in tops if -.01 < top - y < .25)]), np.ones((3, 3)))  # (not a floor that lies lower, or along a sloping walk the ground came through its lower end)
                     onto &= (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)
                 up[onto] = np.maximum(up[onto], y - .06)
     if up is not None:
