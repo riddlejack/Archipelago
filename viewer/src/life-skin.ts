@@ -21,7 +21,7 @@ export type Under = (xz: N) => { y: N; up: N };
 const pFeather = property('vec3', 'lifeFeather');
 const ROWS = 5, FACTS = 9; // texel rows a body: place, normal, colour, resting place, facts
 export interface Marks { kind?: string; colour?: readonly number[] }
-export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6, fleece: 7 };
+export const MARKS: Record<string, number> = { stripe: 1, patch: 2, spot: 3, flank: 4, mosaic: 5, brindle: 6, fleece: 7, cape: 8 };
 
 /** One draw: every species of a plan at one fineness, `most` of them at once. */
 export class Herd {
@@ -305,8 +305,10 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   // a fleece parts into locks, thick as two fingers, that hang from the back; x: how deep in a parting, y: which lock, z: where there is wool
   const lean = property('vec2', 'lockLean'); // from the middle of its lock
   const unroll = vec2(P.x.mul(27), atan(P.z, P.y.sub(0.60)).mul(4.4));
+  // a bison's cape: curls on all that stands before the ribs, brow and forelegs too, but not the muzzle, the ears or the horns
+  const caped = smoothstep(0.0, 0.16, P.x.add(P.y.sub(0.6).mul(0.12))).mul(select(v.pos.w.greaterThan(HEAD + 0.5).and(v.pos.w.lessThan(TAIL + 0.5)), float(0), float(1))).mul(select(abs(v.pos.w.sub(HEAD)).lessThan(0.5), smoothstep(0.42, 0.62, P.y), smoothstep(0.10, 0.20, P.y)));
   const locks = fur ? Fn(() => {
-    const part = v.pos.w, on = step(6.5, kind).mul(step(kind, 7.5)).mul(oneMinus(eye)).mul(select(part.greaterThan(HEAD - 0.5).and(part.lessThan(TAIL - 0.5)), float(0), float(1))).mul(smoothstep(0.36, 0.44, P.y)).mul(smoothstep(0.03, 0.17, length(vec2(P.z, P.y.sub(0.60))))).toVar(); // (where they would all meet, at the tail, they are felted)
+    const part = v.pos.w, on = step(6.5, kind).mul(oneMinus(eye)).mul(mix(select(part.greaterThan(HEAD - 0.5).and(part.lessThan(TAIL - 0.5)), float(0), float(1)).mul(smoothstep(0.36, 0.44, P.y)).mul(smoothstep(0.03, 0.17, length(vec2(P.z, P.y.sub(0.60))))), caped, step(7.5, kind))).toVar(); // (where they would all meet, at the tail, they are felted)
     const g0 = unroll, wild = noise(P.xy.add(P.z).mul(1.3)).rg.sub(0.5).mul(3.4), g = g0.add(wild).toVar(), blur = max(length(dFdx(g0)), length(dFdy(g0))).toVar();
     const c = floor(g).toVar(), f = fract(g).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar(), who = float(0).toVar();
     lean.assign(vec2(0));
@@ -348,7 +350,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
       });
       col.assign(mix(col, other.mul(hair.mul(0.5).add(0.75)), on));
       // wool: each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind
-      const soiled = smoothstep(0.56, 0.36, P.y).max(smoothstep(-0.50, -0.66, P.x).mul(0.6)).mul(big.mul(0.9).add(0.35)).min(1);
+      const soiled = smoothstep(0.56, 0.36, P.y).max(smoothstep(-0.50, -0.66, P.x).mul(0.6)).mul(big.mul(0.9).add(0.35)).min(1).mul(step(kind, 7.5));
       const wool = col.mul(locks!.y.sub(0.5).mul(0.22).add(1)).mul(mix(vec3(1), vec3(0.62, 0.54, 0.43), locks!.x)).mul(mix(vec3(1), vec3(0.60, 0.50, 0.38), soiled));
       col.assign(mix(col, wool, locks!.z));
     } else {

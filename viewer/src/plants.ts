@@ -11,7 +11,7 @@ import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
 import { growPlants, type Bloom } from './plant-grow';
-import { BESIDE, SHEET_ROWS, anew, shelve } from './plant-sheet';
+import { BESIDE, SHEET_ROWS, anew, shelve, type Held } from './plant-sheet';
 import { sprays } from './plant-sprays';
 import { BushLight, shaded, through } from './leaf-light';
 import { Sward, cutStones, shared, swardTable, thin, type Shared } from './plant-sward';
@@ -121,9 +121,10 @@ const stand = (x: number, z: number, s: number): number => { const d = drifts(x 
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
 /** what a laser from the air sees too little of to say where it stands or how tall: loose fronds and blades, single columns and canes. These stand as thick as the catalogue says, at their full height. */
 const UNSEEN = ['fern', 'wand', 'twigs', 'stems', 'broad', 'great', 'bracken', 'tussock', 'hummock', 'ocotillo', 'bamboo', 'saguaro', 'barrel', 'yucca', 'cholla', 'rosette'];
-/** low mats, that show from above only as darker ground */
 /** bushes that hold their twigs up side by side */
 const FINGERS = ['sage', 'saltbush', 'rabbitbrush', 'lavender', 'broom', 'heather'];
+const heldBy = (form = ''): Held => (form === 'fern' || form === 'bracken' ? 'fern' : FINGERS.includes(form) ? 'up' : 'any');
+/** low mats, that show from above only as darker ground */
 const MATS = ['cushion', 'heather', 'dwarf', 'krummholz', 'lavender', 'hummock', 'pricklypear'];
 
 export class Plants {
@@ -193,8 +194,8 @@ export class Plants {
     if (!d) return p;
     const held = [...new Set([...[...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush ? [b.brush.file] : [])), ...(d.garden?.kinds ?? []).flatMap((k) => [k.face?.file ?? [], k.brush?.file ?? []].flat())])];
     const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
-    const fingers = new Set([...d.bushes, ...(d.set?.kinds ?? []), ...(d.garden?.kinds ?? [])].flatMap((b) => (b.brush && FINGERS.includes(b.form) ? [b.brush.file] : [])));
-    held.forEach((f, i) => p.cells.set(f, shelve(twigs[i], fingers.has(f)))); // before anything grows, for the sheet is drawn from what was grown
+    const forms = new Map([...d.bushes, ...(d.set?.kinds ?? []), ...(d.garden?.kinds ?? [])].flatMap((b) => (b.brush ? [[b.brush.file, b.form] as const] : [])));
+    held.forEach((f, i) => p.cells.set(f, shelve(twigs[i], heldBy(forms.get(f))))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
     p.afield = new Afield(terrain, doc);
     p.wander = new Wander(p.ground, p.afield);
@@ -284,8 +285,8 @@ export class Plants {
   /** Grow this place's plants again as they stand in month m, and change them for the old ones all at once. */
   private async dress(d: PlantsDoc, y: NonNullable<PlantsDoc['year']>, m: number): Promise<void> {
     const q = y.months[m], cold = this.latitude < 0 ? [5, 6, 7, 8] : [11, 0, 1, 2], here = this.latitude < -12 ? (m + 6) % 12 : m;
-    const want = new Map(q.bushes.flatMap((b, i) => (b?.[3] && y.brushes[b[3]] && !this.cells.has(y.brushes[b[3]].file) ? [[y.brushes[b[3]].file, FINGERS.includes(d.bushes[i]?.form)] as const] : [])));
-    for (const [f, up] of want) this.cells.set(f, shelve(await this.src.bitmap(f), up));
+    const want = new Map(q.bushes.flatMap((b) => (b?.[3] && y.brushes[b[3]] && !this.cells.has(y.brushes[b[3]].file) ? [[y.brushes[b[3]].file, b[0]] as const] : [])));
+    for (const [f, form] of want) this.cells.set(f, shelve(await this.src.bitmap(f), heldBy(form)));
     const as: PlantsDoc = {
       ...d, sward: q.sward ?? d.sward, straw: q.straw, flowers: q.flowers ?? d.flowers, edge: d.edge && { ...d.edge, leaf: q.edge ?? d.edge.leaf },
       bushes: d.bushes.map((b, i) => { const n = q.bushes[i]; return n ? { ...b, form: n[0], leaf: n[1], bloom: n[2], brush: n[3] ? y.brushes[n[3]] : undefined } : b; }),
@@ -591,7 +592,8 @@ export class Plants {
     m.metalnessNode = float(0);
     // grey felt has its shine in its colour already
     const deep = mix(float(1), smoothstep(0.05, 0.45, s.g), step(1e-4, own.z)); // (a leaf that lies deep between others in its picture mirrors them, and not the sky)
-    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(WAXED);
+    const kept = mix(float(1), smoothstep(0, 0.35, l.z).mul(0.85).add(0.15), step(1e-4, l.z)); // (nor does a matt one: a library picture knows how glossy its kind is)
+    const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(kept).mul(WAXED);
     m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(0.6), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;

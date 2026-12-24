@@ -15,6 +15,7 @@ import { openRoad } from './roadside-open';
 import { Signs } from './roadside-signs';
 import { HALF, Iron, feet, sheets, type Foot, type Sheet } from './sidewalk-iron';
 import type { Floor } from './floor';
+import { Maps, PITCH, POST, dock, hire, kiosk, wand, type Post, type Station } from './docks';
 import type { Walks } from './walks';
 import type { WorldDoc } from './load';
 import type { Sky } from './sky';
@@ -54,7 +55,7 @@ function inside(q: number[], x: number, z: number): boolean {
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
-  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0 };
+  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0, docks: 0, hired: 0 };
   /** how this country does it */
   readonly side: Side;
   readonly signs: Signs;
@@ -76,6 +77,8 @@ export class Furniture {
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
   readonly glow: Glow;
   private halo: THREE.Mesh | null = null;
+  private maps: Maps | null = null;
+  private readonly posts: Post[] = [];
   private last = new THREE.Vector3(1e9, 0, 0);
   private lastDir = new THREE.Vector3();
   private readonly p: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -85,7 +88,7 @@ export class Furniture {
   /** where the benches stand, for whoever sits on them */
   readonly benches: { x: number; y: number; z: number; yaw: number }[] = [];
 
-  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set()) {
+  constructor(readonly doc: WorldDoc, readonly ground: Ground & { /** how far the pavement stands over the road here */ lift?(x: number, z: number): number; /** is there a bridge overhead? */ under?(x: number, z: number): boolean; /** the earth that lies about */ lying?: Floor | null }, private readonly sky: Sky, readonly roads: Roads, private readonly walks: Walks, readonly built: Built, trunks: [number, number][] = [], slots: Slot[] = [], rows: Rows | null = null, bikes: Set<number> = new Set(), stations: Station[] = []) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     this.rc = (doc.place.rc ?? '').toUpperCase();
     this.keep = roads.left ? -1 : 1;
@@ -94,6 +97,7 @@ export class Furniture {
     for (const w of walks.walks) for (let s = 0; s <= w.len; s += 2) { along(w, s, this.p); this.paths.add(this.p.x, this.p.z, { ...this.p, half: w.half }); }
     for (const [x, z] of trunks) this.take(x, z, 0.35);
     this.mapped();
+    for (const q of stations) this.station(q);
     this.signals();
     this.signs.lay();
     this.poles();
@@ -115,6 +119,7 @@ export class Furniture {
     const dirty: Foot[] = [];
     for (const [kind, s] of this.stocks) { const r = FOOT.find(([k]) => k.test(kind))?.[1]; if (r) for (let i = 0; i < s.at.length; i += 4) dirty.push({ x: s.at[i], y: s.at[i + 1], z: s.at[i + 2], r, seed: hash(i, 91) }); }
     if (dirty.length) this.group.add(feet(dirty));
+    if (this.posts.length) this.group.add((this.maps = new Maps(doc, this.posts, (x, z) => built.solid(x, z))).mesh);
     if (this.glows.length) { this.halo = halos(this.glows, this.glow); this.group.add(this.halo); }
     this.lights.push(...fountainLights(doc.fountains));
     if (this.lights.length || paned()) castLamps(this.lights, doc.rings[0]);
@@ -213,7 +218,7 @@ export class Furniture {
           if (short > 0 && k !== 'bollard') { at.x -= q.dz * side * short; at.z += q.dx * side * short; }
         }
       }
-      if (k === 'signal') return;
+      if (k === 'signal' || k === 'docks') return;
       if (how) { this.lamp(how.sort as P.LampKind, { x, z, yaw: at.yaw }, i, 0, how); this.count.lamps++; return; } // somebody has seen it stand there
       if (k === 'stop') { if (b) stops.push(at); return; }
       if (!this.open(at.x, at.z, b?.road ?? null)) { const q = this.aside(at.x, at.z, 3); if (!q) return; at.x = q.x; at.z = q.z; }
@@ -255,6 +260,40 @@ export class Furniture {
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
       this.stock('bicycle', P.bicycle).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
     }
+  }
+
+  /** A row of docks, the bicycles that nobody has out, and the post at its end. */
+  private station(q: Station): void {
+    const { id, n } = q, b = q.by, wheel = 0.96, full = 0.3 + 0.6 * hash(id, 481), ebikes = 0.15 + 0.25 * hash(id, 482), row: Spot[] = [];
+    // along a road each dock looks for the kerb by itself, so that the row bends with it; elsewhere it is straight, the way it is drawn on the map
+    const spot = (u: number): Spot => {
+      if (b) return this.kerb(b.road, (b.from + b.to) / 2 + u, b.side, b.lane ? -2.22 : 0.42);
+      const yaw = (q.lies ?? hash(id, 483) * 3.14) + Math.PI / 2;
+      return { x: q.x + Math.cos(yaw) * u, z: q.z - Math.sin(yaw) * u, yaw };
+    };
+    const back = (s: Spot, d: number): [number, number] => [s.x - Math.sin(s.yaw) * d, s.z - Math.cos(s.yaw) * d];
+    const free = (s: Spot, d: number): boolean => { const [x, z] = back(s, d); return this.clear(x, z, 0.3) && !this.before(x, z) && (b?.lane || this.open(x, z, b?.road ?? null)); };
+    const long = n * PITCH + POST, end = b && b.side < 0 ? -1 : 1; // the post stands at the end one comes to first with the traffic
+    for (let i = 0; i < n; i++) { const s = spot(end * (-long / 2 + (i + 0.5) * PITCH)); if (free(s, 0) && free(s, wheel) && free(s, 1.7)) row.push(s); }
+    if (row.length < 5) return;
+    for (const [i, s] of row.entries()) {
+      const y = this.ground.height(s.x, s.z), k = id * 131 + i;
+      this.stock('dock', dock).add(s.x, y, s.z, s.yaw);
+      this.take(...back(s, 0.4), 0.5); this.take(...back(s, 1.3), 0.5);
+      if (hash(k, 484) > full) continue;
+      const [x, z] = back(s, wheel);
+      this.stock('hire', hire).add(x, y + 0.03, z, s.yaw + (hash(k, 485) - 0.5) * 0.05, { tint: hash(k, 486) < ebikes ? 0xdfe2e0 : q.hue });
+      this.count.hired++;
+    }
+    const s = spot((end * (long - POST)) / 2), y = this.ground.height(s.x, s.z);
+    if (free(s, 0) && free(s, 0.4)) {
+      this.stock('kiosk', kiosk).add(s.x, y, s.z, s.yaw, { tint: q.hue });
+      this.posts.push({ x: s.x, y, z: s.z, yaw: s.yaw });
+      this.take(s.x, s.z, 0.8);
+    }
+    if (b?.lane) for (let u = -long / 2 - 0.5, i = 0, k = Math.ceil((long + 1) / 6), step = (long + 1) / k; i <= k; i++, u += step) { const w = this.kerb(b.road, (b.from + b.to) / 2 + u, b.side, -2.66); this.stock('wand', wand).add(w.x, this.ground.height(w.x, w.z), w.z, w.yaw); }
+    this.count.docks++;
+    this.count.mapped++;
   }
 
   private stop(at: Spot, i: number, all: Spot[]): void {
@@ -576,6 +615,8 @@ export class Furniture {
       if (r.rank < 1 || r.deck || r.buried || r.rank > (rural ? 5 : 3) || r.oneway && r.w > 9 || r.walls < 2.6 || rural && r.rank < 2) continue;
       // where the ground is worth most the wires went under it long ago; in the west of America later than in the east
       if (us && town > (WEST.has(this.rc) ? (r.rank > 2 ? 0.25 : 1) : 0.22)) continue;
+      // and a street at the edge of a downtown, by a lake say, had its wires buried with the rest
+      if (us && !WEST.has(this.rc) && !rural && [[250, 0], [-250, 0], [0, 250], [0, -250]].some(([a, b]) => this.built.density(m.x + a, m.z + b) > 0.4)) continue;
       if (bright.some((b) => Math.hypot(b[0] - m.x, b[2] - m.z) < 70 + r.line.len / 2)) continue; // nor has a square of lit boards any
       if (hash(row0(r), 661) > side.wires * (rural ? 0.75 : 1.15)) continue;
       const [s0, s1] = this.span(r, 1.6), L = s1 - s0, gap = rural ? 52 : east ? 30 : us ? 40 : 35;
@@ -758,5 +799,6 @@ export class Furniture {
     const half = Math.atan(tan * Math.hypot(1, camera.aspect)) + 0.2, cosH = Math.cos(Math.min(half, Math.PI)), zoom = Math.min(3, Math.tan((25 * Math.PI) / 180) / tan);
     for (const s of this.stocks.values()) s.fill(e, dir, cosH, zoom);
     this.signs.fill(e, dir, cosH, zoom);
+    this.maps?.near(e);
   }
 }

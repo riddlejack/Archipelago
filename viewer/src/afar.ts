@@ -153,8 +153,8 @@ export class Afar {
           };
           const stray = texture(noiseTexture(), p.xz.div(211)).rg.sub(0.5).mul(5), course = cut(s.add(stray.x), 8, float(0.37)), own = course.at.mul(7.13).toVar();
           const a = cut(dot(p.xz, vec2(0.83, 0.56)).add(stray.y), 20, own), b = cut(dot(p.xz, vec2(-0.56, 0.83)).add(stray.x), 20, own.add(3.7));
-          const block = chaos(a.at.mul(3.17).add(b.at.mul(5.71)).add(own)).toVar(), SIDE = 0.62;
-          const to = floor(atan(n.z, n.x).div(SIDE).add(block)).add(0.5).sub(block).mul(SIDE).add(block.sub(0.5).mul(0.3)).toVar(), flat = vec2(cos(to), sin(to)).mul(length(n.xz));
+          const block = chaos(a.at.mul(3.17).add(b.at.mul(5.71)).add(own)).toVar(), SIDE = 0.34; // (turned further than a fifth of a right angle, a low sun lit one and left the next in the dark, like a chessboard)
+          const to = floor(atan(n.z, n.x).div(SIDE).add(block)).add(0.5).sub(block).mul(SIDE).add(block.sub(0.5).mul(0.12)).toVar(), flat = vec2(cos(to), sin(to)).mul(length(n.xz));
           grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w));
           // the joints between them stand open, and a course that holds throws its shade on the weaker one under it
           const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);

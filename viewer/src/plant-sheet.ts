@@ -27,10 +27,14 @@ const LIBRARY = 1000;
 const shelf: [ImageBitmap, number, boolean][] = [];
 /** and the twigs among them have a picture of many too, whose cell is this much higher */
 const THRONG = 5000, twigs: number[] = [];
-/** Put a library file's pictures at hand, two twigs and maybe a truss side by side: the cells they are now. `upright`: its kind holds its twigs up like fingers. */
-export function shelve(b: ImageBitmap, upright = false): number[] {
-  const cells = Array.from({ length: Math.round((b.width / b.height) * 2) }, (_, i) => LIBRARY + shelf.push([b, i, upright]) - 1);
-  twigs.push(...cells.slice(0, 2));
+/** pictures of ferns, which run together as the drawn feathers do */
+const fronds: number[] = [];
+/** How a library kind holds its twigs: every way, up like fingers, or as a fern's fronds. */
+export type Held = 'any' | 'up' | 'fern';
+/** Put a library file's pictures at hand, two twigs and maybe a truss side by side: the cells they are now. */
+export function shelve(b: ImageBitmap, held: Held = 'any'): number[] {
+  const cells = Array.from({ length: Math.round((b.width / b.height) * 2) }, (_, i) => LIBRARY + shelf.push([b, i, held === 'up']) - 1);
+  (held === 'fern' ? fronds : twigs).push(...cells.slice(0, 2));
   return cells;
 }
 /** Where on the sheet a cell's (s, t) lies: s across from -1 to 1, t up from 0 to 1. */
@@ -64,14 +68,14 @@ type G = OffscreenCanvasRenderingContext2D;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
 
 /** What is to be drawn: which cell where, and the pictures at hand. */
-export interface SheetAsk { slots: Map<number, number>; shelf: [ImageBitmap, number, boolean][] }
-export const sheetAsk = (): SheetAsk => ({ slots, shelf });
+export interface SheetAsk { slots: Map<number, number>; shelf: [ImageBitmap, number, boolean][]; fronds: number[] }
+export const sheetAsk = (): SheetAsk => ({ slots, shelf, fronds });
 /** how many rows of cells it has, and its size */
 export const sheetSize = (cells = slots.size) => { const rows = Math.max(1, Math.ceil(cells / COLS)); return { rows, W: COLS * CELL, H: rows * CELL }; };
 
 /** The sheet as pixels, each smaller copy after it: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf
  *  of a library picture lies on its card, right and up, and how it shines; what is drawn here lies flat. A worker does it (aside-jobs.ts). */
-export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typeof copies>; lean: Uint8Array<ArrayBuffer> } {
+export function sprayPixels({ slots, shelf, fronds }: SheetAsk): { sheet: ReturnType<typeof copies>; lean: Uint8Array<ArrayBuffer> } {
   const { W, H } = sheetSize(slots.size), g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -83,7 +87,7 @@ export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typ
     draw(g, cell, mulberry(21 + cell * 31), shelf);
     g.restore();
   }
-  const sheet = copies(new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), W, H, slots);
+  const sheet = copies(new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), W, H, slots, [...FEATHERS, ...fronds]);
   const g2 = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g2.fillStyle = 'rgb(128,128,0)';
   g2.fillRect(0, 0, W, H);
@@ -95,8 +99,8 @@ export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typ
 }
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
-function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<number, number>): { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] {
-  const cells = slots.size, out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
+function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<number, number>, light: number[]): { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] {
+  const cells = slots.size, out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = light.map((c) => slots.get(c)), airy = new Set(light.filter((c) => c === BRACKEN || c >= LIBRARY).map((c) => slots.get(c)));
   for (let k = 0; k < cells; k++) { // the gaps take the leaves' mean colour, so that edges don't darken
     const x0 = (k % COLS) * CELL, y0 = Math.floor(k / COLS) * CELL, sum = [0, 0, 0, 0];
     let on = 0;
@@ -123,7 +127,7 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     }
     // small enough and even a thin spray has to stay a mark on the screen
     if (n >= 4) for (let k = 0; k < cells; k++) {
-      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (k === slots.get(BRACKEN) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
+      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (airy.has(k) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
       if (edge && shut) {
         const f = CELL / n;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

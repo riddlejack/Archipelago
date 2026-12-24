@@ -228,7 +228,12 @@ function old(k: Shell, glass: Shell | null, c: Colours): void {
   const near = !!glass, { half } = SIZE.old, low = (): Shell => k.paint(c.body, 0.26) as Shell, high = (): Shell => k.paint(c.second, 0.32) as Shell;
   const h = new Hull(rounded(1.17, -half, half, 0.42, 0.16), (y) => (y < 1.0 ? (1.0 - y) * 0.12 : 0) + Math.max(0, y - 1.5) * 0.05, undefined, [1.0, 1.5]);
   k.paint(DUST, 0.85, 0.2, SKIN.under).box(1.7, 0.30, 4.6, 0, 0.52, 0).box(1.9, 0.12, 7.0, 0, 0.62, 0);
-  for (const e of [1, -1]) { wheels(k, e * SIZE.old.axle, 0.38, near); if (near) k.paint(DUST, 0.85, 0.2, SKIN.under).box(0.08, 0.10, 4.4, e * 0.93, 0.36, 0).box(0.9, 0.06, 0.05, 0, 0.16, e * 2.9); }
+  for (const e of [1, -1]) { wheels(k, e * SIZE.old.axle, 0.38, near); if (near) k.paint(DUST, 0.85, 0.2, SKIN.under).box(0.08, 0.10, 4.4, e * 0.93, 0.36, 0); }
+  // before the wheels a tray of laths hangs low, to catch whoever falls in front; two irons hold it
+  if (near) for (const e of [1, -1]) {
+    k.paint(OAK, 0.85, 0, SKIN.under); for (let i = 0; i < 6; i++) k.box(1.72, 0.022, 0.085, 0, 0.15 + i * 0.045, e * (2.72 + i * 0.13));
+    k.paint(DUST, 0.7, 0.4, SKIN.under); for (const x of [-0.7, 0.7]) k.bar([[x, 0.12, e * 2.66], [x, 0.40, e * 3.44], [x, 0.60, e * 3.5]], 0.025, 0.025, 4).bar([[x, 0.17, e * 2.8], [x, 0.60, e * 2.7]], 0.02, 0.02, 4);
+  }
   low(); h.patch(k, 0, h.len, 0.56, 1.36, 0, false, 2);
   high(); h.patch(k, 0, h.len, 1.36, 1.44);
   // three panes in each end, a door at each corner, five windows a side
@@ -242,7 +247,8 @@ function old(k: Shell, glass: Shell | null, c: Colours): void {
   }
   h.windows(k, glass, wins.sort((a, b) => a[0] - b[0]), 1.44, 2.30, high);
   high(); h.patch(k, 0, h.len, 2.30, 2.58);
-  for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.004); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.004); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); k.box(0.26, 0.035, 0.72, p[0] - Math.sign(p[0]) * 0.02, 0.36, p[2]); }
+  for (const [a, b] of doors) { k.paint(GASKET, 0.7); h.patch(k, a - 0.015, a, 0.60, 2.36, -0.004); h.patch(k, b, b + 0.015, 0.60, 2.36, -0.004); h.patch(k, (a + b) / 2 - 0.006, (a + b) / 2 + 0.006, 0.60, 1.44, -0.003); k.paint(OAK, 0.75); const [p] = h.on((a + b) / 2, 0.4); const x = p[0] - Math.sign(p[0]) * 0.02; k.box(0.26, 0.035, 0.72, x, 0.36, p[2]);
+    if (near) { k.paint(DUST, 0.7, 0.4); for (const e of [-0.3, 0.3]) k.box(0.22, 0.26, 0.03, x - Math.sign(x) * 0.02, 0.48, p[2] + e); k.box(0.02, 0.22, 0.66, x - Math.sign(x) * 0.13, 0.47, p[2]); } }
   k.paint(0x3a3d40, 0.5, 0.2); h.patch(k, 0, h.len, 1.355, 1.375, -0.006); h.patch(k, 0, h.len, 0.56, 0.60, -0.008);
   k.paint(0x8d9093, 0.7); h.roof(k, [[-0.07, 2.56], [-0.05, 2.62], [0.10, 2.72], [0.34, 2.82], [0.62, 2.89], [0.86, 2.92]], [1.17, half]);
   for (const d of [1, -1]) {
