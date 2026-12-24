@@ -2,6 +2,7 @@
 //   node tools/mac/run.mjs REQUEST.json --web photocopy/web --worlds DIR --out DIR [--part 1/2]
 // REQUEST is {"worlds": [{"name", "views": ["view=1 up=3", ...], "time": true, "parts": true, "query": "&probe=off"}], "drafts": [{"name", "at": "51.51,-0.13"}],
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
+// "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -43,6 +44,45 @@ const T0 = performance.now(), log = (...w) => console.log(`${sec(T0)} s`, ...w);
 /** Whatever a page does, nobody waits for it for ever. */
 const within = (s, p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${s} seconds`)), s * 1000); })]).finally(() => clearTimeout(t)); };
 
+/** Runs in the page before anything else: keeps count of what is put on the card, and of the last things asked of it, for when it is lost. */
+function witness() {
+  const w = (window.__card = { textures: 0, buffers: 0, most: 0, last: [], lost: null, threw: [] }), D = window.GPUDevice?.prototype;
+  if (!D) return;
+  const note = (s) => { w.last.push(`${Math.round(performance.now())} ${s}`); if (w.last.length > 14) w.last.shift(); };
+  const wide = { 'rgba8unorm': 4, 'bc7': 1, 'bc1': 0.5, 'rgba16float': 8, 'rgba32float': 16, 'r8': 1, 'rg8': 2, 'r16': 2, 'r32': 4, 'rg16': 4, 'rg32': 8, 'depth16': 2, 'astc': 1, 'etc2': 1 };
+  const room = (d) => {
+    const z = d.size, [x, y, n] = Array.isArray(z) ? [z[0], z[1] ?? 1, z[2] ?? 1] : [z.width, z.height ?? 1, z.depthOrArrayLayers ?? 1];
+    return x * y * n * (wide[Object.keys(wide).find((k) => d.format.startsWith(k))] ?? 4) * (d.mipLevelCount > 1 ? 4 / 3 : 1) * (d.sampleCount ?? 1);
+  };
+  const wrap = (proto, k, say, count) => {
+    const f = proto?.[k];
+    if (!f) return;
+    proto[k] = function (...a) {
+      const s = say?.(...a);
+      if (s) note(`${k} ${s}`);
+      try {
+        const got = f.apply(this, a);
+        count?.(got, ...a);
+        return got;
+      } catch (e) { if (w.threw.length < 5) w.threw.push(`${k} ${s ?? ''}: ${e}`); throw e; }
+    };
+  };
+  const kept = (what, n, it) => { w[what] += n; w.most = Math.max(w.most, w.textures + w.buffers); const f = it.destroy; it.destroy = function () { if (f) { w[what] -= n; n = 0; } return f?.call(this); }; };
+  wrap(D, 'createTexture', (d) => `${d.label ?? ''} ${JSON.stringify(d.size)} ${d.format} ${d.mipLevelCount ?? 1}`, (t, d) => kept('textures', room(d), t));
+  wrap(D, 'createBuffer', (d) => (d.size > 1e6 ? `${d.label ?? ''} ${d.size}` : ''), (b, d) => kept('buffers', d.size, b));
+  for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) wrap(D, k, (d) => d.label ?? '');
+  wrap(window.GPUBuffer?.prototype, 'getMappedRange', null);
+  wrap(window.GPUQueue?.prototype, 'writeBuffer', null);
+  wrap(window.GPUQueue?.prototype, 'writeTexture', null);
+  const ask = window.GPUAdapter.prototype.requestDevice;
+  window.GPUAdapter.prototype.requestDevice = async function (...a) {
+    const d = await ask.apply(this, a);
+    void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
+    return d;
+  };
+}
+const card = (page) => within(20, page.evaluate(() => { const w = window.__card; return w && { textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6), lost: w.lost, threw: w.threw }; })).catch(() => null);
+
 /** A page of its own for each world: a browser never gives back all of the memory a world took. */
 async function open(url, seen, view, engine = 'chrome') {
   // (one after another they share a profile, in which Chrome keeps the shaders it has made)
@@ -52,6 +92,7 @@ async function open(url, seen, view, engine = 'chrome') {
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 500)); });
   page.on('crash', () => trouble.push('the page died'));
+  await page.addInitScript(witness);
   await page.goto(url, { waitUntil: 'commit' });
   return { browser, page, trouble };
 }
@@ -184,6 +225,25 @@ async function time(world, engine) {
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
+/** Only whether it opens and goes on being drawn, for twenty seconds. */
+async function opens(world, engine, query) {
+  const t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
+  let opened = null;
+  try {
+    while (sec(t0) < 150) {
+      const c = await card(page);
+      if (c?.lost) break;
+      if (opened === null && await within(60, page.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show)))) opened = sec(t0);
+      if (opened !== null && sec(t0) > opened + 20) break;
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+    const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
+    if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    const c = await card(page);
+    return { opened, card: c, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble };
+  } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
+}
+
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
   const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine);
@@ -221,6 +281,7 @@ for (const place of mine) {
   if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
   if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }
+  for (const query of place.opens ?? []) for (const e of engines) await tell({ name: place.name, query }, 'open', e, await opens(place, e, query));
   if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 server.close();
