@@ -4,7 +4,7 @@
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
-// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "work": the longest batches of work the card had.
+// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street ("size": "1920x1080x24"). "work": the longest batches of work the card had.
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
@@ -563,6 +563,17 @@ async function visit(place, engine) {
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    // what a visitor sees who goes down to a view: NAME-look-1.jpg and so on
+    for (const [i, n] of (place.looks ?? []).entries()) {
+      const url = await within(300, frame.evaluate(async ([n, size]) => {
+        const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
+        if (!v) return null;
+        a.resize(w, h);
+        a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
+        return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
+      }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
+      if (url) await writeFile(join(out, `${place.name}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+    }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };

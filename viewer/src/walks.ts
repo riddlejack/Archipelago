@@ -2,7 +2,7 @@
 import type { WorldDoc } from './load';
 import { strips } from './axis';
 import { BARE, crushAt, sight, type CrushDoc } from './crush';
-import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, shores, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
+import { ASPHALT, along, beside, hash, lengthOf, nearestOn, pathOf, shores, stony, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
   id: number; a: number; b: number; c: string;
@@ -42,7 +42,7 @@ export class Walks {
   constructor(readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false, private readonly raised: (x: number, z: number) => number = () => 0) {}
 
   /** Paved on the map of the ground, or a floor that stands on it. */
-  private paved(ground: Ground, x: number, z: number): boolean { const c = ground.classAt(x, z); return c === PAVING || (c !== ASPHALT && this.raised(x, z) > 0.1); }
+  private paved(ground: Ground, x: number, z: number): boolean { const c = ground.classAt(x, z); return stony(c) || (c !== ASPHALT && this.raised(x, z) > 0.1); }
 
   /** Find them all; it can be put down at every `yield` (breath.ts). */
   *find(doc: WorldDoc, roads: Roads, ground: Ground, stairs: [x: number, z: number, r: number][] = []): Generator<void, void> {
@@ -129,7 +129,7 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (c === BARE && trodden.length && crushAt(trodden, at.x, at.z, 'walk')) || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (stony(c) || (c === BARE && trodden.length && crushAt(trodden, at.x, at.z, 'walk')) || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
@@ -259,7 +259,7 @@ export class Walks {
     const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
     this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
     const tar = (x: number, z: number): boolean => { const o = roads.beside(x, z, 14); return !!o && o.road.rank > 0 && o.d < o.road.w / 2 + 0.2; };
-    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z) && !this.wet(x, z);
+    const open = (x: number, z: number): boolean => stony(ground.classAt(x, z)) && !this.built.solid(x, z) && !tar(x, z) && !this.wet(x, z);
     for (const { c, i } of ends) {
       if (this.walks.length > old + 160) break;
       // it must be wide open here, not a gap between two houses
