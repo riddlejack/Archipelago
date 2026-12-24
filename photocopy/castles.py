@@ -188,6 +188,8 @@ def asked(w) -> list:
     """The outlines of the castle whose own place was given, or nothing."""
     here, near, cc = shapely.Point(0, 0), w.data["near"], w.place.get("cc") or ""
     walls = [f for f in near.get("building", []) if f.geom.area > 25 and f.props.get("class") in FREE and f.props.get("subtype") in SORTS and f.geom.distance(here) < 130]
+    if any(f.geom.distance(here) < 2 and f.geom.area > 150 and f.props.get("class") not in FREE for f in near.get("building", [])):  # the Château Frontenac is a hotel, whatever it is called
+        return []
     named = any(f.geom.distance(here) < 30 and (f.props.get("class") == "castle" or _called(f.name or "", cc)) for f in walls)
     named = named or any(f.geom.distance(here) < 60 and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", cc) for f in near.get("place", []))
     return walls if named and sum(f.geom.area for f in walls) > 400 else []
