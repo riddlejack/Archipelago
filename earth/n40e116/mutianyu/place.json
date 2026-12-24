@@ -1,0 +1,15 @@
+{
+  "photocopy": 1,
+  "name": "The Great Wall at Mutianyu",
+  "at": [40.430757, 116.564526],
+  "within": 400,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [40.43029, 116.56564], "bearing": 315, "tilt": 4, "when": "2026-10-24T09:40", "clear": 12},
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Mutianyu", "for": "granite, 7 to 8.5 m high, 4 to 5 m broad on top, battlements on both sides"}
+  ],
+  "touches": [
+    {"fact": "rock", "value": "granite", "why": "the wall's foot is cut from the granite of the ridge"}
+  ]
+}

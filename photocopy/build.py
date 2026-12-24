@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -660,7 +660,7 @@ def _classes(w: World):
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
         for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
-            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel"):
+            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel", "rock"):
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
                 if m.any():
                     light = c[m] @ np.array([.3, .6, .1], np.float32)
@@ -721,13 +721,17 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     near = w.data["near"]
     far, high = ndimage.distance_transform_edt(~sea) * g.cell, w.ground[0] + w.origin_elevation
     roads = [q for q in near.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
-    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
+    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", []) if not B._on_a_hump(w, q.props, q.geom)]
     drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
     drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
     free = (k == surface.PAVING) & up(cov == 50) & (told := surface.rasterize(drawn, fine) == 0) & up(far < 70)
     w.data["untold"] = told & up(far < 70)
     rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
     lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
+    # (nor does a drawn street go up a rock: what is steeper there than one can walk was never laid, unless it is a stair)
+    stairs_ = surface.rasterize([(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads if q.props.get("class") == "steps"], fine) > 0
+    by_rock = ndimage.distance_transform_edt(k != surface.ROCK) * fine.cell < 6
+    lost |= (k == surface.PAVING) & ~stairs_ & by_rock & up((cov == 50) & (far < 70)) & (ndimage.gaussian_filter(slope, 2.5 / fine.cell) > .45)
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
@@ -828,6 +832,8 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = np.where(built[r] | np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SAND, surface.PITCH, surface.FIELD, surface.SNOW)), 0, wt)
         if r in w.data.get("mole", {}):
             wt[w.data["mole"][r]] = 0
+        if bare := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] != "grass"]:  # somebody has seen what lies there
+            wt[surface.rasterize(bare, g)[tuple(slice(None, None, g.n // n) for n in x.shape)] > 0] = 0
         # it roots in the hollows and gives up where the rock is sheer
         hollow = ndimage.gaussian_filter(w.ground[r], 14 / g.cell) - w.ground[r]
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)
@@ -892,7 +898,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples
@@ -1670,10 +1676,13 @@ def build(w: World, log=None) -> World:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     _courts(w)
+    necropolis.level(w)
     things.lands(w)
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    if np.median(w.data["native"][0]) <= 1.2:
+        w.ground[0] = cliffs.blunt(w.ground[0], w.grids[0].cell, w.data.get("fins"))
     shelf.again(w)
     big, near = bigwall.sort(w.data.get("wall_files") or [])
     strata.bring(w, near)
@@ -1715,7 +1724,9 @@ def build(w: World, log=None) -> World:
     things.faced(w)
     water.stumps(w)
     things.floors(w)
+    greatwall.raised(w)
     _classes(w)
+    greatwall.laid(w)
     apron.even(w)
     log("ground painted")
     column.find(w, log)

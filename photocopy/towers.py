@@ -846,24 +846,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
-    if hall and hall.get("steps"):  # a terrace of marble in steps, a rail along each
-        for h, b in hall["steps"]:
-            for q in getattr(b, "geoms", [b]):
-                P = ms.corners(q.simplify(.1))
-                o.slab(M, P, y0, g + h, TRIM)
-                if near and q.area > 300:
-                    o.balustrade(M, np.array(P) - o.mitre(P, True) * .35, g + h, h=1.2, closed=True, fine=False, every=2.4, budget=1500)
-        for h, b in hall["ramps"]:  # up from the court to the step whose edge they touch
-            P = ms.corners(shapely.minimum_rotated_rectangle(b))
-            at = [q for k, q in hall["steps"] if k >= h - .6]
-            up = sorted(range(4), key=lambda i: min((q.distance(shapely.Point(P[i])) for q in at), default=0))[:2]
-            if len(P) != 4 or (up[0] - up[1]) % 4 == 2:
-                continue
-            y = [g + (h if i in up else max((k for k, q in hall["steps"] if q.distance(shapely.Point(P[i])) < .8 and k < h - .6), default=0)) for i in range(4)]
-            o.pane(M, [(P[i][0], y[i] + .02, P[i][1]) for i in range(4)], TRIM, (b.centroid.x, g - 50, b.centroid.y))
-            for i in range(4):
-                k = (i + 1) % 4
-                M.upright(P[i], P[k], y0, y[i], y[k], TRIM)
+    if hall and hall.get("steps"):
+        from . import terrace
+        terrace.build(M, hall, g, y0, near)
         return g + hall["height"], False, False
     if hall and hall.get("stand") is not None:
         lift, own = hall["stand"], {k: v for k, v in hall.items() if k not in ("stand", "foot", "over")}
@@ -938,6 +923,10 @@ def temple(j, M, look, rng):
                 else:
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
+        if hall and hall.get("painted"):
+            deep = min(.17 * eave, 1.5)
+            for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -957,6 +946,10 @@ def temple(j, M, look, rng):
         sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
+            l = math.dist(a, b)
+            dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
         q, y = q2, y + W * 0.24
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known
@@ -1082,6 +1075,13 @@ def canopy(j, M, look, rng):
         if A > 160 and j.near:
             _ceiling(M, p.buffer(-.35), g + H - t)
         post, top = TRIM, g + H
+    if A < 200 and g - j.base > .5:  # on a slope people first level the ground: a floor of stone on a wall, never posts of unequal length
+        floor = p.buffer(.35, join_style="mitre")
+        r = ms.corners(floor)
+        for k in range(len(r)):
+            M.upright(r[k], r[(k + 1) % len(r)], j.base - .5, g + .06, g + .06, BLANK)
+        for v in roofs.triangles(floor):
+            M.level([tuple(x) for x in v], g + .06, BLANK)
     inn = p.buffer(-min(0.5, 0.08 * math.sqrt(A)))
     if not inn.is_empty and inn.geom_type == "Polygon":
         w = 0.07 if A < 45 else 0.13 if A < 160 else 0.2

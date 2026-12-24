@@ -154,6 +154,25 @@ def buttresses(M, p, d, L: float, n: int, foot: float, top: float) -> None:
             M.face([(a, y, b) for (a, b), y in ((A[0], y1), (A[1], y1), (B[0], y1 + deep * 1.1), (B[1], y1 + deep * 1.1))], (out[0] * .74, .67, out[1] * .74), BLANK)
 
 
+RAILWAY = re.compile(r"ch[âa]teau (frontenac|laurier|lake louise)|banff springs|\bempress\b|\bfort garry\b|\bbessborough\b|hotel macdonald|\bplace viger\b|ch[âa]teau montebello|\bdigby pines\b", re.I)
+
+
+def railway(w, raw) -> int:
+    """Canada's railways built their hotels as castles on the Loire: brick over a stone foot, steep roofs of green copper, gabled windows in them, turrets."""
+    if w.place.get("cc") != "CA":
+        return 0
+    near = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and RAILWAY.search(f.name or "") and f.props.get("basic_category") in ("hotel", "accommodation", "lodging", "resort", "historic_site", "landmark", None)]
+    n = 0
+    for i, (p, g, close, *rest) in enumerate(raw):
+        if close and g.area > 700 and p.get("class") not in ("church", "parking", "garage") and (RAILWAY.search(p.get("name") or "") or p.get("name") is None and any(g.distance(q) < 1 for q in near)):
+            own = {k: v for k, v in p.items() if k not in ("facade_color", "facade_material", "roof_color", "roof_material", "castle")}
+            if own.get("parts"):
+                own["parts"] = [({**{k: v for k, v in q.items() if k not in ("facade_color", "facade_material", "roof_color", "roof_material")}, "railway": True}, b) for q, b in own["parts"]]
+            raw[i] = ({**own, "railway": True}, g, close, *rest)
+            n += 1
+    return n
+
+
 def on_walls(w, raw) -> int:
     """The towers in a town's wall look along it: they stand 2 or 3 m above it, and not as high as a tower that stands alone."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]

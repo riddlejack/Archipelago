@@ -139,6 +139,22 @@ export class Water {
     }
     return y ?? (sea ? sea.level - (x * x + z * z) * FALL : null);
   }
+  private readonly wide = new Map<number, number | null>();
+  /** The same out in the middle of broad water, whose triangles are too large for `top` to find a corner near by: as high as its nearest corner. */
+  private brim(x: number, z: number): number | null {
+    const near = this.top(x, z), P = this.mesh, key = Math.floor(x / 16) * 8192 + Math.floor(z / 16);
+    if (near !== null || !P) return near;
+    let y = this.wide.get(key);
+    if (y === undefined) {
+      let best = 500 * 500;
+      y = null;
+      for (let i = 0; i < P.length; i += 3) { const d = (P[i] - x) ** 2 + (P[i + 2] - z) ** 2; if (d < best) { best = d; y = P[i + 1]; } }
+      this.wide.set(key, y);
+    }
+    return y;
+  }
+  /** How much water stands over a height `y` in the near ring; 0 where it is dry. */
+  deep(x: number, z: number, y: number): number { return this.near0?.wet(x, z) ? Math.max(0, (this.brim(x, z) ?? y) - y) : 0; }
   /** A half-float picture read between its pixels; `u` and `v` run 0 to 1. */
   private static read(t: THREE.DataTexture, u: number, v: number, c: number): number {
     const n = t.image.width as number, d = t.image.data as unknown as Uint16Array, H = THREE.DataUtils.fromHalfFloat, x = (u - Math.floor(u)) * n - 0.5, y = (v - Math.floor(v)) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;

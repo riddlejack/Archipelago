@@ -13,7 +13,9 @@ AXES = tuple(np.array((np.cos(a), np.sin(a))) for a in np.radians((8, 68, 128)))
 TALL = (45.0, 95.0)  # metres: from where to where a wall counts as great
 LONG = ((31.0, 2.0), (9.0, .65))  # metres between corners, and how far a corner stands out or in
 ROUNDS = 30  # of evening out along a wall's height, some 5 m each: a corner runs straight for about 30 m
-BAYS = ((43.0, 5.4), (17.0, 2.0))  # metres of wall to one hollow bay, and how far back the deepest goes
+# metres of wall to one hollow bay, how far back the deepest goes, how many of those places have one, and from its middle to its side at least and at most: a broad alcove here and there,
+# and narrow ones that come some together and then none for a while (as many everywhere, and all alike, they were the folds of a curtain)
+BAYS = ((118.0, 8.0, .75, 8.0, 20.0), (43.0, 5.4, .62, 3.5, 17.0), (17.0, 2.0, .62, .8, 6.0))
 SCAR = (34.0, 27.0, 1.7)  # one place for a scar in so many metres along and up, and how deep the deepest is
 
 
@@ -39,18 +41,19 @@ def _scars(u: np.ndarray, y: np.ndarray, salt: int) -> np.ndarray:
     return np.where(r(4) < .55, np.clip(edge / .8, 0, 1) * np.clip(b / (.55 * high), 0, 1) * (.35 + .65 * r(5)), 0)
 
 
-def _bays(u: np.ndarray, up: np.ndarray, tall: np.ndarray, size: float, salt: int) -> np.ndarray:
+def _bays(u: np.ndarray, up: np.ndarray, tall: np.ndarray, size: float, salt: int, many: float = .88, least: float = 0, most: float = 0) -> np.ndarray:
     """0 to 1, how far back a bay between two buttresses goes, one to `size` metres of wall: from near its foot (`up` metres over which a point lies) to a broad arch somewhere below its brink."""
     out, i = np.zeros(len(u)), np.floor(u / size).astype(np.int64)
     for k in (i - 1, i, i + 1):
         r = lambda n: chaos(k * 7 + n, salt)
-        wide = size * (.2 + .24 * r(1))
+        wide = least + (most - least) * r(1) ** 1.5 if most else size * (.2 + .24 * r(1))
+        there = (r(4) < many) & ((size > 60) | (chaos(k // 6 * 7 + 5, salt + 1) > .3))
         a = np.abs(u - (k + .5 + .4 * (r(2) - .5)) * size) / wide
         top = tall * (.48 + .5 * r(3)) - wide * (.8 + .5 * r(6)) * (1 - np.sqrt(np.clip(1 - a ** 2, 0, 1)))
         # (one side breaks back along a joint, the other comes round)
         side = np.clip((1 - a) * wide / np.where((u > (k + .5) * size) == (r(7) > .5), 1.6, .13 * size), 0, 1)
         foot = np.clip(up / tall / (.05 + .2 * r(8)), 0, 1)
-        out = np.maximum(out, np.where((r(4) < .88) & (a < 1), side * np.clip((top - up) / 1.8, 0, 1) * foot * (.35 + .65 * r(5)), 0))
+        out = np.maximum(out, np.where(there & (a < 1), side * np.clip((top - up) / 1.8, 0, 1) * foot * (.35 + .65 * r(5)), 0))
     return out
 
 
@@ -150,7 +153,7 @@ def cut(tiles: list, tall, up=None) -> list:
         all_ += w
         sharp = np.clip(w[m] / .2, 1e-6, None) ** 5  # (half of one bay and half of another are none)
         if up is not None:
-            back[m] -= sharp * sum(deep * _bays(u[m], lies[m], np.maximum(high[m], 1), size, 70 + 9 * k + n) for k, (size, deep) in enumerate(BAYS))
+            back[m] -= sharp * sum(deep * _bays(u[m], lies[m], np.maximum(high[m], 1), size, 70 + 9 * k + n, *rest) for k, (size, deep, *rest) in enumerate(BAYS))
         whole[m] += sharp
     move = _shared(P, (move / np.maximum(all_, 1e-6) + back / np.maximum(whole, 1e-9)) * much, np.minimum)
     return _moved(tiles, P, N, first, D, move, much)

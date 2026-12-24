@@ -5,7 +5,7 @@
   "within": 300,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.891262, 12.491085], "bearing": 141.5, "tilt": 20, "when": "2026-05-02T17:00", "clear": 46},
+  "view": {"at": [41.891262, 12.491085], "bearing": 141.5, "tilt": 23, "when": "2026-05-02T17:00", "clear": 46},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the two ovals, how they are turned, and where the tall outer wall still stands"},
     {"url": "https://en.wikipedia.org/wiki/Colosseum", "for": "188 by 156 m, 48.5 m high, 80 bays, an arena of 83 by 48 m"},
@@ -13,7 +13,7 @@
   ],
   "touches": [
     {"plant": "Pinus pinea", "at": "41.890823,12.491151", "height": 14, "crown": 11, "why": "the stone pine on the lawn before the wall"},
-    {"clear": "trees", "at": "41.890823,12.491151", "within": 9, "why": "one pine stands here alone; the survey made a palm, a cypress and a second trunk of its crown"},
+    {"clear": "trees", "at": "41.890823,12.491151", "within": 12, "why": "one pine stands here alone; the survey made a palm, a cypress and a second trunk of its crown"},
     {"clear": "trees", "at": "41.890842,12.491284", "within": 3, "why": "a cypress stood right before the arches; photographs show none there"},
     {"thing": "Base of the Colossus of Nero", "at": "41.890868,12.490991", "turn": 19.0, "instead": true, "why": "a low square of tuff blocks in the grass, about 17 by 15 m and knee high, not a house", "parts": [
       {"is": "block", "of": "rubble", "colour": "#8d8371", "size": [16.8, 0.7, 14.6], "at": [0, -0.2, 0], "stones": 0.6},

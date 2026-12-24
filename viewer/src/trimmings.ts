@@ -129,6 +129,7 @@ export class Trimmings {
       for (const s of this.near) if (wants(s)) this.work(s);
       for (const k of this.kinds) this.gather(k, e);
       if (this.still) { while (this.letters.next()); for (const p of ['board', 'ghost']) this.gather(this.kinds.find((k) => k.part === p)!, e); }
+      else while (this.letters.send());
       this.dirty.clear();
     } else if (!this.still) { // or one thing a frame, and more where frames are slow: 20 s after it had opened on a slow Mac, Times Square had shops without names
       const from = performance.now(), spare = Math.min(12, (from - this.asked) * 0.05);

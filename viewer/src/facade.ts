@@ -507,10 +507,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const esc = mod(floor(r2.y.div(32)), 16).sub(1).toVar(), runs = floor(r2.y.div(512)), rusty = step(-0.5, esc).mul(oneMinus(under)).mul(step(cv, floors)).mul(cover(uu.div(bw), esc, esc.add(max(runs, 2)), du.div(bw))).toVar();
         const below = fract(cv.sub(max(sill.sub(0.34), 0.06).div(storey))).oneMinus().mul(storey).toVar(), bolts = smoothstep(0.55, 0.85, texture(noiseTexture(), vec2(uu.div(0.9).add(seed.mul(3)), floor(cv).mul(0.37).add(py.div(90)))).g);
         col.mulAssign(mix(vec3(1), vec3(0.72, 0.50, 0.36), rusty.mul(bolts).mul(smoothstep(1.5, 0.05, below)).mul(oneMinus(win)).mul(0.75)));
-        // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them, a lozenge or a round one by the house
+        // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them, a lozenge or a round one by the house (here and there a beam needs none)
         const pb1 = bw.mul(max(f11.w, 1)), tieX = u.sub(floor(u.div(pb1).add(0.5)).mul(pb1)).mul(1.3).toVar(), tieY = p.y.sub(first).add(0.16).toVar(), tieAt = tieY.sub(floor(tieY.div(storey).add(0.5)).mul(storey)).mul(1.3).toVar();
         const lozenge = step(0.45, h1(seed.mul(17).add(3))).toVar(), tieR = mix(length(vec2(tieX, tieAt)).div(0.20), abs(tieX).div(0.25).add(abs(tieAt).div(0.21)), lozenge).toVar(), tieW = du.mul(6).add(0.03).toVar();
-        const tied = stood.mul(step(0.1, f10.y)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(tieW.add(1), oneMinus(tieW), tieR).mul(tied).toVar(), rimT = smoothstep(0.80, 0.98, tieR).toVar(), nutT = smoothstep(0.24, 0.18, tieR).toVar();
+        const tied = stood.mul(step(0.04, f10.y)).mul(step(h2(floor(u.div(pb1).add(0.5)).mul(0.173).add(seed.mul(9)), floor(tieY.div(storey).add(0.5)).mul(0.311)), 0.78)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(tieW.add(1), oneMinus(tieW), tieR).mul(tied).toVar(), rimT = smoothstep(0.80, 0.98, tieR).toVar(), nutT = smoothstep(0.24, 0.18, tieR).toVar();
         col.assign(mix(col, mix(vec3(0.030, 0.029, 0.029), vec3(0.055, 0.036, 0.026), smoothstep(0.45, 0.62, texture(noiseTexture(), vec2(uu.div(0.5), p.y.div(0.7))).r)), tie));
         N0.assign(normalize(mix(N0, n.add(T.mul(tieX).add(vec3(0, 1, 0).mul(tieAt)).mul(max(rimT.mul(2.4), nutT.mul(9)))), tie))); sunny.assign(mix(sunny, clear, tie)); ao.assign(mix(ao.mul(oneMinus(smoothstep(1.9, 1.0, tieR).mul(step(tieAt, 0)).mul(tied).mul(0.25))), float(1), tie)); // flat, its edge rounded, a nut in the middle, its shade on the brick under it
         // a grille through the wall for the room's air conditioner
@@ -560,13 +560,13 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         surf.assign(mix(surf, surf.mul(vec3(0.32, 0.28, 0.26)), furn));
         const depthFade = float(1).div(hit.z.mul(0.55).add(1).pow(1.5));
         const busy1 = h2(iv.mul(3.7).add(seed.mul(29)), seed.mul(3)).mul(0.55).add(0.2), lampOn = mix(step(h1(rnd.add(31)), 0.40), step(let1, busy1).mul(step(h1(rnd.add(31)), 0.94)), work).toVar();
-        const telly = step(0.93, h1(rnd.add(35))).mul(oneMinus(work)), white1 = h1(seed.add(let1.mul(0.3)).add(7));
+        const telly = step(0.93, h1(rnd.add(35))).mul(oneMinus(work)), white1 = h1(seed.add(let1.mul(1.7)).add(7));
         const warm = mix(mix(vec3(1.0, 0.56, 0.24), vec3(1, 0.80, 0.56), h1(rnd.add(8))), mix(vec3(1.0, 0.84, 0.64), vec3(0.86, 0.95, 1.0), white1), work).toVar();
         warm.assign(mix(warm, vec3(0.35, 0.55, 1.0), telly));
         // at home the light falls off from the lamp; at work it is much the same everywhere, but the lights themselves stand out in the ceiling
         const lampAt1 = vec3(room.x.mul(h1(rnd.add(36)).mul(0.6).add(0.2)), mix(float(1.35), room.y.sub(0.35), step(0.5, h1(rnd.add(37)))), room.z.mul(h1(rnd.add(38)).mul(0.5).add(0.25))), off1 = hit.sub(lampAt1), fall = float(1.5).div(dot(off1, off1).add(0.6)).add(0.10).min(1.9);
-        const level = mix(h1(rnd.add(33)).pow(1.7).mul(0.95).add(0.10).mul(mix(fall, float(0.35), telly)), h1(let1.add(33)).mul(0.5).add(0.5), work);
-        const grid1 = mix(float(2.4), float(3.0), step(0.5, h1(seed.add(43)))), rows1 = step(0.55, h1(seed.add(47))), az = dv.mul(V.z).div(max(abs(V.y), 0.05)).toVar(), wx = abs(fract(hx.div(grid1)).sub(0.5)).mul(grid1), wz = abs(fract(hit.z.div(grid1).add(0.3)).sub(0.5)).mul(grid1);
+        const level = mix(h1(rnd.add(33)).pow(1.7).mul(0.95).add(0.10).mul(mix(fall, float(0.35), telly)), h1(let1.mul(5).add(33)).mul(0.75).add(0.35), work);
+        const own2 = let1.mul(37).add(seed), grid1 = mix(float(2.1), float(3.3), h1(own2.add(43))) /* (every tenant hangs its own lights) */, rows1 = step(0.55, h1(own2.add(47))), az = dv.mul(V.z).div(max(abs(V.y), 0.05)).toVar(), wx = abs(fract(hx.div(grid1).add(h1(own2))).sub(0.5)).mul(grid1), wz = abs(fract(hit.z.div(grid1).add(0.3)).sub(0.5)).mul(grid1);
         const tube = cover(wx, float(-1), mix(float(0.6), float(9), rows1), du).mul(cover(wz, float(-1), mix(float(0.3), float(0.07), rows1), az)), blurred = smoothstep(grid1.mul(0.35), grid1.mul(0.9), max(du, az));
         const tubes = mix(tube, mix(float(0.12), float(0.05), rows1), blurred).mul(select(top1a, float(1), float(0))).mul(work).mul(mix(float(7), float(13), rows1)).toVar();
         const inside = surf.mul(depthFade.mul(float(sky.day).mul(mix(float(0.13), float(0.14), curtain)))).add(surf.mul(level).mul(oneMinus(hit.z.div(room.z).mul(0.35))).add(tubes).mul(warm).mul(lampOn).mul(lamps.add(0.004))).toVar();
@@ -1233,6 +1233,18 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         metal.assign(float(0.05).mul(is(8)).add(is(9)).add(glazing));
         metal.assign(mix(metal, float(0.12), leaded)); rough.assign(mix(rough, each1.mul(0.25).add(0.22), leaded));
         emit.assign(vec3(0.03, 0.036, 0.036).mul(float(sky.day)).mul(is(11)).mul(oneMinus(leaded)).mul(oneMinus(mirror)).add(vec3(1, 0.82, 0.5).mul(lamps.mul(6).add(float(sky.day).mul(0.25))).mul(lamp)));
+        // the painted beams of a palace (ornament.painted): bay by bay a long panel between two short ones, blue by turns with green, white and gold along every rim
+        If(is(8).mul(step(990, wallA.y)).greaterThan(0.5), () => {
+          const bay2 = wallA.x.div(10).toVar(), at2 = abs(fract(bay2).sub(0.5)).toVar(), up2 = wallA.y.sub(1000).div(10).toVar(), du2 = fwidth(bay2).max(1e-4).toVar(), dv2 = fwidth(up2).max(1e-4).toVar();
+          const turn2 = step(0.5, fract(floor(bay2).mul(0.5))), blue2 = vec3(0.022, 0.066, 0.21), green2 = vec3(0.022, 0.125, 0.082), gold2 = vec3(0.62, 0.38, 0.10);
+          const slant = at2.sub(abs(up2.sub(0.5)).mul(0.05)).toVar(), mid2 = step(slant, 0.24), post2 = step(0.43, at2); // the long panel ends in a point
+          const ground2 = mix(blue2, green2, abs(mid2.sub(turn2)).max(post2.mul(turn2.oneMinus())));
+          const scrolls = texture(noiseTexture(), vec2(bay2.mul(1.9), up2.mul(0.42))).rg.toVar(), figure = smoothstep(0.52, 0.60, scrolls.x).mul(smoothstep(0.42, 0.26, abs(up2.sub(0.5)))).mul(mid2.mul(0.55).add(0.35));
+          const rim2 = (q: N, w: number, d: N): N => smoothstep(d.mul(0.7).add(w), float(w).sub(d.mul(0.7)).max(0), abs(q)).mul(min(float(w).mul(2).div(d), 1));
+          const gilt = max(max(rim2(slant.sub(0.24), 0.007, du2), rim2(at2.sub(0.43), 0.007, du2)), max(rim2(up2.sub(0.06), 0.03, dv2), rim2(up2.sub(0.94), 0.03, dv2))).toVar(), white2 = max(rim2(slant.sub(0.262), 0.006, du2), rim2(at2.sub(0.41), 0.006, du2));
+          col.assign(mix(mix(mix(ground2, gold2, figure), vec3(0.62, 0.60, 0.54), white2.mul(0.85)), gold2, gilt.mul(0.9)).mul(old.mul(0.35).add(0.75)));
+          rough.assign(0.62); metal.assign(0); N0.assign(n);
+        });
         N0.assign(n);
       });
     });
