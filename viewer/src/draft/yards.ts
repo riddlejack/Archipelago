@@ -2,6 +2,7 @@
 // and the car on it, the strip of grass with the walk behind it. The map seldom says any of this; how common it is there does.
 import { PAVING, area } from './roads-ground';
 import { CONCRETE, POINT, SLABS, TAR, BLOCKS, type Kerbs } from './roads-kerbs';
+import { LAWNED } from './ground';
 import { Files, luckOf } from './roads-net';
 import type { Field } from './roads-field';
 import { dice, roadClass, turn, type Plot, type Yards } from './plot';
@@ -76,7 +77,7 @@ export function yards(plot: Plot): Yards {
       const u0 = (v.x - w.x) * w.dx + (v.z - w.z) * w.dz - m, away = (w.x - v.x) * nx + (w.z - v.z) * nz, bay = v.L / Math.max(1, Math.round(v.L / 3)) / 2, at = u0 + v.L / 2 > 0 ? u0 + bay : u0 + v.L - bay;
       if (away > -2.5 && away < 9 && Math.abs(at) > wide / 2 + 0.5 && Math.abs(at) < wide / 2 + 9) { door = at; back = away; break; }
     }
-    out[s.id] = { x: w.x + w.dx * m, z: w.z + w.dz * m, nx, nz, half: pair ? 2.45 : 1.3, a: -wide / 2, b: wide / 2, ...(door !== undefined ? { door, back } : {}) };
+    out[s.id] = { x: w.x + w.dx * m, z: w.z + w.dz * m, nx, nz, half: pair ? 2.45 : 1.3, a: -wide / 2, b: wide / 2, ...(door !== undefined ? { door, back } : {}), ...(LAWNED.test(plot.kit.cc) && plot.living === 'suburb' ? { front: front.filter((f) => f.to < first + 9 && f.w.L > 2.4).map((f) => f.w) } : {}) };
   }
   return out;
 }
@@ -91,7 +92,7 @@ export function beside(q: { seed: number; cls: string; name: string | null }, pl
 }
 
 /** the strip of grass, the walk, and how far in from its edge the ground under it is still a lawn's: grass hangs over the edge, and nothing grey shows beside it */
-const STRIP = 1.7, WALK = 1.5, IN = 0.13;
+const STRIP = 1.7, WALK = 1.5, IN = 0.32; // (IN: the ground under a walk is paved only so far in, or its half metres show beside the slabs)
 /** Kerbs whose pavement is moved back behind a strip of grass, or taken away: the kerb stone stays, and the walk is laid as a path of its own. */
 export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z: number) => boolean): number[][] {
   const P = k.p, rings: number[][] = [], shops = new Files<ArrayLike<number>>(16);
