@@ -345,7 +345,8 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
     """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
     out = []
     for b in w.data.get("bridges") or []:
-        if b.length < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or b.length < 140 and not b.name:
+        high = float(np.median(b.y) - np.min(b.low))  # Ronda's bridge is 59 m long and stands 98 over the river
+        if max(b.length, 1.5 * high) < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or max(b.length, 1.5 * high) < 140 and not b.name:
             continue
         s = np.linspace(0, b.length, 40)
         P = np.column_stack([b.at(s)[:, 0], b.deck(s) + 2, b.at(s)[:, 1]])
@@ -362,15 +363,21 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
             az = np.unwrap(az, period=360)
             wide = float(np.ptp(az))
             tall = np.degrees(np.arctan2(P[:, 1] - f.eye[1], d))[seen]
-            v = 1.3 * float(seen.mean()) + 1.1 * math.exp(-((wide - 46) / 24) ** 2) - .5 * float(np.clip(np.median(tall) / 25, 0, 1)) - .35 * math.hypot(x, z) / reach
+            fills = max(wide, 1.3 * float(np.degrees(np.arctan2(P[:, 1] - f.eye[1], d).max() - np.arctan2(b.low.min() - f.eye[1], d.min()))) if high > b.length else 0)
+            v = 1.3 * float(seen.mean()) + 1.1 * math.exp(-((fills - 46) / 24) ** 2) - .5 * float(np.clip(np.median(tall) / 25, 0, 1)) - .35 * math.hypot(x, z) / reach
+            if high > b.length:  # a tall one is looked at from below its deck and square on, down to its foot
+                m = b.at(np.array([.35, .5, .65]) * b.length)
+                under = np.array([[q[0], b.low.min() + k * high, q[1]] for q in m for k in (.25, .5, .8)])
+                n = b.at(np.array([.5 * b.length]), 1.0)[0] - m[1]
+                v += 1.4 * (float(f.sees(under, 2.0).mean()) - 1) + .7 * abs(float(n @ (m[1] - (x, z)))) / max(float(np.hypot(*(m[1] - (x, z)))), 1)
             if best is None or v > best[0]:
-                best = v, x, z, float((az.min() + az.max()) / 2) % 360, float(np.median(tall)), f
+                best = v, x, z, float((az.min() + az.max()) / 2) % 360, float(np.median(tall)) - (12 if high > b.length else 0), f
         if best:
             v, *spot = best
             plain = 1.0 if b.kind == "beam" and (b.length < 300 or "water" not in b.more) or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road, a motorway on stilts: nobody comes for those
-            asked = .8 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
+            asked = 2.0 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
             by = .8 * float(np.clip((np.hypot(*b.at(s).T).min() - 60) / 400, 0, 1)) * (1 if b.kind == "beam" else .5)  # nor for the next bridge along: before St Basil's one looks at St Basil's
-            out.append((1.9 + v - plain - by + asked + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
+            out.append((1.9 + v - plain - by + asked + .7 * min(math.log10(max(b.length, 1.5 * high) / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
 
@@ -830,11 +837,11 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     own = _home(w) if w.data.get("asked") else []
     home = own[0][-1] if own else None
-    hung = _falls(w, reach, stood) + _bridges(w, stood, reach)  # (the heights know neither a sheet of water nor a deck: to them such a picture is all sky)
+    hung = [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach)  # (the heights know neither a sheet of water nor a deck: to them such a picture is all sky)
     for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach) + hung + _sights(w, stood, reach) + own + _keep(w, castle, stood, reach) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
-        rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"), *down)))
+        rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
     hung = {(r[1], r[2]) for r in hung}
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()

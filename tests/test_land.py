@@ -103,6 +103,19 @@ def test_a_rock_in_the_harbour_of_a_town_is_rock():
     assert m[stack < 9].mean() > .4 and not m[x > -30].any()
 
 
+def test_a_gorge_through_a_town_is_rock_and_a_step_in_its_streets_is_a_wall():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, _ = g.centres()
+    w.data["covers"][0][:] = 50
+    w.ground[0] = np.where(x > 20, 0, np.where(x > -20, -60, -12)).astype(np.float32)  # sixty metres deep, and further off a step of
+    w.ground[0][:, :40] = -20  # eight
+    cliffs.find(w)
+    m = w.data["cliff"][0]
+    assert m[:, np.abs(x[0] - 20) < 2].any(1).mean() > .9 and m[:, np.abs(x[0] + 20) < 2].any(1).mean() > .9
+    assert not m[:, 34:46].any()
+
+
 def test_a_slope_of_known_beds_is_a_cliff_though_it_leans_back_but_no_path_across_it():
     w = world(native=1.0)
     g = w.grids[0]
