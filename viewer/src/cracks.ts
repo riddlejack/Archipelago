@@ -31,6 +31,15 @@ function cutUp(x: N, size: number, salt: N): { at: N; d: N; which: N; side: N } 
   return { at: i.sub(select(lo.lessThan(0), int(1), int(0))).add(select(hi.lessThanEqual(0), int(1), int(0))).toVar(), d: min(abs(lo), abs(hi)).mul(size).toVar(), which: select(left, i, i.add(int(1))).toVar(), side: select(left, sign(lo), sign(hi).negate()).toVar() };
 }
 
+/** How far a joint strays to one side at `t` metres along it, -0.5 to 0.5: hard rock parts in straight runs of about `size` metres that meet at corners, and here and there
+ *  it jumps to the next plane beside it. Smooth noise would make it a furrow in clay. */
+function jag(t: N, size: number, salt: N): N {
+  const u = t.div(size).toVar(), end = (i: N) => float(i).add(chaos(i, salt).mul(0.76).sub(0.38)), at = (i: N) => chaos(i.add(int(907)), salt);
+  const j = int(floor(u)).toVar(), i = j.sub(select(u.lessThan(end(j)), int(1), int(0))).add(select(u.greaterThanEqual(end(j.add(int(1)))), int(1), int(0))).toVar();
+  const a = end(i).toVar(), t1 = u.sub(a).div(end(i.add(int(1))).sub(a)).toVar();
+  return mix(at(i), at(i.add(int(1))), t1).mul(0.72).add(chaos(i.add(int(433)), salt).mul(0.28)).sub(0.5);
+}
+
 /** The cracks at `p` on rock that looks toward `n`: what to multiply its colour by, how much its face turns, and how open it lies. `foot` is the metres of a pixel, `dx` and
  *  `dy` the steps to the next ones, `on` how much of it is wanted, `lie` which way its beds look where they stand on end. */
 export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly number[]): { tint: N; lean: N; open: N } {
@@ -44,8 +53,11 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     const coarse = read(3.7, 0).toVar(), fine = read(0.53, 0.37).toVar(), broad = read(23, 0.71).toVar(), sway = wave(p.div(23)).mul(0.35).toVar();
     // no crack is a ruled line. Where the wall lies nearly in the plane of a crack, the same stray would move it many times as far
     const lies = square.map((q) => max(q.mul(q).oneMinus(), 0.09).sqrt().toVar());
-    const stray = texture(noiseTexture(), at.div(3.7)).level(3.2).rgb.sub(0.5).mul(0.34).add(fine.rgb.sub(0.5).mul(0.02)).toVar();
-    const [A, U, B] = across.map((v, e) => dot(p, v).add(sway.mul(e === 2 ? 1 : 2)).add([stray.x, stray.y, stray.z][e].mul(lies[e])).toVar());
+    const chip = coarse.rgb.sub(0.5).mul(0.05).add(fine.rgb.sub(0.5).mul(0.05)).toVar(), plain = across.map((v, e) => dot(p, v).add(sway.mul(e === 2 ? 1 : 2)).toVar());
+    const [A, U, B] = plain.map((q, e) => {
+      const which = cutUp(q, size[e], int(e * 57 + 7)).which, along = plain[e ? 0 : 1].add(plain[e === 2 ? 1 : 2].mul(0.77)); // (it runs along whichever of the two the wall has)
+      return q.add(jag(along, 1.9, which.mul(int(13)).add(int(e * 101 + 19))).mul(0.62).add([chip.x, chip.y, chip.z][e]).mul(lies[e])).toVar();
+    });
     const lay = (part: number, w: N) => {
       const small = part > 1, k = cutUp(B.mul(part), size[2], int(11)), i = cutUp(A.mul(part), size[0], k.at.mul(int(5)).add(int(1))), j = cutUp(U.mul(part), size[1], k.at.mul(int(5)).add(int(2)).add(i.at.mul(int(131))));
       // each block has weathered in its own way
@@ -71,22 +83,24 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     // steps with square corners, and where one has gone the stone is fresher.
     const lid = square[2].greaterThan(max(square[0], square[1])).toVar(), end = square[0].greaterThan(square[1]).toVar();
     const first = select(lid, across[0], select(end, across[1], across[0])).toVar(), second = select(lid, across[1], across[2]).toVar();
-    const X = dot(p, first).add(stray.x.mul(1.3)).toVar(), Y = dot(p, second).add(stray.y.mul(1.3)).toVar(), wideX = 4.3, wideY = 3.1;
+    const wideX = 4.3, wideY = 3.1, X0 = dot(p, first).add(sway).toVar(), Y0 = dot(p, second).add(sway).toVar();
+    const X = X0.add(jag(Y0, 1.5, cutUp(X0, wideX, int(71)).which.mul(int(11)).add(int(301)))).add(chip.x.mul(1.3)).toVar(), Y = Y0.add(jag(X0, 1.2, cutUp(X0, wideX, int(71)).which.mul(int(3)).add(int(507))).mul(0.8)).add(chip.y.mul(1.3)).toVar();
     const row = cutUp(X, wideX, int(71)), next = row.which.sub(select(row.at.equal(row.which), int(1), int(0))).toVar();
     const piece = (i: N) => cutUp(Y, wideY, i.mul(int(5)).add(int(73)));
     /** how many shells have gone from a piece: more of them in one stretch than in the next */
     const gone = (i: N, j: N) => floor(texture(noiseTexture(), vec2(float(i).mul(wideX), float(j).mul(wideY)).div(41)).level(1).b.sub(0.5).mul(3.4).add(chaos(i.mul(int(17)).add(int(5)), j).mul(1.1)).add(0.9).clamp(0, 2.9));
     const mine = piece(row.at), beside = piece(next), here = gone(row.at, mine.at).toVar();
-    const step = (there: N, d: N, side: N, way: N, salt: N) => {
-      const high = there.sub(here).toVar(), thick = chaos(salt, int(79)).mul(0.34).add(0.12).mul(min(abs(high), 1.5)).toVar(), up = high.greaterThan(0).toVar(); // the piece here stands above the next
-      const soft = max(thick.mul(0.3), foot.mul(1.1)).toVar(), some = min(thick.div(soft), 1).mul(w).toVar(), face = exp(d.div(soft).pow(2).negate()).mul(some).toVar();
+    const step = (there: N, d: N, side: N, way: N, salt: N, t: N) => {
+      const high = there.sub(here).toVar(), thick = chaos(salt, int(79)).mul(0.34).add(0.12).mul(min(abs(high), 1.5)).mul(jag(t, 3.3, salt.add(int(611))).mul(2.4).add(0.95).max(0.06)).toVar(), up = high.greaterThan(0).toVar(); // the piece here stands above the next
+      const soft = max(thick.mul(0.12), foot.mul(0.9)).toVar(), some = min(thick.div(soft), 1).mul(w).toVar(), face = exp(d.div(soft).pow(2).negate()).mul(some).toVar();
+      // (its height runs from nothing to twice as much along one edge)
       // the edge above turns out over the drop; below it lies a dark seam, and light is kept out as far as the step is high
       lean.addAssign(way.mul(side).mul(face).mul(select(up, float(-1.1), float(0.6))));
-      open.mulAssign(select(high.lessThan(0), exp(d.div(thick.mul(1.3).add(0.01)).negate()).mul(0.8).mul(some).oneMinus(), float(1)));
+      open.mulAssign(select(high.lessThan(0), exp(d.div(thick.mul(0.8).add(0.01)).negate()).mul(0.6).mul(some).oneMinus(), float(1)));
       tint.mulAssign(select(up, face.mul(0.12).add(1), exp(d.div(thick.mul(0.35).add(0.01)).pow(2).negate()).mul(some).mul(0.6).oneMinus()));
     };
-    step(gone(next, beside.at), row.d, row.side, first, row.which);
-    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d, mine.side, second, mine.which.add(row.at.mul(int(13))));
+    step(gone(next, beside.at), row.d, row.side, first, row.which, Y0);
+    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d, mine.side, second, mine.which.add(row.at.mul(int(13))), X0);
     tint.mulAssign(here.sub(0.8).mul(0.11).mul(w).add(1));
     lean.subAssign(n.mul(dot(lean, n)));
   });
