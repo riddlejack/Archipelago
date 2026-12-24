@@ -21,7 +21,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, facades as fa, fronts
-from . import geo, halls, oldtowers, once, roofs, rooftops, vernacular, victorian
+from . import geo, gevels, halls, oldtowers, once, roofs, rooftops, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, Block, facets, rings, triangles
@@ -541,7 +541,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                 if level is not None and j.floor is None and max(g0, g1) - level > .9:  # a floor the street would half bury on this side is a cellar
                     each = storeys(f, ground, eave, crown, None).storey
                     ground = max(level, min(level + each * math.floor((max(g0, g1) - level - .9) / each + 1), eave - 2.2))
-                out.append(0.0 if party or not near else f.eaves)
+                style["gevel"] = "" if party else gevels.wanted(j, ts, ys, L, int(face) == FRONT and near, rng) if j.family.name in gevels.HABITS else ""
+                out.append(0.0 if party or not near or style["gevel"] else f.eaves)
                 if party:
                     for a in range(len(ts) - 1):
                         M.upright(pts[a], pts[a + 1], foot, ys[a], ys[a + 1], BLANK)
@@ -666,8 +667,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         row = wall_row(M, p, d, L, up, n, face, 0, attic, 0, -1, dress & ~8, 0, 0)
     else:
         row = wall_row(M, p, d, L, g, n, face, low, attic, units, door, dress, mask + .25 * (j.floor is not None), shop)  # a quarter over: a deck before the door, no steps
-    for a in range(len(ts) - 1):
-        M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
+    if style.get("gevel"):
+        gevels.build(M, style["gevel"], p, d, L, foot, ts, ys, row, (WALL, BLANK, TRIM, TIMBER, IRON), f.name == "canal house" and style["chance"][5] < .85)
+    else:
+        for a in range(len(ts) - 1):
+            M.upright(pts[a], pts[a + 1], foot if jetty <= .1 else g.first, ys[a], ys[a + 1], WALL, row, u0=ts[a] * L)
     if j.near and b.kind == FLAT and n:
         oldtowers.front(M, p, d, L, g, n, j, street)
     if j.near and style["frame"]:
@@ -873,7 +877,7 @@ def _roof(j, M, b, loops, eaves, upstand, near):
     for g, y in facets(out, b.planes):
         for t in triangles(g):
             _slope(M, t, y)
-    if near and not b.extra:
+    if near and not b.extra and not M.__dict__.get("walled"):
         carpentry.ridge(M, b, PITCHED, *((.5, .09) if f.thatch else (.16, .045)))
 
 
