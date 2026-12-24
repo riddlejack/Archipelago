@@ -528,6 +528,32 @@ def painted(M, a, b, y0, y1, bays=1):
     M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], n, SHEET, [(0.0, PAINTED), (10.0 * bays, PAINTED), (10.0 * bays, PAINTED + 10), (0.0, PAINTED + 10)])
 
 
+def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
+    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them."""
+    l = math.dist(a, b)
+    d = np.array([b[0] - a[0], b[1] - a[1]]) / l
+    n, many, h = out(d), max(2, round(l / step)), (y1 - y0) / 3
+
+    def pane_(pts, m, tone):
+        M.face(pts, m, SHEET, [(tone + .01 * (k in (1, 2)), PAINTED + 5 + .01 * (k > 1)) for k in range(len(pts))])
+
+    def block(u, half, k0, k1, low, high, tone):
+        P = lambda x, y, k: (a[0] + d[0] * (u + x) + n[0] * k, y, a[1] + d[1] * (u + x) + n[1] * k)
+        pane_([P(-half, low, k1), P(half, low, k1), P(half, high, k1), P(-half, high, k1)], (n[0], 0.0, n[1]), tone)
+        for s in (-1, 1):
+            q = [P(s * half, low, k1), P(s * half, low, k0), P(s * half, high, k0), P(s * half, high, k1)]
+            pane_(q if s > 0 else q[::-1], (d[0] * s, 0.0, d[1] * s), tone)
+        pane_([P(-half, low, k0), P(half, low, k0), P(half, low, k1), P(-half, low, k1)], (0.0, -1.0, 0.0), tone)
+    pane_([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], (n[0], 0.0, n[1]), 1.5)
+    each = l / many
+    for i in range(many):
+        one, other = (1.5, 11.5) if i % 2 else (11.5, 1.5)  # (a spot of the sheet that is all blue, and one all green)
+        for k in range(3):
+            far, low = reach * (k + 1) / 3, y0 + h * k
+            block((i + .5) * each, .075, 0, far + .10, low, low + .62 * h, one)
+            block((i + .5) * each, each * (.24, .33, .41)[k], far - .13, far, low + .34 * h, low + h, other)
+
+
 def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0, hollow=False):
     """A dark opening in a wall with a moulding round it, centred u along from a. It is laid on the wall, not cut in it: the
     frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth. `hollow`: a round-headed
