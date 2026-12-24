@@ -1209,6 +1209,7 @@ def _opening(u, w, y0, y1, arch=False):
     return shapely.Polygon([(u - h, y0), (u + h, y0), *((u + h * math.cos(t), y1 - h * .82 * (1 - math.sin(t))) for t in a)]).buffer(0)
 
 
+HANGER = .125  # metres across, of the rods that Tower Bridge's side spans hang by
 RUSTY = 1.0  # the size of steel nobody has painted for years: it rusts at its edges, joints and rivets
 WHOLE = 5.1  # the size of a face that is one stone by itself: no courses are drawn on it
 
@@ -1685,7 +1686,7 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
                     M.bar(P[i] - t * .62 + (0, e * .42, 0), P[i] + t * .62 + (0, e * .42, 0), .40, .46, K.BOX)
             y = float(b.deck(s[i]))
             if lo[i] - y > 1.0:
-                M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), .125, sort=K.ROD)
+                M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], lo[i] - .3, A[i][2]), HANGER, sort=K.ROD)
                 M.bar((A[i][0], lo[i] - 1.25, A[i][2]), (A[i][0], lo[i] - .30, A[i][2]), .24, .20, K.BAR)  # it hangs in a fork, by a pin
                 M.bar((A[i][0], lo[i] - 1.42, A[i][2]), (A[i][0], lo[i] - 1.22, A[i][2]), .20, sort=K.ROD)
                 M.bar((A[i][0], y + .1, A[i][2]), (A[i][0], y + .34, A[i][2]), .34, .34, K.BAR)  # it lands on the edge beam of the deck, behind the parapet
