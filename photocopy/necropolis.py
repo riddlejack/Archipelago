@@ -262,7 +262,8 @@ def views(w, reach: float) -> list[tuple]:
     The heights know none of it, since `level` took the survey's hill away, and so nobody would look there."""
     from . import geo, sight, things
     out, sun = [], geo.sun(w.frame.lat, w.frame.lon, w.when)
-    walls = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])])  # nobody wants the corner of a house in it
+    # nobody wants the corner of a house in it, nor to look along the top of a wall
+    walls = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])] + [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("wall", "retaining_wall", "fence")])
     for q in w.data.get("tombs") or []:
         c = q["poly"].centroid
         far = math.hypot(c.x, c.y)
@@ -273,14 +274,14 @@ def views(w, reach: float) -> list[tuple]:
         tall *= 1 if STEPS.search(q["name"]) else .72
         stairs = None
         if q["kind"] == "teocalli":
-            (first, *_), turn, _ = teocalli.told(w, q)
-            tall, stairs = first["tall"], np.array(things._turned(*teocalli.SIDES[first["stairs"]["sides"][0]], turn))
+            (first, *more), turn, _ = teocalli.told(w, q)
+            tall, stairs = max([first["tall"], *(p["at"][1] + p["size"][1] for p in more if p["is"] == "block")]), np.array(things._turned(*teocalli.SIDES[first["stairs"]["sides"][0]], turn))
         others = shapely.union_all([t["poly"].buffer(4) for t in w.data["tombs"] if t is not q])
         foot, some = float(w.height(c.x, c.y)[0]), []
         for az in range(0, 360, 15):
             to = np.array([-math.sin(math.radians(az)), math.cos(math.radians(az))])  # from there to its middle
             corner = min(abs(float(to @ a)), abs(float(to @ b)))  # 0 square before a side, .71 on a corner
-            for d in half + tall * np.array([1.0, 1.4, 1.9, 2.5]) + 6:
+            for d in half + tall * np.array([.9, 1.3, 1.7, 2.2, 2.8]) + 6:
                 x, z = c.x - to[0] * d, c.y - to[1] * d
                 if not w.grids[0].contains(x, z, 8) or math.hypot(x, z) > max(reach, 1.4 * d) or shapely.contains_xy(others, x, z) or len(walls.query(shapely.Point(x, z), predicate="dwithin", distance=14)):
                     continue

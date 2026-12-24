@@ -55,7 +55,7 @@ def build(M, p: dict) -> tuple[float, float]:
         k = len(P)
         m = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0]))
         m = m / max(float(np.linalg.norm(m)), 1e-9)
-        P.extend(q); N.extend([tuple(m)] * 4); U.extend(uv); C.extend([tone] * 4); G.extend([size] * 4); F.extend([at[1]] * 4)
+        P.extend(q); N.extend([tuple(m)] * 4); U.extend(uv); C.extend([tone] * 4); G.extend([size] * 4); F.extend([M.water] * 4)
         T.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)])
     h = tall / n
     sides = [s["sides"]] if isinstance(s.get("sides"), str) else s.get("sides", [])
