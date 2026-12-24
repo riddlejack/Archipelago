@@ -485,7 +485,7 @@ export class Show {
   private riding(code: string): boolean {
     const r = this.ride;
     if (code === 'KeyV') r.own = !r.own;
-    else if (code === 'KeyG') { r.led = !r.led && !!r.track; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.track ? 'Yours to steer' : 'No street here to be taken along'); }
+    else if (code === 'KeyG') { r.led = !r.led && r.leads; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.leads ? 'Yours to steer' : 'No way on from here'); }
     else if (code === 'KeyB') this.sound.bell();
     else return code === 'Space';
     return true;
