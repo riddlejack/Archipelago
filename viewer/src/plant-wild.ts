@@ -77,16 +77,16 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     g.limb([neck, rib(0.35), rib(0.75)], [0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
     for (const t of [0, 0.4, 0.9]) tops.push({ p: rib(t), len: 0.16 });
     fronds.push({ neck, a, L });
-    const pairs = 13; // (each a long narrow feather: as broad as a third of its length they were kites from five metres on)
+    const pairs = 10; // (each a long narrow feather: as broad as a third of its length they were kites from five metres on)
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
-      const t = 0.02 + (j / pairs) ** 0.90 * 0.90, at = rib(t), l = L * 0.54 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.16 + r() * 0.20, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
+      const t = 0.02 + (j / pairs) ** 0.90 * 0.70, at = rib(t), l = L * 0.54 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.16 + r() * 0.20, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
       g.group([0, 0.26, 0.12, 0.38][j % 4] + (j / pairs) * 0.08 + i * 0.025, at); // (as they go, every other pair goes first, and those that stay close up over the gap)
       const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.16 + 0.95 * (at.y / H) ** 1.6) * (0.72 + 0.28 * r()); // the top of the stand takes the light, and what is under it is in the dark
       g.strap(path, () => l * 0.135 + 0.006, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
-    const e = rib(0.86), way = rib(1).sub(e).normalize();
-    g.group(0.03 + i * 0.03, e);
-    g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.10), BRACKEN, UP, c, 0.95);
+    const e = rib(0.62), way = rib(0.96).sub(e).normalize(); // its last third is one piece
+    g.group(0.30 + i * 0.02, e); // (it goes with the rib that bears it, or it hangs in the air)
+    g.card(e, way.clone().multiplyScalar(L * 0.40), side.clone().multiplyScalar(L * 0.21), BRACKEN, UP, scale(c, 0.9), 0.78);
   }
   // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
   g.solid = true;
