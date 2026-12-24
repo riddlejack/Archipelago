@@ -836,6 +836,24 @@ def _rusted(c: np.ndarray) -> np.ndarray:
     return out * ((c @ w) / np.maximum(out @ w, 1e-6))[..., None]
 
 
+def _lit(c: np.ndarray, on: np.ndarray, cell: float) -> None:
+    """Rock that lay in shade when the satellite came by is blue with sky, and stood among its red neighbours as a gray one. It gets the hue of the brighter rock within a hundred metres, and half the light it lacked."""
+    if on.sum() < 50:
+        return
+    weigh = np.array([.3, .6, .1], np.float32)
+    lum = c[..., :3] @ weigh
+    wide = lambda v: ndimage.gaussian_filter(v.astype(np.float32), 60 / cell, truncate=2)
+    mean = wide(lum * on) / np.maximum(wide(on), 1e-4)
+    sun = on & (lum > mean)
+    much = wide(sun)
+    hue = np.stack([wide(c[..., b] * sun) for b in range(3)], -1) / np.maximum(much, 1e-4)[..., None]
+    own = hue @ weigh
+    dim = on & (much > .01) & (lum < .9 * own)
+    share = np.clip((1 - lum[dim] / own[dim]) / .4, 0, 1)[:, None]  # (a dark bed among pale ones is as dark as a third less: it keeps some of its own)
+    out = hue[dim] / own[dim][:, None] * (.5 * (lum[dim] + own[dim]))[:, None]
+    c[dim, :3] += (.85 * share * (out - c[dim, :3])).astype(c.dtype)
+
+
 def crumbs(w) -> None:
     """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
@@ -845,10 +863,12 @@ def crumbs(w) -> None:
     rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
     if not much + rock:
         return
-    for c, k in zip(w.data["colours"], w.data["classes"]):
+    for r, (c, k) in enumerate(zip(w.data["colours"], w.data["classes"])):
         n, m = c.shape[0], k.shape[0]
         at = np.arange(n) * m // n
         own = k[np.ix_(at, at)]
+        if rock and r:
+            _lit(c, own == surface.ROCK, w.grids[r].half * 2 / n)
         for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB, surface.GRASS))), (rock, own == surface.ROCK)):
             c[on, :3] += (share * (_rusted(c[on, :3]) - c[on, :3])).astype(c.dtype)
 
