@@ -299,7 +299,7 @@ def test_a_working_harbour_has_people_by_its_boats(town):
     w.receipt = []
     heaps = [(-120., 90.), (-100., 95.), (-80., 100.), (-60., 92.)]
     w.data = {**town.data, "water_sea": [np.zeros((4, 4), bool)], "gear": [dict(what="net", at=(x, 0., z), turn=0., look=1) for x, z in heaps],
-              "boats": [dict(at=(x - 6, 0., z + 4), ashore=True) for x, z in heaps] * 5}
+              "boats": [dict(at=(x - 6, 0., z + 4), way=(1., 0.), ashore=True) for x, z in heaps] * 5}
     more = [s for s in folk.gather(w).spots if s["do"] == "talk" and any(math.hypot(x - a, z - b) < 14 for x, z, _ in np.reshape(s["at"], (-1, 3)) for a, b in heaps)]
     assert 8 <= sum(s["n"] for s in more) <= 24 and any(s.get("wear") == "work" for s in more)
     w.data["boats"] = w.data["boats"][:2]
