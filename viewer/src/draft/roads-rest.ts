@@ -11,12 +11,12 @@ type Laid = [stone: number, r: number, g: number, b: number];
 
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
 function plain(u: number, h: Habit): Laid {
-  const other = h.foot.filter((q) => q[0] !== TAR), kind = u < 0.4 ? TAR : u < 0.72 || !other.length ? BLOCKS : u < 0.82 ? CONCRETE : pick(other, (u * 9.7) % 1);
-  return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : h.tint[Math.floor(u * 97) % h.tint.length] as [number, number, number])];
+  const other = h.foot.filter((q) => q[0] !== TAR), kind = h.one && other.length ? other[0][0] : u < 0.4 ? TAR : u < 0.72 || !other.length ? BLOCKS : u < 0.82 ? CONCRETE : pick(other, (u * 9.7) % 1);
+  return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length] as [number, number, number])];
 }
 
 /** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. `bare`: the streets without any. */
-export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, half: number, n: number): number {
+export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, half: number, n: number, ground: (x: number, z: number) => number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
   k.runs.forEach(([first, many, stone, r0, g0, b0, ...more], r) => {
     made.push(stone === TAR ? plain(more[more.length - 1], habit) : [stone, r0, g0, b0]);
@@ -68,7 +68,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     if (v !== undefined) return v;
     const [o, d] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
     known.set(key, (v = sq.at.length / 9));
-    sq.at.push(x, z, 0.004 + Math.max(0, h - 0.008), x * co + z * si, -x * si + z * co, ...lay_);
+    sq.at.push(x, z, 0.01 + Math.max(0, h - 0.014), x * co + z * si, -x * si + z * co, ...lay_);
     return v;
   };
   let laid = 0;
@@ -82,11 +82,13 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   };
   // blocks of two metres where all of it is open, else metre by metre; a block with small neighbours has their corners along its sides too, or on
   // a hill the ground would show through the cracks between
+  /** Whether the ground is even enough there for one block of two metres: on a hump it would come up through the middle. */
+  const even = (x: number, z: number): boolean => { const g = [0, 1, 2].map((j) => [0, 1, 2].map((i) => ground(x + i * C, z + j * C))), m = g[1][1]; return [[g[0][1], g[0][0], g[0][2]], [g[2][1], g[2][0], g[2][2]], [g[1][0], g[0][0], g[2][0]], [g[1][2], g[0][2], g[2][2]], [m, g[0][0], g[2][2]], [m, g[0][2], g[2][0]]].every(([q, a, b]) => q - (a + b) / 2 < 0.008); };
   const B = Math.floor((2 * lim) / (2 * C)), kind = new Uint8Array(B * B), some = new Uint8Array(B * B);
   for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (yard(o)) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99) whole++; }
-    kind[b * B + a] = !has ? 0 : has === 16 && whole === 16 ? 2 : 1;
+    kind[b * B + a] = !has ? 0 : has === 16 && whole === 16 && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
   }
   // (from the middle outwards: in a town that is paved all over not all of it can be laid)
   const order: number[] = [], far = (o: number): number => Math.max(Math.abs((o % B) - B / 2), Math.abs(Math.floor(o / B) - B / 2));

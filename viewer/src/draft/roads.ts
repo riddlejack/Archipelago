@@ -10,8 +10,8 @@ import { dice, told, type Files, type Part, type Plot, type Shape } from './plot
 import { decks, settle, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, PAVING, area, even, level, madeOf, surface } from './roads-ground';
-import { POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs } from './roads-kerbs';
-import { CARRIAGE, Files as Filed, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way } from './roads-net';
+import { POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
+import { CARRIAGE, Files as Filed, type Habit, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
 import { flush, rest } from './roads-rest';
@@ -26,8 +26,16 @@ const words = (s: Shape): Record<string, string> => told<Record<string, string>>
 
 export type Roads = Part & { /** what it adds to the files when it is told the ground's classes */ rest: (classes: Uint8Array) => Files; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; named: { name: string | null; p: number[] }[] };
 
+/** How this town does it, out of how its country does: a council lays most of its streets without cars in one stone, and does not change it at every corner.
+ *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. */
+const townly = (h: Habit, plot: Plot): Habit => {
+  const blocks = !plot.old && [...h.walk].sort((a, b) => b[1] - a[1])[0]?.[0] === 5, foot = h.foot.map(([stone, w]): [number, number] => [blocks && stone === 3 ? 5 : stone, w]), laid = foot.filter((q) => q[0] !== 4), all = laid.reduce((a, q) => a + q[1], 0);
+  if (!laid.length) return { ...h, foot };
+  const [ex, ez] = plot.frame.corner, main = pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
+  return { ...h, one: plot.old, foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
+};
 export async function roads(plot: Plot): Promise<Roads> {
-  const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = habit(kit), files: Files = {}, doc: Partial<WorldDoc> = {};
+  const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(habit(kit), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), all = roadsOf(plot, houses, HALF);
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   settle(all, plot, wet);
@@ -152,7 +160,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   ];
   // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array): Files => {
-    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && !stoneOf.has(q) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N)) return {};
+    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && !stoneOf.has(q) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N, plot.ground)) return {};
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array(K.p), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };

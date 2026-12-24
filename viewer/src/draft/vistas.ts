@@ -9,7 +9,18 @@ const D = 180 / Math.PI, TURNS = 40, EYE = 1.62, NAMES = 'north northeast east s
 interface Look { score: number; yaw: number; pitch: number }
 interface Spot extends Look { x: number; z: number; name: string | null }
 
-/** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands. `trees`: x, z, trunk, crown and height of each near by. */
+/** How much of the picture the crowns before one hide, 0 to 1. `trees`: x, z, trunk, crown and height of each near by. */
+export function hidden(plot: Plot, trees: number[][], x0: number, z0: number, yaw: number, reach: number): number {
+  const a = yaw / D, u = Math.sin(a), v = -Math.cos(a), y = plot.ground(x0, z0) + EYE, cut = new Uint8Array(56);
+  for (const [x, z, , r, h] of trees) {
+    const dx = x - x0, dz = z - z0, f = dx * u + dz * v, far = Math.hypot(dx, dz);
+    if (far > reach || f < 0 || plot.ground(x, z) + h < y + f * 0.03) continue;
+    const mid = Math.atan2(dz * u - dx * v, f) * D + 28, half = far < r ? 90 : Math.asin(r / far) * D;
+    for (let k = Math.max(0, Math.ceil(mid - half)); k < Math.min(56, mid + half); k++) cut[k] = 1;
+  }
+  return cut.reduce((n, q) => n + q, 0) / 56;
+}
+/** The best view there is near by, null where a street is a better place to begin. `sun`: which way it stands. */
 export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: number, trees: number[][]): ViewDoc | null {
   // (the kit's own kind is that of its region: what stands here says how much of a town this is)
   const kind = on.built > 0.2 ? 'city' : on.built > 0.07 ? 'town' : on.built > 0.008 ? 'country' : 'wild', H = RINGS[0].half, M = RINGS[1].half, reach = { wild: 500, country: 450, town: 260, city: 160 }[kind];
@@ -68,20 +79,9 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
   // the best few again, more closely, and a step or two about them
   all.sort((a, b) => b.score - a.score);
   const top = all.slice(0, 8);
-  /** How much of the picture the crowns before one hide, 0 to 1. */
-  const hidden = (b: Spot): number => {
-    const a = b.yaw / D, u = Math.sin(a), v = -Math.cos(a), y = plot.ground(b.x, b.z) + EYE, cut = new Uint8Array(56);
-    for (const [x, z, , r, h] of trees) {
-      const dx = x - b.x, dz = z - b.z, f = dx * u + dz * v, far = Math.hypot(dx, dz);
-      if (far > 70 || f < 0 || plot.ground(x, z) + h < y + f * 0.03) continue;
-      const mid = Math.atan2(dz * u - dx * v, f) * D + 28, half = far < r ? 90 : Math.asin(r / far) * D;
-      for (let k = Math.max(0, Math.ceil(mid - half)); k < Math.min(56, mid + half); k++) cut[k] = 1;
-    }
-    return cut.reduce((n, q) => n + q, 0) / 56;
-  };
   all.length = 0;
   for (const t of top) for (const [dx, dz] of [[0, 0], [7, 0], [-7, 0], [0, 7], [0, -7]]) look(t.x + dx, t.z + dz, t.name, (t.name !== null ? 5 : 1) - (dx || dz ? 0.3 : 0), false);
-  for (const q of all) q.score -= 26 * Math.max(0, hidden(q) - 0.2);
+  for (const q of all) q.score -= 26 * Math.max(0, hidden(plot, trees, q.x, q.z, q.yaw, 70) - 0.2);
   const b = all.sort((p, q) => q.score - p.score)[0];
   if (!b || b.score < { wild: 3, country: 7, town: 14, city: 22 }[kind]) return null;
   return { name: b.name ? `From ${b.name}` : `Looking ${NAMES[Math.round(b.yaw / 45) % 8]}`, x: +b.x.toFixed(2), z: +b.z.toFixed(2), y: +(plot.ground(b.x, b.z) + EYE).toFixed(2), yaw: +b.yaw.toFixed(1), pitch: +b.pitch.toFixed(1), score: +b.score.toFixed(2) };

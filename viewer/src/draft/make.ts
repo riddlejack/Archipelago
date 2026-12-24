@@ -17,7 +17,7 @@ import { skyline, towers } from './towers';
 import { trams } from './trams';
 import { trees } from './trees';
 import { bare } from './bare';
-import { below, vista } from './vistas';
+import { below, hidden, vista } from './vistas';
 import { lidded, water } from './water';
 import { yards } from './yards';
 
@@ -83,7 +83,7 @@ function past(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: P
       // (a crown that hangs before the middle of the street hides all of it, from farther off too)
       const hung = f > 1 && d < 26 ? 0.8 * Math.max(0, Math.min(1, (r - Math.abs(dx * uz - dz * ux)) / f - 0.1)) : 0;
       return d > 14 ? sum + hung : sum + hung + (f > 0.2 && Math.abs(dx * uz - dz * ux) < 0.75 * f + w ? Math.max(0, (2 * w + 0.12) / f - 0.05) : 0) + (Math.hypot(dx - ux * 1.5, dz - uz * 1.5) < r + 1 ? Math.max(0, Math.min(1, (13 - h) / 5)) : 0) + (d < 0.7 ? 1 : 0);
-    }, 0);
+    }, 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
     // (not off the quay)
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
     let best = 0, least = shut(0);
