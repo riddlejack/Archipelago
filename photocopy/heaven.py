@@ -3,7 +3,7 @@
     {"is": "altar", "of": "marble", "colour": "#d9d4c8", "rings": [[45.4, 2], [39.8, 2], [34.1, 2]], "stairs": [[0, 6.6], [90, 6.6]], "at": [0, 0, 0]}
     {"is": "roundhall", "wide": 24.5, "tall": 5.0, "roofs": [[14.6, 7.0, 10.35, 9.1], [12.45, 14.2, 6.9, 16.0], [9.25, 20.8, 1.2, 27.1]], "columns": 12, "at": [0, 6, 0]}
 
-`rings` from below upwards: how far each terrace reaches from the middle, and how much higher it lies; `stairs`: the bearing of each flight from the front, to the right, and its breadth.
+`rings` from below upwards: how far each terrace reaches from the middle, and how much higher it lies; `stairs`: the bearing of each flight from the front, to the right, and its breadth; one of 5 m or more has a carved slope up its middle.
 `roofs`, from below upwards: how far the eave reaches and how high its lip hangs, and how far and how high the roof ends against what stands on it; the last one ends under the gilt ball.
 `wide` is the ring of columns, `tall` how high the doors between them stand; what is left up to the eaves is painted beams and brackets. `glaze` is the colour of the tiles, `open` which bays stand open.
 """
@@ -50,7 +50,7 @@ class _Round:
         n = n / max(float(np.linalg.norm(n)), 1e-9)
         M, k = self.M, len(self.M.P)
         M.P += q; M.N += [tuple(map(float, v)) for v in normals] if normals else [tuple(map(float, n))] * len(q); M.U += [tuple(map(float, u)) for u in uv]
-        M.S += [stuff] * len(q); M.C += [tone] * len(q); M.G += [size] * len(q); M.F += [0.0] * len(q); M.K += [self.kind] * len(q); M.R += [0] * len(q)
+        M.S += [stuff] * len(q); M.C += [tone] * len(q); M.G += [size] * len(q); M.F += [M.water] * len(q); M.K += [self.kind] * len(q); M.R += [0] * len(q)
         M.T += [(k, k + i, k + i + 1) for i in range(1, len(q) - 1)]
 
     def turned(self, line, n, stuff, tone, size, a=0.0, b=TAU, about=None):
@@ -155,9 +155,28 @@ def altar(M, p: dict) -> tuple[float, float]:
             steps = max(2, round(h / .155))
             tread = .335
             o, a = np.array([math.sin(t), 0, math.cos(t)]), np.array([math.cos(t), 0, -math.sin(t)])
+            lanes = [(0.0, w)]
+            if w >= 5:  # the way of the spirits: a slope carved with dragons and clouds, on which nobody sets a foot, and steps on both sides of it
+                slope, half = .30 * w, .15 * w
+                lanes = [(s * (half + (w / 2 - half) / 2), w / 2 - half) for s in (-1, 1)]
+                foot, head, base = o * (r + tread * steps + .25), o * (r + .05), np.asarray(R.at, float)
+                up = np.cross(a, head - foot + [0, h, 0])
+                long = float(math.hypot(tread * steps + .2, h))
+                for x0, x1, lift, of, size in ((-half, half, .10, K.CARVED, slope * .5), (-half - .02, -half + .16, .17, stuff, 5.0), (half - .16, half + .02, .17, stuff, 5.0)):
+                    q = [base + foot + a * x0 + [0, lift, 0], base + foot + a * x1 + [0, lift, 0], base + head + a * x1 + [0, h + lift, 0], base + head + a * x0 + [0, h + lift, 0]]
+                    R.face(q, [(x0, 0), (x1, 0), (x1, long), (x0, long)], of, tone, size, up if up[1] > 0 else -up)
+                    for x, to in ((x0, -a), (x1, a)):  # its edges
+                        R.face([base + foot + a * x - [0, .2, 0], base + head + a * x + [0, h - .3, 0], base + head + a * x + [0, h + lift, 0], base + foot + a * x + [0, lift, 0]], [(0, 0), (long, 0), (long, .3), (0, .3)], stuff, tone, 5.0, to)
+                    R.face([base + foot + a * x0 - [0, .3, 0], base + foot + a * x1 - [0, .3, 0], base + foot + a * x1 + [0, lift, 0], base + foot + a * x0 + [0, lift, 0]], [(0, 0), (1, 0), (1, .4), (0, .4)], stuff, tone, 5.0, o)
             for i in range(steps):
                 top, out = h * (1 - i / steps), r + .08 + tread * i
-                R.box(out + tread / 2 - .15, t, -.3, tread + .3, w, top + .3, K.STONE, "#b7b1a4", .9, skip="in under side")
+                for m, wide in lanes:
+                    c = R.spot(out + tread / 2 - .15, t, -.3)
+                    step = _Round(M, (c[0] + a[0] * m, c[1], c[2] + a[2] * m))
+                    high = top + .3
+                    step.box(-.02, t, 0, tread + .3, wide, high - .07, K.STONE, "#b3ada0", .9, skip="in under side top")
+                    step.box(-.02, t, high - .07, tread + .3, wide, .03, K.STONE, "#6d675e", 5.0, skip="in under side top")  # the dirt and the shade under the lip of each tread
+                    step.box(0, t, high - .045, tread + .3, wide, .045, K.STONE, "#c6c0b3", .9, skip="in side")
             for s in (-1, 1):  # what the flight stands on, and its rails
                 run = tread * steps
                 q0, q1 = o * (r + .05) + a * s * (w / 2 + .14), o * (r + run + .25) + a * s * (w / 2 + .14)

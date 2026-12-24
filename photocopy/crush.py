@@ -123,13 +123,16 @@ PLACES = """
 29.97487,31.13760>29.97492,31.13835 12 1200 .10 sights|the way along the Sphinx
 29.98045,31.13421 60 1100 .035 sights|the entrance of the Great Pyramid
 29.97770,31.13330>29.97640,31.13290 25 1000 .02 sights|between the pyramids of Khufu and Khafre
+39.88150,116.40663>39.88210,116.40661 34 2600 .04 sights|the court before the Hall of Prayer for Good Harvests
 37.97170,23.72560>37.97190,23.72680 26 2400 .05 sights|the Acropolis|Greek ministry of culture, 2023: up to 23,000 visitors a day
 37.97205,23.72655 24 1200 .05 sights|the Erechtheion
 37.97158,23.72500 14 2400 .10 sights|the Propylaia
 51.17890,-1.82668>51.17846,-1.82600 12 1000 .06 sights|the path round Stonehenge
 20.68350,-88.56870 60 1800 .03 sights|the great lawn of Chichen Itza
-40.43190,116.57040>40.43010,116.57290 10 1400 .05 sights|the Great Wall at Mutianyu
-40.43190,116.57040>40.43560,116.56930 10 1200 .04 sights|the Great Wall at Mutianyu
+40.43059,116.56521>40.43017,116.56579 10 1200 .05 sights|the Great Wall at Mutianyu
+40.43154,116.56452>40.43093,116.56451 10 1200 .05 sights|the Great Wall at Mutianyu
+40.42982,116.56595>40.42933,116.56641 10 1200 .05 sights|the Great Wall at Mutianyu
+40.43090,116.56453>40.43059,116.56520 10 1200 .05 sights|the Great Wall at Mutianyu
 22.5600,88.3520 110 4800 .032 market|New Market
 27.7075,85.3123 90 4000 .032 market|Asan
 41.0365,28.9850>41.0285,28.9740 28 9000 .03 bright|Istiklal Street|Daily Sabah, 2025: 240,000 people on weekdays, 427,000 at weekends
