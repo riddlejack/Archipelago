@@ -44,9 +44,12 @@ async function asked(world) {
     };
     for (const d of a.doc.photos ?? []) { await a.stand(d); await draw(2); }
     const spots = [[0, 0], ...(a.doc.views ?? []).slice(0, 4).map((v) => [v.x, v.z])];
+    // and a few steps from a parked car, which is drawn up close by shaders of its own
+    const car = (a.doc.bays ?? []).find((b) => b[3] > 0);
     for (const when of [null, noon, noon + 6.5 * H, noon + 12 * H]) {
       if (when !== null) a.time(when);
       for (const [x, z] of when === null ? spots : spots.slice(0, 2)) for (let q = 0; q < 4; q++) await look(x, 1.7, z, (q * Math.PI) / 2, 0);
+      if (car) for (const off of [6, 30, 90]) await look(car[0] + off, 1.7, car[1] - 2, -Math.PI / 2, 0.5);
       await look(0, 60, 0, 0, 3);
       await look(0, 900, 0, 2, 9);
     }

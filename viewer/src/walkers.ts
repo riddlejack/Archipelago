@@ -203,6 +203,8 @@ export class Walkers {
   private bands: Cells<Band> | null = null;
   /** whoever looks on, while they stand or walk among them: nobody comes right up to a stranger's face */
   visitor: Band | null = null;
+  /** whoever looks on has not gone a step yet since they were set down at one of the place's own views: on a usual pavement nobody walks up and stands before it */
+  fresh = false;
   private things: Round | null = null;
   /** which metres of each walk have something standing on them or beside them */
   private readonly near: (Uint8Array | undefined)[] = [];
@@ -291,6 +293,10 @@ export class Walkers {
     for (const [a, b] of this.shut[w.id]) {
       const d = k.dir > 0 ? a - k.s : k.s - b;
       if (d < 1 && d > -0.6 && ((a + b) / 2 - k.s) * k.dir > 0 && !k.cross) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
+    }
+    if (this.fresh && !w.crush && !k.cross && k.v > 0) {
+      along(w, Math.max(0, Math.min(w.len, k.s + k.dir * 1.2)), this.p);
+      if (this.first(this.p.x, this.p.z) && !this.first(k.x, k.z)) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
     let lat = this.own(k);

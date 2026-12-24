@@ -37,6 +37,47 @@ def _stacks(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
     return ndimage.binary_dilation(keep[lab], iterations=1) & sea
 
 
+def _flanks(h: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
+    """The low sides of a rock in the sea. The map draws round its top, and cut off there it stood in the harbour like a tree stump; a fine survey has it whole."""
+    isle, _ = ndimage.label(~sea)
+    small = (np.bincount(isle.ravel())[isle] * cell**2 < 5e3) & (isle > 0)
+    if not small.any():
+        return small
+    up = sea & (h > .5) & (ndimage.distance_transform_edt(~small) * cell < 18)
+    return ndimage.binary_propagation(small, mask=small | up) & sea
+
+
+def tideline(w) -> None:
+    """Rock by the sea is dark as high as the tide wets it: brown weed below, and a black crust above that, where only the spray comes. A skerry without it is a bank of sand."""
+    from . import bridges
+    if not w.data.get("ocean"):
+        return
+    cc = (w.place.get("cc") or "").upper()
+    inner = cc in bridges.STILL or cc in ("FR", "ES") and w.frame.lon > 3 and w.frame.lat < 45
+    top = float(np.clip(.3 * (.4 if inner else bridges.TIDES.get(cc, 1.4)), .45, 1.3))  # (where there is hardly a tide the waves still wash it)
+    rng, any_ = np.random.default_rng(int(abs(w.frame.lat * 1e4)) + 5), False
+    for r in (0, 1):
+        g, h, cls = w.grids[r], w.ground[r] + w.origin_elevation, w.data["classes"][r]
+        near = ndimage.distance_transform_edt(h > 0) * g.cell < max(25, 2 * g.cell)
+        k = len(cls) // g.n
+        big = lambda a, o=1: ndimage.zoom(a, k, order=o, grid_mode=True, mode="nearest") if k > 1 else a
+        on = (cls == surface.ROCK) & big(near, 0)
+        if g.cell > 4 or not on.any():  # (a line that thin is lost in wide cells)
+            continue
+        high = ndimage.maximum_filter(h, int(16 / g.cell) | 1)
+        up = np.minimum(top, .45 * np.maximum(high, .4))  # (what the highest tide covers whole isn't on the map)
+        n = len(cls)
+        rough = sum(a * ndimage.zoom(rng.standard_normal((n // m + 2,) * 2), m, order=1)[:n, :n] for a, m in ((.35, 24), (.3, 7), (.2, 2)))
+        y, up = big(h).astype(np.float32), big(up)
+        t = (np.clip((up * (1 + .5 * rough) - y) / (.25 * up + .06) + .5, 0, 1) * on)[..., None] * .86
+        low = np.clip((.45 * up - y) / (.3 * up) + .5, 0, 1)[..., None]
+        dark = low * water.KELP * 1.15 + (1 - low) * np.array([.050, .050, .044])
+        w.data["colours"][r] = (w.data["colours"][r] * (1 - t) + dark * t).astype(w.data["colours"][r].dtype)
+        any_ = True
+    if any_:
+        w.note("tide line", "inferred", "", f"rock by the sea is dark with weed and lichen to about {top:.1f} m above the water; how far the tide goes is known by country")
+
+
 def _reef(h: np.ndarray, out: np.ndarray, sea: np.ndarray, cell: float) -> np.ndarray:
     """Which of what stands out of the sea is rock: what no beach joins to the shore, and what rises out of a beach by more than waves heap up."""
     lab, _ = ndimage.label(out | ~sea)
@@ -167,6 +208,8 @@ def shape(w) -> None:
         rock = _stacks(h, sea, g.cell)
         mole = surface.rasterize([(m, 1) for m in moles], g) > 0 if moles else np.zeros_like(sea)
         rock |= mole & sea
+        if (sharp := cliffs.native(w, r) <= 2.5).any():
+            rock |= _flanks(h, sea, g.cell) & sharp
         town, pier = _town(w, g, sea)
         rock |= pier
         sand = np.zeros_like(sea) if sat is None else _sand(sat, cover, sea & ~rock, g.cell)

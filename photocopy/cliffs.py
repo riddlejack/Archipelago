@@ -12,6 +12,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+import shapely
 from scipy import ndimage
 
 from . import bigwall, blocks, column, facades, folk, panels, relief, stones, strata, surface, upright
@@ -19,7 +20,7 @@ from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
 STOOD = 9.0  # metres round the photographer that stay plain ground
-MOST, STAIRS = 520_000, 900_000  # quads in a world, and in a layered land, which is walls for miles
+MOST, STAIRS = 520_000, 1_000_000  # quads in a world, and in a layered land, which is walls for miles
 PILE = 163.84  # metres of beds before they come round again
 
 
@@ -386,11 +387,27 @@ def _sheer(s: np.ndarray, cell: float) -> np.ndarray:
     return ndimage.uniform_filter((s > 1.4).astype(np.float32), max(3, int(18 / cell) | 1)) > .1
 
 
+def _islets(w, g: Grid, h: np.ndarray, scope: dict, most: float = 4000.) -> np.ndarray:
+    """Rocks that stand in the sea by themselves with nothing built on them, and their feet under water. They are rock however near a town they lie, and however
+    green the shallows around them look from above."""
+    out = np.zeros(h.shape, bool)
+    if not w.data.get("ocean"):
+        return out
+    who, n = ndimage.label(h > .4 - w.origin_elevation, np.ones((3, 3)))
+    if n < 2:
+        return out
+    every = np.arange(1, n + 1)
+    size = ndimage.sum_labels(np.ones_like(h), who, every) * g.cell**2
+    built = surface.rasterize([(q.geom.buffer(4), 1) for k in ("building", "segment") for q in scope.get(k, [])], g) > 0
+    fit = (size < most) & (size > 12) & (ndimage.maximum(h, who, every) > 2.5 - w.origin_elevation) & (ndimage.maximum(built, who, every) == 0)
+    return ndimage.binary_dilation(np.r_[False, fit][who], iterations=max(1, int(round(4 / g.cell))))
+
+
 def find(w) -> None:
     """`w.data["cliff"][r]`: True on a rock face, for the near and middle rings (and the finer sheet), and `w.data["bank"][r]`
     where steep ground is only earth."""
     w.data["cliff"], w.data["cliff_steep"], w.data["bank"], earth = {}, {}, {}, False
-    cov1, sand1 = w.data["covers"][1], w.data.get("sand", {}).get(1)
+    cov1, sand1, beds = w.data["covers"][1], w.data.get("sand", {}).get(1), w.fact("beds") is not None and not w.data.get("column")
     for r in SHEETS:
         g, h = grid(w, r), ground(w, r)
         f = ndimage.gaussian_filter(h, .8)
@@ -399,18 +416,26 @@ def find(w) -> None:
         k = max(3, int(12 / g.cell) | 1)
         tall = ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k)
         m = (s > 1.0) & (tall > (5 if r == 0 else 7))
+        if beds:  # each block has a top as well as a face
+            tops = (ndimage.gaussian_filter(s, 4 / g.cell) > 1.02) & (tall > 7) & ~m
+            m |= tops
         if np.median(native(w, r)) <= 2.5:
             m &= _sheer(s, g.cell)
         cov, sand = (w.data["covers"][0], w.data.get("sand", {}).get(0)) if r == 0 else (cov1, sand1)
         if r == WIDE:
             cov, sand = over_sheet(w, cov), over_sheet(w, sand)
         no = np.zeros_like(m)
-        if cov is not None:  # a step in a town is a wall
-            no |= ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > .35
         scope = w.data["near" if r == 0 else "mid"]
+        rocks = _islets(w, g, h, scope)
+        if cov is not None:  # a step in a town is a wall
+            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
+        if beds and r == 0:  # a path along the slope lies on ground and walls of its own
+            held = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in scope.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q)]
+            held += [(shapely.LineString(ln[0]).buffer(2), 1) for ln in w.data.get("embanked") or [] if len(ln[0]) > 1]
+            no |= surface.rasterize(held, g) > 0
         wets = w.data.get("wet") or {}
         if w.data.get("held") and (1 if r == WIDE else r) in wets and folk.where(w).town > .55:  # a river held level through a town runs between walls, not rocks
             wet, level = (over_sheet(w, np.asarray(q[1], np.float32)) if r == WIDE else q[0] for q in (w.data["wet"], w.data["water_level"]))
@@ -427,7 +452,7 @@ def find(w) -> None:
         if sat is not None:  # a hillside seen green from above has its soil yet, and the steps in it are terrace walls and not crags
             wide = ndimage.gaussian_filter(h, 5 / g.cell)
             wide = np.hypot(*np.gradient(wide, g.cell))
-            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4)
+            no |= (surface.greenness(sat, g.cell) > .5) & (wide < 1.35) & (s < 2.4) & ~rocks
         if r == 0 and np.median(w.data["native"][0]) <= 1.2:
             walls, land = surface.terraces(h, g.cell, sat)
             if (sea := w.data.get("sea", {}).get(0)) is not None and sea.any():  # rocks by the water are no terraces, green as the shallows look
@@ -445,6 +470,8 @@ def find(w) -> None:
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no
+        if beds:
+            shelf |= tops & m
         m |= shelf
         lab, n = ndimage.label(m, np.ones((3, 3)))
         if n:
@@ -452,7 +479,8 @@ def find(w) -> None:
             size[0] = 0
             fit = size * g.cell**2 > (60 if r == 0 else 160)
             if r == 0 and np.median(w.data["native"][0]) <= 1.2:  # a slab that leans well back is all there in a survey as fine as this, and lies better as ground
-                fit &= np.bincount(lab.ravel(), s.ravel()) > 1.45 * np.maximum(size, 1)
+                # (unless it is known how its beds lie: then it breaks into blocks along them, however it leans, and a map of heights has them all smoothed)
+                fit &= np.bincount(lab.ravel(), s.ravel()) > (.95 if beds else 1.45) * np.maximum(size, 1)
             if scanned.any():  # what goes on below a scanned wall is no small rock of its own
                 fit[np.unique(lab[ndimage.binary_dilation(scanned, iterations=2)])] = True
                 fit[0] = False
@@ -1178,11 +1206,21 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         c *= (1 - .52 * wet)[:, None]
         bare = bare * (1 - weed)
         c = c * (1 - weed[:, None]) + np.array([.035, .040, .022]) * weed[:, None]
+    if pile and not real:  # the flat of a ledge is the slope's own ground, or every wall has a pale hem (the viewer reads it as such: `meshed` in afar.ts)
+        flat = np.clip((N[:, 1] - .60) / .14, 0, 1)
+        c = c * (1 - flat[:, None]) + _land(look, x, z) * flat[:, None]
+        deep, bare = deep * (1 - flat), bare * (1 - flat)
     if look["bare"] is not None:  # past the face it is only the ground again
         rock_ = np.clip(g.sample(look["steep"], x, z) * 2.5 - .25, 0, 1)[:, None]
-        c = c * rock_ + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * (1 - rock_)
+        c = c * rock_ + _land(look, x, z) * (1 - rock_)
         deep, bare = deep * rock_[:, 0], bare * rock_[:, 0]
     return np.clip(c, .008, .85), np.column_stack([np.clip(1 - .6 * deep, .3, 1), bare])
+
+
+def _land(look: dict, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """The ground's own colour, as fine as it is known: where the skin runs out over a slope no edge shows."""
+    c, g = look["fine"] if look.get("fine") is not None else (look["land"], look["land_grid"])
+    return np.stack([g.sample(c[..., k], x, z) for k in range(3)], 1)
 
 
 def _turf(c: np.ndarray, green: np.ndarray, cell: float) -> np.ndarray:
@@ -1242,8 +1280,10 @@ def _steps(w, first: np.ndarray, x: np.ndarray, z: np.ndarray, far: np.ndarray, 
     least, widest, most = np.where(first, .375, .6), np.where(first, 3., 6.), MOST
     if w.data.get("column"):  # its walls are cut in blocks (blocks.py) that want small steps from a mile off, more than its slopes do and than what no one sees. (hew.ts cuts what is near)
         slope = np.interp(lean, [1.25, 1.9], [1, 0])
-        care = care * np.where(first, 1, (1 + 3 * slope) * np.where(_in_sight(w, x, z), 1, 2.2))
-        least, widest, most = np.where(first, .375, 2.4), np.where(first, 3., 14.), STAIRS
+        seen = _in_sight(w, x, z)
+        care = care * np.where(first, 1.5, (1 + .5 * slope) * np.where(seen, .62, 2.6))  # (a square of slope still has walls in it, and a survey as fine as this one knows their shape)
+        far = np.where(first, far, np.sqrt(1000 * far))  # (the great walls across the valley are what people look at)
+        least, widest, most = np.where(first, .375, 2.0), np.where(first, 3., 14.), STAIRS
     for _ in range(40):
         v = np.clip(far * k * care, least, widest)
         if (area / v**2).sum() * 1.9 < most:
@@ -1344,6 +1384,7 @@ def skin(w, log=None) -> None:
         shown = w.data["under"]["near"] = np.where(behind, np.minimum(land["ground"], ndimage.minimum_filter(land["ground"], 5) - .5), land["ground"]).astype(np.float32)
     bare = ndimage.binary_dilation(q["ground"] - shown > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
     looks = {}
+    fine = relief._near(w, w.data["sheet"]) if w.data.get("column") else None
     for r in SHEETS:
         g, q = grid(w, r), 0 if r == 0 else 1
         c, cls = w.data["colours"][q], w.data["classes"][q]
@@ -1376,6 +1417,8 @@ def skin(w, log=None) -> None:
     v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5], q[6]) for q in jobs]).T)
     tint = _tint(w, 0 if face[0].any() else 1, b)
     looks[WIDE]["bare"] = bare.astype(np.float32)
+    q = grid(w, WIDE)
+    looks[WIDE]["fine"] = None if fine is None else (fine, Grid(q.half, len(fine), q.cx, q.cz))  # (a picture from the air has more points than the ground)
     if face[0].any():  # what looks out between the skin and the ground is the same rock
         c = w.data["colours"][0]
         k = c.shape[0] // face[0].shape[0]

@@ -1,7 +1,7 @@
 // What people do besides walk and stand about: sitting, eating, working, praying, swimming, playing. Each is a short loop
 // written as where the trunk is and where hands and feet go at a moment of it; the limbs follow (person-rig.ts). Lengths
 // are for somebody 1.75 m tall, whom everybody else is a larger or smaller copy of.
-import { BONES, ANKLE, ARM_OUT, BONE, Body, FORE, HIP_X, HIP_Y, PELVIS_Y, Q, SHIN, SIDES, THIGH, UPPER, V, basis, clamp, handTurn, lerp, qx, qy, qz, smooth, type Q4, type V3 } from './person-rig';
+import { BONES, ANKLE, ARM_OUT, BONE, Body, FORE, HIP_X, HIP_Y, PELVIS_Y, Q, SHIN, SIDES, THIGH, UPPER, V, basis, clamp, handTurn, lerp, qx, qy, qz, smooth, type Laying, type Q4, type V3 } from './person-rig';
 
 type P3 = [number, number, number];
 /** turn to their left, bend forward, lean to their right */
@@ -201,6 +201,21 @@ const talkSeat = (d: number): Make => (p, u) => {
   p.arm(a, { on: BONE.CHEST, at: [lerp(0.13, 0.20, g), lerp(1.02, 1.17, g) + 0.018 * sin(u, 9) * g, lerp(0.24, 0.31, g)], elbow: [0.6, -1, -0.3], fingers: [-0.35 + 0.2 * g, 0.05 + 0.35 * g, 0.9], palm: [-0.8 + 0.35 * g, lerp(-0.6, 0.65, g), 0.05] });
 };
 
+/** One of LAYINGS, with -1 as in a mirror. Hands lie a finger's breadth higher than on bare legs, for the cloth under them; arms and legs keep still, and only the head goes about. */
+const inRobe = (how: Laying, w: 1 | -1) => act(20, 14 + (how.charCodeAt(0) + (w > 0 ? 0 : 3)) % 5, (p, u) => {
+  const l = w > 0 ? L : R, r = 1 - l, [hips, chest, bow]: [Turn, Turn, number] = how === 'Lap' ? [[0, -0.15], [0.03 * w, -0.05], 0.05] : how === 'Rest' ? [[0, -0.02], [-0.05 * w, 0.17, 0.02 * w], 0.02] : how === 'Clasp' ? [[0, -0.12], [-0.02 * w, 0.0], 0.10] : [[0.08 * w, -0.10], [0.24 * w, 0.0, 0.05 * w], 0.04];
+  seated(p, u, { hips, chest, head: [(how === 'Turn' ? 0.30 * w : 0) + 0.10 * sin(u, 1, 0.4) + 0.06 * sin(u, 2, 0.1), bow], still: 0.3, feet: 'none' });
+  const wide = how === 'Clasp' ? 0.02 : 0;
+  p.step(l, [0.125 - wide, ANKLE, 0.455], 0.2); p.step(r, [0.115 - wide, ANKLE, 0.50], 0.14);
+  if (how === 'Clasp') {
+    p.arm(l, { on: BONE.CHEST, at: [0.088, 1.052, 0.262], elbow: [0.9, -0.8, -0.35], fingers: [-0.86, -0.22, 0.42], palm: [-0.2, -0.35, -0.9] });
+    p.arm(r, { on: BONE.CHEST, at: [0.096, 1.076, 0.290], elbow: [0.9, -0.8, -0.35], fingers: [-0.88, -0.30, 0.32], palm: [-0.2, -0.45, -0.85] });
+  } else {
+    const [a, b, c, d] = how === 'Lap' ? [0.50, 0.62, 0.72, 0.28] : how === 'Rest' ? [0.80, 0.24, 0.70, 0.40] : [0.66, 0.30, 0.68, 0.50];
+    p.lap(l, a, b, 0.042); p.lap(r, c, d, 0.042);
+  }
+});
+
 const mouth = (p: Pose): P3 => p.on(BONE.HEAD, [0, 1.553, 0.10]);
 
 const SEATS = {
@@ -222,7 +237,6 @@ const SEATS = {
     p.arm(L, { on: BONE.CHEST, at: [0.135, 1.245, 0.155], elbow: [0.55, -1, -0.15], fingers: [-0.25, 0.9, -0.1], palm: [0, -0.1, -1] });
     p.lap(R, 0.50, 0.7);
   }, [FIST, OPEN]),
-  // wide robes are laid over just these two (viewer/tools/robes.py), so arms and legs keep still, and only the head goes about
   /** hands folded in the lap */
   sitFold: act(20, 14, (p, u) => {
     seated(p, u, { hips: [0, -0.14], chest: [0, -0.02], head: [0.10 * sin(u, 1, 0.4) + 0.06 * sin(u, 2, 0.1), 0.06], still: 0.3 });
@@ -234,15 +248,9 @@ const SEATS = {
     seated(p, u, { hips: [0, -0.16], chest: [0, -0.06], head: [0.12 * sin(u, 1, 0.1) + 0.05 * sin(u, 2, 0.3), 0.04], still: 0.3 });
     p.lap(L, 0.74, 0.22, 0.012); p.lap(R, 0.52, 0.55, 0.012);
   }),
-  /** the same in a robe: a finger's breadth higher, for the cloth under them. Two ways, for a robe is laid on somebody who sits just so. */
-  sitLap: act(20, 16, (p, u) => {
-    seated(p, u, { hips: [0, -0.14], chest: [0.02, -0.03], head: [0.10 * sin(u, 1, 0.4) + 0.06 * sin(u, 2, 0.1), 0.05], still: 0.3 });
-    p.lap(L, 0.64, 0.34, 0.034); p.lap(R, 0.75, 0.26, 0.034);
-  }),
-  sitRest: act(20, 17, (p, u) => {
-    seated(p, u, { hips: [0, -0.16], chest: [0, -0.06], head: [0.12 * sin(u, 1, 0.1) + 0.05 * sin(u, 2, 0.3), 0.04], still: 0.3 });
-    p.lap(L, 0.76, 0.22, 0.034); p.lap(R, 0.60, 0.48, 0.034);
-  }),
+  // in a robe, which was laid on somebody who sits just so (tools/robes.py)
+  sitLap: inRobe('Lap', 1), sitRest: inRobe('Rest', 1), sitClasp: inRobe('Clasp', 1), sitTurn: inRobe('Turn', 1),
+  sitLapW: inRobe('Lap', -1), sitRestW: inRobe('Rest', -1), sitClaspW: inRobe('Clasp', -1), sitTurnW: inRobe('Turn', -1),
   sitTalkL: act(40, 11, talkSeat(1)),
   sitTalkR: act(40, 12, talkSeat(-1)),
   sitCross: act(20, 13, (p, u) => {

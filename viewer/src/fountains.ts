@@ -50,7 +50,7 @@ export class Fountains {
   private jets(f: FountainDoc, to: THREE.Group, m: THREE.Material): void {
     const from: number[] = [], go: number[] = [], how: number[] = [];
     f.jets.forEach(([x, y, z, vx, vy, vz, wide, land], j) => {
-      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, n = Math.round(Math.min(420, Math.max(26, (life * vy) / (wide * 1.1))));
+      const life = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(y - land, 0))) / G, n = Math.round(Math.min(260, Math.max(20, (life * vy) / (wide * 1.7))));
       for (let k = 0; k < n; k++) { from.push(x, y, z, life); go.push(vx, vy, vz, wide); how.push((k + 0.5) / n, ((j * 0.618 + k * 0.7549) % 1), j); }
     });
     const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
@@ -120,10 +120,10 @@ export class Fountains {
       const from = attribute('source', 'vec4') as N, go = attribute('go', 'vec4') as N, how = attribute('how', 'vec3') as N, life = from.w;
       const turn = this.time.div(life).add(how.x).toVar(), t = fract(turn).mul(life).toVar(), seed = fract(how.y.add(turn.floor().mul(0.381))).toVar();
       // no two clumps leave quite alike, nor does the pump push evenly
-      const a = seed.mul(6.2832 * 7), off = vec3(cos(a), 0, sin(a)).mul(fract(seed.mul(17.3)).mul(go.w.mul(1.6).add(0.06))), push = float(1).sub(fract(seed.mul(41.7)).pow(2).mul(0.24)).add(sin(this.time.mul(2.3).add(how.z)).mul(0.012));
+      const a = seed.mul(6.2832 * 7), off = vec3(cos(a), 0, sin(a)).mul(fract(seed.mul(17.3)).mul(go.w.mul(1.6).add(0.20))), push = float(1).sub(fract(seed.mul(41.7)).pow(2).mul(0.24)).add(sin(this.time.mul(2.3).add(how.z)).mul(0.012));
       const v0 = go.xyz.mul(push).add(off).toVar(), v = v0.sub(vec3(0, G, 0).mul(t)).toVar(), blow = vec3(this.sky.wind.x, 0, this.sky.wind.y).mul(t.mul(t)).mul(0.022);
       const p = from.xyz.add(v0.mul(t)).sub(vec3(0, G / 2, 0).mul(t).mul(t)).add(blow).toVar();
-      const old = t.div(life).toVar(), wide = go.w.mul(t.mul(2.6).add(1)).mul(fract(seed.mul(23.1)).mul(0.7).add(0.75)).toVar(), long = wide.mul(1.3).add(length(v).mul(0.035)).toVar();
+      const old = t.div(life).toVar(), wide = go.w.mul(t.mul(1.3).add(1)).mul(fract(seed.mul(23.1)).mul(0.7).add(0.75)).toVar(), long = wide.mul(1.3).add(length(v).mul(0.016)).toVar();
       const way = normalize(v).toVar(), eye = normalize(cameraPosition.sub(p)).toVar(), side = normalize(cross(way, eye)).toVar(), up = normalize(cross(eye, side));
       const facing = (positionGeometry as N).xy.toVar();
       p.addAssign(side.mul(facing.x).mul(wide.mul(2))).addAssign(up.mul(facing.y).mul(long.mul(2)));
@@ -135,14 +135,14 @@ export class Fountains {
       const old = state.x, seed = state.y, d = length(q.mul(2)).toVar();
       If(d.greaterThan(1), () => { Discard(); });
       // whole at the pipe, then strings, then a loose handful of drops
-      const uv = vec2(q.x.mul(0.20), q.y.mul(0.11)).add(vec2(seed.mul(7.1), seed.mul(3.7))).toVar(), px = max(length(dFdx(where)), length(dFdy(where))).toVar();
+      const uv = vec2(q.x.mul(0.20), q.y.mul(0.13)).mul(3.0).add(vec2(seed.mul(7.1), seed.mul(3.7))).toVar(), px = max(length(dFdx(where)), length(dFdy(where))).toVar();
       const lumps = texture(noiseTexture(), uv).r, fine = texture(noiseTexture(), uv.mul(3.1).add(0.37)).r, grain = lumps.mul(0.6).add(fine.mul(0.4)).toVar(), loose = smoothstep(0.02, 0.45, old).toVar();
-      const cut = smoothstep(mix(float(0.2), float(0.50), loose), mix(float(0.45), float(0.66), loose), grain.add(oneMinus(d).mul(0.22))).toVar();
+      const cut = smoothstep(mix(float(0.2), float(0.76), loose), mix(float(0.45), float(0.80), loose), grain.add(oneMinus(d).mul(0.22))).toVar();
       const far = smoothstep(0.01, 0.06, px); // from far a handful of drops is a faint white blur
-      const body = mix(cut, float(0.22), far).mul(smoothstep(1, 0.35, d)).toVar();
-      const alpha = body.mul(mix(float(0.85), float(0.46), loose)).mul(smoothstep(1, 0.93, old)).toVar();
+      const body = mix(cut, mix(float(0.3), float(0.02), loose), far).mul(smoothstep(1, 0.35, d)).toVar();
+      const alpha = body.mul(mix(float(0.85), float(0.85), loose)).mul(smoothstep(1, 0.93, old)).toVar();
       If(alpha.lessThan(0.01), () => { Discard(); });
-      const W = this.white(where), some = mix(float(0.78), float(1.08), grain.sub(0.35).mul(2.2).clamp(0, 1)).toVar();
+      const W = this.white(where), some = mix(float(0.45), float(1.05), fract(seed.mul(61.3)).mul(0.6).add(grain.sub(0.45).mul(2.4)).clamp(0, 1)).toVar(); // each clump is lit by the drops about it: some white, some gray
       rest.assign(W.sky.mul(some));
       return vec4(vec3(W.sun.mul(some)), alpha);
     })();
