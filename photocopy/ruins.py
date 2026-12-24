@@ -11,7 +11,7 @@ import re
 import numpy as np
 import shapely
 
-from . import greatwall, necropolis
+from . import greatwall, necropolis, teocalli
 
 FALLEN = {"ruins", "archaeological_site", "ruin"}
 SITES = {"historic_site", "archaeological_site", "ruin", "ruins", "monument"}  # what those who list places call one
@@ -93,7 +93,7 @@ def fell(w) -> int:
     near = w.data["near"]
     cc = (getattr(w, "place", None) or {}).get("cc") or ""
     greatwall.take(w)
-    gone = necropolis.take(w, cc, fallen(near, cc))  # (the tombs of Egypt are no houses, with a roof or without)
+    gone = teocalli.take(w, cc, necropolis.take(w, cc, fallen(near, cc)))  # (the tombs of Egypt are no houses, with a roof or without, nor are Mexico's pyramids)
     if not gone:
         return 0
     ids = {id(f) for f in gone}
@@ -121,7 +121,7 @@ def fell(w) -> int:
             held += 1
     near.setdefault("infrastructure", []).extend(out)
     if len(gone) >= 10:  # nobody has set street lamps along the lanes of a dead city
-        w.data["dark"] = [(float(p.centroid.x), float(p.centroid.y), math.sqrt(p.area / math.pi) + 25) for q in [shapely.union_all([f.geom.centroid.buffer(35) for f in gone])] for p in getattr(q, "geoms", [q])]
+        w.data["dark"] = [*(w.data.get("dark") or []), *((float(p.centroid.x), float(p.centroid.y), math.sqrt(p.area / math.pi) + 25) for q in [shapely.union_all([f.geom.centroid.buffer(35) for f in gone])] for p in getattr(q, "geoms", [q]))]
     area = math.ceil(sum(f.geom.area for f in gone))
     w.note("ruins", "mapped", "Overture buildings", f"{len(gone)} houses of an old site, {area:,} m² in all, stand as walls without roofs, and {held} walls hold up its terraces. Their lines are the map's; how high they still stand is guessed")
     return len(gone)

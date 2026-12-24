@@ -6,14 +6,18 @@ is. How large a stone's foot is says it well enough: the builders set what they 
 from __future__ import annotations
 
 import math
+import re
 
 import numpy as np
 import shapely
+from shapely import affinity
 
 SET_UP = {"stone", "standing_stone", "megalith", "menhir", "stone_circle", "archaeological_site", "monument"}
 TALL = 4.2  # metres: the tallest of a ring, over the ground
 INNER = 6.2  # and of the pairs that stand within a henge
 LINTEL = .95
+ROWS = re.compile(r"alignements?\b|stone rows?\b|steinreihe|steinallee|alineamiento|allineament", re.I)
+APART, ALONG, GONE = (5.0, 10.0), 4.2, .24  # metres from row to row and from stone to stone, and the share that is missing: Ménec has 1099 stones in eleven rows, Kermario 1029 in ten
 
 
 def _tags(f) -> dict:
@@ -38,6 +42,11 @@ def _foot(g) -> tuple[np.ndarray, np.ndarray, float, float]:
 
 
 def find(w) -> list[tuple[object, dict]]:
+    """What the map draws stone by stone, and the rows of which it has only the field."""
+    return _mapped(w) + _rows(w)
+
+
+def _mapped(w) -> list[tuple[object, dict]]:
     """[(outline, props)] of what was set up here; `stones` in the props are [x, z, ux, uz, half long, half broad, from, to] in metres over the ground."""
     found = [(f, t) for f in (w.data.get("near") or {}).get("land", []) if f.props.get("class") == "stone" and (t := _tags(f)) and (t.get("historic") in SET_UP or t.get("archaeological_site") in SET_UP or t.get("megalith_type"))]
     areas = [f.geom for f, _ in found if f.geom.geom_type == "Polygon" and f.geom.area > .3]
@@ -71,4 +80,82 @@ def find(w) -> list[tuple[object, dict]]:
             continue
         shape = f.geom if f.geom.geom_type == "Polygon" else f.geom.buffer(.5, quad_segs=3)
         out.append((shapely.Polygon(shape.exterior), dict(stones=S, class_="stone", height=max(s[7] for s in S), min_height=0.0, name=f.name, tags={})))
+    return out
+
+
+def fields(w) -> list[dict]:
+    """Fields of stones in long rows, as at Carnac, of which the map has the outline and not one stone: [{geom, name, axis, rows}], each row the spots of its stones."""
+    if "stone_rows" in w.data:
+        return w.data["stone_rows"]
+    near, got = w.data.get("near") or {}, []
+    for f in [*near.get("land_use", []), *near.get("infrastructure", []), *near.get("land", [])]:
+        t = _tags(f)
+        if f.geom.geom_type != "Polygon" or not 600 < f.geom.area < 2e5 or t.get("archaeological_site") != "megalith" and t.get("historic") != "archaeological_site" and "megalith_type" not in t:
+            continue
+        if (t.get("megalith_type") == "alignment" or ROWS.search(str(f.name or ""))) and not any(f.geom.intersection(q["geom"]).area > .5 * f.geom.area for q in got):
+            got.append(dict(geom=f.geom, name=f.name))
+    set_up = [g for g, _ in _mapped(w)]
+    got = [q for q in got if sum(q["geom"].contains(g.centroid) for g in set_up) < 10]
+    for q in got:
+        kin = shapely.union_all([o["geom"] for o in got if o["name"] == q["name"]])  # one monument, cut by lanes
+        box = shapely.get_coordinates(shapely.minimum_rotated_rectangle(kin))
+        u, v = sorted((box[1] - box[0], box[2] - box[1]), key=lambda k: -np.hypot(*k))
+        u = u / np.hypot(*u)
+        u = u if u[0] > 0 else -u  # from west, where the tall ones stand, to east
+        mid, turn = np.array(kin.centroid.coords[0]), math.degrees(math.atan2(u[1], u[0]))
+        rng = np.random.default_rng(int(abs(mid[0]) * 7 + abs(mid[1]) * 13) + 5)
+        flat = affinity.rotate(q["geom"].buffer(-3.5), -turn, origin=tuple(mid))
+        a, _, c, _ = affinity.rotate(kin, -turn, origin=tuple(mid)).bounds
+        _, b, _, d = flat.bounds if not flat.is_empty else (0, 0, 0, 0)
+        gap = float(np.clip((d - b) / 10, *APART))
+        q["axis"], q["rows"], q["gap"] = u, [], gap
+        for k, z in enumerate(np.arange(b + gap / 2, d, gap)):
+            x = np.arange(a + rng.uniform(0, ALONG), c, ALONG)
+            x, z = x + rng.normal(0, .7, len(x)), z + rng.normal(0, .35, len(x)) + 1.2 * np.sin(x / 70 + k)
+            keep = (rng.random(len(x)) > GONE) & shapely.contains_xy(flat, x, z)
+            tall = np.clip((2.3 - 1.4 * np.clip((x - a) / max(c - a, 1), 0, 1) ** .6) * np.exp(rng.normal(0, .28, len(x))), .5, 4.0)
+            r = math.radians(turn)
+            q["rows"] += [(mid[0] + (e - mid[0]) * math.cos(r) - (f - mid[1]) * math.sin(r), mid[1] + (e - mid[0]) * math.sin(r) + (f - mid[1]) * math.cos(r), h) for e, f, h in zip(x[keep], z[keep], tall[keep])]
+    w.data["stone_rows"] = got
+    return got
+
+
+def _rows(w) -> list[tuple[object, dict]]:
+    out = []
+    for q in fields(w):
+        rng = np.random.default_rng(len(q["rows"]))
+        for x, z, h in q["rows"]:
+            a, t = float(np.clip(h * rng.uniform(.24, .42), .25, 1.1)), rng.uniform(0, math.pi)
+            b = a * rng.uniform(.55, .9)
+            S = [[x, z, math.cos(t), math.sin(t), a, b, 0, h]]
+            out.append((shapely.Point(x, z).buffer(.45, quad_segs=2), dict(stones=S, class_="stone", height=h, min_height=0.0, name=q["name"], tags={}, invented=True)))
+    return out
+
+
+def views(w, reach: float) -> list[tuple]:
+    """Among such rows, looking along them. Rows as views.py takes them."""
+    out = []
+    for q in fields(w):
+        P = np.array(q["rows"]).reshape(-1, 3)
+        g = q["geom"].buffer(-2)
+        if len(P) < 20 or g.distance(shapely.Point(0, 0)) > reach or g.is_empty:
+            continue
+        a, b, c, d = g.bounds
+        x, z = (v.ravel() for v in np.meshgrid(np.arange(a, c, 9.0), np.arange(b, d, 9.0)))
+        k = shapely.contains_xy(g, x, z) & w.grids[0].contains(x, z, 8) & (np.hypot(x, z) < reach)
+        best = None
+        for p in np.column_stack([x, z])[k]:
+            to = P[:, :2] - p
+            far = np.hypot(*to.T)
+            if far.min() < 2.4:
+                continue
+            for way in (1, -1):
+                along = to @ (way * q["axis"]) / far
+                seen = (along > math.cos(math.radians(34))) & (far < 130)
+                good = float((P[seen, 2] / np.maximum(far[seen], 5)).sum())
+                v = 5.6 + min(good / 9, 1.6) - .45 * math.hypot(*p) / reach
+                if best is None or v > best[0]:
+                    best = v, float(p[0]), float(p[1]), math.degrees(math.atan2(way * q["axis"][0], -way * q["axis"][1])) % 360, 2.0, None, q["name"] or "The rows of stones"
+        if best:
+            out.append(best)
     return out

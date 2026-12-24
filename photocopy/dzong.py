@@ -19,7 +19,7 @@ from . import ornament as o
 from .ornament import ACCENT, BLANK, GILT, HOLE, TIMBER, TRIM
 
 NAME = re.compile(r"(宫|宮|寺|庙|廟|拉康)(?=[\s)）]|$)|ཕོ་བྲང|དགོན|རྫོང|གཙུག|gomp?a\b|gonpa|monaster|\bdzong\b|\bpalace\b|podrang|lhakhang", re.I)
-STOREY, LEAN = 3.9, .085  # metres, and metres inward for each one up
+STOREY, LEAN = 3.9, .115  # metres, and metres inward for each one up
 BLOCK = (31.0, 27.0)  # metres of a piece along the slope and across it
 
 
@@ -62,6 +62,52 @@ def _grid(poly) -> list[tuple]:
     return out
 
 
+def _core(w, poly) -> tuple | None:
+    """The red palace of the greatest of them: one block in the middle against the crest, wider than high, and the white one it stands behind. (red, front, the rest, along, down)"""
+    from . import roofs
+    rect = shapely.minimum_rotated_rectangle(poly)
+    ang, L, W = roofs.principal(rect)
+    if poly.area < 7000 or W < 45:
+        return None
+    d, c = np.array([math.cos(ang), math.sin(ang)]), np.array(rect.centroid.coords[0])
+    n = np.array([-d[1], d[0]])
+    u, v = (q.ravel() for q in np.meshgrid(np.linspace(-.3, .3, 9) * L, np.linspace(-.5, .5, 13) * W))
+    y = w.height(*(c + d * u[:, None] + n * v[:, None]).T)
+    if np.polyfit(v, y, 1)[0] > 0:  # n points down the slope
+        n = -n
+    half, over = min(.2 * L, 39.0), 1e3
+    box = lambda v0, v1: shapely.Polygon([c + d * a + n * b for a, b in ((-half, v0), (half, v0), (half, v1), (-half, v1))])
+    whole = poly.intersection(box(-over, over))
+    lo = min(float((np.array(q) - c) @ n) for q in shapely.get_coordinates(whole))
+    hi = max(float((np.array(q) - c) @ n) for q in shapely.get_coordinates(whole))
+    cut = lo + .6 * (hi - lo)
+    one = lambda g: max((q for q in shapely.get_parts(shapely.make_valid(g)) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
+    red, front = one(poly.intersection(box(-over, cut))), one(poly.intersection(box(cut, over)))
+    if red is None or front is None or red.area < 900 or front.area < 200:
+        return None
+    rest = [q for q in shapely.get_parts(shapely.make_valid(poly.difference(box(-over, over).buffer(.01)))) if q.geom_type == "Polygon" and q.area > 60]
+    return red, front, rest, (c, d, L), n
+
+
+def _stair(w, poly, core, crest: float) -> list[dict]:
+    """The great stairs before its face: from the foot of the hill one flight to each side along the walls, and a second that turns back above it, all between white parapets."""
+    c, d, L = core[3]
+    n, out = core[4], []
+    face = max(float((np.array(q) - c) @ n) for q in shapely.get_coordinates(core[1]))
+    low = float(np.min(w.height(*(c + n * (face + 22)))))
+    rise = min(crest - low, 46.0) * .46
+    if rise < 5:
+        return []
+    run = min(rise / .36, .36 * L)
+    for s in (1, -1):
+        for k, (a, b, off) in enumerate(((.02, 1.0, 9.0), (1.0, .30, 1.0))):
+            y0 = low - .3 + k * rise
+            p, q = c + d * s * run * a + n * (face + off), c + d * s * run * b + n * (face + off)
+            back = run * abs(b - a) / run
+            out.append(dict(a=p, b=q, n=n, wide=8.0, y0=y0, y1=y0 + rise * back))
+    return out
+
+
 def mark(w, raw: list) -> int:
     """Put the pieces of each such house in the place of its outline in `raw` [(tags, outline, near, ...)]."""
     if not here(w):
@@ -73,7 +119,12 @@ def mark(w, raw: list) -> int:
         name = p.get("name") or ""
         if not near or p.get("part") or p.get("parts") or poly.area < 260 or p.get("class") not in FREE | {"castle", "religious"} or not NAME.search(name) or NEW.search(name):
             continue
-        pieces, new = _grid(poly), []
+        core, new = _core(w, poly), []
+        if core:
+            (c, d, L), pieces = core[3], [(core[0], 0.0, 0.0), (core[1], 0.0, 1.0)]
+            pieces += [(q, float((np.array(q.centroid.coords[0]) - c) @ d) / L * 2, v) for part in core[2] for q, _, v in _grid(part)]
+        else:
+            pieces = _grid(poly)
         ground = []
         for q, *_ in pieces:
             x0, z0, x1, z1 = q.bounds
@@ -84,13 +135,16 @@ def mark(w, raw: list) -> int:
         crest = max(float(np.quantile(g, .9)) for g in ground)
         most = float(np.clip(1.5 + math.sqrt(poly.area) / 23, 2.4, 7.5))  # floors over the crest in the middle
         rank = sorted(range(len(pieces)), key=lambda k: abs(pieces[k][1]) * 1.6 - (float(np.quantile(ground[k], .9)) - crest) / 24)
-        red, tops = set(rank[:max(1, round(.22 * len(pieces)))]), []
+        red, tops = {0} if core else set(rank[:max(1, round(.22 * len(pieces)))]), []
+        rank = [0] if core else rank
         for k, ((q, u, v), g) in enumerate(zip(pieces, ground)):
             seed = int(hashlib.sha1(f"{p['id']}/{k}".encode()).hexdigest()[:8], 16)
             low, high = float(g.min()), float(np.quantile(g, .9))
             floors = most * (1 - .55 * min(abs(u), 1)) + (2.5 if k in red else 0) + (seed % 3 - 1) * .5
             top = high + STOREY * max(round(floors * 2) / 2, 2)
             top = min(top, crest + STOREY * (most + (2.5 if k in red else .5)))
+            if core and k < 2:
+                top = crest + STOREY * (1.5 if k else 8.2)  # seven rows of red windows over the white wall before them
             tops.append(top)
             coat = dict(walls=("#7d2f26", "#76291f") if k in red else ("#e9e4d8", "#e4ded0", "#ece8de"), posts="#5b231c", stone="#ddd6c6", roof=("#c8973a", "#c08f34"))
             hall = {**coat, "dzong": True, "great": k == rank[0], "height": top - low, "red": k in red, "outer": poly, "crown": k in red and q.area > 260, "span": high - low}
@@ -98,6 +152,14 @@ def mark(w, raw: list) -> int:
                          "eastern": hall, "stands": low, "height": top - low, "name": p.get("name") if k == rank[0] else None}, q, near, *rest))
         for r in new:  # each knows how high the others stand, for its windows look out over their roofs
             r[0]["eastern"]["round"] = [(q[1], t) for q, t in zip(new, tops)]
+        if core:
+            legs = _stair(w, poly, core, crest)
+            for k, t in enumerate(legs):
+                a, b, m = t["a"], t["b"], t["n"] * t["wide"]
+                foot = shapely.Polygon([a, b, b + m, a + m])
+                low = float(w.height(*np.array(foot.exterior.coords).T).min())
+                new.append(({"id": f"{p['id']}/s{k}", "class": "temple", "height": t["y1"] - low, "stands": low, "name": None,
+                             "eastern": {**{q: new[1][0]["eastern"][q] for q in ("walls", "posts", "stone", "roof")}, "dzong": True, "great": False, "height": t["y1"] - low, "leg": t}}, foot, near, *rest))
         raw[i:i + 1] = new
         found += 1
     if found:
@@ -128,6 +190,8 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
     from . import masses as ms
     from . import towers
     hall, near = j.tags["eastern"], j.near
+    if "leg" in hall:
+        return _flight(j, M, hall["leg"])
     y0, T = j.ground - .8, j.ground + hall["height"]
     P = np.array(ms.corners(j.poly.simplify(.4)), float)[:, :2]
     n, H = len(P), T - y0
@@ -170,16 +234,22 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
             for u in (np.arange(max(1, round(l / 4.6))) + .5) / max(1, round(l / 4.6)):
                 sheet(u - .3 / l, u + .3 / l, T - 1.6, T - 1.0, .1, GILT)
         foot = max(float(j.ground) + 3.2, over[i] + .4)
-        rows = int(np.clip((T - 2.4 - foot) / STOREY, 1, 8))
+        rows = int(np.clip((T - 2.4 - foot) / STOREY, 1, 7 if not white else 4))  # two rows of windows, two of slits, and under them more than half the wall is blank
         m_ = max(1, round(l / (3.5 if white else 4.1)))
+        mid_ = {m_ // 2, (m_ - 1) // 2} if not white and hall["great"] and m_ > 6 else set()  # wooden balconies one over the other down the middle
         for r in range(rows):
             h0 = T - 2.4 - STOREY * (r + 1) + .75
-            slit = r >= max(rows - 2, 3) and over[i] < -1e8  # low down there are stores behind it: a slit here and there
+            slit = r >= (2 if white else 5) and (white or over[i] < -1e8)  # low down there are stores behind it: a slit here and there
             for v in range(m_):
                 if slit and (v + r + j.seed) % 3:
                     continue
                 u, wide, tall = (v + .5) / m_, (.22 if slit else .62) / l, 1.1 if slit else 2.05
-                if r == 0 and hall["great"] and m_ > 2:
+                if v in mid_:
+                    wide = 1.45 / l
+                    if near:
+                        x0, x1 = at(u - wide - .2 / l, h0)[::2], at(u + wide + .2 / l, h0)[::2]
+                        M.ledge(x0, x1, h0 - .25, h0 + .7, .75, kind=TIMBER, ends=True)
+                elif r == 0 and hall["great"] and m_ > 2:
                     wide *= 1.5
                 sheet(u - wide - .2 / l, u + wide + .2 / l, h0 - .2, h0 + tall + .16, .03, TIMBER, wide=.16 / l)
                 kx, ky = min(max(round(2 * wide * l * 4), 1), 31), max(round(tall), 1)  # (how wide and high it is, as ornament.opening tells the page)
@@ -206,3 +276,23 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
             q = q + e / max(np.hypot(*e), 1) * 1.1
             o.lathe(M, tuple(q), [(.42, T), (.42, T + 1.5), (.55, T + 1.6), (.3, T + 1.8), (.12, T + 2.3), (0, T + 2.7)], 10, GILT, crease=.8)
     return float(top), False, True
+
+
+def _flight(j, M, t: dict) -> tuple[float, bool, bool]:
+    """One flight of the great stairs: a white wall whose top climbs, broad steps on it, and on both edges a parapet that goes up in steps of its own."""
+    a, b, n, wide = np.asarray(t["a"], float), np.asarray(t["b"], float), np.asarray(t["n"], float), t["wide"]
+    y0, l = j.ground - 1.0, float(np.hypot(*(b - a)))
+    many = max(3, round(l / (2.2 if j.near else 7)))
+    f = np.linspace(0, 1, many + 1)
+    for u, v in zip(f, f[1:]):
+        p, q = a + (b - a) * u, a + (b - a) * v
+        y = t["y0"] + (t["y1"] - t["y0"]) * (u + v) / 2
+        o.slab(M, [p, q, q + n * wide, p + n * wide], y0, max(y, y0 + .3), BLANK, TRIM)
+        for e in (0.0, wide - .7):
+            o.slab(M, [p + n * e, q + n * e, q + n * (e + .7), p + n * (e + .7)], y - .2, y + 1.5, BLANK)
+            if j.near:  # dark red coping
+                o.slab(M, [p + n * (e - .08), q + n * (e - .08), q + n * (e + .78), p + n * (e + .78)], y + 1.5, y + 1.68, ACCENT)
+    e = n * wide  # the landing at its top
+    d = (b - a) / l
+    o.slab(M, [b, b + d * 5, b + d * 5 + e, b + e], y0, t["y1"], BLANK, TRIM)
+    return float(t["y1"]) + 1.7, False, True
