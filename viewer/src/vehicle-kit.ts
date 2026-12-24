@@ -4,6 +4,7 @@
 // share one shader and none has a picture of its own. Only the left half of a body is kept.
 import * as THREE from 'three/webgpu';
 import { packed } from './load';
+import { BOARDS } from './vehicle-names';
 
 /** What a surface can be; the list in library/make/vehicles_mats.py, in its order. */
 export const MATS = ('paint paint2 gloss plastic rubber chrome alloy gap trim liner seat glass tinted lens reflector beam drl tail tail_lit amber reverse '
@@ -60,6 +61,8 @@ export class Kit {
       for (const k of own) for (const side of k.half ? [1, -1] : [other ? -1 : 1]) { this.lay(b, 4 + n, k, info.unit, side, out, v); v += k.verts; }
       return out;
     });
+    const board = Object.keys(BOARDS).indexOf(name) + 1; // it may bear a firm's name: which of the places for one is told in the last number of its paint
+    if (board) for (const m of levels) for (let i = 0; i < m.part.length; i += 4) if (m.part[i] === MAT.paint || m.part[i] === MAT.box || m.part[i] === MAT.white) m.part[i + 3] = board;
     return { name, info, levels: levels as Model['levels'] };
   }
 
