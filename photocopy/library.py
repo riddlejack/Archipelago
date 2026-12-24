@@ -253,6 +253,32 @@ def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
     return rows, size
 
 
+@functools.lru_cache(1)
+def hedges() -> dict[str, dict]:
+    """The faces of clipped hedges: made by library/make/hedges.py."""
+    f = HOME / "hedge" / "hedge.json"
+    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+
+
+@functools.lru_cache(None)
+def face(latin: str) -> str | None:
+    """Whose face a hedge wears: its own, its nearest kin's, or None."""
+    latin = latin.replace("×", "x")
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in hedges().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    return max(kin)[1] if kin else None
+
+
+def lend_faces(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
+    """The same for hedges: each one's picture, and how many metres that is across."""
+    rows, size = {}, 0
+    for ident in dict.fromkeys(held):
+        raw = (HOME / "hedge" / f"{ident}.webp").read_bytes()
+        (Path(out) / f"hedge_{ident}.webp").write_bytes(raw)
+        size += len(raw)
+        rows[ident] = dict(file=f"hedge_{ident}.webp", across=hedges()[ident]["across"])
+    return rows, size
+
+
 def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
     """Copy entries into a world's own folder, so that it stands by itself, and with them each bark they wear, once. What the viewer is to know of each, and how many bytes they are."""
     rows, size, worn = [], 0, {}
