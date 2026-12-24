@@ -13,6 +13,7 @@ import hashlib
 import math
 import os
 import pickle
+import re
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field, replace
 
@@ -44,6 +45,9 @@ MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE)
 ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
                  "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
+
+
+CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
 
 
 def tag_colour(v: str | None) -> np.ndarray | None:
@@ -919,7 +923,7 @@ def _above(j, M, blocks, main, rng):
     if not j.tags.get("deck"):  # (trains run there: platforms.py)
         rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
     bells = j.tags.get("bells")  # Venice's own chimneys
-    if bells or rng.random() < f.chimney:
+    if bells or rng.random() < f.chimney and j.poly.area > 26:  # (nobody heats a shed)
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
             c = np.array([b.poly.centroid.x, b.poly.centroid.y])
@@ -1021,6 +1025,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         if wall is None and skin != f.skin:
             wall = np.array(linear(h)) * rng.uniform(.88, 1.1)
     roof, roof_skin = tag_colour(p.get("roof_color")), f.roof_skin if pitched else fa.FELT
+    if roof is not None and pitched and not f.roofed and CHART.fullmatch(p["roof_color"].strip()) and roof_skin == fa.TILE:
+        roof = None  # "red" on a chart is what all tiles are called: the region knows better which red
     if roof is not None:  # mappers name a colour off a chart; weather dulls and darkens it
         roof = (roof * 0.5 + roof.mean() * 0.5) * 0.7
     if f.roofed:
@@ -1397,13 +1403,16 @@ def raise_all(w, log) -> None:
         raw = vernacular.plots(raw, home, said)
         raw = [r for r in raw if not said.get(r[0]["id"], {}).get("gone")]  # it was named by the pieces that a large outline is cut into here
     houses = len(raw)
-    for t in landmarks.things(w, raw):  # statues, fountains, town walls and towers that are no building
+    stood = [(f"{t.what}/{t.poly.centroid.x:.1f}/{t.poly.centroid.y:.1f}", t) for t in landmarks.things(w, raw)]
+    runs = {t.props["wall_of"]: s for key, t in stood if t.props.get("wall_of") and (s := said.get(key)) and (s.get("told") or {}).get("whole")}  # a town wall is told of from end to end by one of its pieces
+    said = {**said, **{key: s for key, t in stood if key not in said and (s := runs.get(t.props.get("wall_of")))}}
+    for key, t in stood:  # statues, fountains, town walls and towers that are no building
         if things.covered(w, t.poly, (t.props.get("names") or {}).get("primary") if t.what in ("statue", "fountain", "obelisk", "column") else None):
             continue
-        key = f"{t.what}/{t.poly.centroid.x:.1f}/{t.poly.centroid.y:.1f}"
         if said.get(key, {}).get("gone"):
             continue
-        raw.append(({**t.props, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
+        told_ = said.get(key, {}).get("told") or {}
+        raw.append(({**t.props, **{k: told_[k] for k in ("height", "battlements") if k in told_}, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
     at = np.vstack([r[3] for r in raw] + [np.zeros((0, 2))]) if raw else np.zeros((0, 2))
     gh, o = w.height(at[:, 0], at[:, 1]) if len(at) else [], 0
     # a street keeps a character: neighbours share most of the draw that picks their family
@@ -1693,9 +1702,10 @@ def _shops(w, jobs, close) -> list[dict]:
             want = min(units - 1, max(0, int(u / L * units)))
             free = min((s for s in range(units) if slot[s] is None), key=lambda s: abs(s - want))
             slot[free] = (name, kind, trade)
-        if "loft" in jobs[job].family.name and units > 4 and len(have) < .4 * units and not (jobs[job].tags.get("told") or {}).get("shops"):
+        said_so = any((jobs[job].tags.get("told") or {}).get(k) for k in ("shop", "shops"))  # somebody has looked
+        if "loft" in jobs[job].family.name and units > 4 and len(have) < .4 * units and not said_so:
             continue  # a warehouse keeps its wall and windows down to the pavement; the few firms the map has there are upstairs
-        if units > 4 and len(have) < .2 * units and jobs[job].family.wall == fa.PUNCHED and not (jobs[job].tags.get("told") or {}).get("shops"):
+        if units > 4 and len(have) < .2 * units and jobs[job].family.wall == fa.PUNCHED and not said_so:
             continue  # a block of flats with one shop in it is no arcade
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])

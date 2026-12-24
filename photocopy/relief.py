@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 from scipy import ndimage
 
-from . import column, dress, geo, surface
+from . import column, dress, geo, rills, surface
 from .raster import Grid
 
 
@@ -215,7 +215,7 @@ def _near(w, a: dict) -> np.ndarray | None:
     j, i = (np.clip(np.rint((q + .5) * f - .5).astype(int), 0, kinds.shape[0] - 1) for q in o.rc(x, z))
     kinds = kinds[j, i]
     c = column.paint(w, g, a["ground"], dress.dress(was, kinds, dress.tints(w.data.get("seen", {}), w.data.get("witness"))), kinds)
-    return c if air is None else surface.sharper(c, air, g.cell)
+    return rills.paint(a, c) if air is None else rills.paint(a, surface.sharper(c, air, g.cell), .5)  # (the picture has the brush that really stands there)
 
 
 def _far(w, a: dict) -> np.ndarray | None:
@@ -231,7 +231,7 @@ def _far(w, a: dict) -> np.ndarray | None:
     c = np.stack([o.sample(told[..., b], x, z) for b in range(3)], -1)
     soft = lambda q: ndimage.gaussian_filter(q, (12, 12, 0))
     c = np.clip(s * np.clip(soft(c) / np.maximum(soft(s), .004), .3, 3), .01, .92)
-    return column.paint(w, g, a["ground"], c, kinds, a["sat"])
+    return rills.paint(a, column.paint(w, g, a["ground"], c, kinds, a["sat"]))
 
 
 def paint(w, out, name: str) -> str | None:
@@ -253,7 +253,9 @@ def pack(w, out) -> list[dict]:
         if land:  # drawn as ground of its own, whose shape says how light falls on it
             h = w.data.get("under", {}).get(name, land["ground"])
             sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
-            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky))
+            faced = name == "near" and w.data.get("column") and w.data.get("cliffs")  # layered land's slopes between its walls are drawn with these, and their ledges are thinner than that mesh
+            ledges = dict(ledges=out.image("lie_near", _picture(a["ground"], g.cell), 82)) if faced else {}
+            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky, **ledges))
         elif fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
                             colour=c))

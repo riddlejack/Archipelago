@@ -7,6 +7,7 @@ import numpy as np
 
 from photocopy import stipple
 from photocopy.camera import Camera
+from photocopy.raster import Grid
 
 
 def _bar():
@@ -29,17 +30,31 @@ def _bar():
     return dict(camera=c, land=land, free=land, wet=wet), image, at
 
 
+def _trees(n=400):
+    rng = np.random.default_rng(4)
+    return np.column_stack([rng.uniform(-200, 200, n), np.zeros(n), rng.uniform(-700, -300, n), rng.uniform(2, 20, n), rng.uniform(1, 4, n), np.zeros((n, 6)), np.arange(n) % 2]).astype(np.float32)
+
+
+def _world(**more):
+    return SimpleNamespace(data=dict(library=["picea-glauca", "populus-angustifolia"], **more), grids=[Grid(512, 512), Grid(2048, 512)], height=lambda x, z, what="top": np.zeros(np.shape(x)))
+
+
 def test_each_bush_stands_where_the_photo_has_it():
     u, image, at = _bar()
-    rng = np.random.default_rng(4)
-    n = 400
-    trees = np.column_stack([rng.uniform(-200, 200, n), np.zeros(n), rng.uniform(-700, -300, n), rng.uniform(2, 20, n), rng.uniform(1, 4, n), np.zeros((n, 6)), np.arange(n) % 2]).astype(np.float32)
-    world = SimpleNamespace(data=dict(library=["picea-glauca", "populus-angustifolia"]), height=lambda x, z, what="top": np.zeros(np.shape(x)))
-    new = stipple.grown(u, world, trees, image)
+    new = stipple.grown(u, _world(), _trees(), image)
     apart = np.linalg.norm(new[None, :, [0, 2]] - (at * [1, -1])[:, None], axis=-1)
     assert (apart.min(1) < 12).sum() >= 6  # (seen this low, a pixel is three metres of ground; two that stand close pass for a wood)
     assert np.percentile(apart.min(0), 80) < 12 and len(new) < 12 * len(at) and -new[:, 2].max() > 325  # little where there is nothing, and nothing in the river
     assert .2 < new[:, 3].min() and new[:, 3].max() < 3.6 and (new[:, 11] == 1).all()  # and no spruce for a willow
+
+
+def test_no_bush_stands_in_the_river():
+    u, image, _ = _bar()
+    near, wide = (g.centres() for g in _world().grids)
+    wet = [z < -480 for _, z in (near, wide)]  # beyond the bar the river comes round again
+    before, after = (stipple.grown(u, _world(**more), _trees(), image) for more in ({}, dict(water_wet=wet)))
+    assert (before[:, 2] < -484).any() and len(after) and after[:, 2].min() > -484
+    assert len(after) == (before[:, 2] > after[:, 2].min() - .01).sum()  # and the rest stay
 
 
 def test_scrub_stands_in_the_drift_the_photo_has():

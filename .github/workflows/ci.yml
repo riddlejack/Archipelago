@@ -42,7 +42,11 @@ jobs:
           OMP_NUM_THREADS: 1
 
   visitor:
-    name: Robot visitor
+    name: Robot visitor, photo ${{ matrix.photo }}
+    strategy:
+      fail-fast: false
+      matrix:
+        photo: [1, 2]
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -75,19 +79,23 @@ jobs:
           CHROME: /usr/bin/google-chrome
         run: |
           npm install -g --no-audit --no-fund playwright-core@1.56.1
-          node tests/visit.mjs valley.html worlds/valley/expected.json --out stills
+          node tests/visit.mjs valley.html worlds/valley/expected.json --photo ${{ matrix.photo }} --out stills
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: what-the-robot-saw
+          name: what-the-robot-saw-${{ matrix.photo }}
           path: stills
           if-no-files-found: ignore
 
   shaders:
-    name: Shaders on a real card
+    name: Shaders on a real card, ${{ matrix.world }}
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        world: [valley, town]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -106,14 +114,15 @@ jobs:
         run: npm ci --no-audit --no-fund && npm run build
       - name: Build a world and pack it into one file
         run: |
-          python tests/make_world.py worlds/valley
-          photocopy export worlds/valley --out valley.html
+          python tests/make_world.py ${{ matrix.world == 'town' && '--town' || '' }} worlds/${{ matrix.world }}
+          photocopy export worlds/${{ matrix.world }} --out ${{ matrix.world }}.html
       - name: Every shader it asks for, made by Chrome's own WebGPU
         run: |
           npm install -g --no-audit --no-fund playwright-core@1.63.0
           playwright-core install --only-shell chromium
-          node tests/shaders.mjs valley.html
+          node tests/shaders.mjs ${{ matrix.world }}.html
       - name: The smaller copies of a picture are what three.js would make
+        if: matrix.world == 'valley'
         run: node tests/pictures.mjs
 
   islands:
@@ -153,6 +162,9 @@ jobs:
           cache-dependency-path: "*/package-lock.json"
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
+      - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
+      - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
+      - run: node --experimental-strip-types --no-warnings tests/axis.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts

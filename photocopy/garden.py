@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
-from . import flora, library
+from . import flora, library, vines
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
@@ -262,9 +262,11 @@ def _run(line: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
 
 def plant(w) -> dict | None:
     """Everything that was planted, each where it stands: `kinds`, and for each plant its kind, x, z, height, the way it is turned,
-    how wide against how it was grown, and how light. None where the map knows of nothing."""
-    hedges, beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w)
-    if not hedges and not beds:
+    how wide against how it was grown, how light, and the height of the soil it stands in where that was told (else -1e9). None where the map knows of nothing."""
+    from . import things  # (which draws on much that draws on this)
+    hedges, beds, told_beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w), things.potted(w)
+    vine = vines.rows(w)
+    if not hedges and not beds and not told_beds and not len(vine):
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
         full = union_all([a.buffer(.36) for a, _ in hedges])
@@ -343,19 +345,33 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
-    A = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 7), np.float32)
+    if len(vine):
+        rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
+        kinds.append(dict(vines.KIND))
+    rows = [np.column_stack([r, np.full(len(r), -1e9)]) for r in rows]
+    for q in told_beds:
+        how, h, p = things.POTTED[q["kind"]], q["tall"], np.array(q["stand"])
+        rows.append(np.column_stack([np.full(len(p), len(kinds)), p[:, 0], p[:, 1], p[:, 3], rng.uniform(0, 2 * np.pi, len(p)), p[:, 4] / p[:, 3] / (2 * how["round"]), rng.uniform(.9, 1.1, len(p)), p[:, 2]]))
+        same = next((i for i, k in enumerate(kinds) if k["name"] == how["name"] and (k.get("told"), k["h"]) == ((q["leaf"], q["bloom"]), (h, h))), None)
+        if same is None:
+            kinds.append({a: v for a, v in how.items() if a != "round"} | dict(leaf=flora._rgb(q["leaf"]), bloom=flora._rgb(q["bloom"]), h=(h, h), told=(q["leaf"], q["bloom"])))
+        else:
+            rows[-1][:, 0] = same
+    A = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 8), np.float32)
     if not len(A):
         return None
     A = A[np.argsort(np.hypot(A[:, 1], A[:, 2]), kind="stable")[:MOST]]
     used = np.unique(A[:, 0].astype(int))
     A[:, 0] = np.searchsorted(used, A[:, 0])
     from .plants import _calm  # (it draws on this file)
-    kinds = [kinds[i] | dict(leaf=_calm(kinds[i]["leaf"])) for i in used]
+    kinds = [{a: v for a, v in kinds[i].items() if a != "told"} | dict(leaf=_calm(kinds[i]["leaf"])) for i in used]
     if metres:
         w.note("hedges", "mapped", "Overture infrastructure", f"{metres:,.0f} m of hedge stand where the map draws them; " + (f"{told} of them with the height it tells, the rest " if told else "") + ("as tall as the laser met them" if over is not None else "as tall as is usual") + "; which shrub each is of is inferred from the climate")
     if n_beds or n_walled:
         names = ", ".join(dict.fromkeys(q["name"] for q in kinds if not q["name"].endswith("hedge")))
         w.note("garden beds", "inferred", "Overture land use, the climate and the month", " and ".join([f"{n_beds} beds lie where the map has them"] * (n_beds > 0) + [f"{n_walled} between the bends of a street, where nothing says so"] * (n_walled > 0)) + f"; what is planted in them is what gardeners of such a climate plant most ({names}), and each plant's place is invented")
+    if told_beds:
+        w.note("beds told by hand", "inferred", "whoever looked", f"{sum(len(q['stand']) for q in told_beds):,} plants in beds that a place file tells of: " + ", ".join(dict.fromkeys(things.POTTED[q["kind"]]["name"] for q in told_beds)) + "; where in its bed each stands is invented")
     return dict(kinds=kinds, stand=A)
 
 

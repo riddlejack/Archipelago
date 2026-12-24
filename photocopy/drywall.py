@@ -16,7 +16,7 @@ from . import surface
 
 OUT, SPLIT, BACK = .7, .4, 1.4  # metres: the face before the middle of the slope, the last high cell behind it, and how far the top reaches back
 LEAST, MOST, SHORT, GAP, PIECE = .6, 6.5, 8.0, 14.0, 30.0  # metres: the lowest step that is a wall, the highest, the shortest, a gap in one, and the length of one piece of it
-TALL = 2.8  # metres: higher than this nobody stacks loose stones, and the rest of the step is earth above and below
+TALL = 2.0, 2.6  # metres: as high as people stack loose stones as a rule, and at the most; the rest of the step is earth above and below
 
 
 def crests(h: np.ndarray, cell: float, strong: np.ndarray, land: np.ndarray) -> dict | None:
@@ -127,7 +127,7 @@ def lay(w) -> None:
         return
     X, Z = g.centres()
     x0, z0 = float(X.flat[0]), float(Z.flat[0])
-    walls = []
+    walls, rng = [], np.random.default_rng(17)
     for one in chains(p, g.cell):
         v = np.column_stack([x0 + p["at"][one, 1] * g.cell, z0 + p["at"][one, 0] * g.cell, p["d"][one, 1], p["d"][one, 0], p["foot"][one], p["top"][one]])
         v[:, 4:] = ndimage.median_filter(v[:, 4:], (9, 1), mode="nearest")
@@ -137,7 +137,8 @@ def lay(w) -> None:
         v = np.column_stack([np.interp(t, s, q) for q in v.T])
         v[:, 2:4] /= np.maximum(np.hypot(v[:, 2], v[:, 3]), 1e-6)[:, None]
         if LEAST <= np.median(v[:, 5] - v[:, 4]) <= MOST:
-            over = np.maximum(v[:, 5] - v[:, 4] - TALL, 0) / 2
+            wave = np.interp(t, np.arange(0, s[-1] + 24, 12.), rng.uniform(-1, 1, len(np.arange(0, s[-1] + 24, 12.))))  # (built by many hands, and mended by more)
+            over = np.maximum(v[:, 5] - v[:, 4] - TALL[0] - wave * (TALL[1] - TALL[0]), 0) / 2
             v[:, 4] += over
             v[:, 5] -= over
             end = np.sqrt(np.clip(np.minimum(t, s[-1] - t) / 3, 0, 1))  # an end has come down, and runs out within a few steps
