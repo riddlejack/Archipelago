@@ -190,12 +190,17 @@ OF = [("d", re.compile(r"\bdogs?\b|\bhund\b|\bchien\b|\bperro\b|\bcane\b|greyfri
                            r"\bpope\b|\bpapst\b|\bpapa\b|dante|socrates|plato|aristot|homer|caesar|cesare|august(?:us|o)|confucius|孔子|joan of arc|jeanne", re.I))]
 
 
+def known(p: dict) -> str:
+    """All that the map says of whom a statue shows."""
+    t = p.get("tags") or {}
+    return " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+
+
 def of_whom(p: dict) -> str:
     """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
-    t = p.get("tags") or {}
-    said = " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+    t, said = p.get("tags") or {}, known(p)
     if not said:
-        return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
+        return "robed" if p.get("marble") or t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
     return next((k for k, r in OF if r.search(said)), "m")
 
 
