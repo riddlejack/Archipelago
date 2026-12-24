@@ -17,6 +17,7 @@ from . import surface
 STEEP = .55  # metres down in one across the path, from which it needs a wall
 LEAST, MOST = 1.0, 9.0  # metres such a wall is high
 PAVED = {"paved", "concrete", "asphalt", "paving_stones", "sett", "cobblestone", "unhewn_cobblestone", "concrete_plates", "bricks", "stone"}
+SHEER = .9  # metres up in one along the path
 SHORT = 6.0  # metres of it that are worth building
 
 
@@ -66,6 +67,8 @@ def lay(w, before: np.ndarray) -> None:
             if n > 13:  # (no path goes over a knob and back within a dozen metres: that is the cliff beside it)
                 top = ndimage.grey_closing(ndimage.grey_opening(top, 13, mode="nearest"), 13, mode="nearest")
             top = ndimage.gaussian_filter1d(top, 1.5, mode="nearest")
+            # (no stair climbs so: there the map's line leaves the ledge for the cliff, and what holds it up is a guess)
+            on &= ~ndimage.binary_dilation(np.abs(ndimage.uniform_filter1d(np.gradient(top), 5, mode="nearest")) > SHEER, iterations=3)
             sea = np.zeros(n, bool)
             if level is not None:  # a way along the water is a quay: it was laid level, and goes over no rock that the survey has beside it
                 sea = np.max([g.sample(wet.astype(np.float32), *(edge - up * o).T) for o in (1, 2.5, 4)], 0) > .5

@@ -1293,7 +1293,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const turn2 = step(0.5, fract(floor(bay2).mul(0.5))), blue2 = vec3(0.022, 0.066, 0.21), green2 = vec3(0.022, 0.125, 0.082), gold2 = vec3(0.62, 0.38, 0.10);
           const slant = at2.sub(abs(up2.sub(0.5)).mul(0.05)).toVar(), mid2 = step(slant, 0.24), post2 = step(0.43, at2); // the long panel ends in a point
           const ground2 = mix(blue2, green2, abs(mid2.sub(turn2)).max(post2.mul(turn2.oneMinus())));
-          const scrolls = texture(noiseTexture(), vec2(bay2.mul(3.7), up2.mul(0.85))).rg.toVar(), figure = smoothstep(0.075, 0.03, abs(scrolls.x.sub(0.5))).mul(smoothstep(0.42, 0.26, abs(up2.sub(0.5)))).mul(mid2.mul(0.55).add(0.35));
+          const scrolls = texture(noiseTexture(), vec2(bay2.mul(3.7), up2.mul(0.85))).rg.toVar(), figure = mix(float(0.13), smoothstep(0.075, 0.03, abs(scrolls.x.sub(0.5))), smoothstep(0.05, 0.012, dv2)).mul(smoothstep(0.34, 0.20, abs(up2.sub(0.5)))).mul(mid2.mul(0.35).add(0.20)); // (from across a court the dragons are a calm gold bloom: drawn sharp they were a sound wave)
           const rim2 = (q: N, w: number, d: N): N => smoothstep(d.mul(0.7).add(w), float(w).sub(d.mul(0.7)).max(0), abs(q)).mul(min(float(w).mul(2).div(d), 1));
           const gilt = max(max(rim2(slant.sub(0.24), 0.007, du2), rim2(at2.sub(0.43), 0.007, du2)), max(rim2(up2.sub(0.06), 0.03, dv2), rim2(up2.sub(0.94), 0.03, dv2))).toVar(), white2 = max(rim2(slant.sub(0.262), 0.006, du2), rim2(at2.sub(0.41), 0.006, du2));
           col.assign(mix(mix(mix(ground2, gold2, figure), vec3(0.62, 0.60, 0.54), white2.mul(0.85)), gold2, gilt.mul(0.9)).mul(old.mul(0.35).add(0.75)));

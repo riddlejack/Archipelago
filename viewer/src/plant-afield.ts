@@ -1,11 +1,11 @@
 // The country beyond the near ring, as far as plants need to know it: coarser survey and coarser maps, but the same questions
 // with the same answers, so that a visitor who leaves the middle of a world finds brush and heather standing there too.
 import type { Source, WorldDoc } from './load';
-import { BED, SAND, type PlantGround } from './plant-ground';
+import { BED, SAND, salted, type PlantGround } from './plant-ground';
 import type { Terrain } from './terrain';
 
 /** What sowing asks of the ground. */
-export type Soil = Pick<PlantGround, 'classAt' | 'height' | 'slope' | 'mark' | 'built' | 'nearWater' | 'runs' | 'green' | 'shade' | 'feed' | 'beach' | 'blown' | 'wind'>;
+export type Soil = Pick<PlantGround, 'classAt' | 'height' | 'slope' | 'mark' | 'built' | 'nearWater' | 'runs' | 'green' | 'shade' | 'feed' | 'beach' | 'salted' | 'blown' | 'wind'>;
 
 /** The side of the picture from above that is kept to ask colours of, dots. */
 const SIDE = 2048;
@@ -18,6 +18,7 @@ export class Afield implements Soil {
   readonly wind = null;
   private readonly sheets: Sheet[];
   private readonly surf: number;
+  private readonly sea: { level: number; swell: number } | null;
   private readonly coming: Promise<void>[] = [];
   /** the pictures from above are here: until then nobody knows where it is green */
   ready = false;
@@ -26,6 +27,7 @@ export class Afield implements Soil {
     // the ring round the near one, and the one round that; the last is only ever looked at
     this.sheets = terrain.rings.slice(1, 3).map((r) => ({ x0: r.ring.cx - r.ring.half, z0: r.ring.cz - r.ring.half, wide: r.ring.half * 2, classes: r.classTex.image.data as Uint8Array, n: r.ring.classes.n, seen: null, usual: new Float32Array(16).fill(1) }));
     const sea = (doc.water as { sea?: { level: number; swell: number } } | null)?.sea;
+    this.sea = sea ?? null;
     this.surf = sea ? sea.level + 2.2 + sea.swell * 0.9 : doc.ocean ? doc.ocean.level + 3 : -1e9;
   }
 
@@ -88,6 +90,7 @@ export class Afield implements Soil {
   runs(): number { return 0; }
   feed(): number { return 0; }
   blown(): number { return 0; }
+  salted(x: number, z: number): boolean { return salted((u, v) => this.height(u, v), this.classAt(x, z), this.sea, x, z); }
   beach(x: number, z: number): boolean { return this.classAt(x, z) === SAND && this.height(x, z) < this.surf; }
 
   private dot(x: number, z: number): [Sheet, number] | null {
