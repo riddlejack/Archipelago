@@ -1025,9 +1025,28 @@ def deck_height(w, x, z):
     return y
 
 
+def _piers(b) -> list:
+    """Outlines on the plan of the piers of Tower Bridge that stand in the river (greats.py builds them so)."""
+    at = sorted(b.more.get("piers") or [])
+    if b.more.get("build") != "tower bridge" or b.more.get("water", -1e4) < -1e3:
+        return []
+    out, half = [], float(np.median(b.half)) + 11
+    for t in at if len(at) == 2 and at[1] - at[0] > .15 * b.length else (.385 * b.length, .655 * b.length):
+        turn = np.linspace(0, math.pi, 13)
+        c, d = b.at(t, 0), (b.at(t + 1, 0) - b.at(t - 1, 0)) / 2
+        n = b.at(t, 1) - c
+        out.append([tuple(c + d * a + n * v) for a, v in [(10.65 * math.cos(q), half + 7.6 * math.sin(q)) for q in turn] + [(-10.65 * math.cos(q), -half - 7.6 * math.sin(q)) for q in turn]])
+    return out
+
+
 def bare(w, k: np.ndarray) -> np.ndarray:
     """Nothing grows under a deck that lies close over the ground: what a satellite saw green there stands on it, in tubs."""
     g, B = w.grids[0], w.data.get("bridges") or []
+    if feet := [(shapely.Polygon(q).buffer(4), 1) for b in B for q in _piers(b)]:
+        # a pier the map holds as land has a shore of its own round our stone, with bushes and reeds on it. There is none: the tide stands against the wall
+        m = surface.rasterize(feet, g) > 0
+        n = k.shape[0] // m.shape[0]
+        k = np.where(np.kron(m, np.ones((n, n), bool)), surface.BED, k).astype(k.dtype)
     m = surface.rasterize([(b.outline.buffer(.5), 1) for b in B] or [(shapely.box(9e6, 9e6, 9.1e6, 9.1e6), 1)], g) > 0
     if not m.any():
         return k
