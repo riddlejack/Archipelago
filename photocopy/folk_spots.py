@@ -19,7 +19,7 @@ import shapely.ops
 from scipy import ndimage
 
 from . import folk_tables as T
-from . import gatherings, surface
+from . import crush, gatherings, surface
 from .surface import ASPHALT, BED, FIELD, PITCH, SAND, SNOW
 
 MOST = 250  # spots a world may carry
@@ -780,14 +780,14 @@ def shores(L, S, p, a, P):
             n = min(n * (.5 + p.strangers), 2.2)
         want = int(np.clip(math.ceil(n * 2.2), 2, 14))
         near = np.hypot(L.x[r, c], L.z[r, c])
-        pick, tries = [], 0
+        pick, tries, great = [], 0, [q for q in crush.sights(L.w) if crush._far((0, 0), q[0], q[1]) < q[2] + 900]
         while len(pick) < want and tries < 400:
             tries += 1
             i = int(p.rng.integers(len(r)))
             if p.rng.random() > 1 / (1 + (near[i] / 220) ** 2) or p.rng.random() > math.exp(-away[r[i], c[i]] / 90):
                 continue
             x, z = float(L.x[r[i], c[i]]), float(L.z[r[i], c[i]])
-            if any(math.hypot(x - q[0], z - q[1]) < 14 for q in pick):
+            if any(math.hypot(x - q[0], z - q[1]) < 14 for q in pick) or any(crush._far((x, z), b, e) < m for b, e, m in great):
                 continue
             pick.append((x, z, float(_yaw(*_toward(L, keep, x, z)))))
         if pick:

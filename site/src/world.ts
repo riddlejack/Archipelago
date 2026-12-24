@@ -35,7 +35,7 @@ export async function land(app: App, hash: string, work: Improved | null, photo:
   let v: ViewDoc | undefined = app.doc.views?.[0];
   if (work?.view) {
     const p = where(app, work.view.at[0], work.view.at[1]);
-    if (Math.hypot(p.x, p.z) < app.doc.rings[0].half) v = { name: work.name, x: p.x, y: -1e9, z: p.z, yaw: work.view.bearing ?? 0, pitch: 3 };
+    if (Math.hypot(p.x, p.z) < app.doc.rings[0].half) v = { name: work.name, x: p.x, y: work.view.up === undefined ? -1e9 : app.terrain.height(p.x, p.z) + work.view.up, z: p.z, yaw: work.view.bearing ?? 0, pitch: work.view.tilt ?? 3 };
   }
   if (v) { if (!(await show.visit(v, 6))) return; } else {
     const y = app.doc.look ?? 0, n = 130, x = -Math.sin(y * D) * n, z = Math.cos(y * D) * n;

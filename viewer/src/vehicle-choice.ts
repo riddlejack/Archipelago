@@ -44,6 +44,8 @@ function draw(list: [string, number][], r: number): string {
 const dice = (seed: number, salt: number): (() => number) => mulberry(Math.floor(seed * 7919) ^ salt);
 /** what works for its living and has changed little */
 const HEAVY = new Set<CarKind>(['box_truck', 'truck', 'bus', 'minibus', 'tram', 'rickshaw']);
+/** private cars, one as good as another to whoever parks */
+const KERB = new Set<CarKind>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan']);
 const T = (doc: WorldDoc): Partial<TrafficLook> => doc.traffic ?? {};
 /** Vehicles that drive and park like cars; two wheels are placed by scooters.ts, trams run on rails. */
 export const FOUR = new Set<string>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw']);
@@ -109,12 +111,21 @@ export class Choice {
     return l;
   }
 
+  /** A design of some other kind that takes up as much of the kerb, by what is about. */
+  private kindred(kind: CarKind, r: () => number): string | null {
+    const long = SIZES[kind][0], mix = Object.entries(T(this.doc).bodies ?? ANY).filter(([k]) => k !== kind && KERB.has(k as CarKind) && SIZES[k as CarKind][0] < long + 0.25 && SIZES[k as CarKind][0] > long - 0.7);
+    return mix.length ? draw(this.designs(draw(mix, r()) as CarKind), r()) : null;
+  }
+
   look(kind: CarKind, seed: number): Look {
     let k = this.seen.get(seed);
     if (!k) {
-      const r = dice(seed, 0x2f0b4c47), design = draw(this.designs(kind), r()), own = T(this.doc).livery?.[kind];
-      const which = own?.length ? livery(own, seed) : null;
-      this.seen.set(seed, (k = { design, wheel: Math.floor(r() * 64), second: which?.[2] ? hex(which[2]) : -1 }));
+      const r = dice(seed, 0x2f0b4c47), own = T(this.doc).livery?.[kind];
+      let design = draw(this.designs(kind), r());
+      const which = own?.length ? livery(own, seed) : null, wheel = Math.floor(r() * 64);
+      // where there is but one design of a kind, half of them are of another kind as long, or a street of 1995 is a row of one estate car
+      if (this.designs(kind).length < 2 && KERB.has(kind) && r() < 0.5) design = this.kindred(kind, r) ?? design;
+      this.seen.set(seed, (k = { design, wheel, second: which?.[2] ? hex(which[2]) : -1 }));
       if (this.seen.size > 4000) this.seen.clear();
     }
     return k;
@@ -130,6 +141,11 @@ export class Choice {
       if (from.length > 1 && !HEAVY.has(c.kind) && c.kind !== 'taxi') {
         const r = dice(c.seed, 0x3c6ef372);
         for (let i = 0; i < 6 && like(look.design); i++) { const d = draw(from, r()); if (like(d) < like(look.design)) look.design = d; }
+      }
+      // of some kinds there was one design in those years: then another kind that takes up as much of the kerb, by what is about
+      if (like(look.design) && KERB.has(c.kind)) {
+        const r = dice(c.seed, 0x51ed270b);
+        for (let i = 0; i < 8 && like(look.design); i++) { const d = this.kindred(c.kind, r); if (d && like(d) < like(look.design)) look.design = d; }
       }
       const at = cell(c.x, c.z);
       if (!cells.has(at)) cells.set(at, []);
