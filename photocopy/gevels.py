@@ -23,11 +23,16 @@ HABITS = {
 
 def wanted(j, ts, ys, L: float, front: bool, rng) -> str:
     """What the gable of this wall ends in; nothing where the wall has none, or the house none of these."""
-    habit = HABITS.get(j.family.name)
-    if not habit or not front or not j.near or j.plan or j.min_height or not 3.2 <= L <= 12 or not 3 <= len(ts) <= 5 or j.height > 27 or (j.tags.get("told") or {}).get("kept"):
+    told = j.tags.get("told") or {}
+    habit, asked = HABITS.get(j.family.name), told.get("gable")
+    if not (habit or asked) or asked == "plain" or not front or not j.near or j.plan or j.min_height or not 3.2 <= L <= 12 or not 3 <= len(ts) <= 5 or j.height > 27 or told.get("kept"):
         return ""
     top = int(np.argmax(ys))
-    if not .3 < ts[top] < .7 or ys[top] - max(ys[0], ys[-1]) < 1.3 or abs(ys[0] - ys[-1]) > 1.0 or rng.random() > habit[0]:
+    if not .3 < ts[top] < .7 or ys[top] - max(ys[0], ys[-1]) < 1.3 or abs(ys[0] - ys[-1]) > 1.0:
+        return ""
+    if asked:
+        return asked
+    if rng.random() > habit[0]:
         return ""
     names, w = zip(*habit[1].items())
     kind = str(rng.choice(names, p=np.array(w) / sum(w)))

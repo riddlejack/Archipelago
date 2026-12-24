@@ -37,6 +37,13 @@ def test_most_canal_houses_have_one_and_each_keeps_its_own():
     assert np.array_equal(a[0], b[0])
 
 
+def test_a_place_can_say_which():
+    j = house("london stock")
+    for kind in ("step", "bell", "plain"):
+        said = B.replace(j, tags={"told": {"gable": kind}})
+        assert gevels.wanted(said, [0, .5, 1], [12, 16, 12], 5.6, True, np.random.default_rng(1)) == ("" if kind == "plain" else kind)
+
+
 def test_other_houses_have_none():
     j = house()
     assert not gevels.wanted(B.replace(j, near=False), [0, .5, 1], [12, 16, 12], 5.6, True, np.random.default_rng(1))
