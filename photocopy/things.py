@@ -27,6 +27,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             [wide, proud] a moulding round its head, down to where the arch springs, and with "sides": true to its foot. `bend` curves a wall round a middle so many metres
             behind it (as long as `from` to `to`; a full ring of radius 5 is 31.4 long)
     clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; it tells the world's own hour, or "time" [hour, minute]
+    figure  a carved statue `tall` from its feet up, on `at` [x, y, z], looking to the front; `who`: cross (a robed man with a cross), blessing (an arm raised, a book), scholar
+            (a book), keys (two great keys), praying (a woman, hands folded), coat (a man of the last centuries), rider, dog or lion. Nobody's likeness; its plinth is a block
     jet     water thrown from `from` [x, y, z] to `to`, `tall` over the higher of the two at its top, `wide` at its foot
     flowers a bed planted full: the outline `line` [[x, z], ...] on `foot`, cushions `wide` across and `tall`, in the `colours` of its blossom, leaves in `colour`
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
@@ -76,6 +78,7 @@ KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the li
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 FLAGS = {p.stem for p in (Path(__file__).parent / "web" / "flags").glob("*.webp")} | {p.stem for p in (Path(__file__).parents[1] / "viewer" / "public" / "flags").glob("*.webp")}  # whose flags there are
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
+FIGURES = {"cross": "0", "blessing": "1", "scholar": "2", "keys": "3", "praying": "4", "coat": "m", "rider": "r", "dog": "d", "lion": "l"}  # whom a figure may show: its name in library/make/carved.py
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
 
 
@@ -195,6 +198,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
         "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
         "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
+        "figure": ({"who": among(*FIGURES), "tall": size(30)}, {"at": at3}),
         "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3)}),
         "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
         "screen": ({"size": several(size(), size(TALL)), "shows": among(*SHOWS)}, {"at": at3}),
@@ -701,6 +705,10 @@ def _part(p: dict) -> K.Kit:
         _letters(M, p)
     elif s == "clock":
         _clock(M, at if len(at) == 3 else (0, 0, 0), float(p["wide"]), p.get("time", (10, 10)))
+    elif s == "figure":
+        who, h = FIGURES[p["who"]], float(p["tall"])
+        k = h * (2 if who in "lr" else 1)  # the long ones are kept at half their size
+        o.carved(M, ("n" if p.get("times", {}).get("n", 1) <= 4 else "f") + who, own, at[1] if len(at) == 3 else 0.0, (0, 1), (k, k, k), BLANK)
     elif s == "flowers":
         own = tuple(shapely.Polygon(p["line"]).centroid.coords[0])
         _flowers(M, [[float(q) for q in v] for v in p["line"]], float(p.get("foot", 0)), float(p["tall"]), float(p.get("wide", .5)), p["colours"])
