@@ -2117,6 +2117,52 @@
     "Juniperus chinensis*"
    ]
   },
+  "cupressus-sempervirens-clipped": {
+   "name": "clipped cypress",
+   "latin": "Cupressus sempervirens clipped",
+   "kind": "tree",
+   "look": "cypress",
+   "h": 3.6,
+   "r": 0.48,
+   "sprays": 2600,
+   "leaf": [
+    0.0654,
+    0.1144,
+    0.0453
+   ],
+   "twig": [
+    0.0868,
+    0.0657,
+    0.0331
+   ],
+   "gloss": 0.4,
+   "through": 0.15,
+   "base": 0.04,
+   "dry": false,
+   "bark": [
+    [
+     0.1946,
+     0.1529,
+     0.1195
+    ],
+    [
+     0.0395,
+     0.0296,
+     0.0232
+    ]
+   ],
+   "scan": "cedar",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 588369,
+   "cover": 0.52,
+   "for": []
+  },
   "delonix-regia": {
    "name": "royal poinciana",
    "latin": "Delonix regia",
@@ -4930,7 +4976,7 @@
    ],
    "gloss": 0.4,
    "through": 0.2,
-   "base": 0.52,
+   "base": 0.45,
    "dry": false,
    "bark": [
     [
