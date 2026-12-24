@@ -231,7 +231,7 @@ export class App {
     await breath();
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     await breath();
-    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts);
+    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts, this.q.get('roofs') !== 'houses');
     await breath();
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     await breath();

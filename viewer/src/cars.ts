@@ -13,6 +13,7 @@ import { plateStyle, type PlateStyle } from './vehicle-plates';
 import { carMaterial, glassMaterial, shared, toCar, toWorld, wall, type Shared } from './cars-material';
 import { adds } from './casters';
 import { drop } from './vehicle-street';
+import { FOR_FIRST, FOR_SECOND, MOVE_LAST, MOVE_THIRD, SunMaps } from './sun-maps';
 import { lampLight } from './lamplight';
 import { metres } from './photo';
 import type { WorldDoc } from './load';
@@ -41,9 +42,18 @@ export interface CarAt {
 /** Metres to which each level reaches: far, middle, near, and a speck; at a field of view of fifty degrees. (The far one has flat, blotched flanks
  *  for anybody nearer than some sixty metres.) */
 const REACH = [120, 65, 11, 600], SHADED = 260, LAMPS = 1500;
+/** Parked cars drawn with the middle shape at most (20,000 triangles with its wheels): the nearest. A street has some sixty; an open garage has five
+ *  hundred, one deck over the other, and was ten million triangles and as many again of shadow. `?garage=all` for every one within reach. */
+const MIDDLE = 80;
 const UNASKED = 2;
 /** floats an instance: carA to carD of cars-material.ts */
 const F = 16, NAMES = ['carA', 'carB', 'carC', 'carD'];
+
+/** What a car throws its shadow with, by the sun's map it falls into: 2.5, 7, 21 and 70 cm a pixel. The middle shape has 15,000 triangles, the far one
+ *  2,300, the speck 900; in the first map only those that lie in it throw the middle one's: from further off, an
+ *  open garage up in the sun, it is the far one's. `?carshadow=all`: every car within reach into all
+ *  four maps, with the middle shape or the far one, whichever is drawn next plainer than the one seen. */
+const CAST = [1, 0, 3, 3], INTO = [FOR_FIRST, FOR_SECOND, MOVE_THIRD, MOVE_LAST];
 
 const lin = new THREE.Color();
 const frac = (v: number) => v - Math.floor(v);
@@ -54,6 +64,9 @@ class Slots {
   buffer!: THREE.InstancedInterleavedBuffer;
   n = 0;
   kept = 0;
+  /** which parked cars are in it, as a number that is different for others (`Cars.cast`) */
+  who = 0;
+  sent = -1;
   constructor(readonly mesh: THREE.Mesh, private readonly names: string[], readonly over: THREE.Mesh | null = null) {
     for (const m of [mesh, over]) if (m) { m.frustumCulled = false; m.visible = false; }
   }
@@ -75,6 +88,7 @@ class Slots {
       m.geometry = g;
     }
     this.n = this.kept = 0;
+    this.sent = -1;
   }
 
   /** Send what changed, and draw `n` of them. */
@@ -93,6 +107,8 @@ class Slots {
 }
 
 interface Fleet { info: Design; wheels: string[]; levels: Slots[] }
+/** one that may throw a shadow: its design, the level it is drawn at, and where its record lies */
+interface Thrower { f: Fleet; look: Look; l: number; from: Float32Array; o: number; at: CarAt; turn: number }
 
 export class Cars {
   readonly group = new THREE.Group();
@@ -124,6 +140,9 @@ export class Cars {
   private hid = new Uint8Array(0);
   private readonly from = new THREE.Vector3(1e9, 0, 0);
   private had = 0;
+  /** how far the middle shape reaches where many cars stand together */
+  private middle = Infinity;
+  garage = new URLSearchParams(globalThis.location?.search ?? '').get('garage') === 'all';
 
   private constructor(sky: Sky, doc: WorldDoc, private readonly kit: Kit, private readonly walls: Walls) {
     const cc = (doc.place.cc ?? '').toUpperCase(), tar = doc.roads?.tar ?? [0.10, 0.098, 0.095];
@@ -160,6 +179,7 @@ export class Cars {
     this.from.set(1e9, 0, 0);
     this.parked.forEach(({ at, look }, i) => { void this.fetch(look.design); this.record(at, look, this.facts, i * F); });
     this.patches.room(list.length + 256);
+    this.casts.forEach((s) => { s.sent = -1; });
     this.stale = true;
   }
 
@@ -197,19 +217,6 @@ export class Cars {
       s.room(32);
       return s;
     });
-    // Shadows come from one level plainer: near cars throw the middle one's, drawn for that alone, and middle cars follow the
-    // far ones in their list and are drawn only then.
-    const near = new Slots(new THREE.Mesh(levels[1].mesh.geometry, levels[1].mesh.material), NAMES);
-    near.room(32);
-    this.group.add(near.mesh);
-    levels.push(near);
-    for (const s of [levels[0], near]) if (s) {
-      const geo = () => s.mesh.geometry as THREE.InstancedBufferGeometry;
-      let shown = 0;
-      s.mesh.castShadow = true;
-      s.mesh.onBeforeShadow = () => { shown = geo().instanceCount; geo().instanceCount = s.n; };
-      s.mesh.onAfterShadow = () => { geo().instanceCount = shown; };
-    }
     return levels;
   }
 
@@ -276,20 +283,68 @@ export class Cars {
   }
 
   /** The four wheels of a car in `level`, turned as far as it has come. */
-  private roll(f: Fleet, look: Look, level: number, a: Float32Array, o: number, turn: number, steer: number): void {
-    const s = this.rims.get(f.wheels[look.wheel % f.wheels.length])![level], d = f.info, [way, inward] = this.steered(d, steer);
+  private roll(f: Fleet, look: Look, level: number, a: Float32Array, o: number, turn: number, steer: number, map = -1): void {
+    const own = this.rims.get(f.wheels[look.wheel % f.wheels.length])!, s = map < 0 ? own[level] : this.shadeOf(own, map, level), d = f.info, [way, inward] = this.steered(d, steer);
     if (d.axles[0] > d.zf) return; // on rails
     d.axles.forEach((z, i) => {
       const lone = d.three && !i;
       for (const e of lone ? [1] : [1, -1]) {
         if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
         const q = s.n++ * F, t = s.data;
+        s.who = (Math.imul(s.who, 31) + o / F + 1) | 0;
         for (let j = 0; j < 8; j++) t[q + j] = a[o + j];
         t[q + 8] = lone ? d.wheelW / 2 : (d.wheelX - (i ? 0 : inward)) * e; t[q + 9] = d.wheelR; t[q + 10] = z; t[q + 11] = d.wheelR / 0.33;
         t[q + 12] = turn * e + look.wheel + i * 2 + e; t[q + 13] = i ? 0 : -way; t[q + 14] = d.wheelW / 0.215; t[q + 15] = 0;
       }
     });
   }
+
+  /** The list of those that throw the shape of one level into one of the sun's maps. */
+  private shadeOf(levels: Slots[], map: number, level: number): Slots {
+    let all = this.shades.get(levels);
+    if (!all) this.shades.set(levels, (all = []));
+    let s = all[map * 4 + level];
+    if (!s) {
+      const { geometry, material } = levels[level].mesh;
+      s = all[map * 4 + level] = new Slots(new THREE.Mesh(geometry, material), NAMES);
+      s.room(16);
+      s.mesh.castShadow = true;
+      s.mesh.layers.set(INTO[map]);
+      this.group.add(s.mesh);
+      this.casts.push(s);
+    }
+    return s;
+  }
+  castAll = new URLSearchParams(globalThis.location?.search ?? '').get('carshadow') === 'all';
+  private readonly shades = new Map<Slots[], Slots[]>();
+  private readonly casts: Slots[] = [];
+  private readonly still: Thrower[] = [];
+  private readonly going: Thrower[] = [];
+  private went = new Float32Array(0);
+  private readonly eye = new THREE.Vector3();
+
+  /** Every car into the maps its shadow falls in, which change with each step and turn of the eye. */
+  private cast(): void {
+    const sun = this.k.sky.sun.shadow as unknown, maps = sun instanceof SunMaps ? sun : null;
+    for (const s of this.casts) s.n = s.who = 0;
+    const e = this.eye, near = maps ? maps.first + 6 : Infinity;
+    const put = (list: Thrower[]) => list.forEach(({ f, look, l, from, o, at, turn }) => {
+      const d = f.info, on = this.castAll ? 15 : maps ? maps.stands(at.x, at.y, at.z, d.high, Math.max(d.zf, -d.zr)) : 5;
+      for (let m = 0; m < 4; m++) if (on & (1 << m)) {
+        const shape = this.castAll ? Math.min(l, 1) : m ? CAST[m] : l && Math.hypot(at.x - e.x, at.y - e.y, at.z - e.z) < near ? 1 : 0, s = this.shadeOf(f.levels, m, shape);
+        if ((s.n + 1) * F > s.data.length) { this.more.add(s); continue; }
+        s.data.set(from.subarray(o, o + F), s.n++ * F);
+        s.who = (Math.imul(s.who, 31) + o / F + 1) | 0;
+        if (shape === 1) this.roll(f, look, 1, from, o, turn, at.steer ?? 0, m);
+      }
+    });
+    put(this.still);
+    // (the parked ones' records are on the card already as long as the same cars are in the list)
+    const had = this.casts.map((s) => { s.kept = s.n; return s.who; });
+    put(this.going);
+    this.casts.forEach((s, i) => { const who = had[i] ?? 0; s.send(who !== s.sent); s.sent = who; });
+  }
+
   /** lists that turned out too short: they grow before the next frame, which is drawn again whole */
   private readonly more = new Set<Slots>();
 
@@ -313,13 +368,15 @@ export class Cars {
     this.k.unit.value = 0.32 / this.k.sky.exposure;
     // under an open sun most of the light is the sun's, and a car keeps only the sky's from the ground beside it
     this.shade.value.set(1 - 0.62 * Math.min(1, (this.k.sky.day.value as number) * (this.k.sky.sun.intensity > 1 ? 1 : 0)), 0);
+    this.eye.copy(camera.position);
     const e = camera.position, dir = camera.getWorldDirection(new THREE.Vector3()), dt = Math.min(0.25, Math.max(0, time - this.lastTime));
     this.lastTime = time;
-    const zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), [far, mid, near, end] = REACH.map((r) => r * zoom);
+    const zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), [far, reach, near, end] = REACH.map((r) => r * zoom);
+    let mid = Math.min(reach, this.middle);
     for (const s of this.more) { s.room((s.data.length / F) * 2); this.stale = true; }
     this.more.clear();
     const all = this.stale || this.last.distanceTo(e) > (this.last.y - e.y > 8 ? 4 : 1) || this.lastDir.dot(dir) < 0.995 || this.lastFov !== camera.fov;
-    if (!all && !this.moving.length && !this.had) return;
+    if (!all && !this.moving.length && !this.had) return void this.cast();
     const half = Math.min(Math.PI, Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect)) + 0.14), cosH = Math.cos(half);
     /** which level a car gets, or -1 */
     const level = (x: number, y: number, z: number): number => {
@@ -333,13 +390,14 @@ export class Cars {
     this.halos.room(this.moving.length + 32);
 
     const every = [...this.fleets.values()].flatMap((f) => f.levels).concat([...this.rims.values()].flatMap((r) => [r[1], r[2]]));
-    const put = (at: CarAt, look: Look, from: Float32Array, o: number, turn: number): void => {
+    const put = (at: CarAt, look: Look, from: Float32Array, o: number, turn: number, list: Thrower[]): void => {
       const f = this.fleets.get(look.design), l = f ? level(at.x, at.y, at.z) : -1;
       if (!f || l < 0) return;
       const s = f.levels[l];
       if ((s.n + 1) * F > s.data.length) { this.more.add(s); return; }
       s.data.set(from.subarray(o, o + F), s.n++ * F);
       if (l === 1 || l === 2) this.roll(f, look, l, from, o, turn, at.steer ?? 0);
+      if (l < 3) list.push({ f, look, l, from, o, at, turn });
       if (shaded(at.x, at.z)) this.patch(f.info, from, o, at.steer ?? 0);
     };
     if (all) {
@@ -348,6 +406,7 @@ export class Cars {
       this.lastDir.copy(dir);
       this.lastFov = camera.fov;
       for (const s of every) s.n = 0;
+      this.still.length = 0;
       if (this.last.distanceTo(this.from) > 0.01) {
         this.from.copy(e);
         if (this.hid.length !== this.parked.length) this.hid = new Uint8Array(this.parked.length);
@@ -355,10 +414,17 @@ export class Cars {
       }
       this.patches.n = 0;
       // (whether a house hides it is asked of those alone that lie in the picture)
-      this.parked.forEach(({ at, look }, i) => {
-        if (level(at.x, at.y, at.z) < 0) return;
+      const shown = (at: CarAt, i: number): boolean => {
+        if (level(at.x, at.y, at.z) < 0) return false;
         if (this.hid[i] === UNASKED) this.hid[i] = this.walls.hides(e, at) ? 1 : 0;
-        if (!this.hid[i]) put(at, look, this.facts, i * F, 0);
+        return !this.hid[i];
+      };
+      const close: number[] = [];
+      mid = reach;
+      if (!this.garage) this.parked.forEach(({ at }, i) => { const L = Math.hypot(at.x - e.x, at.y + 0.7 - e.y, at.z - e.z); if (L < reach && shown(at, i)) close.push(L); });
+      this.middle = mid = close.length > MIDDLE ? close.sort((a, b) => a - b)[MIDDLE] : reach;
+      this.parked.forEach(({ at, look }, i) => {
+        if (shown(at, i)) put(at, look, this.facts, i * F, 0, this.still);
       });
       for (const s of every) s.kept = s.n;
       this.patches.kept = this.patches.n;
@@ -369,13 +435,15 @@ export class Cars {
 
     this.beams.n = this.halos.n = 0;
     const dark = this.k.sky.darkness.value as number;
+    this.going.length = 0;
+    if (this.went.length < this.moving.length * F) this.went = new Float32Array(this.moving.length * F * 2);
     this.moving.forEach((c, i) => {
       const look = this.choice.look(c.kind, c.seed), f = this.fleets.get(look.design);
       if (!f) { void this.fetch(look.design); return; }
       const sp = f.info;
       this.turn[i] = ((this.turn[i] ?? 0) + (c.speed * dt) / sp.wheelR) % (Math.PI * 2);
-      this.record(c, look, this.one, 0);
-      if (level(c.x, c.y, c.z) >= 0 && !this.behind(e, c, i)) put(c, look, this.one, 0, this.turn[i]);
+      this.record(c, look, this.went, i * F);
+      if (level(c.x, c.y, c.z) >= 0 && !this.behind(e, c, i)) put(c, look, this.went, i * F, this.turn[i], this.going);
       const L = Math.hypot(c.x - e.x, c.y - e.y, c.z - e.z);
       if (!c.lights || dark < 0.02 || L > LAMPS * zoom) return;
       for (const g of L < (this.moving.length < 40 ? 900 : 220) * zoom ? // on an empty road at night the light on the road is all there is to see
@@ -388,27 +456,13 @@ export class Cars {
     });
     this.had = this.moving.length;
 
-    for (const [lo, md, hi, sp, cast] of [...[...this.fleets.values()].map((f) => f.levels), ...this.rims.values()]) {
-      const again = (to: Slots, from: Slots): number => {
-        const shown = to.n, fit = Math.min(from.n, to.data.length / F - shown);
-        if (fit < from.n) this.more.add(to);
-        to.data.set(from.data.subarray(0, fit * F), shown * F);
-        to.n = shown + fit;
-        return shown;
-      };
-      cast.n = 0;
-      cast.send(true, again(cast, hi));
-      if (lo) lo.send(all, again(lo, md));
-      sp?.send(all);
-      hi.send(all);
-      md.send(all);
-    }
+    for (const s of every) s.send(all);
+    this.cast();
     this.patches.send(all);
     this.beams.send(true);
     this.halos.send(true);
     if (this.more.size) this.update(camera, time);
   }
-  private readonly one = new Float32Array(F);
 
   dispose(): void {
     this.k.sheet.dispose();
