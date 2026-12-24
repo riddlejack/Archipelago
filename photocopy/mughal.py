@@ -298,7 +298,7 @@ def _cusped(mid: float, half: float, foot: float, tall: float, lobes: int = 5):
     line = shapely.LineString([(mid + x, foot + tall - .9 * half + y) for x, y in q] + [(mid - x, foot + tall - .9 * half + y) for x, y in q[-2::-1]])
     under = shapely.Polygon([(mid - half, foot), *line.coords[::-1], (mid + half, foot)]).buffer(0)
     r = line.length / lobes * .54
-    cups = shapely.union_all([line.interpolate((i + .5) / lobes, True).buffer(r, 3) for i in range(lobes)])
+    cups = shapely.union_all([line.interpolate((i + .5) / lobes, normalized=True).buffer(r, 3) for i in range(lobes)])
     return under.buffer(-.36 * r).union(cups.intersection(under)).union(shapely.box(mid - half, foot, mid + half, foot + tall - .9 * half)).intersection(under)
 
 

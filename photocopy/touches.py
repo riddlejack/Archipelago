@@ -56,7 +56,7 @@ ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "brick
 PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
 SIDES = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 LAMPS = ("acorn", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
-GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "sand", "grass")  # as mappers call them
+GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "sand", "grass", "water")  # as mappers call them; "water" is a pool or a canal with built edges, in the place of what the map draws there
 
 
 def read(folder: Path) -> tuple[list[dict], list[str]]:
@@ -121,6 +121,7 @@ def stories(w) -> list[dict]:
 def correct(w) -> None:
     """Before anything is built: facts and roads."""
     w.data.pop("grounds", None)
+    w.data.pop("pools", None)
     w.data.pop("lamps", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
     for t in sorted(w.data.get("touches") or [], key=lambda t: ("block" in t) + 2 * ("road" in t and "within" in t)):  # what is said of one block goes before what is said of the whole street, and of a stretch of it before both
@@ -138,7 +139,10 @@ def correct(w) -> None:
         elif "patch" in t:
             x, z = _at(w, t["patch"])
             p = shapely.make_valid(shapely.Polygon([(x + float(a), z + float(b)) for a, b in t["line"]]))
-            w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
+            if t["laid"] == "water":
+                w.data.setdefault("pools", []).append(p)
+            else:
+                w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
         elif "lamps" in t:
             x, z = _at(w, t["lamps"])
             how = {k: t[k] for k in ("sort", "colour", "letters") if k in t}

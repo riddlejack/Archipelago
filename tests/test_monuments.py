@@ -49,7 +49,7 @@ def test_a_bar_of_stone_is_no_steel_member():
     k, P, N, T = made(bar | {"of": "stone"})
     assert not k.members and len(T) == 12 and np.allclose(np.ptp(P, 0), (6, 0.2, 0.4))
     assert (((P - (3, 1, 0)) * N).sum(1) > 0).all()
-    assert len(made(bar | {"of": "metal"})[0].members) == 1
+    assert len(things.make([bar | {"of": "metal", "colour": "#444444"}]).members) == 1
 
 
 def test_the_same_ruin_each_time():
@@ -95,3 +95,12 @@ def test_a_row_of_spouts_is_not_the_canal_it_stands_in(monkeypatch):
     assert not things.covered(spouts, canal)
     assert things.covered(fountain, shapely.box(-5, -5, 5, 5)) and things.covered(fountain, shapely.Point(5, 0).buffer(.5))
     assert not things.covered(fountain, canal)
+    assert things.covered(spouts, shapely.Point(1, 20).buffer(1.5))  # but the map's own fountains in that canal give way to them
+
+
+def test_a_told_pool_takes_the_place_of_the_maps():
+    from photocopy import touches, water
+
+    assert "water" in touches.GROUND
+    pool = dict(cls="basin", kind="human_made", poly=shapely.box(-3, -500, 3, 500), id="told/0.0/0.0")
+    assert water._basin(pool) and not water._basin({**pool, "cls": "river", "kind": "river"})
