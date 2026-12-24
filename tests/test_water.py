@@ -306,3 +306,18 @@ def test_a_pool_is_level_and_reaches_in_under_its_fall():
     assert not now[z < -5].any()  # and not up the cliff
     at = float(np.median(level[near]))
     assert (sheet[1::2, 1] < at).all() and (sheet[::2, 1] == 50).all() and f["foot"][1] <= at  # the water comes down into it
+
+
+def test_a_bend_is_deep_under_its_outer_bank():
+    n, c = 200, 1.0
+    x, z = np.meshgrid(np.arange(n) - 20.0, np.arange(n) - 20.0)
+    r = np.hypot(x, z)
+    m = (r > 80) & (r < 120)  # forty metres wide, a hundred metres round
+    d = np.where(m, np.minimum(r - 80, 120 - r), 0)
+    for way in (1, -1):  # whichever way it runs
+        deep = water._bends(m, d, np.full(m.shape, 40.0), way * -z / np.maximum(r, 1), way * x / np.maximum(r, 1), c)
+        mid = (x > 30) & (z > 30)
+        assert np.median(deep[mid & (r > 108) & m]) > 1.5 > 1 > np.median(deep[mid & (r < 88) & m])
+    straight = np.abs(x - 80) < 20
+    d = np.where(straight, 20 - np.abs(x - 80), 0)
+    assert np.allclose(water._bends(straight, d, np.full(m.shape, 40.0), np.zeros(m.shape), np.ones(m.shape), c)[60:140], 1, atol=.05)

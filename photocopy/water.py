@@ -584,6 +584,29 @@ def _rough(g, shape) -> np.ndarray:
     return a / a.std() * .8 + b / b.std() * .4
 
 
+def _bends(m: np.ndarray, d: np.ndarray, width: np.ndarray, fx, fz, cell: float) -> np.ndarray:
+    """How many times deeper than on a straight reach a river lies at each cell. In a bend it digs under its outer bank and shelves toward
+    the inner one, the more the tighter it turns: two to three times the mean (Thorne, over some hundred bends)."""
+    if m.sum() < 9 or width[m].max() < 12:
+        return np.ones(m.shape, np.float32)
+    W = float(np.median(width[m & (width > 12)]))
+    f = np.hypot(fx, fz)
+    some = m & (f > 1e-7)
+    soft = max(.45 * W / cell, 1)
+    den = ndimage.gaussian_filter(some.astype(np.float32), soft) + 1e-6
+    tx, tz = (ndimage.gaussian_filter(np.where(some, q / np.maximum(f, 1e-9), 0).astype(np.float32), soft) / den for q in (fx, fz))
+    n = np.maximum(np.hypot(tx, tz), .05)
+    tx, tz = tx / n, tz / n
+    turn = np.gradient(tz, cell, axis=1) - np.gradient(tx, cell, axis=0)  # one over the radius, more than nought where it turns from x to z
+    turn = np.where(m, ndimage.gaussian_filter(np.where(m, turn, 0), soft) / den, 0)
+    tight = 1 / np.maximum(np.abs(turn), 1e-6) / np.maximum(width, 4)
+    most = np.where(tight < 14, 2.07 - .19 * np.log(np.clip(tight - 2, .05, 12)), 1.6) * np.clip((16 - tight) / 8, 0, 1)
+    gx, gz = np.gradient(ndimage.gaussian_filter(d, max(1.5, 3 / cell)), cell, axis=1), np.gradient(ndimage.gaussian_filter(d, max(1.5, 3 / cell)), cell, axis=0)
+    side = np.clip((-tz * gx + tx * gz) * np.sign(turn), -1, 1) * np.clip(1 - 2 * d / np.maximum(width, 1), 0, 1)  # out from the middle toward the outer bank
+    more = 1 + np.maximum(most - 1, 0) * np.where(side > 0, .35 + side, .35 + 1.2 * side)
+    return np.where(m, ndimage.gaussian_filter(np.where(m, more, 1), max(1, .06 * W / cell)).clip(.4, 2.8), 1).astype(np.float32)
+
+
 def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndarray:
     """How deep the bed lies d metres out: the bank's slope carried on, easing into the deepest it gets."""
     return most * -np.expm1(-(d * bank) / np.maximum(most, .05))
@@ -842,6 +865,7 @@ def fill(w) -> None:
             for f in over:
                 least = np.maximum(least, .06 * f["high"] * np.exp(-((np.hypot(x - f["foot"][0], z - f["foot"][2]) / (4 + f["wide"] * .5 + .15 * f["high"])) ** 2)))
             most = np.where(runs, np.minimum(most, least), most)
+            most = most * _bends(runs & wet & ~sea, d, width, fx, fz, g.cell)
         bank = np.where(runs, np.clip(s * .7, .035, .8), np.clip(s * .7, .05, 1.2))
         deep = _depth(d, bank, most)
         if sea.any():
