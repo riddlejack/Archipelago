@@ -40,7 +40,7 @@ export async function land(app: App, hash: string, work: Improved | null, photo:
     const y = app.doc.look ?? 0, n = 130, x = -Math.sin(y * D) * n, z = Math.cos(y * D) * n;
     await show.rig.fly({ position: [x, Math.max(app.terrain.height(0, 0), app.terrain.height(x, z)) + 48, z], yaw: y, pitch: -16, roll: 0, vfov: 45 }, 'air', 5);
   }
-  show.ui.tip(touch ? 'Drag to look round. Tap the ground to walk there.' : 'Drag to look round, W A S D to walk, click the ground to go there.');
+  show.ui.tip(touch ? 'Drag to look around. Tap the ground to walk there.' : 'Drag to look around, W A S D to walk, click the ground to go there.');
   setTimeout(() => show.ui.tip(null), 8000);
 }
 
