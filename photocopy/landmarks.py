@@ -220,7 +220,7 @@ def know(w, raw) -> dict[int, dict]:
         for t, f in hints.get(i, []):
             if t in ("bell tower", "castle tower", "minaret", "observation") and A > max(170, 2.2 * f.geom.area) and f.geom.geom_type != "Point":
                 continue  # a tower inside something larger
-            if k in (None, "church", "castle") and (A < 260 or t == "lighthouse"):
+            if k in (None, "church", "castle") and (A < 260 or t == "lighthouse" or t == "castle tower" and A < 700 and k is None):  # (a bastion is broad)
                 k = t
         got = names.get(i, [])
         if k is None and got and c in (None, "service", "public", "house"):
