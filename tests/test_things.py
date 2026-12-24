@@ -57,6 +57,22 @@ def test_ground_that_a_told_wall_holds_up_does_not_come_out_through_it():
     assert things._base(w, 0.0, -8.0) == 6
 
 
+def test_of_a_wall_surveyed_and_told_the_told_one_stands():
+    g = Grid(80, 160)
+    wall = {"is": "wall", "of": "stone", "colour": "#b5ab98", "from": [-20, 0], "to": [20, 0], "foot": -.1, "tall": 6, "thick": .4}
+    def left(run, **more):
+        w = SimpleNamespace(data={"touches": [{"thing": "Terrace", "at": "0,0", "parts": [{**wall, **more}]}], "embanked": [run]}, grids=[g], ground=[np.zeros((160, 160), np.float32)],
+                            frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+        things.faced(w)
+        return w.data["embanked"]
+    run = lambda *q, top=5.0: (np.array(q, float), np.full(len(q), top), np.zeros(len(q)), False, False)
+    (q, top, foot, *_), = left(run((-15, .6), (0, -.5), (35, .3)))  # a step off, and it goes on past the end of the told one
+    assert 19 < q[0, 0] < 23 and q[-1, 0] == 35 and len(q) == len(top) == len(foot) and (top == 5).all()
+    assert len(left(run((-15, .6), (15, .6)))) == 0
+    for kept in (left(run((-15, 5), (15, 5))), left(run((0, -12), (.5, 12))), left(run((-15, .6), (15, .6), top=9.0)), left(run((-15, .6), (15, .6)), holes={"wide": 2, "tall": 3, "foot": 1, "every": 4})):
+        assert len(kept) == 1 and len(kept[0][0]) == 2
+
+
 def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it():
     g = Grid(80, 160)
     x, z = g.centres()

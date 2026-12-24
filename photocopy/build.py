@@ -1538,6 +1538,7 @@ def build(w: World, log=None) -> World:
     embank.joined(w)
     embank.again(w)
     embank.sharp(w)
+    things.faced(w)
     water.stumps(w)
     things.floors(w)
     _classes(w)
