@@ -3,7 +3,7 @@
 //   --built is what `photocopy publish` made: worlds/, files/ and atlas.json
 //   --beside lays that into a folder of its own instead, called "Finished places", for a download that would be too large in one: it is found when it lies beside OUT
 // OUT/site is what a host serves. "Open Photocopy.command" (macOS, Linux) and "Open Photocopy.bat" (Windows) serve it here and open the browser.
-import { chmod, cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,7 +20,12 @@ if (await stat(join(arg('data'), 'half')).catch(() => null)) await cp(join(arg('
 if (await stat(join(arg('data'), 'tall')).catch(() => null)) await cp(join(arg('data'), 'tall'), join(site, 'data', 'tall'), { recursive: true }); // the towers behind the drafts
 for (const d of ['worlds', 'earth']) if (arg(d) && await stat(arg(d)).catch(() => null)) await cp(arg(d), join(site, d), { recursive: true });
 // what `photocopy publish` laid out: worlds/, files/ and atlas.json beside each other, as they name one another
-for (const d of ['worlds', 'files', 'atlas.json']) if (arg('built') && await stat(join(arg('built'), d)).catch(() => null)) await cp(join(arg('built'), d), join(apart ?? site, d), { recursive: true });
+for (const d of ['worlds', 'files', 'atlas.json']) if (arg('built') && await stat(join(arg('built'), d)).catch(() => null)) await cp(join(arg('built'), d), join(apart ?? site, d), { recursive: true, ...(apart ? { filter: (f) => !f.endsWith('.half.webp') } : {}) });
+// (a download is opened on a computer, which has no use for the small pictures made for phones)
+if (apart) for (const w of JSON.parse(await readFile(join(apart, 'worlds/index.json'), 'utf8'))) {
+  const f = join(apart, w.path, 'world.json'), doc = JSON.parse(await readFile(f, 'utf8'));
+  await writeFile(f, JSON.stringify({ ...doc, halves: [] }));
+}
 await writeFile(join(out, 'serve.mjs'), `// Serves the folder "site" to this computer only, and opens the browser on it.
 import { createReadStream } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
