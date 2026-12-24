@@ -7,7 +7,7 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, geo, sight, surface
+from . import bridges, castles, geo, sight, surface
 
 STEP = 3.0  # degrees between rays
 WIDE = 66.0  # what one look takes in
@@ -393,6 +393,43 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     return sorted(out, key=lambda r: -r[0])[:3]
 
 
+def _castle(w):
+    """For the castle whose own place was given: a sum that says of a spot how much of the castle shows from there (0 to 1), which way it lies, how many
+    degrees of the look it takes up and how high its top and its foot stand. Whoever asks for Eilean Donan comes to see it over the water, and not the water from its windows."""
+    if not (walls := castles.asked(w)):
+        return None
+    c = np.array([f.geom.centroid.coords[0][:2] for f in walls])
+    a = np.sqrt([f.geom.area for f in walls])
+    foot = np.array([float(w.height(*q)[0]) for q in c])
+    top = np.array([max(float(w.height(*q, "top")[0]), y + float(f.props.get("height") or 9)) for q, y, f in zip(c, foot, walls)])
+    whole, m = shapely.unary_union([f.geom for f in walls]), (c * a[:, None]).sum(0) / a.sum()
+
+    def of(x: float, z: float, q) -> tuple[float, float, float, float, float]:
+        if not 60 < whole.distance(shapely.Point(x, z)) < 900:
+            return 0.0, 0.0, 0.0, 0.0, 0.0
+        d = np.hypot(*(c - (x, z)).T)
+        near = c - (c - (x, z)) / d[:, None] * np.minimum(a / 2, .8 * d)[:, None]  # (its near side, or its own walls would hide it)
+        seen = np.mean([q.sees(np.column_stack([near[:, 0], foot + (top - foot) * k, near[:, 1]]), 2.0) for k in (.4, .9)], 0)
+        yaw = math.degrees(math.atan2(m[0] - x, z - m[1])) % 360
+        az = (np.degrees(np.arctan2(c[:, 0] - x, z - c[:, 1])) - yaw + 180) % 360 - 180
+        return float((seen * a).sum() / a.sum()), yaw, float(np.ptp(az)) + math.degrees(a.mean() / d.min()), *(math.degrees(math.atan2(float(y) - q.eye[1], float(d.mean()))) for y in (top.max(), foot.min()))
+    named = [f for f in [*walls, *w.data["near"].get("place", [])] if f.name and castles.NAME.search(f.name) and f.geom.distance(shapely.Point(0, 0)) < 60]
+    of.name = max(named, key=lambda f: ("castle" in (f.props.get("class"), f.props.get("basic_category")), f.props.get("confidence") or 0, -len(f.name))).name if named else "The castle"
+    return of
+
+
+def _keep(castle, stood: list[tuple], reach: float) -> list[tuple]:
+    """The castle by itself, from wherever it shows best."""
+    best = None
+    for x, z, q in stood if castle else []:
+        seen, yaw, wide, up, _ = castle(x, z, q)
+        if seen > .3:
+            v = 1.6 * seen + 1.1 * math.exp(-((wide - 34) / 18) ** 2) + .4 * float(np.clip((up - 2) / 10, 0, 1)) - .3 * math.hypot(x, z) / reach
+            if best is None or v > best[0]:
+                best = v, x, z, yaw, up / 2 + 1, q
+    return [(2.6 + best[0], *best[1:], castle.name)] if best else []
+
+
 HOMES = {"house", "detached", "semi", "semidetached_house", "terrace", "bungalow", "residential", "cabin", "farm", "static_caravan", "villa"}
 
 
@@ -563,7 +600,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
 def _found(w, reach: float, many: int) -> list[dict]:
     P = _candidates(w, reach)
     rows, houses, stood = [], _houses(w, reach), []
-    walls = _ruined(w)
+    walls, castle = _ruined(w), _castle(w)
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
@@ -576,6 +613,10 @@ def _found(w, reach: float, many: int) -> list[dict]:
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
         v = v + 1.2 * _city(f, walls)
+        if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
+            v = v - 1
+        elif castle:  # a great view with the castle in it is the best there is
+            v = v + 1.8 * k[0] * min(k[2] / 18, 1) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             v = v + .6
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
@@ -597,7 +638,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     own = _home(w) if w.data.get("asked") else []
     home = own[0][-1] if own else None
-    for v, x, z, yaw, up, _, name in _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own + _mountain(w, stood, reach):
+    for v, x, z, yaw, up, _, name in _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own + _keep(castle, stood, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"),)))
@@ -612,12 +653,17 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if road and sum(o["name"].startswith("Along ") for o in out) == 3:
             continue
         name = f"Along {f or 'the street'}" if road else f[0] if fall else _name(w, yaw, wet, f, float(_village(f, houses)[int(_between(f.az, yaw).argmin())]))
+        if castle and not road and not fall and (k := castle(x, z, f))[0] > .3 and _between(yaw, k[1]) < 30 and castle.name not in names:
+            name = castle.name
         if name in names:
             continue
         names.add(name)
         y, pitch = (decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9))
         if not road and not fall and w.look is None:
             yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)
+            if name == getattr(castle, "name", None):  # what people come for stands in the middle half, on its own feet
+                off = (k[1] - yaw + 180) % 360 - 180
+                yaw, pitch = (yaw + off - float(np.clip(off, -8, 8))) % 360, min(pitch, k[4] + 16)
         out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)))
         if len(out) == many:
             break

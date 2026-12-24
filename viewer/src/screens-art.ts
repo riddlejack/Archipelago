@@ -38,6 +38,8 @@ interface Card {
   small?: [string, number, number, number, string?, (-1 | 0 | 1)?][];
   /** what it is about, where another picture is of the same */
   kin?: string;
+  /** a strip out of a picture twice as high: how far down it begins */
+  band?: number;
 }
 const WHITE = '#ffffff', CREAM = '#fff4e2';
 
@@ -52,6 +54,14 @@ export const PLAY: Card[][] = [
     { file: 'curtain', say: 'open', box: [0.27, 0.20, 0.46, 0.26], ink: '#ffe9c4', small: [['lumen', 0.5, 0.60, 0.055, '#ffe9c4']], kin: 'stage' },
     { file: 'piano', small: [['hallowick', 0.05, 0.15, 0.06, CREAM, -1]] },
     { file: 'dunes', say: 'away', box: [0.455, 0.46, 0.21, 0.40], ink: WHITE, small: [['meridia', 0.95, 0.86, 0.055, WHITE, 1]] },
+    { file: 'train', band: 0.46, say: 'rail', box: [0.05, 0.12, 0.30, 0.42], ink: WHITE, to: -1, small: [['vallonia', 0.95, 0.14, 0.06, WHITE, 1]] },
+    { file: 'wristwatch', band: 0.24, say: 'time', box: [0.06, 0.24, 0.36, 0.36], ink: CREAM, to: -1, small: [['aldren', 0.06, 0.80, 0.07, WHITE, -1]], kin: 'pocketwatch' },
+    { file: 'veiled', band: 0.40, say: 'soon', box: [0.04, 0.12, 0.42, 0.14], ink: WHITE, to: -1, small: [['halden', 0.96, 0.18, 0.055, '#ffffffb0', 1]] },
+    { file: 'sneaker', band: 0.22, say: 'run', box: [0.04, 0.16, 0.20, 0.62], ink: WHITE, to: -1, small: [['volanta', 0.96, 0.14, 0.06, WHITE, 1]] },
+    { file: 'windowseat', band: 0.18, small: [['meridia', 0.29, 0.86, 0.055, '#5a4a3c']] },
+    { file: 'hills', band: 0.24, say: 'wild', box: [0.05, 0.52, 0.34, 0.34], ink: WHITE, to: -1, small: [['farholt', 0.95, 0.86, 0.06, WHITE, 1]] },
+    { file: 'poolside', band: 0.46, small: [['marenza', 0.04, 0.16, 0.07, WHITE, -1]] },
+    { file: 'citrus', band: 0.5, say: 'ripe', box: [0.26, 0.08, 0.46, 0.22], ink: '#7a3300' },
   ],
   [
     { file: 'citrus', say: 'fresh', box: [0.10, 0.36, 0.80, 0.28], ink: WHITE, small: [['grove', 0.5, 0.90, 0.032, '#7a3300']] },
@@ -154,7 +164,7 @@ function set(g: G, line: Ink[], [x, y, w, h]: number[], color: string, to = 0): 
 
 /** A picture with its words. */
 function print(g: G, w: number, h: number, c: Card, pic: ImageBitmap | null, say: Say | null, small: Record<string, Ink>): void {
-  if (pic) g.drawImage(pic, 0, 0, w, h);
+  if (pic) g.drawImage(pic, 0, (c.band ?? 0) * pic.height, pic.width, c.band == null ? pic.height : (pic.width * h) / w, 0, 0, w, h);
   else { const q = g.createLinearGradient(0, 0, w, h); q.addColorStop(0, '#1a2a55'); q.addColorStop(1, '#5a1c4a'); g.fillStyle = q; g.fillRect(0, 0, w, h); }
   if (c.say && c.box && say?.[c.say]) set(g, say[c.say], [c.box[0] * w, c.box[1] * h, c.box[2] * w, c.box[3] * h], c.ink ?? WHITE, c.to);
   for (const [name, x, y, high, color, to] of c.small ?? []) {
