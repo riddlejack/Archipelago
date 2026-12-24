@@ -291,7 +291,7 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
     """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
     out = []
     for b in w.data.get("bridges") or []:
-        if b.length < 60 or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or b.length < 140 and not b.name:
+        if b.length < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or b.length < 140 and not b.name:
             continue
         s = np.linspace(0, b.length, 40)
         P = np.column_stack([b.at(s)[:, 0], b.deck(s) + 2, b.at(s)[:, 1]])
