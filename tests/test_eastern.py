@@ -165,3 +165,15 @@ def test_a_gallery_that_turns_corners_is_cut_into_plain_halls():
     assert len(halls) == 3 and all(eastern.oblong(h) for h in halls)
     assert sum(h.area for h in halls) == pytest.approx(gallery.area, rel=.01)
     assert len(towers._straight(shapely.box(0, 0, 30, 9))) == 1  # a plain hall stays as it is
+
+
+def test_the_walls_round_a_japanese_keep_are_of_great_fitted_stones():
+    box = lambda x, z, s: shapely.box(x - s, z - s, x + s, z + s)
+    keep = SimpleNamespace(props={"id": "k", "class": "castle"}, name="大阪城天守閣", geom=box(0, 0, 18))
+    w = SimpleNamespace(place={"cc": "JP"}, data={"near": {"building": [keep]}})
+    walls = [landmarks.Thing(what, box(x, 0, 3), dict(sort="stone")) for what, x in (("embankment", 120), ("terrace wall", 200), ("garden wall", 60), ("embankment", 900))]
+    eastern.fitted(w, walls)
+    assert [bool(q.props.get("fitted")) for q in walls] == [True, True, True, False]
+    assert landmarks.look("embankment", walls[0].props, "japan", 40, 1, "JP", 34.7)[1].name == eastern.GREAT
+    from photocopy import facing
+    assert facing.BROAD[eastern.GREAT] > 2

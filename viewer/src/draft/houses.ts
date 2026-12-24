@@ -361,6 +361,8 @@ function company(all: Lot[]): Company[] {
 const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/, CLAD = /^iron clad/;
 /** Houses that say where one is, in countries whose streets are otherwise full of plain walls that could stand anywhere. */
 const OWN = /^(half timbered|machiya|iron clad house|iron hill house|falu cottage|nordic timber|shophouse|yellow shophouse|brazilian colonial|colonial town|hanok|khmer row house|swahili house|ottoman house|spanish main house|creole house|canal house|flemish house|log izba|medina)/;
+/** and rows that a quarter is known by and mostly made of: a first view looks for them, though nobody has to sow them */
+const FAMED = /^(brownstone|terrace lace|sf victorian|sf edwardian|london stucco|bath stone terrace|haussmann|pera house|creole townhouse|gruenderzeit)$/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
@@ -693,7 +695,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   if (M.items.length) files['b_items.gzb'] = Float32Array.from(M.items);
   const seen = made.filter((h, i) => h.facts[36] > 0 && owner[i].s.props['@measured']).length, told = made.filter((h) => h.facts[36] > 0).length - seen;
   return {
-    files, signs: made.filter((h) => OWN.test(h.kit.family) && h.area < 700 && Math.abs(h.x) < 480 && Math.abs(h.z) < 480).flatMap((h) => [Math.round(h.x), Math.round(h.z)]),
+    files, signs: made.filter((h) => (OWN.test(h.kit.family) || FAMED.test(h.kit.family)) && h.area < 700 && Math.abs(h.x) < 480 && Math.abs(h.z) < 480).flatMap((h) => [Math.round(h.x), Math.round(h.z)]),
     doc: {
       buildings: {
         vertices: M.K.n, triangles: M.I.n / 3, count: M.count, walls: first - 1, stride: F, position: 'b_pos.gzb', origin: 'b_org.gzb', normal: 'b_nor.gzb', uv: 'b_uv.gzb', kind: 'b_kind.gzb', index: 'b_idx.gzb', building: 'b_id.gzb',
