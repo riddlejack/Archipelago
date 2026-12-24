@@ -229,11 +229,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       col.mulAssign(mix(float(0.91), float(1.05), grime).mul(mix(float(1), streak.mul(0.3).add(0.82), laid.mul(-0.38).add(0.5).add(step(2.5, rec(3).w).mul(0.5)))));
       col.mulAssign(mix(float(0.72), float(1), smoothstep(-0.1, 1.4, y)));
       if (lent) { // a great old front of cut stone: black where a ledge kept the rain off, in tongues that hang down from it, and paler where it runs
-        const old1 = laid.mul(step(rec(17).y, -0.01)).mul(step(0.5, rec(17).x)), hang = texture(noiseTexture(), vec2(u.div(5.3).add(seed.mul(3)), p.y.div(90))).g, blot1 = texture(noiseTexture(), vec2(u.div(2.6), p.y.div(26)).add(seed)).b; // (rain runs down: dirt lies in tongues narrower than a window's bay, never in clouds over three floors)
+        const rubble2 = laid.mul(step(abs(f0.w.sub(24.5)), 0.6)).toVar(), old1 = max(laid.mul(step(rec(17).y, -0.01)).mul(step(0.5, rec(17).x)), rubble2.mul(0.8)), hang = texture(noiseTexture(), vec2(u.div(5.3).add(seed.mul(3)), p.y.div(90))).g, blot1 = texture(noiseTexture(), vec2(u.div(2.6), p.y.div(26)).add(seed)).b; // (rain runs down: dirt lies in tongues narrower than a window's bay, never in clouds over three floors)
         const under1 = smoothstep(float(1.2).add(hang.mul(7)), 0.0, f8.y.sub(p.y));
         // a river's wall (embank.py): the same crust, rain running down it from every joint of its coping, a dark band as high as the floods stand, and green slime where it is always wet
         const quay1 = laid.mul(step(1.5, rec(12).x)).toVar(), wet1 = p.y.sub(rec(6).z).toVar();
         col.mulAssign(mix(vec3(1), vec3(0.60, 0.56, 0.52), max(under1.mul(0.75), smoothstep(0.55, 0.85, blot1.mul(0.6).add(hang.mul(0.4))).mul(0.55)).mul(max(old1, quay1.mul(0.9)))));
+        col.mulAssign(mix(vec3(1), vec3(0.58, 0.57, 0.53), smoothstep(hang.mul(2.2).add(0.9), hang.mul(1.2).add(0.1), y).mul(rubble2).mul(0.75))); // damp from the ground, and moss in it
         const run1 = texture(noiseTexture(), vec2(u.div(1.9).add(seed), p.y.div(60))).r, high1 = hang.mul(0.9).add(run1.mul(0.7)).toVar();
         col.mulAssign(mix(vec3(1), vec3(0.62, 0.60, 0.56), smoothstep(high1.add(1.7), high1.add(0.5), wet1).mul(quay1)));
         col.mulAssign(mix(vec3(1), vec3(0.42, 0.50, 0.30), smoothstep(high1.mul(0.7).add(0.35), high1.mul(0.4).add(-0.05), wet1).mul(quay1)));
@@ -500,8 +501,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // rain runs off every sill and slab and leaves its dirt under them
         const clump = texture(noiseTexture(), vec2(uu.div(8.3).add(seed.mul(5)), py.div(210))).rg.toVar(), reach = clump.y.mul(3.4).sub(0.5).max(0.25); // in patches, each as long as its own gutter leaked
         const drip = texture(noiseTexture(), vec2(uu.div(mix(float(1.9), float(3.7), step(0.5, fract(seed.mul(13))))).add(seed.mul(7)), py.div(34).add(clump.x.mul(0.05)))).b, wept = smoothstep(1.3, 0.0, v0.sub(fv)).mul(step(fv, v0)).mul(cover(fu, x0.sub(0.05), x1.add(0.05), du)).mul(inGrid).mul(0.6).add(face1.mul(slabbed).mul(0.55)).add(smoothstep(reach, float(0), first.add(floors.mul(storey)).sub(p.y)).mul(0.5)).add(0.05); // from sills, slabs and the edge of the roof; hardly any on open wall
-        const slow = texture(noiseTexture(), vec2(uu.div(29).add(seed), py.div(47))).g;
-        col.mulAssign(oneMinus(f12.x.mul(smoothstep(mix(float(0.72), float(0.40), smoothstep(0.35, 0.65, clump.x)), float(0.92), drip).mul(wept).mul(0.62).add(smoothstep(0.35, 0.9, slow).mul(0.24))).clamp(0, 0.7)));
+        const slow = texture(noiseTexture(), vec2(uu.div(29).add(seed), py.div(47))).g; // (a tall front has streaks under its sills, and no clouds from bay to bay)
+        col.mulAssign(oneMinus(f12.x.mul(smoothstep(mix(float(0.72), float(0.40), smoothstep(0.35, 0.65, clump.x)), float(0.92), drip).mul(wept).mul(0.62).add(smoothstep(0.35, 0.9, slow).mul(mix(float(0.24), float(0.06), smoothstep(6, 12, floors))))).clamp(0, 0.7)));
         // iron bolted to a wall bleeds rust down it: under the ends of each platform of a fire escape
         const esc = mod(floor(r2.y.div(32)), 16).sub(1).toVar(), runs = floor(r2.y.div(512)), rusty = step(-0.5, esc).mul(oneMinus(under)).mul(step(cv, floors)).mul(cover(uu.div(bw), esc, esc.add(max(runs, 2)), du.div(bw))).toVar();
         const below = fract(cv.sub(max(sill.sub(0.34), 0.06).div(storey))).oneMinus().mul(storey).toVar(), bolts = smoothstep(0.55, 0.85, texture(noiseTexture(), vec2(uu.div(0.9).add(seed.mul(3)), floor(cv).mul(0.37).add(py.div(90)))).g);
