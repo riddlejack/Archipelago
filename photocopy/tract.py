@@ -344,7 +344,10 @@ def front(j, M, p, d, L, pts, ts, ys, g, foot, k, along, style, rng, room) -> No
             a, b = (0.0, L) if L - wide < 3 and (door is None or L < TWO + 1.6) else (u, u + wide)
             parts = [q for q in ((0.0, a, "wall"), (a, b, "garage"), (b, L, "wall")) if q[1] - q[0] > .02]
     at_door = next((i for i, (a, b, what) in enumerate(parts) if door is not None and what == "wall" and a <= door < b and b - a > 1.5), None)
-    first, low = g.first, Grid(g.ground, g.first, g.storey, 0, g.first)
+    first, of = g.first, style.get("street")
+    if of and of.floors and min(ys) > of.first - .01:  # the ground floor ends where that of the whole front does
+        first = of.first
+    low = Grid(g.ground, first, g.storey, 0, first)
     out = PROUD if said["bricks"] else 0.0
     if "only" in said or not out:  # (the bricks are a building of their own, and that one draws nothing else: buildings.build_one)
         into = M.bricks if out else M
@@ -358,7 +361,7 @@ def front(j, M, p, d, L, pts, ts, ys, g, foot, k, along, style, rng, room) -> No
             into.box(at(L / 2, out / 2), d, (L / 2 + .02, out / 2 + .025), first - .07, first + .02, BLANK, under=True)
             return
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
-    row = wall_row(M, p, d, L, replace(g, ground=first), n, FRONT, 0, 1 if max(ys) - min(ys[0], ys[-1]) > 2.3 else 0)
+    row = wall_row(M, p, d, L, replace(g, ground=first), n, FRONT, 0, 1 if len(ts) > 2 and max(ys) - min(ys[0], ys[-1]) > 2.3 else 0)
     for i in range(len(ts) - 1):
         M.upright(pts[i], pts[i + 1], first, max(ys[i], first), max(ys[i + 1], first), WALL, row, u0=ts[i] * L)
     if at_door is not None and style["porch"]:

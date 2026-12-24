@@ -1292,7 +1292,9 @@ def hung(w) -> np.ndarray | None:
     wide = int(30 / g.cell) | 1
     top, low = ndimage.gaussian_filter(ndimage.maximum_filter(h[::4, ::4], wide // 4 | 1), 2), ndimage.gaussian_filter(ndimage.minimum_filter(h[::4, ::4], wide // 4 | 1), 2)
     share = np.kron((h[::4, ::4] - low) / np.maximum(top - low, 4), np.ones((4, 4), np.float32))[:h.shape[0], :h.shape[1]]
-    likely = likely * np.interp(ndimage.gaussian_filter(share, 4), [.35, .6, .8], [.7, 1.2, 3.2])
+    share = ndimage.gaussian_filter(share, 4)
+    likely = likely * np.interp(share, [.35, .6, .8], [.7, 1.2, 3.2])
+    likely = np.maximum(likely, .26 * np.interp(share, [.6, .82], [0, 1]) * np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [1.6, 3.4], [1, .3]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.7, .3], [.1, 1]))
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
         likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
     return face & (rng.random(h.shape) < likely)
