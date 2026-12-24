@@ -102,7 +102,7 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
     P, k, _ = _main(first, v["yaw"], v["pitch"])
     peak = lambda horn, lens: 4 * max(.25 - horn / lens, 0) if horn > 3 else 0.0  # a peak known by its shape takes a quarter of the picture's height
     was = first.seen(v["yaw"], v["pitch"]).cost + peak(first.horn(v["yaw"]), LENS)
-    best = was, v
+    best, left = (was, v), was
     if not len(P) or was < .08:
         return v, was
     spots = np.zeros((1, 2))
@@ -132,5 +132,6 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
                     continue
                 cost = look.seen(yaw, pitch, lens).cost + peak(horn, lens) + .004 * r + .5 * (1 - kept) + .006 * (LENS - lens) + .012 * (pitch - v["pitch"])
                 if cost < best[0]:
+                    left = look.seen(yaw, pitch, lens).cost
                     best = cost, dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2), yaw=round(yaw, 1), pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))
-    return (best[1], best[0]) if best[0] < was - .06 else (v, was)
+    return (best[1], left) if best[0] < was - .06 else (v, first.seen(v["yaw"], v["pitch"]).cost)
