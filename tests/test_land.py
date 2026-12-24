@@ -605,7 +605,7 @@ def test_paving_ends_where_the_shore_gets_rough_and_the_tide_line_is_dark():
     slope = np.where((fx > -20) & (fx < 0), .8, 0).astype(np.float32)
     scrap = (np.abs(fz + 40) < 3) & (np.abs(fx + 10) < 3)  # level ground on top of the rock, and no way to it
     k[scrap], slope[scrap] = surface.PAVING, 0
-    k = build._rough_shore(w, k, slope)
+    k = build._scraps(w, build._rough_shore(w, k, slope))
     assert (k[scrap] == surface.ROCK).all()
     bank, town, road = (fx > -17) & (fx < -3), fx > 4, np.abs(fz - 30) < 1.5
     assert (k[bank & ~(np.abs(fz - 30) < 5)] == surface.ROCK).mean() > .95 and (k[town & (np.abs(fz - 30) > 3)] == surface.PAVING).all()

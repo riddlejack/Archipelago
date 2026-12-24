@@ -1300,7 +1300,9 @@ def hung(w) -> np.ndarray | None:
     share = ndimage.gaussian_filter(share, 4)
     likely = likely * np.interp(share, [.35, .6, .8], [.7, 1.2, 3.2])
     likely = np.maximum(likely, .5 * np.interp(share, [.55, .82], [0, 1]) * np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [1.6, 3.4], [1, .3]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.7, .3], [.1, 1]))
-    w.data["hangs"] = np.stack([top, low, np.interp(lush[::4, ::4], [.35, .75], [0, 1])]).astype(np.float32)
+    # (a sheer wall of soft stone that the sea eats into is bare to its brink: roots hold on where a face leans back)
+    sheer = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 5 / g.cell), g.cell))[::4, ::4]
+    w.data["hangs"] = np.stack([top, low, np.interp(lush[::4, ::4], [.35, .75], [0, 1]) * np.interp(sheer, [1.5, 2.6], [1, .06])]).astype(np.float32)
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
         likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
     return face & (rng.random(h.shape) < likely)

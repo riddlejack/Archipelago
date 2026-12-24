@@ -1,6 +1,7 @@
 // WHAT THE SATELLITE SAW: the colour of the ground from Sentinel-2, out of its open archive on AWS. The files hold the picture at several
 // sizes, cut in squares, so that a page can ask for the few it needs.
 import type { Frame } from './frame';
+import { ask, json } from '../ask';
 import { piece } from './pmtiles';
 
 const S2 = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/';
@@ -44,9 +45,9 @@ function clear(id: string, zone: number, south: boolean, month: number): Promise
   if (!p) scenes.set(key, (p = (async () => {
     const now = new Date(), last = now.getUTCFullYear() - (now.getUTCMonth() + 1 > month ? 0 : 1), out: Scene[] = [];
     for (const [years, months] of [[[last, last - 1], [month]], [[last, last - 1], [(month % 12) + 1, ((month + 10) % 12) + 1]]]) {
-      const lists = await Promise.all(years.flatMap((y) => months.map((m) => fetch(`${S2}?list-type=2&delimiter=/&prefix=sentinel-s2-l2a-cogs/${id}/${y}/${m}/`).then((r) => r.text()).catch(() => ''))));
+      const lists = await Promise.all(years.flatMap((y) => months.map((m) => ask(`${S2}?list-type=2&delimiter=/&prefix=sentinel-s2-l2a-cogs/${id}/${y}/${m}/`, (r) => r.text()).catch(() => ''))));
       await Promise.all(lists.flatMap((t) => [...t.matchAll(/<CommonPrefixes><Prefix>([^<]+)<\/Prefix>/g)].map(async ([, at]) => {
-        const name = at.replace(/\/$/, '').split('/').pop()!, j = await fetch(`${S2}${at}${name}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { properties: Record<string, number | string> } | null;
+        const name = at.replace(/\/$/, '').split('/').pop()!, j = await json<{ properties: Record<string, number | string> }>(`${S2}${at}${name}.json`).catch(() => null);
         if (!j) return;
         const q = j.properties;
         out.push({ base: S2 + at, zone, south, date: String(q.datetime ?? '').slice(0, 10), bad: Number(q['eo:cloud_cover'] ?? 100) + 0.8 * Number(q['s2:nodata_pixel_percentage'] ?? 0) });

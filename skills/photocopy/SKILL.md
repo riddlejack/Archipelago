@@ -15,7 +15,8 @@ Run everything from the repository's root. Nothing needs an account or a key, an
     python -m photocopy make PHOTO                    # a photo that knows where it was taken
     python -m photocopy make PHOTO --at LAT,LON       # one that does not
     python -m photocopy make --at LAT,LON             # no photo: a street, a block, a town
-                                                      # (a mountain's own top: it is built where the mountain is seen from; --here stays on top)
+                                                      # (a mountain, bridge, castle, palace or fountain given by its own spot is shown from where it is seen best; --here stays on the spot.
+                                                      #  With no --when it takes the hour of a real fair day with the sun on that view)
     python -m photocopy album FOLDER                  # many photos: a globe to jump between them
     python -m photocopy nearby WORLD                  # other people's open photos of the same place, lined up too
     python -m photocopy view WORLD                    # open it

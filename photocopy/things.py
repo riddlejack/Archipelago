@@ -70,6 +70,8 @@ Whole kinds of building that stand in many places have words of their own:
     amphitheatre   a Roman one, whole or in ruins, from its two ovals and its number of bays: arena.py
     iwan, chattri, cupola    the great niche, the domed kiosk and the swelling dome of Mughal India and Persia: mughal.py
     podium, gallery, prasat, stair, naga    platform, vaulted gallery, lotus tower, steep stair and snake railing of the Khmer: khmer.py
+    slot    the two walls of a cleft that water has smoothed, along the way `line` [[x, z], ...] through it, `wide` at its floor (one number, or one for each point) and `tall`:
+            slot.py. `waves` how deep its hollows are (1), `lean` how far it closes towards the sky, `side` left or right for one wall alone; cut the land wider with `ground`
     truss, girder, arch    the open ironwork of towers, masts, piers and station halls: shafts, flat webs and rings with fans in them: ironwork.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
@@ -94,6 +96,7 @@ from scipy import ndimage
 from . import arena
 from . import ironwork
 from . import khmer
+from . import slot
 from . import kit as K
 from . import mughal
 from . import ornament as o
@@ -280,6 +283,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         **mughal.words(number, several, among, colour, size),
         **khmer.words(number, several, among, colour, size, plan),
         **ironwork.words(number, several, among, colour, size),
+        **slot.words(number, several, among, colour, size),
         "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True), "shows": among("saint", "lion", "dog", "rider")}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
@@ -832,13 +836,13 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         line = [(max(float(r), 0), float(y)) for r, y in p["line"]]
         far, n = max(r for r, _ in line), int(p.get("lobes", 0))
         turn = math.radians(float(p.get("sweep", 360)))
-        sides = max(int(max(o.sides_for(far), 8 if far < 1 else 24) * turn / o.TAU), 4)
+        sides = max(int(max(o.sides_for(far), 8 if far < 1 else 24) * turn / o.TAU), 4)  # (eight are round to the eye once light runs over their edges: see the crease)
         sides = max(sides, min(n * 6, 384)) if n else sides
         if turn < 6.28:  # what a cut round shows of its inside
             line = line + line[::-1][1:] if len(line) > 1 and line[0] != line[-1] and line[0][0] != 0 else line
         elif line[-1][0] > 0:
             line = line + [(0, line[-1][1])]
-        o.lathe(M, own, line, sides, BLANK, -math.pi / 2, turn, .6, n, float(p.get("deep", .06)) if n else 0)
+        o.lathe(M, own, line, sides, BLANK, -math.pi / 2, turn, max(.6, 1.05 * o.TAU / sides) if turn > 6.28 and not n else .6, n, float(p.get("deep", .06)) if n else 0)
     elif s == "dome":
         r, h, shape = float(p["wide"]) / 2, float(p["tall"]), p.get("shape", "round")
         line = o.onion_profile(r, at[1], h) if shape == "onion" else [(r * (1 - k) ** .62, at[1] + h * k) for k in np.linspace(0, 1, 12)] if shape == "pointed" else o.dome_profile(r, at[1], h, 12)
@@ -857,6 +861,8 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         own = mughal.build(M, p)
     elif s in ("podium", "gallery", "prasat", "stair", "naga"):
         own = khmer.build(M, p)
+    elif s == "slot":
+        own = slot.build(M, p)
     elif s in ironwork.WORDS:
         own = ironwork.build(M, p)
     elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)

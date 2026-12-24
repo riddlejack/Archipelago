@@ -86,3 +86,17 @@ def test_the_first_look_is_at_the_mountain(world):
         del world.data["overlook"]
     assert best["name"] == "Great Horn" and abs(best["yaw"] - math.degrees(math.atan2(-300 - best["x"], 5000 + best["z"])) % 360) < 1
     assert 3 < best["pitch"] < 14
+
+
+def test_a_long_bridge_is_seen_from_the_shore_and_not_from_its_deck():
+    """A strait 900 m wide, a hill on its southern shore, and a bridge from north to south across it."""
+    g = Grid(2000, 250)
+    x, z = g.centres()
+    wet = np.abs(z) < 450
+    h = np.where(wet, -90.0, np.clip(np.abs(z) - 450, 0, 60) * .5 + 5).astype(np.float32)
+    h += 70 * np.exp(-((x - 600) ** 2 + (z - 750) ** 2) / 120 ** 2)
+    line = shapely.LineString([(0, -700), (0, 700)])
+    got = overlook.beside(g, h, np.where(wet, 80, 30), line, np.zeros((0, 2)))
+    assert got and overlook.BESIDE[0] < abs(got[0]) < overlook.BESIDE[1] + 1 and abs(got[1]) > 440 and not got[2]
+    assert overlook.beside(g, h, np.where(wet, 80, 30), line, np.array([[-400.0, 760.0]]))[2]  # a viewpoint on the map
+    assert overlook.beside(g, h, np.full(h.shape, 80), line, np.zeros((0, 2))) is None  # nowhere to stand

@@ -61,7 +61,52 @@ def test_a_lake_is_level_and_nobody_flew_beyond():
 
 
 def test_where_nobody_gives_such_sheets_none_are_asked_for():
-    assert sheets.scan(Frame(48.8584, 2.2945), [NEAR], "FR") is None
+    assert sheets.scan(Frame(41.8902, 12.4922), [NEAR], "IT") is None
+
+
+def _tiff(url, what):
+    """A box as a country's service cuts it out: its lower left corner is `w`, `s` of the address. The bare ground rises to the east, and a hall 12 m high stands in the middle."""
+    import re
+    import rasterio
+    from rasterio.transform import from_origin
+    a = [float(q) for q in re.search(r"BBOX=([\d.,]+)", url)[1].split(",")]
+    n, m = (int(re.search(rf"{q}=(\d+)", url)[1]) for q in ("WIDTH", "HEIGHT"))
+    cell = (a[2] - a[0]) / n
+    assert abs(cell - (a[3] - a[1]) / m) < 1e-9 and cell == .5
+    x, y = np.meshgrid(np.arange(n) * cell, np.arange(m) * cell)
+    h = 30 + .01 * x
+    if what == "MNS":
+        h = h + 12 * ((np.abs(x - x.mean()) < 60) & (np.abs(y - y.mean()) < 20))
+    with rasterio.MemoryFile() as f:
+        with f.open(driver="GTiff", width=n, height=m, count=1, dtype="float32", nodata=-9999, transform=from_origin(a[0], a[3], cell, cell)) as d:
+            d.write(h.astype(np.float32), 1)
+        return f.read()
+
+
+def test_a_box_cut_out_of_france_lies_where_it_belongs(monkeypatch):
+    monkeypatch.setattr(sheets.net, "get", lambda url, **k: _tiff(url, "MNS" if "MNS" in url else "MNT"))
+    key, [s] = sheets.scan(Frame(48.8530, 2.3499), [NEAR], "FR")
+    assert key == "FR" and s.measured.all()
+    x, z = NEAR.centres()
+    h = s.surface - s.ground
+    assert abs(h[(np.abs(x) < 50) & (np.abs(z) < 14)] - 12).max() < .1 and h[(np.abs(x) > 75) | (np.abs(z) > 35)].max() < .1
+
+
+def test_england_is_asked_where_scotland_has_nothing(monkeypatch):
+    asked = []
+    monkeypatch.setitem(sheets.SQUARES, "GB", lambda *a: [])
+    monkeypatch.setattr(sheets, "_served", lambda key, frame, g, what: asked.append((key, what)))
+    assert sheets.scan(Frame(51.5055, -.0754), [NEAR], "GB") is None and set(asked) == {("EN", "ground"), ("EN", "top")}
+
+
+def test_nothing_stands_on_a_river_but_its_bridge():
+    import shapely
+    flat = np.zeros((NEAR.n, NEAR.n), np.float32)
+    s = sheets.rasters(flat, np.full_like(flat, 6), NEAR.cell)
+    x, z = NEAR.centres()
+    sheets.afloat([s, None], [NEAR, NEAR], [shapely.box(-600, -50, 600, 50)], [shapely.LineString([(0, -80), (0, 80)])])
+    river, deck = (np.abs(z) < 45) & (np.abs(x) > 30), (np.abs(z) < 45) & (np.abs(x) < 15)
+    assert not s.surface[river].any() and not s.roof[river | deck].any() and (s.surface[deck] == 6).all() and (s.surface[np.abs(z) > 60] == 6).all()
 
 
 def test_a_british_square_says_where_it_lies():

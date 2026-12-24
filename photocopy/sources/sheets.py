@@ -1,12 +1,14 @@
 """Countries that give their laser surveys away not as points but as two sheets of 1 m or finer: the bare ground, and the top of all that stands on it.
 
-Canada and New Zealand have joined every flight they have into one pair of sheets for the whole country, Scotland hands them out flight by flight. What lies between the two is
+Canada and New Zealand have joined every flight they have into one pair of sheets for the whole country, Scotland and Switzerland hand them out square by square,
+and England, France and the Netherlands cut out of theirs whatever box one asks for. What lies between the two is
 every roof and every tree in its true height and shape. The sheets don't say which is which, but a roof lies in planes and a crown
 never does. They know nothing of how bright the ground is in the infrared, so `intensity` stays empty.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 
@@ -24,12 +26,27 @@ CANADA = "https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-{m
 ZEALAND = "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/new-zealand/new-zealand/{what}_1m/2193/{t}.tiff"
 SCOTLAND = "https://srsp-open-data.s3.eu-west-2.amazonaws.com/"
 FLIGHTS = ("national-lidar-programme", "orkney-islands-council-23", "phase-6", "phase-5", "phase-4", "phase-3", "phase-2", "phase-1")  # the newest first
+SWISS = "https://data.geo.admin.ch/api/stac/v1/collections/ch.swisstopo.{what}/items"
+# where a box is cut out of a whole country's sheet: its coordinates, the finest cell in metres, the sheets, and the address with what goes into it
+FRANCE = "https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=IGNF_LIDAR-HD_{what}_ELEVATION.ELEVATIONGRIDCOVERAGE.LAMB93&STYLES=&CRS=EPSG:2154&BBOX={w},{s},{e},{n}&WIDTH={across}&HEIGHT={down}&FORMAT=image/geotiff"
+HOLLAND = "https://service.pdok.nl/rws/ahn/wcs/v1_0?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID={what}_05m&FORMAT=image/tiff&SUBSET=x({w},{e})&SUBSET=y({s},{n})&SCALESIZE=x({across}),y({down})"
+ENGLAND = "https://environment.data.gov.uk/spatialdata/{what}/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID={sheet}&FORMAT=image/tiff&SUBSET=E({w},{e})&SUBSET=N({s},{n})&SCALEFACTOR={share}"
+SERVED = {
+    "FR": ("EPSG:2154", .5, {"ground": dict(what="MNT"), "top": dict(what="MNS")}, FRANCE),
+    "NL": ("EPSG:28992", .5, {"ground": dict(what="dtm"), "top": dict(what="dsm")}, HOLLAND),
+    "EN": ("EPSG:27700", 1.0, {"ground": dict(what="lidar-composite-digital-terrain-model-dtm-1m", sheet="13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m"),
+                               "top": dict(what="lidar-composite-digital-surface-model-first-return-dsm-1m", sheet="df4e3ec3-315e-48aa-aaaf-b5ae74d7b2bb__Lidar_Composite_Elevation_FZ_DSM_1m")}, ENGLAND),
+}
 CREDIT = {
+    "FR": ("LiDAR HD, © IGN (Licence Ouverte 2.0)", "https://geoservices.ign.fr/lidarhd"),
+    "NL": ("Actueel Hoogtebestand Nederland, Rijkswaterstaat, provinces and water boards (CC0)", "https://www.ahn.nl/"),
+    "EN": ("LIDAR Composite 1m, © Environment Agency copyright and/or database right (Open Government Licence v3.0)", "https://environment.data.gov.uk/survey"),
+    "CH": ("swissSURFACE3D Raster and swissALTI3D, © swisstopo", "https://www.swisstopo.admin.ch/en/height-model-swisssurface3d-raster"),
     "GB": ("Scottish Public Sector LiDAR, © Crown copyright Scottish Government, SEPA, Fugro and Scottish Water (Open Government Licence v3.0)", "https://remotesensingdata.gov.scot/"),
     "CA": ("High Resolution Digital Elevation Model Mosaic, Natural Resources Canada (Open Government Licence - Canada)", "https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b"),
     "NZ": ("New Zealand LiDAR 1m DEM and DSM, Toitū Te Whenua Land Information New Zealand (CC BY 4.0)", "https://www.linz.govt.nz/products-services/data/types-linz-data/elevation-data"),
 }
-NAME = {"GB": "Scottish Public Sector LiDAR", "CA": "High Resolution Digital Elevation Model of Canada", "NZ": "New Zealand LiDAR 1m"}
+NAME = {"FR": "LiDAR HD of France", "NL": "Actueel Hoogtebestand Nederland", "EN": "Environment Agency LIDAR of England", "CH": "swissSURFACE3D", "GB": "Scottish Public Sector LiDAR", "CA": "High Resolution Digital Elevation Model of Canada", "NZ": "New Zealand LiDAR 1m"}
 LEAST = .4  # share of the near square that has to be flown
 TALL = 2.0  # metres from which a thing is a roof or a crown
 
@@ -107,6 +124,45 @@ def _listed(prefix: str) -> list[str]:
         more = m[1]
 
 
+def _swiss(frame: Frame, grid: Grid, what: str) -> list[str]:
+    """Squares of a kilometre; of one flown twice the newer first."""
+    x, z = (np.array([-1, 1]) * grid.half + c for c in (grid.cx, grid.cz))
+    la, lo = frame.latlon(*(q.ravel() for q in np.meshgrid(x, z)))
+    params = dict(bbox=f"{lo.min():.5f},{la.min():.5f},{lo.max():.5f},{la.max():.5f}", limit="100")
+    url, found = SWISS.format(what="swissalti3d" if what == "ground" else "swisssurface3d-raster"), []
+    while url:
+        got = json.loads(net.get(url, params=params))
+        found += got["features"]
+        url, params = next((q["href"] for q in got.get("links", []) if q["rel"] == "next"), None), None
+    out = {}
+    for f in sorted(found, key=lambda f: f["id"]):  # swissalti3d_2019_2616-1091
+        files = [a["href"] for a in f["assets"].values() if a["href"].endswith(".tif")]
+        out[f["id"].rsplit("_", 1)[1]] = next((q for q in files if "_2_2056" in q and grid.cell > 3), files[0])
+    return list(out.values())
+
+
+def _served(key: str, frame: Frame, grid: Grid, what: str) -> np.ndarray | None:
+    """One sheet of a ring from a country that cuts it out of the whole."""
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.transform import from_origin
+    from rasterio.vrt import WarpedVRT
+    crs, finest, sheets, address = SERVED[key]
+    E, N = _ends(frame, grid, crs)
+    cell = finest * max(1, int(grid.cell / 2 / finest))
+    w, s = (float(np.floor(q.min() / 10 - 1) * 10) for q in (E, N))
+    across, down = (int(np.ceil((q.max() + 10 - a) / 10) * 10 / cell) for q, a in ((E, w), (N, s)))
+    url = address.format(w=w, s=s, e=w + across * cell, n=s + down * cell, across=across, down=down, share=finest / cell, **sheets[what])
+    raw = net.get(url, missing_ok=True, timeout=90)
+    if not raw or raw[:2] not in (b"II", b"MM"):  # (outside its country a service answers in words)
+        return None
+    tf = from_origin(grid.cx - grid.half, -(grid.cz - grid.half), grid.cell, grid.cell)
+    with rasterio.MemoryFile(raw) as f, f.open() as src:
+        with WarpedVRT(src, src_crs=crs, crs=frame.crs, transform=tf, width=grid.n, height=grid.n, src_nodata=src.nodata, nodata=-9999, resampling=Resampling.average if cell < grid.cell else Resampling.bilinear, dtype="float32") as v:
+            a = v.read(1)
+    return np.where((a > -500) & (a < 9000), a, np.nan).astype(np.float32)
+
+
 def kinds(h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """What share of each cell is roof and what share is leaves, from how high things stand over the ground (cells of about a metre)."""
     tall = h > TALL
@@ -121,7 +177,7 @@ def kinds(h: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 def rasters(ground: np.ndarray, top: np.ndarray, cell: float) -> Rasters:
     """The two sheets as a scan. NaN where nobody flew."""
-    measured = np.isfinite(ground)
+    measured = np.isfinite(ground) | np.isfinite(top)  # (the Dutch leave a hole in the ground under every house)
     ground = fill(ground)
     top = np.fmax(np.where(np.isfinite(top), top, ground), ground)
     h = top - ground
@@ -141,6 +197,20 @@ def rasters(ground: np.ndarray, top: np.ndarray, cell: float) -> Rasters:
     return Rasters(ground.astype(np.float32), top.astype(np.float32), None, roof, veg, water.astype(np.float32), ndimage.binary_dilation(measured, iterations=2))
 
 
+def afloat(scans: list[Rasters | None], grids: list[Grid], waters: list, bridges: list) -> None:
+    """Nothing stands on a river. Water sends little light back, so a sheet of tops is stretched there from quay to quay, high over the ground, and passed for roofs
+    in the Seine. Bridges keep their height."""
+    from ..surface import rasterize
+    for s, g in zip(scans, grids):
+        if s is None or not waters:
+            continue
+        wet = ndimage.binary_erosion(rasterize([(q, 1) for q in waters], g) > 0, border_value=1)
+        s.roof[wet] = s.veg[wet] = 0
+        if bridges:
+            wet &= rasterize([(q.buffer(22), 1) for q in bridges], g) == 0
+        s.surface[wet] = s.ground[wet]
+
+
 def _read(urls: list[str], frame: Frame, grid: Grid) -> np.ndarray | None:
     """One sheet of a ring, the first of `urls` on top."""
     out = np.full((grid.n, grid.n), np.nan, np.float32)
@@ -154,16 +224,22 @@ def _read(urls: list[str], frame: Frame, grid: Grid) -> np.ndarray | None:
     return out if np.isfinite(out).any() else None
 
 
-def scan(frame: Frame, grids: list[Grid], cc: str | None) -> list[Rasters] | None:
-    """The near and the middle ring as a laser saw them, or None where the country has no such sheets or nobody flew here."""
-    urls = {"CA": _canada, "NZ": _zealand, "GB": _scotland}.get(cc)
-    if urls is None:
-        return None
+SQUARES = {"CA": _canada, "NZ": _zealand, "GB": _scotland, "CH": _swiss}
 
-    def sheets(g):
-        with ThreadPoolExecutor(2) as two:
-            return list(two.map(lambda what: _read(urls(frame, g, what), frame, g), ("ground", "top")))
-    near = sheets(grids[0])
-    if near[0] is None or near[1] is None or (np.isfinite(near[0]) & np.isfinite(near[1])).mean() < LEAST:
-        return None
-    return [rasters(*got, g.cell) if got[0] is not None and got[1] is not None else None for g, got in zip(grids, [near, *map(sheets, grids[1:])])]
+
+def scan(frame: Frame, grids: list[Grid], cc: str | None) -> tuple[str, list[Rasters]] | None:
+    """Whose sheets they are (a key of NAME), and the near and the middle ring as a laser saw them. None where the country has no such sheets or nobody flew here."""
+    for key in {"GB": ("GB", "EN")}.get(cc, (cc,) if cc in NAME else ()):
+        def sheet(g, what):
+            a = _served(key, frame, g, what) if key in SERVED else _read(SQUARES[key](frame, g, what), frame, g)
+            return a if a is not None and np.isfinite(a).any() else None
+
+        def sheets(g):
+            with ThreadPoolExecutor(2) as two:
+                ground, top = two.map(lambda what: sheet(g, what), ("ground", "top"))
+            return ground, top
+        near = sheets(grids[0])
+        if near[0] is None or near[1] is None or np.isfinite(near[1]).mean() < LEAST:
+            continue
+        return key, [rasters(*got, g.cell) if got[0] is not None and got[1] is not None else None for g, got in zip(grids, [near, *map(sheets, grids[1:])])]
+    return None

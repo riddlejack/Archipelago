@@ -5,12 +5,14 @@ that is kept; it cannot have these, which are no deeper than what it misses. The
 from __future__ import annotations
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 from .blocks import _cut, _from_rim, _looks, _shared, chaos
 
 AXES = tuple(np.array((np.cos(a), np.sin(a))) for a in np.radians((8, 68, 128)))
 TALL = (45.0, 95.0)  # metres: from where to where a wall counts as great
-LONG = ((31.0, 1.5), (9.0, .55))  # metres between corners, and how far a corner stands out or in
+LONG = ((31.0, 2.0), (9.0, .65))  # metres between corners, and how far a corner stands out or in
+ROUNDS = 30  # of evening out along a wall's height, some 5 m each: a corner runs straight for about 30 m
 SCAR = (34.0, 27.0, 1.7)  # one place for a scar in so many metres along and up, and how deep the deepest is
 
 
@@ -36,6 +38,29 @@ def _scars(u: np.ndarray, y: np.ndarray, salt: int) -> np.ndarray:
     return np.where(r(4) < .55, np.clip(edge / .8, 0, 1) * np.clip(b / (.55 * high), 0, 1) * (.35 + .65 * r(5)), 0)
 
 
+def _plumb(P: np.ndarray, N: np.ndarray, D: np.ndarray, much: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """How far each point goes in or out, along `D`, for the wall to run straight up past it, and where it looks then. Read out of heights a corner wanders to and fro on its way up by some
+    metres, and a low sun makes a pale drip of each: joints are upright, and so are the corners they leave."""
+    i, off, n = np.nonzero(much > 0)[0], np.zeros(len(P)), N.copy()
+    p, d2, m = P[i], D[i], much[i]
+    far, k = cKDTree(p * (1, .4, 1)).query(p * (1, .4, 1), k=min(28, len(i)), distance_upper_bound=4.)
+    k = np.where(np.isfinite(far), k, np.arange(len(i))[:, None])
+    way = p[k] - p[:, None]
+    along = way[..., 0] * -d2[:, None, 2] + way[..., 2] * d2[:, None, 0]
+    w = np.where(np.isfinite(far), np.exp(-(along / .7) ** 2 - (way[..., 1] / 7) ** 2), 0)
+    from scipy.sparse import csr_matrix
+    W = csr_matrix(((w / w.sum(1, keepdims=True)).ravel(), k.ravel(), np.arange(len(i) + 1) * k.shape[1]), (len(i), len(i)))
+    # (from each to those just over and under it, and on from there: a wall leans, so what is far above does not lie at the same place on the map)
+    now, flat = p.copy(), N[i][:, (0, 2)]
+    long = np.linalg.norm(flat, axis=1, keepdims=True)
+    for _ in range(ROUNDS):
+        now += d2 * (((W @ now - now) * d2).sum(1) * m)[:, None]
+        flat = flat + (W @ flat - flat) * m[:, None]
+    off[i] = ((now - p) * d2).sum(1)
+    n[np.ix_(i, (0, 2))] = flat * long / np.maximum(np.linalg.norm(flat, axis=1, keepdims=True), 1e-6)
+    return off, n
+
+
 def cut(tiles: list, tall) -> list:
     """Tiles of a cliff's mesh (points, normals, colours, sky and bareness, quads) with the faces cut. `tall`: at x, y and z, how high the wall stands that a point is in, metres."""
     if not tiles:
@@ -49,6 +74,8 @@ def cut(tiles: list, tall) -> list:
     D = _looks(P, N, 18.)
     D[:, 1] = 0
     D /= np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-6)
+    off, N = _plumb(P, N, D, much)
+    P = P + D * _shared(P, off, np.minimum)[:, None]
     move, all_ = np.zeros(len(P)), np.zeros(len(P))
     for n, a in enumerate(AXES):
         w = np.clip(np.abs(-D[:, 2] * a[0] + D[:, 0] * a[1]) - .55, 0, 1) ** 2

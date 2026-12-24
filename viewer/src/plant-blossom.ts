@@ -85,7 +85,7 @@ export function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: numbe
     d.set(0, 0, 0).addScaledVector(dir, v).addScaledVector(x, s * Math.cos(a)).addScaledVector(z, s * Math.sin(a)).normalize();
     const face = d.clone().add(dirOn(r).multiplyScalar(0.22)).normalize(), mid = at.clone().addScaledVector(d, rad * (0.80 + r() * 0.16)), up = dirOn(r).cross(face).normalize(), half = rad * (0.60 + r() * 0.12), side = up.clone().cross(face).multiplyScalar(half);
     // the middle of a head opens last and fades last
-    const tone = mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.22 + 0.10 * s));
+    const tone = mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.12 + 0.07 * s));
     g.group(rank * (0.35 + 0.65 * ((i * 0.618) % 1)), at);
     g.card(mid.addScaledVector(up, -half), up.multiplyScalar(2 * half), side, FLORETS, face, scale(tone, 0.86 + r() * 0.24, (r() - 0.5) * 0.08), (0.42 + 0.58 * sky) * (0.72 + 0.28 * d.y), undefined, 1);
   }
