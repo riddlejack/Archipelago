@@ -131,12 +131,12 @@ def blunt(h: np.ndarray, cell: float, but: np.ndarray | None = None) -> np.ndarr
     return (h + (ndimage.grey_opening(h, (3, 3)) - h) * craggy).astype(h.dtype)
 
 
-def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
+def plumb(h: np.ndarray, cell: float, turns: int = 8, astray: float = 0) -> np.ndarray:
     """A wall a kilometre high is two or three cells wide on a coarse ring, and where the cells step along it, it is fluted from top to
-    bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most, and nothing off the wall changes."""
+    bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most (or `astray` metres), and nothing off the wall changes."""
     gy, gx = np.gradient(ndimage.gaussian_filter(h, .7), cell)
     steep = np.hypot(gx, gy)
-    m = np.clip((ndimage.maximum_filter(steep, 3) - 1.1) / .7, 0, 1)
+    m = np.clip((ndimage.maximum_filter(steep, 3) - (.6 if astray else 1.1)) / .7, 0, 1)
     if not m.any():
         return h
     m = ndimage.gaussian_filter(m, 1).astype(np.float32)
@@ -151,7 +151,7 @@ def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
             xx = np.gradient(x, axis=1)
             q += .3 * k * (xx * y * y - 2 * yx * x * y + yy * x * x) / (x * x + y * y + 1e-3)
         out[box] = q
-    most = .5 * cell * steep
+    most = max(.5 * cell, astray) * steep
     return np.clip(out, h - most, h + most).astype(np.float32)
 
 
@@ -546,7 +546,7 @@ def _abyss(w, r, g, f, m) -> np.ndarray:
 
 def _shoulders(w) -> None:
     """Over a wall of soft level beds the ground leans back, and is earth and heath down to the very brink: it is no face, however steep."""
-    if w.data.get("column") or _bedded(w) < .5:
+    if _bedded(w) < .5 or w.data.get("column"):  # (asked in this order: the first may be what finds the second)
         return
     for r in (0, WIDE):
         g, h, face = grid(w, r), ground(w, r), w.data["cliff"][r]
@@ -810,6 +810,19 @@ def _desert(w) -> float:
     return float(np.clip((.2 - wet.value) / .08, 0, 1)) if wet else 0.
 
 
+def _iron(c: np.ndarray) -> float:
+    """0 to 1, how much the rock is red with iron, by its colour."""
+    return float(np.clip((c[0] / max(c[1], 1e-3) - 1.35) / .15, 0, 1))
+
+
+def _rusted(c: np.ndarray) -> np.ndarray:
+    """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
+    w = np.array([.3, .6, .1])
+    much = np.interp(c[0] / max(c[1], 1e-3), [1.35, 1.5, 1.8], [0, 1, 1.6])  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    out = c * np.array([1.12, .96, .78]) ** much
+    return out * ((c @ w) / (out @ w))
+
+
 def _tint(w, r: int, bedded: float) -> np.ndarray:
     """The rock's own colour. From above a face is a sliver in its own shadow, so most is learnt from what fell off it. Mountainsides
     are broad enough to be asked themselves."""
@@ -829,7 +842,7 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             pale = np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid) * (1 - .4 * hid)
             # (in a desert nothing grows on it, and every kind wears the same rust: there the eye knows best)
             says = .3 - .25 * _desert(w)
-            return np.clip((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale, .04, .62)
+            return np.clip(_rusted((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale), .04, .62)
     g, face = w.grids[r], w.data["cliff"][r]
     c, k = w.data["colours"][r], w.data["classes"][r]
     if c.shape[0] != g.n:
@@ -1271,7 +1284,7 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     if pile and not (real and rock.stone["true"]):
         c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z))
     c *= (1 - (0 if real else .42) * deep)[:, None]
-    grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * (0 if real else .35 * (1 - dry))  # (no lichen in a desert)
+    grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * (0 if real else .35 * (1 - dry) * (1 - .8 * _iron(tint)))  # (no lichen in a desert, and hardly any on red rock: it crumbles too fast)
     c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
     # soil at the brink, as red as the subsoil is, and whatever grows on the ledges
     cap = np.clip(1.25 - under / (1.2 + 2.6 * B * (1 + n[0](x / 14, y * 0, z / 14)) + .3), 0, 1) * (.35 + .65 * B)
