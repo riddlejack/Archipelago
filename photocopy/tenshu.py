@@ -27,6 +27,13 @@ def tiers(H: float, floors: int | None) -> int:
     return int(np.clip(round((H * .8) / 6.6), 2, 5) if not floors else np.clip(round(floors * .8), 2, 5))
 
 
+def stone(j) -> float:
+    """How high its foot of dry stone is. What lies under a house's own ground is drawn as rough stone (buildings.record, facade.ts), great stones under so high a one."""
+    from . import towers
+    H = towers.mapped(j) or height(j.poly)
+    return H * float(np.interp(H, (26, 44), (.2, .31)))  # (Himeji's fifteen metres carry thirty-one)
+
+
 def _rect(c, d, a, b):
     n = np.array([-d[1], d[0]])
     return [tuple(np.array(c) + np.array(d) * a * x + n * b * y) for x, y in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
@@ -42,8 +49,7 @@ def raise_keep(j, M, rng):
     fill = math.sqrt(j.poly.area / rect.area)  # (annexes and stairs make the outline wider than the keep is)
     a, b = L / 2 * fill, W / 2 * fill
     H = towers.mapped(j) or height(j.poly)
-    n = tiers(H, j.tags.get("num_floors"))
-    foot = H * float(np.interp(H, (26, 44), (.2, .31)))  # (Himeji's fifteen metres carry thirty-one)
+    n, foot = tiers(H, j.tags.get("num_floors")), stone(j)
     for k in range(4):  # the stone foot: steep at the top, spreading below
         y0, y1 = (g + foot * f for f in (k / 4, (k + 1) / 4))
         s0, s1 = (.32 * foot * (1 - f) ** 1.7 for f in (k / 4, (k + 1) / 4))
@@ -51,7 +57,6 @@ def raise_keep(j, M, rng):
         for i in range(4):
             m = (i + 1) % 4
             o.pane(M, [(P[i][0], y0 if k else min(j.base, g) - .4, P[i][1]), (P[m][0], y0 if k else min(j.base, g) - .4, P[m][1]), (Q[m][0], y1, Q[m][1]), (Q[i][0], y1, Q[i][1])], BLANK, (c[0], y0 - 30, c[1]))
-    j.ground = g + foot  # what lies under a house's own ground is drawn as rough stone (facade.ts), great stones under so high a one
     crown = .3 * b + 2.2  # the topmost roof
     step = (H - foot - crown) / n
     y = g + foot

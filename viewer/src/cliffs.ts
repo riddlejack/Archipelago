@@ -42,6 +42,8 @@ export interface CliffsDoc extends HewDoc {
   /** What photographs show of this rock (photocopy/strata.py): a picture of the face, whose rows keep their height, and its relief: tilt along
    *  and up the wall, and how open it lies. `px` is the metres each of its pixels covers, `way` is which way the wall looks at each point (x, z), and how much of it is bare stone. */
   stone?: StoneDoc & { way: string };
+  /** the usual colour of its bare faces, linear */
+  shown?: [number, number, number];
   /** the kind of rock it is, among the world's `materials` */
   kind?: string;
   /** what grows on it, if much does */

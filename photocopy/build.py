@@ -1217,7 +1217,7 @@ def _part(w: World):
     if w.data["scans"][0] is not None or not len(T):
         return
     from scipy.spatial import cKDTree
-    keep, fronts, mapped = np.ones(len(T), bool), w.data.get("fronts") or {}, np.zeros(len(T), bool)
+    keep, fronts, mapped = np.ones(len(T), bool), w.data.get("beheld") or {}, np.zeros(len(T), bool)
     if fronts and (on := [f.geom.coords[0][:2] for f in w.data.get("near", {}).get("land", []) if f.props.get("class") == "tree" and f.geom.geom_type == "Point"]):
         mapped = cKDTree(on).query(T[:, [0, 2]])[0] < 3
     for x, z, eye, yaw in w.data["stands"]:
