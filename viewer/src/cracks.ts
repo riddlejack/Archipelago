@@ -115,8 +115,8 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
 /** The same for rock in level beds, whose courses stone.ts and hew.ts draw: few joints, but they run down through all the beds, some metres to a dozen or two apart, open and
  *  black. Each bed breaks a little to one side of the one above it, and what stands between two of them leans and has weathered as one. `dip` is how the beds fall to x and z,
  *  `wall` how the wall stands as a whole: by the side of one ledge or another a joint would come and go in dashes. `lit` is how open to the sky the
- *  stone lies already: under a lip the ledge's own shade covers the joint. */
-export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[], wall: N = n, lit: N = float(1)): { tint: N; lean: N; open: N } {
+ *  stone lies already: under a lip the ledge's own shade covers the joint. `bound`: in a land of ledges nine joints in ten end where their bed does, and the next bed has its own elsewhere. */
+export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly number[], wall: N = n, lit: N = float(1), bound = false): { tint: N; lean: N; open: N } {
   const tint = float(1).toVar(), lean = vec3(0).toVar(), open = float(1).toVar(), w = on.mul(smoothstep(0.8, 0.25, foot)).mul(smoothstep(0.75, 0.5, abs(n.y))).toVar();
   const { axes } = layOut(undefined, dip);
   If(w.greaterThan(0.01), () => {
@@ -127,12 +127,13 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
     // From near (a pixel under some 3 cm) a joint is no black line: most are narrow, they close for some metres, and lie half full of rubble, here more and there less. But it runs on: shut and black by turns it was a chain of ink blots
     const near = smoothstep(0.045, 0.02, foot).toVar(), shut = mix(float(1), smoothstep(0.36, 0.56, read(11, 0.23).g).mul(0.6).add(0.4), near).toVar();
     const deep = mix(float(1), smoothstep(0.36, 0.62, read(1.7, 0.47).b).mul(0.4).add(0.6).mul(smoothstep(0.3, 0.75, lit)), near).toVar();
-    [axes[0], axes[1]].forEach((v, e) => {
-      const across = vec3(...(v as [number, number, number])), square = abs(dot(wall, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
-      const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)), e ? 17 : 13, int(41 + e));
+    const bed = bound ? cutUp(up.add(rag.b.sub(0.5).mul(0.5)), 3.6, int(61)).at.toVar() : null;
+    (bed ? [axes[0], axes[1], axes[0], axes[1]] : [axes[0], axes[1]]).forEach((v, k) => {
+      const e = k & 1, own = k > 1, across = vec3(...(v as [number, number, number])), square = abs(dot(wall, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
+      const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)).add(own ? chaos(bed!, int(63 + e)).mul(37) : 0), own ? (e ? 9 : 7) : e ? 17 : 13, own ? bed!.mul(int(5)).add(int(67 + e)) : int(41 + e));
       const its = chaos(q.which, int(43 + e)).toVar(), far = q.d.div(lies).toVar(), bay = chaos(q.at, int(47 + e)).sub(0.5).toVar();
       // a few stop short, and each is wide in one bed and nearly shut in the next
-      const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).toVar();
+      const holds = smoothstep(0.30, 0.42, its.mul(0.55).add(broad.b.mul(0.6))).mul(seen).mul(bed && !own ? smoothstep(0.80, 0.88, its) : 1).toVar();
       const gape = its.mul(its).mul(0.1).add(0.02).mul(chaos(course.mul(int(3)).add(q.which), int(53)).mul(0.6).add(0.7)).mul(rag.g.add(0.55)).mul(holds).mul(shut).mul(mix(float(1), smoothstep(0.7, 0.85, its).mul(1.3).add(1.2), near)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
       const line = exp(far.div(wide).pow(6).negate()).mul(gape.div(wide)).toVar(); // (its edge is an edge, and where it ends it closes and does not pale)
       // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth, and from near one looks into it: one of its walls has light on it, the other ends at a sharp edge. As a black line it was drawn with ink

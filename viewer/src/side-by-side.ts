@@ -25,7 +25,8 @@
 //
 // The frames that count are drawn after that, as before.
 //
-// Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go.
+// Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go, ?sips=off draws with all
+// that is new at once.
 import type * as THREE from 'three/webgpu';
 import { SPELL, breath, inSpells } from './breath';
 
@@ -99,7 +100,7 @@ export class SideBySide {
 
   private sip(b: N, scene: THREE.Scene): void {
     const mine = this, draw = b.draw;
-    if (!draw || !b.device?.queue) return;
+    if (!draw || !b.device?.queue || new URLSearchParams(location.search).get('sips') === 'off') return;
     this.done = () => b.device.queue.onSubmittedWorkDone();
     b.draw = function (o: N, info: N) {
       const p = this.get(o.pipeline).pipeline;
