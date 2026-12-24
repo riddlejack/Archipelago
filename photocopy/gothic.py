@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from functools import lru_cache
 
 import numpy as np
 import shapely
@@ -412,34 +411,10 @@ def rail(W: Wall, y, h=1.5, x0=0.0, x1=None, z=0.0, step=.9):
     W.box(x0, x1, y + h, y + h + .16, z - .2, z + .2, TRIM)
 
 
-@lru_cache(None)
-def _slim(name: str) -> tuple:
-    """A figure of the library, its corners, their ways and its triangles."""
-    z = o._pack()
-    q, f = z[name + "p"] / 20000, z[name + "t"].astype(np.int32)
-    k = np.cross(q[f[:, 1]] - q[f[:, 0]], q[f[:, 2]] - q[f[:, 0]])
-    N = np.zeros_like(q)
-    for i in range(3):
-        np.add.at(N, f[:, i], k)
-    long = np.linalg.norm(N, axis=1, keepdims=True)
-    return q, np.where(long > 1e-12, N / np.maximum(long, 1e-12), (0.0, 1.0, 0.0)), f
-
-
-def saint(M, c, y, h, way, seed=0, fine=False):
-    """A figure in a row of them; `fine` for one that people stand under."""
-    P, N, T = _slim(f"{'f' if fine else 't'}{seed % 6}")
+def saint(M, c, y, h, way, seed=0, size="t"):
+    """A figure: `size` n for one that people stand under, f for one in a gallery, t for the little ones in rows over a door."""
     l = math.hypot(*way)
-    f, g = (way[0] / l, way[1] / l), (-way[1] / l, way[0] / l)
-    turn = lambda q: np.stack([-g[0] * q[:, 0] + f[0] * q[:, 2], q[:, 1], -g[1] * q[:, 0] + f[1] * q[:, 2]], 1)
-    Q, N = turn(P * h) + (c[0], y, c[1]), turn(N)
-    n = len(M.P)
-    M.P += [tuple(q) for q in Q.tolist()]
-    M.dress(TRIM, len(Q))
-    M.N += [tuple(q) for q in N.tolist()]
-    M.U += [(0.0, 0.0)] * len(Q)
-    M.K += [TRIM] * len(Q)
-    M.R += [0] * len(Q)
-    M.T += [tuple(q) for q in (T + n).tolist()]
+    o.carved(M, f"{size}{seed % 6}", c, y, (way[0] / l, way[1] / l), (h, h, h))
 
 
 # ------------------------------------------------------------------------------------------------ the body of the church
@@ -678,9 +653,9 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
         W.plate(shapely.Point(x, y).buffer(r * r1, quad_segs=seg).difference(shapely.Point(x, y).buffer(r * r0, quad_segs=seg)), z, -deep, TRIM)
 
 
-def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0):
+def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0, side=False):
     """A great door: rings of stone stepping back into the wall, a figure on every jamb, a tympanum in bands, two leaves about a post.
-    The wall must be open from the ground to y1, w broad; what is told here fills that."""
+    The wall must be open from the ground to y1, w broad; what is told here fills that. `side`: one of the lesser doors, told with fewer triangles."""
     steps = 6 if fine else 3
     door = w * .52
     dy = y1 - (w - door) * .46
@@ -690,6 +665,12 @@ def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0):
         W.plate(G[i].difference(G[i + 1]), z, z - deep / steps, TRIM)
         if fine:  # a roll on the edge of each ring
             W.plate(rib(G[i + 1], .10).intersection(G[i]), z + .10, z, BLANK)
+            mid = G[i].buffer(-(w - door) / steps * .24, join_style="mitre", quad_segs=2)  # and a row of little figures under canopies, that shows as a row of buds
+            arch = max(shapely.get_parts(mid.exterior.intersection(shapely.box(x - w, y1 - w * .98, x + w, y1 + 9))) if mid.geom_type == "Polygon" else [shapely.Point(x, 0)], key=lambda q: q.length)
+            for k in range(int(arch.length / .62)):
+                p = arch.interpolate((k + .5) * .62)
+                A, n_ = W.P(p.x, p.y, z + .02), W.n
+                o.lathe(W.M, (A[0] + n_[0] * .05, A[2] + n_[1] * .05), [(.12, A[1] - .24), (.09, A[1] + .02), (.13, A[1] + .12), (0, A[1] + .27)], 5, TRIM, crease=1.2)
     head = dy - min(door * .95, (dy + .6) * .8)
     lintel = max(head - .3, 3.8)
     field_ = G[-1].intersection(shapely.box(x - w, lintel, x + w, y1))
@@ -712,7 +693,7 @@ def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0):
             half = (lancet(x, door, -.6, dy, 9).intersection(shapely.LineString([(x - w, b + tall * .8), (x + w, b + tall * .8)])).length or door * .4) / 2
             for q in np.linspace(-half + tall * .22, half - tall * .22, n):
                 saint(M, W.P(x + q, 0, -deep + .12)[::2], S.y + b + .16, tall * (1.12 if n == 3 and abs(q) < .1 else 1) * rng.uniform(.92, 1), W.n, int(rng.integers(0, 6)))
-        saint(M, W.P(x, 0, -deep + .72)[::2], S.y + 1.7, lintel * .45, W.n, 1, True)
+        saint(M, W.P(x, 0, -deep + .72)[::2], S.y + 1.7, lintel * .45, W.n, 1, "f" if side else "n")
         for i in range(steps - 1):  # a saint on every jamb, under a canopy
             z = -deep * (i + 1.0) / steps
             for s in (-1, 1):
@@ -720,7 +701,7 @@ def portal(W: Wall, x, w, y1, deep=3.0, gable=0.0, fine=True, seed=0):
                 c = W.P(q, 0, z + .28)[::2]
                 way = W.n - W.d * s * .8
                 o.lathe(M, c, [(.24, S.y - .5), (.24, S.y + 1.7), (.34, S.y + 1.9), (.30, S.y + 2.05)], 6, TRIM)
-                saint(M, c, S.y + 2.05, min(lintel * .52, 3.0), way, i * 2 + (s > 0) + seed, True)
+                saint(M, c, S.y + 2.05, min(lintel * .52, 3.0), way, i * 2 + (s > 0) + seed, "t" if side else "f")
                 o.lathe(M, c, [(.2, S.y + lintel * 1.02), (.42, S.y + lintel * 1.06), (.42, S.y + lintel * 1.16), (.2, S.y + lintel * 1.2), (0, S.y + lintel * 1.42)], 6, TRIM)
     W.plate(rib(lancet(x, w, -.6, y1, 9), .4).intersection(shapely.box(x - w, y1 - w, x + w, y1 + 2)), .3, 0, TRIM)
     if gable:
@@ -741,7 +722,7 @@ def arcade(W: Wall, y0, y1, step, z=0.0, back=1.2, x0=0.0, x1=None, figures=0.0,
         quad(W.M, [W.P(x0, y0, z - back), W.P(x1, y0, z - back), W.P(x1, y0, z), W.P(x0, y0, z)], (0, 1, 0), LEVEL)
     if figures:
         for i in range(n):
-            saint(W.M, W.P(x0 + s * (i + .5), 0, z - back * .42)[::2], W.S.y + y0, figures, W.n, (i * 5) % 6)
+            saint(W.M, W.P(x0 + s * (i + .5), 0, z - back * .42)[::2], W.S.y + y0, figures, W.n, (i * 5) % 6, "f")
 
 
 def _belfry(M, S, t: Tower, y0, y1, fine, flat):
@@ -930,7 +911,7 @@ def front(M, S: Scheme, fine: bool) -> None:
         if fine:
             c = W.P(x, 0, 2.5)[::2]
             o.lathe(M, c, [(.3, S.y + t1 * .38), (.5, S.y + t1 * .42), (.45, S.y + t1 * .44)], 6, TRIM)
-            saint(M, c, S.y + t1 * .44, t1 * .20, W.n, int(x) % 6, True)
+            saint(M, c, S.y + t1 * .44, t1 * .20, W.n, int(x) % 6, "n")
             gablet(W, x, 1.0, t1 * .68, 2.2, 2.3, 2.7, 2)
         if kind != "tier":
             pinnacle(M, S, -1.0, -wide + x, 1.7, t3 + 1.0, 9.5, leaves=4 if fine else 0)
@@ -969,7 +950,7 @@ def arms(M, S: Scheme, fine: bool) -> None:
         cl0, cl1 = cy - r * 1.18 - eave * .14, cy - r * 1.22
         holes = [lancet(c, W.L * .44, -.7, ph, 9), shapely.Point(c, cy).buffer(r * 1.17, quad_segs=12), shapely.box(1.6, cl0, W.L - 1.6, cl1)]
         W.plate(shapely.box(0, -.6, W.L, eave).difference(shapely.union_all(holes)), 0, -.9, BLANK)
-        portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17)
+        portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17, side=True)
         rose(W, c, cy, r, fine=fine, petals=12)
         W.flat(shapely.box(1.6, cl0, W.L - 1.6, cl1), -.88, GLASS)
         arcade(W, cl0, cl1, (W.L - 3.2) / 8, z=-.3, x0=1.6, x1=W.L - 1.6, wall=False)
@@ -1052,7 +1033,7 @@ def fleche(M, S: Scheme, fine: bool) -> None:
                     y = S.ridge - max(abs(math.sin(a)) * q / S.half, 0) * (S.ridge - S.eave) * .92 + .4
                     c = S.w(x, z)
                     M.box(c, S.e, (.35, .35), S.y + y - 2.2, S.y + y, TRIM)
-                    saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), True)
+                    saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), "f")
 
 
 def lantern(M, S: Scheme, fine: bool) -> None:
@@ -1068,7 +1049,7 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     """The whole cathedral. `fine` False is for one seen from miles off."""
     st = S.style
     stone, trim, lead = st.get("stone", "#cbbfa4"), st.get("trim", "#d4c9af"), st.get("lead", "#7c8387")
-    M = K.Kit({BLANK: (K.STONE, stone, .48), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#2a3036", 5), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
+    M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#2a3036", 5), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
     body(M, S, fine)
     roofs(M, S, fine)
@@ -1082,12 +1063,12 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
 def core(S: Scheme):
     """The ground inside it, for whatever asks where buildings stand."""
     wa = S.steps[0][0] - 1.5
-    g = shapely.box(1.5, -wa, S.long - 1.5, wa)
+    g = shapely.box(5, -wa, S.long - 1.5, wa)
     if not S.square:
         g = g.union(shapely.Point(S.long, 0).buffer(wa, quad_segs=3))
     if S.cross:
         u, w, l0, l1 = S.cross
-        g = g.union(shapely.box(u - w + 1, -l0 + 3, u + w - 1, l1 - 3))
+        g = g.union(shapely.box(u - w + 1, -l0 + 4.5, u + w - 1, l1 - 4.5))
     return shapely.transform(g, lambda q: np.array([S.w(*p) for p in q]))
 
 

@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "carved.npz"
 FINE = 150  # cells to a figure's height
@@ -856,12 +857,14 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     return out
 
 
-def tiny(got: dict, most=220) -> None:
-    """The six figures once more with a third of the triangles, for a cathedral's front, where hundreds of them stand (t0 to t5; gothic.py)."""
+def tiny(got: dict, most=320) -> None:
+    """The six figures once more with half the triangles, for a cathedral's front, where hundreds of them stand (t0 to t5; gothic.py)."""
     import fast_simplification
     for i in range(len(CAST)):
         p, f = fast_simplification.simplify((got[f"f{i}p"] / 20000).astype(np.float32), got[f"f{i}t"].astype(np.int32), target_count=most)
-        got[f"t{i}p"], got[f"t{i}t"] = np.round(p * 20000).astype(np.int16), f.astype(got[f"f{i}t"].dtype)
+        near = cKDTree(got[f"f{i}p"] / 20000).query(p, k=3)[1]  # each corner keeps the way and the daylight of the stone round it
+        way = (got[f"f{i}n"].astype(float) / 127)[near].mean(1)
+        got |= {f"t{i}p": np.round(p * 20000).astype(np.int16), f"t{i}n": np.round(way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-6) * 127).astype(np.int8), f"t{i}a": got[f"f{i}a"][near[:, 0]], f"t{i}t": f.astype(got[f"f{i}t"].dtype)}
 
 
 def main():
