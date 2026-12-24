@@ -2,6 +2,7 @@
 // stop at the garage and the door. The map tells none of it; what grows in them is what gardeners of such a climate plant most (BEDS in photocopy/garden.py).
 import type { PlantsDoc } from '../load';
 import { dice, type Plot, type Yards } from './plot';
+import { PORCHED } from './yards';
 
 type Rgb = [number, number, number];
 type Kind = NonNullable<PlantsDoc['garden']>['kinds'][number];
@@ -40,34 +41,34 @@ export function borders(plot: Plot, garages: Yards, solid: (x: number, z: number
     if (!g.front || Math.max(Math.abs(g.x), Math.abs(g.z)) > REACH || dice(id, 'bare') < 0.1) continue;
     const back = [choose(BACK[which], dice(id, 'back 1'))!, choose(BACK[which], dice(id, 'back 2'))!], low = dice(id, 'low') < 0.6 ? choose(FRONT[which].filter((r) => r[8] !== 'gone' || on(r[7])), dice(id, 'low kind')) : undefined, share = 0.5 + 0.35 * dice(id, 'share'), broad = 1.25 + 0.6 * dice(id, 'broad');
     for (const [q, w] of g.front.entries()) {
-      const nx = -w.dz, nz = w.dx, at = (u: number, v: number): [number, number] => [w.x + w.dx * u + nx * v, w.z + w.dz * u + nz * v], m = (g.x - w.x) * w.dx + (g.z - w.z) * w.dz, own = Math.abs((g.x - w.x) * nx + (g.z - w.z) * nz) < 0.3, door = g.door === undefined ? null : m + g.door;
+      const nx = -w.dz, nz = w.dx, at = (u: number, v: number): [number, number] => [w.x + w.dx * u + nx * v, w.z + w.dz * u + nz * v], m = (g.x - w.x) * w.dx + (g.z - w.z) * w.dz, own = Math.abs((g.x - w.x) * nx + (g.z - w.z) * nz) < 0.3, door = g.door === undefined || Math.abs((g.x - w.x) * nx + (g.z - w.z) * nz - (g.back ?? 0)) > 0.3 ? null : m + g.door, porch = door === null ? 0 : g.porch ?? 0;
       // (in half metres: what is free of garage, door, walks and other houses, and how far out)
-      const n = Math.floor((w.L - 0.3) / 0.5), deep: number[] = [];
+      const n = Math.floor((w.L - 0.3) / 0.5), deep: number[] = [], base = (i: number): number => (porch === 2 && !(own && (g.a + m > 2.6 ? 0.4 + i * 0.5 > m + g.a : 0.4 + i * 0.5 < m + g.b)) ? PORCHED[2] : 0);
       for (let i = 0; i < n; i++) {
         const u = 0.4 + i * 0.5;
         let d = 0;
-        if (!(own && u > m + g.a - 0.3 && u < m + g.b + 0.3) && !(door !== null && Math.abs(u - door) < 0.95)) while (d < broad && ![d + 0.3, d + 0.6].some((v) => { const s = at(u, v); return solid(...s) || hard(...s); })) d += 0.3;
+        if (!(own && u > m + g.a - 0.3 && u < m + g.b + 0.3) && !(door !== null && Math.abs(u - door) < (porch === 1 ? 1.35 : 0.95))) while (d < broad && ![d + 0.3, d + 0.6].some((v) => { const s = at(u, base(i) + v); return solid(...s) || hard(...s); })) d += 0.3;
         deep.push(d >= 0.6 ? d : 0);
       }
       let left = Math.round(share * w.L * 2);
       for (let a = 0; a < n && left > 2;) {
         if (!deep[a]) { a++; continue; }
         let b = a;
-        while (b < n && deep[b] && b - a < left) b++;
+        while (b < n && deep[b] && base(b) === base(a) && b - a < left) b++;
         if (b - a >= 3) {
-          const outer: number[] = [], inner: number[] = [], thick = Math.min(...deep.slice(a, b)), ends = Math.min(0.35, thick / 3);
-          for (let i = a; i < b; i++) { const v = Math.max(thick, Math.min(deep[i], thick + 0.4)) - (i === a || i === b - 1 ? ends : 0); outer.push(...at(0.4 + i * 0.5 + (i === a ? -0.25 : i === b - 1 ? 0.25 : 0), v)); inner.unshift(...at(0.4 + i * 0.5 + (i === a ? -0.25 : i === b - 1 ? 0.25 : 0), -0.2)); }
+          const outer: number[] = [], inner: number[] = [], thick = Math.min(...deep.slice(a, b)), ends = Math.min(0.35, thick / 3), from = base(a);
+          for (let i = a; i < b; i++) { const v = Math.max(thick, Math.min(deep[i], thick + 0.4)) - (i === a || i === b - 1 ? ends : 0); outer.push(...at(0.4 + i * 0.5 + (i === a ? -0.25 : i === b - 1 ? 0.25 : 0), from + v)); inner.unshift(...at(0.4 + i * 0.5 + (i === a ? -0.25 : i === b - 1 ? 0.25 : 0), from ? from + 0.05 : -0.2)); }
           // (a ring's points go by pairs: the inner ones were put in back to front)
           out.rings.push([...outer, ...inner]);
           const L = (b - a) * 0.5, u0 = 0.15 + a * 0.5, put = (r: Row, v: number, seed: number): void => {
             const k = Math.max(1, Math.floor(L / r[4]));
             for (let i = 0; i < k; i++) {
-              const hue = r[6] ? Math.floor(dice(id, q, seed, r[4] < 0.6 ? i : 0) * r[6].length) : 0, [x, z] = at(u0 + ((i + 0.5) * L) / k + (dice(id, q, i, seed) - 0.5) * 0.14, v + (dice(id, i, q, seed) - 0.5) * 0.1), h = r[3][0] + (r[3][1] - r[3][0]) * (0.7 * dice(id, seed) + 0.3 * dice(id, q, i, seed, 'h'));
+              const hue = r[6] ? Math.floor(dice(id, q, seed, r[4] < 0.6 ? i : 0) * r[6].length) : 0, [x, z] = at(u0 + ((i + 0.5) * L) / k + (dice(id, q, i, seed) - 0.5) * 0.14, from + v + (dice(id, i, q, seed) - 0.5) * 0.1), h = r[3][0] + (r[3][1] - r[3][0]) * (0.7 * dice(id, seed) + 0.3 * dice(id, q, i, seed, 'h'));
               if (!solid(x, z)) out.rows.push(kindOf(r, hue), x, z, h, dice(id, i, seed, 'turn') * 6.28, 0.92 + 0.2 * dice(id, i, seed, 'w'), 0.9 + 0.2 * dice(id, i, seed, 'l'));
             }
           };
           put(back[q ? 1 : 0], thick > 1.1 ? 0.55 : thick * 0.5, 3 + a);
-          if (low && thick > 1.1) put(low, thick - 0.3, 90 + a);
+          if (low && thick > 1.1) put(low, thick - 0.42, 90 + a);
           left -= b - a;
         }
         a = b + 1;

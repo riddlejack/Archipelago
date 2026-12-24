@@ -215,7 +215,9 @@ export function raise(M: Mesh, h: House): boolean {
     if (line) crowned(M, e, ends!, line, peak!, wallTop, k.family === 'canal house' && style[5] < 0.85 && off < 200);
     if (street && n && close && !nave && !h.hung && !e.wet && !mask && !high && !walk && e.L > 2.6) {
       const [some, all] = PORCH[k.family] ?? [0, 0], G0 = garaged ? gu + G!.a : 0, G1 = garaged ? gu + G!.b : 0, left = !garaged || G0 > 2.6, u0 = left ? 0 : G1, u1 = garaged && left ? G0 : e.L, m = garaged ? Math.max(1, Math.round((u1 - u0) / (k.bay || 3))) : n;
-      if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && roll(h.seed, 63) < some) porch(M, e, g, u0, u1, garaged ? (style[1] < 0.5 ? 0 : m - 1) : way, m, h.foot, wallTop, roll(h.seed, 65) < all, h.seed, off < 130);
+// (on lawns yards.ts has said which houses have one, for the beds and the walk to the door begin where it ends: on the wall with the door)
+      const told = h.garage?.front ? h.garage : null, px = told ? told.x + told.nz * told.door! - told.nx * (told.back ?? 0) - ax : 0, pz = told ? told.z - told.nx * told.door! - told.nz * (told.back ?? 0) - az : 0, along = px * e.dx + pz * e.dz, own = !told || (!!told.porch && Math.abs(pz * e.dx - px * e.dz) < 0.4 && along > 0 && along < e.L);
+      if (low !== 1 && low !== GARAGE && low !== LOBBY && u1 - u0 > 2.6 && own && (told || roll(h.seed, 63) < some)) porch(M, e, g, u0, u1, garaged ? (left ? m - 1 : 0) : way, m, h.foot, wallTop, told ? told.porch === 2 : roll(h.seed, 65) < all, h.seed, off < 130);
       if (SKIRT[k.family] && g.floors > 0 && !garaged) skirt(M, e, g);
     }
     if (framed && !nave && !garaged && f[3] === 18 && !line && (off < 130 || street || peak)) timbers(M, e, g, n, f, (u) => (!peak || peak[1] <= wallTop + 0.05 ? wallTop : u < peak[0] ? wallTop + ((peak[1] - wallTop) * u) / peak[0] : peak[1] - ((peak[1] - wallTop) * (u - peak[0])) / (e.L - peak[0])), peak ? peak[1] : wallTop, h.seed, low === 1, off > 130);
