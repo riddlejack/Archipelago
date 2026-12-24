@@ -629,7 +629,12 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         for i in np.flatnonzero([f.geom.area > 400 for f in near]):
             m = lab == i + 1
             if m.sum() > 100:
-                tall[i] = max(tall[i], float(np.percentile(up[m], 97)))
+                tall[i] = max(tall[i], float(np.sort(up[m])[-12 if m.sum() > 400 else -4]))  # (to the tip of its roof: a tower is a twentieth of a hotel; a mast or a bird is less)
+                if i not in tips:  # nor does its tower stand in the middle of the court
+                    r, k = np.nonzero(m & (up > .92 * tall[i]))
+                    if len(r):
+                        X, Z = w.grids[0].centres()
+                        tips[i] = [(float(np.median(X[r, k])), float(np.median(Z[r, k])))]
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
     all_ = eastern.outlines(w.data["near"], near)
