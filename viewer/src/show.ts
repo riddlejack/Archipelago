@@ -91,7 +91,7 @@ export class Show {
     this.marks.onOpen = (d) => void this.open(d);
     this.rig.onMode = (m) => {
       this.ui.mode(m);
-      if (m !== 'ride' && this.ride.on) this.dismount();
+      if (m !== 'ride' && this.ride.on && !this.mounting) this.dismount();
       if (m !== 'ride' && this.hop) this.alight();
       if (m !== 'stand' && this.comparing) this.leave();
     };
@@ -401,6 +401,7 @@ export class Show {
     }
   }
 
+  private mounting = false;
   /** Get on a bicycle, or whatever two wheels most people ride here, on the nearest street. */
   async mountUp(led = false): Promise<void> {
     if (this.rig.flying || this.ride.on) return;
@@ -412,7 +413,10 @@ export class Show {
     if (!this.chosen && !this.app.doc.photos.length) this.pass(true);
     const to = this.ride.pose;
     this.rig.set(from, this.rig.mode);
-    await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined);
+    // (on the way to the saddle one neither walks nor rides, and whoever came on foot was taken off the bicycle again by that)
+    this.mounting = true;
+    await this.rig.fly(to, 'ride', Math.hypot(from.position[0] - to.position[0], from.position[2] - to.position[2]) < 12 ? 0.9 : undefined).finally(() => { this.mounting = false; });
+    if (this.rig.mode !== 'ride') return void (this.ride.on && this.dismount()); // (taken somewhere else meanwhile)
     this.ui.tip(matchMedia('(pointer: coarse)').matches ? 'Hold a finger down to go, slide it to steer, pull it back to brake.' : 'W to go, A and D to steer, S to brake, Shift for all you have. V to see yourself, G to be taken along, B for the bell, R to get off.');
     setTimeout(() => this.ui.tip(null), 9000);
   }
