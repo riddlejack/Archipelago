@@ -454,7 +454,23 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False, part=None):
     T = np.stack([a, a + 1, a + rows, a + rows, a + 1, a + rows + 1], -1).reshape(-1, 3)
     ends = V[wet, -1]
     return dict(verts=V.reshape(-1, 8), tris=T, top=float(np.median(V[wet, 0, 1])), foot=[round(float(v), 2) for v in np.median(ends[:, :3], 0)], way=[round(float(v), 3) for v in way],
-                high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()))
+                high=float(np.median(V[wet, 0, 1]) - np.median(ends[:, 1])), wide=float(wet.sum() / cols * wide), ring=ring, name=None, air=float(V[wet, :, 5].mean()), rows=rows)
+
+
+def _close(one: dict, other: dict) -> None:
+    """Two pieces of one great fall that lie side by side: each was let go by itself, over rock of its own, so they part or cross lower down. Here the
+    strips at the seam meet halfway, and those within ten metres of it go along."""
+    A, B = (q["verts"].reshape(-1, q["rows"], 8) for q in (one, other))  # (the last strip of the next piece lies at the first of this one)
+    down = lambda e, n: np.stack([np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(e)), e[:, k]) for k in range(8)], -1)
+    a, b = A[0].copy(), B[-1].copy()
+    if np.hypot(*(a[0] - b[0])[[0, 2]]) > 25:
+        return
+    for V, end, off, n in ((A, 0, down(b, len(a)) - a, len(a)), (B, -1, down(a, len(b)) - b, len(b))):
+        off[:, [3, 7]] = 0
+        brink = V[:, 0][:, [0, 2]]
+        t = np.clip(1 - np.hypot(*(brink - brink[end]).T) / 10, 0, 1)
+        t = t * t * (3 - 2 * t)
+        V += (.5 * t[:, None, None] * off[None]).astype(np.float32)
 
 
 OVER = .45  # seconds on the clock of all water when it goes over the brink
@@ -481,6 +497,9 @@ def find(w, bodies) -> list[dict]:
     for b in w.data.get("great") or []:
         parts = _pieces(b)
         got = [_sheet(w, p["lip"], p["lip"] + p["way"] * .5 * b["high"], b["high"], "river", b["ring"], part=p) for p in parts]
+        for one, other in zip(got, got[1:]):
+            if one is not None and other is not None:
+                _close(one, other)
         got = [dict(f, flow=1.0, known=True, great=round(b["long"]), heart=round(math.sin(math.pi * (p["start"] + .5 * p["wide"]) / b["long"]) * min(1, b["long"] / 600), 2)) for f, p in zip(got, parts) if f is not None and f["high"] > 6]
         if got:
             great.append(shapely.LineString(b["line"]))

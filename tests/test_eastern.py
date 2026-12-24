@@ -61,6 +61,24 @@ def test_halls_and_galleries_stand_as_high_as_they_are_said_to(poly):
     assert .75 * p["height"] < top < 1.3 * p["height"]
 
 
+def test_the_greatest_hall_wears_four_slopes_and_has_eleven_bays():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    raw = _court(["太和殿", "中和殿", "保和殿", "太和门"], 45.0)
+    raw[0] = (raw[0][0], shapely.box(-32, -18, 32, 18), True)
+    eastern.mark(_world("CN"), raw)
+    p = raw[0][0]
+    assert p["eastern"]["hipped"] and p["eastern"]["great"]
+    kin, f = landmarks.look("temple", p, "china", 2300, 7, "CN", 39.9)
+    P = np.asarray(build_one(Job(raw[0][1], 0.0, 0.0, p["height"], 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0], float)
+    top = P[:, 1].max()
+    ridge = P[P[:, 1] > top - .12 * top]
+    assert 25 < np.ptp(ridge[:, 0]) < 48 and np.ptp(ridge[:, 2]) < 8, "a long ridge, and no gable under its ends"
+    eave = P[(P[:, 2] > 18.5) & (P[:, 1] > .2 * top)]
+    corner, middle = eave[np.abs(eave[:, 0]) > 31][:, 1].max(), eave[np.abs(eave[:, 0]) < 8][:, 1].max()
+    assert corner > middle + .6, "its corners sweep up"
+
+
 def test_a_japanese_castle_is_a_keep_of_many_roofs_on_a_stone_foot():
     from photocopy import castles, facades as fa, tenshu
     from photocopy.buildings import Job, build_one

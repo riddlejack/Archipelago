@@ -47,7 +47,7 @@ def test_saints_the_map_knows_stand_on_the_parapet_in_one_stone(monkeypatch):
     monkeypatch.setattr(things, "over", lambda w: [])
     roof = shapely.box(-20, -4, 20, 4)
     saint = lambda x: Feature(shapely.Point(x, 3.9), {"class": "artwork", "id": str(x), "source_tags": {"artwork_type": "statue", "height": "22", "min_height": "17", "direction": "180"}})
-    w = NS(grids=[Grid(128., 256)], origin_elevation=0., place={}, data=dict(near=dict(infrastructure=[saint(x) for x in (-15, -5, 5, 15)], segment=[], building=[])))
+    w = NS(place={"cc": "IT"}, grids=[Grid(128., 256)], origin_elevation=0., data=dict(near=dict(infrastructure=[saint(x) for x in (-15, -5, 5, 15)], segment=[], building=[])))
     raw = [({"id": "arm"}, roof, True, None)]
     for _ in range(2):  # and again when the houses are stood up anew
         out = landmarks.things(w, raw)
