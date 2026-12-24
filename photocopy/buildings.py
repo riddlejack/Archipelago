@@ -625,6 +625,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             mine = []  # a shop has its floor at the street, not up on a stone base
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
+        elif "loft" in f.name and f.skin == fa.BRICK or (j.tags.get("told") or {}).get("shop") is False and f.wall == fa.PUNCHED:
+            pass  # a warehouse comes down to the pavement in the same windows and piers, no hall of glass
         elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN or tall:
             low = fa.LOBBY
         elif style["chance"][0] < f.garage and L > 5.2:
@@ -1652,9 +1654,14 @@ def _shops(w, jobs, close) -> list[dict]:
         names.add(name.lower())
         have.append((fronts[i].project(g), name, kind, trade))
     out = []
+    # where the map knows a town's shops well, a street it shows without any has hardly one
+    spots = cKDTree([(q[3].x, q[3].y) for q in places]) if len(places) > 60 else None
     for i, (job, _) in enumerate(own):  # shops that no map names
         f, rng = jobs[job].family, np.random.default_rng((jobs[job].seed, 7))
-        if i not in taken and f.shops and fronts[i].length > 3 and rng.random() < f.shops:
+        if i in taken or not f.shops or fronts[i].length <= 3:
+            continue
+        mid = fronts[i].interpolate(.5, normalized=True)
+        if rng.random() < f.shops * (1 if spots is None else min(1, .12 + len(spots.query_ball_point((mid.x, mid.y), 60)) / 6)):
             taken[i] = [(fronts[i].length / 2, None, int(rng.choice([7, 7, 3, 4, 6, 0, 1])), None)]
     for i, have in taken.items():
         job, k = own[i]
@@ -1669,6 +1676,8 @@ def _shops(w, jobs, close) -> list[dict]:
             slot[free] = (name, kind, trade)
         if "loft" in jobs[job].family.name and units > 4 and len(have) < .4 * units and not (jobs[job].tags.get("told") or {}).get("shops"):
             continue  # a warehouse keeps its wall and windows down to the pavement; the few firms the map has there are upstairs
+        if units > 4 and len(have) < .2 * units and jobs[job].family.wall == fa.PUNCHED and not (jobs[job].tags.get("told") or {}).get("shops"):
+            continue  # a block of flats with one shop in it is no arcade
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
         looks = faces(b[0] - a[0], b[1] - a[1])
