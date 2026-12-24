@@ -345,7 +345,7 @@ def find(w) -> None:
     # lines the map draws no outline for: as wide as what they carry, side by side ones on one deck
     left = [f for i, f in enumerate(lines) if i not in used and f.geom.length > 3]
     done = [b.outline for b in out]
-    if done and left:
+    if done:
         whole = shapely.union_all(done).buffer(.5)
         left = [f for f in left if f.geom.intersection(whole).length < .5 * f.geom.length]
         # an outline often ends at the anchorage: what leads up to it stands on arches of its own
@@ -505,7 +505,10 @@ def lay(w) -> None:
         if on.any():
             b.more["on"] = on
         b.ends = ((i, 0) not in free, (i, 1) not in free)
+        if b.name and b.more.get("rest") and any(o.name == b.name and o.length > b.length and not o.more.get("rest") for o in B):
+            b.more["leads"] = True  # a long way up to a great bridge is not another one
         b.kind, b.more = _kind(b, where, b.more)
+        b.more.pop("leads", None)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
         if B[o].more.get("paint") and not (B[i].name and "stone" in B[i].more):
             B[i].more.setdefault("paint", B[o].more["paint"])
@@ -605,7 +608,7 @@ def lay(w) -> None:
         _over_the_street(b, need[i], thick[i])
     _beside(B)
     _once(B)
-    from . import bascule, galata, greats
+    from . import bascule, galata, greats, meets
     bascule.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
@@ -613,6 +616,7 @@ def lay(w) -> None:
         greats.layout(b)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
+    meets.find(B)
     _dig(w, B)
     surveyed = sum(bool(b.more.get("seen")) for b in B)
     named = [b.name for b in B if b.name]
@@ -777,11 +781,26 @@ def _scanned(w, scans, b) -> bool:
     ok = np.abs(h - calm) < 1.2
     h = np.interp(k, k[ok], h[ok]) if ok.sum() > 3 else calm
     h = ndimage.gaussian_filter1d(ndimage.median_filter(h, 5, mode="nearest"), 5 if b.length > 100 else 2.5, mode="nearest")
+    h = _under_a_roof(h)
     if np.abs(np.diff(h)).max() > .16 * STEP and np.quantile(np.abs(np.diff(h)), .9) > .11 * STEP:
         return False
     b.y = np.maximum(h, b.low - 3)
     b.more["seen"] = True
     return True
+
+
+def _under_a_roof(h, steep=.16):
+    """Where a street in the air goes in under a house, as Park Avenue does, the laser saw the house: before it climbs there the deck runs on level."""
+    n, up = len(h), np.abs(np.diff(h)) > steep * STEP
+    for turn in (1, -1):
+        g, u = h[::turn], up[::turn]
+        late = np.flatnonzero(u[int(.7 * n):])
+        if len(late) and np.abs(g[-1] - g[int(.7 * n)]) > 4 and not u[:int(.7 * n)].any():
+            k = max(int(.7 * n) + int(late[0]) - 6, 1)  # the smoothing began to lift it a little sooner
+            g = g.copy()
+            g[k:] = g[k - 1]
+            h = g[::turn]
+    return h
 
 
 def _long(b, h) -> bool:
@@ -1063,7 +1082,7 @@ def _kind(b, where, had) -> tuple[str, dict]:
     more = dict(had)
     for rx, _, facts in FAMOUS:
         if name and facts and re.search(rx, name) and L > 25:
-            if L < .8 * facts.get("main", 0) or "viaduct" in str(t.get("bridge")):  # the way up to it
+            if L < .8 * facts.get("main", 0) or "viaduct" in str(t.get("bridge")) or more.pop("leads", False):  # the way up to it
                 return ("arch" if facts.get("towers") == "stone" else "beam"), more | {k: v for k, v in facts.items() if k in ("stone", "paint")}
             more |= {k: v for k, v in facts.items() if k != "kind"}
             return facts["kind"], more
