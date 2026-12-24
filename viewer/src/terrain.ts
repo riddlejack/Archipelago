@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
+import { glades, patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -443,7 +443,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.assign(mix(col, vec3(0.62, 0.62, 0.60), m.r.mul(worn).mul(0.85)));
       col.assign(mix(col, vec3(0.60, 0.36, 0.05), m.g.mul(worn).mul(0.85)));
     }
-    const up = n.toVar();
+    const up = n.toVar(), chute = float(0).toVar(), opens = float(0).toVar(), timber = same(float(2)).toVar();
     if (g.index > 0 && !(stone && grain)) { // (the photographed stone takes its place among sixteen textures)
       // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
       const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).mul(known.mul(-0.75).add(1)).toVar(); // woods hide most of it
@@ -451,6 +451,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
       gully.assign(c.z.mul(cut).negate());
+      chute.assign(c.z.negate().mul(smoothstep(0.97, 0.80, n.y)));
     }
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
@@ -479,8 +480,18 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(mix(up, n, lies_.snow.mul(0.7)))); // it fills the cracks it lies in
       open.assign(mix(open, open.max(0.8), lies_.snow));
     }
+    if (wild && g.index === 2 && !['tropic', 'desert'].includes(wild.climate) && !afar?.column) { // (a rainforest has no holes, and the bare ground of layered rock has its layers' colours)
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const among = same(float(1)).add(same(float(10))).min(1).toVar(), about = texture(colour, uv).level(4).rgb.toVar();
+      const beside = smoothstep(0.105, 0.055, about.dot(vec3(0.3, 0.6, 0.1))).mul(smoothstep(0.95, 0.72, about.b.div(max(about.g, 0.002)))); // (land that is dark all about is wooded, unless it is blue and the sea)
+      const w = glades(p, col, lain.rgb, among, chute, foot, max(same(float(2)), among.mul(beside)).mul(smoothstep(0.98, 0.92, n.y)).mul(smoothstep(0.55, 0.68, n.y)), wild.snow);
+      const stand = max(same(float(2)), among).toVar();
+      opens.assign(w.opens);
+      col.assign(mix(col, mix(w.wood, mix(w.ground, vec3(...(wild.snow?.white ?? [0.8, 0.82, 0.85])), w.snow), opens), stand));
+      timber.assign(stand.mul(step(opens, 0.5)));
+    }
     if (wild && g.index === 2) {
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
       col.assign(y.col);
       up.assign(y.n);
       open.mulAssign(y.open);
