@@ -177,9 +177,12 @@ PYRAMID = re.compile(r"(?i)^((la|el|gran|great|the) )*(([\w'’]+ )?pyramid\b|p[
 TEMPLE = re.compile(r"(?i)^((la|el|gran|great|the) )*(templo|temple)\b|^(templo|temple) [IVX]+\b|\b(temple|templo)( [IVX]+)?$")
 
 
+LIME = "#a39b89"
+
+
 def _colour(w) -> str:
     """The highlands built of black and red stone out of their volcanoes, the Maya of limestone, which weathers grey."""
-    return "#8c7f70" if (getattr(w, "place", None) or {}).get("cc") == "MX" and w.frame.lon < -95 else "#a39b89"
+    return "#8c7f70" if (getattr(w, "place", None) or {}).get("cc") == "MX" and w.frame.lon < -95 else LIME
 
 
 def take(w, cc: str, gone: list) -> list:
@@ -234,7 +237,7 @@ def _shrine(part: dict, side: str, foot: float, whole: float) -> list[dict]:
     S, rest, back = {k: part[k] for k in ("of", "colour", "stones")}, whole - foot, .08 * deep
     at = lambda u, v: [round(dz * u + dx * v, 2), round(-dx * u + dz * v, 2)]  # metres right of its middle and out to the front
     size = lambda a, h, b: [round(v, 2) for v in ((a, h, b) if dz else (b, h, a))]
-    high, thick = round(.3 * rest, 2), round(min(1.4, .16 * deep), 2)
+    high, thick = round(max(.3 * rest, 2.7), 2), round(min(1.4, .16 * deep), 2)
     u, v = wide / 2 - thick / 2, deep / 2 - thick / 2
     wall = lambda a, b, **k: {"is": "wall", **S, "from": at(*a), "to": at(*b), "foot": round(foot, 2), "tall": high, "thick": thick, **k}
     block = lambda a, h, b, up, out, top: {"is": "block", **S, "size": size(a, h, b), "at": [at(0, out)[0], round(up, 2), at(0, out)[1]], "top": top}
@@ -257,11 +260,15 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
     c = o + a * la / 2 + b * lb / 2
     tall = q["tall"] or lb * (.26 + .26 * math.exp(-lb / 80))
     whole, steep = tall, tall > .8 * lb  # as at Tikal, where the map's height goes up to the comb on the roof of the temple
+    maya = not q["tall"] and lb > 9 and TEMPLE.search(q["name"]) and _colour(w) == LIME  # of the Maya's temples the house on top still stands, more often than not
     if steep:
         tall *= .64
+    elif maya:
+        tall, steep = .42 * lb, True
+        whole = tall + float(np.clip(.32 * lb, 8.5, 13))
     n = sum(h < .97 * tall and v > .03 for h, v in wide.items()) or int(np.clip(round(tall / (2.6 + .05 * lb)), 1, 9))
     crown = [g for h, v in at.items() if h >= .97 * tall for g in v]
-    top = float(np.clip(math.sqrt(sum(g.area for g in crown)) if crown else (.36 if steep else .2) * lb, .1 * lb, .6 * lb))
+    top = float(np.clip(math.sqrt(sum(g.area for g in crown)) if crown else (.45 if maya else .36 if steep else .2) * lb, .1 * lb, .6 * lb))
     # a low porch the map draws on one of its sides stands before the stairs
     low = [(g, h) for h, v in at.items() if 1 < h < .97 * tall and wide[h] < .03 for g in v]
     porch = shapely.union_all([g for g, _ in low]) if low and len(at) > 3 else None
