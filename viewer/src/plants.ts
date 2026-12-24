@@ -242,8 +242,8 @@ export class Plants {
 
   /** Grow every kind that `d` tells of. */
   private *raise(d: PlantsDoc): Generator<void, void> {
-    // (the library's saltbush twig is of its longest leaves; most of a bush is in tufts of small ones, as drawn here)
-    const twigs = (b: { form: string; brush?: BrushDoc }) => (b.brush && b.form !== 'saltbush' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined);
+    // (two are drawn better here: the library's saltbush twig has its longest leaves alone, and its bracken leaflets stand apart like the teeth of a comb)
+    const twigs = (b: { form: string; brush?: BrushDoc }) => (b.brush && b.form !== 'saltbush' && b.form !== 'bracken' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined);
     for (const [i, b] of d.bushes.entries()) { this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, twigs(b)); yield; }
     for (const [i, f] of d.flowers.entries()) { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); yield; }
     if (d.edge) {
@@ -539,7 +539,7 @@ export class Plants {
     const id = look.z.mul(4).add((attribute('position', 'vec3') as N).x).toVar(), row = floor(id.div(1024)), col = int(id.sub(row.mul(1024)));
     const T = (k: number) => textureLoad(this.corners, ivec2(col, int(row.mul(3).add(k))), int(0)).toVar(), A = T(0), B = T(1), C = T(2);
     const three = (v: N) => vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255), hue = three(B.x);
-    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, mod(C.w, 4)).toVar(), clings = step(3.5, mod(C.w, 8)), single = step(15.5, mod(C.w, 32)), mat = step(31.5, mod(C.w, 64));
+    const solid = mod(C.w, 2).toVar(), stiff = step(1.5, mod(C.w, 4)).toVar(), clings = step(3.5, mod(C.w, 8)), single = step(15.5, mod(C.w, 32)), mat = step(31.5, mod(C.w, 64)), free = step(63.5, mod(C.w, 128));
     const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w.min(mix(float(1e3), float(SHORT), stiff)).mul(mat.mul(MAT - 1).add(1)))).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar();
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
@@ -547,7 +547,7 @@ export class Plants {
     // the shell swells out from inside the sprays as they thin
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     // grown to twice its size, by that or because the whole bush stands taller than it was drawn, it wears the picture of many, one spray after another
-    const meant = floor(C.w.div(64)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
+    const meant = floor(C.w.div(128)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
     const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.7).add(1.45), grown.mul(over)));
     const shade = step(B.w, -1.5).toVar();
     const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
@@ -556,7 +556,9 @@ export class Plants {
     // A spray seen along its own face is a smear: past a few steps it turns a little toward the eye, so that its leaves can be told apart
     const first = floor(id.div(4)).mul(4), corner = (i: number) => { const v = first.add(i), w = floor(v.div(1024)); return textureLoad(this.corners, ivec2(int(v.sub(w.mul(1024))), int(w.mul(3))), int(0)).xyz; };
     const c0 = corner(0).toVar(), across = turn(corner(1).sub(c0)), along = turn(corner(2).sub(c0)), hub = turn(C.xyz.mul(k)).toVar(), eye = normalize(this.shared.eye.sub(at.xyz).sub(hub)).toVar(), flat = normalize(cross(across, along).add(1e-7)).toVar();
-    const faces = dot(flat, eye).toVar(), by = float(0.42).sub(faces.abs()).max(0).mul(smoothstep(2.5, 6, away)).mul(step(0, B.z)).mul(faces.sign()).toVar(), hinge = normalize(cross(flat, eye).add(1e-7)).toVar(), arm = p.sub(hub).toVar();
+    const faces = dot(flat, eye).toVar(), by = float(0.42).sub(faces.abs()).max(0).mul(smoothstep(2.5, 6, away)).mul(step(0, B.z)).mul(faces.sign()).mul(free).toVar(), hinge = normalize(cross(flat, eye).add(1e-7)).toVar(), arm = p.sub(hub).toVar();
+    // nearer than that it goes instead, once it is all but edge on, and those behind it are seen
+    arm.mulAssign(mix(float(1), smoothstep(0.08, 0.30, faces.abs()).max(smoothstep(2.5, 6, away)), free.mul(step(7.5, mod(C.w, 16)))));
     p.assign(hub.add(arm.mul(cos(by))).add(cross(hinge, arm).mul(sin(by))).add(hinge.mul(dot(hinge, arm)).mul(oneMinus(cos(by)))));
     // its foot follows the ground, however wide it is
     // its shade lies on the ground, longer on the side away from the sun

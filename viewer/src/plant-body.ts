@@ -13,6 +13,8 @@ export const mixed = (a: C3, b: C3, t: number): C3 => [a[0] + (b[0] - a[0]) * t,
 
 /** Triangles in groups; a group has a middle to shrink to and a rank, and the lowest ranks are kept longest. */
 export class Plant {
+  /** corners of a card that hangs by its foot alone: it may turn, where a piece of a strap may not */
+  private free = new Set<number>();
   p: number[] = []; n: number[] = []; u: number[] = []; hub: number[] = []; tint: number[] = [];
   solid = false;
   /** wind does not move it */
@@ -79,7 +81,7 @@ export class Plant {
       return Math.min(m, d.length > 2 ? d[Math.floor(d.length * 0.4)] : 0.35 * m);
     }), at = onSheet(SOLID, 0, 0.5), row = (y: number, k: number, occ: number) => mean.map((m, i) => { const a = (i / K) * 6.283, q = (y ? Math.min(m, 0.4 * m + feet[i]) : feet[i]) * k * (0.95 + r() * 0.1); return this.vert(Math.cos(a) * q, y * tall, Math.sin(a) * q, new V(Math.cos(a), 0.6, Math.sin(a)).normalize(), ...at, c, -occ); });
     this.group(0.05, new V(0, 0, 0));
-    const rows = [row(0, 0.84, 0.15), row(0.34, 0.74, 0.35), row(0.58, 0.42, 0.45)], top = this.vert(0, 0.66 * tall, 0, UP, ...at, c, -0.5);
+    const rows = [row(0, 0.72, 0.10), row(0.34, 0.64, 0.22), row(0.56, 0.36, 0.30)], top = this.vert(0, 0.63 * tall, 0, UP, ...at, c, -0.35);
     for (const [lo, hi] of [[rows[0], rows[1]], [rows[1], rows[2]]]) for (let i = 0; i < K; i++) { const e = (i + 1) % K; this.tri(lo[i], lo[e], hi[e], lo[i], hi[e], hi[i]); }
     for (let i = 0; i < K; i += 2) this.tri(top, rows[2][i], rows[2][i + 1], top, rows[2][i + 1], rows[2][(i + 2) % K]);
   }
@@ -87,6 +89,7 @@ export class Plant {
   /** A spray: its foot, the way it points, the way its width runs, and how the crown faces there. */
   card(foot: THREE.Vector3, axis: THREE.Vector3, wide: THREE.Vector3, cell: number, n: THREE.Vector3, c: C3, occ: number, tip: C3 = c, deep = 0.5): void {
     const o = [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([s, t]) => this.vert(foot.x + axis.x * t + wide.x * s, foot.y + axis.y * t + wide.y * s, foot.z + axis.z * t + wide.z * s, n, ...onSheet(cell, s, t), t ? tip : c, occ * (deep + (1 - deep) * t)));
+    for (const v of o) this.free.add(v);
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
@@ -183,7 +186,7 @@ export class Plant {
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
       const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + Math.round(this.meant * 100) * 64], i * 12);
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + (this.free.has(v) ? 64 : 0) + Math.round(this.meant * 100) * 128], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }
