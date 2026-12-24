@@ -632,7 +632,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         emit.addAssign(inside.mul(coat).mul(shade).mul(oneMinus(fres.g)).mul(glass));
         const stuff = mix(wall, trimC, step(0.5, sur).mul(0.7));
         // the side of the opening is laid in what the wall is laid in, and sees half as much of the sky
-        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.85), jamb));
+        col.assign(mix(col, mix(col, stuff, mix(float(0.15), float(0.75), step(0.5, sur))).mul(0.93), jamb));
         col.assign(mix(col, vec3(0.235, 0.225, 0.21).mul(mix(float(0.88), float(1.04), grime)), jamb.mul(bareSill).mul(step(qy, v0)))); // the slab under it goes in as deep as the window
         N0.assign(mix(N0, n, win));
         ao.assign(mix(ao, smooth, win));
@@ -650,7 +650,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(mix(col, bricked.mul(vec3(0.92, 0.8, 0.68)), pane.mul(blank1))); // filled later, with bricks that never quite match
         N0.assign(normalize(mix(mix(N0, gN, glass), brickedN, pane.mul(blank1))));
         sunny.assign(mix(sunny, sunPane, pane).mul(lit1));
-        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(0.42))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
+        ao.mulAssign(mix(float(1), shade.mul(0.5).add(0.45), pane.mul(oneMinus(blank1.mul(0.7))))).mulAssign(oneMinus(jamb.mul(0.28))).mulAssign(oneMinus(pane.mul(inset).mul(0.4)));
         const seam1 = max(line(fu.sub(mid1), 0.012, du), max(line(fract(fv.sub(v0).div(wh).mul(2)).sub(0.5).abs().sub(0.5).mul(wh.mul(0.5)), 0.05, dv), max(cover(fu, x0, x0.add(0.06), du), cover(fu, x1.sub(0.06), x1, du)))), cut1 = line(fu.sub(mid1), 0.012, du).mul(near);
         col.assign(mix(col, paint1.mul(mix(slat.mul(0.55).add(0.55), float(1), max(seam1, oneMinus(near)))).mul(oneMinus(cut1.mul(0.7))), closed));
         rough.assign(mix(rough, float(0.6), closed)); metal.mulAssign(oneMinus(closed)); emit.mulAssign(oneMinus(closed.mul(0.985)));
