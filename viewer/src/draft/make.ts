@@ -336,7 +336,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   const open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && best.score! < 26 && !best.name.startsWith('From ') ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
   mark('views');
-  const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low) : [];
+  const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views) : [];
   if (land.column) files['column.gzb'] = land.column.file;
   const cliffs = stoneOf(kit, files);
   const { part, town } = await called, rail = trams(way.rails, map.infrastructure ?? [], way.named, kit.cc ?? '', town ?? '', !!(kit.doc.traffic as { left?: boolean } | undefined)?.left);
