@@ -231,7 +231,7 @@ class Spots:
             at = [q for q in np.round(np.array(at, float), 2).tolist() if self.land.ok(q[0], q[1])]
             if not at:
                 return
-            n = n if do == "perform" else min(n, len(at))  # a ring gathers round whoever performs
+            n = n if do in ("perform", "talk") else min(n, len(at))  # a ring gathers round whoever performs, and a company round each point where some talk
         elif k.get("area") and do not in ("swim", "wade", "paddle", "surf") and self.land.share(shapely.Polygon(np.reshape(k["area"], (-1, 2)))) < .4:
             return  # built over, walled off or on a cliff
         s = dict(do=do, n=round(float(min(n, 1200)), 2 if n < 3 else 1 if n < 20 else 0), hours=clock)
@@ -293,7 +293,7 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.foreign = next((k["id"] for k in kin if k["id"].startswith("visitor") and k["look"] in ("west", "isles", "nordic", "slav")), None)
     p.locals_away = p.crowd
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, sights, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, stalls, fields, slopes, camps, herds):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -818,6 +818,26 @@ def shores(L, S, p, a, P):
             spine = _spine(s)
             if spine is not None and spine.length > 90:
                 S.put("row", p.out * p.off_work * float(np.interp(a.feels.max(), [14, 24], [.2, 1])) * (.35 + 2 * p.town + 1.2 * p.strangers) * (.15 if p.town > .8 and any(f.props.get("subtype") == "river" and f.geom.area > 200000 for f in L.map.get("water", [])) else 1), "leisure", 1.1, line=way(spine))
+
+
+def harbours(L, S, p, a, P):
+    """A dozen people where boats are kept (harbour.py): in twos and threes by the boats, the nets and the crates, some at work there and some only come to look."""
+    boats, gear = L.w.data.get("boats") or [], L.w.data.get("gear") or []
+    if len(boats) < 4 or L.w.data.get("water_sea") is None:
+        return
+    # where they stand: a step from a heap of net or a boat drawn up, or on the quay above those that are moored
+    by = [(q["at"][0], q["at"][2], 5.) for q in gear] + [(b["at"][0], b["at"][2], 5. if b["ashore"] else 14.) for b in boats]
+    near = np.zeros_like(L.open)
+    for x, z, reach in by:
+        near |= np.hypot(L.x - x, L.z - z) < reach
+    mask = near & (L.off * L.g.cell > 1.3) & (np.hypot(L.x, L.z) < 420)
+    heads = np.array([(x, z) for x, z, _ in by])
+    face = lambda x, z: tuple(heads[int(np.hypot(heads[:, 0] - x, heads[:, 1] - z).argmin())] - (x, z) + 1e-3)
+    groups = _scatter(L, p, mask, 9, face, 7)
+    hands, guests = groups[::2], groups[1::2]
+    busy = float(np.interp(len(boats), [4, 20, 40], [.5, 1, 1.3])) * p.out
+    S.put("talk", min(9 * busy, 2.6 * len(hands)), "street", 1.8, at=hands, kin="local", wear="work")
+    S.put("talk", min(8 * busy * (.6 + .6 * p.strangers), 2.6 * len(guests)), "leisure", 1.6, at=guests)
 
 
 def _toward(L, mask, x, z) -> tuple[float, float]:

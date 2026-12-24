@@ -214,11 +214,11 @@ const cloths = {
   /** a prayer or straw mat */
   mat: () => gear((k) => { k.dye(WHITE, 0.98).soft(0.72, 0.012, 1.15, 0, 0.007, 0, 0.005).dye2(WHITE, 0.98).soft(0.56, 0.004, 0.92, 0, 0.0135, 0, 0.002).dye(WHITE, 0.98).soft(0.40, 0.003, 0.60, 0, 0.0155, 0.04, 0.001); }, 25, 90, 0, 0.7, 0),
 };
-const weave = (k: Soft, r0: number, r1: number, h: number, near: boolean, y = 0, x = 0, z = 0): void => {
+export const weave = (k: Soft, r0: number, r1: number, h: number, near: boolean, y = 0, x = 0, z = 0): void => {
   k.turned(near ? [[0, y + 0.008], [r0, y], ...Array.from({ length: 9 }, (_, i): [number, number] => [r0 + (r1 - r0) * (i / 8) + (i % 2 ? 0.006 : 0), y + 0.01 + (h - 0.01) * (i / 8)]), [r1 + 0.012, y + h], [r1 + 0.012, y + h + 0.014], [r1 - 0.004, y + h + 0.012], [r1 - 0.012, y + h * 0.6], [0, y + h * 0.55]] : [[r0, y], [r1, y + h], [r1 - 0.01, y + h], [0, y + h * 0.55]], x, z, near ? 18 : 7);
 };
 /** Round things in a heap in a tray. */
-const heap = (k: Soft, near: boolean, w: number, d: number, y: number, x: number, z: number, r: number, seed: number, hues: number[], tall = 0.12, hand = false): void => {
+export const heap = (k: Soft, near: boolean, w: number, d: number, y: number, x: number, z: number, r: number, seed: number, hues: number[], tall = 0.12, hand = false): void => {
   if (!near) { hues.slice(0, 1).forEach((h) => k.own(h, 0.7).ball(w / 2, tall + r * 0.6, d / 2, x, y, z, 6, 0, Math.PI / 2)); return; }
   const n = Math.max(1, Math.floor(w / (r * 1.8))), m = Math.max(1, Math.floor(d / (r * 1.8)));
   for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
@@ -413,7 +413,7 @@ const planks = {
 
 // ---------------------------------------------------------------------------------------------------------------- market
 
-const crate = (k: Soft, near: boolean, x: number, y: number, z: number, w: number, d: number, tilt: number, seed: number, r: number, hues: number[], hand = false): void => {
+export const crate = (k: Soft, near: boolean, x: number, y: number, z: number, w: number, d: number, tilt: number, seed: number, r: number, hues: number[], hand = false): void => {
   k.own(0xb39263, 0.9);
   if (near) { for (const q of [-1, 1]) { for (const h of [0.03, 0.085]) k.soft(w, 0.042, 0.010, x, y + h - q * tilt * d * 0.5, z + q * (d / 2), 0.003).soft(0.010, 0.042, d, x + q * (w / 2), y + h, z, 0.003, tilt); } k.soft(w, 0.008, d, x, y + 0.01, z, 0.003, tilt); }
   else k.box(w, 0.11, d, x, y + 0.055, z, tilt);

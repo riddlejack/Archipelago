@@ -321,6 +321,9 @@ def html(world: Path, out: Path, place: str = "coarse", dist: Path = DIST) -> Pa
         rest = {n: raw for n, raw in rest.items() if not n.startswith("screens/") or n.startswith("screens/faces/") in shown}
     if not (doc.get("buildings") or {}).get("shops"):  # and what stands in shop windows, for those that have shops
         rest = {n: raw for n, raw in rest.items() if not n.startswith("goods/")}
+    worn = {w for t in (doc.get("folk") or {}).get("throngs") or [] for w in (t.get("stage") or {}).get("wear") or []}
+    if not worn & {"vestment", "bishop", "choir"}:  # and robes that fell on somebody who sits, for a Mass (viewer/src/street.ts asks the same)
+        rest.pop("people/robes.bin", None)
     title = doc.get("title") or "A place"
     head = re.sub(r"<title>.*?</title>", "", head, flags=re.S)
     files = {"world.json": json.dumps(doc, separators=(",", ":"), ensure_ascii=False).encode()} | files | rest

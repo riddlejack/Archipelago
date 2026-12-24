@@ -44,7 +44,7 @@ export const HATS: Record<string, Hat> = {
   kufi: { edge: [1.700, 1.690, 1.674], crown: 1.782, off: 0.008, form: DRUM }, skullcap: { edge: [1.706, 1.695, 1.676], crown: 1.771, off: 0.008 },
   kippah: { edge: [1.731, 1.731, 1.731], crown: 1.763, off: 0.008, tip: 0.50 }, pakol: { edge: [1.690, 1.682, 1.668], crown: 1.764, off: 0.010, form: DRUM.map(([r, h]) => [r * 1.03, h] as [number, number]), band: [0.013, 0.034] },
   // a bishop's: two stiff panels, one before and one behind, each rising to a point
-  mitre: { edge: [1.700, 1.692, 1.680], crown: 1.965, off: 0.007 },
+  mitre: { edge: [1.684, 1.673, 1.654], crown: 1.950, off: 0.007 },
   fur: { edge: [1.674, 1.644, 1.626], crown: 1.796, off: 0.018, form: DRUM, band: [0.024, 0.075] }, chullo: { edge: [1.680, 1.578, 1.628], crown: 1.800, off: 0.011 },
   helmet: { edge: [1.690, 1.604, 1.598], crown: 1.782, off: 0.024 }, bike: { edge: [1.698, 1.678, 1.664], crown: 1.790, off: 0.026 }, hard: { edge: [1.698, 1.692, 1.680], crown: 1.796, off: 0.022, brim: [0.040, 0.010, 0.012], droop: [0.010, 0.004, 0.004] },
   toque: { edge: [1.692, 1.688, 1.676], crown: 1.900, off: 0.010, form: [[0, 0.98], [0.5, 1], [0.9, 0.99], [1.08, 0.93], [1.10, 0.80], [1.05, 0.62], [1, 0.42], [1, 0.28], [1, 0.14], [1, 0]] },
@@ -175,7 +175,7 @@ grid(Part.SHOE, Set.SHOE, 12, 5, (m, _w, c, r, side, o) => {
 // ------------------------------------------------------------------------------------------------ hands and bags
 
 /** From the hand's own directions (down the fingers, toward the thumb, out of the back) to the modelled pose. */
-function handPoint(woman: boolean, d: number, f: number, s: number, o: THREE.Vector3): void {
+export function handPoint(woman: boolean, d: number, f: number, s: number, o: THREE.Vector3): void {
   const [sx, sy, sz] = shoulder(woman), k = woman ? 0.90 : 1, n = cos(ARM_OUT), t = sin(ARM_OUT), D = UPPER + FORE + d * k;
   o.set(sx + t * D + n * s * k, sy - n * D + t * s * k, sz + f * k);
 }

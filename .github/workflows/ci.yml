@@ -42,7 +42,11 @@ jobs:
           OMP_NUM_THREADS: 1
 
   visitor:
-    name: Robot visitor
+    name: Robot visitor, photo ${{ matrix.photo }}
+    strategy:
+      fail-fast: false
+      matrix:
+        photo: [1, 2]
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -75,11 +79,11 @@ jobs:
           CHROME: /usr/bin/google-chrome
         run: |
           npm install -g --no-audit --no-fund playwright-core@1.56.1
-          node tests/visit.mjs valley.html worlds/valley/expected.json --out stills
+          node tests/visit.mjs valley.html worlds/valley/expected.json --photo ${{ matrix.photo }} --out stills
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: what-the-robot-saw
+          name: what-the-robot-saw-${{ matrix.photo }}
           path: stills
           if-no-files-found: ignore
 
@@ -153,6 +157,7 @@ jobs:
           cache-dependency-path: "*/package-lock.json"
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
+      - run: node --experimental-strip-types --no-warnings tests/untangle.mjs
       - run: npm ci --no-audit --no-fund
         working-directory: viewer
       - run: npm ci --no-audit --no-fund && npm run build && node --experimental-strip-types --no-warnings tools/day-check.mts
