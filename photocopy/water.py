@@ -489,6 +489,33 @@ def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> n
     return keep
 
 
+def _basin(g, f, wet, lev, runs, fx, fz, G, air, curve):
+    """What falls has dug its pool: one level sheet, climbing no bank, with a shore among boulders where the map has a few straight strokes."""
+    x, z = g.centres()
+    far = np.hypot(x - f["foot"][0], z - f["foot"][2])
+    much = np.clip(1.6 - far / (.5 * f["wide"] + .45 * f["high"] + 8), 0, 1)
+    top = f["foot"][1] + .3 - (curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2))
+    pool = wet & runs & (much > 0) & (np.abs(lev - top) < max(4, .08 * f["high"]))
+    if pool.sum() * g.cell**2 < 60:
+        return wet, lev, runs, fx, fz
+    lev = np.where(pool & (much > .5), np.minimum(lev, top), lev)
+    shore = (ndimage.distance_transform_edt(pool) - ndimage.distance_transform_edt(~pool)) * g.cell + 2.2 * much * _rough(g, wet.shape)
+    level = _spread(lev, pool)
+    beside = ndimage.binary_dilation(pool, iterations=max(1, int(4 / g.cell))) & ~air
+    now = beside & (shore > 0) & (G < level + 1.2)
+    # and it reaches to under the fall, whatever was lying there on the day of the survey
+    dx, dz = x - f["foot"][0], z - f["foot"][2]
+    out, along = dx * f["way"][0] + dz * f["way"][1], np.abs(dz * f["way"][0] - dx * f["way"][1])
+    now |= ndimage.binary_dilation(pool, iterations=int(12 / g.cell)) & (along < .55 * f["wide"] + 2) & (out > -4) & (out < 9) & (G < level + np.where(out > -.5, 60, np.where(out > -1.5, 7, 2.5)))
+    # what is cut off from the pool by that is a puddle on dry ground
+    lab, n = ndimage.label(now | (wet & ~pool))
+    size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2
+    now &= size[lab] > 60
+    gone, more = pool & ~now, now & ~wet
+    lev, fx, fz = (np.where(more, _spread(q, pool), q) for q in (lev, fx, fz))
+    return (wet & ~gone) | more, lev, (runs & ~gone) | more, fx, fz
+
+
 def _line(wet: np.ndarray, soft: float) -> tuple[np.ndarray, np.ndarray]:
     """How many cells inside an even shoreline each cell lies, less than nought on land, and where that is told: within a cell
     or two of the shore, and not where the water is a thread that such a line would lose."""
@@ -667,6 +694,9 @@ def fill(w) -> None:
             if lip:
                 sl, near, high = lip
                 lev[sl] = np.where(wet[sl] & (lev[sl] > high - .5 * f["high"]) & (near < 45), np.minimum(lev[sl], high + .06 + .035 * near), lev[sl])
+        if r == 0 and scan is None:
+            for f in over:
+                wet, lev, runs, fx, fz = _basin(g, f, wet, lev, runs, fx, fz, G, air, curve)
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":
@@ -1527,6 +1557,9 @@ def pack(w, out) -> dict | None:
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])), 4)))
         if qs[0].get("ice") is not None:
             meta[-1]["ice"] = round(qs[0]["ice"], 2)
+        if not runs and area > 4e6:  # boats sail on it, and must know where it ends: lower land beside a lake is no water
+            meta[-1]["shore"] = [[round(v) for xz in ring.coords for v in xz] for q in qs for g in getattr(q["poly"].simplify(40), "geoms", [q["poly"].simplify(40)])
+                                 for ring in (g.exterior, *g.interiors) if ring.length > 200]
         for r, sl, m in mine:
             whose[r][sl][m] = len(meta)
         if len(meta) >= 250:

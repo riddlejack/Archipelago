@@ -283,6 +283,10 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
         # over the brink itself it runs level, and height says nothing of when: there each keeps its own
         f = np.clip((V[:, :1, 1] - V[..., 1]) / 3, 0, 1)
         V[..., 4] = np.maximum.accumulate(V[..., 4] + f * (by - V[..., 4]), 1).clip(0)
+    if wet.any():  # air gets into it and it spreads as it falls, most at its sides
+        out = (.14 * (c - c[wet].mean()))[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
+        V[..., 0] += n[0] * out
+        V[..., 2] += n[1] * out
     V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
     side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1

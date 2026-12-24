@@ -167,19 +167,25 @@ const HULLS: Record<Kind, number[]> = {
 interface Chart { n: number; far: Float32Array; y: (x: number, z: number) => number; area: number }
 
 function chart(doc: WorldDoc, height: (x: number, z: number) => number): Chart | null {
-  const sea = doc.water?.sea?.level ?? doc.ocean?.level, lake = sea === undefined || sea === null ? (doc.water?.bodies ?? []).filter((b) => b.level !== null && b.ice === undefined && b.area > 4e6).sort((a, b) => b.area - a.area)[0] : undefined;
+  const sea = doc.water?.sea?.level ?? doc.ocean?.level, lake = sea === undefined || sea === null ? (doc.water?.bodies ?? []).filter((b) => b.level !== null && b.ice === undefined && b.area > 4e6 && b.shore).sort((a, b) => b.area - a.area)[0] : undefined;
   if (doc.water?.sea?.ice !== undefined) return null;
   const level = sea ?? lake?.level;
   if (level === undefined || level === null) return null;
   const y = (x: number, z: number): number => level - (sea === undefined ? 0 : (x * x + z * z) * FALL);
   const n = Math.ceil((2 * REACH) / CELL), far = new Float32Array(n * n), at = (i: number): number => (i + 0.5) * CELL - REACH;
   let wet = 0;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i), z = at(j); const w = height(x, z) < level - 0.12; far[j * n + i] = w ? 1e6 : 0; wet += +w; }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = at(i), z = at(j); const w = height(x, z) < level - 0.12 && (!lake || within(lake.shore!, x, z)); far[j * n + i] = w ? 1e6 : 0; wet += +w; }
   // twice over it, once from each corner: near enough to the true distance
   const D = CELL * Math.SQRT2;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const c = j * n + i; if (i) far[c] = Math.min(far[c], far[c - 1] + CELL); if (j) far[c] = Math.min(far[c], far[c - n] + CELL); if (i && j) far[c] = Math.min(far[c], far[c - n - 1] + D); if (i < n - 1 && j) far[c] = Math.min(far[c], far[c - n + 1] + D); }
   for (let j = n - 1; j >= 0; j--) for (let i = n - 1; i >= 0; i--) { const c = j * n + i; if (i < n - 1) far[c] = Math.min(far[c], far[c + 1] + CELL); if (j < n - 1) far[c] = Math.min(far[c], far[c + n] + CELL); if (i < n - 1 && j < n - 1) far[c] = Math.min(far[c], far[c + n + 1] + D); if (i && j < n - 1) far[c] = Math.min(far[c], far[c + n - 1] + D); }
   return { n, far, y, area: wet * CELL * CELL };
+}
+/** Inside an outline, given as rings of x, z, x, z: the land below a lake's dam lies lower than its water and is dry all the same. */
+export function within(rings: number[][], x: number, z: number): boolean {
+  let odd = false;
+  for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if (r[i + 1] > z !== r[j + 1] > z && x < ((r[j] - r[i]) * (z - r[i + 1])) / (r[j + 1] - r[i + 1]) + r[i]) odd = !odd;
+  return odd;
 }
 /** Metres to land, at least: half a cell is taken off, for the shore may cross the next one anywhere. */
 const room = (c: Chart, x: number, z: number): number => { const i = Math.floor((x + REACH) / CELL), j = Math.floor((z + REACH) / CELL); return i < 0 || j < 0 || i >= c.n || j >= c.n ? -1 : c.far[j * c.n + i] - CELL; };
