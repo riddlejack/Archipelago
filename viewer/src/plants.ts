@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { PlantsDoc, Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
+import { ASPHALT, BED, COBBLE, DECK, FOREST, GRAVEL, GRASS, MOWN, OPEN, PAVING, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc, Face } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -40,6 +40,7 @@ const MAT = 2; // what creeps counts as this many times its height, for it is wi
 const SHORT = 1.5; // a cactus' ribs are gone by the distance that a bush this tall loses its leaves
 const TAKEN = new URLSearchParams(location.search).has('take'), BUDGET = TAKEN ? 1600000 : 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner. More where they are taken to another program (take.ts)
 const CLEAR = 1.2; // metres left open where the photographer stood
+const PAVED = [ASPHALT, PAVING, COBBLE, DECK], AROUND8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 const FEW = 5; // pieces to one instance of the far draw
 const MANY = 14000; // the most of those that brush on the horizon may take
 
@@ -409,6 +410,8 @@ export class Plants {
     };
     const kept = (x: number, z: number) => [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, 3.5], [3.5, -3.5], [-3.5, -3.5]].some(([a, b]) => g.classAt(x + a, z + b) === MOWN);
     const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
+    // the strip between a paved walk and the water is the foot of a wall, and what roots there is weeded out
+    const walled = (x: number, z: number) => AROUND8.some(([a, b]) => PAVED.includes(g.classAt(x + a * 3, z + b * 3)) || PAVED.includes(g.classAt(x + a * 5.5, z + b * 5.5)));
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
       const known = near && this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
@@ -423,6 +426,7 @@ export class Plants {
         if (c < 0 || !per || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
         if (K.form === 'reed' && stony(x, z)) continue; // they need mud
+        if ((K.form === 'reed' || K.form === 'sedge') && w < K.wet![1] && walled(x, z)) continue;
         if (K.form === 'reed' && (s * 7.3) % 1 < 0.7 && kept(x, z)) continue; // and where a lawn is mown down to the water most of them are cut with it
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
