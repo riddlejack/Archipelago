@@ -10,7 +10,7 @@ import { Files, type Houses, type Side, type Way } from './roads-net';
 /** A wall along a way: its points in the order one drives, the way out from the street at each, the street's height there and the ground's beyond. */
 export interface Hold { p: [number, number][]; out: [number, number][]; road: number[]; far: number[]; up: boolean; /** a terrace before houses: between which of its points steps go up to it */ steps?: number[] }
 
-const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [176, 161, 133]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
+const STEP = 2.5, STONE = 1, CONCRETE = 2, RENDERED = 11, DEEP = 2.2, MOST = 5.5, PLASTER = [181, 171, 154]; // (the last: what such a wall is rendered in south of the Mediterranean, coded as quays.ts codes its colors)
 
 /** How high the ground lies at a spot. */
 function heightAt(l: Land, x: number, z: number): number {
@@ -87,7 +87,7 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
 
 /** The walls themselves. */
 export function hold(all: Hold[], cc: string, draw: Quad): number {
-  const plain = /^(MA|DZ|TN|LY|EG)$/.test(cc), { face, cap, stuff, course: dressed } = plain ? { ...builtOf(cc), stuff: RENDERED, face: PLASTER } : builtOf(cc), course = Math.min(dressed, 12); // (field stones, not the great blocks of a quay)
+  const pale = (c: number[]): number[] => { const g = (c[0] + c[1] + c[2]) / 3; return c.map((v) => Math.round(v * 0.45 + g * 0.55)); }, plain = /^(MA|DZ|TN|LY|EG)$/.test(cc), { face, cap: cope, stuff, course: dressed } = plain ? { ...builtOf(cc), stuff: RENDERED, face: PLASTER } : builtOf(cc), course = Math.min(dressed, 12), cap = pale(cope); // (field stones, not the great blocks of a quay)
   let long = 0;
   for (const w of all) {
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.out[i][0] * t, y, w.p[i][1] + w.out[i][1] * t], quad = facing(draw), water = -1e4;
