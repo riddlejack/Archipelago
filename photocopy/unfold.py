@@ -848,7 +848,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     step = float(np.clip((.5 + .15 * np.median(tall[:, 3]) * .7) * 2.4, 3.5, 9))
     g = np.arange(-reach, reach, step)
     x, z = (v.ravel() for v in np.meshgrid(g, g))
-    x, z = c.x + x + rng.uniform(-.4, .4, len(x)) * step, c.z + z + rng.uniform(-.4, .4, len(z)) * step
+    x, z = c.x + x + rng.uniform(-.7, .7, len(x)) * step, c.z + z + rng.uniform(-.7, .7, len(z)) * step
     away = np.hypot(x - c.x, z - c.z)
     m = (away > 60) & (away < reach)
     x, z = x[m], z[m]
@@ -886,7 +886,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     if share is not None and len(new):  # as tall as the wood it is in, as far as anybody can tell from those that still stand
         was = trees[:, 3] * grown
         near, n = cKDTree(trees[:, [0, 2]]).query(new[:, [0, 2]], 40)
-        top = np.quantile(was[n], .92, axis=1) * (.5 + .55 * rng.random(len(new)))
+        top = np.quantile(was[n], .92, axis=1) * (.34 + .74 * rng.random(len(new)))  # (some three times as tall as others: a wood nobody planted)
         k = np.where(near[:, 9] < 400, np.minimum(1, top / new[:, 3]), 1)  # (with no wood about it, nobody knows)
         new[:, 4] *= slim(k, new[:, 3], new[:, 4])
         new[:, 3] *= k

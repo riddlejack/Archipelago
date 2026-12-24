@@ -416,6 +416,32 @@ tree("tree fern", "Dicksonia antarctica", "palm", 5, 2.5, .18, "#64874c", "#5a46
 # ------------------------------------------------------------------------------------------------------------ cousins
 # Each is told as what sets it apart from a tree above. None takes something away: `autumn=None` is an evergreen.
 
+# Tall bushes, and a tree in its first years: what stands lower than four metres, where a grown tree made small would have leaves like a moss (SMALL in photocopy/library.py)
+BUSH = dict(leader=.05, uneven=.7, wild=.34, crook=.07, elbow=.35, fork=.5, loose=.8, tufts=40, gather=.4, crown=[(0, .45), (.25, .82), (.5, 1), (.72, .93), (.9, .62), (1, .25)], thick=.0022)
+tree("grey willow", "Salix cinerea", "willow", 3.2, 1.9, .042, "#6f8558", "#7a6a48", ("#8a8274", "#4a4438"),
+     ("Salix aurita", "Salix caprea", "Salix atrocinerea", "Salix boothii", "Salix bebbiana", "Salix geyeriana", "Salix planifolia", "Salix lemmonii", "Salix orestera", "Salix scouleriana", "Salix alaxensis", "Salix lasiolepis",
+      "Salix phylicifolia", "Salix lapponum", "Salix caesia", "Salix purpurea", "Salix viminalis", "Salix salviifolia", "Salix caucasica", "Salix paraplesia", "Salix cathayana", "Salix sikkimensis", "Salix udensis", "Salix exigua",
+      "Salix mucronata", "Salix hastata", "Alnus alnobetula", "Alnus viridis*", "Alnus maximowiczii", "Betula rotundifolia", "Hippophae *", "Elaeagnus *"),
+     **BUSH | dict(base=.10, stems=9, splay=.50, climb=.5, sprays=1000, spray=.42, lift=.6, shape="~obovate", wide=.80, long=.062, open=.85, hang=.2, stalk=.12, curl=.10, twigs=T(4, .46, .55, up=.5), back="#a3ad94",
+                   ribs=9, veins=.6, gloss=.2, autumn=("#b7a640", "#a08a35"), scan="camphor", fill=.30))
+tree("hazel", "Corylus avellana", "shrub", 3.6, 2.1, .045, "#5f8438", "#7d6a4d", ("#8d7f6b", "#54493c"), ("Corylus *", "Viburnum *", "Cornus *", "Hamamelis *", "Rubus *", "Sambucus *", "Lonicera *", "Amelanchier *", "Fraxinus anomala", "Leucosidea *", "Coriaria *"),
+     **BUSH | dict(base=.08, stems=10, splay=.42, climb=.55, sprays=950, spray=.46, lift=.12, shape="~elm", wide=1.55, long=.098, teeth=16, bite=.03, open=1.0, hang=.75, stalk=.14, ranks=2, twigs=T(4, .42, .62), ribs=7,
+                   veins=.8, pleat=.006, gloss=.12, autumn=("#c9a73a", "#b98f35"), scan="camphor", fill=.3))
+tree("hawthorn", "Crataegus monogyna", "shrub", 4.2, 2.2, .075, "#557538", "#6d5a48", ("#7b7063", "#36302a"), ("Crataegus *", "Prunus spinosa", "Prunus mahaleb", "Ribes *", "Rhamnus *", "Berberis *", "Rosa *", "Quercus ilicifolia", "Nothofagus pumilio", "Discaria *"),
+     **BUSH | dict(base=.14, stems=3, splay=.36, climb=.30, sprays=1500, spray=.36, lift=.2, shape="~lobed", wide=1.6, long=.046, open=.95, hang=.4, stalk=.3, twigs=T(8, .36, .40, crook=.25), gloss=.3, crook=.09,
+                   autumn=("#a8622c", "#b98a34"), scan="rough", fill=.55, flower=dict(colour="#f7f3ea", throat="#d9a7a0", petals=5, size=.10, many=16, share=.5, grow=.72, months=[4.9, 6.1])))
+tree("sickle bush", "Dichrostachys cinerea", "olive", 3.0, 1.9, .045, "#74834f", "#7d6d5a", ("#867a69", "#3f372e"),
+     ("Vachellia karroo", "Vachellia nilotica", "Vachellia farnesiana", "Vachellia caven", "Senegalia mellifera", "Senegalia senegal", "Mimosa tenuiflora", "Leucaena *", "Calliandra *", "Balanites *", "Boscia *", "Ziziphus *", "Combretum *"),
+     **BUSH | dict(base=.12, stems=5, splay=.55, climb=.15, sprays=900, spray=.40, lift=.3, shape="~oval", long=.085, open=1.0, hang=.1, compound=dict(pairs=6, size=.40, twice=9, pinna=.2), twigs=T(6, .40, .5, crook=.3, bare=.15),
+                   scan="furrowed", fill=.12, layer=.35, crook=.09))
+tree("mastic", "Pistacia lentiscus", "shrub", 2.6, 1.8, .045, "#4f6b34", "#75553f", ("#857a6d", "#453c33"),
+     ("Pistacia *", "Rhamnus alaternus", "Phillyrea *", "Myrtus *", "Arbutus *", "Viburnum tinus", "Erica *", "Leptospermum *", "Nerium *", "Searsia *", "Croton *", "Scalesia *", "Protea *", "Leucadendron *", "Coccoloba *", "Lithraea *", "Acacia longifolia*"),
+     **BUSH | dict(base=.05, stems=8, splay=.62, climb=.2, sprays=1500, spray=.34, lift=.3, shape="~oval", long=.075, open=.9, hang=.1, compound=dict(pairs=4, size=.46), twigs=T(5, .4, .5, up=.2), gloss=.45, scan="camphor", fill=.62))
+tree("young tree", "Tilia cordata sapling", "lime", 3.6, 1.05, .035, "#5f8a3f", "#75513f", ("#8a8372", "#4e483c"), (),
+     base=.24, leader=.93, uneven=.75, climb=.35, wild=.26, crook=.035, crown=[(0, .5), (.18, .92), (.4, 1), (.65, .74), (.85, .42), (1, .08)], sprays=420, spray=.42, lift=.05, fill=.2, tufts=30, gather=.35, limbs=16,
+     shape="~lime", wide=1.05, teeth=26, bite=.016, long=.085, open=1.0, hang=1.0, stalk=.4, ranks=2, twigs=T(5, .42, .6), autumn=YELLOW, ribs=7, veins=.6, gloss=.25, scan="camphor", thick=.0024)
+
+
 def like(of: str, name: str, latin: str, look: str, h: float, r: float, trunk: float, colour: str, bark: tuple, stands_for: tuple = (), twig: str | None = None, **k) -> None:
     assert isinstance(stands_for, tuple), name
     base = SPECIES[of] | (dict(twig=c(twig)) if twig else {}) | k | dict(name=name, latin=latin, look=look, h=h, r=r, trunk=trunk, colour=c(colour), bark=bark, stands_for=list(stands_for))

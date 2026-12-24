@@ -112,6 +112,12 @@ A pack is about 0.6 MB, so the common trees come with Photocopy and the rare one
 serves files (`PHOTOCOPY_LIBRARY` names another one). `make` then fetches such a tree the first time a place grows it, checks it against its sums, and keeps
 it with the other downloads. Without a network its nearest kin stands in for it, and `make` says so. No tree is kept elsewhere yet.
 
+### Bushes and young trees
+
+A grown tree made small would have leaves like a moss, so nothing lower than four metres wears one. It is a bush (grey willow, hazel, hawthorn, mastic, sickle
+bush) or a tree in its first years, each with leaves of their real size. `SMALL` in `photocopy/library.py` says which stands where, by outline, latitude and
+longitude. A world holds three such kinds at most, over and above its twelve grown trees. Conifers and palms may be lower themselves (`LEAST_TALL`).
+
 ## Clipped hedges
 
 What one sees of a hedge under the shears is the ends of its shoots, hundreds of them, with the dark of the inside between the leaves. So
