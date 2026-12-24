@@ -471,6 +471,8 @@ def things(w, raw) -> list[Thing]:
                     props |= dict(height=(high := 5.0), battlements=False)  # terraces and walks within the town: teeth stand on its outermost wall alone
             if dzong.here(w):  # round a palace of Tibet: whitewashed, a dark red band under its coping, and no teeth
                 props |= dict(battlements=False, whitewashed=True)
+            if (w.place.get("cc") or "") in castles.CENTRAL:
+                props["battlements"] = False
             if high > 5 and props.get("battlements") is not False and small:
                 props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
