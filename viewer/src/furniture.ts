@@ -270,13 +270,14 @@ export class Furniture {
       const yaw = (q.lies ?? hash(id, 483) * 3.14) + Math.PI / 2;
       return { x: q.x + Math.cos(yaw) * u, z: q.z - Math.sin(yaw) * u, yaw };
     };
+    const level = (s: Spot): number => { const h = this.ground.height(s.x, s.z); return h - q.y > 2.4 ? q.y : h; }; // on the street, not on the bridge over it
     const back = (s: Spot, d: number): [number, number] => [s.x - Math.sin(s.yaw) * d, s.z - Math.cos(s.yaw) * d];
     const free = (s: Spot, d: number): boolean => { const [x, z] = back(s, d); return this.clear(x, z, 0.3) && !this.before(x, z) && (b?.lane || this.open(x, z, b?.road ?? null)); };
     const long = n * PITCH + POST, end = b && b.side < 0 ? -1 : 1; // the post stands at the end one comes to first with the traffic
     for (let i = 0; i < n; i++) { const s = spot(end * (-long / 2 + (i + 0.5) * PITCH)); if (free(s, 0) && free(s, wheel) && free(s, 1.7)) row.push(s); }
     if (row.length < 5) return;
     for (const [i, s] of row.entries()) {
-      const y = this.ground.height(s.x, s.z), k = id * 131 + i;
+      const y = level(s), k = id * 131 + i;
       this.stock('dock', dock).add(s.x, y, s.z, s.yaw);
       this.take(...back(s, 0.4), 0.5); this.take(...back(s, 1.3), 0.5);
       if (hash(k, 484) > full) continue;
@@ -284,7 +285,7 @@ export class Furniture {
       this.stock('hire', hire).add(x, y + 0.03, z, s.yaw + (hash(k, 485) - 0.5) * 0.05, { tint: hash(k, 486) < ebikes ? 0xdfe2e0 : q.hue });
       this.count.hired++;
     }
-    const s = spot((end * (long - POST)) / 2), y = this.ground.height(s.x, s.z);
+    const s = spot((end * (long - POST)) / 2), y = level(s);
     if (free(s, 0) && free(s, 0.4)) {
       this.stock('kiosk', kiosk).add(s.x, y, s.z, s.yaw, { tint: q.hue });
       this.posts.push({ x: s.x, y, z: s.z, yaw: s.yaw });
