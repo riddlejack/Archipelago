@@ -47,6 +47,16 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     }
     return best;
   };
+  /** whether such a promenade begins there: it runs on straight ahead, with a carriageway on either hand */
+  const head = (x: number, z: number, ox: number, oz: number): boolean => {
+    for (const q of new Set(mall.at(x, z))) {
+      const v = q.line.near(x + ox * 8, z + oz * 8), [ux, uz] = q.line.way(v.s, 1);
+      if (v.d > 7 || Math.abs(ux * ox + uz * oz) < 0.9) continue;
+      const [cx, cz] = q.line.at(v.s);
+      if ([-1, 1].every((d) => { for (let s = 2; s < 15; s += 0.7) if (field.read(cx - uz * d * s, cz + ux * d * s) < 0) return true; return false; })) return true;
+    }
+    return false;
+  };
   for (const line of lines) {
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
@@ -94,10 +104,11 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
     const flat = opened(wide, closed);
     for (let i = 0; i < n; i++) { wide[i] = Math.min(wide[i], flat[i] + 0.15); if (wide[i] <= 0.45) good[i] = false; }
     if (good.filter(Boolean).length < 4) continue;
-    // a promenade down the middle: paved from here to its axis, and from the other side as well
+    // a promenade down the middle: paved from here to its axis, and from the other side as well, and at its end so far in that no gap is left between the three
+    const under = new Uint8Array(n);
     if (malls.length) {
       const to = x.map((_, i) => (good[i] && !wall[i] ? axis(x[i], z[i], ox[i], oz[i]) : 0)), all = opened(to, closed);
-      for (let i = 0; i < n; i++) if (to[i] && all[i]) wide[i] = Math.max(wide[i], to[i] + 0.03);
+      for (let i = 0; i < n; i++) if (to[i] && all[i]) { wide[i] = Math.max(wide[i], to[i] - 0.03); wall[i] = 2; } else if (good[i] && !wall[i] && head(x[i], z[i], ox[i], oz[i])) { wide[i] += 3; wall[i] = 2; under[i] = 1; }
     }
     const whole = closed && good.every(Boolean), cut: [number, number][] = [];
     if (whole) cut.push([0, n + 1]);
@@ -109,7 +120,7 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       const first = out.p.length / POINT, count = new Map<number, number>();
       for (let k = a; k < b; k++) {
         const i = k % n, along = (k - a) * step, end = Math.min(along, (b - 1 - k) * step);
-        out.p.push(x[i], z[i], ox[i], oz[i], wide[i], whole ? h.high : h.high * Math.min(1, end / 2 + 0.1), along, wall[i], 0, 0, 0);
+        out.p.push(x[i], z[i], ox[i], oz[i], wide[i], (whole ? h.high : h.high * Math.min(1, end / 2 + 0.1)) - 0.004 * under[i], along, wall[i], 0, 0, 0);
         count.set(whose[i], (count.get(whose[i]) ?? 0) + 1);
       }
       const u = field.ways[[...count].sort((p, q) => q[1] - p[1])[0][0]].seed, painted = h.kerb2 !== null && (u * 7.3) % 1 < h.painted;

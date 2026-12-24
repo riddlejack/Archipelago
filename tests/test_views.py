@@ -341,3 +341,24 @@ def test_a_chosen_spot_beside_a_bridge_is_on_it_and_one_over_water_in_a_boat(wor
         w.data["bridges"] = had
         if had is None:
             del w.data["bridges"]
+
+
+def test_a_castle_whose_own_place_was_given_is_looked_at_from_outside(world):
+    from photocopy.sources.overture import Feature
+    if not world.data["near"].get("building"):
+        return
+    before = world.data["near"]["building"]
+    spot = min((shapely.Point(x, z) for x in range(-24, 25, 8) for z in range(-24, 25, 8)), key=lambda p: -min(f.geom.distance(p) for f in before))
+    keep = Feature(spot.buffer(14, cap_style="square"), {"class": "castle", "height": 24.0, "names": {"primary": "Castle of the Test"}})
+    world.data["near"]["building"] = [*before, keep]
+    try:
+        castle = views._castle(world)
+        assert castle.name == "Castle of the Test"
+        assert castle(spot.x, spot.y + 20, None)[0] == 0  # from its own yard one sees a wall
+        V = views.find(world, many=3)
+    finally:
+        world.data["near"]["building"] = before
+    v = next(v for v in V if v["name"] == "Castle of the Test")
+    to = np.degrees(np.arctan2(spot.x - v["x"], v["z"] - spot.y))
+    assert abs((to - v["yaw"] + 180) % 360 - 180) < 32 and np.hypot(v["x"] - spot.x, v["z"] - spot.y) > 60
+    assert views._castle(world) is None  # nobody asked for one

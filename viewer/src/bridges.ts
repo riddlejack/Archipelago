@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property,
-  screenSize, select, sin, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  renderGroup, screenSize, select, sin, smoothstep, sqrt, step, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import type { Source, WorldDoc } from './load';
@@ -95,7 +95,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23, LIT = 24;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, BAR = 4, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -625,6 +625,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       ao.mulAssign(oneMinus(clamp(dy.div(storey * 0.25), 0, 1).mul(inX).mul(inY).mul(0.4).mul(oneMinus(far)))); // the shade under a lintel
     }).ElseIf(stuff.greaterThan(FRONTS - 0.5), () => { // windows laid out by hand
       if (table) front({ table, stuff, p, n, T, B, arc, foot, sun: sky.sunDir, flat, cloud, run }, { col, tilt, rough, metal, ao, glow, sunny });
+    }).ElseIf(stuff.equal(LIT), () => { // glass or paper with lamps behind it, brighter toward the middle of each piece
+      rough.assign(0.28); glow.assign(tone.mul(uniform(0).setGroup(renderGroup).onRenderUpdate(() => ((sky.lamplit.value as number) * 0.6) / sky.exposure)).mul(cloud.mul(0.5).add(0.75)));
     }).ElseIf(stuff.equal(MIRROR), () => { // steel polished until there is no seam to be seen
       metal.assign(1); rough.assign(0.02);
       if (shine) {

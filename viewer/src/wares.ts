@@ -13,7 +13,7 @@ const TAU = Math.PI * 2, WHITE = 0xffffff, WOOD = 0x8a6440, STEEL = 0x9a9fa3;
 const rnd = (i: number, j = 0): number => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
 const FRUIT: [number, number[]][] = [[0.04, [0xd97a16, 0xe58d1e]], [0.045, [0xb01f16, 0xc42a1a]], [0.05, [0x8fae2f, 0x9bb83a]], [0.036, [0xe0c02a, 0xd9b41e]], [0.05, [0x3d6b2a, 0x4a7a30]], [0.045, [0x4a2148, 0x3a1a3a]], [0.05, [0xd8d2b8, 0xc9c09a]], [0.045, [0xc4501e, 0xd9601f]]];
 /** clothes on a rail, bolts of cloth, plastic ware */
-const DYES = [0x2f3f5f, 0xb23a2a, 0xe0d6c0, 0x3f7a55, 0x8a3f7a, 0x1f2023, 0xc96a2e, 0x6f8fb0, 0xd9a62e, 0x7a6a5a], LOUD = [0xc4231c, 0x1f63b8, 0xe0b01a, 0x2c8a4a, 0xd65a9a, 0xe8e6e0, 0xe8751a];
+const DYES = [0x2f3f5f, 0xb23a2a, 0xe0d6c0, 0x3f7a55, 0x8a3f7a, 0x1f2023, 0xc96a2e, 0x6f8fb0, 0xd9a62e, 0x7a6a5a], WORN = [0x23262d, 0x2e3b54, 0x4d5f7a, 0x8b8d8c, 0xd9d4c8, 0x5a5348, 0x7b2f2c, 0xb9a88c, 0x3c4a3c, 0xa8b4bd, 0x1b1b1d, 0xc7b2a6], LOUD = [0xc4231c, 0x1f63b8, 0xe0b01a, 0x2c8a4a, 0xd65a9a, 0xe8e6e0, 0xe8751a];
 const PETALS = [0xd8386a, 0xf0c02c, 0xf3efe6, 0xc4231c, 0x8a4fb0, 0xf08a4a, 0xe88ab0];
 
 /** A tub or a pail with an open top. */
@@ -54,21 +54,42 @@ const WARES = {
       k.own([0xb79a6c, 0xe2ddd0, 0xa98a5c][i % 3], 0.97).turned([[r * 0.86, 0], [r * 1.05, h * 0.3], [r, h * 0.8], [r * 0.97, h * 0.94], [r * 1.1, h * 0.98], [r * 1.12, h * 1.04], [r * 0.95, h * 1.05], [r * 0.9, h * 0.9]], x, z, n).own(food, 0.9).turned([[r * 0.92, h * 0.93], [r * 0.55, h * 1.02], [0, h * 1.1]], x, z, n);
     });
   }, 20, 110, 0.3, 0.8, 35),
-  /** clothes on a rail with wheels */
+  /** clothes on a rail with wheels: shirts at one end, trousers and longer things at the other, each as long as it is, on a rail that gives under them */
   rail: () => gear((k, near) => {
-    const t = near ? 7 : 4;
-    k.own(STEEL, 0.35, 0.8).bar([[-0.66, 0.08, 0.38], [-0.66, 1.5, 0.38], [0.66, 1.5, 0.38], [0.66, 0.08, 0.38]], 0.013, 0.013, t); for (const x of [-0.66, 0.66]) k.bar([[x, 0.08, 0.14], [x, 0.08, 0.62]], 0.012, 0.012, t);
-    const n = near ? 17 : 6;
+    const t = near ? 7 : 4, sag = (x: number): number => 1.5 - 0.022 * (1 - (x / 0.66) ** 2);
+    k.own(STEEL, 0.35, 0.8).bar([[-0.66, 0.08, 0.38], [-0.66, 1.5, 0.38], [-0.3, sag(-0.3), 0.38], [0, sag(0), 0.38], [0.3, sag(0.3), 0.38], [0.66, 1.5, 0.38], [0.66, 0.08, 0.38]], 0.013, 0.013, t); for (const x of [-0.66, 0.66]) k.bar([[x, 0.08, 0.14], [x, 0.08, 0.62]], 0.012, 0.012, t);
+    const n = near ? 19 : 7;
     for (let i = 0; i < n; i++) {
-      const x = -0.56 + (1.12 * i) / (n - 1), long = 0.62 + 0.42 * rnd(i, 3), wide = 0.2 + 0.05 * rnd(i, 4), turn = (rnd(i, 5) - 0.5) * 0.35, hue = DYES[Math.floor(rnd(i >> 1, 6) * DYES.length)];
-      if (i % 5 < 2) k.dye(WHITE, 0.95); else if (i % 5 === 3) k.dye2(WHITE, 0.95); else k.own(hue, 0.95); // (some in colours of that rail's own)
-// front and back of each, from the neck over the shoulders to a straight hem, a little apart, and its sleeves
-      const half = (v: number): number => wide * (v < 0.1 ? 0.35 + 6.5 * v : 1 - 0.1 * Math.sin((v - 0.1) * 3.4)), coat = rnd(i, 7) < 0.75;
-      for (const e of [-1, 1]) k.skin(near ? 8 : 2, near ? 9 : 3, (u, v) => { const q = (u - 0.5) * 2, w = half(v); return [x + e * (near ? 0.024 : 0.05) * (1 - q ** 4) + q * w * turn + 0.008 * Math.sin(q * 9 + i) * v, 1.45 - v * long - 0.02 * q * q * (v < 0.1 ? 1 : 0), 0.38 + q * w]; });
-      if (coat) for (const e of [-1, 1]) k.bar([[x + e * wide * turn, 1.4, 0.38 + e * wide * 0.92], [x + e * wide * turn, 1.2, 0.38 + e * (wide + 0.035)], [x + e * wide * turn + 0.01, 0.9, 0.38 + e * (wide + 0.02)]], 0.043, 0.034, near ? 8 : 4);
-      if (near) k.own(STEEL, 0.4, 0.8).bar([[x, 1.45, 0.38], [x, 1.5, 0.38]], 0.004, 0.004, 4);
+      // (they hang in bunches, with a gap where one was sold)
+      const f = i / (n - 1), x = -0.58 + 1.16 * f + (rnd(i, 2) - 0.5) * 0.035 + (f > 0.55 ? 0.03 : -0.02), kind = f < 0.42 ? 0 : f < 0.68 ? 1 : 2, top = sag(x) - 0.05, turn = (rnd(i, 5) - 0.5) * 0.5;
+      const long = kind === 0 ? 0.6 + 0.14 * rnd(i, 3) : kind === 1 ? 0.92 + 0.1 * rnd(i, 3) : 0.86 + 0.36 * rnd(i, 3), wide = kind === 0 ? 0.2 + 0.05 * rnd(i, 4) : kind === 1 ? 0.12 + 0.03 * rnd(i, 4) : 0.19 + 0.05 * rnd(i, 4);
+      if (i % 6 === 1) k.dye(WHITE, 0.95); else if (i % 6 === 4) k.dye2(WHITE, 0.95); else k.own(WORN[Math.floor(rnd(kind === 1 ? 7 + (i >> 2) : i >> 1, 6) * WORN.length)], 0.95); // (some in colours of that rail's own)
+      // front and back of each, from the neck over the shoulders to its hem, a little apart; what is folded over the bar has no shoulders
+      const half = (v: number): number => wide * (kind === 1 ? 1 - 0.12 * v : v < 0.1 ? 0.35 + 6.5 * v : kind === 2 ? 0.86 + 0.42 * v * v : 1 - 0.08 * Math.sin((v - 0.1) * 3.4));
+      for (const e of [-1, 1]) k.skin(near ? 8 : 2, near ? 9 : 3, (u, v) => { const q = (u - 0.5) * 2, w = half(v); return [x + e * (near ? 0.02 : 0.04) * (1 - q ** 4) * (0.7 + 0.6 * v) + q * w * turn + (0.006 + 0.014 * v) * Math.sin(q * (6 + 4 * rnd(i, 9)) + i * 2.1) * v, top - v * long - 0.02 * q * q * (v < 0.1 && kind !== 1 ? 1 : 0) - 0.03 * v * rnd(i, 8) * q, 0.38 + q * w]; });
+      if (kind !== 1 && rnd(i, 7) < 0.7) { const arm = kind === 2 || rnd(i, 10) < 0.45 ? 0.52 : 0.2; for (const e of [-1, 1]) k.bar([[x + e * wide * turn, top - 0.05, 0.38 + e * wide * 0.9], [x + e * wide * turn, top - 0.05 - arm * 0.45, 0.38 + e * (wide + 0.03)], [x + e * wide * turn + 0.015, top - 0.05 - arm, 0.38 + e * (wide + 0.01)]], 0.04, 0.032, near ? 8 : 4); }
+      if (near) k.own(STEEL, 0.4, 0.8).bar([[x, top, 0.38], [x, top + 0.05, 0.38]], 0.004, 0.004, 4);
     }
   }, 22, 130, 0.85, 1.1, 40),
+  /** clothes folded in piles on a low table */
+  folded: () => gear((k, near) => {
+    k.own(WOOD, 0.8).soft(1.24, 0.035, 0.62, 0, 0.7, 0.42, 0.006); for (const x of [-0.56, 0.56]) for (const z of [0.17, 0.67]) k.bar([[x, 0, z], [x, 0.69, z]], 0.02, 0.02, near ? 6 : 3);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+      const n = 2 + Math.floor(5 * rnd(i, j + 1)), x = (i - 1.5) * 0.3, z = 0.27 + j * 0.3, hue = WORN[Math.floor(rnd(i, j + 5) * WORN.length)];
+      if (!near) { k.own(hue, 0.95).soft(0.25, n * 0.032, 0.26, x, 0.72 + n * 0.016, z, 0.012); continue; }
+      for (let q = 0; q < n; q++) k.own(rnd(i * 7 + q, j) < 0.6 ? hue : WORN[Math.floor(rnd(q, i + j) * WORN.length)], 0.95).soft(0.24 + 0.02 * rnd(q, i), 0.03, 0.25 + 0.02 * rnd(q, j), x + (rnd(q, 3) - 0.5) * 0.015, 0.735 + q * 0.031, z + (rnd(q, 4) - 0.5) * 0.015, 0.012, 0, (rnd(q, i + 9) - 0.5) * 0.12);
+    }
+  }, 20, 110, 0.5, 0.9, 35),
+  /** three figures without heads, each in something the shop sells */
+  busts: () => gear((k, near) => {
+    [-0.45, 0.02, 0.47].forEach((x, i) => {
+      const z = 0.34 + 0.12 * (i % 2), long = [0.95, 0.62, 1.12][i], y = 1.42, t = near ? 18 : 8;
+      k.own(STEEL, 0.45, 0.7).bar([[x, 0.02, z], [x, 0.9, z]], 0.016, 0.016, near ? 6 : 3).turned([[0, 0.03], [0.17, 0.02], [0.17, 0]], x, z, near ? 16 : 7).own(0xcdb79a, 0.7).turned([[0.045, y - 0.04], [0.05, y + 0.06], [0, y + 0.075]], x, z, near ? 12 : 6);
+      if (i === 1) k.own(WORN[4], 0.95); else if (i) k.dye2(WHITE, 0.95); else k.dye(WHITE, 0.95);
+      k.skin(t, near ? 12 : 5, (u, v) => { const a = u * TAU, r = v < 0.12 ? 0.05 + 1.05 * v : v < 0.45 ? 0.176 - 0.1 * (v - 0.12) : 0.143 + (i === 1 ? 0.06 : 0.2) * (v - 0.45), f = 1 + 0.09 * v * v * Math.sin(a * 7 + i); return [x + Math.cos(a) * r * f, y - v * long, z + Math.sin(a) * r * f * 0.66]; });
+      for (const e of [-1, 1]) k.bar([[x + e * 0.13, y - 0.1, z], [x + e * 0.2, y - 0.24, z + 0.01], [x + e * 0.215, y - (i === 1 ? 0.3 : 0.55), z + 0.03]], 0.05, 0.04, near ? 8 : 4);
+    });
+  }, 22, 130, 0.6, 1.0, 40),
   /** a trestle under a cloth with small things in rows on it */
   table: () => gear((k, near) => {
     k.dye(WHITE, 0.92).soft(1.3, 0.025, 0.56, 0, 0.76, 0.4, 0.006).skin(near ? 24 : 3, 1, (u, v) => [(u - 0.5) * 1.3, 0.765 - v * 0.6, 0.682 + 0.014 * Math.sin(u * 50) * v]).skin(1, 1, (u, v) => [-0.651, 0.765 - v * 0.6, 0.12 + u * 0.56]).skin(1, 1, (u, v) => [0.651, 0.765 - v * 0.6, 0.12 + u * 0.56]);
@@ -117,9 +138,9 @@ type Ware = keyof typeof WARES;
 
 /** what stands before a shop that sells these, by goods.ts */
 const OUT: Record<string, Ware[]> = {
-  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail'], shoes: ['table'], chemist: ['board'], books: ['table', 'table', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
+  grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['table'], chemist: ['board'], books: ['table', 'table', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
   fabrics: ['bolts', 'bolts', 'table'], general: ['table', 'table', 'plastics'], luggage: ['table'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
-}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'] };
+}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts', 'bolts'] };
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 const share = (s: Record<string, number>, cc: string, or: number): number => { for (const k in s) if (k.includes(cc)) return s[k]; return or; };
 const MUCH: Record<string, number> = {
@@ -148,6 +169,7 @@ export class Wares {
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
         if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
+        if (/\b(bank|atm|insurance|clinic|dentist|hospital|school|college|office)\b/i.test(said.replaceAll('_', ' '))) continue; // (they put nothing out)
         const what: Ware[] = /tyre|tire|puncture|vulcan|llanta|pneu/i.test(said) ? ['tyres'] : eats ? (open ? ['cases', 'baskets', 'planter'] : east ? ['cases', 'board', 'planter', 'planter'] : ['board', 'board', 'planter', 'planter']) : (open ? OPEN : OUT)[sold] ?? (open ? ['cases', 'plastics'] : ['board', 'planter']);
         if (hash(seed, 1) > much * (sold === 'florist' || (sold === 'grocer' && !eats) ? 1.5 : sold || eats ? 1 : 0.35)) continue;
         // as many as there is front for, on both sides of the door in its middle
@@ -158,6 +180,8 @@ export class Wares {
         slots.slice(0, most).forEach((u, k) => {
           let w = what[Math.floor(hash(seed + k, 6) * what.length)];
           if (w === 'board' && k) w = 'planter';
+          // (one rail in a stretch of street: a row of them says that one hand hung them all)
+          if (w === 'rail' && this.list.some((o) => o.what === 'rail' && Math.hypot(o.x - mx, o.z - mz) < 45)) w = 'folded';
           if (w === 'cases' && (k || hash(seed, 11) < 0.5)) w = k > 1 ? 'planter' : 'few';
           if (year < 1965 && (w === 'plastics' || w === 'cases' || w === 'few')) w = 'baskets';
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
@@ -166,7 +190,7 @@ export class Wares {
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);
-          const pot = w === 'planter' ? POTS : w === 'board' ? RIMS : w === 'cases' || w === 'few' ? CRATES : w === 'rail' ? DYES : CLOTHS, dye = (n: number): number => pot[Math.floor(hash(seed + k, n) * pot.length)];
+          const pot = w === 'planter' ? POTS : w === 'board' ? RIMS : w === 'cases' || w === 'few' ? CRATES : w === 'rail' ? DYES : w === 'busts' ? LOUD : CLOTHS, dye = (n: number): number => pot[Math.floor(hash(seed + k, n) * pot.length)];
           take(...at(off + 0.4), 0.55);
           this.list.push({ what: w, x, y, z, q: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, one: dye(12), two: dye(13), from: start, till: end });
         });
