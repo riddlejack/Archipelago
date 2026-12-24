@@ -240,6 +240,11 @@ export function paintHair(B: Bare): void {
   const { l, unpack, c, q, seed, crease, kinds, flesh } = B, hair = unpack(l(2).y), lum = dot(hair, vec3(0.3, 0.6, 0.1)).toVar();
   // among so many hairs light goes in and does not come out: black ones are blacker than anything worn; and what hangs down shades itself
   c.mulAssign(smoothstep(0.012, 0.16, lum).mul(0.52).add(0.48));
+  // hair falls in sections a few fingers wide, each turned a little its own way, so that the shine breaks up from one to the next
+  if (B.level < 2) {
+    const lay = noise(vec2(q.x.mul(8).add(q.z.mul(5)).add(seed), q.y.mul(0.9))), some = l(8).y.greaterThan(0.5).select(0.25, 1);
+    B.slope.addAssign(vec2(lay.r.sub(0.5).mul(1.5), lay.g.sub(0.5).mul(0.5)).mul(some).mul(smoothstep(0.10, 0.40, lum).mul(-0.45).add(1))); c.mulAssign(lay.b.sub(0.5).mul(smoothstep(0.10, 0.40, lum).mul(-0.6).add(1)).mul(some).add(1).max(0.35));
+  }
   c.mulAssign(smoothstep(1.42, 1.70, q.y).mul(0.30).add(0.70));
   // the parting, not quite straight
   const code = fract(l(16).y).toVar(), line = code.sub(0.25).add(sin(q.z.mul(70).add(seed)).mul(0.0016)), parted = step(0.15, code).mul(step(l(0).w, 0.5)).mul(smoothstep(0.0028, 0.0006, abs(q.x.sub(line))).mul(0.75)).mul(smoothstep(1.700, 1.722, q.y)).mul(smoothstep(-0.075, -0.045, q.z)).mul(step(crease, 1.9)).toVar();
@@ -316,12 +321,15 @@ export class BodyLight extends THREE.PhysicalLightingModel {
   /** `own` the colour, `kinds` how much is skin, hair and wet, `strand` which way hair runs, in the world */
   constructor(private readonly own: N, private readonly kinds: N, private readonly strand: N) { super(); }
   override direct(data: N, builder: N): void {
+    const { lightDirection, lightColor, reflectedLight } = data, k = this.kinds, before = reflectedLight.directSpecular.toVar();
     super.direct(data, builder);
-    const { lightDirection, lightColor, reflectedLight } = data, k = this.kinds, from = dot(normalView, lightDirection).toVar(), lit = clamp(from, 0, 1);
+    // the dull shine of any rough thing would lie as a gray veil on dark hair: all of its shine is in the bands
+    reflectedLight.directSpecular.assign(mix(reflectedLight.directSpecular, before, k.y.clamp(0, 1).mul(0.9)));
+    const from = dot(normalView, lightDirection).toVar(), lit = clamp(from, 0, 1);
     const round = clamp(from.add(0.32).div(1.32), 0, 1).pow(1.5).sub(lit).max(0);
     reflectedLight.directDiffuse.addAssign(lightColor.mul(this.own).mul(vec3(1.0, 0.42, 0.28)).mul(round).mul(k.x).mul(0.55 / Math.PI));
     const T = normalize(transformNormalToView(this.strand)), H = normalize(lightDirection.add(positionViewDirection)), one = (shift: number, much: number): N => { const d = dot(normalize(T.add(normalView.mul(shift))), H); return pow(oneMinus(d.mul(d)).max(0), much); };
-    const band = one(0.10, 44).mul(0.010).add(one(-0.12, 12).mul(this.own).mul(0.28)).mul(smoothstep(-0.25, 0.35, from)).mul(k.y);
+    const band = one(0.10, 60).mul(0.030).add(one(-0.12, 14).mul(this.own.add(0.012)).mul(0.42)).mul(smoothstep(-0.25, 0.35, from)).mul(k.y);
     reflectedLight.directSpecular.addAssign(lightColor.mul(band));
     reflectedLight.directDiffuse.addAssign(lightColor.mul(this.own).mul(clamp(from.add(0.4).div(1.4), 0, 1).sub(lit).max(0)).mul(k.y).mul(0.6 / Math.PI));
   }

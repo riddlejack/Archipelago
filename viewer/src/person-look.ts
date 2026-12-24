@@ -387,7 +387,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
       .and(lash.not().or(vX.z.greaterThan(2.5)).or(lashes));
   })();
   mat.roughnessNode = rough;
-  if (near) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
+  if (level < 2) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
   mat.aoNode = ao;
   mat.emissiveNode = worn.mul(lampShape(positionWorld, normalWorld, q.y)).mul(ao);
   // whoever rides goes by too fast to be built up over frames (temporal.ts)
