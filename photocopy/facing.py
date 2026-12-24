@@ -20,7 +20,8 @@ QUARRY = "masonry"  # cut stone and scanned walls (library/make/masonry.py), a p
 CUT = {
     "travertine": dict(skin="ashlar", families=["church", "civic"], regions=["IT", "VA"], both=True),
     "portland-stone": dict(skin="ashlar", families=["church", "civic", "office grid", "stone pier tower"], regions=["GB", "IE"], both=True),
-    "limestone-ashlar": dict(skin="ashlar"),
+    "limestone-ashlar": dict(skin="ashlar", first=["quay"]),
+    "cornish-granite": dict(skin="ashlar", families=["quay"], regions=["GB", "IE", "NO", "SE", "FI", "US", "CA"], both=True),
     "indiana-rock-face": dict(skin="ashlar", places=["US-IN"]),
     "indiana-limestone": dict(skin="ashlar", places=["US-IN"]),
     "granite-ashlar": dict(skin="ashlar", families=["church", "civic", "stone pier tower"], regions=["US", "CA", "NO", "SE", "FI"], both=True),
@@ -60,7 +61,7 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
             continue
         if f.get("by") == "colour" and colour is None:
             continue
-        kin, home = family in f.get("families", ()), cc in f.get("regions", ())
+        kin, home = family in f.get("families", ()) or family in f.get("first", ()), cc in f.get("regions", ())
         if ("families" in f or "regions" in f) and not kin and not home or f.get("both") and not (kin and home):
             continue
         off = 0.0 if colour is None or skin not in COLOURED else 9 * abs(math.log(colour[1] / colour[0]) - math.log(q["colour"][1] / q["colour"][0])) + 1.5 * abs(math.log(sum(colour) / sum(q["colour"])))

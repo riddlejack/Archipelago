@@ -61,3 +61,35 @@ def test_a_kit_gets_the_library_of_today(tmp_path):
     assert kit["trees"]["library"][0]["sprays"] == library.assets()["washingtonia-robusta"]["sprays"]
     assert kit["paving"]["skins"]["list"][0]["sizes"][0]["metres"] < 99
     assert asked["lib"] == kits.stamp(tmp_path) != "old"
+
+
+def test_a_city_drives_as_the_city_whose_ward_it_is_named_after():
+    from photocopy import traffic_tables
+    said = lambda cc, rc: dict(bodies=dict(traffic_tables.traffic(cc, rc).bodies), busy=1)
+    london = dict(id="gb-london", kind="city", cc="GB", rc="GB-ENG", doc=dict(traffic=said("GB", "GB-ENG")))
+    kits._drive(london)
+    assert london["doc"]["traffic"]["busy"] == 1.9 and london["doc"]["traffic"]["bodies"]["bus"] > said("GB", "GB-ENG")["bodies"]["bus"]
+    village = dict(london, kind="country", doc=dict(traffic=said("GB", "GB-ENG")))
+    kits._drive(village)
+    assert village["doc"]["traffic"]["busy"] == 1
+
+
+def test_old_towns_come_before_the_country_round_them():
+    table = dict(step=90, north=90, west=-180, rows=[[0, 4], [0, 4]])
+    doc = dict(kits=[dict(id="in-delhi"), dict(id="in-jaipur")], old=[[1, 26.92, 75.82, 3.2]], cells=table, city=table)
+    assert kits.find(doc, 26.93, 75.83, "city")["id"] == "in-jaipur"
+    assert kits.find(doc, 26.93, 75.83)["id"] == "in-delhi"  # what grows there is the country's
+    assert kits.find(doc, 27.2, 75.83, "city")["id"] == "in-delhi"
+
+
+def test_an_old_town_has_its_houses_and_a_kit():
+    from photocopy import facades, oldtowns, vernacular
+    made = {q[0] for q in kits.places()} | {q[0] for q in kits.old_towns()}
+    for q in oldtowns.TOWNS:
+        assert q.kit in made and all(km > 0 for *_, km in q.spots), q.kit
+        if q.name:
+            la, lo, _ = q.spots[0]
+            home = vernacular.local(dict(cc=q.kit[:2].upper()), la, lo)
+            assert home.name == q.name and all(n in facades.FAMILIES for n, _ in (*home.low, *home.high)), q.kit
+        else:
+            assert q.kit in {p[0] for p in kits.places()} or q.kit in ("tz-zanzibar", "it-burano"), q.kit

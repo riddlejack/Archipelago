@@ -23,7 +23,7 @@ ${seen.length ? `What I can tell you is wrong:\n${seen.join('\n')}\n` : 'I have 
 A story about this spot, for people who walk by: ${story}
 Check that it is true, find where it can be read, and add it as a "story" touch. If you can't find a source, tell me and leave it out.
 ` : ''}
-1. If you are not in the repository already: git clone ${REPO} photocopy && cd photocopy && pip install -e .
+1. If you are not in the repository already: git clone --depth 1 ${REPO} photocopy && cd photocopy && pip install -e .
 2. Read skills/photocopy/SKILL.md, then skills/photocopy/PLACES.md, and follow them. PLACES.md says what may be changed, and which photos may be used.
 3. python -m photocopy place new ${spot}${name ? ` --name "${name}"` : ''}
    ${o.again ? 'People have worked on this place before, so it finds their file. Leave standing what is right.' : 'It begins the file for the place, or finds the one that is there.'}

@@ -58,6 +58,8 @@ export interface Plot {
   kit: Kit;
   /** how people live on the spot: between walls, on lawns, or far apart */
   living: Living;
+  /** an old town with a face of its own (photocopy/oldtowns.py): its houses stand on the street, no garden before them */
+  old: boolean;
   /** the garages of a suburb; nothing where a house's own kit says whether it has one */
   yards: Yards | null;
   seed: number;

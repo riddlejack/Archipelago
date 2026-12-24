@@ -3,8 +3,8 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, atan, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
-import type { Source } from './load';
+import { If, abs, asin, atan, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
@@ -32,9 +32,9 @@ const LEAST = 40; // metres a square of the stone covers at the least: smaller i
 const PIXELS = 330; // that it is wide on the screen
 
 export class Afar {
-  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly sun: N, readonly snow: SnowDoc | null, private readonly massive: boolean) {}
+  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, private readonly massive: boolean) {}
 
-  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
+  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
@@ -46,7 +46,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, sun, snow ?? null, !column && bedded < 0.5);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, brushOf(climate, bushes), sun, snow ?? null, !column && bedded < 0.5);
   }
 
   /** What to add to the height of a point at xz to have its height in the pile. */
@@ -62,21 +62,28 @@ export class Afar {
 
   /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
    *  a hollow is dark, which `open` is multiplied by. Gives a number for the slab the point is in, 0 to 1. */
-  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number) => N {
-    const bend = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510)).rg.sub(0.5).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
+  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number }) => N {
+    // (beds break straight down from one to the next; what has none is bent every way)
+    const bend = texture(noiseTexture(), this.massive ? p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510) : p.xz.div(900)).rg.sub(0.5).mul(this.massive ? 1 : 0.4).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
-    return (across, along, size, wide, deep, salt) => {
-      const x = dot(p, vec3(across)).add(bend.x.mul(size * 0.55)).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
+    return (across, along, size, wide, deep, salt, { by, lip, much = 0.66 } = {}) => {
+      // it does not swing from side to side like a river, but goes straight on, and then straight on another way
+      const crook = (step_: number, by: number) => { const r = dot(p, vec3(along)).add(dot(p, vec3(across)).mul(0.31)).div(step_).toVar(), k = floor(r), at = (k: N) => chaos(k.mul(4.7).add(salt + by)).sub(0.5); return mix(at(k), at(k.add(1)), fract(r)); };
+      const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60) * (this.massive ? 0.35 : 1))).add(this.massive ? crook(size * 0.42, 1.1).mul(size * 0.16).add(crook(size * 0.13, 2.9).mul(size * 0.055)) : 0).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
       const cuts = smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))); // (one that lies along the face is no line on it, but a smear)
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
-      const holds = step(0.34, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
+      const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
-      const dark = exp(min(lo, hi).mul(size).div(seen).pow(2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
+      const dark = exp(min(lo, hi).mul(size).div(seen).pow(this.massive ? 4 : 2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
+      if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not
+        const far = min(lo, hi).mul(size).toVar(), broad = max(gape.mul(3.5), foot.mul(1.5)).toVar();
+        lip.subAssign(vec3(across).mul(select(hi.lessThan(lo), float(1), float(-1))).mul(exp(far.div(broad).pow(2).negate())).mul(gape.mul(3.5).div(broad)).mul(holds).mul(cuts).mul(w).mul(0.9));
+      }
       return chaos(at.mul(7.7).add(salt));
     };
   }
@@ -163,7 +170,8 @@ export class Afar {
           open.mulAssign(exp(roof).mul(hard).mul(0.5).mul(w).oneMinus());
           // and a few run through bed after bed, from the brink to the foot
           const set = this.joints(p, n, foot, w, open, tint), up = new THREE.Vector3(0, 1, 0);
-          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.8, float(0.9), 2.3).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 2.4, float(0.85), 8.9).toVar();
+          const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
+          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 2.2, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.9, float(0.9), 8.9, { by }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
         });
@@ -174,12 +182,20 @@ export class Afar {
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 5.2, float(0.95), 1.3).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 4.0, float(0.9), 7.9).toVar();
+          // one or two clefts from the shoulder to the foot
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 460, 9, float(1), 5.3, { lip: grad, much: 0.8 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 4.2, float(0.95), 1.3, { lip: grad }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 3.6, float(0.9), 7.9, { lip: grad }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
-          const three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 26, 0.9, broken.mul(0.55).add(0.12).mul(big), 4.1).toVar();
+          // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
+          const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
           grad.addAssign(vec3(one.sub(0.5), three.sub(0.5).mul(0.5).mul(broken).mul(big), two.sub(0.5)).mul(0.34).mul(w));
           tint.mulAssign(one.mul(0.55).add(two.mul(0.45)).sub(0.5).mul(0.42).mul(w).add(1));
+          // it breaks along planes. A survey from the air rounds them off into folds: here each piece has one flat face again, and meets the next at an edge
+          const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453)), own = chaos(slab.mul(9.7).add(floor(dot(p, vec3(0.30, 0.93, -0.20)).div(70).add(slab)).mul(3.3))).toVar(), SIDE = 0.42;
+          const lies = (a: N, by: N) => floor(a.div(SIDE).add(by)).add(0.5).sub(by).mul(SIDE), turn = lies(atan(n.z, n.x), own).toVar(), rise = lies(asin(n.y.clamp(-0.99, 0.99)), fract(own.mul(7.3))).toVar();
+          const face_ = vec3(cos(turn).mul(cos(rise)), sin(rise), sin(turn).mul(cos(rise)));
+          grad.addAssign(n.sub(face_).mul(smoothstep(0.93, 0.8, n.y)).mul(0.85).mul(w));
         });
       }
       // what runs along its own normal turns nothing, and what has turned a lot is not turned as much again
@@ -210,7 +226,7 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
 export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N): N {
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), share = smoothstep(-0.04, 0.34, seen.g.sub(seen.r.mul(0.45).add(seen.b.mul(0.55))).div(light)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
-  const at = n(173, 0.31).g.sub(0.5).mul(0.6).add(n(41, 0.17).r.sub(0.5).mul(0.6)).add(n(9.7, 0.59).b.sub(0.5).mul(0.5)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
+  const at = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(n(17, 0.59).b.sub(0.5).mul(0.26)).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
   const soft = smoothstep(1, 24, foot).mul(0.2).add(0.04), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
   const rock = vec3(1.07, 1.0, 0.93).mul(light), grass = mix(seen, seen.mul(vec3(0.92, 1.12, 0.62)), 0.7).mul(0.86);
@@ -227,15 +243,29 @@ const SCRUBBY: Record<string, readonly [number, number, number, number]> = {
 const STANDS: Record<string, readonly [number, number, readonly [number, number, number], number]> = { steppe: [1.8, 0.56, [0.128, 0.137, 0.103], 0.26] };
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
-/** The colour of one of them. */
-export const bushy = (climate: string): N => vec3(...(STANDS[climate] ?? LOOSE)[2]);
+/** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
+export interface Brush { square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
+  const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
+  let all = 0, wide = 0, much = 0;
+  for (const b of bushes) {
+    if (b.h[1] < 0.45 || b.wet) continue;
+    const r = 0.225 * (b.h[0] + b.h[1]) * (b.wide ?? 1), per = Math.max(b.per[10] ?? 0, b.per[0] ?? 0), w = per * r * r;
+    all += w; wide += w * r; much += w * 1.9; b.leaf.forEach((v, i) => { sum[i] += w * v; });
+  }
+  if (all < 1e-3) return { square, broad, colour, cover };
+  // (between its leaves a bush is dark: it is less bright than they are)
+  const own = sum.map((v) => (v / all) * 0.72), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
+  if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.075, much));
+  return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
+}
 
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
-  const [SQUARE, broad, , cover] = STANDS[climate] ?? LOOSE;
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)

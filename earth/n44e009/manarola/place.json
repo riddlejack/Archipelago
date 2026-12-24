@@ -1,0 +1,14 @@
+{
+  "photocopy": 1,
+  "name": "Manarola",
+  "at": [44.1069, 9.7275],
+  "within": 700,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [44.107368, 9.726024], "bearing": 133, "tilt": 2, "up": 6, "when": "2026-05-17T16:30"},
+  "touches": [
+    {"fact": "beds", "value": [76, 315], "why": "the beds stand nearly upright and lean to the north-west in photos of the harbor rocks"},
+    {"fact": "rock", "value": "turbidite", "why": "the sandstone and shale beds of the Cinque Terre, plain in every photo of the harbor"},
+    {"story": "In 1961 Mario Andreoli put three lights on top of this hill, to keep a promise to his father. He went on until more than 300 figures made of scrap lit up the terraces every Christmas.", "title": "Three lights on a hill", "at": "44.10770,9.72900", "why": "told on cinqueterre.it, in the story of the lighted nativity scene"}
+  ]
+}

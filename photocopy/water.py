@@ -545,6 +545,46 @@ def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> n
     return keep
 
 
+def _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve):
+    """What falls has dug its pool: one level sheet, climbing no bank, with a shore among boulders where the map has a few straight strokes."""
+    x, z = g.centres()
+    far = np.hypot(x - f["foot"][0], z - f["foot"][2])
+    much = np.clip(1.6 - far / (.5 * f["wide"] + .45 * f["high"] + 8), 0, 1)
+    top = f["foot"][1] + .3 - (curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2))
+    pool = wet & runs & (much > 0) & (np.abs(lev - top) < max(4, .08 * f["high"]))
+    if pool.sum() * g.cell**2 < 60:
+        return wet, lev, runs, fx, fz, G
+    lev = np.where(pool & (much > .5), np.minimum(lev, top), lev)
+    shore = (ndimage.distance_transform_edt(pool) - ndimage.distance_transform_edt(~pool)) * g.cell + 2.2 * much * _rough(g, wet.shape)
+    level = _spread(lev, pool)
+    beside = ndimage.binary_dilation(pool, iterations=max(1, int(4 / g.cell))) & ~air
+    now = beside & (shore > 0) & (G < level + 1.2)
+    # and it reaches to under the fall, whatever was lying there on the day of the survey
+    dx, dz = x - f["foot"][0], z - f["foot"][2]
+    out, along = dx * f["way"][0] + dz * f["way"][1], np.abs(dz * f["way"][0] - dx * f["way"][1])
+    now |= ndimage.binary_dilation(pool, iterations=int(12 / g.cell)) & (along < .55 * f["wide"] + 2) & (out > -4) & (out < 9) & (G < level + np.where(out > -.5, 60, np.where(out > -1.5, 7, 2.5)))
+    # what is cut off from the pool by that is a puddle on dry ground
+    lab, n = ndimage.label(now | (wet & ~pool))
+    size = np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2
+    now &= size[lab] > 60
+    gone, more = pool & ~now, now & ~wet
+    lev, fx, fz = (np.where(more, _spread(q, pool), q) for q in (lev, fx, fz))
+    # the water comes down to where the pool lies now: a hand above it, and the ground behind shows through as a ruled line
+    under = now & (along < .55 * f["wide"] + 2) & (np.abs(out) < 9)
+    if under.any():
+        y = float(np.median((lev + curve)[under])) - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)
+        last = f["verts"][:, 7] > .9999
+        f["verts"][last, 1] = np.minimum(f["verts"][last, 1], y - .3)
+        f["foot"][1] = round(min(f["foot"][1], y), 2)
+    # what is left standing beside the part dug for it leans back from the water, and does not stand up out of it in blades
+    dug = now & (G > level + 1.2)
+    if dug.any():
+        by, (i, j) = ndimage.distance_transform_edt(~now, return_indices=True)
+        lean = ndimage.binary_dilation(dug, iterations=int(9 / g.cell)) & ~now & (out > -.5)
+        G = np.where(lean, np.minimum(G, level[i, j] + .3 + 1.3 * by * g.cell + .5 * _rough(g, wet.shape).clip(-1, 1)), G).astype(np.float32)
+    return (wet & ~gone) | more, lev, (runs & ~gone) | more, fx, fz, G
+
+
 def _line(wet: np.ndarray, soft: float) -> tuple[np.ndarray, np.ndarray]:
     """How many cells inside an even shoreline each cell lies, less than nought on land, and where that is told: within a cell
     or two of the shore, and not where the water is a thread that such a line would lose."""
@@ -558,6 +598,29 @@ def _rough(g, shape) -> np.ndarray:
     k = np.random.default_rng(11)
     a, b = (ndimage.gaussian_filter(k.normal(size=shape), max(s / g.cell, .6)) for s in (5, 1.6))
     return a / a.std() * .8 + b / b.std() * .4
+
+
+def _bends(m: np.ndarray, d: np.ndarray, width: np.ndarray, fx, fz, cell: float) -> np.ndarray:
+    """How many times deeper than on a straight reach a river lies at each cell. In a bend it digs under its outer bank and shelves toward
+    the inner one, the more the tighter it turns: two to three times the mean (Thorne, over some hundred bends)."""
+    if m.sum() < 9 or width[m].max() < 12:
+        return np.ones(m.shape, np.float32)
+    W = float(np.median(width[m & (width > 12)]))
+    f = np.hypot(fx, fz)
+    some = m & (f > 1e-7)
+    soft = max(.45 * W / cell, 1)
+    den = ndimage.gaussian_filter(some.astype(np.float32), soft) + 1e-6
+    tx, tz = (ndimage.gaussian_filter(np.where(some, q / np.maximum(f, 1e-9), 0).astype(np.float32), soft) / den for q in (fx, fz))
+    n = np.maximum(np.hypot(tx, tz), .05)
+    tx, tz = tx / n, tz / n
+    turn = np.gradient(tz, cell, axis=1) - np.gradient(tx, cell, axis=0)  # one over the radius, more than nought where it turns from x to z
+    turn = np.where(m, ndimage.gaussian_filter(np.where(m, turn, 0), soft) / den, 0)
+    tight = 1 / np.maximum(np.abs(turn), 1e-6) / np.maximum(width, 4)
+    most = np.where(tight < 14, 2.07 - .19 * np.log(np.clip(tight - 2, .05, 12)), 1.6) * np.clip((16 - tight) / 8, 0, 1)
+    gx, gz = np.gradient(ndimage.gaussian_filter(d, max(1.5, 3 / cell)), cell, axis=1), np.gradient(ndimage.gaussian_filter(d, max(1.5, 3 / cell)), cell, axis=0)
+    side = np.clip((-tz * gx + tx * gz) * np.sign(turn), -1, 1) * np.clip(1 - 2 * d / np.maximum(width, 1), 0, 1)  # out from the middle toward the outer bank
+    more = 1 + np.maximum(most - 1, 0) * np.where(side > 0, .35 + side, .35 + 1.2 * side)
+    return np.where(m, ndimage.gaussian_filter(np.where(m, more, 1), max(1, .06 * W / cell)).clip(.4, 2.8), 1).astype(np.float32)
 
 
 def _depth(d: np.ndarray, bank: np.ndarray, most: np.ndarray | float) -> np.ndarray:
@@ -673,7 +736,7 @@ def fill(w) -> None:
             if not m.any():
                 continue
             core = ndimage.binary_erosion(m, iterations=2)
-            h = (G + curve)[core if core.sum() > 12 else m]
+            h = (G + curve)[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
                 fall = np.ptp(np.percentile(h, [8, 92]))
                 q["runs"] = q["kind"] in RUNS and (fall > .25 or q["kind"] == "river")
@@ -758,6 +821,9 @@ def fill(w) -> None:
             if lip:
                 sl, near, high = lip
                 lev[sl] = np.where(wet[sl] & (lev[sl] > high - .5 * f["high"]) & (near < 45), np.minimum(lev[sl], high + .06 + .035 * near), lev[sl])
+        if r == 0 and scan is None:
+            for f in over:
+                wet, lev, runs, fx, fz, G = _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve)
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":
@@ -816,6 +882,7 @@ def fill(w) -> None:
             for f in over:
                 least = np.maximum(least, .06 * f["high"] * np.exp(-((np.hypot(x - f["foot"][0], z - f["foot"][2]) / (4 + f["wide"] * .5 + .15 * f["high"])) ** 2)))
             most = np.where(runs, np.minimum(most, least), most)
+            most = most * _bends(runs & wet & ~sea, d, width, fx, fz, g.cell)
         bank = np.where(runs, np.clip(s * .7, .035, .8), np.clip(s * .7, .05, 1.2))
         deep = _depth(d, bank, most)
         if sea.any():
@@ -844,6 +911,8 @@ def fill(w) -> None:
                 deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
         if still.any() and town:  # a wall goes straight down into it: no shingle at its foot
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
+        if r == 0 and w.data.get("pools"):  # a pool that somebody told has walls, not a shore: its floor lies as deep right by them
+            deep = np.where(both & (surface.rasterize([(q, 1) for q in w.data["pools"]], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
@@ -863,6 +932,8 @@ def fill(w) -> None:
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
+        if any(f["ring"] == 0 for f in over):
+            w.note("pools under falls", "invented", "", "the pool lies level and reaches in under the fall; the boulders round it and the unevenness of its shore are made up")
         w.note("water depth and flow", "inferred", "", "beds carry on the slope of the banks; rivers run downhill between them")
         if bared:
             w.note("river bars", "surveyed", "Sentinel-2", f"{bared:,.0f} square metres of stones stand dry between the mapped banks, by their infrared")
