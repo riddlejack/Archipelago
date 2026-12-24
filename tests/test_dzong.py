@@ -1,0 +1,53 @@
+"""Tibet's palaces and monasteries (dzong.py): one outline over a hillside, raised in blocks."""
+import numpy as np
+import shapely
+from types import SimpleNamespace as NS
+
+from photocopy import buildings, dzong, eastern
+
+
+class W:
+    place, frame = {"cc": "CN", "rc": "CN-XZ"}, NS(lat=29.65, lon=91.12)
+
+    def __init__(self):
+        self.data, self.said = {}, []
+
+    def height(self, x, z, *_):
+        return 40 - .7 * np.maximum(np.asarray(z, float), 0)  # level behind, and falling to the south
+
+    def note(self, *a):
+        self.said.append(a)
+
+
+def raised(poly=shapely.box(-120, -30, 120, 60), name="布达拉宫 ཕོ་བྲང་པོ་ཏ་ལ།"):
+    w = W()
+    raw = [({"id": "house", "name": None}, shapely.box(200, 0, 210, 10), True), ({"id": "p", "name": name}, poly, True)]
+    return w, raw, dzong.mark(w, raw)
+
+
+def test_one_outline_becomes_blocks_that_follow_the_slope():
+    w, raw, n = raised()
+    blocks = [r for r in raw if r[0].get("eastern")]
+    assert n == 1 and len(blocks) > 12 and raw[0][0]["id"] == "house" and w.said
+    assert abs(shapely.union_all([r[1] for r in blocks]).area - 240 * 90) < 300 and sum(r[1].area for r in blocks) < 240 * 90 * 1.01
+    top = lambda r: r[0]["stands"] + r[0]["height"]
+    back, front = [r for r in blocks if r[1].centroid.y < 0], [r for r in blocks if r[1].centroid.y > 40]
+    assert min(map(top, back)) > max(map(top, front)) + 5, "the front ones stand lower on the hill"
+    assert all(r[0]["stands"] <= 40 - .7 * max(r[1].bounds[3], 0) + .5 for r in blocks), "and each of them reaches the ground at its foot"
+    red = [r for r in blocks if r[0]["eastern"]["red"]]
+    assert 1 <= len(red) < len(blocks) / 3 and all(abs(r[1].centroid.x) < 80 for r in red) and sum(r[0]["id"] == "p" for r in blocks) == 1
+
+
+def test_only_there_and_only_such_houses():
+    assert raised(name="布达拉宫酒店")[2] == 0 and raised(name="拉萨百货大楼")[2] == 0
+    w = W()
+    w.place, w.frame = {"cc": "CN", "rc": "CN-BJ"}, NS(lat=39.9, lon=116.4)
+    assert dzong.mark(w, [({"id": "p", "name": "乾清宫"}, shapely.box(0, 0, 60, 40), True)]) == 0
+
+
+def test_a_wall_leans_inward_only_where_it_looks_out():
+    P = np.array([(0, 0), (0, 10), (10, 10), (10, 0)], float)
+    if (np.array([-(P[1] - P[0])[1], (P[1] - P[0])[0]]) @ (P.mean(0) - P[0])) > 0:
+        P = P[::-1]
+    Q = dzong._drawn_in(P, np.array([1.0, 0, 0, 0]))
+    assert abs(shapely.Polygon(Q).area - 90) < 1e-6 and shapely.Polygon(P).buffer(1e-6).contains(shapely.Polygon(Q))
