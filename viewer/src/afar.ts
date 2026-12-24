@@ -209,7 +209,7 @@ export class Afar {
           if (this.massive) {
             // the finest marks one can see are as large on the screen everywhere, and a mountain of them is crumpled paper. It is whole slabs that hardly break,
             // and here and there a shattered stretch
-            const fine = w.mul(smoothstep(0.46, 0.72, this.shattered(p)).mul(0.6).add(0.08)).toVar(), far = w.mul(smoothstep(0.12, 0.5, foot)).mul(0.3).toVar();
+            const fine = w.mul(smoothstep(0.52, 0.70, this.shattered(p)).mul(0.65).add(0.03)).toVar(), far = w.mul(smoothstep(0.12, 0.5, foot)).mul(0.3).toVar();
             if (chance.on) {
               const its = k.add(step(dice(2), t)).toVar();
               lay_(its, fine);
