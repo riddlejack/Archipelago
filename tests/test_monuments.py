@@ -146,3 +146,22 @@ def test_each_storey_of_an_amphitheatre_has_capitals_of_its_own():
     k, P, N, T = made(three)
     plain = made({**three, "order": False})[0]
     assert len(k.T) > len(plain.T) + 60 * 40 and len(k.T) < arena.MOST
+
+
+def test_flowers_tell_the_page_where_in_their_panel_a_corner_lies():
+    k = made({"is": "iwan", "of": "marble", "from": [-10, 0], "to": [10, 0], "tall": 24, "arch": [11, 17], "flowers": 1.2, "thick": 6})[0]
+    k = things.moved(k, 30, (5, 100, -3))
+    told = np.asarray(k.F) < -2.5e4
+    assert told.any() and {s for s, t in zip(k.S, told) if t} == {things.K.CARVED}
+    up, across = -np.asarray(k.F)[told] - 3e4, np.asarray(k.U, float)[told, 0]
+    assert abs(up.min()) < 1e-6 and abs(up.max() - .82 * 1.2) < 1e-6  # counted from the panel's own foot, wherever the thing was moved to
+    assert abs(across.min() + across.max()) < 1e-6
+
+
+def test_an_amphitheatre_tells_how_far_below_a_ledge_its_walls_lie_and_props_its_broken_end_in_steps():
+    k, P, _, _ = made({**OVAL, "storeys": [9.5, 9.5, 9.5], "attic": 9, "front": [180, 180], "ends": ["steps", "cut"], "ruin": .8})
+    F = np.asarray(k.F)
+    assert (F < -1.5e4).all() and (F > -2.5e4).all()  # every corner, or half a face would be told and half not
+    wall = np.hypot(P[:, 0] / 66.5, P[:, 2] / 50.5) > .985
+    ends = [P[wall & (abs(P[:, 1] - y) < 1.2), 2][P[wall & (abs(P[:, 1] - y) < 1.2), 0] < 0].max() for y in (2, 11.5, 21)]
+    assert ends[0] > ends[1] > ends[2]  # each storey goes on further than the one it carries

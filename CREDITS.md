@@ -174,7 +174,7 @@ required and gladly given; `haven("...")` in the code names each. The clothes ha
 
 ## Writing on Mughal arches (`viewer/src/writing.ts`)
 
-The outlines of its letters are those of [Amiri](https://github.com/aliftype/amiri) Bold, Copyright the Amiri Project Authors, under the
+The outlines of its letters are those of [Amiri](https://github.com/aliftype/amiri), Copyright the Amiri Project Authors, under the
 [SIL Open Font License 1.1](https://openfontlicense.org), set and stretched by `library/make/writing.py`. The words are the first verses of the thirty-sixth chapter of the Quran.
 
 ## Flags (`viewer/public/flags/`)
