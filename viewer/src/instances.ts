@@ -185,9 +185,13 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
   const a = attribute('wireA', 'vec4') as N, b = attribute('wireB', 'vec4') as N, t = positionGeometry.x as N;
   const q = mix(a.xyz, b.xyz, t).sub(vec3(0, a.w.mul(4).mul(t).mul(oneMinus(t)), 0)).toVar();
   const run = b.xyz.sub(a.xyz).add(vec3(0, a.w.mul(-4).mul(oneMinus(t.mul(2))), 0)), to = cameraPosition.sub(q), d = length(to), px = d.mul(g.pixel), thick = max(b.w, px.mul(0.5)), w = thick.add(px.mul(0.6));
-  m.positionNode = q.add(normalize(cross(run, to).add(vec3(1e-5, 0, 0))).mul(w).mul(positionGeometry.y));
+  const over = normalize(cross(run, to).add(vec3(1e-5, 0, 0))).toVar();
+  m.positionNode = q.add(over.mul(w).mul(positionGeometry.y));
   const lit = g.sky.key.mul(0.005).add(g.sky.clear(vec3(0.01, 1, 0.01)).mul(0.012)), off = abs(varying(positionGeometry.y)).mul(varying(w));
-  m.colorNode = vec4(lit, clamp(varying(thick).sub(off).div(varying(px)).add(0.5), 0, 1).mul(varying(b.w.div(thick).mul(smoothstep(320, 200, d)))));
+  // close by it is round, light on top, and a thick one is a bundle: strands wound about each other
+  const near = smoothstep(1.5, 5, varying(thick).div(varying(px))), up = varying(over.y).mul(varying(positionGeometry.y)), long = varying(t.mul(length(b.xyz.sub(a.xyz)))),
+    strand = abs(fract(varying(positionGeometry.y).mul(1.4).add(long.mul(1.7))).sub(0.5)).mul(2), round = up.mul(0.5).add(0.5).pow(2).mul(3.2).add(0.35).mul(mix(float(1), strand.mul(0.9).add(0.45), smoothstep(0.012, 0.018, varying(b.w))));
+  m.colorNode = vec4(lit.mul(mix(float(1), round, near)), clamp(varying(thick).sub(off).div(varying(px)).add(0.5), 0, 1).mul(varying(b.w.div(thick).mul(smoothstep(320, 200, d)))));
   const mesh = still(geo, m);
   mesh.renderOrder = 5;
   return mesh;
@@ -245,9 +249,9 @@ export function plates(list: Plate[], cc: string, lying: Floor | null = null): T
   const bars = step(0.42, fract(r.div(0.062))).mul(step(0.25, r)), spokes = step(abs(fract(atan(p.y, p.x).div(6.2832).mul(8)).sub(0.5)), float(0.035).div(r.max(0.1))).mul(step(0.23, r)), rimmed = max(step(edge, 0.05), step(abs(r.sub(0.24)), 0.018)), metal = clamp(max(max(bars, spokes), rimmed), 0, 1);
   // round it the tar that was cut to set it, filled again in a ring or a square, black at first
   // (one in three stands in the road's own tar, and has only a seam of dirt round it; what was broken out by hand is no circle)
-  const luck = fract(seed.mul(7.31)) as N, sawn = step(fract(seed.mul(23.7)), 0.5) as N, spread = smoothstep(0.33, 1, luck).mul(0.26).add(0.335) as N;
-  const far = mix(r.add(texture(noiseTexture(), p.div(1.7).add(seed.mul(5))).g.sub(0.5).mul(0.22).mul(smoothstep(0.35, 0.5, spread))), max(abs(p.x), abs(p.y).mul(luck.mul(0.5).add(0.85))).add(0.03), sawn) as N;
-  const ring = step(far, spread.add(rust.g.sub(0.5).mul(0.03))), rimmed_ = smoothstep(0.02, 0.004, spread.sub(far)).mul(0.6).add(smoothstep(0.375, 0.345, r).mul(0.5)).min(0.8), tar = mix(float(1), float(0.45), rimmed_).mul( mix(vec3(0.040), vec3(0.130, 0.127, 0.120), sqrt(fract(seed.mul(3.7)))).mul(texture(noiseTexture(), p.div(0.05)).b.mul(0.5).add(0.75)).mul(rust.b.mul(0.5).add(0.75))) as N;
+  const luck = fract(seed.mul(7.31)) as N, sawn = step(fract(seed.mul(23.7)), 0.3) as N, spread = smoothstep(0.33, 1, luck).mul(0.26).add(0.335) as N;
+  const far = mix(r.add(texture(noiseTexture(), p.div(1.7).add(seed.mul(5))).g.sub(0.5).mul(0.22).mul(smoothstep(0.35, 0.5, spread))), /* its corners never sharp */ abs(vec2(p.x, p.y.mul(luck.mul(0.5).add(0.85)))).pow(6).dot(vec2(1)).pow(1 / 6).add(0.03), sawn) as N;
+  const ring = step(far, spread.add(rust.g.sub(0.5).mul(0.03))), rimmed_ = smoothstep(0.02, 0.004, spread.sub(far)).mul(0.6).add(smoothstep(0.375, 0.345, r).mul(0.5)).min(0.8), tar = mix(float(1), float(0.45), rimmed_).mul(mix(vec3(0.062), vec3(0.135, 0.132, 0.125), sqrt(fract(seed.mul(3.7)))).mul(texture(noiseTexture(), p.div(0.05)).b.mul(0.5).add(0.75)).mul(rust.b.mul(0.5).add(0.75))) as N;
   m.colorNode = Fn(() => {
     pLean.assign(vec2(0));
     const earth = oneMinus(mix(kerbed, metal, iron)).toVar(); // out here, since the metal of the grate is asked for once more below
