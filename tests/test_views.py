@@ -53,6 +53,20 @@ def test_a_waterfall_is_what_one_comes_for(world):
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 3 and 8 < np.hypot(foot[0] - best["x"], foot[2] - best["z"]) < 60
 
 
+def test_a_great_fall_nobody_gets_to_the_foot_of_is_looked_at_from_the_rim():
+    from types import SimpleNamespace
+    # the foot lies in a gorge under water: only the rim, 300 m off and as high as the lip, is left to stand on; one more spot lies behind the fall
+    w = SimpleNamespace(data=dict(falls=[dict(foot=[0.0, -50.0, 0.0], top=0.0, high=50.0, wide=300.0, way=[0.0, 1.0], known=True, name="Test Falls")]), grids=[SimpleNamespace(contains=lambda *a: True)],
+                        height=lambda x, z, what="ground": np.full(np.shape(np.atleast_1d(x)), -50.0) + (what == "top") * 9.0)
+    fan = lambda x, z, seen=1: (x, z, SimpleNamespace(eye=np.array([x, 1.65, z]), sees=lambda P, by: np.full(len(P), bool(seen))))
+    rim, behind, hidden = fan(20.0, 300.0), fan(0.0, -300.0), fan(5.0, 250.0, 0)
+    (v, x, z, yaw, up, f, name), = views._falls(w, 380, [behind, hidden, rim])
+    assert (x, z, name) == (20.0, 300.0, "Test Falls") and abs(views._between(yaw, 0)) < 6 and -8 < up < 0 and v > 4
+    assert views._falls(w, 380, [behind, hidden]) == []
+    w.data["falls"][0].update(known=False, name=None)
+    assert views._falls(w, 380, [rim]) == []
+
+
 def test_a_great_bridge_is_what_one_comes_for(world):
     from photocopy.bridges import Bridge
     # nine hundred metres of it, hung forty metres over the valley, to one side of the best view

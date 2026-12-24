@@ -241,15 +241,18 @@ def _streets(w, reach: float) -> list[tuple]:
     return out
 
 
-def _falls(w, reach: float) -> list[tuple]:
-    """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in."""
+def _falls(w, reach: float, stood: list[tuple] = ()) -> list[tuple]:
+    """Looks at the waterfalls, each from dry open ground before its foot, back far enough to take all of it in; and a great one that a map has marked also from
+    any of the spots already `stood` on, since nobody gets to the foot of Niagara, and all look from the rim."""
     out = []
     wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
     for q in w.data.get("falls") or []:
         foot, high = np.array(q["foot"], float), float(q["high"])
         if not (q.get("known") or q.get("name")) and (high < 6 or q["wide"] < 3):
             continue  # a gully's trickle, which may be dry the day one comes
-        if high < 4 or math.hypot(foot[0], foot[2]) > 1.6 * reach + 2 * high:
+        marked = q.get("known") or q.get("name")  # (one that no map has marked is no reason to turn one's back on the view)
+        grand = marked and high > 20
+        if high < 4 or math.hypot(foot[0], foot[2]) > ((2.5 if grand else 1.6) * reach + 2 * high):
             continue
         way, best = math.atan2(q["way"][0], -q["way"][1]), None
         lip = np.array([foot[0], q["top"], foot[2]])
@@ -269,10 +272,18 @@ def _falls(w, reach: float) -> list[tuple]:
                 v = 1.6 * seen - .25 * abs(back - 1.8) - .006 * abs(side) - .3 * min(abs(y - foot[1]) / max(high, 9), 1)
                 if seen > .55 and (best is None or v > best[0]):
                     best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .5 * high - y - EYE, d)), f
+        for x, z, f in stood if grand else ():
+            d = math.hypot(foot[0] - x, foot[2] - z)
+            before = ((x - foot[0]) * q["way"][0] + (z - foot[2]) * q["way"][1]) / max(d, 1)
+            if not 1.3 * high < d < 26 * high or before < .1:  # (from behind one sees a river that ends)
+                continue
+            seen = float(np.mean(f.sees(lip + (foot - lip) * np.array([.02, .25, .5, .75, .95])[:, None], 2.0)))
+            v = 1.5 * seen + .5 * math.exp(-((math.degrees(math.atan2(high, d)) - 14) / 9) ** 2) - .2 * (1 - before) - .3
+            if seen > .55 and (best is None or v > best[0]):
+                best = v, x, z, math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360, math.degrees(math.atan2(foot[1] + .5 * high - f.eye[1], d)), f
         if best:
             v, *spot = best
-            marked = q.get("known") or q.get("name")  # (one that no map has marked is no reason to turn one's back on the view)
-            out.append(((2.6 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+            out.append(((3.3 if grand else 2.6 if marked else 1.5) + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
     return out
 
 
@@ -551,7 +562,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     own = _home(w) if w.data.get("asked") else []
     home = own[0][-1] if own else None
-    for v, x, z, yaw, up, _, name in _falls(w, reach) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own:
+    for v, x, z, yaw, up, _, name in _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"),)))
