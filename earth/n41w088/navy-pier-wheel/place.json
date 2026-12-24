@@ -5,7 +5,7 @@
   "within": 100,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.891035, -87.606882], "bearing": 291, "tilt": 13, "when": "2025-09-10T11:00"},
+  "view": {"at": [41.891042, -87.606878], "bearing": 291, "tilt": 13, "when": "2025-09-10T11:00"},
   "world": true,
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Navy_Pier", "for": "height, date and number of gondolas"},
