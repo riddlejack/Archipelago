@@ -1634,6 +1634,12 @@ def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
     return out
 
 
+def _neighbours(q: dict, bodies: list, g) -> np.ndarray:
+    """Where water lies that stands a hand higher or lower than this one. It has a sheet of its own: this one, laid over it as well, would flood the banks between."""
+    others = [o["poly"].difference(q["poly"]) for o in bodies if o is not q and o.get("level") is not None and .05 < abs(o["level"] - q["level"]) < .35 and o["poly"].distance(q["poly"]) < 30]
+    return surface.rasterize([(p, 1) for p in others], g, all_touched=True) > 0
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `water`: a mesh for each lake and river, its colour and depth law, and a map for each ring."""
     wets, levels, seas = w.data.get("water_wet"), w.data.get("water_level"), w.data.get("water_sea")
@@ -1702,10 +1708,8 @@ def pack(w, out) -> dict | None:
             g = Grid(side * G.cell / 2, side, G.cx - G.half + (b + side / 2) * G.cell, G.cz - G.half + (a + side / 2) * G.cell)
             m = surface.rasterize([(q["poly"].buffer(30 if r == 0 else 0), 1) for q in qs], g, all_touched=runs and r == 1) > 0
             m &= wets[r][sl] if runs else wets[r][sl] & (np.abs(levels[r][sl] + _curve(g) - level) < .35)  # each ring took its level from its own survey
-            if not runs and r == 0:  # a neighbour that stands a hand higher or lower has its own sheet: this one, laid over it as well, would flood the banks between
-                own, others = qs[0]["poly"], [q["poly"] for q in bodies if q is not qs[0] and .05 < abs(q.get("level", level) - level) < .35 and q["poly"].distance(qs[0]["poly"]) < 30]
-                if others:
-                    m &= surface.rasterize([(p.difference(own), 1) for p in others if not p.within(own)], g, all_touched=True) == 0
+            if not runs and r == 0:
+                m &= ~_neighbours(qs[0], bodies, g)
             if not m.any():
                 continue
             if colour is None:

@@ -325,3 +325,13 @@ def test_a_bend_is_deep_under_its_outer_bank():
     straight = np.abs(x - 80) < 20
     d = np.where(straight, 20 - np.abs(x - 80), 0)
     assert np.allclose(water._bends(straight, d, np.full(m.shape, 40.0), np.zeros(m.shape), np.ones(m.shape), c)[60:140], 1, atol=.05)
+
+
+def test_a_pool_does_not_flood_the_banks_of_a_lower_canal():
+    # the Taj Mahal's map draws a pond where the canals cross; its sheet, .2 m higher than theirs, ran along them over the paving
+    pond, canal, far, brook = (dict(poly=shapely.box(*b), level=l) for b, l in (((-10, -10, 10, 10), -.34), ((-3, 10, 3, 60), -.56), ((-3, -60, 3, -45), -.56), ((-40, -3, -10, 3), None)))
+    g = Grid(64, 128, 0, 0)
+    m = water._neighbours(pond, [pond, canal, far, brook], g)
+    at = lambda x, z: m[int(z + 64), int(x + 64)]
+    assert at(0, 30) and not at(0, 0) and not at(0, -50) and not at(-20, 0)
+    assert not water._neighbours(dict(canal, level=-.36), [pond], g).any()  # as good as level: one water
