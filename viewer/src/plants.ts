@@ -573,7 +573,7 @@ export class Plants {
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     // grown to twice its size, by that or because the whole bush stands taller than it was drawn, it wears the picture of many, one spray after another
     const meant = floor(C.w.div(128)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
-    const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.7).add(1.45), grown.mul(over)));
+    const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.45).add(1.2), grown.mul(over)));
     const shade = step(B.w, -1.5).toVar();
     // (far off, where the ground wears its grass's colour or a wood's shade, this one's own would lie round the bush as a pale ring: it draws in under it)
     size.mulAssign(mix(float(1), float(0.62), shade.mul(smoothstep(60, 180, away))));
