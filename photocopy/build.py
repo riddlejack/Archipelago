@@ -1394,6 +1394,7 @@ def build(w: World, log=None) -> World:
         for r in w.data.get("talus", {}):  # and what fell off them is the same stone
             w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
+    coast.tideline(w)
     aboard()
     B.raise_all(w, log)
     spans.raise_all(w)

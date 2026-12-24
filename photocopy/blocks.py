@@ -113,6 +113,11 @@ def crags(w) -> None:
     gz, gx = np.gradient(f, g.cell)
     slope, ramp = np.hypot(gx, gz), lambda q, a, b: np.clip((q - a) / (b - a), 0, 1)
     much = ramp(ndimage.distance_transform_edt(rock) * g.cell, .5, 3) * ramp(ndimage.distance_transform_edt(~houses) * g.cell, 3, 6) * ramp(slope, .12, .35) * ramp(np.hypot(x, z), 6, 14)
+    # a skerry hardly slopes at all, and is no bank of sand for that: low humps, with clefts between them
+    sea = -w.origin_elevation
+    far = ndimage.distance_transform_edt(h > sea) * g.cell
+    low = ramp(ndimage.distance_transform_edt(rock) * g.cell, .5, 3) * ramp(ndimage.distance_transform_edt(~houses) * g.cell, 3, 6) * ramp(np.hypot(x, z), 6, 14) * ramp(far, 45, 25) * ramp(h - sea, 7, 4) * (h > sea - 1.5)
+    much = np.maximum(much, .6 * low)
     on = np.nonzero(much > 0)
     if len(on[0]) * g.cell**2 < 40:
         return
@@ -134,7 +139,8 @@ def crags(w) -> None:
         t = .5 * (1 - np.clip(d / part / (.5 * g.cell), 0, 1))
         out += to(own) * (1 - t) + to(over) * t
     lift = np.zeros_like(h)
-    lift[on] = out * much[on]
+    out *= much[on]
+    lift[on] = np.where(low[on] > 0, np.maximum(out, -.7 * np.maximum(f[on] - sea, .3)), out)  # (what stands out of the water still does)
     w.ground[0] = (h + lift).astype(h.dtype)
     w.note("broken rock", "invented", "", f"{len(on[0]) * g.cell**2:,.0f} m2 of bare rock by the sea cut into blocks along its beds and joints, within what a survey with a point every {native:.1f} m can miss")
 
