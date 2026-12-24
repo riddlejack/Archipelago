@@ -1484,6 +1484,17 @@ def era(w: World) -> int:
     return min(w.when.year, max(old.values())) if old else w.when.year
 
 
+def _bridges_own(w) -> list:
+    """Where no house of the map stands: the foot of a hung bridge's tower is on the map as a house, and so may be a bridge with shops on it. The bridge brings its own."""
+    from .bridges import footings, supports
+    B = w.data.get("bridges") or []
+    own = [b.outline for b in B if (b.kind in ("suspension", "stayed", "towers", "anchorage") or b.more.get("build")) and b.outline is not None]
+    if own:
+        own = [shapely.union_all([o, *(p for p in supports(w) if p.intersects(o))]) for o in own]
+        own += [q for b in B for q in footings(b)]
+    return own
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1495,12 +1506,7 @@ def raise_all(w, log) -> None:
     from . import landmarks, pueblo, skyline, things
     raw = []
     said, year = fronts.merge(w), era(w)
-    # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
-    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
-    if towers:
-        from .bridges import footings, supports
-        towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
-        towers += [q for b in w.data["bridges"] for q in footings(b)]
+    towers = _bridges_own(w)
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours

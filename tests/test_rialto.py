@@ -4,7 +4,7 @@ import types
 import numpy as np
 import shapely
 
-from photocopy import bridges, kit, rialto
+from photocopy import bridges, buildings, kit, rialto
 from photocopy.facades import FAMILIES
 
 
@@ -35,6 +35,13 @@ def test_the_flights_of_stairs_on_the_map_are_one_bridge():
     assert np.allclose(b.y[[0, -1]], .94, atol=.01)  # the street's height
     assert (np.abs(np.diff(b.y)) < .19).all()  # steps one can climb
     assert len(b.strips) == 3 and all(q[3] == "foot" for q in b.strips)
+
+
+def test_the_shops_the_map_holds_as_houses_are_not_built_a_second_time():
+    w = types.SimpleNamespace(data={"bridges": made(), "near": {}})
+    own = shapely.union_all(buildings._bridges_own(w))
+    assert own.contains(shapely.box(-20, 4, -13, 9)) and own.contains(shapely.box(13, -9, 20, -4))
+    assert not own.intersects(shapely.box(-5, 78, 5, 82))  # a bridge like any other keeps what stands on it
 
 
 def test_the_arch_is_open_and_the_shops_are_not_in_the_way():
