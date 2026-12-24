@@ -137,16 +137,16 @@ def _crust(w, r: int, n: int) -> np.ndarray | None:
     sat = (w.data.get("sats") or [None] * 2)[r]
     if sat is not None:  # from above the crust is as pale as sand, and it lies where it lies: all of a pale patch that a spring stands in, and none of a meadow's green
         sat = sat if sat.shape[0] == n else cv2.resize(sat.astype(np.float32), (n, n), interpolation=cv2.INTER_LINEAR)
-        seen = sat @ np.array([.3, .6, .1], np.float32)
+        seen = sat @ np.array([.3, .6, .1], np.float32) / surface.FULL  # (as a share of the brightest the pictures can tell)
         green = surface.greenness(sat, c) if r else np.repeat(np.repeat(surface.greenness(sat[::2, ::2], 2 * c), 2, 0), 2, 1)
-        pale = np.clip((seen - .20) / .10, 0, 1) * (1 - .8 * green)
+        pale = np.clip((seen - .56) / .28, 0, 1) * (1 - .8 * green)
         patch, many = ndimage.label(pale > .4)
         if many:
             of = np.unique(patch[(out > .5) & (patch > 0)])
             near = np.zeros(many + 1, bool)
             near[of] = True
             out = np.where(near[patch] & (patch > 0) & _within(n, c, g, jobs, 400), np.maximum(out, .55 + .45 * pale), out)
-        out = np.where((seen < .13) | (green > .8), np.minimum(out, np.clip(out * 1.6 - .9, 0, 1)), out).astype(np.float32)
+        out = np.where((seen < .365) | (green > .8), np.minimum(out, np.clip(out * 1.6 - .9, 0, 1)), out).astype(np.float32)
     s["crust"][key] = out
     return out
 
@@ -155,6 +155,21 @@ def bare(w, n: int) -> np.ndarray | None:
     """Where the nearest ground, n cells a side, is crust with nothing on it."""
     c = _crust(w, 0, n) if w.data.get("springs") else None
     return None if c is None or not (c > .6).any() else c > .6
+
+
+def steamed(w, g: Grid) -> np.ndarray:
+    """The crust round hot pools and vents, and their very edges. Steam drifts there, and a laser takes that for bushes."""
+    s, out = w.data["springs"], np.zeros((g.n, g.n), bool)
+    crust = bare(w, g.n)
+    x, z = g.cx - g.half + (np.arange(g.n) + .5) * g.cell, g.cz - g.half + (np.arange(g.n) + .5) * g.cell
+    round_ = [(q["poly"], .6 * reach(0, q["poly"].area), 2.5) for q in s["pools"]] + [(shapely.Point(v["x"], v["z"]), .9 * reach(v["high"], 0), .8 + v["wide"]) for v in s["vents"]]
+    for p, far, edge in round_:
+        x0, z0, x1, z1 = p.bounds
+        j, i = (slice(*np.searchsorted(v, (a - far, b + far))) for v, a, b in ((x, x0, x1), (z, z0, z1)))
+        if i.stop > i.start and j.stop > j.start:
+            d = shapely.distance(p.simplify(.5), shapely.points(*np.meshgrid(x[j], z[i])))
+            out[i, j] |= (d < edge) | ((d < far) & crust[i, j] if crust is not None else False)
+    return out
 
 
 def _within(n: int, cell: float, g: Grid, jobs: list, far: float) -> np.ndarray:
@@ -276,11 +291,13 @@ def paint(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     if m.any():
         # by satellite the crust is mixed with the grass beside it; near a spring it is the paler the nearer
         own = SINTER * (1 + .16 * rough[m] - .10 * np.clip(rough[m] * 3, 0, 1))[:, None]
-        t = np.clip((crust[m] - .5) * 2, 0, 1)[:, None] * (.2 if pictured else .45) + (0 if pictured else .15)
-        light = np.clip((c[m] @ lum) / .36, .6, 1.2)[:, None]
+        t = np.clip((crust[m] - .5) * 2, 0, 1)[:, None] * (.3 if pictured else .45) + (0 if pictured else .15)
+        light = np.clip((c[m] @ lum) / surface.FULL, .6, 1.2)[:, None]
+        plain = (c[m] @ lum)[:, None] * np.array([1.03, 1, .93], np.float32)  # (silica is grey; what the picture gives it beyond a little is what grows on it, and that gets its own colour below)
+        warm = np.clip((c[m][:, :1] - 1.22 * c[m][:, 2:]) / np.maximum(c[m][:, :1], .02) / .12, 0, 1)
         c[m] = c[m] * (1 - t) + own * light ** .7 * t
-    if not pictured:
-        c = _runoff(w, g, k, c, cell, rough)
+        c[m] += (plain - c[m]) * .6 * (1 - warm)
+    c = _dyed(s, g, k, c, cell, rough) if pictured else _runoff(w, g, k, c, cell, rough)
     for v in s["vents"] if r == 0 else []:  # a hole in the crust, wet round about
         if v["pool"] is None and g.contains(v["x"], v["z"], 4):
             i, j, far = int((v["z"] - g.cz + g.half) / cell), int((v["x"] - g.cx + g.half) / cell), v["wide"] * 3 + .8
@@ -305,6 +322,41 @@ def paint(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
             bed = bed * (1 + .22 * rough[sl])[..., None]
             c[sl] = np.where((t > 0)[..., None], bed, c[sl])
     return c.astype(np.float32)
+
+
+def _mat(t: np.ndarray) -> np.ndarray:
+    """What lives in water that has cooled by so much on its way, 0 to 1: nothing where it scalds, then yellow, orange and at last brown."""
+    m = WHITE * .75 + (YELLOW * .85 - WHITE * .75) * np.clip(t / .12, 0, 1)
+    m = m + (ORANGE - m) * np.clip((t - .1) / .3, 0, 1)
+    return m + (BROWN * 1.3 - m) * np.clip((t - .45) / .45, 0, 1)
+
+
+def _dyed(s: dict, g: Grid, k, c, cell: float, rough) -> np.ndarray:
+    """The picture from the air shows where the mats lie, but its ten-metre colours are half the crust's beside them: a star of orange comes out olive.
+    They keep its light and dark and get the colour of what lives there, by how far the water has come."""
+    lum, c = np.array([.3, .6, .1], np.float32), c.copy()
+    for q in s["pools"]:
+        r = math.sqrt(q["poly"].area / math.pi)
+        far = 6 + 1.9 * r
+        x0, z0, x1, z1 = q["poly"].buffer(far).bounds
+        n = k.shape[0]
+        i = slice(max(int((z0 - g.cz + g.half) / cell), 0), min(int((z1 - g.cz + g.half) / cell) + 1, n))
+        j = slice(max(int((x0 - g.cx + g.half) / cell), 0), min(int((x1 - g.cx + g.half) / cell) + 1, n))
+        if r < 2 or i.stop - i.start < 4 or j.stop - j.start < 4:
+            continue
+        X, Z = np.meshgrid((np.arange(j.start, j.stop) + .5) * cell + g.cx - g.half, (np.arange(i.start, i.stop) + .5) * cell + g.cz - g.half)
+        shapely.prepare(q["poly"])
+        d = shapely.distance(q["poly"].simplify(cell / 2), shapely.points(X, Z))
+        v = c[i, j]
+        light = (v @ lum)[..., None]
+        dye = np.clip((v[..., 0] - 1.15 * v[..., 2]) / np.maximum(v[..., 0], .02) / .22, 0, 1) * np.clip((far - d) / (.4 * far), 0, 1) * (d > 0) * np.isin(k[i, j], (LAID, surface.GRAVEL, surface.BED))
+        if not (dye > .05).any():
+            continue
+        mat = _mat((np.clip(d / (.9 * r + 5), 0, 1) + .12 * rough[i, j])[..., None])
+        usual = float(np.median(light[dye > .3])) if (dye > .3).any() else .3
+        a = (dye ** .8 * .82)[..., None]
+        c[i, j] = v * (1 - a) + mat * np.clip(light / usual, .35, 1.5) * a
+    return c
 
 
 def _runoff(w, g: Grid, k, c, cell: float, rough) -> np.ndarray:
@@ -358,10 +410,7 @@ def _runoff(w, g: Grid, k, c, cell: float, rough) -> np.ndarray:
     if not on.any():
         return c
     heat = ndimage.gaussian_filter(heat, 1.2) + .16 * rough
-    t = heat[on][:, None]
-    mat = WHITE * .75 + (YELLOW * .85 - WHITE * .75) * np.clip(t / .12, 0, 1)
-    mat = mat + (ORANGE - mat) * np.clip((t - .1) / .3, 0, 1)
-    mat = mat + (BROWN * 1.3 - mat) * np.clip((t - .45) / .45, 0, 1)
+    mat = _mat(heat[on][:, None])
     a = np.clip(ndimage.gaussian_filter(much, .8)[on] * 1.1 + .3 * rough[on], 0, .92)[:, None]
     c[on] = c[on] * (1 - a) + mat * a
     # water that runs a finger deep over the crust builds it up in low steps across the slope, each with a dark wet lip

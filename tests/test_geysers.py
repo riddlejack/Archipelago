@@ -105,3 +105,25 @@ def test_nobody_stands_where_it_rains_scalding_water():
     w = SimpleNamespace(data={"springs": dict(vents=[vent], pools=[dict(poly=shapely.box(40, 0, 60, 10))])})
     hit = geysers.scalding(w, np.array([5., 9., 22., 50., 60.5, 63.]), np.array([0., 0., 0., 5., 5., 5.]))
     assert hit.tolist() == [True, True, False, True, True, False]
+
+
+def test_steam_is_no_bush():
+    w = Place()
+    geysers.find(w)
+    geysers.crusted(w, 0, np.full((256, 256), surface.GRASS, np.uint8))
+    on = geysers.steamed(w, w.grids[0])
+    assert on.shape == (256, 256) and on[128, 128] and on[128 + 21, 128 + 60] and not on[5, 5]
+
+
+def test_mats_that_the_air_shows_get_their_own_colour():
+    """Seen from above they are olive; yellow by the pool and brown at their ends is what lives there."""
+    olive = np.zeros((256, 256, 3), np.float32) + [.62, .60, .56]
+    olive[128 - 4:128 + 4, :100] = [.42, .40, .25]
+    w = Place(aerial=olive * surface.FULL)
+    geysers.find(w)
+    k = geysers.crusted(w, 0, np.full((256, 256), surface.SOIL, np.uint8))
+    before = np.zeros((256, 256, 3), np.float32) + [.45, .43, .40]
+    before[120:136, 128 + 82:128 + 110] = [.32, .30, .19]
+    c = geysers._dyed(w.data["springs"], w.grids[0], k, before, 1., np.zeros((256, 256), np.float32))
+    red = lambda a: c[128, 128 + a, 0] / c[128, 128 + a, 1]
+    assert np.allclose(c[60, 200], before[60, 200]) and red(95) > 1.35 > 1.1 > before[128, 223, 0] / before[128, 223, 1]

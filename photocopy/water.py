@@ -1434,10 +1434,29 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     return [round(float(v), 4) for v in R], [round(float(v), 4) for v in a + 6 * b]
 
 
-def ocean(seen: np.ndarray, estuary: bool = False) -> tuple[list, list]:
+# Coasts where a great tide runs over a flat, soft shore and never lets the water clear: latitude, longitude, how far it goes (km), and the spring tide (m).
+STIRRED = ((48.66, -1.6, 45, 13), (51.45, -2.95, 75, 12), (52.93, .3, 40, 6.5), (54.1, -2.95, 45, 9), (53.4, -3.2, 35, 8.5), (54.9, -3.45, 45, 8), (53.62, .05, 40, 6.4), (51.5, .75, 55, 5.6),
+           (51.4, 3.7, 50, 4.8), (53.3, 5.2, 70, 2.4), (53.6, 7.4, 75, 2.8), (54.2, 8.7, 75, 3.4), (55.2, 8.55, 45, 2.), (49.45, .15, 30, 7.5), (50.22, 1.55, 18, 9.5), (45.55, -1.0, 40, 4.6), (45.95, -1.15, 35, 5.5),
+           (45.3, -64.6, 110, 13), (45.75, -64.6, 60, 13), (61.1, -150.4, 110, 9), (37.4, 126.4, 90, 8.5), (35.9, 126.5, 80, 6.5), (34.8, 126.2, 50, 4), (21.6, 72.4, 110, 9), (22.7, 69.9, 90, 5.5), (21.8, 88.6, 130, 4.5),
+           (30.4, 121.4, 110, 6), (31.4, 121.8, 90, 3.5), (34., 120.6, 110, 4.5), (38.7, 118., 110, 3), (22.3, 113.7, 35, 2.2), (15.8, 95.3, 110, 5.5), (16.6, 97.2, 90, 6), (9.7, 106.6, 90, 3.6), (20.4, 106.6, 60, 3.2),
+           (-12.3, 131., 90, 7), (-17.3, 123.6, 80, 10), (0., -49.8, 230, 5), (-2.4, -44.2, 80, 6.5), (-34.6, -57.9, 130, 1.2), (-51.6, -69., 60, 10), (11.8, -15.7, 90, 4.5), (28.9, 48.6, 90, 3.5), (37.65, -122.2, 28, 2.1), (38.05, -122.35, 22, 2.))
+
+
+def stirred(w) -> float:
+    """The spring tide, in metres, where it keeps silt afloat the whole year round; else 0."""
+    ew = 111.2 * math.cos(math.radians(w.frame.lat))
+    return max((high for lat, lon, far, high in STIRRED if math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far), default=0.)
+
+
+def ocean(seen: np.ndarray, estuary: bool = False, tide: float = 0) -> tuple[list, list]:
     """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
     from clear blue through green to silty, take the one whose colour, not whose brightness, was seen. Where rivers and tides
-    stir the bottom up nobody sees far into it, and clear green is no answer."""
+    stir the bottom up nobody sees far into it, and clear green is no answer. Over silt, with a great `tide` twice a day, it is grey-green to beige."""
+    if tide and not estuary:
+        t, s = min(tide / 8, 1), np.clip(np.asarray(seen, float) - SKIN, .004, .3)
+        usual = np.array([.032, .054, .040]) * (1 - t) + np.array([.078, .087, .063]) * t
+        s = np.clip(s / s.mean() * usual.mean(), .8 * usual, 1.2 * usual)
+        return [round(float(v), 4) for v in .7 * usual + .3 * s], [round(float(v) * (.4 + .6 * t), 4) for v in (1.5, 1.2, 1.7)]
     C, S, G = np.meshgrid(np.geomspace(.08, 12, 26), np.geomspace(12, 40, 22) if estuary else np.r_[0, np.geomspace(.05, 30, 22)], np.linspace(-.008, .09, 50), indexing="ij")
     a = PURE + np.stack([.012 * C ** .65 + .004 * S, .012 * C ** .65 + .019 * S, .042 * C ** .65 + .048 * S], -1)
     if estuary:  # brown with leaves and grit
@@ -1837,6 +1856,8 @@ def pack(w, out) -> dict | None:
             back, takes, still = [.108, .122, .086], [3.6, 3.2, 4.1], .02
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])) * still, 4)))
+        if qs[0].get("hot"):
+            meta[-1]["hot"] = True
         if qs[0].get("ice") is not None:
             meta[-1]["ice"] = round(qs[0]["ice"], 2)
         for r, sl, m in mine:
@@ -1864,14 +1885,16 @@ def pack(w, out) -> dict | None:
     if pos:
         doc.update(position=out.bin("w_pos", np.vstack(pos).astype(np.float32)), index=out.bin("w_idx", np.vstack(idx).astype(np.uint32)), body=out.bin("w_body", np.concatenate(who)))
     if w.data.get("ocean"):
-        c = None
+        c, tide = None, stirred(w)
         for r in (1, 2):
             if seas[r] is not None and seas[r].any():
                 far = ndimage.distance_transform_edt(seas[r]) * w.grids[r].cell
                 c = _seen(w, r, far > min(400, far.max() * .5))
                 if c is not None:
                     break
-        back, takes = ocean(c, w.data.get("tidal_share", 0) > .4) if c is not None else optics(CLEAR["sea"])
+        back, takes = ocean(c, w.data.get("tidal_share", 0) > .4, tide) if c is not None else optics(CLEAR["sea"])
+        if c is not None and tide:
+            w.note("the sea's colour", "inferred", "", f"grey-green with silt: a tide of about {tide:g} m runs over a flat, soft shore here, and stirs it up twice a day")
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
         doc["sea"]["surf"] = waves(w, doc["sea"], out)
         if w.data.get("sea_ice") is not None:

@@ -472,6 +472,8 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
     if (crust := geysers.bare(w, out.shape[0])) is not None:
         out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
+    if w.data.get("springs"):
+        out[geysers.steamed(w, g)] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n

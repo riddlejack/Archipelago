@@ -436,3 +436,11 @@ def test_a_river_held_above_a_fall_is_not_held_below_it():
     w = SimpleNamespace(grids=[g], origin_elevation=0., data={"scans": {0: SimpleNamespace(water=runs.astype(float), measured=np.ones_like(runs), ground=ground)}})
     held, level = water._held(w, 0, runs)
     assert level == 10 and held[runs & (z > -270)].all() and not held[z < -330].any()
+
+
+def test_a_great_tide_over_silt_is_neither_clear_nor_turquoise():
+    here = lambda lat, lon: water.stirred(SimpleNamespace(frame=SimpleNamespace(lat=lat, lon=lon)))
+    assert here(48.636, -1.5114) == 13 and here(51.5, -2.8) >= 10 and here(44.13, 9.68) == 0 and here(48.707, -4.0) == 0
+    seen = np.array([.04, .075, .066])
+    (R, G, B), takes = water.ocean(seen, tide=13)
+    assert B < R < G < 1.3 * R and min(takes) > 1 > max(water.ocean(seen)[1])

@@ -12,6 +12,7 @@ import { Source, type WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { Current } from './current';
 import { Falls, type FallsDoc } from './falls';
+import { Weave } from './falls-weave';
 import { Springs } from './springs';
 import { metres } from './photo';
 import type { Sky } from './sky';
@@ -35,7 +36,7 @@ const APART = new URLSearchParams(location.search).get('copies') === 'all', TAKE
 const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
-  bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number; /** frozen over, and the share of the ice under snow */ ice?: number }[];
+  bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number; hot?: boolean; /** frozen over, and the share of the ice under snow */ ice?: number }[];
   wind: number;
   position?: string; index?: string; body?: string;
   sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null; ice?: number };
@@ -46,7 +47,7 @@ export interface WaterDoc {
 }
 
 interface Surf { file: string; n: number; waves: number; fine: number; deep: number }
-interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N; ice?: N; swell?: number }
+interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N; /** 1 where it is a hot spring, whose floor is bare white silica */ hot?: N; ice?: N; swell?: number }
 
 export class Water {
   readonly group = new THREE.Group();
@@ -184,7 +185,7 @@ export class Water {
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Water> {
     const w = new Water(doc, sky, renderer), d = doc.water as WaterDoc | undefined;
-    if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at)); w.group.add(w.springs.group); }
+    if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at), await Weave.load(new Source(''))); w.group.add(w.springs.group); }
     if (!d?.maps) return w;
     const maps = await Promise.all(d.maps.map(async (m) => {
       if (!m) return null;
@@ -205,7 +206,7 @@ export class Water {
       for (let v = 0; v < n; v++) {
         const q = d.bodies[who[v]];
         back.set([...q.back, q.ice ?? q.fetch], v * 4);
-        takes.set([...q.takes, q.level === null ? 1 : 0], v * 4);
+        takes.set([...q.takes, q.hot ? -1 : q.level === null ? 1 : 0], v * 4);
       }
       for (let v = 0, k = Math.max(1, Math.floor(n / 1500)); v < n; v += k) if (d.bodies[who[v]].area > 4000) w.shores.push(P[v * 3], P[v * 3 + 2], P[v * 3 + 1]);
       w.cut(P, new Uint32Array(i), (v) => d.bodies[who[v]].area > 4000);
@@ -224,7 +225,7 @@ export class Water {
         if (!idx.count) continue;
         const part = ice ? g.clone() : g;
         part.setIndex(idx);
-        w.lay(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
+        w.lay(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: max(B.w, 0), hot: max(B.w.negate(), 0), ice: ice ? A.w : undefined });
       }
     }
     if (d.sea) {
@@ -795,9 +796,10 @@ out.assign(vec3(e.at, 1));
         bed.assign(mix(bed, sum.div(n), lost));
       });
       // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
-      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)));
+      const silt = K.hot ? oneMinus(K.hot) : float(1); // (not in water that scalds)
+      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(1), mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)), silt));
       // so a pale boulder does not shine up out of deep water
-      if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8)));
+      if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8).mul(silt)));
       // light gathered by the ripples plays on a shallow bed
       const near = oneMinus(smoothstep(35, 110, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       If(near.greaterThan(0).and(deep.lessThan(7)), () => {

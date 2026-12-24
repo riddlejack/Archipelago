@@ -8,6 +8,7 @@ import {
   oneMinus, renderGroup, sin, screenCoordinate, screenUV, select, smoothstep, sqrt, texture3D, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { bubbleTexture } from './noise';
+import type { Weave } from './falls-weave';
 import type { Sky } from './sky';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -47,7 +48,7 @@ export class Springs {
   /** a picture is taken with the first of them at its highest */
   private readonly still = /[?&](hold|still)\b/.test(globalThis.location?.search ?? '');
 
-  constructor(private readonly doc: SpringsDoc, private readonly sky: Sky, private readonly viewZ: (at: N) => N) {
+  constructor(private readonly doc: SpringsDoc, private readonly sky: Sky, private readonly viewZ: (at: N) => N, private readonly weave: Weave) {
     this.vents = doc.vents.map((v, i) => ({ x: v[0], y: v[1], z: v[2], high: v[3], wide: v[4], wait: v[5], lasts: v[6], start: v[7], first: i === 0 && v[3] >= 4, shot: v[6] < 15 && v[3] >= 4, air: 2 * Math.sqrt((2 * v[3]) / G) }));
     this.column = boxes(['at', 'how'], COLUMNS);
     this.breath = boxes(['at', 'how'], BREATHS);
@@ -138,7 +139,13 @@ export class Springs {
       const drawn = min(wind.z, 9).mul(0.75).toVar(), hang = v0.div(G).toVar(); // how far a second takes the falling drops, and how long up takes
       // ---- the water, in the slim part of the box where it is
       const reach = drawn.mul(hang).add(H.mul(0.16)).add(b.x).toVar(), side = H.mul(0.17).add(b.x.mul(1.5)).add(0.2);
-      const jet = cut(vec3(reach.sub(side).mul(0.5), H.mul(0.54), 0), vec3(reach.add(side).mul(0.5), H.mul(0.56), side));
+      const jet = cut(vec3(reach.sub(side).mul(0.5), H.mul(0.53), 0), vec3(reach.add(side).mul(0.5), H.mul(0.57), side));
+      // Up close it is no cloud but water: strands and clots, as in a fall (falls-weave.ts), only that these go up. They are laid on a sheet through the shaft, a little before its middle.
+      const flat = length(r.xz).max(0.05).toVar(), mids = dot(o.xz, r.xz).negate().div(flat.mul(flat)).toVar(), y0 = o.y.add(r.y.mul(mids)).div(H).clamp(0, 0.98).toVar(), R0 = broad(y0).toVar();
+      y0.assign(o.y.add(r.y.mul(mids.sub(R0.mul(0.5).div(flat)))).div(H).clamp(0, 0.98));
+      const age0 = hang.mul(oneMinus(sqrt(oneMinus(y0)))).toVar(), u0 = o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).div(R0).mul(broad(float(0.4))).add(seed.mul(97)).toVar(), old = age0.mul(1.6).add(0.5).toVar();
+      const wa = this.weave.at(u0, t.sub(age0), old, 0.6, 0.5).toVar(), wb = this.weave.at(u0.mul(1.05).add(5.3), t.sub(age0).add(0.9), old, 0.24, 0.5).toVar(), wc = this.weave.at(u0.add(2.7), t.sub(age0).add(2.3), old, 0.085, 0.55).toVar();
+      const lump = wa.x.sub(0.62).mul(0.5).add(wb.x.sub(0.62).mul(0.6)).add(wc.x.sub(0.62).mul(0.45)).toVar(), relief = wa.z.sub(0.5).mul(0.6).add(wb.z.sub(0.5).mul(0.8)).add(wc.z.sub(0.5).mul(0.6)).toVar(), leans = wa.w.add(wb.w).add(wc.w.mul(0.6)).toVar();
       const wet = float(1).toVar(), white = vec2(0).toVar(), at = float(0).toVar(), sum = float(1e-4).toVar();
       If(jet.y.greaterThan(jet.x), () => {
         const step = jet.y.sub(jet.x).div(FINE).toVar();
@@ -150,7 +157,8 @@ export class Springs {
           const goes = smoothstep(-0.1, 0.15, left).mul(oneMinus(smoothstep(b.z.sub(0.2), b.z.add(0.25), left))).toVar();
           // each shot gets as far as it was thrown, the middle ones farthest
           const top = float(1.03).sub(off.mul(off).mul(mix(float(0.16), float(0.34), shot))).sub(n.a.sub(0.32).max(0).mul(1.1)).sub(f.g.mul(0.16)).sub(e.g.mul(0.1)).toVar();
-          const body = smoothstep(1.12, 0.78, off.add(f.a.sub(0.5).mul(0.9).add(n.r.sub(0.5).mul(0.5)).add(e.a.sub(0.5).mul(1.5)).mul(smoothstep(0.1, 0.85, off).mul(0.75).add(0.25)))).mul(smoothstep(0, 0.1, top.sub(y))).mul(goes).toVar();
+          const body = smoothstep(1.12, 0.78, off.add(f.a.sub(0.5).mul(0.9).add(n.r.sub(0.5).mul(0.5)).add(e.a.sub(0.5).mul(1.5)).mul(smoothstep(0.1, 0.85, off).mul(0.75).add(0.25)))).mul(smoothstep(0, 0.1, top.sub(y))).mul(goes)
+            .mul(smoothstep(-0.02, 0.045, p.y.div(H).add(f.a.sub(0.5).mul(0.09)).add(e.a.sub(0.5).mul(0.06)).sub(off.mul(off).mul(0.045)))).toVar(); // (it wells up out of the pool in lumps: its foot is no ruled line)
           // coming down again, drawn out by the wind: small drops far, big ones hardly
           const down = hang.mul(slow.add(1)).toVar(), blown = drawn.mul(hang).mul(slow).mul(0.9).add(R.mul(1.1)).toVar(), q = p.x.add(R.mul(0.4)).div(blown).toVar(), wideZ = R.mul(1.25).add(H.mul(0.02));
           const g = texture3D(bubbles, fract(vec3(p.x.div(H.mul(0.34)).add(seed), t.sub(down).mul(0.42), p.z.div(H.mul(0.34))))).level(0).toVar();
@@ -168,6 +176,10 @@ export class Springs {
           If(wet.lessThan(0.01), () => { Break(); });
         });
       });
+      const solid = oneMinus(wet).toVar(), torn = solid.mul(smoothstep(-0.32, 0.12, lump.add(solid.mul(1.7)).sub(0.75))).toVar(), across = vec2(r.z, r.x.negate()).div(flat); // whole at its heart, in shreds at its sides
+      white.mulAssign(torn.div(solid.max(1e-3)));
+      white.mulAssign(vec2(lump.mul(0.75).add(relief.mul(0.8)).add(leans.mul(dot(across, sun.xz)).mul(1.1)), lump.mul(0.45).add(relief.mul(0.55))).add(1).clamp(0.3, 1.5));
+      wet.assign(oneMinus(torn));
       const mid = select(sum.greaterThan(0.01), at.div(sum), float(1e6)).toVar();
       // ---- and the steam before and behind it
       const step = all.y.sub(all.x).div(STEPS).toVar(), W = lift(H).toVar(), front = float(1).toVar(), back = float(1).toVar(), g0 = vec2(0).toVar(), g1 = vec2(0).toVar(), sunny = float(1).toVar();

@@ -16,7 +16,11 @@ const W = 256, H = 448, AGES = 12, OLDEST = 4.4, EASE = 0.62, ACROSS = 16, SPAN 
 export class Weave {
   private constructor(private readonly t: THREE.DataArrayTexture) {}
 
-  static async load(own: Source): Promise<Weave> {
+  private static made: Promise<Weave> | null = null;
+  /** One for all the falls and geysers there are. */
+  static load(own: Source): Promise<Weave> { return (Weave.made ??= Weave.read(own)); }
+
+  private static async read(own: Source): Promise<Weave> {
     const m = await own.bitmap('falls.webp'), c = new OffscreenCanvas(m.width, m.height), g = c.getContext('2d', { willReadFrequently: true })!;
     g.drawImage(m, 0, 0);
     const px = g.getImageData(0, 0, m.width, m.height).data, out = new Uint8Array(W * H * AGES * 4);
