@@ -44,10 +44,10 @@ class Fan:
         return ok & ((j < 0) | (e + slack >= self.best[i, np.clip(j, 0, len(self.d) - 1)]))
 
 
-def fan(w, eye, lo: float, hi: float, step: float = 0.05, far: float = 120000, what: str = "top", start: float = 1.5) -> Fan:
+def fan(w, eye, lo: float, hi: float, step: float = 0.05, far: float = 120000, what: str = "top", start: float = 1.5, grow: float = .0045) -> Fan:
     d = [start]
     while d[-1] < far:
-        d.append(d[-1] + max(0.7, d[-1] * 0.0045))
+        d.append(d[-1] + max(0.7, d[-1] * grow))
     d = np.array(d)
     az = np.arange(lo, hi + step / 2, step)
     a = np.radians(az)[:, None]
