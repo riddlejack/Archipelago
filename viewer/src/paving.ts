@@ -133,6 +133,7 @@ export class Paving {
         const turns = (k: number): boolean => k > first && k < first + count - 1 && (Math.abs(P[k * POINT + 8] - P[(k - 1) * POINT + 8]) > 0.004 || Math.abs(P[k * POINT + 9] - P[(k - 1) * POINT + 9]) > 0.02);
         const cutHere = turns(i), cutNext = !cutHere && turns(i + 1), long = Math.max(0.05, Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]));
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
+        // (where a yard or a square goes on, it has points of its own along the line they meet in, and hair cracks would show the ground: so the last course runs in under it)
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
           const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.015 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
@@ -159,7 +160,7 @@ export class Paving {
           put(0.015, high, 2); put(STONE, high, 2);
           const foot = let_ ? Math.min(RAMP, open) : STONE;
           for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
-          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
+          put(open, top(open), 3); put(wall > 1.5 ? end + 0.05 : end, wall > 1.5 ? top(end) - 0.006 : wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
@@ -259,8 +260,9 @@ export function* bend(P: Float32Array, index: Uint32Array, C: number, ground: { 
 const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N; /** metres to the nearest joint each way, and which way that is */ near: N; to: N; /** where in the slab, 0 to 1 */ in: N } => {
   const row = floor(p.y.div(size.y)), q = vec2(p.x.div(size.x).add(row.mul(bond)), p.y.div(size.y)), f = fract(q), w = fwidth(p).toVar();
   const near = min(f, oneMinus(f)).mul(size), soft = max(w, 0.002);
-  const line = (d: N, s: N) => oneMinus(smoothstep(gap.sub(s.mul(0.5)).max(0), gap.add(s), d)).mul(gap.mul(2).div(max(s, gap.mul(2))).min(1));
-  return { joint: max(line(near.x, soft.x), line(near.y, soft.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)), near, to: sign(f.sub(0.5)), in: f };
+  // far off, where several joints fall into one pixel, it has what they cover together
+  const line = (d: N, s: N, long: N) => mix(oneMinus(smoothstep(gap.sub(s.mul(0.5)).max(0), gap.add(s), d)).mul(gap.mul(2).div(max(s, gap.mul(2))).min(1)), gap.mul(2).div(long).min(1), smoothstep(0.25, 0.7, s.div(long)));
+  return { joint: max(line(near.x, soft.x, size.x), line(near.y, soft.y, size.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)), near, to: sign(f.sub(0.5)), in: f };
 };
 
 /** Broken stones of about `size` that show in ground concrete: how pale each is, up to 1. `turn`: how far their rows are turned, so that no two layers' rows agree and none is seen. */

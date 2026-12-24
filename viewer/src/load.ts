@@ -187,6 +187,9 @@ export interface WorldDoc {
 export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
   ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
 
+/** The files of a draft, for a frame that was opened before they were made. */
+export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
+
 export class Source {
   done = 0;
   total = 0;
