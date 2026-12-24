@@ -54,7 +54,7 @@ export interface CliffsDoc extends HewDoc {
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
-const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers });
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole });
 
 export class Cliffs {
   readonly group = new THREE.Group();

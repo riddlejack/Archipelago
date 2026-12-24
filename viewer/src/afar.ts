@@ -32,9 +32,9 @@ const LEAST = 40; // metres a square of the stone covers at the least: smaller i
 const PIXELS = 330; // that it is wide on the screen
 
 export class Afar {
-  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, readonly massive: boolean) {}
+  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, readonly massive: boolean, readonly whole = false) {}
 
-  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
+  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1, whole = false): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
@@ -46,7 +46,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, brushOf(climate, bushes), sun, snow ?? null, !column && bedded < 0.5);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...brushOf(climate, bushes), bare: whole }, sun, snow ?? null, !column && bedded < 0.5, whole);
   }
 
   /** What a full byte of `lay` is, in metres (ground-sums.ts). */
@@ -62,6 +62,7 @@ export class Afar {
 
   /** Where rock without beds is broken small, high, and where it stands in whole slabs, low. */
   private shattered(p: N): N {
+    if (this.whole) return float(0);
     return texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(420)).r.mul(0.65).add(texture(noiseTexture(), p.xz.mul(vec2(1, -1)).add(p.y.mul(0.9)).div(131)).b.mul(0.35)).toVar();
   }
 
@@ -290,7 +291,7 @@ export class Afar {
         // in its own way; and smaller ones across them where it is shattered
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
-          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
+          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
           // one or two clefts from the shoulder to the foot
           set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, float(1), 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
           const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, float(1), 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
@@ -388,7 +389,7 @@ const STANDS: Record<string, readonly [number, number, readonly [number, number,
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
 /** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
-export interface Brush { square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+export interface Brush { bare?: boolean; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
 export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
   const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
   let all = 0, wide = 0, much = 0;
@@ -408,13 +409,13 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
-  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(bare ? 0.03 : rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
   // (and its bushes are darker: cliffrose and oak among the boulders, where the flat has saltbush)
   const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {
