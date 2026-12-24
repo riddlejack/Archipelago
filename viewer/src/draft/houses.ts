@@ -378,7 +378,9 @@ function chooser(plot: Plot) {
       const k = K[i], u = k.use;
       // (a tower is not picked by what is common in the old streets round it, nor by the ground it covers: its likes stand in every part of a big city)
       let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
-      if (guess && !(high && u === 'tower')) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
+      // (on an old town's main street its own kind of house is built a floor or two higher)
+      const own_ = known?.has(k.family) && guess > wall[i] && guess < 15.5 ? 0.4 : 1;
+      if (guess && !(high && u === 'tower')) s += (0.7 * own_ * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
