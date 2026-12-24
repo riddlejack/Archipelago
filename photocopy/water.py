@@ -798,6 +798,9 @@ def fill(w) -> None:
         for sl, c, L, u, v in _pieces(lr, clear + curve, above if above is None else above + curve, g):  # a scrap of river with no fall to follow is left as ground
             lev[sl][c], fx[sl][c], fz[sl][c] = (L - curve[sl])[c], u[c], v[c]
             wet[sl] |= c
+        if r == 0:  # nor does a puddle of one stay behind among the rocks, cut off from it and metres higher
+            few = _puddles(wet | runs, g.cell) & runs
+            wet, runs = wet & ~few, runs & ~few
         if still.shape != wet.shape:
             still = np.zeros_like(wet)
         if (still := still & runs).any():
@@ -1730,6 +1733,21 @@ def _along(n: np.ndarray, u: np.ndarray, cell: float, far: float = 60.0) -> np.n
     return n
 
 
+def _puddles(wet: np.ndarray, cell: float) -> np.ndarray:
+    """Patches of water under 40 square metres that lie wholly within the ring."""
+    lone, _ = ndimage.label(wet, np.ones((3, 3)))
+    few = np.flatnonzero(np.bincount(lone.ravel()) * cell**2 < 40)
+    return np.isin(lone, np.setdiff1d(few, np.concatenate([[0], lone[0], lone[-1], lone[:, 0], lone[:, -1]])))
+
+
+def _ledges(u: np.ndarray, cell: float) -> np.ndarray:
+    """White water over ledges, 0 to 1: broken lines across the way it runs, sharp upstream and trailing off below; a quarter to a third of it all."""
+    n = ndimage.gaussian_filter(np.random.default_rng(11).normal(size=u.shape[:2]), 5 / cell)
+    n = _along(n, np.stack([-u[..., 1], u[..., 0]], -1), cell, 130.0)
+    n = n / max(n[np.abs(u).sum(-1) > 0].std(), 1e-6)
+    return _along(np.clip((n - .45) / .6, 0, 1), u, cell, 30.0) ** .7
+
+
 def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
     """How white the water is behind the stones that stand in it, 0 to 1: a V that opens downstream from each and dies away."""
     out = np.zeros(u.shape[:2])
@@ -1954,6 +1972,10 @@ def pack(w, out) -> dict | None:
                 felt = np.clip((fall * np.clip(1 + .6 * uneven / uneven.std(), .3, 2.2) - .002) / .014, 0, 1)
                 felt = ndimage.gaussian_filter(_spread(felt, m), k)
                 M[..., 3] = np.where(m, np.maximum(felt * 63, np.where(fall > .045, 64 + np.clip((fall - .045) / .05, 0, .8) * 191, 0)), 0)
+                # And a great river that comes down so breaks over every ledge of its bed, in white lines that lie across it.
+                power = np.clip((ndimage.gaussian_filter(np.where(m, fall * np.minimum(depth, 4), 0), 80 / g.cell) / np.maximum(ndimage.gaussian_filter(m.astype(float), 80 / g.cell), .05) - .010) / .02, 0, 1) * (off > 0) * np.clip((off.max() - 15) / 25, 0, 1)
+                if power.any():
+                    M[..., 3] = np.maximum(M[..., 3], np.where(m & (power > .05), 64 + _ledges(u, g.cell) * power * 170, 0))
                 if g.cell < 4 and stones:
                     M[..., 3] = np.maximum(M[..., 3], np.where(m, (t := _wakes(stones, u, g.cell)) * 191 + 64 * (t > .02), 0))
             for f in w.data.get("falls") or []:  # where a fall comes down the pool is white, and it streams away from there
