@@ -114,7 +114,11 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   const screens: Fronts['screens'] = [];
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
-    if (style !== 'open') screens.push([p, up]);
+    if (style === 'hedge') { // (it is broad: who stands a step from its line has its end before them)
+      const side = (t: number): number[][] => p.map((q, i) => { const e = p[Math.max(0, i - 1)], f = p[Math.min(p.length - 1, i + 1)], l = Math.hypot(f[0] - e[0], f[1] - e[1]) || 1, ux = (f[0] - e[0]) / l, uz = (f[1] - e[1]) / l, on = i ? (i === p.length - 1 ? 0.35 : 0) : -0.35; return [q[0] - uz * t + ux * on, q[1] + ux * t + uz * on]; });
+      const ring = [...side(0.55), ...side(-0.55).reverse()];
+      screens.push([[...ring, ring[0]], up < 1.3 ? 1.6 : up + 0.15]);
+    } else if (style !== 'open') screens.push([p, up]);
     const pick = (l: string[]): string => l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
     if (style === 'both' && LANES[cc]) wall(p, 0.4, 0.13, STONE, tone(pick(BLOCKS)), 10, true);
     else if (style === 'both' && lanes) wall(p, 0.5, 0.2, PLASTER, tone(pick(RENDER)), 0, true);

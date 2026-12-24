@@ -209,3 +209,32 @@ def test_a_wall_called_great_elsewhere_is_left_alone():
     w.place["cc"] = "GB"
     greatwall.take(w)
     assert len(w.data["near"]["infrastructure"]) == 2 and greatwall.stand(w, kit.Kit()) == 0
+
+
+def test_a_gorge_told_as_cliff_joins_the_cliffs():
+    from types import SimpleNamespace
+    from photocopy import cliffs, livingrock, things
+    from photocopy.geo import Frame
+    from photocopy.raster import Grid
+    gorge = {"is": "slot", "of": "cliff", "colour": "#a5674c", "line": [[-20, 0], [0, 2], [20, 0]], "wide": 6, "tall": 30}
+    w = SimpleNamespace(frame=Frame(30.3222, 35.4517), grids=[Grid(256, 1024, 0, 0)], height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))),
+                        data={"touches": [{"thing": "a cleft", "at": "30.3222,35.4517", "parts": [gorge]}]})
+    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))
+    P, N = (np.vstack([q[k] for q in got]) for k in (0, 1))
+    assert w.data["livingrock"] == sum(len(q[4]) for q in got) > 4000
+    assert all(q[4].max() == len(q[0]) - 1 for q in got)
+    middle = np.abs(P[:, 0]) < 12
+    assert np.abs(P[middle, 2] - 1.5).min() > 1  # one can walk through
+    assert (np.sign(N[middle, 2]) == -np.sign(P[middle, 2] - 1.5)).mean() > .8  # its walls look at each other
+    # and the rest of the things does not draw it again
+    assert livingrock.its(gorge) and not livingrock.its({**gorge, "of": "stone"})
+    assert len(things.make([gorge]).T) > 1000  # by itself it can still be looked at
+
+
+def test_a_board_takes_only_characters_it_can_write():
+    from photocopy import heaven
+    from photocopy.earth import No
+    assert heaven._known("祈年殿") == "祈年殿"
+    for bad in ("", "SALE", "祈年殿" * 3, 7):
+        with pytest.raises(No):
+            heaven._known(bad)

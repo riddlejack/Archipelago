@@ -2,7 +2,7 @@
 // whole near ring drives, wherever the camera is, so that what happens depends on the time alone.
 import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Signal, type Turn, nearestOn, shores } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
-import type { Pick } from './parking';
+import { alike, type Pick } from './parking';
 
 export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
@@ -126,7 +126,14 @@ export class Traffic {
     if (!n || !sum.length || !sum[sum.length - 1]) return;
     for (let i = 0, tries = 0, seed = 1000 + salt; i < n && tries < n * 8; tries++) {
       const at = hash(tries + salt, 77) * sum[sum.length - 1], l = lanes[sum.findIndex((v) => v >= at)], s = 4 + hash(tries + salt, 78) * Math.max(0.1, l.len - 9);
-      const k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
+      let k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      // (a queue of three gray saloons is seen nowhere: of the cars about it none has both its shape and its paint, and few have the paint)
+      if (!two) {
+        along(l, s, this.f);
+        const about = this.cars.filter((c) => Math.hypot(c.x - this.f.x, c.z - this.f.z) < 32), same = (): boolean => about.some((c) => alike(c.colour, k.colour) && (c.kind === k.kind || Math.hypot(c.x - this.f.x, c.z - this.f.z) < 14));
+        for (let j = 0; j < 5 && !k.kind.includes('taxi') && same(); j++) k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      }
+      const [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
       if (z && s > z[0] - (l.road.rank > 3 ? 4 : 60) && s < z[1] + len) continue;

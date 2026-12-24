@@ -30,8 +30,15 @@ const INKS = ['#1c2f63', '#8f1f1f', '#1d4a2c', '#22211f', '#5b1c2c', '#a4491a', 
 /** Are there words for the vans here? Elsewhere they stay blank, which is truer than another country's. */
 export const lettered = (cc: string): boolean => cc in TONGUE;
 
+const CITIES: Record<string, string> = { Chicago: '312 773 872', 'New York': '212 718 646', 'Los Angeles': '213 323', 'San Francisco': '415', Boston: '617', Seattle: '206', Philadelphia: '215', Miami: '305 786', Houston: '713 281', Dallas: '214', Austin: '512', Denver: '303 720', Atlanta: '404',
+  Washington: '202', Detroit: '313', Portland: '503', 'San Diego': '619', 'Las Vegas': '702', Phoenix: '602', Minneapolis: '612', 'New Orleans': '504', Nashville: '615', Pittsburgh: '412', Cleveland: '216', 'St. Louis': '314', Baltimore: '410', Honolulu: '808', Bloomington: '812', Savannah: '912', Charleston: '843', 'Key West': '305' };
+const STATES: Record<string, string> = { AK: '907', AL: '205', AR: '501', AZ: '602 520', CA: '916 805', CO: '303 970', CT: '203 860', DC: '202', DE: '302', FL: '305 407', GA: '404 912', HI: '808', IA: '515 319', ID: '208', IL: '217 815', IN: '317 812', KS: '316 785', KY: '502 606', LA: '504 318', MA: '617 508', MD: '410 301', ME: '207', MI: '313 616',
+  MN: '612 218', MO: '314 816', MS: '601', MT: '406', NC: '704 919', ND: '701', NE: '402 308', NH: '603', NJ: '201 609', NM: '505', NV: '702 775', NY: '518 716', OH: '216 614', OK: '405 918', OR: '503 541', PA: '215 717', RI: '401', SC: '803 843', SD: '605', TN: '615 901', TX: '512 915', UT: '801', VA: '804 540', VT: '802', WA: '206 509', WI: '414 608', WV: '304', WY: '307' };
+/** What one dials before a number of that town; its state's where the town isn't told. */
+export const dialled = (rc = '', town = ''): string[] => (CITIES[town] && !(town === 'Portland' && rc === 'US-ME') && !(town === 'Bloomington' && rc !== 'US-IN') ? CITIES[town] : STATES[rc.slice(3)] ?? '').split(' ').filter(Boolean);
+
 /** Draws them all from `top` down. `tags`: how many of them are no firm's, but a painter's of the night. */
-export function drawNames(g: OffscreenCanvasRenderingContext2D, top: number, cc: string, tags = 0): void {
+export function drawNames(g: OffscreenCanvasRenderingContext2D, top: number, cc: string, tags = 0, dial: string[] = []): void {
   const r = mulberry(77), { n, w, h } = NAMES, t = BY[TONGUE[cc]] ?? EN, us = cc === 'US';
   g.fillStyle = '#fff';
   g.fillRect(0, top, w * 2, (n / 2) * h);
@@ -43,7 +50,7 @@ export function drawNames(g: OffscreenCanvasRenderingContext2D, top: number, cc:
     if (i >= n - tags) tag(g, x, y, r);
     else {
       const who = t.who[(i * 5 + 1) % t.who.length], what = t.what[(i * 3 + 2) % t.what.length], [a, b] = t.of ? t.of(who, what) : [who, what], how = i % 4, face = how === 1 ? 'italic 700' : how === 2 ? '900' : 'bold', kind = how === 1 ? 'Georgia, serif' : how === 3 ? '"Times New Roman", serif' : '"Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif';
-      const mark = how === 2 ? 96 : 0, mid = x + w / 2 + mark / 2, wide = w - 24 - mark, big = how === 0 ? a.toUpperCase() : a, phone = us ? `${['212', '718'][i % 2]} 555-01${String(10 + Math.floor(r() * 89))}` : '';
+      const mark = how === 2 ? 96 : 0, mid = x + w / 2 + mark / 2, wide = w - 24 - mark, big = how === 0 ? a.toUpperCase() : a, phone = us ? `${dial.length ? `${dial[i % dial.length]} ` : ''}555-01${String(10 + Math.floor(r() * 89))}` : '';
       g.textAlign = 'center';
       if (mark) { g.fillStyle = other; g.beginPath(); g.arc(x + 62, y + 62, 42, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = '900 54px Arial, sans-serif'; g.fillText(a[0], x + 62, y + 65); }
       g.fillStyle = ink; g.font = `${face} 74px ${kind}`; g.fillText(big, mid, y + 37, wide);

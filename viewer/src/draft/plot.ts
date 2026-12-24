@@ -13,6 +13,7 @@ export interface Kit {
   /** cloud, damp and the height of the clouds' base on a fair day of its month (photocopy/kitsky.py) */ sky?: { rh: number; low: number; mid: number; high: number; base: number };
   kit: number; id: string; at: [number, number]; cc: string; rc: string; kind: string; month: number; /** the land's, as the ecoregions count them; 8 is temperate grassland */ biome: number; /** metres above the sea where the last trees stand; below it all where none grow */ line?: number; place: Record<string, string>;
   doc: Pick<WorldDoc, 'facing' | 'materials' | 'plants' | 'floor' | 'life' | 'roads' | 'traffic' | 'folk' | 'column'> & { flora?: unknown };
+  /** what its traffic is like away from the city it stands for (`_drive` in photocopy/kits.py) */ beyond?: Partial<NonNullable<WorldDoc['traffic']>>;
   paving: { laid: (string | null)[]; skins: { steep: number; list: unknown[] }; runs: { row: number[]; share: number }[]; carriage: number[][] };
   sections: Record<string, { w: number; x?: [number, number, string, -1 | 0 | 1][] }>;
   trees: { library: unknown[]; kinds: { kind: number; where: 'wood' | 'street' | 'garden' | 'scrub' | 'shore'; share: number; h: [number, number]; r: number; colour: Rgb }[] };

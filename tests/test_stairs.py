@@ -72,3 +72,12 @@ def test_a_stair_beside_a_wide_terrace_is_as_broad_as_its_slope():
     bank = lambda x, z: .4 * (x + 14).clip(0, 14)
     assert wide(bank) > 30
     assert wide(lambda x, z: bank(x, z) - 8 * (np.abs(z) > 4)) < 9
+
+
+def test_no_stair_ends_in_a_cliff():
+    w, _ = _hill()
+    x, z = w.grids[0].centres()
+    w.ground[0] = w.ground[0] + np.where(np.hypot(x - 11, z - 5) < 4.5, 9, 0).astype(np.float32)
+    assert len(stairs.things(w)) == 1  # there is a way round the rock
+    w.ground[0] = w.ground[0] + np.where(x > 6.8, 9, 0).astype(np.float32) + np.where((x > 0) & (np.abs(z - 4) > 1.6), 9, 0).astype(np.float32)
+    assert not stairs.things(w)

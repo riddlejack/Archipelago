@@ -159,7 +159,7 @@ def _peaks(w: World, feats) -> list[dict]:
         gx, gz = np.meshgrid(x + t * r, z + t * r)
         y = w.height(gx.ravel(), gz.ravel())
         i = int(y.argmax())
-        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation")))
+        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation"), known=len((f.props.get("names") or {}).get("common") or [])))  # in how many languages it has a name
     return out
 
 
@@ -239,7 +239,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
@@ -362,7 +362,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 
@@ -1282,12 +1282,10 @@ def _tops(w: World):
         mesh = w.data.get("buildings")
         if mesh:
             shp = [(p, i + 1) for i, (p, _, _) in enumerate(w.data["footprints"])]
-            lab = surface.rasterize(shp, g, np.int32)
+            by = {sp[0]: sp[7] for sp in mesh["spans"]}
+            tops = np.array([0.0, *(by.get(key, -1e9) for key in w.data["footprint_keys"])], np.float32)
+            lab = surface.rasterize(sorted(shp, key=lambda q: tops[q[1]]), g, np.int32)  # where one is drawn over another the higher is what one sees: Cologne's station under its own train shed
             if s is None:
-                tops = np.zeros(len(shp) + 1, np.float32)
-                by = {sp[0]: sp[7] for sp in mesh["spans"]}
-                for i, key in enumerate(w.data["footprint_keys"]):
-                    tops[i + 1] = by.get(key, -1e9)
                 roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
                 flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
                 w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
@@ -1740,6 +1738,7 @@ def build(w: World, log=None) -> World:
         for r in w.data.get("talus", {}):  # and what fell off them is the same stone
             w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
+    cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
     B.raise_all(w, log)

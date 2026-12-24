@@ -12,7 +12,7 @@ from scipy import ndimage
 
 TALL = 2.5  # metres over the filled ground
 LEAST, ALL = 10.0, 300.0  # square metres: of one that counts, and of all of them, or it is a shed and a few boulders
-BARE = 60
+BARE, TOWN = 60, 50
 
 
 def stand(scan, cover: np.ndarray | None, cell: float) -> np.ndarray | None:
@@ -21,7 +21,9 @@ def stand(scan, cover: np.ndarray | None, cell: float) -> np.ndarray | None:
         return None
     tall = scan.surface - scan.ground
     bare = ndimage.uniform_filter((cover == BARE).astype(np.float32), int(40 / cell) | 1) > .35
-    core = ~scan.measured & (tall > TALL) & bare & (cover != 50)
+    # the site of a tower not yet built when the satellite passed is bare too, and what the laser saw there later is the tower
+    town = ndimage.uniform_filter((cover == TOWN).astype(np.float32), int(200 / cell) | 1) > .3
+    core = ~scan.measured & (tall > TALL) & bare & ~town & (cover != TOWN)
     if core.sum() * cell**2 < ALL:
         return None
     lab, n = ndimage.label(core)

@@ -651,7 +651,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)
-            trust = 0.35 if built else .97 if c == SAND else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock)
+            trust = 0.35 if built else .97 if c == SAND or c == ROCK and seen[0] > 1.35 * seen[1] else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock; and nothing but red rock is red)
             if c == ASPHALT and grid.cell < 8:
                 # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
                 base[m] = ALBEDO[c] * np.clip(seen.mean() / .085, .85, 1.35)

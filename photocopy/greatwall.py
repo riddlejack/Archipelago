@@ -62,6 +62,11 @@ def take(w) -> None:
                     keep.append(f)
             if kind in got:
                 got[kind] = keep
+    close = shapely.union_all([q.buffer(400, quad_segs=4) for q in lines])
+    for ring in ("near", "mid"):  # nothing may be built high beside it: a cable car's station, a tea house, no blocks of flats on the ridge
+        for f in (w.data.get(ring) or {}).get("building", []):
+            if not f.props.get("height") and not f.props.get("num_floors") and f.geom.intersects(close):
+                f.props["num_floors"] = 1
     near["segment"] = [f for f in near.get("segment", []) if not (f.geom.intersects(about) and f.geom.intersection(about).length > .8 * f.geom.length)]  # its own way is laid on it
     w.data["great_wall"] = {"lines": lines, "towers": [q for q in towers.values()]}
 
@@ -127,7 +132,7 @@ def raised(w) -> None:
             continue
         x, z = g.centres()
         middle = shapely.LineString(r["P"])
-        near = surface.rasterize([(middle.buffer(WAY + THICK * .5), 1)], g) > 0
+        near = surface.rasterize([(middle.buffer(WAY - .15), 1)], g) > 0
         for i in {int(v) for v in r["room"] if v >= 0}:
             near |= surface.rasterize([(w.data["great_wall"]["squares"][i].buffer(-.9), 1)], g) > 0
         if not near.any():
@@ -228,8 +233,8 @@ def _block(H: _Heap, A, B, k, y0, y1, rng, cap) -> None:
         for q in ([p(A, d1 + .04, y1), p(B, d1 + .04, y1), p(B, mid, r), p(A, mid, r)], [p(B, d0 - .04, y1), p(A, d0 - .04, y1), p(A, mid, r), p(B, mid, r)]):
             H.quad(q if k > 0 else q[::-1], [(u, 0), (u + long, 0), (u + long, .3), (u, .3)], K.STONE, GRANITE, 5.0)
         for c, turn in ((A, 1), (B, -1)):
-            q = [p(c, d0 - .04, y1), p(c, d1 + .04, y1), p(c, mid, r), p(c, mid, r)]
-            H.quad(q if k * turn > 0 else q[::-1], [(0, 0), (.4, 0), (.2, .13), (.2, .13)], K.STONE, GRANITE, 5.0)
+            near, far = (d0 - .04, d1 + .04)[::k * turn]
+            H.quad([p(c, near, y1), p(c, far, y1), p(c, mid, r), p(c, mid, r)], [(0, 0), (.4, 0), (.2, .13), (.2, .13)], K.STONE, GRANITE, 5.0)
     else:
         q = [p(A, d1, y1), p(B, d1, y1), p(B, d0, y1), p(A, d0, y1)]
         H.quad(q if k > 0 else q[::-1], [(u, 0), (u + long, 0), (u + long, .4), (u, .4)], K.STONE, GRANITE, 5.0)

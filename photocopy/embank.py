@@ -85,7 +85,7 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     return f - mid, step
 
 
-def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
+def _mapped(w, g, town, wet=None, by=None, port=None) -> tuple[np.ndarray, np.ndarray]:
     """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`).
     `by`: where a park has a walk along the water, and so an edge of stone."""
     water, sorts = w.data["near"].get("water", []), ("river", "canal", "human_made")
@@ -99,9 +99,14 @@ def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
     front = np.zeros((g.n, g.n), bool)
     if lakes and built:
         front = (surface.rasterize([(q, 1) for q in lakes], g) > 0) & ndimage.binary_dilation(surface.rasterize(built, g) > 0, iterations=max(1, round(6 / g.cell)))
-    if not shapes and not front.any():
+    # (and where the sea, or a lake, comes up to a harbour's quays)
+    sea = w.data["wet"][0] & (ndimage.distance_transform_edt(~port) * g.cell < 30) if port is not None and port.any() else None
+    if not shapes and not front.any() and sea is None:
         return np.ones((g.n, g.n), np.float32), np.zeros((g.n, g.n), bool)
     mapped = (surface.rasterize([(q, 1) for q in shapes], g) > 0 if shapes else np.zeros_like(front)) | front
+    river = mapped
+    if sea is not None:
+        mapped = mapped | sea
     wet = mapped if wet is None else ndimage.gaussian_filter((wet & ndimage.binary_dilation(mapped, iterations=3)).astype(np.float32), 1.2) > .5
     d = (ndimage.distance_transform_edt(~wet) - ndimage.distance_transform_edt(wet)) * g.cell
     d = d - np.sign(d) * g.cell / 2
@@ -110,6 +115,8 @@ def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
     if by is not None:
         soft &= ~by
     step = (np.abs(d) < 2.5) & (ndimage.uniform_filter(town.astype(np.float32), 15) > .30) & (ndimage.uniform_filter(soft.astype(np.float32), 9) < .35)
+    if sea is not None:
+        step &= port | ndimage.binary_dilation(river, iterations=max(1, round(3 / g.cell))) & ~ndimage.binary_dilation(sea, iterations=max(1, round(3 / g.cell)))
     return d.astype(np.float32), step
 
 
@@ -362,9 +369,14 @@ def lay(w) -> None:
         return
     g = w.grids[0]
     town, roofs = _town(w, g)
+    fine, city = float(np.median(w.data["native"][0])) <= 2, _built(w)
+    port = quays.harbour(w, g, sea=not fine) if (w.data.get("wet") or {}).get(0) is not None else None
+    if port is not None and port.any():
+        town |= port
+        if (salt := (w.data.get("water_sea") or [None])[0]) is not None and salt.any():
+            w.data["port"] = port & (ndimage.distance_transform_edt(~salt) * g.cell < 12)
     if not town.any():
         return
-    fine, city = float(np.median(w.data["native"][0])) <= 2, _built(w)
     level, survey = _flood(w, g), w.data["survey"]
     if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
         survey = np.where(decked, w.ground[0], survey).astype(np.float32)
@@ -380,7 +392,7 @@ def lay(w) -> None:
         if stream.any():
             low = float(np.percentile((survey - level)[stream], 30))  # as the survey has the water itself
             survey = np.where(stream & (survey - level > low + .7), level + low, survey).astype(np.float32)
-    D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
+    D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town, port=port)
     step &= ~_driven(w, g)
     if fine and out is not None and out.any():  # a wall has land behind it: one that the survey shows well out in the stream is a barge, a pier's fender or the seam between two flights
         step &= ndimage.distance_transform_edt(out) * g.cell < OUT
@@ -396,7 +408,7 @@ def lay(w) -> None:
         if city:  # but not under a walk that a thing lays there: that one has an edge, and whoever stood near it would stand behind this wall's
             from . import things as told
             by &= ~ndimage.binary_dilation(told.walks(w), iterations=max(round(3 / g.cell), 1))
-        D, edge = _mapped(w, g, town, wet, by)
+        D, edge = _mapped(w, g, town, wet, by, port)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
         least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
@@ -414,7 +426,7 @@ def lay(w) -> None:
         i, j = ndimage.distance_transform_edt(~((back > 7) & (back < 26)), return_distances=False, return_indices=True)
         street = ndimage.gaussian_filter(G[i, j], 14 / g.cell)
         L = ndimage.gaussian_filter(level, 14 / g.cell)
-        top = np.clip(street, L + 1.4, L + 8)
+        top = np.clip(street, L + (1.4 if w.data.get("port") is None else np.where(w.data["port"], 2.1, 1.4)), L + 8)
         near, nb = _signed(lines, g, 16)
         t = np.clip((near - 5) / 10, 0, 1)
         G = np.where(nb & (near > 0) & ~wet, top * (1 - t) + np.maximum(G, top * (1 - t) + G * t) * t, G).astype(np.float32)
@@ -462,11 +474,16 @@ def lay(w) -> None:
     land = touched & (v > 0) & wet
     if (deep := k["under"] & k["good"]).any() and wet.any():
         _deepen(w, g, k, deep, touched & (v < 0), land, level)
+        if (port := w.data.get("port")) is not None and port.any():  # a harbour is dredged as deep as its boats, all the way across or till well out from the quay
+            far = ndimage.distance_transform_edt(~port) * g.cell
+            w.ground[0] = np.where(w.data["wet"][0] & ~land & (far < 90), np.minimum(w.ground[0], level - 4 + .1 * np.maximum(far - 45, 0)), w.ground[0]).astype(np.float32)
     if k["under"].any() and wet.any():  # what lies between a river's walls is paved, not a shore
         quay = np.zeros((g.n, g.n), bool)
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*k["p"][k["under"] & k["good"]].T))
         quay[r, c] = True
         touched |= (ndimage.distance_transform_edt(~quay) * g.cell < 14) & ~wet & (ndimage.distance_transform_edt(~wet) * g.cell < 16) if quay.any() else False
+    if (port := w.data.get("port")) is not None and port.any():  # what lies behind a harbour's quays is a floor to work on
+        touched |= (ndimage.distance_transform_edt(~port) * g.cell < 20) & ~w.data["wet"][0]
     w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: touched | (w.data.get("made_ground") or {}).get(0, False)}
     if land.any():
         _dry(w, land)
@@ -896,8 +913,9 @@ def things(w):
         broad = far[0] if far else _broad(w, q, y1)
         deck = None if village or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
-        kept = under and not village and .9 < fall and not way and not canals
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
+        port = under and w.data.get("port") is not None and w.grids[0].sample(w.data["port"].astype(np.float32), *np.array(ln.interpolate(.5, normalized=True).coords[0])[:, None])[0] > .5
+        kept = under and not village and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and not port and (not way or bool(far)), "under": under, "port": port, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
                                                                       **dressed_as(w, ln)}
 
@@ -1019,6 +1037,11 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
 
 
+def _landing(run, y1, bed: float) -> bool:
+    """Whether a boat can lie along it: as good as level, and no higher over the bed than one climbs. The rest is a road above a lake, with a railing (Hallstatt)."""
+    return float(np.max(y1)) - bed < 5.5 and float(np.ptp(y1)) < .3 + .02 * float(run[-1] - run[0])
+
+
 def _fenders(j, M, ln, y1, bed: float) -> None:
     """What a quay has where boats come alongside to work, in the north: timbers bolted to its face, a beam along its edge to trip on before the water does it,
     and a ladder now and then."""
@@ -1044,6 +1067,30 @@ def _fenders(j, M, ln, y1, bed: float) -> None:
                     M.box(tuple(e + d * q + n * .34), tuple(d), (.03, .03), bed - .2, top(u) + .75, IRON)
                 for r in np.arange(bed, top(u) + .1, .3):
                     M.box(tuple(e + n * .34), tuple(d), (.22, .018), float(r), float(r) + .035, IRON, under=True)
+
+
+def _moorings(M, ln, y1, bed: float) -> None:
+    """Along a quay that ships lie at: black rubber on its face every five metres, and an iron bollard on its edge every fifteen."""
+    from . import ornament as o
+    from .buildings import IRON
+    run = 2.5
+    for i in range(len(ln) - 1):
+        l = float(np.hypot(*(ln[i + 1] - ln[i])))
+        if l < .3:
+            continue
+        d = (ln[i + 1] - ln[i]) / l
+        n = np.array(o.out(d))
+        while run < l:
+            c, y = ln[i] + d * run, float(y1[i] + (y1[i + 1] - y1[i]) * run / l)
+            spot = int(abs(c[0]) + abs(c[1]))
+            if y - bed > 1.6:
+                M.box(tuple(c + n * .4), tuple(d), (.17 + .05 * (spot % 3), .15), max(bed, y - 1.7), y - .2, IRON, under=True)
+                if spot % 3 == 0:
+                    b = c - n * .55 + d * 1.1
+                    M.box(tuple(b), tuple(d), (.13, .13), y, y + .34, IRON)
+                    M.box(tuple(b), tuple(d), (.21, .19), y + .34, y + .46, IRON, under=True)
+            run += 5.0
+        run -= l
 
 
 def _arcade(M, ln, y1, y0) -> None:
@@ -1122,10 +1169,12 @@ def raise_wall(j, M, look, rng):
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
     if j.tags.get("arcade"):
         _arcade(M, ln, y1, y0)
-    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
+    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH and _landing(run, y1, float(np.max(y0))):
         _fenders(j, M, ln, y1, float(np.max(y0)))
     elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)
+    if j.tags.get("port") and not working and not j.tags.get("arcade"):
+        _moorings(M, ln, y1, float(np.max(y0)))
     if j.tags.get("kept") and not j.tags["rail"]:
         _railing(M, ln, y1 + rail)
     if iron and not working:

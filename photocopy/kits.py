@@ -465,6 +465,8 @@ def _drive(kit: dict) -> None:
         return
     said = [json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"], town)))) for town in (None, name)]
     kit["doc"]["traffic"].update({k: v for k, v in said[1].items() if v != said[0].get(k)})
+    # (a kit stands for a whole countryside too: a town out there has neither the city's black cabs nor its few motorbikes)
+    kit["beyond"] = {k: said[0][k] for k, v in said[1].items() if v != said[0].get(k)}
 
 
 # the only conifers that cities plant in holes in their pavements

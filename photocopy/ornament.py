@@ -518,7 +518,7 @@ def arc(w, y0, y1, arch, n=8):
     return [(-h, y0), (h, y0), (h, y1), (-h, y1)]
 
 
-PAINTED = 1000  # where across a sheet's measure the page paints beams instead (facade.ts)
+PAINTED = 641  # where across a sheet the page paints beams instead (facade.ts): its measure is kept in centimetres, up to 655 m
 
 
 def painted(M, a, b, y0, y1, bays=1):

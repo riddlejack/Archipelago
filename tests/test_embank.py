@@ -6,7 +6,7 @@ import pytest
 import shapely
 from scipy import ndimage
 
-from photocopy import embank
+from photocopy import embank, quays
 from photocopy.raster import Grid
 from photocopy.sources.overture import Feature
 
@@ -534,3 +534,55 @@ def test_close_by_the_ground_is_level_out_to_a_wall_that_runs_aslant():
         inland = np.min([shapely.distance(q, shapely.points(x, z)) for q in lines], axis=0)
         on = np.array([any(q.dwithin(p, 6) for q in lines) for p in shapely.points(x, z)]) & (inland > .45) & (x + slant * z > 30.9)
         assert not on.any() or np.abs(seen(x, z)[on]).max() < .12
+
+
+def harbour(shore, native: float = 30.0):
+    """A coast at z = 0 with the sea south of `shore` (points), as a survey from space has it: a slope 60 m broad. Houses 25 m back, and one pier."""
+    g = Grid(256, 512)
+    x, z = g.centres()
+    sea = shapely.Polygon([*shore, (400, 400), (-400, 400)])
+    wet = shapely.contains_xy(sea, x, z)
+    off = (ndimage.distance_transform_edt(~wet) - ndimage.distance_transform_edt(wet)) * g.cell
+    ground = np.interp(off, [-30, 30], [-6, -1]).astype(np.float32)
+    houses = [Feature(shapely.box(a, b, a + 14, b + 14), {"id": f"{a}{b}", "class": "warehouse"}) for a in range(-230, 230, 20) for b in (-90, -60)]
+    pier = Feature(shapely.LineString([(40, -20), (40, 60)]), {"class": "pier"})
+    w = SimpleNamespace(place={"cc": "ZA"}, frame=SimpleNamespace(lat=-33.9, lon=18.4), origin_elevation=5.0, grids=[g], ground=[ground.copy()], notes=[],
+                        data={"near": {"segment": [], "building": houses, "infrastructure": [pier], "water": []}, "scans": [None], "native": [np.full((g.n, g.n), native)],
+                              "survey": ground.copy(), "shore": sea, "water_sea": [wet], "wet": {0: wet}, "water_wet": [wet], "water_level": [np.full((g.n, g.n), -5., np.float32)]})
+    w.note = lambda *a: w.notes.append(a)
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(np.asarray(x, float)), np.atleast_1d(np.asarray(z, float)))
+    return w
+
+
+def test_a_harbour_ends_in_an_upright_quay_where_the_survey_from_space_has_a_ramp():
+    w = harbour([(-400, -20), (-60, -20), (-60, 20), (20, 20), (20, -20), (400, -20)])
+    embank.lay(w)
+    walls = w.data["embanked"]
+    assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in walls) > 350
+    assert all(under and np.all(top > -5 + 1.9) for _, top, _, under, _ in walls)
+    x = np.linspace(80, 220, 30)
+    assert w.height(x, np.full(30, -23.)).min() > -3.2 and w.height(x, np.full(30, -16.)).max() < -5.5
+    assert w.height(x, np.full(30, 20.)).max() < -8.5  # no shallows before it
+
+
+def test_a_coast_that_nobody_built_keeps_its_slope():
+    x = np.arange(-400, 401, 8.)
+    w = harbour([(a, -20 + 9 * np.sin(a / 13) + 5 * np.sin(a / 5)) for a in x])
+    before = w.ground[0].copy()
+    embank.lay(w)
+    assert not w.data["embanked"] and np.allclose(before, w.ground[0])
+
+
+def test_a_village_on_a_lake_has_a_wall_where_a_street_runs_along_the_water_and_a_shore_elsewhere():
+    x = np.arange(-400, 401, 8.)
+    shore = [(a, -20 + 9 * np.sin(a / 13) + 5 * np.sin(a / 5)) for a in x]
+    w = harbour(shore)
+    lake = w.data["shore"]
+    street = shapely.LineString([(a, z - 5) for a, z in shore if 40 < a < 200])
+    near = w.data["near"]
+    near["water"], near["segment"] = [Feature(lake, {"subtype": "lake"})], [Feature(street, {"subtype": "road", "class": "residential"})]
+    at = quays.harbour(w, w.grids[0], sea=False)
+    x_ = w.grids[0].centres()[0]
+    assert at[(x_ > 60) & (x_ < 180)].any() and not at[x_ < 20].any()
+    near["segment"][0].props["class"] = "path"
+    assert not quays.harbour(w, w.grids[0], sea=False).any()
