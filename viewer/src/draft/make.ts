@@ -4,7 +4,7 @@ import type { WorldDoc } from '../load';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { Frame } from './frame';
-import { EARTHEN, ground, join, type Aside } from './ground';
+import { EARTHEN, LAWNS, ground, join, type Aside } from './ground';
 import { heights } from './heights';
 import { infill } from './infill';
 import { embank } from './quays';
@@ -53,8 +53,6 @@ async function open(data: string, row: KitRow): Promise<Kit> {
 /** All the pictures and shapes a kit names will be wanted by the page: they may as well be on their way while the rest is made. */
 const send = (data: string, kit: unknown): void => { void index!.then(({ lib = '' }) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}?${lib}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
 
-/** Where people have lawns: streets of houses lie as thick there as a small town's middle does elsewhere, and are none. */
-const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
 const VILLAS = /^(FR|BE|LU|NL|DE|AT|CH|DK|SE|NO|FI)$/;
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
 function living(buildings: Shape[], cc: string): Living {
