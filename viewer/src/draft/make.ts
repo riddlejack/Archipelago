@@ -121,8 +121,8 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
       // (a crown that hangs before the middle of the street hides all of it, from farther off too)
       const hung = f > 1 && d < 26 ? 0.8 * Math.max(0, Math.min(1, (r - Math.abs(dx * uz - dz * ux)) / f - 0.1)) : 0;
       // (and what of a crown is in the picture close by: a conifer at its edge took a quarter of it)
-      const wide = Math.max(0, Math.min(f * 0.92, dx * -uz + dz * ux + r) - Math.max(-f * 0.92, dx * -uz + dz * ux - r)) / (1.84 * f), tall = Math.max(0, Math.min(0.52, (h + 1.7 * r - 1.62) / f) - Math.max(-0.52, (h - 1.62) / f)) / 1.04;
-      sum += f > 0.5 && d < 13 ? 2 * Math.max(0, 0.75 * wide * tall - 0.05) : 0;
+      const wide = Math.max(0, Math.min(f * 0.92, dx * -uz + dz * ux + r) - Math.max(-f * 0.92, dx * -uz + dz * ux - r)) / (1.84 * f), tall = Math.max(0, Math.min(0.52, (h - 1.62) / f) - Math.max(-0.52, (0.3 * h - 1.62) / f)) / 1.04;
+      sum += f > 0.5 && d < 15 ? 2.4 * Math.max(0, 0.75 * wide * tall - 0.05) : 0;
       return d > 14 ? sum + hung : sum + hung + (f > 0.2 && Math.abs(dx * uz - dz * ux) < 0.75 * f + w ? Math.max(0, (2 * w + 0.12) / f - 0.05) : 0) + (Math.hypot(dx - ux * 1.5, dz - uz * 1.5) < r + 1 ? Math.max(0, Math.min(1, (13 - h) / 5)) : 0) + (d < 0.7 ? 1 : 0);
     }, 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
     // (not off the quay)
@@ -231,8 +231,10 @@ const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
 async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
-  if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
-  const [town, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  // (a city's own cabs, livery and share of motorbikes end with the city: Nashik has its kit from Mumbai, and not a black taxi)
+  const afield = (k: Kit): Kit => (k.beyond && Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180)) > 0.45 ? { ...k, doc: { ...k.doc, traffic: { ...k.doc.traffic!, ...k.beyond } } } : k);
+  if (row.id === land.id) { const kit = afield(await wild); send(data, kit); return { kit, row, how }; }
+  const [town, nature] = await Promise.all([open(data, row).then(afield), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
   // who lives here is told by the nearer of the two, when the town's lies in another part of the country: nobody in Bali dresses as in Surabaya
   const kin = land.cc === row.cc && land.rc !== row.rc && far(land) < 0.5 * far(row) && town.doc.folk ? nature.doc.folk?.kin : undefined, home: Kit = kin ? { ...town, doc: { ...town.doc, folk: { ...town.doc.folk!, kin } } } : town;
   // the same woods, or as near: one kit will do, and there is less to fetch
@@ -313,12 +315,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
   if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   // (somebody typed 120 floors for a house of twelve: a tower that nobody has a name for, thinner than any that stands, is a slip of the hand)
-  for (const b of map.building ?? []) if (b.kind === 3 && b.p[0] && !b.props['@name']) {
+  // (and so is one that stands far over the twenty tallest of its town: 405 m in Nashik)
+  const heights = (map.building ?? []).map((b) => Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2).sort((p, q) => q - p), tallest = heights.length > 400 ? 15 + 2.2 * Math.max(20, heights[20]) : 1e9;
+  for (const b of map.building ?? []) if (b.kind === 3 && b.p[0]) {
     const h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2, r = b.p[0];
-    if (h < 90) continue;
+    if (h < 60 || (b.props['@name'] && h < 2 * tallest)) continue;
     let a = 0;
     for (let k = 0, j = r.length - 2; k < r.length; j = k, k += 2) a += r[j] * r[k + 1] - r[k] * r[j + 1];
-    if (h > 9 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
+    if (h > tallest || h > 7 * Math.sqrt(Math.abs(a) / 2) + 30) { delete b.props.height; delete b.props.num_floors; }
   }
   const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
