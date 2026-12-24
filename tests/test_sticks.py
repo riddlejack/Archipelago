@@ -216,6 +216,22 @@ def test_a_chip_of_wood_beside_a_log_goes_with_it():
     assert not left[:, :500].any() and left[315, 615]
 
 
+def test_a_shaving_of_a_beam_goes_and_the_sign_under_it_stays():
+    a, of = np.zeros((1500, 2000), np.uint8), np.zeros((750, 1000), bool)
+    a[400:470, 100:1900] = 255  # the beam
+    of[200:231, 50:950] = True  # and what the log took of it: its lower edge was left
+    a[470:560, 600:616] = a[470:560, 700:716] = a[540:560, 600:716] = 255  # what hangs from it
+    left = sticks.without(a, of)
+    assert not left[:470, :590].any() and not left[:, 726:].any() and left[485:555, 604:612].all() and left[545:555, 620:700].all()
+
+
+def test_thin_rails_go_silver_before_the_posts_they_are_nailed_to():
+    brown = lambda n: np.tile(np.float32([.12, .08, .05]), (12, n, 1)) * (1 + .1 * np.sin(np.arange(n))[None, :, None])
+    out = [dict(r=[r] * 4, long=200) for r in (.15, .14, .035, .04)]
+    post, _, rail, _ = (np.median(v[2:-2], (0, 1)) for v in sticks._of_one_wood([brown(200).astype(np.float32) for _ in out], out))
+    assert rail.mean() > 1.5 * post.mean() and rail[0] / rail[2] < .75 * post[0] / post[2]
+
+
 def test_a_brace_lies_on_the_side_of_the_rails_the_photo_has_it():
     r = lambda v: np.full(8, float(v))
     rails = [(sticks.Stick(np.array([100., y]), np.array([500., y]), r(8)), np.array([.1, .1])) for y in (120., 200., 280.)]
