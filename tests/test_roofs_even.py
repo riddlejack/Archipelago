@@ -17,3 +17,11 @@ def test_a_sagging_ridge_is_laid_straight():
 
 def test_two_roofs_a_metre_apart_stay_two():
     assert len(seen(lambda x, z: 14 - .4 * np.abs(z) + 1.2 * (x > 0))) == 2
+
+
+def test_wings_at_one_height_share_a_roof():
+    from photocopy.buildings import _one_roof
+    a, b, tower = shapely.box(0, 0, 30, 12), shapely.box(30, 0, 42, 25), shapely.box(-6, 0, 0, 6)
+    out = _one_roof([({"id": "b", "height": 15.5}, b), ({"id": "a", "height": 15.0}, a), ({"id": "t", "height": 26.0}, tower)])
+    assert [q["id"] for q, _ in out] == ["a", "t"] and abs(out[0][1].area - a.area - b.area) < 1
+    assert len(_one_roof([({"height": 15.0, "roof_shape": "gabled"}, a), ({"height": 15.0, "roof_shape": "dome"}, b)])) == 2
