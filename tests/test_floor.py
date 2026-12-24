@@ -214,3 +214,9 @@ def test_ground_between_the_bushes_gets_back_the_light_they_took():
     assert np.allclose(spots[252, 252], spots[258, 258], rtol=.12) and spots[252, 252, 0] > 1.1 * spots[252, 252, 1]
     plants.bared(w("temperate", same := c.copy()))
     assert np.allclose(same, c)
+
+
+def test_a_trodden_walk_beside_a_moat_in_a_town_is_no_river_bar():
+    k = np.full((64, 64), surface.PAVING, np.uint8)
+    k[20:30], k[30:40] = surface.GRAVEL, surface.BED
+    assert floor.stones(k, 1.0, False)[0] == "gravel"

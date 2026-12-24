@@ -70,6 +70,7 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
 
 
 WHOLE = ("travertine",)
+GREAT_FOOT = 7.0  # metres: a foot higher than this is no footing under a house (facade.ts lays it of larger stones too)
 BROAD = {"castle stone": 2.6}  # kinds whose stones are so many times as large as those the picture shows: a Japanese castle's are a metre across
 
 
@@ -79,7 +80,8 @@ def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | No
         return None
     near = (np.hypot(mid[:, 0], mid[:, 2]) < 160) & (size[:, 1] < 40)
     on = near & (F[:, 32] - F[:, 34] > .6)
-    return ("dry-stone" if cc in DRY else "rubble") if on.sum() > max(2, .1 * near.sum()) else None
+    keep = (F[:, 32] - F[:, 34] > GREAT_FOOT).any()  # a castle's, of great stones
+    return ("dry-stone" if cc in DRY else "rubble") if keep or on.sum() > max(2, .1 * near.sum()) else None
 
 
 def dress(w, doc: dict, out) -> int:
