@@ -38,7 +38,7 @@ import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, paneGlow, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, company, eyes, kept, passing } from './doings-site';
+import { Site, arrival, company, eyes, filled, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
 import { scalding } from './springs';
@@ -162,7 +162,10 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift);
+    const full = filled(doc), told = new Cells<[number, number, number]>(4);
+    for (const q of full) { const [i0, i1, j0, j1] = [q[0] - q[2], q[0] + q[2], q[1] - q[2], q[1] + q[2]].map((v, k) => Math.floor((v + (k % 2 ? 0.25 : -0.25)) / 4)); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) told.add(i * 4 + 2, j * 4 + 2, q); }
+    const amid = (x: number, z: number): boolean => { let on = false; told.near(x, z, 0, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < q[2] + 0.25; }); return on; };
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid);
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
@@ -263,7 +266,7 @@ export class Street {
     await breath();
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...full], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
