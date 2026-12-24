@@ -1494,7 +1494,7 @@ def raise_all(w, log) -> None:
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
     tree = shapely.STRtree([r[1] for r in raw[:houses]])
-    pairs = tree.query([r[1] for r in raw], predicate="dwithin", distance=5)
+    pairs = tree.query(np.array([r[1] for r in raw], object), predicate="dwithin", distance=5)  # (told what they are: far from anywhere there are none)
     company = np.bincount(pairs[0], minlength=len(raw)) - 1  # how many others stand against or beside it
     # open country: fewer than thirty buildings within a hundred and fifty metres
     mid = np.array([(r[1].centroid.x, r[1].centroid.y) for r in raw]).reshape(-1, 2)

@@ -185,6 +185,15 @@ def _patches(x, z, k: int, rng) -> np.ndarray:
     return out
 
 
+def wild(T: np.ndarray, homes: np.ndarray, woods: np.ndarray) -> np.ndarray:
+    """How far each tree among houses is one of the wood's own, 0 to 1: where a few cabins stand in a forest nobody planted limes and maples.
+    homes: the middles of the houses; woods: how much of the land round each tree is forest."""
+    if not len(homes) or not len(T):
+        return np.zeros(len(T))
+    n = spatial.cKDTree(homes).query_ball_point(T[:, :2], 260, return_length=True)
+    return np.clip((45 - n) / 25, 0, 1) * np.clip(woods * 2.5 - .25, 0, 1)
+
+
 def species(T: np.ndarray, fl: dict, river: np.ndarray, town: np.ndarray, dark: np.ndarray | None, rng, measured: int, street: np.ndarray | None = None) -> np.ndarray:
     """A species for each tree (rows of x, z, height, crown radius): what grows there (`by_height`), weighed by how tall and how slender it was
     measured to be, how dark its wood is from above (needles are), whether it stands by a river (0 to 1) or among houses.

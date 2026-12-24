@@ -164,6 +164,9 @@ function railed(high: number[]): boolean[] {
   return out;
 }
 
+/** What colour such a rail has, where they are common. */
+const PIPES: Record<string, number[]> = { JP: [104, 82, 66], KR: [196, 198, 196], TW: [190, 194, 196] };
+
 /** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there. */
 export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean): void {
   const S = plot.shore;
@@ -203,8 +206,34 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
         quad([at(i, back, top[i] + lift[i] + 0.03), e[0], e[1], at(j, back, top[j] + lift[j] + 0.03)], foot, STONE, cap, 0);
         continue;
       }
-      const in_ = [i, j].map((k) => { const g = at(k, 2, 0); return at(k, 2, Math.min(top[k], plot.ground(g[0], g[2])) + 0.012); });
+      // else they end in a line of their own, a finger above whatever lies behind them: two sheets that run through each other meet in waves
+      const in_ = [i, j].map((k) => { const g = at(k, 1.5, 0), y = plot.ground(g[0], g[2]); return at(k, 1.5, Math.min(Math.max(top[k] + lift[k] + 0.03, y + 0.075), y + 0.16)); });
       quad([at(i, back, top[i] + lift[i] + 0.03), in_[0], in_[1], at(j, back, top[j] + lift[j] + 0.03)], foot, CONCRETE, cap, 0);
+      look = [w.n[i][0], 0, w.n[i][1]];
+      quad([in_[0], [in_[0][0], in_[0][1] - 0.3, in_[0][2]], [in_[1][0], in_[1][1] - 0.3, in_[1][2]], in_[1]], foot, CONCRETE, cap, 0);
+    }
+    // in the towns of East Asia a pipe rail keeps cyclists out of a ditch that nobody would wall off elsewhere
+    if (PIPES[plot.kit.cc ?? ''] && plot.living !== 'country') {
+      const hue = PIPES[plot.kit.cc ?? ''], t = 0.12, w2 = 0.024, needs = (i: number): boolean => !rail[i] && !over[i] && top[i] - w.low[i] > 0.6, stand = (i: number): number => top[i] + lift[i] + 0.03;
+      for (let i = 0, since = 9; i + 1 < m; i++) {
+        const j = i + 1, dx = w.p[j][0] - w.p[i][0], dz = w.p[j][1] - w.p[i][1], long = Math.hypot(dx, dz) || 1;
+        if (!needs(i) || !needs(j)) { since = 9; continue; }
+        for (const side of [-1, 1]) for (const y of [0.42, 0.8]) {
+          look = [w.n[i][0] * side, 0, w.n[i][1] * side];
+          quad([at(i, t + side * w2, stand(i) + y - w2), at(i, t + side * w2, stand(i) + y + w2), at(j, t + side * w2, stand(j) + y + w2), at(j, t + side * w2, stand(j) + y - w2)], -99, STONE, hue, 0);
+        }
+        look = [0, 1, 0];
+        quad([at(i, t - w2, stand(i) + 0.8 + w2), at(i, t + w2, stand(i) + 0.8 + w2), at(j, t + w2, stand(j) + 0.8 + w2), at(j, t - w2, stand(j) + 0.8 + w2)], -99, STONE, hue, 0);
+        since += long;
+        if (since < 1.9) continue;
+        since = 0;
+        const [cx, y, cz] = at(i, t, stand(i)), u = [dx / long, dz / long];
+        for (const [ex, ez] of [[u[0], u[1]], [-u[0], -u[1]], [-u[1], u[0]], [u[1], -u[0]]]) {
+          const b = 0.03, p = (q: number, h: number): number[] => [cx + ex * b - ez * b * q, y + h, cz + ez * b + ex * b * q];
+          look = [ex, 0, ez];
+          quad([p(-1, 0), p(-1, 0.84), p(1, 0.84), p(1, 0)], -99, STONE, hue, 0);
+        }
+      }
     }
     for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + lift[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, -0.35, w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
   }
