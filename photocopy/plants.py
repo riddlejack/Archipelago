@@ -654,11 +654,11 @@ def pack(w, out) -> dict:
         worn = {i: f for i, k in enumerate(sown["kinds"]) if k["form"] == "hedge" and (f := library.face(k["latin"]))}
         faces, size = library.lend_faces(list(worn.values()), out.out)
         out.bytes += size
-        clad = {i: f for i, k in enumerate(sown["kinds"]) if i not in worn and k["form"] != "broad" and (f := library.twigs(k["latin"], k["form"]))}  # and its shrubs their own twigs
+        clad = {i: f for i, k in enumerate(sown["kinds"]) if i not in worn and (f := garden.twigs(k))}  # and its shrubs their own twigs
         twigs, size = library.lend_twigs(list(clad.values()), out.out)
         out.bytes += size
         p["garden"] = dict(file=out.bin("garden", sown["stand"]), kinds=[
-            k | dict(face=faces[worn[i]]) if i in worn else k | dict(brush=twigs[clad[i]]) if i in clad else k for i, k in enumerate(sown["kinds"])])
+            k | dict(face=faces[worn[i]]) if i in worn else k | dict(brush=garden.wear(k, twigs[clad[i]])) if i in clad else k for i, k in enumerate(sown["kinds"])])
     if (leaves := w.data.get("fallen")) is not None:
         lin = np.clip(leaves[..., :3], 0, 1)
         srgb = np.where(lin <= .0031308, lin * 12.92, 1.055 * np.power(np.maximum(lin, 1e-9), 1 / 2.4) - .055)

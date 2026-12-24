@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
-from . import flora
+from . import flora, library
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
@@ -321,6 +321,16 @@ def plant(w) -> dict | None:
         names = ", ".join(dict.fromkeys(q["name"] for q in kinds if q["form"] != "hedge"))
         w.note("garden beds", "inferred", "Overture land use, the climate and the month", " and ".join([f"{n_beds} beds lie where the map has them"] * (n_beds > 0) + [f"{n_walled} between the bends of a street, where nothing says so"] * (n_walled > 0)) + f"; what is planted in them is what gardeners of such a climate plant most ({names}), and each plant's place is invented")
     return dict(kinds=kinds, stand=A)
+
+
+def twigs(k: dict) -> str | None:
+    """Whose twigs a garden plant wears, out of the library."""
+    return None if k["form"] in ("hedge", "broad") else library.twigs(k["latin"], "shrub" if k["form"] == "rosebush" else k["form"])
+
+
+def wear(k: dict, brush: dict) -> dict:
+    """And how: what gardeners have bred keeps its own full flowers and its own upright bush, whatever its wild kin's are like."""
+    return brush if k["form"] != "rosebush" else dict(file=brush["file"], look={q: brush["look"][q] for q in ("len", "gap", "aspect") if q in brush["look"]})
 
 
 def clear(w, low: np.ndarray) -> None:

@@ -64,6 +64,7 @@ from __future__ import annotations
 import copy
 import json
 import math
+from contextvars import ContextVar
 from functools import lru_cache
 from types import SimpleNamespace
 
@@ -87,6 +88,7 @@ STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0
 MASONRY = {K.ROCK, K.STONE, K.CONCRETE, K.BRICK, K.RUBBLE, K.PLASTER, K.PRECAST, K.MARBLE, K.CARVED, K.LICHEN}
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
+KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
@@ -240,7 +242,7 @@ def check(parts) -> list[dict]:
                 except No as e:
                     raise No(f"{i + 1}: {k} {e}") from None
     much, b, _ = measured(parts)
-    if much > most(parts):
+    if much > most(parts) * KEPT.get():
         raise No(f"come to more than {most(parts):,} triangles")
     if b is None:
         if any(p["is"] == "ground" for p in parts):
@@ -823,8 +825,8 @@ def _make(parts: str) -> K.Kit:
             continue
         one, t = _part(p), p.get("times")
         n = min(int(t["n"]), TIMES) if t else 1
-        if weight(out) + n * weight(one) > most(parts):
-            out.T += [(0, 0, 0)] * (most(parts) + 1)
+        if weight(out) + n * weight(one) > 1.4 * most(parts):
+            out.T += [(0, 0, 0)] * (2 * most(parts))
             return out
         if not t:
             out.join(one)
@@ -856,7 +858,7 @@ def _base(w, x: float, z: float) -> float:
 def lands(w) -> None:
     """The land that things shape (`ground`), before anything is built or found on it: roads, water and cliffs all see it as it is told."""
     from .earth import No
-    g = w.grids[0]
+    g, shaped = w.grids[0], []
     for i, t in enumerate(said(w)):
         for p in t["parts"] if isinstance(t.get("parts"), list) else []:
             try:
@@ -865,8 +867,11 @@ def lands(w) -> None:
                     if g.contains(x, z, 0):
                         line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])])
                         _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i)
+                        shaped.append(str(t["thing"]))
             except (No, KeyError, TypeError, ValueError):
                 break  # `stand` says what is wrong with it
+    if shaped:
+        w.note("land shaped by hand", "inferred", "whoever looked", "where the survey is too coarse: " + ", ".join(dict.fromkeys(shaped)))
 
 
 def floors(w) -> None:
