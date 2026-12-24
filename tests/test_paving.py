@@ -203,6 +203,19 @@ def test_a_flight_of_steps_lies_level_and_so_does_the_foot_of_the_wall_beside_it
     assert abs(w.height(6, 0) - w.height(-6, 0) - 3) < .1  # and climbs as before
 
 
+def test_a_path_across_a_steep_hillside_is_a_shelf():
+    N = SimpleNamespace
+    g = Grid(24, 96)
+    x, z = g.centres()
+    path = N(geom=shapely.LineString([(-15, 0), (15, 0)]), props={"class": "pedestrian"})
+    for up, less in ((1.1 * z, .35), (np.where(z > 0, 6., 0.), None)):  # a hillside, and the foot of a wall that a map is a step off from
+        w = N(grids=[g], ground=[up.astype(np.float32)], data={"near": {"segment": [path], "building": []}})
+        w.height = lambda px, pz: g.sample(w.ground[0], px, pz)
+        paving._paths(w)
+        lean = abs(w.height(0, 1.) - w.height(0, -1.)) / 2
+        assert lean < less if less else lean > 2
+
+
 def test_no_slab_climbs_a_wall_that_holds_up_a_bank():
     line = np.array([[0., 0.], [10., 0.]])
     w = SimpleNamespace(data={"embanked": [(line, np.full(2, 3.), np.zeros(2), False, False)]})

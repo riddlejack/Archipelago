@@ -95,6 +95,12 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
     return soft & sea
 
 
+def hard(w) -> bool:
+    """Whether the coast is of rock that the sea hardly wears down, so that its low shores are humps of bare rock."""
+    kind = w.fact("rock")
+    return bool(kind) and kind.value in ("granite", "gneiss")
+
+
 def stony(w, r: int, sand: np.ndarray) -> np.ndarray:
     """Which of a ring's sand is none: shore as dark as rock, weed and pebbles are, with nothing as bright as dry sand anywhere near and no beach on the map."""
     g, sat = w.grids[r], w.data["sats"][r]
@@ -105,7 +111,8 @@ def stony(w, r: int, sand: np.ndarray) -> np.ndarray:
     roofs = surface.rasterize([(f.geom.buffer(8), 1) for f in w.data["near" if r == 0 else "mid"].get("building", [])], g) > 0
     red = np.where(ndimage.binary_dilation(sand, iterations=max(1, int(6 / g.cell))) & ~roofs, ndimage.gaussian_filter(red, 6 / g.cell), 0)
     near = ndimage.maximum_filter(red, int(110 / g.cell) | 1)
-    return sand & (near < .175) & ~ndimage.binary_dilation(water._strand(w, g), iterations=max(1, int(20 / g.cell)))
+    # skerries of granite and gneiss are pale, and the ice left no sand on them: there only what is as white as a beach, or is one on the map, is one
+    return sand & (near < (.30 if hard(w) else .175)) & ~ndimage.binary_dilation(water._strand(w, g), iterations=max(1, int(20 / g.cell)))
 
 
 def _decks(w, ocean) -> list:
