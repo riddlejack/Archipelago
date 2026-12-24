@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      max-parallel: 6 # the tests of everybody else need machines too
+      max-parallel: 8 # of the twenty machines the account has at a time; the tests of everybody else need some too
       matrix:
         place: ${{ fromJSON(needs.which.outputs.places) }}
     steps:
