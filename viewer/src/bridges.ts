@@ -329,7 +329,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const both = mix(f1.slope.mul(w1), f2.slope.mul(w2), either).toVar(), slope = both.div(length(both).mul(mix(float(0), float(0.22), rock)).add(1)).toVar(), open = max(mix(f1.open, f2.open, either), 0.12).toVar(), most = select(brick.greaterThan(0.5), float(0.15), g).toVar();
         tilt.subAssign(slope.mul(most).mul(mix(float(0.24), float(1), rock)));
         const lay2 = vec2(lie.x.mul(0.819).sub(lie.y.mul(0.574)), lie.x.mul(0.574).add(lie.y.mul(0.819))), g1 = texture(noiseTexture(), lie.div(0.61).add(vec2(id2, id).mul(9))).toVar(), g2 = texture(noiseTexture(), lay2.div(0.97).add(vec2(id, id2).mul(5))).toVar();
-        const smooth = oneMinus(max(rock, rubble)).toVar(), sown = smoothstep(0.012, 0.002, px).mul(smooth).toVar(); // dressed granite and Portland stone: pale and dark crystals, no two alike
+        const smooth = oneMinus(max(rock, rubble)).toVar(), sown = smoothstep(0.012, 0.002, px).mul(smooth).mul(/granite|portland/.test(S.list[1]?.id ?? 'granite') ? 1 : 0.22).toVar(); // dressed granite and Portland stone: pale and dark crystals, no two alike. Limestone and travertine have next to none
         col.mulAssign(smoothstep(0.62, 0.95, g1.a).mul(0.20).sub(smoothstep(0.70, 0.97, g2.a).mul(0.34)).add(g1.b.sub(0.5).mul(0.24)).mul(sown).add(1)); tilt.addAssign(vec2(g1.b.sub(0.5), g2.b.sub(0.5)).mul(0.20).mul(sown));
         col.mulAssign(texture(noiseTexture(), lie.div(3.7).add(vec2(id, id2).mul(13))).r.sub(0.5).mul(0.30).mul(smooth).add(1)); // and each has clouds of its own
         const carved = oneMinus(laid).mul(smooth).toVar(), pit = texture(noiseTexture(), lie.div(0.83).add(vec2(id2, id).mul(17))).toVar(), wash = texture(noiseTexture(), vec2(lie.x.div(1.1), lie.y.div(5.7)).add(id)).g.toVar(); // carved stone has the wall's own grain, pits, and grey crusts where rain doesn't reach
@@ -347,6 +347,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       });
       col.assign(mix(col, col.mul(mix(mix(mix(mix(float(0.72), float(0.54), dressed), mix(float(0.70), float(0.40), sunny), afar), float(0.74), lip), float(0.62), brick)), joint));
       col.mulAssign(oneMinus(under.mul(mix(float(0.22), float(0.56), sunny)).min(0.75)));
+      tilt.mulAssign(oneMinus(joint.mul(dressed).mul(laid))); // mortar lies flat between two stones: the slope of their arrises carried on into it made two lines of one
       ao.mulAssign(oneMinus(smoothstep(rim.mul(0.5), 0, edge).mul(seen).mul(0.15).mul(max(rock, rubble))));
       // rain and soot: on dressed stone it starts under a joint that lets water through, and fades below it
       run.assign(mix(run, float(0.45), dressed.mul(laid).mul(0.8)));
