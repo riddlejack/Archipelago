@@ -209,7 +209,8 @@ def flight(j, M, look, rng):
     low = [y - 1.2, y - 1.2] if low is None else low
     count = max(2, round((y[-1] - y[0]) / RISER))
     r = (y[-1] - y[0]) / count
-    cut = [0] + [int(np.searchsorted(y, y[0] + r * k - r * 0.5)) for k in range(1, count + 1)] + [len(y) - 1]
+    # each tread begins where the slope under it comes up to the one before: the ground lies below all of them, and nowhere through one
+    cut = [0] + [max(1, int(np.searchsorted(y, y[0] + r * (k - 1)))) for k in range(1, count + 1)] + [len(y) - 1]
     along = np.r_[0, np.cumsum(np.hypot(*np.diff(at, axis=0).T))] + (j.seed % 50) * .9
     W = 2 * half
     for k in range(count + 1):
