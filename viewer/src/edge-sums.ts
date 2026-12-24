@@ -35,3 +35,13 @@ export function* measure(rgba: Uint8ClampedArray, w: number, h: number, reach: n
   for (let i = 0; i < w * h; i++) d[i] = Math.max(0, Math.min(255, Math.round(127.5 + ((Math.sqrt(inn[i]) - Math.sqrt(out[i])) / reach) * 127.5)));
   return d;
 }
+
+/** Many words at once, each drawn by itself, laid out on one sheet `side` wide (sign-atlas.ts). */
+export function letterEdges({ words, side, high, reach }: { words: { rgba: Uint8ClampedArray; x: number; y: number; w: number; h: number }[]; side: number; high: number; reach: number }): Uint8Array {
+  const px = new Uint8Array(side * high);
+  for (const { rgba, x, y, w, h } of words) {
+    const d = distances(rgba, w, h, reach);
+    for (let j = 0; j < h && y + j < high; j++) px.set(d.subarray(j * w, (j + 1) * w), (y + j) * side + x);
+  }
+  return px;
+}
