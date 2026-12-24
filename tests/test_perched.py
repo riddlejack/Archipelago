@@ -57,3 +57,17 @@ def test_a_block_with_one_point_of_the_survey_on_it_is_no_tent():
     but = np.zeros(h.shape, bool)
     but[40, 28] = True
     assert cliffs.blunt(h, 1.0, but)[40, 28] == 6
+
+
+def test_a_small_roof_over_a_heap_of_rock_is_left_out():
+    import shapely
+    from types import SimpleNamespace as NS
+    from photocopy.buildings import _on_a_hump
+    from photocopy.raster import Grid
+    g = Grid(50, 100)
+    x, z = g.centres()
+    level, heap = np.zeros(x.shape, np.float32), np.clip(4 - np.hypot(x, z), 0, 4).astype(np.float32)
+    roof, there = shapely.box(-4, -3, 4, 3), lambda h: NS(grids=[g], ground=[h])
+    assert _on_a_hump(there(heap), {"class": "roof"}, roof)
+    assert not _on_a_hump(there(level), {"class": "roof"}, roof)
+    assert not _on_a_hump(there(heap), {"class": "house"}, roof)

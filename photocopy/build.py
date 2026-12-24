@@ -721,13 +721,17 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     near = w.data["near"]
     far, high = ndimage.distance_transform_edt(~sea) * g.cell, w.ground[0] + w.origin_elevation
     roads = [q for q in near.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
-    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
+    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", []) if not B._on_a_hump(w, q.props, q.geom)]
     drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
     drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
     free = (k == surface.PAVING) & up(cov == 50) & (told := surface.rasterize(drawn, fine) == 0) & up(far < 70)
     w.data["untold"] = told & up(far < 70)
     rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
     lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
+    # (nor does a drawn street go up a rock: what is steeper there than one can walk was never laid, unless it is a stair)
+    stairs_ = surface.rasterize([(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads if q.props.get("class") == "steps"], fine) > 0
+    by_rock = ndimage.distance_transform_edt(k != surface.ROCK) * fine.cell < 6
+    lost |= (k == surface.PAVING) & ~stairs_ & by_rock & up((cov == 50) & (far < 70)) & (ndimage.gaussian_filter(slope, 2.5 / fine.cell) > .45)
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
