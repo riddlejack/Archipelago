@@ -1,6 +1,8 @@
 // What floats over the world: photo prints standing where they were taken, and names on what has one.
 import * as THREE from 'three/webgpu';
 import type { PhotoDoc, WorldDoc } from './load';
+import { Horizon } from './horizon';
+import { OUT } from './roofs';
 import type { Terrain } from './terrain';
 
 const V = THREE.Vector3;
@@ -24,7 +26,7 @@ export function onto(w: number, h: number, q: [number, number][]): string | null
 }
 
 interface Print { d: PhotoDoc; img: HTMLImageElement; at: THREE.Vector3; q: THREE.Quaternion; hidden: number; shown: number }
-interface Name { e: HTMLElement; at: THREE.Vector3; kind: string; weight: number; clear: number; w: number }
+interface Name { e: HTMLElement; at: THREE.Vector3; kind: string; weight: number; clear: number; w: number; /** how far it stands out of what lies round it, metres */ tall: number }
 
 export class Marks {
   readonly root: HTMLElement;
@@ -55,7 +57,7 @@ export class Marks {
     const add = (name: string, kind: string, x: number, y: number, z: number, weight: number) => {
       const e = el('div', `name ${kind}`, this.root);
       e.textContent = name;
-      this.names.push({ e, at: new V(x, y, z), kind, weight, clear: 0, w: name.length * 6.6 + 14 });
+      this.names.push({ e, at: new V(x, y, z), kind, weight, clear: 0, w: name.length * 6.6 + 14, tall: -1 });
     };
     for (const p of doc.peaks ?? []) add(p.name, 'peak', p.x, p.y, p.z, 3 + (p.elevation ?? 0) / 4000);
     for (const s of doc.stories ?? []) if (s.title) add(s.title, 'spot', s.x, s.y + 2.2, s.z, 1.5);
@@ -95,7 +97,7 @@ export class Marks {
     this.names.forEach((m, i) => {
       const s = toScreen(m.at), d = m.at.distanceTo(cam.position);
       const reach = m.kind === 'peak' ? 60000 : m.kind === 'building' ? 5000 : 160;
-      const inside = this.labels && s[2] > 1 && d < reach && d > (m.kind === 'spot' ? 4 : 40) && s[0] > 20 && s[0] < w - 20 && s[1] > 30 && s[1] < h - 90;
+      const inside = this.labels && s[2] > 1 && d < reach && d > (m.kind === 'spot' ? 4 : 40) && s[0] > 20 && s[0] < w - 20 && s[1] > 30 && s[1] < h - 90 && (m.kind === 'spot' || (this.tall(m) / d) * h > 8 * 2 * Math.tan((cam.fov * Math.PI) / 360)); // (nor what is less than 8 pixels tall: a mound five kilometers off)
       if (inside && (n + i) % 10 === 0) m.clear = this.sees(cam.position, m.at) ? 1 : 0;
       if (inside && m.clear) list.push({ n: m, x: s[0], y: s[1], s: m.weight - Math.log10(d) * 0.8 });
       else m.e.style.opacity = '0';
@@ -113,12 +115,34 @@ export class Marks {
     }
   }
 
+  private tall(m: Name): number {
+    if (m.tall >= 0) return m.tall;
+    const { x, y, z } = m.at, round = m.kind === 'peak' ? 1200 : 0;
+    let sum = 0;
+    for (let k = 0; k < 8; k++) sum += this.land.height(x + round * Math.cos((k * Math.PI) / 4), z + round * Math.sin((k * Math.PI) / 4)) / 8;
+    return (m.tall = Math.max(0, y - sum));
+  }
+
   private sees(a: THREE.Vector3, b: THREE.Vector3): boolean {
     const n = 70;
     for (let i = 1; i < n; i++) {
       const t = (i / n) ** 1.6 * 0.985;
       if (a.y + (b.y - a.y) * t < this.land.height(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t) - 0.5) return false;
     }
+    // Houses hide a name too, all but the one it belongs to: that is what lies under it without a gap, for 25 metres, or for 70 where it is no higher than the name.
+    const roofs = Horizon.roofs, far = Math.hypot(b.x - a.x, b.z - a.z);
+    if (!roofs) return true;
+    for (let own = true, m = Math.min(far, far < 1 ? 0 : reach(a, b) * far); m > 3; m -= 3) {
+      const t = m / far, roof = roofs.roughly(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t), over = roof > a.y + (b.y - a.y) * t;
+      own &&= over && (far - m < 25 || (far - m < 70 && roof < b.y + 3));
+      if (over && !own) return false;
+    }
     return true;
   }
+}
+
+/** How far along the way from `a` to `b` the houses are known (roofs.ts looks 1200 metres out). */
+function reach(a: THREE.Vector3, b: THREE.Vector3): number {
+  const out = (p: number, q: number) => (Math.abs(q) <= OUT || p === q ? 1 : (Math.sign(q) * OUT - p) / (q - p));
+  return Math.max(0, Math.min(1, out(a.x, b.x), out(a.z, b.z)));
 }

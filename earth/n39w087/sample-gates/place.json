@@ -5,7 +5,7 @@
   "within": 320,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [39.16654, -86.52702], "bearing": 90, "when": "2025-10-24T16:30"},
+  "view": {"at": [39.16654, -86.526846], "bearing": 90, "tilt": 8, "when": "2025-10-24T16:30"},
   "world": true,
   "sources": [
     {"url": "https://www.flickr.com/photos/ben-smith/4035152001", "for": "west side in autumn, by Ben   Smith"},

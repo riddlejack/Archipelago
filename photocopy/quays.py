@@ -161,6 +161,8 @@ def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     if m is not None:
         if r == 0 and (rock := w.data.get("foreshore")) is not None:
             m = m & ~rock
+        if (wet := (w.data.get("wet") or {}).get(r)) is not None and wet.shape == m.shape:  # (nor is the bottom of a river laid with flagstones at a quay's foot)
+            m = m & ~wet
         # a rock that rises out of the made ground stays rock; the edge of a quay is steep too, but only a step wide
         steep = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], 1.5 / g.cell), g.cell)) > .5
         steep = ndimage.binary_opening(steep, iterations=max(1, round(2 / g.cell)))

@@ -374,12 +374,17 @@ def lay(w) -> None:
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(level, *k["p"].T) + 1.35), k["top"])
+    for a, b in zip(k["at"], k["at"][1:]):  # a quay runs level past a rock or a hut that the survey has behind it
+        if k["under"][a:b].mean() > .6 and b - a > 20:
+            usual = ndimage.median_filter(k["top"][a:b], min(61, (b - a) | 1), mode="nearest")
+            k["top"][a:b] = ndimage.gaussian_filter1d(np.where(k["top"][a:b] > usual + .35, usual, k["top"][a:b]), 1.5, mode="nearest")
     # a cliff has no even top: a wall built to hold up a street has
     k["good"] = (k["top"] - k["foot"] > LEAST) & (k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"]) > .6)
     for a, b in zip(k["at"], k["at"][1:]):
         if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > .09:
             k["good"][a:b] = False
     k["good"] &= ~_crag(w, g, k, survey)
+    _closed(k)
     if (rock := w.data.get("foreshore")) is not None:  # nor does anybody wall up the back of a rock
         behind = np.max([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .5
         for a, b in zip(k["at"], k["at"][1:]):
@@ -426,6 +431,22 @@ def lay(w) -> None:
     _met(w.data["embanked"])
     if w.data["embanked"]:
         w.note("quays and retaining walls", "surveyed" if fine else "inferred", "", f"{total:,.0f} m of wall, " + ("where the survey has the ground step up inside the town; their stone is the country's usual" if fine else "along the river's mapped banks inside the town, as high as the streets behind"))
+
+
+def _closed(k: dict, most: float = 9.0) -> None:
+    """A river's wall in a town goes on where the survey lost it for a few metres, behind a landing, a barge or a tree: as high there as on either side."""
+    for a, b in zip(k["at"], k["at"][1:]):
+        lab, n = ndimage.label(~k["good"][a:b])
+        for i in range(1, n + 1):
+            q = np.flatnonzero(lab == i) + a
+            if q[0] == a or q[-1] == b - 1 or not k["under"][q[0] - 1] or not k["under"][q[-1] + 1]:
+                continue
+            i0, i1 = q[0] - 1, q[-1] + 1
+            if np.linalg.norm(np.diff(k["p"][i0:i1 + 1], axis=0), axis=1).sum() > most or abs(k["top"][i0] - k["top"][i1]) > .8:
+                continue
+            for name in ("top", "foot"):
+                k[name][q] = np.interp(q, (i0, i1), (k[name][i0], k[name][i1]))
+            k["good"][q] = k["under"][q] = True
 
 
 def _met(runs: list, most: float = 3.0) -> None:
@@ -506,6 +527,29 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
     reach = np.where(v > 0, np.maximum(k["back"][i], over + 1.1), k["out"][i]) + .3
     inside = (np.abs(v) < reach) & k["good"][i]
     return np.where(inside, np.where(v > over, k["top"][i], k["foot"][i]), now), inside
+
+
+def again(w) -> None:
+    """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
+    there. It is taken away again, but where a way goes through."""
+    from scipy.spatial import cKDTree
+    k, g = w.data.get("ledges"), w.grids[0]
+    if not k or not k["good"].any():
+        return
+    v, band = _signed(k["lines"], g, 2.2)
+    if not band.any():
+        return
+    walls = shapely.STRtree([shapely.LineString(q) for q in k["lines"]])
+    ways = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    hit = np.unique(walls.query([f.geom for f in ways], predicate="crosses")[0]) if ways else []
+    if len(hit):
+        band &= surface.rasterize([(ways[i].geom.buffer(surface.width_of(ways[i]) / 2 + 1.5), 1) for i in hit], g) == 0
+    band &= (v < 1.3) & (v > -2)
+    x, z = g.centres()
+    far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    G = w.ground[0].copy()
+    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    w.ground[0] = G
 
 
 def sharp(w) -> None:
@@ -812,7 +856,7 @@ def raise_wall(j, M, look, rng):
         _arcade(M, ln, y1, y0)
     elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
         _fenders(j, M, ln, y1, float(np.max(y0)))
-    elif j.family.skin == fa.RUBBLE:
+    elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)
     if j.tags.get("kept") and not j.tags["rail"]:
         _railing(M, ln, y1 + rail)

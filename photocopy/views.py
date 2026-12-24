@@ -284,6 +284,19 @@ def _name(w, yaw, water, f, held: float = 0) -> str:
     return f"Across the water, {way}" if water > .25 else f"Looking {way}"
 
 
+def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
+    """How far one looks up from a spot where nobody has said: a little, or as far as takes in the top of a great building that stands before one."""
+    up = 0.0
+    for f in w.data["near"].get("building", []):
+        h = float(f.props.get("height") or 0)
+        if h > 40 and f.name:
+            c = f.geom.centroid
+            d = math.hypot(c.x - x, c.y - z)
+            if d > 20 and _between(math.degrees(math.atan2(c.x - x, z - c.y)) % 360, yaw) < 12:
+                up = max(up, math.degrees(math.atan2(float(w.height(c.x, c.y)[0]) + h - y, d)))
+    return round(min(max(3.0, up / 2), 20.0), 1)
+
+
 def told(w) -> tuple[list[dict], list[dict]]:
     """The views people chose for places of the shared world: of those the spot lies in, and of those close by. `w.data["places"]` holds the places, the nearest last."""
     here, by = [], []
@@ -295,7 +308,8 @@ def told(w) -> tuple[list[dict], list[dict]]:
         r = math.hypot(x, z)
         if not w.grids[0].contains(x, z, 10):
             continue
-        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(float(w.height(x, z)[0]) + v.get("up", EYE), 2), yaw=float(v.get("bearing", 0)), pitch=float(v.get("tilt", 3)), score=9.0, told=True)
+        y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
+        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True)
         if math.hypot(*w.frame.xz(*q["at"])) < q["within"]:
             here.append(one)
         elif r < 380:
