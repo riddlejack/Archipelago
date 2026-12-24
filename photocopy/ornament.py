@@ -649,7 +649,7 @@ def clock(M, c, d, y, r, dark=False, fine=True):
     N = (n[0], 0, n[1])
     A = [-i * TAU / k for i in range(k)]
     disc = lambda rr, q, kind: M.face([P(t, rr, q) for t in A], N, kind)
-    disc(r * 1.1, 0.10, IRON if not dark else GILT)
+    disc(r * 1.06, 0.10, (IRON if r <= 1 else TRIM) if not dark else GILT)  # a great one sits in a frame of stone
     disc(r, 0.115, IRON if dark else TRIM)
     if not fine:
         return
