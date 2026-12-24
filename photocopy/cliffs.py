@@ -1290,7 +1290,8 @@ def hung(w) -> np.ndarray | None:
     h = ndimage.gaussian_filter(w.ground[0], .8 / g.cell)
     slope, hollow = np.hypot(*np.gradient(h, g.cell)), ndimage.gaussian_filter(w.ground[0], 5 / g.cell) - h
     clump = ndimage.gaussian_filter(rng.standard_normal(h.shape), 2.5 / g.cell)
-    lush = np.maximum(lush, np.median(lush[face]))  # (round the walls under a town it saw roofs)
+    open_ = (slope < .9) & (w.ground[0] + w.origin_elevation > 3)
+    lush = np.maximum(lush, max(np.median(lush[face]), np.percentile(lush[open_], 75) if open_.any() else 0))  # (round the walls under a town it saw roofs: then what the hills about it wear)
     likely = np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [.7, 1.5, 2.6], [.34, .2, .03]) * np.interp(hollow, [-.6, .6], [.4, 1.7]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.2, .7], [.05, 1.6])
     # (its upper third is grown over from the land behind the brink, down every ledge; lower the rock is bare)
     wide = int(30 / g.cell) | 1
@@ -1298,48 +1299,58 @@ def hung(w) -> np.ndarray | None:
     share = np.kron((h[::4, ::4] - low) / np.maximum(top - low, 4), np.ones((4, 4), np.float32))[:h.shape[0], :h.shape[1]]
     share = ndimage.gaussian_filter(share, 4)
     likely = likely * np.interp(share, [.35, .6, .8], [.7, 1.2, 3.2])
-    likely = np.maximum(likely, .26 * np.interp(share, [.6, .82], [0, 1]) * np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [1.6, 3.4], [1, .3]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.7, .3], [.1, 1]))
+    likely = np.maximum(likely, .5 * np.interp(share, [.55, .82], [0, 1]) * np.interp(lush, [.35, .75], [0, 1]) * np.interp(slope, [1.6, 3.4], [1, .3]) * np.interp(clump / max(float(clump.std()), 1e-6), [-.7, .3], [.1, 1]))
+    w.data["hangs"] = np.stack([top, low, np.interp(lush[::4, ::4], [.35, .75], [0, 1])]).astype(np.float32)
     if sea is not None and sea.any():  # (nothing with leaves stands in the spray)
         likely = likely * np.interp(h + w.origin_elevation, [6, 16], [0, 1])
-    w.data["hanging"] = np.where(face, likely, 0).astype(np.float32)
     return face & (rng.random(h.shape) < likely)
 
 
 def perched(w, most: int = 9000) -> np.ndarray | None:
-    """The same bushes on the face of the rock itself, which stands out before the ground and hid nearly all of them: rows like those of `w.data["trees"]`, as many to a square metre of wall as
-    `hung` found likely there, the most on its ledges. How tall each is, is inferred."""
+    """The same bushes on the face of the rock itself, which stands out before the ground: rows like those of `w.data["trees"]`, held to the height they are given. The land behind a brink
+    grows on down its wall: over most of the upper third, on the ledges and in the clefts under it, hardly at the foot. How tall each is, is inferred; the nearest come first."""
     from scipy.spatial import cKDTree
     from . import trees
-    T, likely, g = w.data.get("trees"), w.data.get("hanging"), w.grids[0]
-    if T is None or not len(T) or likely is None or not w.data.get("cliffs"):
+    T, hangs, g = w.data.get("trees"), w.data.get("hangs"), w.grids[0]
+    if T is None or not len(T) or hangs is None or not w.data.get("cliffs"):
         return None
     rng, at, up = np.random.default_rng(41), [], []
+    turn = rng.normal(size=(5, 3)) * np.array([[.22], [.3], [.45], [.7], [1.1]])
     for p, N, _, _, Q in w.data["cliffs"]:
         on = g.contains(p[:, 0], p[:, 2], 2)
         if not on.any():
             continue
-        i, j = (np.clip(((p[:, k] - c + g.half) / g.cell).astype(int), 0, g.n - 1) for k, c in ((2, g.cz), (0, g.cx)))
-        d = p[Q].astype(float)
+        p = p.astype(float)
+        i, j = (np.clip(((p[:, k] - c + g.half) / g.cell / 4).astype(int), 0, hangs.shape[1] - 1) for k, c in ((2, g.cz), (0, g.cx)))
+        top, low, green = hangs[:, i, j].astype(float)
+        d = p[Q]
         each = np.linalg.norm(np.cross(d[:, 2] - d[:, 0], d[:, 3] - d[:, 1]), axis=1).sum() / 2 / len(p)  # square metres of wall to a point
         n = N[:, :3] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1, keepdims=True), 1e-6)
-        m = on & (rng.random(len(p)) < likely[i, j] * each * 4.5 * np.interp(n[:, 1], [-.1, .1, .6], [0, .7, 1.7]))
-        at.append(p[m].astype(float)), up.append(n[m])
+        share = (p[:, 1] - low) / np.maximum(top - low, 4)
+        clump = np.sin(p @ turn.T + np.arange(5)).sum(1) / 1.6 + np.interp(share, [.3, .9], [-.9, .9]) + np.interp(n[:, 1], [-.1, .15, .6], [-1.5, 0, 1.4])
+        likely = np.interp(share, [.2, .55, .85], [.02, .08, .6]) * np.interp(clump, [-.1, .9], [0, 1]) * green
+        if w.data.get("ocean"):  # (nothing with leaves stands in the spray)
+            likely = likely * np.interp(p[:, 1] + w.origin_elevation, [6, 16], [0, 1])
+        m = on & (rng.random(len(p)) < likely * each)
+        at.append(p[m]), up.append(n[m])
     if not at or not sum(map(len, at)):
         return None
     at, up = np.concatenate(at), np.concatenate(up)
-    k = rng.permutation(len(at))[:4 * most]
+    k = rng.permutation(len(at))
+    k = k[np.argsort(np.hypot(at[k, 0], at[k, 2]) // 60, kind="stable")][:4 * most]
     at, up = at[k], up[k]
-    h = .6 + 1.7 * rng.random(len(at)) ** 1.7
+    h = .7 + 2.1 * rng.random(len(at)) ** 1.5
     near, dead, keep = cKDTree(at), np.zeros(len(at), bool), []
     for a in range(len(at)):  # crown to crown
         if not dead[a]:
             keep.append(a)
-            dead[near.query_ball_point(at[a], .55 * h[a])] = True
+            dead[near.query_ball_point(at[a], .6 * h[a])] = True
     at, up, h = (q[keep[:most]] for q in (at, up, h))
     row = np.zeros((len(at), T.shape[1]), np.float32)
     lies = np.clip(up[:, 1], 0, 1)
     row[:, 0], row[:, 2] = at[:, 0] + up[:, 0] * .2 * h, at[:, 2] + up[:, 2] * .2 * h
-    row[:, 1], row[:, 3], row[:, 4], row[:, 5] = at[:, 1] - (.5 - .4 * lies) * h, h, h * rng.uniform(.6, .95, len(h)), trees.SHRUB
+    row[:, 1], row[:, 3], row[:, 4], row[:, 5] = at[:, 1] - (.5 - .4 * lies) * h, h, h * rng.uniform(.45, .8, len(h)), trees.SHRUB
+    row[:, 9:10] = trees.HELD
     upright._like(T, row, rng)
     return row
 

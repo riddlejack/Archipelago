@@ -66,7 +66,8 @@ const bar = el('i', {}), rule = el('div', { class: 'rule', 'aria-hidden': 'true'
 
 const name = el('h2', {}), status = el('p', {}), ride = el('button', { type: 'button', class: 'tool', title: 'Ride along the streets', onclick: () => void along() }, icon('ride'), el('span', {}, 'Ride'));
 /** What to call a spot that was only pointed at: the town it lies in. */
-const called = (): string => { const p = app?.doc.place; return now?.spot.name || plain(p?.neighborhood ?? p?.locality ?? p?.county ?? ''); };
+const spoken = (p?: { neighborhood?: string; locality?: string; county?: string }): string => [p?.neighborhood, p?.locality ?? p?.county].filter((v, i, l) => v && l.indexOf(v) === i).join(', ');
+const called = (): string => now?.spot.name || plain(spoken(app?.doc.place));
 const better = new Better(() => app, () => ({ name: called(), where: now?.where ?? '', lat: anchor().lat, lon: anchor().lon, link: address(app).replace(/#.*$/, ''), again: !!now?.work }), (open) => { document.body.toggleAttribute('data-better', open); stage.shown?.contentDocument?.body.toggleAttribute('data-side', open); call.setAttribute('aria-expanded', String(open)); });
 const call = el('button', { type: 'button', class: 'main', 'aria-expanded': 'false', onclick: () => better.show(!better.open) }, 'Make it better');
 const share = el('button', { type: 'button', class: 'tool', title: 'Copy a link to exactly this view', onclick: () => void send() }, icon('share'), el('span', {}, 'Share'));
@@ -282,7 +283,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     await wait(calm ? 0 : 260);
     if (gone()) return;
     a.run();
-    me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && l.indexOf(v) === i).join(', ');
+    me.where ||= [a.doc.place.locality ?? a.doc.place.county, a.doc.place.region, a.doc.place.country].filter((v, i, l) => v && v !== spot.name && !spot.name.endsWith(`, ${v}`) && l.indexOf(v) === i).join(', ');
     title();
     await cross();
     if (gone()) return;
@@ -328,8 +329,8 @@ stage.onOver = (a) => {
   original = null;
   const s = a.doc.anchor;
   if (stage.shown) dress(stage.shown);
-  now = { spot: { name: '', lat: s.lat, lon: s.lon }, where: [a.doc.place.locality ?? a.doc.place.county, a.doc.place.country].filter((v, i, l) => v && l.indexOf(v) === i && (i || a.doc.place.neighborhood)).join(', '), stop: new AbortController(), world: places.world(s), work: places.work(s) };
-  now.spot.name = plain(now.work?.name ?? a.doc.place.neighborhood ?? a.doc.place.locality ?? a.doc.title ?? '');
+  now = { spot: { name: '', lat: s.lat, lon: s.lon }, where: a.doc.place.country ?? '', stop: new AbortController(), world: places.world(s), work: places.work(s) };
+  now.spot.name = plain(now.work?.name ?? (spoken(a.doc.place) || (a.doc.title ?? '')));
   history.replaceState(null, '', address(a));
   title();
   better.clear();

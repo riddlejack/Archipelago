@@ -715,6 +715,12 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
+    # a scrap of floor on top of a rock, with no way to it, is the rock's own pale top
+    paved = np.isin(k, (surface.PAVING, surface.ASPHALT)) & ~lost
+    lab, n = ndimage.label(paved)
+    if n:
+        ours = np.bincount(lab.ravel(), (paved & ~free).ravel(), n + 1)
+        lost |= free & paved & ((np.bincount(lab.ravel(), minlength=n + 1) * fine.cell**2 < 150) & (ours * fine.cell**2 < 2))[lab]
     if lost.any():
         wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
         if wild.any():
@@ -1534,7 +1540,8 @@ def _hour(w: World, log):
     """Where nobody asked for an hour, the one of that day with the sun on what the first view shows."""
     def cloud(t):
         try:
-            return (weather.at(w.frame.lat, w.frame.lon, t)[0].get("cloud_cover_low") or 0) / 100
+            h = weather.at(w.frame.lat, w.frame.lon, t)[0]
+            return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
         except net.Unavailable:
             return 0.0
     if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
