@@ -162,6 +162,19 @@ def quiet(r: Rock, shape, colour):
     r.h, r.tilt, r.col = r.h * shape, [t * shape for t in r.tilt], r.col ** colour
 
 
+def dull(r: Rock, most=1.3):
+    """Shells, salt and lichen that shine out of a scan, taken most of the way down: up a whole cliff they would be a sprinkling of white dots."""
+    r.col = np.where(r.col > most, most + (r.col - most) * .25, r.col).astype(F)
+
+
+def grime(r: Rock, much, wide=(.006, .025, .08)):
+    """Dust, damp and what lives on them keep to the hollows, and edges are rubbed clean: what shows a rock's shape on a day without sun. `wide` are the
+    breadths of the hollows it is looked for in, metres."""
+    on = sum(np.tanh((r.h - (low := r.s.blur(r.h, w))) / max(float((r.h - low).std()), 1e-6) / 1.5) for w in wide)
+    on -= on.mean()
+    r.dye(np.exp(much * on)[..., None] * (1 + .25 * much * np.minimum(on, 0)[..., None] * c(-.4, .1, .9)), np.ones_like(on))
+
+
 def sheets(r: Rock, each, deep, share=.35):
     """Whole planes that peel: here and there a sheet some hands thick is gone, or one more is left, and its edge is sharp, in straight runs and corners."""
     s = r.s
@@ -309,8 +322,9 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
     wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .6, .45), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
     other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .6, .45), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
-    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14), pits(r, .016, .006, .010, .10), crust(r, .34, .005, .6))),
-    skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: quiet(r, 1, .4)),
+    # (it breaks in facets a hand to an arm across, with lumps and dry joints between: an even skin with thin lines in it was plaster)
+    block=(rock(scan, "rock_face_04", grey=.4), 1.1, lambda r: (dull(r), quiet(r, 1.8, 1.4), beds(r, .3, .03, spread=.8, slot=.05, fine=.12, tint=.09), pits(r, .03, .008, .006, .16), crust(r, .3, .004, .6), grime(r, .22))),
+    skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: (quiet(r, 1, .5), grime(r, .10, (.0015, .006)))),
 ))
 
 kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dachstein", "dachstein limestone", "reef", "micrit", "marble", "massive limestone", "platform carbonate", "jurassic limestone", "triassic limestone", "cretaceous limestone", "devonian limestone", "carboniferous limestone", "mississippian limestone"], (.37, .365, .345), .8, dict(

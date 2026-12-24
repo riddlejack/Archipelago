@@ -43,7 +43,8 @@ export class RockLight extends THREE.PhysicalLightingModel {
     const l = clamp(dot(normalView, lightDirection), 0, 1).toVar(), v = clamp(dot(normalView, positionViewDirection), 0, 1), s = dot(lightDirection, positionViewDirection).sub(l.mul(v)).toVar();
     reflectedLight.directDiffuse.addAssign(sun.mul(shade).mul(lit).mul(own).mul(l).mul(s.div(select(s.greaterThan(0), max(max(l, v), 0.05), float(1))).mul(B).add(A - 1)).div(Math.PI));
     const out = normalize(transformNormalToView(wall)).toVar();
-    const sees = clamp(dot(normalView, out).oneMinus().mul(0.5).add(float(open).oneMinus().mul(0.5)), 0, 0.75);
+    // (what closes a small hollow is its own two sides, which lie half in it themselves: they give back a part of the sky they take, not all of it)
+    const sees = clamp(dot(normalView, out).oneMinus().mul(0.5).add(float(open).oneMinus().mul(open).mul(0.5)), 0, 0.75);
     const there = max(dot(out, lightDirection), 0).mul(0.7).add(0.1).mul(mix(float(ABOUT), float(1), shade)); // some of the wall about has its own shadows on it
     const about = mix(vec3(dot(rock, vec3(0.2126, 0.7152, 0.0722))), rock, TINT);
     reflectedLight.directDiffuse.addAssign(sun.mul(there).mul(sees).mul(about).mul(own).div(Math.PI));
