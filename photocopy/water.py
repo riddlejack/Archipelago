@@ -468,6 +468,12 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
         return None
     share = np.tensordot(np.linalg.inv(M), np.stack([green - water[0], red - water[1]]), 1)
     bar = calm & (ndimage.gaussian_filter(share.clip(0, 1).sum(0), 2 / g.cell) > .5)
+    # Through a town a river runs from wall to wall. What looks like stones there is the shade of the quays, trees over the parapet, or silt in the water.
+    roofs = surface.rasterize([(f.geom, 1) for f in (w.data.get("near") or {}).get("building", []) if f.geom.area > 0], g) > 0
+    if roofs.any():
+        k = int(320 / g.cell) | 1
+        built = ndimage.uniform_filter(roofs.astype(np.float32), k) / np.maximum(1 - ndimage.uniform_filter(run.astype(np.float32), k), .25)
+        bar &= built < .16
     # a pixel's worth of stones is a guess; and the river goes through, whatever the light says
     bar = ndimage.binary_opening(bar, iterations=max(1, int(3 / g.cell)))
     lab, n = ndimage.label(bar)
@@ -481,6 +487,7 @@ def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:
     bar &= ~_thread(run, bar, share.sum(0), g.cell)
     # Somebody drew these banks with a few straight strokes. Where a river lays stones it lays them in spits and coves.
     steep = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], 2 / g.cell), g.cell)) > .35
+    calm &= built < .16 if roofs.any() else True
     spits = run & (ndimage.distance_transform_edt(run & ~bar) * g.cell < _rough(g, run.shape) * 1.6)
     return bar | (spits & calm & ~ndimage.binary_dilation(steep, iterations=max(1, int(3 / g.cell))))
 

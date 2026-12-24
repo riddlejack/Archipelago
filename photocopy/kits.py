@@ -84,8 +84,11 @@ def _mesh(w: Built) -> dict:
     o = w.bin(b["origin"], np.float32, 4)
     who = w.bin(b["building"], np.uint16).astype(int)
     P = w.bin(b["position"], np.uint16, 3, True) * o[who, 3:4] + o[who, :3]
+    back = np.concatenate([np.arange(b["count"]), w.bin(b["flanks"], np.uint16).astype(int)]) if b.get("flanks") else np.arange(b["count"])  # (flanks.py)
+    who, rows = back[who], w.bin(b["rows"], np.float32, B.ROW)[:b["shop_row"] or None].copy()
+    rows[:, 0] = back[rows[:, 0].astype(int)]
     return dict(P=P, N=w.bin(b["normal"], np.int8, 3) / 127.0, kind=w.bin(b["kind"], np.uint8), who=who, tri=w.bin(b["index"], np.uint32, 3).astype(int),
-                rows=w.bin(b["rows"], np.float32, B.ROW)[:b["shop_row"] or None], facts=w.bin(b["facts"], np.float32, b["stride"]),
+                rows=rows, facts=w.bin(b["facts"], np.float32, b["stride"])[:b["count"]],
                 items=w.bin(b["items"], np.float32, 12) if b.get("items") else np.zeros((0, 12), np.float32))
 
 
