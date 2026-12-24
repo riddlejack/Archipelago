@@ -1,6 +1,6 @@
 // At a service everybody has the order of it with them. It lies on the lap, under the right hand.
 import * as THREE from 'three/webgpu';
-import { attribute, cameraPosition, float, mix, normalize, positionLocal, smoothstep, step, vec3 } from './nodes';
+import { attribute, cameraPosition, float, mix, normalize, positionLocal, smoothstep, step, vec2, vec3 } from './nodes';
 import { solid } from './casters';
 import { GRIP_ALONG, GRIP_OUT } from './person-acts';
 import { hash } from './roads';
@@ -10,7 +10,7 @@ import type { People, PersonAt } from './people';
 const HAND = BONE.HAND_L + 1, MOST = 90, REACH = 16;
 /** Its size, metres, and how thick it is. */
 const WIDE = 0.148, LONG = 0.210, THICK = 0.0035;
-const HELD = /vestment|bishop|choir|formal/, FLAT = /^sit(Lap|Rest|Knees)?$/;
+const HELD = /vestment|bishop|choir|formal/, FLAT = /^sit(LapW?|RestW?|Turn|Knees)?$/;
 
 /** Shut, its back at -x, a little fuller there than where it opens; bent over the leg it lies on. */
 function shape(): THREE.BufferGeometry {
@@ -34,9 +34,11 @@ export class Leaflets {
 
   constructor(private readonly people: People) {
     const paper = solid(new THREE.MeshStandardNodeMaterial({ roughness: 0.7, metalness: 0 })), p = attribute('position', 'vec3');
-    // white, with a picture on its cover and a line of print under it
-    const inside = (x: number, z: number, w: number, h: number) => step(p.x.sub(x).abs(), w).mul(step(p.z.sub(z).abs(), h)), print = inside(0.004, 0.074, 0.040, 0.0035).add(inside(0.004, 0.084, 0.026, 0.002));
-    paper.colorNode = mix(mix(vec3(0.70, 0.69, 0.65), vec3(0.34, 0.25, 0.12), inside(0.004, -0.014, 0.050, 0.066).mul(smoothstep(0.02, 0.10, p.z.add(p.x.mul(0.7)).abs().add(0.03))).mul(0.8)), vec3(0.12, 0.10, 0.09), print.mul(float(0.8)));
+    // white, with a band of red at its head, a painting in dark gold and blue, and three lines of print
+    const inside = (x: number, z: number, w: number, h: number) => step(p.x.sub(x).abs(), w).mul(step(p.z.sub(z).abs(), h)), print = inside(0.004, 0.068, 0.044, 0.0032).add(inside(0.004, 0.077, 0.030, 0.0022)).add(inside(0.004, 0.086, 0.036, 0.0014));
+    const halo = smoothstep(0.004, 0, vec2(p.x.sub(0.004), p.z.add(0.040)).length().sub(0.020)), robed = smoothstep(0.004, 0, p.x.sub(0.004).abs().sub(p.z.add(0.040).mul(0.42).clamp(0, 0.034)));
+    const painting = mix(mix(vec3(0.33, 0.22, 0.07), vec3(0.72, 0.50, 0.16), halo), vec3(0.08, 0.12, 0.30), robed.mul(0.9));
+    paper.colorNode = mix(mix(mix(vec3(0.70, 0.69, 0.65), painting, inside(0.004, -0.014, 0.050, 0.066)), vec3(0.34, 0.03, 0.04), inside(0, -0.094, 0.074, 0.008)), vec3(0.10, 0.08, 0.08), print.mul(float(0.85)));
     // robes heave under it: it is drawn a little nearer, so that none comes through
     paper.positionNode = positionLocal.add(normalize(cameraPosition.sub(positionLocal)).mul(0.016));
     this.mesh = new THREE.InstancedMesh(shape(), paper, MOST);

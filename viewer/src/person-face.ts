@@ -150,9 +150,9 @@ export function paintHead(B: Bare): void {
       c.assign(mix(c, hair.mul(strand.mul(0.9).add(0.35)), thick.mul(0.9))); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
       if (near) slope.assign(vec2(strand.sub(0.5).mul(1.0), 0).mul(thick));
       // brows: so many of their hairs as somebody has
-      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.16).add(0.23), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), max(m.r, texture(kit.marks, vec2(u.mul(0.5), uv.y.add(bush.mul(0.004).add(0.003)))).r)).mul(mix(float(0.98), float(0.66), max(few, smoothstep(0.75, 0.95, age).mul(female)))).toVar();
+      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.16).add(0.23), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), max(m.r, texture(kit.marks, vec2(u.mul(0.5), uv.y.add(bush.mul(0.003).add(0.002)))).r.mul(mix(float(0.75), float(1), wide)))).mul(mix(float(0.98), float(0.66), max(few, smoothstep(0.75, 0.95, age).mul(female)))).toVar();
       rough.assign(mix(rough, float(0.80), brow)); kinds.x.mulAssign(oneMinus(brow));
-      c.assign(mix(c, mix(hair.mul(0.42), c.mul(0.35), 0.08), brow.mul(mix(smoothstep(least, 0.80, m.r).mul(0.10).add(0.90), float(0.98), wide))));
+      c.assign(mix(c, mix(hair.mul(0.42), c.mul(0.35), 0.08), brow.mul(mix(smoothstep(least, 0.80, m.r).mul(0.24).add(0.70), float(0.98), wide))));
       if (near) {
         // furrows and folds are as deep as they are dark
         const g = vec3(0.3, 0.6, 0.1), over = (du: number, dv: number): N => dot(mix(tile(female, du, dv), tile(female.add(2), du, dv), old), g), deep = mix(float(0.7), float(2.0), old).mul(oneMinus(few.mul(0.8))).mul(oneMinus(thick)).mul(smoothstep(0.0022, 0.0006, w));
@@ -209,12 +209,12 @@ export function paintHead(B: Bare): void {
     }
   }).ElseIf(kind.lessThan(1.5), () => {
     const d = uv.sub(0.5).mul(2).toVar(), on = x.xy.sub(0.5).mul(2).toVar(), r = length(d).toVar(), soft = near ? w.mul(45).add(0.015) : float(0.08), h = l(7).w, turn = d.x.atan(d.y).mul(3.2);
-    const brown = mix(vec3(0.050, 0.022, 0.010), vec3(0.095, 0.045, 0.018), own(seed, 8.3)), pale = mix(vec3(0.085, 0.120, 0.150), vec3(0.105, 0.100, 0.045), fract(seed.mul(3.1))), iris = select(h.greaterThan(0.5).or(fract(seed.mul(7.3)).lessThan(0.55)), brown.mul(dark.mul(-0.45).add(1)), pale);
+    const brown = mix(vec3(0.050, 0.022, 0.010), vec3(0.095, 0.045, 0.018), own(seed, 8.3)), pale = mix(vec3(0.042, 0.062, 0.080), vec3(0.060, 0.055, 0.024), fract(seed.mul(3.1))), iris = select(h.greaterThan(0.5).or(fract(seed.mul(7.3)).lessThan(0.55)), brown.mul(dark.mul(-0.45).add(1)), pale);
     const ray = near ? noise(vec2(turn, r.mul(0.7).add(seed))).b.mul(1.1).add(0.42) : float(1);
     // the white is not white: duller with age and in the dark-skinned, redder toward the corners
     c.assign(mix(vec3(0.40, 0.365, 0.345), vec3(0.32, 0.27, 0.235), max(dark.mul(0.8), smoothstep(0.45, 0.9, age))).mul(mix(vec3(1), vec3(0.88, 0.58, 0.50), smoothstep(0.50, 0.85, abs(on.x)))));
-    c.assign(mix(c, iris.mul(ray).mul(smoothstep(0.50, 0.38, r).mul(0.80).add(0.20)).mul(d.y.mul(-0.9).add(1)), smoothstep(soft.add(0.475), float(0.475).sub(soft), r)));
-    c.assign(mix(c, vec3(0.003), smoothstep(soft.add(0.165), float(0.165).sub(soft), r)));
+    c.assign(mix(c, iris.mul(ray).mul(smoothstep(0.50, 0.33, r).mul(0.88).add(0.12)).mul(d.y.mul(-0.9).add(1)), smoothstep(soft.add(0.475), float(0.475).sub(soft), r)));
+    c.assign(mix(c, vec3(0.003), smoothstep(soft.add(0.20), float(0.20).sub(soft), r)));
     // in the shade of the upper lid and its lashes, and in the corners
     c.mulAssign(mix(float(1), float(0.30), smoothstep(0.02, 0.46, on.y))); c.mulAssign(mix(float(1), float(0.55), smoothstep(0.45, 0.80, abs(on.x))));
     // the sky in it
