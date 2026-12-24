@@ -25,6 +25,19 @@ const leaves = (k: Soft, near: boolean, x: number, y: number, z: number, h: numb
   }
 };
 
+/** Crates of bottles in piles: where each stands, how many are in it, and which of two colours it has. */
+const stacks = (k: Soft, near: boolean, piles: [number, number, number][]): void => piles.forEach(([x, n, two]) => {
+  for (let q = 0; q < n; q++) {
+    const y = q * 0.27, own = (q + n) % 4 === 3 ? 1 - two : two;
+    if (own) k.dye2(WHITE, 0.5); else k.dye(WHITE, 0.5);
+    if (!near) { k.box(0.41, 0.26, 0.31, x, y + 0.13, 0.3); continue; }
+    for (const [a, b, w, d] of [[0, 0.15, 0.4, 0.02], [0, -0.15, 0.4, 0.02], [0.2, 0, 0.02, 0.3], [-0.2, 0, 0.02, 0.3]]) k.soft(w, 0.09, d, x + a, y + 0.06, 0.3 + b, 0.006).soft(w, 0.05, d, x + a, y + 0.225, 0.3 + b, 0.006);
+    for (const a of [-0.19, 0.19]) for (const b of [-0.14, 0.14]) k.soft(0.03, 0.25, 0.03, x + a, y + 0.125, 0.3 + b, 0.005);
+    k.own(two ? 0x5a3a1a : 0x2f4a2a, 0.25);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.turned([[0.034, y + 0.02], [0.034, y + 0.17], [0.013, y + 0.22], [0.013, y + 0.262], [0, y + 0.264]], x - 0.14 + i * 0.093, 0.21 + j * 0.09, 8);
+  }
+});
+
 /** Each stands with its back at z 0.1, on the wall's side, and is about 1.3 m wide. */
 const WARES = {
   /** fruit and greens in crates on a stand that slopes to the street */
@@ -47,7 +60,7 @@ const WARES = {
     const n = near ? 17 : 6;
     for (let i = 0; i < n; i++) {
       const x = -0.56 + (1.12 * i) / (n - 1), long = 0.62 + 0.42 * rnd(i, 3), wide = 0.2 + 0.05 * rnd(i, 4), turn = (rnd(i, 5) - 0.5) * 0.35, hue = DYES[Math.floor(rnd(i >> 1, 6) * DYES.length)];
-      k.own(hue, 0.95);
+      if (i % 5 < 2) k.dye(WHITE, 0.95); else if (i % 5 === 3) k.dye2(WHITE, 0.95); else k.own(hue, 0.95); // (some in colours of that rail's own)
       for (const e of [-1, 1]) k.skin(near ? 4 : 1, near ? 5 : 1, (u, v) => { const q = (u - 0.5) * 2, w = wide * (0.55 + 0.45 * Math.min(1, v * 5)); return [x + e * (near ? 0.022 : 0.06) * (1 - 0.7 * q * q) + q * turn * 0.2, 1.46 - 0.07 * Math.abs(q) * (v < 0.3 ? 1 : 0.4) - v * long, 0.38 + q * w + 0.012 * Math.sin(v * 9 + i)]; });
     }
   }, 22, 130, 0.85, 1.1, 40),
@@ -72,11 +85,9 @@ const WARES = {
     for (let q = 0; q < 3; q++) { const x = -0.2 + q * 0.13; k.own(0xb0854a, 0.8).bar([[x, 0.05, 0.42], [x - 0.04, 1.32, 0.13]], 0.011, 0.011, near ? 6 : 3).own(LOUD[(q * 3) % 7], 0.9).soft(0.09, 0.2, 0.05, x, 0.1, 0.42, 0.01); }
     for (let q = 0; q < (near ? 5 : 1); q++) { const y = near ? q * 0.07 : 0.12; k.own(q % 2 ? 0xc4231c : 0x1f63b8, 0.42).soft(0.28, 0.02, 0.28, 0.2, 0.26 + y, 0.66, 0.008); if (!q) for (const a of [-0.13, 0.13]) for (const b of [-0.13, 0.13]) k.bar([[0.2 + a * 1.15, 0, 0.66 + b * 1.15], [0.2 + a * 0.9, 0.26, 0.66 + b * 0.9]], 0.018, 0.016, near ? 6 : 3); }
   }, 20, 110, 0.45, 0.9, 35),
-  /** crates of bottles, one on the other, and packs of water */
-  cases: () => gear((k, near) => {
-    [[-0.42, 4, 0xb3261e], [0.02, 3, 0x1f4f9a], [0.45, 2, 0xd9a41e]].forEach(([x, n, hue]) => { for (let q = 0; q < n; q++) { const y = q * 0.27; k.own(hue, 0.5); if (near) { for (const [a, b, w, d] of [[0, 0.15, 0.4, 0.02], [0, -0.15, 0.4, 0.02], [0.2, 0, 0.02, 0.3], [-0.2, 0, 0.02, 0.3]]) k.soft(w, 0.09, d, x + a, y + 0.06, 0.3 + b, 0.006).soft(w, 0.05, d, x + a, y + 0.225, 0.3 + b, 0.006); for (const a of [-0.19, 0.19]) for (const b of [-0.14, 0.14]) k.soft(0.03, 0.25, 0.03, x + a, y + 0.125, 0.3 + b, 0.005); k.own(0x2f4a2a, 0.25); for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) k.turned([[0.034, y + 0.02], [0.034, y + 0.17], [0.013, y + 0.22], [0.013, y + 0.262], [0, y + 0.264]], x - 0.14 + i * 0.093, 0.21 + j * 0.09, 8); } else k.box(0.41, 0.26, 0.31, x, y + 0.13, 0.3); } });
-    k.own(0xa9c4d6, 0.2).soft(0.36, 0.3, 0.26, 0.5, 0.15, 0.66, 0.04);
-  }, 18, 100, 0.5, 0.9, 35),
+  /** crates of bottles, one on the other */
+  cases: () => gear((k, near) => stacks(k, near, [[-0.42, 4, 0], [0.02, 3, 1], [0.45, 2, 0]]), 18, 100, 0.5, 0.9, 35),
+  few: () => gear((k, near) => stacks(k, near, [[-0.2, 2, 0], [0.24, 1, 1]]), 18, 100, 0.3, 0.7, 35),
   /** a board that folds, with chalk on it */
   board: () => gear((k, near) => {
     for (const e of [-1, 1]) {
@@ -110,8 +121,8 @@ const MUCH: Record<string, number> = {
   'IN PK BD NP LK MM TH VN KH LA ID PH MY EG SD MA DZ TN YE IQ SY IR AF JO PS LB NG GH SN CI ML BF BJ TG NE TD CM CD CG AO ET ER SO KE UG TZ RW BI MZ MG ZM MW HT GT HN BO PE EC GN SL LR GM': 0.85,
   'CN TW HK MO TR UZ TJ TM KG AZ GE AM MX CO VE SV NI PY DO CU': 0.65, 'JP KR IT ES PT GR FR BE NL MT CY AL MK BA RS BG RO BR': 0.5, 'GB IE DE AT CH LU DK PL CZ SK HU SI HR UA': 0.38, 'US CA AU NZ ZA AR CL UY SE NO FI IS EE LV LT IL SG': 0.28, 'AE QA KW BH SA OM RU KZ BY': 0.14,
 };
-const POTS = [0x8a4a30, 0x3a3e40, 0xb0a890, 0x5a6a5a, 0x2c3033], CLOTHS = [0x2f4f3f, 0x8a2f2a, 0x2f4a6a, 0xe0d8c4, 0x6a4a3a, 0xc9a04a], RIMS = [0x6b4a30, 0x24282a, 0x8a6a48, 0x2f4a3a];
-interface Put { what: Ware; x: number; y: number; z: number; q: { x: number; y: number; z: number; w: number }; one: number; from: number; till: number }
+const POTS = [0x8a4a30, 0x3a3e40, 0xb0a890, 0x5a6a5a, 0x2c3033], CLOTHS = [0x2f4f3f, 0x8a2f2a, 0x2f4a6a, 0xe0d8c4, 0x6a4a3a, 0xc9a04a], CRATES = [0xb3261e, 0x1f4f9a, 0xd9a41e, 0x2f6b3a, 0x6a3a22, 0xc9c5ba], RIMS = [0x6b4a30, 0x24282a, 0x8a6a48, 0x2f4a3a];
+interface Put { what: Ware; x: number; y: number; z: number; q: { x: number; y: number; z: number; w: number }; one: number; two: number; from: number; till: number }
 
 export class Wares {
   private readonly things = new Things<Ware>(WARES);
@@ -142,15 +153,17 @@ export class Wares {
         slots.slice(0, most).forEach((u, k) => {
           let w = what[Math.floor(hash(seed + k, 6) * what.length)];
           if (w === 'board' && k) w = 'planter';
-          if (year < 1965 && (w === 'plastics' || w === 'cases')) w = 'baskets';
+          if (w === 'cases' && (k || hash(seed, 11) < 0.5)) w = k > 1 ? 'planter' : 'few';
+          if (year < 1965 && (w === 'plastics' || w === 'cases' || w === 'few')) w = 'baskets';
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step
           const [x, z] = at(off), y = ground(...at(off + 0.4));
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);
+          const pot = w === 'planter' ? POTS : w === 'board' ? RIMS : w === 'cases' || w === 'few' ? CRATES : w === 'rail' ? DYES : CLOTHS, dye = (n: number): number => pot[Math.floor(hash(seed + k, n) * pot.length)];
           take(...at(off + 0.4), 0.55);
-          this.list.push({ what: w, x, y, z, q: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, one: (w === 'planter' ? POTS : w === 'board' ? RIMS : CLOTHS)[Math.floor(hash(seed, 10) * (w === 'planter' ? 5 : w === 'board' ? 4 : 6))], from: start, till: end });
+          this.list.push({ what: w, x, y, z, q: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, one: dye(12), two: dye(13), from: start, till: end });
         });
       }
     }
@@ -161,7 +174,7 @@ export class Wares {
   show(camera: THREE.PerspectiveCamera): void {
     const t = this.things;
     t.begin(camera);
-    for (const s of this.list) if (this.now > s.from && this.now < s.till) t.put(s.what, s.x, s.y, s.z, s.q, s.one);
+    for (const s of this.list) if (this.now > s.from && this.now < s.till) t.put(s.what, s.x, s.y, s.z, s.q, s.one, s.two);
     t.end();
   }
 }
