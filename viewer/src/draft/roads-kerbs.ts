@@ -5,6 +5,8 @@ import { BIG, Files, LOOSE, Line, WALK, lengthOf, type Habit, type Houses, type 
 import { within, type Plot, type Shape } from './plot';
 
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6;
+/** What color a stone is laid in: small ones are dyed red as easily as grey, but nobody dyes a poured slab. */
+export const dyed = (stone: number, t: number[]): number[] => (stone !== CONCRETE || t[0] < 1.45 * t[2] ? t : t.map((c) => 0.7 * ((t[0] + t[1] + t[2]) / 3 + 0.09) + 0.3 * c - 0.012));
 export const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: SETTS, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 const STEP = 1.1;
@@ -78,7 +80,8 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
         count.set(whose[i], (count.get(whose[i]) ?? 0) + 1);
       }
       const u = field.ways[[...count].sort((p, q) => q[1] - p[1])[0][0]].seed, painted = h.kerb2 !== null && (u * 7.3) % 1 < h.painted;
-      out.runs.push([first, b - a, pick(h.walk, (u * 3.7) % 1), ...h.tint[Math.floor(u * 97) % h.tint.length], ...h.kerb, ...(painted ? h.kerb2! : h.kerb), painted ? h.band : 0, +u.toFixed(3)]);
+      const stone = pick(h.walk, (u * 3.7) % 1);
+      out.runs.push([first, b - a, stone, ...dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]), ...h.kerb, ...(painted ? h.kerb2! : h.kerb), painted ? h.band : 0, +u.toFixed(3)]);
     }
   }
 }
@@ -128,7 +131,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
         walls.push(wall);
       }
       if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
-      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : h.tint[Math.floor(u * 97) % h.tint.length];
+      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;

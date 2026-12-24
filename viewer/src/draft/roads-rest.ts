@@ -1,7 +1,7 @@
 // WHAT LIES BETWEEN A PAVEMENT AND THE HOUSES when a town is paved there too: forecourts, corners, set-back fronts. It lies as high as the
 // pavement and is laid with the same stone, or every pavement would be a dam with a hollow behind it (squares.rest in photocopy/paving.py).
 import { blur, distance } from './raster';
-import { BLOCKS, CONCRETE, POINT, TAR, pick, type Kerbs } from './roads-kerbs';
+import { BLOCKS, CONCRETE, POINT, TAR, dyed, pick, type Kerbs } from './roads-kerbs';
 import { clipped, fill } from './roads-field';
 import { Files, type Habit, type Way } from './roads-net';
 import type { Land } from './plot';
@@ -12,7 +12,7 @@ type Laid = [stone: number, r: number, g: number, b: number];
 /** What the yards and forecourts along a street without a pavement of stone are laid with: one owner tars it, the next one lays blocks. */
 function plain(u: number, h: Habit): Laid {
   const other = h.foot.filter((q) => q[0] !== TAR), kind = h.one && other.length ? other[0][0] : u < 0.4 ? TAR : u < 0.72 || !other.length ? BLOCKS : u < 0.82 ? CONCRETE : pick(other, (u * 9.7) % 1);
-  return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length] as [number, number, number])];
+  return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : dyed(kind, h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length]) as [number, number, number])];
 }
 
 /** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. `bare`: the streets without any; `luck`: a number for the quarter a spot lies in, for what lies side by side was mostly laid alike. */
