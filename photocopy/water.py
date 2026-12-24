@@ -276,7 +276,7 @@ def _streets(w, g: Grid) -> np.ndarray:
 
 
 def _basin(q) -> bool:
-    """Standing water that people walled in: it has a rim, no stones and no reeds lie along it, and its floor is laid."""
+    """Standing water that people walled in: it has a rim, and its edge is laid, not strewn with pebbles."""
     return q["cls"] in ("basin", "swimming_pool", "fountain") and q["poly"].area < 6000 or q["kind"] == "human_made" and (q["poly"].area < 2500 or q["id"].startswith("told/"))
 
 

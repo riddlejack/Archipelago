@@ -521,8 +521,8 @@ def _classes(w: World):
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
-            if walled := w.data.get("basins"):  # but a pool's floor and sides are laid, and no river stones lie in it
-                k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
+            if walled := w.data.get("basins"):  # but a pool has an edge of stone, where a river has pebbles
+                k[(surface.rasterize([(p.buffer(1.2).difference(p.buffer(-.4)), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
