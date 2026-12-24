@@ -10,6 +10,7 @@ import io
 import math
 import os
 import sys
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -231,7 +232,14 @@ def ground(frame: Frame, grid: Grid, cc: str | None = None, own: list | None = N
                 got = national.files(own, frame, grid) if own else None
                 got = got and (*got, "own")
             else:
-                got = national.finer(frame, grid, cc, float(np.median(native)))
+                for wait in (15, 40, None) if grid.cell < 2 else (None,):  # all that stands on this ground is only as good as it: a server that is busy is asked again
+                    try:
+                        got = national.finer(frame, grid, cc, float(np.median(native)))
+                        break
+                    except net.Unavailable:
+                        if wait is None:
+                            raise
+                        time.sleep(wait)
         except net.Unavailable as e:
             print(f"    | the country's own survey did not answer, so the ground {2 * grid.half:.0f} m wide is a coarser one: {str(e)[:120]}", file=sys.stderr)
             continue
