@@ -308,28 +308,34 @@ def elbow_room(T: np.ndarray, kind: np.ndarray, alone: np.ndarray, near: float =
     return T
 
 
+BUSH = 5.0  # metres high, under which what grows in a garden has leaves down to the ground
+
+
 def off_road(T: np.ndarray, alone: np.ndarray, roads: list[tuple], most: float = 3) -> np.ndarray:
-    """No trunk stands in the road, whose crown a laser saw reach over it. `roads`: a line each, and how far from it the bark of the first trunk may be.
+    """No trunk stands in the road, whose crown a laser saw reach over it. `roads`: a line each, and how far from it the bark of the first trunk may be,
+    and True where a bush, which is broad down to the ground, keeps its leaves off it too.
     One that is too near steps aside, or where that is more than `most` metres it goes: its crown is 0."""
     T = np.array(T, np.float32)
     if not roads or not len(T):
         return T
-    lines, room = [q for q, _ in roads], np.array([r for _, r in roads])
+    lines, room, clipped = [r[0] for r in roads], np.array([r[1] for r in roads]), np.array([len(r) > 2 and r[2] for r in roads])
     thick = np.clip(.022 * T[:, 2], .1, .8)  # half a trunk, where it goes into the ground
+    broad = np.where(T[:, 2] < BUSH, np.minimum(.85 * T[:, 3], 2.4), 0)  # and half a bush
     tree = shapely.STRtree(lines)
     for turn in range(3):  # out of one road, and maybe into the next
         at = shapely.points(T[:, 0].astype(float), T[:, 1].astype(float))
-        a, b = tree.query(at, predicate="dwithin", distance=room.max() + .8)
-        on = alone[a] & (T[a, 3] > 0) & (shapely.distance(at[a], np.asarray(lines, object)[b]) < room[b] + thick[a])
-        a, b = a[on], b[on]
+        a, b = tree.query(at, predicate="dwithin", distance=room.max() + (2.4 if clipped.any() else .8))
+        need = room[b] + np.where(clipped[b], np.maximum(thick[a], broad[a]), thick[a])
+        on = alone[a] & (T[a, 3] > 0) & (shapely.distance(at[a], np.asarray(lines, object)[b]) < need)
+        a, b, need = a[on], b[on], need[on]
         if not len(a):
             break
         a, first = np.unique(a, return_index=True)
-        b = b[first]
+        b, need = b[first], need[first]
         p = T[a, :2].astype(float)
         foot = np.array([lines[k].interpolate(lines[k].project(shapely.Point(q))).coords[0][:2] for k, q in zip(b, p)])
         away, d = p - foot, np.hypot(*(p - foot).T)
-        out = room[b] + thick[a] + .05 - d
+        out = need + .05 - d
         gone = (out > most) | (d < .05) | (turn == 2)
         T[a, :2] = np.where(gone[:, None], p, p + away / np.maximum(d, .05)[:, None] * out[:, None])
         T[a[gone], 3] = 0
