@@ -137,10 +137,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     if (whose.some((r) => r < 0)) return;
     let g = clipped(pt, pt.map(([a, b]) => Math.min(smooth(all, a, b) - 0.5, smooth(edge, a, b) + 0.04)));
     // (under a pavement only its edge: two sheets a hair apart come up through each other in waves)
-    if (walk[cell(x, z)] || walk[cell(x + c, z)] || walk[cell(x, z + c)] || walk[cell(x + c, z + c)]) {
-      const past = g.map(([a, b]) => beyond(a, b));
-      if (past.every((e) => e && e[1] === past[0]![1])) g = clipped(g, past.map((e) => e![0] + 0.04));
-    }
+    const past = g.map(([a, b]) => beyond(a, b));
+    if (past.every((e) => e && e[1] === past[0]![1]) && past.some((e) => e![0] < -0.04)) g = clipped(g, past.map((e) => e![0] + 0.04));
     for (const r of whose) {
       // (one street's stone meets the next one's along a line, not along the squares of the grid)
       let part = g;
