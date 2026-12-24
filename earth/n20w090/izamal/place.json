@@ -11,6 +11,8 @@
     {"url": "https://en.wikipedia.org/wiki/Izamal", "for": "most walls in town are painted egg-yolk yellow"}
   ],
   "touches": [
-    {"fact": "house.wall_colour", "value": {"green": 0.5, "pink": 0.5}, "why": "the houses are green and pink"}
+    {"fact": "house.family", "value": {"colonial town": 1}, "why": "rows of low plastered fronts with tall doors straight on the pavement, in the photos of the streets round the convent"},
+    {"fact": "house.roof_shape", "value": {"flat": 0.95, "gabled": 0.05}, "why": "no roof shows above the parapets in the same photos"},
+    {"fact": "house.wall_colour", "value": {"yellow": 0.92, "white": 0.08}, "why": "every street front in the photos is painted golden yellow, with white round doors and corners"}
   ]
 }
