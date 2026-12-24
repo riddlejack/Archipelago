@@ -68,7 +68,7 @@ export function timbers(M: Mesh, e: Edge, g: Grid, n: number, f: ArrayLike<numbe
 /** How many houses of these kinds have a porch, and how many of those have it all along the front. */
 export const PORCH: Record<string, readonly [number, number]> = {
   'nordland house': [0.25, 0.1], 'falu cottage': [0.4, 0.15], 'forest cottage': [0.45, 0.05], 'village villa': [0.4, 0.05], 'coral house': [0.35, 0.6], 'stilt house': [0.7, 0.6], 'javanese house': [0.5, 0.6], 'new england house': [0.3, 0.4], 'shingle cottage': [0.25, 0.6],
-  'craftsman bungalow': [0.95, 0.85], 'southern porch house': [0.95, 0.95], adobe: [0.35, 0.7], 'florida block': [0.25, 0.4], 'prairie brick': [0.5, 0.6], 'suburb house': [0.5, 0.22], 'suburb brick': [0.4, 0.12], 'caribbean cottage': [0.8, 0.9], queenslander: [1, 1], 'federation brick': [0.8, 0.55],
+  'fort house': [0.35, 0.8], 'craftsman bungalow': [0.95, 0.85], 'southern porch house': [0.95, 0.95], adobe: [0.35, 0.7], 'florida block': [0.25, 0.4], 'prairie brick': [0.5, 0.6], 'suburb house': [0.5, 0.22], 'suburb brick': [0.4, 0.12], 'caribbean cottage': [0.8, 0.9], queenslander: [1, 1], 'federation brick': [0.8, 0.55],
 };
 
 /** A roof on posts along a stretch of the front, u0 to u1, or over the door only, which is in the middle of the stretch's bay `door` of `n`. */
