@@ -8,7 +8,17 @@ Give it a photo. It works out where the camera stood and which way it faced, bui
 
 From the photo and a rough guess at the place, `make` found his spot, his lens and his tilt by itself. It laid the river back where it ran in 1942, cut the woods back to their height then, and set some 22,000 trees and 12,000 bushes where his photo shows them and none stand today. The shapes are measured or read from the photo; the colors are our own, for his are black and white.
 
-No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
+No photo? A latitude and longitude is enough for your block or your town. These two began as nothing else:
+
+![The Grand Canyon from the South Rim on a June evening: red and buff walls in their layers, buttes lit from the left, blue shade in the side canyons.](docs/photocopy/pictures/grand-canyon.jpg)
+
+*The Grand Canyon from Mather Point, 17 June, six in the evening. The shape is the survey's, the light is that hour's.*
+
+![Reine in the Lofoten islands: a grey peak streaked with green over a still fjord, red and yellow wooden houses round the harbour, summer clouds.](docs/photocopy/pictures/reine.jpg)
+
+*Reine, Lofoten, 12 June 2025, five in the afternoon, with the clouds the weather record has for that hour.*
+
+A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 
 ## Try it
 
