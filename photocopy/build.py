@@ -24,7 +24,7 @@ from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliff
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, aloft, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
+from .sources import air, aloft, archive, aurora, canopy, climate, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
 
 BUNDLE = 1
 
@@ -233,9 +233,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         tops = overture.query("land", fr, far, overture.index(), ("peak", "volcano"))
     except (net.Unavailable, OSError):
         tops = []
+    try:  # does rain or frost shape the rock here, or hardly anything?
+        dry = float(climate.months(fr.lat, fr.lon, 0)["wet"].mean()) < .1
+    except (net.Unavailable, OSError):
+        dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
@@ -346,7 +350,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     w.data["own"] = [str(p) for p in own or []]
     w.data["survey"], w.data["lidar"] = w.ground[0].copy(), (sheets.NAME[flat] if flat else survey.name) if scans[0] is not None else None
-    w.data["scans"] = scans
+    w.data["scans"], w.data["dry"] = scans, dry
     if close.lay(w):
         log("ground close by: " + w.receipt[-1]["detail"])
     x, z = wide.centres()
@@ -354,7 +358,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 
@@ -551,6 +555,9 @@ def _classes(w: World):
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
         k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
+        if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
+            dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
+            k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
             k = _wooded(w, r, k)
             wood = k == surface.FOREST
@@ -1574,6 +1581,12 @@ def _sage(w: World):
 def _covers(w: World):
     """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
     _sage(w)
+    if w.data.get("dry"):
+        bare = [None if c is None else surface.domes(h, q.cell, c) for q, h, c in zip(w.grids, w.ground, w.data["covers"])]
+        if any(m is not None and m.any() for m in bare):
+            w.data["domes"] = bare
+            w.data["covers"] = [c if m is None else np.where(m, np.uint8(60), c) for c, m in zip(w.data["covers"], bare)]
+            w.note("bare rock", "inferred", "WorldCover, elevation", f"{max(m.sum() * q.cell**2 for q, m in zip(w.grids, bare) if m is not None) / 1e6:.1f} square kilometres that stand over the plain are rock to the very top")
     g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
     if cov is None:
         return
