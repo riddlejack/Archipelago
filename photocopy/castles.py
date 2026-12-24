@@ -104,7 +104,10 @@ def cloisters(w, raw) -> int:
         for k in ward:
             p, *rest = raw[near[k]]
             p = {**p, "castle": True, "class": None, "subtype": None}
-            raw[near[k]] = (_clad(p, coat), *rest)
+            p = _clad(p, coat)
+            if p["facade_material"] == "stone" and coat["facade_color"] in {q[1] for q in gothic.STONES}:
+                p["facade_material"] = "granite"  # too hard to saw: laid as it broke, in rough courses
+            raw[near[k]] = (p, *rest)
             n += 1
     if n:
         w.note("abbey", "invented", "", f"{n} ranges wall to wall with an abbey's church, of its stone")

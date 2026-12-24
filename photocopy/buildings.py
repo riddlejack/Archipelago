@@ -41,7 +41,7 @@ NAMED = {"white": "#eceae4", "black": "#2b2b2d", "grey": "#8d8d8d", "gray": "#8d
          "orange": "#c4793f", "green": "#6f8465", "blue": "#6b87a3", "pink": "#d8a59b", "silver": "#b9bcbf", "tan": "#cbb189", "maroon": "#6b2f2c"}
 MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE), "stone": ("#c2b69f", fa.ASHLAR), "wood": ("#8b6a4a", fa.DECK), "metal": ("#a4a8ab", fa.SEAM),
             "plaster": ("#e4dccb", fa.STUCCO), "cement_block": ("#a8a49b", fa.CONCRETE), "timber_framing": ("#dcd0b8", fa.STUCCO), "sandstone": ("#c9a877", fa.ASHLAR),
-            "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "clad": ("#cfcac0", fa.CLAPBOARD)}
+            "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "granite": ("#aca08a", fa.RUBBLE), "clad": ("#cfcac0", fa.CLAPBOARD)}
 ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
                  "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
