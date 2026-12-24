@@ -67,7 +67,7 @@ export const PLAY: Card[][] = [
     { file: 'citrus', say: 'fresh', box: [0.10, 0.36, 0.80, 0.28], ink: WHITE, small: [['grove', 0.5, 0.90, 0.032, '#7a3300']] },
     { file: 'veiled', say: 'soon', box: [0.25, 0.075, 0.50, 0.062], ink: WHITE, small: [['halden', 0.5, 0.92, 0.024, '#ffffffb0']] },
     { file: 'hills', say: 'wild', box: [0.07, 0.58, 0.40, 0.19], ink: WHITE, to: -1, small: [['farholt', 0.07, 0.88, 0.034, WHITE, -1]] },
-    { file: 'phone', say: 'fresh2', box: [0.07, 0.34, 0.30, 0.26], ink: WHITE, to: -1, small: [['ovelo', 0.07, 0.18, 0.05, WHITE, -1], ['ovelo2', 0.07, 0.76, 0.034, '#ffffffc0', -1]] },
+    { file: 'phone', say: 'fresh2', box: [0.07, 0.34, 0.30, 0.26], ink: WHITE, to: -1, small: [['ovelo', 0.07, 0.18, 0.05, WHITE, -1], ['ovelo2', 0.07, 0.76, 0.034, '#ffffffc0', -1]], kin: 'ribbon' }, // (the same bright folds, on its glass)
     { file: 'pocketwatch', say: 'time', box: [0.07, 0.36, 0.38, 0.22], ink: CREAM, to: -1, small: [['aldren', 0.07, 0.80, 0.034, CREAM, -1], ['aldren2', 0.07, 0.86, 0.026, '#fff4e2b0', -1]] },
     { file: 'piazza' },
     { file: 'stage', say: 'show', box: [0.14, 0.09, 0.72, 0.18], ink: '#ffe9c4', small: [['lumen', 0.5, 0.905, 0.03, CREAM], ['lumen2', 0.5, 0.955, 0.024, CREAM]] },
@@ -89,7 +89,7 @@ export const PLAY: Card[][] = [
     { file: 'coffee', say: 'wake', box: [0.36, 0.05, 0.58, 0.15], ink: '#4a2a12', to: 1 },
     { file: 'pines', say: 'breathe', box: [0.14, 0.76, 0.72, 0.09], ink: WHITE, small: [['pines', 0.5, 0.92, 0.028, WHITE]] },
     { file: 'boombox', say: 'listen', box: [0.10, 0.08, 0.80, 0.18], ink: '#ffc21a', small: [['tidewater', 0.5, 0.93, 0.032, WHITE]], kin: 'headphones' },
-    { file: 'pour' },
+    { file: 'pour', kin: 'ribbon' },
     { file: 'icecream', say: 'melt', box: [0.06, 0.08, 0.27, 0.27], ink: WHITE, to: -1, small: [['frostwick', 0.06, 0.93, 0.04, WHITE, -1]] },
     { file: 'vinyl', say: 'spin', box: [0.07, 0.065, 0.50, 0.12], ink: '#ff9a3a', to: -1, small: [['tidewater2', 0.07, 0.94, 0.03, CREAM, -1]] },
     { file: 'roses', say: 'yours', box: [0.14, 0.06, 0.72, 0.13], ink: WHITE, small: [['marlow', 0.5, 0.30, 0.034, WHITE]] },

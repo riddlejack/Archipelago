@@ -135,7 +135,7 @@ def keeps(w, raw) -> dict[int, dict]:
         name = p.get("name") or ""
         if not KEEP.search(name) or p.get("class") not in FREE | {"castle"} or p.get("subtype") not in (None, "civic", "entertainment") or not 90 < g.area < 3500:
             continue
-        coat = dict(walls=("#e8e4d9", "#e4dfd3"), posts="#2f2b28" if (boards := bool(BLACK.search(name))) else "#4b392b", stone="#a29a8a", roof=("#6d9a86", "#65917e") if COPPER.search(name) else ("#565b5e", "#5d6265"))
+        coat = dict(walls=("#f1efe9", "#edeae3"), posts="#2f2b28" if (boards := bool(BLACK.search(name))) else "#4b392b", stone="#a29a8a", roof=("#6d9a86", "#65917e") if COPPER.search(name) else ("#565b5e", "#5d6265") if boards else ("#7e8384", "#858a8a"))  # (a white castle has white plaster in the joints of its tiles too)
         for k in near:
             q, b = raw[k][0], raw[k][1]
             if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and (TURRET.search(q.get("name") or "") or not q.get("name") and b.distance(g) < 80 and b.area < 1200):

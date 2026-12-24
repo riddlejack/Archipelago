@@ -568,9 +568,29 @@ export class Roads {
    *  two of those in a row could each fill up with cars that wait for the other. */
   private byTurns(): void {
     const close = this.roads.filter((r) => r.lanes[0][0]?.shared === 2), turns = new Set<Road>(), dead = (r: Road): boolean => [r.a, r.b].some((n) => this.nodes[n].arms.length === 1);
-    for (const r of [...close].sort((p, q) => +dead(q) - +dead(p) || p.id - q.id)) {
-      if (![r.a, r.b].some((n) => this.nodes[n].arms.some((a) => a.road !== r && turns.has(a.road)))) { turns.add(r); continue; }
-      this.close(r.lanes[hash(r.id, 7) < 0.5 ? 0 : 1][0]);
+    // (one way all along a street, whatever pieces it is in: if every piece had a way of its own nobody could drive through, and the whole quarter would be dead)
+    const list = [...close].sort((p, q) => +dead(q) - +dead(p) || p.id - q.id), done = new Set<Road>(), among = new Set(close), goes = new Map<Road, Lane>();
+    const on = (r: Road, n: number): Road | null => {
+      const own = this.nodes[n].arms.find((a) => a.road === r);
+      let best: Road | null = null, least = -0.75;
+      if (own) for (const a of this.nodes[n].arms) if (a.road !== r) { const d = a.dx * own.dx + a.dz * own.dz - (r.name && a.road.name === r.name ? 0.4 : 0); if (d < least) { least = d; best = a.road; } }
+      return best;
+    };
+    for (const first of list) for (const wait = [first]; wait.length;) {
+      const r = wait.pop()!;
+      if (done.has(r)) continue;
+      done.add(r);
+      const next = [r.a, r.b].map((n) => on(r, n));
+      const free = ![r.a, r.b].some((n) => this.nodes[n].arms.some((a) => a.road !== r && turns.has(a.road)));
+      {
+        let keep: Lane | undefined;
+        [r.a, r.b].forEach((n, e) => { const l = next[e] && goes.get(next[e]!); if (!keep && l) keep = [r.lanes[0][0], r.lanes[1][0]].find((q) => q && (q.node === this.nodes[n]) !== (l.node === this.nodes[n])); });
+        keep ??= r.lanes[hash(r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) : r.id, 7) < 0.5 ? 1 : 0][0];
+        goes.set(r, keep);
+        if (free) turns.add(r); // (by turns, though the street as a whole goes one way)
+        else this.close(r.lanes[keep.dir ? 0 : 1][0]);
+      }
+      for (const q of next) if (q && among.has(q) && !done.has(q)) wait.push(q);
     }
   }
   /** Take a lane out of the traffic. */
