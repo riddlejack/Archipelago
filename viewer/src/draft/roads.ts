@@ -97,7 +97,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   const K: Kerbs = { p: [], runs: [], mats: [] };
   const mouths = new Filed<[number, number, number, number, number]>(16);
   for (const r of all) if (!r.rail && CARRIAGE.has(r.cls) && (r.up || r.deep)) { const l = new Line(r.p); for (const [s, d] of [[0, 1], [l.length, -1]]) { const [x, z] = l.at(s), w = l.way(s, 1); mouths.put([x, z, w[0] * d, w[1] * d, r.w / 2], x, z); } }
-  kerbs(contours(sheet, HALF, N), field, houses, H, HALF, K, plot.living === 'suburb', (q) => (stoneOf.get(q) ?? TAR) === TAR && !loose(q.roads[0].r), (x, z, ox, oz) => { for (const [a, b, u, v, w] of mouths.near(x, z, 14)) if (ox * u + oz * v > 0.35 && Math.hypot(a - x, b - z) < w + 3.5) return true; return false; });
+  kerbs(contours(sheet, HALF, N), field, houses, H, HALF, K, plot.living === 'suburb', (q) => (stoneOf.get(q) ?? TAR) === TAR && !loose(q.roads[0].r), (x, z, ox, oz) => { for (const [a, b, u, v, w] of mouths.near(x, z, 14)) if (ox * u + oz * v > 0.35 && Math.hypot(a - x, b - z) < w + 3.5) return true; return false; }, onFoot.filter((q) => q.cls === 'pedestrian'));
   const curb = kerbed(K), walked = strips(K, field, plot, inside), firm = low.filter((q) => !stoneOf.has(q)), hard = new Field(firm, knots, true), own = new Uint16Array(N * N), open = squares(plot, H, HALF), sq = pave(open, greens(plot, HALF), hard, houses, H, HALF, K, own, N, inside);
   const onSquare = (x: number, z: number): boolean => { const i = Math.floor((x + HALF) * cells), j = Math.floor((z + HALF) * cells); const v = i >= 0 && j >= 0 && i < N && j < N ? own[j * N + i] : 0; return v > 0 && v < 65535; };
   const strolls = waysOf(all.filter((r) => !r.up && !r.deep && !r.rail && (r.cls === 'pedestrian' || r.alley) && bareStone(r, H, plot.kit.cc) !== null), look), walks = [...stoneOf.keys(), ...strolls], stones = walks.map((q) => stoneOf.get(q) ?? bareStone(q.roads[0].r, H, plot.kit.cc)!);
@@ -194,7 +194,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   ];
   // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array): Files => {
-    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && !stoneOf.has(q) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, sheet, HALF, N, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'))) return {};
+    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && (!stoneOf.has(q) || (stoneOf.get(q) === TAR && !done.has(q))) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, sheet, HALF, N, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'))) return {};
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array([...K.p, ...bands.p]), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };
