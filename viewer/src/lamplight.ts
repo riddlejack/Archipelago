@@ -24,6 +24,10 @@ const ground = uniform(new THREE.Vector2(0, 1)).setGroup(renderGroup) as N;
 export const lampStrength = power;
 /** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
 export const indoors = uniform(0).setGroup(renderGroup) as N;
+/** and in shops. On a square full of lit boards the eye closes, and rooms at home go dim with the street; but a shop there is lit to be seen beside them: two to four times as light within as the pavement. */
+export const inShops = uniform(0).setGroup(renderGroup) as N;
+/** In each frame: how wide the eye is open. */
+export const shopsLit = (eye: number): void => { inShops.value = indoors.value * Math.min(2.6, Math.max(1, 1 / Math.max(eye, 0.05))); };
 
 /** the sun's own light on what faces it, kept here for what the walls throw on */
 export const thrownKey = uniform(new THREE.Vector3()).setGroup(renderGroup) as N;
