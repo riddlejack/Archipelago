@@ -232,17 +232,17 @@ function bloom(b0: Bloom, seed: number): Plant {
     }
   };
   const thistleHead = (c: THREE.Vector3, up: THREE.Vector3, k: number, open: number, rank: number) => {
-    const R0 = S * k, dry = open < 0.35, [x, z] = face(c, up), at = c.clone().addScaledVector(up, R0 * 0.75);
+    const R0 = S * k * (prickly ? 0.74 : 1), dry = open < 0.35, [x, z] = face(c, up), at = c.clone().addScaledVector(up, R0 * 0.75);
     g.group(rank, c);
     ball(at, R0 * (prickly ? 0.56 : 0.62), dry ? prickly ? [.15, .115, .085] : [.20, .145, .085] : prickly ? [.07, .072, .035] : [.105, .092, .055], 1.05, 1);
     // bracts stand off the bulb; above it the brush, purple while it is open, brown when it is done
-    const fine = Math.min(1, 0.35 + k), M = prickly ? Math.round(156 * fine) : 46, B0 = prickly ? Math.round(84 * fine) : 18; // (a true thistle's bulb is all bracts, broad ones that end in a spine)
+    const fine = Math.min(1, 0.35 + k), M = prickly ? Math.round(210 * fine) : 46, B0 = prickly ? Math.round(84 * fine) : 18; // (a true thistle's bulb is all bracts, broad ones that end in a spine)
     for (let i = 0; i < M; i++) {
       const brush = i >= B0, a = i * GOLDEN, q = brush ? Math.sqrt((i - B0) / (M - B0)) : 0, lat = brush ? 0 : prickly ? -0.95 + (i / B0) * 1.85 : -0.35 + (i / B0) * 1.1;
       const out = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), s = up.clone().cross(out).normalize();
       const from = brush ? at.clone().addScaledVector(up, R0 * 0.45).addScaledVector(out, R0 * (prickly ? 0.46 : 0.36) * q) : at.clone().addScaledVector(out, R0 * 0.6 * Math.cos(lat)).addScaledVector(up, R0 * 0.62 * Math.sin(lat));
-      const way = brush ? up.clone().addScaledVector(out, q * (prickly ? 0.8 + open * 1.9 : 0.35 + open * 0.9)).normalize() : out.clone().addScaledVector(up, 0.45 + lat * 0.5).normalize(), len = R0 * (brush ? prickly ? (0.52 + open * 0.38) * (1 - 0.25 * q) : 0.5 + open * 0.55 : 0.42), w = R0 * (brush ? (prickly ? 0.075 : 0.10) : prickly ? 0.15 : 0.075);
-      const col = brush ? (dry ? scale(prickly ? [.27, .21, .165] : [.34, .24, .15], 0.7 + r() * 0.6) : scale(b.colour, 0.65 + r() * 0.8)) : scale(dry ? prickly ? [.20, .145, .105] : [.26, .19, .11] : prickly ? (r() < 0.4 ? [.12, .055, .07] : [.10, .115, .05]) : [.15, .14, .075], 0.7 + r() * 0.7), n = way.clone().add(out).normalize();
+      const way = brush ? up.clone().addScaledVector(out, q * (prickly ? 0.7 + open * 1.1 : 0.35 + open * 0.9)).normalize() : out.clone().addScaledVector(up, 0.45 + lat * 0.5).normalize(), len = R0 * (brush ? prickly ? (0.58 + open * 0.30) * (1 - 0.35 * q * q) : 0.5 + open * 0.55 : 0.42), w = R0 * (brush ? (prickly ? 0.05 : 0.10) : prickly ? 0.15 : 0.075);
+      const col = brush ? (dry ? scale(prickly ? [.27, .21, .165] : [.34, .24, .15], 0.7 + r() * 0.6) : scale(b.colour, prickly ? 0.42 + r() * 0.6 : 0.65 + r() * 0.8)) : scale(dry ? prickly ? [.20, .145, .105] : [.26, .19, .11] : prickly ? (r() < 0.4 ? [.12, .055, .07] : [.10, .115, .05]) : [.15, .14, .075], 0.7 + r() * 0.7), n = way.clone().add(out).normalize();
       const A = from.clone().addScaledVector(s, -w), B = from.clone().addScaledVector(s, w), T = from.clone().addScaledVector(way, len * (0.85 + r() * 0.3));
       g.tri(g.vert(A.x, A.y, A.z, n, ...FLAT(), scale(col, 0.7), 0.7), g.vert(B.x, B.y, B.z, n, ...FLAT(), scale(col, 0.7), 0.7), g.vert(T.x, T.y, T.z, n, ...FLAT(), scale(col, 1.2), 1));
     }
@@ -266,7 +266,7 @@ function bloom(b0: Bloom, seed: number): Plant {
     const path = bend(r, new V(0, -0.03, 0), new V((r() - 0.5) * 0.12, 0.80, (r() - 0.5) * 0.12), 6, 0.018), T = 0.0074 / Math.max(H, 0.4), brown = mixed(stem, [.062, .030, .024], 0.8); // (it reddens in the sun toward the heads)
     g.group(0, path[0]);
     g.tube(path, T, T * 0.42, 6, mixed(stem, brown, 0.35), 0.55);
-    spines(path, 70, 0.062, 0.92, 0.2);
+    spines(path, 120, 0.070, 0.95, 0.2);
     thistleHead(path[6], path[6].clone().sub(path[5]).normalize(), 0.98, r(), 0.02);
     for (let k = 0; k < 13; k++) {
       const u = 0.5 + ((k + r() * 0.6) / 13) * 3.9, j = Math.floor(u), from = path[j].clone().lerp(path[j + 1], u - j), a = k * GOLDEN + 1, high = Math.min(0.99, from.y + 0.16 + r() * 0.50), rise = high - from.y, out = rise * (0.16 + r() * 0.26);
@@ -275,7 +275,7 @@ function bloom(b0: Bloom, seed: number): Plant {
       const arm = [from, at(0.18), at(0.45, sway * 0.4), at(0.75, sway * 0.8), at(1, sway)], end = arm[4];
       g.group(0.03 + k * 0.035, from);
       g.tube(arm, T * 0.50, T * 0.27, 5, mixed(stem, brown, 0.75), 0.6);
-      spines(arm, 34, 0.040, 0.70, 0.35);
+      spines(arm, 46, 0.046, 0.78, 0.35);
       const nod = end.clone().sub(arm[3]).normalize().add(new V(Math.cos(a) * 0.7 * r(), -0.5 * r(), Math.sin(a) * 0.7 * r())).normalize();
       thistleHead(end, nod, 0.68 + r() * 0.34, r(), 0.04 + k * 0.035);
       for (const [n, w] of [[1, 0.9], [2, -1.0], [2, 2.2]]) { // and younger heads on short stalks of their own
