@@ -691,7 +691,7 @@ def _castle(w):
             return 0.0, 0.0, 0.0, 0.0, 0.0
         d = np.hypot(*(c - (x, z)).T)
         near = c - (c - (x, z)) / d[:, None] * np.minimum(a / 2, .8 * d)[:, None]  # (its near side, or its own walls would hide it)
-        seen = np.mean([q.sees(np.column_stack([near[:, 0], foot + (top - foot) * k, near[:, 1]]), 2.0) for k in (.4, .9)], 0)
+        seen = np.mean([q.sees(np.column_stack([near[:, 0], foot + (top - foot) * k, near[:, 1]]), 2.0) for k in (.1, .4, .9)], 0)
         yaw = math.degrees(math.atan2(m[0] - x, z - m[1])) % 360
         az = (np.degrees(np.arctan2(c[:, 0] - x, z - c[:, 1])) - yaw + 180) % 360 - 180
         return float((seen * a).sum() / a.sum()), yaw, float(np.ptp(az)) + math.degrees(a.mean() / d.min()), *(math.degrees(math.atan2(float(y) - q.eye[1], float(d.mean()))) for y in (top.max(), foot.min()))
@@ -702,11 +702,13 @@ def _castle(w):
 
 def _keep(w, castle, stood: list[tuple], reach: float) -> list[tuple]:
     """The castle by itself, from wherever it shows best."""
-    some = []
+    some, south = [], (w.place.get("cc") or "") in ("JP", "KR")
     for x, z, q in stood if castle else []:
         seen, yaw, wide, up, _ = castle(x, z, q)
         if seen > .3:
             v = 1.6 * seen + 1.1 * math.exp(-((wide - 34) / 18) ** 2) + .4 * float(np.clip((up - 2) / 10, 0, 1)) - .3 * math.hypot(x, z) / reach
+            if south:  # its lord sat facing south: there lie the great gate, the lawn before it and the wards one above another
+                v += .5 * math.cos(math.radians(yaw))
             some.append((v, x, z, yaw, up / 2 + 1, q))
     if not some:
         return []
