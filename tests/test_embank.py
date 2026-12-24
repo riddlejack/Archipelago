@@ -384,6 +384,11 @@ def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkey
     from photocopy import folk
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
     assert walls(True) > 350 and walls(False) < 50
+    from photocopy import things  # where a thing lays the walk and its edge, no second wall comes up under it
+    told = {"thing": "Riverwalk", "at": "0,0", "turn": 0, "parts": [{"is": "block", "of": "stone", "colour": "#999999", "size": [12, .2, 240], "at": [0, 0, z]} for z in (-120, 120)]}
+    monkeypatch.setattr(things, "said", lambda w: [told])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (36.0, 0.0))
+    assert walls(True) < 50
 
 
 def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
@@ -450,3 +455,17 @@ def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
     one, two = embank._deck(Flat, a, np.full(2, 2.2), None, b[1])[0], embank._deck(Flat, b, np.full(2, 2.2), a[0], None)[0]
     assert np.abs(one[:, -1] - two[:, 0]).max() < 1e-9
     assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
+
+
+def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():
+    g = Grid(64, 128)
+    x, z = g.centres()
+    path = Feature(shapely.LineString([(1, -60), (1, 60)]), {"id": "p", "class": "footway", "subtype": "road"})
+    at = np.column_stack([np.zeros(60), np.arange(-30., 30)])
+    k = dict(p=at, up=np.tile([1., 0.], (60, 1)), top=np.full(60, 4.0), at=[0, 60])
+    w = SimpleNamespace(data={"near": {"segment": [path]}})
+    cliff, street = (2.5 * x).astype(np.float32), np.clip(4 * x, 0, 4).astype(np.float32) * (x > 1.2)
+    assert embank._buries(w, g, k, cliff - .5).all()
+    assert not embank._buries(w, g, k, street).any()  # a street lies level behind its wall, though the map draws the path on the brink
+    w.data["near"] = {}
+    assert not embank._buries(w, g, k, cliff).any()

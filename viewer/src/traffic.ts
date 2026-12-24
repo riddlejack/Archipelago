@@ -22,10 +22,13 @@ export const byHour = (table: number[], hour: number): number => { const h = ((h
 export type Why = '' | 'queue' | 'lights' | 'junction' | 'people' | 'oncoming' | 'no way' | 'quiet';
 /** A spot that no moving vehicle comes nearer than `r` metres. */
 export interface Quiet { x: number; z: number; r: number }
-/** What whoever arrives looks out over, and which way: nobody drives across it in the first seconds, as a van right before the lens hides the place. Past it, along the way they look, all goes on. */
+/** What whoever arrives looks out over, and which way: nobody drives across it in the first seconds, as a van right before the lens hides the place. Past it, along the way they look, all goes on;
+ *  but a small street that they stand in themselves is empty as far as the eye takes it in, or a car comes at them out of the middle of the picture. */
 export interface Opening extends Quiet { dx: number; dz: number }
 /** That many seconds. */
 const ARRIVE = 5;
+/** and how many metres of a small street before them nobody drives in then */
+const LOOK = 75;
 
 export interface Car {
   id: number; kind: string; colour: number; len: number; wid: number; seed: number; keen: number;
@@ -159,11 +162,27 @@ export class Traffic {
     this.shut.clear();
     this.quiet = q;
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
-    if (this.opening) this.close(this.opening, (dx, dz) => Math.abs(dx * this.opening!.dx + dz * this.opening!.dz) < 0.7);
+    if (this.opening) { this.close(this.opening, (dx, dz) => Math.abs(dx * this.opening!.dx + dz * this.opening!.dz) < 0.7); this.empty(this.opening); }
     if (q) this.close(q);
   }
   private quiet: Quiet | null = null;
   private opening: Opening | null;
+  /** Shut the lanes of the small street somebody looks along, from right before them to where a car is small. */
+  private empty(o: Opening): void {
+    const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
+    for (const l of this.roads.lanes) {
+      if (l.road.rank > 3 || l.road.deck) continue;
+      let a = Infinity, b = -Infinity;
+      for (let s = 0; ; s = Math.min(l.len, s + 1)) {
+        along(l, s, this.f);
+        const x = this.f.x - ex, z = this.f.z - ez, far = x * o.dx + z * o.dz, off = Math.abs(x * o.dz - z * o.dx);
+        if (far > 0 && far < LOOK && off < 3.5 + 0.1 * far && Math.abs(this.f.dx * o.dx + this.f.dz * o.dz) > 0.8) { a = Math.min(a, s); b = s; }
+        if (s >= l.len) break;
+      }
+      const had = this.shut.get(l);
+      if (b >= a) this.shut.set(l, had ? [Math.min(a, had[0]), Math.max(b, had[1])] : [a, b]);
+    }
+  }
   /** Shut every lane and every way through a crossing that comes by a spot; of the lanes only those that run as `which` says. */
   private close(q: Quiet, which?: (dx: number, dz: number) => boolean): void {
     const near = (p: Path, wide: number): void => {

@@ -438,6 +438,9 @@ def ground(w) -> tuple[np.ndarray, int]:
             likely = np.interp(thick / max(float(thick.std()), 1e-6), [-.35, .15], [.05, .34])
             out = np.where(tufts & (out == 0) & (k == SCRUB) & (rng.random(out.shape) < likely), (55 + 150 * rng.random(out.shape) ** 2).astype(np.uint8), out)
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
+    if (hung := w.data.get("hung")) is not None and hung.shape == out.shape:  # and in a wall of rock no picture from above shows them
+        out = np.where(hung & (out == 0), (45 + 130 * np.random.default_rng(37).random(out.shape) ** 2).astype(np.uint8), out)
+        n += int(hung.sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
     cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of

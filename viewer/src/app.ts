@@ -6,6 +6,7 @@ import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
 import { ahead, hold, settled } from './aside';
+import { forehand, keep, type Forehand } from './forehand';
 import { Source, detailLayers, files, hand, type Coming, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -67,6 +68,8 @@ import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
+/** milliseconds after the first picture: by then what one meets on the way down has been drawn too */
+const KEPT_AFTER = 20000;
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
 
@@ -144,6 +147,8 @@ export class App {
         STONES.forEach((_, i) => { ahead('pebbles', i); ahead('heap', i); });
       }
       await there;
+      const near = q.get('near')?.split(',').map(Number);
+      App.forehand = forehand((renderer.backend as unknown as { device?: unknown }).device, near?.length === 2 && near.every(Number.isFinite) ? (near as [number, number]) : null, document.documentElement.dataset.shaders ?? null);
       return renderer;
     })());
   }
@@ -156,6 +161,8 @@ export class App {
     if (city) goodsAhead();
   }
   private static begun: Promise<THREE.WebGPURenderer> | null = null;
+  /** shaders that the browser makes before the place asks for them */
+  static forehand: Forehand | null = null;
   /** the close-up layers beside the page */
   private static shared(): ReturnType<typeof detailLayers> { return (App.layers ??= detailLayers(new Source(''))); }
   private static layers: ReturnType<typeof detailLayers> | null = null;
@@ -623,6 +630,8 @@ export class App {
   async whole(): Promise<void> {
     if (unseen()) await this.shaders.sparing(() => this.frame());
     await this.shaders.whole(() => this.draw());
+    const f = App.forehand, { lat, lon } = this.doc.anchor;
+    if (!this.open && f) { f.stop(); setTimeout(() => void keep(f, [lat, lon]), KEPT_AFTER); }
     this.open = true;
   }
 
