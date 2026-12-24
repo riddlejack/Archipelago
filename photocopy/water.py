@@ -975,6 +975,7 @@ def fill(w) -> None:
         w.data["wet"][3] = seas[3]
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
     geysers.level(w)
+    falls.sill(w)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         if any(f["ring"] == 0 for f in over):
@@ -1746,9 +1747,9 @@ def _puddles(wet: np.ndarray, cell: float) -> np.ndarray:
 def _ledges(u: np.ndarray, cell: float) -> np.ndarray:
     """White water over ledges, 0 to 1: broken lines across the way it runs, sharp upstream and trailing off below; a quarter to a third of it all."""
     n = ndimage.gaussian_filter(np.random.default_rng(11).normal(size=u.shape[:2]), 5 / cell)
-    n = _along(n, np.stack([-u[..., 1], u[..., 0]], -1), cell, 130.0)
+    n = _along(n, np.stack([-u[..., 1], u[..., 0]], -1), cell, 60.0)
     n = n / max(n[np.abs(u).sum(-1) > 0].std(), 1e-6)
-    return _along(np.clip((n - .45) / .6, 0, 1), u, cell, 30.0) ** .7
+    return _along(np.clip((n - .55) / .6, 0, 1), u, cell, 30.0) ** .7
 
 
 def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
