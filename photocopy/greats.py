@@ -1966,16 +1966,16 @@ def _chain(M, b, s0, y0, s1, y1, v, deep, n, dip):
                 along = (c[i + 1] - c[i]) / np.linalg.norm(c[i + 1] - c[i])
                 braced = lambda j: 1 <= j < n - 1 and gap[j] + gap[j + 1] > 3.2
                 spot = lambda x, y, z: (c[i][0] + along[0] * x - along[1] * z, y, c[i][1] + along[1] * x + along[0] * z)
-                web = lambda *l: shapely.union_all([shapely.LineString(q).buffer(.125, cap_style="flat") for q in l]).buffer(.42, quad_segs=3).buffer(-.42, quad_segs=3)
+                web = lambda *l: shapely.union_all([shapely.LineString(q).buffer(.125, cap_style="flat") for q in l]).buffer(.16, quad_segs=3).buffer(-.16, quad_segs=3)
                 plates = []
                 for own, far, e in ((lo, hi, 1), (hi, lo, -1)):
                     l = [((0, own[i]), (0, own[i] + e * 1.3))] + [((0, own[i]), (on(j), far[j])) for j, k in ((i - 1, i - 1), (i + 1, i)) if braced(k)]
                     foot_ = shapely.Polygon([(on(i - 1), own[i - 1] + e * .30), (0, own[i] + e * .30), (on(i + 1), own[i + 1] + e * .30), (on(i + 1), own[i] + e * 9), (on(i - 1), own[i] + e * 9)])
-                    plates.append(web(*l).union(shapely.Point(0, own[i] + e * .30).buffer(.52, quad_segs=4)).intersection(shapely.Point(0, own[i]).buffer(1.28, quad_segs=5)).intersection(foot_.buffer(0)))
+                    plates.append(web(*l).union(shapely.Point(0, own[i] + e * .30).buffer(.34, quad_segs=4)).intersection(shapely.Point(0, own[i]).buffer(.88, quad_segs=5)).intersection(foot_.buffer(0)))
                 if braced(i):
                     one, two = ((0, lo[i]), (on(i + 1), hi[i + 1])), ((0, hi[i]), (on(i + 1), lo[i + 1]))
                     m = shapely.LineString(one).intersection(shapely.LineString(two))
-                    plates.append(web(one, two).intersection(m.buffer(.80, quad_segs=5)))
+                    plates.append(web(one, two).intersection(m.buffer(.44, quad_segs=5)))
                 for q in plates:
                     for e in (1, -1):
                         pierced(M, spot, (-along[1] * e, 0, along[0] * e), q, .215 * e, 0, ACCENT)

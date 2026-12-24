@@ -358,6 +358,7 @@ def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkey
         w.data["survey"] = np.where(x > 0, low, np.maximum(w.data["survey"], -5)).astype(np.float32)
         w.ground[0], w.data["held"] = np.where(w.data["wet"][0], -6, w.data["survey"]).astype(np.float32), city
         w.data["near"]["water"].append(Feature(shapely.box(-29, -256, 29, 256), {"id": "river", "class": "river", "subtype": "river"}))
+        w.data["near"]["land_use"] = [Feature(shapely.box(29, -256, 40, 256), {"id": "riverwalk", "class": "park", "subtype": "park"})]
         w.data["near"]["segment"].append(Feature(shapely.LineString([(33, -240), (33, 240)]), {"id": "walk", "class": "footway", "subtype": "road"}))
         embank.lay(w)
         return sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, top, foot, under, way in w.data["embanked"] if under and np.all(abs(line[:, 0] - 30) < 2.5) and np.all(top < -3))
@@ -376,3 +377,23 @@ def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
     w.ground[0], w.data["held"] = w.data["survey"].copy(), True
     embank.lay(w)
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) > 350
+
+
+def test_no_bare_rock_beside_a_river_in_the_middle_of_a_town(monkeypatch):
+    from photocopy import embank, folk, surface
+    w = quay(2.0)
+    g, wet = w.grids[0], w.data["wet"][0]
+    G = w.ground[0]
+    dry = ~wet & (G > G[wet].max() + 1)
+    k = np.full((2 * g.n, 2 * g.n), surface.ROCK, np.uint8)
+    k[np.kron(wet, np.ones((2, 2), bool))] = surface.BED
+    near = np.kron(dry & (ndimage.distance_transform_edt(~wet) < 10), np.ones((2, 2), bool))
+    far = np.kron(ndimage.distance_transform_edt(~wet) > 20, np.ones((2, 2), bool))
+    midst = np.kron(ndimage.distance_transform_edt(wet) > 4, np.ones((2, 2), bool))
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    assert (embank.dressed(w, k) == k).all()  # a shore of the sea
+    w.data["held"] = True
+    new = embank.dressed(w, k)
+    assert near.any() and (new[near] == surface.PAVING).all() and (new[far] == surface.ROCK).all() and (new[midst] == surface.BED).all()
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
+    assert (embank.dressed(w, k) == k).all()

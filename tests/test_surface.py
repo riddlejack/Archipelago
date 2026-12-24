@@ -129,3 +129,14 @@ def test_under_the_trees_of_a_suburb_lies_lawn_and_round_a_cabin_a_wood():
     assert (middle == surface.GRASS).mean() > .9
     assert (surface.under_garden_trees(g, k, flat + 1, {"building": rows}) == surface.FOREST).all()  # not on a hillside
     assert (surface.under_garden_trees(g, k, flat, {"building": rows[30:32]}) == surface.FOREST).all()
+
+
+def test_a_building_site_in_the_middle_of_a_city_is_no_meadow():
+    import shapely
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(128, 256)
+    site = Feature(shapely.box(-30, -20, 30, 20), {"class": "construction"})
+    blocks = [Feature(shapely.box(x, z, x + 40, z + 40), {}) for x in range(-128, 100, 56) for z in range(-128, 100, 56) if not (-60 < x < 40 and -50 < z < 30)]
+    k = lambda b: surface.classify(g, np.full((256, 256), 50, np.uint8), np.zeros((256, 256), np.float32), {"land_use": [site], "building": b})[118:138, 108:148]
+    assert (k(blocks) == surface.PAVING).all() and (k([]) == surface.SOIL).all()

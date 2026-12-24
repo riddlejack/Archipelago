@@ -30,17 +30,25 @@ def _disk(r: float) -> np.ndarray:
     return np.hypot(x, y) <= r + .3
 
 
+def built(roofs: np.ndarray, wet: np.ndarray | None, cell: float, wides=(140, 320)) -> np.ndarray:
+    """How much of the land round each cell lies under roofs. A great square is no sign of open country, and nor is a river, or the lawns before a palace with the city
+    on every side of them: by the Eiffel Tower the walls of the Seine were missing."""
+    share = np.zeros(roofs.shape, np.float32)
+    for wide in (*wides, 900):
+        k = int(wide / cell) | 1
+        q = ndimage.uniform_filter(roofs.astype(np.float32), k)
+        q = q if wet is None else q / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), k), .25)
+        share = np.maximum(share, q * (1.3 if wide == 900 else 1))
+    return share
+
+
 def _town(w, g) -> tuple[np.ndarray, np.ndarray]:
     """Cells of built-up town, and the ground under houses."""
     near = w.data["near"]
     houses = [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     roofs = surface.rasterize([(q, 1) for q in houses], g) > 0
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
-    share = np.zeros((g.n, g.n), np.float32)
-    for wide in (140, 320):  # a great square is no sign of open country, and nor is a river
-        k = int(wide / g.cell) | 1
-        q = ndimage.uniform_filter(roofs.astype(np.float32), k)
-        share = np.maximum(share, q if wet is None else q / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), k), .25))
+    share = built(roofs, wet, g.cell)
     made = [(f.geom.buffer(surface.width_of(f) / 2 + 5), 1) for f in near.get("segment", []) if f.props.get("subtype") == "road" and not surface.raised(f) and f.props.get("class") not in ("track", "path", None)]
     made += [(f.geom.buffer(5), 1) for f in near.get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.area > 0]
     by = ndimage.binary_dilation(roofs, iterations=int(6 / g.cell)) | (surface.rasterize(made, g) > 0)
@@ -76,8 +84,9 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     return f - mid, step
 
 
-def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
-    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`)."""
+def _mapped(w, g, town, wet=None, by=None) -> tuple[np.ndarray, np.ndarray]:
+    """The same from the map alone, where a river, canal or dock runs between houses; or from the water as it lies (`wet`).
+    `by`: where a park has a walk along the water, and so an edge of stone."""
     water, sorts = w.data["near"].get("water", []), ("river", "canal", "human_made")
     # many a canal is drawn as plain water, with the canal itself a line down its middle
     runs = shapely.union_all([f.geom for f in water if f.geom.geom_type in ("LineString", "MultiLineString") and f.props.get("subtype") in sorts])
@@ -97,6 +106,8 @@ def _mapped(w, g, town, wet=None) -> tuple[np.ndarray, np.ndarray]:
     d = d - np.sign(d) * g.cell / 2
     green = [(f.geom, 1) for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.geom.area > 0 and f.props.get("class") in ("park", "grass", "wood", "forest", "scrub", "wetland", "beach", "sand", "garden", "meadow", "farmland")]
     soft = surface.rasterize(green, g) > 0 if green else np.zeros_like(wet)
+    if by is not None:
+        soft &= ~by
     step = (np.abs(d) < 2.5) & (ndimage.uniform_filter(town.astype(np.float32), 15) > .30) & (ndimage.uniform_filter(soft.astype(np.float32), 9) < .35)
     return d.astype(np.float32), step
 
@@ -329,6 +340,19 @@ def _built(w) -> bool:
     return folk.where(w).town > .55
 
 
+def dressed(w, k: np.ndarray) -> np.ndarray:
+    """In the middle of a town nothing beside a river is bare rock: where the ground comes down to the water steeper than any pavement, between a pier and a quay, it is walled there too."""
+    g, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    if wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
+        return k
+    G = ndimage.maximum_filter(w.ground[0], 3)  # (a face stands between a high cell and one in the water)
+    bank = (ndimage.distance_transform_edt(~wet) * g.cell < 16) & (G > level + .6)
+    if (rock := w.data.get("foreshore")) is not None:
+        bank &= ~rock
+    n = k.shape[0] // g.n
+    return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
+
+
 def lay(w) -> None:
     """Carry the ground level up to every wall, and list the walls in w.data["embanked"]: (line, height of the top, of the foot, whether
     water lies at the foot), the heights one to each point of the line."""
@@ -364,10 +388,11 @@ def lay(w) -> None:
     lines = _lines(D, step, g) if step.any() else []
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
     if fine and wet is not None and wet.any():  # and along the water, wherever a town's bank stands over it with no wall seen
-        D, edge = _mapped(w, g, town, wet)
+        by = ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6 if city else None
+        D, edge = _mapped(w, g, town, wet, by)
         have = surface.rasterize([(shapely.LineString(c).buffer(2), 1) for c in lines], g) > 0 if lines else np.zeros_like(wet)
         high = ndimage.maximum_filter(np.where(wet, -1e4, survey), 7) - ndimage.minimum_filter(np.where(wet, level, 1e4), 7)
-        least = LEAST if not city else np.where(ndimage.distance_transform_edt(~_trodden(w, g)) * g.cell < 6, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
+        least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
         lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
     if not lines:
         return
