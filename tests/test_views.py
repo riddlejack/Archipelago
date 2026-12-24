@@ -236,6 +236,19 @@ def test_a_lodge_and_its_cabins_are_no_village(world):
     assert lodge < .1 and town > .6
 
 
+def test_a_dead_city_is_looked_at_from_where_one_sees_how_it_lies():
+    from types import SimpleNamespace
+    az = np.arange(0, 360, views.STEP)
+    lines = [SimpleNamespace(geom=shapely.LineString([(x, z), (x + 6, z)]), props={"class": "wall", "source_tags": [("wall", "dry_stone"), ("ruins", "yes")]}) for x in range(-60, 60, 12) for z in range(-280, -190, 12)]
+    w = SimpleNamespace(data={"near": {"infrastructure": [*lines, SimpleNamespace(geom=shapely.LineString([(0, 0), (900, 0)]), props={"class": "wall"})]}}, height=lambda x, z: np.zeros(len(x)))
+    walls = views._ruined(w)
+    look = lambda z: views._city(SimpleNamespace(az=az, eye=np.array([0.0, 30, z]), sees=lambda P, by: np.ones(len(P), bool)), walls)
+    north, south = (int(views._between(az, k).argmin()) for k in (0, 180))
+    assert len(walls) == len(lines) and look(0.0)[north] == 1 and look(0.0)[south] == 0
+    assert look(-240.0).max() < .7  # in the midst of it one sees the next wall
+    assert views._ruined(SimpleNamespace(data={"near": {}})).shape == (0, 3)
+
+
 def test_a_bridge_over_the_water_is_seen_from_the_quay(world):
     from photocopy.bridges import Bridge
     wet = world.data["wet"][0]

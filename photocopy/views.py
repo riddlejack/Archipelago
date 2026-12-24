@@ -115,6 +115,25 @@ def _village(f, houses: np.ndarray) -> np.ndarray:
     return (1 - np.exp(-np.maximum(within @ big - 6, 0) / 45)) * np.clip((within.sum(1) - 12) / 30, 0, 1)  # (a lodge and its cabins are no village)
 
 
+def _ruined(w) -> np.ndarray:
+    """The walls of the dead city that lies here (ruins.py), x y z."""
+    P = np.array([f.geom.centroid.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if ("ruins", "yes") in (f.props.get("source_tags") or ())]).reshape(-1, 2)
+    return np.column_stack([P[:, 0], w.height(*P.T) + 1.2 if len(P) else P[:, 0], P[:, 1]])
+
+
+def _city(f, walls: np.ndarray) -> np.ndarray:
+    """How much of a dead city each look holds, from far enough off to see how it lies: whoever comes to Machu Picchu comes for that, and not for the hills across from it."""
+    if len(walls) < 40:
+        return np.zeros(len(f.az))
+    d = np.hypot(walls[:, 0] - f.eye[0], walls[:, 2] - f.eye[2])
+    q = walls[(d > 50) & (d < 700)]
+    if not len(q):
+        return np.zeros(len(f.az))
+    q = q[f.sees(q[:, :3], 0.25)]
+    to = np.degrees(np.arctan2(q[:, 0] - f.eye[0], f.eye[2] - q[:, 2]))
+    return np.minimum((_between(to[None], f.az[:, None]) < WIDE * .42).sum(1) / (.4 * len(walls)), 1)
+
+
 def _decks(w, reach: float) -> list[tuple[float, float, float]]:
     """The middles of the bridges that people walk over high above the ground: x, z and how high the deck lies. Many a place is looked at from one."""
     out = []
@@ -493,6 +512,7 @@ def find(w, reach: float = 380, many: int = 5) -> list[dict]:
 def _found(w, reach: float, many: int) -> list[dict]:
     P = _candidates(w, reach)
     rows, houses, stood = [], _houses(w, reach), []
+    walls = _ruined(w)
     posts = np.array([f.geom.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.geom.geom_type == "Point" and f.props.get("class") in POSTS]).reshape(-1, 2)
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
@@ -504,6 +524,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
+        v = v + 1.2 * _city(f, walls)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             v = v + .6
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
