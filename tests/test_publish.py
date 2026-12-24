@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 from test_earth import good
 
-from photocopy import earth, publish, squeeze
+from photocopy import earth, publish, serve, squeeze
 
 BLUE, NEXT = "n35w006/chefchaouen", "n35w006/next-door"
 
@@ -82,6 +82,9 @@ def test_what_worlds_have_in_common_lies_there_once(lab, monkeypatch):
         w = lab.out / q["path"]
         at = json.loads((w / "world.json").read_text())["files"]
         assert list(at) == ["build_brick-red.webp"] and (w / at["build_brick-red.webp"]).resolve() == one.resolve() and not (w / "build_brick-red.webp").exists()
+        view = serve.Handler.__new__(serve.Handler)  # and `photocopy open` and `still` find it there too, though they are shown the one folder
+        view.world = w
+        assert view.translate_path(f"/files/{one.name}") == str(one.resolve()) and view.translate_path("/files/../worlds").endswith("missing")
 
 
 def test_large_pictures_have_a_small_copy_beside_them(tmp_path):

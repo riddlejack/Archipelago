@@ -150,6 +150,25 @@ def _down(p: dict, g, whole) -> np.ndarray:
     return way
 
 
+REACH = 13000  # metres to the farthest tower that still stands up from the horizon
+
+
+def giants(w) -> dict:
+    """The great towers past the edge of the city that is drawn, four kilometres off: the Empire State Building from Brooklyn, Canary Wharf from Tower Bridge.
+    {type: features}, only what rises a good degree over the horizon. A second or two, for the map keeps its heights apart."""
+    from .sources import overture
+    idx = overture.index()
+    out = {"building": [], "building_part": []}
+    for f in overture.query("building", w.frame, REACH, idx, taller=70):
+        c = f.geom.centroid
+        d = math.hypot(c.x, c.y)
+        if max(abs(c.x), abs(c.y)) > 4000 and f.props["height"] / d > .019:
+            out["building"].append(f)
+    if ids := {f.props["id"] for f in out["building"] if f.props.get("has_parts")}:
+        out["building_part"] = [f for f in overture.query("building_part", w.frame, REACH, idx, taller=20) if f.props.get("building_id") in ids]
+    return out
+
+
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
@@ -232,8 +251,9 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             if pile and g is parts[0][1]:
                 own.append(({**q, **kin, "height": min(high, 4.0), "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue
-            if form == "skillion" and up > STEEP:
-                sheer.append(dict(is_="slope", g=g, low=low, high=high, up=up, way=_down(q, g, cover), of=K.GLAZING if glass else K.STOREYS if up > 20 and g.area > 200 else K.METAL, colour=hue(q.get("facade_color")) or tint, at=at))
+            sheet = low > 6 and up > .3 and high - low - up < .4  # nothing under it: one pane of a bent roof, as on the Walkie-Talkie
+            if form == "skillion" and (up > STEEP or sheet):
+                sheer.append(dict(is_="slope", g=g, low=low, high=high, up=up, way=_down(q, g, cover), of=K.GLAZING if glass or sheet and "glass" in (q.get("roof_material"), q.get("facade_material")) else K.STOREYS if up > 20 and g.area > 200 else K.METAL, colour=hue(q.get("facade_color")) or tint, at=at))
                 if low < 3:  # so that something stands there for the trees and the light to go round
                     own.append(({**q, **kin, "height": 3.0, "roof_height": None, "roof_shape": "flat"}, g.buffer(-1.2)))
                 continue

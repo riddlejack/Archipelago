@@ -298,6 +298,12 @@ LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf
 STRICT = LEAFY[LEAFY.index("protea"):]  # and those of them that only their own twigs suit: a hakea is no protea because its leaves are like one's
 
 
+# Pictures so full of leaves that no light comes through between them. A bush in these is a heap of smeared cards near by, and the viewer's own sparser twigs
+# suit it better, so nobody wears them: at a threshold of alpha 110, their first cell fills 90 of every 100 pixels between the ends of its rows.
+CLOTTED = ("arctostaphylos-patula", "atriplex-confertifolia", "betula-nana", "calotropis-procera", "carissa-spinarum", "cistus-salviifolius", "clerodendrum-paniculatum", "cornus-sanguinea", "lantana-camara",
+           "salix-arctica", "scaevola-taccada", "symphoricarpos-occidentalis", "vaccinium-myrtillus", "viburnum-opulus", "ziziphus-nummularia")
+
+
 @functools.lru_cache(1)
 def brush() -> dict[str, dict]:
     """The shrubs: made by library/make/brush.py."""
@@ -311,7 +317,7 @@ def twigs(latin: str, form: str) -> str | None:
     if form not in LEAFY:
         return None
     kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() if a["body"] == form or not {a["body"], form} & set(STRICT) for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
-    return max(kin)[1] if kin else None
+    return own if kin and (own := max(kin)[1]) not in CLOTTED else None
 
 
 def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:

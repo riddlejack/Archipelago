@@ -3,6 +3,7 @@
 import { BED } from './plant-ground';
 import * as THREE from 'three/webgpu';
 import * as P from './props';
+import { Litter } from './litter';
 import * as S from './roadside-shapes';
 import { Rows, motorcycle, scooter } from './scooters';
 import { Glow, Lid, Stock, halos, plates, propMaterial, wires, type Halo, type Plate, type Wire } from './instances';
@@ -55,7 +56,7 @@ function inside(q: number[], x: number, z: number): boolean {
 export class Furniture {
   readonly group = new THREE.Group();
   /** how many of each came from the map and how many did not */
-  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0, docks: 0, hired: 0 };
+  readonly count = { lamps: 0, filled: 0, mapped: 0, poles: 0, signals: 0, signs: 0, covers: 0, bikes: 0, markers: 0, rails: 0, small: 0, docks: 0, hired: 0, litter: 0 };
   /** how this country does it */
   readonly side: Side;
   readonly signs: Signs;
@@ -72,6 +73,7 @@ export class Furniture {
   private readonly lines: Wire[] = [];
   private readonly covers: Plate[] = [];
   private readonly sheets: Sheet[] = [];
+  private readonly scraps = new Litter();
   private readonly clocks: { g: Signal; phase: 0 | 1; width: number }[] = [];
   private readonly taken = new Cells<{ x: number; z: number; r: number; lamp: boolean }>(16);
   private readonly paths = new Cells<{ x: number; z: number; dx: number; dz: number; half: number }>(8);
@@ -121,11 +123,14 @@ export class Furniture {
     yield;
     this.lids();
     yield;
+    this.litter();
+    yield;
     this.pits(trunks);
     yield;
     this.glow = new Glow(this.sky, this.clocks.length, this.side.american);
     const mat = propMaterial(this.glow), glass = propMaterial(this.glow, true);
     for (const [k, s] of this.stocks) { s.build(k === 'glass' ? glass : mat, this.group); yield; }
+    this.scraps.build(mat, this.group);
     for (const g of this.whole) { const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; this.group.add(m); }
     this.signs.build();
     yield;
@@ -751,6 +756,28 @@ export class Furniture {
 
   // --------------------------------------------------------------------------------------------------------- in the road
 
+  /** What was dropped, where wind and water leave it: most of it lies in the gutter, in drifts, and thins out toward the walls. */
+  private litter(): void {
+    const much = this.doc.roads?.litter ?? 0;
+    if (much <= 0) return;
+    for (const r of this.roads.roads) {
+      const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 1.5);
+      if (r.rank < 1 || r.rank > 6 || r.deck || town < 0.05 || s1 - s0 < 6) continue;
+      const each = much * (0.55 + Math.min(1.2, shops * 2)) * 1.6; // to a drift of ten metres; two in three of those hold next to none
+      for (const e of [1, -1]) for (let d = 0; d * 10 < s1 - s0; d++) {
+        const own = r.id * 131 + d * 2 + (e > 0 ? 1 : 0), n = Math.floor(each * 3 * hash(own, 701) ** 2 + hash(own, 702));
+        for (let i = 0; i < Math.min(n, 14); i++) {
+          const id = own * 17 + i, u = hash(id, 703), s = s0 + d * 10 + 5 + (hash(id, 704) - 0.5) * (hash(own, 705) * 7 + 3), out = u < 0.62 ? -0.04 - 0.34 * hash(id, 706) ** 1.7 : 0.25 + 2.6 * hash(id, 706);
+          if (s > s1) continue;
+          const k = this.kerb(r, s, e, out);
+          if (this.built.solid(k.x, k.z) || !this.clear(k.x, k.z, 0.05) || this.ground.under?.(k.x, k.z)) continue;
+          this.scraps.add(k.x, this.ground.height(k.x, k.z) + 0.004, k.z, hash(id, 708) * 6.283, hash(id, 707), hash(id, 709));
+          this.count.litter++;
+        }
+      }
+    }
+  }
+
   private lids(): void {
     const spots = new Cells<{ x: number; z: number }>(4), lay = (r: Road, s: number, off: number, kind: Lid, seed: number): void => {
       along(r.line, s, this.p);
@@ -798,6 +825,7 @@ export class Furniture {
     g.screen.value = 1 / this.sky.exposure;
     g.pixel.value = (2 * tan) / height;
     lampPower(this.sky);
+    this.scraps.update(camera.position);
     if (this.halo) this.halo.visible = this.sky.darkness.value > 0.01;
     // the lights change
     const px = g.states.image.data as Uint8Array, blink = Math.floor(time * 2) % 2 === 0, us = this.side.american;
