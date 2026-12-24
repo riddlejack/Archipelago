@@ -12,7 +12,7 @@
     {"url": "https://www.flickr.com/search/?text=colosseum%20rome&license=4%2C5%2C9%2C10", "for": "openly licensed photos: the orders, the attic's windows and corbels, both buttresses, the vaults and cellars inside"}
   ],
   "touches": [
-    {"plant": "Pinus pinea", "at": "41.890880,12.491253", "height": 14, "crown": 12, "why": "the stone pine on the lawn before the wall"},
+    {"plant": "Pinus pinea", "at": "41.890834,12.491171", "height": 14, "crown": 12, "why": "the stone pine on the lawn before the wall"},
     {"clear": "trees", "at": "41.890842,12.491284", "within": 3, "why": "a cypress stood right before the arches; photographs show none there"},
     {"thing": "Base of the Colossus of Nero", "at": "41.890868,12.490991", "turn": 19.0, "instead": true, "why": "a low square of tuff blocks in the grass, about 17 by 15 m and knee high, not a house", "parts": [
       {"is": "block", "of": "rubble", "colour": "#8d8371", "size": [16.8, 0.7, 14.6], "at": [0, -0.2, 0], "stones": 0.6}
