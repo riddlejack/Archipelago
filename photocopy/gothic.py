@@ -44,7 +44,7 @@ FAMOUS = [
 
 # Any other cathedral of these countries whose parts read as one of theirs, with two towers to the west, a transept and a steep roof: what its stone is like
 KIN = {"FR": ("#cdc1a6", "#d6cbb2"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
-STONES = [((47.2, -5.2, 49.8, -1.0), "#b0a288", "#bbae95")]  # where they had another stone to build with. (south, west, north, east): the granite of Brittany and the Cotentin
+STONES = [((47.2, -5.2, 49.8, -1.0), "#aca08a", "#b7ab95")]  # where they had another stone to build with. (south, west, north, east): the granite of Brittany and the Cotentin
 
 
 @dataclass
