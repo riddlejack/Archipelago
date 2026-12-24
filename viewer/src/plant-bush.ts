@@ -156,7 +156,7 @@ const OWN = ['rabbitbrush', 'protea', 'gorse', 'broom', 'lavender', 'rosebush', 
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
-  const o = LOOKS[form] ?? PLAIN, look: Look = { ...o, ...(d.look as Partial<Look>) }, k = Math.min(1, Math.max(0.45, (H / 1.1) ** 0.5));
+  const o = LOOKS[form] ?? PLAIN, look: Look = { ...o, ...(d.look as Partial<Look>) }, k = form === 'dwarf' ? Math.min(1, Math.max(0.6, (H / 0.2) ** 0.5)) : Math.min(1, Math.max(0.45, (H / 1.1) ** 0.5)); // (a creeping one is low by its kind, and its twigs are measured on low plants)
   return { ...look, len: [look.len[0] * k, look.len[1] * k], gap: look.gap * k, cells: cells.slice(0, 2),
     bloom: d.bloom && cells[2] && !o.bloom?.crowd ? { cell: cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : OWN.includes(form) ? o.bloom : undefined };
 }
@@ -347,6 +347,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   // as tall and as wide as its leaves came out
   const high = Math.max(...live.map((t) => t.p.y + t.way.y * t.len * 0.4)), wide = Math.max(...live.map((t) => Math.hypot(t.p.x, t.p.z) + t.len * 0.2));
   g.leafed = high / big; // (a wide bush has fewer sprays than it should, each larger)
+  g.mat = wide / high > 1.15;
   return { plant: g.sized(high), radius: wide / high, tall: high };
 }
 
@@ -391,13 +392,14 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
       const up = dirOn(r).projectOnPlane(n).normalize();
       g.group(0.012 + i * 1e-4, at);
       g.card(at.clone().addScaledVector(up, -S / 2), up.clone().multiplyScalar(S), new V().crossVectors(up, n).multiplyScalar(S / 2), own.cells[i & 1], n, scale(leaf, 0.54 + r() * 0.12), 0.6, undefined, 1);
-    }, over = (w: number) => { const k = Math.max(1, Math.round(w / (S * 0.62))); return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * w); };
+    }, over = (w: number, step = 0.62) => { const k = Math.max(1, Math.round(w / (S * step))); return Array.from({ length: k }, (_, i) => ((i + 0.5) / k - 0.5) * w); };
     let i = 0;
     for (const x of over(long)) {
       for (const y of over(H * 0.94)) for (const s of [-1, 1]) lay(new V(x, y + H * 0.46, s * hz * 0.88), new V(0, 0.12, s).normalize(), i++);
       for (const z of over(broad * 0.86)) lay(new V(x, H - Math.max(0.02, H * 0.045), z), UP.clone(), i++);
       for (const s of [-1, 1]) lay(new V(x, H * 0.955 - 0.01, s * hz * (0.86 - batter)), new V(0, 0.72, s * 0.70), i++); // (where the top turns into the side)
     }
+    for (const z of over(broad * 0.8, 0.75)) for (const y of over(H * 0.9, 0.75)) for (const s of [-1, 1]) lay(new V(s * hx * 0.985, y + H * 0.45, z), new V(s, 0.12, 0).normalize(), i++);
   }
   if (own) for (let i = 0, k = Math.ceil((2 * long) / (own.across * 0.42)); i < k; i++) { // the shears round that edge a little, and shoots stand out of it
     const s = i & 1 ? 1 : -1, wide = own.across * (0.8 + r() * 0.3), n = new V((r() - 0.5) * 0.5, 0.72 + gauss(r) * 0.25, s * 0.70).normalize(), up = dirOn(r).projectOnPlane(n).normalize(), at = new V((((i + 0.5) / k - 0.5) * 2 + (r() - 0.5) * 0.04) * hx, H - wide * 0.10 + gauss(r) * 0.008, s * (hz * (1 - batter) - wide * 0.13));
