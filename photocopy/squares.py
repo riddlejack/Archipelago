@@ -12,6 +12,7 @@ from scipy import ndimage, spatial
 
 from . import embank, surface
 
+SLAB = 1.52  # metres from joint to joint of poured walks, as paving.ts draws them
 CELL = 2.0  # how far apart the points are: the ground is not flat
 MOST = 160_000  # square metres of it at most, the nearest first
 PINHOLE = 6.0  # square metres
@@ -148,6 +149,9 @@ def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True) ->
         told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
         if told is not None:  # somebody has seen which way its courses run
             way, off = math.radians(told - 90), 0.0
+        if not fronts:  # one slab from edge to edge, or two side by side; numbered from a thousand, by which the viewer knows a garden's path (paving.ts)
+            mid = shapely.get_coordinates(g) @ [-math.sin(way), math.cos(way)]
+            off = float(mid.min() + mid.max()) / 2 - (SLAB / 2 if np.ptp(mid) < 1.9 else 0) - 1000 * SLAB
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
             if g.is_empty:

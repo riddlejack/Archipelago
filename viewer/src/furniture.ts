@@ -733,7 +733,7 @@ export class Furniture {
         this.count.small++;
         return true;
       };
-      const paid = (r.bays[0] || r.bays[1]) && shops > 0.05 && hash(r.id, 460) < (us ? 0.75 : 0.5);
+      const paid = (r.bays[0] || r.bays[1]) && shops > (r.lawns ? 0.4 : 0.05) && hash(r.id, 460) < (us ? 0.75 : 0.5);
       if (paid) for (const e of [1, -1]) if (r.bays[e > 0 ? 1 : 0]) {
         if (us && !(ny && then > 2005)) for (let s = s0 + 3; s < s1 - 2; s += 6.2) put('meter', () => S.meter(side), s, e, 0.42, 0.12, Math.PI);
         else for (let s = s0 + 8 + hash(r.id, 461 + e) * 14; s < s1; s += us ? 44 : 65) put('meter', () => S.meter({ ...side, american: false }), s, e, 0.6, 0.35, Math.PI);

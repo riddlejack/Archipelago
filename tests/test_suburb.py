@@ -172,3 +172,22 @@ def test_the_slabs_of_a_sidewalk_lie_along_it_also_where_it_turns():
 def test_streets_are_tarred_but_where_a_state_pours_them():
     share = lambda cc, rc: suburb.poured(SimpleNamespace(place={"cc": cc, "rc": rc}))
     assert share("US", "US-NE") > .5 > .1 > share("US", "US-IL") and share("AU", "AU-NSW") < .05
+
+
+def test_no_bushes_stand_in_the_strip():
+    w = place()
+    paving.lay(w)
+    s = next(s for s in w.data["near"]["segment"] if s.props.get("lawn"))
+    x, z = shapely.get_coordinates(s.geom.interpolate(.3, normalized=True))[0]
+    d = surface.width_of(s) / 2 + .8
+    T = np.array([[x, z + d, 2.0, 1.4, 0, 0], [x, z + 60, 2.0, 1.4, 0, 0], [x, z + d, 9.0, 3, 0, 0]], np.float32)
+    T = suburb.in_strips(w, T)
+    assert T[0, 2] > 4 and T[1, 2] == 2 and T[2, 2] == 9
+    assert list(suburb.mown(w, T[:, 0], T[:, 1])) == [True, False, True]
+
+
+def test_a_house_with_a_garden_and_a_drive_is_nobodys_shop():
+    w = place()
+    paving.lay(w)
+    assert any(f.props.get("home") for f in w.data["near"]["building"])
+    assert not any(f.props.get("home") for f in w.data["near"]["building"] if f.props.get("subtype") == "commercial")

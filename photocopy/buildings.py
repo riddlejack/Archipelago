@@ -1719,7 +1719,7 @@ def _shops(w, jobs, close) -> list[dict]:
     fronts, own = [], []
     for i in close:
         j = jobs[i]
-        if j.tags.get("look"):
+        if j.tags.get("look") or j.tags.get("home") and not (j.tags.get("told") or {}).get("shop"):
             continue
         if j.family.wall in (fa.CHURCH, fa.CLASSICAL, fa.SHEDS) and (j.tags.get("subtype") != "commercial") or j.family.name in ("log cabin", "alpine timber") or (j.tags.get("told") or {}).get("shop") is False:
             continue
