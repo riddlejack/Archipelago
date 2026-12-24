@@ -124,7 +124,7 @@ export class Afar {
         const q = mix(line(1), rock, own).toVar(), w = on.mul(smoothstep(0.03, 0.12, foot).mul(0.7).add(0.3)).toVar();
         tint.mulAssign(mix(vec3(1), pow(max(q.rgb.mul(255 / 128), 0.05), vec3(away.mul(0.55).add(1))), w));
         if (this.column!.lines === 3) {
-          tint.mulAssign(pow(max(differ!.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).mul(w))));
+          tint.mulAssign(pow(max(differ!.rgb.mul(255 / 128), 0.05), vec3(own.sub(bare).max(0).mul(w)))); // (a meshed ledge has its rim painted with the slope's ground already)
           open.mulAssign(own.sub(bare).max(0).mul(w).mul(-0.12).add(1));
           face.assign(own);
         }
