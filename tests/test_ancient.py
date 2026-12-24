@@ -215,6 +215,18 @@ def test_who_types_in_a_spot_by_the_great_wall_stands_on_it():
     assert v > 5 and abs(z) < 1.5 and min(abs(yaw - 90), abs(yaw - 270)) <= 25 and name == "The Great Wall"
 
 
+def test_the_great_wall_stands_where_only_its_way_is_mapped():
+    from photocopy import greatwall
+    w = _wall()
+    (line,) = [f.geom for f in w.data["near"]["infrastructure"] if f.props["class"] == "city_wall"]
+    w.data["near"]["infrastructure"] = []
+    w.data["near"]["segment"] = [Feature(line, {"id": "s", "class": "steps", "names": {"primary": "长城"}}),
+                                 Feature(shapely.LineString([(-90, 70), (90, 70)]), {"id": "p", "class": "path", "names": {"primary": "长城墙外小道"}})]
+    greatwall.take(w)
+    assert [round(q.length) for q in w.data["great_wall"]["lines"]] == [round(line.length)]
+    assert [f.props["id"] for f in w.data["near"]["segment"]] == ["p"]
+
+
 def test_a_wall_called_great_elsewhere_is_left_alone():
     from photocopy import greatwall
     w = _wall()

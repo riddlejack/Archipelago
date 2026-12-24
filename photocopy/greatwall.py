@@ -18,6 +18,8 @@ from scipy import ndimage
 from . import kit as K
 
 NAME = re.compile(r"长城|長城|great wall of china|great wall\b", re.I)
+WALKED = re.compile(r"(.*长城(\s*段.*)?|.*长城\s*\d+\s*段.*|.*关城城墙|great wall)", re.I)  # paths and stairs that go by the wall's own name are its way; "the path beside the Great Wall" is not
+TOWER = re.compile(r"[一二三四五六七八九十]楼$|敌楼|敌台|烽火台$|watchtower|beacon tower", re.I)
 LANDS = {"CN"}
 HIGH, FOOT, WAY = 6.6, 3.45, 2.25  # metres: over the ridge, half its breadth at the foot, and half the way between the breastworks
 THICK, BREAST, MERLON, EVERY, GAP = .42, .85, 1.75, 2.35, .52  # of the breastwork: thickness, height at a gap and at a merlon, from one merlon to the next, how wide a gap is
@@ -29,6 +31,11 @@ STEEP = .17  # steeper than this the way is stairs
 def _said(f) -> str:
     n = f.props.get("names") or {}
     return " ".join([str(n.get("primary") or ""), *(str(v) for k, v in (n.get("common") or []) if k in ("en", "zh"))]) if isinstance(n, dict) else str(f.name or "")
+
+
+def _first(f) -> str:
+    n = f.props.get("names")
+    return str(n.get("primary") or "") if isinstance(n, dict) else ""
 
 
 def _merged(lines: list) -> list:
@@ -45,9 +52,20 @@ def take(w) -> None:
         for f in (w.data.get(ring) or {}).get("infrastructure", []):
             if f.props.get("class") == "city_wall" and f.geom.geom_type in ("LineString", "MultiLineString") and NAME.search(_said(f)):
                 seen.setdefault(f.props.get("id") or f.geom.wkt[:80], f.geom)
-    if not seen:
+    ways = {}
+    for ring in ("near", "mid"):  # where only its way is mapped, as over most of Badaling
+        for f in (w.data.get(ring) or {}).get("segment", []):
+            if f.props.get("class") in ("steps", "path", "footway", "pedestrian") and f.geom.geom_type == "LineString" and WALKED.fullmatch(_first(f)):
+                ways.setdefault(f.props.get("id") or f.geom.wkt[:80], f.geom)
+    if not seen and not ways:
         return
-    lines = _merged(list(seen.values()))
+    lines = _merged(list(seen.values())) if seen else []
+    if ways:
+        had = shapely.union_all([q.buffer(16) for q in lines])
+        rest = [g for v in ways.values() for g in shapely.get_parts(v.difference(had)) if g.length > 1]
+        lines += [q for q in (_merged(rest) if rest else []) if q.length > 30]
+    if not lines:
+        return
     about = shapely.union_all([q.buffer(7) for q in lines])
     towers = {}
     for ring in ("near", "mid"):
@@ -56,7 +74,7 @@ def take(w) -> None:
             keep = []
             for f in got.get(kind, []):
                 on = f.geom.intersects(about)
-                if on and f.props.get("class") in ("defensive", "watchtower") and f.geom.geom_type in ("Polygon", "Point"):
+                if on and (f.props.get("class") in ("defensive", "watchtower") and f.geom.geom_type in ("Polygon", "Point") or kind == "building" and f.geom.geom_type == "Polygon" and f.geom.area < 300 and TOWER.search(_first(f))):
                     towers.setdefault(f.props.get("id") or f.geom.centroid.wkt, f.geom)
                 elif not (on and (f.props.get("class") == "city_wall" or kind == "building" and f.geom.intersection(about).area > .45 * f.geom.area)):
                     keep.append(f)
