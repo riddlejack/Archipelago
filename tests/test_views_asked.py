@@ -80,3 +80,13 @@ def test_a_windmill_is_known_by_its_name():
     from photocopy import landmarks
     assert {landmarks.told(n) for n in ("Nederwaard Molen No.2", "De Adriaan windmolen", "Moulin à vent de Moidrey", "Rose Hill Windmill")} == {"windmill"}
     assert landmarks.told("Museum") == "palace" and landmarks.told("Smolensk") is None and landmarks.told("Restaurant De Molen") is None
+
+
+def test_a_chapel_inside_the_castle_is_no_reason_to_stand_in_its_yard(square):
+    near = square.data["near"]
+    chapel = feature("church", shapely.box(-10, -8, 10, 8), "Chapel", height=22)
+    near.update(building=[chapel], infrastructure=[], place=[])
+    stood = [(x, z, views._score(square, x, z)[2]) for x, z in ((0.0, 55.0), (-30.0, 50.0))]
+    assert views._sights(square, stood, 380)[0][-1] == "Chapel"
+    near["building"] += [feature("castle", shapely.box(-60, -40, 60, -20), "Castle"), feature("castle", shapely.box(-60, 72, 60, 90), "Castle")]
+    assert views._sights(square, stood, 380) == []

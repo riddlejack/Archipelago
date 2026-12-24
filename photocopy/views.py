@@ -413,7 +413,8 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
     from shapely import Point
-    near = [f for f in w.data["near"].get("building", []) if f.geom.area > 25]
+    own = shapely.union_all([f.geom for f in castles.asked(w)]).convex_hull.buffer(5)  # (a chapel inside the walls is no reason to stand in the yard: see _castle)
+    near = [f for f in w.data["near"].get("building", []) if f.geom.area > 25 and not own.contains(f.geom.centroid)]
     if not near:
         return []
     mid = np.array([f.geom.centroid.coords[0] for f in near])[:, :2]
@@ -714,7 +715,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
-            v = v + 1.8 * k[0] * min(k[2] / 18, 1) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
+            # and better still with its towers against the sky than laid out under one's feet like a model
+            v = v + (1.8 * k[0] * min(k[2] / 18, 1) + 1.1 * k[0] * float(np.clip((k[3] + 7) / 7, 0, 1))) * np.clip((40 - _between(az, k[1])) / 20, 0, 1)
         if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:
             v = v + .6
         if sun[0] > 0:  # not straight into the sun, unless it is low enough to be the picture
