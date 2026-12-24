@@ -400,8 +400,12 @@ export class Layout {
       }
       from = Math.max(from, b);
     }
-    // (where wires run along the fronts, not under the street)
-    if (free && w.L > 3 && this.house(41) < 0.6) for (let q = 0; q < 2; q++) this.put('ledge', w.L / 2, top - 0.16 - 0.07 * q - 0.05 * this.r(216, q), 0.012, w.L, 0.018, 0.018, [0.03, 0.03, 0.03], SKIN.plain, 45);
+    // (where wires run along the fronts, not under the street: from one fixing to the next, hanging a little between them)
+    if (free && w.L > 3 && this.house(41) < 0.4) {
+      const n = Math.max(1, Math.round(w.L / 2.6)) * 2, run = w.L / n, y = top - 0.2, c = mix([0.04, 0.04, 0.04], f.wall as Rgb, 0.3);
+      for (let i = 0; i < n; i++) { const sag = 0.03 + 0.05 * this.r(216, i >> 1), way = i & 1 ? 1 : -1; this.put('ledge', (i + 0.5) * run, y - sag / 2, 0.012, run, 0.014, 0.014, c, SKIN.plain, 28, { shear: (way * sag) / run }); }
+      if (this.house(42) < 0.5) { const u = this.house(43) < 0.5 ? 0.22 : w.L - 0.22; if (this.free(u - 0.1, u + 0.1, 0.1)) this.put('box', u, y - 0.12, 0, 0.13, 0.17, 0.07, casing[0], SKIN.plain, 30); }
+    }
   }
 
   // -------------------------------------------------------------------------------------------------------------- roofs

@@ -985,6 +985,8 @@ def _roof(j, M, b, loops, eaves, upstand, near):
         wide = shapely.Polygon(_offset(loops[0], np.array(eaves[0])))
         if wide.is_valid and wide.area > b.poly.area:
             out = wide.difference(shapely.unary_union([shapely.Polygon(h) for h in loops[1:]])) if len(loops) > 1 else wide
+            if out.is_empty:  # a hole as wide as the house
+                out = b.poly
             ring, far = loops[0], np.asarray(wide.exterior.coords)[:-1, :2]
             edge = PITCHED if f.thatch or f.thick < .12 else TRIM  # thin ones are the tiles themselves, with no board before them
             if len(far) == len(ring):

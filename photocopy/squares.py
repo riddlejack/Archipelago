@@ -138,11 +138,12 @@ def _beside(line, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return s, d[:, 0] * (p - m)[:, 1] - d[:, 1] * (p - m)[:, 0] + 1000.5 * SLAB
 
 
-def lay(w, houses: list, found: list, tint, high: float, along=None, poured=()) -> None:
+def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), like: dict = {}) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
     its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
     `along`: lines down the middle of walks among gardens;
-    the courses run along those, and else as each piece does itself, whatever houses stand by. `poured`: which of `found` are one sheet of concrete, whose joints lie far apart."""
+    the courses run along those, and else as each piece does itself, whatever houses stand by. `poured`: which of `found` are one sheet of concrete, whose joints lie far apart. `like`: which of them
+    go on in the manner of a square beside them, one of w.data["manners"]."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
@@ -163,6 +164,11 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=()) 
         told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
         if told is not None:  # somebody has seen which way its courses run
             way, off = math.radians(told - 90), 0.0
+        colour = tint(laid, *g.centroid.coords[0])
+        if mine - len(houses) in like:
+            way, off, laid, colour = like[mine - len(houses)][1:]
+        elif along is None:
+            w.data.setdefault("manners", []).append((g, way, off, laid, colour))
         line = None
         if along is not None:  # numbered from a thousand, by which the viewer knows a garden's path (paving.ts)
             mid = shapely.get_coordinates(g) @ [-math.sin(way), math.cos(way)]
@@ -201,11 +207,22 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=()) 
             near[np.setdiff1d(rim, rim[a[b != mine]])] = 0
         apart_ = 1 / 7 if mine - len(houses) in poured else 1
         u, v = _beside(line, p) if line is not None else (p @ [co, si], p @ [-si, co] - off)
-        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), u * apart_, v * apart_, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
+        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), u * apart_, v * apart_, np.full(len(p), laid), np.tile(colour, (len(p), 1))]).astype(np.float32))
         I.append(which.ravel().astype(np.uint32) + n)
         n += len(p)
     if P:
         w.data["squares"] = np.concatenate(P), np.concatenate(I)
+
+
+def goes_on(g, manners: list, least: float = 8.0):
+    """The square that `g` is the edge of, or None. What a map leaves out along a walk is laid by the same hands with the same stone: a seam down the middle
+    of a quay, with other slabs beyond it, is only where somebody stopped drawing."""
+    best, by = max(least, .25 * g.length), None
+    rim = g.boundary
+    for q in manners:
+        if q[0].distance(g) < .6 and (long := rim.intersection(q[0].buffer(.6)).length) > best:
+            best, by = long, q
+    return by
 
 
 def rest(w, k: np.ndarray, grid) -> tuple[np.ndarray, list]:

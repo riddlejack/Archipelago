@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -439,14 +439,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
     w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if survey and scans[0] is not None and not flat else None)
 
-    try:
-        w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
-        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
-               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
-        w.data["toward_sun"] = _toward_sun(lat, lon, when)
-    except net.Unavailable as e:
-        w.data["weather"] = None
-        w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    _skies(w, when, chosen)
     try:
         w.data["year"] = archive.year(lat, lon, when)
         w.credits["year"] = archive.CREDIT
@@ -454,13 +447,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     except net.Unavailable:
         w.data["year"] = None
         w.note("the weather of other days", "surveyed", "ERA5 reanalysis", "read when somebody asks for a day")
-    try:
-        w.data["air"], same = air.at(lat, lon, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
-        w.credits["air"] = air.CREDIT
-        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
-    except net.Unavailable as e:
-        w.data["air"] = None
-        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
+    w.data["any_hour"] = chosen
     if aurora.latitude(lat, lon) > 45:  # nearer the equator it is hardly ever seen
         try:
             w.data["kp"] = aurora.kp(when)
@@ -481,6 +468,27 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+
+def _skies(w: World, when: datetime, chosen: bool):
+    """The weather and the haze of an hour."""
+    at = w.frame.lat, w.frame.lon
+    w.receipt = [q for q in w.receipt if q["part"] not in ("sky and wind", "haze")]
+    try:
+        w.data["weather"], w.credits["weather"] = weather.at(*at, when)
+        w.note("sky and wind", "surveyed", "ERA5 reanalysis" if w.credits["weather"] is weather.ERA5_CREDIT else "Open-Meteo reanalysis",
+               f"a fair day the place really had: {when:%-d %B %Y}, {when:%H:%M} UTC" if chosen else "the hour of the photo")
+        w.data["toward_sun"] = _toward_sun(*at, when)
+    except net.Unavailable as e:
+        w.data["weather"] = None
+        w.note("sky and wind", "invented", "", "fair weather assumed: " + str(e))
+    try:
+        w.data["air"], same = air.at(*at, when, (w.data["weather"] or {}).get("relative_humidity_2m"))
+        w.credits["air"] = air.CREDIT
+        w.note("haze", "surveyed" if same else "inferred", "GEFS-Aerosols", "that very day" if same else "what is usual there at that time of year, and as much more or less of it as that region's smoke was then")
+    except net.Unavailable as e:
+        w.data["air"] = None
+        w.note("haze", "invented", "", "clean country air assumed: " + str(e))
+
 
 def _toward_sun(lat: float, lon: float, when: datetime) -> dict | None:
     """The cloud between here and a sun near the horizon, for whether the last light can get in under it. None by day and by night."""
@@ -1545,6 +1553,20 @@ def again(w: World, **as_seen) -> bool:
     return True
 
 
+def _hour(w: World, log):
+    """Where nobody asked for an hour, the one of that day with the sun on what the first view shows."""
+    def cloud(t):
+        try:
+            h = weather.at(w.frame.lat, w.frame.lon, t)[0]
+            return max((h.get(f"cloud_cover_{k}") or 0) * dim for k, dim in (("low", .01), ("mid", .01), ("high", .007)))  # (high cloud lets most of the sun through)
+        except net.Unavailable:
+            return 0.0
+    if w.data.get("any_hour") and (t := daylight.better(w, w.data["views"][0], cloud)) is not None:
+        w.when = t
+        _skies(w, t, True)
+        log(f"the sun stands better for that view at {t:%H:%M} UTC")
+
+
 def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
@@ -1656,6 +1678,7 @@ def build(w: World, log=None) -> World:
     w.data["views"] = views.find(w)
     if w.data["views"]:
         log("best views: " + "; ".join(v["name"] for v in w.data["views"]))
+        _hour(w, log)
     _part(w)
     touches.green(w)
     return w

@@ -384,7 +384,7 @@ function chooser(plot: Plot) {
       // (a tower is not picked by what is common in the old streets round it, nor by the ground it covers: its likes stand in every part of a big city)
       let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       // (on an old town's main street its own kind of house is built a floor or two higher)
-      const own_ = known?.has(k.family) && guess > wall[i] && guess < 15.5 ? 0.4 : 1;
+      const own_ = guess > wall[i] && (known?.has(k.family) ? guess < 15.5 : here && says[i] && l.area < 700 && k.family === lead && guess < Math.min(17.5, 1.7 * most.get(k.family)!)) ? 0.4 : 1;
       if (guess && !(high && u === 'tower')) s += (0.7 * own_ * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
@@ -410,7 +410,7 @@ function chooser(plot: Plot) {
       // (in a town's middle hardly two that lean on each other are of one builder and one year)
       for (const q of beside) s += q === k ? 1.6 : q.family === k.family ? 0.3 : 0;
       // (in a town's middle one of them stands in every stretch of thirty metres or so)
-      if (here && says[i]) s -= k.family === lead ? 2.1 : 0.5;
+      if (here && says[i]) s -= (k.family === lead ? 2.1 : 0.5) * (l.area > 700 ? 0 : 1); // (a block of flats is no farmhouse of the old kind, however broad)
       s += 0.9 * roll(fam[i], block) + 0.8 * roll(l.seed, i + 100);
       if (s < best) { best = s; who = i; }
     }

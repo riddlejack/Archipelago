@@ -129,3 +129,28 @@ def test_a_slip_by_the_sea_is_poured_in_one_piece_and_a_level_yard_beside_it_is_
     p = w.data["squares"][0]
     a, b = p[p[:, 0] < 17], p[p[:, 0] > 17]
     assert abs(np.ptp(b[:, 3]) / np.ptp(a[:, 3]) - 7) < .01
+
+
+def test_what_a_map_leaves_out_of_a_walk_goes_on_in_its_stone():
+    from photocopy import surface
+    grid = Grid(64, 256, 0, 0)
+    x, z = grid.centres()
+    k = np.where((abs(x) < 40) & (abs(z) < 14), surface.PAVING, surface.GRASS).astype(np.uint8)
+    k[(abs(x) < 8) & (z > 40) & (z < 52)] = surface.PAVING  # and a yard by itself
+    w = _world(_town())
+    w.place, w.grids = {}, [grid]
+    mapped = shapely.box(-40, -14, 40, 8)
+    tints = iter([(.3, .3, .3), (.1, .1, .1), (.2, .2, .2), (.4, .4, .4)])
+    squares.lay(w, [], [(mapped, 3)], lambda *_: next(tints), 0)
+    _, left = squares.rest(SimpleNamespace(data={"near": {}, "paved": [mapped]}), k, grid)
+    got = [squares.goes_on(g, w.data["manners"]) for g in left]
+    assert sorted(q is None for q in got) == [False, True]
+    by = next(i for i, q in enumerate(got) if q is not None)
+    first = len(w.data["squares"][0])
+    squares.lay(w, [], [(g, 5) for g in left], lambda *_: next(tints), 0, like={by: got[by]})
+    p = w.data["squares"][0]
+    old, new = p[:first], p[first:]
+    walk, yard = new[new[:, 1] < 20], new[new[:, 1] > 30]
+    assert np.allclose(walk[:, 6:9], .3) and (walk[:, 5] == 3).all() and (yard[:, 5] == 5).all() and not np.allclose(yard[:, 6:9], .3)
+    at = lambda q: np.linalg.lstsq(np.column_stack([q[:, :2], np.ones(len(q))]).astype(float), q[:, 3:5].astype(float), rcond=None)[0]
+    assert np.allclose(at(old), at(walk), atol=1e-2)  # the joints run through

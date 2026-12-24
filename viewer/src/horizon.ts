@@ -40,8 +40,9 @@ export class Horizon {
   /** Whether what was seen in the last look still holds for a camera there: it has not gone too far, nor turned by three degrees. */
   holds(camera: THREE.PerspectiveCamera, move: number): boolean {
     const e = camera.matrixWorld.elements, L = this.looked;
-    return move <= this.move * 1.5 && Math.hypot(e[12] - this.x, e[13] - this.y, e[14] - this.z) < this.move && Math.hypot(e[8] - L[0], e[9] - L[1], e[10] - L[2]) < 0.05 && Math.hypot(e[0] - L[3], e[1] - L[4], e[2] - L[5]) < 0.05 && Math.abs(camera.fov / L[6] - 1) < 0.02 && Math.abs(camera.aspect / L[7] - 1) < 0.01;
+    return this.told === (Horizon.roofs?.told ?? 0) && move <= this.move * 1.5 && Math.hypot(e[12] - this.x, e[13] - this.y, e[14] - this.z) < this.move && Math.hypot(e[8] - L[0], e[9] - L[1], e[10] - L[2]) < 0.05 && Math.hypot(e[0] - L[3], e[1] - L[4], e[2] - L[5]) < 0.05 && Math.abs(camera.fov / L[6] - 1) < 0.02 && Math.abs(camera.aspect / L[7] - 1) < 0.01;
   }
+  private told = 0;
   private looked = [9, 9, 9, 9, 9, 9, 1, 1];
 
   /** Look over the land from where `camera` is, as wide as it sees and `wider` radians more to each side. */
@@ -50,6 +51,7 @@ export class Horizon {
     this.x = e[12]; this.y = e[13]; this.z = e[14];
     this.yaw = Math.atan2(-e[8], -e[10]);
     this.looked = [e[8], e[9], e[10], e[0], e[1], e[2], camera.fov, camera.aspect];
+    this.told = Horizon.roofs?.told ?? 0;
     this.half = 0;
     this.on = Math.abs(e[9]) < 0.75; // looking steeply up or down, every direction is in view
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {

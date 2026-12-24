@@ -73,3 +73,10 @@ def test_an_abbeys_ranges_are_of_its_stone_and_the_shop_next_door_is_not():
            ({"id": "c", "class": "retail", "subtype": "commercial"}, shapely.box(60, 0, 75, 20), True), ({"id": "d"}, shapely.box(0, 50, 40, 62), True)]
     assert castles.cloisters(W, raw) == 1
     assert raw[1][0]["castle"] and raw[1][0]["facade_material"] == "stone" and not any(q[0].get("castle") for q in (raw[0], *raw[2:]))
+
+
+def test_what_stands_alone_within_a_castle_is_of_the_castle():
+    raw = [({"id": "hall", "height": 12.0}, shapely.box(-15, -10, 15, 10), True), ({"id": "barracks", "height": 14.0, "subtype": "entertainment"}, shapely.box(60, 0, 100, 25), True),
+           ({"id": "house", "height": 9.0}, shapely.box(60, 60, 70, 70), True)]
+    assert castles.mark(_world("Edinburgh Castle", "castle"), raw) == 2 and not raw[2][0].get("castle")
+    assert castles.mark(_world("Edinburgh Castle"), raw[1:]) == 0  # (a sight by that name, with no tower)

@@ -26,14 +26,14 @@ export const LIVE = 2;
 export const MOVERS = 12;
 /** Small things that throw no shadow further off than the live maps reach: whoever looks sees them too. */
 export const NEARBY = 13;
-/** What only throws shadows, in place of something one sees: into the live maps, the kept ones, one map or the other; and those who move, into the third. */
-export const FOR_LIVE = 14, FOR_KEPT = 15, FOR_FIRST = 16, FOR_SECOND = 17, FOR_THIRD = 18, MOVE_THIRD = 19;
+/** What only throws shadows, in place of something one sees: into the live maps, the kept ones, one map or the other; and those who move, into the third and into the last. */
+export const FOR_LIVE = 14, FOR_KEPT = 15, FOR_FIRST = 16, FOR_SECOND = 17, FOR_THIRD = 18, MOVE_THIRD = 19, MOVE_LAST = 21;
 /** What only the water's mirror sees (mirror.ts), in place of something finer. */
 export const FOR_MIRROR = 20;
 /** `?crowdshadow=all`: a crowd throws its shadows with the very shapes that are seen, into all four maps, as it did before. */
 export const CROWD_WHOLE = new URLSearchParams(globalThis.location?.search ?? '').get('crowdshadow') === 'all';
 /** what is drawn over the kept maps, when somebody is about */
-export const OVER = [[MOVERS, MOVE_THIRD], [MOVERS]];
+export const OVER = [[MOVERS, MOVE_THIRD], [MOVERS, MOVE_LAST]];
 /** what each camera sees besides the world itself */
 const SEES = [[MOVERS, NEARBY, FOR_LIVE, FOR_FIRST], [MOVERS, NEARBY, FOR_LIVE, FOR_SECOND], [FOR_KEPT, FOR_THIRD], [FOR_KEPT]];
 
@@ -46,6 +46,8 @@ export function asOne(s: THREE.LightShadow): void {
   [[MOVERS, NEARBY, FOR_KEPT, FOR_FIRST], [MOVERS, FOR_KEPT, MOVE_THIRD]].forEach((l, i) => l.forEach((k) => (s as unknown as Inside)._cameras[i].layers.enable(k)));
 }
 
+/** what `stands` says of the last map */
+const LAST = 1 << (MAPS - 1);
 /** share of a map's depth that blends into the next */
 const FADE = 0.1;
 /** metres the first map reaches on foot, and the third */
@@ -160,6 +162,9 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
     }
   }
 
+  /** metres from the eye to where the first map ends */
+  get first(): number { return (this as unknown as Inside)._cascadeSplits[1] ?? 0; }
+
   /**
    * Which of the first three maps something can throw a shadow into: 1 the first, 2 the second, 4 the third. A ball of r metres round x, y, z; `go`
    * and `turn` say how far the eye may move, and how far it may turn, before this is asked again.
@@ -174,7 +179,8 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
     return of;
   }
 
-  /** The same for somebody who stands on the ground at x, y, z and is so tall, or for a squareful of them so `wide`: asked anew in every frame, and only of the stretch of the view their own short shadow lies in. */
+  /** The same for somebody who stands on the ground at x, y, z and is so tall, or for a squareful of them so `wide`: asked anew in every frame, and only of the stretch of the view their own short shadow lies in.
+   *  And 8 for the last map, where that is needed at all: whoever is no more than a pixel there pays it no heed. */
   stands(x: number, y: number, z: number, tall: number, wide = 0): number {
     const { eye, ahead: f, down: d } = this, D = (this as unknown as Inside)._cascadeData, r = tall * 0.7 + wide;
     // from their middle to where the shadow of their head comes down, and half as far again where the ground falls away
@@ -182,6 +188,6 @@ export class SunMaps extends (SunLightShadow as unknown as new () => THREE.Light
     const lo = Math.min(from, from + long) - r, hi = Math.max(from, from + long) + r;
     let of = this.touches(x, y + tall / 2, z, r);
     for (let i = 0; i < MAPS - 1; i++) if (hi < D[i].x || lo > D[i].y) of &= ~(1 << i);
-    return of;
+    return hi < D[MAPS - 1].x ? of : of | LAST;
   }
 }
