@@ -345,3 +345,10 @@ def test_nobody_stands_in_a_flower_bed_nor_through_a_wall():
     from shapely import box
     o = things.in_the_way(kit.Kit(), flat, beds=[box(-3, -2, 3, 2)])  # nor in a bed whose kerb is no higher than the lawn
     assert full(o, 0, 0) and full(o, 2.5, 1.5) and not full(o, 4, 0) and len(o) < 40
+
+
+def test_a_wrong_name_is_answered_with_the_nearest_one():
+    with pytest.raises(earth.No) as e:
+        earth.among(*earth.facts())("house.color <b>")
+    assert "the nearest: house." in str(e.value) and "<b>" not in str(e.value) and len(str(e.value)) < 500
+    assert earth._short(["house.wall", "flats.wall", "beds", "rock.beds"]) == "house|flats.wall, rock.beds, beds"

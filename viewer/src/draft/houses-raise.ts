@@ -267,7 +267,9 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
   let deep = 0;
   for (let i = 2; i < N.length; i += 3) deep = Math.max(deep, N[i]);
   const pitch = shape === 'mansard' ? 2.6 : Math.min((k.pitch > 0.05 ? k.pitch : 0.42) * (0.92 + 0.16 * roll(h.seed, 31)), (h.rise || 7) / Math.max(deep, 0.5));
-  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : pitch;
+  const steep = h.rise && shape !== 'mansard' ? Math.min(1.8, h.rise / Math.max(deep, 0.5)) : /^(church|temple|mosque|civic|shed)$/.test(h.use) ? pitch : Math.min(pitch, (pitch > 0.9 ? 7.5 : 4.4) / Math.max(deep, 0.5));
+  // (what is broad has no roof as high as itself: a hall of shops lies under a low one, and shows the street an eave and not one gable over them all)
+  const hall = !/^(church|temple|mosque|civic|shed)$/.test(h.use);
   const next: number[] = [], prev: number[] = [];
   let o = 0;
   for (const r of h.rings) { const m = r.length / 2; for (let i = 0; i < m; i++) { next[o + i] = o + (i + 1) % m; prev[o + (i + 1) % m] = o + i; } o += m; }
@@ -278,6 +280,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
     const fit: [number, number][] = [], ring0 = h.rings[0].length / 2;
     for (let i = 0; i < ring0; i++) {
       const e = edges[i], a = edges[prev[i]], b = edges[next[i]], face = sk.faces[i];
+      if (hall && e.L > 15 && e.face === FRONT) continue;
       if (e.L < 2 || a.dx * e.dz - a.dz * e.dx < 0.85 || e.dx * b.dz - e.dz * b.dx < 0.85) { if (!(a.dx * e.dz - a.dz * e.dx < -0.85 && e.dx * b.dz - e.dz * b.dx < -0.85) || e.L < 2) continue; }
       const c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz;
       // a square's four slopes nearly meet; its slope is a gable's if its own top is short

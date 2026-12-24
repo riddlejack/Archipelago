@@ -32,9 +32,9 @@ const LEAST = 40; // metres a square of the stone covers at the least: smaller i
 const PIXELS = 330; // that it is wide on the screen
 
 export class Afar {
-  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, readonly massive: boolean) {}
+  private constructor(private readonly stone: Surfaces | null, private readonly layer: number, private readonly beds: THREE.Texture | null, readonly column: ColumnDoc | null, readonly climate: string, readonly brush: Brush, readonly sun: N, readonly snow: SnowDoc | null, readonly massive: boolean, readonly whole = false) {}
 
-  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1): Promise<Afar> {
+  static async load(src: Source, column: ColumnDoc | null | undefined, stone: Surfaces | null, kind: string | undefined, climate: string, bushes: PlantsDoc['bushes'] | undefined, sun: N, snow?: SnowDoc | null, bedded = 1, whole = false): Promise<Afar> {
     const layer = stone && kind ? stone.at(kind) : -1;
     let t: THREE.DataArrayTexture | null = null;
     if (column) {
@@ -46,7 +46,7 @@ export class Afar {
       t.anisotropy = 8;
       t.needsUpdate = true;
     }
-    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, brushOf(climate, bushes), sun, snow ?? null, !column && bedded < 0.5);
+    return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, { ...brushOf(climate, bushes), bare: whole }, sun, snow ?? null, !column && bedded < 0.5, whole);
   }
 
   /** What a full byte of `lay` is, in metres (ground-sums.ts). */
@@ -62,6 +62,7 @@ export class Afar {
 
   /** Where rock without beds is broken small, high, and where it stands in whole slabs, low. */
   private shattered(p: N): N {
+    if (this.whole) return float(0);
     return texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.6, -0.8))).div(420)).r.mul(0.65).add(texture(noiseTexture(), p.xz.mul(vec2(1, -1)).add(p.y.mul(0.9)).div(131)).b.mul(0.35)).toVar();
   }
 
@@ -141,9 +142,9 @@ export class Afar {
 
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
    *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is painted as rock and not as slope, `on` how much of all this is wanted,
-   *  (`mass`: how much of one great wall of one stone it is; `buried`: how much fallen rock hides it.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
-  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N; buried: N } {
-    const buried = float(0).toVar(), tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
+   *  (`mass`: how much of one great wall of one stone it is.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
+  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N } {
+    const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
@@ -170,13 +171,7 @@ export class Afar {
         }
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
         const own = this.column!.lines === 3 ? smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2)))).toVar() : bare;
-        if (meshed && this.column!.lines === 3) {
-          own.assign(max(own, bare));
-          // a ledge doesn't show from end to end: what fell from the wall over it lies on it in heaps, more easily the less steep it stands, and never on a great wall
-          const q = p.xz.add(s.mul(vec2(0.45, -0.35))), heap = texture(noiseTexture(), q.div(230)).g.mul(0.7).add(texture(noiseTexture(), q.div(37)).r.mul(0.3)).toVar();
-          buried.assign(smoothstep(0, 0.05, heap.sub(n.y.max(0).mul(-0.34).add(0.66))).mul(mass.mul(3).clamp(0, 1).oneMinus()).mul(old.oneMinus()));
-          own.mulAssign(buried.oneMinus());
-        }
+        if (meshed && this.column!.lines === 3) own.assign(max(own, bare));
         if (this.column!.lines === 3) {
           // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
           const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
@@ -210,8 +205,9 @@ export class Afar {
             const q = texture(noiseTexture(), uv.div(4.3).add(k.mul(0.37))).level(0).r.mul(9).toVar(), bay = floor(q.add(chance.on ? dice(3).sub(0.5).mul(0.3) : 0));
             const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), turn(flat(dx, dx.y)).div(m), turn(flat(dy, dy.y)).div(m)), slope = turn(r.slope).toVar();
             grad.addAssign(T.mul(slope.x).add(vec3(0, slope.y, 0)).mul(this.beds ? w.mul(away.mul(-0.5).add(0.9)) : w.mul(1.1)));
-            open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
-            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
+            // (in a great wall of one stone the darkest cracks of the square stood alone, like a word written on it)
+            open.addAssign(max(r.open.sub(0.5).min(0.2), mass.mul(0.26).sub(0.4)).mul(w.mul(1.1)));
+            tint.mulAssign(mix(float(1), max(r.tint.g.min(1.5), mass.mul(0.38).add(0.4)), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
           };
           if (this.massive) {
             // the finest marks one can see are as large on the screen everywhere, and a mountain of them is crumpled paper. It is whole slabs that hardly break,
@@ -295,7 +291,7 @@ export class Afar {
         // in its own way; and smaller ones across them where it is shattered
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
-          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
+          const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
           // one or two clefts from the shoulder to the foot
           set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, float(1), 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
           const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, float(1), 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
@@ -316,7 +312,7 @@ export class Afar {
       grad.subAssign(n.mul(dot(grad, n)));
       grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
     });
-    return { tint, grad, open: open.clamp(0.12, 1), mass, buried };
+    return { tint, grad, open: open.clamp(0.12, 1), mass };
   }
 }
 
@@ -393,7 +389,7 @@ const STANDS: Record<string, readonly [number, number, readonly [number, number,
 const LOOSE = [5.2, 1, [0.052, 0.062, 0.030], 0.075] as const;
 
 /** The brush of a place as it looks from far off: as broad, as close and of the colour its own kinds are (photocopy/flora.py), so that a plain of sagebrush stays one to the horizon. */
-export interface Brush { square: number; broad: number; colour: readonly [number, number, number]; cover: number }
+export interface Brush { bare?: boolean; square: number; broad: number; colour: readonly [number, number, number]; cover: number }
 export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brush {
   const [square, broad, colour, cover] = STANDS[climate] ?? LOOSE, sum = [0, 0, 0];
   let all = 0, wide = 0, much = 0;
@@ -413,13 +409,13 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
 /** Bushes on a far hillside, thousands of them: one to a square of ground, or none. Each is a ball, met by the line of sight and by the sun's, so they
  *  stand up from the slope and throw shade on it for the price of a few sums; what is large enough to be seen as a ball is ragged with tufts and gaps. `kind` is the ground's (photocopy/surface.py), `green` how green it was seen.
  *  Gives the colour to multiply the ground's by, a normal, how much of a pixel is bush, and how light or dark a part of it this is. */
-export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
+export function scrub(climate: string, { square: SQUARE, broad, cover, bare }: Brush, sun: N, p: N, n: N, eye: N, foot: N, kind: N, green: N, much: N): { tint: N; n: N; on: N; lit: N } {
   const [bush, soil, rock, grass] = SCRUBBY[climate] ?? SCRUBBY.temperate, is = (k: number) => step(abs(kind.sub(k)), 0.5);
   const dry = climate === 'desert'; // there a slope of broken rock keeps water that a bare flat loses, and is the greener of the two
   const tint = vec3(1).toVar(), out = vec3(n).toVar(), on = float(0).toVar(), lit = float(1).toVar();
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
-  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
+  const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(bare ? 0.03 : rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
   // (and its bushes are darker: cliffrose and oak among the boulders, where the flat has saltbush)
   const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {

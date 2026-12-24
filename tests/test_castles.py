@@ -192,3 +192,24 @@ def test_a_fort_built_for_cannon_has_neither_teeth_nor_a_keep():
     for near in (True, False):
         P = np.asarray(build_one(Job(fort, 0., 0., 13.7, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0], float)
         assert abs(P[:, 1].max() - 13.7) < .3 and np.abs(P[:, 0]).max() < 26.5
+
+
+def test_a_castle_in_the_thick_of_a_town_leaves_the_neighbours_their_houses():
+    """Vernazza: twelve houses that lean on Castello Doria were castle too, and its tower had its height over the sea."""
+    w = _world("Castello Doria", "castle")
+    w.place["cc"] = "IT"
+    houses = [({"id": f"h{i}"}, shapely.box(20 + 9 * (i % 8), -40 + 9 * (i // 8), 29 + 9 * (i % 8), -31 + 9 * (i // 8)), True) for i in range(56)]
+    raw = [({"id": "c", "name": "Castello Doria", "height": 9.0}, shapely.box(-12, -12, 20, 12), True), ({"id": "t", "height": 60.0}, shapely.box(-2, 12, 2, 16), True), *houses]
+    assert castles.mark(w, raw) == 2
+    assert raw[0][0]["castle"] and raw[1][0]["castle"] and 20 < raw[1][0]["height"] < 30 and not any(r[0].get("castle") for r in raw[2:])
+
+
+def test_a_hotel_called_a_chateau_is_no_castle():
+    """The Château Frontenac: its neighbours made up a castle, and the hotel itself was left out of its own first view."""
+    f = lambda q, **p: Feature(q, {"names": {"primary": p.pop("name")} if "name" in p else None, **p})
+    walls = [f(shapely.box(-120, 20, -80, 60)), f(shapely.box(40, 20, 80, 60))]
+    sight = [f(shapely.Point(9, 9), name="Château Frontenac", basic_category="landmark", confidence=.95)]
+    w = SimpleNamespace(place={"cc": "CA"}, data={"near": {"building": walls, "place": sight}})
+    assert len(castles.asked(w)) == 2
+    w.data["near"]["building"].append(f(shapely.box(-50, -50, 40, 20), name="Fairmont Le Château Frontenac", **{"class": "hotel"}))
+    assert castles.asked(w) == []
