@@ -15,17 +15,41 @@ export function windowed(s: Shape): boolean {
   return s.kind === 1 && Number(s.props.confidence) > 0.55 && !!s.props['@name'] && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
 }
 
+/** The streets everybody comes through, as spots every 8 m, by squares of 24 m. */
+function through(plot: Plot): (p: Float64Array) => boolean {
+  const spots = new Map<number, number[]>(), key = (x: number, z: number): number => Math.floor(x / 24) * 65536 + Math.floor(z / 24);
+  for (const s of plot.map.segment ?? []) {
+    if (s.kind !== 2 || !/^(primary|secondary|tertiary)$/.test(String(s.props.class ?? ''))) continue;
+    for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
+      const L = Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]);
+      if (L > 4000) continue;
+      for (let d = 0; d < L; d += 8) {
+        const x = p[i] + ((p[i + 2] - p[i]) * d) / L, z = p[i + 1] + ((p[i + 3] - p[i + 1]) * d) / L, k = key(x, z), had = spots.get(k);
+        if (had) had.push(x, z); else spots.set(k, [x, z]);
+      }
+    }
+  }
+  const by = (x: number, z: number): boolean => {
+    for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) {
+      const l = spots.get(key(x + i * 24, z + j * 24));
+      if (l) for (let q = 0; q < l.length; q += 2) if ((l[q] - x) ** 2 + (l[q + 1] - z) ** 2 < 576) return true;
+    }
+    return false;
+  };
+  return (p) => { for (let i = 0; i + 1 < p.length; i += 2) if (by(p[i], p[i + 1])) return true; return false; };
+}
+
 /** How likely a house keeps a shop that the map has not heard of. Where life is lived in the street every other ground floor is one, a roller beside the
- * next; elsewhere it is those between shops that are known. */
+ * next, and on the streets one comes through nearly every one; elsewhere it is those between shops that are known. */
 export function keeping(plot: Plot): (s: Shape) => number {
-  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = plot.living !== 'city' ? [] : (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]);
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), main = lively ? through(plot) : null, known = plot.living !== 'city' ? [] : (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]);
   return (s) => {
     if (!lively && known.length < 4) return 0;
     const p = s.p[0], m = p.length / 2;
     let x = 0, z = 0, n = 0;
     for (let i = 0; i < p.length; i += 2) { x += p[i] / m; z += p[i + 1] / m; }
     for (const q of known) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2025) n++;
-    return lively ? Math.min(0.92, 0.38 + 0.13 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
+    return lively ? Math.min(0.92, (main!(p) ? 0.76 : 0.38) + 0.13 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
   };
 }
 
