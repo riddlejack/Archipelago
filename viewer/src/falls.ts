@@ -213,7 +213,7 @@ export class Falls {
       const ahead1 = float(0.55).add(clamp(c, 0, 1).pow(8).mul(1.7)), col = day.mul(glow.x).mul(ahead1).add(this.round(float(0.3)).mul(ALL).mul(glow.y)).mul(SPRAY).mul(0.92).toVar();
       // the bow: red at 42.4 degrees from the point opposite the sun, violet at 40.6, brighter inside it than out, and best in thin spray
       const deg = c.negate().clamp(-1, 1).acos().mul(180 / Math.PI).toVar(), band = (at: number, w: number) => exp(deg.sub(at).div(w).pow(2).negate());
-      const bow = vec3(band(42.3, 0.55), band(41.6, 0.55), band(40.8, 0.6)).mul(0.9).add(smoothstep(42.6, 39, deg).mul(0.05));
+      const bow = vec3(band(42.2, 0.7), band(41.55, 0.68), band(40.9, 0.55).mul(0.85)).mul(0.66).add(smoothstep(42.6, 39, deg).mul(0.05));
       col.addAssign(day.mul(bow).mul(0.20).mul(glow.x).mul(oneMinus(smoothstep(0.7, 0.97, sky.cover)))); // and none under a closed deck
       return vec4(col.div(alpha), alpha);
     })();
