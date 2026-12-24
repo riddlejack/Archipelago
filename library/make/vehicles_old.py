@@ -65,7 +65,7 @@ def van_old():
     """A delivery van of the eighties, no taller than a man can reach over, with a stub of a bonnet."""
     H = 2.06
     return car("van", 1988, zf=2.50, zr=-2.60, axle=(1.62, -1.55), r=.35, tw=.215, half=.98, sill=.34, bonnet=(1.00, 1.09, 1.14), cowl=(1.66, 1.15), screen=(1.10, 1.86), peak=(-.40, H), glass=((-2.42, H - .03), (-2.55, 1.25)), box2=True, back=-2.55,
-               belt=((1.3, 1.11), (-2.4, 1.15)), rear_line=((.46, 1.12), (.46, 1.9)), dlo_top=1.80, face=(face_square, .90, dict(n=4)), tail=(tail_strip, .98, dict(h=.34, u=.90, w=.12)), pillars=(.40, None), doors=2, tuck=(.09, .08), shelf=.03, hip=.78,
+               belt=((1.3, 1.11), (-2.4, 1.15)), rear_line=((.46, 1.12), (.46, 1.9)), dlo_top=1.80, face=(face_square, .90, dict(n=4)), tail=(tail_strip, .98, dict(h=.34, u=.81, w=.12, reach=.08)), pillars=(.40, None), doors=2, tuck=(.09, .08), shelf=.03, hip=.78,
                nose=[(.34, 2.38), (.40, 2.46), (.48, 2.50), (.70, 2.50), (.73, 2.45), (.97, 2.44), (1.03, 2.39), (1.12, 2.2)], bumper=(.44, .70), creases=_press(-2.60, 2.0, 1.08), wheels=("w_hub", "w_cover"), rear_plate=.62, lamp_u=.72, glass_up=.16, glass_w=(.76, .70),
                more_gaps=[("side", [(.33, .5), (.33, 1.95)], .01), ("side", [(-.75, .5), (-.75, 1.95)], .01), ("tail", [(.0, .5), (.0, 1.95)], .011)], **{**PLAN, "rplan": (.03, .06, 6)}, **OLD)
 

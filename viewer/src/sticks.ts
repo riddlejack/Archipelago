@@ -69,7 +69,7 @@ function bark(sheet: THREE.Texture): THREE.MeshStandardNodeMaterial {
     // Rain runs down it and sun bakes it: gray where the outer fibres have lifted, redder where they have worn off, in streaks along the grain.
     const worn = texture(noiseTexture(), vec2(p.y.mul(1.9), p.x.mul(0.11))).level(0).toVar(), gray = (q: N) => vec3(q.dot(vec3(0.2126, 0.7152, 0.0722)));
     const old = smoothstep(0.48, 0.76, worn.r.mul(0.6).add(worn.b.mul(0.4))).max(smoothstep(0.35, 0.02, tip.add(worn.g.sub(0.5).mul(0.3))).mul(0.85)).mul(rough).toVar();
-    wood.assign(mix(wood.mul(vec3(0.94, 0.84, 0.72)), gray(wood).mul(vec3(1.1, 1.07, 1.02)), old.mul(0.65)).mul(worn.g.sub(0.5).mul(rough).mul(0.7).add(1)));
+    wood.assign(mix(wood.mul(vec3(0.97, 0.92, 0.85)), gray(wood).mul(vec3(1.1, 1.07, 1.02)), old.mul(0.65)).mul(worn.g.sub(0.5).mul(rough).mul(0.7).add(1)));
     // (and an end splits from its heart outward)
     const turn = p.x.atan(p.y).div(Math.PI * 2), out = length(p).div(wide), star = turn.mul(6).add(texture(noiseTexture(), vec2(out.mul(0.12), whose)).level(0).b.mul(0.22)), reach = hash(floor(star).add(40)), split = smoothstep(0.045, 0.01, abs(fract(star).sub(0.5)).mul(out)).mul(smoothstep(reach.mul(0.5), reach.mul(0.5).add(0.2), out));
     const lay = mix(wood.mul(g0.x.mul(coarse).mul(-0.6).add(1)).mul(g0.y.sub(0.5).mul(fine).mul(0.6).add(1)), gray(wood).mul(vec3(1.1, 1.04, 0.95)).mul(ring.mul(0.5).add(0.75)).mul(split.mul(-0.7).add(1)), cap);
@@ -135,7 +135,7 @@ function shape(each: Stick[], tall: number, eye: THREE.Vector3): THREE.BufferGeo
     // no log is straight: how far its middle lies beside the line from end to end, as the photo shows it
     const beside = (t: number) => { const q = s.bend; if (!q) return 0; const k = THREE.MathUtils.clamp(t, 0, 1) * (q.length - 1), i = Math.min(Math.floor(k), q.length - 2); return q[i] + (q[i + 1] - q[i]) * (k - i); };
     // no saw was held square to it, and what stands in the weather has lost the edge of its end
-    const cut = [0, 1].map(() => [(0.1 + 0.25 * rnd()) * s.rough * mean, rnd() * Math.PI * 2]), brow = 0.45 * mean, away = (l: number) => Math.min(l + s.past, long - l);
+    const cut = [0, 1].map(() => [(0.1 + 0.25 * rnd()) * s.rough * mean, rnd() * Math.PI * 2]), brow = 0.3 * mean, away = (l: number) => Math.min(l + s.past, long - l);
     const put = (l: number, j: number, r: number, cap: number, out: THREE.Vector3) => {
       const f = (j / ROUND) * Math.PI * 2, x = Math.sin(f), z = Math.cos(f), top = l > long / 2 ? 1 : 0, tip = away(l), [by, way] = cut[top];
       v.copy(a).addScaledVector(d, l + by * Math.cos(f - way) * (r / mean) * Math.max(0, 1 - tip / (3 * mean))).addScaledVector(side, x * r + beside(l / long)).addScaledVector(to, z * r);
@@ -146,7 +146,7 @@ function shape(each: Stick[], tall: number, eye: THREE.Vector3): THREE.BufferGeo
       if (cap) at.push(x * r, z * r, s.rough, -mean); else at.push(l + seed, f * mean, s.rough, mean);
     };
     // (turned on no lathe: it thickens and thins, is never quite round, and swells where branches grew)
-    const radius = (l: number, f: number) => thick(l / long) * (1 - 0.2 * s.rough * Math.max(0, 1 - away(l) / brow) ** 2 * (1 + 0.5 * Math.sin(3 * f + wob[2]))) * (1 + s.rough * (0.035 * Math.sin(2 * f + wob[0] + l * 0.9) + 0.022 * Math.sin(3 * f + wob[1] - l * 1.7) + 0.018 * Math.sin(l * 5 + wob[2]) + 0.014 * Math.sin(l * 13.7 + wob[0] + f)))
+    const radius = (l: number, f: number) => thick(l / long) * (1 - 0.1 * s.rough * Math.max(0, 1 - away(l) / brow) ** 2 * (1 + 0.5 * Math.sin(3 * f + wob[2]))) * (1 + s.rough * (0.035 * Math.sin(2 * f + wob[0] + l * 0.9) + 0.022 * Math.sin(3 * f + wob[1] - l * 1.7) + 0.018 * Math.sin(l * 5 + wob[2]) + 0.014 * Math.sin(l * 13.7 + wob[0] + f)))
       + swell(l + seed, f / (2 * Math.PI), mean, s.rough);
     const near = [0, 0.15, 0.4, 0.8].map((q) => q * brow), body = rings - 2 * near.length, ls = [...near.map((q) => q - s.past), ...Array.from({ length: body + 1 }, (_, i) => -s.past + brow + ((total - 2 * brow) * i) / body), ...near.map((q) => long - q).reverse()];
     for (const l of ls) {
