@@ -20,6 +20,7 @@ import numpy as np
 from . import kit as K
 from . import ornament as o
 from .buildings import BLANK, TRIM
+from .greats import butts
 
 ORDERS = ("doric", "ionic", "corinthian")
 MOST = 210_000  # triangles: more than any other part may come to, for it is a whole building in one word
@@ -64,6 +65,7 @@ class Arena:
         core = p.get("core") or _tint(colour, .74, warm=.08)
         self.core = (K.BRICK, core, .075)  # what the stone was only the skin of
         self.brick = (K.BRICK, _mix(core, _tint(colour, .62), .55), .075)  # and the duller brick of the masons who propped it two centuries ago
+        self.ochre = (K.BRICK, _mix(core, _tint(colour, .92), .58), .075)  # what was put up again, in brick rubbed smooth and washed over
         self.rough = (K.RUBBLE, _mix(core, "#8c8578", .62), .22)  # and the poured vaults under the seats
         self.n = n = int(p["bays"])
         (a, b), (c, d) = (np.array(p[k], float) / 2 for k in ("size", "arena"))
@@ -352,7 +354,9 @@ class Arena:
         self.wild = wild
         calm = np.convolve(np.r_[wild[-4:, 0], wild[:, 0], wild[:4, 0]], np.ones(7) / 7, "same")[4:-4]
         calm = np.argsort(np.argsort(calm)) / n  # ranked, so that a tenth is a tenth
-        crown = []
+        if ends[0] == "steps":  # from the end that was propped the crown is whole for a while, and then it is gone
+            calm[[k for k in high[1:10]]], calm[[k for k in high[10:19]]] = 1, 0
+        crown, slim = [], bool(front) and ends[0] == "steps"
         for k in up:
             for i, h in enumerate(S):
                 those = rows[i]
@@ -361,9 +365,12 @@ class Arena:
                 first, last = front and k == those[0], front and k == those[-1]
                 y0, y1, since = float(foot[i]), float(foot[i + 1]), len(M.P)
                 self.wear(self.dark if i == 0 else self.stone)
+                again = i < 2 and slim and k in those[:2 - i]  # Valadier's: the last bays were put up again, in brick rubbed smooth
+                if again:
+                    self.wear(self.ochre)
                 sill = .35 if i == 0 else h * .165
                 tall = min(arch[1] * (1 if i == 0 else .92), h - sill - h * .22 - .3)
-                self.arched(k, 0, thick, y0, y1, arch[0], y0 + sill, tall, 26, back={BLANK: self.stone, TRIM: self.stone}, wedges=13, bite=.21 * ruin, impost=.27)
+                self.arched(k, 0, thick, y0, y1, arch[0], y0 + sill, tall, 26, back={BLANK: self.stone, TRIM: self.stone}, wedges=0 if again else 13, bite=0 if again else .21 * ruin, impost=.27)
                 if front and any(ends[e] == "rake" and those[q] <= k <= those[w] for e, q, w in ((0, 0, 1), (1, -2, -1))):  # the masons who built it walled up the arches next to it
                     self.wear(self.brick)
                     r = arch[0] / 2 + .05
@@ -390,13 +397,10 @@ class Arena:
                 y0 = float(foot[-1])
                 self.wear(self.pale)
                 lost = calm[k] < ruin * .5  # in long runs, not here and there
-                broken = [y0 + attic - ((1.5 + ruin * .9 * wild[k, 2 + i]) if lost else 0) for i in range(4)]
+                broken = [y0 + attic - ((1.75 + ruin * (.8 * wild[k, 1] + .25 * wild[k, 2 + i])) if lost else 0) for i in range(4)]
                 slant = first and ends[0] == "steps" or last and ends[1] == "steps"
-                if slant:  # here it was cut to a slope and faced with brick
-                    lo, hi = y0 + attic * .10, y0 + attic * .97
-                    (c, d), (e, f) = (((lo, hi), (lo, hi)) if first else ((hi, lo), (hi, lo)))
-                    self.wear(self.brick)
-                    self.block([tuple(self.q(k, 0)), tuple(self.q(k + 1, 0)), tuple(self.q(k + 1, thick * .8)), tuple(self.q(k, thick * .8))], y0, y0 + attic, [c, d, d, c])
+                if slant:  # its last bay is half gone: stones of the old wall end in teeth, and brick leans against them
+                    self.stump(k + 1 if first else k, -1 if first else 1, y0, attic, thick * .8)
                     continue
                 since = len(M.P)
                 hole = (1.55, 1.95, y0 + attic * .60) if k % 2 else (.95, 1.15, y0 + attic * .12)
@@ -421,7 +425,14 @@ class Arena:
                 if e == "steps":  # against the end of every storey leans a spur of brick, which stands on the one below
                     for i, those in enumerate(rows):
                         q = those[0] if way < 0 else those[-1] + 1
-                        self.rake(q, way, float(foot[i]) if i < 3 else float(foot[2]), float(foot[i + 1]) - (0 if i > 1 else .5), self.long * (.62 if i else .5), 0, .2, thick * .8)
+                        y0, y1 = float(foot[i]), float(foot[i + 1])
+                        self.spur(q, way, [(y0, .55 + .27 * (y1 - y0)), (y1 - 1.2, .85), (y1 - .3, .45)], .2, thick * .8)
+                        if i < 2:  # on a foot of white stone
+                            self.wear(self.pale)
+                            a, b = self.q(q, .08), self.q(q, thick * .9)
+                            d = self.q(q + way, .08) - a
+                            d = d / math.hypot(*d) * (.75 + .27 * (y1 - y0))
+                            self.block([tuple(a), tuple(a + d), tuple(b + d), tuple(b)], y0, y0 + 1.15)
                 elif e == "rake":  # a slope of brick from the crown down to the street
                     self.rake(k, way, 0, top + attic * .95, self.long * 1.75, 0, 0, thick * 1.5)
         if order:
@@ -434,30 +445,56 @@ class Arena:
     def rake(self, k: int, way: int, y0: float, y1: float, reach: float, over: float, s0: float, s1: float) -> None:
         """A buttress that leans against the end of the ring at pier k: `reach` long at its foot, nothing at its top, one even slope, laid in lifts of brick of
         which none is quite the colour of the next."""
+        self.spur(k, way, [(y0, reach), *([(y0 + over, reach)] if over else []), (y1, 0)], s0, s1)
+
+    def spur(self, k: int, way: int, line, s0: float, s1: float) -> None:
+        """Brick built against pier k: `line` is how far out its slope stands at each height, from the foot up. Two alike heights make a step."""
         a, b = self.q(k, s0), self.q(k, s1)
         d = self.q(k + way, s0) - a
-        d = d / math.hypot(*d) * reach
-        many = max(int((y1 - y0) / 1.3), 2)
-        lot = _noise(19 + int(k), many, 2)
-        cut = [y0 + (y1 - y0) * (i + (.6 * (lot[i, 0] - .5) if 0 < i < many else 0)) / many for i in range(many + 1)]
-        out = lambda y: (y1 - y) / max(y1 - y0 - over, .1) if y > y0 + over else 1.0
+        d = d / math.hypot(*d)
+        Y, U = (np.array(v, float) for v in zip(*line))
+        many = max(int((Y[-1] - Y[0]) / 1.3), 2)
+        lot = _noise(19 + int(k) + int(Y[0]), many, 2)
+        cut = [Y[0] + (Y[-1] - Y[0]) * (i + .6 * (lot[i, 0] - .5)) / many for i in range(1, many)]
+        cut = sorted({*(round(v, 3) for v in cut if min(abs(v - Y)) > .12), *Y.tolist()})
         P = lambda u, w, y: (float((a + d * u + (b - a) * w)[0]), y, float((a + d * u + (b - a) * w)[1]))
+        o_, lift = .10 / max(s1 - s0, .1), .16
         for i, (low, high) in enumerate(zip(cut, cut[1:])):
-            self.wear((self.brick[0], _tint(self.brick[1], .80 + .40 * lot[i % many, 1]), self.brick[2]))
+            self.wear((self.brick[0], _tint(self.brick[1], .84 + .32 * lot[i % many, 1]), self.brick[2]))
+            j = int(np.searchsorted(Y, (low + high) / 2, "right")) - 1
+            out = lambda y: float(U[j] + (U[j + 1] - U[j]) * (y - Y[j]) / (Y[j + 1] - Y[j]))
             u, v = out(low), out(high)
             for w in (0, 1):
                 self.quad([P(0, w, low), P(u, w, low), P(v, w, high), P(0, w, high)], P(u / 2, 1 - w, (low + high) / 2))
             self.quad([P(u, 0, low), P(u, 1, low), P(v, 1, high), P(v, 0, high)], P(u - 1, .5, low - 1))
         # a coping of thin slabs lies on it
         self.wear(self.pale)
-        o_, lift = .10 / max(s1 - s0, .1), .16
-        p = [(out(y0), w, y0) for w in (-o_, 1 + o_)] + [(0.0, w, y1) for w in (1 + o_, -o_)]
-        up_ = [(P(u, w, y)[0], y + lift, P(u, w, y)[2]) for u, w, y in p]
-        dn = [(P(u, w, y)[0], y - .12, P(u, w, y)[2]) for u, w, y in p]
-        c = tuple(np.mean(dn, 0) - (0, 1, 0))
-        self.quad(up_, c)
-        for i in range(4):
-            self.quad([dn[i], dn[(i + 1) % 4], up_[(i + 1) % 4], up_[i]], tuple(np.mean(dn, 0)))
+        for (y0, u0), (y1, u1) in zip(line, [*line[1:], (line[-1][0], 0.0)]):
+            if u0 - u1 < .05:
+                continue
+            p = [(u0, w, y0) for w in (-o_, 1 + o_)] + [(u1, w, y1) for w in (1 + o_, -o_)]
+            up_ = [(P(u, w, y)[0], y + lift, P(u, w, y)[2]) for u, w, y in p]
+            dn = [(P(u, w, y)[0], y - .12, P(u, w, y)[2]) for u, w, y in p]
+            self.quad(up_, tuple(np.mean(dn, 0) - (0, 1, 0)))
+            for i in range(4):
+                self.quad([dn[i], dn[(i + 1) % 4], up_[(i + 1) % 4], up_[i]], tuple(np.mean(dn, 0)))
+
+    def stump(self, k: int, way: int, y0: float, attic: float, thick: float) -> None:
+        """Where the attic breaks off, past pier k: the old wall's courses end one further out than the next, a narrow slope of brick holds them, with a shoulder near its top,
+        and at its foot a parapet of brick runs on to the end of the storey below."""
+        lot, a = np.random.default_rng(31), self.q(k, 0)
+        d, e = self.q(k + way, 0) - a, self.q(k, 1) - a
+        d, e = d / math.hypot(*d), e / math.hypot(*e)
+        y, last = y0 + .02, 0.0
+        while y < y0 + attic - .5:
+            h = min(lot.uniform(.75, 1.25), y0 + attic - y)
+            u = lot.uniform(.35, 1.75) * (1 if y < y0 + attic - 3 else 1.15)
+            u = u if abs(u - last) > .22 else u + .5
+            self.wear(self.pale if lot.random() < .5 else self.stone)
+            self.block([tuple(a), tuple(a + d * u), tuple(a + d * u + e * thick), tuple(a + e * thick)], y, y + h, under=True)
+            y, last = y + h, u
+        low = attic * .16
+        self.spur(k, way, [(y0, self.long * .98), (y0 + low, self.long * .98), (y0 + low, 1.7 + .30 * (attic * .82 - low)), (y0 + attic * .82, 1.7), (y0 + attic * .91, 1.25), (y0 + attic * .95, .6)], .16, thick)
 
     def under(self, since: int, ledge: float | None = None) -> None:
         """Tells the page how far below the ledge that sheds the rain on it each corner lies, for all since then; without one, all that has not been told that there
@@ -489,7 +526,7 @@ class Arena:
                 cuts = [(0, 1, out(k))]
                 if lot[0] < .38 * ruin and out(k) > .8:
                     u, w = .1 + .55 * lot[1], .07 + .17 * lot[2]
-                    cuts = [(0, u, out(k)), (u, u + w, out(k) * (.45 + .35 * lot[1])), (u + w, 1, out(k))]
+                    cuts = [(0, u, out(k)), (u, u + w, -out(k)), (u + w, 1, out(k))]  # (less than nothing: without its lip)
                 for a, b, q in cuts:
                     if last and last[2] == q and abs(last[1] - (k + a)) < 1e-6:
                         last[1] = k + b
@@ -515,8 +552,9 @@ class Arena:
         inward = self.q(k, s + 1) - self.q(k, s)
         if (np.array([-d[1], d[0]]) @ inward) > 0:
             path = path[::-1]
-        f = lambda *q: [(x * out, y + v * h) for x, v in q]
-        o.moulding(self.M, path, f((.26, 0), (.26, .16), (.34, .16), (.34, .34), (.44, .37), (.44, .42), (.30, .43), (.30, .66), (.50, .70), (.58, .77), (.92, .80), (.95, .90), (1.0, 1.0), (0, 1.03)), kind=BLANK)
+        f = lambda *q: [(x * abs(out), y + v * h) for x, v in q]
+        lip = ((.92, .80), (.95, .90), (1.0, 1.0)) if out > 0 else ((.66, .80), (.74, .88), (.60, .99))
+        o.moulding(self.M, path, f((.26, 0), (.26, .16), (.34, .16), (.34, .34), (.44, .37), (.44, .42), (.30, .43), (.30, .66), (.50, .70), (.58, .77), *lip, (0, 1.03)), kind=BLANK)
 
     def orders(self, rows, S, foot, attic: float) -> None:
         """Half columns on the piers, each storey's own; what they carry; flat ones on the attic."""
@@ -546,11 +584,10 @@ class Arena:
             self.under(since, y1 - e)
             since = len(M.P)
             self.wear(self.stone)
-            self.runs(rows[i], lambda k: .95 if wild[k, 4 + i % 4] > .12 else .72 if wild[k, 4 + i % 4] > .06 else .5, y1 - e, e, float(self.p.get("ruin", 0)))
+            self.runs(rows[i], lambda k: .95, y1 - e, e, float(self.p.get("ruin", 0)))
             if i == len(S) - 1 and i > 1:
                 for k in rows[i]:
-                    if wild[k, 4 + i % 4] > .12:
-                        self.teeth(k, 11, .30, y1 - e * .47, y1 - e * .31, .28, .46)
+                    self.teeth(k, 11, .30, y1 - e * .47, y1 - e * .31, .28, .46)
             self.under(since, y1)
         if attic:
             y0, since = float(foot[-1]), len(M.P)
@@ -606,7 +643,7 @@ class Arena:
             return v / 2.2
         broad, small, tone = cloud(34, 0), cloud(9, 1), cloud(17, 2)
         stone, brick = S == self.stone[0], S == K.BRICK
-        k = 1 + ruin * np.where(stone, .13 * broad + .08 * small, .12 * broad + .11 * small)
+        k = 1 + ruin * np.where(stone, .20 * broad + .10 * small, .12 * broad + .11 * small)
         k *= 1 - ruin * .34 * np.clip(-N[:, 1], 0, 1) * stone  # under every cornice and arch
         first = float(self.p["storeys"][0]) * 1.9
         k *= 1 - ruin * .16 * stone * np.clip(1 - y / first, 0, 1) * np.clip(.6 + broad, 0, 1.4)  # the street's own soot
@@ -634,6 +671,30 @@ class Arena:
         each = self.stone[2] or .6
         thick = min(2.7, self.long * .4)
 
+        X, Y, Z, turn = self.p.get("stands", (0, 0, 0, 0))  # where the page draws its joints depends on where it stands
+        cos, sin = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        there = lambda v: np.array([v[0] * cos - v[1] * sin, v[0] * sin + v[1] * cos])
+
+        def seams(plan, off: float, y: float, least: float, most: float):
+            """The clamps lay across the joints: from any place on a face to one or more on the joints beside it. `plan` gives the face's points across, `off` one behind it."""
+            a, b, c = (there(np.array(plan(v, w))[[0, 2]]) for v, w in ((0, 0), (1, 0), (0, off)))
+            way, out = b - a, a - c
+            way, out = way / math.hypot(*way), out / math.hypot(*out)
+            row, kind = math.floor((y + Y) / each), rng.random()
+            up_ = [v for v in butts(row, each, out, a + (X, Z), way, least, most)]
+            at_, bed_ = [], row * each - Y
+            if up_ and kind < .72:
+                v = up_[rng.integers(len(up_))]
+                at_ = [(v, bed_ + each * (1 if kind < .30 else rng.uniform(.1, .9)))]
+            else:
+                at_ = [(rng.uniform(least, most), bed_ if kind < .95 else y)]
+            while rng.random() < .30 and len(at_) < 4:  # one was dug at from two sides, or its neighbour went too
+                v, h = at_[-1]
+                at_.append((v + rng.choice((-1, 1)) * rng.uniform(.10, .34), h + rng.normal(0, .05)))
+            return [(v + rng.normal(0, .02), h + rng.normal(0, .02)) for v, h in at_ if least < v < most]
+        some = lambda mean: rng.poisson(mean * rng.gamma(1.5, 1 / 1.5))  # many on one pier, few on the next
+        wide_ = lambda: float(np.clip(rng.lognormal(math.log(.078), .45), .032, .20))
+
         def hole(at, away, size: float) -> None:
             """`at` gives the place in space of a point across and up from the hole's middle, so far out of the wall."""
             a = np.arange(5) * o.TAU / 5 + rng.uniform(-.3, .3, 5)
@@ -648,32 +709,35 @@ class Arena:
             side, sill = (self.long - arch[0]) / 2, .35 if i == 0 else h * .165
             spring = y0 + sill + min(arch[1] * (1 if i == 0 else .92), h - sill - h * .22 - .3) - arch[0] / 2
             for k in those:
-                for _ in range(rng.poisson((26 if i < 2 else 13) * ruin + 1)):  # on the piers' faces, between the half column and the opening
-                    e = rng.choice((-1, 1))
-                    u = e * (arch[0] / 2 + side * rng.uniform(.06, .52))
-                    y = round(rng.uniform(y0 + .5, y0 + h * .74) / each) * each + rng.normal(0, .07)
-                    if y > spring - .5:
-                        u = e * (arch[0] / 2 + side * rng.uniform(.34, .5))
-                    hole(lambda a, b, d: self._proud(k, 0, u + a, y + b, d), self._proud(k, 0, u, y, -1), rng.uniform(.065, .135))
+                if i < 2 and self.p.get("ends", ("",))[0] == "steps" and self.p.get("front") and k in those[:2 - i]:
+                    continue  # brick has none
+                for _ in range(some((17 if i < 2 else 8) * ruin + 1)):  # on the piers' faces, between the half column and the opening
+                    e, y = rng.choice((-1, 1)), rng.uniform(y0 + .5, y0 + h * .74)
+                    u0, u1 = sorted(e * (arch[0] / 2 + side * v) for v in ((.36, .52) if y > spring - .8 else (.07, .52)))
+                    for u, v in seams(lambda a, w: self._proud(k, 0, a, 0, -w), 1, y, u0, u1):
+                        hole(lambda a, b, d: self._proud(k, 0, u + a, v + b, d), self._proud(k, 0, u, v, -1), wide_())
                 for e in (-1, 1):  # and on the cheeks of the opening
-                    for _ in range(rng.poisson((12 if i < 2 else 7) * ruin + 1)):
-                        w, y = rng.uniform(.25, thick - .25), round(rng.uniform(y0 + sill + .4, spring) / each) * each + rng.normal(0, .08)
-                        half = arch[0] / 2 * math.hypot(*(self.q(k + 1, w) - self.q(k, w))) / math.hypot(*(self.q(k + 1, 0) - self.q(k, 0)))  # (the piers' sides run in towards the middle)
-                        hole(lambda a, b, d: self._proud(k, 0, e * (half - d), y + b, -(w + a)), self._proud(k, 0, e * (half + 1), y, -w), rng.uniform(.065, .135))
+                    for _ in range(some((8 if i < 2 else 4) * ruin + 1)):
+                        y = rng.uniform(y0 + sill + .4, spring - .3)
+                        run_ = lambda w: arch[0] / 2 * math.hypot(*(self.q(k + 1, w) - self.q(k, w))) / math.hypot(*(self.q(k + 1, 0) - self.q(k, 0)))  # (the piers' sides run in towards the middle)
+                        for w, v in seams(lambda a, back: self._proud(k, 0, e * (run_(a) + back), 0, -a), 1, y, .2, thick - .2):
+                            half = run_(w)
+                            hole(lambda a, b, d: self._proud(k, 0, e * (half - d), v + b, -(w + a)), self._proud(k, 0, e * (half + 1), v, -w), wide_())
         if ruin > .5 and not float(self.p.get("seats", 0)) and len(rows[0]) < self.n:  # the inner ring, where the outer one is gone, and its piers have lost as much
             r1, t1 = float(self.p.get("rings", (self.deep * .25,))[0]), min(1.9, self.long * .28)
             for k in sorted(set(range(self.n)) - set(rows[0])):
                 L = math.hypot(*(self.q(k + 1, r1) - self.q(k, r1)))
                 half = self.long * .30 * (1 - r1 / self.deep * .45)
-                for _ in range(rng.poisson(16)):
+                for _ in range(some(15)):
                     e, y = rng.choice((-1, 1)), rng.uniform(.6, float(foot[1]) - .5)
-                    u = e * (half + (L / 2 - half) * rng.uniform(.12, .95)) if y < S[0] * .5 else rng.uniform(-.48, .48) * L if y > S[0] * .80 else e * L * rng.uniform(.44, .49)
-                    hole(lambda a, b, d: self._proud(k, r1, u + a, y + b, d + (.05 if y > S[0] * .5 else 0)), self._proud(k, r1, u, y, -1), rng.uniform(.09, .20))
+                    u0, u1 = sorted((e * (half + (L / 2 - half) * .12), e * (half + (L / 2 - half) * .95))) if y < S[0] * .5 else (-.48 * L, .48 * L) if y > S[0] * .80 else sorted((e * L * .43, e * L * .49))
+                    for u, v in seams(lambda a, w: self._proud(k, r1, a, 0, -w), 1, y, u0, u1):
+                        hole(lambda a, b, d: self._proud(k, r1, u + a, v + b, d + (.05 if y > S[0] * .5 else 0)), self._proud(k, r1, u, v, -1), wide_() * 1.15)
         if attic:
             for k in rows[-1][1:-1] if len(rows[-1]) < self.n else rows[-1]:
-                for _ in range(int(9 * ruin)):
-                    u, y = rng.uniform(-.42, .42) * self.long, round(rng.uniform(.6, attic * .85) / each) * each + float(foot[-1])
-                    hole(lambda a, b, d: self._proud(k, 0, u + a, y + b, d), self._proud(k, 0, u, y, -1), rng.uniform(.06, .13))
+                for _ in range(some(8 * ruin)):
+                    for u, v in seams(lambda a, w: self._proud(k, 0, a, 0, -w), 1, rng.uniform(.6, attic * .85) + float(foot[-1]), -.42 * self.long, .42 * self.long):
+                        hole(lambda a, b, d: self._proud(k, 0, u + a, v + b, d), self._proud(k, 0, u, v, -1), wide_())
 
     def inside(self, up, S, foot, r1, r2, r3, thick, ruin, wild) -> None:
         p, n, M = self.p, self.n, self.M
@@ -713,8 +777,8 @@ class Arena:
                 M.wear = stone
                 self.rows(k, thick - .05, self.deep - .8, rise0, podium, int((self.deep - thick) / .76))
                 continue
-            if torn:
-                self.bare(k, r1, r1 + t1, y1, y2, aw, wild[k, 1] < .36, brick)
+            if torn and k not in up:
+                self.bare(k, r1, r1 + t1, y1, y2, aw, wild[k, 1] < .88, brick)
             else:
                 self.arched(k, r1, r1 + t1, y1, y2, aw, y1 + .9, (y2 - y1) * .60, 9, ring=(.4, .07) if k % 3 else None, back=brick)
                 for y in (y1, y2):
@@ -778,11 +842,12 @@ class Arena:
             self.cellars(cellars)
 
     def bare(self, k: int, s0: float, s1: float, y0: float, y1: float, wide: float, open_: bool, back) -> None:
-        """A storey of an inner ring that has lost its facing: piers of big torn blocks, and between them the rubble of the vaults, walled up in most bays."""
+        """A storey of an inner ring that has lost its facing: piers of big torn blocks, deep open arches between them, and here and there one that was walled up."""
         lot, M = np.random.default_rng(400 + k), self.M
-        M.wear = {BLANK: self.rough, TRIM: self.rough}
+        old = (self.stone[0], _mix(_tint(self.stone[1], .93), self.core[1], .22), self.stone[2])
+        M.wear = {BLANK: old, TRIM: old}
         if open_:
-            self.arched(k, s0, s1, y0, y1, wide * .92, y0 + .5, (y1 - y0) * .70, 9, ring=None, back=back)
+            self.arched(k, s0, s1, y0, y1, wide * .92, y0 + .5, (y1 - y0) * .70, 10, ring=None, back=back)
             M.wear = {BLANK: (K.BRICK, _tint(self.core[1], .9), .075)}  # its head is turned in brick
             r, h = wide * .46, y0 + .5 + (y1 - y0) * .70 - wide * .46
             fan = [self._proud(k, s0, q * math.cos(t), h + q * math.sin(t), .06) for t in np.linspace(math.pi, 0, 10) for q in (r, r + .6)]
@@ -796,8 +861,8 @@ class Arena:
         t, half, y, many = np.array([-inn[1], inn[0]]), (self.long * (1 - s0 / self.deep * .45) - wide) * .42, y0 - lot.uniform(.1, 1.1), 7
         for i in range(many):
             h = max(y1 + lot.uniform(-.5, .5) - y, .4) if i == many - 1 else (y1 - y0) / many * lot.uniform(.7, 1.25)
-            a, b, d = half * lot.uniform(.72, 1.42), half * lot.uniform(.72, 1.42), lot.uniform(.04, .24) if i < many - 1 else .30
-            self.wear((self.stone[0], _mix(_tint(self.stone[1], lot.uniform(.72, 1.0)), self.rough[1], lot.uniform(.05, .35)), self.stone[2]))
+            a, b, d = half * lot.uniform(.72, 1.42), half * lot.uniform(.72, 1.42), lot.uniform(.02, .13) if i < many - 1 else .20
+            self.wear((self.stone[0], _mix(_tint(self.stone[1], lot.uniform(.84, 1.04)), self.rough[1], lot.uniform(.0, .22)), self.stone[2]))
             self.block([tuple(c - t * a - inn * d), tuple(c + t * b - inn * d), tuple(c + t * b + inn * .3), tuple(c - t * a + inn * .3)], y, y + h, under=True)
             y += h
 

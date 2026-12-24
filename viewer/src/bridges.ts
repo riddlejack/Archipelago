@@ -630,7 +630,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), at = vec2(s.div(0.84 * LINE), c.sub(0.08).div(0.84)).toVar();
         const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
         const cut = texture(letters, at).r.sub(0.5).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
-        on.assign(max(frame, cut.mul(mix(float(1), float(1.4), smoothstep(0.02, 0.07, w))).min(1).mul(body))); // (from afar, where strokes run together, as dark as the hand meant them)
+        on.assign(max(frame, cut.mul(mix(float(1), float(2.0), smoothstep(0.015, 0.06, w))).min(1).mul(body))); // (from afar, where strokes run together, as dark as the hand meant them)
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
         const th = atan(q.y, q.x.mul(hand)).div(Math.PI * 2).toVar(), wave = r.mul(2.6).sub(th).toVar();
@@ -648,11 +648,11 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
           const each = tall.mul(0.62).toVar(), zig = abs(fract(arc.div(each)).sub(0.5)).mul(1.1).add(p.y.div(each)).mul(1.5).toVar(), wz = px.div(each).mul(1.5).max(1e-4), t = fract(zig).toVar(), row = mod(floor(zig), 2);
           const bar = clamp(float(0.20).sub(abs(t.sub(0.5))).div(wz).add(0.5), 0, 1).toVar(), s2 = smoothstep(0.7, 0.25, wz).toVar();
           on.assign(mix(float(0.10), bar.mul(mix(float(0.55), float(1), row)), s2).mul(0.8)); buff.assign(mix(float(0.12), bar.mul(row.oneMinus()), s2));
-        }).ElseIf(shaft, () => { // round a drum pointed arches that cross, a bud in each, and a border of lozenges over them
-          const g = c.div(0.70).toVar(), arch = (o: number): N => { const q = abs(fract(s.mul(0.55).add(o)).sub(0.5)).mul(2).toVar(); return line(g.sub(oneMinus(q.pow(1.7)).mul(0.86).add(0.04)).div(q.mul(1.9).add(1)), 0.026, w); };
-          const bud = vec2(fract(s.mul(1.1)).sub(0.5).div(1.1), c.sub(0.30)).toVar(), loz = abs(fract(s.mul(2.2)).sub(0.5)).div(2.2).add(abs(c.sub(0.865)).mul(0.9)).toVar();
-          const lines = max(max(line(c.sub(0.02), 0.016, w), line(c.sub(0.76), 0.018, w)), line(c.sub(0.975), 0.018, w));
-          on.assign(mix(float(0.30), max(max(max(arch(0), arch(0.5)), arch(0.25)).mul(step(c, 0.75)), max(lines, clamp(float(0.075).sub(loz).div(w).add(0.5), 0, 1))), s1));
+        }).ElseIf(shaft, () => { // round a drum a row of pointed leaves, one in the other, a bud between two, and a border of lozenges over them
+          const u1 = abs(fract(s.mul(0.86)).sub(0.5)).div(1.72).toVar(), h1_ = c.sub(0.11).max(0).toVar(), leaf = (wide: number, high: number): N => float(wide).mul(oneMinus(h1_.div(high).pow(2.2))).sub(u1);
+          const bud = vec2(u1.sub(0.29), c.sub(0.52)).toVar(), loz = abs(fract(s.mul(2.2)).sub(0.5)).div(2.2).add(abs(c.sub(0.865)).mul(0.9)).toVar();
+          const lines = max(max(line(c.sub(0.02), 0.016, w), line(c.sub(0.76), 0.018, w)), max(line(c.sub(0.09), 0.012, w), line(c.sub(0.975), 0.018, w)));
+          on.assign(mix(float(0.36), max(max(line(leaf(0.265, 0.60), 0.026, w), clamp(leaf(0.150, 0.40).div(w).add(0.5), 0, 1).mul(step(0.0, c.sub(0.11)))).mul(step(c, 0.75)), max(lines, clamp(float(0.075).sub(loz).div(w).add(0.5), 0, 1))), s1));
           buff.assign(mix(float(0.03), clamp(float(0.05).sub(length(bud.mul(vec2(1.5, 0.8)))).div(w).add(0.5), 0, 1), s1));
         }).Else(() => { // along a parapet a fine scroll, a flower at every turn, between two lines
           const t = s.mul(0.72).toVar(), turn = fract(t).sub(0.5).toVar(), hand = mod(floor(t), 2).mul(2).sub(1).toVar(), q = vec2(turn.div(0.72 * 2), c.sub(0.5).mul(hand)).toVar(), l = length(q).toVar(), th = atan(q.y, q.x).div(Math.PI * 2);
