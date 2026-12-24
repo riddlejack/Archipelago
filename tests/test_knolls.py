@@ -78,3 +78,14 @@ def test_bushes_hold_on_in_a_green_countrys_cliff_but_not_in_its_spray_nor_in_a_
     out = cliffs.hung(world(green, 44.))
     assert .03 < out[face].mean() < .3 and not out[~face].any() and not out[face & (h < 4)].any()
     assert not cliffs.hung(world(bare, 36.)).any() and cliffs.hung(world(green, 68.)) is None
+
+
+def test_a_hillside_goes_over_into_a_garden_without_a_line():
+    x, z = Grid(100, 200).centres()
+    c, h = np.full((200, 200, 3), [.05, .09, .03], np.float32), (x * .2 + 3 * np.sin(z / 9)).astype(np.float32)
+    soft = x > 0
+    out = knolls.heath(c, soft, h, 1.0, 3)
+    off = np.abs(out - c).sum(-1)
+    assert np.all(out[~soft] == c[~soft]) and off[(x > 0) & (x < 2)].mean() < .35 * off[x > 20].mean()
+    rock = np.abs(knolls.heath(c, soft, h, 1.0, 3, None, np.ones_like(h)) - c).sum(-1)
+    assert rock[(x > 0) & (x < 2)].mean() > .5 * rock[x > 20].mean()  # beside bare rock it does end at one

@@ -307,3 +307,37 @@ def test_raising_a_town_again_builds_only_the_houses_that_changed(monkeypatch):
     fresh = B.assemble(town(6), names, workers=1)
     assert all(np.array_equal(again[k], fresh[k]) for k in ("position", "index", "rows", "facts", "row"))
     B._RAISED.clear()
+
+
+def test_a_lodge_in_the_rockies_is_built_of_logs():
+    rng = np.random.default_rng(1)
+    kinds = lambda lone, **p: [fa.choose(p, 5, 90, "mountain", rng, b, lone=lone, town=not lone).name for b in np.linspace(0, 1, 60)]
+    assert kinds(True).count("log cabin") > 45 and kinds(False).count("us house") > 12
+
+
+def test_cabins_in_a_wood_have_the_woods_own_trees():
+    from photocopy import trees
+    at = lambda n: np.column_stack([np.arange(n) % 8, np.arange(n) // 8]) * 25.0
+    T = np.zeros((1, 4))
+    assert trees.wild(T, at(16), np.array([.7]))[0] == 1  # a lodge in the forest
+    assert trees.wild(T, at(16), np.array([.05]))[0] == 0  # a farm on the prairie
+    assert trees.wild(T, at(60), np.array([.7]))[0] == 0  # a village
+
+
+def test_a_church_is_of_the_stone_its_town_is_built_of():
+    church = fa.FAMILIES["church"]
+    granite = v.quarried(v.local({"cc": "FR"}, 48.636, -1.511), church)  # Mont Saint-Michel
+    r, g, b = (int(granite.walls[0][i:i + 2], 16) for i in (1, 3, 5))
+    assert max(r, g, b) - min(r, g, b) < 25  # grey, not honey
+    assert v.quarried(v.local({"cc": "FR"}, 43.95, 4.8), church) is church and v.quarried(None, church) is church
+
+
+def test_a_church_drawn_twice_is_not_as_high_as_its_spire():
+    whole = shapely.box(0, 0, 60, 26)
+    nave, tower = shapely.box(20, 6, 40, 16), shapely.box(5, 8, 17, 20)
+    parts = [({"height": 78.5}, whole), ({"height": 38, "roof_height": 6, "roof_shape": "gabled"}, nave), ({"height": 53, "roof_height": 13, "roof_shape": "pyramidal"}, tower), ({"height": 79, "min_height": 40}, shapely.box(10, 13, 13, 16))]
+    got = B._body(whole, parts)
+    assert [q["height"] for q, _ in got] == [32, 38, 53, 79]
+    assert B._body(whole, parts[:1]) == parts[:1]  # nothing to tell it by
+    block = [({"height": 20}, whole), ({"height": 19}, tower)]
+    assert B._body(whole, block) == block

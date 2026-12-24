@@ -235,3 +235,38 @@ def test_a_gangway_comes_down_to_a_float_and_not_to_the_bed():
     level = float(w.data["water_level"][0].flat[0])
     assert level + .3 < y < level + 1.2
     assert float(b.y[int(np.argmin(b.c[:, 0]))]) > y + .5
+
+
+def test_a_great_bridges_towers_are_no_houses():
+    """The map holds the Golden Gate's south tower as a building of forty parts, and its legs stand outside the deck."""
+    s = np.linspace(0, 1966, 60)
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0, 1.0], (60, 1)), half=np.full(60, 13.7), y=np.full(60, 70.0), low=np.zeros(60), road=(-9, 9), name="", tags={}, kind="suspension",
+                       more={"legs": (343.0, 1623.0, 150.0), "tower": 150, "planes": (13.72,)})
+    one, two = bridges.footings(b)
+    assert all(two.contains(shapely.Point(1623, e * 13.7).buffer(6)) for e in (1, -1)) and not two.intersects(shapely.Point(1560, 0)) and one.distance(two) > 1000
+    b.more.pop("tower")
+    assert bridges.footings(b) == []
+
+
+def test_a_path_the_map_calls_a_bridge_on_level_ground_is_a_path():
+    w = valley([road([(60, 0), (72, 0)], "footway", road_flags=BRIDGE, level_rules=[dict(value=1, between=None)]),
+                road([(-40, 50), (-20, 50), (20, 50), (40, 50)], "footway", road_flags=BRIDGE)])
+    assert len(laid(w)) == 1  # the one over the river
+    flat, over = w.data["near"]["segment"]
+    assert not surface.raised(flat) and surface.raised(over)
+
+
+def test_a_little_bridge_over_a_stream_that_is_only_a_line_stays():
+    w = valley([road([(60, 0), (72, 0)], "footway", road_flags=BRIDGE)])
+    w.data["near"]["water"] = [Feature(shapely.LineString([(66, -40), (66, 40)]), {"subtype": "stream"})]
+    assert len(laid(w)) == 1
+
+
+def test_a_footbridge_ends_at_the_path_it_leads_to_and_not_on_the_terrace_past_it():
+    w = valley([road([(40, 0), (52, 0)], "footway", road_flags=BRIDGE), road([(52, 0), (52.5, 20)], "footway")])
+    x, _ = w.grids[0].centres()
+    w.ground[0] = np.where(x > 54, 5, w.ground[0]).astype(np.float32)
+    assert not laid(w)  # it lies on the ground all the way
+    w = valley([road([(40, 0), (52, 0)], "footway", road_flags=BRIDGE)])  # with no path there it does go up to the terrace
+    w.ground[0] = np.where(x > 54, 5, w.ground[0]).astype(np.float32)
+    assert float(laid(w)[0].y.max()) > 4

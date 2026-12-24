@@ -85,18 +85,18 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
       g.strap(path, () => l * 0.205 + 0.004, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
     const e = rib(0.86), way = rib(1).sub(e).normalize();
-    g.group(0.03 + i * 0.03, e);
-    g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.07), PINNA, UP, c, 0.95);
+    g.group(0.40 + i * 0.02, e); // (it goes with the feathers beside it: left alone on a stalk it is a paper triangle)
+    g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.038), PINNA, UP, scale(c, 0.85), 0.8);
   }
   // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
   g.solid = true;
   for (const under of [false, true]) for (let i = 0; i < 14; i++) {
     const f = fronds[i % n], more = i >= n, a = more ? i * GOLDEN + r() : f.a, d = flat(a), side = flat(a + 1.57), low = under ? 0.55 : more ? 0.82 : 1, L = f.L * 1.12 * (under ? 0.9 : 1), foot = more || under ? f.neck.clone().add(new V(gauss(r) * 0.12, 0, gauss(r) * 0.12)).setY(f.neck.y * low) : f.neck, rise = (more ? 0.28 : 0.42) + r() * 0.2;
     g.group(under ? -1 : -1.2, foot);
-    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.2).add(UP).normalize(), scale(leaf, (under ? 0.55 : 0.85) + r() * 0.2), under ? 0.66 : 0.95, undefined, 0.8);
+    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.2).add(UP).normalize(), scale([leaf[0], leaf[1], leaf[2] * 1.5], (under ? 0.72 : 0.85) + r() * 0.2), under ? 0.80 : 0.95, undefined, 0.8);
   }
   g.group(-2, new V(0, 0.1 * H, 0));
-  const w = 0.55 * H, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * w, 0, z * w, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
+  const w = 0.42 * H, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * w, 0, z * w, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
   g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   return { plant: g.sized(H), radius: Math.max(...tops.map((t) => Math.hypot(t.p.x, t.p.z) + 0.03)) / H, tall: H };
 }

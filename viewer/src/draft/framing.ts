@@ -83,8 +83,8 @@ export function framing(plot: Plot, screens: [number[][], number][], sun: { alt:
   return {
     walls: (v) => {
       let bad = 0, sheds = 0;
-      // (even a shop window is too much when it stands at one's shoulder)
-      for (const [share, may, , close, touch] of cover(v).values()) { bad += Math.max(0, share - may, 0.8 * (close - 0.15)) + Math.max(0, touch - 0.05); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); }
+      // (even a shop window is too much when it stands at one's shoulder, and no one house should be a third of the picture)
+      for (const [share, may, , close, touch] of cover(v).values()) { bad += Math.max(0, share - may, 0.8 * (close - 0.15)) + Math.max(0, touch - 0.05) + 1.5 * Math.max(0, share - 0.33); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); }
       return bad + Math.max(0, sheds - 0.14); // (nor one shed beside another)
     },
     sight: (v) => {

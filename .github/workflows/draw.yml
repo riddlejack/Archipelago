@@ -102,18 +102,10 @@ jobs:
           def bake(d):
               return subprocess.run([sys.executable, "-m", "photocopy.kits", "bake", "--out", "site/dist/data", f"--at={d['at']}", "--kind", d.get("kind", "city")]).returncode
           with ThreadPoolExecutor(3) as ex:
-              bad = sum(map(bool, ex.map(bake, (ask := json.loads(os.environ["REQUEST"]))["drafts"] + [{"at": at} for at in ask.get("lists", [])])))
+              bad = sum(map(bool, ex.map(bake, json.loads(os.environ["REQUEST"])["drafts"])))
           sys.exit(bad or subprocess.run([sys.executable, "-m", "photocopy.kits", "index", "--out", "site/dist/data"]).returncode)
           EOF
           python -m photocopy.rise --out site/dist/data || true
-      - name: The shaders of other places, made while a draft is still in the works
-        if: fromJSON(inputs.request).lists[0]
-        env:
-          LISTS: ${{ join(fromJSON(inputs.request).lists, ' ') }}
-        run: |
-          npm install -g --no-audit --no-fund playwright@1.63.0 && playwright install --with-deps --only-shell chromium 2>&1 | tail -1
-          at=(); for p in $LISTS; do at+=(--at "$p"); done
-          PLAYWRIGHT_FROM="$(npm root -g)/x.js" node --experimental-strip-types --no-warnings site/tools/shaders.mjs site/dist "${at[@]}"
       - uses: actions/upload-artifact@v4
         with: { name: site, path: site/dist, retention-days: 1, compression-level: 1 }
 

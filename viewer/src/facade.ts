@@ -720,16 +720,16 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const zone = shopHigh;
           If(low.greaterThan(1.5).and(low.lessThan(2.5)), () => {
             // (a wall with no other door is all the garage's: for one car, or two side by side)
-            const alone = step(r2.x, -0.5), left = step(0.5, r2.x), room_ = mix(len.sub(bw), len, alone), at = mix(mix(bw.add(room_.mul(0.5)), room_.mul(0.5), left), len.mul(0.5), alone), hw = mix(min(room_.mul(0.42), 1.35).max(0.9), mix(min(len.mul(0.42), 1.3), min(len.mul(0.5).sub(0.35), 2.45), step(5.6, len)), alone);
-            const g0 = u.sub(at).toVar(), gq = g0.add(V.x.div(V.z).mul(0.28)).toVar(), yq = yg.add(V.y.div(V.z).mul(0.28)).toVar(), gh = min(zone.sub(0.45), 2.25);
-            const hole2 = cover(g0, hw.negate(), hw, du).mul(cover(yg, float(-1), gh, dv)).toVar(), lid = cover(gq, hw.negate(), hw, du).mul(cover(yq, float(-1), gh, dv)), rib = max(line(fract(yq.div(0.52)).sub(0.5), 0.03, dv.div(0.52)), line(fract(gq.div(0.68).add(0.5)).sub(0.5), 0.025, du.div(0.68)).mul(0.6));
-            const tone = mix(mix(trimC, vec3(0.62, 0.60, 0.55), 0.4), accent.mul(1.4).add(0.02), step(mix(float(0.62), float(0.92), alone), h1(seed.add(41)))); // (a broad one is white or the wall's own pale colour)
+            const alone = step(r2.x, -0.5), left = step(0.5, r2.x), room_ = mix(len.sub(bw), len, alone), at = mix(mix(bw.add(room_.mul(0.5)), room_.mul(0.5), left), len.mul(0.5), alone), hw = mix(min(room_.mul(0.42), 1.35).max(0.9), mix(min(len.mul(0.42), 1.3), min(len.mul(0.5).sub(0.3), 2.45), step(4.6, len)), alone);
+            const g0 = u.sub(at).toVar(), gq = g0.add(V.x.div(V.z).mul(0.28)).toVar(), yq = yg.add(V.y.div(V.z).mul(0.28)).toVar(), gh = min(zone.sub(0.45), 2.25), leaf = gh.mul(0.25); // (four leaves, one over the other)
+            const hole2 = cover(g0, hw.negate(), hw, du).mul(cover(yg, float(-1), gh, dv)).toVar(), lid = cover(gq, hw.negate(), hw, du).mul(cover(yq, float(-1), gh, dv)), rib = max(line(fract(yq.div(leaf).add(0.5)).sub(0.5), 0.03, dv.div(0.52)), line(fract(gq.div(0.68).add(0.5)).sub(0.5), 0.025, du.div(0.68)).mul(oneMinus(alone).mul(0.6)));
+            const tone = mix(mix(trimC, vec3(0.62, 0.60, 0.55), 0.4), accent.mul(1.4).add(0.02), step(mix(float(0.62), float(0.97), alone), h1(seed.add(41)))); // (a broad one is white or the wall's own pale colour)
             const round = cover(g0, hw.negate().sub(0.13), hw.add(0.13), du).mul(cover(yg, float(-1), gh.add(0.15), dv));
             col.assign(mix(col, trimC, round));
             col.assign(mix(col, mix(trimC.mul(0.35), tone.mul(oneMinus(rib.mul(0.35).mul(near))), lid), hole2));
             // each of its fields is pressed out and catches the light at its rim; on some the top row is glass
-            const fieldX = abs(fract(gq.div(0.68).add(0.5)).sub(0.5)).mul(0.68), fieldY = abs(fract(yq.div(0.52)).sub(0.5)).mul(0.52), press = lid.mul(hole2).mul(alone).mul(near).toVar(), inX = cover(fieldX, float(-1), float(0.27), du), inY = cover(fieldY, float(-1), float(0.19), dv);
-            const lites = press.mul(step(h1(seed.add(43)), 0.38)).mul(step(1.56, yq)).mul(step(yq, 2.08)).mul(inX).mul(inY).toVar(), rimF = press.mul(inX.mul(inY)).mul(oneMinus(cover(fieldX, float(-1), float(0.245), du).mul(cover(fieldY, float(-1), float(0.165), dv)))).mul(oneMinus(lites));
+            const fieldX = abs(fract(gq.div(0.68)).sub(0.5)).mul(0.68), fieldY = abs(fract(yq.div(leaf)).sub(0.5)).mul(leaf), press = lid.mul(hole2).mul(alone).mul(near).toVar(), inX = cover(fieldX, float(-1), float(0.27), du), inY = cover(fieldY, float(-1), float(0.19), dv);
+            const lites = press.mul(step(h1(seed.add(43)), 0.38)).mul(step(leaf.mul(3), yq)).mul(inX).mul(inY).toVar(), rimF = press.mul(inX.mul(inY)).mul(oneMinus(cover(fieldX, float(-1), float(0.245), du).mul(cover(fieldY, float(-1), float(0.165), dv)))).mul(oneMinus(lites));
             col.mulAssign(oneMinus(rimF.mul(0.16)));
             col.assign(mix(col, vec3(0.035, 0.04, 0.045).mul(oneMinus(lamps.mul(0.5))), lites.mul(oneMinus(line(fract(gq.div(0.34)).sub(0.5).mul(0.34), 0.012, du)))));
             rough.assign(mix(mix(rough, float(0.55), hole2), float(0.1), lites));

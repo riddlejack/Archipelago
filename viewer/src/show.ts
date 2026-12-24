@@ -44,6 +44,8 @@ export class Show {
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
+    let warned = -1e9;
+    this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say('That\u2019s the edge. Press F to fly', 3200); } };
     this.rig.still = calm;
     this.marks = new Marks(doc, app.terrain, url, document.body);
     this.sound = new Sound(app);
