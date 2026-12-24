@@ -30,8 +30,8 @@ BOWED = .25  # in place of how its windows are arched: they are flat, and the ho
 HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
-    "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
-    "window": "[width, height, foot above the floor], metres", "reveal": "how far the glass lies behind the wall, metres: .1 to .25, more hides the windows from along the street", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
+    "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next; for a house whose fronts differ {\"south\": 3.2, \"east\": 2.7}, by where each looks",
+    "window": "[width, height, foot above the floor], metres, or that by where each front looks", "reveal": "how far the glass lies behind the wall, metres: .1 to .25, more hides the windows from along the street", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
@@ -153,6 +153,7 @@ def held(found: list, marks: dict[int, dict], said: dict) -> dict[int, dict]:
     return out
 
 
+SIDED = ("window", "bay")  # what may differ from one front of a house to the next; the first named goes for the others
 COLOURS = ("wall", "trim", "sash", "door", "roof", "covered", "laid")
 
 
@@ -177,6 +178,7 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     if q.get("family"):
         f = replace(fa.FAMILIES[q["family"]], walls=f.walls) if "wall" in t else fa.FAMILIES[q["family"]]
     n: dict = {}
+    q = {k: next(iter(v.values())) if k in SIDED and isinstance(v, dict) else v for k, v in q.items()}
     for word, field in (("wall", "walls"), ("trim", "trim"), ("sash", "sash"), ("door", "accent")):
         if q.get(word):
             n[field] = (q[word],)

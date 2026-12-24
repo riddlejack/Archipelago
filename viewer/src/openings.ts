@@ -48,7 +48,8 @@ export function readFacts(F: Float32Array, stride: number, b: number): Facts {
 }
 
 export function readWall(R: Float32Array, row: number, f: Facts): Wall {
-  const o = row * ROW, at = (i: number): number => R[o + i], code = Math.round(at(7)), dress = Math.round(at(9)), L = Math.max(at(1), 0.3), bays = at(6), stoop = (dress >> 3) % 2 === 1;
+  const o = row * ROW, at = (i: number): number => R[o + i], code = Math.round(at(7)), dress = Math.round(at(9)), L = Math.max(at(1), 0.3), bays = at(6), stoop = (dress >> 3) % 2 === 1, own = Math.max(0, Math.round(-at(11)));
+  if (own) f = { ...f, ww: (own % 512) * 0.05, wh: (Math.floor(own / 512) % 512) * 0.05, sill: (Math.floor(own / 262144) % 16) * 0.25, arch: Math.floor(own / 4194304) }; // (a wall with windows of its own: masses.py `own`)
   return {
     row, b: at(0), L, ground: at(2), first: at(3), storey: Math.max(at(4), 1), floors: at(5), bays, face: code % 4, low: (code >> 2) % 4, units: Math.max(1, code >> 5),
     door: at(8), balcony: dress % 8, stoop, ac: (dress >> 4) % 2 === 1, escape: ((dress >> 5) & 15) - 1, over: dress >> 9, mask: Math.round(at(10)), deck: at(10) % 1 > 0.1, shop: Math.round(at(11)), x0: at(12), z0: at(13), dx: at(14), dz: at(15),
