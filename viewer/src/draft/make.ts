@@ -55,6 +55,7 @@ const send = (data: string, kit: unknown): void => { void index!.then(({ lib = '
 
 /** Where people have lawns: streets of houses lie as thick there as a small town's middle does elsewhere, and are none. */
 const LAWNS = /^(US|CA|AU|NZ|ZA|GB|IE)$/;
+const VILLAS = /^(FR|BE|LU|NL|DE|AT|CH|DK|SE|NO|FI)$/;
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
 function living(buildings: Shape[], cc: string): Living {
   let near = 0, wide = 0, homes = 0, n = 0;
@@ -65,6 +66,8 @@ function living(buildings: Shape[], cc: string): Living {
   }
   // (a house to itself or one of a pair, in the midst of miles of the same; terraces stand closer, and shops and halls are larger)
   if (near > 0.03 && near < 0.28 && wide > 0.12 && n < 1150 && homes > 0.6 * near && LAWNS.test(cc)) return 'suburb';
+  // (and on the continent, where a small town's streets would pass for one by that: nearly all of the roofs are small, and it goes on for miles)
+  if (near > 0.03 && near < 0.3 && wide > 0.12 && homes > 0.75 * near && VILLAS.test(cc)) return 'suburb';
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
