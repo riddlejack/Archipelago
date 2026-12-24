@@ -12,7 +12,7 @@ export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
 /** what a solid is made of */
-export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10 };
+export const SKIN = { plain: 0, stone: 1, timber: 2, iron: 3, gallery: 4, stucco: 5, brick: 6, cloth: 8, stripes: 9, slats: 10, rubble: 11 };
 /** how a sign is made: painted, raised letters, a lit box, letters with light behind them, neon; +8 stands out from the wall, +16 is read upward */
 export const SIGN = { painted: 0, raised: 1, lit: 2, halo: 3, neon: 4, blade: 8, upright: 16 };
 
@@ -27,6 +27,10 @@ const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL P
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
 const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
 const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
+/** and where a few people do; in Kanazawa or Nashik nobody hangs geraniums out of a window */
+const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA RO BG AL MK ME LT LV EE UA RU GE');
+/** where windows have a slab of concrete over them */
+const SLABBED = set('IN PK BD NP LK MV');
 /** where a lantern by the front door is usual */
 const CARRIAGE = set('US CA GB IE FR BE LU NL DE AT CH LI DK SE NO FI IS IT ES PT MT CZ SK HU PL SI HR AU NZ ZA');
 const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
@@ -181,6 +185,12 @@ export class Layout {
             } else this.put('ledge', u, top, 0, wide, 0.24, 0.05, trim, stone, 90);
           } else if (!drop) this.put('moulding', u, top + 0.02, 0, wide, 0.12, 0.09, trim, SKIN.plain, 80);
         }
+        // a slab of concrete over every window, or one the whole length of the floor, against the high sun and the monsoon
+        if (SLABBED.has(this.cc) && !under && !there && !shed && f.arch !== 2 && this.house(33) < 0.8) {
+          const c = mix(f.trim, [0.42, 0.40, 0.36], 0.35 + 0.4 * this.house(34));
+          if (this.house(35) > 0.35) this.put('ledge', u, y + o.wh + 0.12, 0, Math.min(w.bw, o.ww + 0.42), 0.075, 0.46, c, SKIN.plain, 160);
+          else if (!i) this.put('ledge', w.L / 2, y + o.wh + 0.12, 0, w.L, 0.09, 0.52, c, SKIN.plain, 200);
+        }
         if (bricked(w, i, k)) continue;
         if (f.shutters && !facet && !under && there !== 1 && f.arch !== 2) this.shutters(i, k, u, y, o.ww, o.wh);
         // things that people put there
@@ -190,8 +200,8 @@ export class Layout {
           this.put('windowUnit', u, y + 0.03, -0.04 - (under ? 0 : back0), Math.min(o.ww - 0.06, 1.15), 1, 1, c, SKIN.plain, 80);
         } else if (warm && !facet && !under && back0 < 0.12 && there !== 2 && r < (w.ac ? 0.26 : 0.07) * (front ? 0.8 : 1.3)) {
           // hung beside the window where there is wall enough, or under it
-          const side = (w.bw - o.ww) / 2, beside = side > 0.62 && !f.shutters && !there;
-          if (beside) this.put('fanUnit', u + o.ww / 2 + side - 0.02, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
+          const side = (w.bw - o.ww) / 2, spot = Math.min(u + o.ww / 2 + side - 0.02, w.L - 0.52), beside = side > 0.62 && !f.shutters && !there && spot > u + o.ww / 2 + 0.44; // (none past the corner)
+          if (beside) this.put('fanUnit', spot, y0 + 0.35, 0, 1, 1, 1, CASING, SKIN.plain, 85);
           else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
         }
         // or a line under the sill, out on two arms, with the day's washing
@@ -199,7 +209,7 @@ export class Layout {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
-        if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : 0.09) && this.r(i + 60, k) < 0.55 && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
+        if (front && !there && !facet && o.sill > 0.3 && f.type === 0 && this.house(20) < (FLOWERS.has(this.cc) ? 0.6 : SOME.has(this.cc) ? 0.09 : 0) && this.r(i + 60, k) < 0.55 && r > 0.35) this.planter(u, y, 0.03, Math.min(o.ww, 1.3));
       }
     }
     if (iron) this.ironFront();
@@ -392,7 +402,7 @@ export class Layout {
     const { w } = this, f = w.f, door = this.level(u, 0.35);
     if (top - door < 0.11) return;
     const rich = top - door > 0.7, deep = rich ? 1.0 : 0.42, wide = half + (rich ? 0.12 : 0.05), brown = f.skin === 19 || f.skin === 16;
-    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = 110;
+    const c: Rgb = brown && light(f.wall) < 0.2 ? mix(f.wall, f.trim, 0.5) : [0.42, 0.40, 0.36], R = rich ? 340 : 110; // a tall flight tells from across a harbor
     const walk = (u1: number, o1: number, run: number, way: number, least = 1): { m: number; rise: number } => {
       // risers enough that none is too high, counted where the last one lands
       let m = least, h = 0;
@@ -438,11 +448,15 @@ export class Layout {
     const right = w.L - u - wide, left = u - wide, way = right >= left ? 1 : -1, have = Math.max(right, left) - 0.05, D = 1.12;
     let run = 0.28, a = walk(u + way * wide, D / 2, run, way);
     if ((a.m - 1) * run > have) { run = Math.max(0.2, have / Math.max(1, a.m - 1)); a = walk(u + way * wide, D / 2, run, way); }
+    // round the Mediterranean the flight is of fieldstone, or rendered with the house, under treads of cut slab
+    const old = LANES.has(this.cc) && f.type === 0, stony = old && this.house(49) < 0.6, body: Rgb = stony ? [0.27, 0.25, 0.22] : old ? dim(f.wall, 0.94) : c, under = stony ? SKIN.rubble : old ? SKIN.stucco : SKIN.stone;
     const base = low(0.1, D);
-    this.put('box', u, base, 0, wide * 2, top - base, D, c, SKIN.stone, R);
+    this.put('box', u, base, 0, wide * 2, top - base, D, body, under, R);
+    if (old) this.put('box', u, top - 0.05, -0.02, wide * 2 + 0.05, 0.055, D + 0.05, c, SKIN.stone, R);
     for (let i = 1; i < a.m; i++) {
       const v = u + way * (wide + (i - 0.5) * run), y = top - i * a.rise, g = Math.min(y - 0.05, Math.min(this.level(v, 0.1), this.level(v, D)) - 0.12);
-      this.put('box', v, g, 0, run + 0.03, y - g, D, c, SKIN.stone, R);
+      this.put('box', v, g, 0, run + (old ? 0 : 0.03), y - g, D, body, under, R);
+      if (old) this.put('box', v, y - 0.045, -0.02, run + 0.05, 0.05, D + 0.045, c, SKIN.stone, 60);
     }
     const long = (a.m - 1) * run, drop = a.rise / run, mid = u + way * (wide + long / 2), ir = pick([IRON, IRON, [0.02, 0.035, 0.028]], this.house(47));
     this.cut(CUT.bars, u, top, D - 0.05, wide * 2, 0.92, ir, 120);
