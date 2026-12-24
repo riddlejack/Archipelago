@@ -60,9 +60,15 @@ def mark(w, raw) -> int:
         if known := any(s is q for q in sure):  # Edinburgh's has a barracks, a hospital and a governor's house that touch nothing: the map has them down as sights
             first += [int(k) for k in tree.query(s, predicate="dwithin", distance=.75 * FAR) if free[k] and k not in done and raw[near[k]][0].get("subtype") in WINGS]
         ward, todo = set(first), list(first)
+        # in the thick of a town whatever leans on it is the neighbours' unless the map says otherwise: Vernazza's fishermen had a castle of twelve houses
+        crowd = len(tree.query(s, predicate="dwithin", distance=100)) >= 40
+        own = lambda k: not crowd or raw[near[k]][0].get("class") in FREE[1:] or _called(raw[near[k]][0].get("name") or "", w.place.get("cc") or "") or _towered(raw[near[k]][0], G[k])
+        if crowd and any(own(k) for k in first):
+            first = [k for k in first if own(k)]
+            ward, todo = set(first), list(first)
         while todo:
             for k in next_[todo.pop()]:
-                if int(k) not in ward and free[k] and G[k].distance(s) < FAR:
+                if int(k) not in ward and free[k] and own(k) and G[k].distance(s) < FAR:
                     ward.add(int(k))
                     todo.append(int(k))
         # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
@@ -73,6 +79,8 @@ def mark(w, raw) -> int:
         for k in ward:
             p, *rest = raw[near[k]]
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
+            if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
+                p["height"] = round(6 * math.sqrt(G[k].area), 1)
             if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
                 p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
             if p.get("parts"):
