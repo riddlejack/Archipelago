@@ -55,7 +55,8 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
         s[1] = Math.max(s[1], f[6]);
         s[0] += part;
         if (u < 5) s[3] += part;
-        if (u < 2.3) s[4] += part;
+        // (nor does one wish to see a garden's hedge or wall at arm's length at the picture's edge)
+        if (u < 2.3 || (u < 6 && f[6] < 0.1)) s[4] += part;
         if (f[6] === SHOPPING) s[2] += part * (lit(f, v.x + dx * u, v.z + dz * u, -dx, -dz) ? 1 : 0.5);
         sum.set(f[5], s); low = top;
       }
