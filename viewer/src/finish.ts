@@ -191,6 +191,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const uOpened = uniform(0);
   const uPhase = uniform(0);
   const uGather = uniform(new Vector2(1, 1));
+  const uFull = uniform(new Vector2(1, 1));
   const uWide = uniform(new Vector2(1, 1));
 
   const u = {
@@ -240,7 +241,17 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     return q;
   };
 
-  const nearQ = material('near', vec4(metres(screenUV), 0, 0, 1));
+  // A smaller window's pixels lie between those of the frame. Whichever of them was nearest was a matter of rounding, a different one
+  // from row to row: the ground came out tilted along whole rows, and shade lay over a pavement in bars. One over the distance runs
+  // straight across anything flat, so between four of them it is exact; over an edge, where they part, one is as good as another.
+  const between = Fn(() => {
+    const p: N = screenUV.mul(uFull).sub(0.5).toVar(), i: N = (p.add(0.001) as N).floor().toVar(), f: N = (p.sub(i).clamp(0, 1) as N).toVar();
+    const one = (x: number, y: number): N => metres(i.add(vec2(x + 0.5, y + 0.5)).div(uFull)).toVar(), a: N = one(0, 0), b: N = one(1, 0), c: N = one(0, 1), d: N = one(1, 1);
+    const least: N = min(min(a, b), min(c, d)), most: N = max(max(a, b), max(c, d));
+    const even: N = float(1).div(mix(mix(float(1).div(a), float(1).div(b), f.x), mix(float(1).div(c), float(1).div(d), f.x), f.y));
+    return vec4(most.sub(least).greaterThan(least.mul(0.05)).select(a, even), 0, 0, 1);
+  });
+  const nearQ = material('near', (between as N)());
 
   // ---- the gather
   const gather = Fn(() => {
@@ -269,7 +280,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const reach: N = u.size.mul(uGather.y).mul(perPx).clamp(u.lo, u.hi).toVar();
       const reachPx: N = min(reach.div(perPx), u.size.mul(uGather.y).mul(2)).toVar();
       const noise: N = fract(interleavedGradientNoise(screenCoordinate.xy).add(uPhase)).toVar();
-      const noise2: N = fract(interleavedGradientNoise(screenCoordinate.xy.add(vec2(31, 71))).add(uPhase.mul(3))).toVar();
+      // (its x and y change places: only moved aside, it would be the first noise plus a constant)
+      const noise2: N = fract(interleavedGradientNoise(screenCoordinate.yx.add(vec2(31, 71))).add(uPhase.mul(3))).toVar();
 
       const seen: N = float(0).toVar();
       const light: N = vec3(0).toVar();
@@ -454,6 +466,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     for (const t of [nearT, gatherA, gatherB]) t.setSize(w, h);
     for (const t of [wideA, wideB]) t.setSize(ww, wh);
     uGather.value.set(w, h);
+    const from = depthNode.value?.image as { width?: number; height?: number } | undefined;
+    uFull.value.set(from?.width || size.x, from?.height || size.y); // (the frame may be drawn smaller than the window)
     uWide.value.set(ww, wh);
 
     state = RendererUtils.resetRendererState(renderer, state as never);

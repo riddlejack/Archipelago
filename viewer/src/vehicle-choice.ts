@@ -44,6 +44,8 @@ function draw(list: [string, number][], r: number): string {
 const dice = (seed: number, salt: number): (() => number) => mulberry(Math.floor(seed * 7919) ^ salt);
 /** what works for its living and has changed little */
 const HEAVY = new Set<CarKind>(['box_truck', 'truck', 'bus', 'minibus', 'tram', 'rickshaw']);
+/** private cars, one as good as another to whoever parks */
+const KERB = new Set<CarKind>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan']);
 const T = (doc: WorldDoc): Partial<TrafficLook> => doc.traffic ?? {};
 /** Vehicles that drive and park like cars; two wheels are placed by scooters.ts, trams run on rails. */
 export const FOUR = new Set<string>(['city', 'hatch', 'sedan', 'wagon', 'suv_small', 'suv', 'minivan', 'pickup', 'pickup_big', 'van', 'box_truck', 'truck', 'bus', 'minibus', 'taxi', 'kei', 'keivan', 'rickshaw']);
@@ -130,6 +132,11 @@ export class Choice {
       if (from.length > 1 && !HEAVY.has(c.kind) && c.kind !== 'taxi') {
         const r = dice(c.seed, 0x3c6ef372);
         for (let i = 0; i < 6 && like(look.design); i++) { const d = draw(from, r()); if (like(d) < like(look.design)) look.design = d; }
+      }
+      // of some kinds there was one design in those years: then another kind that takes up as much of the kerb, by what is about
+      if (like(look.design) && KERB.has(c.kind)) {
+        const r = dice(c.seed, 0x51ed270b), long = SIZES[c.kind][0], mix = Object.entries(T(this.doc).bodies ?? ANY).filter(([k]) => KERB.has(k as CarKind) && SIZES[k as CarKind][0] < long + 0.25 && SIZES[k as CarKind][0] > long - 0.7);
+        for (let i = 0; i < 8 && mix.length && like(look.design); i++) { const d = draw(this.designs(draw(mix, r()) as CarKind), r()); if (like(d) < like(look.design)) look.design = d; }
       }
       const at = cell(c.x, c.z);
       if (!cells.has(at)) cells.set(at, []);
