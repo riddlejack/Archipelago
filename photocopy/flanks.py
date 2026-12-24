@@ -7,7 +7,7 @@ import numpy as np
 from . import facades as fa
 
 BACK, SIDE = 1, 2
-ROWS = {"tenement", "brownstone", "rowhouse brick", "cast iron loft", "brick loft", "prewar apartments", "london stock", "red london brick", "terrace lace", "sf victorian", "sf edwardian"}
+ROWS = {"tenement", "brownstone", "rowhouse brick", "cast iron loft", "brick loft", "downtown brick", "terracotta block", "prewar apartments", "london stock", "red london brick", "terrace lace", "sf victorian", "sf edwardian"}
 AMERICAN, BRITISH = ("#8f5f49", "#9a6b52", "#845546", "#a57a5c", "#93654f"), ("#94805c", "#8a7657", "#9c8a68", "#7f6d55")
 WOODEN = {"sf victorian", "sf edwardian"}  # their sides are plain boards already
 

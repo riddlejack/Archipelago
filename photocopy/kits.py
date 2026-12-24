@@ -267,7 +267,7 @@ def _few(all_: list[dict], most: int, rng) -> list[dict]:
     return sorted(out, key=lambda q: (q["where"], -q["share"]))
 
 
-ROWS = {"rowhouse brick", "tenement", "brownstone", "creole house", "sf edwardian", "sf stucco", "sf victorian", "terrace lace", "london stock", "haussmann", "gruenderzeit", "slab edge tower", "prewar apartments", "modern infill"}
+ROWS = {"rowhouse brick", "tenement", "downtown brick", "terracotta block", "pera house", "brownstone", "creole house", "sf edwardian", "sf stucco", "sf victorian", "terrace lace", "london stock", "haussmann", "gruenderzeit", "slab edge tower", "prewar apartments", "modern infill"}
 
 
 def _detached(held: list[dict]) -> list[dict]:
