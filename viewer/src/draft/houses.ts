@@ -351,7 +351,7 @@ function company(all: Lot[]): Company[] {
 }
 
 /** The kit's own house for a lot. */
-const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/;
+const RAW = /^(unfinished|raw|bare) brick/, EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/, CLAD = /^iron clad/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
@@ -386,6 +386,7 @@ function chooser(plot: Plot) {
       if (shops > 5 && RAW.test(k.family)) s += Math.min(4, 0.4 * shops);
       if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
+      if (guess > 10.5 && CLAD.test(k.family)) s += 5; // (nor hangs iron sheets on a frame of more than three)
       if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
       if (high && u === 'tower') s -= 3;
       // (a great hall in the thick of a town is a market or a department store: works are out where there is room)

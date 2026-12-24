@@ -30,7 +30,7 @@ export interface Step { part: PartName; done: number; say?: string; /** what the
 /** What the place has in common with its neighbours, and which state of the library that names files of. */
 export interface Common extends Omit<Coming, 'files'> { lib: string; whole: string[] | null }
 export interface Made { files: Files; doc: WorldDoc; /** which state of the library it names files of */ lib: string; /** the pictures that come whole; null: all of them */ whole: string[] | null; took: Record<string, number> }
-interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
+interface KitRow { id: string; at: [number, number]; cc: string; rc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
 interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it, and a 1 where it is only the middle of a big city */ old?: [number, number, number, number, number?][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
@@ -178,7 +178,9 @@ const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND
 async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
   if (row.id === land.id) { const kit = await wild; send(data, kit); return { kit, row, how }; }
-  const [home, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  const [town, nature] = await Promise.all([open(data, row), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  // who lives here is told by the nearer of the two, when the town's lies in another part of the country: nobody in Bali dresses as in Surabaya
+  const kin = land.cc === row.cc && land.rc !== row.rc && far(land) < 0.5 * far(row) && town.doc.folk ? nature.doc.folk?.kin : undefined, home: Kit = kin ? { ...town, doc: { ...town.doc, folk: { ...town.doc.folk!, kin } } } : town;
   // the same woods, or as near: one kit will do, and there is less to fetch
   if (row.eco === land.eco || (row.biome === land.biome && far(row) < 1.5 * far(land) + 1)) { send(data, home); return { kit: { ...home, month: land.month, biome: land.biome, line: (await wild).line }, row, how }; }
   const kit: Kit = {
