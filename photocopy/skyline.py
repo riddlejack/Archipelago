@@ -172,12 +172,8 @@ def giants(w) -> dict:
 def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[tuple[dict, object, bool]], dict]:
     """`found` with its tall buildings taken apart; landmarks that have a builder of their own (`marks`, by place in the list) stay whole. The list, and the marks by their places in it."""
     out, sheer, n, kept, stages = [], [], 0, {}, _stages(w, found)
-    schemes = {i: S for i, (p, poly, _) in enumerate(found) if i not in stages and (S := gothic.find(w, p, poly, p.get("parts"), p.get("stands")))}
-    grown = shapely.union_all([found[i][1] for i in schemes]) if schemes else None
     for i, (p, poly, near) in enumerate(found):
         sub = p.get("parts")
-        if schemes and i not in schemes and poly.intersection(grown).area > .9 * poly.area:
-            continue  # somebody drew one of its towers once more by itself (Cologne's Nordturm): the cathedral has it already
         if ships.afloat(p, poly):
             at = ships.water_at(w, poly)
             colour = hue(p.get("facade_color")) or next((c for q, _ in sub or [] if (c := hue(q.get("facade_color")))), None)
@@ -192,7 +188,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
-        if scheme := schemes.get(i):
+        if scheme := gothic.find(w, p, poly, sub, p.get("stands")):
             sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": .3 if scheme.under is not None else 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, scheme.under if scheme.under is not None else gothic.core(scheme), near))
             n += 1
