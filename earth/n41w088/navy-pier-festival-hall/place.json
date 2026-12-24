@@ -5,7 +5,7 @@
   "within": 220,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.89118, -87.60074], "bearing": 287, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.89126, -87.60083], "bearing": 287, "when": "2025-09-20T11:00"},
   "sources": [{"url": "https://en.wikipedia.org/wiki/Navy_Pier", "for": "what stands there and since when"}, {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline, how it is turned and how high it is"}],
   "touches": [
     {"thing": "Festival Hall", "at": "41.891790,-87.602861", "turn": -1.2, "instead": true, "why": "the vaults, the stair towers and the terrace are laid out from the aerial picture and stand as high as the laser has them; what the walls are made of and their windows are a guess", "parts": [
