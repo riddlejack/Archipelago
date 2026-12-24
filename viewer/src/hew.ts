@@ -360,7 +360,7 @@ export class Hew {
   private readonly ledges: ReturnType<typeof shown> | null;
 
   constructor({ doc, falls, seen }: Wall) {
-    this.free = spare(falls, doc.tight, 0.04); // (water has rubbed the walls of a cleft smooth: they swell and hollow, and nothing has broken off them in pieces)
+    this.free = spare(falls, doc.tight, 0.04, 11); // (water has rubbed the walls of a cleft smooth: they swell and hollow, and nothing has broken off them in pieces)
     this.ledges = seen ? shown(seen.stone, seen.ledges) : null;
     this.blocks = loose(doc) ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
     this.ends = loose(doc);
