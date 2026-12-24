@@ -905,7 +905,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       If(step(0.5, wide.w).mul(oneMinus(flag(sort, PIERCED))).greaterThan(0.5), () => { // RUSTY in greats.py: bare along its edges and about its ends, brown runs below them
         const up = step(0.5, abs(face.x)), e = select(up.greaterThan(0.5), wide.z, wide.y).mul(0.5), t = select(up.greaterThan(0.5), at.y.mul(wide.z), at.x.mul(wide.y)), rim = e.sub(abs(t)).max(0), rest = min(s, long.sub(s)).max(0), sx = s.add(seed.mul(31)), ty = t.add(face.x.mul(0.37)).add(face.y.mul(0.71)).add(seed.mul(11));
         const flake = texture(noiseTexture(), vec2(sx.div(1.9), ty.div(1.17))).g.mul(0.55).add(texture(noiseTexture(), vec2(sx, ty).div(0.67)).b.mul(0.45)), old = texture(noiseTexture(), vec2(sx.div(13), seed)).r.sub(0.5).mul(0.30), lies = step(0.5, face.y).mul(rim.mul(-9).exp()).mul(0.07); // some stretches are older than others; and rain stands along the edges of what lies flat
-        const more = rim.mul(-55).exp().mul(0.25).add(rest.mul(-9).exp().mul(0.16)).add(old).add(lies), f = flake.mul(0.8).add(more.mul(1.5)).toVar(); // from the edges and the ends inwards, never by itself in the middle of a plate
+        const more = rim.mul(-42).exp().mul(0.31).add(rest.mul(-9).exp().mul(0.18)).add(old).add(lies), f = flake.mul(0.8).add(more.mul(1.5)).toVar(); // from the edges and the ends inwards, never by itself in the middle of a plate
         const gone = smoothstep(1.0, 1.04, f), about = smoothstep(0.84, 1.02, f), runs = smoothstep(0.66, 0.90, texture(noiseTexture(), vec2(sx.div(0.9), ty.div(9))).b).mul(e.sub(t).max(0).mul(-5).exp()).mul(up).mul(0.42), wash = step(0.5, face.y).mul(smoothstep(0.50, 0.80, texture(noiseTexture(), vec2(sx.div(3.1), ty.div(1.3))).r)).mul(0.4);
         col.assign(mix(mix(col, col.mul(vec3(0.88, 0.64, 0.46)), max(max(about.mul(0.5), runs), wash)), mix(vec3(0.135, 0.054, 0.024), vec3(0.060, 0.026, 0.016), smoothstep(1.04, 1.18, f)), gone.mul(0.88)));
       });
@@ -920,11 +920,11 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       });
       If(flag(sort, PLANK).greaterThan(0.5), () => { // boards trodden grey, each cut from its own tree
         const w = sampleLayer(L, vec2(floor(seed.mul(97)).div(8).add(0.0625).add(t.div(e).mul(0.05)), s.div(1.6).add(seed.mul(17))), int(15)), g = smoothstep(0.03, 0.006, q), cut = s.sub(long.mul(floor(h1(seed.mul(29)).mul(3)).mul(0.22).add(0.28))).toVar(), butt = step(3.2, long).toVar(), piece = step(0, cut).mul(butt), id = h1(seed.mul(53).add(piece.mul(0.37))).toVar();
-        const dirt = texture(noiseTexture(), p.xz.div(6.1)).r, stain = texture(noiseTexture(), p.xz.div(1.3)).g, fine = smoothstep(0.05, 0.008, pt).toVar(), worn = smoothstep(0.42, 0.1, abs(at.z.sub(0.5))).mul(smoothstep(0.25, 0.7, dirt)).toVar(); // trodden pale along the middle, dark by the rails
+        const dirt = texture(noiseTexture(), p.xz.div(6.1)).r, stain = texture(noiseTexture(), p.xz.div(1.3)).g, fine = smoothstep(0.05, 0.008, pt).toVar(), aside = abs(at.z.sub(0.5)), worn = smoothstep(0.36, 0.13, aside.add(dirt.sub(0.5).mul(0.10))).mul(smoothstep(0.2, 0.6, dirt).mul(0.35).add(0.65)).toVar(), damp = smoothstep(0.36, 0.48, aside.add(stain.sub(0.5).mul(0.10))).toVar(); // trodden pale along the middle, dark and damp by the rails
         const grey = vec3(1.02, 1.0, 0.97).mul(dot(paint, vec3(0.33)));
-        col.assign(mix(paint, grey, mix(float(0.25), id.mul(0.5), smoothstep(0.16, 0.05, pt))).mul(h1(id.mul(91)).sub(0.5).mul(smoothstep(0.16, 0.05, pt)).mul(0.54).add(0.95)).mul(worn.mul(0.30).add(0.88)).mul(oneMinus(smoothstep(0.58, 0.85, stain).mul(0.16))).mul(mix(vec3(1), w.tint, g)));
+        col.assign(mix(paint, grey, mix(float(0.25), id.mul(0.5), smoothstep(0.16, 0.05, pt))).mul(h1(id.mul(91)).sub(0.5).mul(smoothstep(0.16, 0.05, pt)).mul(0.54).add(0.95)).mul(worn.mul(0.25).add(0.90)).mul(mix(vec3(1), vec3(0.75, 0.74, 0.72), damp)).mul(oneMinus(smoothstep(0.58, 0.85, stain).mul(0.16))).mul(mix(vec3(1), w.tint, g)));
         const nail = max(rivet(rest.sub(0.12), abs(t).sub(e.mul(0.55)), 0.006, q).on, max(rivet(off(s, 1.7), abs(t).sub(e.mul(0.55)), 0.006, q).on, rivet(abs(cut).sub(0.05), abs(t).sub(e.mul(0.55)), 0.006, q).on.mul(butt)));
-        col.mulAssign(oneMinus(line(cut, 0.0035, q).mul(butt).mul(0.75))).mulAssign(oneMinus(clamp(float(0.007).sub(e.sub(abs(t))).div(pt).add(0.5), 0, 1).mul(smoothstep(0.07, 0.012, pt)).mul(0.55))); // the gap to the next, dark
+        col.mulAssign(oneMinus(line(cut, 0.0035, q).mul(butt).mul(0.75))).mulAssign(oneMinus(clamp(float(0.007).sub(e.sub(abs(t))).div(pt).add(0.5), 0, 1).mul(smoothstep(0.07, 0.012, pt)).mul(0.78))); // the gap to the next, dark
         col.mulAssign(oneMinus(nail.mul(0.6))).mulAssign(mix(float(0.97), smoothstep(0, 0.008, e.sub(abs(t))).mul(0.25).add(0.75), fine));
         N0.assign(normalize(n.add(across.mul(w.relief.x.mul(g).mul(0.4))).add(Dn.mul(w.relief.y.mul(g).mul(0.4))).add(across.mul(smoothstep(0.012, 0, e.sub(abs(t))).mul(fine).mul(select(t.greaterThan(0), float(0.6), float(-0.6)))))));
         rough.assign(0.88);
@@ -953,18 +953,27 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
         ao.mulAssign(mix(smoothstep(0, e.mul(0.7), e.sub(abs(t))).mul(0.3).add(0.56), float(1), rim));
       });
       If(q.lessThan(0.034).and(sort.lessThan(2.5)).and(e.greaterThan(0.09)), () => {
-        const edge = e.sub(abs(t)).sub(min(e.mul(0.28), 0.075)), h = rivet(edge, off(s, 0.12), 0.019, q), way = select(t.greaterThan(0), float(-1), float(1));
-        const joint = off(s.add(seed.mul(3)), 6.1), g = rivet(abs(joint).sub(0.16), off(t, 0.11), 0.019, q);
-        N0.assign(normalize(n.add(across.mul(h.tilt.x.mul(way))).add(Dn.mul(h.tilt.y)).add(Dn.mul(g.tilt.x.mul(select(joint.greaterThan(0), float(1), float(-1))))).add(across.mul(g.tilt.y))));
-        ao.mulAssign(oneMinus(max(h.shade, g.shade).mul(0.4)));
-        col.mulAssign(oneMinus(line(abs(joint).sub(0.32), 0.004, q).mul(0.4)));
+        // Old steel (RUSTY) is built up: an angle along either edge with close small heads, and every six metres a plate laid over the joint, riveted all over
+        const old = step(0.5, wide.w).toVar(), k = mix(float(1), float(1.3), old).toVar(), each = mix(float(0.12), float(0.09), old).toVar(), rim = e.sub(abs(t)).toVar(), leg = min(e.mul(0.5), 0.085).toVar(), way = select(t.greaterThan(0), float(-1), float(1));
+        const joint = off(s.add(seed.mul(3)), 6.1).toVar(), lap = old.mul(step(abs(joint), 0.36)).toVar();
+        const h = rivet(rim.sub(select(old.greaterThan(0.5), leg.mul(0.52), min(e.mul(0.28), 0.075))).mul(k), off(s, each).mul(k), 0.019, q.mul(k)), bare = oneMinus(lap);
+        const g = rivet(select(lap.greaterThan(0.5), off(joint.sub(0.045), 0.09), abs(joint).sub(select(old.greaterThan(0.5), float(9), float(0.16)))).mul(k), off(t, mix(float(0.11), float(0.09), old)).mul(k), 0.019, q.mul(k)), turn = select(lap.greaterThan(0.5).or(joint.greaterThan(0)), float(1), float(-1));
+        N0.assign(normalize(n.add(across.mul(h.tilt.x.mul(way).mul(bare))).add(Dn.mul(h.tilt.y.mul(bare))).add(Dn.mul(g.tilt.x.mul(turn))).add(across.mul(g.tilt.y))));
+        ao.mulAssign(oneMinus(max(h.shade.mul(bare), g.shade).mul(0.4)));
+        col.mulAssign(oneMinus(line(abs(joint).sub(mix(float(0.32), float(0.36), old)), 0.004, q).mul(mix(float(0.4), float(0.6), old)))).mulAssign(oneMinus(line(rim.sub(leg), 0.003, q).mul(old).mul(bare).mul(0.4)));
+        // some heads have lost their paint, with a brown ring round them and a run below; so have the edges of the plates
+        const bad = old.mul(smoothstep(0.66, 0.80, h1(floor(s.div(each).add(0.5)).mul(0.0713).add(seed).add(way.mul(0.21))).mul(0.6).add(texture(noiseTexture(), vec2(s.div(17), seed)).r.mul(0.55)))).toVar(), heads = max(h.on.add(h.shade).min(1).mul(bare), g.on.add(g.shade).min(1).mul(lap).mul(0.7)).mul(bad);
+        const run = line(off(s, each), 0.007, q).mul(rim.sub(leg.mul(0.52)).max(0).mul(-13).exp()).mul(step(0, t)).mul(side).mul(bad).mul(bare), seam = line(abs(joint).sub(0.366), 0.010, q).mul(old).mul(smoothstep(0.45, 0.65, texture(noiseTexture(), vec2(t.add(seed.mul(9)), joint.add(seed)).div(0.9)).g));
+        col.assign(mix(col, vec3(0.150, 0.062, 0.028), max(max(heads.mul(smoothstep(0.38, 0.62, texture(noiseTexture(), vec2(s, t.add(seed)).div(0.43)).b)).mul(0.78), run.mul(0.45)), seam.mul(0.75))));
       });
     } else if (shape === 1) {
       const turn = atan(at.y, at.x).div(Math.PI * 2);
       // strands lie round a rope; a great cable is wound in wire, and painted over
-      const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(7)).add(turn).mul(6)).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.5)), w.mul(0.1), px).mul(oneMinus(flag(sort, ROD)));
+      const w = wide.y, lie = select(sort.equal(CABLE), off(s, 0.02).div(0.02), fract(s.div(w.mul(9)).add(turn).mul(6)).sub(0.5)), vis = smoothstep(select(sort.equal(CABLE), float(0.012), w.mul(0.5)), w.mul(0.1), px).mul(oneMinus(flag(sort, ROD)));
       N0.assign(normalize(n.add(Dn.mul(lie.mul(select(sort.equal(CABLE), float(0.10), float(0.42))).mul(vis)))));
       col.mulAssign(oneMinus(smoothstep(0.30, 0.5, abs(lie)).mul(select(sort.equal(CABLE), float(0.10), float(0.50))).mul(vis)));
+      const brown = flag(sort, ROPE).mul(vis).mul(smoothstep(0.35, 0.7, texture(noiseTexture(), vec2(s.div(5.3).add(seed.mul(7)), seed)).r).mul(0.6).add(0.4)).mul(smoothstep(0.12, 0.46, abs(lie))); // old wire rusts between its strands, on some lengths more than on others
+      col.assign(mix(col, col.mul(vec3(1.0, 0.72, 0.50)), brown.mul(0.75)));
       const wire = off(s.div(w.mul(2.6)).sub(turn.mul(3)).mul(13), 1).toVar(), fine = smoothstep(w.mul(0.10), w.mul(0.02), px).mul(flag(sort, ROPE)); // and each strand is of wires, laid the other way
       col.mulAssign(oneMinus(smoothstep(0.22, 0.5, abs(wire)).mul(0.30).mul(fine))); N0.assign(normalize(N0.add(Dn.mul(wire.mul(0.30).mul(fine))))); // dark in the grooves between strands
       rough.assign(0.72);
