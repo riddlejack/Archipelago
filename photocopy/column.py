@@ -222,6 +222,18 @@ def _washed(c: dict, out: np.ndarray) -> np.ndarray:
     return out.astype(np.float32)
 
 
+def _ruddy(c: np.ndarray) -> np.ndarray:
+    """Red beds as red as they are. A satellite's square of ten metres on a cliff holds the pale dust of its ledges and the brush on them too, and red rock comes out as pink as
+    brick washed with lime. What has little iron in it stays: so the grey, the cream and the red of a pile part again where one bed ends."""
+    w = np.array([.3, .6, .1], np.float32)
+    c = np.maximum(c, 1e-3)
+    iron = c[..., 0] / c[..., 1]
+    much = np.clip((iron - 1.42) / .33, 0, 1)
+    more = iron ** (.42 * much)
+    out = c * np.stack([more, np.ones_like(more), more ** -.12], -1)
+    return (out * ((c @ w) / np.maximum(out @ w, 1e-3) * (1 - .1 * much))[..., None]).astype(np.float32)
+
+
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
     """How bright the sun and sky made each point beside level ground, as a pixel ten metres wide has it, and where it stood in the sun."""
     gy, gx = np.gradient(h, cell)
@@ -294,6 +306,7 @@ def find(w, log=None) -> None:
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
     if c["gay"] > 0:
         c["colours"] += (_washed(c, c["colours"]) - c["colours"]) * c["gay"]
+    c["colours"] = _ruddy(c["colours"])
     if c["old"].max() > .5:  # it is all one rock, whatever bush or shade a satellite's square had in it at one height or another
         k = (c["old"] * (c["much"] + 1e-3))[:, None]
         for q in c["colours"]:
