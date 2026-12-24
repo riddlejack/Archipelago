@@ -1,6 +1,7 @@
 // THE STREETS OF A DRAFT, all of them from the map: the ground laid level under them, kerbs and pavements, the tar and what is painted
 // on it, squares and paved lanes, plain bridges, what stands along them, and good places to stand. The files are those of paving.ts,
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
+import { EARTHEN } from './ground';
 import { hold, shelves } from './hold';
 import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
@@ -30,9 +31,10 @@ export type Roads = Part & { /** what it adds to the files when it is told the g
  *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. */
 const townly = (h: Habit, plot: Plot): Habit => {
   const blocks = !plot.old && h.walk.reduce((a, q) => a + (q[0] === 5 ? q[1] : 0), 0) > 0.3 * h.walk.reduce((a, q) => a + q[1], 0), foot = h.foot.map(([stone, w]): [number, number] => [blocks && (stone === 3 || stone === 6) ? 5 : stone, w]), laid = foot.filter((q) => q[0] !== 4), all = laid.reduce((a, q) => a + q[1], 0);
-  if (!laid.length) return { ...h, foot };
+  const rough = !plot.old && EARTHEN.test(plot.kit.cc);
+  if (!laid.length) return { ...h, foot, rough };
   const [ex, ez] = plot.frame.corner, main = pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
-  return { ...h, one: plot.old, ...(plot.old ? { tint: [h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
+  return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 export async function roads(plot: Plot): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(habit(kit), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
