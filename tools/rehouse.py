@@ -1,8 +1,8 @@
 """A built world once more with only its houses raised anew, by the code as it is now: a minute instead of a quarter of an hour, for work on buildings.
 
-    python3 tools/rehouse.py worlds/a worlds/b [--parts] [--place earth/CELL/NAME/place.json]
+    python3 tools/rehouse.py worlds/a worlds/b [--parts] [--place earth/CELL/NAME/place.json ...]
 
---place takes what a place file says of its houses as it is now, instead of as it was when a was built.
+--place takes what place files say of their houses as it is now, instead of as it was when a was built.
 --parts raises what is built by parts as well: bridges, spires, cathedrals, ships and statues, a minute or two more. Everything else in b is a's own files (hard links), so what a new house does to the ground, the roads or the plants is not in it."""
 import json
 import os
@@ -15,17 +15,17 @@ from photocopy import build, bundle, facing, spans, touches  # noqa: E402
 from photocopy.__main__ import load  # noqa: E402
 
 
-def main(a: Path, b: Path, parts: bool = False, place: str = "") -> None:
+def main(a: Path, b: Path, parts: bool = False, places: list[str] | None = None) -> None:
     if b.exists():
         sys.exit(f"{b} is there already")
     shutil.copytree(a, b, copy_function=os.link)
     for f in [*b.glob("b_*"), *b.glob("build_*"), *(b.glob("br_*") if parts else ()), b / "world.json"]:
         f.unlink()  # (a link: a keeps its own)
     w, doc, W = load(a), json.loads((a / "world.json").read_text()), bundle.Writer(b)
-    if place:
-        said = [t for t in json.loads(Path(place).read_text())["touches"] if "house" in t]
+    if places:
+        said = [t for f in places for t in json.loads(Path(f).read_text())["touches"] if "house" in t]
         w.data["touches"] = [t for t in w.data.get("touches") or [] if "house" not in t] + said
-        print(f"{len(said)} houses told by {place}" if touches.houses(w) else f"nothing in {place} is about a house here")
+        print(f"{len(said)} houses told by {', '.join(places)}" if touches.houses(w) else "nothing said there is about a house here")
     build.restand(w)
     facing.dress(w, doc, W.out)
     for f in a.glob("build_*"):
@@ -45,6 +45,6 @@ if __name__ == "__main__":
     p.add_argument("a", type=Path)
     p.add_argument("b", type=Path)
     p.add_argument("--parts", action="store_true")
-    p.add_argument("--place", default="")
+    p.add_argument("--place", nargs="+")
     q = p.parse_args()
     main(q.a, q.b, q.parts, q.place)
