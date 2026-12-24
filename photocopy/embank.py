@@ -583,30 +583,36 @@ def _arcade(M, ln, y1, y0) -> None:
 
 
 def _railing(M, ln, y, crossed=False) -> None:
-    """Posts, a hand rail and two bars, as they stand along any harbour; `crossed`: a white one with a cross in every bay, as round a square over the sea."""
+    """Posts, a hand rail and two bars that follow the wall's slope, as they stand along any harbour; `crossed`: a white one with a cross in every bay, as round a square over the sea."""
     from .buildings import IRON, TRIM
     for i in range(len(ln) - 1):
         l = float(np.hypot(*(ln[i + 1] - ln[i])))
         if l < .3:
             continue
         d, n = (ln[i + 1] - ln[i]) / l, max(1, round(l / 1.7))
-        for k in range(n):
-            u, v = (k + .5) / n, y[i] + (y[i + 1] - y[i]) * (k + .5) / n
-            c, p = ln[i] + d * l * u, ln[i] + d * l * k / n
+        m = (-d[1], d[0])
+
+        def bar(a, b, low, high, half, kind):
+            """From `a` to `b` along the wall, each (x, z, height of the coping); `low` and `high` over that."""
+            for f in (1, -1):
+                M.face([(q[0] + m[0] * half * f, q[2] + h, q[1] + m[1] * half * f) for q, h in ((a, low), (b, low), (b, high), (a, high))[::f]], (m[0] * f, 0.0, m[1] * f), kind)
+            for h, up in ((high, -1), (low, 1)):
+                M.face([(q[0] + m[0] * half * f, q[2] + h, q[1] + m[1] * half * f) for q, f in ((a, 1), (b, 1), (b, -1), (a, -1))[::-up]], (0.0, -float(up), 0.0), kind)
+        at = [(*(ln[i] + d * l * k / n), float(y[i] + (y[i + 1] - y[i]) * k / n)) for k in range(n + 1)]
+        for a, b in zip(at, at[1:]):
             if crossed:
-                M.box(tuple(p), tuple(d), (.05, .05), float(v) - .1, float(v) + 1.08, TRIM)
-                M.box(tuple(c), tuple(d), (l / n / 2, .045), float(v) + .98, float(v) + 1.05, TRIM, under=True)
-                M.box(tuple(c), tuple(d), (l / n / 2, .03), float(v) + .10, float(v) + .15, TRIM, under=True)
-                m = (-d[1], d[0])
-                for s in (-1, 1):
-                    e = d * (l / n / 2 - .05) * s
-                    P = [(c[0] - e[0], v + .12, c[1] - e[1]), (c[0] + e[0], v + .92, c[1] + e[1]), (c[0] + e[0], v + .99, c[1] + e[1]), (c[0] - e[0], v + .19, c[1] - e[1])][::s]
+                M.box(a[:2], tuple(d), (.05, .05), a[2] - .1, a[2] + 1.08, TRIM)
+                bar(a, b, .98, 1.05, .045, TRIM)
+                bar(a, b, .10, .15, .03, TRIM)
+                a, b = ((*(np.array(p[:2]) + d * .05 * e), p[2]) for p, e in ((a, 1), (b, -1)))
+                for (p, q), (r, t) in (((.12, .19), (.92, .99)), ((.92, .99), (.12, .19))):
                     for f in (1, -1):
-                        M.face([(x + m[0] * .02 * f, float(h), z + m[1] * .02 * f) for x, h, z in P[::f]], (m[0] * f, 0.0, m[1] * f), TRIM)
+                        P = [(a[0], a[2] + p, a[1]), (b[0], b[2] + r, b[1]), (b[0], b[2] + t, b[1]), (a[0], a[2] + q, a[1])][::f]
+                        M.face([(x + m[0] * .02 * f, h, z + m[1] * .02 * f) for x, h, z in P], (m[0] * f, 0.0, m[1] * f), TRIM)
                 continue
-            M.box(tuple(p), tuple(d), (.022, .022), float(v) - .1, float(v) + 1.02, IRON)
-            for at, r in ((1.0, .022), (.66, .011), (.33, .011)):
-                M.box(tuple(c), tuple(d), (l / n / 2, r), float(v) + at - r, float(v) + at + r, IRON, under=True)
+            M.box(a[:2], tuple(d), (.022, .022), a[2] - .1, a[2] + 1.02, IRON)
+            for h, r in ((1.0, .022), (.66, .011), (.33, .011)):
+                bar(a, b, h - r, h + r, r, IRON)
 
 
 def raise_wall(j, M, look, rng):

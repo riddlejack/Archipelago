@@ -79,4 +79,4 @@ def test_bushes_hold_on_to_a_steep_slope_the_fewer_the_steeper():
     w = Bag(grids=[g], frame=Bag(lat=44.1), data={"covers": [cov], "sats": [sat]})
     share = lambda slope: (build._tufts(w, k, np.full((256, 256), slope, np.float32)) == surface.SCRUB).mean(0)
     easy, steep = share(.8), share(1.5)
-    assert .45 < easy[:100].mean() < .8 and easy[:100].mean() > 1.8 * steep[:100].mean() > 0 and easy[150:].max() == 0
+    assert .45 < easy[:100].mean() < .8 and easy[:100].mean() > 1.5 * steep[:100].mean() > 0 and easy[150:].max() == 0

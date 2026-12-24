@@ -616,11 +616,11 @@ def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
         return k
     g, up = w.grids[0], lambda q: np.kron(q, np.ones((2, 2), q.dtype))
     r, green = (ndimage.gaussian_filter(sat[..., i], 5 / g.cell) for i in (0, 1))
-    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32).clip(np.where(np.isin(cov, (10, 20)) & ~_red(sat, g.cell), .3, 0))) * np.interp(slope, [.6, 1.0, 1.9], [.8, .5, .05])
+    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32).clip(np.where(np.isin(cov, (10, 20)) & ~_red(sat, g.cell), .3, 0))) * np.interp(slope, [.6, 1.0, 1.6, 2.6], [.8, .6, .35, .05])
     rng = np.random.default_rng(int(abs(w.frame.lat * 1e4)))
     lay = sum(a * (q := ndimage.zoom(rng.standard_normal((int(2 * g.half / m) + 4,) * 2), k.shape[0] / (int(2 * g.half / m) + 4), order=3, grid_mode=True, mode="nearest"))[:k.shape[0], :k.shape[0]] / q.std()
               for a, m in ((.75, 9), (.66, 3.2)))
-    grows = (.5 + .5 * special.erf(lay / 2 ** .5) < share) & (k == surface.ROCK)
+    grows = (.5 + .5 * special.erf(lay / 2 ** .5) < share) & ((k == surface.ROCK) | (k == surface.SOIL) & (slope > .5))
     if face is not None:
         grows &= ~up(face)
     return np.where(grows, np.where(up(cov == 30) & (lay < -1.1), surface.GRASS, surface.SCRUB), k).astype(k.dtype)
