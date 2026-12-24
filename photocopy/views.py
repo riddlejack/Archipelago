@@ -215,7 +215,8 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
                 best = v, x, z, float((az.min() + az.max()) / 2) % 360, float(np.median(tall)), f
         if best:
             v, *spot = best
-            out.append((1.9 + v + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
+            plain = 1.0 if b.kind == "beam" and b.length < 300 or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road: nobody comes for those
+            out.append((1.9 + v - plain + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
 
