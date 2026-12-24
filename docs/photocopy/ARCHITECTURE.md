@@ -18,6 +18,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `geo.py`, `raster.py` | the world's frame, the sun and moon; square rasters |
 | `woods.py` | holes in the map of leaf heights, closed with trees where the satellite and the land cover both see a wood |
 | `summits.py` | peaks that a survey from orbit cut short, put back as high as the map says they are |
+| `fins.py` | needles and fins of bare rock that a laser survey filed with the trees, put back into the ground |
 | `sturdy.py` | cuts and joins of outlines that shapely gives up on, made once more with the outlines tidied: one of them no longer costs a place |
 | `sources/` | one module per open data source, each with its credit line; `net.Unavailable` means "fall back" |
 | `build.py` | `gather` downloads, `build` makes ground, water, classes, buildings and trees; every part leaves a `note` for the receipt |
@@ -145,6 +146,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `shifted.py` | pins copied from a map of China, which lie 500 m off by law, put back to where they belong |
 | `daylight.py` | the hour of the day when the sun stands on what the first view shows, where nobody asked for an hour |
 | `views.py` | the best places round about to stand, by what can be seen from each; before a waterfall, back far enough to take it in; on a great bridge, looking along it |
+| `frame.py` | what a picture from a spot holds, by the heights: how much is the roof next door, bare road, sky or far land; a few steps to one side, a lifted or a longer lens where that makes a better one |
 | `skies.py` | the photo's sky: which of it is cloud, how bright, what sort, and how hazy the air was. By day cloud is told by its white, at dusk by its darkness; by night only the aurora is read. The depth network's outline of the sky (`unfold.heavens`) is what makes dark photos readable. Where hardly any sky shows, `guess()` tells sun from overcast by the light on things (shade beside sun is darker and bluer), and the weather record settles only what that leaves open. Of a sky with fair-weather heaps only the solid clouds are kept (`_heaps`, `_tidy`): the haze they lie in, specks, and the shine of a windscreen are not. Black and white is read too (`_bare`): open sky is what is smooth and has brighter cloud round it, and the weather record says how much cloud there was beyond the frame. Only where the cloud stood and how light it was is taken, never the print's tones |
 | `weave.py` | mends the sky behind trees, posts and lamps out of pieces of the same sky |
 | `shots.py` | a clean copy of the photo (no EXIF) and its pose |
