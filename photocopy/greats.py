@@ -974,6 +974,7 @@ def _brooklyn_deck(M, b, ends, panel, more):
 # ------------------------------------------------------------------------------------------------ Tower Bridge
 
 BLUE, NAVY, WHITE = "#4a96b4", "#2f506c", "#d9dedd"
+TURQUOISE = "#5a8c98"  # the castings beside the arch over the river, dulled by weather
 
 
 def _painted(M, colour):
@@ -1355,7 +1356,7 @@ def _over_the_river(M, at, f, l):
     for e in (1, -1):
         c = e * 6.62
         keel = lambda k, out: [(x(-.05), c - .68 * k), (x(.45 * out), c - .62 * k), (x(out), c), (x(.45 * out), c + .62 * k), (x(-.05), c + .68 * k)]
-        with _painted(M, "#5a8c98"):
+        with _painted(M, TURQUOISE):
             for (k0, z0, h0), (k1, z1, h1) in zip(rows, rows[1:]):
                 loft(M, at, keel(k0, z0), h0, keel(k1, z1), h1, ACCENT, top=ACCENT, foot=ACCENT)
             for v in (-.42, -.14, .14, .42):  # a cresting over it, a drop beneath

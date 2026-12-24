@@ -256,7 +256,7 @@ def test_the_river_arch_has_its_castings_on_the_river_side_only():
     for river in (1, -1):
         M = kit.Kit(kit.skins(FAMILIES["church"]))
         greats._london_tower(M, b, 80.0, 9.0, river)
-        P = np.array(M.P, float)[[c == "#7dbcc6" for c in M.C]] - at(0, 0, 0)
+        P = np.array(M.P, float)[[c == greats.TURQUOISE.lower() for c in M.C]] - at(0, 0, 0)
         along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
         assert len(P) and (along * river > 5).all() and P[:, 1].min() > 7.5 and P[:, 1].max() < 11.6
         assert (across > 5).any() and (across < -5).any() and (np.abs(across) > 5.8).all()
