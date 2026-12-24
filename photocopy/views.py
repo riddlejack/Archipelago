@@ -7,7 +7,7 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, castles, eastern, geo, landmarks, megaliths, sight, surface
+from . import bridges, castles, eastern, geo, geysers, landmarks, megaliths, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -323,7 +323,77 @@ def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> l
     if best is None:
         return []
     v, *spot = best
-    return [(4.2 + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
+    return [(5.4 + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
+
+
+def _springs(w, reach: float) -> list[tuple]:
+    """Looks at what comes out of the ground hot: at the geyser that goes up as the world opens, from as far off as people are kept, and at a great pool's rings,
+    from a hill beside it if there is one and else from its edge."""
+    out, s = [], w.data.get("springs")
+    if not s:
+        return out
+    wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
+    built = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])])
+    ways = shapely.STRtree([f.geom for f in w.data["near"].get("segment", [])])
+    sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
+
+    def stand(x, z):
+        """The ground's height where somebody can stand in the open, or None."""
+        r = next((r for r in (0, 1) if w.grids[r].contains(x, z, 5)), None)
+        if r is None or len(built.query(shapely.Point(x, z), predicate="dwithin", distance=4)):
+            return None
+        y, top = float(w.height(x, z)[0]), float(w.height(x, z, "top")[0])
+        near = w.height(x + np.array([2.0, -2, 0, 0]), z + np.array([0, 0, 2.0, -2]))
+        if top - y > .5 or np.abs(near - y).max() > 1.8 or r in wet and w.grids[r].sample(wet[r].astype(np.float32), np.array([x]), np.array([z]))[0] > .05:
+            return None
+        return y
+
+    if (v := geysers.main(w)) and math.hypot(v["x"], v["z"]) < 2 * reach + 60:
+        g, high, best = float(w.height(v["x"], v["z"])[0]), v["high"], None
+        feet = np.array([[v["x"] + .3 * high * a, v["z"] + .3 * high * b] for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))])
+        P = np.vstack([[[v["x"], g + t * high, v["z"]] for t in (.02, .2, .45, .7, 1)], np.column_stack([feet[:, 0], w.height(*feet.T) + .3, feet[:, 1]])])  # and the crust it stands on
+        far = float(np.clip(2.1 * high, 16, 100))
+        for back in (1, .8, 1.25):
+            for a in range(0, 360, 12):
+                x, z = v["x"] - back * far * math.sin(math.radians(a)), v["z"] + back * far * math.cos(math.radians(a))
+                if (y := stand(x, z)) is None:
+                    continue
+                f = sight.fan(w, np.array([x, y + EYE, z]), a - 12, a + 12, STEP, far=3000)
+                seen = float(np.mean(f.sees(P, 1.0)))
+                q = 1.6 * seen - .3 * abs(back - 1) - .3 * min(abs(y - g) / max(high, 9), 1) + .3 * (len(ways.query(shapely.Point(x, z), predicate="dwithin", distance=8)) > 0)
+                if sun[0] > 3:  # with the sun at one's back or side the column is white against the sky
+                    q -= .7 * max(0., 1 - _between(a, sun[1]) / 80)
+                if seen > .55 and (best is None or q > best[0]):
+                    best = q, x, z, float(a), math.degrees(math.atan2(g + .52 * high - y - EYE, back * far)), f
+        if best:
+            q, *spot = best
+            out.append((3.4 + q + .9 * min(math.log2(max(high, 4) / 4) / 3, 1.2) - .3 * math.hypot(v["x"], v["z"]) / reach, *spot, v["name"] or "The geyser"))
+    for q in sorted(s["pools"], key=lambda q: -q["poly"].area)[:3]:
+        c, r, best = q["poly"].centroid, math.sqrt(q["poly"].area / math.pi), None
+        if r < 5 or math.hypot(c.x, c.y) > 1.6 * reach + 2 * r:
+            continue
+        edge = np.asarray(q["poly"].exterior.segmentize(r / 2).coords)[:, :2]
+        g = q["level"] if q.get("level") is not None else float(w.height(c.x, c.y)[0])
+        P = np.column_stack([edge[:, 0] * .9 + c.x * .1, np.full(len(edge), g + .3), edge[:, 1] * .9 + c.y * .1])
+        for far in (r + 7, 1.5 * r + 8, 3 * r, 4.5 * r, 6 * r):
+            for a in range(0, 360, 15):
+                x, z = c.x - far * math.sin(math.radians(a)), c.y + far * math.cos(math.radians(a))
+                if (y := stand(x, z)) is None:
+                    continue
+                down = math.degrees(math.atan2(y + EYE - g, far))
+                if far > 2 * r and down < 6 or q["poly"].distance(shapely.Point(x, z)) < 3:
+                    continue
+                f = sight.fan(w, np.array([x, y + EYE, z]), a - 50, a + 50, STEP * 2, far=3000)
+                seen = float(np.mean(f.sees(P, 1.0)))
+                # how much of the picture the pool fills, as it lies foreshortened
+                fills = min(r / far, 1) * math.sin(math.radians(max(down, .5)))
+                v = 1.3 * seen + 1.5 * min(math.sqrt(fills) / .32, 1) - (.5 * max(0., 1 - _between(a, sun[1]) / 60) if sun[0] > 3 else 0)
+                if seen > .6 and (best is None or v > best[0]):
+                    best = v, x, z, float(a), -down + 5, f
+        if best:
+            v, *spot = best
+            out.append((1.6 + v + .6 * min(math.log2(r / 5) / 3, 1.2) - .4 * math.hypot(c.x, c.y) / reach, *spot, q["name"] or "The hot spring", True))
+    return out
 
 
 def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
@@ -376,6 +446,11 @@ def _aim(w, x: float, y: float, z: float, yaw: float, pitch: float, f) -> tuple[
         if abs(off) < 50 and (best is None or h / d > best[0]) and f.sees(np.array([[c.x, foot + h * k, c.y] for k in (.6, .95)]), 3.0).all():
             best = h / d, off, math.degrees(math.atan2(foot - y, d))
     if best is None:
+        for q in (w.data.get("springs") or {}).get("pools", []):  # nor does one who climbs over a great hot pool look above it
+            c, r = q["poly"].centroid, math.sqrt(q["poly"].area / math.pi)
+            d, off = math.hypot(c.x - x, c.y - z), (math.degrees(math.atan2(c.x - x, z - c.y)) - yaw + 180) % 360 - 180
+            if r > 12 and 1.5 * r < d < 8 * r and abs(off) < 40 and q.get("level") is not None:
+                return (yaw + off * .8) % 360, max(min(pitch, math.degrees(math.atan2(q["level"] - y, d)) + 5), -20.0)
         return yaw, pitch
     _, off, low = best
     return (yaw + off - math.copysign(min(abs(off), 14), off)) % 360, max(min(pitch, low + 25 - 9), -16.0)
@@ -779,7 +854,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     own = _home(w) if w.data.get("asked") else []
     home = own[0][-1] if own else None
-    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach) + _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own + _keep(castle, stood, reach) + _thing(w, reach) + _mountain(w, stood, reach):
+    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach) + _springs(w, reach) + _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own + _keep(castle, stood, reach) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"), *down)))

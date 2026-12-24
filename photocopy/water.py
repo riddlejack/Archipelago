@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import channel, falls, folk, fountains, geo, surface, things
+from . import channel, falls, folk, fountains, geo, geysers, surface, things
 from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
@@ -233,7 +233,11 @@ def _held(w, r: int, runs: np.ndarray) -> tuple[np.ndarray, float]:
             low = np.percentile(h, 25) if len(h) > 12 else level
             if abs(low - level) < .25:
                 out |= lab == i
-    return out, level
+    # Below a fall the same river stands lower, and has its own level: Niagara is held by a dam above, and runs free in its gorge.
+    k = max(1, int(24 / g.cell))
+    low = ndimage.uniform_filter(np.where(out, np.clip(scan.ground - w.origin_elevation - level, -12, 12), 0).astype(np.float32), k)
+    own = ndimage.uniform_filter(out.astype(np.float32), k)
+    return out & (np.abs(low) < 5 * own), level
 
 
 def _slack(Y: np.ndarray, size: np.ndarray, at: np.ndarray, sure: list) -> float | None:
@@ -303,7 +307,8 @@ def _bodies(w):
                     continue
                 if named:  # an arm of a lake up in the hills is a "bay" too, and lies in the lake's own outline
                     continue
-            if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
+            hot = geysers.hot(f)
+            if s == "physical" or f.geom.area < (4 if hot else 12) or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
             if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
                 continue  # up on a roof, or indoors: at street level it would flood the block
@@ -315,8 +320,9 @@ def _bodies(w):
                 continue  # somebody has said where its edges run
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
-                if p.geom_type == "Polygon" and p.area > 12:
-                    out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"]))
+                if p.geom_type == "Polygon" and p.area > (4 if hot else 12):
+                    out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"], hot=hot))
+    out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     return _joined(out, lines), ocean
@@ -817,7 +823,7 @@ def fill(w) -> None:
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q)])  # a pool has a rim, and what lies lower round it is dry
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q) or q.get("hot")])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
             reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
@@ -933,6 +939,8 @@ def fill(w) -> None:
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
         if r == 0 and w.data.get("pools"):  # a pool that somebody told has walls, not a shore: its floor lies as deep right by them
             deep = np.where(both & (surface.rasterize([(q, 1) for q in w.data["pools"]], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
+        if r < 2:
+            deep = geysers.funnel(w, g, both, deep)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
@@ -950,6 +958,7 @@ def fill(w) -> None:
         w.ground[3] = np.where(seas[3], np.minimum(w.ground[3], sea_y - _curve(g) - 25), w.ground[3]).astype(np.float32)
         w.data["wet"][3] = seas[3]
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
+    geysers.level(w)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         if any(f["ring"] == 0 for f in over):
@@ -1819,6 +1828,8 @@ def pack(w, out) -> dict | None:
             if muddy:  # behind a lock or a dam mud hangs in it: a white disc is lost from sight about a metre down
                 takes = [round(max(v, .9 * v / min(takes)), 4) for v in takes]
         area, still = sum(q["poly"].area for q in qs), 1.0
+        if qs[0].get("hot"):  # clear to the bottom, and it wells up smooth
+            back, takes, still = geysers.BACK, geysers.TAKES, .5
         if all(q["id"].startswith("told/") and q["poly"].buffer(-10).is_empty for q in qs):  # a canal or tank in a garden, too narrow for any satellite: grey-green, its floor just to be seen where one looks steeply in, and out of the wind between its kerbs
             back, takes, still = [.108, .122, .086], [3.6, 3.2, 4.1], .02
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),

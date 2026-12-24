@@ -124,6 +124,8 @@ export interface WorldDoc {
   bare?: number[][];
   /** lamps on strings round signs (photocopy/things.py, `bulbs`): x, y, z, radius, and the colour of the light, seven numbers to each */
   bulbs?: { count: number; file: string };
+  /** geysers and hot springs (photocopy/geysers.py) */
+  springs?: import('./springs').SpringsDoc;
   /** the moving water of fountains (photocopy/fountains.py) */
   fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */

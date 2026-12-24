@@ -201,3 +201,16 @@ def test_every_strip_is_as_old_where_it_goes_over():
     over = t[np.arange(9), lip]
     assert np.abs(over - falls.OVER).max() < .12 and (np.diff(t, axis=1) > 0).all()
     assert np.allclose(np.diff(t[:, -5:], axis=1), .25)  # and falls as fast as before
+
+
+def test_a_short_stream_on_a_dry_hillside_has_no_fall(monkeypatch):
+    """Vernazza had a white fall over its harbour in July, for the map draws a stream there."""
+    w = Place()
+    line, _ = w.data["near"]["water"]
+    line.props["class"], w.data["near"]["water"] = "stream", [line]
+    for wet, many in ((0., 0), (.8, 1)):
+        monkeypatch.setattr(falls, "_running", lambda w, wet=wet: wet)
+        assert len(falls.find(w, [])) == many
+    monkeypatch.setattr(falls, "_running", lambda w: 0.)
+    w.data["near"]["water"].append(Feature(shapely.LineString([(0, -510), (0, -120)]), id="t", **{"class": "stream"}))  # it comes from beyond the map
+    assert len(falls.find(w, [])) == 1

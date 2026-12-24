@@ -12,6 +12,7 @@ import { Source, type WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { Current } from './current';
 import { Falls, type FallsDoc } from './falls';
+import { Springs } from './springs';
 import { metres } from './photo';
 import type { Sky } from './sky';
 import { Squares } from './squares';
@@ -70,6 +71,7 @@ export class Water {
   private readonly seen = { view: new THREE.Frustum(), clip: new THREE.Matrix4(), box: new THREE.Box3(), at: new THREE.Vector3() };
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
+  private springs: Springs | null = null;
   /** where water lands from a height, the nearest few: the pool runs outward from there, and heaves, and carries foam */
   private feet: { at: number[]; high: number; wide: number; hard: number }[] = [];
   private current: Current | null = null;
@@ -182,6 +184,7 @@ export class Water {
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Water> {
     const w = new Water(doc, sky, renderer), d = doc.water as WaterDoc | undefined;
+    if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at)); w.group.add(w.springs.group); }
     if (!d?.maps) return w;
     const maps = await Promise.all(d.maps.map(async (m) => {
       if (!m) return null;
@@ -867,14 +870,15 @@ out.assign(vec3(e.at, 1));
       const H = normalize(V.add(sky.sunDir)), s2 = rough.mul(0.5).add(0.00006).toVar(), at = vec2(H.x, H.z).div(max(H.y, 0.05)).negate().sub(slope).toVar();
       const bell = (v: N) => exp(dot(at, at).div(v.mul(-2))).div(v.mul(Math.PI * 2));
       // Water has more steep little faces than a bell curve gives it (Cox and Munk found so at sea, and a current's boils and seams throw up more): few, so
-      // near by they are single sparks that come and go, and far off a silver sheen well outside the sun's own path.
+      // near by they are single sparks that come and go, and far off a silver sheen well outside the sun's own path. (From the rim of a canyon a pixel holds
+      // a square foot of river and many faces: drawn as sparks there they lay on it like stars.)
       const steep = s2.mul(brisk.mul(2.5).add(3.5)).add(brisk.mul(0.031)).add(0.004).toVar(), a1 = length(gx).toVar(), a2 = length(gy).toVar(), size = exp2(floor(log2(mix(min(a1, a2), max(a1, a2), 0.5).max(0.03)).add(1))), cell = floor(P.xz.div(size)).toVar();
       const luck = fract(sin(dot(cell, vec2(12.9898, 78.233)).mod(6.2831853)).mul(43758.5453).add(this.clock.mul(1.7)));
       const veil = smoothstep(0.35, 0.8, sky.cover), all = bell(steep).mul(brisk.mul(0.4).add(0.2)).mul(oneMinus(veil.mul(0.4))).toVar(), // (through thin cloud the sun is a broad pale patch, and gives a sheen and hardly a spark)
         gleam = pow(max(H.y, 0.3), 4).mul(max(V.y, 0.03)).div(max(float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98)), 0.02)).mul(10).toVar();
       // a few whole points as bright as the sun makes them, crowded along the lines where the current wells up, and between them a bloom of those too small and quick to tell apart
       const odds = all.mul(mix(float(1), stir.mul(stir), 0.7)).mul(2).div(gleam).min(0.85), spark = select(luck.lessThan(odds), gleam, float(0));
-      const facing = bell(s2).add(mix(all.mul(mix(float(1), stir, 0.35)), spark, brisk.mul(0.9).mul(smoothstep(3.5, 0.6, a2.max(a1)).mul(0.75).add(0.25)).mul(oneMinus(veil.mul(0.75)))));
+      const facing = bell(s2).add(mix(all.mul(mix(float(1), stir, 0.35)), spark, brisk.mul(0.9).mul(smoothstep(0.7, 0.12, a2.max(a1)).mul(0.75).add(0.25)).mul(oneMinus(veil.mul(0.75)))));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
       const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
@@ -903,6 +907,12 @@ out.assign(vec3(e.at, 1));
   /** `plain` draws it as a flat colour, for a camera that only wants to know what is where. */
   update(camera: THREE.PerspectiveCamera, plain = false): void {
     if (this.falls) { this.falls.group.visible = !plain; this.falls.update(this.hold ?? performance.now() / 1000); this.falls.phase.value = this.phase.value; }
+    if (this.springs) {
+      const air = this.sky.outside;
+      this.springs.group.visible = !plain;
+      if (!plain) this.springs.update(camera.position, this.hold ?? performance.now() / 1000, air.warm, air.damp);
+      this.springs.phase.value = this.phase.value;
+    }
     if (!this.meshes.length) return;
     if (this.wedges.length && !plain) {
       const { view, clip, box, at } = this.seen;
@@ -956,8 +966,10 @@ out.assign(vec3(e.at, 1));
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
     this.falls?.mirror(true);
+    if (this.springs) this.springs.group.visible = false; // (its depth is the frame's own, which the mirror hasn't got)
     this.glass.draw(scene, [...this.meshes.map((m) => m.mesh), ...sky], height, this.haze, way);
     this.falls?.mirror(false);
+    if (this.springs) this.springs.group.visible = true;
   }
   private readonly haze = new THREE.Color(0, 0, 0);
 

@@ -49,6 +49,24 @@ def _running(w) -> float:
     return float(np.clip((.7 - dry) / .5, 0, 1))
 
 
+def _little(w, lines: list, lip, high: float) -> bool:
+    """Whether no more than a kilometre of mapped stream lies above this lip: such a one drains a hillside, and runs while it is wet, whatever the map says of it."""
+    at = shapely.Point(lip)
+    on, rest, long = [], [], 0.0
+    for l, _ in lines:
+        (on if l.distance(at) < 3 else rest).append(l)
+    while on:
+        l = on.pop()
+        p = shapely.get_coordinates(shapely.line_interpolate_point(l, np.arange(0, l.length + 25, 25)))
+        long += 25 * float((w.height(p[:, 0], p[:, 1]) > high - 2).sum())
+        if long > 1000 or np.abs(p).max() > w.grids[1].half * .95:  # (it goes on beyond what was asked of the map)
+            return False
+        joins = [q for q in rest if q.distance(l) < 2]
+        rest = [q for q in rest if not any(q is j for j in joins)]
+        on += joins
+    return True
+
+
 def _season(w, high: float) -> float:
     """How full a river comes to its brink this month, as its breadth goes, about 1. What falls as snow on the land it drains runs off when that
     melts, and breadth goes about as the square root of the water. `high`: the brink, in the world's metres."""
@@ -475,6 +493,11 @@ def find(w, bodies) -> list[dict]:
         if kind == "sometimes" and sometimes < .1:
             still += 1
             continue
+        if kind == "stream" and not any(math.hypot(x - lip[0], z - lip[1]) < 100 for x, z, _ in points) and _little(w, lines, lip, float(w.height(np.array([lip[0]]), np.array([lip[1]]))[0])):
+            sometimes = _running(w) if sometimes is None else sometimes
+            if sometimes < .1:
+                still += 1
+                continue
         f = _sheet(w, np.asarray(lip), np.asarray(foot), high, kind, ring)
         if f is not None:
             f["flow"] = .5 * sometimes if kind == "sometimes" else 1.0

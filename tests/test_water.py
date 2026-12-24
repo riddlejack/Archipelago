@@ -413,3 +413,14 @@ def test_a_river_lays_no_stones_along_a_quay():
         embanked=[(np.array([[-30.5, -128.], [-30.5, 128.]]), 1.0, -2.0, False, False)]))
     k = water.banks(w, 0, np.full(h.shape, surface.SOIL))
     assert not (k[:, x[0] < 0] == surface.GRAVEL).any() and (k[:, (x[0] > 32) & (x[0] < 55)] == surface.GRAVEL).mean() > .8
+
+
+def test_a_river_held_above_a_fall_is_not_held_below_it():
+    """Niagara stands level behind its dam, goes over its brink, and runs free fifty metres lower."""
+    g = Grid(512, 512, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    runs = np.abs(x) < 120
+    ground = np.where(z > -300, 10., -45.) + np.where(runs, 0, 6.) + np.where(z > -300, 0, .02 * (z + 300))
+    w = SimpleNamespace(grids=[g], origin_elevation=0., data={"scans": {0: SimpleNamespace(water=runs.astype(float), measured=np.ones_like(runs), ground=ground)}})
+    held, level = water._held(w, 0, runs)
+    assert level == 10 and held[runs & (z > -270)].all() and not held[z < -330].any()
