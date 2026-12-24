@@ -208,7 +208,7 @@ tree("teak", "Tectona grandis", "tropical", 22, 5.4, .30, "#5f7a40", "#8c7d63", 
      base=.34, leader=.85, uneven=.5, climb=.45, crown=TALL, sprays=1500, spray=1.2, shape="~teak", wide=1.0, long=.4, opposite=True, open=1.0, hang=.85, stalk=.04, twigs=T(3, .4, .5),
      tufts=46, gather=.5, fill=.48, scan="cedar", flute=.06, ribs=10, flower=dict(colour="#d8d2ac", petals=5, size=.026, many=26, share=.03, grow=1.0, spike=True, months=[6.5, 9.5]),
      back="#9dab86", pleat=.010, curl=.25)
-tree("sal", "Shorea robusta", "tropical", 28, 9.0, .45, "#567634", "#7a6a55", ("#8b755f", "#43352a"), ("Shorea *", "Rubroshorea *", "Anthoshorea *", "Hopea *", "Parashorea *", "Cariniana *", "Dipterocarpaceae *", "Pterocarpus *", "Agathis *", "Eperua *", "Mora *", "Goupia *", "Lecythis *", "Bertholletia *", "Aspidosperma *", "Celtis africana"),
+tree("sal", "Shorea robusta", "tropical", 28, 9.0, .45, "#567634", "#7a6a55", ("#8b755f", "#43352a"), ("Shorea *", "Rubroshorea *", "Anthoshorea *", "Hopea *", "Parashorea *", "Cariniana *", "Dipterocarpaceae *", "Pterocarpus *", "Agathis *", "Eperua *", "Mora *", "Goupia *", "Lecythis *", "Bertholletia *", "Aspidosperma *"),
      base=.36, leader=.4, uneven=.38, climb=.28, crown=[(0, .55), (.15, .82), (.4, 1), (.65, .95), (.83, .74), (.94, .48), (1, .15)], tufts=70, gather=.35, sprays=2600, spray=1.25,
      shape="~sal", wide=1.0, long=.22, open=.9, hang=.55, stalk=.09, twigs=T(7, .42, .42), gloss=.5, scan="ridged", ribs=13)
 tree("kapok", "Ceiba pentandra", "tropical", 34, 14.5, 1.05, "#587d40", "#8a8370", ("#a29d8c", "#6a6653"), ("Ceiba *", "Bombax *", "Sterculia *", "Pachira *", "Hura *", "Ochroma *"),
@@ -485,14 +485,14 @@ like("cryptomeria-japonica", "Chinese fir", "Cunninghamia lanceolata", "spruce",
 like("fagus-sylvatica", "mountain beech", "Fuscospora cliffortioides", "oak", 16, 4.8, .3, "#465a36", ("#6b665d", "#2b2824"), ("Fuscospora *", "Lophozonia *", "Nothofagus solandri*"), autumn=None,
      shape="~ovate", wide=.95, long=.018, spray=.5, layer=.8, uneven=.5, scan="camphor", twigs=T(13, .4, .34, flat=.9), pleat=None, veins=None, gloss=.45, tufts=110, gather=.4, flat=.45, twig="#5a4a3e",
      cup=.5, fill=.6, stalk=.08)
-like("fagus-sylvatica", "coihue", "Nothofagus dombeyi", "oak", 32, 8.0, .75, "#4b6437", ("#6d6964", "#2a2623"), ("Nothofagus betuloides", "Nothofagus *"), autumn=None, shape="~beech", teeth=11, bite=.018,
+like("fagus-sylvatica", "coihue", "Nothofagus dombeyi", "oak", 32, 8.0, .75, "#4b6437", ("#5b5955", "#2a2623"), ("Nothofagus betuloides", "Nothofagus *"), autumn=None, shape="~beech", teeth=11, bite=.018,
      wide=.68, long=.034, spray=.95, layer=.55, uneven=.45, scan="camphor", twigs=T(13, .4, .42, flat=.9, crook=.2, stray=.18), pleat=None, base=.25, leader=.35, tufts=120, gather=.28, flat=.45, stalk=.06,
      gloss=.55, cup=.15, climb=.36, limbs=8, tip=.022, broad=1.6, stretch=1.2, flare=.4)
 like("fagus-sylvatica", "Antarctic beech", "Nothofagus antarctica", "oak", 8.5, 4.4, .22, "#5a7a3d", ("#7f776d", "#28221e"), ("Nothofagus pumilio", "Nothofagus obliqua"),
      autumn=("#b4532a", "#c07a2c", "#97402a"), shape="~nire", teeth=None, bite=None, long=.034, spray=.6, layer=.55, uneven=.6, crook=.11, wild=.34, scan="willow_old", lean=.05, tufts=75, gather=.4, fill=.38,
      wide=.95, wave=.2, pleat=.012, ribs=6, hang=.55, leader=.12, fork=.45, limbs=5, elbow=.9, sprays=2300, tip=.022, broad=.9, stretch=1.1, twigs=T(8, .42, .6, flat=.75, crook=.28, bare=.15))
-like("eucalyptus-globulus", "spotted gum", "Corymbia maculata", "eucalyptus", 33, 7.6, .55, "#5f7748", ("#c4bca6", "#857a74"), ("Corymbia citriodora*", "Corymbia *"), upper=None, scan="plane_flaking", skin=4,
-     base=.5, long=.21, climb=.45, fill=.4, wide=.95, sickle=.22, hang=1.45, twig="#75634f", thick=.0028, twigs=T(6, .42, .5, up=-.25, crook=.22, bare=.3), uneven=.6, tufts=44, sprays=2700, broad=1.4)
+like("eucalyptus-globulus", "spotted gum", "Corymbia maculata", "eucalyptus", 33, 7.6, .55, "#748a50", ("#c4bca6", "#857a74"), ("Corymbia citriodora*", "Corymbia *"), upper=None, scan="plane_flaking", skin=4,
+     base=.5, long=.23, climb=.45, fill=.3, wide=.95, sickle=.22, hang=1.45, twig="#75634f", thick=.0028, twigs=T(9, .42, .5, up=-.25, crook=.22, bare=.3), uneven=.8, tufts=58, gather=.6, sprays=2100, broad=1.4)
 like("ficus-microcarpa", "brush box", "Lophostemon confertus", "fig", 15, 5.6, .38, "#466c36", ("#8c7566", "#45362d"), ("Lophostemon *", "Syncarpia *", "Tristaniopsis *"), long=.14, flute=.05, flare=.3,
      crown=DOME, scan="cypress", base=.24, limbs=6, stem=c("#a9a25c"), stretch=1.5, upper=dict(colour="#c09a7c", above=.28), veins=.3, stalk=.16, fill=.55, fork=.6, tip=.022,
      twigs=T(7, .42, .6, sub=0, end=7, rosette=.85, bare=.55, clear=.4))
