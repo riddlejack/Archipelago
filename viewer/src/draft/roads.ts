@@ -58,10 +58,13 @@ export async function roads(plot: Plot): Promise<Roads> {
     for (let i = 0; i < n; i++) { const s = ((i + 0.5) / n) * l.length, [x, z] = l.at(s), [u, v] = l.way(s); if (houses.ray(x, z, -v, u, 9) + houses.ray(x, z, v, -u, 9) > r.w + (plot.old ? 5 : 2.6)) far++; }
     return far > 0.6 * n;
   };
+  const shops = new Filed<number[]>(24);
+  for (const q of plot.map.place ?? []) if (q.kind === 1) shops.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+  const trade = (r: Road): number => { const l = new Line(r.p), met = new Set<number[]>(); for (let s = 0; s < l.length; s += 10) { const [x, z] = l.at(s); for (const q of shops.near(x, z, 18)) if (Math.hypot(q[0] - x, q[1] - z) < 18) met.add(q); } return met.size / Math.max(0.6, l.length / 100); };
   for (const r of drive) {
     r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
-    r.x = section(r, traffic, r.kerbed || !r.country);
+    r.x = section(r, traffic, r.kerbed || !r.country, trade(r));
   }
 
   // ---- ways, and the ground under them
