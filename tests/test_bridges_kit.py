@@ -289,6 +289,20 @@ def test_brooklyns_slots_have_ropes_in_them():
         assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .05
 
 
+def test_brooklyns_cables_go_into_slots():
+    """Where a great cable meets a tower there is a dark opening in the stone, and the cable runs through it."""
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    dark = np.array(M.P, float)[[c == "#121110" for c in M.C]].reshape(-1, 4 * 4 + 2 * 3, 3)
+    assert len(dark) == 2 * 4 * 2  # two towers, four cables, either face
+    m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.CABLE], float)
+    d = m[:, 3:] - m[:, :3]
+    for q in dark:
+        c = (q.min(0) + q.max(0)) / 2
+        u = np.clip(((c - m[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
+        assert np.linalg.norm(m[:, :3] + d * u[:, None] - c, axis=1).min() < .5
+
+
 def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
     b = bridge(**facts("brooklyn bridge"))
     M = built(b)
@@ -464,3 +478,17 @@ def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
     under = (P[:, 1] > .5) & (P[:, 1] < 4)
     assert under[np.abs(s - 245) < 38].sum() == 0 and under[np.abs(s - 120) < 30].sum() > 500  # ships pass in the middle, and beside it people eat
     assert P[:, 1].max() > b.deck(245) + 9  # the towers
+
+
+def test_golden_gates_struts_have_eight_folds():
+    """Counted on photographs from its footway: eight ridges on either face of a cross beam, two metres and more apart."""
+    b = bridge(L=2737.0, **facts("golden gate bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    t0 = 600.0
+    greats.deco_tower(M, b, t0, 152.0, 13.7, -70.0, -67.0, dict(b.more))
+    at = greats.Place(b, t0)
+    P = np.array(M.P, float) - at(0, 0, 0)
+    along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
+    there = (P[:, 1] > .23 * 152) & (P[:, 1] < .30 * 152) & (np.abs(across) < 9.4) & (along > 0)
+    ridge = there & (along > along[there].max() - .02)
+    assert len(np.unique(across[ridge].round(1))) in (7, 8)  # (the outermost may lie behind a leg's edge)
