@@ -85,9 +85,10 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
     return h
 
 
-def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
+def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.ndarray:
     """The ribs and gullies of a steep mountainside, which points thirty metres apart have ironed out. Rain and falling stones wear them straight down the slope, so a noise is drawn out along
-    the way the ground falls: what is thin across a slope is long down it, and bends as the slope does. The mean height stays what was surveyed."""
+    the way the ground falls: what is thin across a slope is long down it, and bends as the slope does. The mean height stays what was surveyed. In a `dry` land no frost breaks the rock: there rare floods have worn grooves into one smooth skin, and each runs from
+    the crest to the foot."""
     coarse = native >= COARSE
     if not coarse.any() or grid.cell > 10:
         return h
@@ -99,6 +100,9 @@ def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
     gz, gx = np.gradient(f, cell)
     steep = np.hypot(gx, gz)
     much = np.clip((steep - .65) / .5, 0, 1) * coarse[::k, ::k][:n, :n]
+    # (at its foot a rib begins, it doesn't stand there: full height down there made a loose cone of each on the plain)
+    r = 2 * round(60 / cell) + 1
+    much *= np.clip((f - ndimage.minimum_filter(f, r)) / 32 - .1, 0, 1)
     j, i = np.nonzero(much > 0)
     if not len(j):
         return h
@@ -115,21 +119,20 @@ def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
         return (t[ib, ia] * (1 - a) + t[ib, ja] * a) * (1 - b) + (t[jb, ia] * (1 - a) + t[jb, ja] * a) * b
 
     wide, thin = np.zeros(len(j), np.float32), np.zeros(len(j), np.float32)
-    step, sums = 14.0, 0
+    step, long = 14.0, 20 if dry else 9
     for way in (1, -1):
         x, z = (x0 + i * cell).astype(np.float32), (z0 + j * cell).astype(np.float32)
-        for m in range(9):
+        for m in range(long):
             if m or way > 0:
                 wide += noise(tile[0], x, z, 46.0)
-                if m < 6:
+                if m < long * 2 // 3:
                     thin += noise(tile[1], x, z, 19.0)
-                sums += 1
             c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
             x, z = x + way * step * ux[r, c], z + way * step * uz[r, c]
     some = noise(tile[1], (x0 + i * cell) + 999, z0 + j * cell, 310.0) + .5  # deep here, hardly there
     wide, thin = np.abs(wide / max(wide.std(), 1e-6)), np.abs(thin / max(thin.std(), 1e-6))  # sharp where it is least: a gully; the ribs between are round
     d = np.zeros((n, n), np.float32)
-    d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
+    d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + (1.2 if dry else 3.2) * (np.minimum(thin, 1.8) - .77))
     if k > 1:
         d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
         d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])

@@ -643,12 +643,13 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const id = h2(floor(x), floor(y)).toVar(), id2 = h1(id.mul(71.3)).toVar(), s1 = smoothstep(each.mul(0.9), each.mul(0.2), w).toVar(), s2 = smoothstep(storey * 0.9, storey * 0.2, wy).toVar();
       const bars = max(line(off(arc, each), 0.035, w).mul(s1), line(off(p.y, storey), 0.06, wy).mul(s2)).clamp(0, 1).toVar(), slab = mix(float(0.18), smoothstep(0.80, 0.84, fract(y)), s2).toVar();
       const look = normalize(cameraPosition.sub(p)), facing = abs(dot(look, n)).clamp(0, 1), glance = oneMinus(facing).pow(5).toVar();
-      const blind = mix(float(0.15), step(0.72, id2).mul(step(fract(y).oneMinus(), id.mul(0.7).add(0.2))), s1.mul(s2)).toVar();
+      // a room has four sheets or so and one hand on its blinds; behind coated glass they are only a shade paler than the room
+      const lot = h2(floor(x.div(4).add(h1(floor(y).mul(0.37)).mul(4))).add(17), floor(y)).toVar(), blind = mix(float(0.12), step(0.66, lot).mul(step(fract(y).oneMinus(), h1(lot.mul(53.7)).mul(0.6).add(0.25).add(id.sub(0.5).mul(0.05)))), s1.mul(s2)).toVar();
       // seen square on it gives back a third of the sky and lets one see the floors behind it; along the wall it is a mirror
       // coated glass takes most of the blue out again, or a tower would be bluer than the sky it stands before
       const grey = dot(tone, vec3(0.2126, 0.7152, 0.0722)).toVar();
       col.assign(mix(mix(vec3(grey), tone, 0.35).mul(vec3(0.42, 0.40, 0.36)).mul(id2.mul(0.3).mul(s1).mul(s2).add(0.85)), vec3(1), glance)); metal.assign(mix(float(0.84), float(1), glance));
-      const room = max(blind.mul(0.8), slab).mul(0.75).mul(oneMinus(glance)).toVar();
+      const room = max(blind.mul(0.45), slab.mul(0.62)).mul(0.75).mul(oneMinus(glance)).toVar();
       col.assign(mix(col, tone.mul(0.45), room)); metal.assign(metal.mul(oneMinus(room.mul(0.8))));
       rough.assign(mix(float(0.05), float(0.35), room));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.010).mul(s1).mul(s2)); // no two sheets hang quite alike

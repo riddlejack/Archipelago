@@ -171,6 +171,43 @@ def _sees(w, eye: np.ndarray, q: dict) -> np.ndarray:
     return ~over.any(1)
 
 
+def _looks(w, facts: set[str], had: list[dict], most: int) -> list[dict]:
+    """Looks along the streets at what some facts decide: of the spots where a person can stand, those that show the most of each kind
+    (houses, flats, a kind of road), and not the same corner twice. The sender has no say in where they are."""
+    from . import review, views
+    kind = lambda k: ".".join(k.split(".")[:2 if k.startswith("road.") else 1])
+    kinds = {kind(k) for k in facts} & {"house", "flats", "work", "shed", "rock", *(kind(k) for k in facts if k.startswith("road."))}
+    if not kinds or most < 1:
+        return []
+    some = []
+    w.data["_painted"] = review._painted(w)
+    try:
+        for x, z in views._candidates(w, 380):
+            y = w.footing(float(x), float(z)) + 1.65
+            for yaw in range(0, 360, 45):
+                a, d = math.radians(yaw), np.arange(1, 9.0)
+                if float(np.max(w.height(x + np.sin(a) * d, z - np.cos(a) * d, "top"))) > y + 1:  # a wall in one's face shows a wall and no street
+                    continue
+                got, street = dict.fromkeys(kinds, 0.0), 0.0
+                for k, v in review.seen(w, float(x), float(z), y, yaw, step=4.0).items():
+                    street += v * k.startswith("road.")
+                    if kind(k) in got:
+                        got[kind(k)] += v
+                if max(got.values()) >= .05 and all(math.hypot(s["at"][0] - x, s["at"][2] - z) > 40 for s in had):
+                    some.append((float(x), float(z), y, float(yaw), got, .6 + min(street, .2) * 2))  # one wall over a hedge tells less than a street
+    finally:
+        w.data.pop("_painted")
+    out, seen = [], dict.fromkeys(kinds, 0)
+    while some and len(out) < most:
+        # a third of the picture is enough of a thing; what an earlier look shows already counts less
+        x, z, y, yaw, got, _ = max(some, key=lambda s: s[5] * sum(min(v, .35) / (1 + seen[k]) for k, v in s[4].items()))
+        out.append(dict(at=[x, y, z, yaw, 0.0, 50.0], of=[], what="a street where its facts show"))
+        for k, v in got.items():
+            seen[k] += v >= .05
+        some = [s for s in some if math.hypot(s[0] - x, s[1] - z) > 40]
+    return out
+
+
 def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) -> tuple[list[dict], list[int], list[int]]:
     """Where to draw a place from: the place's own view, the best looks at what its facts decide, and then as few more as show every spot
     that a touch points to. Also the touches that no view shows, and the facts that decide next to nothing in any."""
@@ -190,9 +227,16 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
         finally:
             w.data.pop("_painted")
         order = sorted(range(len(some)), key=lambda i: (-round(share[i], 2), i))
-        for i in order[:(2 if touches and not facts else 3) - len(out)]:
+        for i in [i for i in order if not facts or share[i] >= .05][:(2 if touches and not facts else 3) - len(out)]:
             x, z, y, yaw = some[i]
             out.append(dict(at=[x, y, z, yaw, 0.0, 50.0], of=[], what="one of the place's best views"))
+    if facts and len(out) < 3:  # the best views of a town may all look at its church, and tell nothing of its houses
+        out += _looks(w, facts, out, 3 - len(out))
+    if facts and some:  # nothing to be seen of them anywhere: then what there is
+        for i in order:
+            x, z, y, yaw = some[i]
+            if len(out) < 3 and all(s["at"][:3] != [x, y, z] for s in out):
+                out.append(dict(at=[x, y, z, yaw, 0.0, 50.0], of=[], what="one of the place's best views"))
     T = _targets(w, touches)
     left = {q["touch"]: q for q in T}
 

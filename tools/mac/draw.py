@@ -24,6 +24,9 @@ With the times come `stops`: when the page stood still while it opened, for how 
 Worlds are built side by side, one machine each, and kept: the same place with the same builder is not built twice. At most five Macs run at
 once for the whole repository, whoever asks, so ask for many views at a time and for few Macs.
 
+Not every survey answers GitHub's machines: Italy's did not on 2026-12-24, and a place there stood on coarse ground. `get` says so when the
+build did (POORER THAN IT COULD BE), but only in the run that built it, not in later ones that use it again.
+
 Everything here is public: the request, the log and the pictures. Never send a photo, a private place, or pictures of somebody else's site.
 """
 
@@ -91,6 +94,9 @@ def get(a) -> None:
             for t in told.get("trouble") or []:
                 if re.search(r"pipeline|shader|WGSL|infringes|exceeds", t, re.I):
                     refused.setdefault(t.strip()[:400], set()).add(f"{told['name']} in {told.get('engine', 'chrome')}")
+        # a source that says nothing to GitHub's machines leaves a poorer place that looks finished: Manarola on 30 m ground, without its terraces (2026-12-24)
+        for line in dict.fromkeys(m.strip(" |") for m in re.findall(r"^\S+Z (.*(?:no aerial picture|did not answer).*)$", log, re.M)):
+            print(f"POORER THAN IT COULD BE, {j['name']}: {line[:240]}", file=sys.stderr)
         if j["conclusion"] not in ("success", "skipped"):
             bad = 1
             print(f"{j['name']} failed: https://github.com/{REPO}/actions/runs/{its['id']}/job/{j['id']}", file=sys.stderr)

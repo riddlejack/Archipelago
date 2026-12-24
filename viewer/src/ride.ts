@@ -81,21 +81,18 @@ export class Ride {
   constructor(private readonly app: App, private readonly rig: Rig) {}
 
   /** Get on, near where the eye is: on the closest street, facing about the way one looks. */
-  async start(kind: Kind = usual(this.app)): Promise<boolean> {
+  async start(kind: Kind = usual(this.app), led = false): Promise<boolean> {
     const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
     this.fit();
     this.x = p.x; this.z = p.z; this.yaw = Math.PI - this.rig.yaw * D;
     this.way = null;
-    const l = this.nearestLane(p.x, p.z, 120, this.yaw);
-    // where the street is shut just there, the next free spot along it, before or behind
-    if (l) for (let d = 0; d < 60; d += 3) {
-      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null));
-      if (a) { this.x = a.x; this.z = a.z; this.yaw = Math.atan2(a.dx, a.dz); break; }
-    }
-    if (!this.open(this.x, this.z, null)) return false;
-    this.y = street.footing(this.x, this.z, this.rig.mode === 'air' ? terrain.height(this.x, this.z) + 9 : p.y);
+    const at = this.spot(p.x, p.z, led);
+    if (!at) return false;
+    this.x = at.x; this.z = at.z; this.yaw = at.yaw;
+    const far = Math.hypot(at.x - p.x, at.z - p.z) > 25; // (how high the eye is says nothing of the ground there)
+    this.y = street.footing(this.x, this.z, far || this.rig.mode === 'air' ? terrain.height(this.x, this.z) + 9 : p.y);
     this.v = this.came = this.lean = this.steer = this.left = 0;
     this.look.yaw = this.look.pitch = 0;
     this.back.set(NaN, 0, 0);
@@ -103,6 +100,27 @@ export class Ride {
     street.rider = this.mount;
     this.show(0);
     return true;
+  }
+
+  /** Where to get on: the street close by; else where one stands, or the nearest free ground; else the nearest street, however far (who stands by the
+   *  canal of the Taj Mahal or in the stream under a waterfall has neither). Who is to be taken along needs a street, and gets it first. */
+  private spot(x: number, z: number, led: boolean): { x: number; z: number; yaw: number } | null {
+    const near = this.kerb(x, z, led ? 1500 : 120);
+    if (near) return near;
+    for (let r = 0; r < 60; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
+      const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r;
+      if (this.open(u, v, null) && (!r || !this.wood(u, v))) return { x: u, z: v, yaw: this.yaw };
+    }
+    return this.kerb(x, z, 1500);
+  }
+  /** On the closest street, and where that is shut just there the next free spot along it, before or behind. */
+  private kerb(x: number, z: number, most: number): { x: number; z: number; yaw: number } | null {
+    const l = this.nearestLane(x, z, most, this.yaw);
+    if (l) for (let d = 0; d < Math.max(60, most / 3); d += 3) {
+      const a = [l.s + d, l.s - d].filter((s) => s >= 0 && s <= l.lane.len).map((s) => this.at(l.lane, s, this.edge(l.lane))).find((q) => this.open(q.x, q.z, null));
+      if (a) return { x: a.x, z: a.z, yaw: Math.atan2(a.dx, a.dz) };
+    }
+    return null;
   }
 
   /** Whether one reads the phone on the bars. */
@@ -373,11 +391,14 @@ export class Ride {
   private edge(l: Lane): number { const k = this.app.street.roads!.left ? 0 : 1; return l.use === 'cycle' ? 0 : (k ? 1 : -1) * Math.max(0, l.room[k] - 1.0) * 0.6; }
   private at(p: Path, s: number, off: number): At { const a = along(p, clamp(s, 0, p.len), { x: 0, z: 0, dx: 0, dz: 0 }), { dx, dz } = a; a.x -= dz * off; a.z += dx * off; return a; }
 
+  /** The street one can be taken along from here, or null. */
+  get track(): { lane: Lane; s: number } | null { return this.nearestLane(this.x, this.z, 60, this.yaw); }
+
   /** Steer along the streets: on at most junctions, round a corner now and then, back where the map ends; slower in bends, and behind whoever is ahead. */
   private lead(h: { go: number; stop: number; turn: number; fast: boolean }): void {
     h.go = h.stop = h.turn = 0;
     if (!this.way) {
-      const l = this.nearestLane(this.x, this.z, 60, this.yaw);
+      const l = this.track;
       if (!l) { this.led = false; return; }
       this.way = { p: l.lane, lane: l.lane, turn: null, s: l.s, off: this.edge(l.lane) };
     }

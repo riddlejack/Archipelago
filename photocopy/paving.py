@@ -1304,9 +1304,11 @@ def lay(w) -> None:
     level(w, plan)
     ledge.lay(w, before)
     _unheld(w)
+    strips = embank.brinks(w, [(q.geom, surface.width_of(q) / 2) for q in {id(q): q for q in [q for q, _ in unkerbed(w, plan)] + [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and
+                                                                           q.geom.geom_type == "LineString" and not surface.raised(q) and not q.props.get("country")]}.values()])
     sections(w, plan)
     w.data.pop("setts", None)
-    w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
+    w.data["laid"] = [(q, surface.PAVING) for q in strips]  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w, plan)
     found = squares.find(w, plan, {k: v for k, v in MAPPED.items() if k != "paving_stones"} if w.place.get("cc") in STREET else MAPPED, stone)

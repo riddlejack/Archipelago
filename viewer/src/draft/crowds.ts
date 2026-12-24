@@ -62,18 +62,21 @@ export function greeting(views: readonly { x: number; z: number; yaw: number }[]
   const bustle = BUSTLE.test(plot.kit.cc), least = bustle ? 0.42 : 0.24;
   for (const [nth, v] of views.slice(0, 3).entries()) {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), want = nth ? least * 0.6 : least;
-    let best = 12, got: { s: WorldDoc['streets'][number]; a: [number, number]; b: [number, number]; c: number } | null = null;
+    let best = 12; const runs: [WorldDoc['streets'][number], number][] = []; let got: { s: WorldDoc['streets'][number]; a: [number, number]; b: [number, number]; c: number } | null = null;
     for (const s of streets) if (/^(residential|unclassified|living_street|pedestrian|tertiary|secondary|primary|trunk)$/.test(s.c)) {
       let a: [number, number] | null = null, b: [number, number] | null = null, L = 0;
       for (let i = 0; i + 5 < s.p.length; i += 3) { // (x, up, z)
         const x0 = s.p[i], z0 = s.p[i + 2], x1 = s.p[i + 3], z1 = s.p[i + 5], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(l / 4));
         for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n, z = z0 + ((z1 - z0) * k) / n, f = (x - v.x) * ux + (z - v.z) * uz, e = Math.abs((x - v.x) * uz - (z - v.z) * ux); if (f > 6 && f < 64 && e < 5 + 0.22 * f) { a ??= [x, z]; b = [x, z]; L += l / (n + 1); } }
       }
+      if (L > 6) runs.push([s, L]);
       if (a && b && L > best) { best = L; got = { s, a, b, c: L }; }
     }
     if (!got) continue;
     const { s, a, b } = got, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     if (!s.f && s.c !== 'pedestrian') s.s = Math.max(s.s ?? 0, bustle ? 0.85 : 0.65);
+    // and somebody drives there, however small a street the map takes it for
+    for (const [q] of runs) if ((q === s || (q.n && q.n === s.n)) && !q.f && !/^(pedestrian|living_street)$/.test(q.c)) q.k = Math.max(q.k ?? 0, (bustle ? 8 : 4.5) * (nth ? 0.7 : 1));
     let there = 0;
     for (const c of busy) { const [x, z, X = x, Z = z] = c.at, dx = X - x, dz = Z - z, t = Math.max(0, Math.min(1, ((mx - x) * dx + (mz - z) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(mx - x - dx * t, mz - z - dz * t) < c.r + 4) { c.walk = Math.max(c.walk, want); there++; } }
     if (!there) busy.push({ name: s.n ?? 'the street', at: [...a, ...b].map((q) => +q.toFixed(1)), r: 9, walk: want, stand: bustle ? 0.03 : 0.012, hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) });

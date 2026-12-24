@@ -34,18 +34,25 @@ import { spawn } from 'node:child_process';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('./site', import.meta.url))), beside = resolve(root, '../..');
-// places built in full, which come as a download of their own: the newest folder "Finished places" beside this one
-let places = null;
+// places built in full, which come as downloads of their own: every folder "Finished places..." beside this one. A Mac unpacks a download in two
+// halves into two folders, so each file is looked for in all of them, and first in the newest that has a list of the places
+const folders = [];
 for (const e of await readdir(beside, { withFileTypes: true }).catch(() => [])) {
-  const at = join(beside, e.name), s = e.isDirectory() && e.name.startsWith('Finished places') && await stat(join(at, 'worlds/index.json')).catch(() => null);
-  if (s && s.mtimeMs > (places?.made ?? 0)) places = { at, made: s.mtimeMs };
+  const at = join(beside, e.name);
+  if (e.isDirectory() && e.name.startsWith('Finished places')) folders.push({ at, made: (await stat(join(at, 'worlds/index.json')).catch(() => null))?.mtimeMs ?? 0 });
 }
+folders.sort((a, b) => b.made - a.made);
+const places = folders[0]?.made ? folders.map((f) => f.at) : [];
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8', '.woff2': 'font/woff2' };
 const server = createServer(async (q, r) => {
   let path;
   try { path = normalize(decodeURIComponent(new URL(q.url, 'http://x').pathname)); } catch { r.writeHead(400); return r.end(); }
-  const from = places && /^[\\\\/](worlds[\\\\/]|files[\\\\/]|atlas\\.json$)/.test(path) ? places.at : root;
-  const file = resolve(join(from, path === '/' ? 'index.html' : path)), s = file.startsWith(from + sep) ? await stat(file).catch(() => null) : null;
+  let file, s = null;
+  for (const from of /^[\\\\/](worlds[\\\\/]|files[\\\\/]|atlas\\.json$)/.test(path) && places.length ? places : [root]) {
+    file = resolve(join(from, path === '/' ? 'index.html' : path));
+    s = file.startsWith(from + sep) ? await stat(file).catch(() => null) : null;
+    if (s?.isFile()) break;
+  }
   if (!s?.isFile()) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('not here'); }
   r.writeHead(200, { 'content-type': TYPE[extname(file)] ?? 'application/octet-stream', 'content-length': s.size, 'cache-control': 'no-cache' });
   if (q.method === 'HEAD') r.end(); else createReadStream(file).pipe(r);
@@ -54,7 +61,7 @@ let port = 8484;
 server.on('error', (e) => { if (e.code === 'EADDRINUSE' && port < 8500) server.listen(++port, '127.0.0.1'); else throw e; });
 server.on('listening', () => {
   const url = \`http://127.0.0.1:\${port}/\`;
-  console.log(\`Photocopy is at \${url}\\n\${places ? 'With the finished places.' : 'Without "Finished places": put that folder beside this one to have them.'}\\nClose this window to stop it.\`);
+  console.log(\`Photocopy is at \${url}\\n\${places.length ? 'With the finished places.' : 'Without "Finished places": put that folder beside this one to have them.'}\\nClose this window to stop it.\`);
   if (!process.env.QUIET) spawn(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [url], { stdio: 'ignore' }).on('error', () => {});
 });
 server.listen(port, '127.0.0.1');

@@ -191,7 +191,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
-          if (stone !== TAR && flag >= 0) gutter(bands, flag, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
+          if (stone !== TAR && flag >= 0) gutter(bands, flag, stone, high + 0.012, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
@@ -202,11 +202,13 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
 
 /** Where the rain runs off such a street: a line of flat stones down its middle, or in a broad one two of them, a few steps from the houses on either hand. They keep
  * straight, and stop where another street comes in. `flag`: the stone they are of. */
-function gutter(out: Kerbs, flag: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
+function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
   const mid = [0, 1].map((k) => median(sides[k].slice(a, b))), all = mid[0] + mid[1];
   if (all < 2.6 || all > 17) return;
-  const pale = (tint[0] + tint[1] + tint[2]) / 3 > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325], lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], W = all < 5.6 ? 0.3 : 0.36;
-  for (const t of lines) for (let i = a; i < b;) {
+  const pale = (tint[0] + tint[1] + tint[2]) / 3 > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325], lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], w = all < 5.6 ? 0.3 : 0.4;
+  // (and a broad one is laid in three: its lane down the middle as the carts once had it, and before the houses on either hand a walk of flat slabs a shade lighter)
+  const walks = all > 7.4 ? lines.map((t, d) => { const wide = Math.min(3.4, (d ? mid[1] - t : mid[0] + t) - w / 2 - 0.55); return { t: t + (d ? 1 : -1) * (w / 2 + wide / 2), W: wide, laid: stone === flag ? SETTS : flag, hue: tint.map((v) => Math.min(0.46, v * (stone === flag ? 0.8 : 1.22) + 0.015)) }; }).filter((q) => q.W > 0.9) : [];
+  for (const { t, W, laid, hue } of [...walks, ...lines.map((t) => ({ t, W: w, laid: flag, hue: walks.length ? [0.2, 0.197, 0.19] : pale }))]) for (let i = a; i < b;) {
     const fits = (k: number): boolean => t - W / 2 > -sides[0][k] + 0.5 && t + W / 2 < sides[1][k] - 0.5 && !meets(at[k][0], at[k][1]);
     if (!fits(i)) { i++; continue; }
     let e = i;
@@ -217,19 +219,22 @@ function gutter(out: Kerbs, flag: number, high: number, tint: number[], at: numb
         const [x, z] = at[k], [ox, oz] = way[k], y = high + Math.min(0.05, Math.max(0, sides[0][k] + t - 0.15) * 0.012);
         out.p.push(x + ox * (t - W / 2), z + oz * (t - W / 2), ox, oz, W, y, (k - i) * step, 0, 8, 0, y);
       }
-      out.runs.push([first, e - i, flag, ...pale, ...pale, ...pale, 0, +u.toFixed(3)]);
+      out.runs.push([first, e - i, laid, ...hue, ...hue, ...hue, 0, +u.toFixed(3)]);
     }
     i = e;
   }
 }
 
 /** Between kerbs, a carriageway the map calls paved with stones. */
-export function setts(ways: Way[], h: Habit, half: number, out: Kerbs): void {
+/** `tarred`: how far a spot lies inside the tar of a street that crosses one's way there. A lane's setts end where they come to that. */
+export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (x: number, z: number, dx: number, dz: number) => number): void {
   ways.forEach((q, k) => {
-    const hw = q.half - 0.3, n = Math.max(5, Math.round(q.line.length / 1.4) + 1), first = out.p.length / POINT;
+    const L = q.line.length, end = (from: number, to: number): number => { let s = 0; while (s < 14 && tarred(...q.line.at(from + to * s), ...q.line.way(from + to * s)) > 0) s += 0.25; return s < 14 ? s : 0; }, a = end(0, 1), len = L - a - end(L, -1);
+    if (len < 5) return;
+    const hw = q.half - 0.3, n = Math.max(5, Math.round(len / 1.4) + 1), first = out.p.length / POINT;
     let c = 0;
     for (let i = 0; i < n; i++) {
-      const s = (q.line.length * i) / (n - 1), [x, z] = q.line.at(s, hw), [dx, dz] = q.line.way(s);
+      const s = a + (len * i) / (n - 1), [x, z] = q.line.at(s, hw), [dx, dz] = q.line.way(s);
       if (Math.max(Math.abs(x), Math.abs(z)) > half - 6) { if (c) break; continue; }
       out.p.push(x, z, dz, -dx, 2 * hw, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
     }

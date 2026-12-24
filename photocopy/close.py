@@ -78,6 +78,8 @@ def lay(w, spots: list[tuple[float, float]] = ((0.0, 0.0),)) -> bool:
                 return False
             P = lidar.fetch(survey, w.frame, HALF + 2, .12, *at)
             m = np.isin(P.cls, lidar.GROUND)
+            if (rock := w.data.get("fins")) is not None:  # (fins.py: these are ground too, whatever they are called there)
+                m |= (ring.sample(rock.astype(np.float32), P.x, P.z) > .6) & (np.abs(P.y - known(P.x, P.z)) < 1.5)
             each = np.bincount((np.floor(P.x[m] - at[0] + HALF).clip(0, 255) + 256 * np.floor(P.z[m] - at[1] + HALF).clip(0, 255)).astype(int), minlength=65536)
             dense = float(np.median(each[each > 0])) if m.any() else 0
             if dense < ENOUGH:

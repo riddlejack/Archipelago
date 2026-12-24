@@ -54,7 +54,7 @@ export interface CliffsDoc extends HewDoc {
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
-const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers });
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole });
 
 export class Cliffs {
   readonly group = new THREE.Group();
@@ -218,13 +218,9 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const seenBy = paint.rgb.mul(paint.rgb).toVar(), turf = smoothstep(0.08, 0.24, seenBy.g.sub(max(seenBy.r, seenBy.b)).div(max(seenBy.g, 0.01))).toVar();
     const far = afar?.read(p, n, skin.gk.w.mul(afar.reach), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.6).div(0.14).clamp(0, 1).oneMinus().max(ledge) : float(1),
       S ? real.on.oneMinus() : afar.column ? smoothstep(0.88, 0.76, normalize(nk.xyz).y).max(ledge) : float(1), true);
-    if (far && afar?.column) { // (under rubble no stone of its own shows, and rubble lies flatter than a wall)
-      laid.tint = mix(vec3(laid.tint), vec3(1), far.buried).toVar(); laid.lean = laid.lean.mul(far.buried.oneMinus()).toVar(); laid.open = mix(laid.open, float(1), far.buried).toVar();
-      n.assign(normalize(mix(n, normalize(vec3(n.x, max(n.y, 0.8), n.z)), far.buried)));
-    }
-    // and between its blocks, where a photograph does not show them already (but few in a great wall of one stone: there they hung like plumb lines)
+    // and between its blocks, where a photograph does not show them already (but few in a great wall of one stone: there they hung like plumb lines, and from afar the one cluster left on it was handwriting)
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
-    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(-0.7).add(1).mul(far.buried.oneMinus()) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a), !!afar?.column) : null;
+    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(smoothstep(120, 350, dist).mul(-0.28).sub(0.7)).add(1) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a), !!afar?.column) : null;
     const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
     const whole = parted && d.coat ? looks.toVar() : looks; // (as if it were not cracked: plants root in a crack and close over it, and by its overhanging side it ran through the moss as a bare, pale worm. And on bare rock they are green lines along its cracks: so it goes by whichever of the two lies flatter)
     if (parted) {
@@ -237,7 +233,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const hollow = (G ? pow(max(shade, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
     const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).toVar();
     if (afar?.column && sun) { // a ledge gathers what falls from the wall above it, and brush roots in that
-      const lies_ = max(smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()), far!.buried).toVar(), off = smoothstep(80, 200, dist).toVar();
+      const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
       const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(fell.tint.mul(b.tint));
       col.assign(mix(col, vec3(...afar.brush.colour).mul(b.lit), b.on));

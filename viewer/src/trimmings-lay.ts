@@ -130,7 +130,7 @@ export class Layout {
     for (let i = 0; i <= n; i++) for (let o = Math.max(1.3, out + 0.25); o >= 1.3; o -= 0.7) if (this.solid(...this.at(u0 + ((u1 - u0) * i) / n, o))) return false;
     return true;
   }
-  /** Is this on a square of lit boards? Shops there have signs to the edge of their windows, and seldom an awning. */
+  /** Is this on a square of lit boards? Shops there have signs to the edge of their windows, and hardly ever an awning. */
   private square(u: number): boolean {
     const [x, z] = this.at(u, 1);
     return (this.doc.screens ?? []).some((b) => b[7] !== 6 && b[5] * b[6] > 12 && Math.hypot(b[0] - x, b[2] - z) < 45);
@@ -896,7 +896,7 @@ export class Layout {
       }
       // the top of an old shopfront is a cornice of its own
       if (lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
-      const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.25 : 1);
+      const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.05 : 1);
       if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
         const drop = Math.min(0.85, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
         this.put('awning', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, 0.95 + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);

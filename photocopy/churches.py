@@ -400,7 +400,7 @@ def dress(j, M, A, look, rng):
             c = m.poly.centroid
             if m.eave > max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=ground) - 0.5:
                 b = max((q.peak for q in A if q is not m and q.poly.distance(c) < 0.5), default=m.foot)
-                o.cross(M, (c.x, c.y), b - 0.2, max(m.eave - b, 1.5), (front[1], -front[0]), look.cross)
+                o.cross(M, (c.x, c.y), b - 0.2, float(np.clip(m.eave - b, 1.5, 6)), (front[1], -front[0]), look.cross)
                 m.tags["crossed"] = True
             continue
         if m.role == "column":

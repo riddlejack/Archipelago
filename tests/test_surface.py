@@ -140,3 +140,16 @@ def test_a_building_site_in_the_middle_of_a_city_is_no_meadow():
     blocks = [Feature(shapely.box(x, z, x + 40, z + 40), {}) for x in range(-128, 100, 56) for z in range(-128, 100, 56) if not (-60 < x < 40 and -50 < z < 30)]
     k = lambda b: surface.classify(g, np.full((256, 256), 50, np.uint8), np.zeros((256, 256), np.float32), {"land_use": [site], "building": b})[118:138, 108:148]
     assert (k(blocks) == surface.PAVING).all() and (k([]) == surface.SOIL).all()
+
+
+def test_a_bare_dome_in_a_desert_is_rock_to_its_top_and_a_dune_is_not():
+    n, cell = 400, 8.0
+    x, z = np.meshgrid((np.arange(n) - n / 2 + .5) * cell, (np.arange(n) - n / 2 + .5) * cell)
+    far = np.hypot(x, z)
+    cover = np.where(far < 700, 60, 30).astype(np.uint8)
+    cover[(far < 700) & (x > 100) & (x < 200)] = 30  # a stripe that the land cover takes for grass
+    rock = np.clip((700 - far) * 1.4, 0, 250).astype(np.float32)
+    m = surface.domes(rock, cell, cover)
+    assert m[far < 550].mean() > .98 and not m[far > 760].any()
+    dune = np.clip((900 - far) * .6, 0, 250).astype(np.float32)
+    assert not surface.domes(dune, cell, np.full_like(cover, 60)).any()
