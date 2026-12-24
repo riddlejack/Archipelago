@@ -25,7 +25,7 @@ from . import carpentry, castles, facades as fa, fronts
 from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
-from .roofs import FLAT, Block, facets, rings, triangles
+from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
 from .sources import heights
 
 # what a triangle is made of; the viewer's shader and photocopy/gltf.py keep this order
@@ -315,6 +315,25 @@ def _offset(ring, out):
     return np.array(P)
 
 
+def _slid(ring, planes):
+    """An outline with a corner more where a roof that runs level over a wall begins to slide down a storey or more, over a garage as a rule: the
+    wall under the level part has all its floors, and only the rest is low."""
+    out = []
+    for p, q in zip(ring, np.roll(ring, -1, 0)):
+        out.append(p)
+        L = math.hypot(*(q - p))
+        ts = _breaks(p, q, planes) if L > 4 else ()
+        if not 3 <= len(ts) <= 4:
+            continue
+        ys = [min(a * x + b * z + c for a, b, c in planes) for x, z in (p + (q - p) * t for t in ts)]
+        if len(ts) == 3 and max(ys) - max(ys[0], ys[2]) > 1.2 or len(ts) == 4 and (ts[2] - ts[1]) * L < 2.5:
+            continue  # a gable
+        for i, end in ((1, 0), (len(ts) - 2, -1)):
+            if ys[i] - ys[end] > 2.2 and abs(ts[i] - ts[end]) * L > 1.5 and not np.allclose(out[-1], p + (q - p) * ts[i]):
+                out.append(p + (q - p) * ts[i])
+    return np.array(out)
+
+
 def _parted(ring, before):
     """An outline with a corner more wherever one of these outlines, that run along it for a while, ends on an edge of it."""
     out = []
@@ -483,10 +502,10 @@ def terraces(j: Job, rng) -> list[Block]:
 
 def _street_front(j: Job, main: list[Block], E, info, f: fa.Family) -> Grid | None:
     """The floors of the biggest wall on the street, which the building's other walls keep to; none for a house of one floor."""
-    best, out = 0.0, None
+    best, out, low = 0.0, None, []
     for b in main:
         flat = b.kind == FLAT
-        for ring in rings(b.poly):
+        for ring in rings(b.poly) if flat else [_slid(r, b.planes) for r in rings(b.poly)]:
             for p, q in zip(ring, np.roll(ring, -1, 0), strict=True):
                 L = math.hypot(q[0] - p[0], q[1] - p[1])
                 if L < 3 or (k := _match(tuple(p), tuple(q), E)) < 0 or int(info[k][0]) != FRONT:
@@ -496,8 +515,12 @@ def _street_front(j: Job, main: list[Block], E, info, f: fa.Family) -> Grid | No
                 g0, g1 = ga + (gb - ga) * t0, ga + (gb - ga) * (t0 + L / max(E[2][k], .01))
                 ground = min(max(g0, g1), min(g0, g1) + 1.3)
                 eave = min(float(b.top(*p)), float(b.top(*q))) + (0 if not flat or b.poly.area < 14 else .9 if f.cornice[1] > .45 else .45)
+                if eave - ground > 2.2:
+                    low.append(eave)
                 if L * (eave - ground) > best:
                     best, out = L * (eave - ground), storeys(f, ground, eave, max(f.cornice[1], .2) if flat else .12, j.floors if len(main) < 3 else None)
+    if out and out.floors and j.tags.get("tract"):  # bricks end at one height all along a front, under the eaves over the garage
+        out = replace(out, first=min(out.first, *low))
     return out
 
 
@@ -522,6 +545,7 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     style = dict(chance=rng.random(6), project=rng.random() < f.projecting, balcony=f.balcony if rng.random() < f.balconies else 0, escape=rng.random() < f.escape,
                  frame=rng.random() < f.frame, porch=rng.random() < f.porch, flight=rng.random() < f.flight)
     street = _street_front(j, main, E, info, f) if near and level is None and j.floor is None and not j.min_height else None
+    style["street"] = street
     for nth, b in enumerate(main):
         flat = b.kind == FLAT
         crown = (max(f.cornice[1], 0.2) if flat else 0.12) if near else 0.3
@@ -531,6 +555,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         # a wing runs on under the main roof: where its wall lies in that one's, only one of them is built
         before = [o.poly for o in main[:nth] if o.poly.intersects(b.poly) and o.poly.intersection(b.poly).area > .5]
         loops = [_parted(r, before) for r in rings(b.poly)] if before else rings(b.poly)
+        if near and b.kind in (GABLE, HIP) and not j.plan:
+            loops = [_slid(r, b.planes) for r in loops]
         eaves = []
         for ring in loops:
             out, open_walls = [], [None] * len(ring)
