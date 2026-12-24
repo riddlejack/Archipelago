@@ -188,7 +188,7 @@ def test_brooklyns_beams_show_over_the_rail():
     """From the walk one looks out over steel beams that lie across both roads every few metres, not over open sky."""
     b = bridge(**facts("brooklyn bridge"))
     M, floor = built(b), 70 + b.more["prom"]
-    m = np.array([[*q[:3], *q[4:7], q[7]] for q in M.members if q[8] == kit.BOX], float)
+    m = np.array([[*q[:3], *q[4:7], q[7]] for q in M.members if q[8] == kit.ROLLED], float)
     v = np.abs(m[:, [0, 3]] * -.8 + m[:, [2, 5]] * .6)
     over = m[(np.abs(v.min(1) - 3.1) < .1) & (np.abs(v.max(1) - 13.2) < .1) & (m[:, 1] > floor)]
     s = np.unique(np.round(over[:, 0] * .6 + over[:, 2] * .8, 1))
@@ -338,7 +338,7 @@ def test_smooth_and_rough_stone_share_their_courses():
     feet = {round(y, 3) for k in greats.beds(at.y, at.y + 26, .68) for y in k[1:]}
     assert {round(float(y), 3) for y in cheek[:, 1]} <= feet
     far = np.abs((cheek[:, [0, 2]] - at.c) @ at.d)
-    assert np.ptp(far) > .5  # a toothed edge
+    assert far.min() > 8.1 - .95  # the smooth stones run to the corners, where the rough ones begin
 
 
 def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
@@ -471,7 +471,7 @@ def test_tower_bridges_high_walks_have_one_cross_to_a_bay():
     M = built(b, greats.tower_bridge)
     ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
-    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 2.7)
+    leaning = (np.minimum(h0, h1) > 29.9) & (np.maximum(h0, h1) < 34.5) & (np.abs(h1 - h0) > 3.5) & (np.abs(h1 - h0) < 4.5) & (np.hypot(ends[:, 0] - ends[:, 3], ends[:, 2] - ends[:, 5]) > .5)
     assert leaning.sum() / (4 * 2) == 40  # four sides, two ways (this one spans 77 m, the real one 61)
 
 
