@@ -123,7 +123,7 @@ grid(Part.HAT, Set.HAT, HC, HR, (m, _w, c, r, _s, o) => {
   if (name === 'mitre' && r > 10 && c > 10 && c < 20) {
     // two ribbons hang from its rim behind; what is between them is cut out in the picture (`gone` in person-look.ts)
     const i = clamp(abs(c - 15), 1, 3), t = (r - 10) / (HR - 10), z = HEAD_Z - edge * 0.97;
-    o.p.set(c === 15 ? 0 : sign(S) * (0.052 - 0.019 * (3 - i)), low + 0.006 - 0.30 * t, z - 0.035 * t ** 1.5); o.ao = 0.95; o.v = o.p.y; o.crease = 0;
+    o.p.set(c === 15 ? 0 : sign(S) * (0.052 - 0.019 * (3 - i)), low + 0.006 - 0.29 * t, z - 0.030 * t ** 1.5 + 0.007 * sin(7 * t + (S > 0 ? 0 : 1.9)) * smooth(0, 0.4, t)); o.p.x += 0.010 * sin(4.4 * t + (S > 0 ? 0.6 : 2.4)) * smooth(0.1, 0.6, t); o.ao = 1; o.v = o.p.y; o.crease = 0;
     if (c === 11 || c === 15 || c === 19) o.u = 9;
   }
   if (name === 'conical' && r > 9) { const k = [0.99, 0.80, 0.60, 0.42, 0.42, 0.42, 0.42][r - 10]; o.p.set(nx * edge * k, low + 0.002 + (H.crown - low) * (1 - k) * 0.96, HEAD_Z + nz * edge * k); o.ao = 0.35; }
