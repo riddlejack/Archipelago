@@ -17,6 +17,7 @@ export interface Broad { heights: Float32Array; /** those of the kind's other sq
 
 const HOPS = 12; // corners from an open edge that still feel it
 const SLANT = 0.6; // how far it may stand out for each metre from there
+const SPREAD = 0.7; // how much further apart two corners may come for each metre between them, by looking different ways
 const ROUNDS = 5, RISE = 0.45; // how often corners are eased against each other, and how much further out one may stand for each metre to the next
 /** The share of that it is given at so many metres from the edge: right under a brink a push outward goes nowhere but into the air, and whoever stands on top sees its back, a pale sail over the turf. */
 export const ease = (far: number) => smooth(0, 5, far);
@@ -230,6 +231,17 @@ export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (Clif
       const much = smooth(0.74, 0.44, ny) * smooth(0.95, 0.65, lip[k]) * (W ? 1 - Math.max(0, W[k * 4 + 2] / 127) : 1), room = Math.min(far[k] * SLANT * ease(far[k]), free(x, y, z));
       if (much <= 0 || room <= 0) continue;
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
+    }
+    // Round the edge of a ledge the corners look away from each other: pushed out two metres where they lie a foot apart, they drew it out into a spike over the abyss
+    for (let i = 0; i < I.length; i += 6) {
+      const v = round(I, i);
+      for (let e = 0; e < 4; e++) {
+        const p = v[e], q = v[(e + 1) % 4], a = Math.max(out[p], out[q]);
+        if (a <= 0) continue;
+        const turn = Math.hypot(G[p * 4] - G[q * 4], G[p * 4 + 1] - G[q * 4 + 1], G[p * 4 + 2] - G[q * 4 + 2]) / 127, most = (SPREAD * Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2])) / Math.max(turn, 0.02);
+        if (out[p] > most) out[p] = most;
+        if (out[q] > most) out[q] = most;
+      }
     }
     for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
   }
