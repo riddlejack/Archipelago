@@ -212,6 +212,7 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | Where the world's towns are | GeoNames, places with over 15,000 people, packed small in `photocopy/sources/towns.xz` | [CC BY 4.0](https://www.geonames.org/) |
 | Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
+| Aerial pictures, New Zealand | Toitū Te Whenua Land Information New Zealand and the councils that had them flown | [CC BY 4.0](https://www.linz.govt.nz/products-services/data/types-linz-data/aerial-imagery) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
 | What a month is usually like, where nobody has a record of the hour | Climate from the Global Surface Summary of the Day, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-gsod/) |
 | On how many days of a month it rains or snows | Global Historical Climatology Network daily, NOAA National Centers for Environmental Information | [public domain](https://registry.opendata.aws/noaa-ghcn/) |

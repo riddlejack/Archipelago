@@ -24,7 +24,7 @@ from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliff
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather
+from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
 
 BUNDLE = 1
 
@@ -163,7 +163,12 @@ def _peaks(w: World, feats) -> list[dict]:
     return out
 
 
-def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
+def _picture_of(fr, grid: Grid, patience: float, cc: str | None = None) -> np.ndarray | None:
+    if cc == "NZ":
+        try:
+            return zealand.picture(fr, grid)
+        except net.Unavailable:
+            return None
     # A world that is finished for everybody (publish.py) waits out the server's bad day: without this picture Lombard Street's red bricks were tar.
     # The pieces that came are kept, so each round asks only for the rest
     rounds = 5 if os.environ.get("PHOTOCOPY_THOROUGH") else 1
@@ -271,7 +276,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     # --- LiDAR
     scans: list[lidar.Rasters | None] = [None, None]
     survey = None
-    if use_lidar and dem.in_us(lat, lon) and "own" not in dems[0].used:
+    america = dem.in_us(lat, lon) and cc not in ("CA", "MX", "CU", "BS", "RU")  # (a box round the States holds Quebec and Tijuana too)
+    if use_lidar and america and "own" not in dems[0].used:
         try:
             flown = lidar.surveys(fr)
             for survey in flown[:3]:
@@ -408,18 +414,20 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
     aerial = round_ = None
-    if dem.in_us(lat, lon):
+    if america or cc == "NZ":
+        kind, by, fine, far_ = ("naip", "NAIP aerial imagery", "0.6 m", "1.3 m") if america else ("air", "New Zealand aerial imagery", "0.5 m", "2.7 m")
+        credit = imagery.CREDIT["naip"] if america else zealand.CREDIT
         try:
             q = w.data["sheet"]["grid"]
             # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
-            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
+            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a, cc), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
             if slopes is not None:
                 w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
-                w.credits["naip"] = imagery.CREDIT["naip"]
-                w.note("far ground detail", "surveyed", "NAIP aerial imagery", "1.3 m")
+                w.credits[kind] = credit
+                w.note("far ground detail", "surveyed", by, far_)
             if aerial is not None:
-                w.credits["naip"] = imagery.CREDIT["naip"]
-                w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
+                w.credits[kind] = credit
+                w.note("near ground detail", "surveyed", by, fine)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
