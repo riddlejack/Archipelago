@@ -10,7 +10,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
 0 its front faces south; `turn` goes clockwise. "instead" takes away what the map has standing there ("part": only what lies under the thing). The parts (PARTS has every word):
 
     block   a box: `size` [across, up, deep], standing with the middle of its foot on `at` [x, y, z]; `top` 0.6 draws it in towards the top
-    prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block
+    prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block; "walked": true if visitors go about on top of it,
+            as on the platform of a tomb (lay a patch of stone there too, so that they know it for pavement)
     round   a turned thing: `line` [[radius, height], ...] from the bottom up, round `at` [x, z]; `sweep` for a part of the round, `lobes` and `deep` for flutes
     dome    `wide` across and `tall`, on `at` [x, y, z]; "shape": round, pointed or onion
     column  `wide` at the foot, `tall`, with a base and a capital: "order" doric or corinthian
@@ -208,7 +209,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
     anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5.1), "turn": number(-360, 360), "times": times, "front": front}
     return anywhere, {
         "block": ({"size": several(size(), tall, size())}, {"at": at3, "top": number(0, 3)}),
-        "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3)}),
+        "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3), "walked": among(True, False)}),
         "round": ({"line": line(several(number(0, WIDE), up), 2, 60)}, {"at": at2, "sweep": number(5, 360), "lobes": number(3, 96, True), "deep": number(0, .5)}),
         "dome": ({"wide": size(), "tall": tall}, {"at": at3, "shape": among("round", "pointed", "onion")}),
         "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "corinthian")}),
@@ -923,6 +924,12 @@ def floors(w) -> None:
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
         for p in t["parts"]:
+            if p["is"] == "prism" and p.get("walked"):  # the ground itself comes up inside it, to carry people: a step in from its edge, or its slope would show outside
+                line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])]).buffer(-1.0 - g.cell)
+                if not line.is_empty:
+                    up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
+                    on = _raster([(line, 1)], g)
+                    up[on] = np.maximum(up[on], _base(w, x, z) + float(p.get("foot", 0)) + float(p["tall"]) - .06)
             if p["is"] == "amphitheatre" and (hole := arena.pit(p)):  # the cellars under the sand lie open
                 line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in hole[0])])
                 pits.append((line, _base(w, x, z) - hole[1]))

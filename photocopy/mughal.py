@@ -366,6 +366,13 @@ def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool, high: float
     s = tall
     line = [(.11, 0), (.05, .05), (.115, .2), (.03, .34), (.09, .455), (.02, .57), (.052, .67), (.014, .74), (0, 1)] if r < 1 else [(.105, -.03), (.115, 0), (.05, .05), (.035, .10), (.085, .15), (.115, .21), (.085, .27), (.03, .31), (.03, .36), (.075, .41), (.09, .455), (.065, .50), (.022, .54), (.02, .60), (.05, .645), (.052, .68), (.016, .73), (.012, .90), (0, 1)]
     o.lathe(M, c, [(max(x * s * .8, .0), y + v * s) for x, v in line], 14 if r > 5 else 8 if r > 1 else 5, BLANK, sweep=o.TAU, crease=1.2)
+    if fine and s > 3:  # and near its tip a crescent, horns up
+        R, mid = .062 * s, y + .90 * s
+        a = np.radians(np.linspace(-205, 25, 13))
+        rim, hollow = np.c_[R * np.cos(a), R * np.sin(a)], np.c_[.80 * R * np.cos(a), .80 * R * np.sin(a) + .20 * R]
+        for i in range(12):
+            for face in (-1, 1):
+                o.pane(M, [(c[0] + u, mid + v, c[1] + face * .02 * R) for u, v in (rim[i], rim[i + 1], hollow[i + 1], hollow[i])], BLANK, (c[0], mid, c[1] + face * 1e3))
 
 
 def _cupola(M, p: dict) -> tuple[float, float]:

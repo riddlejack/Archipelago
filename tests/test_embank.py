@@ -168,6 +168,12 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
     assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
     assert at(40) == at(-40) == 5  # not under a roof, nor beside it
+    high = {"is": "prism", "of": "stone", "colour": "#999999", "line": [[-20, -20], [20, -20], [20, 20], [-20, 20]], "foot": 2, "tall": 6}
+    for walked in (False, True):  # a platform as high as a house carries people if it is told to, and its slope stays inside it
+        w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+        touch["parts"] = [{**high, "walked": walked}]
+        things.floors(w)
+        assert at(0) == pytest.approx(12.94 if walked else 5, abs=.02) and at(19.4) == at(21) == 5
     w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
     bar = {"is": "bar", "of": "stone", "colour": "#999999", "from": [10.5, 0, -20], "to": [10.5, 0, 20], "wide": 1.0, "deep": .9}  # a kerb of stone along its edge, sunk in the ground, and a rail
     rail = {**slab(1, -5.5), "size": [.9, .2, 18]}
