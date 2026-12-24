@@ -547,7 +547,7 @@ export async function houses(plot: Plot): Promise<Part> {
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
   /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
   const towering = (l: Lot, i: number): number => { for (const e of plans[i].edges) { const t = heads.get(e.beside); if (t !== undefined && all[t].told > 2.2 * l.told && all[t].area > 0.12 * l.area) return t; } return -1; };
-  const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city', beside = (i: number): KitHouse[] => (mixed && round[i].where < 2 ? [...new Set(plans[i].edges.map((e) => stood.get(e.beside)).filter((q): q is KitHouse => !!q))] : []);
+  const stood = new Map<number, KitHouse>(), mixed = plot.living === 'city' || !!plot.old || (plot.map.place ?? []).filter((q) => q.p[0] && Math.hypot(q.p[0][0], q.p[0][1]) < 200).length > 40, beside = (i: number): KitHouse[] => (mixed && round[i].where < 2 ? [...new Set(plans[i].edges.map((e) => stood.get(e.beside)).filter((q): q is KitHouse => !!q))] : []);
   const pick = (l: Lot, i: number, flatly: boolean): KitHouse => {
     const lead = l.part ? chief.get(l.group)! : i;
     if (!l.part) {
@@ -566,7 +566,7 @@ export async function houses(plot: Plot): Promise<Part> {
   const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
   all.forEach((l, i) => {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
-    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = mixed && !l.part && !/^(tower|church|civic|shed)$/.test(k0.use), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') ? 'flat' : k.roof);
+    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') ? 'flat' : k.roof);
     const f = Float32Array.from(k.facts);
     // ground
     let lo = Infinity;

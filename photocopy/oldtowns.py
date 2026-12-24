@@ -65,6 +65,9 @@ HOUSES = (
     F("wharf house", "#a5432f #c98a3c #e6dcc4 #b5523a #efe9da #d6a04c #8f3a2c", skin=CLAPBOARD, trim="#efe9da #e6dcc4", sash="#f2efe7", accent="#2f4a3a #5b231d #22303f", fh=2.8, gh=3.1, bay=1.9, ww=.9, wh=1.35, sill=.8, panes=(2, 3), surround=FRAME, reveal=.06, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.3, gable=1, corners=.14,
       shops=.6, sides=.1, roof="#8a4a38 #55585a #7d4634", roof_skin=TILE),
     # --- France, Spain and the south
+    # (the hill villages of the Luberon and the Alpilles: gray and cream limestone out of the hill itself, laid dry or pointed with lime, under pale canal tiles)
+    F("luberon stone", "#c6baa0 #bbae92 #d0c5ab #b1a68c #cabd9f #bdb29a", skin=RUBBLE, trim="#d6ccb4 #cbbfa4", sash="#e8e2d2 #8fa3a0 #7a6a55", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a6a55", fh=2.8, gh=3.0, bay=3.1, ww=.9, wh=1.35, sill=.8, panes=(2, 3), surround=LINTEL, reveal=.28, shutters=.8,
+      cornice=(.12, .15), pitched=.97, pitch=.32, eaves=.25, gable=.1, chimney=.6, shops=.45, thick=.09, roof="#b8946e #a8825c #c4a27c #b08a66", roof_skin=TILE),
     F("perigord house", "#c9aa70 #bf9f64 #d3b681 #b5965e #d9c08e", skin=RUBBLE, trim="#d9c08e #d3b681", sash="#efe9da #6f5a44 #8f958f", accent="#6f5a44 #5f6f66 #7a4a38 #8f958f", fh=2.9, gh=3.2, bay=2.7, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=LINTEL, reveal=.24, shutters=.7, cornice=(.08, .1), pitched=1, pitch=1.15, eaves=.2,
       gable=.35, chimney=.7, shops=.5, sides=.3, roof="#7d6a54 #8a7358 #6f5f4c", roof_skin=SLATE),
     F("sevillian house", "#f0ece2 #efe9da #dcae55 #c4603f #f0ece2 #e6cf9c", skin=STUCCO, trim="#d8a23f #d8a23f #f0ece2 #b5523a", sash="#5b4030 #35503c", accent="#35503c #5b4030", fh=3.3, gh=3.7, bay=2.5, ww=1.0, wh=2.0, sill=.15, panes=(2, 3), surround=FRAME, reveal=.18, band=.35, base=.3, cornice=(.2, .25), balcony=JULIET, balconies=.9,
@@ -172,6 +175,7 @@ TOWNS = (
     O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0), (51.5330, 9.9350, .75), (51.9060, 10.4270, .9), (50.8090, 8.7700, .6), (51.8340, 10.7850, .9), (51.4160, 9.6520, .6), (51.8170, 9.8680, .6), (48.5200, 9.0550, .6), (48.7420, 9.3070, .6), (49.1120, 9.7370, .6)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
     O("at-salzburg", ((47.8000, 13.0450, 2.2), (47.2680, 11.3930, 1.5), (47.0710, 15.4380, 1.5)), "city", "Salzburg", "town of the middle 1", "town of the middle 5; gruenderzeit 1", 10.0, 5),
     O("ro-transylvania", ((46.2190, 24.7920, 3.0), (45.7980, 24.1520, 3.0), (45.6410, 25.5890, 3.0))),
+    O("fr-luberon", ((43.9115, 5.2003, 1.6), (43.8235, 5.3070, 1.0), (43.8330, 5.2050, 1.0), (43.8320, 5.2735, .7), (43.7440, 4.7953, .8), (43.6965, 7.1215, .7), (43.7280, 7.3615, .7)), "town", "the stone villages of the hills of Provence", "luberon stone 1", "luberon stone 1", 7.0),
     O("fr-sarlat", ((44.8900, 1.2160, 12.0), (44.8000, 1.6180, 5.0), (44.4480, 1.4410, 2.0)), "town", "the golden stone of Perigord", "perigord house 1", "perigord house 1", 7.0),
     # --- Spain, Italy, the islands
     O("es-sevilla", ((37.3860, -5.9920, 3.5), (37.8790, -4.7790, 1.5)), "city", "Seville", "sevillian house 4; andalusian white 2", "sevillian house 6; spanish town 1", 8.0, 5),

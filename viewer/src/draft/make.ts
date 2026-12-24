@@ -107,6 +107,8 @@ function living(buildings: Shape[], cc: string): Living {
   if (near > 0.03 && near < 0.28 && wide > 0.12 && n < 1150 && homes > 0.6 * near && LAWNS.test(cc)) return 'suburb';
   // (and on the continent, where a small town's streets would pass for one by that: nearly all of the roofs are small, and it goes on for miles)
   if (near > 0.03 && near < 0.3 && wide > 0.12 && homes > 0.75 * near && VILLAS.test(cc)) return 'suburb';
+  // (south of the Mediterranean and over most of Asia and Africa a town is houses wall to wall as far as it goes: a gap in it is a wadi or a market ground, no suburb)
+  if (near > 0.07 && wide > 0.15 && !LAWNS.test(cc) && !VILLAS.test(cc)) return 'city';
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */

@@ -66,7 +66,7 @@ export const bared = (layer: Shape[]): Shape[] => layer.filter((s) => s.kind ===
 /** Where people floor little of a town, each owner does it before the own door or doesn't: whose ground is paved, a square a metre. It ends along the
  *  line between two houses, and a few steps out from the wall, never in a curve across the open. */
 function forecourts(plot: Plot, thick: Float32Array, sandy: boolean): Uint8Array {
-  const n = 1024, H = n / 2, who = new Uint16Array(n * n), off = new Float32Array(n * n).fill(1e6), dx = new Int16Array(n * n), dz = new Int16Array(n * n), out = [0], doors = new Uint8Array(n * n), [ex, ez] = plot.frame.corner;
+  const n = 1024, H = n / 2, who = new Uint16Array(n * n), off = new Float32Array(n * n).fill(1e6), dx = new Int16Array(n * n), dz = new Int16Array(n * n), out = [0], lies: [number, number][] = [[1, 0]], doors = new Uint8Array(n * n), [ex, ez] = plot.frame.corner, trade = (plot.map.place ?? []).flatMap((q) => (q.p[0] ? [q.p[0]] : []));
   for (const s of plot.map.place ?? []) if (s.p[0]) { const i = Math.floor(s.p[0][0]) + H, j = Math.floor(s.p[0][1]) + H; if (i > 2 && j > 2 && i < n - 3 && j < n - 3) for (let b = -3; b <= 3; b++) doors.fill(1, (j + b) * n + i - 3, (j + b) * n + i + 4); }
   for (const s of plot.map.building ?? []) {
     if (s.kind !== 3 || s.props.is_underground === true || out.length > 65000) continue;
@@ -74,6 +74,13 @@ function forecourts(plot: Plot, thick: Float32Array, sandy: boolean): Uint8Array
     fill(s.p, H, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { who[o] = out.length; off[o] = 0; all++; sum += thick[o]; shop += doors[o]; x += (o & 1023) - H; z += j - H; } });
     if (!all) continue;
     const t = sum / all, u = dice(Math.round(x / all - ex), Math.round(z / all - ez), 'yard');
+    // (it runs along the walls, with corners, not round the house at a distance)
+    let long = 0, lie: [number, number] = [1, 0], shops = 0;
+    for (let r = s.p[0], i = 0, j = r.length - 2; i < r.length; j = i, i += 2) { const a = r[i] - r[j], b = r[i + 1] - r[j + 1], L = Math.hypot(a, b); if (L > long) { long = L; lie = [a / L, b / L]; } }
+    lies.push(lie);
+    for (const q of trade) if ((q[0] - x / all) ** 2 + (q[1] - z / all) ** 2 < 2000) shops++;
+    // (between the shops of a town's middle there is no bare corner left)
+    if (shops > 4 && t > 0.2 && !sandy) { out.push(42); continue; }
     out.push(sandy ? (shop ? 2.5 + 4 * u : u < (t - 0.3) * 1.6 ? 1.5 + 6 * u : 0) : t > 0.5 ? 42 : shop ? 7 + 5 * u : u < (t - 0.22) * 3.2 ? 3 + 9 * u : 0); // (how far out from the wall)
   }
   // each square's nearest house, handed on from square to square, down and up again
@@ -81,7 +88,7 @@ function forecourts(plot: Plot, thick: Float32Array, sandy: boolean): Uint8Array
   for (let j = 1; j < n - 1; j++) { for (let i = 1, o = j * n + 1; i < n - 1; i++, o++) { ask(o, o - n, 0, 1); ask(o, o - n - 1, 1, 1); ask(o, o - n + 1, -1, 1); ask(o, o - 1, 1, 0); } for (let i = n - 2, o = j * n + i; i > 0; i--, o--) ask(o, o + 1, -1, 0); }
   for (let j = n - 2; j > 0; j--) { for (let i = 1, o = j * n + 1; i < n - 1; i++, o++) { ask(o, o + n, 0, -1); ask(o, o + n - 1, 1, -1); ask(o, o + n + 1, -1, -1); ask(o, o - 1, 1, 0); } for (let i = n - 2, o = j * n + i; i > 0; i--, o--) ask(o, o + 1, -1, 0); }
   const got = new Uint8Array(n * n);
-  for (let o = 0; o < got.length; o++) if (who[o] && off[o] <= out[who[o]] ** 2) got[o] = 1;
+  for (let o = 0; o < got.length; o++) if (who[o]) { const [u, v] = lies[who[o]]; if (Math.max(Math.abs(dx[o] * u + dz[o] * v), Math.abs(dz[o] * u - dx[o] * v)) <= out[who[o]]) got[o] = 1; }
   return got;
 }
 
