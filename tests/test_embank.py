@@ -407,3 +407,17 @@ def test_no_bare_rock_beside_a_river_in_the_middle_of_a_town(monkeypatch):
     assert near.any() and (new[near] == surface.PAVING).all() and (new[far] == surface.ROCK).all() and (new[midst] == surface.BED).all()
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=.2))
     assert (embank.dressed(w, k) == k).all()
+
+
+def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():
+    g = Grid(64, 128)
+    x, z = g.centres()
+    path = Feature(shapely.LineString([(1, -60), (1, 60)]), {"id": "p", "class": "footway", "subtype": "road"})
+    at = np.column_stack([np.zeros(60), np.arange(-30., 30)])
+    k = dict(p=at, up=np.tile([1., 0.], (60, 1)), top=np.full(60, 4.0), at=[0, 60])
+    w = SimpleNamespace(data={"near": {"segment": [path]}})
+    cliff, street = (2.5 * x).astype(np.float32), np.clip(4 * x, 0, 4).astype(np.float32) * (x > 1.2)
+    assert embank._buries(w, g, k, cliff - .5).all()
+    assert not embank._buries(w, g, k, street).any()  # a street lies level behind its wall, though the map draws the path on the brink
+    w.data["near"] = {}
+    assert not embank._buries(w, g, k, cliff).any()
