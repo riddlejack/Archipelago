@@ -714,7 +714,7 @@ def wing(P, root, tip, wide, rows=3):
 
 
 def dial(P):
-    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with its wings thrown up and out, garlands
+    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with its wings half folded, garlands
     climbing its shoulders, and high over it all a crown on crossed keys. One high, and half as wide again."""
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     m = .345  # the middle of the ring
@@ -748,8 +748,12 @@ def dial(P):
         body = np.minimum(body, egg(P, (s * .366, .506, .100), (.031, .041, .036)))
         body = np.minimum(body, egg(P, (s * .362, .518, .088), (.040, .040, .040)) - .005 * np.cos(x * 210) * np.cos(y * 170))
         d = np.minimum(d, body)
-        d = np.minimum(d, wing(P, (s * .400, .400, .035), (s * .730, .520, -.010), .22))
-        d = np.minimum(d, wing(P, (s * .345, .410, .010), (s * .470, .700, -.040), .13, 2))
+        # wings half folded: they come out of its back at the shoulder, droop behind it and run into the scroll, so that ring, angel and scroll are one heap of stone
+        d = blend(d, wing(P, (s * .385, .425, .030), (s * .680, .395, .000), .17), .012)
+        d = blend(d, wing(P, (s * .350, .440, .005), (s * .520, .545, -.030), .12, 2), .012)
+        # cloth that has slipped off its lap, and cloud under it, where else one would see through
+        d = blend(d, limb(P, (s * .330, .170, .030), (s * .640, .130, .020), .085, .060) - .012 * ridge(x * 40 * s + y * 30), .02)
+        d = blend(d, limb(P, (s * .300, .330, .010), (s * .420, .270, .010), .060, .070), .03)
     # the crest: a scrolled shield with the crossed keys behind it and the crown on top, garlands hanging to the ring
     d = np.minimum(d, keys(P, (0, .70, .035), .36))
     d = np.minimum(d, slab(P, (0, .655, 0), (.12, .030, .062), soft=.01))
@@ -852,6 +856,14 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     return out
 
 
+def tiny(got: dict, most=220) -> None:
+    """The six figures once more with a third of the triangles, for a cathedral's front, where hundreds of them stand (t0 to t5; gothic.py)."""
+    import fast_simplification
+    for i in range(len(CAST)):
+        p, f = fast_simplification.simplify((got[f"f{i}p"] / 20000).astype(np.float32), got[f"f{i}t"].astype(np.int32), target_count=most)
+        got[f"t{i}p"], got[f"t{i}t"] = np.round(p * 20000).astype(np.int16), f.astype(got[f"f{i}t"].dtype)
+
+
 def main():
     """All of them, or those named: 0 to 5 are figures, c the capital, q a flat column's, v a panel of scrolls, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion."""
     want = sys.argv[1:]
@@ -876,6 +888,7 @@ def main():
         for size, (p, n, a, f) in zip("nf", cut_ if i in "cq" else scrollwork() if i == "v" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))
+    tiny(got)
     np.savez_compressed(OUT, **got)
     print(OUT, OUT.stat().st_size // 1024, "KB")
 
