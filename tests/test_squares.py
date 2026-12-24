@@ -40,6 +40,15 @@ def test_a_square_is_covered_once_and_runs_with_its_longest_front():
     assert p[np.argmin(np.hypot(p[:, 0], p[:, 1] - 17)), 2] > .13 and p[np.argmin(p[:, 1]), 2] < .02
 
 
+def test_a_pinhole_in_a_square_is_paved_over_and_a_garden_in_it_is_not():
+    t = _town()
+    booth, court = shapely.box(-9, -1, -7.4, .6), shapely.box(2, 2, 7, 7)
+    t.square = t.square.difference(shapely.union_all([booth, court]))
+    plan = SimpleNamespace(asphalt=shapely.box(-50, 17, 50, 30), houses=t.houses, box=shapely.box(-100, -100, 100, 100))
+    laid = shapely.union_all([g for g, _ in squares.find(_world(t), plan, {}, lambda place: 3)])
+    assert laid.contains(booth.buffer(.1)) and laid.intersection(court).area < .01
+
+
 def test_a_yards_open_side_comes_down_to_the_ground():
     w = _world(_town())
     yard, house = shapely.box(-6, 9, 6, 16.95), shapely.box(-6, 4, 6, 9)

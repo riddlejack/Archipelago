@@ -14,8 +14,16 @@ from . import embank, surface
 
 CELL = 2.0  # how far apart the points are: the ground is not flat
 MOST = 160_000  # square metres of it at most, the nearest first
+PINHOLE = 6.0  # square metres
 GREEN = ("grass", "garden", "park", "flowerbed", "fountain", "water", "pond", "swimming_pool", "playground", "pitch", "wood", "forest", "scrub", "shrub", "basin", "reflecting_pool")
 OPEN = ("plaza", "pedestrian", "marketplace", "square", "courtyard", "forecourt")
+
+
+def whole(q):
+    """A square without the pinholes the map cut in it for a booth or a pole: nothing gets built on so little, and bare ground would
+    show there. What does stand on it is taken out afterwards."""
+    parts = [g for g in getattr(q, "geoms", [q]) if g.geom_type == "Polygon"]
+    return shapely.union_all([shapely.Polygon(g.exterior, [r for r in g.interiors if shapely.Polygon(r).area >= PINHOLE]) for g in parts])
 
 
 def find(w, plan, kinds: dict, pick) -> list[tuple]:
@@ -26,7 +34,7 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
         c, said = f.props.get("class") or f.props.get("subtype"), f.props.get("surface") or ""
         if c not in OPEN or f.geom.geom_type not in ("Polygon", "MultiPolygon") or said in ("asphalt", "gravel", "grass", "dirt", "sand", "wood", "compacted", "fine_gravel", "unpaved", "ground"):
             continue
-        q = shapely.make_valid(f.geom)
+        q = whole(shapely.make_valid(f.geom))
         out.append((q, kinds[said] if said in kinds else pick(q)))
     out.sort(key=lambda t: t[0].area)  # the smaller lies on the greater
     if not out:
@@ -59,9 +67,9 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
 def apart(some: list, taken: list) -> list:
     """Outlines, each without what lies under `taken` or under one before it: two stones cannot lie in one place."""
     out = []
-    whole = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
-    some = [(whole(g), laid) for g, laid in some]
-    held = np.asarray([whole(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
+    valid = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
+    some = [(valid(g), laid) for g, laid in some]
+    held = np.asarray([valid(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
     tree, first = shapely.STRtree(held), len(held) - len(some)
     for i, (g, laid) in enumerate(some):
         hit = [k for k in tree.query(g, predicate="intersects") if k < first + i] if not g.is_empty else []
