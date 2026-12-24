@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, castles, communes, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -361,6 +361,12 @@ def _ring(w, raw, walls) -> list[Thing]:
                 foot = np.min([w.height(*(xy + m * k).T) for k in (.6, 2.0, 3.5)], 0) - .7
                 top = max(float(np.max(w.height(*(xy - m * 2.5).T))) + 1.3, float(foot.min()) + 7.0)
                 out.append(Thing("ward wall", q.buffer(.7, cap_style="flat"), {"line": xy, "top": round(top / .8) * .8, "foot": foot, "wall_of": name, **stone}))
+        ours = [t for t in out if t.what == "ward wall" and t.props["wall_of"] == name]
+        for _ in range(3):  # its top runs on: from one length to the next never more than a man's height
+            for t in ours:
+                by = [q.props["top"] for q in ours if q is not t and q.poly.distance(t.poly) < 15]
+                if by:
+                    t.props["top"] = max(t.props["top"], round((max(by) - 1.6) / .8) * .8)
         for p in posts:
             if houses is None or not len(houses.query(shapely.Point(p), predicate="dwithin", distance=3)):
                 y = [t.props["top"] for t in out if t.what == "ward wall" and t.props["wall_of"] == name and t.poly.distance(shapely.Point(p)) < 3]
@@ -503,6 +509,7 @@ def things(w, raw) -> list[Thing]:
     out += [Thing("garden wall", shape, props) for shape, props in fences.things(w)]
     out += [Thing("embankment", shape, props) for shape, props in embank.things(w)]
     out += [Thing("bridge", shape, props) for shape, props in spans.things(w)]
+    eastern.fitted(w, out)
     return out
 
 
@@ -592,7 +599,6 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         indian = cc in ("IN", "NP", "LK", "BD", "ID", "MU", "FJ", "TT", "GY") or "mandir" in name.lower()
         f = replace(F, walls=("#eee8da", "#e4dcc8") if thai else ("#e6d3b0", "#d9a679", "#eae2d2") if indian else ("#d8cbb2", "#eae4d6"), skin=fa.STUCCO, trim=("#7b2f26", "#8e3527", "#5b4029") if not (thai or indian) else ("#c9a23a", "#eae2d2"), accent=("#c9a23a", "#8e3527"), roof=("#a4522f", "#b5652f", "#3f6a4a") if thai else ("#4b4e54", "#55585c", "#3f4a45"), roof_skin=fa.TILE)
         if p.get("eastern"):
-            from . import eastern
             return Look("temple", cap="tiers", tower="pagoda", pitch=.56 if p["eastern"]["great"] else .62, cross="none"), eastern.family(f, p)
         return Look("temple", cap="spire" if indian else "tiers", tower="chedi" if thai else "shikhara" if indian else "pagoda", pitch=1.15 if thai else .62, cross="none"), f
     if what == "castle":
@@ -622,6 +628,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
          "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
          "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd", "#cfc6b2", "#dcd5c6")) if p.get("company", 0) > 2 or p.get("marble") else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
+    if p.get("fitted"):  # the walls of a castle in Japan
+        f = replace(F, name=eastern.GREAT, walls=("#8f8b81",), skin=fa.RUBBLE, trim=("#97938a",), **({"accent": f.accent} if what == "terrace wall" else {}))
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)

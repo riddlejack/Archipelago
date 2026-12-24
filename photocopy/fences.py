@@ -279,13 +279,16 @@ def plan(w) -> list[dict]:
     metres, told = {}, 0
     square = [q.geom for q in w.data["near"].get("land_use", []) if q.props.get("class") in ("pedestrian", "plaza") and q.geom.geom_type in ("Polygon", "MultiPolygon")]
     square = shapely.union_all([shapely.make_valid(q).buffer(5) for q in square]) if square else None  # and the steps beside it
+    basins = [q.geom for kind in ("water", "infrastructure") for q in w.data["near"].get(kind, []) if (q.props.get("class") == "fountain" or _tags(q).get("amenity") == "fountain") and q.geom.area > 0]
+    basins = shapely.union_all(basins) if basins else None
     for i, (q, line) in enumerate(todo):
         seed = sum(map(ord, str(q.props.get("id") or i))) * 131 + int(long[i] * 10)
         rng = np.random.default_rng(seed)
         paved = not in_open[i] and _paved(w, line)
         sort = said(q, in_open[i], paved) or custom[q.props.get("class") == "wall", in_open[i]]
         if sort in ("boards", "rails") and square is not None and shapely.LineString(line).intersection(square).length > .5 * long[i]:
-            sort = "barrier"
+            basin = basins is not None and basins.distance(shapely.LineString(line)) < 9
+            sort = "iron" if basin else "barrier"  # (what goes round a fountain is a low rail, and stays there)
         elif paved and sort in ("boards", "wire", "netting", "mesh"):
             sort = "iron"
         h = garden._metres(q.props.get("height") or _tags(q).get("height"))
@@ -296,7 +299,7 @@ def plan(w) -> list[dict]:
             r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(p[:, 0], p[:, 1]))
             m = float(np.quantile(over[r, c], .4))
             h = m if .45 < m < 2.6 else None
-        h = float(np.clip(h or (1.02 if paved and sort in ("iron", "rails") else TALL[sort]) * rng.uniform(.94, 1.06), .3, 6))
+        h = float(np.clip(h or (.72 if sort == "iron" and basins is not None and basins.distance(shapely.LineString(line)) < 9 else 1.02 if paved and sort in ("iron", "rails") else TALL[sort]) * rng.uniform(.94, 1.06), .3, 6))
         y = w.height(p[:, 0], p[:, 1])
         top = y + h
         if len(top) > 4:  # a wall's top is laid to a line, and does not follow every bump

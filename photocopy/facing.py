@@ -70,6 +70,8 @@ def suited(skin: str, family: str, cc: str, year: int, colour: tuple | None = No
 
 
 WHOLE = ("travertine",)
+GREAT_FOOT = 7.0  # metres: a foot higher than this is no footing under a house (facade.ts lays it of larger stones too)
+BROAD = {"castle stone": 2.6}  # kinds whose stones are so many times as large as those the picture shows: a Japanese castle's are a metre across
 
 
 def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | None:
@@ -78,7 +80,8 @@ def _foot(F: np.ndarray, size: np.ndarray, mid: np.ndarray, cc: str) -> str | No
         return None
     near = (np.hypot(mid[:, 0], mid[:, 2]) < 160) & (size[:, 1] < 40)
     on = near & (F[:, 32] - F[:, 34] > .6)
-    return ("dry-stone" if cc in DRY else "rubble") if on.sum() > max(2, .1 * near.sum()) else None
+    keep = (F[:, 32] - F[:, 34] > GREAT_FOOT).any()  # a castle's, of great stones
+    return ("dry-stone" if cc in DRY else "rubble") if keep or on.sum() > max(2, .1 * near.sum()) else None
 
 
 def dress(w, doc: dict, out) -> int:
@@ -148,7 +151,8 @@ def dress(w, doc: dict, out) -> int:
                 continue
             layer, z = at[k]
             g = at.get(GRIT.get(skin, "grit-stone") or "")
-            T[i, col:col + 6] = [layer, z["metres"], z["depth"], z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
+            broad = BROAD.get(faces[i], 1) if side == 0 else 1
+            T[i, col:col + 6] = [layer, z["metres"] * broad, z["depth"] * broad, z["level"], *((g[0], g[1]["metres"] * (-1 if skin == "clapboard" else 1)) if g else (0, 1))]
     # dressed stone is one quarry's: a landmark's columns are of what its walls are; other trim has the grain of stone or paint, near by
     grain = at.get("grit-stone")
     paired = {int(at[q["id"]][0]) for q in lent["list"] if q["id"] in WHOLE and len(q["sizes"]) > 1}  # less than no metres a tile says that the next layer is the same stone uncut
