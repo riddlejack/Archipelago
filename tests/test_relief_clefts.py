@@ -1,7 +1,10 @@
 """Gullies in a mountain wall."""
+from types import SimpleNamespace
+
 import numpy as np
 
 from photocopy import relief
+from photocopy.raster import Grid
 
 
 def test_a_gully_in_a_wall_is_cut_deeper_and_nothing_else_is():
@@ -16,3 +19,30 @@ def test_a_gully_in_a_wall_is_cut_deeper_and_nothing_else_is():
     assert relief.clefts(ledges.astype(np.float32), cell, 2.0)[60:340, 60:340].max() < .5
     field = z * .2 - 5 * np.exp(-((x - 400) / 4) ** 2)
     assert relief.clefts(field.astype(np.float32), cell, 2.0).max() == 0
+
+
+def test_far_mountains_lean_as_the_finer_survey_has_them_and_as_the_sheet_was_changed_since():
+    g, asked = Grid(1024, 256), []
+    x, z = g.centres()
+    a = dict(grid=g, ground=(.5 * x).astype(np.float32), native=np.full((g.n, g.n), 1.0))
+    w = SimpleNamespace(data=dict(ahead=a))
+
+    def ask(q):
+        asked.append(q)
+        return SimpleNamespace(height=.5 * q.centres()[0] + 3 * np.sin(q.centres()[1] / 2.5))  # furrows the sheet has no points for
+
+    relief.crisp(w, ask)
+    assert asked[0].n == 512 and asked[0].cell == 4
+    a["ground"] = a["ground"] + np.where(x > 0, .5 * x, 0)  # and a slope made steeper afterwards
+    leans = relief._leans(a)
+    to_x, to_z = (1 - 2 * leans[k * 512:(k + 1) * 512].astype(float) / 255 for k in range(2))
+    assert leans.shape == (1024, 512) and to_z.std() > .15
+    level = np.abs(to_z) < .02
+    assert abs(np.median(to_x[:, 20:230][level[:, 20:230]]) - .447) < .02 and abs(np.median(to_x[:, 280:490][level[:, 280:490]]) - .707) < .02
+
+
+def test_a_survey_no_finer_than_the_sheet_is_not_asked_twice():
+    g = Grid(1024, 256)
+    w = SimpleNamespace(data=dict(ahead=dict(grid=g, ground=np.zeros((256, 256), np.float32), native=np.full((256, 256), 30.0))))
+    relief.crisp(w, lambda q: 1 / 0)
+    assert "crisp" not in w.data["ahead"]

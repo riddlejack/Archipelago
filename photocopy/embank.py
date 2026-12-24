@@ -417,6 +417,11 @@ def lay(w) -> None:
         for a, b in zip(k["at"], k["at"][1:]):
             behind[a:b] = ndimage.median_filter(behind[a:b].astype(np.uint8), 9, mode="nearest") > 0
         k["good"] &= ~behind
+    if not city and (rock := w.data.get("skerry")) is not None and rock.any():  # nor round a rock out in the sea
+        out = np.mean([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .7
+        for a, b in zip(k["at"], k["at"][1:]):
+            out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
+        k["good"] &= ~out
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)

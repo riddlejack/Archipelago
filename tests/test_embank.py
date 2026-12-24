@@ -371,3 +371,13 @@ def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
     w.ground[0], w.data["held"] = w.data["survey"].copy(), True
     embank.lay(w)
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) > 350
+
+
+def test_a_rock_out_in_the_sea_gets_no_wall_round_it():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["skerry"] = (x > 29) & (z > 0)
+    embank.lay(w)
+    at = np.concatenate([line[:, :2] for line, *_ in w.data["embanked"]])
+    assert not ((at[:, 0] > 0) & (at[:, 1] > 6)).any()
+    assert ((at[:, 0] > 0) & (at[:, 1] < -6)).sum() > 20 and ((at[:, 0] < 0) & (at[:, 1] > 6)).sum() > 20

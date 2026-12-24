@@ -125,9 +125,10 @@ def heading(poly, fronts) -> tuple[float, float]:
     return way, float(line[0] @ np.array([-math.sin(way), math.cos(way)]))
 
 
-def lay(w, houses: list, found: list, tint, high: float) -> None:
+def lay(w, houses: list, found: list, tint, high: float, poured=()) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
-    its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground."""
+    its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
+    `poured`: which of `found` are one sheet of concrete, whose joints lie far apart."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
@@ -176,7 +177,8 @@ def lay(w, houses: list, found: list, tint, high: float) -> None:
         if len(rim):
             a, b = held.query(shapely.points(p[rim]), predicate="dwithin", distance=.35)
             near[np.setdiff1d(rim, rim[a[b != mine]])] = 0
-        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), p @ [co, si], p @ [-si, co] - off, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
+        apart_ = 1 / 7 if mine - len(houses) in poured else 1
+        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), p @ [co, si] * apart_, (p @ [-si, co] - off) * apart_, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
         I.append(which.ravel().astype(np.uint32) + n)
         n += len(p)
     if P:

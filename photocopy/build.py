@@ -319,6 +319,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     x, z = wide.centres()
     w.data["sheet"] = dict(grid=wide, ground=(G[4] - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=sheet.native)
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
+    relief.crisp(w, lambda g: seen(lambda fr, g: dem.ground(fr, g, cc, own), g))
 
     # --- the map
     try:

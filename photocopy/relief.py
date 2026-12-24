@@ -86,6 +86,25 @@ def seat(g: Grid, dem, sat, e0: float) -> dict:
     return dict(grid=g, ground=(dem.height - e0 - geo.drop(x * x + z * z)).astype(np.float32), native=dem.native, sat=sat)
 
 
+def crisp(w, ask) -> None:
+    """The mountains ahead twice as fine as they are drawn: a gully five kilometres off is two pixels wide, and a point every eight metres smears it over four. The shape is not needed so
+    fine, only which way it leans, and `ask` gives the ground of any grid. Where the survey is no finer there is nothing to ask for."""
+    a = w.data["ahead"]
+    if np.median(a["native"]) > .45 * a["grid"].cell:
+        return
+    g = a["grid"]
+    if (got := ask(Grid(g.half, 2 * g.n, g.cx, g.cz))) is not None:
+        a["was"], a["crisp"] = a["ground"], got.height.astype(np.float32)
+
+
+def _leans(a: dict) -> np.ndarray:
+    """Two grey squares one under the other: how far the ground leans to x and to z, twice as fine as the sheet, with all that was done to the sheet since."""
+    more = ndimage.zoom(a["ground"] - a["was"], 2, order=1, grid_mode=True, mode="nearest")
+    gy, gx = np.gradient(a["crisp"] + more, a["grid"].cell / 2)
+    up = 1 / np.sqrt(1 + gx * gx + gy * gy)
+    return np.concatenate([np.clip((.5 - .5 * q * up) * 255 + .5, 0, 255).astype(np.uint8) for q in (gx, gy)])
+
+
 OVER = {"near": (1, "sheet"), "far": (2, "ahead")}  # each finer sheet, by the ring that it lies over
 RIM = .06  # of its half, over which it settles into that ring
 
@@ -255,6 +274,8 @@ def pack(w, out) -> list[dict]:
             sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
             faced = name == "near" and w.data.get("column") and w.data.get("cliffs")  # layered land's slopes between its walls are drawn with these, and their ledges are thinner than that mesh
             ledges = dict(ledges=out.image("lie_near", _picture(a["ground"], g.cell), 82)) if faced else {}
+            if a.get("crisp") is not None:
+                ledges["leans"] = out.image(f"leans_{name}", _leans(a), 70)
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky, **ledges))
         elif fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
