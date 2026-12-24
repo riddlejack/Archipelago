@@ -25,7 +25,7 @@ const CUTS = new WeakMap<Walks, { shut: Cut[]; deep: [Float32Array, Float32Array
 
 /** `room`: nothing stands there; `free`: nor is it a wall or a road */
 interface Band { x: number; z: number; r: number }
-interface Round { /** those who go about in company, where they are at a time */ bands?(time: number): Band[]; room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean }
+interface Round { /** those who go about in company, where they are at a time */ bands?(time: number): Band[]; room(x: number, z: number, r: number): boolean; free(x: number, z: number, r: number, steep: number): boolean; /** somebody could step there for a moment, be it off the pavement */ step?(x: number, z: number): boolean }
 
 export class Walkers {
   readonly list: Walker[] = [];
@@ -198,6 +198,8 @@ export class Walkers {
   hard = 0;
   /** strolling companies near any walk, by where they are now */
   private bands: Cells<Band> | null = null;
+  /** whoever looks on, while they stand or walk among them: nobody comes right up to a stranger's face */
+  visitor: Band | null = null;
   private things: Round | null = null;
   /** which metres of each walk have something standing on them or beside them */
   private readonly near: (Uint8Array | undefined)[] = [];
@@ -299,7 +301,20 @@ export class Walkers {
         if (on > 0 && on < b.r + 0.9 && Math.abs(side) < b.r + 0.1) want = Math.min(want, 0.45);
       });
     }
-    k.lat += Math.max(-0.7 * DT, Math.min(0.7 * DT, lat - k.lat));
+    // and round the visitor from further off, on the side where there is more room, as far out as the way allows
+    let quick = 0.7;
+    const g = this.visitor, u = g ? g.x - k.x : 9, v = g ? g.z - k.z : 9;
+    if (g && k.v > 0 && u * u + v * v < 49) {
+      along(w, k.s, this.p);
+      const fx = this.p.dx * k.dir, fz = this.p.dz * k.dir, on = u * fx + v * fz, side = u * fz - v * fx, room = g.r + 0.2 * (k.size - 1);
+      if (on > -room && on < 6.5 && Math.abs(side) < room) {
+        const to = [1, -1].map((h) => { const l = k.lat - side + h * room, a = this.within(k, l); return Math.abs(a - l) > 0.2 && this.things?.step?.(g.x - fz * h * room, g.z + fx * h * room) ? l : a; }), off = to.map((l) => Math.abs(l - k.lat + side));
+        // whoever has begun to pass on one side stays on it
+        lat = to[Math.abs(off[0] - off[1]) < 0.3 ? (side > 0 ? 0 : 1) : off[0] > off[1] ? 0 : 1];
+        quick = 1.1;
+      }
+    }
+    k.lat += Math.max(-quick * DT, Math.min(quick * DT, lat - k.lat));
     k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
     if (k.v < 0.02) k.v = 0;
     if (!k.v) {

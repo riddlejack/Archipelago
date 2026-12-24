@@ -150,7 +150,7 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false, steps);
     roads.lay();
     s.decks = roads.decks;
     s.roads = roads;
@@ -227,7 +227,7 @@ export class Street {
     s.group.add(f.group);
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...stoops(doc, buildings, terrain)], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -305,7 +305,7 @@ export class Street {
     const g = this.site, w = this.walkers;
     if (!g) return;
     const about = this.doings?.all.filter((k) => k.party.band && k.party.find).map((k) => ({ k, x: 0, z: 0, r: k.party.band! })) ?? [];
-    w.round = { room: (x, z, r) => g.room(x, z, r), free: (x, z, r, steep) => g.free(x, z, r, steep), bands: (time) => about.filter((b) => { if (!b.k.here) return false; b.k.party.find!(time); b.x = b.k.party.x; b.z = b.k.party.z; return true; }) };
+    w.round = { room: (x, z, r) => g.room(x, z, r), free: (x, z, r, steep) => g.free(x, z, r, steep), step: (x, z) => g.free(x, z, 0.3, 1, true), bands: (time) => about.filter((b) => { if (!b.k.here) return false; b.k.party.find!(time); b.x = b.k.party.x; b.z = b.k.party.z; return true; }) };
     w.standing.splice(0, w.standing.length, ...w.standing.filter((p) => g.empty(p.x, p.z, 0.3) && !g.wet(p.x, p.z)));
   }
 
@@ -332,6 +332,8 @@ export class Street {
     // while the clock is dragged about, whoever is out at both hours goes on from where they were
     if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; }
     this.at = time;
+    const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
+    this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();

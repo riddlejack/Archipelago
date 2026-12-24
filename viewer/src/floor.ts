@@ -9,7 +9,7 @@ import { chance, dice } from './pick';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const KINDS = 17, BANK = 16; // surface.py's sixteen, and the raw face of a bank that a river has cut
+const KINDS = 18, BANK = 16, VERGE = 17; // surface.py's sixteen, the raw face of a bank that a river has cut, and a road's shoulder
 const STEPS = 8, DEEP = 0.0032; // metres a pixel covers, under which there is depth
 
 /** What a spot looks like: its colour as a share of the usual one, how it leans across and along, how rough, how high (0 to 1), whether the sun gets
@@ -24,11 +24,14 @@ export class Floor {
   /** a row for each kind of ground and one for a bank's sheer, as many of how dark it lies under its grass, then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
   private readonly known: N;
   private readonly banks: boolean;
+  /** whether the gravel beside its roads is another than that of its rivers and tracks */
+  readonly verges: boolean;
 
-  /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears; under `bank` the same for the raw face of a bank */
+  /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears; under `bank` the same for the raw face of a bank, under `verge` for a road's shoulder */
   constructor(private readonly set: Surfaces, of: Record<string, [string, string, number, number]>, private readonly sun: N, sward: number[][] = []) {
     this.banks = !!of.bank;
-    const rows = Array.from({ length: KINDS }, (_, c) => { const r = of[c === BANK ? 'bank' : c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
+    this.verges = !!of.verge;
+    const rows = Array.from({ length: KINDS }, (_, c) => { const r = of[c === BANK ? 'bank' : c === VERGE ? 'verge' : c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
     const usual = set.list.flatMap((q) => q.sizes.map(() => q.colour));
     set.second.forEach((to, i) => { usual[to] = usual[i]; });
     this.known = uniformArray([...rows, ...rows.map((_, c) => new THREE.Vector4(1 - 0.5 * Math.min(1, sward[c]?.[1] ?? 0) ** 1.5, 0, 0, 0)), ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
@@ -108,6 +111,9 @@ export class Floor {
       r.h.assign(mix(q.h, r.h, w));
     });
   }
+
+  /** What gravel is laid with beside a road (`by`: 1 there). */
+  verge(cls: N, by: N): N { return select(abs(cls.sub(7)).lessThan(0.5).and(by.greaterThan(0.5)), float(VERGE), cls); }
 
   /** What a steep piece of this ground is laid with. */
   bank(cls: N): N { return this.banks ? select(cls.lessThan(0.5), float(BANK), cls) : cls; }

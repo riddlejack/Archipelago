@@ -109,6 +109,9 @@ export function paintHead(B: Bare): void {
   If(kind.lessThan(0.5), () => {
     const u = uv.x.clamp(0.004, 0.996).toVar(), old = smoothstep(0.42, 0.80, age).toVar(), few = smoothstep(0.24, 0.12, age).toVar(), tile = (k: N, du = 0, dv = 0): N => { const t = texture(kit.skin, vec2(u.add(k).add(du).mul(0.25), uv.y.add(dv))).rgb; return t.mul(t).mul(2); };
     const much = mix(tile(female), tile(female.add(2)), old).toVar();
+    // from further off a nostril is a hint of shade, not a black spot
+    const afar = smoothstep(0.0012, 0.0032, w).toVar();
+    much.assign(max(much, vec3(0.66, 0.58, 0.55).mul(afar)));
     // a neck runs into the trunk below it, whatever the picture has there
     much.assign(mix(much, LIMB(), smoothstep(1.550, 1.505, fy)));
     const grey = dot(much, vec3(0.3, 0.6, 0.1)).toVar();
@@ -136,7 +139,8 @@ export function paintHead(B: Bare): void {
       const jaw = x.y.mul(oneMinus(m.g.mul(1.6)).clamp(0, 1)).toVar(), bristle = smoothstep(mix(float(0.42), float(0.12), wide), mix(float(0.62), float(0.42), wide), m.b);
       c.assign(mix(c, mix(c.mul(vec3(0.72, 0.74, 0.78)), hair, 0.25), jaw.mul(man).mul(oneMinus(few)).mul(0.24)));
       c.assign(mix(c, hair.mul(0.8), jaw.mul(some).mul(0.22).add(bristle.mul(some).mul(0.60)).clamp(0, 0.85)));
-      const thick = smoothstep(0.10, 0.36, jaw.add(strand.sub(0.5).mul(0.30))).mul(full).toVar();
+      // (far off so few points carry it that a hard edge would make it a disc)
+      const thick = (near ? smoothstep(0.10, 0.36, jaw.add(strand.sub(0.5).mul(0.30))) : smoothstep(0.0, B.level === 1 ? 0.55 : 0.95, jaw).mul(B.level === 1 ? 0.9 : 0.62)).mul(full).toVar();
       c.assign(mix(c, hair.mul(strand.mul(0.9).add(0.35)), thick.mul(0.9))); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
       if (near) slope.assign(vec2(strand.sub(0.5).mul(1.0), 0).mul(thick));
       // brows: so many of their hairs as somebody has
@@ -176,7 +180,7 @@ export function paintHead(B: Bare): void {
       // the edge of the lids: lashes root along the upper one, the lower is pink and wet; and the dark where the lips meet
       const rim = smoothstep(0.30, 0.95, line), upper = smoothstep(1.6290, 1.6335, fy), eyes = smoothstep(1.600, 1.608, fy);
       c.mulAssign(mix(vec3(1), mix(mix(vec3(0.80, 0.55, 0.52), vec3(0.62, 0.52, 0.50), dark), mix(vec3(0.26, 0.20, 0.19), vec3(0.13, 0.10, 0.10), female.mul(oneMinus(few))), upper), rim.mul(eyes).mul(mix(float(0.55), float(1), upper))));
-      c.mulAssign(mix(vec3(1), vec3(0.36, 0.22, 0.21), smoothstep(0.25, 0.9, line).mul(oneMinus(eyes)).mul(0.9)));
+      c.mulAssign(mix(vec3(1), vec3(0.36, 0.22, 0.21), smoothstep(0.25, 0.9, line).mul(oneMinus(eyes)).mul(0.9).mul(oneMinus(afar.mul(0.6)))));
       c.mulAssign(mix(vec3(1), vec3(0.66, 0.50, 0.48), at(0.0245, 1.5625, 0.0075, 0.0055)));
       rough.assign(mix(rough, float(0.30), smoothstep(0.55, 0.9, line).mul(eyes).mul(oneMinus(upper))));
     }

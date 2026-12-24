@@ -117,8 +117,9 @@ def plan(j, look, rng) -> list[Mass]:
     if aisled:
         t = 0.24 * w
         mid = T.intersection(shapely.box(n0, v0 + t, n1, v1 - t))
-        out.append(gable(back(mid), E0, ground + body * 1.25, (w - 2 * t) / 2 * look.pitch, ang, role="nave"))
-        ridge = out[0].peak
+        for g in sorted(roofs._parts(mid, 4), key=lambda q: -q.area):
+            out.append(gable(back(g), E0, ground + body * 1.25, (w - 2 * t) / 2 * look.pitch, ang, role="nave"))
+        ridge = out[0].peak if out else ridge
         for x, y, q in ((v0, v0 + t, -1), (v1 - t, v1, 1)):
             for g in roofs._parts(T.intersection(shapely.box(n0, x, n1, y)), 4):
                 nx = P(0, q)
@@ -911,7 +912,7 @@ def cupola(j, M, A, m, look, front):
             o.drum(M, c, r, y1 - seen, y1, w, near and first, columns=big and first and near and look.order, arch=2)
         else:
             o.lathe(M, c, [(r, y0), (r, y1 - 0.4), (r * 1.05, y1 - 0.2), (r * 1.05, y1)], n, TRIM, crease=0.3)
-    tip = y1 + rise
+    tip, great = y1 + rise, False
     if m.cap == "cone":
         if near and look.dome == "cone":  # a small gable over each arch of the drum, and the cone's folds
             o.lathe(M, c, [(r * 1.0, y1 - 0.02), (r * 1.13, y1 + 0.02), (r * 1.13, y1 + 0.14)], n, TRIM, crease=0.3)
@@ -929,7 +930,7 @@ def cupola(j, M, A, m, look, front):
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
         if near and look.ribs and big and first:  # stone ribs, the seams of the lead, and three rows of round windows under hoods
-            o.great_ribs(M, c, pr, 16, r * 0.052, r * 0.03)
+            o.great_ribs(M, c, pr, 16, r * 0.045, r * 0.03, kind=skin)  # clad in the roof's own metal
             for k in (-1, 0, 1):
                 o.ribs(M, c, pr, 16, 0.07, skin, start=(0.5 + k * 0.2) * o.TAU / 16, proud=0.07)
             Y, R = [p[1] for p in pr], [p[0] for p in pr]
@@ -939,9 +940,10 @@ def cupola(j, M, A, m, look, front):
                     o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45)
         elif near and look.ribs and r > 2:
             o.ribs(M, c, pr, 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
+        great = bool(lamp and not room and big and first)  # its lantern has a ball of its own
         if lamp and not room:
-            tip = o.great_lantern(M, c, r * 0.24, y1 + rise - 0.1, r * 0.74, kind=skin) if big and first else o.lantern(M, c, r * 0.18, y1 + rise - 0.1, r * 0.85, 8, skin, near and (first or r > 5))
+            tip = o.great_lantern(M, c, r * 0.24, y1 + rise - 0.1, r * 0.74, kind=skin) if great else o.lantern(M, c, r * 0.18, y1 + rise - 0.1, r * 0.85, 8, skin, near and (first or r > 5))
         elif room:
             tip = None
     if near and tip is not None and not any(q.role == "pole" and q.poly.distance(shapely.Point(c)) < 1 for q in A):
-        o.cross(M, c, tip - 0.1, float(np.clip(r * 0.55, 0.8, 4.5)), (front[1], -front[0]), look.cross)
+        o.cross(M, c, tip - 0.1, float(np.clip(r * 0.55, 0.8, 4.5)), (front[1], -front[0]), look.cross, ball=not great)
