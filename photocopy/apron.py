@@ -3,6 +3,8 @@ it met boats, nets and heaps of stones. Paving stones drawn over those are the f
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import shapely
 from scipy import ndimage
@@ -12,6 +14,34 @@ from . import surface
 MADE = (surface.PAVING, surface.ASPHALT, surface.COBBLE)
 WIDE = 4.0  # metres over which such ground is one plane
 MOST = 1.6  # a hump higher than this is no boat
+
+
+def lies(h: np.ndarray, on: np.ndarray, wide: float, reach: float = MOST) -> tuple[np.ndarray, np.ndarray]:
+    """How the ground `on` lies on the whole: the plane that fits it best round every cell, `wide` cells about, and how far it strays from that. A slope runs on
+    to the rim of it. Only what is within `reach` metres of a cell's own height has a say: at a quay the yard above and the paved floor below are a few
+    steps apart, and the one would sag towards the other."""
+    flat, rough = h.astype(np.float64), np.zeros(h.shape)
+    if not on.any():
+        return flat, rough
+    pad, apart = round(6 * wide), min(reach, 1.0)
+    for level in np.arange(math.floor(h[on].min() / apart), math.ceil(h[on].max() / apart) + 1) * apart:
+        share = np.clip(1 - np.abs(h - level) / apart, 0, 1) * on  # each cell belongs to the two levels it is between
+        r, c = np.nonzero(share.any(1))[0], np.nonzero(share.any(0))[0]
+        if not len(r):
+            continue
+        box = np.s_[max(0, r[0] - pad):r[-1] + pad + 1, max(0, c[0] - pad):c[-1] + pad + 1]
+        t, y = share[box], h[box].astype(np.float64) - level
+        mine = (on[box] & (np.abs(y) < apart + reach)).astype(np.float64)
+        blur = lambda q, s=wide: ndimage.gaussian_filter(mine * q, s, mode="constant")
+        v, u = np.mgrid[:mine.shape[0], :mine.shape[1]] / wide
+        k = np.maximum(blur(1.0), 1e-4)
+        mu, mv, my = blur(u) / k, blur(v) / k, blur(y) / k
+        uu, vv, uv = blur(u * u) / k - mu * mu + .05, blur(v * v) / k - mv * mv + .05, blur(u * v) / k - mu * mv
+        uy, vy, det = blur(u * y) / k - mu * my, blur(v * y) / k - mv * my, np.maximum(uu * vv - uv * uv, 1e-4)
+        off = my + ((vv * uy - uv * vy) * (u - mu) + (uu * vy - uv * uy) * (v - mv)) / det - y
+        flat[box] += off * t
+        rough[box] += np.sqrt(np.maximum(blur(off * off, 1.5 * wide) / np.maximum(blur(1.0, 1.5 * wide), 1e-4), 0)) * t
+    return flat, rough
 
 
 def even(w) -> None:
@@ -35,15 +65,7 @@ def even(w) -> None:
         return
     size = np.bincount(lab.ravel()) * g.cell**2
     made &= (size > 60)[lab]
-    m = made.astype(np.float32)
-
-    def broad(a, s):  # over made ground alone
-        q = ndimage.gaussian_filter(m, s)
-        return np.where(made, ndimage.gaussian_filter(np.where(made, a, 0).astype(np.float32), s) / np.maximum(q, 1e-3), a)
-    # The plane of a patch leans: what a blur does at its rim is known from the same blur of a level that leans as it does
-    flat = broad(h, WIDE / g.cell)
-    flat = flat + broad(h - flat, WIDE / g.cell)
-    rough = np.sqrt(np.maximum(broad((h - flat) ** 2, 1.5 * WIDE / g.cell), 0))
+    flat, rough = lies(h, made, WIDE / g.cell)
     much = np.clip((rough - .07) / .08, 0, 1) * made
     if (much > .05).sum() * g.cell**2 < 60:
         return
