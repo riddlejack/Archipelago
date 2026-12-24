@@ -131,3 +131,19 @@ def test_a_great_hall_by_itself_in_its_cloister_is_one_too():
            ({"name": "東大寺学園幼稚園", "class": "kindergarten", "subtype": "education"}, shapely.box(200, 0, 240, 30), True)]
     got = eastern.halls("JP", raw)
     assert list(got) == [0] and got[0]["great"] and got[0]["height"] == 48.7
+
+
+def test_the_ground_of_a_palace_is_laid_with_gray_bricks():
+    """The Forbidden City: its courts came out in the red paving stones of a new Chinese street."""
+    from types import SimpleNamespace as NS
+
+    from photocopy import paving
+    raw = _court(["太和殿", "中和殿", "保和殿", "太和门", "乾清宫", "交泰殿"], 45.0)
+    near = {"building": [NS(props={k: v for k, v in p.items() if k != "name"}, geom=g, name=p.get("name")) for p, g, *_ in raw]}
+    w = NS(place={"cc": "CN"}, data={"near": near}, note=lambda *a: None)
+    c = raw[2][1].centroid
+    pick, tint, _ = paving._stone(w)
+    assert pick(c.buffer(5)) == paving.BLOCKS and tint(paving.BLOCKS, c.x, c.y) == paving.OLD_BRICK
+    assert tint(paving.BLOCKS, c.x + 3000, c.y) != paving.OLD_BRICK
+    w.place, w.data = {"cc": "FR"}, {"near": near}
+    assert eastern.court(w) is None

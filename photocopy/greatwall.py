@@ -40,7 +40,7 @@ def take(w) -> None:
     """Finds it on the map, and takes its line, its towers and its outlines from what else would be built of them."""
     if ((getattr(w, "place", None) or {}).get("cc") or "") not in LANDS:
         return
-    near, seen = w.data["near"], {}
+    near, seen = (w.data.get("near") or {}), {}
     for ring in ("near", "mid"):
         for f in (w.data.get(ring) or {}).get("infrastructure", []):
             if f.props.get("class") == "city_wall" and f.geom.geom_type in ("LineString", "MultiLineString") and NAME.search(_said(f)):
