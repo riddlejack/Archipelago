@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1085,7 +1085,13 @@ def restand(w: World) -> None:
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
     about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
+    stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
+    if stood != [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]:  # spires, slanted tops and domes are drawn with the bridges: those of a house that is gone go with it
+        old = len(w.receipt)
+        spans.raise_all(w)
+        new = {r["part"] for r in w.receipt[old:]}
+        w.receipt = [r for i, r in enumerate(w.receipt) if i >= old or r["part"] not in new]
     painted, counted = sum("wall" in t for t in told.values()), sum("bay" in t for t in told.values())
     lower, gone = sum("height" in t for t in told.values()), len(w.data["lots"])
     if painted:
@@ -1325,6 +1331,8 @@ def again(w: World, **as_seen) -> bool:
 def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
+    if n := doubt.clear(w):
+        log(f"outlines on the map that are no buildings: {n}")
     roads.settle(w, log)
     roads.ease(w)
     aboard = _afloat(w)

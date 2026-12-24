@@ -58,6 +58,7 @@ Whole kinds of building that stand in many places have words of their own:
     amphitheatre   a Roman one, whole or in ruins, from its two ovals and its number of bays: arena.py
     iwan, chattri, cupola    the great niche, the domed kiosk and the swelling dome of Mughal India and Persia: mughal.py
     podium, gallery, prasat, stair, naga    platform, vaulted gallery, lotus tower, steep stair and snake railing of the Khmer: khmer.py
+    truss, girder, arch    the open ironwork of towers, masts, piers and station halls: shafts, flat webs and rings with fans in them: ironwork.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
 cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) and "weathered" (cut stone black with lichen, as in wet heat).
@@ -78,6 +79,7 @@ import shapely
 from scipy import ndimage
 
 from . import arena
+from . import ironwork
 from . import khmer
 from . import kit as K
 from . import mughal
@@ -229,6 +231,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "ground": ({"line": plan, "foot": number(-120, 160)}, {"soft": number(0, 80), "wild": number(0, 30), "only": among("up", "down")}),
         **mughal.words(number, several, among, colour, size),
         **khmer.words(number, several, among, colour, size, plan),
+        **ironwork.words(number, several, among, colour, size),
         "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True), "shows": among("saint", "lion", "dog", "rider")}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
@@ -733,6 +736,8 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         own = mughal.build(M, p)
     elif s in ("podium", "gallery", "prasat", "stair", "naga"):
         own = khmer.build(M, p)
+    elif s in ironwork.WORDS:
+        own = ironwork.build(M, p)
     elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
         w, h = (float(v) for v in p["size"])
         _drawn_in(M, [(at[0] + i * w / 2, at[2] + z) for i, z in ((-1, -.07), (1, -.07), (1, -.02), (-1, -.02))], at[1], at[1] + h, 1, own)
@@ -836,27 +841,39 @@ def _copy(M: K.Kit) -> K.Kit:
     return q
 
 
-def make(parts: list[dict]) -> K.Kit:
-    """All of a thing, in its own axes. One that is too much is not made to its end, only far enough to weigh too much."""
-    return _copy(_make(json.dumps(parts)))
+def make(parts: list[dict], least: float = 0) -> K.Kit:
+    """All of a thing, in its own axes. One that is too much is not made to its end, only far enough to weigh too much. `least`: from far off, without
+    whatever is not so many metres large."""
+    return _copy(_make(json.dumps(parts), least))
 
 
 @lru_cache(256)
-def _make(parts: str) -> K.Kit:
+def _make(parts: str, least: float = 0) -> K.Kit:
     """(a world asks for its things several times: what they weigh, what they cover, what they stand on)"""
     parts = json.loads(parts)
-    out = _put_together(parts)
+    out = _put_together(parts, least=least)
     if weight(out) > most(parts) and any(p["is"] == "column" for p in parts):  # too much with every leaf of its capitals: then as they are in a long row
-        out = _put_together(parts, plain=True)
+        out = _put_together(parts, plain=True, least=least)
     return out
 
 
-def _put_together(parts: list[dict], plain: bool = False) -> K.Kit:
+def _large(M: K.Kit, least: float) -> K.Kit:
+    """A piece as it is seen from far off: its members that are `least` metres long, and its body if that is."""
+    M.members = [m for m in M.members if math.dist(m[:3], m[4:7]) >= least]
+    if M.P and np.ptp(np.asarray(M.P, float), axis=0).max() < least:
+        for k in "PNUKRSCGFT":
+            setattr(M, k, [])
+    return M
+
+
+def _put_together(parts: list[dict], plain: bool = False, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
         if p["is"] == "ground":  # it shapes the land itself (`floors`)
             continue
         one, t = _part(p, plain), p.get("times")
+        if least:
+            _large(one, least)
         n = min(int(t["n"]), TIMES) if t else 1
         if weight(out) + n * weight(one) > 1.4 * most(parts):
             out.T += [(0, 0, 0)] * (2 * most(parts))
@@ -886,6 +903,13 @@ def _spot(w, t: dict) -> tuple[float, float]:
 def _base(w, x: float, z: float) -> float:
     """How high the ground lay at a thing's spot before its own floors were laid into it."""
     return w.data.setdefault("things_base", {}).setdefault((round(x, 2), round(z, 2)), float(w.height(x, z)[0]))
+
+
+def _away(w, x: float, z: float) -> float:
+    """The size of what is too small to be told at a spot by whoever stands in the middle of the world: nothing within 1,200 m, then a metre, and twice
+    as much at twice the way."""
+    d = math.hypot(x, z)
+    return 0.0 if d < 1200 else 2.0 ** math.floor(math.log2(d / 1200))
 
 
 def lands(w) -> None:
@@ -1168,6 +1192,8 @@ def solid(w, over: float = .5) -> list:
         for t in said(w):
             try:
                 x, z = _spot(w, t)
+                if _away(w, x, z):
+                    continue  # no tree is so well known out there
                 for p in t["parts"]:
                     if p["is"] in ("flowers", "jet", "flag", "ground"):
                         continue
@@ -1194,10 +1220,10 @@ def stand(w, out: K.Kit) -> list[str]:
     for t in said(w):
         try:
             x, z = _spot(w, t)
-            if not w.grids[1].contains(x, z, 50):
+            if not w.grids[1].contains(x, z, 50) and not t.get("_afar"):
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
-            M = make(parts)
+            M = make(parts, _away(w, x, z))
             out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):

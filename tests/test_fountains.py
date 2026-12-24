@@ -36,3 +36,17 @@ def test_kinds():
     assert fountains._of(job(shapely.box(0, 0, 14, 3))).style == "long"
     assert len(fountains._of(job(shapely.box(0, 0, 14, 3))).jets) > 3
     assert fountains._of(job(shapely.Point(0, 0).buffer(0.9))).style == "small"
+
+
+def test_a_point_for_every_jet_is_no_row_of_basins():
+    from photocopy import landmarks as L
+    at = lambda x, z, **p: L.Thing("fountain", shapely.Point(x, z).buffer(1.6), dict(class_="fountain", **p))
+    many, lone, pond = [at(5 * i, 0) for i in range(8)], at(200, 0), at(100, 100)
+    w = NS(data={"near": {"water": [NS(geom=shapely.box(80, 80, 120, 120))]}})
+    L._spouts(w, [*many, lone, pond])
+    assert all(t.props.get("spouts") for t in [*many, pond]) and "spouts" not in lone.props
+    j = job(pond.poly, spouts=9)
+    d = fountains.water([j])[0]
+    assert len(d["jets"]) == 1 and d["pools"] == [] and d["jets"][0][4] > 4
+    M = B.Mesh()
+    assert fountains.raise_fountain(j, M, None, np.random.default_rng(1))[0] < 10.1 and np.ptp(np.array(M.P)[:, 0]) < .3
