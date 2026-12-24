@@ -1,0 +1,136 @@
+"""Where one sees a mountain from, for whoever gave the mountain itself.
+
+The position that every map gives for the Matterhorn or Uluru is its top, and a world built there shows all but the mountain. So where the spot asked for lies on the
+summit of something with a name that stands up over the land about it, the world is built a few kilometres off instead, at a spot from which the mountain
+fills a good part of the picture, with nothing before it: one that the map calls a viewpoint, if there is one."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy import ndimage
+
+from .geo import Frame
+from .raster import Grid
+from .sources import dem, imagery, overture
+
+STANDS = 130.0  # metres it has to rise over the land about it
+CLOSE = 130.0  # metres from the top at which the spot is still the top's; whoever asks for the ruins below it has asked for those
+WIDE = 350.0  # and as far as this, where nothing about stands higher: maps don't agree on where a broad top is
+BEST = 12.0  # degrees up to the top that make a picture
+EYE = 2.0
+ROCKS = ("rock", "bare_rock", "stone")
+
+
+def find(lat: float, lon: float) -> dict | None:
+    """The spot, as dict(name, top: its x, z and metres over the sea, seen from there, at=(lat, lon), bearing, off: metres away, viewpoint), or None where the place asked for is no mountain's top."""
+    import shapely
+    fr = Frame(lat, lon)
+    small = Grid(7000, 200)
+    h = dem.terrarium(fr, small)
+    high = float(h[small.contains(*small.centres(), 3300)].max()) if h.size else 0.0
+    if high - float(np.median(h)) < .5 * STANDS:  # most places on Earth, and nothing more is fetched for them
+        return None
+    about = [f for f in overture.query("land", fr, 1500, overture.index(), ("peak", "volcano", *ROCKS)) if f.name]
+    tops = [(math.hypot(f.geom.centroid.x, f.geom.centroid.y), f) for f in about if f.props.get("class") in ("peak", "volcano")]
+    on = [t for t in tops if t[0] < CLOSE or t[0] < WIDE and _tops(small, h, t[1].geom.centroid)]
+    if not on:  # a rock a mile across has no peak on the map, only an outline
+        on = [(0.0, f) for f in about if f.geom.area > 5e4 and f.geom.contains(shapely.Point(0, 0))]
+        spot = (0.0, 0.0)
+    else:
+        spot = None
+    if not on and tops:  # nor is the middle of a crater its rim's highest knob
+        d, f = min(tops, key=lambda t: -float(t[1].props.get("elevation") or 0))
+        H, low, here = _relief(small, h, (f.geom.centroid.x, f.geom.centroid.y))
+        on = [(d, f)] if H - low > 700 and here > low + .75 * (H - low) and _tops(small, h, f.geom.centroid) else []
+    if not on:
+        return None
+    f = min(on, key=lambda t: -float(t[1].props.get("elevation") or 0) or t[0])[1]  # of several knobs the highest
+    top = spot or (float(f.geom.centroid.x), float(f.geom.centroid.y))
+    H, low, _ = _relief(small, h, top)
+    if H - low < STANDS:
+        return None
+    known = lambda q: len((q.props.get("names") or {}).get("common") or [])  # a mountain goes by its own name and not by that of its highest knob: the one that more languages have a word for
+    name = max([f, *(q for _, q in tops if math.hypot(q.geom.centroid.x - top[0], q.geom.centroid.y - top[1]) < 500 and float(q.props.get("elevation") or 0) > H - 100)], key=known).name.split(" (")[0]
+    index = overture.index()
+    for far, foot in ((float(np.clip(6.5 * (H - low), 3000, 17000)), low), (30000.0, None)):  # a volcano's dome hides its own top until one is out on the plain
+        g = Grid(2 * far + 3000, int(np.clip((2 * far + 3000) / 24, 256, 768)))
+        h = dem.terrarium(fr, g)
+        if foot is None:
+            x, z = g.centres()
+            r = np.hypot(x - top[0], z - top[1])
+            foot = float(np.median(h[(r > 9000) & (r < 11000)]))
+            if H - foot < 2000:
+                return None
+        signs = [q.geom.centroid.coords[0][:2] for q in overture.query("infrastructure", fr, far, index, ("viewpoint",))]
+        if got := choose(g, h, imagery.worldcover(fr, g), top, foot, np.array(signs, float).reshape(-1, 2), far, 1 if lat >= 0 else -1):
+            break
+    else:
+        return None
+    x, z, viewpoint = got
+    la, lo = fr.latlon(x, z)
+    return dict(name=name, top=(top[0] - x, top[1] - z, H), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(top[0] - x, z - top[1])) % 360, 1), off=round(math.hypot(top[0] - x, top[1] - z)), viewpoint=viewpoint)
+
+
+def _tops(g: Grid, h: np.ndarray, p) -> bool:
+    """Whether this knob is the highest for 800 metres about."""
+    x, z = g.centres()
+    r = np.hypot(x - p.x, z - p.y)
+    return float(h[r < 250].max(initial=-1e9)) >= float(h[r < 800].max(initial=-1e9)) - 5
+
+
+def _relief(g: Grid, h: np.ndarray, top: tuple[float, float]) -> tuple[float, float, float]:
+    """Metres over the sea of the top, of the land it stands on, and of the spot asked for."""
+    a = np.radians(np.arange(0, 360, 10))
+    t = np.linspace(-250, 250, 21)
+    x, z = (v.ravel() + c for v, c in zip(np.meshgrid(t, t), top))
+    ring = [float(np.median(g.sample(h, top[0] + r * np.sin(a), top[1] + r * np.cos(a)))) for r in (900, 1800, 2800)]
+    return float(g.sample(h, x, z).max()), min(ring), float(g.sample(h, np.zeros(1), np.zeros(1))[0])
+
+
+def choose(g: Grid, h: np.ndarray, cover: np.ndarray | None, top: tuple[float, float], foot: float, signs: np.ndarray, far: float, north: int = 1) -> tuple[float, float, bool] | None:
+    """x, z of the best spot and whether it is one of `signs`. `h`: metres over the sea, `foot`: of the land about the mountain, `north`: 1 or -1, the half of the Earth."""
+    at = lambda a, x, z: g.sample(a, np.asarray(x, float), np.asarray(z, float))
+    t = np.linspace(-250, 250, 21)
+    px, pz = (v.ravel() + c for v, c in zip(np.meshgrid(t, t), top))
+    high = at(h, px, pz)
+    H, (tx, tz) = float(high.max()), top
+    # spots: a loose grid all round, and the viewpoints
+    s = np.linspace(-far, far, 61)
+    q = np.stack(np.meshgrid(s, s), -1).reshape(-1, 2) + (tx, tz)
+    q = np.concatenate([signs, q]) if len(signs) else q
+    named = np.arange(len(q)) < len(signs)
+    d = np.hypot(q[:, 0] - tx, q[:, 1] - tz)
+    ok = (d > max(700.0, 2 * (H - foot))) & (d < far) & (np.abs(q) < g.half - 400).all(1)
+    q, named, d = q[ok], named[ok], d[ok]
+    y = at(h, *q.T)
+    slope = np.hypot(*np.gradient(ndimage.gaussian_filter(h, 1), g.cell))
+    up = np.degrees(np.arctan2(H - y, d))
+    v = np.exp(-((up - BEST) / 5) ** 2) - .5 * np.clip((at(slope, *q.T) - .2) / .3, 0, 1) * ~named + .7 * named
+    v += .08 * north * (q[:, 1] - tz) / d  # with the sun behind one
+    if cover is not None:
+        wood = (cover == 10).astype(np.float32)
+        ahead = np.mean([at(wood, q[:, 0] + k * (tx - q[:, 0]) / d, q[:, 1] + k * (tz - q[:, 1]) / d) for k in (0, 40, 90, 160)], 0)
+        v -= .9 * ahead * np.where(named, .5, 1)
+        v -= 9 * (at((cover == 80).astype(np.float32), *q.T) > .3) + .35 * (at((cover == 50).astype(np.float32), *q.T) > .3) * ~named
+        # water before one, for the mountain to stand in it upside down
+        v += .5 * np.clip(np.mean([at((cover == 80).astype(np.float32), q[:, 0] + k * (tx - q[:, 0]) / d, q[:, 1] + k * (tz - q[:, 1]) / d) for k in (60, 120, 220, 350, 500)], 0) * 1.6, 0, 1)
+    if len(signs) > 2:  # where many have put up a sign to look, there is something to see
+        crowd = (np.hypot(q[:, :1] - signs[:, 0], q[:, 1:] - signs[:, 1]) < 900).sum(1)
+        v += .22 * np.log1p(crowd)
+    order = np.argsort(-v)[:900]
+    q, named, d, y, v = q[order], named[order], d[order], y[order], v[order]
+    # how much of it shows over what lies between
+    k = np.linspace(.02, .97, 90)
+    line = at(h, q[:, :1] + k * (tx - q[:, :1]), q[:, 1:] + k * (tz - q[:, 1:]))
+    if cover is not None:
+        line = line + 14 * at(wood, q[:, :1] + k * (tx - q[:, :1]), q[:, 1:] + k * (tz - q[:, 1:])) * (k * d[:, None] > 160)
+    angle = (line - y[:, None] - EYE) / (k * d[:, None])
+    crest = (H - y - EYE) / d
+    before = np.where(k * d[:, None] < .6 * d[:, None], angle, -9).max(1)  # the highest thing that is not its own flank
+    base = np.minimum((foot - y) / d, crest)
+    shows = np.clip((crest - np.maximum(before, base)) / np.maximum(crest - base, 1e-6), 0, 1) * (angle.max(1) < crest + .004)
+    v = v + 1.4 * shows - 9 * (shows < .4)
+    i = int(v.argmax())
+    return (float(q[i, 0]), float(q[i, 1]), bool(named[i])) if v[i] > -1 else None

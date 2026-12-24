@@ -543,6 +543,21 @@ def _ask_others(w, a) -> None:
         print(f"  colours not checked against others' photos: {e}")
 
 
+def _overlook(at: tuple[float, float], alone: bool) -> dict | None:
+    """Where one sees the mountain from whose own top was given; nobody has made a place of it yet."""
+    from . import earth, overlook
+    from .net import Unavailable
+    if not alone and earth.near(*at):
+        return None
+    try:
+        seen = overlook.find(*at)
+    except (Unavailable, OSError):  # the world is built without knowing
+        return None
+    if seen:
+        print(f"  this is the top of {seen['name']}: the world stands where it is seen from, {seen['off'] / 1000:.1f} km off at {seen['at'][0]},{seen['at'][1]}{', a viewpoint on the map' if seen['viewpoint'] else ''}. For one on the top itself add --here", flush=True)
+    return seen
+
+
 def make(a):
     from . import build, bundle, photo
     if a.photo and not a.at and not Path(a.photo).exists() and re.match(r"-?\d+(\.\d+)?,\s*-?\d", a.photo):  # a place where a photo would go
@@ -552,8 +567,11 @@ def make(a):
     if at is None:
         sys.exit(f"{a.photo or 'This'} does not say where it was taken. Find out (ask, or work it out from what it shows) and pass --at LAT,LON")
     look = a.bearing if a.bearing is not None else (s.bearing if s else None)
+    seen = None if s or look is not None or getattr(a, "stand", None) or getattr(a, "here", False) else _overlook(at, getattr(a, "alone", False))
+    if seen:
+        at, look = seen["at"], seen["bearing"]
     t = a.when or (datetime.fromisoformat(s.utc) if s and s.utc else None)
-    if t is None and not s and look is None and not getattr(a, "alone", False):  # the hour that people chose for this very place
+    if t is None and not s and (look is None or seen) and not getattr(a, "alone", False):  # the hour that people chose for this very place
         from . import earth
         if q := next((q for q in reversed(earth.near(*at)) if (q.get("view") or {}).get("when")), None):
             t = datetime.fromisoformat(q["view"]["when"])
@@ -574,7 +592,8 @@ def make(a):
         if kept:
             store.write(kept, {**{k: v for k, v in w.__dict__.items() if k[0] != "_"}, "frame": at, "_mark": mark})
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
-    name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
+    w.data["overlook"] = seen
+    name = a.title or (seen or {}).get("name") or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
     out = Path(a.out)
     from . import touches
@@ -936,6 +955,7 @@ def main(argv=None):
     q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
     q.add_argument("--gathered", type=Path, metavar="FILE", help="keep there what was fetched of the place, or begin with what is kept there: the next build of the same spot and hour is some minutes shorter")
     q.add_argument("--stand", type=_place, metavar="LAT,LON", help="where one looks at the place from, if not from its middle; goes with --bearing, and has the finest ground lie between the two")
+    q.add_argument("--here", action="store_true", help="stay on the very top of a mountain given by its own position, and don't go to where it is seen from")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)

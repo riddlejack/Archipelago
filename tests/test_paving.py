@@ -6,6 +6,7 @@ import math
 import numpy as np
 import pytest
 import shapely
+from scipy import spatial
 
 from photocopy import squares, surface, paving, stairs
 from photocopy.raster import Grid
@@ -355,6 +356,26 @@ def test_a_square_is_laid_true_and_keeps_its_slope_its_steps_and_its_quay():
         assert left[inside & (x > -96) & (x < -34)].max() < .06
     lawn = (x > 20) & (z > 20)
     assert np.array_equal(w.ground[0][lawn], (true + lumps).astype(np.float32)[lawn])
+
+
+def test_a_kerb_that_ends_goes_into_the_ground():
+    w = town("IT")
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if f.geom.centroid.x < 30]  # open land on one side, where there is no kerb
+    paving.lay(w)
+    k, ends = w.data["kerbs"], 0
+    tree = spatial.cKDTree(k[:, :2])
+    who = np.concatenate([np.full(r[1], i) for i, r in enumerate(w.data["kerb_runs"])])
+    for i, (first, n, *_) in enumerate(w.data["kerb_runs"]):
+        q = k[first:first + n]
+        if q[:, 10].max() < .05 or math.dist(q[0, :2], q[-1, :2]) < .6:
+            continue  # it goes all the way round
+        for e in (0, -1):
+            if all(who[j] == i for j in tree.query_ball_point(q[e, :2], .6)):
+                ends += 1
+                assert q[e, 5] < -.05
+        half = np.minimum(q[:, 6] - q[0, 6], q[-1, 6] - q[:, 6])
+        assert (q[half > 2.1, 5] > 0).all()
+    assert ends
 
 
 def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):

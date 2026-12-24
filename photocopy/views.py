@@ -291,7 +291,7 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
     """Looks along or across a great bridge, or one with a name, from beside it: most of it in the frame and nothing before it."""
     out = []
     for b in w.data.get("bridges") or []:
-        if b.length < 60 or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or b.length < 140 and not b.name:
+        if b.length < (30 if (getattr(b, "more", None) or {}).get("build") else 60) or b.more.get("seen") or not (b.name and b.road or b.kind != "beam") or b.length < 140 and not b.name:
             continue
         s = np.linspace(0, b.length, 40)
         P = np.column_stack([b.at(s)[:, 0], b.deck(s) + 2, b.at(s)[:, 1]])
@@ -315,11 +315,30 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
             v, *spot = best
             plain = 1.0 if b.kind == "beam" and (b.length < 300 or "water" not in b.more) or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road, a motorway on stilts: nobody comes for those
             asked = .8 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
-            out.append((1.9 + v - plain + asked + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
+            by = .8 * float(np.clip((np.hypot(*b.at(s).T).min() - 60) / 400, 0, 1)) * (1 if b.kind == "beam" else .5)  # nor for the next bridge along: before St Basil's one looks at St Basil's
+            out.append((1.9 + v - plain - by + asked + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
 
 SIGHTS = {"church", "cathedral", "basilica", "mosque", "temple", "castle", "palace", "monument", "tower", "fort", "townhall"}
+
+
+def _aim(w, x: float, y: float, z: float, yaw: float, pitch: float, f) -> tuple[float, float]:
+    """A wide view turned and lowered so far that a castle or a great tower that stands in it is whole, a third of the way in: from the crag over Neuschwanstein
+    the lakes and the mountains drew the look away until the castle was cut off at the picture's edge."""
+    best = None
+    for b in w.data["near"].get("building", []):
+        c = b.geom.centroid
+        h, d = float(b.props.get("height") or 0), math.hypot(c.x - x, c.y - z)
+        if not b.name or h < (18 if b.props.get("class") in SIGHTS else 40) or not 90 < d < 1200 or h / d < .05:
+            continue
+        foot, off = float(w.height(c.x, c.y)[0]), (math.degrees(math.atan2(c.x - x, z - c.y)) - yaw + 180) % 360 - 180
+        if abs(off) < 50 and (best is None or h / d > best[0]) and f.sees(np.array([[c.x, foot + h * k, c.y] for k in (.6, .95)]), 3.0).all():
+            best = h / d, off, math.degrees(math.atan2(foot - y, d))
+    if best is None:
+        return yaw, pitch
+    _, off, low = best
+    return (yaw + off - math.copysign(min(abs(off), 14), off)) % 360, max(min(pitch, low + 25 - 9), -16.0)
 
 
 def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
@@ -439,6 +458,22 @@ def _home(w) -> list[tuple]:
         if seen > (.08 if way else .2) and (best is None or v > best[0]):
             best = v, x, z, to % 360, up + 3, None, home.name or "The house at this spot"
     return [(4.6, *best[1:])] if best else []
+
+
+def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
+    """The mountain that somebody asked for, from where one stands to see it (overlook.py): in the middle, its top in the upper third."""
+    if not (m := w.data.get("overlook")):
+        return []
+    (tx, tz, top), best = m["top"], None
+    top -= w.origin_elevation
+    for x, z, f in stood:
+        d, r = math.hypot(tx - x, tz - z), math.hypot(x, z)
+        to = math.degrees(math.atan2(tx - x, z - tz)) % 360
+        up = math.degrees(math.atan2(top - f.eye[1], d))
+        over = float(np.clip((up - f.best[int(_between(f.az, to).argmin()), :np.searchsorted(f.d, .5 * d)].max(initial=-90)) / max(up, 1), 0, 1))  # how much of it nothing hides
+        if r < reach and (best is None or over - .4 * r / reach > best[0]):
+            best = over - .4 * r / reach, x, z, to, float(np.clip(up + 3, 0, 40)), None, m["name"]  # (the look is laid 3 degrees under this)
+    return [(4.7, *best[1:])] if best else []
 
 
 def _name(w, yaw, water, f, held: float = 0) -> str:
@@ -562,7 +597,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
     own = _home(w) if w.data.get("asked") else []
     home = own[0][-1] if own else None
-    for v, x, z, yaw, up, _, name in _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own:
+    for v, x, z, yaw, up, _, name in _falls(w, reach, stood) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own + _mountain(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"),)))
@@ -580,7 +615,10 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if name in names:
             continue
         names.add(name)
-        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round((decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
+        y, pitch = (decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9))
+        if not road and not fall and w.look is None:
+            yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)
+        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)))
         if len(out) == many:
             break
     return out
