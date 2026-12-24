@@ -21,7 +21,9 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const rnd = () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) | 0; const t = Math.imul(seed ^ (seed >>> 13), 3266489917); return ((t ^ (t >>> 16)) >>> 0) / 4294967296; };
   // (nobody plants a spruce in a pavement: it would keep its branches at everyone's knees; and few stand in small gardens, but where all the woods are of them)
   const look = kit.trees.library as unknown as { look?: string }[] | undefined, dark = (k: Kind): boolean => k.kind >= 64 && /spruce|cypress|cedar|fir/.test(look?.[k.kind - 64]?.look ?? ''), leafy = (l: Kind[]): Kind[] => { const f = l.filter((k) => !dark(k)); return f.length ? f : l; };
-  const planted = leafy(street), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
+  // (where its crown begins; what branches at one's knees is no street tree, and what stands in paving had its lower limbs taken off, or grew past them)
+  const foot = (k: Kind): number => (k.kind >= 64 ? (kit.trees.library as unknown as { base?: number }[] | undefined)?.[k.kind - 64]?.base ?? 0.3 : 0.3);
+  const planted = leafy(street).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.75 ? { ...k, share: k.share * 0.2 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
   // woods are not mixed evenly: one kind leads in each part of them
   const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
     let all = 0;
@@ -37,7 +39,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     const [lo, hi] = k.h, wild = Math.max(1, (lo + (hi - lo) * (0.35 * rnd() + 0.65 * Math.sqrt(rnd()))) * size);
     // a forest giant stays small where its roots lie under a town's paving
     // (and what stands in a pavement was tall enough to walk under when it was planted there)
-    const paved = kit.kind !== 'wild' && pent(x, z), h = !paved ? wild : wild > 13 ? 13 + (wild - 13) * 0.3 : hi > 6 ? Math.max(wild, 6.2 + 1.2 * rnd()) : wild;
+    const paved = kit.kind !== 'wild' && pent(x, z), h = !paved ? wild : wild > 13 ? 13 + (wild - 13) * 0.3 : hi > 6 ? Math.min(Math.max(wild, 6.2 + 1.2 * rnd(), Math.min(12, 2.3 / foot(k))), Math.max(1.25 * hi, 7.4)) : wild;
     T.push({ x, z, k, h, r: h * k.r * (0.85 + 0.3 * rnd()) * wide, s: gap, d: x * x + z * z, c: 0.86 + 0.28 * rnd() });
   };
   const H = RINGS[0].half, near = on.classes[0], mid = on.classes[1], M = RINGS[1].half, cls = (x: number, z: number): number => { const e = Math.max(Math.abs(x), Math.abs(z)); return e < H ? near[Math.floor((z + H) * 2) * 2048 + Math.floor((x + H) * 2)] : e < M ? mid[Math.floor((z + M) / 8) * 1024 + Math.floor((x + M) / 8)] : BED; };
