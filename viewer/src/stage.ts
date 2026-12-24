@@ -53,6 +53,8 @@ export class Stage {
   trouble = '';
   /** files for the frame that is being opened, taken by load.ts in there */
   giving: Files | null = null;
+  /** a frame that is open already and waits to be told its world (`early`) */
+  private spare: { frame: HTMLIFrameElement; world: Promise<string | Files>; tell: (w: string | Files) => void } | null = null;
   next: Next | null = null;
   /** the frame that is seen, once it is not the page itself */
   shown: HTMLIFrameElement | null = null;
@@ -111,27 +113,53 @@ export class Stage {
       this.asking = false;
     }
   }
-  private frame(w: string | Files, at: string): Next {
+  private frame(w: string | Files | null, at: string): Next {
+    const spare = this.spare;
+    if (w && spare) {
+      this.spare = null;
+      this.trouble = '';
+      spare.tell(w);
+      return this.awaited(spare.frame, w, at);
+    }
     const doc = this.root.document, frame = doc.createElement('iframe'), here = new URL(this.root.location.href), u = new URL(this.page ?? here.href, here);
     u.search = here.search;
     u.hash = '';
     for (const k of ['photo', 'ride', 'sound', 'day', 'rain', 'when']) u.searchParams.delete(k);
     u.searchParams.set('world', typeof w === 'string' ? w : './');
     u.searchParams.set('joined', '');
+    if (!w) u.searchParams.set('early', '');
     this.giving = typeof w === 'string' ? null : w;
     this.trouble = '';
     frame.allow = 'autoplay; fullscreen; clipboard-write; gamepad';
     frame.title = 'The next place';
     frame.tabIndex = -1;
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;z-index:20;transition:opacity .28s linear';
-    const next: Next = { frame, at, files: typeof w === 'string' ? null : w, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
+    const next = this.awaited(frame, w, at);
     frame.src = u.href;
     doc.body.append(frame);
     return next;
   }
+  private awaited(frame: HTMLIFrameElement, w: string | Files | null, at: string): Next {
+    return { frame, at, files: typeof w === 'string' ? null : w, ready: null, app: new Promise((done) => { this.wait = done; setTimeout(() => done(null as never), 240000); }) };
+  }
+  /** A world is on its way and nobody knows yet which files it has: open its frame now, so that the program is read, the graphics card found and
+   *  what all worlds share laid ready meanwhile. `first` then gives it its files. Not on a phone, which has no room for that beside the making of a draft. */
+  early(): void {
+    if (this.spare || this.q.get('early') === 'off' || matchMedia('(pointer: coarse)').matches) return;
+    let tell!: (w: string | Files) => void;
+    const world = new Promise<string | Files>((f) => { tell = f; });
+    this.spare = { frame: this.frame(null, '').frame, world, tell };
+    this.telling = world;
+  }
+  private telling: Promise<string | Files> | null = null;
+  /** Asked by a frame that was opened early: which world it is to show. */
+  told(): Promise<string | Files> { return this.telling ?? new Promise(() => undefined); }
   /** The first world of a page that shows all of them in frames (site/). It is up to that page to show it. */
   first(w: string | Files, at: string): { frame: HTMLIFrameElement; app: Promise<App | null> } {
+    const { spare } = this;
+    this.spare = null;
     this.close();
+    this.spare = spare;
     const n = this.frame(w, at);
     this.shown = n.frame;
     this.held = n.files;
@@ -140,6 +168,11 @@ export class Stage {
   /** Let go of every world. */
   close(): void {
     this.drop();
+    if (this.spare) {
+      try { (this.spare.frame.contentWindow as unknown as { photocopy?: App } | null)?.photocopy?.quit(); } catch { /* it had not come so far */ }
+      this.spare.frame.remove();
+      this.spare = this.telling = null;
+    }
     const f = this.shown;
     this.shown = null;
     if (!f) return;

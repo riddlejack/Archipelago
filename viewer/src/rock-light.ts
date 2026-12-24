@@ -45,9 +45,14 @@ export class RockLight extends THREE.PhysicalLightingModel {
     const out = normalize(transformNormalToView(wall)).toVar();
     // (what closes a small hollow is its own two sides, which lie half in it themselves: they give back a part of the sky they take, not all of it)
     const sees = clamp(dot(normalView, out).oneMinus().mul(0.5).add(float(open).oneMinus().mul(open).mul(0.5)), 0, 0.75);
-    const there = max(dot(out, lightDirection), 0).mul(0.7).add(0.1).mul(mix(float(ABOUT), float(1), shade)); // some of the wall about has its own shadows on it
+    // (what is turned from the sun lies in its own shade, and that says nothing of the wall about it: the underside of a block on a sunlit wall was as black as a cave)
+    const away = smoothstep(0.1, -0.15, dot(normalView, lightDirection)).mul(0.6), up = transformNormalToView(vec3(0, 1, 0)).toVar();
+    const there = max(dot(out, lightDirection), 0).mul(0.7).add(0.1).mul(mix(float(ABOUT), float(1), max(shade, away))); // some of the wall about has its own shadows on it
     const about = mix(vec3(dot(rock, vec3(0.2126, 0.7152, 0.0722))), rock, TINT);
     reflectedLight.directDiffuse.addAssign(sun.mul(there).mul(sees).mul(about).mul(own).div(Math.PI));
+    // and whatever looks down has the sunlit land or sea at the wall's foot before it, half of it hidden by the wall
+    const below = max(dot(up, lightDirection), 0).mul(max(dot(normalView, up).negate(), 0)).mul(0.5).mul(mix(float(ABOUT), float(1), max(shade, away)));
+    reflectedLight.directDiffuse.addAssign(sun.mul(below).mul(dot(vec3(landAbout), vec3(0.2126, 0.7152, 0.0722))).mul(own).div(Math.PI));
   }
   override indirect(builder: N): void {
     super.indirect(builder);

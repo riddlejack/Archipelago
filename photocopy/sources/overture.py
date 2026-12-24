@@ -110,14 +110,14 @@ class Feature:
         return f"{en} ({own})" if en and en != own and not any("LATIN" in unicodedata.name(c, "") for c in own) else own
 
 
-def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...] | None = None) -> list[Feature]:
-    """Every feature of a type (of some classes only) that touches the square, in world metres."""
+def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...] | None = None, taller: float | None = None) -> list[Feature]:
+    """Every feature of a type (of some classes only, or `taller` than so many metres) that touches the square, in world metres."""
     import pyarrow.compute as pc
     import pyarrow.dataset as ds
     import shapely
     w, s, e, n = frame.bbox(half)
     asked = zlib.crc32(",".join(COLUMNS[ty]).encode())  # what an older version kept may lack a column this one reads
-    key = net.CACHE / "overture" / idx["release"] / f"{ty}{'' if classes is None else '-' + classes[0]}_{w:.5f}_{s:.5f}_{e:.5f}_{n:.5f}_{asked:08x}.parquet"
+    key = net.CACHE / "overture" / idx["release"] / f"{ty}{'' if classes is None else '-' + classes[0]}{'' if taller is None else f'-over{taller:g}'}_{w:.5f}_{s:.5f}_{e:.5f}_{n:.5f}_{asked:08x}.parquet"
     import pyarrow.parquet as pq
     if key.is_file():
         t = pq.read_table(key)
@@ -129,6 +129,8 @@ def query(ty: str, frame: Frame, half: float, idx: dict, classes: tuple[str, ...
         flt = (pc.field("bbox", "xmin") <= e) & (pc.field("bbox", "xmax") >= w) & (pc.field("bbox", "ymin") <= n) & (pc.field("bbox", "ymax") >= s)
         if classes:
             flt &= pc.field("class").isin(list(classes))
+        if taller is not None:
+            flt &= pc.field("height") > taller
         d = ds.dataset(files, filesystem=_fs(), format="parquet")
         cols = [c for c in COLUMNS[ty] if c in d.schema.names]
         try:

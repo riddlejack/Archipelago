@@ -129,7 +129,7 @@ export class Cars {
     const cc = (doc.place.cc ?? '').toUpperCase(), tar = doc.roads?.tar ?? [0.10, 0.098, 0.095];
     this.choice = new Choice(doc, kit.index);
     this.plate = plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates, new Date(doc.time.utc).getUTCFullYear());
-    this.k = shared(sky, this.plate, 0.35 + 1.3 * (doc.traffic?.dirt ?? 0.3), tar);
+    this.k = shared(sky, this.plate, 0.35 + 1.3 * (doc.traffic?.dirt ?? 0.3), tar, cc, doc.place.rc === 'US-NY' ? 4 : 0);
     this.paint = [carMaterial(this.k, false, true), carMaterial(this.k)];
     this.rubber = carMaterial(this.k, true);
     this.glass = glassMaterial(this.k);

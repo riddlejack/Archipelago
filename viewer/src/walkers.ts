@@ -227,6 +227,8 @@ export class Walkers {
    *  A long step is taken at once and shown over the whole of its time (`along`), so nobody halts and jumps. All else is as it was: the same ways, lights, kerbs and corners.
    *  Everybody within EVERY metres takes every step. Pictures taken with `&hold` or `&still` do without this; so does `?walkers=all`. */
   glance: { x: number; z: number; fx: number; fz: number; cos: number; reach: number } | null = null;
+  /** Whether these are the steps that were taken before the street is first seen (street.ts). */
+  warming = false;
   /** seconds in the step that is being taken */
   private dt = DT;
   /** how many tenths of a second somebody's next step may take */
@@ -234,6 +236,8 @@ export class Walkers {
     const g = this.glance;
     if (!g) return 1;
     const dx = k.x - g.x, dz = k.z - g.z, q = dx * dx + dz * dz;
+    // before anybody looks nobody is shown between two steps, and all that counts is that they have come apart and stand where they would
+    if (this.warming) return q < EVERY * EVERY ? 2 : q > g.reach * g.reach || dx * g.fx + dz * g.fz < g.cos * Math.sqrt(q) ? 6 : 3;
     if (q < EVERY * EVERY) return 1;
     return q > g.reach * g.reach ? 6 : dx * g.fx + dz * g.fz < g.cos * Math.sqrt(q) ? 4 : q < FAINT * FAINT ? 2 : 3;
   }

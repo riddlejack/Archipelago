@@ -241,6 +241,9 @@ def line_up(T: np.ndarray, roads: list, hard, pick: np.ndarray, share: np.ndarra
                 h = min(size[0][i] if kind[i] >= 0 else SHAPE[k, 0] * .7 * np.exp(rng.normal(0, .2)), 14)
             if np.isnan(r):
                 r = h * SHAPE[k, 1]
+            if on and on[1] < roads[on[0]][1] + 4 and h < 7 and k not in (PALM, CYPRESS):  # a young one behind a kerb is pruned slim, or nobody gets past it
+                h = max(h, 4.8)
+                r = min(r, .3 * h)
             if on and on[1] < roads[on[0]][1] + .5:
                 x, z = behind(x, z, on[0], roads[on[0]][1], 0)
             if free(x, z, 2.2):
@@ -264,7 +267,7 @@ def line_up(T: np.ndarray, roads: list, hard, pick: np.ndarray, share: np.ndarra
             k = pick[seg[a]] if rng.random() < .88 else rng.choice(len(NAMES), p=others / others.sum())
             if h > SHAPE[k, 0] * 1.5:  # taller than its kind gets: it is another kind
                 k = max(np.flatnonzero(others), key=lambda q: others[q] * (SHAPE[q, 0] * 1.4 > h) + 1e-3 * SHAPE[q, 0])
-            out.append((x, z, min(h, 22), min(max(c, .22 * h), 6.5), k))
+            out.append((x, z, min(h, 22), min(max(c, .22 * h), 6.5 if h > 7 else .32 * h), k))
     if not out:
         return T[keep]
     out = np.array(out, T.dtype if len(T) else np.float32)
