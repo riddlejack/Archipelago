@@ -112,18 +112,35 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const key = (r * 131072 + Math.round(x * 50) + 65536) * 131072 + Math.round(z * 50) + 65536;
     let v = known.get(key);
     if (v !== undefined) return v;
-    const [o, d_] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], e = o < 0 ? -1 : spots[o][4], off = e < 0 ? d_ : Math.abs((x - k.p[e]) * k.p[e + 2] + (z - k.p[e + 1]) * k.p[e + 3]), d = e >= 0 && off < k.p[e + 4] + 1.5 && d_ < off + 4 ? off : d_, // (square to the kerb, as the pavement counts, or between two of its points this would come up through it in waves)
-      out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
+    const [o, d] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
     known.set(key, (v = sq.at.length / 9));
     sq.at.push(x, z, 0.006 + Math.max(0, h - 0.01), x * co + z * si, -x * si + z * co, ...lay_);
     return v;
   };
   let laid = 0;
   const C = 1, lim = half - 8, tri = (r: number, a: number[], b: number[], c: number[]): void => { const t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-3) return; laid += Math.abs(t) / 2; const u = put(a[0], a[1], r), v = put(b[0], b[1], r), w = put(c[0], c[1], r); if (t < 0) sq.index.push(u, v, w); else sq.index.push(u, w, v); };
+  /** How far beyond the outer edge of the nearest pavement a spot lies, and along which kerb; null at its ends and past its corners. */
+  const beyond = (x: number, z: number): [past: number, run: number] | null => {
+    const [o] = nearest(x, z), e = o < 0 ? -1 : spots[o][4];
+    if (e < 0) return null;
+    const [first, many] = k.runs[spots[o][3]], dx = x - k.p[e], dz = z - k.p[e + 1], along = dz * k.p[e + 2] - dx * k.p[e + 3];
+    let best: [number, number] | null = null;
+    for (const f of [e + POINT, e - POINT]) {
+      if (f < first * POINT || f >= (first + many) * POINT) continue;
+      const step = (k.p[f + 1] - k.p[e + 1]) * k.p[e + 2] - (k.p[f] - k.p[e]) * k.p[e + 3], t = Math.abs(step) < 0.05 ? -1 : along / step;
+      if (t > -0.02 && t < 1.02 && k.p[e + 2] * k.p[f + 2] + k.p[e + 3] * k.p[f + 3] > 0.98) best = [dx * k.p[e + 2] + dz * k.p[e + 3] - (k.p[e + 4] + (k.p[f + 4] - k.p[e + 4]) * t), spots[o][3]];
+    }
+    return best;
+  };
   const lay = (x: number, z: number, c: number): void => {
     const pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], whose = [...new Set(pt.map(([a, b]) => runAt(a, b)))];
     if (whose.some((r) => r < 0)) return;
-    const g = clipped(pt, pt.map(([a, b]) => Math.min(smooth(all, a, b) - 0.5, smooth(edge, a, b) + 0.04)));
+    let g = clipped(pt, pt.map(([a, b]) => Math.min(smooth(all, a, b) - 0.5, smooth(edge, a, b) + 0.04)));
+    // (under a pavement only its edge: two sheets a hair apart come up through each other in waves)
+    if (walk[cell(x, z)] || walk[cell(x + c, z)] || walk[cell(x, z + c)] || walk[cell(x + c, z + c)]) {
+      const past = g.map(([a, b]) => beyond(a, b));
+      if (past.every((e) => e && e[1] === past[0]![1])) g = clipped(g, past.map((e) => e![0] + 0.04));
+    }
     for (const r of whose) {
       // (one street's stone meets the next one's along a line, not along the squares of the grid)
       let part = g;
@@ -141,7 +158,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   const B = Math.floor((2 * lim) / (2 * C)), kind = new Uint8Array(B * B), some = new Uint8Array(B * B);
   for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99 && edge[o] > 0.3) whole++; }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99 && edge[o] > 0.3 && !walk[o]) whole++; }
     const X = a * 2 * C - lim, Z = b * 2 * C - lim, who = has === 16 && whole === 16 ? runAt(X, Z) : -1;
     kind[b * B + a] = !has ? 0 : who >= 0 && runAt(X + 2 * C, Z) === who && runAt(X, Z + 2 * C) === who && runAt(X + 2 * C, Z + 2 * C) === who && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
   }
