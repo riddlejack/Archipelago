@@ -1,13 +1,13 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
-import { asides, type Aside } from './sign-words';
+import { GHOSTS, asides, type Aside } from './sign-words';
 import type { WorldDoc } from './load';
 
-export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
+export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'ghost', 'pool'] as const;
 export type Part = (typeof PARTS)[number];
 /** numbers for one thing: x y z yaw, width height depth shear, r g b code, pitch, out from the wall, extra, how far off it is seen + 256 x quarter metres over the ground */
 export const EACH = 16;
@@ -51,7 +51,8 @@ export class Layout {
   private readonly cc: string;
   private readonly shut: number;
   private readonly rails: number[];
-  private readonly escapes = new Set<number>();
+  /** the houses that have a fire escape, by what tells one from another: its back has a record of its own (photocopy/flanks.py) */
+  private readonly escapes = new Set<string>();
   private readonly hung = new Map<string, string>();
   private readonly facts = new Map<number, Facts>();
   private w!: Wall;
@@ -65,8 +66,11 @@ export class Layout {
     this.shut = shutBy(doc);
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
-    for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(rows[r * 16]);
+    for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(this.same(rows[r * 16]));
+    this.painted = (doc.buildings?.shops.length ?? 0) + asidesOf(doc).length;
   }
+  private readonly painted: number;
+  private same(b: number): string { return `${this.F[b * this.stride + 39]}:${this.F[b * this.stride + 33]}:${this.F[b * this.stride + 32]}`; }
   static cell(): Cell { return Object.fromEntries(PARTS.map((p) => [p, [] as number[]])) as Cell; }
 
   // ----------------------------------------------------------------------------------------------------- putting a thing up
@@ -117,6 +121,7 @@ export class Layout {
     const taken = this.fixtures(facet);
     if (w.bays > 0) this.windows(facet, taken);
     if (facet) return;
+    if (w.face === SIDE && !w.bays && w.b >= this.doc.buildings!.count) this.ghost();
     this.courses();
     if (w.low === SHOPS && w.face === FRONT) this.shops();
     if (w.low === LOBBY && w.face === FRONT) this.lobby();
@@ -130,7 +135,7 @@ export class Layout {
     const w = this.w, got = new Uint8Array(Math.max(1, (w.floors + 1) * Math.max(1, w.bays)));
     const mark = (k: number, c0: number, c1: number, v: number): void => { for (let c = Math.max(0, c0); c <= Math.min(w.bays - 1, c1); c++) got[(k + 1) * w.bays + c] = v; };
     if (!facet && w.bays > 0 && w.floors > 0) {
-      const back = w.face === BACK && this.escapes.has(w.b) && w.floors >= 3 && w.floors <= 7 && w.L > 4.5 && this.r(1) < 0.45;
+      const back = w.face === BACK && this.escapes.has(this.same(w.b)) && w.floors >= 3 && w.floors <= 7 && w.L > 4.5 && this.r(1) < 0.45;
       if (w.escape >= 0) this.escape(Math.min(w.escape, w.bays - 1), mark);
       else if (back) this.escape(Math.floor(w.bays / 2), mark);
       if (w.balcony) this.balconies(mark, got);
@@ -239,9 +244,21 @@ export class Layout {
     }
   }
 
+  /** An old trade's name on the bare brick over the next roof. */
+  private ghost(): void {
+    const { w } = this, top = w.first + w.floors * w.storey, k = Math.floor(this.r(71) * GHOSTS.length) % GHOSTS.length, [big, small] = GHOSTS[k];
+    if ((this.cc !== 'US' && this.cc !== 'CA') || w.L < 6.5 || top - w.ground < 9 || this.r(70) > 0.3) return;
+    const long = Math.min(w.L * 0.84, 13), h = Math.min(long / (big.length * 0.62), 1.9), h2 = Math.min(h * 0.5, (long * 0.9) / (small.length * 0.6)), y = top - 1.3 - h - (this.r(72) < 0.5 ? h2 + 0.35 : 0), under = this.r(72) < 0.5;
+    const ground: Rgb = ([[0.03, 0.03, 0.035], [0.05, 0.075, 0.13], [0.16, 0.035, 0.025]] as Rgb[])[Math.floor(this.r(73) * 3) % 3], panel = this.r(74) < 0.55, ink: Rgb = panel || this.r(75) < 0.7 ? [0.72, 0.68, 0.58] : [0.045, 0.04, 0.04];
+    const from = under ? y - h2 - 0.45 : y - 0.2, to = under ? y + h + 0.25 : y + h + h2 + 0.55;
+    if (panel) this.put('ghost', w.L / 2, from, 0.012, Math.min(long + 0.8, w.L - 0.3), to - from, 1, [pack(ground), pack(ground), 1], 0, 200, { code: 0, extra: -1 });
+    this.put('ghost', w.L / 2, y, 0.02, long, h, 1, [pack(ground), pack(ink), 0], 0, 200, { code: h * 0.9, extra: this.painted + 2 * k });
+    this.put('ghost', w.L / 2, under ? y - h2 - 0.2 : y + h + 0.25, 0.02, long, h2, 1, [pack(ground), pack(ink), 0], 0, 200, { code: h2 * 0.9, extra: this.painted + 2 * k + 1 });
+  }
+
   private courses(): void {
     const { w } = this, f = w.f;
-    if (w.face === BACK || f.type === 1 || f.type === 2) return;
+    if (w.face === BACK || f.type === 1 || f.type === 2 || (w.face === SIDE && !w.bays)) return; // (a wall without windows was built against a neighbour, and nobody dresses that)
     if (w.face === FRONT && w.bays > 0 && (f.belts || f.frieze > 0)) this.belts();
     // the line between floors stands out as much as it is drawn strong
     if (f.band >= 0.3 && !(f.band >= 0.9 && f.surround === 1)) for (let k = f.band >= 0.7 && w.face === FRONT ? 1 : 0; k <= w.floors - (w.f.out ? 1 : 0); k++) this.put('moulding', w.L / 2, w.first + k * w.storey, 0, w.L, 0.2, 0.05 + f.band * 0.09, mix(f.wall, f.trim, 0.94), SKIN.stone, 110);

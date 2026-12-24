@@ -10,6 +10,11 @@ const LINES: string[][] = [
 ];
 const SINCE: Record<string, string> = { FR: 'Depuis', BE: 'Depuis', IT: 'dal', ES: 'Desde', PT: 'Desde', MX: 'Desde', AR: 'Desde', DE: 'Seit', AT: 'Seit', CH: 'Seit', NL: 'Sinds', DK: 'Siden', NO: 'Siden', SE: 'Sedan' };
 
+/** What was painted on the bare brick at the side of a house a hundred years ago and never painted out: trades, not firms. The second line of each goes over or
+ *  under the first, smaller. */
+export const GHOSTS: [string, string][] = [['Furniture', 'Carpets & Bedding'], ['Coal & Ice', 'Delivered Daily'], ['Trunks & Bags', 'Manufacturers of'], ['Pianos', 'Sold on Easy Terms'], ['Paints & Oils', 'Wholesale'],
+  ['Lofts to Let', 'Light on Three Sides'], ['Uniforms', 'Caps & Badges'], ['Hay & Feed', 'Horses Boarded'], ['Fine Hats', 'For Gentlemen'], ['Storage', 'Fireproof'], ['Buttons', 'Ribbons & Lace'], ['Rooms', 'By Day or Week']];
+
 export interface Aside { shop: number; text: string }
 
 /** One or two lines for some of the shops: `r(shop, k)` gives chances from 0 to 1, always the same. */
