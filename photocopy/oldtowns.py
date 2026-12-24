@@ -158,7 +158,7 @@ TOWNS = (
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2),), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),
     # --- the middle of Europe
-    O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
+    O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0), (51.5330, 9.9350, .75), (51.9060, 10.4270, .9), (50.8090, 8.7700, .6), (51.8340, 10.7850, .9), (51.4160, 9.6520, .6), (51.8170, 9.8680, .6), (48.5200, 9.0550, .6), (48.7420, 9.3070, .6), (49.1120, 9.7370, .6)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
     O("at-salzburg", ((47.8000, 13.0450, 2.2), (47.2680, 11.3930, 1.5), (47.0710, 15.4380, 1.5)), "city", "Salzburg", "town of the middle 1", "town of the middle 5; gruenderzeit 1", 10.0, 5),
     O("ro-transylvania", ((46.2190, 24.7920, 3.0), (45.7980, 24.1520, 3.0), (45.6410, 25.5890, 3.0))),
     O("fr-sarlat", ((44.8900, 1.2160, 12.0), (44.8000, 1.6180, 5.0), (44.4480, 1.4410, 2.0)), "town", "the golden stone of Perigord", "perigord house 1", "perigord house 1", 7.0),
@@ -181,7 +181,7 @@ TOWNS = (
     O("cn-lijiang", ((26.8720, 100.2340, 4.0), (25.6930, 100.1630, 2.5), (27.8190, 99.7060, 2.0), (27.9490, 109.6010, 2.0)), "town", "Lijiang", "snow mountain house 1", "snow mountain house 1", 8.0, 3),
     O("cn-lhasa", ((29.6530, 91.1320, 4.0),), "town", "Lhasa", "lhasa house 1", "lhasa house 1", 0, 4),
     O("cn-huizhou", ((31.3170, 120.6250, 2.5), (30.7450, 120.4900, 2.0), (31.1140, 120.8500, 1.5), (31.1100, 121.0550, 1.5))),
-    O("jp-takayama", ((36.1420, 137.2590, 1.2), (36.5720, 136.6660, 1.0), (34.6780, 135.8300, .8)), "town", "the old streets of Takayama and Kanazawa", "machiya 4; machiya plaster 2", "machiya 3; machiya plaster 2; japan house 1", 6.0, 3),
+    O("jp-takayama", ((36.1420, 137.2590, 1.2), (36.5720, 136.6660, .8), (36.5640, 136.6500, .45), (34.6780, 135.8300, .8)), "town", "the old streets of Takayama and Kanazawa", "machiya 4; machiya plaster 2", "machiya 3; machiya plaster 2; japan house 1", 6.0, 3),
     O("kr-hanok", ((35.8150, 127.1530, .9), (37.5825, 126.9850, .6), (35.8350, 129.2100, 1.5)), "town", "the hanok quarters", "hanok 1", "hanok 4; painted concrete 1", 0, 3),
     O("vn-hoi-an", ((15.8780, 108.3290, 2.0),), "town", "Hoi An", "yellow shophouse 1", "yellow shophouse 1", 6.0, 3),
     # --- Africa's south, the Americas

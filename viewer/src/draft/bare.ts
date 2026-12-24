@@ -2,6 +2,8 @@
 // swells as high as its houses, and its streets run up and down them. What the lowest points round about say is the ground is taken there
 // (photocopy/sources/dem.py `bare` does the same for a surveyed world).
 import type { Land, Shape } from './plot';
+import { blur, distance } from './raster';
+import { fill } from './roads-field';
 
 const N = 512, HALF = 4096, CELL = 16; // on the middle square, two cells of it to one
 
@@ -60,4 +62,23 @@ export function bare(lands: Land[], houses: Shape[], reach: number): number {
     if (w > 0.01) { const d = (v[q] - at(low, x, z) - 0.3) * w; v[q] -= d; if (d > most) most = d; }
   }
   return most;
+}
+
+/** Where a laser flew, what it could not see is the ground under a house: there the survey runs straight from one side to the other, and that guess begins a
+ *  step or two before the wall. With a park lower down behind the houses their pavement tips over toward the doors. So the last steps up to a wall, and the
+ *  first under it, lie as the ground does a few steps out. Gives back how many square metres were set right. */
+export function doorsteps(land: Land, houses: Shape[]): number {
+  const { h, n, half } = land, roof = new Uint8Array(n * n);
+  for (const s of houses) if (s.kind === 3) fill(s.p, half, n, (j, a, b) => { roof.fill(1, j * n + a, j * n + b + 1); });
+  const out = distance((o) => roof[o] === 1, n, land.cell, 4), sure = Float32Array.from(out, (d) => (d > 2.6 ? 1 : 0)), sum = Float32Array.from(sure, (v, o) => v * h[o]);
+  blur(sure, n, 2); blur(sum, n, 2);
+  let set = 0;
+  for (let o = 0; o < n * n; o++) {
+    if (out[o] > 2.6 || sure[o] < 0.02) continue;
+    const y = sum[o] / sure[o], d = y - h[o];
+    // (a wall that holds back a slope is no guess)
+    if (Math.abs(d) < 0.12 || Math.abs(d) > 2.5) continue;
+    h[o] = y; set++;
+  }
+  return set;
 }
