@@ -1357,6 +1357,7 @@ def raise_all(w, log) -> None:
     scan = w.data["scans"][0]
     if home and home.plot and (scan is None or not scan.measured.any()):
         raw = vernacular.plots(raw, home, said)
+        raw = [r for r in raw if not said.get(r[0]["id"], {}).get("gone")]  # it was named by the pieces that a large outline is cut into here
     houses = len(raw)
     for t in landmarks.things(w, raw):  # statues, fountains, town walls and towers that are no building
         if t.what in ("statue", "fountain", "obelisk", "column") and things.covered(w, t.poly, (t.props.get("names") or {}).get("primary")):

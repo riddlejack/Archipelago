@@ -432,10 +432,10 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
             continue
         over = [float(e[1] - np.ravel(world.height(e[0], e[2]))[0]) for e in E]
         level = abs(E[1][1] - E[0][1]) < 0.3 * long
-        if not by_hand and (max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 0.9 or max(over) < 1.8 and rad.max() > 1.55 * rad.min())):  # a bank of grass, the kerb
+        if not by_hand and (max(over) < 0.55 or level and rad.mean() > 0.08 and (max(over) < 1.25 or max(over) < 1.8 and rad.max() > 1.55 * rad.min())):  # a bank of grass, the kerb
             continue
         hue = np.median((strip * gain).reshape(-1, 3), 0)
-        if not by_hand and hue[1] > .95 * hue[0] and hue[1] > 1.3 * hue[2]:  # no wood is green: stalks and brush in a row
+        if not by_hand and (hue[1] > .95 * hue[0] and hue[1] > 1.3 * hue[2] or hue[1] > .9 * hue[0] and hue[0] > 1.8 * hue[2]):  # no wood is green, nor straw: stalks and brush in a row
             continue
         # a foot in the grass, or past the edge of the photo, stands on the ground all the same
         on_past = _foot(E, not by_hand and bool(s.cut[0]), world)

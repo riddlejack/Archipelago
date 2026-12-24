@@ -200,7 +200,15 @@ export function faceOf(f: FaceOf): number[] {
   let row = 0;
   const add = (k: number): void => { if (k) for (let i = 0; i < WAYS; i++) w[i] += who[row * WAYS + i] * k; row++; };
   for (let r = 0; r < 3; r++) for (let g = 0; g < 2; g++) for (let a = 0; a < 4; a++) for (let b = 0; b < 3; b++) add(f.build[r] * (g ? 1 - male : male) * age[a] * thick[b]);
-  for (const [, usual] of doc.luck) add(clamp(f.luck() * usual * 1.25, -1, 1));
+  // a mouth keeps its distance from the nose: one low under a short nose is what makes a mask of a face
+  let nose = 0;
+  for (const [name, usual] of doc.luck) {
+    let k = clamp(f.luck(), -2, 2);
+    if (name === 'noseLong') nose = k; else if (name === 'mouthLow') k = 0.35 * k + 0.5 * nose - 0.15;
+    // drawn back, a brow leaves a hollow across the forehead, dark in any sun from above
+    else if (name === 'browOut' && k < 0) k *= 0.25;
+    add(clamp(k * usual * 1.25, -1, 1));
+  }
   const q = (i: number) => Math.round(clamp(w[i] * 0.5 + 0.5) * 4094);
   return Array.from({ length: WAYS / 2 }, (_, i) => q(i * 2) + q(i * 2 + 1) * 4096);
 }

@@ -73,7 +73,7 @@ blackbrush | Coleogyne ramosissima | sage | #62634d | .3-.9 | 1 | S.22 T.08 R.03
 fourwing saltbush | Atriplex canescens | saltbush | #7f8574 | .4-1.4 | 1 | S.11 T.06 G.05 A.012 | coplateau! mojave:.5 sagebrush:.4 shortgrass:.5 chihuahua:.6 sonoran:.3 | e=0-2300
 shadscale | Atriplex confertifolia | saltbush | #7b7d69 | .25-.7 | 1 | S.16 T.09 G.03 | sagebrush:.4 coplateau:.6 mojave:.4 | e=600-2100
 sand sagebrush | Artemisia filifolia | rabbitbrush | #717a68 | .5-1.2 | 1 | A.07 S.05 T.03 | coplateau:.5 shortgrass:.8 chihuahua:.4 | e=600-2000
-Mormon tea | Ephedra viridis | broom | #5d6f42 | .4-1.2 | 1 | S.05 R.03 T.03 A.02 | coplateau:.8 mojave:.7 arizona:.2 | bloom=#b9a94e@4-5 slope=58
+Mormon tea | Ephedra viridis | broom | #5d6f42 | .4-1.2 | 1 | S.05 R.03 T.03 A.02 | coplateau:.8 mojave:.7 arizona:.2 | slope=58
 narrowleaf yucca | Yucca angustissima | rosette | #69755a | .3-.7 | .9 | S.04 A.04 T.03 G.012 | coplateau:.7 | e=900-2200
 claret cup cactus | Echinocereus triglochidiatus | barrel | #55684a | .15-.35 | 1.3 | R.03 S.025 T.012 | coplateau:.6 arizona:.6 mojave:.3 chihuahua:.4 | bloom=#cf2f22@4-6 e=700-2700 slope=62
 plains prickly pear | Opuntia polyacantha | pricklypear | #62704c | .10-.30 | 1.4 | S.07 T.05 G.03 R.03 | coplateau shortgrass! sagebrush:.4 | bloom=#ddc032@5-7 e=300-2500
