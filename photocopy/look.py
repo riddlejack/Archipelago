@@ -192,7 +192,7 @@ def inside(w, t: dict) -> str | None:
     return None
 
 
-def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: int = 3, wait: float = 240) -> tuple[Path, list[str]]:
+def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: int = 3, wait: float = 240, stand: list[str] = ()) -> tuple[Path, list[str]]:
     """One picture of what the file changes, and a few lines about it. `of`: only the touches whose words hold this; `at`: views as `still` has them."""
     from . import place, referee, sketch
     from .__main__ import load
@@ -216,7 +216,13 @@ def look(f: Path, out: Path, of: str | None = None, at: list[str] = (), most: in
     shared = [t for p in earth.near(*q["at"], 600, home) if earth.apart(p["at"], q["at"]) > 1 or p["name"] != q["name"] for t in p["touches"]]
     wrong = lay(w, shared + q["touches"])
     shown = [t for t in some if earth.kind(t) not in WAITS]
-    if at:
+    if stand:
+        spots = []
+        for s in stand:
+            la, lo, yaw, up, tilt = [float(v) for v in s.split(",")] + [1.65, 0.0][max(len(s.split(",")) - 3, 0):]
+            x, z = (float(v) for v in w.frame.xz(la, lo))
+            spots.append([x, w.footing(x, z) + up, z, yaw, tilt, 55.0])
+    elif at:
         spots = [[float(v) for v in s.removeprefix("at=").split(",")] for s in at]
     else:
         views, _, _ = referee.stands(w, shown or some, None if of or not q.get("view") else q["view"], most=most + 3 if of else most)
