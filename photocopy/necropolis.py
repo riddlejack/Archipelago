@@ -15,11 +15,12 @@ import re
 import numpy as np
 import shapely
 
-from . import kit as K, pyramid
+from . import kit as K, pyramid, teocalli
 from .buildings import BLANK
 
 LANDS = {"EG", "SD"}
 PYRAMID = re.compile(r"(?i)^(the )?([\w'’-]+ ){0,2}pyramid( of\b.*| [IVX]+)?$|^هرم\b|^pyramide\b")
+STEPS = re.compile(r"(?i)\bstep(ped)? pyramid|djoser|zoser|زوسر|المدرج")  # the first of them all, six benches one on the other
 TOMB = re.compile(r"(?i)\b(tomb|mastaba)\b|مصطبة|مقبرة|معبد|\btemple\b")
 STONE, TEMPLE = "#b3a083", "#ac9a80"
 REACH = 1500  # metres from a pyramid that a cemetery's tombs may lie
@@ -28,6 +29,12 @@ REACH = 1500  # metres from a pyramid that a cemetery's tombs may lie
 def _name(f) -> str:
     n = f.props.get("names")
     return str((n.get("primary") if isinstance(n, dict) else n) or getattr(f, "name", None) or "")
+
+
+def _called(f) -> str:
+    """Its English name if the map has one."""
+    n = f.props.get("names")
+    return str((dict(n.get("common") or []).get("en") if isinstance(n, dict) else None) or _name(f))
 
 
 def _box(q) -> tuple[np.ndarray, np.ndarray, np.ndarray, float, float]:
@@ -66,7 +73,7 @@ def take(w, cc: str, gone: list) -> list:
                 continue
             for q in getattr(f.geom, "geoms", [f.geom]):
                 if q.geom_type == "Polygon" and q.area > 8:
-                    done.append({"kind": kind, "poly": shapely.make_valid(q), "tall": p(f).get("height"), "name": _name(f)})
+                    done.append({"kind": kind, "poly": shapely.make_valid(q), "tall": p(f).get("height"), "name": _name(f), "called": _called(f)})
     # an outline drawn inside another is a part of it told twice
     w.data["tombs"] = done
     out = {id(f) for f in peaks + temples + tombs}
@@ -85,7 +92,7 @@ def level(w) -> None:
     """The ground a pyramid stands on, brought to one height before anything is built. Its builders cut the rock level to a hand's breadth; the survey has the pyramid itself in it,
     as a hill of 30 m where its middle is, and it stood on top of that like a hat."""
     from . import things
-    spots = [q["poly"] for q in w.data.get("tombs") or [] if q["kind"] == "pyramid"]
+    spots = [q["poly"] for q in w.data.get("tombs") or [] if q["kind"] in ("pyramid", "teocalli")]
     for t in things.said(w):
         for p in t["parts"] if isinstance(t.get("parts"), list) else []:
             if isinstance(p, dict) and p.get("is") == "pyramid" and len(p.get("at", ())) == 0:
@@ -110,6 +117,11 @@ def level(w) -> None:
 def feet(w) -> list:
     """The ground they stand on."""
     return [q["poly"] for q in w.data.get("tombs") or []]
+
+
+def dug(w) -> list:
+    """Those of the desert's cemeteries alone, where nothing grows: round the pyramids of Mexico lies grass."""
+    return [q["poly"] for q in (getattr(w, "data", None) or {}).get("tombs") or [] if q["kind"] not in ("teocalli", "stage")]
 
 
 def _noise(rng, shape, size: float) -> np.ndarray:
@@ -218,7 +230,7 @@ def stand(w, out) -> int:
     for q in w.data.get("tombs") or []:
         poly = q["poly"]
         c = poly.centroid
-        if q["kind"] == "pyramid" and things.covered(w, poly) or not w.grids[1].contains(c.x, c.y, 50):
+        if q["kind"] in ("pyramid", "teocalli", "stage") and things.covered(w, poly) or not w.grids[1].contains(c.x, c.y, 50):
             continue
         rng = np.random.default_rng(int(abs(c.x * 13 + c.y * 7) * 10))
         M = K.Kit()
@@ -227,7 +239,13 @@ def stand(w, out) -> int:
             tall = float(q["tall"] or .62 * lb)
             sunk = float(np.min(w.height(*np.asarray(poly.exterior.coords)[:, :2].T)))
             part = {"is": "pyramid", "of": "weathered", "colour": "#a8947a", "size": [round(la, 1), round(lb, 1)], "tall": max(tall, .55 * lb), "now": .72 * max(tall, .55 * lb), "rough": 1.6, "rubble": .8, "which": int(rng.integers(90))}
+            if STEPS.search(q["name"]):
+                part |= {"tall": max(tall, .55 * lb) * 1.12, "now": max(tall, .55 * lb), "steps": 6, "rough": 1.2, "rubble": .4}
             M = things.moved(things.make([part]), math.degrees(math.atan2(a[1], a[0])) % 90, (c.x, sunk, c.y))
+        elif q["kind"] in ("teocalli", "stage"):
+            parts, turn, at = teocalli.told(w, q)
+            sunk = float(np.min(w.height(*np.asarray(poly.exterior.coords)[:, :2].T)))
+            M = things.moved(things.make(parts), turn, (float(at[0]), sunk, float(at[1])))
         else:
             _bench(M, w.height, q, rng)
         if not M.P:
@@ -237,3 +255,61 @@ def stand(w, out) -> int:
         if w.grids[0].contains(c.x, c.y, 0) and math.hypot(c.x, c.y) < 260:
             w.data.setdefault("in_the_way", []).extend(things.in_the_way(M, w.height))
     return n
+
+
+def views(w, reach: float) -> list[tuple]:
+    """Where to stand before a pyramid: the whole of it over open sand, from off a corner, so that one side is lighter than the other. Rows as views.py takes them.
+    The heights know none of it, since `level` took the survey's hill away, and so nobody would look there."""
+    from . import geo, sight, things
+    out, sun = [], geo.sun(w.frame.lat, w.frame.lon, w.when)
+    # nobody wants the corner of a house in it, nor to look along the top of a wall
+    walls = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])] + [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("wall", "retaining_wall", "fence")])
+    T = w.data.get("trees")
+    T = T[np.hypot(T[:, 0], T[:, 2]) < 3 * reach] if T is not None and len(T) else np.zeros((0, 12))
+    for q in w.data.get("tombs") or []:
+        c = q["poly"].centroid
+        far = math.hypot(c.x, c.y)
+        if q["kind"] not in ("pyramid", "teocalli") or things.covered(w, q["poly"]) or far > 2.5 * reach or q["poly"].area < 150:
+            continue
+        o, a, b, la, lb = _box(q["poly"])
+        tall, half, best = max(float(q["tall"] or .62 * lb), .55 * lb), math.sqrt(la * lb) / 2, None
+        tall *= 1 if STEPS.search(q["name"]) else .72
+        stairs = None
+        if q["kind"] == "teocalli":
+            (first, *more), turn, _ = teocalli.told(w, q)
+            tall, stairs = max([first["tall"], *(p["at"][1] + p["size"][1] for p in more if p["is"] == "block")]), np.array(things._turned(*teocalli.SIDES[first["stairs"]["sides"][0]], turn))
+        others = shapely.union_all([t["poly"].buffer(4) for t in w.data["tombs"] if t is not q])
+        foot, some = float(w.height(c.x, c.y)[0]), []
+        for az in range(0, 360, 15):
+            to = np.array([-math.sin(math.radians(az)), math.cos(math.radians(az))])  # from there to its middle
+            corner = min(abs(float(to @ a)), abs(float(to @ b)))  # 0 square before a side, .71 on a corner
+            for d in half + tall * np.array([.9, 1.3, 1.7, 2.2, 2.8]) + 6:
+                x, z = c.x - to[0] * d, c.y - to[1] * d
+                if not w.grids[0].contains(x, z, 8) or math.hypot(x, z) > max(reach, 1.4 * d) or shapely.contains_xy(others, x, z) or len(walls.query(shapely.Point(x, z), predicate="dwithin", distance=14)):
+                    continue
+                between = shapely.LineString([(x, z), (c.x, c.y)]).intersection(others).length / d
+                up = math.degrees(math.atan2(foot + tall - float(w.height(x, z)[0]) - 1.65, d))
+                v = 5.0 + 1.0 * math.exp(-((up - 21) / 9) ** 2) + .5 * min(corner / .45, 1) - .8 * min(between * 4, 1) + .5 * min(tall / 60, 1) - .5 * far / reach
+                if sun[0] > 0:  # with the sun behind one's shoulder
+                    v += .4 * math.cos(math.radians(az - sun[1]))
+                if stairs is not None:  # a pyramid with stairs is looked at from where they come down
+                    v += 1.8 * max(-float(to @ stairs), 0)
+                some.append((v, float(x), float(z), math.degrees(math.atan2(to[0], -to[1])) % 360, up / 2 + 1, to))
+        for v, x, z, yaw, up, to in sorted(some, key=lambda r: -r[0])[:16]:  # what lies between is looked at only from the likeliest
+            side = np.array([-to[1], to[0]]) * half * .7
+            P = np.array([[c.x + side[0] * j - to[0] * half * (1 - k), foot + tall * k, c.y + side[1] * j - to[1] * half * (1 - k)] for j in (-1, 0, 1) for k in (.06, .3, .7)])
+            eye = np.array([x, float(w.height(x, z)[0]) + 1.65, z])
+            free = sight.fan(w, eye, yaw - 45, yaw + 45, 1, far=600, start=3).sees(P, 1.0)
+            if len(T):  # a crown on the way to it hides it, unless one looks through under the leaves
+                line = P - eye
+                t = np.clip(((T[:, None, 0] - x) * line[:, 0] + (T[:, None, 2] - z) * line[:, 2]) / (line[:, 0] ** 2 + line[:, 2] ** 2), 0, .97)
+                off = np.hypot(x + t * line[:, 0] - T[:, None, 0], z + t * line[:, 2] - T[:, None, 2])
+                y = eye[1] + t * line[:, 1] - T[:, None, 1]
+                free = free & ~((off < .85 * T[:, None, 4]) & (y > .15 * T[:, None, 3]) & (y < T[:, None, 3])).any(0)
+            seen = float(free.mean())
+            v += 2.4 * (seen - 1)
+            if best is None or v > best[0]:
+                best = v, x, z, yaw, up, None, q["called"] or "The pyramid"
+        if best:
+            out.append(best)
+    return sorted(out, key=lambda r: -r[0])[:3]

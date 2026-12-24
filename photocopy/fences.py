@@ -325,14 +325,14 @@ LID = dict(brick=(.04, .07), plaster=(.04, .06), white=(0, 0), concrete=(0, 0), 
 
 def things(w):
     """(outline, tags) of each piece of wall, for landmarks.py: they are raised with the houses and wear what houses wear."""
-    from . import embank, necropolis
+    from . import embank, necropolis, teocalli
     rock = [g for g in w.data.get("grounds") or [] if g["laid"] == "rock"]
     for q in plan(w):
         if q["sort"] not in WALLS:
             continue
         cut_ = embank.dressed_as(w, shapely.LineString(q["line"])) if q["sort"] in ("drystone", "stone") else {}
         if not cut_ and w.data.get("tombs") and q["sort"] in ("drystone", "stone"):
-            cut_ = {"stone": necropolis.STONE, "dressed": True}  # new walls round old tombs, of sawn blocks from the same quarries
+            cut_ = {"stone": teocalli.colour(w) if any(t["kind"] == "teocalli" for t in w.data["tombs"]) else necropolis.STONE, "dressed": True}  # new walls round old tombs, of sawn blocks from the same quarries
         elif not cut_ and q["sort"] in ("drystone", "stone") and (on := [g for g in rock if shapely.LineString(q["line"]).intersects(g["geom"])]):
             cut_ = {"stone": on[0].get("colour") or necropolis.STONE, "dressed": True}  # on a famous rock the walls are footings of old buildings and edges of terraces, squared and knee-high
             q["top"] = np.minimum(q["top"], np.asarray(q["foot"]) + .75)
