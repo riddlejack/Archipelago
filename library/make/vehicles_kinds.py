@@ -181,7 +181,7 @@ def lamps(k: Build, d):
             for mat, p, *o in g.get("panes", []):
                 k.flush(W(shape(p) ^ grow(c, -.003), .5, .1), mat)
             for kind, u, y, r, *o in g.get("bits", []):
-                k.flush(W(CS.circle(r, 7).translate((u, y)) ^ grow(c, -.003), .5, .1), (o[2] if len(o) > 2 and o[2] else o[1]) if kind == "round" else "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
+                k.flush(W(CS.circle(r, 14 if kind == "round" else 7).translate((u, y)) ^ grow(c, -.003), .5, .1), (o[2] if len(o) > 2 and o[2] else o[1]) if kind == "round" else "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
             if not rear:  # without glass over it a lamp is two dots in a hole
                 k.cover(cut, "lens", -.002)
             continue

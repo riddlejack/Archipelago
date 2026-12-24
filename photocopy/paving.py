@@ -716,6 +716,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
         alike.setdefault((told[id(s)], round(surface.width_of(s), 1)), []).append(s)
     tuck = .04 if not h.poured or len(h.walk) > 1 or h.walk[0][0] != CONCRETE else -.29  # under the kerb, or just under the poured channel's lip
     inner = plan.asphalt.buffer(tuck) if setts and getattr(plan, "asphalt", None) is not None else None
+    soil_ = shapely.union_all(w.data["beds"]) if w.data.get("beds") else None
     whole = [(q, wide, laid, by[0]) for (laid, wide), by in alike.items() for g in [shapely.line_merge(shapely.union_all([shapely.force_2d(s.geom) for s in by]))] for q in getattr(g, "geoms", [g])]
     for k, (way, wide, laid, s) in enumerate(whole):
         half, u = wide / 2 + (tuck if s in plan.kerbed else .04), _seed(s)
@@ -762,6 +763,10 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                     for i, j in ((0, 1), (n - 1, n - 2)):  # the last lies along the very edge of what it opens into
                         side[i] = max(side[i], side[j])
                     side[:] = np.minimum(side, ndimage.grey_opening(side, 3, mode="nearest") + .3)
+            if soil_ is not None:  # and nowhere into the foot of a planted bed
+                for side, d in ((a, -1), (b, 1)):
+                    q = shapely.distance(shapely.points(at), shapely.intersection(shapely.linestrings(np.stack([at, at + out * (d * side[:, None])], 1)), soil_))
+                    side[:] = np.where(q > half * .4, np.fmin(side, q + .03), side)
             row = np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)])
             for tip, by in ((0, 1), (n - 1, n - 2)) if tuck < 0 else ():
                 # bricks are held at their end by a band poured across the street
@@ -773,7 +778,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                     mid, o = np.stack([at[tip], at[tip] + (at[by] - at[tip]) * f]), ends[:, 2:4]
                     reach = np.array([[_clear(mid[i], o[i] * d, half + 9, inner) for i in (0, 1)] for d in (-1, 1)])
                     if (reach[:, 1] > half - 1).all():
-                        reach[:, 0] = np.clip(reach[:, 0], reach[:, 1] - .3, reach[:, 1] + .5)
+                        reach[:, 0] = np.clip(reach[:, 0], reach[:, 1] - .3, reach[:, 1] + 2.5)
                         ends[:, :2], ends[:, 4] = mid - o * reach[0][:, None], reach.sum(0)
                     row[tip] = ends[1]
                     bands.append((ends if tip == 0 else ends[::-1], u))
@@ -785,7 +790,8 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                             continue
                         p, q = np.array(end[:2]), float(end[4])
                         foot, far = mid[1] + o2 * A, mid2 + out[by] * d * w_
-                        lay_ = [np.array([*(p if d < 0 else foot), *o2, abs(B - A), end[5], end[6], 0]), np.array([*(far - o2 * (.02 if d > 0 else 0)), *o2, .02, end[5], end[6], 0])]
+                        under = .3  # it goes on under the last bricks
+                        lay_ = [np.array([*(p if d < 0 else foot - o2 * under), *o2, abs(B - A) + under, end[5] - .006, end[6], 0]), np.array([*(far - o2 * (under if d > 0 else 0)), *o2, under, end[5] - .006, end[6], 0])]
                         bands.append((np.stack(lay_ if tip == 0 else lay_[::-1]), u))
                         row[tip, :2], row[tip, 4] = (foot if d < 0 else row[tip, :2]), row[tip, 4] - abs(B - A)
                         end = row[tip].copy()

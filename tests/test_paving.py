@@ -275,3 +275,38 @@ def test_old_london_is_paved_with_york_stone_and_its_suburbs_with_slabs():
     assert at(51.5128, -.1235).walk[0][0] == paving.STONE
     assert at(51.59, -.33) is paving.HABITS["GB"]
     assert paving.habit(SimpleNamespace(place=dict(cc="GB"))) is paving.HABITS["GB"]
+
+
+def test_no_two_rows_of_slabs_cross_round_a_tight_corner():
+    """A pavement broader than the corner's radius: every row ends where it meets the next."""
+    w = town("US")
+    w.data["near"]["building"] = [Feature(shapely.box(min(sx * 9.2, sx * 30), min(sz * 9.2, sz * 30), max(sx * 9.2, sx * 30), max(sz * 9.2, sz * 30)), {"id": f"{sx}{sz}"}) for sx in (1, -1) for sz in (1, -1)]
+    paving.lay(w)
+    crossed = 0
+    for first, n, *_ in w.data["kerb_runs"]:
+        k = w.data["kerbs"][first:first + n].astype(float)
+        if n > 3 and k[:, 10].max() > .05:
+            rows = shapely.linestrings(np.stack([k[:, :2], k[:, :2] + k[:, 2:4] * (k[:, 4:5] - .15)], 1))
+            crossed += int(shapely.crosses(rows[:-1], rows[1:]).sum())
+    assert len(w.data["kerbs"]) and not crossed
+
+
+def test_a_wall_that_holds_nothing_up_is_none():
+    line = np.array([[0., 5.], [12., 5.]])
+    wall = lambda high: (line, np.full(2, high), np.zeros(2), False, False)
+    flat = SimpleNamespace(data={"embanked": [wall(1.6)]}, height=lambda x, z: np.zeros(len(x)))
+    paving._unheld(flat)
+    assert flat.data["embanked"] == []
+    bank = SimpleNamespace(data={"embanked": [wall(1.6)]}, height=lambda x, z: np.where(np.asarray(z) > 5, 1.6, 0.))
+    paving._unheld(bank)
+    assert len(bank.data["embanked"]) == 1
+
+
+def test_the_ground_lies_under_every_tread():
+    n = 81
+    at, y = np.column_stack([np.linspace(0, 20, n), np.zeros(n)]), np.linspace(0, 5, n)
+    faces = []
+    M = SimpleNamespace(face=lambda pts, normal, kind, uv=None: faces.append((np.array(pts), normal)), box=lambda *a: None)
+    stairs.flight(SimpleNamespace(tags=dict(run=(at, np.tile([0., 1.], (n, 1)), y), wide=2.6), seed=3), M, None, np.random.default_rng(0))
+    treads = [p for p, m in faces if m[1] == 1 and np.ptp(p[:, 0]) > .1 and np.ptp(p[:, 2]) > 2]
+    assert len(treads) > 20 and all((p[:, 1] >= np.interp(p[:, 0], at[:, 0], y) - 1e-6).all() for p in treads)

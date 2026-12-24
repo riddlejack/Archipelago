@@ -159,10 +159,10 @@ def bus():
         for z in (1.2, .0, -1.2):
             out.append((box(.006, .05, 1.1, 0, at=(x + .001, .52, z * 1.0)), "gap", False, NEAR))
         # behind: a bumper of black rubber, latches and hinges on the engine's door, lamps along the roof, tape that shines back
-        out.append((box(2.40, .23, .12, .035 if near else 0, at=(0, .505, zr - .005)), "plastic", True, MID))
-        out.append((box(2.30, .012, .13, 0, at=(0, .505, zr - .005)), "gap", True, NEAR))
+        out.append((M.batch_hull([box(1.96, .23, .10, .03 if near else 0, at=(0, .505, zr - .01)), box(2.36, .23, .12, .03 if near else 0, at=(0, .505, zr + .10))]), "plastic", True, MID))
+        out.append((box(1.90, .012, .11, 0, at=(0, .505, zr - .01)), "gap", True, NEAR))
         for e in (-1, 1):
-            out.append((box(.30, .05, .006, 0, at=(e * .98, .565, zr - .067)), "tail", True, NEAR))
+            out.append((box(.26, .05, .006, 0, at=(e * .80, .565, zr - .062)), "tail", True, NEAR))
             out.append((box(.05, .11, .022, .005 if near else 0, at=(e * .80, 1.02, zr - .004)), "steel", True, NEAR))
             out.append((box(.14, .035, .03, .006 if near else 0, at=(e * .55, 1.985, zr - .008)), "plastic", True, NEAR))
             out.append((box(.09, .035, .03, .008 if near else 0, at=(e * 1.02, 2.90, zr + .06)), "tail_lit", True, MID))
@@ -180,13 +180,13 @@ def bus():
     d = coach("bus", 2017, zf=zf, zr=zr, axle=(2.95, -2.95), r=.48, tw=.29, half=half, H=H, sill=.33, belt=belt, head=head, lean=.20, power=5, grid=.02, most=.5, tris=(500, 1100, 3600), wheels=["w_truck"],
               cabin=(zf - .10, zr + 1.0, .72), liner=2.25, band=band_, panes=panes,
               screens=[("front", [(-1.13, 1.08), (1.13, 1.08), (1.13, 2.30), (.9, 2.36), (-.9, 2.36), (-1.13, 2.30)], .14, "glass", .05), ("rear", [(-.62, 2.20), (.98, 2.20), (.98, 2.66), (-.62, 2.66)], .06, "tinted", .02)],
-              patches=[("nose", rect(-.2, 2.42, 1.5, 2.80), 0, "gloss", 0), ("nose", rect(-.3, .2, 1.8, .60), 0, "paint2", 0), ("side", rect(6, .2, -6.5, .60), 0, "paint2", 0), ("side", rect(5.02, 2.74, -5.85, 2.94), 0, "paint2", 0), ("tail", rect(-.3, .2, 1.8, .60), 0, "paint2", 0), ("tail", poly([(-.2, 2.13), (1.10, 2.13), (1.10, 2.73), (-.2, 2.73)], .07), 0, "gloss", 0)] + [("side", rect(-4.5 - i * .001, .74 + i * .07, -5.2, .775 + i * .07), 0, "gap", .01) for i in range(5)],
+              patches=[("nose", rect(-.2, 2.42, 1.5, 2.80), 0, "gloss", 0), ("nose", rect(-.3, .2, 1.8, .60), 0, "paint2", 0), ("side", rect(6, .2, -6.5, .60), 0, "paint2", 0), ("side", rect(5.02, 2.74, -5.85, 2.94), 0, "paint2", 0), ("tail", rect(-.3, .2, 1.8, .60), 0, "paint2", 0), ("tail", poly([(-.2, 2.13), (1.10, 2.13), (1.10, 2.73), (-.2, 2.73)], .07), 0, "gloss", 0)] + [("side", rect(-4.5 - i * .001, .74 + i * .036, -5.2, .757 + i * .036), 0, "gap", .012) for i in range(10)],
               grilles=[dict(at="tail", p=[(-.3, 1.28), (.84, 1.28), (.84, 1.90), (-.3, 1.90)], r=.03, style="mesh", n=15, t=.016, t2=.010, m=5, mat="plastic", deep=.05, in_=.006, frame="plastic", fw=.022)],
               gaps=skirt + stern + [("nose", [(-.1, .66), (1.4, .66)], .01), ("nose", [(-.1, 1.0), (1.4, 1.0)], .01)], lamps=[lamp, *tails], extras=extras, seats=[(4.42, .98, .50, .60, .72)], dash=(4.86, 1.12, 1.05), wheel=(.72, 1.18, 4.80), driver=(.72, 1.02, 4.42), modern=False, plates=(.46, .98),
               taillight=(1.09, 1.32))
     d.head = (.92, .83)
     d.route = [2.61, zf - .195, 1.30, .27]
-    d.route_back = [2.43, zr + .008, .42, .15, -.82]
+    d.route_back = [2.43, zr + .022, .40, .143, -.70]
     return d
 
 

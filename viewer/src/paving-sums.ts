@@ -135,10 +135,10 @@ export class Bed {
     return new Bed({ pos, index, keys, from, items });
   }
 
-  /** How high it lies here, or null beside it. */
+  /** How high it lies here, or null beside it. Where two streets' tar laps over, the upper one counts: it is what one sees, and what paint lies on. */
   height(x: number, z: number): number | null {
     const { pos: p, index, keys, from, items } = this.lists, k = cell(Math.floor(x / 2), Math.floor(z / 2)), mask = keys.length - 1;
-    let at = place(k, mask);
+    let at = place(k, mask), top: number | null = null;
     while (keys[at] !== k) { if (keys[at] === NONE) return null; at = (at + 1) & mask; }
     for (let m = from[at * 2], end = from[at * 2 + 1]; m < end; m++) {
       const i = items[m];
@@ -146,9 +146,9 @@ export class Bed {
       const det = bx * cz - cx * bz;
       if (Math.abs(det) < 1e-7) continue;
       const u = (qx * cz - cx * qz) / det, v = (bx * qz - qx * bz) / det;
-      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) return p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v;
+      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) { const h = p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v; if (top === null || h > top) top = h; }
     }
-    return null;
+    return top;
   }
 }
 
@@ -376,6 +376,6 @@ export function paved(a: PavingAsk): PavingGot {
   if (a.kerbs) w.lay(new Float32Array(a.kerbs.points), a.kerbs.runs, a.kerbs.mats);
   if (a.squares) w.open(new Float32Array(a.squares.points), new Uint32Array(a.squares.index));
   const sunk = a.sink.map((i) => w.sunk(a.sheets[i], 0.14));
-  const paint = a.paint ? layPaint(new Float32Array(a.paint), (x, z) => bed?.height(x, z) ?? ground.height(x, z) + 0.004) : [];
+  const paint = a.paint ? layPaint(new Float32Array(a.paint), (x, z) => (bed?.height(x, z) ?? ground.height(x, z)) + 0.004) : [];
   return { road: r?.pieces ?? [], stones: w.stones, mats: w.mats, squares: w.squares, paint, up: w.up, bed: bed?.lists ?? null, sunk };
 }

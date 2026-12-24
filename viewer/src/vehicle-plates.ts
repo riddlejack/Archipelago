@@ -60,6 +60,13 @@ export function plateSheet(style: PlateStyle, cc = '', tags = 0): THREE.DataText
   g.fillStyle = '#14161a';
   g.font = 'bold 52px sans-serif';
   g.fillText('TAXI', 128, foot + 34);
+  // New York's cabs show the number of their medallion there, and light it when they are free
+  const cabs = style.head === 'NEW YORK' ? 6 : 0, letters = 'ABCDEFGHJKLMNPVWY';
+  for (let i = 2; i < 2 + cabs; i++) {
+    const x = (i % 4) * 256, y = foot + (i >> 2) * 64;
+    g.fillStyle = '#fff2c8'; g.fillRect(x, y, 256, 64);
+    g.fillStyle = '#14161a'; g.fillText(`${1 + Math.floor(r() * 9)}${letters[Math.floor(r() * letters.length)]}${10 + Math.floor(r() * 89)}`, x + 128, y + 34);
+  }
   // a bus's route number, in amber lamps
   g.fillStyle = '#0a0907';
   g.fillRect(256, foot, 256, 64);
@@ -78,6 +85,7 @@ export function plateSheet(style: PlateStyle, cc = '', tags = 0): THREE.DataText
   t.needsUpdate = true;
   t.userData.cut = at;
   t.userData.split = split;
+  t.userData.cabs = cabs;
   return t;
 }
 
