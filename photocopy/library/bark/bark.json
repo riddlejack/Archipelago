@@ -530,22 +530,6 @@
    "source": "photocopy",
    "licence": "CC0-1.0"
   },
-  "honey_locust": {
-   "name": "honey_locust (drawn)",
-   "metres": [
-    1.2,
-    2.4
-   ],
-   "depth": 0.016,
-   "colour": [
-    0.23,
-    0.2,
-    0.165
-   ],
-   "size": 123966,
-   "source": "photocopy",
-   "licence": "CC0-1.0"
-  },
   "elm": {
    "name": "elm (drawn)",
    "metres": [
@@ -560,6 +544,22 @@
    ],
    "size": 242392,
    "source": "photocopy",
+   "licence": "CC0-1.0"
+  },
+  "pine_grey": {
+   "name": "pine bark (greyed)",
+   "metres": [
+    1.9999996423721313,
+    2.0
+   ],
+   "depth": 0.035,
+   "colour": [
+    0.0925,
+    0.0925,
+    0.0925
+   ],
+   "size": 269632,
+   "source": "https://polyhaven.com/a/pine_bark",
    "licence": "CC0-1.0"
   }
  }
