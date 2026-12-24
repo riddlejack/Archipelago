@@ -50,3 +50,9 @@ def test_houses_on_piles_stand_though_only_the_program_saw_them():
 def test_what_people_drew_is_never_taken_away():
     w = town(house("kiosk", 0, -50, 3, PEOPLE), house("mill", 230, -25, 30, PEOPLE))
     assert doubt.clear(w) == 0 and not w.notes
+
+
+def test_an_outline_whose_storeys_somebody_drew_is_a_tower():
+    w = town(house("tower", -200, 100, 11), house("no roof", -200, 160, 12))
+    w.data["near"]["building_part"] = [SimpleNamespace(props={"building_id": "tower", "height": 33.}, geom=shapely.box(-205, 95, -195, 105), name=None)]
+    assert doubt.clear(w) == 1 and left(w) == left(w, "mid") == {"tower"}
