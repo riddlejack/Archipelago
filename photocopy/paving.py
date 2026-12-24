@@ -1248,7 +1248,7 @@ def lay(w) -> None:
     trodden = squares.apart(trodden, strips_ + ledges(w))
     squares.lay(w, plan.houses, trodden, tint, h.high)
     beyond = squares.apart(suburb.walks(w, plan), [plan.asphalt, *plan.houses, *w.data["open"], *w.data["sidewalks"], *(g for g, _ in trodden), *ledges(w)])  # (those past a strip of grass)
-    squares.lay(w, plan.houses, beyond, tint, -.012, fronts=False)
+    squares.lay(w, plan.houses, beyond, tint, -.012, along=True)
     trodden += beyond
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge
     w.data["walks"] = [g for g, _ in trodden]

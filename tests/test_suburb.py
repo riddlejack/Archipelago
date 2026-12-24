@@ -191,3 +191,13 @@ def test_a_house_with_a_garden_and_a_drive_is_nobodys_shop():
     paving.lay(w)
     assert any(f.props.get("home") for f in w.data["near"]["building"])
     assert not any(f.props.get("home") for f in w.data["near"]["building"] if f.props.get("subtype") == "commercial")
+
+
+def test_a_sidewalk_among_gardens_is_one_slab_broad_and_the_viewer_can_tell():
+    w = place()
+    paving.lay(w)
+    P = w.data["squares"][0]
+    mine = P[P[:, 4] > 700]
+    assert len(mine) and mine[:, 4].min() >= 1000 * squares.SLAB - 4
+    narrow = mine[(mine[:, 4] > 1000 * squares.SLAB) & (mine[:, 4] < 1001 * squares.SLAB)]
+    assert len(narrow) > .5 * len(mine)

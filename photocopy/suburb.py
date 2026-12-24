@@ -644,6 +644,11 @@ def mown(w, x, z) -> np.ndarray:
     return _by(w, x, z, lambda s: surface.width_of(s) / 2 + 24)
 
 
+def strips(w) -> list:
+    """The grass between kerb and sidewalk, road and all."""
+    return [s.geom.buffer(surface.width_of(s) / 2 + max(min(s.props["lawn"]), 1) + .3, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("lawn") is not None and s.geom.length > 1]
+
+
 def in_strips(w, T: np.ndarray) -> np.ndarray:
     """A town plants trees in its strips and no bushes: what the laser saw low there is a young one on its thin stem."""
     low = (T[:, 2] < 4.2) & (T[:, 5] == 0)

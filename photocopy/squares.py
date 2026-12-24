@@ -126,14 +126,14 @@ def heading(poly, fronts) -> tuple[float, float]:
     return way, float(line[0] @ np.array([-math.sin(way), math.cos(way)]))
 
 
-def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True) -> None:
+def lay(w, houses: list, found: list, tint, high: float, along: bool = False) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
     its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
-    Without `fronts` its courses run as it does itself, whatever houses stand by."""
+    `along`: its courses run as it does itself, whatever houses stand by."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
-    fronts = (shapely.STRtree(houses) if len(houses) and fronts else None, houses)
+    fronts = (shapely.STRtree(houses) if len(houses) and not along else None, houses)
     walls = embank.cut(w) if found else None
     beside = [*houses, *(g for g, _ in found), *(w.data.get("open") or []), *(w.data.get("walks") or []), *([walls] if walls is not None else [])]
     for first, count, *_ in w.data.get("kerb_runs") or []:
@@ -149,7 +149,7 @@ def lay(w, houses: list, found: list, tint, high: float, fronts: bool = True) ->
         told = next((q["along"] for q in w.data.get("grounds") or [] if q.get("along") is not None and q["geom"].contains(g.representative_point())), None)
         if told is not None:  # somebody has seen which way its courses run
             way, off = math.radians(told - 90), 0.0
-        if not fronts:  # one slab from edge to edge, or two side by side; numbered from a thousand, by which the viewer knows a garden's path (paving.ts)
+        if along:  # one slab from edge to edge, or two side by side; numbered from a thousand, by which the viewer knows a garden's path (paving.ts)
             mid = shapely.get_coordinates(g) @ [-math.sin(way), math.cos(way)]
             off = float(mid.min() + mid.max()) / 2 - (SLAB / 2 if np.ptp(mid) < 1.9 else 0) - 1000 * SLAB
         if walls is not None and walls.intersects(g):
