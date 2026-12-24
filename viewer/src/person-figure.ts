@@ -66,7 +66,7 @@ export const FOLD_W = 256, FOLD_H = 512;
 export let folds: Uint8Array | null = null;
 /** Robes as they fell on somebody who sits, by which and how they sit (viewer/tools/robes.py): of each point where it is on the figure that stands, which way it
  *  faces, how much of it goes with the chest, and how much sky it sees. Columns begin at the seam behind, rows at the neck or the waist. */
-type Robe = { rows: number; cols: number; t: Float32Array };
+type Robe = { rows: number; cols: number; t: Float32Array; out: Float32Array };
 const robes = new Map<string, Robe | (() => Robe)>();
 /** Each is worked out when somebody first wears it. */
 export function robe(name: string): Robe | undefined { let R = robes.get(name); if (typeof R === 'function') robes.set(name, (R = R())); return R; }
@@ -84,8 +84,19 @@ export function swell(kind: Fold, a: number, v: number): number {
  *  before and above. `pose` is how hips and chest were turned (nine numbers) and moved (three), which is taken back here. */
 /** How much further than they are the folds of a laid robe are turned. */
 const FOLDED = 1.7;
-function unfold(raw: ArrayBuffer, start: number, [, rows, cols]: number[], pose: number[][]): { rows: number; cols: number; t: Float32Array } {
-  const n = rows * cols, d = new Int16Array(raw, start, n * 5), q = new Float32Array(n * 5), t = new Float32Array(n * 8), M = new THREE.Matrix3(), I = new THREE.Matrix3(), at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+/** What somebody who sits is made of, as lines from joint to joint: the trunk, and thighs and shins on both sides. */
+const SEATED = [[0, 0.56, 0, 0, 1.30, -0.03], ...[-1, 1].flatMap((s) => [[0.09 * s, 0.55, 0.04, 0.12 * s, 0.51, 0.45], [0.12 * s, 0.51, 0.45, 0.12 * s, 0.05, 0.47]])];
+/** Which way is off the body from a point near it: from all its lines, the near ones most, so that it changes gently from place to place. */
+function off(p: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+  out.set(0, 0, 0);
+  for (const [ax, ay, az, bx, by, bz] of SEATED) {
+    const u = bx - ax, v = by - ay, w = bz - az, t = clamp(((p.x - ax) * u + (p.y - ay) * v + (p.z - az) * w) / (u * u + v * v + w * w)), x = p.x - ax - u * t, y = p.y - ay - v * t, z = p.z - az - w * t, k = 1 / (x * x + y * y + z * z + 1e-5) ** 2.5;
+    out.x += x * k; out.y += y * k; out.z += z * k;
+  }
+  return out.normalize();
+}
+function unfold(raw: ArrayBuffer, start: number, [, rows, cols]: number[], pose: number[][]): { rows: number; cols: number; t: Float32Array; out: Float32Array } {
+  const n = rows * cols, d = new Int16Array(raw, start, n * 5), q = new Float32Array(n * 5), t = new Float32Array(n * 8), out = new Float32Array(n * 3), M = new THREE.Matrix3(), I = new THREE.Matrix3(), at = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
   for (let k = 0; k < 5; k++) for (let r = 0, o = k * n; r < rows; r++) for (let c = 0; c < cols; c++, o++) q[o] = d[o] + (c ? q[o - 1] : 0) + (r ? q[o - cols] : 0) - (c && r ? q[o - cols - 1] : 0);
   const pt = (r: number, c: number, out: THREE.Vector3): THREE.Vector3 => { const i = r * cols + c; return out.set(q[i], q[n + i], q[2 * n + i]); };
   // where the cloth looks, and how much sky is there, evened out between neighbours: a fold that runs aslant over the grid would go down in steps
@@ -123,12 +134,16 @@ function unfold(raw: ArrayBuffer, start: number, [, rows, cols]: number[], pose:
     b.fromArray(look, i * 4);
     const w = q[3 * n + i] / 250, m = pose[0].map((v, j) => v * (1 - w) + pose[1][j] * w);
     I.copy(M.set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8])).invert();
-    pt(r, c, at).divideScalar(5000); at.x -= m[9]; at.y -= m[10]; at.z -= m[11];
+    pt(r, c, at).divideScalar(5000);
+    // Let out for somebody stout it goes away from the body and not the way its own face looks: whatever lies in folds, or is folded over, goes along as it is,
+    // and no layer comes out through another.
+    off(at, a).applyMatrix3(I).normalize().toArray(out, i * 3);
+    at.x -= m[9]; at.y -= m[10]; at.z -= m[11];
     at.applyMatrix3(I).toArray(t, i * 8);
     b.applyMatrix3(I).normalize().toArray(t, i * 8 + 3);
     t[i * 8 + 6] = w; t[i * 8 + 7] = look[i * 4 + 3];
   }
-  return { rows, cols, t };
+  return { rows, cols, t, out };
 }
 
 /** Fetches it. `neck` is how thick the modelled heads' necks are where they end, which the trunk grows into. */
@@ -136,7 +151,7 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
   const r = await fetch(packed['people/bodies.bin'] ?? 'people/bodies.bin');
   if (!r.ok) throw new Error(`bodies.bin: ${r.status}`);
   const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
-  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[]; robes?: string[]; poses?: Record<string, number[][]> };
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { parts: Record<string, [number, string, number[]]>; metre: number; rows: number[]; legRows: number[]; armRows: number[]; folds?: string[] };
   const pictures = (doc.folds ?? []).map(async (n) => {
     const [start, , [size]] = doc.parts[`fold-${n}`], b = await createImageBitmap(new Blob([new Uint8Array(raw, from + start, size)], { type: 'image/webp' }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
     const c = document.createElement('canvas'); c.width = FOLD_W; c.height = FOLD_H;
@@ -145,7 +160,6 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     return g.getImageData(0, 0, FOLD_W, FOLD_H).data;
   });
   if (pictures.length) { folds = new Uint8Array(FOLD_W * FOLD_H * 4 * pictures.length); (await Promise.all(pictures)).forEach((d, i) => folds!.set(d, i * FOLD_W * FOLD_H * 4)); }
-  for (const n of doc.robes ?? []) robes.set(n, () => unfold(raw, from + doc.parts[`robe-${n}`][0], doc.parts[`robe-${n}`][2], doc.poses![n.split('-')[1]]));
   if (doc.parts.swell) swells = new Int8Array(raw, from + doc.parts.swell[0], doc.parts.swell[2][0] * SR * SC);
   const part = (name: string, rows: number[]): Table => {
     const [start, , shape] = doc.parts[name], n = shape[2], a = new Int16Array(raw, from + start, shape[0] * shape[1] * n), t = new Float32Array(a.length);
@@ -160,3 +174,13 @@ export const loadFigure = (neck: (f: Frame, heavy: number, a: number, y: number)
     for (let k = 0; k <= AROUND; k++) { const a = (k * PI) / AROUND, fr = smooth(-0.2, 0.8, cos(a)), N = neck(f, h, a, y); row[k] = lerp(Math.max(row[k], N + 0.005), N - 0.009, smooth(lerp(1.476, 1.470, fr), lerp(1.526, 1.508, fr), y)); }
   });
 })().catch((e) => { coming = null; throw e; }));
+
+let robing: Promise<void> | null = null;
+/** The robes laid on those who sit. Few places have anybody who wears them, so they come on their own. Whoever has none wears the robe of one who stands. */
+export const loadRobes = (): Promise<void> => (robing ??= (async () => {
+  const r = await fetch(packed['people/robes.bin'] ?? 'people/robes.bin');
+  if (!r.ok) throw new Error(`robes.bin: ${r.status}`);
+  const raw = await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), from = 4 + new DataView(raw).getUint32(0, true);
+  const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, from - 4))) as { robes: Record<string, [number, number[]]>; poses: Record<string, number[][]> };
+  for (const [n, [start, shape]] of Object.entries(doc.robes)) robes.set(n, () => unfold(raw, from + start, shape, doc.poses[n.split('-')[1]]));
+})().catch((e) => { robing = null; console.warn('no robes:', e); }));

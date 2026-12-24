@@ -6,12 +6,13 @@
 --parts raises what is built by parts as well: bridges, spires, cathedrals, ships and statues, a minute or two more. Everything else in b is a's own files (hard links), so what a new house does to the ground, the roads or the plants is not in it."""
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from photocopy import build, bundle, facing, skyline, spans, touches  # noqa: E402
+from photocopy import bridges, build, bundle, facing, skyline, spans, touches  # noqa: E402
 from photocopy.__main__ import load  # noqa: E402
 
 
@@ -35,6 +36,11 @@ def main(a: Path, b: Path, parts: bool = False, places: list[str] | None = None)
             os.link(f, b / f.name)
     doc["buildings"] = bundle._houses(W, w.data["buildings"])
     if parts:
+        for deck in w.data.get("bridges") or []:  # (a world made before the towers' own places were known)
+            for name, _, how in bridges.FAMOUS:
+                if "stand" in how and re.search(name, (deck.name or "").lower()):
+                    deck.more["stand"] = how["stand"]
+                    bridges._stand(w, deck)
         spans.raise_all(w)
         doc["bridges"] = bundle._spans(w, W)
     (b / "world.json").write_text(json.dumps(doc, separators=(",", ":"), ensure_ascii=False))

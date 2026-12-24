@@ -85,6 +85,28 @@ function forecourts(plot: Plot, thick: Float32Array, sandy: boolean): Uint8Array
   return got;
 }
 
+/** The ways from the pavement to the doors of shops, straight out from their walls, as squares of a metre. */
+function ways(plot: Plot): Uint8Array {
+  const n = 1024, H = n / 2, got = new Uint8Array(n * n), walls = new Map<number, number[][]>(), key = (x: number, z: number): number => (Math.floor(z / 16) + 64) * 256 + Math.floor(x / 16) + 64;
+  for (const b of plot.map.building ?? []) if (b.kind === 3 && b.p[0]) for (let r = b.p[0], i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const L = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
+    if (L < 2 || Math.max(Math.abs(r[i]), Math.abs(r[i + 1])) > H) continue;
+    for (let t = 0; t <= L + 15; t += 16) { const f = Math.min(1, t / L), q = key(r[j] + (r[i] - r[j]) * f, r[j + 1] + (r[i + 1] - r[j + 1]) * f), l = walls.get(q); if (l) l.push([r[j], r[j + 1], r[i], r[i + 1], L]); else walls.set(q, [[r[j], r[j + 1], r[i], r[i + 1], L]]); }
+  }
+  for (const s of plot.map.place ?? []) if (s.p[0]) {
+    const [x, z] = s.p[0];
+    let best = 9, at: number[] | null = null;
+    for (const a of [-16, 0, 16]) for (const b of [-16, 0, 16]) for (const [ax, az, bx, bz, L] of walls.get(key(x + a, z + b)) ?? []) {
+      const ux = (bx - ax) / L, uz = (bz - az) / L, t = Math.max(1, Math.min(L - 1, (x - ax) * ux + (z - az) * uz)), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
+      if (d < best) { best = d; at = [ax + ux * t, az + uz * t, ux, uz]; }
+    }
+    if (!at) continue;
+    const [px, pz, ux, uz] = at; // (either side of the wall: under the house nothing asks)
+    fill([[[-1, -16], [1, -16], [1, 16], [-1, 16]].flatMap(([a, b]) => [px + ux * a * 1.2 - uz * b, pz + uz * a * 1.2 + ux * b])], H, n, (j, a, e) => { got.fill(1, j * n + a, j * n + e + 1); });
+  }
+  return got;
+}
+
 /** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). */
 export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number): Grounds & { asides: { name: string; ask: Aside }[] } {
   const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
@@ -162,9 +184,14 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
     if (r === 0 && city && laid) {
       // nothing grows in the few steps between a street and the walls along it (a wood the map has there is the crowns of a park over the way)
-      const far = earthen ? 42 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far), paved = earthen && !plot.old ? forecourts(plot, thick, sandy && plot.kit.cc !== 'IN') : null;
+      const far = earthen ? 42 : /^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc) ? 16 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far), paved = earthen && !plot.old ? forecourts(plot, thick, sandy && plot.kit.cc !== 'IN') : null;
       if (paved) for (let o = 0; o < k.length; o++) if (!told[o] && laid.of[o] === 255 && (k[o] === PAVING || k[o] === SOIL || k[o] === GRASS || k[o] === SCRUB)) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (paved[q]) { k[o] = PAVING; low[q] = 0; } else if (k[o] === PAVING) k[o] = SOIL; }
       for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && (!earthen || (paved ? paved[q] > 0 : thick[q] > 0.3))))) { k[o] = PAVING; low[q] = 0; } }
+      // Where streets are wide nobody paves the whole way from the kerb to the wall: past the walk lies a planted bed, and before the shops a second walk, with a way across to each door.
+      if (/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
+        const over = ways(plot);
+        for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 2.4 && e > 0.4 && d + e > 5.4 && !over[q]) k[o] = dry ? SOIL : GRASS; if (k[o] === GRASS) low[q] = 254; }
+      }
       // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
       const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };
       const deep = distance((o) => !wood(o), 1024, 1, 4), broad = distance((o) => deep[o] > 2, 1024, 1, 5);
@@ -176,7 +203,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       }
     }
     // a scrap of green between pavement and wall, smaller than a room, is nobody's garden: it is a hole in the paving
-    if (r === 0 && city && !earthen) {
+    if (r === 0 && city) {
       const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o], heap: number[] = [];
       for (let o = n + 1; o < n * (n - 1) - 1; o++) if (!seen[o] && soft(o)) {
         heap.length = 0; heap.push(o); seen[o] = 1;
@@ -185,7 +212,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
           if (q < 0 || q >= n * n || seen[q]) continue;
           if (soft(q)) { seen[q] = 1; heap.push(q); } else { rim++; if (k[q] === PAVING || k[q] === COBBLE) hard++; }
         }
-        if (heap.length < 140 && hard > 0.6 * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
+        if (heap.length < (earthen ? 260 : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
       }
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it

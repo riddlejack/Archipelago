@@ -3,6 +3,7 @@
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { boardOf } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
+import { BUSTLE } from './crowds';
 import { Mesh, ROW } from './houses-mesh';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
 
@@ -211,7 +212,7 @@ function own(kit: Kit): Map<string, number> {
 function lowered(all: Lot[], plot: Plot): void {
   const most = Math.max(0, ...own(plot.kit).values());
   if (!most) return;
-  for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 900) l.told = 0;
+  for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 2500) l.told = 0;
 }
 
 /** The shops of an American town that stand at the pavement with others beside them: a Main Street, not a row of stores behind its parking. */
@@ -238,28 +239,32 @@ const inside = (o: number[], x: number, z: number): boolean => { let is = false;
  *  its own front, windows and roof. */
 function plots(all: Lot[], plot: Plot): Lot[] {
   const doors = (plot.map.place ?? []).map((s) => s.p[0]).filter((p) => Math.max(Math.abs(p[0]), Math.abs(p[1])) < 560), out: Lot[] = [];
-  if (!doors.length && !plot.old) return all;
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc); // (there hardly a shop is on the map)
+  if (!doors.length && !plot.old && !lively) return all;
   for (const l of all) {
     const o = l.rings[0];
-    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > 3000 || !(l.main || /^(house|flats|shop)$/.test(l.use)) || l.told > 21 || l.floors > 6 || l.s.props['@name']) { out.push(l); continue; }
+    if ((plot.living === 'suburb' && !l.main) || l.far > 1 || l.part || l.open || l.from > 1 || l.rings.length > 1 || l.area < 200 || l.area > (plot.old ? 7000 : lively ? 4000 : 3000) || (lively && l.told > 15) || !(l.main || /^(house|flats|shop)$/.test(l.use) || (lively && !l.use)) || l.told > 21 || l.floors > 6 || l.s.props['@name']) { out.push(l); continue; }
     let L = 0, ux = 1, uz = 0;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], d = Math.hypot(dx, dz); if (d > L) { L = d; ux = dx / d; uz = dz / d; } }
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (let i = 0; i < o.length; i += 2) { const a = o[i] * ux + o[i + 1] * uz, b = o[i + 1] * ux - o[i] * uz; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
-    const long = a1 - a0;
-    if (long < 21 || b1 - b0 > 42 || long < 0.8 * (b1 - b0) || l.area < 0.78 * long * (b1 - b0)) { out.push(l); continue; }
-    if (!plot.old) {
+    const long = a1 - a0, deep = b1 - b0, block = (lively || plot.old) && deep > 26;
+    if (long < 21 || (deep > 42 && !block) || long < 0.8 * deep || l.area < (block ? 0.6 : 0.78) * long * deep) { out.push(l); continue; }
+    if (!plot.old && !lively) {
       let n = 0;
       for (const [x, z] of doors) { const a = x * ux + z * uz, b = z * ux - x * uz; if (a > a0 - 3 && a < a1 + 3 && b > b0 - 4 && b < b1 + 4) n++; }
       if (n < 2) { out.push(l); continue; }
     }
     const m = Math.max(2, Math.round(long / (8 + 4 * dice(l.group, 'plot')))), cut = (k: number): number => (k <= 0 ? a0 - 1 : k >= m ? a1 + 1 : a0 + (long * (k + 0.5 * (dice(l.group, 'cut', k) - 0.5))) / m), got: Lot[] = [];
-    for (let k = 0; k < m; k++) {
-      const strip = slab(o, ux, uz, cut(k), cut(k + 1)), r = strip.length < 6 ? strip : plain(strip, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
+    // (a whole block drawn as one: houses back to back, as deep as each has light for)
+    const rows = block ? Math.max(2, Math.round(deep / 17)) : 1;
+    for (let q = 0; q < m * rows; q++) {
+      const k = q % m, j = (q - k) / m, one = slab(o, ux, uz, cut(k), cut(k + 1)), strip = rows > 1 && one.length > 5 ? slab(one, -uz, ux, j ? b0 + (deep * j) / rows : b0 - 1, j < rows - 1 ? b0 + (deep * (j + 1)) / rows : b1 + 1) : one;
+      const r = strip.length < 6 ? strip : plain(strip, 0.14), area = r.length < 6 ? 0 : Math.abs(turn(r)) / 2;
       if (area < 12) continue;
       let x = 0, z = 0, around = 0;
-      for (let i = 0; i < r.length; i += 2) { const q = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[q] - r[i], r[q + 1] - r[i + 1]); }
-      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', k) * 4294967296) | 0, told: l.floors ? l.told : l.told * (0.92 + 0.2 * dice(l.group, 'high', k)), rise: 0, group: `${l.group}/p${k}` });
+      for (let i = 0; i < r.length; i += 2) { const e = (i + 2) % r.length; x += r[i]; z += r[i + 1]; around += Math.hypot(r[e] - r[i], r[e + 1] - r[i + 1]); }
+      got.push({ ...l, rings: [r], x: x / (r.length / 2), z: z / (r.length / 2), area, around, seed: Math.floor(dice(l.group, 'plot', q) * 4294967296) | 0, told: l.floors ? l.told : l.told * (0.92 + 0.2 * dice(l.group, 'high', q)), rise: 0, group: `${l.group}/p${q}` });
     }
     out.push(...(got.length > 1 ? got : [l]));
   }
@@ -343,6 +348,7 @@ function company(all: Lot[]): Company[] {
 }
 
 /** The kit's own house for a lot. */
+const EARTH = /^(medina|arid earth|adobe|kasbah|sahel|mud)/;
 function chooser(plot: Plot) {
   const K = plot.kit.houses.filter((k) => k.facts.length > 60), fam = K.map((k) => dice(k.family) * 4294967296 | 0), bureau = K.map((k) => k.use !== 'tower' && ((k.facts[3] === ASHLAR && k.facts[0] > 0.35) || /office|curtain|loft|modern/.test(k.family))), wall = K.map((k) => bodyOf(k)), any = new Set(K.map((k) => k.use));
   const at = K.map((k) => PLACES.indexOf(k.where)), many = new Map<string, number>(), size = K.map((k) => Math.log(Math.max(k.area, 4)));
@@ -369,6 +375,8 @@ function chooser(plot: Plot) {
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
       // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
       if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
+      // (nobody piled up earth and lime for five floors and more: what is that high among them was poured in the last sixty years)
+      if (h > 13.5 && EARTH.test(k.family)) s += 6 + (known?.size ? 5 : 0);
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
       if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
       if (high && u === 'tower') s -= 3;
@@ -470,6 +478,8 @@ export async function houses(plot: Plot): Promise<Part> {
   const said = lots(plot);
   main(said, plot, roads(plot));
   const all = terraces(plots(said, plot), plot), kit = plot.kit;
+  // (tanks of staves on iron legs stand on the roofs of American cities and nowhere else)
+  if (kit.cc !== 'US') for (const k of kit.houses) if (k.items.some((q) => q[0] === 0)) k.items = k.items.filter((q) => q[0] !== 0);
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
   if (plot.old) lowered(all, plot);
   const round = company(all), choose = chooser(plot), steps = high(plot);
@@ -706,14 +716,24 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     names.add(low);
     f.have.push({ u: at, name: p.name, kind: p.kind, t: p.t });
   }
+  // Where life is lived in the street every other ground floor is a shop, one roller shutter beside the next, though the map has heard of few of them;
+  // elsewhere, houses between shops mostly have one as well.
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = new Cells<[number, number]>(32);
+  for (const p of places) if (p.kind >= 0) known.add(p.s.p[0][0], p.s.p[0][1], [p.s.p[0][0], p.s.p[0][1]]);
   for (const f of fronts) {
     const { h, e } = f;
+    if (!f.have.length && e.L >= 3) {
+      let n = 0;
+      known.near(e.x + (e.dx * e.L) / 2, e.z + (e.dz * e.L) / 2, 45, ([x, z]) => { if (Math.hypot(x - e.x - (e.dx * e.L) / 2, z - e.z - (e.dz * e.L) / 2) < 45) n++; });
+      const among = lively ? Math.min(0.85, 0.3 + 0.11 * n) : plot.living === 'city' && n > 3 ? Math.min(0.6, 0.1 * n) : 0;
+      if (roll(f.seed, 3) < among && h.kit.use !== 'tower') f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
+    }
     if (!f.have.length) {
       // the kit's house shows whether such a house has a shop; along quiet streets only some do
       if (!h.kit.front[4] || e.L < 3 || roll(f.seed, 1) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;
       f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     }
-    const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / 6), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);
+    const units = Math.min(31, Math.max(f.have.length, Math.round(e.L / (lively ? 3.7 : 6)), 1)), slot: ({ name: string; kind: number; t?: string } | null)[] = Array.from({ length: units }, () => null);
     for (const s of f.have.sort((a, b) => a.u - b.u)) {
       const want = Math.min(units - 1, Math.max(0, Math.floor((s.u / e.L) * units)));
       let free = -1;

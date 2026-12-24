@@ -204,7 +204,13 @@ export function faceOf(f: FaceOf): number[] {
   let nose = 0;
   for (const [name, usual] of doc.luck) {
     let k = clamp(f.luck(), -2, 2);
-    if (name === 'noseLong') nose = k; else if (name === 'mouthLow') k = 0.35 * k + 0.5 * nose - 0.15;
+    if (name === 'noseLong') nose = k; else if (name === 'mouthLow') k = 0.35 * k + 0.4 * nose - 0.15;
+    // each of these is a likely nose; three of them at once are a blade
+    if (/^nose(Wide|TipWide|Full)$|^nostrils$/.test(name)) k = Math.max(k * 0.8, -0.45) + 0.12;
+    else if (/^nose/.test(name)) k = clamp(k, -1.5, 1.0) * 0.75;
+    // everybody has lips, and nobody scowls all day
+    else if (/^lip|^bow$/.test(name)) k = Math.max(k, -0.7) + 0.15;
+    else if (name === 'browTilt') k *= 0.5;
     // drawn back, a brow leaves a hollow across the forehead, dark in any sun from above
     else if (name === 'browOut' && k < 0) k *= 0.25;
     add(clamp(k * usual * 1.25, -1, 1));

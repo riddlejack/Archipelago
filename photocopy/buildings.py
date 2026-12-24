@@ -923,7 +923,7 @@ def _above(j, M, blocks, main, rng):
     if not j.tags.get("deck"):  # (trains run there: platforms.py)
         rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
     bells = j.tags.get("bells")  # Venice's own chimneys
-    if bells or rng.random() < f.chimney:
+    if bells or rng.random() < f.chimney and j.poly.area > 26:  # (nobody heats a shed)
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
             c = np.array([b.poly.centroid.x, b.poly.centroid.y])
@@ -1702,9 +1702,10 @@ def _shops(w, jobs, close) -> list[dict]:
             want = min(units - 1, max(0, int(u / L * units)))
             free = min((s for s in range(units) if slot[s] is None), key=lambda s: abs(s - want))
             slot[free] = (name, kind, trade)
-        if "loft" in jobs[job].family.name and units > 4 and len(have) < .4 * units and not (jobs[job].tags.get("told") or {}).get("shops"):
+        said_so = any((jobs[job].tags.get("told") or {}).get(k) for k in ("shop", "shops"))  # somebody has looked
+        if "loft" in jobs[job].family.name and units > 4 and len(have) < .4 * units and not said_so:
             continue  # a warehouse keeps its wall and windows down to the pavement; the few firms the map has there are upstairs
-        if units > 4 and len(have) < .2 * units and jobs[job].family.wall == fa.PUNCHED and not (jobs[job].tags.get("told") or {}).get("shops"):
+        if units > 4 and len(have) < .2 * units and jobs[job].family.wall == fa.PUNCHED and not said_so:
             continue  # a block of flats with one shop in it is no arcade
         usual = have[0][2]
         a, b = np.array(fronts[i].coords[0]), np.array(fronts[i].coords[-1])
