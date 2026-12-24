@@ -1,72 +1,64 @@
-"""The world's frame, its rasters, the sun and moon."""
+"""What is in the picture from a spot, and the few steps to one side."""
 
-import math
-from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import numpy as np
-import pytest
-from pyproj import Geod
 
-from photocopy import geo
-from photocopy.raster import Grid, fill
-
-UTC = timezone.utc
-CORNERS = [(46.6, 8.4), (-33.86, 151.21), (64.15, -21.94), (0.01, -78.5), (-54.8, -68.3), (21.3, 179.95), (78.22, 15.65)]
+from photocopy import frame, surface
+from photocopy.raster import Grid
 
 
-@pytest.mark.parametrize("lat,lon", CORNERS)
-def test_bearing_and_distance_from_the_photographer_are_true(lat, lon):
-    f, g = geo.Frame(lat, lon), Geod(ellps="WGS84")
-    for az in (3, 97, 181, 268):
-        for d in (12, 900, 70000):
-            lo, la, _ = g.fwd(lon, lat, az, d)
-            x, z = f.xz(la, lo)
-            assert math.hypot(x, z) == pytest.approx(d, rel=2e-6, abs=1e-3)
-            assert math.degrees(math.atan2(x, -z)) % 360 == pytest.approx(az, abs=1e-3)
-            back = f.latlon(x, z)
-            assert back[0] == pytest.approx(la, abs=1e-8) and (back[1] - lo + 180) % 360 - 180 == pytest.approx(0, abs=1e-8)
-
-
-def test_the_earth_curves_away():
-    assert geo.drop(10000.0**2) == pytest.approx(6.83, abs=0.02)
-
-
-def test_sun_at_known_moments():
-    alt, az = geo.sun(51.4779, 0.0, datetime(2025, 6, 21, 12, 1, 50, tzinfo=UTC))
-    assert alt == pytest.approx(61.96, abs=0.05) and az == pytest.approx(180, abs=0.2)
-    alt, _ = geo.sun(0, 0, datetime(2025, 3, 20, 12, 7, 26, tzinfo=UTC))
-    assert alt > 89.7
-    alt, az = geo.sun(-33.86, 151.21, datetime(2025, 12, 21, 1, 53, tzinfo=UTC))  # noon in Sydney stands in the north
-    assert alt == pytest.approx(79.6, abs=0.2) and min(az, 360 - az) < 3
-    assert geo.sun(78.22, 15.65, datetime(2025, 12, 21, 11, 0, tzinfo=UTC))[0] < -10  # polar night
-
-
-def test_moon_is_full_and_new_when_it_was():
-    assert geo.moon(40, -74, datetime(2025, 1, 13, 22, 27, tzinfo=UTC))[2] > 0.99
-    assert geo.moon(40, -74, datetime(2025, 3, 29, 10, 58, tzinfo=UTC))[2] < 0.01
-
-
-def test_direction_is_a_compass():
-    assert np.allclose(geo.direction(0, 0), [0, 0, -1], atol=1e-9)
-    assert np.allclose(geo.direction(0, 90), [1, 0, 0], atol=1e-9)
-    assert np.allclose(geo.direction(90, 45), [0, 1, 0], atol=1e-9)
-
-
-def test_grid_reads_back_a_plane():
-    g = Grid(50, 200, 7, -3)
+def _world(house=False, road=0.0, peak=0.0):
+    """A plain with a wall of hills four hundred metres to the north; perhaps a house twelve metres off, a road before one's feet, one far peak."""
+    g = Grid(500.0, 1000, 0, 0)
     x, z = g.centres()
-    a = 2 * x - 0.5 * z + 1
-    px, pz = np.array([0.0, 31.2, -40.1]), np.array([4.4, -20, 33.3])
-    assert np.allclose(g.sample(a, px, pz), 2 * px - 0.5 * pz + 1, atol=1e-6)
-    assert g.contains(56.9, 0) and not g.contains(57.1, 0)
+    ground = np.where(z < -400, 90.0, 0).astype(np.float32)
+    top = ground.copy()
+    if house:
+        top[(np.abs(x - 8) < 8) & (np.abs(z + 14) < 5)] = 7
+    k = np.full(x.shape, surface.SOIL, np.uint8)
+    k[(z < 4) & (z > -road)] = surface.ASPHALT
+
+    def height(X, Z, what="ground"):
+        X, Z = np.atleast_1d(np.asarray(X, float)), np.atleast_1d(np.asarray(Z, float))
+        out = np.where(Z < -400, 90.0, 0.0)
+        on = g.contains(X, Z, 1)
+        out[on] = g.sample(top if what == "top" else ground, X[on], Z[on])
+        if peak:
+            out = np.where(Z < -4000, np.maximum(1350 - np.abs(X) * 1.6, 600), out)
+        return out
+    return SimpleNamespace(grids=[g], height=height, data=dict(classes=[k]))
 
 
-def test_fill_keeps_what_was_measured():
-    x, _ = Grid(10, 64).centres()
-    a = x.astype(np.float32).copy()
-    hole = np.zeros(a.shape, bool)
-    hole[20:34, 25:40] = True
-    b = fill(np.where(hole, np.nan, a))
-    assert np.array_equal(b[~hole], a[~hole]) and np.abs(b[hole] - a[hole]).max() < 1.5
-    with pytest.raises(ValueError):
-        fill(np.full((8, 8), np.nan))
+V = dict(name="North", x=0.0, z=0.0, y=1.65, yaw=0.0, pitch=2.0)
+OPEN = lambda w: lambda X, Z: w.height(X, Z, "top") < .5
+
+
+def test_the_shares_make_a_whole_picture():
+    w = _world(house=True, road=30)
+    s = frame.Look(w, (0, 1.65, 0), 0).seen(0, 2)
+    assert s.near > .1 and s.floor > .1 and s.sky > .1
+    assert .85 < s.near + s.floor + s.sky + s.far < 1.02  # (the bare earth beyond the road is none of these)
+
+
+def test_one_steps_out_from_behind_the_house_next_door():
+    w = _world(house=True)
+    v, left = frame.better(w, V, OPEN(w))
+    was, now = (frame.Look(w, (q["x"], q["y"], q["z"]), q["yaw"]).seen(q["yaw"], q["pitch"], q.get("lens", 48)) for q in (V, v))
+    assert np.hypot(v["x"], v["z"]) > 5 and now.near < .06 < .1 < was.near and left < was.cost
+    assert abs((v["yaw"] + 180) % 360 - 180) < 8  # still at the hills
+
+
+def test_the_road_goes_out_of_the_picture():
+    w = _world(road=40)
+    v, _ = frame.better(w, V, OPEN(w))
+    floor = lambda q: frame.Look(w, (q["x"], q["y"], q["z"]), q["yaw"]).seen(q["yaw"], q["pitch"], q.get("lens", 48)).floor
+    assert floor(v) < .6 * floor(V)
+
+
+def test_a_peak_known_by_its_shape_is_brought_nearer_and_a_good_view_is_left_alone():
+    v, _ = frame.better(_world(peak=1), dict(V, pitch=5.0), None)
+    assert v.get("lens", 48) < 48
+    w = _world()
+    good = dict(V, z=-330.0, pitch=16.0)
+    assert frame.better(w, good, OPEN(w))[0] is good
