@@ -28,6 +28,7 @@ MAKERS = """Orvella|Golden Wren|Old Quay|Nonna Ardita|Casa Verrano|Lindqvale|Fen
 |Tansy Hill|Red Kettle|Pippin's|Two Magpies|Belcastle|Oakenshaw|Vireo|Sorrel & Son|Little Tern|Hartsease|Copperline|Winterbourne|Saltmarsh|Brindlewick|Early Bell|Farrowdale""".replace("\n", "").split("|")
 SAYS = {
     "food": "Tomatoes|Sweet Corn|Peaches|Red Beans|Soup|Rice|Pasta|Flour|Cocoa|Tea|Coffee|Oats|Crackers|Honey|Chick Peas|Pears|Sardines|Lentils|Biscuits|Cereal|Mustard|Pickles|Jam|Sugar",
+    "sea": "Sardines|Anchovies|Tuna|Mackerel|Fish Soup|Capers|Herring|Crab Meat|Mustard|Sea Salt|Olive Oil|Pickles|Smoked Trout|Clams",
     "drink": "Red Wine|Dry Gin|Rum|Cider|Vermouth|Old Whisky|Porter|Brandy|Pale Ale|Bitters|White Wine|Cordial", "care": "Cold Cream|Shampoo|Cough Syrup|Vitamin C|Talc|Toothpaste|Hand Lotion|Plasters|Sun Milk|Soap|Mouthwash|Bath Salts|Lozenges|Balm|Hair Tonic",
     "work": "Wood Glue|White Gloss|Primer|Nails|Screws|Varnish|Putty|Sandpaper|Machine Oil|Red Oxide|Grout|Fuse Wire|Light Bulbs|Hinges|Sealant", "gift": "Puzzle|Tea Set|Night Light|Toy Train|Building Set|Paint Box|Kaleidoscope|Card Games|Music Box|Marbles",
     "tech": "Headphones|Pocket Radio|Camera|Speaker|Charger|Video Tape|Batteries|Calculator|Game Set|Clock Radio|Microphone|Record Player",

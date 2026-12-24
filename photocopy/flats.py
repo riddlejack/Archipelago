@@ -139,6 +139,8 @@ def _low(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
     px, d = u["camera"].project(P)
     on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < wide) & (px[:, 1] >= 0) & (px[:, 1] < h)
     i, j, px, d = i[on], j[on], px[on], d[on]
+    framed = np.zeros((g.n, g.n), bool)
+    framed[i, j] = True
     a, b = px.astype(int).T
     shows = (np.abs(u["land"][b, a] * d - 1) < .15) & (u["free"][b, a] * d < 1.35) & ~_afloat(u)(px) & (woods(image, (h, wide))[b, a] < OPEN)
     i, j, px = i[shows], j[shows], px[shows]
@@ -179,6 +181,15 @@ def _low(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
         stone = (stone + np.median(mine[mine.mean(1) >= np.percentile(mine.mean(1), 75)], 0)) / 2
     v = np.stack([stone, surface.ALBEDO[surface.SCRUB]])[(new == surface.SCRUB).astype(int)]
     v = v * np.exp(np.clip(.6 * light, -.4, .3))[:, None] * np.random.default_rng(3).normal(1, .04, len(r))[:, None]
+    # and under its young woods, where years of leaves have made a brown floor since, there was still the bar itself, silt between stones
+    under = (K == surface.FOREST) & (big(framed, 0) > .5) & ~whole
+    ru, cu = np.nonzero(under)
+    if len(ru):
+        rough = ndimage.zoom(np.random.default_rng(11).normal(size=(K.shape[0] // (6 * by) + 2,) * 2), 6 * by, order=1)[ru, cu]
+        silt = np.clip(.45 + .25 * rough, 0, 1)[:, None]
+        r, c = np.concatenate([r, ru]), np.concatenate([c, cu])
+        new = np.concatenate([new, np.where(silt[:, 0] > .75, surface.GRAVEL, surface.SCRUB).astype(K.dtype)])
+        v = np.concatenate([v, stone * silt + surface.ALBEDO[surface.SCRUB] * .8 * (1 - silt)])
     _burn(w, ident, r, c, new, v)
     log(f"  {whole.sum() * (g.cell / by) ** 2:,.0f} square metres beside the river lay open then: stones and low growth")
     return True

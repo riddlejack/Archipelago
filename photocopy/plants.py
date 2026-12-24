@@ -561,7 +561,17 @@ def bared(w) -> None:
     near = np.arange(n) * g.n // n
     cover = .4
     fade = on * np.clip((300 - np.hypot(*g.centres())[np.ix_(near, near)]) / 160, 0, 1)
-    dry = np.clip((c[..., 0] / np.maximum(c[..., 1], 1e-3) - .92) / .15, 0, 1)  # green ground is turf, and no soil shows
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
+    # Where the picture is fine enough to part a bush from the soil beside it, the bush is taken out whole: ours stand elsewhere, and would leave a green
+    # stain on bare earth. What soil shows within a few paces is laid in its place; where hardly any does it is a green place, and stays one.
+    soil, wide = np.clip((red - 1.0) / .12, 0, 1).astype(np.float32), 3 * n / (2 * g.half)
+    share = ndimage.gaussian_filter(soil, wide)
+    parted = fade * np.clip((share - .15) / .2, 0, 1)
+    gone = (1 - soil) * parted
+    for i in range(3):
+        c[..., i] += gone * (ndimage.gaussian_filter(c[..., i] * soil, wide) / np.maximum(share, 1e-3) - c[..., i])
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
+    dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
 
