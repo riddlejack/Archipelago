@@ -371,7 +371,7 @@ export class Plants {
   /** Which kind is bracken, -1 if there is none; and how far a spot of rough ground belongs to it, 0 to 1. */
   private fern = -1;
   private sea(x: number, z: number): number {
-    const seed = this.kinds[this.fern].seed, t = Math.min(1, Math.max(0, (drifts(x / 47, z / 47, seed + 9) + 0.22 * drifts(x / 9, z / 9, seed + 10) - 0.42) / 0.09));
+    const seed = this.kinds[this.fern].seed, t = Math.min(1, Math.max(0, (drifts(x / 47, z / 47, seed + 9) + 0.22 * drifts(x / 9, z / 9, seed + 10) - 0.33) / 0.09));
     return t * t * (3 - 2 * t);
   }
 
@@ -470,7 +470,7 @@ export class Plants {
         const held = own ? 1 : K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) * (1 - 0.97 * sea) : 1;
         // what stands close with its like keeps off the stones a flood turns over, and gets sparser and lower over the last paces before them
         const open = K.closed ? (c === GRAVEL ? 1 : [1.3, 2.8, 4.5].reduce((t, l) => t + AROUND8.reduce((n, [u, v]) => n + (stones(g.classAt(x + u * l, z + v * l)) ? 1 : 0), 0) / 12, 0)) : 0;
-        if (own ? a * K.most > per * (0.02 + 0.68 * sea) : a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        if (own ? a * K.most > per * 0.70 * sea : a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * Math.max(0, 1 - open) ** 1.6 * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
           (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : K.closed ? (0.55 + 0.45 * Math.min(1, like)) * (1 - 0.5 * Math.min(1, open)) : 1), r); // (on bare stones they are this year's seedlings)

@@ -106,7 +106,7 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     let on = 0;
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) { const i = ((y0 + y) * W + x0 + x) * 4, a = base[i + 3]; if (a > CUT) on++; for (let c = 0; c < 3; c++) sum[c] += base[i + c] * a; sum[3] += a; }
     whole.push(on / CELL ** 2);
-    const m = [0, 1, 2].map((c) => (sum[3] ? (sum[c] / sum[3]) * (feathers.includes(k) ? 0.60 : 0.92) : 128)); // between leaflets it stays dark, for when they have run together
+    const m = [0, 1, 2].map((c) => (sum[3] ? (sum[c] / sum[3]) * (feathers.includes(k) ? 0.76 : 0.92) : 128)); // between leaflets it stays dark, for when they have run together
     for (let y = 0; y < CELL; y++) for (let x = 0; x < CELL; x++) { const i = ((y0 + y) * W + x0 + x) * 4, q = Math.min(1, base[i + 3] / 200); if (q < 1) for (let c = 0; c < 3; c++) base[i + c] = base[i + c] * q + m[c] * (1 - q); }
   }
   const outline = new Map(feathers.flatMap((k) => (k === undefined ? [] : [k])).map((k) => { // how far out each feather goes on either side, row by row
@@ -342,22 +342,23 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
       }
       break;
-    case PINNA: { // one side branch of a bracken frond: feathers in pairs along it, longest at its foot, each cut again into blunt lobes
+    case PINNA: { // one side branch of a bracken frond: leaflets in pairs along it, longest at its foot, each a tapering blade with a scalloped edge, no two alike
       twig(0, 0, 0, 244, 3.4, 112, 0.05);
       for (let k = 16; k >= 0; k--) for (const s of [-1, 1]) {
-        const t = 0.045 + k * 0.057, L = 108 * (1 - t) ** 0.85 + 8, y = -t * 246, a = s * (1.22 - t * 0.42) + (r() - 0.5) * 0.08, v = 88 + r() * 44 + (s > 0 ? -14 : 14), n = Math.max(3, Math.round(L / 5.6));
-        leaf(0, y, a, L, Math.max(1.8, L * 0.030), v * 0.9, -0.02, 0.4, 1.2);
-        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, long = (5.4 * (1 - f) ** 0.6 + 1.2) * (0.5 + 0.5 * L / 116); leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 0.98, long, 2.5, v * (0.82 + r() * 0.36), -0.02, 0.9, 1.1); }
+        const t = 0.045 + k * 0.057, L = (108 * (1 - t) ** 0.85 + 8) * (0.84 + r() * 0.28), y = -(t + (s > 0 ? 0.012 : 0) + (r() - 0.5) * 0.016) * 246, a = s * (1.22 - t * 0.42) + (r() - 0.5) * 0.24, bend = s * (r() * 0.34 - 0.06), v = 86 + r() * 46 + (s > 0 ? -12 : 12), n = Math.max(3, Math.round(L / 6.2));
+        const on = (f: number): [number, number, number] => { const b = a - bend * f; return [Math.sin(a - bend * f * 0.5) * L * f, y - Math.cos(a - bend * f * 0.5) * L * f, b]; };
+        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, [px, py, b] = on(f), long = (8.0 * (1 - f) ** 0.75 + 1.3) * (0.45 + 0.55 * L / 116) * (0.86 + r() * 0.26); leaf(px, py, b + w * 0.98, long, 3.1, v * (0.84 + r() * 0.32), -0.02, 0.9, 0.9); }
+        for (let q = 0; q < 6; q++) { const [px, py, b] = on(q / 6); leaf(px, py, b, L / 6 + 2, Math.max(1.2, L * 0.026 * (1.2 - q / 6)), v * 0.86, -0.02, 0.3, 1.2); }
       }
       break;
     }
-    case BRACKEN: // the whole frond, for afar: a broad triangle of three feathers and more above them
-      twig(0, 0, 0, 244, 3.6, 108, 0.05);
-      for (let k = 9; k >= 0; k--) for (const s of [-1, 1]) {
-        const t = 0.14 + k * 0.084, L = 120 * (1 - t) ** 0.85 + 6, y = -t * 246, a = s * (1.16 - t * 0.3), v = 88 + r() * 50 + (s > 0 ? -12 : 12);
-        for (let q = 0.02; q < 1; q += 5.4 / L) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 1.12, (15 * (1 - q) ** 0.8 + 3) * (0.45 + 0.55 * L / 126), 2.7, v * (0.82 + r() * 0.34), -0.02, 0.6, 1);
-        twig(0, y, a, L, 1.5, 104, 0.05);
+    case BRACKEN: // the whole frond, for afar: side branches with clear air between them, each a saw-edged blade, for that outline is what tells it a long way off
+      for (let k = 8; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.10 + k * 0.098 + (s > 0 ? 0.012 : 0), L = (122 * (1 - t) ** 0.9 + 9) * (0.86 + r() * 0.18), y = -t * 246, a = s * (1.20 - t * 0.42) + (r() - 0.5) * 0.16, v = 92 + r() * 52 + (s > 0 ? -12 : 12), wide = 11.5 * (0.35 + 0.65 * L / 126);
+        for (let q = 0.03; q < 0.97; q += 6.2 / L) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.92, wide * 1.35 * (1 - q) ** 0.75 + 3, 3.9, v * (0.84 + r() * 0.30), -0.02, 0.7, 1);
+        leaf(0, y, a, L, 2.6, v * 0.86, -0.02, 0.4, 1.2);
       }
+      twig(0, 0, 0, 244, 3.0, 100, 0.05);
       break;
     case STALK: // a seeding or flowering stem
       for (const a of [-0.12, 0.02, 0.15]) {

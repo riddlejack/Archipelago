@@ -77,33 +77,33 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
 
 /** Bracken: a few fronds from one creeping root, each alone on a tall stalk, its blade bent over level and three times cut. */
 export function bracken(seed: number, leaf: C3, H: number): Grown {
-  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], fronds: { neck: P3; a: number; L: number }[] = [], n = 10, stalk: C3 = leaf[0] > leaf[1] ? [.14, .075, .035] : [.115, .115, .045];
+  const r = mulberry(seed), g = new Plant(), tops: { p: P3; len: number }[] = [], fronds: { neck: P3; a: number; L: number }[] = [], n = 8, stalk: C3 = leaf[0] > leaf[1] ? [.14, .075, .035] : [.115, .115, .045];
   for (let i = 0; i < n; i++) {
-    const a0 = i * GOLDEN + r() * 0.8, q = i ? 0.14 + r() * 0.50 : 0, foot = new V(Math.cos(a0) * q, -0.03, Math.sin(a0) * q), a = r() * 6.283, d = flat(a), side = flat(a + 1.57), h = H * (0.62 + r() * 0.36), L = h * (0.68 + r() * 0.2), k = 0.78 + r() * 0.44, c = scale(leaf, k, (r() - 0.35) * 0.2);
+    const a0 = i * GOLDEN + r() * 0.8, q = i ? 0.14 + r() * 0.44 : 0, foot = new V(Math.cos(a0) * q, -0.03, Math.sin(a0) * q), a = r() * 6.283, d = flat(a), side = flat(a + 1.57), h = H * (0.62 + r() * 0.36), L = h * (0.68 + r() * 0.2), k = 0.78 + r() * 0.44, c = scale(leaf, k, (r() - 0.35) * 0.2);
     const up = 0.62 + r() * 0.5, neck = new V(foot.x + d.x * 0.08 * h, h * 0.46, foot.z + d.z * 0.08 * h), rib = (t: number) => new V(neck.x + d.x * L * (0.55 * t + 0.27 * t * t), neck.y + h * up * (0.95 * t - 0.42 * t * t), neck.z + d.z * L * (0.55 * t + 0.27 * t * t)); // it stands on its stalk, leans out, and nods at the tip
-    g.group(0.04 + i * 0.035, foot);
+    g.group(0.04 + i * 0.045, foot);
     g.limb([foot, foot.clone().lerp(neck, 0.5).addScaledVector(d, -0.015), neck], [0.0055, 0.0048, 0.0036], 3, stalk, -0.6, SOLID);
     g.group(0.30 + i * 0.02, neck); // and what bears the leaf goes when its feathers go
     g.limb([neck, rib(0.35), rib(0.75)], [0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
     for (const t of [0, 0.4, 0.9]) tops.push({ p: rib(t), len: 0.16 });
     fronds.push({ neck, a, L });
-    const pairs = 11; // (each long and narrow, or from five metres on they are kites)
+    const pairs = 9, curl = 0.10 + r() * 0.30; // (how far its side branches hang differs from frond to frond)
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
-      const t = 0.02 + (j / pairs) ** 0.88 * 0.90, at = rib(t), l = L * 0.62 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.10 + r() * 0.14, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
-      g.group((j / pairs) * 0.45 + i * 0.024, at);
-      const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.46 + 0.66 * (at.y / H) ** 1.5) * (0.80 + 0.20 * r()); // the top of the stand takes the light, and what is under it is in the dark
-      g.strap(path, () => l * 0.205 + 0.004, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
+      const t = 0.02 + (j / pairs) ** 0.88 * 0.90, at = rib(t), l = L * 0.62 * (1 - t) ** 0.8 * (0.82 + r() * 0.30) + 0.02, fwd = 0.30 + t * 0.35 + (r() - 0.5) * 0.30, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = curl + r() * 0.22, sweep = 0.05 + r() * 0.13, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u * (1 - 0.12 * droop * u)).addScaledVector(d, l * sweep * u * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
+      g.group((j / pairs) * 0.45 + i * 0.028, at);
+      const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.34 + 0.78 * (at.y / H) ** 1.5) * (0.80 + 0.20 * r()); // the top of the stand takes the light, and what is under it is in the dark
+      g.strap(path, () => l * 0.25 + 0.004, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
     const e = rib(0.86), way = rib(1).sub(e).normalize();
     g.group(0.40 + i * 0.02, e); // (it goes with the feathers beside it: left alone on a stalk it is a paper triangle)
     g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.038), PINNA, UP, scale(c, 0.85), 0.8);
   }
   // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
-  g.solid = true;
-  for (const under of [false, true]) for (let i = 0; i < 14; i++) {
+  g.solid = g.faced = true;
+  for (const under of [false, true]) for (let i = 0; i < (under ? 6 : 12); i++) {
     const f = fronds[i % n], more = i >= n, a = more ? i * GOLDEN + r() : f.a, d = flat(a), side = flat(a + 1.57), low = under ? 0.55 : more ? 0.82 : 1, L = f.L * 1.12 * (under ? 0.9 : 1), foot = more || under ? f.neck.clone().add(new V(gauss(r) * 0.12, 0, gauss(r) * 0.12)).setY(f.neck.y * low) : f.neck, rise = (more ? 0.28 : 0.42) + r() * 0.2;
     g.group(under ? -1 : -1.2, foot);
-    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.2).add(UP).normalize(), scale([leaf[0], leaf[1], leaf[2] * 1.5], (under ? 0.72 : 0.85) + r() * 0.2), under ? 0.80 : 0.95, undefined, 0.8);
+    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.2).add(UP).normalize(), scale([leaf[0], leaf[1], leaf[2] * 1.5], (under ? 0.70 : 0.86) + r() * 0.34), under ? 0.72 : 1, undefined, 0.8);
   }
   g.group(-2, new V(0, 0.1 * H, 0));
   const w = 0.42 * H, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * w, 0, z * w, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
