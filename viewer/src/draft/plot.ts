@@ -47,7 +47,7 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
 /** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
-export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true; /** where people walk as much as cars go, and slabs run on into it */ paved?: boolean }
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** how far along the wall from its middle the front door is, and how much farther back than the garage */ door?: number; back?: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true; /** where people walk as much as cars go, and slabs run on into it */ paved?: boolean }
 /** Whose garage it is: a house by its number on the map. */
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
