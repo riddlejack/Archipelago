@@ -3,6 +3,7 @@
 import type { ViewDoc } from '../load';
 import type { Plot } from './plot';
 import { Files as Filed } from './roads-net';
+import { windowed } from './trade-words';
 
 /** x, z of one end and the other, how high over the ground, whose it is, and how much of the picture it may fill before it is too much */
 type Face = [number, number, number, number, number, string, number];
@@ -15,7 +16,7 @@ export interface Sight { /** how much of the ground before one lies in shade, 0 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
 export function framing(plot: Plot, screens: [number[][], number][], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight } {
   const faces = new Filed<Face>(16), doors = new Filed<[number, number]>(16), put = (f: Face): void => faces.put(f, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]));
-  for (const q of plot.map.place ?? []) if (q.p[0]) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+  for (const q of plot.map.place ?? []) if (q.p[0] && windowed(q)) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
   for (const b of plot.map.building ?? []) {
     const r = b.p[0];
     if (b.kind !== 3 || !r || Math.hypot(r[0], r[1]) > 480) continue;

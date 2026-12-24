@@ -141,9 +141,14 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   };
   const held = views.map(stand);
   // (and where people throng there is more to see than in an empty street)
-  const life = (v: { x: number; z: number }): number => Math.max(0, ...busy.map((c) => {
+  const life = (v: { x: number; z: number; yaw: number }): number => Math.max(0, ...busy.map((c) => {
     const [a, b, e = a, f = b] = c.at, dx = e - a, dz = f - b, t = Math.max(0, Math.min(1, ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1)));
-    return Math.hypot(v.x - a - dx * t, v.z - b - dz * t) < c.r + 5 ? 1.4 * Math.min(1, c.walk / 0.3) : 0;
+    if (Math.hypot(v.x - a - dx * t, v.z - b - dz * t) >= c.r + 5) return 0;
+    // (they do not help a view that turns its back on them)
+    const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / 4));
+    let ahead = 0;
+    for (let i = 0; i <= n; i++) { const x = a + (dx * i) / n - v.x, z = b + (dz * i) / n - v.z, far = x * ux + z * uz; if (far > 5 && far < 60 && Math.abs(x * uz - z * ux) < 0.8 * far + c.r * 0.5) ahead++; }
+    return 1.4 * Math.min(1, c.walk / 0.3) * Math.min(1, 0.15 + ahead / 4);
   }));
   // (a street in the sun with its houses on both sides comes before a dark one, though a dark one full of people and shops comes before one with nobody in it, and before a corner of empty paving)
   const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - (life ? 2.8 : 5) * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
