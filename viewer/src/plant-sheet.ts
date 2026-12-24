@@ -811,12 +811,16 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.fillStyle = grey(v * 0.72, 0.06); g.beginPath(); g.arc(x, y, l * 0.22, 0, 7); g.fill();
       }
       break;
-    case CHIPS: // chipped wood spread over a bed: splinters longer than wide with torn ends, a thumb to a finger long, lying every way over one another, thinning out to all sides
-      for (let k = 0; k < 190; k++) {
-        const w = r() * 6.283, q = Math.sqrt(1 - (k + 0.5) / 190) * 112, l = 5 + r() ** 1.6 * 15, half = Math.min(l * 0.55, 2.2 + r() * 3.6), v = 58 + r() * 76 + k * 0.12;
+    case CHIPS: // chipped wood spread over a bed: dark crumbs and fines first, then splinters with torn ends, most of them short and one in ten as long as a finger, lying every way over one another, thinning out to all sides
+      for (let k = 0; k < 900; k++) {
+        const w = r() * 6.283, q = Math.sqrt(r()) * 116, l = 0.8 + r() * 2.4;
+        g.fillStyle = grey(26 + r() * 44, 0.03); g.save(); g.translate(Math.cos(w) * q, -127 + Math.sin(w) * q); g.rotate(r() * 6.283); g.fillRect(-l, -l * 0.35, l * 2, l * 0.7); g.restore();
+      }
+      for (let k = 0; k < 300; k++) {
+        const w = r() * 6.283, q = Math.sqrt(1 - (k + 0.5) / 300) * 112, l = 1.6 + r() ** 3.2 * 20, half = Math.min(l * (0.25 + r() * 0.5), 0.8 + r() * 3.8), gray = r() < 0.15, v = (gray ? 92 : 46) + r() * (gray ? 50 : 84) + k * 0.08;
         over(Math.cos(w) * q, -127 + Math.sin(w) * q + 2, l * 1.1, 0.42);
         g.save(); g.translate(Math.cos(w) * q, -127 + Math.sin(w) * q); g.rotate(r() * 6.283);
-        g.fillStyle = grey(v, 0.02 + r() * 0.05); g.beginPath(); g.moveTo(-l, -half * r()); g.lineTo(-l * 0.7, -half); g.lineTo(l * 0.8, -half * (0.6 + r() * 0.4)); g.lineTo(l, half * (r() - 0.3)); g.lineTo(l * 0.6, half); g.lineTo(-l * 0.85, half * (0.5 + r() * 0.5)); g.fill();
+        g.fillStyle = grey(v, gray ? -0.10 : 0.02 + r() * 0.07); g.beginPath(); g.moveTo(-l, -half * r()); g.lineTo(-l * 0.7, -half); g.lineTo(l * 0.8, -half * (0.6 + r() * 0.4)); g.lineTo(l, half * (r() - 0.3)); g.lineTo(l * 0.6, half); g.lineTo(-l * 0.85, half * (0.5 + r() * 0.5)); g.fill();
         g.strokeStyle = 'rgba(0,0,0,0.22)'; g.lineWidth = 0.9; for (const y of [-0.35, 0.1, 0.45]) { g.beginPath(); g.moveTo(-l * 0.85, half * y); g.lineTo(l * 0.8, half * (y + (r() - 0.5) * 0.3)); g.stroke(); }
         g.restore();
       }

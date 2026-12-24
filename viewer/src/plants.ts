@@ -15,7 +15,7 @@ import { growPlants, type Bloom } from './plant-grow';
 import { BESIDE, SHEET_ROWS, anew, shelve, type Held } from './plant-sheet';
 import { sprays } from './plant-sprays';
 import { BushLight, shaded, through } from './leaf-light';
-import { Sward, cutStones, shared, swardTable, thin, type Shared } from './plant-sward';
+import { FRONTS, Sward, cutStones, shared, swardTable, thin, type Shared } from './plant-sward';
 import type { Turn } from './season-sums';
 import { drifts } from './drifts';
 import { Afield, type Soil } from './plant-afield';
@@ -198,7 +198,10 @@ export class Plants {
   private readonly strain = uniform(1).setGroup(renderGroup);
 
   /** Where people stand to look: nothing tall grows before them. */
-  seen(doc: WorldDoc): void { this.stands = doc.stands ?? []; }
+  seen(doc: WorldDoc): void {
+    this.stands = doc.stands ?? [];
+    if (this.shared) this.stands.slice(0, FRONTS).forEach(([x, z, , yaw], i) => { const a = ((yaw ?? 0) * Math.PI) / 180; (this.shared.front.array as THREE.Vector4[])[i].set(x, z, yaw === null ? 0 : Math.sin(a), yaw === null ? 0 : -Math.cos(a)); });
+  }
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
@@ -219,8 +222,8 @@ export class Plants {
     p.shown = d.shown ?? [];
     p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
-    p.seen(doc);
     p.shared = shared(p.ground, sky, d, usualRock(doc), molten(doc));
+    p.seen(doc);
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
     const fell = d.fallen ? new Uint8Array(await src.bin(d.fallen.file)) : null;
     p.strewn = fell && { bytes: fell, n: d.fallen!.n };
