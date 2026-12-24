@@ -1101,13 +1101,15 @@ def _above(j, M, blocks, main, rng):
             if b.kind == roofs.MANSARD:
                 _dormers(j, M, b, rng)
     if f.dormers and j.near:
-        for b in main:
+        put = []
+        for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
-                _gabled(j, M, b, main)
+                _gabled(j, M, b, main, put)
 
 
-def _gabled(j, M, b, main):
-    """Small gabled windows that stand in a steep roof, over the wall's own: a barracks, a hall of the crown, a railway's hotel."""
+def _gabled(j, M, b, main, put):
+    """Small gabled windows that stand in a steep roof, over the wall's own: a barracks, a hall of the crown, a railway's hotel. `put` holds those that stand
+    already: where two wings lie over each other both have the same eaves, and the Château Frontenac had its dormers twice, one through the other."""
     f = j.family
     r = rings(b.poly)[0]
     for i in range(len(r)):
@@ -1128,6 +1130,10 @@ def _gabled(j, M, b, main):
             y = float(b.top(*m))
             if b.top(*(m - n * (h / rise + .3))) < y + h or not shapely.contains_xy(b.poly, *(m - n * ((h + peak) / rise))):
                 continue  # too near the ridge or a hip
+            back = m - n * .6
+            if any(math.hypot(*(m - o)) < 2 * w + 1.1 for o in put) or any(o is not b and shapely.contains_xy(o.poly, *back) and o.top(*back) > b.top(*back) + .4 for o in main):
+                continue  # another stands there, or a higher roof covers it
+            put.append(m)
             a, e = m - d * w, m + d * w
             A, B = a - n * (h / rise + .3), e - n * (h / rise + .3)
             G = Grid(y + .06, y + .06, h - .06, 1, y + h)
@@ -1390,6 +1396,9 @@ def _one_roof(sub: list) -> list:
             if any(q.get(m) != r.get(m) and r.get(m) for m in ALIKE) or (both := roofs._one(g, a)) is None:
                 continue
             lie = a.buffer(.15).intersection(g.exterior).length
+            broad = [shapely.maximum_inscribed_circle(o).length for o in (both, g, a)]
+            if broad[0] > 10 and broad[0] > 1.25 * max(broad[1:]):
+                continue  # wings about a court: one steep roof over both would stand as high again as the house
             if lie > 3 and lie > .16 * a.length and abs(both.area - g.area - a.area) < .06 * a.area:
                 sub[i] = (q, both)
                 del sub[k]
