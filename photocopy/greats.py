@@ -1355,7 +1355,7 @@ def _over_the_river(M, at, f, l):
     for e in (1, -1):
         c = e * 6.62
         keel = lambda k, out: [(x(-.05), c - .68 * k), (x(.45 * out), c - .62 * k), (x(out), c), (x(.45 * out), c + .62 * k), (x(-.05), c + .68 * k)]
-        with _painted(M, "#7dbcc6"):
+        with _painted(M, "#5a8c98"):
             for (k0, z0, h0), (k1, z1, h1) in zip(rows, rows[1:]):
                 loft(M, at, keel(k0, z0), h0, keel(k1, z1), h1, ACCENT, top=ACCENT, foot=ACCENT)
             for v in (-.42, -.14, .14, .42):  # a cresting over it, a drop beneath
@@ -1916,17 +1916,11 @@ def tower_bridge(M, b, where, rng):
         A = np.column_stack([c[:, 0], y - .55, c[:, 1]])
         B = np.column_stack([c[:, 0], y - .55 - deep, c[:, 1]])
         for i in range(k):
-            with _painted(M, "#3c6a83"):
+            with _painted(M, "#58809a" if abs(v) > W - 1 else "#3c6a83"):  # one blue all through, its posts nearly as broad as its flanges
                 M.bar(A[i], A[i + 1], .5, .5)
-                M.bar(B[i], B[i + 1], .55, .5)
-            with _painted(M, "#8fb0bd" if abs(v) > W - 1 else "#3c6a83"):
-                M.bar(A[i], B[i], .3, .3)
-                M.bar(*((A[i + 1], B[i]) if u[i] < -1e-6 else (A[i], B[i + 1])), .3, .26)
-        for i, j in ((0, 1), (k, k - 1)):  # where it bears on the pier it ends in a deep plate
-            t = (A[j] - A[i]) / np.linalg.norm(A[j] - A[i])
-            with _painted(M, "#3c6a83"):
-                M.bar(A[i] + t * .85, B[i] + t * .85 - (0, .2, 0), .32, 1.5, K.BOX, up=tuple(t))
-                M.bar(B[i] + t * .2 - (0, .35, 0), B[i] + t * 1.9 - (0, .35, 0), .95, .4, K.BOX)
+                M.bar(B[i], B[i + 1], .55, .6)
+                M.bar(A[i], B[i], .36, .46)
+                M.bar(*((A[i + 1], B[i]) if u[i] < -1e-6 else (A[i], B[i + 1])), .34, .4)
     for i in range(k + 1):  # tied across, low down, which makes its underside dark
         l, m = b.at(s[i], -W + .5), b.at(s[i], W - .5)
         with _painted(M, "#2f566c"):
@@ -1943,7 +1937,9 @@ def tower_bridge(M, b, where, rng):
     on = st[(st >= ends[0]) & (st <= ends[1])]
     with _painted(M, NAVY):
         for v0, v1, side in S.both(b, -.12, .3):
-            S.beam(M, b, on, v0, v1, -1.5, .16, ACCENT)
+            for part, foot in ((on[on <= q0], -1.5), (on[(on >= q0) & (on <= q1)], -.62), (on[on >= q1], -1.5)):  # a shallow edge over the arch
+                if len(part) > 1:
+                    S.beam(M, b, part, v0, v1, foot, .16, ACCENT)
     # the parapet: navy posts and rails round panels of white quatrefoils
     for g0, g1 in ((ends[0] + 4, a - 11), (a + 11, z - 11), (z + 11, ends[1] - 4)):
         n = max(1, round((g1 - g0) / 1.32))
@@ -1960,7 +1956,7 @@ def tower_bridge(M, b, where, rng):
                             M.bar(p0(0, side * 0, h0), p0(0, 0, h1), .46 + 2 * g, x, K.BAR, up=(p0.d[0], 0, p0.d[1]))
                 with wearing(M, ACCENT=(K.METAL, "#b98f35", 0)):
                     if i % 3 == 0:
-                        c = p0(0, side * .36, -.62)
+                        c = p0(0, side * .36, -.34 if q0 < e[i] < q1 else -.62)
                         M.bar(c - np.array([p0.n[0], 0, p0.n[1]]) * .1, c + np.array([p0.n[0], 0, p0.n[1]]) * .1, .26, sort=K.ROD)
                 if i == n:
                     continue
