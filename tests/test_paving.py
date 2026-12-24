@@ -233,7 +233,7 @@ def test_a_path_across_a_steep_hillside_stands_on_a_wall():
     paving.lay(w)
     walls = w.data["embanked"]
     assert sum(shapely.LineString(q[0]).length for q in walls) > 45
-    for line, top, foot, under, _, broad in walls:
+    for line, top, foot, under, _, broad, _ in walls:
         t = line[-1] - line[0]
         assert t[0] > 0 and np.hypot(*t) > 3
         assert (line[:, 1] > -60).all() and (top - foot > .9).all() and not under and broad <= 2.8  # on the side that looks down

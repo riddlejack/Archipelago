@@ -115,7 +115,7 @@ def lay(w, before: np.ndarray) -> None:
                 break
             # the high ground lies to the line's right
             i = np.arange(a, b)[::1 if q["side"] > 0 else -1]
-            out.append((q["edge"][i], q["top"][i], q["foot"][i], False, True, float(min(2 * q["half"][0], 2.8))))
+            out.append((q["edge"][i], q["top"][i], q["foot"][i], False, True, float(min(2 * q["half"][0], 2.8)), True))
         long += float(np.hypot(*np.diff(q["edge"], axis=0).T).sum())
     w.data["embanked"] = out
     w.note("walls under paths", "inferred", "", f"{long:,.0f} m, where a path runs across a slope too steep to walk on: as high as the survey's ground falls beside it, {np.median(T - F):.1f} m as a rule; stone, arches and railing are the country's usual")

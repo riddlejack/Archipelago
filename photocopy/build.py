@@ -536,7 +536,7 @@ def _classes(w: World):
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
-            k = _tufts(w, k, slope)
+            k = _under_walls(w, _tufts(w, k, slope))
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
                 k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL
@@ -616,7 +616,7 @@ def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
         return k
     g, up = w.grids[0], lambda q: np.kron(q, np.ones((2, 2), q.dtype))
     r, green = (ndimage.gaussian_filter(sat[..., i], 5 / g.cell) for i in (0, 1))
-    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32)) * np.interp(slope, [.6, 1.0, 1.9], [.8, .5, .05])
+    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32).clip(np.where(np.isin(cov, (10, 20)) & ~_red(sat, g.cell), .3, 0))) * np.interp(slope, [.6, 1.0, 1.9], [.8, .5, .05])
     rng = np.random.default_rng(int(abs(w.frame.lat * 1e4)))
     lay = sum(a * (q := ndimage.zoom(rng.standard_normal((int(2 * g.half / m) + 4,) * 2), k.shape[0] / (int(2 * g.half / m) + 4), order=3, grid_mode=True, mode="nearest"))[:k.shape[0], :k.shape[0]] / q.std()
               for a, m in ((.75, 9), (.66, 3.2)))
@@ -624,6 +624,23 @@ def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if face is not None:
         grows &= ~up(face)
     return np.where(grows, np.where(up(cov == 30) & (lay < -1.1), surface.GRASS, surface.SCRUB), k).astype(k.dtype)
+
+
+def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
+    """Nobody mows up to the foot of a terrace's wall, nor along its brink: bushes and brambles stand there and hang over it, for some steps, and then for some steps none."""
+    g, spots, rng = w.grids[0], [], np.random.default_rng(int(abs(w.frame.lon * 1e4)))
+    for v in w.data.get("drywalls") or []:
+        s = np.arange(len(v)) * 1.5
+        for off, share in ((1.5, .5), (-1.3, .3)):
+            noise = np.interp(s, np.arange(0, s[-1] + 8, 4.), rng.random(len(np.arange(0, s[-1] + 8, 4.))))
+            spots.append((v[:, :2] + v[:, 2:4] * off)[noise < share])
+    if not spots or not len(p := np.concatenate(spots)):
+        return k
+    m = k.shape[0] / g.n
+    r, c = (np.clip(np.floor((q + .5) * m).astype(int), 1, k.shape[0] - 2) for q in g.rc(p[:, 0], p[:, 1]))
+    on = np.zeros(k.shape, bool)
+    on[r, c] = True
+    return np.where(ndimage.binary_dilation(on, iterations=2) & np.isin(k, (surface.GRASS, surface.SOIL, surface.FIELD)), surface.SCRUB, k).astype(k.dtype)
 
 
 def _red(sat: np.ndarray, cell: float) -> np.ndarray:

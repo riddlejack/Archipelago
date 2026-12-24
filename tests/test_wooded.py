@@ -74,7 +74,7 @@ def test_a_red_slope_is_no_meadow():
 def test_bushes_hold_on_to_a_steep_slope_the_fewer_the_steeper():
     g = Bag(cell=1.0, half=64.0, n=128)
     sat = np.zeros((128, 128, 3), np.float32) + (.10, .10, .07)
-    sat[:, 64:] = (.20, .16, .12)
+    sat[:, 64:] = (.30, .22, .17)
     cov, k = np.full((128, 128), 20, np.uint8), np.full((256, 256), surface.ROCK, np.uint8)
     w = Bag(grids=[g], frame=Bag(lat=44.1), data={"covers": [cov], "sats": [sat]})
     share = lambda slope: (build._tufts(w, k, np.full((256, 256), slope, np.float32)) == surface.SCRUB).mean(0)
