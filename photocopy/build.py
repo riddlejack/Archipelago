@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -293,6 +293,10 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 if len(P) < 0.4 * (2 * near) ** 2:
                     continue
                 scans = [lidar.rasterise(P, w.grids[0]), lidar.rasterise(Q, w.grids[1])]
+                if (rock := fins.stand(scans[0], covers[0], w.grids[0].cell)) is not None:
+                    fins.raise_(scans[0], rock)
+                    w.data["fins"] = rock
+                    w.note("towers and fins of rock", "surveyed", f"USGS LiDAR {survey.name}", f"{rock.sum() * w.grids[0].cell ** 2:,.0f} square metres that the survey's keepers had filed with the trees")
                 break
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")

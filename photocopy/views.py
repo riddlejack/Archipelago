@@ -445,7 +445,8 @@ def _gorges(w, stood: list[tuple], reach: float) -> list[tuple]:
             t = shapely.Point(np.average(X[wet][mine], weights=size[mine]), np.average(Z[wet][mine], weights=size[mine]))
             name = min(((q.geom.distance(t), q.name) for q in rivers), default=(1e9, ""))
             turn = float(np.average((f.az[i][mine] - f.az[k] + 180) % 360 - 180, weights=size[mine]))
-            best = v, x, z, (float(f.az[k]) + turn) % 360, max(low + 6, -18.0), None, f"{name[1]} far below" if name[0] < 400 else "The river far below", True
+            rim = float(np.percentile(f.skyline[_between(f.az, f.az[k]) < WIDE / 3], 80))  # the far side belongs in it to its top (at Ronda with the bridge)
+            best = v, x, z, (float(f.az[k]) + turn) % 360, max(low + 6, -18.0, min(rim, 14) - 18), None, f"{name[1]} far below" if name[0] < 400 else "The river far below", True
     return [best] if best else []
 
 
@@ -471,6 +472,13 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         tree, up = shapely.STRtree([f.geom.representative_point() for f in parts]), np.array([float(f.props["height"]) for f in parts])
         a, b = tree.query([f.geom for f in near], "contains")
         np.maximum.at(tall, a, up[b])
+    if (scan := (w.data.get("scans") or [None])[0]) is not None:  # the laser knows how high the whole of it goes: over the middle of the Château Frontenac there is a court
+        lab = surface.rasterize([(f.geom, i + 1) for i, f in enumerate(near)], w.grids[0], np.int32)
+        up = np.where(lab > 0, scan.surface - scan.ground, 0)
+        for i in np.flatnonzero([f.geom.area > 400 for f in near]):
+            m = lab == i + 1
+            if m.sum() > 100:
+                tall[i] = max(tall[i], float(np.percentile(up[m], 97)))
     mills = np.array([f.geom.area < 260 and landmarks.told(f.name) == "windmill" for f in near])
     tall = np.where(mills, np.maximum(tall, 18), tall)
     all_ = eastern.outlines(w.data["near"], near)

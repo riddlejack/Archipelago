@@ -67,7 +67,7 @@ export interface Road {
   /** its section; `told` where the world gives it, and the paint keeps to it */ strips: Strip[]; told: boolean;
   cycles: [Lane | null, Lane | null]; pockets: [Lane | null, Lane | null];
   /** how high it lies, step by step of its line */ y: Float32Array;
-  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** its wires lie under the ground */ buried: boolean; /** a drive to every house along it */ lawns: boolean; /** how full its kerb is by day for the shops along it */ trade: number; /** kinds that may not go along it */ barred: string[];
+  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** cars and riders on a hundred metres of it by day, 0 where nobody knows */ known: number; /** its wires lie under the ground */ buried: boolean; /** a drive to every house along it */ lawns: boolean; /** how full its kerb is by day for the shops along it */ trade: number; /** kinds that may not go along it */ barred: string[];
 }
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean; /** nobody's crossing: where people run over between the cars, and cars owe them nothing until they are on it */ jay?: boolean; /** over the middle of a junction, between its arms: from here to there */ inner?: [x0: number, z0: number, x1: number, z1: number] }
@@ -373,7 +373,7 @@ export class Roads {
       }
       const m = along(line, line.len / 2, at0), town = Math.max(this.built.density(m.x, m.z), this.built.density(line.x[0], line.z[0]), this.built.density(line.x[line.n - 1], line.z[line.n - 1])) >= 0.02;
       const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up,
-        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), lawns: e.src.some((i) => !!src[i].g), trade: Math.max(0, ...e.src.map((i) => src[i].s ?? 0)), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
+        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), lawns: e.src.some((i) => !!src[i].g), trade: Math.max(0, ...e.src.map((i) => src[i].s ?? 0)), known: Math.max(0, ...e.src.map((i) => src[i].k ?? 0)), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
