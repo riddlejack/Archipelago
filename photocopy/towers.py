@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 
 from . import buildings as B
+from . import eastern
 from . import masses as ms
 from . import ornament as o
 from . import roofs
@@ -822,8 +823,12 @@ def temple(j, M, look, rng):
         for k in range(6):
             o.lathe(M, c, [(0, z + (g + h - z) * (.2 + .1 * k)), (s * (.17 - .015 * k), z + (g + h - z) * (.22 + .1 * k)), (0, z + (g + h - z) * (.24 + .1 * k))], 10, IRON, crease=3)
         return g + h, j.laser is not None, False
+    hall = j.tags.get("hall")
+    if hall and not eastern.oblong(j.poly):  # a gallery round a court
+        return ordinary(j, M, rng, height=float(np.clip(H or 7, 4, 9)), shape="gabled", min_height=0), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
-    eave = float(np.clip((H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
+    two = hall["great"] if hall else A > 330
+    eave = float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
     rect = shapely.minimum_rotated_rectangle(j.poly)
     q = [tuple(p) for p in ms.corners(rect if A > 0.7 * rect.area else j.poly.convex_hull.simplify(0.4))]
     inner = [tuple(p) for p in np.array(q) - o.mitre(q, True) * min(1.5, 0.1 * W)]
@@ -858,7 +863,7 @@ def temple(j, M, look, rng):
                     o.tent(M, o.square(z, d, 0.12), m.peak - 0.1, (z[0] + d[0] * e * .5, m.peak + rise * .22, z[1] + d[1] * e * .5), GILT)
         return y + rise * 1.4, False, False
     y = g + eave
-    if A > 330:
+    if two:
         sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)

@@ -45,11 +45,11 @@ export class Relief {
     return smoothstep(half * 0.995, half * 0.93, max(abs(xz.x.sub(cx)), abs(xz.y.sub(cz))));
   }
 
-  /** The way the ground faces and the sky it sees, laid over what is known already. (Ground that is itself drawn from the finer survey knows both: `n` is that.) */
-  lay(xz: N, n: N, sky: N, share: N, mesh = false): { n: N; sky: N; ledge: N } {
+  /** The way the ground faces and the sky it sees, laid over what is known already. (Ground that is itself drawn from the finer survey knows both: `n` is that. `aside`: so many metres away from there to ask.) */
+  lay(xz: N, n: N, sky: N, share: N, mesh = false, aside: N | null = null): { n: N; sky: N; ledge: N } {
     const lie = this.crisp ?? (this.doc.lie || mesh ? this.lie : null);
     if (!lie && !this.beds) return { n, sky, ledge: float(0) };
-    const t = lie && texture(lie, this.uv(xz)).toVar(), own = vec3(n).toVar(), ledge = float(0).toVar();
+    const at = this.uv(xz), t = lie && (aside ? texture(lie, this.uv(xz.add(aside))).grad(dFdx(at), dFdy(at)) : texture(lie, at)).toVar(), own = vec3(n).toVar(), ledge = float(0).toVar();
     if (t) {
       const x = t.x.mul(2).sub(1), z = t.y.mul(2).sub(1);
       own.assign(vec3(x, max(oneMinus(x.mul(x)).sub(z.mul(z)), 0.02).sqrt(), z));
