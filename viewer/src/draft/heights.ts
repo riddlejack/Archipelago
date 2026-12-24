@@ -1,7 +1,7 @@
 // HEIGHTS OF A DRAFT: open surveys gathered by Mapterhorn (mapterhorn.com), a point every metre where a country has flown its land by laser and
 // every thirty elsewhere, laid on the draft's four squares. Where they can't be had, the coarser terrain tiles on AWS.
 import { drop, merc, type Frame } from './frame';
-import { Missing } from './pmtiles';
+import { Missing, bytes } from '../ask';
 import { RINGS, pm, type Land } from './plot';
 
 const MAPTERHORN = 'https://s3.us-west-2.amazonaws.com/us-west-2.opendata.source.coop/mapterhorn/mapterhorn/';
@@ -46,9 +46,9 @@ function metres({ data, width }: ImageData): Float32Array {
 async function plain(z: number, x: number, y: number): Promise<Float32Array> {
   const h = new Float32Array(PX * PX);
   await Promise.all([0, 1, 2, 3].map(async (q) => {
-    const a = q & 1, b = q >> 1, r = await fetch(`${AWS}${z + 1}/${x * 2 + a}/${y * 2 + b}.png`);
-    if (!r.ok) return;
-    const { data } = await pixels(await r.arrayBuffer(), 'image/png');
+    const a = q & 1, b = q >> 1, r = await bytes(`${AWS}${z + 1}/${x * 2 + a}/${y * 2 + b}.png`).catch((e) => { if (e instanceof Missing) return null; throw e; });
+    if (!r) return;
+    const { data } = await pixels(r, 'image/png');
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = (j * 256 + i) * 4; h[(j + b * 256) * PX + i + a * 256] = data[o] * 256 + data[o + 1] + data[o + 2] / 256 - 32768; }
   }));
   return h;

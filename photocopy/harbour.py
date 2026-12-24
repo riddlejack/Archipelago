@@ -507,7 +507,7 @@ def boat(b: dict) -> K.Kit:
         hull = rng.choice(("#e6e6e1", "#e6e6e1", "#dfe2e2", "#24486b", "#8f2f28", "#2f5a4a", "#2b3036"))
         wale, wood = ("#24486b", "#a8382e", "#2c6a48", "#24282c", "#c9862a")[rng.integers(5)] if hull[1] in "ed" else "#e6e6e1", "#7e8a86"
     L, B = b["long"], b["long"] * rng.uniform(.34, .39)
-    H, draft = L * .17, L * .055
+    H, draft = L * .128, L * .075
     ends = (b["kind"] == "south" and rng.random() < .75 or decked) and not motor  # pointed at both ends
     if motor:
         B, H = L * .37, L * .135
@@ -518,7 +518,7 @@ def boat(b: dict) -> K.Kit:
                TUB: (K.PLATE, ("#8f979b", "#3f78a8", "#c56a2e")[rng.integers(3)], 0)})
     t = np.linspace(0, 1, 15)  # stern to bow
     full = np.sin(np.pi * np.clip(t, 0, 1)) ** .62 if ends else np.where(t < .45, .80 + .20 * np.sin(np.pi * t / .9), np.maximum(np.cos(np.pi * (t - .45) / 1.1), 0) ** .7)
-    half, sheer = B / 2 * np.maximum(full, .012), H + L * (.055 * (2 * t - 1) ** 2 + .045 * np.maximum(2 * t - 1, 0) ** 2) * {"row": 1.0, "decked": .62, "motor": .42, "cutter": .95}[sort]
+    half, sheer = B / 2 * np.maximum(full, .012), H + L * (.042 * (2 * t - 1) ** 2 + .026 * np.maximum(2 * t - 1, 0) ** 2) * {"row": 1.0, "decked": .9, "motor": .55, "cutter": 1.35}[sort]
     keel = -draft + L * .16 * np.maximum((t - .80) / .20, 0) ** 2 + (L * .12 * np.maximum((.16 - t) / .16, 0) ** 2 if ends else 0)
     along = (t - .5) * L + np.where(t > .9, (t - .9) * L * .25, 0)
     v = np.array([0, .25, .5, .75, 1.0])  # from the keel up to the gunwale
@@ -541,6 +541,12 @@ def boat(b: dict) -> K.Kit:
         # a strake in the second colour under the gunwale, and the gunwale itself
         _sheet(M, np.stack([at(along, side * (low + .004), sheer - (.13 if not cutter else .26)), at(along, side * (low + .012), sheer + .005)], 1), WALE, flip=side > 0)
         _sheet(M, np.stack([at(along, side * (top + .045), sheer + .012), at(along, side * np.maximum(top - .06, 0), sheer + .012)], 1), DECK_, flip=side > 0)
+    if not b["ashore"]:  # the dark band of bottom paint and weed where the water stands
+        some = np.nonzero(keel < -.05)[0]
+        lo, hi = np.full(len(some), -.10), np.full(len(some), .075)
+        wide = lambda y: half[some] * np.sin(np.clip((y - keel[some]) / (sheer[some] - keel[some]), 0, 1) * np.pi / 2) ** .8 + .012
+        for side in (1, -1):
+            _sheet(M, np.stack([at(along[some], side * wide(lo), lo), at(along[some], side * wide(hi), hi)], 1), DARK, flip=side > 0)
     if not ends:  # a transom
         q = [at(along[0], sd * half[0] * f, yy) for sd, f, yy in [(1, flare[k], y[0, k]) for k in (4, 3, 2, 1, 0)] + [(-1, flare[k], y[0, k]) for k in (1, 2, 3, 4)]]
         M.face([tuple(p) for p in q], (-c[0], 0.0, -c[1]), WALE)
@@ -643,10 +649,14 @@ def boat(b: dict) -> K.Kit:
             for u in (-.18, .16):
                 f = at(u * L, sd * (inside(u * L) + .11), float(np.interp(u * L, along, sheer)) - .12)
                 M.bar(f, f - (0, .4, 0), .19, sort=K.ROD, kind=FLOAT)
-    else:  # its line to the shore, dipping into the water
-        p = at(along[-1], 0.0, float(sheer[-1]) - .05)
-        q = p + np.array([c[0] * 2.4, -(p[1] - b["at"][1]) - .1, c[1] * 2.4])
-        M.bar(p, q, .024, sort=K.ROPE, kind=DECK_)
+    else:  # its line, slack, to a buoy
+        p, away = at(along[-1], 0.0, float(sheer[-1]) - .05), rng.uniform(1.5, 2.3)
+        high = float(p[1] - b["at"][1])
+        k = np.linspace(0, 1, 6)
+        run = np.stack([p[0] + c[0] * away * k, b["at"][1] + high * (1 - k) ** 2.6 + .02, p[2] + c[1] * away * k], 1)
+        for q0, q1 in zip(run, run[1:]):
+            M.bar(q0, q1, .02, sort=K.ROPE, kind=DARK)
+        M.bar(run[-1] - (0, .10, 0), run[-1] + (0, .16, 0), .30, sort=K.ROD, kind=FLOAT)
     return M
 
 

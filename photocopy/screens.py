@@ -158,7 +158,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                 wide = l / columns
                 for c in range(columns):
                     u = (c + .5) * wide
-                    if not head and columns > 1 and rng.random() < .15:
+                    if not head and columns > 1 and rng.random() < .15 and not (share > .9 and far < 150):
                         continue
                     y = foot + rng.uniform(.1, 1.4)
                     while top - y > 2.4:
@@ -175,7 +175,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                         at = a + d * u + n * .75
                         made.append([far * (not head), *map(float, (at[0], y + H / 2, at[1], d[0], d[1], W, H)), s, LIT if rng.random() < .72 else PAPER, int(rng.integers(0, 9999))])
                         y += H + rng.uniform(.35, 1.3)
-                        if not head and rng.random() < .16:
+                        if not head and rng.random() < .16 and not (share > .9 and far < 150 and y < j.ground + 25):  # (round such a square hardly a wall is bare that low)
                             break
                 for _ in range(0 if i in taken else rng.poisson(blades * l / 9)):  # what stands out over the pavement
                     W = rng.uniform(.8, 1.5)
@@ -190,4 +190,33 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
     out = [q[1:] for q in made[:MOST]]
     if out:
         w.note("lit boards", "invented", "", f"{len(out)} of them on the fronts round {', '.join(h[0] for h in here)}: that they are there is known, what each shows is made up")
+    return out
+
+
+def seen(w, boards: list, reach: float = 350) -> list[int]:
+    """Which of them whoever arrives has before the eye, no house between: those must all differ, and what hides behind a corner may show the same again."""
+    if not (w.data.get("views") and w.data.get("footprints") and boards):
+        return []
+    v = w.data["views"][0]
+    eye = np.array([v["x"], v["z"]])
+    top = float(w.height(*eye)[0]) + (v.get("y") or 1.7)
+    near = [f for f in w.data["footprints"] if f[0].distance(shapely.Point(eye)) < reach]
+    polys, mid = [f[0] for f in near], np.array([f[0].centroid.coords[0] for f in near]).reshape(-1, 2)
+    roofs = w.height(mid[:, 0], mid[:, 1]) + [f[1] for f in near]
+    tree, a, out = shapely.STRtree(polys), np.radians(v["yaw"]), []
+    ahead = np.array([np.sin(a), -np.cos(a)])
+
+    def clear(x: float, y: float, z: float) -> bool:
+        ray = shapely.LineString([eye, (x, z)])
+        for k in tree.query(ray, predicate="intersects"):
+            t = shapely.line_locate_point(ray, shapely.intersection(ray, polys[k]).representative_point()) / ray.length
+            if roofs[k] > top + (y - top) * t:
+                return False
+        return True
+
+    for i, (x, y, z, rx, rz, W, H, *_) in enumerate(boards):
+        d = np.array([x, z]) - eye
+        far = float(np.hypot(*d))
+        if 1 < far < reach and d @ ahead > .68 * far and d[0] * rz - d[1] * rx > 0 and sum(clear(x + rx * W * u - rz * .6, y + H * h, z + rz * W * u + rx * .6) for u in (-.4, 0, .4) for h in (-.35, .35)) > 1:
+            out.append(i)
     return out

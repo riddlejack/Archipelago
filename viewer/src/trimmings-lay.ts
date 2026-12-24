@@ -715,7 +715,7 @@ export class Layout {
           for (let i = 0; i < m; i++) this.cut(CUT.lace, a + ((b - a) * (i + 0.5)) / m, y - 0.72, depth - 0.06, (b - a) / m, 0.55, c, 140, { whole: true });
         } else this.lived(a, b, y, depth, k);
         // a blind drawn out over it
-        if (!lace && this.r(100 + i0, k) < (SPLIT.has(this.cc) ? 0.16 : 0.03) && k < w.floors - 1) this.put('awning', (a + b) / 2, y + w.storey - 1.0, 0, b - a - 0.1, 0.75, depth + 0.15, pick([[0.03, 0.14, 0.07], [0.45, 0.28, 0.08], [0.50, 0.44, 0.34], [0.05, 0.10, 0.22]], this.house(67)), this.house(68) < 0.4 ? SKIN.stripes : SKIN.cloth, 120);
+        if (!lace && this.r(100 + i0, k) < (SPLIT.has(this.cc) ? 0.16 : 0.03) && k < w.floors - 1) this.put('awning', (a + b) / 2, y + w.storey - 1.0, 0, b - a - 0.1, 0.75, depth + 0.15, pick([[0.03, 0.14, 0.07], [0.45, 0.28, 0.08], [0.50, 0.44, 0.34], [0.05, 0.10, 0.22]], this.house(67)), this.house(68) < 0.4 ? SKIN.stripes : SKIN.cloth, 250 / this.reach);
       }
     }
   }
@@ -737,7 +737,8 @@ export class Layout {
     for (let i = 0; i < n; i++) {
       const r = this.r(150 + seed, i), k = r < 0.36 ? CUT.towel : r < 0.72 ? CUT.shirt : r < 0.9 ? CUT.trousers : CUT.towel, wd = k === CUT.trousers ? 0.42 : k === CUT.shirt ? 0.58 : 0.4 + this.r(151 + seed, i) * 0.4, h = k === CUT.trousers ? 0.85 : k === CUT.shirt ? 0.62 : 0.55 + this.r(152 + seed, i) * 0.5;
       const c = pick([[0.62, 0.62, 0.60], [0.62, 0.62, 0.60], [0.08, 0.12, 0.25], [0.35, 0.05, 0.05], [0.45, 0.42, 0.33], [0.03, 0.03, 0.035], [0.22, 0.35, 0.42], [0.55, 0.30, 0.32]], this.r(153 + seed, i));
-      this.cut(k, a + ((i + 0.5) * (b - a)) / n, y - h + 0.02, out, Math.min(wd, ((b - a) / n) * 1.02), h, c, 75, { whole: true, sway: true });
+      this.cut(k, a + ((i + 0.5) * (b - a)) / n, y - h + 0.02, out, Math.min(wd, ((b - a) / n) * 1.02), h, c, 250 / this.reach, { // the brightest thing on such a wall, seen as far as the balcony itself
+         whole: true, sway: true });
     }
   }
 

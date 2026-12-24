@@ -28,7 +28,7 @@ def find(lat: float, lon: float) -> dict | None:
     """The spot, as dict(name, top: its x, z and metres over the sea, seen from there, at=(lat, lon), bearing, off: metres away, viewpoint), or None where the place asked for is no mountain's top."""
     import shapely
     fr = Frame(lat, lon)
-    small = Grid(7000, 200)
+    small = Grid(3500, 200)
     h = dem.terrarium(fr, small)
     high = float(h[small.contains(*small.centres(), 3300)].max()) if h.size else 0.0
     if high - float(np.median(h)) < .5 * STANDS:  # most places on Earth, and nothing more is fetched for them
@@ -57,7 +57,7 @@ def find(lat: float, lon: float) -> dict | None:
     name = re.split(r" [(/-]", name)[0].strip()  # one of its languages is enough
     index = overture.index()
     for far, foot in ((float(np.clip(6.5 * (H - low), 3000, 17000)), low), (30000.0, None)):  # a volcano's dome hides its own top until one is out on the plain
-        g = Grid(2 * far + 3000, int(np.clip((2 * far + 3000) / 24, 256, 768)))
+        g = Grid(far + 1500, int(np.clip((2 * far + 3000) / 24, 256, 1024)))
         h = dem.terrarium(fr, g)
         if foot is None:
             x, z = g.centres()

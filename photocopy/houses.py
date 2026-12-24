@@ -14,6 +14,7 @@ what is left out stays as the photo, the map or the region has it.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -58,7 +59,8 @@ def find(w, name: str) -> str | None:
     except ValueError:
         return None
     at = shapely.Point(*w.frame.xz(lat, lon))
-    far = [p.distance(at) for p, *_ in w.data["footprints"]]
+    keys = w.data["footprint_keys"]
+    far = [math.inf if keys[j].startswith("embankment/") else p.distance(at) for j, (p, *_) in enumerate(w.data["footprints"])]  # (nobody means a piece of the quay)
     # of outlines one inside another, the smallest: a tower on its own podium
     i = min((j for j, d in enumerate(far) if d == 0), key=lambda j: w.data["footprints"][j][0].area, default=None)
     if i is None and far:  # beside them all: the nearest house, and a fountain or a town wall (their keys tell what they are) only if there is none

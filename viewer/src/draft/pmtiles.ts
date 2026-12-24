@@ -1,5 +1,7 @@
 // PMTILES: a whole map of tiles in one file, read by asking for pieces of it (github.com/protomaps/PMTiles, version 3).
 
+import { ask } from '../ask';
+
 type Packed = number;
 const Packed = { Gzip: 2 } as const;
 interface Entry { id: number; run: number; at: number; size: number }
@@ -8,21 +10,9 @@ export async function gunzip(b: BlobPart): Promise<ArrayBuffer> {
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-/** A piece of a file, asked for again if the line fails. */
-export async function piece(url: string, at: number, size: number, signal?: AbortSignal): Promise<ArrayBuffer> {
-  for (let go = 0; ; go++) {
-    try {
-      const r = await fetch(url, { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal });
-      if (r.status === 404 || r.status === 403) throw new Missing(`${url}: ${r.status}`);
-      if (!r.ok) throw new Error(`${url}: ${r.status}`);
-      return await r.arrayBuffer();
-    } catch (e) {
-      if (e instanceof Missing || signal?.aborted || go > 2) throw e;
-      await new Promise((f) => setTimeout(f, 300 * 3 ** go));
-    }
-  }
-}
-export class Missing extends Error {}
+/** A piece of a file. */
+export const piece = (url: string, at: number, size: number, signal?: AbortSignal): Promise<ArrayBuffer> =>
+  ask(url, (r) => r.arrayBuffer(), { headers: { Range: `bytes=${at}-${at + size - 1}` }, signal });
 
 /** Where a tile comes in the file's order: along a Hilbert curve, zoom after zoom. */
 export function tileId(z: number, x: number, y: number): number {

@@ -165,6 +165,26 @@ def correct(w) -> None:
         w.note("facts corrected", "surveyed", "whoever looked", "; ".join(f"{k}: {dossier.fact(w, k).value}" + (f" ({v['why']})" if isinstance(v, dict) and v.get("why") else "") for k, v in told.items()))
 
 
+def footed(w) -> None:
+    """A lamp told to stand by the brink of a quay stands on it. The ground is known to a metre: half a step from the brink it is falling already, and
+    the lamp stood in the paving up to its waist. Such a one is moved to the nearest firm spot, a metre off at most."""
+    lamps = w.data.get("lamps")
+    if not lamps:
+        return
+    a = np.arange(-4, 5) * .3
+    dx, dz = (q.ravel() for q in np.meshgrid(a, a))
+    near = np.argsort(np.hypot(dx, dz), kind="stable")
+    dx, dz = dx[near], dz[near]
+    left = []
+    for x, z, *how in lamps:
+        y = w.height(x + dx, z + dz)
+        top = float(np.quantile(y, .92))
+        if y[0] < top - .25 and len(firm := np.nonzero(np.abs(y - top) < .08)[0]):
+            x, z = float(x + dx[firm[0]]), float(z + dz[firm[0]])
+        left.append((x, z, *how))
+    w.data["lamps"] = left
+
+
 def _kerbs(line, said) -> tuple:
     """How cars stand at the kerb to the left of a line and at the one to its right, from what was said of each side by the compass, or of both."""
     if isinstance(said, str):
