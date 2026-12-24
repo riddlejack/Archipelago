@@ -366,7 +366,7 @@ def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
     w = quay(2.0)
     x, z = w.grids[0].centres()
-    ramp = np.interp(z % 160, [0, 80, 160], [0, 9, 0])
+    ramp = np.interp(z % 80, [0, 40, 80], [0, 10, 0])
     w.data["survey"] = np.where((x > 0) & (w.data["survey"] > -3), ramp, w.data["survey"]).astype(np.float32)
     w.ground[0], w.data["held"] = w.data["survey"].copy(), True
     embank.lay(w)
