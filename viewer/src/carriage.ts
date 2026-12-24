@@ -37,7 +37,9 @@ export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, gro
   // a paver rides over the lumps of a few hands' breadth that the ground has; by the kerb the two must meet
   const lie = (x: number, z: number, much: number): number => { const h = ground.height(x, z); return much ? h + ((ground.height(x + 0.8, z) + ground.height(x - 0.8, z) + ground.height(x, z + 0.8) + ground.height(x, z - 0.8)) / 4 - h) * 0.75 * much : h; };
   for (let i = 0; i < n; i++) {
-    const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], up = use === USE.verge ? (edge > 0 ? -0.045 : -0.02) /* it goes on under the tar, which crumbles */ : crown(own ? edge + 0.3 : edge);
+    const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], wild = !own && !r[3],
+      // by a kerb the tar dips into the channel. With none it lies on the ground as a slab, and chips lie heaped against it, or the ground's own lumps would come up through both
+      up = use === USE.verge ? (edge > 0 ? 0.03 : 0) : wild ? Math.min(CROWN, edge * 0.03) + 0.045 : crown(own ? edge + 0.3 : edge);
     pos[i * 3] = x; pos[i * 3 + 1] = (own ? y : lie(x, z, Math.min(1, Math.max(0, edge - 0.3) / 1.5))) + up; pos[i * 3 + 2] = z;
     let nx = 0, nz = 0;
     if (!own) { nx = -slope(x, z, 1, 0); nz = -slope(x, z, 0, 1); }
@@ -241,10 +243,11 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const wild = oneMinus(town).toVar(), soil = rgb(look.soil), loose = look.shoulder_open === 'gravel' || look.shoulder_open === 'paved';
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
-    col.assign(mix(col, soil.mul(1.25), dust.mul(0.55)));
+    const grit = mix(soil, vec3(0.255, 0.25, 0.215), look.shoulder_open === 'gravel' ? 0.72 : loose ? 0.35 : 0.2).toVar();
+    col.assign(mix(col, grit.mul(0.9), dust.mul(0.55)));
     // chips roll in from the verge and lie on it, thick along the edge, single ones as far as the wheels
     If(dust.add(wild).mul(oneMinus(beside)).mul(smoothstep(0.7, 0.5, edge)).mul(smoothstep(45, 30, dist)).greaterThan(0.01), () => {
-      const thick = smoothstep(0.46, 0.02, edge.add(bite.sub(0.5).mul(0.34))).pow(1.7).mul(wild).toVar(), w = max(ps, pt), grit = mix(soil, vec3(0.255, 0.25, 0.215), 0.72);
+      const thick = smoothstep(0.46, 0.02, edge.add(bite.sub(0.5).mul(0.34))).pow(1.7).mul(wild).toVar(), w = max(ps, pt);
       for (const [size, k] of [[0.026, 0.55], [0.013, 0.85], [0.007, 0.9]] as const) {
         const c = chips(p.xz.add(size * 40), size, thick.mul(k), w);
         col.assign(mix(col, grit.mul(c.pale.mul(0.7).add(0.65)), c.on));
@@ -257,8 +260,10 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     Discard(wild.mul(oneMinus(beside)).greaterThan(0.5).and(edge.lessThan(nib.mul(0.05).add(n3.g.mul(0.05)).mul(lane.add(1)).add(broken).sub(0.02))));
     If(beside.greaterThan(0.5), () => {
       const off = edge.negate().div(hw).clamp(0, 1), G = sampleLayer(layers, p.xz.div(loose ? 0.5 : 0.9), float(loose ? 7 : 0) as never); // chippings are a finger's breadth, not cobbles
-      Discard(off.greaterThan(bite.mul(1.5).sub(0.1)));
-      col.assign(mix(soil, vec3(0.19, 0.18, 0.165), look.shoulder_open === 'gravel' ? 0.65 : loose ? 0.25 : 0));
+      // it thins out into the ground stone by stone, and earth and dry litter have come in between
+      const scant = off.sub(bite.mul(1.3).sub(0.1)).add(noise(p.xz.div(0.31)).b.sub(0.5).mul(0.9)).add(noise(p.xz.div(0.045)).g.sub(0.5).mul(0.8)).toVar();
+      Discard(scant.greaterThan(0));
+      col.assign(mix(grit, soil.mul(0.9), smoothstep(-0.9, 0.1, scant).mul(0.75)).mul(n3.b.mul(0.35).add(0.8)));
       tint.assign(G.tint);
       slope.assign(vec2(G.relief.x, G.relief.y.negate()).mul(0.8));
       rough.assign(0.97);
