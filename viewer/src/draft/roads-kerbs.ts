@@ -226,12 +226,15 @@ function gutter(out: Kerbs, flag: number, stone: number, high: number, tint: num
 }
 
 /** Between kerbs, a carriageway the map calls paved with stones. */
-export function setts(ways: Way[], h: Habit, half: number, out: Kerbs): void {
+/** `tarred`: how far a spot lies inside the tar of a street that crosses one's way there. A lane's setts end where they come to that. */
+export function setts(ways: Way[], h: Habit, half: number, out: Kerbs, tarred: (x: number, z: number, dx: number, dz: number) => number): void {
   ways.forEach((q, k) => {
-    const hw = q.half - 0.3, n = Math.max(5, Math.round(q.line.length / 1.4) + 1), first = out.p.length / POINT;
+    const L = q.line.length, end = (from: number, to: number): number => { let s = 0; while (s < 14 && tarred(...q.line.at(from + to * s), ...q.line.way(from + to * s)) > 0) s += 0.25; return s < 14 ? s : 0; }, a = end(0, 1), len = L - a - end(L, -1);
+    if (len < 5) return;
+    const hw = q.half - 0.3, n = Math.max(5, Math.round(len / 1.4) + 1), first = out.p.length / POINT;
     let c = 0;
     for (let i = 0; i < n; i++) {
-      const s = (q.line.length * i) / (n - 1), [x, z] = q.line.at(s, hw), [dx, dz] = q.line.way(s);
+      const s = a + (len * i) / (n - 1), [x, z] = q.line.at(s, hw), [dx, dz] = q.line.way(s);
       if (Math.max(Math.abs(x), Math.abs(z)) > half - 6) { if (c) break; continue; }
       out.p.push(x, z, dz, -dx, 2 * hw, 0.02 + (k % 4) * 0.003, s, 0, 0, 0, 0); c++;
     }
