@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SHUT, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, rollers, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { STACKED, shown, stacked } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
@@ -81,12 +81,15 @@ export class Layout {
     this.cc = (doc.place.cc ?? '').toUpperCase();
     asidesOf(doc).forEach((a, i) => { const to = a.up ? this.over : this.small; to.set(a.shop, [...(to.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]); });
     this.shut = shutBy(doc);
+    [this.down] = rollers(doc);
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
     for (let r = 0; r < n; r++) if (Math.round(rows[r * 16 + 9]) >= 32) this.escapes.add(this.same(rows[r * 16]));
     this.painted = (doc.buildings?.shops.length ?? 0) + asidesOf(doc).length;
   }
   private readonly painted: number;
+  /** the share of shops behind a roller */
+  private readonly down: number;
   private same(b: number): string { return `${this.F[b * this.stride + 39]}:${this.F[b * this.stride + 33]}:${this.F[b * this.stride + 32]}`; }
   static cell(): Cell { return Object.fromEntries(PARTS.map((p) => [p, [] as number[]])) as Cell; }
 
@@ -805,7 +808,7 @@ export class Layout {
           }
         }
       }
-      if (kind < 2 && r(17) < 0.35) for (const e of [-1, 1]) {
+      if (kind < 2 && r(17) < 0.35 && lot(SHUT + i, 0, w.row) < 1 - this.down) for (const e of [-1, 1]) {
         const v = u + e * (W / 2 - 0.42), y = this.level(v, 0.35) - 0.03;
         this.put('box', v, y, 0.1, 0.42, 0.5, 0.42, [0.06, 0.06, 0.065], SKIN.plain, 60);
         this.put('leaves', v, y + 0.42, 0.06, 0.55, 0.9, 0.5, [0.04, 0.085, 0.025], 0, 60, { extra: pack([0.05, 0.10, 0.03]) });

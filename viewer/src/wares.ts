@@ -1,8 +1,8 @@
 // What shops put out in front of their doors: crates of fruit, sacks of rice, rails of clothes, buckets of flowers, a board with today's dishes. What it is follows
 // from what the shop sells (goods.ts), how much of it from the country. It stands against the wall, beside the door, and leaves the way by free.
 import * as THREE from 'three/webgpu';
-import { rollers, type Buildings } from './facade';
-import { SHUT, lot } from './openings';
+import type { Buildings } from './facade';
+import { SHUT, lot, rollers } from './openings';
 import { Things } from './doings-gear';
 import { crate, gear, heap, weave, type Gear, type Soft } from './doings-props';
 import { sells } from './goods';
