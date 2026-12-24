@@ -187,6 +187,9 @@ def wards(w):
     if "castle_wards" not in w.data:
         raw = outlines(w.data["near"], w.data["near"].get("building", []))
         own = [raw[i][1].buffer(320 if q.get("keep") else 90) for i, q in keeps(w, raw).items()]
+        if own:  # and its moats, however far out: both their banks are walls
+            hill = shapely.union_all(own)
+            own += [q.geom.buffer(30) for q in w.data["near"].get("water", []) if q.props.get("class") == "moat" and q.geom.geom_type in ("Polygon", "MultiPolygon") and q.geom.distance(hill) < 500]
         w.data["castle_wards"] = shapely.union_all(own) if own else None
     return w.data["castle_wards"]
 

@@ -71,7 +71,9 @@ def _surveyed(w, g, town, roofs, survey) -> tuple[np.ndarray, np.ndarray]:
     lo, hi = ndimage.minimum_filter(f, footprint=foot), ndimage.maximum_filter(f, footprint=foot)
     step, weak = (hi - lo > LEAST) & (s > .8), (hi - lo > .8 * LEAST) & (s > .42)
     flat = ndimage.uniform_filter((s < .22).astype(np.float32), 21)  # between a wall's top and its foot there is somewhere to stand
-    ok = (flat > .26) & town & ~ndimage.binary_dilation(roofs, iterations=1)
+    from . import eastern
+    enough = np.float32(.26) if (ward := eastern.wards(w)) is None else np.where(surface.rasterize([(ward, 1)], g) > 0, np.float32(.08), np.float32(.26))  # (a castle's banks rise straight out of the moat to a narrow rim)
+    ok = (flat > enough) & town & ~ndimage.binary_dilation(roofs, iterations=1)
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
     if wet is not None and wet.any():  # by the water the survey's own surface hides the wall's foot
         step |= weak & (ndimage.distance_transform_edt(~wet) * g.cell < 5)
@@ -1023,7 +1025,7 @@ def things(w):
         kept = under and not village and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "rear": rear, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and not port and (not way or bool(far)), "under": under, "port": port, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
-                                                                      **dressed_as(w, ln)}
+                                                                      "joins": (comes.get(spot(q[0])), goes.get(spot(q[-1]))), **dressed_as(w, ln)}
 
 
 def dressed_as(w, ln) -> dict:
@@ -1274,6 +1276,9 @@ def raise_wall(j, M, look, rng):
     from .buildings import BLANK, TRIM
     from .spans import FLAGS
     ln, y1, y0 = j.tags["line"], np.asarray(j.tags["tops"]), np.asarray(j.tags["feet"])
+    if j.tags.get("fitted"):
+        from . import ishigaki
+        return ishigaki.raise_wall(M, ln, y1, y0, *j.tags.get("joins", (None, None))), False, True
     m = o.mitre(ln)
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))] + (j.seed % 100) * .9
     working = False
