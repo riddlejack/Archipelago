@@ -46,7 +46,7 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     const lies = square.map((q) => max(q.mul(q).oneMinus(), 0.09).sqrt().toVar());
     const stray = texture(noiseTexture(), at.div(3.7)).level(3.2).rgb.sub(0.5).mul(0.34).add(fine.rgb.sub(0.5).mul(0.02)).toVar();
     const [A, U, B] = across.map((v, e) => dot(p, v).add(sway.mul(e === 2 ? 1 : 2)).add([stray.x, stray.y, stray.z][e].mul(lies[e])).toVar());
-    for (const part of [1, 4]) {
+    const lay = (part: number, w: N) => {
       const small = part > 1, k = cutUp(B.mul(part), size[2], int(11)), i = cutUp(A.mul(part), size[0], k.at.mul(int(5)).add(int(1))), j = cutUp(U.mul(part), size[1], k.at.mul(int(5)).add(int(2)).add(i.at.mul(int(131))));
       // each block has weathered in its own way
       const own = chaos(i.at.mul(int(31)).add(j.at), k.at.add(int(small ? 91 : 17))).sub(0.5);
@@ -62,7 +62,11 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
         const lip = max(gape.mul(2.6), foot.mul(1.2)).toVar();
         lean.subAssign(across[e].mul(q.side).mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.6).div(lip)).mul(0.6));
       });
-    }
+    };
+    lay(1, w);
+    // the small ones are thinner than a pixel a little further off
+    const near = w.mul(smoothstep(0.14, 0.07, foot)).toVar();
+    If(near.greaterThan(0.01), () => lay(4, near));
     lean.subAssign(n.mul(dot(lean, n)));
   });
   return { tint, lean, open };

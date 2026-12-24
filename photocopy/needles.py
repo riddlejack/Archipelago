@@ -132,13 +132,13 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     want[rest[some]] = want[there][like]
     out, new = trees.copy(), known & (want != has)
     for needled in (True, False):  # the twin of one of the right kind that grows near by and is about as tall
-        to, of_ = np.flatnonzero(new & (want == needled)), np.flatnonzero(known & (has == needled))
+        to, of_ = np.flatnonzero(new & (want == needled)), np.flatnonzero(known & (has == needled) & (trees[:, 3] > 1.5))  # (one the photo has not is a crown on no height)
         if len(to):
             at = lambda i: np.column_stack([trees[i, 0], trees[i, 2], 25 * trees[i, 3]])
             q = min(8, len(of_))
             twin = of_[cKDTree(at(of_)).query(at(to), q)[1].reshape(len(to), -1)[np.arange(len(to)), rng.integers(0, q, len(to))]]
             out[to, 5], out[to, 11] = trees[twin, 5], trees[twin, 11]
-            out[to, 4] = trees[to, 3] * trees[twin, 4] / np.maximum(trees[twin, 3], .5)
+            out[to, 4] = np.maximum(trees[to, 3] * trees[twin, 4] / trees[twin, 3], .7 * trees[to, 4])
     if light:
         by = np.zeros(there.sum())
         for needled in (True, False):

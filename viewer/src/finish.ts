@@ -332,24 +332,24 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
         const { many, at: where, tone } = spec.lamps;
         If(many.greaterThan(0).and(z.lessThan(90)), () => {
           const p: N = uWorld.mul(vec4(P, 1)).xyz.toVar(), n: N = uWorld.mul(vec4(nrm, 0)).xyz.toVar();
-          const most: N = float(0).toVar(), sum: N = float(1e-5).toVar(), to: N = vec3(0, 1, 0).toVar();
+          const most: N = float(0).toVar(), to: N = vec3(0, 1, 0).toVar();
           Loops({ start: int(0), end: many, type: 'int', condition: '<', name: 'm' }, ({ m }: { m: N }) => {
             const c: N = tone(m).toVar(), way: N = where(m).xyz.sub(p).toVar(), d2: N = max(dot(way, way), 0.2).toVar();
             const e: N = dot(c.rgb, LUMA).mul(max(dot(n, way), 0)).div(d2.mul(sqrt(d2))).mul(float(1).sub(c.w)).toVar();
-            sum.addAssign(e);
             If(e.greaterThan(most), () => { most.assign(e); to.assign(way.div(sqrt(d2))); });
           });
           If(most.greaterThan(0), () => {
-            const v: N = vec4(to, 0).mul(uWorld).xyz.toVar(), found: N = float(0).toVar();
+            // (its light comes from round about the lamp too, and off the walls behind it: no shadow in a street has a hard edge)
+            const turn: N = (noise2 as N).mul(Math.PI * 2), slack: N = (sqrt(noise as N) as N).mul(0.2), v: N = vec4((normalize as N)(to.add((vec3 as N)(cos(turn).mul(slack), 0, sin(turn).mul(slack)))), 0).mul(uWorld).xyz.toVar(), found: N = float(0).toVar();
             Loops({ start: int(0), end: int(THROWN), type: 'int', condition: '<', name: 'k' }, ({ k }: { k: N }) => {
               const s: N = float(k).add(noise.mul(0.95)).add(0.1).div(THROWN);
               const Q: N = P.add(nrm.mul(perPx.mul(1.5).add(0.01))).add(v.mul(s.mul(s).mul(3.4))).toVar(), zq: N = max(Q.z.negate(), 1e-3);
               const q: N = vec2(Q.x.div(zq).mul(uProj.x).sub(uProj.z).mul(0.5).add(0.5), float(0.5).sub(Q.y.div(zq).mul(uProj.y).sub(uProj.w).mul(0.5)));
               const under: N = zq.sub(nearAt(q));
               // (what is met farther along may be a car, metres thick; the further off it stands, the softer its shadow)
-              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).select(float(1).sub(s.mul(s).mul(0.45)), float(0))));
+              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
             });
-            cut.assign(found.mul(most.div(sum)).mul(0.85));
+            cut.assign(found.mul(most));
           });
         });
       }
