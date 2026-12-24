@@ -193,7 +193,8 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
             if len(made) > before:  # nothing stands out through its boards
                 j.family = replace(j.family, balconies=0.0, loggia=(), gallery=0.0, escape=0.0)
     # (where there are more than can be drawn, the towers at the head of the square have theirs first, then those that look largest from its middle)
-    made.sort(key=lambda q: q[0] / math.sqrt(max(q[6] * q[7], 1)))
+    # (the two halves of one that runs round a corner count as the whole of it, and so stay together)
+    made.sort(key=lambda q: round(q[0] / math.sqrt(max(q[6] / (q[12] - q[11] if len(q) > 11 else 1) * q[7], 1)), 5))
     out = [q[1:] for q in made[:MOST]]
     if out:
         w.note("lit boards", "invented", "", f"{len(out)} of them on the fronts round {', '.join(h[0] for h in here)}: that they are there is known, what each shows is made up")
