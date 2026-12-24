@@ -413,12 +413,32 @@ def castle_tower(j, M, look, rng):
     H = mapped(j) or (j.height if j.laser is not None else float(np.clip(side * 2.1, 7, 24)))
     if side > 16:
         return castle(j, M, look, rng)
+    if hat := _hat(j):
+        keep(j, M, j.poly, j.base - 0.4, hat[0], look, "cone", hat[1])
+        return hat[1] + .6, False, False
     keep(j, M, j.poly, j.base - 0.4, j.ground + H, look)
     return j.ground + H + 1.2, False, True
 
 
-def keep(j, M, poly, y0, y1, look, cap=None):
-    """A strong tower: thick, few openings, battlements or a cone."""
+def _hat(j) -> tuple[float, float] | None:
+    """The eave and the tip of the steep hat a tower wears, where the laser has seen one: thirty of Carcassonne's had flat tops with teeth."""
+    if j.laser is None or len(j.laser[0]) < 12:
+        return None
+    x, z, y = (np.asarray(v, float) for v in j.laser[:3])
+    R = math.sqrt(j.poly.area / math.pi)
+    r = np.hypot(x - j.poly.centroid.x, z - j.poly.centroid.y) / R
+    rings = [(a, y[(r >= a - .13) & (r < a + .13)]) for a in (.12, .37, .62, .87)]
+    if any(len(v) < 2 for _, v in rings):
+        return None
+    fall, tip = np.polyfit([a for a, _ in rings], [np.median(v) for _, v in rings], 1)
+    off = max(abs(np.median(v) - tip - fall * a) for a, v in rings)
+    if -fall < .9 * R or -fall > 5 * R or off > .22 * -fall or tip + fall < j.ground + 3:
+        return None
+    return float(tip + fall), float(tip + .1 * -fall)  # (its very point is thinner than the laser's cells)
+
+
+def keep(j, M, poly, y0, y1, look, cap=None, tip=None):
+    """A strong tower: thick, few openings, battlements or a cone, whose `tip` may be known."""
     P = ms.corners(poly.simplify(0.15))
     c = np.array([poly.centroid.x, poly.centroid.y])
     side = math.sqrt(poly.area)
@@ -434,7 +454,11 @@ def keep(j, M, poly, y0, y1, look, cap=None):
     M.level([tuple(p) for p in P], y1, LEVEL)
     if cap == "cone":
         r = side / math.sqrt(math.pi)
-        o.lathe(M, c, [(r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, y1 + r * 2.3)], o.sides_for(r, near), PITCHED, crease=0.5)
+        tip = y1 + r * 2.3 if tip is None else tip
+        if ms.rounded(poly) or not near:
+            o.lathe(M, c, [(r * .9, y1 - .3), (r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, tip)], o.sides_for(r, near), PITCHED, crease=0.5)
+        else:
+            o.tent(M, P, y1 - .25, (c[0], tip, c[1]), PITCHED, over=.12 * r)
     elif j.tags.get("battlements") == "brackets" and near:
         brackets(M, P, y1, closed=True)
     else:
