@@ -42,3 +42,27 @@ def test_ground_flown_over_is_not_touched():
     fine = np.where(X < 0, 1.0, 30.0).astype(np.float32)
     new = summits.put_back(ROUND, fine, G, [q])
     assert (new[X < 0] == ROUND[X < 0]).all() and new[X > 0].max() > 2600
+
+
+def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
+    h = (1500 + 1.2 * X).astype(np.float32)  # falls to the west
+    d = (summits.fluted(h, COARSE, G) - h)[60:-60, 60:-60]
+    assert 3 < d.std() < 12 and abs(d.mean()) < 1.5
+    across, down = np.abs(np.diff(d, axis=0)).mean(), np.abs(np.diff(d, axis=1)).mean()
+    assert across > 2.5 * down  # long down the slope, thin across it
+
+
+def test_gullies_are_the_same_in_every_ring():
+    fine = Grid(500, 500)
+    a = summits.fluted((1500 + 1.2 * fine.centres()[0]).astype(np.float32), np.full(fine.centres()[0].shape, 30.0, np.float32), fine)
+    b = summits.fluted((1500 + 1.2 * X).astype(np.float32), COARSE, G)
+    x, z = fine.centres()
+    keep = np.hypot(x, z) < 380
+    off = (a - G.sample(b, x, z))[keep]
+    assert off.std() < 2
+
+
+@pytest.mark.parametrize("lean,native", [(.3, 30.0), (1.2, 10.0)])
+def test_gentle_or_well_surveyed_ground_gets_none(lean, native):
+    h = (1500 + lean * X).astype(np.float32)
+    assert (summits.fluted(h, np.full(h.shape, native, np.float32), G) == h).all()

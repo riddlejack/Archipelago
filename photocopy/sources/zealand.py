@@ -80,10 +80,11 @@ def picture(frame: Frame, grid: Grid) -> np.ndarray | None:
             if len(keys) > left:
                 continue
             left -= len(keys)
-            for a in pool.map(lambda k: read_cog([HOME + k], frame, grid, bands=(1, 2, 3), coarse=1.5), keys):
-                if a is not None:
-                    a = np.moveaxis(a, 0, -1)
-                    out = np.where(np.isfinite(out), out, np.where(a.max(-1, keepdims=True) > 2, a / 255, np.nan))
+            for i in range(0, len(keys), 8):  # (each comes as large as the ring: all at once they filled the memory)
+                for a in pool.map(lambda k: read_cog([HOME + k], frame, grid, bands=(1, 2, 3), coarse=1.5), keys[i:i + 8]):
+                    if a is not None:
+                        new = np.isnan(out[..., 0]) & (a.max(0) > 2)
+                        out[new] = a[:, new].T / 255
             if np.isfinite(out[..., 0]).mean() > .995:
                 break
     here = np.isfinite(out[..., 0])

@@ -127,7 +127,8 @@ export class Afar {
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.35, 2.2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
       // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
       const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
-      const dark = heap.mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
+      // (a crack that is a pixel or two wide over half a mountain is a line drawn with a pen: only a cleft one can look into is seen from miles off)
+      const dark = heap.mul(gape.div(seen)).mul(this.massive ? smoothstep(1.3, 4, gape.div(max(foot, 0.01))) : 1).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
       if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not
@@ -264,7 +265,7 @@ export class Afar {
         const w = on.mul(face).mul(mass).mul(smoothstep(0.8, 0.6, n.y)).mul(smoothstep(20, 8, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const hem = texture(noiseTexture(), p.xz.add(p.y).div(29)).rg.sub(0.5).toVar();
-          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(broad * 0.05)).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
+          const down = (x: N, broad: number, long: number, k: number) => (texture(noiseTexture(), vec2(x.add(hem.x.mul(Math.min(broad * 0.05, 1.1))).div(broad), s.add(hem.y.mul(long * 0.04)).div(long).add(k))) as N).toVar();
           // (by whichever of two lines the wall follows more nearly, going over from one to the other)
           const east = smoothstep(0.35, 0.65, abs(dot(normalize(vec2(n.x, n.z).add(vec2(1e-4, 0))), vec2(0.83, 0.56)))).toVar(), a = dot(p.xz, vec2(0.83, 0.56)).toVar(), b = dot(p.xz, vec2(-0.56, 0.83)).toVar();
           const big = mix(down(a, 210, 2300, 0.13), down(b, 210, 2300, 0.57), east).toVar(), small = mix(down(a, 61, 900, 0.31), down(b, 61, 900, 0.77), east).toVar();
@@ -339,13 +340,18 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
 /** Grass and heath on a mountain wall. A satellite's cell that is half of each comes out a greyish green, and its cells run into one another like wet paint. But a
  *  spot is rock or it is green: the green is given to the ledges, the gullies and what leans back, with an edge, and the rock beside it gets its own grey again. `steep`, `stands`, `gully` and
  *  `foot` as in `patches`. */
-export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N): N {
+export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N, down?: (size: number, by: number) => N): N {
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), share = smoothstep(-0.04, 0.34, seen.g.sub(seen.r.mul(0.45).add(seen.b.mul(0.55))).div(light)).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
-  const at = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(n(17, 0.59).b.sub(0.5).mul(0.26)).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).add(steep.mul(1.5)).add(smoothstep(0.72, 0.45, stands).mul(0.45)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
+  // (a hillside seen as green all over has no bare spots strewn over it, all as large and as far apart as the peaks of a noise: there the rock looks out where it is too steep for turf, in long
+  // streaks down the wall, many here and few there)
+  const full = smoothstep(0.72, 0.92, share).toVar(), fine = n(17, 0.59).b.sub(0.5).mul(0.26).add(n(5.3, 0.83).g.sub(0.5).mul(0.16)).toVar();
+  const spots = n(173, 0.31).g.sub(0.5).mul(0.85).add(n(57, 0.17).r.sub(0.5).mul(0.8)).add(smoothstep(0.72, 0.45, stands).mul(0.45));
+  const run = down ?? n, streaks = run(130, 0.31).g.sub(0.5).mul(0.9).add(run(37, 0.17).r.sub(0.5).mul(0.6)).add(n(390, 0.71).b.sub(0.5).mul(0.6)).add(smoothstep(0.74, 0.40, stands).mul(1.05)).sub(0.06);
+  const at = mix(spots, streaks, full).add(fine).add(steep.mul(1.5)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
   const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
-  const rock = vec3(1.07, 1.0, 0.93).mul(light), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
+  const rock = vec3(1.07, 1.0, 0.93).mul(max(light, full.mul(0.12))), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
   return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 

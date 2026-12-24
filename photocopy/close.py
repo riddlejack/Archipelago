@@ -126,12 +126,29 @@ def more(w, x, z) -> np.ndarray:
         out[m] = g.sample(q["more"], x[m], z[m]) * _untouched(w, x[m], z[m])
         if q.get("edge") is not None:  # by a wall the ground is level up to it (embank.py)
             out[m] = out[m] * (g.sample(q["quiet"].astype(np.float32), x[m], z[m], 0) < .5) + g.sample(q["edge"], x[m], z[m])
+            out[m] += _bent(w, g, q["quiet"], x[m], z[m])
         if q.get("bank") is not None:  # and where a river has cut its bank the step is a sheer one (water.py)
             out[m] += g.sample(q["bank"], x[m], z[m])
         if q.get("lawn") is not None:  # up a kerb, to the strip of grass behind it (suburb.py)
             out[m] += g.sample(q["lawn"], x[m], z[m])
         if q.get("jut") is not None:  # further out or in than its survey had it, as a photo shows (brink.py)
             out[m] += g.sample(q["jut"], x[m], z[m])
+    return out
+
+
+def _bent(w, g, quiet, x, z) -> np.ndarray:
+    """The near ring breaks its slope in the middle of a cell, and what is added to it there is only known at the points of the finer one: between two of
+    these the sum would have a ridge or a groove of a hand's breadth all along the wall, which nobody sees and a lamp or a foot would stand on."""
+    out, ring, h = np.zeros(x.shape), w.grids[0], w.ground[0]
+    at = np.flatnonzero(g.sample(quiet.astype(np.float32), x, z) > 0)
+    if len(at):
+        x, z = x[at], z[at]
+        r, c = g.rc(x, z)
+        r0, c0 = np.floor(r), np.floor(c)
+        fr, fc = r - r0, c - c0
+        for dr, dc, k in ((0, 0, (1 - fr) * (1 - fc)), (0, 1, (1 - fr) * fc), (1, 0, fr * (1 - fc)), (1, 1, fr * fc)):
+            out[at] += k * ring.sample(h, x + (c0 + dc - c) * g.cell, z + (r0 + dr - r) * g.cell)
+        out[at] -= ring.sample(h, x, z)
     return out
 
 

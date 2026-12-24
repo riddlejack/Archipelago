@@ -21,6 +21,8 @@ export interface Species {
   /** a usual tree's height and crown radius, metres */
   h: number; r: number;
   form: 'limbs' | 'spire' | 'column' | 'palm' | 'bush';
+  /** low ones have as big a head as tall ones, and only a shorter stem */
+  headed?: boolean;
   /** where the crown starts, share of the height */
   base: number;
   /** crown outline: how far up it is widest, and how full it is below and above that (2 is an ellipse, 1 a cone) */

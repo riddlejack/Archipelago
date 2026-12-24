@@ -324,8 +324,8 @@ SPECIES = [
           coat="#7a5f4a", belly="#b99a75", rump="#705743", neck="#8d5f3f", face="#4f4037", leg="#4a3a30", muzzle="#221c19", mane="#7a5f4a", tail="#40342b", horn="#444444"),
 
     # ---- kept ones
-    beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture", marks=dict(kind="fleece", colour="#cfc6b1"),
-          coat="#cfc6b1", belly="#beb39c", rump="#cfc6b1", neck="#cfc6b1", face="#e2dccd", leg="#c4b9a4", muzzle="#6d5f55", mane="#cfc6b1", tail="#c9bfa9", horn="#8a7a5e"),
+    beast("sheep", "sheep", .72, "EU NZ AU LA ME EA IN", "temperate heath mediterranean alpine boreal steppe", needs="farm|open", group=(9, 15), rank=1.0, wild=False, on="pasture", marks=dict(kind="fleece", colour="#bfb49c"),
+          coat="#bfb49c", belly="#a4977f", rump="#b9ad94", neck="#c2b7a0", face="#bdb09b", leg="#94866f", muzzle="#54453d", mane="#bfb49c", tail="#b3a78f", horn="#8a7a5e"),
     beast("cow", "cattle", 1.42, "EU NA NZ AU LA EA", "temperate heath boreal steppe mediterranean", needs="farm|open", group=(5, 9), rank=1.05, wild=False, on="pasture", lat=(20, 66), marks=dict(kind="patch", colour="#1b1819"),
           coat="#e4dfd4", belly="#e6dfd3", rump="#e4dfd4", neck="#e4dfd4", face="#e4dfd4", leg="#e0d9cc", muzzle="#a98d82", mane="#e4dfd4", tail="#e9e4da", horn="#cfc4ac"),
     beast("brown cow", "cattle", 1.38, "EU", "temperate alpine boreal", needs="farm|open", group=(5, 8), rank=1.1, wild=False, on="pasture", lat=(43, 49), horns="cow",
@@ -524,7 +524,7 @@ SPECIES = [
     beast("alpine marmot", "marmot", .19, "", needs="open|crag", on="rock", months=(4, 10), group=(2, 5), rank=1.6, slot="small", coat="#8f7a5c", belly="#a8885c", rump="#8f7550", neck="#8a7a64", face="#6d6052", leg="#a5865c", muzzle="#3a322c", tail="#5a4a38"),
     beast("yellow-bellied marmot", "marmot", .18, "", needs="open|crag", on="rock", months=(4, 9), group=(2, 4), rank=1.4, slot="small", coat="#86694a", belly="#b9823f", rump="#86694a", neck="#a58a5c", face="#5c4836", leg="#a87c44", muzzle="#d3cbbb", tail="#6d5238"),
     beast("groundhog", "marmot", .20, "", needs="open|farm", on="grass", months=(3, 10), group=(1, 2), rank=1.2, slot="small", coat="#75624c", belly="#8f6a48", rump="#6d5a45", neck="#7d6a54", face="#5f4f40", leg="#4a3a2e", muzzle="#94877a", tail="#3a2e26"),
-    beast("fox", "fox", .38, "", needs="open|farm|wood|town", on="grass", group=(1, 1), rank=1.1, slot="small", coat="#9c6640", belly="#d9d2c5", rump="#966340", neck="#9c6641", throat="#dcd7cd", face="#9f6a45", leg="#33261f", muzzle="#231c18", tail="#8f6040", tag="#dedbd4"),
+    beast("fox", "fox", .38, "", needs="open|farm|wood|town", on="grass", group=(1, 1), rank=1.1, slot="small", dusk=True, coat="#9c6640", belly="#d9d2c5", rump="#966340", neck="#9c6641", throat="#dcd7cd", face="#9f6a45", leg="#33261f", muzzle="#231c18", tail="#8f6040", tag="#dedbd4"),
     beast("jackal", "jackal", .42, "", needs="open|farm|bare", on="rock", group=(1, 3), rank=1.1, slot="small", coat="#a58558", belly="#d3c6aa", rump="#a07f54", neck="#a08058", face="#a87c4c", leg="#b08a58", muzzle="#231c18", tail="#8a6c48", tag="#2a231d"),
     beast("coyote", "jackal", .56, "", needs="open|farm|wood", on="rock", group=(1, 2), rank=1.2, slot="small", coat="#9a8a72", belly="#d6ccb9", rump="#948267", neck="#a08a6c", throat="#dcd3c4", face="#a07f58", leg="#ad8a5c", muzzle="#231c18", tail="#8d7c64", tag="#26211d"),
     beast("street dog", "dog", .50, "", needs="town|farm", on="paving", group=(1, 3), rank=.8, slot="small", wild=False, coat="#b08a5a", belly="#d0bb96", rump="#b08a5a", neck="#ab8454", face="#94704a", leg="#c4a274", muzzle="#231d19", tail="#a37c4e"),
@@ -551,9 +551,9 @@ SPECIES = [
     beast("capybara", "capybara", .55, "", needs="river|lake", on="shore", group=(4, 9), rank=2.0, slot="small", coat="#7d5a3c", belly="#94724f", rump="#7a583b", neck="#7f5c3e", face="#6d4f37", leg="#5a422f", muzzle="#3f3026", tail="#7a583b"),
     beast("agouti", "agouti", .28, "", needs="wood|open", on="grass", group=(1, 2), rank=1.3, slot="small", coat="#7a4f2c", belly="#9c7044", rump="#824f29", neck="#754c2c", face="#6d4a30", leg="#4a3323", muzzle="#33291f", tail="#6d4527"),
     beast("chipmunk", "gopher", .055, "", needs="wood|open|town", on="grass", months=(3, 11), group=(1, 3), rank=1.2, slot="small", coat="#8f5f3c", belly="#dcd6ca", rump="#9c5c34", neck="#85684c", face="#a0744c", leg="#a07a54", muzzle="#33291f", tail="#6d5a48"),
-    beast("arctic fox", "fox", .28, "", needs="open|crag|sea|bare", on="rock", months=(5, 10), group=(1, 1), rank=1.6, slot="small", coat="#6a5c50", belly="#c4b8a5", rump="#665a4e", neck="#6d6054", throat="#bfb3a0", face="#6d6053", leg="#54483e", muzzle="#231c18", tail="#6d6156"),
-    beast("arctic fox", "fox", .28, "", needs="open|crag|sea|bare", on="rock", months=(11, 4), group=(1, 1), rank=1.6, slot="small", coat="#e2e1dd", belly="#e4e3df", rump="#e2e1dd", neck="#e2e1dd", throat="#e4e3df", face="#dfddd8", leg="#dcdad5", muzzle="#231c18", tail="#e4e3df"),
-    beast("grey fox", "fox", .37, "", needs="open|wood", on="grass", group=(1, 1), rank=1.0, slot="small", coat="#8a8680", belly="#dcd3c6", rump="#858079", neck="#a36c48", throat="#dfdbd3", face="#8d867d", leg="#a06a45", muzzle="#231c18", tail="#827d77", tag="#231f1c"),
+    beast("arctic fox", "fox", .28, "", needs="open|crag|sea|bare", on="rock", months=(5, 10), group=(1, 1), rank=1.6, slot="small", dusk=True, coat="#6a5c50", belly="#c4b8a5", rump="#665a4e", neck="#6d6054", throat="#bfb3a0", face="#6d6053", leg="#54483e", muzzle="#231c18", tail="#6d6156"),
+    beast("arctic fox", "fox", .28, "", needs="open|crag|sea|bare", on="rock", months=(11, 4), group=(1, 1), rank=1.6, slot="small", dusk=True, coat="#e2e1dd", belly="#e4e3df", rump="#e2e1dd", neck="#e2e1dd", throat="#e4e3df", face="#dfddd8", leg="#dcdad5", muzzle="#231c18", tail="#e4e3df"),
+    beast("grey fox", "fox", .37, "", needs="open|wood", on="grass", group=(1, 1), rank=1.0, slot="small", dusk=True, coat="#8a8680", belly="#dcd3c6", rump="#858079", neck="#a36c48", throat="#dfdbd3", face="#8d867d", leg="#a06a45", muzzle="#231c18", tail="#827d77", tag="#231f1c"),
     beast("rock hyrax", "marmot", .22, "", needs="crag|open", on="rock", group=(3, 7), rank=1.6, slot="small", coat="#75624c", belly="#a08a6c", rump="#705d48", neck="#7a6750", face="#80705c", leg="#6d5c47", muzzle="#33291f", tail="#75624c"),
     beast("viscacha", "rabbit", .21, "", needs="crag|open", on="rock", group=(2, 5), rank=1.6, slot="small", coat="#94897a", belly="#c4b39a", rump="#94897a", neck="#998d7c", face="#948878", leg="#a59884", muzzle="#4a3f36", tail="#5a4a3d", tag="#33291f"),
 ]
@@ -631,6 +631,11 @@ LATIN = {  # a genus alone stands for any of its kinds: this body and coat do fo
     "Muscovy duck": "Cairina moschata", "upland goose": "Chloephaga picta", "weka": "Gallirallus australis", "southern lapwing": "Vanellus chilensis", "ostrich": "Struthio", "moorhen": "Gallinula", "eider": "Somateria mollissima",
     "night heron": "Nycticorax", "snowy egret": "Egretta thula", "grey seal": "Halichoerus", "harbour seal": "Phoca vitulina", "sea lion": "Zalophus|Otaria|Neophoca|Phocarctos|Arctocephalus|Eumetopias"}
 TWO_COATS = {"ptarmigan", "black-headed gull", "mountain hare", "laughing gull", "arctic fox"}  # in the table twice, for summer and winter
+STOCK = {"sheep": .3, "cow": .4, "brown cow": .4, "range cattle": .3, "zebu cattle": .4}  # the share lying down by day
+
+# herds of more than one colour: the share of each beside the coat named above. In America most of them are black
+COATS = {"range cattle": ((.45, "#1d1917"), (.12, "#a9825c")), "brown cow": ((.25, "#6b4630"), (.15, "#b79f80")), "zebu cattle": ((.2, "#7a5a42"), (.1, "#4a4441"))}
+
 KEPT = {"sheep": "Ovis aries", "cow": "Bos taurus", "brown cow": "Bos taurus", "range cattle": "Bos taurus", "zebu cattle": "Bos taurus indicus|Bos indicus",
         "horse": "Equus caballus|Equus ferus caballus", "steppe horse": "Equus caballus|Equus ferus caballus"}  # few write stock down, so a record speaks for a kind and none says nothing
 SHY = {"bear": .05, "dolphin": .03, "porpoise": .03, "orca": .03}  # what is worth writing home about is met far less often than it is written down: its least share of the most met kind
@@ -769,6 +774,20 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
                     d["male"] = dict(size=male.get("size", 1), count=1 if count < 7 else 2, **({} if off(male["horns"]) else dict(horns=male["horns"])))
                 if s["marks"]:
                     d["marks"] = dict(kind=s["marks"]["kind"], colour=[round(v, 4) for v in linear(s["marks"]["colour"])])
+                if s["name"] in STOCK:  # kept beasts chew half the day away lying down, and nearly all the night
+                    d["lying"] = .8 if night else .15 if wet else STOCK[s["name"]]
+                if s["name"] == "sheep":
+                    if 4 <= season <= 9:  # lambs of the spring run with the flock until autumn
+                        lambs = round(count * .35)
+                        d["count"] = count = count + lambs // 2
+                        d["young"] = dict(count=lambs, size=round(.42 + .07 * (season - 4), 2))
+                    if lat > 56 and -26 < lon < 32:
+                        d["male"] = dict(size=1.05, count=3, horns="ewe")
+                    # the old breeds of the north come in every colour of wool; elsewhere one in thirty is dark
+                    north = lat > 56 and -26 < lon < 32
+                    d["coats"] = [[share * (.22 if north else .035), [round(v, 4) for v in linear(c)]] for share, c in ((.35, "#54402f"), (.35, "#2b2624"), (.30, "#8d877e"))]
+                if s["name"] in COATS:
+                    d["coats"] = [[share, [round(v, 4) for v in linear(c)]] for share, c in COATS[s["name"]]]
             out.append(d)
     return out
 
