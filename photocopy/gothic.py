@@ -1006,8 +1006,9 @@ def roofs(M, S: Scheme, fine: bool) -> None:
                     M.bar((c[0] - (B - A)[0] / L * .22, S.y + y1 + .62, c[1] - (B - A)[1] / L * .22), (c[0] + (B - A)[0] / L * .22, S.y + y1 + .62, c[1] + (B - A)[1] / L * .22), .09, None, K.BOX, IRON)
 
 
-def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
-    """A rose window: a ring of petals about an eye, twice as many outside it, and small leaves where they meet the rim. The wall must be open there."""
+def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True, eyes=False):
+    """A rose window: a ring of petals about an eye, twice as many outside it, and small leaves where they meet the rim. The wall must be open there.
+    `eyes`: a small rose over each petal in place of the two lights."""
     seg = 12 if fine else 6
     disc = shapely.Point(x, y).buffer(r, quad_segs=seg)
     W.flat(disc, -deep + .02, glass)
@@ -1023,12 +1024,14 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
         holes.append(shapely.union_all([ray(a, r * .20, r * .45, r * .20 * math.sin(step / 2) - r * .012, w1), shapely.Point(*at(a, .45)).buffer(w1, quad_segs=4), shapely.Point(*at(a, .20)).buffer(r * .03, quad_segs=2)]))
         if fine:  # three leaves in the corner between two heads
             holes.append(foils(*at(a + step / 2, .565), r * .052, 3, a + step / 2, 2))
-        for k in (.25, .75):  # and over it two lights side by side, each under a head of three leaves
+        if eyes:
+            holes.append(foils(*at(a, .765), r * .098, 8 if fine else 6, a, 2))
+        for k in () if eyes else (.25, .75):  # and over it two lights side by side, each under a head of three leaves
             t = a + k * step
             w = r * .80 * math.sin(step / 4) - r * .014
             head = foils(*at(t, .80), w * 1.04, 3, t, 2) if fine else shapely.Point(*at(t, .80)).buffer(w, quad_segs=3)
             holes.append(shapely.union_all([ray(t, r * .655, r * .80, r * .655 * math.sin(step / 4) - r * .014, w * .86), head]))
-    holes += [shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
+    holes += [foils(*at((i + .5) * step, .88), r * .055, 4, (i + .5) * step, 2) if eyes else shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
     W.plate(disc.difference(shapely.union_all(holes)), -deep + .42, -deep + .04, TRIM)
     for k, (r0, r1, z) in enumerate(((1.0, 1.05, -.5), (1.05, 1.10, -.25), (1.10, 1.17, .12))):
         W.plate(shapely.Point(x, y).buffer(r * r1, quad_segs=seg).difference(shapely.Point(x, y).buffer(r * r0, quad_segs=seg)), z, -deep, TRIM)
@@ -1163,9 +1166,10 @@ def tower(M, S, t: Tower, y0, fine):
     royal = bool(S.style.get("royal")) and spire
     lace = royal and t.top - y0 > 18  # the taller of Chartres's two got its upper half four centuries later: an octagon like lace on the old square tower, and a thin spire
     if lace:
-        t = replace(t, top=y0 + .46 * (t.top - y0), drum=.54 * (t.top - y0))
+        h = .62 * (t.tip - y0)
+        t = replace(t, top=y0 + .46 * h, drum=.54 * h)
     elif royal and t.top < y0 + 6:  # the plain one: an open storey as broad as its foot, an eight-sided one, and a bare spire on that
-        up = (.63 * t.tip - y0) / 2
+        up = .33 * (t.tip - y0) / 2
         t = replace(t, top=y0 + up, drum=up)
     if (S.old or royal) and t.top > y0:
         _old_belfry(M, S, t, y0, t.top, fine)
@@ -1195,10 +1199,10 @@ def tower(M, S, t: Tower, y0, fine):
         for p, q in zip(ring, ring[1:] + ring[:1]):
             W = Wall(M, S, p, q)
             g = shapely.box(0, t.top, W.L, t.top + drum)
-            L = lancet(W.L / 2, W.L * (.72 if lace else .56), t.top + 1, t.top + drum - 1.2)
+            L = lancet(W.L / 2, W.L * (.54 if lace else .56), t.top + 1, t.top + drum - 1.2)
             W.plate(g.difference(L), 0, -.8, BLANK)
             if fine and (W.L > 6 or lace):  # tracery with nothing but air behind it
-                W.plate(tracery(W.L / 2, W.L * (.72 if lace else .56), t.top + 1, t.top + drum - 1.2, 2), -.3, -.7, TRIM)
+                W.plate(tracery(W.L / 2, W.L * (.54 if lace else .56), t.top + 1, t.top + drum - 1.2, 2), -.3, -.7, TRIM)
                 Wall(M, S, q, p).flat(g.difference(L), .8, BLANK)  # and the inside of the far wall
             else:
                 W.flat(L, -1.2, SHEET)
@@ -1218,7 +1222,8 @@ def tower(M, S, t: Tower, y0, fine):
             g = shapely.Polygon([(-wide / 2, 0), (wide / 2, 0), (0, long)])
             if S.style.get("name") == "Cologne" and fine:
                 g = g.difference(shapely.union_all([foils(0, long * f, wide * (1 - f) * .33, 4, math.pi / 4, 2) for f in np.linspace(.05, .72, 9)]))
-            pierced(M, P, tuple(Z.tolist()), g, 0, -.4, BLANK)
+            with wearing(M, **({"BLANK": (K.STONE, S.style.get("scales", "#6d6a63"), 0)} if royal and not lace else {})):  # the plain one is laid in scales that have gone dark
+                pierced(M, P, tuple(Z.tolist()), g, 0, -.4, BLANK)
             for f in np.linspace(.04, .93, 16 if fine and (lace or not royal) else 0):
                 c = a3 + (T - a3) * f
                 w = np.array([c[0] - apex[0], c[2] - apex[1]])
@@ -1254,8 +1259,8 @@ def front(M, S: Scheme, fine: bool) -> None:
     doors, lights = xs, []
     if royal := bool(st.get("royal")):  # three doors and three tall lights over them, side by side in the middle; the feet of the towers are plain
         g = mid / 3
-        doors, pw, ph = (W2 / 2 - g, W2 / 2, W2 / 2 + g), (g * .70, g * .84, g * .70), (t1 * .50, t1 * .62, t1 * .50)
-        lights = [(x, g * (.56 if i == 1 else .46), t1 * .76, t2 + (.9 if i == 1 else 0)) for i, x in enumerate(doors)]
+        doors, pw, ph = (W2 / 2 - g, W2 / 2, W2 / 2 + g), (g * .84, g * .96, g * .84), (t1 * .48, t1 * .56, t1 * .48)
+        lights = [(x, g * (.60 if i == 1 else .50), t1 * .69, t2 + (1.0 if i == 1 else .2)) for i, x in enumerate(doors)]
     r = min(st.get("rose") or 0, mid * .42)
     cy = t2 + (t3 - t2) * .52
     # the wall, open for doors, rose and lights
@@ -1273,22 +1278,22 @@ def front(M, S: Scheme, fine: bool) -> None:
     else:
         big = (W2 / 2, mid * .62, t2 + 1.5, t3 - 2)
         holes.append(lancet(*big))
-    holes += [(round_ if royal else lancet)(*q) for q in side] + [lancet(*q) for q in lights]
+    holes += [(round_ if royal else lancet)(*q) for q in side] + [(round_ if royal else lancet)(*q) for q in lights]
     wall = shapely.box(0, S.low, W2, t3)
     for x0, x1 in ((0, tw), (tw, W2 - tw), (W2 - tw, W2)):
         W.plate(wall.intersection(shapely.box(x0, -1, x1, t3)).difference(shapely.union_all(holes)), 0, -.9, BLANK)
     for i, (x, w, h) in enumerate(zip(doors, pw, ph)):
         portal(W, x, w, h, 1.8 if royal else 3.2 if fine else 1.5, (t1 - h) + w * .95 if kind != "tier" and not royal else 0, fine, i * 3)
     if r:
-        rose(W, W2 / 2, cy, r, fine=fine)
-        if kind != "tier":
+        rose(W, W2 / 2, cy, r, fine=fine, eyes=royal)
+        if kind != "tier" and not royal:
             W.plate(rib(lancet(W2 / 2, r * 2.62, cy - r * 1.1, cy + r * 1.62, 9), .4).intersection(shapely.box(0, cy - r, W2, t3 - .6)), .3, 0, TRIM)
     else:
         window(W, *big, many=6, deep=.9)
     for q in side:
         _light(W, *q, .9, fine) if royal else window(W, *q, many=2, deep=.9)
     for q in lights:
-        window(W, *q, many=1, deep=.9)
+        _light(W, *q, .9, fine) if royal else window(W, *q, many=1, deep=.9)
     if kind == "tier":
         for x in (xs[0], xs[2]):  # a blind arch takes the two lights together, with a round eye between their heads
             y1 = t2 + (t3 - t2) * .97
@@ -1340,7 +1345,7 @@ def front(M, S: Scheme, fine: bool) -> None:
             W.box(x - w - .08, x + w + .08, y1_ - .4, y1_ - .1, 0, z + .1, TRIM)
             if kind != "tier" and fine:
                 blind(W, x - w * .86, x + w * .86, max(y0_, t1 * .02) + (t1 * .74 if y0_ < 0 else .5), y1_ - 1.6 if y1_ > t2 else y1_ - .6, z, w * .86)
-        if fine:
+        if fine and not royal:
             c = W.P(x, 0, 2.5)[::2]
             o.lathe(M, c, [(.3, S.y + t1 * .38), (.5, S.y + t1 * .42), (.45, S.y + t1 * .44)], 6, TRIM)
             saint(M, c, S.y + t1 * .44, t1 * .20, W.n, int(x) % 6, "n")

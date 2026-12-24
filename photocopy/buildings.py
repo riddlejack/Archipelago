@@ -1988,6 +1988,8 @@ def raise_all(w, log) -> None:
             guess -= min(0.45 * roofs.principal(poly)[2] * fam.pitch, 7.5, guess * 0.3)
         if home and near and not what and not laser and where in fa.OLD_WORLD and not read.get("height") and guess > 12 and not (p.get("castle") or p.get("part") or p.get("has_parts") or p.get("name")):  # tower houses on a slope: about three times as high as wide, counted from the lowest ground
             guess = max(min(guess, 3.1 * roofs.principal(poly)[2] - (mean - base)), min(guess, 2 * fam.fh + fam.gh))
+        if not what and near and poly.area < 20 and len(xy) > 7 and 4 * math.pi * poly.area > .84 * poly.length ** 2 and where in fa.OLD_WORLD and not any(p.get(k) for k in ("class", "subtype", "facade_material", "facade_color")):
+            fam = replace(fam, skin=fa.RUBBLE, walls=("#8a8478", "#7f7a6e"), trim=("#8f897c",))  # a round hut that nobody has a word for is a well house or a dovecote, old and of stone (a white drum stood below Edinburgh's castle)
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
