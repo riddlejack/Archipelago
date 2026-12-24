@@ -995,7 +995,7 @@ def cut_banks(w) -> None:
     lean = ndimage.gaussian_filter(ndimage.maximum_filter(np.where(both, 0, np.hypot(gx, gy)), far(9)), 2 / g.cell)
     ramp = lambda v, a, b: np.clip((v - a) / (b - a), 0, 1)
     k = ramp(T, 1.0, 1.6) * ramp(T, 17, 13) * ramp(lean, .42, .6) * ramp(beyond / np.maximum(T, .1), 2.0, 1.5) * ramp(dist, 2.6 * T + 7, 2 * T + 3)
-    k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both
+    k *= ndimage.uniform_filter(bank.astype(np.float32), far(5)) * ~both * ramp(_outside(run, dist, (i, j), g.cell), .42, .47)
     made = np.isin(w.data["covers"][0], (40, 50)) if w.data["covers"][0] is not None else np.zeros_like(both)
     quay = np.zeros(made.shape, np.uint8)
     for line, *_ in w.data.get("embanked") or []:  # behind a quay wall (embank.py) the ground was laid by people
@@ -1019,6 +1019,19 @@ def cut_banks(w) -> None:
     w.ground[0] = np.where(both, h, h + (now - over) * k).astype(h.dtype)
     w.data["bank_shape"] = {n: v.astype(np.float16) for n, v in dict(over=over, T=T, step=step, lip=lip, lean=lean, k=np.where(both, 0, k), now=over + (now - over) * np.where(both, 0, k)).items()}
     sharp_banks(w)
+
+
+def _outside(run, dist, near, cell: float) -> np.ndarray:
+    """How much of the ground about the nearest shore is land, on this side of the river: half where it runs straight, more on the outside of a
+    bend, where it cuts, and less on the inside, where it lays down gravel that shelves into the water."""
+    half = ndimage.distance_transform_edt(run) * cell
+    ridge = half[(half > cell) & (half >= ndimage.maximum_filter(half, 5))]
+    reach = float(np.clip(1.6 * np.median(ridge), 12, 60)) if len(ridge) else 12.0
+    n = int(reach / cell)
+    y, x = np.mgrid[-n:n + 1, -n:n + 1]
+    disc = (np.hypot(x, y) <= n).astype(np.float32)
+    land = cv2.filter2D((~run).astype(np.float32), -1, disc / disc.sum(), borderType=cv2.BORDER_REPLICATE)
+    return ndimage.gaussian_filter(land[near], 4 / cell)  # (told where the shore is, for all the bank behind it)
 
 
 def _stepped(over, T, step, lip, half):

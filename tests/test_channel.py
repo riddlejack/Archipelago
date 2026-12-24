@@ -121,3 +121,17 @@ def test_a_strip_of_bank_along_the_lower_edge_is_ground_down_to_the_lens():
     near = np.abs(x) < 35
     assert q["dry"][(z > -107) & (z < -101) & near].mean() > .9  # under the frame too
     assert not q["dry"][(z < -114) & near].any()
+
+
+def test_a_shore_that_stood_further_in_shelves_and_a_bluff_there_stays():
+    w, g, wet = _place()
+    x, z = np.broadcast_arrays(*g.centres())
+    w.ground[0][(z < -160) & (x < 0)] = -HIGH + 2.2  # laid down since
+    w.ground[0][(z < -160) & (x >= 0)] = -HIGH + 9  # a bluff
+    more = (z < -160) & (z > -178)
+    w.data["channel"] = dict(grid=g, wet=more, dry=np.zeros_like(wet))
+    _, _, ground = channel.then(w, g, wet, w.data["water_level"][0], w.ground[0])
+    row = lambda a, b, on: ground[(z < a) & (z > b) & on] + HIGH
+    assert row(-179, -181, x < -10).max() < .5 and row(-190, -193, x < -10).max() < 1.4
+    assert np.allclose(row(-179, -200, x > 10), 9) and np.allclose(row(-225, -240, x < -10), 2.2)
+    assert np.allclose(ground[(z > -90)], -HIGH + 1)  # the other bank is as it was
