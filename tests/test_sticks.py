@@ -223,6 +223,7 @@ def test_a_shaving_of_a_beam_goes_and_the_sign_under_it_stays():
     a[470:560, 600:616] = a[470:560, 700:716] = a[540:560, 600:716] = 255  # what hangs from it
     left = sticks.without(a, of)
     assert not left[:470, :590].any() and not left[:, 726:].any() and left[485:555, 604:612].all() and left[545:555, 620:700].all()
+    assert left[474:485, 604:612].all() and not left[:484, 630:690].any()  # its posts reach the beam, and the beam's own edge between them is gone
 
 
 def test_thin_rails_go_silver_before_the_posts_they_are_nailed_to():
