@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 
 from . import ornament as o
-from .ornament import ACCENT, BLANK, GILT, HOLE, IRON, TRIM
+from .ornament import ACCENT, BLANK, GILT, HOLE, TIMBER, TRIM
 
 NAME = re.compile(r"(宫|宮|寺|庙|廟|拉康)(?=[\s)）]|$)|ཕོ་བྲང|དགོན|རྫོང|གཙུག|gomp?a\b|gonpa|monaster|\bdzong\b|\bpalace\b|podrang|lhakhang", re.I)
 STOREY, LEAN = 3.9, .085  # metres, and metres inward for each one up
@@ -84,17 +84,20 @@ def mark(w, raw: list) -> int:
         crest = max(float(np.quantile(g, .9)) for g in ground)
         most = float(np.clip(1.5 + math.sqrt(poly.area) / 23, 2.4, 7.5))  # floors over the crest in the middle
         rank = sorted(range(len(pieces)), key=lambda k: abs(pieces[k][1]) * 1.6 - (float(np.quantile(ground[k], .9)) - crest) / 24)
-        red = set(rank[:max(1, round(.22 * len(pieces)))])
+        red, tops = set(rank[:max(1, round(.22 * len(pieces)))]), []
         for k, ((q, u, v), g) in enumerate(zip(pieces, ground)):
             seed = int(hashlib.sha1(f"{p['id']}/{k}".encode()).hexdigest()[:8], 16)
             low, high = float(g.min()), float(np.quantile(g, .9))
-            floors = most * (1 - .55 * min(abs(u), 1)) + (1 if k in red else 0) + (seed % 3 - 1) * .5
+            floors = most * (1 - .55 * min(abs(u), 1)) + (2.5 if k in red else 0) + (seed % 3 - 1) * .5
             top = high + STOREY * max(round(floors * 2) / 2, 2)
-            top = min(top, crest + STOREY * (most + 1))
+            top = min(top, crest + STOREY * (most + (2.5 if k in red else .5)))
+            tops.append(top)
             coat = dict(walls=("#7d2f26", "#76291f") if k in red else ("#e9e4d8", "#e4ded0", "#ece8de"), posts="#5b231c", stone="#ddd6c6", roof=("#c8973a", "#c08f34"))
             hall = {**coat, "dzong": True, "great": k == rank[0], "height": top - low, "red": k in red, "outer": poly, "crown": k in red and q.area > 260, "span": high - low}
             new.append(({**{a: b for a, b in p.items() if a not in ("height", "num_floors", "roof_shape", "roof_height", "min_height")}, "id": p["id"] if k == rank[0] else f"{p['id']}/{k}", "class": "temple",
                          "eastern": hall, "stands": low, "height": top - low, "name": p.get("name") if k == rank[0] else None}, q, near, *rest))
+        for r in new:  # each knows how high the others stand, for its windows look out over their roofs
+            r[0]["eastern"]["round"] = [(q[1], t) for q, t in zip(new, tops)]
         raw[i:i + 1] = new
         found += 1
     if found:
@@ -129,6 +132,9 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
     P = np.array(ms.corners(j.poly.simplify(.4)), float)[:, :2]
     n, H = len(P), T - y0
     mid = (P + np.roll(P, -1, 0)) / 2
+    side = np.roll(P, -1, 0) - P
+    side = np.column_stack([-side[:, 1], side[:, 0]]) / np.maximum(np.hypot(*side.T), 1e-6)[:, None]
+    over = np.array([max((t for q, t in hall["round"] if q.contains(shapely.Point(m + n_ * .8))), default=-1e9) for m, n_ in zip(mid, side)])  # the roof before each side
     free = shapely.distance(shapely.points(mid), hall["outer"].exterior) < .8  # which sides look out
     lean = np.where(free, min(LEAN * H, 5.0), .02)
     Q = _drawn_in(P, lean)
@@ -158,29 +164,28 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
         sheet(0, 1, T - 2.05, T - .5, .05, ACCENT)
         for h, deep in ((T - 2.2, .16), (T - .48, .3)):
             M.ledge(at(0, h)[::2], at(1, h)[::2], h, h + (.16 if deep < .2 else .5), deep, kind=TRIM if white or deep < .2 else ACCENT, ends=True)
-        if not free[i]:
+        if over[i] > T - 3:
             continue
         if near and (white or hall["great"]):
             for u in (np.arange(max(1, round(l / 4.6))) + .5) / max(1, round(l / 4.6)):
                 sheet(u - .3 / l, u + .3 / l, T - 1.6, T - 1.0, .1, GILT)
-        foot = max(float(j.ground), T - hall["height"]) + 3.2
+        foot = max(float(j.ground) + 3.2, over[i] + .4)
         rows = int(np.clip((T - 2.4 - foot) / STOREY, 1, 8))
         m_ = max(1, round(l / (3.5 if white else 4.1)))
         for r in range(rows):
             h0 = T - 2.4 - STOREY * (r + 1) + .75
-            slit = r >= max(rows - 2, 3)  # low down there are stores behind it: a slit here and there
+            slit = r >= max(rows - 2, 3) and over[i] < -1e8  # low down there are stores behind it: a slit here and there
             for v in range(m_):
                 if slit and (v + r + j.seed) % 3:
                     continue
                 u, wide, tall = (v + .5) / m_, (.22 if slit else .62) / l, 1.1 if slit else 2.05
                 if r == 0 and hall["great"] and m_ > 2:
                     wide *= 1.5
-                sheet(u - wide - .2 / l, u + wide + .2 / l, h0 - .2, h0 + tall + .16, .03, IRON, wide=.16 / l)
-                sheet(u - wide, u + wide, h0, h0 + tall, .06, HOLE)
+                sheet(u - wide - .2 / l, u + wide + .2 / l, h0 - .2, h0 + tall + .16, .03, TIMBER, wide=.16 / l)
+                kx, ky = min(max(round(2 * wide * l * 4), 1), 31), max(round(tall), 1)  # (how wide and high it is, as ornament.opening tells the page)
+                M.face([at(u - wide, h0, .06), at(u + wide, h0, .06), at(u + wide, h0 + tall, .06), at(u - wide, h0 + tall, .06)], (float(m[0]), 0.0, float(m[1])), HOLE,
+                       [(kx * 20 + x * kx / 4, ky * 32 + y * ky) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))])
                 if near and not slit:
-                    sheet(u - .04 / l, u + .04 / l, h0, h0 + tall, .09, ACCENT)
-                    for q in (.45, .72):
-                        sheet(u - wide, u + wide, h0 + tall * q, h0 + tall * q + .07, .09, ACCENT)
                     x, y, z = at(u, h0 + tall + .16)
                     M.ledge(at(u - wide - .3 / l, y)[::2], at(u + wide + .3 / l, y)[::2], y, y + .14, .42, kind=TRIM, ends=True)
     M.level([tuple(q) for q in Q], T - .05, TRIM)

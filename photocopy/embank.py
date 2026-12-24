@@ -960,7 +960,7 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
-BACK = (2.8, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground
+BACK = (2.8, 2.78, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground; they end in one straight edge a finger above the paving that goes on there, which else came through them in teeth
 
 
 def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
@@ -980,7 +980,7 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
         g = w.height(x, z)
         if level is None and np.quantile(g - top, .9) > 1.1:
             return None
-        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .05  # (the ends as they are: the next piece begins there)
+        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .07  # (the ends as they are: the next piece begins there)
         level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
         down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
         rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < BACK[0] else g - .12, z]))

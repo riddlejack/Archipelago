@@ -6,6 +6,7 @@ import math
 import re
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -324,7 +325,7 @@ def test_where_the_street_is_the_view_they_stand_in_the_road(town, monkeypatch):
     ends = [town.frame.latlon(*f.geom.interpolate(s).coords[0]) for s in (5, 55)]
     monkeypatch.setattr(crush, "ROADS", ">".join(f"{lat:.6f},{lon:.6f}" for lat, lon in ends) + " 0 30|the street with the view\n")
     there = [s for s in folk.gather(copy.copy(town)).spots if s.get("road")]
-    assert {s["do"] for s in there} == {"photo", "look"}
+    assert {s["do"] for s in there} == {"photo", "look", "talk"}
     for s in there:
         q = np.reshape(s["at"], (-1, 3))
         assert all(f.geom.distance(shapely.Point(x, z)) < 3.4 for x, z, _ in q) and abs(q[:, 2] - math.pi).max() < .7  # facing north
@@ -385,3 +386,23 @@ def test_an_outline_of_nothing_is_no_place_to_stand():
     whole = shapely.box(0, 0, 10, 10)
     assert ring(shapely.Polygon()) == [] == ring(shapely.GeometryCollection([shapely.LineString([(0, 0), (5, 0)])]))
     assert ring(shapely.GeometryCollection([whole, shapely.LineString([(0, 0), (5, 0)])])) == ring(whole)
+
+
+def test_broad_steps_are_sat_on():
+    """Steps told in parts, however they are turned and whichever end they are told from, are found with their lowest front and the way down."""
+    step = {"is": "block", "of": "stone", "colour": "#aaaaaa", "size": [13, .18, .46], "at": [0, 0, 5.2], "times": {"n": 27, "step": [0, .18, -.385]}}
+    top_down = {**step, "at": [0, 26 * .18, 5.2 - 26 * .385], "times": {"n": 27, "step": [0, -.18, .385]}}
+    kerb = {**step, "times": {"n": 3, "step": [0, .15, -.4]}}
+    ladder = {**step, "times": {"n": 9, "step": [0, .3, -.05]}}
+    for part in (step, top_down):
+        w = bare(40.758, -73.9855, datetime(2026, 6, 4, 19))
+        w.data["touches"] = [{"thing": "steps", "at": "40.758,-73.9855", "turn": 90, "parts": [part, kerb, ladder]}]
+        w.height = lambda x, z: (10.,)
+        (f,) = folk_spots.flights(w)
+        assert abs(f["x"] + 5.43) < .02 and abs(f["z"]) < .02, "turned clockwise, what faced south faces west"
+        assert abs(f["yaw"] + np.pi / 2) < .01 and (f["n"], f["wide"]) == (27, 13) and abs(f["y"] - 10.18) < 1e-6
+    w.data["touches"][0]["parts"] = [step]
+    S, p = folk_spots.Spots(None), SimpleNamespace(clock={}, sit=1., rest=False, full=1., strangers=1.)
+    folk_spots.treads(SimpleNamespace(w=w), S, p, None, None)
+    (s,) = S.best()
+    assert 60 < s["n"] < 110 and s["hours"] in p.clock and len(s["flight"]) == 5, "Times Square's are full when it is"

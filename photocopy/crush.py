@@ -217,6 +217,7 @@ PLACES = """
 53.3440,-6.2592>53.3405,-6.2605 20 4000 .03 shops|Grafton Street
 53.3455,-6.2642 65 3000 .088 nights|Temple Bar
 55.9495,-3.1930>55.9505,-3.1860 28 2500 .06 sights|the Royal Mile
+55.9533,-3.1893>55.9500,-3.2078 30 1500 .012 shops|Princes Street
 37.9761,23.7257 60 3400 .056 bright|Monastiraki
 37.9757,23.7345>37.9765,23.7265 22 4500 .02 shops|Ermou
 42.6417,18.1070>42.6408,18.1100 18 2500 .06 sights|the Stradun
@@ -235,7 +236,7 @@ SCRAMBLE = {"Shibuya crossing": (35.65950, 139.70050), "Oxford Street": (51.5152
 # Streets that are themselves the place to take the picture from, so that people stand in the road all day, and what cars there are wait or keep away:
 # from one end to the other of where they stand, the bearing of what they look at, how many at the busiest hour, name. Judged from photos.
 ROADS = """
-40.70331,-73.98960>40.70378,-73.98958 0 34|Washington Street, before the Manhattan Bridge
+40.70343,-73.98960>40.70388,-73.98958 0 18|Washington Street, before the Manhattan Bridge
 42.35776,-71.06862>42.35760,-71.06920 250 9|Acorn Street
 """
 
@@ -300,6 +301,14 @@ def sights(w, reach: float = 150) -> list[tuple]:
     """The great sights near by, each as the ends of its crowd and how far round it people behave as at a sight: nobody fishes in a temple's pond."""
     here = lambda q: tuple(float(v) for v in w.frame.xz(*q))
     return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
+
+
+def round_the(w, x: float, z: float) -> str | None:
+    """The clock of the crowd that stands about at this spot, or None where nobody does so in numbers."""
+    for at, r, _, stand, clock, *_ in KNOWN if hasattr(w, "frame") else ():
+        if stand >= .05 and _far((x, z), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) < r + 20:
+            return clock
+    return None
 
 
 def axes(w) -> list[tuple]:
