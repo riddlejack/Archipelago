@@ -1383,6 +1383,9 @@ def arms(M, S: Scheme, fine: bool) -> None:
             a, b = (u + e * w, s * h), (u + e * w, s * l)
             p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
             _bayed(M, S, p, q, high - 1, eave, n, 4.0, sill, eave - 1.5, 2, fine=fine)
+            a, b = (u + e * w, s * h), (u + e * w, s * min(l, S.steps[0][0] + .8))  # and down to the aisle's roof, which leans away from under it
+            p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
+            _bayed(M, S, p, q, S.low, high - 1, 1, 0, 0, 0, crown=False, strips=False, fine=fine)
             if l > S.steps[0][0] + .8:
                 a = (u + e * w, s * S.steps[0][0])
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
@@ -1431,12 +1434,12 @@ def fleche(M, S: Scheme, fine: bool) -> None:
         with wearing(M, TRIM=(K.METAL, "#6f9a88", 0)):
             for a in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4):
                 for i in range(4):
-                    q = r + 1.4 + i * 1.55
+                    q = r + 1.0 + i * 1.95
                     x, z = u + q * math.cos(a), q * math.sin(a)
                     y = S.ridge - max(abs(math.sin(a)) * q / S.half, 0) * (S.ridge - S.eave) * .92 + .4
                     c = S.w(x, z)
                     M.box(c, S.e, (.35, .35), S.y + y - 2.2, S.y + y, TRIM)
-                    saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), "f")
+                    saint(M, c, S.y + y, 2.7, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), "f")
 
 
 def lantern(M, S: Scheme, fine: bool) -> None:
