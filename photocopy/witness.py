@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import time
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,7 @@ from . import dress, net, parts, surface
 
 REACH = 3500  # metres: the same cliffs, the same beach
 MOST = 24
+LONGEST = 90  # seconds a build goes on asking for their pictures
 # what to take for each kind the network names
 KINDS = {parts.SAND: surface.SAND, parts.GRASS: surface.GRASS, parts.EARTH: surface.SOIL, parts.TREE: "trees", parts.BUSH: surface.SCRUB, parts.ROCK: "rock"}
 
@@ -89,8 +91,10 @@ def _commons(w, most: int):
         by[p.by] = by.get(p.by, 0) + 1
         if by[p.by] <= 3:
             pick.append(p)
-    lost = 0
+    lost, began = 0, time.monotonic()
     for p in pick[:2 * most]:
+        if time.monotonic() - began > LONGEST:
+            raise net.Unavailable("Wikimedia Commons is slow just now, so no more of them were asked")
         try:
             yield Image.open(io.BytesIO(commons.glance(p))), p.page, p.by
         except (net.Unavailable, OSError) as e:

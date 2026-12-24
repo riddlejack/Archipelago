@@ -15,6 +15,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 OUT = Path(__file__).resolve().parents[2] / "photocopy" / "library" / "carved.npz"
 FINE = 150  # cells to a figure's height
@@ -173,8 +174,9 @@ class Sheets:
 
     def __init__(self):
         self.p, self.n, self.t, self.many = [], [], [], 0
+        self.soot = []  # how much dirt lies in a sheet's own folds, which are too fine to shade one another
 
-    def add(self, G, round_=False, flip=False):
+    def add(self, G, round_=False, flip=False, soot=None):
         """A grid of points, rows by columns, seen from the side where rows go up and columns to the right. `round_`: the last column meets the first."""
         G = np.asarray(G, float)
         r, c = G.shape[:2]
@@ -183,27 +185,29 @@ class Sheets:
             k = np.concatenate([k, k[:, :1]], 1)
         a, b, d, e = (q.ravel() for q in (k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]))
         t = np.concatenate([np.stack([a, b, d], 1), np.stack([a, d, e], 1)])
-        self.patch(G.reshape(-1, 3), t[:, ::-1] if flip else t)
+        self.patch(G.reshape(-1, 3), t[:, ::-1] if flip else t, soot)
 
-    def patch(self, p, t):
+    def patch(self, p, t, soot=None):
         g = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
         t, g = t[np.linalg.norm(g, axis=1) > 1e-9], g[np.linalg.norm(g, axis=1) > 1e-9]
         n = np.zeros_like(p)
         for i in range(3):
             np.add.at(n, t[:, i], g)
         self.p.append(p)
+        self.soot.append(np.zeros(len(p)) if soot is None else np.ravel(soot))
         self.n.append(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9))
         self.t.append(t + self.many)
         self.many += len(p)
 
     def all(self):
-        return np.concatenate(self.p), np.concatenate(self.n), np.concatenate(self.t)
+        return np.concatenate(self.p), np.concatenate(self.n), np.concatenate(self.t), np.concatenate(self.soot)
 
 
 def spun(G, a):
-    """A sheet drawn as (across, up, out) turned to face the way a, round the middle."""
+    """A sheet drawn as (across, up, out) turned to face the way a, round the middle. With a pair for a, it is then moved by the second of them."""
+    a, by = a if isinstance(a, tuple) else (a, 0.0)
     x, y, z = np.moveaxis(np.asarray(G, float), -1, 0)
-    return np.stack([x * np.cos(a) + z * np.sin(a), y, z * np.cos(a) - x * np.sin(a)], -1)
+    return np.stack([x * np.cos(a) + z * np.sin(a), y, z * np.cos(a) - x * np.sin(a)], -1) + by
 
 
 def _path(P, n):
@@ -213,33 +217,53 @@ def _path(P, n):
     return np.stack([np.interp(np.linspace(0, s[-1], n), s, P[:, i]) for i in range(2)], -1)
 
 
-def _leaf(M, at, foot, head, out, wide, rows, cols):
-    """One acanthus leaf: up along the bell, out, and rolled over at the tip; its edge cut into lobes, a vein to each."""
+TEETH = [.60, .84, .76, .97, .86, 1.0, .90, .88]  # the edge of one lobe of a leaf, from the eye between it and the one below up to the next
+
+
+def _leaf(M, at, foot, head, out, wide, lobes, cols, teeth=True):
+    """One acanthus leaf, solid: up along the bell, out, and rolled over at the tip, with the stone left standing under it; its edge cut into lobes and
+    those into teeth, a vein to each."""
     bell = lambda y: np.interp(y, [0, .9, 1.7, 2.1], [1.0, 1.03, 1.12, 1.3])
-    up = np.linspace(foot, head - .16, 24)
+    roll = .13 * (head - foot)
+    up = np.linspace(foot, head - roll, 24)
     t = (up - foot) / (head - foot)
-    line = np.stack([bell(up) + .05 + .05 * t + out * np.clip((t - .35) / .65, 0, 1) ** 2 * .75, up], -1)
-    c, a = line[-1] + (.15, .02), np.linspace(np.pi * .93, -np.pi * .28, 14)
-    line = np.concatenate([line, np.stack([c[0] + .15 * np.cos(a), c[1] + .15 * np.sin(a)], -1)])
+    line = np.stack([bell(up) + .07 + .08 * t + out * np.clip((t - .42) / .58, 0, 1) ** 2 * .9, up], -1)
+    a = np.linspace(np.pi * .90, -np.pi * .22, 12)
+    line = np.concatenate([line, line[-1] + (roll, 0) + np.stack([roll * np.cos(a), roll * np.sin(a)], -1)])
+    each = np.array(TEETH) if teeth else np.array([.74, 1.0, .92])
+    rows = lobes * len(each) + 1
+    edge = np.append(np.tile(each, lobes), .8)
     C = _path(line, rows)
     T = np.gradient(C, axis=0)
     N = np.stack([T[:, 1], -T[:, 0]], -1) / np.linalg.norm(T, axis=1, keepdims=True)  # away from the bell
     v, u = np.linspace(0, 1, rows)[:, None], np.linspace(-1, 1, cols)[None]
-    lobes = 4.25
-    edge = np.abs(np.sin(np.pi * lobes * v)) ** .5
-    half = wide * np.interp(v, [0, .12, .45, .75, .92, 1], [.80, .98, 1.05, .82, .52, .20]) * (.70 + .36 * edge)
-    droop = .10 * np.sin(np.pi * np.clip(v * 1.3, 0, 1))  # its sides stand off the bell, or lie back
-    lift = .10 * np.exp(-(u / .22) ** 2) + .034 * np.cos(2 * np.pi * (v * lobes - .5 + (1 - np.abs(u)) * .9)) * np.minimum(np.abs(u) * 2, 1) - droop * u ** 2 * (v < .8)
+    inlobe = (np.arange(rows) % len(each) / len(each))[:, None]
+    half = wide * np.interp(v, [0, .12, .45, .75, .90, 1], [.84, 1.0, 1.10, 1.0, .80, .60]) * edge[:, None]
+    # a stout rib up the middle; to each lobe a groove that runs out and up; the sides lie back against the bell, and under the roll they droop
+    fold = np.cos(2 * np.pi * (inlobe - .5 + (1 - np.abs(u)) * .5)) * np.minimum(np.abs(u) * 2, 1)
+    lift = .10 * np.exp(-(u / .20) ** 2) + .060 * fold * (1 - .4 * v ** 3) - .05 * u ** 4 * (1 - v)
     G = np.empty((rows, cols, 3))
     G[..., 0] = half * u
-    G[..., 1] = C[:, 1:] + N[:, 1:] * lift
+    G[..., 1] = C[:, 1:] + N[:, 1:] * lift + .05 * wide * np.abs(u) * (inlobe > 0) - .10 * wide * u ** 2 * v ** 2  # the teeth point up
     G[..., 2] = C[:, :1] + N[:, :1] * lift
-    M.add(spun(G, at))
-    k = int(rows * .6)
-    back = G[k:].copy()
-    back[..., 1] -= N[k:, 1:] * .035
-    back[..., 2] -= N[k:, :1] * .035
-    M.add(spun(back, at), flip=True)
+    M.add(spun(G, at), soot=np.clip(-fold, 0, 1) * .55 + .15 * (np.abs(np.abs(u) - .33) < .05) if teeth else None)
+    # its underside runs slantwise from the bell to the end of the roll, and its edges are as thick as the stone between
+    k = int(rows * .42)
+    s = np.linspace(0, 1, rows - k)[:, None]
+    low = np.array([bell(C[k, 1]), C[k, 1] - .04])
+    under = low + (C[-1] - low) * s + np.array([-.05, .07]) * np.sin(np.pi * s)
+    B = G[k:, :: 2 if cols > 5 else 1].copy()
+    w, q = u[:, :: 2 if cols > 5 else 1], fold[k:, :: 2 if cols > 5 else 1]
+    B[..., 0] *= 1 - .22 * np.sin(np.pi * s)
+    rib = (.07 * (w == 0) - .07 * q * (np.abs(w) < 1)) * np.sin(np.pi * s) ** .5 if teeth else 0
+    B[..., 1], B[..., 2] = under[:, 1:] - .10 * wide * w ** 2 * v[k:] ** 2 - rib, under[:, :1] + rib * .6
+    M.add(spun(B, at), flip=True)
+    for e, flip in ((0, True), (-1, False)):
+        M.add(spun(np.stack([G[k:, e], B[:, e]], 1), at), flip=flip)
+    for e, flip in ((0, True), (-1, False)):  # below, the edge goes straight back into the bell
+        Q = G[: k + 1, e].copy()
+        Q[:, 2] = bell(Q[:, 1]) - .06
+        M.add(spun(np.stack([G[: k + 1, e], Q], 1), at), flip=flip)
 
 
 def _scroll(M, turn, stalk, eye, r0, r1, turns, width, thick, steps, across=False, side=1):
@@ -270,7 +294,7 @@ def _scroll(M, turn, stalk, eye, r0, r1, turns, width, thick, steps, across=Fals
             k = np.arange(len(b))
             t = np.stack([0 * k, 1 + k, 1 + (k + 1) % len(b)], 1)
             p = spun(p, turn)
-            way = spun(np.array([0, 0, e]) if across else np.array([e, 0, 0]), turn)
+            way = spun(np.array([0, 0, e]) if across else np.array([e, 0, 0]), turn[0] if isinstance(turn, tuple) else turn)
             if np.cross(p[t[0, 1]] - p[0], p[t[0, 2]] - p[0]) @ way < 0:
                 t = t[:, ::-1]
             M.patch(p, t)
@@ -285,11 +309,14 @@ def capital(fine: bool):
     turned([(.98, .05), (1.0, .9), (1.10, 1.6), (1.30, 2.05), (1.36, 2.16)][:: 1 if fine else 2])
     b = np.linspace(-np.pi / 2, np.pi / 2, 6 if fine else 3)
     turned([(1.02 + .075 * np.cos(q), .06 + .075 * np.sin(q)) for q in b])
-    rows, cols = (18, 7) if fine else (6, 3)
+    lobes, cols = (4, 7) if fine else (2, 3)
     for i in range(8):
-        _leaf(M, i * np.pi / 4, .08, 1.02, .30, .42, rows, cols)
+        _leaf(M, i * np.pi / 4, .08, 1.00, .30, .42, lobes, cols, fine)
     for i in range(8):
-        _leaf(M, (i + .5) * np.pi / 4, .45, 1.64, .36, .34, rows, cols)
+        _leaf(M, (i + .5) * np.pi / 4, .50, 1.66, .38, .40, lobes, cols, fine)
+    for i in range(4):  # the sheaths the scrolls grow from
+        for e in (-1, 1):
+            _leaf(M, (i + .5) * np.pi / 2 + e * .36, 1.18, 2.04, .26, .27, lobes // 2, cols - 2 if fine else cols, fine)
     for i in range(4):
         _scroll(M, (i + .5) * np.pi / 2, [(1.05, 1.15), (1.14, 1.6), (1.36, 1.96), (1.66, 2.12)], np.array([1.84, 1.83]), .30, .07, 1.7, .135, .075, 20 if fine else 8)
         for e in (-1, 1):
@@ -307,12 +334,146 @@ def capital(fine: bool):
     lay = lambda y, o: np.stack([edge[:, 0] + away[:, 0] * o, np.full(len(edge), y), edge[:, 2] + away[:, 1] * o], -1)
     for low, high in (((2.14, -.16), (2.16, -.10)), ((2.16, -.10), (2.29, -.04)), ((2.29, -.04), (2.29, .03)), ((2.29, .03), (2.36, .07)), ((2.36, .07), (TALL, .07))) if fine else (((2.14, -.12), (2.30, .02)), ((2.30, .02), (TALL, .07))):
         M.add([lay(*low), lay(*high)], round_=True)
-    for y, o, flip in ((2.14, -.16, True), (TALL, .07, False)):
+    for y, o, flip in ((2.14, -.16 if fine else -.12, True), (TALL, .07, False)):
         p = np.concatenate([[(0, y, 0)], lay(y, o)])
         k = np.arange(len(edge))
         t = np.stack([0 * k, 1 + k, 1 + (k + 1) % len(edge)], 1)
         M.patch(p, t[:, ::-1] if flip else t)
     return M.all()
+
+
+def flat_capital(fine: bool):
+    """The same for a flat column: two leaves abreast and one round each side, over them one in the middle and one on each corner, and under the corners of the
+    slab the great scrolls, which stand out to the sides as well as forward. One across is half the column's width, its face lies at nought; it runs back to -1.1."""
+    M = Sheets()
+    lobes, cols = (4, 7) if fine else (2, 3)
+
+    def shell(rows):  # (half its width, its face, height): the front and both sides, seen from outside
+        M.add([[(-w, y, -1.1), (-w, y, z), (-w * .5, y, z), (0, y, z), (w * .5, y, z), (w, y, z), (w, y, -1.1)] for w, z, y in rows])
+    shell([(1.0, .0, .05), (1.0, .0, .9), (1.03, .08, 1.6), (1.12, .24, 2.05), (1.16, .29, 2.16)][:: 1 if fine else 2])
+    b = np.linspace(-np.pi / 2, np.pi / 2, 6 if fine else 3)
+    shell([(1.01 + .075 * np.cos(q), .01 + .075 * np.cos(q), .06 + .075 * np.sin(q)) for q in b])
+    for s in (-1, 1):
+        _leaf(M, (0., np.array([s * .49, 0, -.97])), .08, 1.00, .30, .46, lobes, cols, fine)
+        _leaf(M, (s * np.pi / 2, np.array([0, 0, -.44])), .08, 1.00, .28, .42, lobes, cols, fine)
+        corner = (s * np.pi / 4, np.array([s * -.02, 0, -.84]))
+        _leaf(M, corner, .50, 1.66, .38, .40, lobes, cols, fine)
+        _leaf(M, (s * (np.pi / 4 - .36), corner[1]), 1.18, 2.04, .26, .27, lobes // 2, cols - 2 if fine else cols, fine)
+        _scroll(M, corner, [(1.05, 1.15), (1.14, 1.6), (1.36, 1.96), (1.66, 2.12)], np.array([1.84, 1.83]), .30, .07, 1.7, .135, .075, 20 if fine else 8)
+        _scroll(M, (0., np.array([0, 0, -.98])), [(.52, 1.2), (.47, 1.65), (.38, 1.98)], np.array([.25, 1.87]), .19, .05, 1.35, .09, .05, 11 if fine else 6, across=1.36, side=s)
+    _leaf(M, (0., np.array([0, 0, -.97])), .45, 1.66, .44, .36, lobes, cols, fine)
+    u, v = np.linspace(0, 2 * np.pi, 16 if fine else 6)[:-1], np.linspace(1, 0, 3 if fine else 2)
+    M.add([[((R := .25 * q * (.78 + .22 * np.cos(5 * w) * q)) * np.sin(w), 2.31 + R * np.cos(w), .56 + .10 * np.sin(np.pi * q ** .8) + .06 * (q == 0)) for w in u] for q in v], round_=True, flip=True)
+    front = [(x, .44 + .20 * (x / 1.4) ** 2) for x in np.linspace(-1.40, 1.40, 9 if fine else 5)]
+    side = [(1.50, .52), (1.36, .0), (1.30, -.5), (1.28, -1.1)]
+    edge = np.array([(-x, z) for x, z in side[::-1]] + front + side)
+    t = np.gradient(edge, axis=0)
+    away = np.stack([-t[:, 1], t[:, 0]], -1) / np.linalg.norm(t, axis=1, keepdims=True)
+    away[[0, -1]] = (-1, 0), (1, 0)
+    lay = lambda y, o: np.stack([edge[:, 0] + away[:, 0] * o, np.full(len(edge), y), edge[:, 1] + away[:, 1] * o], -1)
+    for low, high in (((2.14, -.16), (2.16, -.10)), ((2.16, -.10), (2.29, -.04)), ((2.29, -.04), (2.29, .03)), ((2.29, .03), (2.36, .07)), ((2.36, .07), (TALL, .07))) if fine else (((2.14, -.12), (2.30, .02)), ((2.30, .02), (TALL, .07))):
+        M.add([lay(*low), lay(*high)])
+    for y, o, flip in ((2.14, -.16 if fine else -.12, True), (TALL, .07, False)):
+        p = np.concatenate([[(0, y, -1.1)], lay(y, o)])
+        k = np.arange(len(edge) - 1)
+        t = np.stack([0 * k, 1 + k, 2 + k], 1)
+        M.patch(p, t[:, ::-1] if flip else t)
+    return M.all()
+
+
+def scrollwork(near=5200, far=1300, cells=130):
+    """A panel of running scrolls, two wide and one high, looking along +z: a stem that waves from the middle of one end to the middle of the other, so that panels
+    can be laid end to end; in each of its bends a tendril rolled up round a flower; and leaves that grow out of them wherever there is room, until it is full."""
+    import fast_simplification
+    x, y = np.meshgrid(np.linspace(-1, 1, 2 * cells + 1), np.linspace(0, 1, cells + 1), indexing="ij")
+    H = np.zeros(x.shape)
+    stems = []
+
+    def stalk(P, r, high=1.0, groove=0.0):
+        """Half a round stem along points P, r thick at each of them."""
+        nonlocal H
+        best, along = np.full(x.shape, 9.0), np.zeros(x.shape)
+        for a, b, p, q in zip(P, P[1:], r, r[1:]):
+            d = b - a
+            t = np.clip(((x - a[0]) * d[0] + (y - a[1]) * d[1]) / max(d @ d, 1e-12), 0, 1)
+            w = np.maximum(p + (q - p) * t, 1e-4)
+            e = np.hypot(x - a[0] - t * d[0], y - a[1] - t * d[1])
+            f = e / w
+            along = np.where(f < best, w, along)
+            best = np.minimum(best, f)
+        h = along * np.sqrt(np.clip(1 - best ** 2, 0, 1)) * high
+        h -= groove * along * np.exp(-(best / .22) ** 2) * (best < 1)
+        H = np.maximum(H, h)
+
+    s = np.linspace(-1, 1, 81)
+    wave = np.stack([s, .5 + .36 * np.sin((s + 1) * np.pi)], -1)
+    stalk(wave, .040 + .012 * np.cos(s * np.pi * 7) ** 8, 1.5)
+    stems += list(wave)
+
+    def flower(c, size):
+        for ring, many, wide in ((.075, 8, .034), (.042, 5, .026)):
+            for e in range(many):
+                f = e * 2 * np.pi / many + ring * 20
+                k = np.linspace(0, 1, 5)
+                stalk(c + size * ring * (.35 + 1.0 * k[:, None]) * np.array([np.cos(f), np.sin(f)]), size * wide * np.sin(.5 + 2.1 * k), 2.0, .5)
+        stalk(np.array([c, c + (.001, 0)]), np.array([.026, .026]) * size, 3.2)
+
+    for i, up in ((0, 1), (1, -1)):
+        c = np.array([-.5 + i, .5 - .02 * up])
+        t = np.linspace(0, 1, 60)
+        a, r = 1.02 * np.pi + t * 3.3 * np.pi, .345 - .235 * t ** .8
+        coil = np.stack([c[0] + r * np.cos(a) * 1.12, c[1] - up * r * np.sin(a)], -1)
+        stalk(coil, .040 - .012 * t, 1.6)
+        stems += list(coil)
+        flower(c, 1.0)
+        stems += [c]
+    stems = np.array(stems)
+    inner = np.minimum(1 - np.abs(x), np.minimum(y, 1 - y))
+    for n in range(150):  # the widest gap that is left gets the next leaf, out of the stem nearest to it
+        room = ndimage.distance_transform_edt(H < .012) / cells
+        room = np.minimum(room, inner + .015)
+        i = np.unravel_index(np.argmax(room), room.shape)
+        if room[i] < .020:
+            break
+        p, big = np.array([x[i], y[i]]), room[i]
+        near_ = stems[np.argmin(np.hypot(*(stems - p).T))]
+        v = p - near_
+        L = np.hypot(*v)
+        if big > .075:  # room for a smaller scroll with a flower of its own
+            t, side = np.linspace(0, 1, 40), 1 if n % 2 else -1
+            a, r = np.arctan2(-v[1], -v[0]) + side * t * 2.6 * np.pi, big * (.88 - .50 * t)
+            coil = np.concatenate([near_[None], p + r[:, None] * np.stack([np.cos(a), np.sin(a)], -1)])
+            stalk(coil, np.linspace(.026, .017, 41), 1.7)
+            flower(p, big / .24)
+            stems = np.concatenate([stems, coil, p[None]])
+            continue
+        tip = p + v / max(L, 1e-6) * big * .75
+        side = np.array([-v[1], v[0]]) / max(L, 1e-6) * (1 if n % 2 else -1)
+        k = np.linspace(0, 1, 9)[:, None]
+        bend = near_ + (tip - near_) * k + side * (np.sin(np.pi * k) * .30 * L + k ** 2 * big * .35)
+        bend = np.clip(bend, (-.985, .015), (.985, .985))
+        stalk(bend, np.maximum(big * 1.02, .017) * np.interp(k[:, 0], [0, .25, .62, .85, 1], [.30, .55, 1.0, .72, .12]), 1.7, .55)
+        for e in (-1, 1):  # two small lobes at its root, so that its edge is cut
+            b = bend[5] + (bend[7] - bend[4]) * .2
+            stalk(np.array([bend[3], b + e * np.array([-(tip - near_)[1], (tip - near_)[0]]) / max(L, 1e-6) * big * .95]), np.array([big * .45, big * .22]), 1.5, .3)
+        stems = np.concatenate([stems, bend[2:7]])
+    H *= np.clip(inner / .012, 0, 1)
+    H = np.minimum(H, .115 + .25 * np.maximum(H - .115, 0))
+    H = ndimage.gaussian_filter(H, .6)
+    air = sum(w * np.clip(1 - (ndimage.gaussian_filter(H, r * cells) - H) / r * 2.2, 0, 1) for r, w in ((.02, .5), (.06, .5)))
+    air = np.clip((air - .35) / .65, 0, 1) * (1 - .55 * np.exp(-H / .012))
+    k = np.arange(H.size).reshape(H.shape)
+    a, b, c, d = (q.ravel() for q in (k[:-1, :-1], k[1:, :-1], k[1:, 1:], k[:-1, 1:]))
+    v, t = np.stack([x, y, H], -1).reshape(-1, 3), np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+    g = np.stack(np.gradient(H, 1 / cells), -1)
+    out = []
+    for most in (near, far):
+        p, f = fast_simplification.simplify(v.astype(np.float32), t.astype(np.int32), target_count=most, agg=5)
+        c = np.stack([(p[:, 0] + 1) * cells, p[:, 1] * cells])
+        q = lambda A: ndimage.map_coordinates(A, c, order=1, mode="nearest")
+        n = np.stack([-q(g[..., 0]), -q(g[..., 1]), np.ones(len(p))], -1)
+        out.append((p, n / np.linalg.norm(n, axis=1, keepdims=True), q(air), f))
+    return out
 
 
 def man(P, seed=0):
@@ -506,15 +667,17 @@ def leaned(P, foot, tip, tall, turn=0.):
 
 
 def tiara(P, c, k):
-    """A tall crown of three rings with a ball on it, k high."""
+    """A tall crown k high: a cap shaped like an egg, round it three coronets with leaves standing up from them, and on top a small ball."""
     q = (P - np.array(c, float)) / k
-    r = np.hypot(q[..., 0], q[..., 2])
-    y = q[..., 1]
-    d = (r - np.interp(y, [0, .35, .7, .92], [.30, .36, .26, .05])) * .8
-    for v, w in ((.04, .34), (.32, .39), (.58, .34)):
-        d = np.minimum(d, np.hypot(np.maximum(np.abs(r - w), 0), (y - v) * .8) - .045 - .02 * np.cos(np.arctan2(q[..., 0], q[..., 2]) * 8))
-    d = np.maximum(d, np.maximum(-y, y - .92))
-    return np.minimum(d, np.linalg.norm(q - (0, .97, 0), axis=-1) - .07) * k
+    r, a, y = np.hypot(q[..., 0], q[..., 2]), np.arctan2(q[..., 0], q[..., 2]), q[..., 1]
+    cap = lambda v: np.interp(v, [0, .12, .30, .48, .64, .78, .86, .90], [.27, .30, .315, .295, .245, .165, .09, .03])
+    d = np.maximum((r - cap(y)) * .8, np.maximum(-y, y - .90))
+    for v in (.03, .27, .51):
+        w = cap(v) + .028
+        d = np.minimum(d, np.hypot(r - w, y - v) - .028)
+        leaf = .10 * np.clip(np.cos(a * 8 + v * 9), 0, 1) ** .6  # the leaves on it
+        d = np.minimum(d, np.maximum(np.abs(r - w - .010) - .020, np.maximum(v - y, y - v - .035 - leaf)) * .7)
+    return np.minimum(d, np.linalg.norm(q - (0, .945, 0), axis=-1) - .055) * k
 
 
 def keys(P, c, k):
@@ -525,7 +688,8 @@ def keys(P, c, k):
         d = np.minimum(d, limb(P, a, b, .030 * k, .030 * k))
         q = P - (a - (s * .06 * k, .06 * k, 0))
         d = np.minimum(d, np.hypot(np.hypot(q[..., 0], q[..., 1]) - .09 * k, q[..., 2]) - .028 * k)
-        d = np.minimum(d, slab(P, b + (-s * .07 * k, .05 * k, 0), (.075 * k, .055 * k, .02 * k)))
+        for v in (-.032, .032):  # the bit, with its slot
+            d = np.minimum(d, slab(P, b + (-s * .055 * k, .03 * k + v * k, 0), (.058 * k, .022 * k, .022 * k)))
     return d
 
 
@@ -538,57 +702,86 @@ def swag(P, a, b, sag, r):
     return (np.linalg.norm(P - c, axis=-1) - thick - r * .28 * np.cos(P[..., 0] / r * 3.1) * np.cos(P[..., 1] / r * 3.3 + 1)) * .75
 
 
-def wing(P, root, tip, wide):
-    """A feathered wing half open, from the shoulder to its tip; `wide` how far its feathers hang under its edge."""
+def wing(P, root, tip, wide, rows=3):
+    """A feathered wing, from the shoulder over the wrist to its tip; `wide` how long its feathers are. They lie in rows, each over the next, and spread like a fan:
+    short ones close to the bone, long ones at the edge, each with its own round end."""
     root, tip = np.array(root, float), np.array(tip, float)
     span = np.linalg.norm(tip - root)
     along = (tip - root) / span
+    down = np.array([along[1], -along[0], 0.0])
+    if down[1] > 0:
+        down = -down
     q = P - root
-    t, z = np.clip((q * along).sum(-1) / span, 0, 1), q[..., 2] - (tip[2] - root[2]) * np.clip((q * along).sum(-1) / span, 0, 1)
-    down = -(q[..., 1] - along[1] * (q * along).sum(-1)) + .10 * span * np.sin(np.pi * t)
-    long = wide * (.45 + .75 * t) * np.sqrt(np.clip(1.04 - t ** 6, 0, 1))
-    feather = ridge((q * along).sum(-1) / span * 46 - down * 40)
-    d = np.maximum(np.maximum(np.abs(z) - .012 - .010 * (1 - down / max(wide, 1e-3)).clip(0, 1), -down), np.maximum(down - long - .010 * feather, np.maximum(-(q * along).sum(-1), (q * along).sum(-1) - span)))
-    return np.minimum(d - .003 * feather, limb(P, root, tip, .024, .014)) * .8
+    t, g = (q * along).sum(-1) / span, (q * down).sum(-1)
+    arch = .16 * span * np.sin(np.pi * np.clip(t, 0, 1) ** .8)  # the bone bows upward
+    z = q[..., 2] - (tip[2] - root[2]) * np.clip(t, 0, 1)
+    d = np.full(P.shape[:-1], 9.0)
+    for r in range(rows):
+        k = (r + 1) / rows
+        long = wide * k * (.55 + .60 * np.clip(t, 0, 1))
+        e = g + arch
+        fan = t - .55 * np.clip(e, 0, None) / span * (.4 + np.clip(t, 0, 1))  # they splay toward the tip
+        many = 7 + 2 * r
+        w = np.abs((fan * many) % 1 - .5) * 2  # nought on the quill, one between two feathers
+        end = long * (1 - .20 * w ** 2) - e
+        body = np.abs(z - .012 * (rows - r)) - (.013 - .009 * w ** 2)
+        d = np.minimum(d, np.maximum(np.maximum(body, -end), np.maximum(-e - .004, np.maximum(-fan, fan - 1)) * span * .7))
+    bone = np.linspace(0, 1, 7)
+    b = root + (tip - root) * bone[:, None] - down * (.16 * span * np.sin(np.pi * bone ** .8))[:, None]
+    for i in range(6):
+        d = np.minimum(d, limb(P, b[i], b[i + 1], .026 - .012 * bone[i], .026 - .012 * bone[i + 1]))
+    return d * .7
 
 
 def dial(P):
-    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with a wing thrown out, garlands
-    climbing its shoulders, and crossed keys and a crown on top. One high, and as wide as a third more."""
+    """What frames a clock on a great roof: a moulded ring on a plinth, an angel sitting against it on either side with its wings half folded, garlands
+    climbing its shoulders, and high over it all a crown on crossed keys. One high, and half as wide again."""
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
-    d = slab(P, (0, .045, 0), (.72, .045, .13), soft=.01)
-    d = np.minimum(d, slab(P, (0, .105, 0), (.62, .028, .115), soft=.008))
-    q, t = np.hypot(x, y - .425), np.arctan2(x, y - .425)
-    d = np.minimum(d, np.maximum(np.maximum(q - .245, np.abs(z) - .075), -y))
-    d = np.minimum(d, np.hypot(q - .262, z - .062) - .030)
-    d = np.minimum(d, np.hypot(q - .218, z - .074) - .012)
-    d = np.minimum(d, slab(P, (0, .21, 0), (.30, .09, .085), soft=.02))
+    m = .345  # the middle of the ring
+    d = slab(P, (0, .035, 0), (.74, .035, .13), soft=.01)
+    d = np.minimum(d, slab(P, (0, .085, 0), (.60, .022, .115), soft=.008))
+    q, t = np.hypot(x, y - m), np.arctan2(x, y - m)
+    d = np.minimum(d, np.maximum(np.maximum(q - .215, np.abs(z) - .070), -y))
+    d = np.minimum(d, np.hypot(q - .235, z - .060) - .028)
+    d = np.minimum(d, np.hypot(q - .196, z - .072) - .011)
+    d = np.minimum(d, slab(P, (0, .15, 0), (.27, .07, .080), soft=.02))
     for s in (-1, 1):
-        # leaves and fruit up the shoulders of the ring, a scroll at either end of them
-        lump = .016 * np.cos(t * 34) * np.cos(z * 60 + s) + .012 * np.cos(q * 90 + t * 9)
-        d = np.minimum(d, np.maximum(np.hypot((q - .325) * .9, z - .01) - .050 - lump, np.abs(np.abs(t) - .95) * .32 - .19) * .75)
-        for cx, cy, r in ((.150, .725, .062), (.40, .235, .100)):
+        # leaves and fruit up the shoulders of the ring, a scroll at their foot and another where they meet the crown
+        lump = .020 * np.cos(t * 30) * np.cos(z * 55 + s) + .012 * np.cos(q * 80 + t * 9)
+        d = np.minimum(d, np.maximum(np.hypot((q - .292) * .9, z - .01) - .046 - lump, np.abs(np.abs(t) - .85) * .30 - .20) * .75)
+        for cx, cy, r in ((.125, .640, .058), (.36, .150, .080)):
             w, a = np.hypot(x - s * cx, y - cy), np.arctan2(y - cy, s * (x - s * cx))
             d = np.minimum(d, np.maximum(w - r + .012 * ridge(w * 70 + a, 1.2), np.abs(z) - .070))
-        # the angel: hips on the scroll, back to the ring, a knee drawn up, an arm along the clock, a wing out to the side
-        hip, neck = (s * .470, .235, .070), (s * .395, .455, .070)
-        body = blend(limb(P, hip, (s * .425, .350, .075), .062, .052), limb(P, (s * .425, .350, .075), neck, .054, .040), .03)
-        body = blend(body, limb(P, (s * .340, .432, .080), (s * .455, .430, .080), .026, .026), .02)
-        folds = .008 * ridge(x * 46 * s + y * 58)
-        for foot, knee, r in (((s * .690, .135, .100), (s * .610, .285, .125), .046), ((s * .560, .130, .150), (s * .520, .295, .170), .042)):
-            body = blend(body, limb(P, hip, knee, .058, r), .03)
-            body = blend(body, limb(P, knee, foot, r, .026), .015)
-        body = blend(body, limb(P, (s * .560, .240, .120), (s * .630, .150, .110), .062, .070), .03) - folds
-        for a, e, h in (((s * .345, .430, .085), (s * .262, .400, .120), (s * .215, .500, .110)), ((s * .455, .425, .085), (s * .535, .375, .130), (s * .580, .440, .165))):
-            body = np.minimum(body, blend(limb(P, a, e, .026, .021), limb(P, e, h, .021, .014), .01))
-        body = blend(body, limb(P, neck, (s * .400, .500, .078), .022, .020), .01)
-        body = np.minimum(body, egg(P, (s * .402, .535, .084), (.034, .044, .038)))
-        body = np.minimum(body, egg(P, (s * .400, .548, .072), (.042, .042, .042)) - .005 * np.cos(x * 210) * np.cos(y * 170))
+        # the angel: hips on the plinth, back to the ring, knees outward, an arm along the clock, the other on its knee
+        hip, neck = (s * .420, .190, .085), (s * .352, .425, .085)
+        body = blend(limb(P, hip, (s * .385, .310, .090), .060, .048), limb(P, (s * .385, .310, .090), neck, .052, .038), .03)
+        body = blend(body, limb(P, (s * .300, .405, .095), (s * .410, .400, .095), .025, .025), .02)
+        folds = .009 * ridge(x * 62 * s + y * 40)
+        for foot, knee, r in (((s * .665, .095, .115), (s * .560, .240, .140), .044), ((s * .540, .090, .170), (s * .480, .250, .185), .040)):
+            body = blend(body, limb(P, hip, knee, .056, r), .03)
+            body = blend(body, limb(P, knee, foot, r, .024), .015)
+            body = np.minimum(body, limb(P, foot, np.array(foot) + (s * .035, -.012, .012), .020, .012))
+        body = blend(body, limb(P, (s * .470, .195, .100), (s * .560, .105, .085), .050, .056), .02) - folds
+        for a, e, h in (((s * .305, .400, .100), (s * .222, .425, .125), (s * .170, .535, .110)), ((s * .405, .395, .100), (s * .480, .335, .150), (s * .520, .275, .195))):
+            body = np.minimum(body, blend(limb(P, a, e, .025, .020), limb(P, e, h, .020, .013), .01))
+        body = blend(body, limb(P, neck, (s * .360, .470, .092), .021, .019), .01)
+        body = np.minimum(body, egg(P, (s * .366, .506, .100), (.031, .041, .036)))
+        body = np.minimum(body, egg(P, (s * .362, .518, .088), (.040, .040, .040)) - .005 * np.cos(x * 210) * np.cos(y * 170))
         d = np.minimum(d, body)
-        d = np.minimum(d, wing(P, (s * .430, .440, .030), (s * .760, .560, -.010), .15))
-        d = np.minimum(d, wing(P, (s * .390, .450, .020), (s * .330, .700, -.030), .10))
-    d = np.minimum(d, keys(P, (0, .74, .03), .27))
-    return np.minimum(d, np.minimum(tiara(P, (0, .725, .0), .27), slab(P, (0, .71, 0), (.11, .035, .06), soft=.01)))
+        # wings half folded: they come out of its back at the shoulder, droop behind it and run into the scroll, so that ring, angel and scroll are one heap of stone
+        d = blend(d, wing(P, (s * .385, .420, .020), (s * .720, .500, -.010), .19), .006)
+        d = blend(d, wing(P, (s * .350, .440, .000), (s * .530, .600, -.035), .13, 2), .006)
+        # cloth that has slipped off its lap, and cloud under it, where else one would see through
+        d = blend(d, limb(P, (s * .330, .150, .010), (s * .640, .105, .000), .070, .045) - .016 * ridge(x * 40 * s + y * 30), .01)
+        d = blend(d, limb(P, (s * .300, .330, .010), (s * .420, .270, .010), .060, .070), .03)
+    # the crest: a scrolled shield with the crossed keys behind it and the crown on top, garlands hanging to the ring
+    d = np.minimum(d, keys(P, (0, .72, .035), .50))
+    d = np.minimum(d, slab(P, (0, .655, 0), (.12, .030, .062), soft=.01))
+    e = np.hypot(x / .085, (y - .715) / .070)
+    d = np.minimum(d, np.maximum((e - 1) * .07, np.abs(z - .02) - .055))
+    for s in (-1, 1):
+        d = np.minimum(d, swag(P, (0, .665, .06), (s * .20, .600, .05), .03, .022) if s > 0 else swag(P, (-.20, .600, .05), (0, .665, .06), .03, .022))
+    return np.minimum(d, tiara(P, (0, .735, .01), .265))
 
 
 def shield(P):
@@ -596,6 +789,7 @@ def shield(P):
     x, y, z = P[..., 0], P[..., 1], P[..., 2]
     e = np.hypot(x / .22, (y - .38) / .30)
     d = np.maximum((e - 1) * .22, np.abs(z - .05 * np.clip(1 - e, 0, 1)) - .045)
+    d = d - .016 * np.clip(1.3 - 1.6 * e, 0, 1) * np.clip(np.cos(x * 34) * np.cos((y - .38) * 27 + 1.2 * np.cos(x * 30)) * 2.2, -1, 1)  # what it bears, worn past telling
     d = np.minimum(d, np.hypot((e - 1.08) * .22, z - .02) - .032 - .012 * np.cos(np.arctan2(x, y - .38) * 10))
     for s in (-1, 1):
         for cx, cy, r in ((.215, .60, .070), (.235, .14, .060)):
@@ -663,8 +857,9 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     G = np.stack(np.gradient(D, h), -1)
     air = 0  # how much of the day reaches a point: what lies free of stone a little way out, near and further off
     free = (D > 0).astype(np.float32)
-    for r, w in ((.018, .55), (.045, .45)):
+    for r, w in ((.014, .40), (.036, .35), (.090, .25)):
         air = air + w * np.clip(ndimage.gaussian_filter(free, r * reach / h) * 1.9 - .10, 0, 1)
+    air = np.clip((air - .58) / .30, 0, 1)  # an even face has all of it; a fold is dark
     out = []
     for most in (near, far):
         p, f = fast_simplification.simplify(v.astype(np.float32), t.astype(np.int32), target_count=most, agg=4 if reach == 1 or most == near else 6)
@@ -683,30 +878,41 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     return out
 
 
+def tiny(got: dict, most=320) -> None:
+    """The six figures once more with half the triangles, for a cathedral's front, where hundreds of them stand (t0 to t5; gothic.py)."""
+    import fast_simplification
+    for i in range(len(CAST)):
+        p, f = fast_simplification.simplify((got[f"f{i}p"] / 20000).astype(np.float32), got[f"f{i}t"].astype(np.int32), target_count=most)
+        near = cKDTree(got[f"f{i}p"] / 20000).query(p, k=3)[1]  # each corner keeps the way and the daylight of the stone round it
+        way = (got[f"f{i}n"].astype(float) / 127)[near].mean(1)
+        got |= {f"t{i}p": np.round(p * 20000).astype(np.int16), f"t{i}n": np.round(way / np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-6) * 127).astype(np.int8), f"t{i}a": got[f"f{i}a"][near[:, 0]], f"t{i}t": f.astype(got[f"f{i}t"].dtype)}
+
+
 def main():
-    """All of them, or those named: 0 to 5 are figures, c the capital, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion."""
+    """All of them, or those named: 0 to 5 are figures, c the capital, q a flat column's, v a panel of scrolls, k the clock, s the arms, m a man in a coat, r a rider, d a dog, l a lion."""
     want = sys.argv[1:]
     got = dict(np.load(OUT)) if want else {}
     jobs = [(str(i), 1, lambda P, who=who: figure(P, **who), (-.30, -.02, -.19), (.24, 1.09, .23), 1 / FINE) for i, who in enumerate(CAST)]
-    jobs.append(("k", 1, dial, (-.82, -.02, -.20), (.82, 1.05, .30), 1 / 150, 1, 7000, 1900))
+    jobs.append(("k", 1, dial, (-.86, -.02, -.20), (.86, 1.05, .30), 1 / 190, 1, 9500, 2200))
     jobs.append(("s", 1, shield, (-.60, .02, -.14), (.60, 1.05, .20), 1 / 150, 1, 3600, 1100))
     jobs.append(("m", 1, man, (-.24, -.02, -.16), (.24, 1.02, .20), 1 / FINE))
     jobs.append(("r", .5, rider, (-.20, -.02, -.44), (.20, 1.02, .50), 1 / 170, 1, 5200, 1500))
     jobs.append(("d", 1, dog, (-.28, -.02, -.46), (.28, 1.02, .40), 1 / 120, 1, 2000, 700))
     jobs.append(("l", .5, lion, (-.46, -.02, -1.06), (.46, 1.06, .90), 1 / 110, 1, 4200, 1200))
     solid = None
-    for i, scale, *job in [*jobs, ("c", .1)]:
+    for i, scale, *job in [*jobs, ("c", .1), ("q", .1), ("v", 1)]:
         if want and i not in want:
             continue
-        if i == "c":
-            cut_ = []
+        if i in "cq":
+            cut_, solid = [], None
             for fine in (True, False):
-                p, n, t = capital(fine)
+                p, n, t, soot = (capital if i == "c" else flat_capital)(fine)
                 solid = p[t] if solid is None else solid
-                cut_.append((p, n, np.clip(daylight(p, n, solid) * 1.12, 0, 1), t))
-        for size, (p, n, a, f) in zip("nf", cut_ if i == "c" else carve(*job)):
+                cut_.append((p, n, np.clip((daylight(p, n, solid) + .03) / .45, 0, 1) ** .7 * (1 - .45 * soot), t))  # soot lies wherever the rain does not get, but the pale stone round it lights every fold
+        for size, (p, n, a, f) in zip("nf", cut_ if i in "cq" else scrollwork() if i == "v" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))
+    tiny(got)
     np.savez_compressed(OUT, **got)
     print(OUT, OUT.stat().st_size // 1024, "KB")
 

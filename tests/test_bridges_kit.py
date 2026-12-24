@@ -250,6 +250,31 @@ def test_tower_bridges_windows_lie_open():
     assert seen > 40
 
 
+def test_the_river_arch_has_its_castings_on_the_river_side_only():
+    b = bridge(L=244.0, half=9.0, **facts("tower bridge"))
+    at = greats.Place(b, 80.0)
+    for river in (1, -1):
+        M = kit.Kit(kit.skins(FAMILIES["church"]))
+        greats._london_tower(M, b, 80.0, 9.0, river)
+        P = np.array(M.P, float)[[c == greats.TURQUOISE.lower() for c in M.C]] - at(0, 0, 0)
+        along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
+        assert len(P) and (along * river > 5).all() and P[:, 1].min() > 7.5 and P[:, 1].max() < 11.6
+        assert (across > 5).any() and (across < -5).any() and (np.abs(across) > 5.8).all()
+
+
+def test_tower_bridges_piers_have_no_slit():
+    """From the river's bed to the road, the pier's round nose is stone at every height."""
+    b = bridge(L=244.0, half=9.0, **facts("tower bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    greats.tower_bridge(M, b, "britain", np.random.default_rng(1))
+    at = greats.Place(b, .385 * 244.0)
+    T = np.array(M.P, float)[np.array(M.T)] - at(0, 0, 0)
+    across, along, up = T @ np.array([at.n[0], 0, at.n[1]]), T @ np.array([at.d[0], 0, at.d[1]]), T[:, :, 1]
+    nose = (across.min(1) > 9 + 15) & (np.abs(along).max(1) < 9)
+    for h in np.arange(-4.9, -.4, .1):
+        assert ((up[nose].min(1) <= h) & (up[nose].max(1) >= h)).any(), h
+
+
 def test_brooklyns_slots_have_ropes_in_them():
     """Every slot cut into the boards round a tower has a rope through it."""
     b = bridge(**facts("brooklyn bridge"))
@@ -262,6 +287,20 @@ def test_brooklyns_slots_have_ropes_in_them():
     for c in slots:
         u = np.clip(((c - ropes[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
         assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .05
+
+
+def test_brooklyns_cables_go_into_slots():
+    """Where a great cable meets a tower there is a dark opening in the stone, and the cable runs through it."""
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    dark = np.array(M.P, float)[[c == "#121110" for c in M.C]].reshape(-1, 4 * 4 + 2 * 3, 3)
+    assert len(dark) == 2 * 4 * 2  # two towers, four cables, either face
+    m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.CABLE], float)
+    d = m[:, 3:] - m[:, :3]
+    for q in dark:
+        c = (q.min(0) + q.max(0)) / 2
+        u = np.clip(((c - m[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
+        assert np.linalg.norm(m[:, :3] + d * u[:, None] - c, axis=1).min() < .5
 
 
 def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
@@ -388,13 +427,15 @@ def test_brooklyns_roads_end_against_steel():
     assert laid == [False, True]
 
 
-def test_tower_bridges_high_walks_are_a_close_lattice():
+def test_tower_bridges_high_walks_have_one_cross_to_a_bay():
+    """Counted on photographs from the river: thirty-two panels along the foot of each side, and over every one of them one wide cross."""
     b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
     M = built(b, greats.tower_bridge)
     ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
-    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 3)
-    assert leaning.sum() > 4 * 2 * 50  # four sides, two ways, more than fifty of each
+    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 2.7)
+    assert leaning.sum() / (4 * 2) == 40  # four sides, two ways (this one spans 77 m, the real one 61)
+
 
 
 def test_openings_cut_in_a_gable_let_light_through():
@@ -420,6 +461,36 @@ def test_tower_bridges_hangers_land_behind_the_parapet():
     m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
     v = m[:, 0] * -.8 + m[:, 2] * .6
     high, up = np.abs(m[:, 4] - m[:, 1]), np.hypot(m[:, 0] - m[:, 3], m[:, 2] - m[:, 5]) < .01
-    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - .15) < .01)
+    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - greats.HANGER) < .01)
     assert rods.sum() > 30 and np.abs(v[rods]).max() < 8.7  # the parapet stands at 9
     assert m[rods][:, [1, 4]].min() >= 70  # and none hangs down over the edge
+
+
+def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
+    from photocopy import galata
+    b = bridge(L=490.0, half=21.0, **{k: v for k, v in facts("galata (bridge|k[öo]pr)").items() if k not in ("half", "road")})
+    b.low = np.full(80, -12.0)
+    b.more["on"] = np.full(80, True)
+    b.y = np.full(80, 3.0)
+    galata.profile(b)
+    assert np.isclose(b.y[[0, -1]], 3.0).all() and 8 < b.deck(245) < 9
+    M = built(b, greats.MAKE["galata"])
+    P = np.asarray(M.P)
+    s = (P[:, [0, 2]] - b.c[0]) @ [.6, .8]
+    under = (P[:, 1] > .5) & (P[:, 1] < 4)
+    assert under[np.abs(s - 245) < 38].sum() == 0 and under[np.abs(s - 120) < 30].sum() > 500  # ships pass in the middle, and beside it people eat
+    assert P[:, 1].max() > b.deck(245) + 9  # the towers
+
+
+def test_golden_gates_struts_have_ten_folds():
+    """Counted on photographs from its footway: nine points show on either face of a cross beam, a little under two metres apart."""
+    b = bridge(L=2737.0, **facts("golden gate bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    t0 = 600.0
+    greats.deco_tower(M, b, t0, 152.0, 13.7, -70.0, -67.0, dict(b.more))
+    at = greats.Place(b, t0)
+    P = np.array(M.P, float) - at(0, 0, 0)
+    along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
+    there = (P[:, 1] > .23 * 152) & (P[:, 1] < .30 * 152) & (np.abs(across) < 9.4) & (along > 0)
+    ridge = there & (along > along[there].max() - .02)
+    assert len(np.unique(across[ridge].round(1))) in (9, 10)  # (the outermost may lie behind a leg's edge)

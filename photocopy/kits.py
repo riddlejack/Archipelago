@@ -29,7 +29,7 @@ import numpy as np
 
 from . import buildings as B
 from . import facades as fa
-from . import geo, hues, net, squeeze, store, surface
+from . import crush, geo, hues, net, squeeze, store, surface
 from .raster import Grid
 
 KIT = 1
@@ -84,8 +84,11 @@ def _mesh(w: Built) -> dict:
     o = w.bin(b["origin"], np.float32, 4)
     who = w.bin(b["building"], np.uint16).astype(int)
     P = w.bin(b["position"], np.uint16, 3, True) * o[who, 3:4] + o[who, :3]
+    back = np.concatenate([np.arange(b["count"]), w.bin(b["flanks"], np.uint16).astype(int)]) if b.get("flanks") else np.arange(b["count"])  # (flanks.py)
+    who, rows = back[who], w.bin(b["rows"], np.float32, B.ROW)[:b["shop_row"] or None].copy()
+    rows[:, 0] = back[rows[:, 0].astype(int)]
     return dict(P=P, N=w.bin(b["normal"], np.int8, 3) / 127.0, kind=w.bin(b["kind"], np.uint8), who=who, tri=w.bin(b["index"], np.uint32, 3).astype(int),
-                rows=w.bin(b["rows"], np.float32, B.ROW)[:b["shop_row"] or None], facts=w.bin(b["facts"], np.float32, b["stride"]),
+                rows=rows, facts=w.bin(b["facts"], np.float32, b["stride"])[:b["count"]],
                 items=w.bin(b["items"], np.float32, 12) if b.get("items") else np.zeros((0, 12), np.float32))
 
 
@@ -423,17 +426,54 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
         kind = "wild" if len(held) < 4 else "city" if any(q["use"] == "tower" or q["floors"] > 4 for q in held if q["where"] == "centre") else "town" if close["centre"] + close["street"] > close["country"] else "country"
     said = _bare({k: doc.get(k) for k in KEEP}) | dict(column=None)
     if said.get("folk"):
+        said["folk"].pop("crush", None)
+        said["folk"].pop("throngs", None)
         said["folk"]["spots"] = []  # where they stand is the place's own
     eco = ecoregions.at(*at)[0]
     if kind == "suburb":
         held = _detached(held)
     if held and _habit(doc["place"].get("cc"), doc["place"].get("rc"), *at)[0] == "cyclades":
         held = _low(held)
-    kit = dict(kit=KIT, id=name or ident(doc["place"], *at), at=list(at), cc=doc["place"].get("cc"), rc=doc["place"].get("rc"), eco=ecoregions.regions().index(eco), biome=eco.biome, kind=kind,
+    kit = dict(kit=KIT, id=name or ident(doc["place"], *at), at=list(at), cc=doc["place"].get("cc"), rc=doc["place"].get("rc"), eco=ecoregions.regions().index(eco), biome=eco.biome, line=_line(*at), kind=kind,
                place={k: doc["place"][k] for k in ("locality", "region", "country") if k in doc["place"]}, month=int(doc["time"]["utc"][5:7]), doc=said, paving=paving(w), sections=sections(w), trees=trees(w),
                rock={k: doc["cliffs"][k] for k in ("kind", "coat", "bedded", "weak") if k in doc["cliffs"]} if doc.get("cliffs") else None, houses=held, shops=[dict(k=s["k"], c=s["c"]) for s in doc.get("buildings", {}).get("shops", [])[:40]], ground=ground(w),
                receipt=[r for r in doc["receipt"] if r["part"] in SAID], credits=doc["credits"])
     return short(kit)
+
+
+def _line(lat: float, lon: float) -> int:
+    """Metres above the sea where the last trees stand; -1 where none grow at all."""
+    from . import flora
+    return max(-1, round(flora.last_trees(flora.at(lat, lon))))
+
+
+def _drive(kit: dict) -> None:
+    """The traffic of the city a kit stands for. The map calls the middle of Bangalore by its ward, Tokyo's by Shinjuku, and the table of traffic knows neither."""
+    from dataclasses import asdict
+
+    from . import traffic_tables
+    if kit.get("kind") != "city" or not kit.get("cc") or not kit["doc"].get("traffic"):
+        return
+    word = traffic_tables._name(kit["id"].split("-", 1)[1].replace("-", " "))
+    flat = word.replace(" ", "")
+    name = next((n for cc, n in traffic_tables._TOWNS if cc == kit["cc"] and (n.replace(" ", "") == flat or n.split()[0] == flat)), None)
+    if not name:
+        return
+    said = [json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"], town)))) for town in (None, name)]
+    kit["doc"]["traffic"].update({k: v for k, v in said[1].items() if v != said[0].get(k)})
+
+
+# the only conifers that cities plant in holes in their pavements
+PAVED = {"Casuarina equisetifolia", "Pinus thunbergii", "Pinus canariensis", "Pinus pinea", "Pinus halepensis", "Pinus brutia", "Cupressus sempervirens", "Araucaria heterophylla", "Araucaria columnaris", "Taxodium distichum", "Metasequoia glyptostroboides", "Podocarpus macrophyllus", "Juniperus chinensis"}
+
+
+def _pits(kit: dict) -> None:
+    """Pines, spruces and yews stand in a town's parks and gardens, not in the holes in its pavements."""
+    kinds, lib = kit["trees"]["kinds"], kit["trees"]["library"]
+    tree = lambda k: lib[k["kind"] - 64] if 64 <= k["kind"] < 64 + len(lib) else {}
+    needles = [k for k in kinds if k["where"] == "street" and tree(k).get("look") in ("pine", "spruce") and tree(k).get("latin") not in PAVED]
+    if sum(k["share"] for k in kinds if k["where"] == "street" and k not in needles) > .2:
+        kit["trees"]["kinds"] = [k for k in kinds if k not in needles]
 
 
 def renew(kit: dict, lib: Path) -> None:
@@ -461,6 +501,10 @@ def renew(kit: dict, lib: Path) -> None:
             for q in v:
                 go(q)
     go(kit)
+    _drive(kit)
+    _pits(kit)
+    if "at" in kit:
+        kit["line"] = _line(*kit["at"])
     for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
         kind, _, rest = f.partition("_")
         if kind in packs and (packs[kind] / rest).is_file():
@@ -591,6 +635,10 @@ class Town:
                     for j, (w, d) in enumerate(((24, 22), (30, 18), (22, 26), (28, 20))):
                         h = r.uniform(32, 110) if big else r.uniform(17, 34)
                         self.house("centre", x0 + (13 if j % 2 else 44), z0 + (15 if j < 2 else 55), w, d, height=float(h), num_floors=round(h / 3.4), **({"class": "office", "subtype": "commercial"} if j % 2 else {"class": "apartments", "subtype": "residential"}))
+                    # (and a row of towers, as different as they come: a real skyline picks from these alone)
+                    for j, w in enumerate((18, 24, 30, 36, 20, 26, 22, 32) if big else ()):
+                        h = (34, 48, 62, 78, 95, 115, 140, 180)[j]
+                        self.house("centre", -110 + 32 * j, -255, min(w, 26), 22, height=float(h), num_floors=round(h / 3.4), **({"class": "office", "subtype": "commercial"} if j in (1, 4, 6) else {"class": "apartments", "subtype": "residential"}))
                     continue
                 if (i, k) == (2, 1):
                     self.block("centre", x0, z0, x1, z1, (16, 26), (13, 17), num_floors=up(*floors, .8))
@@ -854,19 +902,24 @@ de-bavaria 48.14 11.58 city; de-odenwald 49.65 8.85 country; at-vienna 48.21 16.
 cz-prague 50.087 14.42 city; hu-budapest 47.50 19.05 city; it-lazio 41.90 12.48 city; it-milano 45.4642 9.19 city; it-toscana 43.32 11.33 country; it-puglia 40.79 17.24 town; it-sicilia 38.12 13.36 city; it-dolomiti 46.54 11.96 country
 es-madrid 40.416 -3.703 city; es-barcelona 41.39 2.17 city; es-andalucia 36.74 -5.16 town; es-galicia 42.88 -8.54 town; es-mallorca 39.57 2.65 town; pt-lisboa 38.713 -9.14 city; pt-alentejo 38.57 -7.91 country; hr-dalmatia 43.51 16.44 town
 rs-belgrade 44.81 20.46 city; al-berat 40.70 19.95 town; bg-rhodope 41.70 24.70 country; ro-bucharest 44.43 26.10 city; ro-transylvania 46.22 24.79 country; ua-kyiv 50.45 30.52 city; ua-steppe 47.9 34.0 country; gr-athens 37.98 23.73 city
-gr-santorini 36.42 25.43 country; gr-crete 35.24 24.81 country; tr-istanbul 41.01 28.97 city; tr-anatolia 38.64 34.83 town; ge-tbilisi 41.692 44.80 city; ru-moscow 55.755 37.617 city; ru-vologda 59.22 39.9 country; ru-novosibirsk 55.03 82.92 city
+gr-santorini 36.42 25.43 country; gr-crete 35.24 24.81 country; tr-istanbul 41.01 28.97 city; tr-anatolia 38.64 34.83 town; ge-tbilisi 41.692 44.80 city; am-yerevan 40.183 44.514 city; az-baku 40.377 49.853 city; uz-tashkent 41.311 69.28 city; ru-petersburg 59.932 30.345 city; ua-lviv 49.841 24.031 city; ru-moscow 55.755 37.617 city; ru-vologda 59.22 39.9 country; ru-novosibirsk 55.03 82.92 city
 ru-taiga 60.5 98.0 wild; ru-yakutsk 62.03 129.73 town; ru-tundra 68.9 86.0 wild; ru-vladivostok 43.115 131.89 city; kz-almaty 43.24 76.90 city; kz-steppe 50.2 68.5 wild; uz-samarkand 39.65 66.97 town; mn-steppe 47.0 104.0 wild
 mn-ulaanbaatar 47.92 106.92 city; ir-tehran 35.70 51.40 city; ir-yazd 31.90 54.37 town; iq-baghdad 33.31 44.37 city; sa-riyadh 24.69 46.70 city; sa-empty-quarter 21.0 50.0 wild; ae-dubai 25.20 55.27 city; ye-sanaa 15.355 44.21 town
 il-tel-aviv 32.07 34.78 city; jo-amman 31.95 35.92 city; eg-cairo 30.045 31.235 city; eg-luxor 25.70 32.64 country; ma-marrakesh 31.63 -7.99 town; ma-casablanca 33.59 -7.61 city; dz-sahara 23.3 5.6 wild; tn-tunis 36.80 10.18 city
 ml-djenne 13.905 -4.555 town; ng-lagos 6.52 3.38 city; ng-kano 12.0 8.52 city; sn-dakar 14.69 -17.45 city; gh-kumasi 6.69 -1.62 town; cd-kinshasa -4.32 15.31 city; cd-congo-forest 0.4 23.5 wild; cm-highlands 5.96 10.15 country
 et-addis 9.02 38.75 city; et-highlands 11.6 38.4 country; ke-nairobi -1.2921 36.8219 city; ke-mara -1.45 35.1 wild; tz-dar -6.80 39.27 city; ug-kampala 0.315 32.58 city; so-horn 5.0 46.0 wild; ao-luanda -8.84 13.23 city
 zm-miombo -13.0 28.6 country; zw-harare -17.83 31.05 town; na-namib -23.6 15.6 wild; za-johannesburg -26.20 28.04 city; za-capetown -33.93 18.42 city; za-karoo -32.25 22.6 wild; mg-antananarivo -18.91 47.53 city; mz-coast -19.83 34.84 town
+kp-pyongyang 39.02 125.75 city; ec-guayaquil -2.19 -79.89 city; ec-ambato -1.245 -78.62 city; co-barranquilla 10.98 -74.80 city; us-san-jose 37.335 -121.885 city; cl-vina-del-mar -33.02 -71.55 city
+cl-antofagasta -23.65 -70.395 city; pe-huancayo -12.07 -75.21 city; de-essen 51.455 7.012 city; gb-reading 51.455 -0.97 city; gb-bristol 51.455 -2.59 city; gb-newcastle 54.974 -1.613 city; gb-bradford 53.795 -1.755 city
+se-goteborg 57.705 11.967 city; ke-mombasa -4.055 39.665 city; mr-nouakchott 18.085 -15.978 city; sk-bratislava 48.145 17.11 city; hr-zagreb 45.812 15.977 city; be-liege 50.64 5.572 city; md-chisinau 47.022 28.835 city
+by-minsk 53.902 27.56 city; ru-rostov 47.222 39.715 city; cn-hangzhou 30.255 120.165 city; it-genova 44.408 8.934 city; np-pokhara 28.215 83.985 city; er-asmara 15.338 38.932 city; ge-batumi 41.645 41.64 city
+my-johor-bahru 1.462 103.762 city; ro-cluj 46.77 23.59 city; ru-tver 56.858 35.91 city
 in-delhi 28.63 77.22 city; in-mumbai 18.96 72.83 city; in-bengaluru 12.97 77.59 city; in-kolkata 22.57 88.36 city; in-kerala 9.60 76.52 country; in-jaisalmer 26.92 70.91 town; in-up 26.8 82.2 country; in-himachal 32.24 77.19 country
-pk-lahore 31.56 74.33 city; bd-dhaka 23.72 90.40 city; np-kathmandu 27.704 85.31 city; np-khumbu 27.80 86.71 wild; lk-kandy 7.29 80.63 town; mv-atoll 4.2 73.5 country; mm-bagan 21.17 94.87 country; th-bangkok 13.75 100.50 city
+pk-lahore 31.56 74.33 city; pk-karachi 24.875 67.04 city; af-kabul 34.53 69.17 city; bd-dhaka 23.72 90.40 city; np-kathmandu 27.704 85.31 city; np-khumbu 27.80 86.71 wild; lk-kandy 7.29 80.63 town; mv-atoll 4.2 73.5 country; mm-bagan 21.17 94.87 country; th-bangkok 13.75 100.50 city
 th-chiang-mai 18.79 98.98 town; la-mekong 19.89 102.14 country; kh-siem-reap 13.36 103.86 town; vn-hanoi 21.03 105.85 city; vn-mekong 10.05 105.77 country; my-penang 5.415 100.335 city; my-borneo 5.0 117.0 wild; sg-singapore 1.29 103.85 city
 id-jakarta -6.18 106.83 city; id-bali -8.51 115.26 country; id-sulawesi -5.14 119.43 town; ph-manila 14.59 120.98 city; pg-highlands -6.08 145.39 country; cn-beijing 39.915 116.40 city; cn-shanghai 31.23 121.47 city; cn-huizhou 29.71 118.32 town
 cn-guangzhou 23.13 113.26 city; cn-chengdu 30.66 104.07 city; cn-xian 34.265 108.95 city; cn-harbin 45.77 126.63 city; cn-yunnan 26.87 100.23 country; cn-gobi 41.0 100.5 wild; cn-tibet 30.5 91.1 wild; cn-hongkong 22.28 114.16 city
-tw-taipei 25.04 121.51 city; kr-seoul 37.57 126.98 city; kr-jeolla 35.05 126.99 country; jp-tokyo 35.69 139.70 city; jp-kyoto 35.0116 135.7681 city; jp-nagano 36.65 138.18 country; jp-hokkaido 43.06 141.35 town; jp-okinawa 26.21 127.68 town
+tw-taipei 25.04 121.51 city; kr-seoul 37.57 126.98 city; kr-jeolla 35.05 126.99 country; jp-tokyo 35.69 139.70 city; jp-kyoto 35.0116 135.7681 city; jp-nagano 36.65 138.18 country; jp-kanazawa 36.5545 136.6440 city; jp-hokkaido 43.06 141.35 town; jp-okinawa 26.21 127.68 town
 us-new-york 40.73 -73.99 city; us-boston 42.35 -71.07 city; us-vermont 44.26 -72.58 country; us-washington 38.905 -77.03 city; us-atlanta 33.76 -84.39 city; us-charleston 32.78 -79.93 town; us-miami 25.78 -80.21 city; us-new-orleans 29.95 -90.07 city
 us-chicago 41.88 -87.64 city; us-iowa 41.98 -93.0 country; us-nashville 36.16 -86.78 town; us-dallas 32.79 -96.80 city; us-kansas 38.7 -98.6 country; us-flint-hills 38.64 -96.56 wild; us-nebraska 42.1 -100.6 wild; us-denver 39.74 -104.99 city; us-rockies 40.38 -105.52 country; us-montana 47.05 -109.4 wild
 us-santa-fe 35.685 -105.94 town; us-phoenix 33.45 -112.07 city; us-death-valley 36.45 -116.86 wild; us-utah 38.57 -109.55 country; us-los-angeles 34.05 -118.25 city; us-san-francisco 37.78 -122.42 city; us-central-valley 36.6 -119.6 country
@@ -880,10 +933,13 @@ au-outback -24.5 133.0 wild; au-darwin -12.46 130.84 town; au-nsw-country -33.3 
 us-ohio 39.96 -83.10 suburb; us-illinois-suburbs 41.77 -88.15 suburb; us-minnesota 44.93 -93.42 suburb; us-new-jersey 40.75 -74.30 suburb; us-massachusetts 42.38 -71.30 suburb; us-maryland 39.05 -77.10 suburb; us-carolina 35.78 -78.80 suburb
 us-georgia 34.02 -84.30 suburb; us-florida 28.40 -81.40 suburb; us-texas 33.03 -96.75 suburb; us-houston 29.75 -95.65 suburb; us-missouri 38.92 -94.68 suburb; us-colorado 39.60 -104.90 suburb; us-arizona 33.34 -111.86 suburb; us-orange-county 33.70 -117.82 suburb
 us-silicon-valley 37.36 -122.04 suburb; us-washington-suburbs 47.62 -122.06 suburb; us-salt-lake 40.56 -111.90 suburb; us-nevada 36.10 -115.27 suburb; ca-ontario 43.60 -79.75 suburb; ca-alberta 51.12 -114.20 suburb; ca-surrey 49.15 -122.80 suburb
-gb-surrey 51.34 -0.22 suburb; gb-midlands 52.42 -1.80 suburb; ie-dublin-suburbs 53.29 -6.33 suburb; au-sydney-suburbs -33.78 151.00 suburb; au-melbourne-suburbs -37.85 145.18 suburb; au-brisbane-suburbs -27.55 153.08 suburb; nz-suburbs -36.79 174.73 suburb
-de-taunus 50.20 8.58 suburb; fr-yvelines 48.80 2.05 suburb; nl-haarlemmermeer 52.31 4.69 suburb; se-suburbs 59.40 17.90 suburb; za-suburbs -26.05 28.02 suburb; it-venezia 45.4375 12.335 city; it-liguria 44.107 9.728 country; it-amalfi 40.628 14.485 country; ma-chefchaouen 35.169 -5.264 town; at-salzkammergut 47.562 13.649 country
+gb-surrey 51.34 -0.22 suburb; gb-outer-london 51.40 -0.264 suburb; gb-midlands 52.42 -1.80 suburb; ie-dublin-suburbs 53.29 -6.33 suburb; au-sydney-suburbs -33.78 151.00 suburb; au-melbourne-suburbs -37.85 145.18 suburb; au-brisbane-suburbs -27.55 153.08 suburb; nz-suburbs -36.79 174.73 suburb
+de-taunus 50.20 8.58 suburb; fr-yvelines 48.80 2.05 suburb; fr-paris-suburbs 48.793 2.499 suburb; nl-haarlemmermeer 52.31 4.69 suburb; se-suburbs 59.40 17.90 suburb; za-suburbs -26.05 28.02 suburb; it-venezia 45.4375 12.335 city; it-liguria 44.107 9.728 country; it-amalfi 40.628 14.485 country; ma-chefchaouen 35.169 -5.264 town; at-salzkammergut 47.562 13.649 country
 us-tetons 43.75 -110.70 wild; us-yellowstone 44.60 -110.50 wild; us-glacier 48.70 -113.72 wild; us-yosemite 37.74 -119.58 wild; us-zion 37.25 -112.95 wild; us-grand-canyon 36.06 -112.13 wild; us-sonoran 32.25 -111.15 wild; us-mojave 33.90 -116.10 wild
 us-big-sur 36.27 -121.80 wild; us-redwoods 41.30 -124.02 wild; us-olympic 47.85 -123.90 wild; us-cascades 46.80 -121.75 wild; us-smokies 35.60 -83.50 wild; us-badlands 43.85 -102.30 wild; us-everglades 25.40 -80.85 wild; us-ozarks 36.00 -93.30 wild
+sj-longyearbyen 78.223 15.627 country; ru-norilsk 69.350 88.201 city; aq-mcmurdo -77.846 166.676 country; np-everest 28.004 86.857 wild; ma-merzouga 31.10 -3.98 wild; cl-rapa-nui -27.15 -109.43 country; ar-ushuaia -54.807 -68.307 town
+mx-tijuana 32.532 -117.037 city; ca-whitehorse 60.721 -135.057 town; ru-khabarovsk 48.48 135.07 city; it-napoli 40.852 14.268 city; za-durban -29.86 31.02 city; na-windhoek -22.561 17.066 town; us-marfa 30.309 -104.021 town; us-juneau 58.30 -134.42 town
+us-levittown 40.726 -73.514 suburb; us-asheville 35.595 -82.551 town; us-spokane 47.66 -117.42 town; us-san-diego-suburbs 32.83 -117.13 suburb
 us-great-basin 39.30 -117.00 wild; us-idaho 44.00 -114.80 wild; us-guadalupe 29.25 -103.30 wild; us-denali 63.50 -150.20 wild; us-kauai 22.15 -159.62 wild; us-hawaii-island 19.42 -155.25 wild; ca-banff 51.42 -116.20 wild; ca-newfoundland 49.60 -57.75 wild
 mx-baja 28.50 -113.60 wild; ar-chalten -49.30 -72.95 wild; ar-iguazu -25.68 -54.45 wild; pe-machu-picchu -13.16 -72.54 wild; pe-cordillera -9.05 -77.60 wild; br-chapada -12.60 -41.45 wild; br-pantanal -17.50 -57.00 wild; co-cocora 4.64 -75.48 wild
 cl-lakes -41.10 -72.40 wild; is-south 63.55 -19.40 wild; no-geiranger 62.10 7.10 wild; gb-lakes 54.45 -3.10 wild; gb-skye 57.40 -6.25 wild; ie-kerry 51.98 -9.75 wild; es-pirineos 42.65 0.05 wild; es-canarias 28.25 -16.60 wild; pt-madeira 32.75 -17.00 wild
@@ -891,11 +947,30 @@ pt-acores 37.80 -25.50 wild; fr-corse 42.10 9.05 wild; fr-camargue 43.50 4.50 wi
 tz-serengeti -2.40 34.85 wild; tz-kilimanjaro -3.10 37.36 wild; za-kruger -24.40 31.50 wild; za-drakensberg -28.75 28.90 wild; bw-okavango -19.30 22.80 wild; zm-victoria-falls -17.92 25.86 wild; mg-baobabs -20.25 44.42 wild; rw-volcanoes -1.48 29.50 wild
 in-ladakh 34.15 77.55 wild; in-ghats 10.10 77.10 wild; cn-zhangjiajie 29.33 110.45 wild; cn-guilin 24.90 110.50 wild; cn-jiuzhaigou 33.20 103.90 wild; vn-halong 20.90 107.05 wild; jp-fuji 35.40 138.75 wild; jp-yakushima 30.33 130.52 wild; kg-tian-shan 42.20 78.20 wild
 au-ocean-road -38.66 143.10 wild; au-blue-mountains -33.72 150.31 wild; au-daintree -16.17 145.42 wild; au-tasmania -41.65 145.95 wild; au-kimberley -16.00 126.00 wild; nz-fiordland -44.67 167.93 wild; nz-tongariro -39.20 175.60 wild; nz-tekapo -43.95 170.45 wild
+jp-hiroshima 34.400 132.450 city; us-indianapolis 39.768 -86.158 city; vn-ho-chi-minh-city 10.823 106.630 city; dz-algiers 36.732 3.087 city; us-san-diego 32.716 -117.165 city; de-koeln 50.933 6.950 suburb; de-hamburg 53.551 9.993 city
+ru-saratov 51.540 45.990 city; ci-abidjan 5.354 -4.002 city; mm-yangon 16.805 96.156 city; br-fortaleza -3.717 -38.543 city; ph-davao 7.073 125.613 city; in-nagpur 21.146 79.085 city; br-brasilia -15.780 -47.930 city
+gb-birmingham 52.481 -1.900 city; us-fresno 36.748 -119.772 suburb; cn-jinan 36.668 116.997 city; so-mogadishu 2.037 45.344 city; bf-ouagadougou 12.366 -1.534 city; gn-conakry 9.538 -13.677 city; bo-santa-cruz-de-la-sierra -17.786 -63.181 city
+us-sacramento 38.582 -121.494 city; us-buffalo 42.886 -78.878 city; jp-osaka 34.694 135.501 city; id-medan 3.583 98.667 city; sd-khartoum 15.552 32.532 city; mx-leon 21.122 -101.683 city; br-belem -1.456 -48.504 city
+us-omaha 41.256 -95.940 city; cd-mbuji-mayi -6.136 23.590 city; ly-tripoli 32.887 13.187 city; ru-krasnodar 45.045 38.982 city; us-virginia-beach 36.853 -75.978 city; ca-montreal-suburb 45.509 -73.588 suburb; tr-gaziantep 37.059 37.383 city
+br-recife -8.054 -34.881 city; ir-isfahan-city 32.652 51.675 city; cm-douala 4.048 9.704 city; ht-port-au-prince 18.543 -72.339 city; mx-monterrey 25.684 -100.317 city; in-sholapur 17.672 75.910 city; us-oklahoma-city 35.468 -97.516 city
+de-bremen 53.076 8.807 suburb; ru-chelny 55.737 52.420 city; by-homyel 52.434 30.975 city; hn-tegucigalpa 14.082 -87.207 city; us-memphis 35.087 -90.057 city; us-tri-cities 46.245 -119.196 city; zm-lusaka -15.407 28.287 city
+py-asuncion -25.286 -57.647 city; td-ndjamena 12.107 15.044 city; us-stamford 41.053 -73.539 suburb; us-the-woodlands 30.158 -95.489 city; sy-damascus 33.510 36.291 city; my-kuala-lumpur 3.141 101.687 city; om-muscat 23.584 58.408 city
+cn-urumqi 43.801 87.600 city; us-detroit 42.331 -83.046 city; de-duesseldorf 51.223 6.779 city; ng-okene 7.551 6.236 city; es-las-palmas 28.102 -15.416 city; us-norfolk 36.847 -76.285 suburb; us-providence 41.824 -71.413 city
+us-brooklyn-south 40.591 -73.945 suburb; us-high-point 35.956 -80.005 city; in-ahmedabad 23.026 72.587 city; sa-jeddah 21.490 39.186 city; id-surabaya -7.249 112.751 city; br-curitiba -25.428 -49.273 city; kr-changwon 35.228 128.681 city
+ua-donetsk 48.023 37.802 city; nl-rotterdam 51.922 4.479 city; ca-winnipeg 49.884 -97.147 city; cn-wuhan 30.583 114.267 city; ru-yekaterinburg 56.857 60.615 city; ru-tomsk 56.500 84.982 city; gb-manchester-suburb 53.481 -2.237 suburb
+jp-kumamoto 32.806 130.692 city; in-bokaro 23.669 86.152 city; us-minneapolis 44.980 -93.264 city; fi-tampere 61.499 23.787 city; pk-rawalpindi 33.597 73.048 city; us-philadelphia 39.952 -75.164 city; tr-izmir 38.413 27.138 city
 """
 
 
 def places() -> list[tuple[str, float, float, str]]:
     return [(n, float(a), float(b), k) for n, a, b, k in (q.split() for line in PLACES.strip().splitlines() for q in line.split(";") if q.strip())]
+
+
+def old_towns() -> list[tuple[str, float, float, str]]:
+    """The kits of single old towns (oldtowns.py), which count only inside their circles."""
+    from . import oldtowns
+    have = {q[0] for q in places()}
+    return [(q.kit, *q.spots[0][:2], q.kind) for q in oldtowns.TOWNS if q.kit not in have]
 
 
 STATES = dict(zip("ALA ASK ARI ARK CAL COL CNT DEL WDC FLA GEO HAW IDA ILL INI IOW KAN KTY LOU MAI MRY MAS MIC MIN MSI MSO MNT NEB NEV NWH NWJ NWM NWY NCA NDA OHI OKL ORE PEN RHO SCA SDA TEN TEX UTA VER VRG WAS WVA WIS WYO".split(),
@@ -912,7 +987,7 @@ def _habit(cc: str | None, rc: str | None, lat: float, lon: float, high: float =
     return fa.region(place, lat, lon, high), home.name if home else ""
 
 
-STEP = .5  # degrees a cell of the index
+STEP = .25  # degrees a cell of the index
 
 
 # what a table of the index is for, and how many kilometres farther off a kit of each kind is counted for it
@@ -932,12 +1007,36 @@ def stamp(out: Path) -> str:
     return h.hexdigest()[:8]
 
 
+def halves(out: Path) -> dict:
+    """Every large picture of the kits' library once more at half its size, in `out`/half, for phones and slow lines: a quarter of the bytes. The page draws them as
+    large as the whole ones (viewer/src/load.ts), so nothing else has to know. For the index: `whole`, the pictures that have no half."""
+    from PIL import Image
+    lib, half, whole = Path(out) / "lib", Path(out) / "half", []
+    half.mkdir(exist_ok=True)
+    for f in sorted(lib.glob("*.webp")):
+        to = half / f.name
+        if f.stat().st_size < 40_000:
+            whole.append(f.name)
+        elif not to.is_file() or to.stat().st_mtime < f.stat().st_mtime:
+            im = Image.open(f)
+            if im.width % 2 or im.height % 2:
+                whole.append(f.name)
+            else:
+                im.resize((im.width // 2, im.height // 2), Image.Resampling.BOX).save(to, quality=80, method=6, exact=True)
+    for f in half.iterdir():  # what the library has no more
+        if not (lib / f.name).is_file():
+            f.unlink()
+    return dict(whole=whole)
+
+
 def index(out: Path) -> dict:
-    """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
-    cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on."""
-    from . import folk
+    """kits/index.json: every kit, and for each quarter degree of the Earth the number of the one that is most like it, in four tables (`FOR`), asked where its largest town
+    lies: a town in a basin has nothing of the mountains round it. A row of
+    cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
+    towns, which come before all of them: kit, latitude, longitude, kilometres."""
+    from . import folk, oldtowns
     from .bundle import zone
-    from .sources import ecoregions, natives
+    from .sources import ecoregions, natives, towns
     held = []
     for p in sorted((Path(out) / "kits").glob("*.json")):
         if p.name != "index.json":
@@ -952,34 +1051,40 @@ def index(out: Path) -> dict:
     eco, biome = np.array([k["eco"] for k in held]), np.array([k["biome"] for k in held])
     realm, wild, cc = np.array([names[e].realm for e in eco]), np.array([k["kind"] == "wild" for k in held]), np.array([k["cc"] or "" for k in held])
     street, own = np.array([h[0] for h in habits]), np.array([h[1] for h in habits])
-    far = {t: np.array([q[k["kind"]] for k in held], float) for t, q in FOR.items()}
+    apart = {q[0] for q in old_towns()}
+    far = {t: np.array([q[k["kind"]] + 1e6 * (k["id"] in apart) for k in held], float) for t, q in FOR.items()}
     number = {r: i for i, r in enumerate(names)}
     tables: dict[str, list] = {t: [] for t in FOR}
+    settled = {}
+    for q in reversed(towns.towns()):  # the largest last, to stay
+        settled[int((90 - q.lat) / STEP), int((q.lon + 180) / STEP)] = q
     for i in range(int(180 / STEP)):
-        lat = 90 - (i + .5) * STEP
         rows: dict[str, list] = {t: [] for t in FOR}
         for j in range(int(360 / STEP)):
-            lon = -180 + (j + .5) * STEP
+            town = settled.get((i, j))
+            lat, lon = town[:2] if town else (90 - (i + .5) * STEP, -180 + (j + .5) * STEP)
             r, off = _land(lat, lon)
             if r is None:  # open sea: whatever its neighbour is
                 for t in FOR:
                     rows[t].append(-1)
                 continue
-            c = folk.country(lat, lon) or ""
-            state = next((STATES[q] for q in natives.lands(lat, lon) if q in STATES), None) if c == "US" else None
+            c = town.cc if town else folk.country(lat, lon) or ""
+            state = (town.state if town else next((STATES[q] for q in natives.lands(lat, lon) if q in STATES), None)) if c == "US" else None
             h = _habit(c, f"US-{state}" if state else None, lat, lon, 1000 if state in fa.MOUNTAIN or "Alps" in r.name else 0)
             a, b = math.radians(lat), math.radians(lon)
             km = 6371 * np.arccos(np.clip(np.sin(la) * math.sin(a) + np.cos(la) * math.cos(a) * np.cos(lo - b), -1, 1))
             # how unlike each kit is, in kilometres: another country is worth so many, another kind of land so many more; next door, neither says as much
             near = np.clip(km / 160, .15, 1)
             people = km + near * (1500 * (cc != c) + 900 * (street != h[0]) + 700 * (own != h[1]))
-            rows["cells"].append(int((km + near * (150 * (cc != c) + 150 * (eco != number[r]) + 900 * (biome != r.biome) + 700 * (realm != r.realm)) + 150 * wild).argmin()))
+            rows["cells"].append(int((km + near * (150 * (cc != c) + 150 * (eco != number[r]) + 900 * (biome != r.biome) + 700 * (realm != r.realm)) + 150 * wild + far["cells"]).argmin()))
             for t in list(FOR)[1:]:
                 rows[t].append(int((people + far[t]).argmin()))
         for t in FOR:
             tables[t].append(rows[t])
     from scipy import ndimage
-    doc = dict(kits=held, lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
+    row = {k["id"]: i for i, k in enumerate(held)}
+    old = [[row[q.kit], *spot] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
+    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
@@ -1006,6 +1111,10 @@ def _land(lat: float, lon: float):
 
 def find(doc: dict, lat: float, lon: float, table: str = "cells") -> dict:
     """What a browser does with one table of the index, for whoever wants to see it here."""
+    if table != "cells":
+        for k, la, lo, km in doc.get("old", ()):
+            if math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km:
+                return doc["kits"][k]
     c = doc[table]
     row = c["rows"][min(int((c["north"] - lat) / c["step"]), len(c["rows"]) - 1)]
     j = int((lon - c["west"]) % 360 / c["step"])
@@ -1057,7 +1166,7 @@ def main(argv: list[str] | None = None) -> int:
                 renew(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
         f = a.out / "kits" / "index.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), hues=json.loads(hues.FILE.read_text())), separators=(",", ":"), ensure_ascii=False))
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())) | halves(a.out), separators=(",", ":"), ensure_ascii=False))
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)
@@ -1065,7 +1174,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     jobs = [(a.id, *map(float, q.split(",")), a.kind, a.month, a.out) for q in a.at] if a.do == "bake" else []
     if a.do == "all":
-        jobs = [(*q, a.month, a.out) for q in places() if (not a.only or a.only in q[0]) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
+        jobs = [(*q, a.month, a.out) for q in places() + old_towns() if (not a.only or a.only in q[0]) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
     bad = 0
     if jobs:
         from concurrent.futures import ProcessPoolExecutor

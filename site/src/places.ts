@@ -8,7 +8,7 @@ export interface Spot { name: string; lat: number; lon: number }
 /** A world built in full, out of worlds/index.json. */
 export interface World { id: string; name: string; at: [number, number]; within: number; path: string; picture?: string; version?: string; built?: string }
 /** A place people have worked on, out of earth/index.json. */
-export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number }; stories?: { title: string; text: string; at: [number, number] }[] }
+export interface Improved { id: string; name: string; at: [number, number]; within: number; by: string[]; touches: number; things: string[]; view?: { at: [number, number]; bearing?: number; /** degrees above the level */ tilt?: number; /** metres above the ground, where one doesn't stand on it */ up?: number }; stories?: { title: string; text: string; at: [number, number] }[] }
 
 const D = Math.PI / 180;
 export const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number =>
@@ -57,6 +57,17 @@ export const STRIPS: Spot[] = ([
   ['Lombard Street', 37.8021, -122.4187], ['Grand Canyon', 36.0591, -112.1093], ['Bruges', 51.20855, 3.22677], ['Oia', 36.46221, 25.37573], ['Machu Picchu', -13.1631, -72.545],
   ['Dumbo', 40.70291, -73.99012], ['Lofoten', 67.93247, 13.08877], ['French Quarter', 29.95949, -90.06554], ['Petra', 30.3285, 35.4444],
 ] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
+
+/** What the first visitors should meet once it is built in full (earth/front.json); such a strip hangs before the others. */
+const BEST: Spot[] = ([
+  ['Times Square', 40.7566, -73.9863], ['Manarola', 44.10633, 9.72748], ['Taj Mahal', 27.17345, 78.04219], ['Lombard Street', 37.8021, -122.4187], ['Grand Canyon', 36.0591, -112.1093], ['Chicago River', 41.8885, -87.6249],
+  ['Colosseum', 41.8902, 12.4922], ['Lofoten', 67.93247, 13.08877], ['Tower Bridge', 51.5044, -0.0785], ['Dumbo', 40.70291, -73.99012], ['Skógafoss', 63.529, -19.512], ['Sample Gates', 39.16654, -86.52657],
+] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
+/** The strips to hang: those of the best that are finished, then as many of the rest as make up the row. */
+export function row(places: Places): Spot[] {
+  const done = BEST.filter((s) => places.world(s));
+  return [...done, ...STRIPS.filter((s) => !done.some((d) => d.name === s.name))].slice(0, STRIPS.length);
+}
 
 /** A name out of an address or a file: letters, numbers and plain points only, so that it can go into a page, a command and a prompt. */
 export function plain(name: string | null | undefined, most = 60): string {

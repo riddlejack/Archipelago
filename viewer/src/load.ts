@@ -63,7 +63,7 @@ export interface PlantsDoc {
   year?: { now: number; wild: number[]; lawn: number[]; fallen: number[]; leafy: number; brushes: Record<string, import('./plant-bush').BrushDoc>;
     months: { straw: number; sward?: number[][]; flowers?: PlantsDoc['flowers']; edge?: Rgb; bushes: ([string, Rgb, Rgb | null, string | null] | null)[] }[] };
   /** hedges and beds, each plant where it was put (photocopy/garden.py): seven floats for each, its kind, x, z, height, turn, width and lightness. `box`: how long and how broad a piece of hedge is, metres, how ragged, how long its leaves are and how they are set */
-  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: number[] }[]; file: string };
+  garden?: { kinds: { form: string; leaf: Rgb; bloom: Rgb | null; h: [number, number]; /** the months it flowers in, and what it is in winter: green, twigs, gone */ months?: [number, number]; winter?: string; box?: number[]; /** its clipped face out of the library, and how many metres that picture is across */ face?: { file: string; across: number }; brush?: import('./plant-bush').BrushDoc }[]; file: string };
   /** a byte a metre of the near ring: 0 nothing known, 1-250 a bush's height in cm, 254 cut grass, 255 built on */
   low?: { file: string; n: number };
   /** the same squares: how well a river feeds what grows there, 0 to 255; on a bar, how far it is from bare stones to turf */
@@ -112,6 +112,10 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** flags on their poles (photocopy/flags.py) */
+  flags?: import('./flags').FlagRow[];
+  /** the houses past the near mile, as blocks (afield.ts) */
+  afield?: string;
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
   /** the moving water of fountains (photocopy/fountains.py) */
@@ -127,7 +131,7 @@ export interface WorldDoc {
   /** where snow lies in patches, if it does */
   snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
-  facing?: { steep: number; list: import('./materials').Surface[] };
+  facing?: { steep: number; foot?: string; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** by kind of ground: the square on most of it, the one in patches between, the share of the second, how much of its colour is its own (photocopy/floor.py) */
@@ -145,6 +149,8 @@ export interface WorldDoc {
   /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
   bays?: [number, number, number, 1 | -1][];
   ocean: { level: number } | null;
+  /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
+  armour?: number[];
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** a private one */ v?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
@@ -240,7 +246,11 @@ export class Source {
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {
-    return createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    if (!packed[name]?.endsWith('#half')) return im;
+    const large = await createImageBitmap(im, { resizeWidth: im.width * 2, resizeHeight: im.height * 2, resizeQuality: 'medium' }); // (whoever asks counts on its full size: draft/shelf.ts)
+    im.close();
+    return large;
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {

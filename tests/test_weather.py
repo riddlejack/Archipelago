@@ -99,6 +99,12 @@ def test_a_fair_day_is_one_the_place_had():
 HAZE = dict(blue=.26, green=.2, red=.16, sent=.186, dust=.02, fine=8., all=20.)
 
 
+def test_old_air_had_the_smoke_of_its_day():
+    new_york, prague, beijing = (40.7, -74.0), (50.1, 14.4), (39.9, 116.4)
+    assert 1.8 < air.then(*new_york, 1995) < 2.6 and air.then(*prague, 1980) > 2.5 and air.then(*beijing, 1980) < .9
+    assert air.then(*new_york, 2016) == 1 and abs(air.then(-45, 170, 1980) - 1) < .02  # nobody's chimneys reach the far south
+
+
 def test_haze_by_what_was_in_the_air():
     clean, sahara, damp = air._air({**HAZE, "green": .004, "blue": .005, "red": .003, "sent": .0038, "fine": .5, "all": .8}, 40), air._air({**HAZE, "dust": .18}, 20), air._air(HAZE, 95)
     usual = air._air(HAZE, 50)

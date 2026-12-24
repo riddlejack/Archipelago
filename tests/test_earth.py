@@ -47,7 +47,7 @@ def test_a_good_place_reads_and_keeps_its_order():
 
 @pytest.mark.parametrize("raw, word", [
     (b"\xff\xfe", "JSON"), (b"[]", "one object"), (b"[" * 5000, "deep"), (b'{"a":' * 5000, "JSON"), (b'{"name": "a", "name": "b"}', "JSON"), (b'{"within": NaN}', "JSON"),
-    (b'{"within": 1e999}', "within"), (b" " * 200_000, "larger"), (b"import os", "JSON"), (b'{"a": ' + b"9" * 5000 + b"}", "JSON")], ids=range(10))
+    (b'{"within": 1e999}', "within"), (b" " * (earth.BYTES + 1), "larger"), (b"import os", "JSON"), (b'{"a": ' + b"9" * 5000 + b"}", "JSON")], ids=range(10))
 def test_files_that_are_no_places(raw, word):
     assert word in bad(raw)
 
@@ -182,7 +182,7 @@ def test_ground_that_somebody_has_seen():
 
 # ------------------------------------------------------------------------------------------------ the maker's side
 
-def test_beginning_checking_and_going_on(tmp_path):
+def test_beginning_checking_and_going_on(tmp_path, monkeypatch):
     f, had = place.new((35.169, -5.2612), "Chefchaouen", None, tmp_path / "earth")
     assert not had and f.parts[-3:] == ("n35w006", "chefchaouen", "place.json")
     assert any("touches" in w for w in place.check(f))
@@ -190,6 +190,10 @@ def test_beginning_checking_and_going_on(tmp_path):
     assert place.check(f) == [] and json.loads(f.read_text())["by"] == []
     f.write_text(json.dumps(good()))
     assert place.check(f) == [] and f.read_text() == earth.write(good())
+    monkeypatch.setattr(earth, "BYTES", len(earth._said(good(), (",", ":")).encode()) - 1)  # tight as somebody wrote it, too large once put in order
+    f.write_text(tight := json.dumps(good(), separators=(",", ":")), encoding="utf-8")
+    assert "put in order" in place.check(f)[0] and f.read_text() == tight
+    monkeypatch.undo()
     assert place.new((35.1692, -5.2613), "Chaouen", None, tmp_path / "earth") == (f, True)
     assert place.new((35.68, 139.767), "東京駅", None, tmp_path / "earth")[0].parent.name.startswith("at-35")
     assert place.by_hand(f).startswith("https://github.com/riddlejack/archipelago/new/main?filename=earth%2Fn35w006%2Fchefchaouen%2Fplace.json&value=%7B")
@@ -225,7 +229,6 @@ def test_no_tree_grows_through_a_landmark():
 def test_a_wall_of_light_hangs_where_its_part_says():
     import math
     from types import SimpleNamespace as N
-    from photocopy import things
     part = {"is": "screen", "of": "metal", "colour": "#15181a", "size": [6.6, 14.3], "at": [2, .5, 3], "shows": "faces"}
     w = N(data={"touches": [{"thing": "A fountain", "at": "41.0,-87.0", "turn": 90, "why": "", "parts": [part, {**part, "turn": 180}]}]}, frame=N(xz=lambda a, b: (100.0, 50.0)),
           grids=[N(contains=lambda x, z, m: True)], height=lambda x, z: [7.0])
@@ -244,3 +247,33 @@ def test_a_place_may_ask_for_a_world_of_its_own_and_keeps_that_when_it_is_writte
     assert earth.read(earth.write(earth.read(json.dumps(q).encode())).encode())["world"] is True
     with pytest.raises(earth.Refused):
         earth.read(json.dumps({**q, "world": "yes"}).encode())
+
+
+def test_what_was_let_in_stays_though_its_columns_grew(monkeypatch):
+    part = {"is": "column", "of": "stone", "colour": "#b8946a", "order": "corinthian", "wide": 1.5, "tall": 12.9, "at": [0, 0, 0]}
+    raw = json.dumps(good(touches=[{"thing": "Colonnade", "at": "35.1690,-5.2634", "why": "x", "parts": [part] * 3}])).encode()
+    weight = things.measured([part] * 3)[0]
+    monkeypatch.setattr(earth, "HEAVY", weight / 1.1)
+    with pytest.raises(earth.Refused):
+        earth.read(raw)
+    assert earth.kept(raw)["name"]
+    with pytest.raises(earth.Refused):  # and the next one is held to the rule again
+        earth.read(raw)
+
+
+def test_a_list_of_places_puts_nothing_together(tmp_path, monkeypatch):
+    f = tmp_path / PATH.removeprefix("earth/")
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps(good(touches=[{"thing": "Post", "at": "35.1690,-5.2634", "why": "x", "parts": [{"is": "block", "of": "stone", "colour": "#998877", "size": [1, 2, 1]}]}])))
+    monkeypatch.setattr(things, "make", lambda *_: pytest.fail("a list weighs nothing"))
+    assert earth.index(tmp_path)[0]["things"] == ["Post"]
+    f.write_text(f.read_text().replace("stone", "cheese"))
+    assert earth.index(tmp_path) == []  # but every word is still read
+
+
+def test_a_file_that_may_just_go_in_comes_back_no_larger():
+    from photocopy import earth
+    part = {"is": "skin", "of": "stone", "colour": "#998877", "grid": [[[float(i), float(j), 0.25] for j in range(40)] for i in range(42)]}
+    q = {"photocopy": 1, "name": "A", "at": [1, 2], "by": ["a"], "touches": [{"thing": "x", "at": "1,2", "parts": [part] * 7}]}
+    said = earth.write(q)
+    assert len(said) <= earth.BYTES < len(earth._said(q, None)) and __import__("json").loads(said)["touches"] == q["touches"]

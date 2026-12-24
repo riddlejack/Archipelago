@@ -8,6 +8,7 @@ export type Strip = [number, number, StripUse, -1 | 0 | 1];
 /** How a country lays its streets: `Habit` in photocopy/paving.py, brought by the kit. */
 export interface Habit {
   walk: [number, number][]; tint: number[][]; kerb: number[]; kerb2: number[] | null; band: number; painted: number; wide: number; high: number;
+  /** an old town: one stone for its streets, squares and yards alike */ one?: boolean;
   foot: [number, number][]; shared: number; setts: number; sett: number[] | null; ramps: number; mat: number; guide: number;
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
@@ -255,7 +256,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         const is = (f: string): boolean => flags.some((r) => holds(r) && r.values?.includes(f)), level = Number(levels.find((r) => holds(r) && r.value)?.value ?? 0);
         const q = part(p, a, b), deep = is('is_tunnel') || (level < 0 && !is('is_bridge')), n = Math.max(1, Math.round((b - a) / 12)), line = new Line(q), close: number[] = [], wide: number[] = [];
         for (let k = 0; k < n; k++) { const [x, z] = line.at(((k + 0.5) / n) * line.length); close.push(houses.close(x, z)); wide.push(houses.wide(x, z)); }
-        const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < (/^(footway|path|steps)$/.test(cls) ? 0.3 : 0.12), apart = country && mid(wide) < 0.16;
+        const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < (/^(footway|path|steps)$/.test(cls) ? 0.3 : plot.living === 'city' ? 0.045 : 0.12), apart = country && mid(wide) < 0.16;
         const r: Road = {
           cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null,
           said: new Set(said.filter(holds).map((v) => String(v.value)).filter((v) => v !== 'unknown')), seed: 0,

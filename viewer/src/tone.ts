@@ -8,7 +8,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 const SPEED = 1.65; // so that the exposure means what it did under ACES
 const KNEE = 0.6; // below this, light and colour go in step
-const PALE = 0.7;
+const PALE = 0.4; // more, and red brick in full sun is salmon pink wherever the eye has opened for a street in the shade
 const VEIL = 0.008;
 const DEEP = 1.12; // a camera deepens colours a little, and a picture without that looks dull beside one
 

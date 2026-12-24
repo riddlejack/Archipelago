@@ -630,7 +630,7 @@ def _name(s: str) -> str:
 
 
 # the yellow cabs keep to Manhattan, and so do most black cars for hire
-CITIES["US-NY/Manhattan"] = {**CITIES["US-NY/New York"], "mix": {**CITIES["US-NY/New York"]["mix"], "taxi": .15, "suv": .27, "box_truck": .035, "bus": .025}, "livery": dict(taxi="yellow", bus="blue/white .5, blue/yellow", bicycle="blue .4, black .3, white, grey")}
+CITIES["US-NY/Manhattan"] = {**CITIES["US-NY/New York"], "mix": {**CITIES["US-NY/New York"]["mix"], "taxi": .19, "suv": .27, "box_truck": .035, "bus": .025}, "livery": dict(taxi="yellow", bus="blue/white .5, blue/yellow", bicycle="blue .4, black .3, white, grey")}
 # How many cars fill a street is how many come by over how fast they go: where a city's middle crawls, the same street holds twice as many. After the
 # speeds navigators measure in the middle of cities (a town at its ease goes at 28 km/h or so); between those told, our estimate.
 _CRAWL = {"US-NY/Manhattan": 2, "US-NY/New York": 1.3, "US-CA/San Francisco": 1.3, "US-CA/Los Angeles": 1.2, "US-IL/Chicago": 1.3, "US-MA/Boston": 1.3, "US-DC/Washington": 1.2, "US-PA/Philadelphia": 1.3, "US-HI/Honolulu": 1.2,

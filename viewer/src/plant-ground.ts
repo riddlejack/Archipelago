@@ -8,9 +8,9 @@ import type { Terrain } from './terrain';
 type N = any;
 
 /** The material classes plants care about (photocopy/surface.py's order), and one row more for cut grass. */
-export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, MOWN = 16;
+export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, COBBLE = 12, DECK = 15, MOWN = 16;
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
-const BUILT = 255, CUT = 254;
+const BUILT = 255, CUT = 254, DUG = 253;
 
 /** Does a metre of path or wall lie by a lawn? What grass its edge still holds is mown along with the rest. */
 const trimmed = (low: Uint8Array, i: number, j: number, n: number): boolean => {
@@ -56,7 +56,7 @@ export class PlantGround {
   /** the middle brightness of each class of open ground, as it was seen from above */
   private readonly usual = new Float32Array(16);
 
-  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null) {
+  constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number; top(x: number, z: number): number | null } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
     this.cell = (half * 2) / M;
@@ -76,7 +76,7 @@ export class PlantGround {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
-      f[k * 4 + 1] = v === BUILT || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
+      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
       f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
@@ -166,17 +166,20 @@ export class PlantGround {
     const k = this.at(x, z);
     if (k < 0 || this.water[k] > 30) return -1e9;
     const e = this.water[k] < 0 ? k : this.edge[k];
-    return this.ring.height(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell) + 0.12 - Math.min(0, this.water[k]) * 0.05;
+    const u = this.x0 + ((e % M) + 0.5) * this.cell, v = this.z0 + (Math.floor(e / M) + 0.5) * this.cell, bed = this.ring.height(u, v), y = this.map?.top(u, v) ?? null;
+    // under a steep bank the bed drops off at once, and only the water itself says how high it stands
+    return y !== null && y > bed - 0.3 && y < bed + 12 ? y : bed + 0.12 - Math.min(0, this.water[k]) * 0.05;
   }
   /** What the builder's map says of this metre: a low bush's height (cm), or cut, or built on. */
   mark(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? BUILT : this.low ? this.low[k] : 0; }
-  built(x: number, z: number): boolean { return this.mark(x, z) === BUILT; }
+  /** nothing comes up here by itself: a house stands on it, or it is a bed that is dug */
+  built(x: number, z: number): boolean { const v = this.mark(x, z); return v === BUILT || v === DUG; }
 
   /** The sward here: the ground's class, or the row for cut grass. */
   classAt(x: number, z: number): number {
     if (this.at(x, z) < 0) return -1;
     const s = this.cn / (this.half * 2), c = this.classes[Math.floor((z - this.z0) * s) * this.cn + Math.floor((x - this.x0) * s)];
-    return c === GRASS && this.mark(x, z) === CUT ? MOWN : c;
+    return (c === GRASS || c === SCRUB) && this.mark(x, z) === CUT ? MOWN : c;
   }
 
   slope(x: number, z: number): number {
@@ -189,7 +192,7 @@ export class PlantGround {
   classNode(xz: N): N {
     const uv = xz.sub(vec2(this.x0, this.z0)).div(this.half * 2), at = ivec2(floor(uv.mul(this.cn))).clamp(ivec2(0), ivec2(this.cn - 1));
     const c = floor(textureLoad(this.ring.classTex, at, int(0)).r.mul(255).add(0.5)).toVar();
-    return select(c.equal(GRASS).and(this.factsNode(xz).b.greaterThan(0.5)), float(MOWN), c);
+    return select(c.equal(GRASS).or(c.equal(SCRUB)).and(this.factsNode(xz).b.greaterThan(0.5)), float(MOWN), c);
   }
 
   /** Sand that storms still turn over, where nothing takes root. */

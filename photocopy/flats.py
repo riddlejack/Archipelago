@@ -15,6 +15,7 @@ from . import channel, surface
 NEAREST, FARTHEST = 60.0, 1200.0  # metres from the lens: closer by the photo's own ground is told finer (tread.py)
 HIGH, WIDE = 3.0, 260.0  # metres over the water and away from it, as far as floods still turn the stones over
 LEANS, BLUFF = .38, ":bluff"  # how steep a slope is a bluff
+PALE = .31  # what dry silt and gravel on such a slope give back of the light
 OPEN = .45  # how much of a wood may show at most (unfold.woods)
 KEEP = (surface.BED, surface.ROOFTOP, surface.DECK, surface.PITCH, surface.COBBLE, surface.PAVING, surface.ASPHALT, surface.SNOW, surface.FIELD, surface.ROCK)
 
@@ -42,6 +43,20 @@ def _burn(w, ident: str, r, c, kinds, colours) -> None:
     was = K[r, c].copy(), C[r, c].copy()
     K[r, c], C[r, c] = kinds, colours.astype(C.dtype)
     w.data["trodden"][_name(ident)] = (r, c, *was)
+
+
+def bared(w, ident: str, trees: np.ndarray) -> np.ndarray:
+    """Which of today's trees (x, y, z, …) stand where that photo has nothing but bare slope."""
+    out = np.zeros(len(trees), bool)
+    was = w.data.get("trodden", {}).get(_name(ident + BLUFF))
+    if was is not None and len(trees):
+        g, n = w.grids[0], w.data["classes"][0].shape[0]
+        on = np.zeros((n, n), bool)
+        on[was[0], was[1]] = True
+        c, r = ((np.floor((trees[:, i] - m + g.half) * n / (2 * g.half))).astype(int) for i, m in ((0, g.cx), (2, g.cz)))
+        ok = (r >= 0) & (c >= 0) & (r < n) & (c < n)
+        out[ok] = on[r[ok], c[ok]]
+    return out
 
 
 def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
@@ -95,6 +110,7 @@ def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
     r, c = np.nonzero(bare)
     # gravel and pale loam, as such bluffs are where a river cuts its own old stones
     earth = (2 * surface.ALBEDO[surface.GRAVEL] + surface.ALBEDO[surface.SOIL]) / 3
+    earth = earth * PALE / float(earth @ np.array([.3, .6, .1]))
     v = earth * np.exp(np.clip(.4 * (light[r, c] - np.median(light[r, c])), -.35, .25))[:, None] * np.random.default_rng(7).normal(1, .04, len(r))[:, None]
     w.data.setdefault("trodden", {})
     _burn(w, ident, r, c, surface.SOIL, v)
@@ -123,6 +139,8 @@ def _low(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
     px, d = u["camera"].project(P)
     on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < wide) & (px[:, 1] >= 0) & (px[:, 1] < h)
     i, j, px, d = i[on], j[on], px[on], d[on]
+    framed = np.zeros((g.n, g.n), bool)
+    framed[i, j] = True
     a, b = px.astype(int).T
     shows = (np.abs(u["land"][b, a] * d - 1) < .15) & (u["free"][b, a] * d < 1.35) & ~_afloat(u)(px) & (woods(image, (h, wide))[b, a] < OPEN)
     i, j, px = i[shows], j[shows], px[shows]
@@ -163,6 +181,15 @@ def _low(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
         stone = (stone + np.median(mine[mine.mean(1) >= np.percentile(mine.mean(1), 75)], 0)) / 2
     v = np.stack([stone, surface.ALBEDO[surface.SCRUB]])[(new == surface.SCRUB).astype(int)]
     v = v * np.exp(np.clip(.6 * light, -.4, .3))[:, None] * np.random.default_rng(3).normal(1, .04, len(r))[:, None]
+    # and under its young woods, where years of leaves have made a brown floor since, there was still the bar itself, silt between stones
+    under = (K == surface.FOREST) & (big(framed, 0) > .5) & ~whole
+    ru, cu = np.nonzero(under)
+    if len(ru):
+        rough = ndimage.zoom(np.random.default_rng(11).normal(size=(K.shape[0] // (6 * by) + 2,) * 2), 6 * by, order=1)[ru, cu]
+        silt = np.clip(.45 + .25 * rough, 0, 1)[:, None]
+        r, c = np.concatenate([r, ru]), np.concatenate([c, cu])
+        new = np.concatenate([new, np.where(silt[:, 0] > .75, surface.GRAVEL, surface.SCRUB).astype(K.dtype)])
+        v = np.concatenate([v, stone * silt + surface.ALBEDO[surface.SCRUB] * .8 * (1 - silt)])
     _burn(w, ident, r, c, new, v)
     log(f"  {whole.sum() * (g.cell / by) ** 2:,.0f} square metres beside the river lay open then: stones and low growth")
     return True

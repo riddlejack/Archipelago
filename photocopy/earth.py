@@ -32,8 +32,8 @@ from . import almanac
 
 FORMAT = 1
 HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent.parent / "earth")
-BYTES, TOUCHES, SOURCES, HANDS = 160_000, 400, 24, 40  # the most a file may hold
-HEAVY = 240_000  # and the most triangles all its things may come to
+BYTES, TOUCHES, SOURCES, HANDS = 200_000, 400, 24, 40  # the most a file may hold
+HEAVY = 280_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
 TERMS = "CC0-1.0"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+){0,9}")
@@ -180,7 +180,7 @@ def facts() -> dict:
     out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
     out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
     out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:2]}
-    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS)}
+    return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS), "rock.colour": colour, "rock.beds": number(0, 1)}
 
 
 def species(v) -> str:
@@ -209,8 +209,11 @@ def outline(v) -> list:
     import shapely
     if not isinstance(v, list) or not 3 <= len(v) <= 80:
         raise No("is a list of 3 to 80 corners, [metres east, metres south] of the spot")
-    if not shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v]).is_valid:
+    around = shapely.Polygon([several(number(-300, 300), number(-300, 300))(q) for q in v])
+    if not around.is_valid:
         raise No("has to be an outline that doesn't cross itself")
+    if around.area < .05:
+        raise No("goes round nothing: its corners are metres from the spot, not latitude and longitude")
     return v
 
 
@@ -243,8 +246,8 @@ def grammar() -> dict[str, tuple[dict, dict]]:
             among(*touches.PARKING)(k)
         return v
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
-             "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
-             "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
+             "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak", "bow"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
+             "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
@@ -363,9 +366,9 @@ def read(raw: bytes, path: str | None = None) -> dict:
     hold("by", hands)
 
     def view(v):
-        if not isinstance(v, dict) or any(k not in ("at", "bearing", "when") for k in v):
-            raise No("may have: at, bearing, when")
-        for k, f in (("at", pair), ("bearing", number(0, 360)), ("when", moment)):
+        if not isinstance(v, dict) or any(k not in ("at", "bearing", "tilt", "up", "when") for k in v):
+            raise No("may have: at, bearing, tilt, up, when")
+        for k, f in (("at", pair), ("bearing", number(0, 360)), ("tilt", number(-60, 45)), ("up", number(0, 150)), ("when", moment)):
             if k in v:
                 try:
                     f(v[k])
@@ -392,16 +395,17 @@ def read(raw: bytes, path: str | None = None) -> dict:
     if not isinstance(T, list) or not 1 <= len(T) <= TOUCHES:
         wrong.append(f"touches is a list of 1 to {TOUCHES}")
         T = []
-    good, bad, heavy = [], 0, 0
+    from .things import KEPT
+    good, bad, heavy, most = [], 0, 0, HEAVY * KEPT.get()
     for i, t in enumerate(T):
-        if bad >= 12 or heavy > HEAVY:  # whoever sends such a thing gets no more of our time than this
+        if bad >= 12 or heavy > most:  # whoever sends such a thing gets no more of our time than this
             break
         try:
             touch(t)
             if "parts" in t:
                 from . import things
-                heavy += things.measured(t["parts"])[0]
-                if heavy > HEAVY:
+                heavy += things.measured(t["parts"])[0] if most < math.inf else 0
+                if heavy > most:
                     raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
                 called = set(re.findall(r"[A-Z0-9]+", str(q.get("name", "")).upper()))
                 if other := [v for part in t["parts"] if part["is"] == "letters" for v in re.findall(r"[A-Z0-9]+", part["says"]) if v not in called]:
@@ -438,7 +442,12 @@ ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "
 
 def write(q: dict) -> str:
     """The file as it is kept: the same words always in the same order, a touch a line, so that two people's lines seldom meet."""
-    say = lambda v: json.dumps(v, ensure_ascii=False)
+    out = _said(q, None)
+    return out if len(out.encode()) <= BYTES else _said(q, (",", ":"))  # a file that may just go in must not come back too large
+
+
+def _said(q: dict, apart: tuple | None) -> str:
+    say = lambda v: json.dumps(v, ensure_ascii=False, separators=apart)
 
     def line(t):  # a part of a thing a line as well
         if "parts" not in t:
@@ -516,13 +525,62 @@ def _round(lat: float, lon: float, reach: float) -> set[str]:
     return {cell(min(max(la, -89.9), 89.9), (lo + 180) % 360 - 180) for la in (lat - a, lat, lat + a) for lo in (lon - b, lon, lon + b)}
 
 
+def kept(raw: bytes, path: str | None = None) -> dict:
+    """A place that was let in once. Columns are drawn finer from time to time, and it must not drop out of the world for that."""
+    from .things import KEPT
+    was = KEPT.set(1.4)
+    try:
+        return read(raw, path)
+    finally:
+        KEPT.reset(was)
+
+
+def listed(raw: bytes, path: str | None = None) -> dict:
+    """A place that was let in once, for a list of them all: every word is read, but its things are not put together to weigh them, which takes a third of a
+    second each and minutes for the whole Earth. Whatever draws a place reads it with `kept`, what somebody sends goes through `better`."""
+    from .things import KEPT
+    was = KEPT.set(math.inf)
+    try:
+        return read(raw, path)
+    finally:
+        KEPT.reset(was)
+
+
+def better(raw: bytes, path: str | None = None, now=None) -> dict:
+    """What somebody sends in, by the limits of today. If the place as merged (`now`, or a call that fetches it) is itself over them by now, whoever
+    improves it has the room it takes up, and no more."""
+    try:
+        return read(raw, path)
+    except Refused as e:
+        if not any("triangles" in w for w in e.wrong):
+            raise
+        said = e
+    from .things import measured
+    much = lambda q: sum(measured(t["parts"])[0] for t in q["touches"] if "parts" in t)
+    try:
+        if (now := now() if callable(now) else now) is None:
+            raise said
+        read(now, path)
+    except Refused as e:
+        if e is said:
+            raise
+    else:
+        raise said  # there is nothing old to make room for
+    try:
+        if much(q := kept(raw, path)) <= much(kept(now, path)):
+            return q
+    except Refused:
+        pass
+    raise said
+
+
 def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
     """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
     out = []
     for c in _round(lat, lon, reach + FAR):
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
-                q = read(p.read_bytes())
+                q = kept(p.read_bytes())
             except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
                 print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue
@@ -567,7 +625,7 @@ def index(home: Path | None = None) -> list[dict]:
     out = []
     for p in sorted((home or HOME).glob("*/*/place.json")):
         try:
-            q = read(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+            q = listed(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
         except Refused:
             continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],

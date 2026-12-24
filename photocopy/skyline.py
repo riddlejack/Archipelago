@@ -6,6 +6,8 @@ one kind. What no wall with windows can be is told in w.data["sheer"] and stood 
 
     a slope as high as a house (the Shard's faces), a spire, a dome, and a pile of round slices, which becomes one smooth skin (London's
     City Hall, the Gherkin).
+
+The great Gothic cathedrals go to gothic.py whole.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import facades, landmarks
+from . import barges, facades, gothic, landmarks
 from . import ornament as o
 from . import platforms as station
 from . import ships
@@ -74,7 +76,7 @@ def _wet_round(w, poly) -> float:
 
 def _stages(w, found) -> dict[int, float]:
     """Which buildings are landing stages, by place in the list, and how high the water stands there: what floats by itself, and the halls and gangways that reach from it to the quay."""
-    got = {i: at for i, (p, poly, near) in enumerate(found) if near and not ships.afloat(p, poly) and (at := _pontoon(w, p, poly)) is not None}
+    got = {i: at for i, (p, poly, near) in enumerate(found) if (near or p.get("afloat")) and not ships.afloat(p, poly) and (at := _pontoon(w, p, poly)) is not None}
     fresh = [i for i in got if found[i][0].get("class") != "houseboat"]
     if not fresh:
         return got
@@ -94,7 +96,7 @@ def _pontoon(w, p: dict, poly) -> float | None:
     wet, boat = (w.data.get("wet") or {}).get(0), p.get("class") == "houseboat"
     if wet is None or not 20 < poly.area < 4000 or not boat and (p.get("num_floors") or p.get("class") not in (None, "pier", "ferry_terminal", "transportation") or p.get("name") or (p.get("names") or {}).get("primary") or poly.area < 50):
         return None
-    if _wet_round(w, poly) < .7:
+    if _wet_round(w, poly) < .7 and not p.get("afloat"):
         return None
     return ships.water_at(w, poly)
 
@@ -160,8 +162,17 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
             continue
         if (at := stages.get(i)) is not None:
+            if p.get("class") == "houseboat" and barges.is_one(poly):
+                sheer.append(dict(is_="barge", g=poly, at=at, seed=sum(map(ord, p["id"])), venue=bool(p.get("venue")), bank=barges.quay(w, poly) if near else None, fine=near and math.hypot(poly.centroid.x, poly.centroid.y) < 600))
+                out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": .8, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-.8), near))
+                continue
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
+            continue
+        if sub and (scheme := gothic.find(w, p, poly, sub, p.get("stands"))):
+            sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, gothic.core(scheme), near))
+            n += 1
             continue
         platforms = tracks_between(p, sub)
         if i in marks and not platforms and not (marks[i].get("what") in ("palace", "hall") and _all_glass(sub) and worth(p, sub)) and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
@@ -175,6 +186,10 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         parts = [(_told(q, whole), g) for q, g in sub if g.area > (1.5 if near else 5)]
         parts = [(q, g) for q, g in parts if q.get("height") and q["height"] - number(q.get("min_height")) > .4]
         ground = [g for q, g in parts if number(q.get("min_height")) < 3]
+        if not ground and parts and (foot := min(number(q.get("min_height")) for q, _ in parts)) < .5 * whole and shapely.union_all([g for _, g in parts]).area > .4 * poly.area:
+            # all its parts begin up in the air, for the map gives its lowest floors to a neighbour (the MetLife Building's to Grand Central): they stand on the outline
+            parts.append(({"id": p["id"] + "/foot", "height": foot, **{k: p[k] for k in ("facade_color", "facade_material") if p.get(k)}}, poly))
+            ground = [poly]
         if not ground:
             out.append((p, poly, near))
             continue
@@ -193,13 +208,14 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             continue
         glass = not platforms and any(q.get("facade_material") == "glass" for q, _ in parts) or p.get("facade_material") == "glass"
         lean = [q for q, _ in parts if q.get("roof_shape") == "skillion" and number(q.get("roof_height")) > 40]
-        pile = _pile(parts) if not platforms else []
-        glass = glass or bool(lean) or len(pile) > 3 and p.get("subtype") not in ("religious",) and p.get("facade_material") is None
+        prayed = p.get("subtype") == "religious" or landmarks.CLASSES.get(p.get("class")) in ("church", "mosque", "temple", "synagogue")
+        pile = _pile(parts) if not platforms and not prayed else []
+        glass = glass or not prayed and (bool(lean) or len(pile) > 3 and p.get("facade_material") is None)
         kin = {k: p.get(k) for k in ("class", "subtype", "names", "name")} | {"part": True, "kin": p["id"], "whole": whole, "stands": at}
         if glass:
             kin["facade_material"] = "glass"
         paint = next((c for q in [p, *(q for q, _ in parts)] if (c := hue(q.get("facade_color")))), None)
-        tint = paint or GLASS[sum(map(ord, p["id"])) % len(GLASS)]
+        tint = paint or "#cfc6b4" if prayed else paint or GLASS[sum(map(ord, p["id"])) % len(GLASS)]
         own, n = [], n + 1
         if platforms:
             parts, rails = station.sort(w, parts, at)
@@ -230,7 +246,7 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             if form in ("pyramidal", "cone", "dome", "onion", "round", "spherical", "hipped") and (up > STEEP or form in ("dome", "onion") and up > 1.5):
                 thin = high > 60 and g.area < 160
                 stuff = K.METAL if thin or form in ("dome", "onion") and not glass else K.GLAZING if glass else K.SLATE if form == "hipped" else K.METAL
-                sheer.append(dict(is_="cap", g=g, low=high - up, high=high, form=form, of=stuff, colour=hue(q.get("roof_color")) or (hue(q.get("facade_color")) if thin or glass else None) or (STEEL if crown else tint if glass else "#7f918a"), at=at))
+                sheer.append(dict(is_="cap", g=g, low=high - up, high=high, form=form, of=stuff, colour=hue(q.get("roof_color")) or (hue(q.get("facade_color")) if thin or glass else None) or (STEEL if crown else tint if glass else "#8b959a" if p.get("class") == "mosque" else "#7f918a"), at=at))
                 if high - up - low > .5:
                     own.append(({**q, **kin, "height": high - up, "roof_height": None, "roof_shape": "flat"}, g))
                 elif low < 3:
@@ -421,6 +437,14 @@ def stand(w, out: K.Kit) -> int:
     for s in w.data.get("sheer") or []:
         if s["is_"] == "ship":
             out.join(ships.raise_ship(s))
+            made += 1
+            continue
+        if s["is_"] == "cathedral":
+            out.join(gothic.raise_(s["scheme"], s["near"]))
+            made += 1
+            continue
+        if s["is_"] == "barge":
+            out.join(barges.raise_(s))
             made += 1
             continue
         if s["is_"] == "pontoon":

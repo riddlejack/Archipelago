@@ -9,6 +9,7 @@ import {
 import { solid } from './casters';
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
+import { HATS } from './person-gear';
 import { HEAD_TEXELS, type Kit } from './person-kit';
 import { FOLD_H, FOLD_W, Fold, folds } from './person-figure';
 import { ARM_SPREAD, LAID } from './person-form';
@@ -70,6 +71,8 @@ function clothTexture(): THREE.DataArrayTexture {
 
 // ------------------------------------------------------------------------------------------------ shaders
 
+/** Hats that sit so high that a man's hair shows at his temples. */
+const HIGH = Object.values(HATS).flatMap((h, i) => (h.crown && h.edge[1] >= 1.68 ? [i] : []));
 const HEART = vec3(0, 1.628, -0.012);
 export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; /** and how much snow lies on them */ snow: N; kit: Kit }
 
@@ -110,7 +113,7 @@ function boneAt(T: Tables, bone: N, B: N, C: N, look?: N): { q: N; t: N } {
 /** What is left of the sky for whoever stands among others, by how high on them: bodies half a metre apart hide it from each other, and little of what light
  *  gets down there comes back up. `thick`: 0 alone, 1 among people who sit, 2 where some stand about, 3 in a throng; `up`: how much it faces the sky. */
 export function thicket(thick: N, y: N, up: N): N {
-  const deep = select(thick.equal(1), float(1.20), float(1.54)).sub(y).max(0), much = select(thick.lessThan(0.5), float(0), select(thick.equal(2), float(1.2), float(3.2)));
+  const deep = select(thick.equal(1), float(1.20), float(1.54)).sub(y).max(0), much = select(thick.lessThan(0.5), float(0), select(thick.equal(2), float(1.2), select(thick.equal(1), float(2.2), float(3.2))));
   return exp(deep.negate().mul(much).mul(oneMinus(up.clamp(0, 1).mul(0.35))));
 }
 
@@ -177,7 +180,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     // the plain head comes through hair this coarse unless it stands off a little
     if (level) If(isV(Part.HAIR), () => { p.addAssign(n.mul(smoothstep(0.7, 0.2, s3.w)).mul(0.0055)); });
     // hair lies flat under a hat, though not in a hood
-    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)).and(l16.z.lessThan(0.5)), () => { p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(1.622, 1.672, p.y))).add(vec3(0, 1.63, -0.012))); });
+    const worn = (high: number) => HIGH.map((k) => l0.w.sub(k).abs().lessThan(0.5)).reduce((x, y) => x.or(y)).select(float(high), float(0));
+    If(isV(Part.HAIR).and(l0.w.greaterThan(0.5)).and(l16.z.lessThan(0.5)), () => { const up = worn(0.040).toVar(); p.assign(p.sub(vec3(0, 1.63, -0.012)).mul(mix(float(1), float(0.82), smoothstep(up.add(1.622), up.mul(0.8).add(1.672), p.y))).add(vec3(0, 1.63, -0.012))); });
     // under a hood only what shows at the brow keeps its height; long hair falls behind a hood that lies on the back
     If(isV(Part.HAIR).and(l16.z.greaterThan(0.9)), () => { const mid = vec3(0, 1.63, -0.012); p.assign(p.sub(mid).mul(oneMinus(smoothstep(0.075, 0.035, p.z).mul(smoothstep(1.56, 1.62, p.y)).mul(0.13))).add(mid)); });
     If(isV(Part.HAIR).and(l16.z.lessThan(0.5)).and(abs(look(T, 7, row).y.sub(1.5)).lessThan(0.6)), () => { p.z.subAssign(smoothstep(1.575, 1.50, p.y).mul(smoothstep(0.0, -0.03, p.z)).mul(0.062)); });
@@ -211,7 +215,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     If(isV(Part.VEIL), () => { p.xz.addAssign(normalize(p.xz).mul(ease.sub(0.010).max(0).mul(smoothstep(1.54, 1.46, p.y)))); });
     If(isV(Part.COLLAR).and(l16.z.greaterThan(0.5)), () => { p.assign(vec3(0, 1.45, -0.01)); });
     // what only throws a shadow keeps under the skin of who is drawn in full
-    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), select(free, float(-0.016), float(-0.004)), float(0.0025)) : 0.006));
+    if (level) p.addAssign(n.mul(level === 1 ? select(C.y.mod(4096).greaterThan(2047), select(free, float(-0.022), float(-0.004)), float(0.0025)) : 0.006));
     if (level) If(isV(Part.VEIL), () => { p.addAssign(n.mul(level === 1 ? 0.007 : 0.014)); });
     if (level > 1) If(isV(Part.HAT), () => { p.addAssign(n.mul(0.007)); });
     If(head.or(isV(Part.HAIR)).or(isV(Part.HAT)).or(isV(Part.VEIL).and(p.y.greaterThan(1.52))), () => { p.assign(p.sub(vec3(0, 1.52, -0.012)).mul(l1.w).add(vec3(0, 1.52, -0.012))); });
@@ -255,14 +259,20 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     vX.assign(vec4(extra.xy, select(free, float(0), extra.z), extra.w));
     const place = turn(out).mul(B.w).add(A.xyz).toVar();
     // A strap, and a hood or collar on the back, lie on cloth that swells as it likes: they are drawn a little nearer, along the line of sight, so they never sink in.
-    if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0)))));
+    // So is a robe that was laid over a gown, by less than a finger.
+    if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(free.and(isV(Part.DRAPE)), float(0.008), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0))))));
+    // and the neck of a robe lies over that collar
+    if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(free.and(isV(Part.DRAPE)), smoothstep(1.42, 1.46, s0.y).mul(0.022), float(0))));
     return place;
   })();
 
   // what the painting leaves for the light
   const row = int(vW.add(0.5)), l = (k: number) => look(T, k, row);
-  const part = floor(vU.w.add(0.5)), q = vP.xyz, sky = vN.w, inside = level < 2 ? frontFacing.not() : float(0).greaterThan(1), ao = (level < 2 ? select(inside, max(vP.w, 0.55), vP.w) : vP.w).mul(sky), is = (k: number) => part.equal(k);
+  const part = floor(vU.w.add(0.5)), q = vP.xyz, sky = vN.w, inside = level < 2 ? frontFacing.not() : float(0).greaterThan(1), ao = (level < 2 ? select(inside, max(vP.w, 0.75), vP.w) : vP.w).mul(sky), is = (k: number) => part.equal(k);
   const rough = property('float', 'oR'), slope = property('vec2', 'oS'), worn = property('vec3', 'oC'), kinds = property('vec3', 'oK');
+
+  // what throws a robe's shadow has far fewer points than the robe: in a steep fold its corners would lie before the cloth and darken it in steps
+  if (level < 2) mat.receivedShadowPositionNode = positionWorld.add(normalize(vN.xyz).mul(select(is(Part.DRAPE).or(is(Part.SKIRT)).and(inside.not()), float(0.05), float(0)))) as never;
 
   mat.colorNode = Fn(() => {
     const lC = l(2).toVar(), lE = l(4).toVar(), lF = l(5).toVar(), lG = l(6).toVar(), lH = l(7).toVar(), foot = floor(l(11).z).toVar();
@@ -281,7 +291,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     const tone = unpack(lC.x), flesh = mix(vec3(dot(tone, vec3(0.3, 0.6, 0.1))), tone, 1.06).max(0.005).mul(0.94).toVar();
     If(is(Part.HEAD).or(is(Part.EYE)).not(), () => { flesh.assign(bodyOf(flesh)); });
 
-    const K: Paint = { l, unpack, c, flesh, rough, slope, uv, q, ax, y, w, front, seed, fuzz, fine, near, facing, is, edge, line, bared, hole: vX.x }, B: Bare = { ...K, kit, clock: T.clock, x: vX, crease: vU.z, kinds, level };
+    const K: Paint = { l, unpack, c, flesh, rough, slope, uv, q, ax, y, w, front, seed, fuzz, fine, near, facing, is, edge, line, bared, hole: vX.x, laid: vU.z.lessThan(0.06).and(part.equal(Part.DRAPE)) }, B: Bare = { ...K, kit, clock: T.clock, x: vX, crease: vU.z, kinds, level };
     If(is(Part.TOP).or(is(Part.SLEEVE)).or(is(Part.COLLAR)), () => { paintTop(K); })
       .ElseIf(is(Part.PANTS).or(is(Part.SKIRT)), () => { paintBottom(K);
     }).ElseIf(is(Part.LEG).or(is(Part.ARM)).or(is(Part.HAND)), () => {
@@ -339,7 +349,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     });
     const grazing = oneMinus(facing);
     c.mulAssign(grazing.pow(3).mul(0.30).mul(cloth_).add(1));
-    if (level < 2) c.mulAssign(select(inside, float(0.62), float(1)));
+    if (level < 2) c.mulAssign(select(inside, float(0.80), float(1)));
     worn.assign(c.mul(vP.w.mul(0.45).add(0.55)).mul(sky.mul(0.86).add(0.14)));
     return worn;
   })();
@@ -356,12 +366,13 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.maskNode = Fn(() => {
     const gone = vU.x.greaterThan(0.9).and(part.equal(Part.DRAPE).or(part.equal(Part.VEIL)).or(part.equal(Part.TOP).and(vU.x.lessThan(19.4)).and(q.y.lessThan(0.945).or(vU.x.greaterThan(10.6))))).toVar();
     const kind = l(7).y, slit = part.equal(Part.TOP).and(kind.greaterThan(3.5)).and(abs(q.x).greaterThan(0.08)).and(abs(q.z.add(0.004)).lessThan(select(kind.greaterThan(4.5), smoothstep(1.03, 0.25, q.y).mul(0.055), smoothstep(0.80, 0.50, q.y).mul(0.022))));
-    gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.97, 0.05, 0.4][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
+    gone.assign(gone.or(slit).or(part.equal(Part.TOP).and(vX.x.lessThan([0.84, 0.05, 0.4][level])).or(part.equal(Part.DRAPE).and(vX.x.lessThan(1.04)))));
     // of oneself: no head, chest or bag, but both arms from near the shoulder on. (In the pose of the mould they hang a little out, so a slanting line parts them from the ribs.)
     const off = length(cameraPosition.sub(positionWorld)).toVar(), ribs = float(0.118).add(float(1.4).sub(q.y).mul(0.141));
     gone.assign(gone.or(off.lessThan(blind).and(off.lessThan(select(part.equal(Part.SLEEVE), float(0.12), float(0.47))).or(part.equal(Part.STRAP)).or(part.equal(Part.BAG)).or(q.y.greaterThan(1.33)).or(q.y.greaterThan(0.93).and(part.notEqual(Part.SLEEVE)).and(abs(q.x).lessThan(ribs))))));
     if (near) gone.assign(gone.or(frontFacing.not().and(part.notEqual(Part.DRAPE)).and(part.notEqual(Part.SKIRT))));
     if (level > 1) return gone.not();
+    gone.assign(gone.or(part.equal(Part.HAT).and(vU.x.greaterThan(1.2))));
     // seen along its edge hair is single strands with air between them, never the edge of a shell
     const rim = dot(normalize(vN.xyz), normalize(cameraPosition.sub(positionWorld))), wild = texture(noiseTexture(), vec2(vU.x.mul(near ? 61 : 40), vU.y.mul(2.3).add(vW.mul(0.37)))).b;
     gone.assign(gone.or(part.equal(Part.HAIR).and(vP.y.greaterThan(1.52)).and(rim.lessThan(wild.mul(near ? 0.62 : 0.72).sub(near ? 0.14 : 0.16))).and(rim.greaterThan(level === 1 ? -0.2 : -1))));

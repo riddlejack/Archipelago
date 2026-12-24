@@ -5,7 +5,7 @@
   "within": 200,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.89154, -87.61045], "bearing": 80, "when": "2025-09-20T16:00"},
+  "view": {"at": [41.89178, -87.60999], "bearing": 140, "when": "2025-09-10T16:00"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Navy_Pier", "for": "the Headhouse of 1916 with its two towers, and what stands behind it"},
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline, how it is turned and how high it is"}

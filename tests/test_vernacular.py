@@ -14,14 +14,18 @@ def test_every_region_names_houses_that_exist():
         assert q.low and q.high and q.lone and q.most >= 2
         assert all(n in fa.FAMILIES and w > 0 for m in (q.low, q.high, q.lone) for n, w in m), q.name
         assert all(s < n and w < e for s, n, w, e in q.boxes), q.name
+        assert all(n in fa.FAMILIES and w > 0 for n, w in q.tall), q.name
     for f in v.HOUSES:
         assert all(len(c) == 7 and fa.linear(c) for c in (*f.walls, *f.trim, *f.sash, *f.accent, *f.roof)), f.name
 
 
 @pytest.mark.parametrize("cc, lat, lon, name", [
-    ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
-    ("IT", 41.89, 12.49, None), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "inner London"), ("GB", 51.28, 1.08, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
-    ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.96, -90.06, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 35.68, 139.7, None)])
+    ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, "Oslo and Trondheim"), ("NO", 61.0, 9.0, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
+    ("IT", 41.89, 12.49, None), ("IT", 40.85, 14.27, "the towns of Italy's south"), ("RU", 69.35, 88.20, "the towns of the Russian north"), ("RU", 43.115, 131.88, "the Russian Far East"), ("RO", 44.43, 26.10, "the towns of Romania"),
+    ("MX", 32.53, -117.04, "the dry north of Mexico"), ("MX", 17.06, -96.72, "the colonial towns of Mexico and Central America"), ("AR", -54.8, -68.3, "Patagonia"), ("AR", -34.6, -58.38, "the towns of the Plate"), ("CL", -27.15, -109.43, "Easter Island"),
+    ("CA", 63.75, -68.52, "the Canadian Arctic"), ("CA", 60.72, -135.06, "the Yukon and the Northwest Territories"), ("AQ", -77.85, 166.67, "Antarctica"), ("FR", 45.76, 4.84, "the towns of France"), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "inner London"), ("GB", 51.28, 1.08, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
+    ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.96, -90.06, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 36.555, 136.644, "the snowy coast of Japan"), ("JP", 35.68, 139.7, None), ("AE", 25.08, 55.14, "the Gulf"),
+    ("US", 40.73, -73.99, None), ("US", 37.77, -122.42, None), ("US", 40.726, -73.514, "Long Island and the Levittowns"), ("US", 43.615, -116.20, "the towns of the dry West"), ("US", 35.595, -82.55, "the mountain South"), ("SD", 15.6, 32.5, "the towns of the Sudan")])
 def test_a_place_finds_its_region(cc, lat, lon, name):
     assert getattr(v.local({"cc": cc}, lat, lon), "name", None) == name
 
@@ -30,6 +34,20 @@ def drawn(cc, lat, lon, n=300, **p):
     home, known = v.local({"cc": cc}, lat, lon), v.Counted(lat, lon)
     rng = np.random.default_rng(4)
     return [fa.choose(p, 7, 90, "north" if cc == "NO" else "britain", rng, float(rng.random()), home=v.counted(home, known), lean=known.lean) for _ in range(n)]
+
+
+@pytest.mark.parametrize("cc, lat, lon, not_there", [("RU", 55.755, 37.617, "log izba"), ("CH", 47.37, 8.54, "alpine"), ("IR", 35.70, 51.40, "arid earth"), ("PK", 31.55, 74.34, "arid earth"), ("NL", 52.09, 5.12, "british semi"), ("MN", 47.92, 106.91, "japan house"), ("DK", 55.68, 12.57, "half timbered")])
+def test_a_big_city_is_not_built_of_cottages(cc, lat, lon, not_there):
+    home, rng = v.local({"cc": cc}, lat, lon), np.random.default_rng(4)
+    for height in (7, 15):
+        got = [fa.choose({"class": "apartments" if height > 10 else "house"}, height, 160, "alps" if cc == "CH" else "arid", rng, float(rng.random()), home=home).name for _ in range(200)]
+        assert got.count(not_there) < 30
+
+
+def test_towers_of_the_gulf_are_mostly_glass():
+    home, rng = v.local({"cc": "AE"}, 25.08, 55.14), np.random.default_rng(4)
+    got = [fa.choose({"class": "apartments"}, 130, 900, "arid", rng, float(rng.random()), home=home).name for _ in range(300)]
+    assert np.mean(["glass" in n for n in got]) > .6
 
 
 def test_houses_are_what_the_almanac_counted():
@@ -274,3 +292,18 @@ def test_a_wing_and_the_main_house_do_not_both_build_one_wall():
                     hits += 1
             seen.append(hits)
     assert set(seen) == {1}
+
+
+def test_raising_a_town_again_builds_only_the_houses_that_changed(monkeypatch):
+    town = lambda tall: [job("gruenderzeit", shapely.box(i * 20, 0, i * 20 + 12, 10), height=12.0 + (tall if i == 7 else 0)) for i in range(201)]
+    names = [str(i) for i in range(201)]
+    B._RAISED.clear()
+    B.assemble(town(0), names, workers=1)
+    asked, was = [], B.build_one
+    monkeypatch.setattr(B, "build_one", lambda j: asked.append(j) or was(j))
+    again = B.assemble(town(6), names, workers=1)
+    assert len(asked) == 1
+    B._RAISED.clear()
+    fresh = B.assemble(town(6), names, workers=1)
+    assert all(np.array_equal(again[k], fresh[k]) for k in ("position", "index", "rows", "facts", "row"))
+    B._RAISED.clear()

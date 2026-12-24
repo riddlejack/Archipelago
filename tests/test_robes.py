@@ -11,27 +11,50 @@ import numpy as np
 VIEWER = Path(__file__).resolve().parent.parent / "viewer"
 
 
+def above(Q, cell=0.02):
+    """How high a cloth reaches over every spot of the floor."""
+    t = (np.arange(8) + 0.5) / 8
+    a, b = np.meshgrid(t, t, indexing="ij")
+    fine = sum(w[..., None, None, None] * q for w, q in (((1 - a) * (1 - b), Q[:-1, :-1]), ((1 - a) * b, Q[:-1, 1:]), (a * (1 - b), Q[1:, :-1]), (a * b, Q[1:, 1:]))).reshape(-1, 3)
+    at = np.floor(fine[:, [0, 2]] / cell).astype(int) + 50
+    high = np.full((100, 100), -np.inf)
+    np.maximum.at(high, (at[:, 0], at[:, 1]), fine[:, 1])
+    x, z = np.meshgrid((np.arange(100) - 49.5) * cell, (np.arange(100) - 49.5) * cell, indexing="ij")
+    return x, z, high
+
+
 def test_robes_fit_the_viewers_grids():
     raw = gzip.decompress((VIEWER / "public/people/bodies.bin").read_bytes())
     n = struct.unpack("<I", raw[:4])[0]
     doc, body = json.loads(raw[4 : 4 + n]), raw[4 + n :]
     cloth = (VIEWER / "src/person-cloth.ts").read_text()
-    num = lambda k: int(re.search(rf"\b{k} = (\d+)", cloth).group(1))
-    assert {f"{r}-{p}" for r in ("gown", "chasuble", "chasuble2", "chasuble3", "surplice", "surplice2") for p in ("sitFold", "sitKnees")} <= set(doc["robes"])
-    for name in doc["robes"]:
+    size = lambda part: [int(k) for k in re.search(rf"grid\(Part\.{part}, Set\.\w+, (\d+), (\d+)", cloth).groups()]
+    assert {f"{r}-{p}" for r in ("gown", "chasuble", "chasuble2", "chasuble3", "surplice", "surplice2") for p in ("sitLap", "sitRest")} <= set(doc["robes"])
+    robes = {}
+    for name in sorted(doc["robes"], key=lambda n: not n.startswith("gown")):
         start, kind, shape = doc["parts"][f"robe-{name}"]
         gown = name.startswith("gown")
-        assert start % 4 == 0 and kind == "i2" and shape == [num("KR" if gown else "DR"), num("KC" if gown else "DC") + 1, 8]
-        P = np.frombuffer(body, "<i2", int(np.prod(shape)), start).reshape(shape) / 5000
-        # its first and last column are the same seam, its normals are whole, and it stays about the body
-        assert np.abs(P[:, 0, :3] - P[:, -1, :3]).max() < 0.002, name
-        assert np.abs(np.linalg.norm(P[..., 3:6], axis=-1) - 1).max() < 0.01, name
-        assert np.abs(P[..., [0, 2]]).max() < 1 and -0.1 < P[..., 1].min() and P[..., 1].max() < 1.75, name
-        assert 0 <= P[..., 6:].min() and P[..., 6:].max() <= 1 and P[..., 7].mean() > 0.4, name
+        cols, rows = size("SKIRT" if gown else "DRAPE")
+        assert start % 4 == 0 and kind == "i2" and shape == [5, rows, cols + 1]
+        assert len(doc["poses"][name.split("-")[1]]) == 2 and all(len(m) == 12 for m in doc["poses"][name.split("-")[1]])
+        # each number is what a point differs from those before and above it: x, y, z, how much of it goes with the chest, how much sky it sees
+        P = np.cumsum(np.cumsum(np.frombuffer(body, "<i2", int(np.prod(shape)), start).reshape(shape).astype(int), 1), 2)
+        Q, share = np.moveaxis(P[:3], 0, -1) / 5000, P[3:] / 250
+        robes[name] = Q
+        # its first and last column are the same seam, and it stays about the body of whoever sits
+        assert np.abs(Q[:, 0] - Q[:, -1]).max() < 0.002, name
+        assert np.abs(Q[..., [0, 2]]).max() < 0.9 and -0.1 < Q[..., 1].min() and Q[..., 1].max() < 1.3, name
+        assert 0 <= share.min() and share.max() <= 1 and share[1].mean() > 0.4, name
         if not gown:
-            # no thread drawn out where a hem caught on something, and no spike: two quads side by side never lie back on one another, but for a few at a hem
-            assert all(np.linalg.norm(np.diff(P[..., :3], axis=k), axis=-1).max() < most for k, most in ((0, 0.06), (1, 0.21))), name
-            Q = P[..., :3]
+            # no thread drawn out where a hem caught on something, a hem that runs round and not in long straight pieces, and no spike: two quads side by side
+            # never lie back on one another, but for a few at a hem
+            assert all(np.linalg.norm(np.diff(Q, axis=k), axis=-1).max() < most for k, most in ((0, 0.05), (1, 0.11))), name
+            assert np.quantile(np.linalg.norm(np.diff(Q[-1], axis=0), axis=-1), 0.9) < 0.06, name
             N = np.cross(Q[1:, 1:] - Q[:-1, :-1], Q[1:, :-1] - Q[:-1, 1:])
             N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-9)
             assert ((N[1:] * N[:-1]).sum(-1) < 0).mean() < 0.02 and ((N * np.roll(N, -1, 1)).sum(-1) < 0).mean() < 0.02, name
+            # from above no gown is seen on the lap: the robe that covers it is the higher of the two
+            (x, z, high), (_, _, gown_) = above(Q), above(robes[f"gown-{name.split('-')[1]}"])
+            lap = (np.abs(x) < 0.17) & (z > 0.15) & (z < 0.45) & np.isfinite(high + gown_)
+            over = gown_[lap] - high[lap]
+            assert len(over) > 100 and over.max() < 0.010, (name, over.max())

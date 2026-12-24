@@ -42,9 +42,9 @@ def test_a_roads_shoulder_is_crushed_fine(tmp_path):
     k = np.full((200, 200), surface.GRASS, np.uint8)
     k[:, 90:110] = surface.GRAVEL
     k[:, 94:106] = surface.ASPHALT
-    assert floor.stones(k, 1.0, False)[0] == "road-grit"
+    assert floor.stones(k, 1.0, False)[0] == "gravel"
     doc = {}
-    size = floor.lend({"7": ["road-grit", "gravel", .15, 0.]}, doc, tmp_path)
+    size = floor.lend({"7": ["gravel", "gravel", .15, 0.], "verge": ["road-grit", "road-grit", 0., 0.]}, doc, tmp_path)
     assert floor.lend({"7": ["gravel", "gravel", .15, 0.]}, {}, tmp_path) == size  # it is the gravel's own picture, laid smaller
     grit, gravel = (next(q for q in doc["materials"]["list"] if q["id"] == i)["sizes"][0] for i in ("road-grit", "gravel"))
     assert grit["metres"] < .5 * gravel["metres"] and grit["depth"] < .3 * gravel["depth"] and grit["files"] == gravel["files"]
@@ -204,5 +204,9 @@ def test_ground_between_the_bushes_gets_back_the_light_they_took():
     assert 1.2 < ratio[256, 256, 1] < 1.35 and ratio[256, 256, 0] > ratio[256, 256, 2] and np.allclose(ratio[256, 20], 1)
     plants.bared(w("steppe", lush := np.full_like(c, 1) * np.float32([.05, .09, .03])))
     assert np.allclose(lush[256, 256], [.05, .09, .03])  # green ground is turf
+    spots = c.copy()
+    spots[::12, ::12] = spots[1::12, ::12] = (.06, .08, .04)  # bushes seen one by one: the earth is laid where they stood
+    plants.bared(w("desert", spots))
+    assert np.allclose(spots[252, 252], spots[258, 258], rtol=.12) and spots[252, 252, 0] > 1.1 * spots[252, 252, 1]
     plants.bared(w("temperate", same := c.copy()))
     assert np.allclose(same, c)

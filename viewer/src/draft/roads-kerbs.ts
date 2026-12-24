@@ -26,8 +26,8 @@ function opened(v: number[], ring: boolean): number[] {
   return slide(slide(v, Math.min), Math.max);
 }
 
-/** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. */
-export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
+/** Kerbs along the edge of the tar, `lines` as the field's contours give them. `goes`: whether the road goes on there, over a bridge or into a tunnel. `gardens`: houses have one before them, however small. */
+export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit, half: number, out: Kerbs, gardens: boolean, goes: (x: number, z: number, ox: number, oz: number) => boolean): void {
   for (const line of lines) {
     const L = lengthOf(line), closed = line[0] === line[line.length - 2] && line[1] === line[line.length - 1];
     if (L < 14) continue;
@@ -46,8 +46,8 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
       field.read(x[i], z[i]);
       const who = field.who, q = field.ways[who];
       whose.push(who);
-      if (!q?.kerbed || Math.max(Math.abs(x[i]), Math.abs(z[i])) > half - 6 || houses.count(x[i], z[i], 55) < (BIG.has(q.cls) || houses.close(x[i], z[i]) > 0.3 ? 2 : 4) || goes(x[i], z[i], ox[i], oz[i])) { good.push(false); wide.push(0); wall.push(0); room.push(0); continue; }
-      const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = Math.max(most * 1.5 + 2.5, houses.close(x[i], z[i]) > 0.36 ? 9 : 0); // paved to the wall, where one stands not much farther back; in the thick of a town in any case
+      if (!q?.kerbed || Math.max(Math.abs(x[i]), Math.abs(z[i])) > half - 6 || (houses.close(x[i], z[i]) < 0.12 && houses.count(x[i], z[i], 55) < (BIG.has(q.cls) ? 2 : 4)) || goes(x[i], z[i], ox[i], oz[i])) { good.push(false); wide.push(0); wall.push(0); room.push(0); continue; }
+      const most = (WALK[q.cls] ?? 2.6) * h.wide, reach = gardens ? most + 0.9 : Math.max(most * 1.5 + 2.5, houses.close(x[i], z[i]) > 0.36 ? 9 : 0); // (but not over front gardens) paved to the wall, where one stands not much farther back; in the thick of a town in any case
       let hit = Infinity;
       for (let s = 0.9; s < reach; s += 0.45) if (field.read(x[i] + ox[i] * s, z[i] + oz[i] * s) < 0) { hit = s; break; }
       const d = 0.35 + houses.room(x[i] + ox[i] * 0.35, z[i] + oz[i] * 0.35, ox[i], oz[i], reach - 0.35);
@@ -83,12 +83,15 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
   }
 }
 
+/** Where the lanes between the houses are of tar like any street. */
+const TARRED = /^(JP|KR|TW|US|CA|AU|NZ)$/;
 /** What a street with no kerb is laid with from wall to wall, or null if it is none of those. */
-export function bareStone(r: Road, h: Habit): number | null {
+export function bareStone(r: Road, h: Habit, cc = ''): number | null {
   const loose = [...r.said].some((v) => LOOSE.has(v)), narrow = ['residential', 'unclassified', 'living_street', 'service', 'tertiary', 'secondary'].includes(r.cls) && r.w < 6.5;
   if (r.country || r.up || r.deep || r.rail || loose || !(r.cls === 'pedestrian' || r.alley || (narrow && !r.kerbed))) return null;
   const said = [...r.said].find((v) => v in LAID);
-  if (said) return LAID[said];
+  if (said) return laidIn(said, h, cc);
+  if (r.alley && TARRED.test(cc) && r.seed < 0.97) return TAR;
   return r.cls === 'pedestrian' || r.alley || (r.seed * 5.3) % 1 < h.shared * (r.cls === 'living_street' ? 1.5 : 1) ? pick(h.foot, r.seed) : TAR;
 }
 
@@ -120,7 +123,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
         walls.push(wall);
       }
       if (stone === TAR && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
-      const u = q.seed, tint = stone === SETTS && h.sett ? h.sett : h.tint[Math.floor(u * 97) % h.tint.length];
+      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : h.tint[Math.floor(u * 97) % h.tint.length];
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;
@@ -229,6 +232,8 @@ export function ramps(k: Kerbs, spots: [Way, number][], h: Habit): void {
 
 const OPEN = new Set(['plaza', 'pedestrian', 'marketplace', 'square', 'courtyard', 'forecourt']);
 const GREEN = new Set(['grass', 'garden', 'park', 'flowerbed', 'fountain', 'water', 'pond', 'swimming_pool', 'playground', 'pitch', 'wood', 'forest', 'scrub', 'shrub', 'basin', 'reflecting_pool']);
+/** What a map means by it. (Paving stones are blocks of concrete in most countries, round the Adriatic slabs of trachyte or limestone, and in an old town the stone it is all laid in.) */
+const laidIn = (said: string, h: Habit, cc: string): number => (said !== 'paving_stones' ? LAID[said] : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
 const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'compacted', 'fine_gravel', 'unpaved', 'ground']);
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
@@ -245,7 +250,7 @@ export function squares(plot: Plot, h: Habit, half: number): Square[] {
     for (let i = 0; i < s.p[0].length; i += 2) far = Math.min(far, Math.max(Math.abs(s.p[0][i]), Math.abs(s.p[0][i + 1])));
     if (far > half || area < 12) continue;
     const luck = (Math.abs(x) * 0.0137 + Math.abs(z) * 0.0291) % 1;
-    out.push({ p: s.p, area, stone: said in LAID ? LAID[said] : SMALL_STONES.has(cc) ? SETTS : pick(h.foot.filter((q) => q[0] !== TAR).length ? h.foot.filter((q) => q[0] !== TAR) : h.foot, luck) });
+    out.push({ p: s.p, area, stone: said in LAID ? laidIn(said, h, cc) : SMALL_STONES.has(cc) ? SETTS : pick(h.foot.filter((q) => q[0] !== TAR).length ? h.foot.filter((q) => q[0] !== TAR) : h.foot, luck) });
   }
   return out.sort((a, b) => a.area - b.area);
 }

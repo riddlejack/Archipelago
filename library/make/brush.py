@@ -41,7 +41,7 @@ BUSHES: dict[str, dict] = {}
 
 
 def bush(name: str, latin: str, body: str, spray: float, long: float, shape: str, wide: float = 1, stands_for: tuple = (), flower: dict | None = None, look: dict | None = None, **k) -> None:
-    k = dict(gloss=dict(sclero=.75, shrub=.30, broadshrub=.40, sage=.12, rabbitbrush=.15, dwarf=.35, saltbush=.10, cushion=.20, creosote=.80)[body]) | k
+    k = dict(gloss=dict(sclero=.75, shrub=.30, broadshrub=.40, sage=.12, rabbitbrush=.15, dwarf=.35, saltbush=.10, cushion=.20, creosote=.80, protea=.30, gorse=.30, broom=.20, krummholz=.35, lavender=.15)[body]) | k
     ident = latin.lower().replace(" x ", " ").replace(" ", "-")
     k = dict(twig=linear("#6b5743"), open=.95, hang=.2, stalk=.1, fill=.60, thick=.0075, twigs=T(8, .42, .5)) | k
     BUSHES[ident] = k | dict(name=name, latin=latin, body=body, spray=spray, long=long, shape=shape, wide=wide, colour=np.array([.10, .10, .10]), stands_for=list(stands_for), truss=flower, look=look or {})
@@ -58,6 +58,14 @@ def great(name: str, latin: str, long: float, shape: str, wide: float, plan: dic
     ident = latin.lower().replace(" ", "-")
     k = dict(veins=.35, ribs=16, fold=.3, curl=.1, gloss=.6) | k
     BUSHES[ident] = k | dict(name=name, latin=latin, body="great", spray=long, long=long, shape=shape, wide=wide, stands_for=list(stands_for), truss=flower, look=plan, torn=torn)
+
+
+def fern(name: str, latin: str, body: str, long: float, pairs: int, half: float, outline: list, pinna: dict, plan: dict, stands_for: tuple = (), **k) -> None:
+    """A fern: its pictures are two whole fronds (body "fern") or two side branches of one ("bracken"), pulled straight, foot at the bottom.
+    `long` metres; `pairs` of feathers, the longest `half` its length in life, `outline` how long they are from foot to tip. `pinna`: a feather's shape, wide
+    and teeth; or cut again into `cut` pairs of those. `plan`: how the viewer holds them (plant-grow.ts, plant-wild.ts)."""
+    ident = latin.lower().replace(" ", "-")
+    BUSHES[ident] = dict(gloss=.12) | k | dict(name=name, latin=latin, body=body, spray=long, long=long, pairs=pairs, outline=outline, pinna=pinna, stands_for=list(stands_for), truss=None, look=dict(half=half) | plan)
 
 
 THREE_, FIVE, SEVEN = dict(pairs=1, size=.60, first=.42), dict(pairs=2, size=.50, first=.30), dict(pairs=3, size=.36)
@@ -81,7 +89,7 @@ bush("wild olive", "Olea europaea sylvestris", "sclero", .21, .052, "~lance", 1.
 bush("caper", "Capparis spinosa", "shrub", .24, .045, "~round", 1.0, ("Capparis *", "Cercocarpus *"), F(.06, 1, 4, "~obovate", 2.2, .14), twigs=T(6, .46, .5), hang=.1)
 # ---------------------------------------------------------------------------------------- North America
 # grey three-toothed leaves no longer than a fingernail, in tufts up every shoot
-bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
+bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), None, dict(len=[.12, .19], aspect=.38), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
 # switches with leaves like threads, and flat heads of small gold brushes
 bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .046, "~needle", 1.7, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
      F(.055, 36, 7, "~lance", 1.7, .62), dict(aspect=.42), twigs=T(13, .30, .5, sub=0, bare=.1, clear=0), fill=.40, open=.45, hang=0, thick=.006, twig=linear("#66684f"), quality=68)
@@ -163,6 +171,64 @@ bush("Phoenician juniper", "Juniperus phoenicea", "sclero", .17, .080, "~needle"
 bush("coast beard-heath", "Leucopogon parviflorus", "sclero", .15, .019, "~lance", 1.25, ("Leucopogon *", "Leptecophylla *", "Tasmannia *", "Prostanthera *", "Hypocalymma *"), F(.022, 12, 5, "~lance", 1.4, .24, spike=True), twigs=T(12, .42, .32, sub=1), hang=0, open=.65, gloss=.45, fill=.55)
 bush("neelakurinji", "Strobilanthes kunthiana", "shrub", .21, .070, "~ovate", 1.0, ("Strobilanthes *", "Cantua *"), F(.055, 9, 5, "~round", 1.3, .44, spike=True), teeth=14, opposite=True, twigs=T(6, .42, .46, sub=0), hang=.25, open=.95, gloss=.25)
 
+# ---------------------------------------------------------------------------------------- thorn scrub, proteas, dwarf pines, rosemary
+bush("sweet thorn", "Vachellia karroo", "gorse", .24, .085, "~oval", 1.0, ("Vachellia *", "Senegalia *", "Dichrostachys *", "Mimosa *", "Neltuma *"), F(.030, 34, 5, "~lance", .55, .30, dome=1.0), dict(gaps=.26, up=.35, out=.75, low=[-.10, .25], crook=.5),
+     sprig=dict(many=9, leaf=.33, open=1.1, thorns=.36, armed=.35, twig=.020, zig=.12, thorn=.012), compound=dict(pairs=4, size=.46, twice=8, pinna=.22), twigs=T(7, .42, .45, sub=0, crook=.3, bare=.1), hang=0, open=1.0, thick=.008, twig=linear("#5e4a3a"))
+bush("wild jujube", "Ziziphus nummularia", "gorse", .20, .026, "~round", .95, ("Ziziphus *", "Balanites *", "Rhigozum *", "Discaria *", "Capparis *"), None, dict(gaps=.24, crook=.5), twigs=T(12, .44, .46, sub=1, angle=1.0, crook=.25), hang=.05, open=.95, gloss=.30, twig=linear("#9a8a76"))
+bush("peashrub", "Caragana microphylla", "gorse", .22, .055, "~oval", 1.0, ("Caragana *", "Sophora *"), F(.026, 2, 4, "~obovate", 1.1, .30), dict(up=.75, out=.5), compound=dict(pairs=6, size=.22), twigs=T(10, .38, .40, sub=0), hang=.05, open=.75, twig=linear("#8a7a4e"))
+bush("saltcedar", "Tamarix ramosissima", "broom", .36, .075, "~needle", 1.0, ("Tamarix *", "Haloxylon *", "Ammodendron *"), F(.055, 110, 5, "~round", 1.0, .40, spike=True), dict(len=[.26, .40], aspect=.46, up=.6, out=.55, stray=.35), scale=dict(wide=.016, side=(11, 5), angle=.42), twigs=T(12, .44, .42, sub=2, bare=.1, droop=.25), hang=.1, open=.55, gloss=.12, twig=linear("#7a4438"), thick=.005)
+bush("tree heath", "Erica arborea", "broom", .24, .008, "~lance", .55, ("Erica *", "Calytrix *", "Parastrephia *"), F(.050, 90, 5, "~round", 1.2, .42, spike=True), dict(len=[.20, .30], aspect=.46, up=.8, out=.45), twigs=T(26, .36, .30, sub=1, bare=.03), hang=0, open=.9, gloss=.15, fill=.62, quality=72)
+bush("common juniper", "Juniperus communis", "krummholz", .22, .070, "~needle", 1.0, ("Juniperus *",), None, dict(up=.55), needle=dict(many=60, long=.17, wide=.020, open=1.0, twig=.014), twigs=T(11, .42, .44, sub=1, bare=.05, clear=0), hang=0, open=.7, gloss=.35, twig=linear("#54402c"))
+bush("dwarf mountain pine", "Pinus mugo", "krummholz", .30, .14, "~needle", 1.0, ("Pinus *",), None, dict(up=1.0, out=.45, stray=.24, len=[.20, .30]), needle=dict(many=110, long=.36, wide=.0085, open=.75, lie="tuft", bare=.10, twig=.024), twigs=T(6, .40, .75, sub=0, bare=.45, clear=.3, end=2, up=.4), hang=-.1, open=.65, gloss=.35, twig=linear("#50402f"))
+bush("subalpine fir", "Abies lasiocarpa", "krummholz", .26, .085, "~needle", 1.0, ("Abies *", "Picea *", "Tsuga *", "Podocarpus *"), None, dict(up=.45, out=.85), needle=dict(many=60, long=.26, wide=.020, open=1.0, lie="flat", twig=.018), twigs=T(9, .44, .55, sub=1, bare=.05, clear=0, shape=.35, deep=.15, angle=.8), hang=0, open=.8, gloss=.35, twig=linear("#564a3e"))
+bush("rosemary", "Salvia rosmarinus", "lavender", .17, .026, "~needle", 2.6, ("Conospermum *", "Salvia mellifera"), None, dict(aspect=.46), twigs=T(24, .36, .30, sub=0, bare=.05), hang=0, open=.85, gloss=.40, fill=.6, twig=linear("#7a6a54"))
+bush("lavender", "Lavandula angustifolia", "lavender", .15, .038, "~lance", .62, ("Lavandula *",), None, dict(aspect=.42), opposite=True, twigs=T(9, .30, .22, sub=0, bare=.05), hang=0, open=.55, gloss=.10, fill=.55, twig=linear("#8a8a6a"))
+bush("Jerusalem sage", "Phlomis fruticosa", "lavender", .20, .065, "~ovate", .80, ("Phlomis *", "Salvia fruticosa", "Salvia officinalis"), None, dict(aspect=.48, up=.55, out=.7, stray=.32), opposite=True, twigs=T(6, .36, .34, sub=0), hang=.12, open=.9, gloss=.05, fill=.55, twig=linear("#8f8a70"))
+bush("sugarbush", "Protea repens", "protea", .24, .095, "~obovate", .60, ("Protea *", "Leucospermum *", "Leucadendron *", "Telopea *"), None, None, twigs=T(15, .26, .20, sub=0, bare=.12, end=5), hang=-.05, open=.72, gloss=.30, fill=.45, thick=.012, twig=linear("#643f36"))
+bush("showy banksia", "Banksia formosa", "protea", .26, .13, "~lance", 1.15, ("Banksia *", "Dryandra *", "Hakea *", "Grevillea *"), None, None, teeth=9, bite=.16, twigs=T(11, .28, .22, sub=0, bare=.2, end=6), hang=-.02, open=.95, gloss=.45, fill=.45, thick=.012, twig=linear("#5c4a3c"))
+
+
+# ---------------------------------------------------------------------------------------- ferns
+LANCE, WEDGE = [(0, .35), (.12, .72), (.35, 1), (.6, .92), (.82, .58), (1, .06)], [(0, 1), (.15, .97), (.4, .78), (.7, .45), (.9, .17), (1, .03)]
+fern("male fern", "Dryopteris filix-mas", "fern", .9, 24, .17, LANCE, dict(cut=13, shape="~oval", wide=1.1, half=.125, teeth=5, bite=.03), dict(many=15, out=[.55, 1.1], up=[.72, 1.02]), ("Dryopteris *", "Osmundastrum *", "Osmunda *", "Athyrium *", "Polystichum setiferum", "Dicksonia *", "Cyathea *"))
+fern("sword fern", "Polystichum munitum", "fern", 1.0, 44, .085, [(0, .5), (.08, .85), (.3, 1), (.65, .9), (.88, .5), (1, .08)], dict(shape="~sword pinna", wide=1.5, teeth=16, bite=.02), dict(many=24, out=[.45, 1.0], up=[.70, 1.05]), ("Polystichum *", "Nephrolepis *", "Woodwardia *"), gloss=.22)
+fern("hard fern", "Blechnum spicant", "fern", .4, 38, .075, [(0, .15), (.15, .5), (.42, 1), (.7, .88), (.9, .45), (1, .08)], dict(shape="~finger pinna", wide=1.9), dict(many=22, out=[.6, 1.15], up=[.45, .9]), ("Blechnum *", "Lomaria *", "Struthiopteris *", "Parablechnum *", "Austroblechnum *"), gloss=.25)
+fern("zamia", "Macrozamia riedlei", "fern", 1.6, 46, .13, [(0, .4), (.12, .8), (.35, 1), (.7, .92), (.9, .6), (1, .3)], dict(shape="~sword pinna", wide=.95, angle=.85), dict(many=18, out=[.55, 1.05], up=[.75, 1.05]), ("Macrozamia *", "Zamia *", "Cycas *", "Encephalartos *", "Rhopalostylis *", "Euterpe *", "Calamus *", "Phoenix *"), gloss=.3)
+fern("bracken", "Pteridium aquilinum", "bracken", .5, 17, .20, WEDGE, dict(cut=13, shape="~finger pinna", wide=2.3, half=.16, angle=1.25), {}, ("Pteridium *", "Dennstaedtia *", "Dicranopteris *", "Gleichenia *", "Sticherus *", "Hypolepis *"))
+
+
+def frond(sp: dict, rng) -> leaves.Mesh:
+    """A frond pulled straight, a unit long up y, as wide as its picture. Feathers leave the rib nearly square and lean on toward the tip; each is tipped, bent and lit its own way."""
+    c, p = np.full(3, .10), sp["pinna"]
+    t0, w0 = np.array(sp["outline"], float).T
+    stretch = .485 / sp["look"]["half"]  # breadth in life to breadth in its picture
+    kinds = [leaves.blade(p["shape"], c, p["wide"], teeth=p.get("teeth", 0), bite=p.get("bite", .012), fold=.22, curl=rng.uniform(.05, .35), wave=.03, fine=3, rng=rng) for _ in range(6)]
+    parts = [leaves.rod([(0, 0, 0), (0, .5, 0), (0, .985, 0)], [.020 / stretch, .013 / stretch, .004 / stretch], c * 1.35, 6)]
+    n = sp["pairs"]
+    for i in range(n):
+        t = (i + .55) / n
+        L = float(np.interp(t, t0, w0)) * sp["look"]["half"]
+        for s in (-1, 1):
+            u = min(.985, t + (.25 / n if s > 0 else -.1 / n))
+            a = p.get("angle", 1.18) * (1 - .38 * t**3) + rng.normal(0, .035)
+            ahead = unit(np.array([s * math.sin(a), math.cos(a), rng.normal(.02, .07)]))
+            light = float(np.clip(rng.normal(1, .10), .7, 1.3))
+            if "cut" not in p:
+                parts.append(kinds[rng.integers(6)].moved(leaves.frame(ahead, [rng.normal(0, .16), rng.normal(.10, .12), 1]) * L, np.array([0, u, .004]), light))
+                continue
+            across, m = np.array([-s * ahead[1], s * ahead[0], 0]), max(4, round(p["cut"] * (.35 + .65 * L / sp["look"]["half"])))
+            parts.append(leaves.rod([(0, u, .002), tuple(np.array([0, u, .002]) + ahead * L)], [.0035 / stretch * 2, .0012], c * 1.25, 4))
+            for j in range(m):
+                q = (j + .55) / m
+                l = p["half"] * L * (1 - q) ** .55 * 1.25 + .004
+                for w in (-1, 1):
+                    way = unit(ahead * .42 + across * w + np.array([0, 0, rng.normal(.02, .10)]))
+                    parts.append(kinds[rng.integers(6)].moved(leaves.frame(way, [rng.normal(0, .2), rng.normal(.08, .15), 1]) * l, np.array([0, u, .004]) + ahead * L * q, light * float(np.clip(rng.normal(1, .07), .8, 1.2))))
+    m = leaves.join(parts)
+    m.v = (m.v * np.array([stretch, .985, 1]) + np.array([0, .005, 0])).astype(np.float32)
+    return m
+
+
 
 def one_leaf(sp: dict, slits: int, rng) -> leaves.Mesh:
     """A great leaf stretched to its picture's square, foot at the bottom."""
@@ -240,7 +306,8 @@ def picture(shot: dict, base: float, light: float, gloss: float, deep: float = 1
     solid = a > .5
     rgb = rgb * (rgb.mean(-1, keepdims=True) / rgb[solid].mean()) ** (deep - 1)
     # the drawing sheet is kept as it is read, in even steps of light
-    rgb = np.clip(rgb * light / max(rgb[solid].mean(), 1e-4), 0, 1)
+    for _ in range(4):  # (white thorns are cut off at white, and the leaves make up for it)
+        rgb = np.clip(rgb * light / max(rgb[solid].mean(), 1e-4), 0, 1)
     i = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True)
     lean = np.dstack([shot["facing"][..., :2] / 255.0, gloss * (shot["what"][..., 0] > 128), np.ones(a.shape)])[tuple(i)]
     return (np.vstack([np.dstack([rgb[tuple(i)], a]), lean]) * 255 + .5).astype(np.uint8)
@@ -251,11 +318,11 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     from pack import fitted, seeded
     rng = np.random.default_rng(seeded(ident))
     bake.begin(20)
-    big = sp["body"] == "great"
-    mats = bake.looks(sp["veins"], sp["ribs"], shade=.30) if big else bake.looks(.30 if not sp.get("compound") else .12, shade=.70)
+    big, whole = sp["body"] == "great", sp["body"] in ("fern", "bracken")
+    mats = bake.looks(.20, shade=.55) if whole else bake.looks(sp["veins"], sp["ribs"], shade=.30) if big else bake.looks(.30 if not sp.get("compound") else .12, shade=.70)
     out, cover = [], []
     for k in range(3 if sp["truss"] else 2):
-        m = one_leaf(sp, k, rng) if big and k < 2 else fitted(leaves.assemble(sp, leaves.spray(sp, rng), rng) if k < 2 else truss(sp["truss"], rng), None)[0]
+        m = frond(sp, rng) if whole else one_leaf(sp, k, rng) if big and k < 2 else fitted(leaves.assemble(sp, leaves.spray(sp, rng), rng) if k < 2 else truss(sp["truss"], rng), None)[0]
         o = bake.put(m)
         p = picture(bake.shoot(o, mats, (-.5, 0, .5, 1), (PX, PX), tmp), *((.10, LEAFY, sp["gloss"], 1.25 if big else 1.8) if k < 2 else (.30, BLOOM, .15, 1.3)))
         if big and k < 2 and sp["torn"][k]:
@@ -267,7 +334,7 @@ def make(ident: str, sp: dict, tmp: Path) -> dict:
     f = OUT / f"{ident}.webp"
     Image.fromarray(np.hstack(out)).save(f, quality=sp.get("quality", 82), method=6, exact=True, alpha_quality=80)
     L = sp["spray"]
-    look = sp["look"] if big else dict(len=[round(L * .78, 3), round(L * 1.2, 3)], gap=round(L * .56, 3), aspect=.5) | sp["look"]
+    look = sp["look"] if big or whole else dict(len=[round(L * .78, 3), round(L * 1.2, 3)], gap=round(L * .56, 3), aspect=.5) | sp["look"]
     row = dict(name=sp["name"], latin=sp["latin"], body=sp["body"], look=look, size=f.stat().st_size, cover=cover)
     if sp["truss"]:
         row["bloom"] = dict(share=sp["truss"]["share"], len=sp["truss"]["size"]) | (dict(spike=True) if sp["truss"].get("spike") else dict(dome=True) if sp["truss"]["many"] > 6 else {})

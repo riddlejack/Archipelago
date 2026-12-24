@@ -16,7 +16,7 @@ import * as THREE from 'three/webgpu';
 import { solid } from './casters';
 import { alsoSeen, type Also } from './mirror';
 import {
-  Fn, If, abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, max, min, mix, mod,
+  Fn, If, abs, atan, attribute, clamp, cos, cross, dFdx, dFdy, dot, exp, exp2, float, floor, fract, fwidth, int, ivec2, length, log2, mat4, max, min, mix, mod,
   normalize, oneMinus, positionGeometry, positionView, positionWorld, pow, renderGroup, screenCoordinate, select, sign, sin, smoothstep, sqrt, step, texture, textureLoad,
   time, transformNormalToView, uniform, uv, varying, vec2, vec3, vec4,
 } from './nodes';
@@ -42,6 +42,8 @@ const WIDE = 1024, FACTS = 10, MANY = 80, HEAD = FACTS * MANY; // the texture of
 export const GROWN = { cards: CARDS, rings: RINGS, limbs: LIMBS, along: LRINGS, facts: FACTS, head: HEAD, rows: ROWS };
 const MOST = 330_000; // trees, once the far records are parted
 /** sprays, limbs, trunk sides and ring step of each level; then of the two that only cast shadows. The first is for a tree one stands under. */
+/** the folds of a trunk: how deep, how many round it, where they begin, and how they wind up it */
+const FOLDS = [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.16, 11, 5.0, 0.06]];
 interface Level { cards: number; limbs: number; sides: number; skip: number; thick: number; /** the trunk's own ring step, if another: under one it bends between them */ bole?: number }
 const LEVELS: Level[] = [
   { cards: CARDS, limbs: LIMBS, sides: 64, skip: 1, thick: 5, bole: 0.25 },
@@ -62,6 +64,8 @@ const CLOSE = 8, CLOSE_MOST = 750;
 const FOLDED = 250;
 /** the first level's limbs that are as round and as smoothly bent as can be: the stoutest. The rest, no thicker than a finger, are three-sided. */
 const STOUT = 170;
+/** of its stoutest lengths of limb so many are followed into the trunk (`joined`), and near by have so many sides and steps from ring to ring */
+const JOINED = 28, SIDED = 14, FINE = 1 / 3;
 /** the far pictures: eight from the side, four from above, and one's size */
 const PHONE = matchMedia('(pointer: coarse)').matches, ROUND = 8, ABOVE = 4, COLS = ROUND + ABOVE, CW = PHONE ? 72 : 144, TALL = PHONE ? 160 : 320, SHORT = PHONE ? 24 : 48, SHEET = PHONE ? 2048 : 8192, TILT = 0.72, SS = 2;
 
@@ -316,8 +320,11 @@ export class Trees {
       // a leaf turns on its stalk until its face is to the light: up, and out of the crown; a flower or a fruit has no flat side, and is turned to the eye
       over = z1.mul(select(dot(z1, S.n.mul(0.4).add(vec3(S.c.x, 0, S.c.z).div(max(length(S.c.xz), 0.05)).mul(0.75)).add(vec3(0, 0.5, 0))).lessThan(-0.03).and(fract(own.w.mul(7.3)).lessThan(0.93)), -1, 1)), z = normalize(mix(over, to(foot), bloom)).toVar(), y = normalize(cross(z, x).add(z.mul(odd.w.mul(0.7)))).toVar(), up = normalize(cross(x, y)).toVar();
     const l = L.mul(grow_), wide = broad.mul(grow_), flat = oneMinus(bloom), fold = mix(own.y.mul(0.16).add(0.06), float(0.12), still).mul(flat), curl = own.z.mul(0.16).mul(flat).mul(loose), e = g.y, tip = g.z;
-    const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(up.mul(wide.mul(fold).mul(abs(e)).sub(l.mul(curl).mul(tip))));
-    const n = normalize(up.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
+    // a palm's leaflet is three lengths end to end: where two of them meet they lean alike, so that it bows and does not kink
+    const next = g.x.add(tip.mul(2).sub(1)), joined = still.mul(tip.greaterThan(0.5).select(step(b.w, 1.5), step(0.5, b.w))), of = (k: number) => textureLoad(this.leaves, ivec2(int(next.add(0.5)).mul(3).add(k), row), int(0)).xyz;
+    const lean = normalize(cross(map(of(1)), map(of(2)))).toVar(), both = normalize(up.add(lean.mul(sign(dot(lean, up).add(1e-6))).mul(joined))).toVar();
+    const p = foot.add(y.mul(wide.mul(e).mul(0.5))).add(x.mul(l.mul(tip))).add(both.mul(wide.mul(fold).mul(abs(e)))).sub(up.mul(l.mul(curl).mul(tip)));
+    const n = normalize(both.sub(y.mul(e.mul(fold).mul(2))).add(x.mul(tip.mul(0.2))).add(S.n.mul(0.35)).add(y.mul(e).add(x.mul(tip.mul(2).sub(1))).mul(bloom.mul(0.9)))); // what blooms or is a fruit is round
     const uv_ = this.onSheet(S.wears, vec2(b.w.add(1), 3), float(1), e.mul(select(own.w.greaterThan(0.5), 1, -1)), tip);
     return { p, n, u: y, v: x, uv: uv_, occ: S.occ.mul(sheltered(a.y)), tone: clamp(S.tone.add(odd.x.mul(0.8)), 0, 1), sway: S.sway, c: S.c, round: float(0), light: a.w, bloom };
   }
@@ -343,12 +350,51 @@ export class Trees {
     const a_ = mix(unpackDir(t1.w), unpackDir(next1.w), e), a = normalize(a_.sub(t.mul(a_.dot(t)))), b = cross(t, a), n = normalize(a.mul(g.y).add(b.mul(g.z))), k = unpack3(t1.y);
     const foot = max(this.at(head.add(7)).y.mul(scale), 0.05), y = max(t0.y.mul(H), 0), q = uv().x.mul(Math.PI * 2), root = exp(y.div(foot.mul(1.8)).negate()), flute = fract(look.w), deep = trunk.mul(flute.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, look.w)).mul(0.22)));
     let sum: N = float(0), slope: N = float(0);
-    for (const [m, w, p, f] of [[0.5, 3, 1.1, 0.10], [0.7, 5, 0.4, -0.07], [0.6, 7, 2.0, 0.05], [0.16, 11, 5.0, 0.06]]) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
+    for (const [m, w, p, f] of FOLDS) { const c = q.mul(w).add(p).add(y.mul(f).div(foot)); sum = sum.add(cos(c).mul(m)); slope = slope.sub(sin(c).mul(m * w)); }
     // great roots that stand out as plates, as a kapok's: the whole part of the flute, in tenths of the trunk
     const plate = trunk.mul(floor(look.w)).mul(foot).mul(0.1).mul(exp(y.div(foot.mul(2.4)).negate())).div(max(t0.w.mul(scale), 0.01)).toVar(), pq = q.mul(5).add(0.4).add(sin(q.mul(2)).mul(0.5)), pc = max(cos(pq), 0).toVar();
     slope = slope.mul(deep).sub(pow(pc, 5).mul(sin(pq)).mul(cos(q.mul(2)).add(5)).mul(6).mul(plate));
     const swell = sum.mul(deep).add(1).add(pow(pc, 6).mul(plate)), r = t0.w.mul(scale).mul(there), turned = normalize(n.sub(cross(t, n).mul(slope.div(max(swell, 0.4)))));
-    return { p: vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(2.4))), t0.z.mul(R)).add(n.mul(r.mul(swell))), n: turned, way: t, run: vec3(t1.z.mul(scale), t0.w.mul(scale), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, k.x), sway: k.z };
+    const at = vec3(t0.x.mul(R), t0.y.mul(H).sub(step(g.x, 0.5).mul(foot.mul(2.4))), t0.z.mul(R)).add(n.mul(r.mul(swell))), J = this.joined(slot, R, H, there, { p: at, n: turned, way: t, r, ring: n, foot, flute });
+    const w = J.near.mul(J.near);
+    return { p: J.p, n: J.n, way: J.way, run: vec3(t1.z.mul(scale), mix(t0.w.mul(scale), J.stout, w), mix(trunk.add(1), k.y.mul(255 / 16), step(-0.5, look.x))), occ: this.airy(slot, mix(k.x, J.occ, w)), sway: k.z.mul(oneMinus(w)) };
+  }
+
+  /**
+   * Where a stout limb comes out of the trunk its skin spreads until it lies on the trunk's, each point the more, the nearer it is to that bark: so the two
+   * meet as one, with one light on both and no edge between them. The same rule as `_fillet` in photocopy/library.py, but for the light: here a trunk's
+   * is that of a straight post, however it narrows, so a limb's is too. `near`: 1 on the trunk's bark.
+   */
+  private joined(slot: N, R: N, H: N, there: N, b: { p: N; n: N; way: N; r: N; ring: N; foot: N; flute: N }): { p: N; n: N; way: N; near: N; stout: N; occ: N } {
+    const g = positionGeometry, first = slot.mul(TEXELS).add(HEAD + TRUNK_AT), scale = pow(H.mul(R).mul(R), 1 / 3), size = vec3(R, H, R);
+    const all = Fn(() => {
+      const p = b.p.toVar(), n = b.n.toVar(), way = b.way.toVar(), near = float(0).toVar(), stout = float(0).toVar(), occ = float(1).toVar();
+      If(g.x.greaterThan(LIMB_AT - 0.5).and(g.x.lessThan(LIMB_AT + JOINED * LRINGS * RING_TEXELS - 0.5)).and(b.r.greaterThan(0.03)), () => {
+        // between which two rings of the trunk it is
+        const i = int(0).toVar(), y = b.p.y.div(H);
+        for (const far of [16, 8, 4, 2, 1]) { const j = i.add(far); i.assign(select(j.lessThan(RINGS - 1).and(this.at(first.add(min(j, RINGS - 1).mul(RING_TEXELS))).y.lessThan(y)), j, i)); }
+        const lo = first.add(i.mul(RING_TEXELS)), a0 = this.at(lo).toVar(), a1 = this.at(lo.add(1)).toVar(), b0 = this.at(lo.add(RING_TEXELS)).toVar(), b1 = this.at(lo.add(RING_TEXELS + 1)).toVar();
+        const off = (q: N) => { // how far that is off the bark, which way is out of it, and how stout the trunk is there with its folds
+          const f = clamp(q.y.div(H).sub(a0.y).div(max(b0.y.sub(a0.y), 1e-5)), 0, 1), out = q.sub(mix(a0.xyz, b0.xyz, f).mul(size)).mul(vec3(1, 0, 1)).toVar(), far = length(out);
+          const t = normalize(mix(unpackDir(a1.x), unpackDir(b1.x), f)), s_ = mix(unpackDir(a1.w), unpackDir(b1.w), f), s = normalize(s_.sub(t.mul(s_.dot(t)))), turn = atan(out.dot(cross(t, s)), out.dot(s)), up = max(q.y, 0);
+          const root = exp(up.div(b.foot.mul(1.8)).negate()), deep = b.flute.mul(root.mul(0.4).add(0.6)).add(root.mul(step(1e-4, b.flute)).mul(0.22));
+          let sum: N = float(0); for (const [m, w, p, k] of FOLDS) sum = sum.add(cos(turn.mul(w).add(p).add(up.mul(k).div(b.foot))).mul(m));
+          const wide = mix(a0.w, b0.w, f).mul(scale).mul(there).mul(sum.mul(deep).add(1)).toVar();
+          const way = out.div(max(far, 1e-4)).toVar(), rise = b0.xyz.sub(a0.xyz).mul(size).toVar(), along = rise.div(max(rise.y, 1e-4)); // how fast the trunk narrows
+          const lean = b0.w.sub(a0.w).mul(scale).mul(there).mul(sum.mul(deep).add(1)).div(max(rise.y, 1e-4)).add(along.dot(way)), slope = clamp(lean, -3, 3), square = slope.mul(slope).add(1).inverseSqrt().toVar();
+          return { d: far.sub(wide).toVar(), out: way, wide, square };
+        };
+        const o = off(b.p), d = o.d.mul(o.square).toVar(), k = max(min(b.r.mul(0.85), o.wide.mul(0.5)), 1e-4).toVar(), w = clamp(oneMinus(d.div(k)), 0, 1).toVar(), bow = sqrt(max(oneMinus(w.mul(w)), 0)).toVar();
+        const spread = b.p.add(b.ring.mul(k.mul(oneMinus(bow)))).toVar(), then = off(spread);
+        p.assign(select(w.greaterThan(0), spread.add(then.out.mul(max(d, k.negate()).sub(o.wide.mul(w).mul(0.012)).div(then.square).sub(then.d))), b.p));
+        n.assign(normalize(b.n.mul(bow).add(then.out.mul(w))));
+        const along = b.way.mul(bow).sub(b.ring.mul(w)), flat = along.sub(n.mul(along.dot(n)));
+        way.assign(select(w.greaterThan(0), normalize(flat.add(vec3(0, 1e-4, 0))), b.way));
+        near.assign(w); stout.assign(max(o.wide, b.r)); occ.assign(unpack3(a1.y).x);
+      });
+      return mat4(vec4(p, near), vec4(n, stout), vec4(way, occ), vec4(0));
+    })().toVar(), [p, n, way] = [0, 1, 2].map((k) => all.element(int(k)));
+    return { p: p.xyz, n: n.xyz, way: way.xyz, near: p.w, stout: n.w, occ: way.w };
   }
 
   /**
@@ -450,7 +496,7 @@ export class Trees {
     m.colorNode = vec4(col, 1);
     m.metalnessNode = float(0);
     m.roughnessNode = mix(float(0.92), float(0.58), gloss.mul(leaf)); // the sky in the leaves' wax
-    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.25), leaf), leaf, 0.12); // among leaves the shade is several times darker than the sun, but never black: light comes through every leaf and off the ground
+    m.aoNode = shaded(mix(occ, pow(occ.max(0.001), 1.25), leaf), leaf); // among leaves the shade is many times darker than the sun, but never quite black: light comes through every leaf and off the ground
     m.emissiveNode = col.mul(occ).mul(lampLight(positionWorld, up.mul(14))); // `up`: 0 at the foot, 1 at the top, of a tree of usual height
     const glow = seen(col).mul(through).mul(leaf);
     m.setupLightingModel = () => new CrownLight(sky, mix(col, col.mul(SUNNY), leaf), glow, gloss.mul(leaf), front, back.mul(smoothstep(0, 0.42, occ))) as never;
@@ -960,9 +1006,12 @@ function barkGeometry(l: Level, round = l.limbs): THREE.BufferGeometry {
     for (const k of rings) for (let s = 0; s <= sides; s++) { const a = (s / sides) * Math.PI * 2; p.push(at + Math.floor(k) * RING_TEXELS, Math.cos(a), Math.sin(a)); t.push(s / sides, k % 1); }
     for (let i = 0; i < rings.length - 1; i++) for (let s = 0; s < sides; s++) { const o = base + i * (sides + 1) + s; ix.push(o, o + sides + 1, o + 1, o + 1, o + sides + 1, o + sides + 2); }
   };
-  const ring = (n: number, skip: number) => { const o: number[] = []; for (let i = 0; i < n - 1; i += skip) o.push(i); o.push(n - 1); return o; };
+  const ring = (n: number, skip: number) => { const o: number[] = []; for (let i = 0; i < n - 1; i += skip) o.push(Math.round(i * 12) / 12); o.push(n - 1); return o; };
   tube(TRUNK_AT, ring(RINGS, l.bole ?? l.skip), l.sides);
-  for (let i = 0; i < l.limbs; i++) tube(LIMB_AT + i * LRINGS * RING_TEXELS, ring(LRINGS, i < STOUT && l.bole! < 1 ? 0.5 : i < round ? l.skip : 2), i < round ? l.thick : 3);
+  for (let i = 0; i < l.limbs; i++) {
+    const by = l.bole! < 1 && i < JOINED;
+    tube(LIMB_AT + i * LRINGS * RING_TEXELS, ring(LRINGS, by ? FINE : i < STOUT && l.bole! < 1 ? 0.5 : i < round ? l.skip : 2), by ? SIDED : i < round ? l.thick : 3);
+  }
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(t, 2));
   g.setIndex(ix);

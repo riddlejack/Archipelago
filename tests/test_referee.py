@@ -9,7 +9,7 @@ import pytest
 from PIL import Image
 from test_earth import PATH, good
 
-from photocopy import earth, keeper, referee
+from photocopy import earth, keeper, referee, things
 
 raw = lambda q: earth.write(q).encode()
 
@@ -46,6 +46,42 @@ def test_only_what_is_better_comes_in():
     once = heard(3, 3)
     once["rounds"][1] = heard(-1, 0)["rounds"][0]
     assert d(once) == "change"  # the second judge, who had them the other way about, saw it differently
+
+
+def test_a_busy_photo_library_is_no_fault_of_the_place(tmp_path, monkeypatch):
+    from photocopy import net
+    from photocopy.sources import commons
+    def busy(*_, **__):
+        raise net.Unavailable("429")
+    monkeypatch.setattr(commons, "near", busy)
+    assert referee._gather(good(), tmp_path) == ([], True)
+    monkeypatch.setattr(commons, "near", lambda *_, **__: [])
+    assert referee._gather(good(), tmp_path) == ([], False)
+    assert referee.decide(job(), drawn(photos=[], busy=True))["state"] == "later" and referee.decide(job(), drawn(photos=[]))["state"] == "person"
+    (tmp_path / "drawn.json").write_text(json.dumps(drawn(photos=[], busy=True)))
+    monkeypatch.setattr(referee, "judge", lambda *_: pytest.fail("a judge was asked without photos"))
+    referee.main(["judge", "--dir", str(tmp_path)])
+    assert not (tmp_path / "verdict.json").exists()
+
+
+def test_a_place_grown_over_the_limit_can_still_be_improved_but_not_made_heavier(monkeypatch):
+    part = {"is": "column", "of": "stone", "colour": "#b8946a", "order": "corinthian", "wide": 1.5, "tall": 12.9, "at": [0, 0, 0]}
+    thing = lambda n: {"thing": "Colonnade", "at": "35.1690,-5.2634", "why": "x", "parts": [part] * n}
+    old, tree = good(touches=[thing(3)]), {"plant": "Olea europaea", "at": "35.1690,-5.2612", "why": "x"}
+    monkeypatch.setattr(earth, "HEAVY", things.measured([part] * 3)[0] / 1.1)
+    more = dict(old, touches=[*old["touches"], tree])
+    j = job(more, old, old)
+    assert j["state"] == "draw" and not j["first"] and len(j["news"]) == 1 and not j["gone"]
+    assert job(more)["state"] == "change"  # nobody else gets that room, for a new place
+    assert job(good(touches=[thing(4)]), old, old)["state"] == "change" and job(good(touches=[thing(3)]), good(), good())["state"] == "change"
+
+
+def test_flags_that_a_person_looks_at(monkeypatch):
+    monkeypatch.setattr(earth, "better", lambda raw, path=None, now=None: json.loads(raw))
+    monkeypatch.setattr(things, "measured", lambda parts: (0, (0,) * 6, 0))
+    fly = lambda n, **k: dict(good(), touches=[{"thing": "Hall", "at": "35.1690,-5.2634", "why": "x", "parts": [{"is": "flag", "whose": "ma", "tall": 9, **k}] * n}])
+    asks = lambda q: referee.look(json.dumps(q).encode(), PATH, sender="somebody")["ask"]
+    assert not asks(fly(2)) and "many flags" in asks(fly(13))[0] and "large" in asks(fly(1, wide=20))[0] and "quarrel" in asks(fly(1, whose="eh"))[0]
 
 
 def test_what_a_person_has_to_see():

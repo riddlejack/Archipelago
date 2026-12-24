@@ -80,9 +80,9 @@ export type Worn = Pick<SpotDoc, 'wear' | 'cover' | 'kin'>;
 /** what is laid as cloth over whoever sits in it (robes.py) */
 const ROBES = /^(vestment|bishop|choir)$/;
 /** what is done with hands laid flat, on something or against one another */
-const FLAT = /^(sit|sitFold|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
+const FLAT = /^(sit|sitFold|sitLap|sitRest|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** what leaves one free to look about */
-const LOOKS = /^(sit|sitFold|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
+const LOOKS = /^(sit|sitFold|sitLap|sitRest|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
@@ -115,13 +115,15 @@ export class People {
   private readonly rows: (Known | undefined)[] = [];
   private last = 0;
   private readonly levels: Level[];
+  /** the robes of those near by, and of those close by */
+  private readonly robes: Level[];
   /** whoever is close by, but not within arm's reach or not among the first: a lighter shape */
   private readonly second: Level;
   private readonly shades: Level[];
   private readonly maps: SunMaps | null;
   private readonly contact: THREE.InstancedBufferGeometry;
   /** the bodies alone, without the dark under their shoes */
-  get bodies(): THREE.Object3D[] { return [...this.levels, this.second].map((l) => l.mesh); }
+  get bodies(): THREE.Object3D[] { return [...this.levels, this.second, ...this.robes].map((l) => l.mesh); }
   /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
   private readonly lean: THREE.InstancedBufferAttribute;
   /** how high the ground is, for those who come with one */
@@ -165,6 +167,7 @@ export class People {
       return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, t: at[3].array as Float32Array, at, n: 0, cast: 0 };
     };
     this.levels = shapes.levels.map((base, i) => make(base, CAP[i] + (i === 1 ? CAP[0] + SECOND + 200 : 0), personMaterial(T, i as 0), ['people near', 'people', 'people far'][i], CROWD_WHOLE && i > 1));
+    this.robes = shapes.robes.map((base, i) => make(base, i ? SECOND : CAP[0], this.levels[0].mesh.material as THREE.Material, ['robes near', 'robes close by'][i], false));
     this.second = make(shapes.close, SECOND, this.levels[0].mesh.material as THREE.Material, 'people close by', false);
     // the shadows of the near and the middle ones, and of those just out of view: the middle shape where a pixel of the map is a finger's breadth, further off the far one, once for each of the sun's maps they fall into (sun-maps.ts)
     const maps = _sky?.sun.shadow as unknown;
@@ -213,7 +216,7 @@ export class People {
     see({}, Math.round(240 * share), 1, 1);
     see({ rain: true }, Math.round(60 * share), 1, 0.3);
     const seen = new Set<string>();
-    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); if (ROBES.test(s.wear)) for (const laid of ['Fold', 'Knees'] as const) see({ wear: s.wear, cover: 'none', female: false, laid }, 24, 5000 + seen.size * 100, 0.7); } }
+    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); if (ROBES.test(s.wear)) for (const laid of ['Lap', 'Rest'] as const) see({ wear: s.wear, cover: 'none', female: false, laid }, 24, 5000 + seen.size * 100, 0.7); } }
     // nothing at all comes first: the shaders know it as nought
     return Object.fromEntries(SHAPES.map(([, set]) => { const m = count.get(set)!, l = [...m.entries()].sort((a, b) => b[1] - a[1]).map((q) => q[0]); return [set, NAMES[set][0] === 'none' ? [0, ...l.filter((q) => q)] : l]; }));
   }
@@ -257,7 +260,7 @@ export class People {
     const key = `${p.seed}|${p.female ?? ''}|${p.child ?? ''}|${p.look ?? ''}|${p.free ?? ''}|${p.kin ?? ''}|${p.wear ?? ''}|${p.cover ?? ''}|${p.clan ?? ''}|${p.nth ?? ''}|${p.blood ?? ''}|${p.age ?? ''}|${p.kit ?? ''}|${p.crash ?? ''}|${p.strap ?? ''}|${p.laid ?? ''}${wet ? `|wet${p.brolly ?? ''}${this.busy(p) ? 'b' : ''}` : ''}`;
     let k = this.known.get(key);
     if (k) { if (p.same) (p as Marked)[FOUND] = k; return k; }
-    const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, strap: p.strap, laid: p.laid, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
+    const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, strap: p.strap, laid: this.shapes.robed ? p.laid : undefined, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
     while (this.rows[this.last % MOST]?.stays) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row];
     // the longest known makes room
@@ -400,7 +403,7 @@ export class People {
     const doing = p.act && this.acts(p.act, k), talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && k.idle === 'talk';
     if (doing) {
       [left, right] = this.poses.loops[doing].hands;
-      if (FLAT.test(doing)) { if (!left) left = 3; if (!right) right = 3; } else if (doing === 'point') right = 4;
+      if (FLAT.test(doing)) { const own = /Lap|Rest/.test(doing) ? p.seed * 7 + Math.round((p.x + p.z) * 31) : 0; if (!left && own % 5 < 2) left = 3; if (!right && own % 7 < 3) right = 3; } // (on a robe most hands lie easy) else if (doing === 'point') right = 4;
     }
     else {
       // each hand: open, round a phone, or closed on a strap or a handle
@@ -448,6 +451,7 @@ export class People {
     this.frustum.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     const [near, mid, far] = this.levels, next = this.second, later: PersonAt[] = [];
     near.n = next.n = mid.n = far.n = 0;
+    for (const r of this.robes) r.n = 0;
     this.clear.begin();
     for (const s of this.shades) s.n = 0;
     const shade = (p: PersonAt, inside: boolean): void => {
@@ -473,6 +477,8 @@ export class People {
       else if (level === 1) { this.put(mid, mid.n++, p, time); shade(p, false); }
       else {
         if (level === 0) this.put(near, near.n++, p, time); else if (level > 0) this.put(next, next.n++, p, time);
+        const robe = p.laid && level >= 0 ? this.robes[level ? 1 : 0] : undefined;
+        if (robe) this.put(robe, robe.n++, p, time);
         if (level >= 0 || d < SHADOW) { later.push(p); shade(p, true); }
       }
     }
@@ -495,7 +501,7 @@ export class People {
       this.lean.clearUpdateRanges(); this.lean.addUpdateRange(0, mid.cast * 2); this.lean.needsUpdate = true;
     }
     for (const s of this.shades) s.cast = s.n;
-    for (const L of [...this.levels, this.second, ...this.shades]) {
+    for (const L of [...this.levels, this.second, ...this.robes, ...this.shades]) {
       const n = Math.max(L.n, L.cast);
       L.geo.instanceCount = L.n;
       L.mesh.visible = n > 0;

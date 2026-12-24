@@ -40,6 +40,26 @@ def test_a_smeared_quay_becomes_a_wall_with_level_ground_behind_it(slope):
         assert w.height(np.full(40, s * 26.), z).max() < -4.5
 
 
+def test_a_house_built_out_over_the_water_has_the_wall_round_it():
+    w, house = quay(2.0), shapely.box(12, -20, 36, 20)
+    w.data["near"]["building"].append(Feature(house, {"id": "cafe", "class": "commercial"}))
+    deck = shapely.contains_xy(house.buffer(2.4, join_style="mitre"), *w.grids[0].centres())
+    w.ground[0][deck], w.data["decked"] = 0, deck  # as quays.stand leaves it; the survey has the river bed there
+    w.data["wet"][0] &= ~deck
+    embank.lay(w)
+    front = shapely.LineString([(9.6, -15), (9.6, 15)])
+    got = shapely.union_all([shapely.LineString(line).buffer(1.5) for line, *_ in w.data["embanked"]])
+    assert front.intersection(got).length > 25
+
+
+def test_a_bridge_in_the_survey_is_no_wall_across_the_river():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    w.data["survey"] = np.where((abs(z) < 6) & (abs(x) < 34) & (x > -12), .5, w.data["survey"]).astype(np.float32)  # what the laser left of it
+    embank.lay(w)
+    assert w.data["embanked"] and all(np.all(abs(line[:, 0]) > 27) for line, *_ in w.data["embanked"])
+
+
 def test_open_country_has_no_walls():
     w = quay(3.0)
     w.data["near"]["building"] = w.data["near"]["building"][:2]
@@ -97,3 +117,95 @@ def test_a_pier_in_a_lake_stands_in_it_with_walls_and_the_shore_beside_it_shelve
     assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"]) > 350
     for line, top, foot, under, _ in w.data["embanked"]:
         assert under and np.all(abs(line[:, 0] - 30) < 2) and np.allclose(top, 0, atol=.2) and foot.max() < -2.5
+
+
+def test_a_building_that_stands_in_the_river_opens_the_bank_under_its_edge():
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    x, _ = g.centres()
+    x = np.broadcast_to(x, (g.n, g.n))
+    w.data["wet"][0] = w.data["water_wet"][0] = x < 0
+    w.data["water_level"] = [np.full((g.n, g.n), -7.0, np.float32)]
+    w.data["survey"] = w.ground[0] = np.where(x < 0, -9, 0).astype(np.float32)
+    w.height = lambda x, z: np.zeros(1)
+    dock = {"is": "block", "of": "concrete", "colour": "#999999", "size": [40, 12, 60]}
+    touch = {"thing": "Dock", "at": "0,0", "turn": 0, "instead": True, "parts": [{**dock, "at": [21, -11, 0]}]}
+    w.data["touches"] = [touch]
+    things_said, things.said = things.said, lambda w: w.data["touches"]
+    spot, things._spot = things._spot, lambda w, t: (0.0, 0.0)
+    try:
+        things.docks(w)
+        assert w.data["docked"].any() and w.data["wet"][0][(x > 1) & (x < 5) & w.data["docked"]].all()
+        assert not w.data["docked"][x > 9].any() and w.ground[0][w.data["docked"]].max() < -8
+        w.data.pop("docked")
+        touch["parts"][0]["at"] = [21, 0, 0]  # and one that only stands beside the river leaves it alone
+        w.data["wet"][0] = x < 0
+        things.docks(w)
+        assert "docked" not in w.data
+        z = np.broadcast_to(g.centres()[1], (g.n, g.n))  # a spur of the bank that runs out before the dock's floor goes with it
+        w.data["wet"][0] = (x < 0) & ~((abs(z) < 16) & (x > -13))
+        w.ground[0] = w.data["survey"] = np.where(w.data["wet"][0], -9, 0).astype(np.float32)
+        touch["parts"] = [{**dock, "size": [50, 12, 60], "at": [12, -11, 0]}, {**dock, "size": [12, .5, 60], "at": [4, -6, 0]}]
+        things.docks(w)
+        assert w.ground[0][(x < -3) & (abs(z) < 25)].max() < -8 and w.ground[0][x > 12].min() == 0
+    finally:
+        things.said, things._spot = things_said, spot
+
+
+def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    w.height = lambda x, z: np.array([5.0])
+    slab = lambda y, at: {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .2, 20], "at": [at, y, 0]}
+    touch = {"thing": "Walk", "at": "0,0", "turn": 0, "parts": [slab(.2, 0), slab(3, 40)]}
+    monkeypatch.setattr(things, "said", lambda w: [touch])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
+    assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
+    assert at(40) == at(-40) == 5  # not under a roof, nor beside it
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    bar = {"is": "bar", "of": "stone", "colour": "#999999", "from": [10.5, 0, -20], "to": [10.5, 0, 20], "wide": 1.0, "deep": .9}  # a kerb of stone along its edge, sunk in the ground, and a rail
+    rail = {**slab(1, -5.5), "size": [.9, .2, 18]}
+    wall = {"is": "block", "of": "stone", "colour": "#999999", "size": [1.0, 3, 40], "at": [10.5, -3.4, 0]}
+    touch["parts"] = [slab(.2, 0), wall, bar, rail]
+    things.floors(w)
+    across = [w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(q), np.float64(0)))] for q in np.arange(-8.5, 11)]
+    assert min(across) > 5.2 and max(across) < 5.45  # neither a ditch under the kerb nor a ridge under the rail
+
+
+def test_the_ground_stays_under_a_floor_of_any_height(monkeypatch):
+    from photocopy import things
+    slab = lambda y: {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 20], "at": [0, y, 0]}
+    for y in (.0, .16, .17, .22, .28, .3):
+        w = quay(2.0)
+        g = w.grids[0]
+        w.data["wet"] = {}
+        w.height = lambda x, z: np.array([5.0])
+        w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+        w.ground[0][:, g.n // 2:] = 5.4  # half of it too low for the floor, and half standing through it
+        monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [slab(y)]}])
+        monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+        things.floors(w)
+        i, j = (int(round(float(v))) for v in g.rc(np.float64(0), np.float64(0)))
+        k = int(6 / g.cell)
+        assert w.ground[0][i - k:i + k, j - k:j + k].max() <= 5 + y + .1 - .055
+
+
+def test_the_higher_end_of_a_sloping_walk_does_not_lift_the_ground_through_the_lower(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.height = lambda x, z: np.array([5.0])
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    deck = lambda y, x: {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 20], "at": [x, y, 0]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [deck(.1, 0), deck(.3, 20)]}])  # their tops at 5.2 and 5.4
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
+    assert 5.05 < at(0) < 5.15 and 5.25 < at(20) < 5.35

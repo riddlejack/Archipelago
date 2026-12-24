@@ -15,6 +15,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 
 from . import flora, trees
 
@@ -43,6 +44,29 @@ PLANTED = dict(
     olive=[("Olea europaea", 1, 0, 60, WORLD)], eucalyptus=[("Eucalyptus globulus", 1, 0, 60, WORLD), ("Eucalyptus camaldulensis", 1, 0, 40, WORLD)], tropical=[("Terminalia catappa", 1, 0, 35, WORLD), ("Mangifera indica", .7, 0, 30, WORLD)],
     palm=[("Phoenix canariensis", .6, 25, 50, WORLD), ("Washingtonia robusta", .8, 22, 42, WORLD), ("Phoenix dactylifera", 1, 15, 36, (-20, 75)), ("Sabal palmetto", 1.5, 24, 34, (-98, -60)), ("Cocos nucifera", 1.2, 0, 22, WORLD), ("Roystonea regia", .8, 0, 27, WORLD)],
 )
+
+
+# Where the planes of squares and avenues are cut back to their knuckles every winter: a box of latitudes and longitudes, and the share kept so of those
+# no taller than a cut tree stands. France, Switzerland, Spain and northern Italy; the Low Countries and the Rhine; England; San Francisco's Civic Center.
+POLLARD, CUT = "Platanus x hispanica pollard", ((36, 48.9, -9.5, 14, .85), (48.9, 53.5, 1.7, 14, .5), (50, 56, -6, 1.7, .35), (37.70, 37.83, -122.53, -122.35, .85))
+
+
+def pollarded(T: np.ndarray, town: np.ndarray, lat: float, lon: float) -> np.ndarray:
+    """Which planes are pollards: low ones among houses. Neighbours are kept alike, for one gang goes down the whole row."""
+    share = max((s for a, b, c, d, s in CUT if a <= lat < b and c <= lon < d), default=0)
+    return (T[:, 2] > 3.5) & (T[:, 2] < 9.5) & (town > .3) & (_patch(T[:, 0] / 3, T[:, 1] / 3, POLLARD) < 3 * share - 1.5) & (share > 0)
+
+
+# Wild conifers killed by beetles or fire stand on for decades, silver and broken: boxes as above, and their share. In the Rockies the forest survey of the
+# Bighorns counts 6 dead ones an acre over 28 cm thick (fs.usda.gov, for_res_bighorn_nf); the share of all that is, and what it is farther north, are estimates.
+DEAD, KILLED = "Pinus contorta snag", ((35, 60, -125, -103, .08), (55, 71, -168, -50, .03), (58, 71, 4, 180, .02))
+
+
+def dead(T: np.ndarray, kind: np.ndarray, town: np.ndarray, lat: float, lon: float, rng) -> np.ndarray:
+    """Which conifers are standing dead: more here, fewer there, for beetles and fire go from tree to tree."""
+    share = max((s for a, b, c, d, s in KILLED if a <= lat < b and c <= lon < d), default=0)
+    fir = np.isin(kind, [trees.NAMES.index("spruce"), trees.NAMES.index("pine")])
+    return fir & (T[:, 2] > 6) & (T[:, 2] < 32) & (town < .3) & (rng.random(len(T)) < share * np.clip(1 + 1.2 * _patch(T[:, 0], T[:, 1], DEAD), .1, 4))
 
 
 def planted(look: str, lat: float, lon: float) -> dict[str, float]:
@@ -100,7 +124,6 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
     for b in np.unique(band):
         F = flora.trees(place, b * 100.0)
         for look in np.unique(kind[band == b]):
-            i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= SAPLING))[0]
             here = {}
             for q, p in enumerate(("land", "river", "town")):
                 for t, share in F[p]:
@@ -108,6 +131,8 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
                         here.setdefault(t.latin, [0, 0, 0])[q] += share
             if not here:
                 here = {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon).items()}
+            low = min([SAPLING, *(.45 * assets()[g[0]]["h"] for t in here if (g := stand_in(t)))])  # (a juniper is grown at three metres)
+            i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= low))[0]
             if not len(i) or not here:
                 continue
             S = np.array(list(here.values()))
@@ -127,6 +152,10 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
             for q, t in enumerate(here):
                 every[i[pick == q]] = number.setdefault(t, len(number))
+    if (q := number.get("Platanus x hispanica")) is not None and stand_in(POLLARD) and (low := (every == q) & pollarded(T, town, place.lat, place.lon)).any():
+        every[low] = number.setdefault(POLLARD, len(number))
+    if stand_in(DEAD) and (gone := dead(T, kind, town, place.lat, place.lon, rng) & (every >= 0)).any():
+        every[gone] = number.setdefault(DEAD, len(number))
     names = list(number)
     # what is near counts for more: it is what will be looked at
     sight = 1 / (1 + (np.hypot(T[:, 0], T[:, 1]) / 150) ** 1.5)
@@ -193,7 +222,9 @@ def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:
     return out
 
 
-LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender", "fern", "bracken")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+
+STRICT = LEAFY[LEAFY.index("protea"):]  # and those of them that only their own twigs suit: a hakea is no protea because its leaves are like one's
 
 
 @functools.lru_cache(1)
@@ -208,7 +239,7 @@ def twigs(latin: str, form: str) -> str | None:
     """Whose twigs a low plant wears: its own, its nearest kin's, or None if its outline isn't a leafy bush's or nothing here is like it."""
     if form not in LEAFY:
         return None
-    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() if a["body"] == form or not {a["body"], form} & set(STRICT) for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
     return max(kin)[1] if kin else None
 
 
@@ -220,6 +251,32 @@ def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
         (Path(out) / f"brush_{ident}.webp").write_bytes(raw)
         size += len(raw)
         rows[ident] = dict(file=f"brush_{ident}.webp", look=a["look"], **(dict(bloom=a["bloom"]) if "bloom" in a else {}))
+    return rows, size
+
+
+@functools.lru_cache(1)
+def hedges() -> dict[str, dict]:
+    """The faces of clipped hedges: made by library/make/hedges.py."""
+    f = HOME / "hedge" / "hedge.json"
+    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+
+
+@functools.lru_cache(None)
+def face(latin: str) -> str | None:
+    """Whose face a hedge wears: its own, its nearest kin's, or None."""
+    latin = latin.replace("×", "x")
+    kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in hedges().items() for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
+    return max(kin)[1] if kin else None
+
+
+def lend_faces(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
+    """The same for hedges: each one's picture, and how many metres that is across."""
+    rows, size = {}, 0
+    for ident in dict.fromkeys(held):
+        raw = (HOME / "hedge" / f"{ident}.webp").read_bytes()
+        (Path(out) / f"hedge_{ident}.webp").write_bytes(raw)
+        size += len(raw)
+        rows[ident] = dict(file=f"hedge_{ident}.webp", across=hedges()[ident]["across"])
     return rows, size
 
 
@@ -345,7 +402,8 @@ def pictures(ident: str):
     what = np.asarray(Image.open(f["facts"]).convert("RGB").getchannel("B").filter(ImageFilter.MedianFilter(3)).resize((im.shape[1], n), Image.Resampling.NEAREST), float)[..., None] / 255  # packed hard, and so speckled
     if a.get("flower") and im.shape[1] > im.shape[0]:
         what[:, im.shape[1] // 2:] = np.minimum(what[:, im.shape[1] // 2:], .8)  # the second sheet is of twigs that don't flower
-    usual = np.where(what > .85, a.get("flower", a["twig"]), np.where(what > .47, a["leaf"], a["twig"]))
+    # petals let light through, which a plain material can't say: they are a little paler for it
+    usual = np.where(what > .85, np.multiply(a.get("flower", a["twig"]), 1.45 if a.get("flower") and not a.get("fruit") else 1), np.where(what > .47, a["leaf"], a["twig"]))
     if a.get("backs"):  # its corners' colours stop at 1, so the picture is as bright as the paler side, and `_leaves` takes that off the face
         usual = usual * np.where((what > .47) & (what <= .85), np.maximum(a["under"], 1), 1)
     return Image.fromarray((np.dstack([_srgb(np.minimum(im[:n] ** 2.2 * 2 * usual, 1)), im[n:, :, :1]]) * 255 + .5).astype(np.uint8), "RGBA")
@@ -396,11 +454,60 @@ def _palest(a: dict) -> np.ndarray:
     return np.max([a["bark"][0], a["upper"][:3] if "upper" in a else a["bark"][0], a["twig"]], 0)
 
 
+def _stain(small: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """The bark's colour there with all its grain smoothed out."""
+    h, w = small.shape[:2]
+    return np.column_stack([ndimage.map_coordinates(small[..., k], [uv[:, 1] % 1 * h - .5, uv[:, 0] % 1 * w - .5], order=1, mode="grid-wrap") for k in range(3)])
+
+
+def _off(bole: tuple, p: np.ndarray) -> tuple[np.ndarray, ...]:
+    """How far places are off the trunk's bark on the level (less than nothing: inside it), which way is out of it there, how stout it is, where on its bark
+    that is (up it, and round it), which way the bark faces (up, where a trunk narrows fast), and how far
+    a step out on the level takes one from it."""
+    line, S, W, r, run = bole
+    k = np.interp(p[:, 1], line[:, 1], np.arange(len(line)))
+    i = np.minimum(k.astype(int), len(line) - 2)
+    f = (k - i)[:, None]
+    out = p - line[i] * (1 - f) - line[i + 1] * f
+    q = np.arctan2((out * (W[i] * (1 - f) + W[i + 1] * f)).sum(1), (out * (S[i] * (1 - f) + S[i + 1] * f)).sum(1)) / (2 * np.pi) % 1 * (r.shape[1] - 1)
+    a = np.minimum(q.astype(int), r.shape[1] - 2)
+    g = q - a
+    stout = (r[i, a] * (1 - g) + r[i, a + 1] * g) * (1 - f[:, 0]) + (r[i + 1, a] * (1 - g) + r[i + 1, a + 1] * g) * f[:, 0]
+    out[:, 1] = 0
+    far = np.linalg.norm(out, axis=1)
+    out /= np.maximum(far, 1e-9)[:, None]
+    ring = lambda n: r[n, a] * (1 - g) + r[n, a + 1] * g
+    lean = lambda n: (ring(np.minimum(n + 1, len(line) - 1)) - ring(np.maximum(n - 1, 0))) / np.maximum(line[np.minimum(n + 1, len(line) - 1), 1] - line[np.maximum(n - 1, 0), 1], 1e-6)
+    axis = lambda n: (line[np.minimum(n + 1, len(line) - 1)] - line[np.maximum(n - 1, 0)]) / np.maximum(line[np.minimum(n + 1, len(line) - 1), 1] - line[np.maximum(n - 1, 0), 1], 1e-6)[:, None]
+    slope = lean(i) * (1 - f[:, 0]) + lean(i + 1) * f[:, 0] + ((axis(i) * (1 - f) + axis(i + 1) * f) * out).sum(1)
+    slope = np.clip(slope, -3, 3)[:, None]
+    square = 1 / np.sqrt(1 + slope**2)
+    return far - stout, out, stout, np.column_stack([np.interp(k, np.arange(len(run)), run), q / (r.shape[1] - 1) * 2 * np.pi]), (out - slope * [0, 1, 0]) * square, square
+
+
+def _fillet(bole: tuple, pos: np.ndarray, nor: np.ndarray, ring: np.ndarray, rad: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where a limb comes out of the trunk its skin spreads until it lies on the trunk's: each point the more, the nearer it is to that bark. So the two meet
+    as one, with one light on both, and no edge between them. The same rule as `joined` in viewer/src/trees.ts. Also how near each point is (1: on the bark)."""
+    d, out, stout, _, _, square = (v.reshape(*pos.shape[:2], -1) for v in _off(bole, pos.reshape(-1, 3)))
+    d = d * square  # square to the bark, not on the level
+    k = np.minimum(.85 * rad[:, None, None], .5 * stout)
+    w = np.clip(1 - d / np.maximum(k, 1e-6), 0, 1)
+    p = pos + ring * k * (1 - np.sqrt(1 - w**2))
+    d2, out, _, _, face, square = (v.reshape(*pos.shape[:2], -1) for v in _off(bole, p.reshape(-1, 3)))
+    p = p + out * np.where(w > 0, (np.maximum(d, -k) - .012 * stout * w) / square - d2, 0)
+    n = nor * np.sqrt(1 - w**2) + face * w
+    return p, n / np.maximum(np.linalg.norm(n, axis=-1), 1e-9)[..., None], w[..., 0] ** 2
+
+
 def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dict, trunk: bool = True) -> dict:
     """Trunk (the first of them, if there is a `trunk`) and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
     tone: its colour at the `foot`, its colour `above` some height `y`, and that of its `twig`s, which branches `slim` metres thick (their radius) begin to have."""
-    P, N, T, F, R, at = [], [], [], [], [], 0
+    P, N, T, F, R, at, bole, tint, moved = [], [], [], [], [], 0, None, [], {}
     for j, (line, rad, way, _, side, run, stout) in enumerate(tubes):
+        joins = bole is not None and float(rad[0]) > .03 and bool((_off(bole, line)[0] < 1.6 * rad).any())
+        if joins:  # closer rings where it comes out of the trunk
+            s = np.linspace(0, len(line) - 1, 4 * (len(line) - 1) + 1)
+            line, way, side, rad, run = _curve(line, s), _curve(way, s), _curve(side, s), np.interp(s, np.arange(len(rad)), rad), np.interp(s, np.arange(len(run)), run)
         if j == 0 and trunk:  # the trunk, in closer rings
             s = np.linspace(0, len(line) - 1, 72)
             line, way, side = _curve(line, s), _curve(way, s), _curve(side, s)
@@ -435,10 +542,27 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
         nor = np.cross(du, dv)
         nor *= np.sign((nor * ring).sum(-1, keepdims=True))
         nor /= np.maximum(np.linalg.norm(nor, axis=-1), 1e-12)[..., None]
+        own = np.repeat(rad, sides + 1)
+        tint.append(np.ones((len(own), 3)))
+        if j == 0 and trunk:
+            bole, turns_, fine_ = (line, S, W, r, run), turns, fine
+        elif joins:
+            pos, nor, near = _fillet(bole, pos, nor, ring, rad)
+            off, _, stout_, on, *_ = _off(bole, pos.reshape(-1, 3))
+            own = own + (np.maximum(own, stout_) - own) * near.ravel()
+            if "stains" in tone and near.max() > .5 and stout not in moved:
+                # its bark is laid so that where it lies on the trunk's it is about as light, and what is left of the difference is tinted away: no stain ends at the join
+                w, u = near.ravel()[:, None], U.reshape(-1, 2)
+                seen = (off > -.05 * stout_) & (near.ravel() > .3)
+                want = _stain(tone["stains"], np.column_stack([on[:, 1] / (2 * np.pi) * turns_, -on[:, 0] / metres[1] / fine_]))
+                lay = lambda q: np.log(want[seen] / _stain(tone["stains"], u[seen] + q))
+                moved[stout] = min(((a / 8, b / 8) for a in range(8) for b in range(8)), key=lambda q: (np.maximum(lay(q), 0) ** 2 + .2 * lay(q) ** 2).mean()) if seen.any() else (0, 0)
+                tint[-1] = (want / _stain(tone["stains"], u + moved[stout])) ** w
+        U = U + np.array(moved.get(stout, (0, 0)))
         i, o = (x.ravel() for x in np.meshgrid(np.arange(sides), np.arange(len(line) - 1)))
         a = at + o * (sides + 1) + i
         F.append(np.column_stack([a, a + 1, a + sides + 1, a + 1, a + sides + 2, a + sides + 1]).reshape(-1, 3))
-        P.append(pos.reshape(-1, 3)); N.append(nor.reshape(-1, 3)); T.append(U.reshape(-1, 2)); R.append(np.repeat(rad, sides + 1))
+        P.append(pos.reshape(-1, 3)); N.append(nor.reshape(-1, 3)); T.append(U.reshape(-1, 2)); R.append(own)
         at += len(P[-1])
     F = np.vstack(F)
     P, N = np.vstack(P), np.vstack(N)
@@ -454,7 +578,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
     slim = np.clip((tone["slim"] - np.concatenate(R)) / (tone["slim"] * .7), 0, 1)[:, None]
     limb = 1 - .36 * np.clip((.17 - np.concatenate(R)) / .11, 0, 1)[:, None] * (0 if tone["pale"] else 1)  # limbs are darker than the trunk, but where a kind's upper bark is known
     c = (tone["foot"] + (tone["above"] - tone["foot"]) * t) * limb
-    out["COLOR_0"] = (np.column_stack([c + (tone["twig"] - c) * slim, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
+    out["COLOR_0"] = (np.column_stack([np.clip((c + (tone["twig"] - c) * slim) * np.vstack(tint), 0, 1), np.ones(len(P))]) * 255 + .5).astype(np.uint8)
     return out
 
 
@@ -467,7 +591,7 @@ def _curve(p: np.ndarray, s: np.ndarray) -> np.ndarray:
     return .5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f**2 + (3 * b - a - 3 * c + d) * f**3)
 
 
-def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict]:
+def _leaves(s: dict, rng, most: int, back=None, fruit: bool | str = False) -> tuple[dict, dict]:
     """Every leaf of every twig, folded along its midrib and hung a little its own way; and the twigs' own wood."""
     k = s["cards"]
     P, N, T, C, W, w0 = [], [], [], [], [], 0
@@ -523,7 +647,23 @@ def _leaves(s: dict, rng, most: int, back=None, fruit=False) -> tuple[dict, dict
         sick = np.where(rng.random(len(i)) < .012, .35, 0) * (not still)
         tint = np.clip(np.stack([tone * (1 + warm + sick), tone, tone * (1 - warm * 1.5 - sick)], 1), 0, 1)
         tint[bloom] = np.clip(.8 + .2 * k["tone"][m][i], 0, 1)[bloom][:, None]
-        if bloom.any() and fruit:  # round: as sixteen patches of three by two corners, wearing the middle of its picture
+        if still:  # its three lengths are one leaflet, which bows: they share their lean where they meet, and each has a joint of its own halfway
+            by = lambda q: q.reshape(-1, 3, *q.shape[1:])
+            lean, run, Z = by(nn), by(x / L), np.repeat(by(z)[:, :, None], 2, 2)
+            Z[:, 1:, 0] = Z[:, :-1, 1] = Z[:, 1:, 0] + Z[:, :-1, 1]  # and fold alike there, or a crack opens
+            Z = Z.reshape(-1, 2, 1, 3) / np.linalg.norm(Z.reshape(-1, 2, 1, 3), axis=3, keepdims=True)
+            v += ((Z - z[:, None, None]) * (np.array([1, 0, 1])[:, None] * fold[:, None, None])).reshape(-1, 6, 3)
+            lean[:, 1:, :3] = lean[:, :-1, 3:] = lean[:, 1:, :3] + lean[:, :-1, 3:]
+            nn = lean.reshape(nn.shape) / np.maximum(np.linalg.norm(lean, axis=3), 1e-9).reshape(len(nn), 6, 1)
+            ends = np.concatenate([run[:, :1], run[:, :-1] + run[:, 1:], run[:, -1:]], 1)
+            ends /= np.maximum(np.linalg.norm(ends, axis=2), 1e-9)[..., None]
+            half = lambda q: (q[:, :3] + q[:, 3:]) / 2
+            vm, nm, um = half(v) + ((ends[:, :-1] - ends[:, 1:]).reshape(-1, 3) * L / 8)[:, None], half(nn), half(U)
+            v, U = (np.concatenate([np.concatenate([q[:, :3], m], 1), np.concatenate([m, q[:, 3:]], 1)]) for q, m in ((v, vm), (U, um)))
+            nn = np.concatenate([np.concatenate([nn[:, :3], nm], 1), np.concatenate([nm, nn[:, 3:]], 1)])
+            nn /= np.maximum(np.linalg.norm(nn, axis=2), 1e-9)[..., None]
+            tint, bloom = np.tile(tint, (2, 1)), np.tile(bloom, 2)
+        if bloom.any() and fruit and fruit != "truss":  # round: as sixteen patches of three by two corners, wearing the middle of its picture
             b = np.nonzero(bloom)[0]
             r = wide[b] * .47
             xh, yh = x[b] / L[b], y[b] / np.linalg.norm(y[b], axis=1)[:, None]
@@ -595,6 +735,8 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     most, up = _palest(a), a.get("upper", [*a["bark"][0], 1])
     tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], pale="upper" in a, twig=np.array(a["twig"]) / most, slim=a.get("slim", .024))
     from PIL import Image
+    small = (np.asarray(colour.resize((48, max(8, 48 * colour.height // colour.width)), Image.Resampling.BOX), float) / 255) ** 2.2
+    tone["stains"] = ndimage.gaussian_filter(small, (1.5, 1.5, 0), mode="wrap") + 1e-3
     flute, foot = a.get("flute", .03), float(np.median(s["tubes"][0][1]))
     young = [t for t in s["tubes"][1:] if t[1].max() < YOUNG]  # these have not cracked yet: the same bark, all but smooth
     meshes.append((_wood([s["tubes"][0], *(t for t in s["tubes"][1:] if t[1].max() >= YOUNG)], metres, flute, foot, tone), skin))

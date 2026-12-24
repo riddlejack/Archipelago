@@ -20,7 +20,8 @@ import type { Grain, Spot } from './grain';
 import { coat, type CoatDoc } from './coat';
 import { room } from './bulge';
 import { NearFace } from './near-face';
-import { shown, Hew, type HewDoc } from './hew';
+import { clefts, cracks } from './cracks';
+import { loose, shown, Hew, type HewDoc } from './hew';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -171,6 +172,10 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       real.on = way.z.clamp(0, 1).mul(fine.on).toVar();
       real.px = fine.px.toVar();
       real.col = face.col.mul(broad.x.mul(great ? 0.08 : 0.35).add(1)).mul(vec3(broad.y.mul(great ? 0.03 : 0.14).add(1), 1, broad.y.mul(great ? -0.03 : -0.14).add(1))).toVar();
+      // A photo has the shade in it that lay there when it was taken, smeared to a stain with no edge. Close by, what is dark is what the stone itself shades, and most of the photo's own is
+      // taken out, or every ledge has two shadows
+      const light = dot(real.col, vec3(0.2126, 0.7152, 0.0722)).max(0.02).toVar();
+      real.col.mulAssign(mix(float(1), max(light, light.sub(0.85).mul(0.35).add(0.85)).div(light), smoothstep(80, 25, dist)));
       real.tilt = face.tilt;
       real.open = face.open;
     }
@@ -196,10 +201,19 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     n.y.addAssign(bed.a.sub(0.502).mul(2.6).mul(plain).mul(G ? smoothstep(4, 60, dist).mul(0.7).add(0.3) : 1).mul(mid.mul(0.7).add(0.3)).mul(smoothstep(0.85, 0.5, abs(n.y))));
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
     const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, float(1), S ? real.on.oneMinus() : float(1));
+    // and between its blocks, where a photograph does not show them already
+    const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
+    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, S ? real.on.mul(0.25).oneMinus() : float(1), d.dip, gk ?? faces, laid.open.mul(paint.a)) : null;
     const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
+    if (parted) {
+      looks.assign(normalize(looks.add(parted.lean)));
+      lies.mulAssign(parted.open);
+    }
     // (the mesh knows its hollows from corner to corner; close by, the stone's own cracks are what is dark)
-    const hollow = (G ? pow(max(paint.a, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
-    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).toVar();
+    // The shade its corners carry fades over as many metres as they are apart: a soft smear along every ledge. Close by hollow.ts knows better, down to the width of a hand, and is not said twice
+    const shade = (G && S ? mix(paint.a, 1, smoothstep(75, 30, dist).mul(0.85)) : paint.a).toVar();
+    const hollow = (G ? pow(max(shade, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
+    const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).toVar();
     pR.assign(laid.rough);
     pL.assign(laid.lit);
     if (d.coat && moss) {

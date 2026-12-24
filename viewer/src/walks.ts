@@ -1,6 +1,6 @@
 // Where people walk: the footways the map has, and pavements beside the streets where it has none.
 import type { WorldDoc } from './load';
-import { crushAt, type CrushDoc } from './crush';
+import { BARE, crushAt, type CrushDoc } from './crush';
 import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, shores, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
@@ -32,19 +32,23 @@ const NONE = new Float32Array(0);
 
 export class Walks {
   readonly walks: Walk[] = [];
-  readonly corners: Corner[] = [];
+  corners: Corner[] = [];
   /** steps up to the doors of houses (stoops.ts), which stand out into the way */
   private readonly stairs = new Cells<{ x: number; z: number; r: number }>(4);
 
-  constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false, stairs: [x: number, z: number, r: number][] = []) {
+  constructor(readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false) {}
+
+  /** Find them all; it can be put down at every `yield` (breath.ts). */
+  *find(doc: WorldDoc, roads: Roads, ground: Ground, stairs: [x: number, z: number, r: number][] = []): Generator<void, void> {
     for (const [x, z, r] of stairs) this.stairs.add(x, z, { x, z, r });
     const src = doc.streets.filter((s) => FOOT.has(s.c));
     const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), up = src.map((s) => !!s.b), halves = new Map<number, number>();
 
     // a footway drawn closer to the road's middle than its kerb is moved out to the pavement; what crosses the road is not
     const p0: At = { x: 0, z: 0, dx: 0, dz: 0 };
-    lines.forEach((p, l) => {
-      if (names[l] !== 'footway' && names[l] !== 'path') return;
+    for (const [l, p] of lines.entries()) {
+      yield;
+      if (names[l] !== 'footway' && names[l] !== 'path') continue;
       const q = pathOf(p, 4), m: number[] = [];
       for (let i = 0; i < q.n; i++) {
         let x = q.x[i], z = q.z[i];
@@ -57,7 +61,7 @@ export class Walks {
         m.push(x, z);
       }
       lines[l] = m;
-    });
+    }
 
     // the walk over a known bridge, which a map may have as a cycleway
     const sights = new Set<number>();
@@ -100,9 +104,10 @@ export class Walks {
       ends.set(`${r.id}:0:${side}`, [q[0], q[1]]);
       ends.set(`${r.id}:1:${side}`, [q[q.length - 2], q[q.length - 1]]);
     };
-    const ends = new Map<string, [number, number]>(), at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    const ends = new Map<string, [number, number]>(), at: At = { x: 0, z: 0, dx: 0, dz: 0 }, trodden = (doc.folk?.crush ?? []).filter((c) => c.bare);
     for (const r of roads.roads) for (const side of [1, -1] as const) {
       if (!BESIDE.has(r.c)) continue;
+      yield;
       const na = roads.nodes[r.a].arms.find((a) => a.road === r && a.end === 0)!, nb = roads.nodes[r.b].arms.find((a) => a.road === r && a.end === 1)!;
       const s0 = Math.max(0.5, na.cut), s1 = r.line.len - Math.max(0.5, nb.cut);
       if (s1 - s0 < 6) continue;
@@ -118,11 +123,11 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (c === PAVING || (c === BARE && trodden.length && crushAt(trodden, at.x, at.z, 'walk')) || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
-        if (!built.solid(at.x, at.z)) clear++;
+        if (!this.built.solid(at.x, at.z)) clear++;
       }
       if (has <= n * 0.4 && paved < n * 0.4 && clear >= n * 0.85 && !lane) edge(r, side, s0, s1);
       if (has > n * 0.4 || paved < n * 0.6 || clear < n * 0.85) continue;
@@ -165,11 +170,14 @@ export class Walks {
       }
     }
 
+    yield;
     if (law) this.jay(lines, names, roads, ground, law.jaywalk, Math.min(100, law.rules!.use_crossing));
 
+    yield;
     const { strands, nodes } = weave(lines, 0.9, up);
     this.corners = nodes.map((n) => ({ x: n.x, z: n.z, walks: [] }));
     for (const s of strands) {
+      yield;
       if (lengthOf(s.p) < 0.3) continue;
       const c = names[s.from], path = pathOf(s.p, 1), w: Walk = { ...path, id: this.walks.length, a: s.a, b: s.b, c, half: halves.get(s.from) ?? HALF[c] ?? 0.7, busy: 0, over: [], deck: !!up[s.from], room: [NONE, NONE], walled: new Set(), face: faces.get(s.from) };
       this.walks.push(w);
@@ -186,10 +194,12 @@ export class Walks {
       if (b && b.d < roads.kerb(b.road, b.side as 1 | -1) - 0.2) c.tar = true;
     }
     this.bridges();
+    yield;
     this.squares(ground, roads);
+    yield;
     for (const c of doc.folk?.crush ?? []) if (c.scramble) this.scramble(c, c.scramble, ground, roads);
     for (const w of this.walks) this.throng(w, doc.folk?.crush ?? []);
-    for (const w of this.walks) { this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
+    for (const w of this.walks) { yield; this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
   }
 
   /** Where people run over between the crossings: from pavement to pavement, some way from the next crossing and from the corner. */
@@ -224,7 +234,7 @@ export class Walks {
     const ends = this.corners.map((c, i) => ({ c, i })).filter(({ c }) => c.walks.length === 1 && c.walks[0].c !== 'steps'), all = new Cells<number>(40), done = new Set<string>(), old = this.walks.length;
     this.corners.forEach((c, i) => { if (c.walks.length) all.add(c.x, c.z, i); });
     const tar = (x: number, z: number): boolean => { const o = roads.beside(x, z, 14); return !!o && o.road.rank > 0 && o.d < o.road.w / 2 + 0.2; };
-    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z);
+    const open = (x: number, z: number): boolean => ground.classAt(x, z) === PAVING && !this.built.solid(x, z) && !tar(x, z) && !this.wet(x, z);
     for (const { c, i } of ends) {
       if (this.walks.length > old + 160) break;
       // it must be wide open here, not a gap between two houses
@@ -324,10 +334,12 @@ export class Walks {
       for (const k of [0, 1]) for (let i = 1; i < n; i++) { w.room[k][i] = Math.min(w.room[k][i], w.room[k][i - 1] + 0.6); const j = n - 1 - i; w.room[k][j] = Math.min(w.room[k][j], w.room[k][j + 1] + 0.6); }
       return;
     }
+    // behind the top of a quay wall the ground under the flagstones goes down in a ramp: whoever took its height would sink to the waist
+    const falls = (x: number, z: number): boolean => w.c !== 'steps' && Math.hypot(ground.height(x + 0.3, z) - ground.height(x - 0.3, z), ground.height(x, z + 0.3) - ground.height(x, z - 0.3)) > 0.5;
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
-      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || this.steps(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
-      // where a line on the map clips a house, round it
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || this.steps(u, v) || falls(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
+      // where a line on the map clips a house, or the edge of a quay, round it
       let mid = 0;
       if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }
       if (mid !== mid) { if (this.built.solid(at.x, at.z) || this.wet(at.x, at.z)) w.walled.add(i); continue; }

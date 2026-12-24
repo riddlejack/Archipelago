@@ -197,6 +197,18 @@ def of_whom(p: dict) -> str:
     return next((k for k, r in OF if r.search(said)), "m")
 
 
+def beast(M, c, f, y: float, H: float, who: str, low: float | None = None) -> None:
+    """A dog, a lion or a rider (d, l, r) that looks along `f`, on a plinth as long as itself: `H` with the plinth, which goes down to `low`."""
+    base = H * dict(d=.50, l=.46, r=.44)[who]
+    s, (l, w, back) = (H - base) * .99, dict(d=(.42, .26, .02), l=(1.02, .46, .08), r=(.50, .22, -.03))[who]
+    c1 = tuple(np.array(c) - np.array(f) * back * s)
+    M.box(c1, f, (l * s + .30 * s, w * s + .30 * s), y if low is None else low, y + base * 0.10, BLANK)
+    M.box(c1, f, (l * s + .08 * s, w * s + .08 * s), y + base * 0.08, y + base * 0.92, BLANK)
+    M.box(c1, f, (l * s + .14 * s, w * s + .14 * s), y + base * 0.90, y + base, BLANK, under=True)
+    k = s * (2 if who in "lr" else 1)  # the long ones are kept at half their size
+    o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
+
+
 def statue(j, M, look, rng):
     """A figure, on its own pedestal when it stands on the ground."""
     c, _ = middle(j)
@@ -207,7 +219,10 @@ def statue(j, M, look, rng):
     f = (math.sin(yaw), math.cos(yaw))
     if low > 1:
         y, h = j.ground + low, max((high or low + 3) - low, 1.0)
-        base = min(h * 0.34, 1.7)
+        if up := p.get("lift", 0.0):  # on the rail of the roof, not behind it
+            M.box(c, f, (h * 0.12 + 0.2, h * 0.12 + 0.2), y, y + up, BLANK)
+            y += up
+        base = min(h * 0.34, 1.7) * (0.5 if up else 1)
         M.box(c, f, (h * 0.12 + 0.12, h * 0.12 + 0.12), y, y + base, BLANK)
         M.box(c, f, (h * 0.12 + 0.24, h * 0.12 + 0.24), y + base * 0.86, y + base, BLANK, under=True)
         o.statue(M, c, y + base, h - base, yaw, j.seed, True)
@@ -215,15 +230,8 @@ def statue(j, M, look, rng):
     who = of_whom(p)
     if who in "dlr":  # beasts, and those who ride them, lie along their plinths
         H = float(np.clip(high or dict(d=1.9, l=3.4, r=5.6)[who] * rng.uniform(.9, 1.1), 1.0, 24))
-        base = H * dict(d=.50, l=.46, r=.44)[who]
-        s, (l, w, back) = (H - base) * .99, dict(d=(.42, .26, .02), l=(1.02, .46, .08), r=(.50, .22, -.03))[who]
-        c1, y = tuple(np.array(c) - np.array(f) * back * s), j.ground
-        M.box(c1, f, (l * s + .30 * s, w * s + .30 * s), j.base - 0.4, y + base * 0.10, BLANK)
-        M.box(c1, f, (l * s + .08 * s, w * s + .08 * s), y + base * 0.08, y + base * 0.92, BLANK)
-        M.box(c1, f, (l * s + .14 * s, w * s + .14 * s), y + base * 0.90, y + base, BLANK, under=True)
-        k = s * (2 if who in "lr" else 1)  # the long ones are kept at half their size
-        o.carved(M, ("n" if o.afford(M, "figures", 5200, 36000) else "f") + who, c, y + base - .004 * s, f, (k, k, k))
-        return y + H, False, False
+        beast(M, c, f, j.ground, H, who, j.base - 0.4)
+        return j.ground + H, False, False
     H = float(np.clip(high or 3.4 + 1.2 * rng.random(), 1.2, 30))
     y, base = j.ground, H * 0.42
     w = float(np.clip(H * 0.15, 0.3, 2.4))
@@ -617,7 +625,9 @@ def mosque(j, M, look, rng):
     c, r0 = middle(j)
     ang, L, W = roofs.principal(j.poly)
     d = (math.cos(ang), math.sin(ang))
-    from . import churches
+    from . import churches, mosques
+    if look.tower == "pencil" and mosques.fits(j):
+        return mosques.raise_mosque(j, M, look, rng)
     front = street(j)
     if parts and j.laser is None:
         T = ms.from_parts(j, parts, j.height)
@@ -867,6 +877,31 @@ def platform(j, M, look, rng):
     return j.ground + H, False, True
 
 
+def _ceiling(M, p, y) -> None:
+    """What hangs under a great flat canopy: ribs across it, and a row of flat lamps in every other bay."""
+    d = np.array(axis(p))
+    e = np.array([-d[1], d[0]])
+    q = np.asarray(shapely.get_coordinates(p))
+    c = q.mean(0)
+    u, v = (q - c) @ d, (q - c) @ e
+    n = min(60, max(2, int(np.ptp(u) / 2.6)))
+    s = np.ptp(u) / n
+    for i in range(n):
+        for k in (0.0, .5) if i % 2 else (0.0,):
+            x = u.min() + s * (i + .5 + k)
+            a, b = c + d * x + e * v.min(), c + d * x + e * v.max()
+            for ln in shapely.get_parts(p.intersection(shapely.LineString([a, b]))):
+                if ln.length < 1:
+                    continue
+                if not k:
+                    m = ln.interpolate(.5, normalized=True)
+                    M.box((m.x, m.y), e, (ln.length / 2, .06), y - .22, y, TRIM, under=True)
+                else:
+                    for w in np.arange(2.0, ln.length - 1, 4.0):
+                        m = ln.interpolate(w)
+                        M.box((m.x, m.y), e, (.55, .09), y - .05, y + .01, LAMP, under=True)
+
+
 def canopy(j, M, look, rng):
     """A roof on posts, open all round."""
     A, g = j.poly.area, j.ground
@@ -888,7 +923,9 @@ def canopy(j, M, look, rng):
         for v in roofs.triangles(p):
             B._slope(M, v, (0, 0, g + H))
             M.K[-3:] = [TRIM] * 3
-            M.level([tuple(x) for x in v], g + H - t, TRIM, up=False)
+            M.level([tuple(x) for x in v], g + H - t, BLANK, up=False)
+        if A > 160 and j.near:
+            _ceiling(M, p.buffer(-.35), g + H - t)
         post, top = TRIM, g + H
     inn = p.buffer(-min(0.5, 0.08 * math.sqrt(A)))
     if not inn.is_empty and inn.geom_type == "Polygon":

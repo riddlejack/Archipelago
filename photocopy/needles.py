@@ -16,6 +16,9 @@ DOME, SPIRE, MEASURED = .12, .25, 8  # how far the outline of a crown falls away
 WITH = 80.0  # metres within which a hidden tree goes by those in sight
 
 
+LOW = 2.0  # metres: under that a photo tells no needles from leaves
+
+
 def of(held: list) -> np.ndarray:
     """True for each species of a world's library that has needles."""
     return np.array([any(q in str(name) for q in NEEDLED) for name in held], bool)
@@ -107,7 +110,7 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     if min(has.sum(), (known & ~has).sum()) < 20:  # only one of the two grows here
         return trees, none
     there, tone, n = seen(u, trees, image)
-    there &= known
+    there &= known & (trees[:, 3] > LOW)  # (scrub is dark with its own shade, whatever its leaves)
     if there.sum() < 60:
         return trees, none
     c = u["camera"]
@@ -124,7 +127,7 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
         k = cKDTree(trees[read][:, [0, 2]]).query(spots, 3)[1]
         want[there] = np.where(read[there], ends[there], np.median(ends[read][k], 1)) > SPIRE
     rng = np.random.default_rng(23)
-    rest = np.flatnonzero(known & ~there)
+    rest = np.flatnonzero(known & ~there & (trees[:, 3] > LOW))
     near, k = cKDTree(spots).query(trees[rest][:, [0, 2]], 5, distance_upper_bound=WITH)
     much = np.isfinite(near).sum(1)
     some = much > 2
@@ -132,19 +135,19 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
     want[rest[some]] = want[there][like]
     out, new = trees.copy(), known & (want != has)
     for needled in (True, False):  # the twin of one of the right kind that grows near by and is about as tall
-        to, of_ = np.flatnonzero(new & (want == needled)), np.flatnonzero(known & (has == needled))
+        to, of_ = np.flatnonzero(new & (want == needled)), np.flatnonzero(known & (has == needled) & (trees[:, 3] > 1.5))  # (one the photo has not is a crown on no height)
         if len(to):
             at = lambda i: np.column_stack([trees[i, 0], trees[i, 2], 25 * trees[i, 3]])
             q = min(8, len(of_))
             twin = of_[cKDTree(at(of_)).query(at(to), q)[1].reshape(len(to), -1)[np.arange(len(to)), rng.integers(0, q, len(to))]]
             out[to, 5], out[to, 11] = trees[twin, 5], trees[twin, 11]
-            out[to, 4] = trees[to, 3] * trees[twin, 4] / np.maximum(trees[twin, 3], .5)
+            out[to, 4] = np.maximum(trees[to, 3] * trees[twin, 4] / trees[twin, 3], .7 * trees[to, 4])
     if light:
         by = np.zeros(there.sum())
         for needled in (True, False):
             if (m := want[there] == needled).any():
                 by[m] = tone[there][m] - np.median(tone[there][m])
-        by = np.exp(np.clip(.7 * by, -.45, .4))[:, None]
+        by = np.exp(np.clip(1.2 * by, -.7, .6))[:, None]
         out[there, 6:9] *= by
         out[rest[some], 6:9] *= by[like]
         new[there] = new[rest[some]] = True

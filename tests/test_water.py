@@ -148,6 +148,10 @@ def test_a_bridge_seen_from_above_is_no_gravel_bar():
     assert bar[spit].mean() > .7 and not bar[under & (np.abs(x) < 30)].any()
     w.data["bridges"] = []
     assert water._bars(w, 0, run, [])[under & (np.abs(x) < 30)].any()  # as it was
+    house = lambda x, z: SimpleNamespace(geom=shapely.box(x, z, x + 12, z + 16))
+    w.data["near"] = {"building": [house(s * 60 - 6 + dx * s, z) for s in (-1, 1) for dx in (0, 18, 36, 54) for z in range(-120, 110, 20)]}
+    bar = water._bars(w, 0, run, [])  # and between a town's houses there are no spits at all
+    assert bar is None or not bar.any()
 
 
 def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_finer_survey_gives_it():
@@ -285,3 +289,39 @@ def test_a_broad_river_does_not_leave_through_its_bank():
     along = (-np.sin(way) * 1)[box] * u + np.cos(way)[box] * v
     speed = np.hypot(u, v)
     assert (along[c] / speed[c]).min() > .8
+
+
+def test_a_pool_is_level_and_reaches_in_under_its_fall():
+    """The map drew the pool's edge five metres short of the fall, and the survey a slope of grass between them."""
+    g = Grid(48, 96, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = (np.hypot(x, z - 24) < 19) | (np.abs(x) < 5) & (z > 30)
+    ground = np.where(z < 0, 50.0, np.where(wet, 9.0, 11.0)).astype(np.float32)
+    lev = np.where(wet, 10 + .02 * np.maximum(30 - z, 0), 0).astype(np.float32)
+    sheet = np.zeros((4, 8), np.float32)
+    sheet[:, 1], sheet[:, 7] = [50, 10.6, 50, 10.4], [0, 1, 0, 1]
+    f = dict(foot=[0.0, 10.0, 0.0], way=[0.0, 1.0], wide=16.0, high=40.0, verts=sheet)
+    zero = np.zeros_like(lev)
+    now, level, *_ = water._plunge(g, f, wet, lev, wet.copy(), zero, zero, ground, np.zeros_like(wet), np.zeros_like(lev))
+    under = (np.abs(x) < 7) & (z > 0) & (z < 8)
+    assert not wet[under].all() and now[under].all()
+    near = now & (np.hypot(x, z) < 20)
+    assert np.ptp(level[near]) < .25
+    assert not now[z < -5].any()  # and not up the cliff
+    at = float(np.median(level[near]))
+    assert (sheet[1::2, 1] < at).all() and (sheet[::2, 1] == 50).all() and f["foot"][1] <= at  # the water comes down into it
+
+
+def test_a_bend_is_deep_under_its_outer_bank():
+    n, c = 200, 1.0
+    x, z = np.meshgrid(np.arange(n) - 20.0, np.arange(n) - 20.0)
+    r = np.hypot(x, z)
+    m = (r > 80) & (r < 120)  # forty metres wide, a hundred metres round
+    d = np.where(m, np.minimum(r - 80, 120 - r), 0)
+    for way in (1, -1):  # whichever way it runs
+        deep = water._bends(m, d, np.full(m.shape, 40.0), way * -z / np.maximum(r, 1), way * x / np.maximum(r, 1), c)
+        mid = (x > 30) & (z > 30)
+        assert np.median(deep[mid & (r > 108) & m]) > 1.5 > 1 > np.median(deep[mid & (r < 88) & m])
+    straight = np.abs(x - 80) < 20
+    d = np.where(straight, 20 - np.abs(x - 80), 0)
+    assert np.allclose(water._bends(straight, d, np.full(m.shape, 40.0), np.zeros(m.shape), np.ones(m.shape), c)[60:140], 1, atol=.05)

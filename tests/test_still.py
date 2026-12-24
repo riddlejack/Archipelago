@@ -1,7 +1,12 @@
 """The pictures `photocopy still` takes, with a stand-in for the browser that answers as the page would."""
 
+import os
+import subprocess
 import sys
+import time
 from pathlib import Path
+
+import pytest
 
 from photocopy import still
 
@@ -56,3 +61,21 @@ def test_a_page_that_died_is_opened_again_and_goes_on_where_it_was(tmp_path: Pat
     assert got == [b"\xff\xd8light", b"\xff\xd8heavy", b"\xff\xd8last"]
     got = list(still.take(tmp_path, ["light", "too heavy"], (64, 40), 3, wait=20))
     assert got[0] == b"\xff\xd8light" and "memory" in got[1]
+
+
+def test_whoever_stops_it_stops_its_browser(tmp_path: Path):
+    (tmp_path / "world.json").write_text("{}")
+    b = tmp_path / "browser"
+    b.write_text(f"#!{sys.executable}\nimport os, pathlib, time\npathlib.Path({str(tmp_path / 'pid')!r}).write_text(str(os.getpid()))\ntime.sleep(60)\n")
+    b.chmod(0o755)
+    run = subprocess.Popen([sys.executable, "-c", f"from pathlib import Path; from photocopy import still; list(still.take(Path({str(tmp_path)!r}), ['photo'], (64, 40), 3))"],
+                           env=os.environ | {"PHOTOCOPY_BROWSER": str(b)}, cwd=Path(__file__).parents[1])
+    pid = tmp_path / "pid"
+    for _ in range(200):
+        if pid.exists() and pid.read_text():
+            break
+        time.sleep(.05)
+    run.terminate()
+    assert run.wait(15) == 143
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(pid.read_text()), 0)

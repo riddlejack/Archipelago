@@ -10,10 +10,12 @@ import { Fn, If, attribute, cos, dot, faceDirection, float, floor, fract, int, i
 import { lampLight } from './lamplight';
 import { Area, type Site } from './doings-site';
 import { Cells, PAVING, along, hash, type At } from './roads';
+import { GRAVEL, SAND } from './plant-ground';
 import { byHour } from './traffic';
-import { EDGE, crushAt, type CrushDoc } from './crush';
+import { BARE, EDGE, crushAt, type CrushDoc } from './crush';
 import type { Walk } from './walks';
 import { TOP } from './brolly';
+import { Leaflets } from './leaflets';
 import { opens } from './person-dress';
 import { thicket } from './person-look';
 import type { Style, ThrongDoc } from './folk';
@@ -32,7 +34,7 @@ const CELL = 9, FACES = 420, CAST = 60;
 const COMING = 1.6, GOING = 0.7;
 const FENCE = 2.3, CHAIR_REACH = 48, CHAIRS = 4000;
 /** What somebody there does, by number: 0 stands as they always would, then the ways of sitting, then what else those do who stand. */
-const SITS: Doable[] = ['sit', 'sitFold', 'sitKnees', 'sitLean', 'sitPhone', 'sitCross', 'sitRead', 'sitTalkL', 'sitTalkR'], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'photoHigh', 'pray', 'phone', 'hip', 'point', 'left', 'right'], WAYS = [undefined, ...SITS, ...STANDS];
+const SITS: Doable[] = ['sit', 'sitFold', 'sitLap', 'sitRest', 'sitKnees', 'sitLean', 'sitPhone', 'sitCross', 'sitRead', 'sitTalkL', 'sitTalkR'], STANDS: Doable[] = ['photo', 'shade', 'clasped', 'talk', 'crossed', 'wave', 'behind', 'photoHigh', 'pray', 'phone', 'hip', 'point', 'left', 'right'], WAYS = [undefined, ...SITS, ...STANDS];
 const sits = (w: number): boolean => w > 0 && w <= SITS.length, way = (a: Doable): number => WAYS.indexOf(a);
 /** one of these by weight */
 const weigh = <T>(l: [T, number][], q: number): T => { let t = q * l.reduce((s, [, w]) => s + w, 0); for (const [a, w] of l) if ((t -= w) < 0) return a; return l[0][0]; };
@@ -44,7 +46,7 @@ const GRAVE: [number, number][] = [[way('sit'), 2.4], [way('sitFold'), 3], [way(
 /** What those have on who sit at the head of the steps. Among priests there are bishops, and clergy who only attend. */
 export const stageWear = (docs: readonly ThrongDoc[]): Style[] => [...new Set(docs.flatMap((d) => d.stage?.wear ?? []).flatMap((w): Style[] => (w === 'vestment' ? ['vestment', 'bishop', 'choir'] : [w])))];
 /** in robes: as they were laid */
-const ROBED: [number, number][] = [[way('sitFold'), 1], [way('sitKnees'), 1]];
+const ROBED: [number, number][] = [[way('sitLap'), 1], [way('sitRest'), 1]];
 
 /** the same for one in a row: now and then a word with whoever sits beside */
 const pairs = (luck: number, seat: number, own: number): number => (luck < 0.10 ? way(seat & 1 ? 'sitTalkR' : 'sitTalkL') : weigh(GRAVE, own));
@@ -209,10 +211,10 @@ export class Throng {
   here = 0; size = 0;
   private readonly all: Held[] = [];
   private readonly mid: Crowd;
-  private readonly far: Part; private readonly last: Part;
+  private far!: Part; private last!: Part;
   /** What throws the crowd's shadows: its plainest figures, for each of the sun's maps those who stand where it is used. The third map is kept from frame to frame
    *  (kept-shadow.ts), so that one is chosen anew only when the eye has gone some way or turned. In the fourth nobody is broader than a pixel. */
-  private readonly casts: Part[] = [];
+  private casts: Part[] = [];
   private readonly maps: SunMaps | null;
   private readonly stood = { at: new THREE.Vector3(1e9, 0, 0), way: new THREE.Vector3(), shape: -1 };
   /** goes up when others throw shadows into the third map */
@@ -227,6 +229,7 @@ export class Throng {
   private readonly sunAt = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
   private readonly sunlight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   private frame = 0;
+  private readonly leaflets: Leaflets | null;
   private stale = true;
   /** The rows of the faces in this crowd, which are never given to anybody else. */
   private readonly faces: { as: PersonAt[]; row: number; full: boolean; /** what is on their head, told by kind and colour */ hat: string; /** the same in the rain, how hard it has to fall for that, and whether under an umbrella */ wet: number; opens: number; brolly: boolean; /** standing and sitting under it */ under?: [PersonAt, PersonAt] }[] = [];
@@ -238,18 +241,26 @@ export class Throng {
   /** how many of them are here for something, and how many only stand about */
   bidden = 0; loose = 0;
 
-  constructor(docs: ThrongDoc[], private readonly people: People, private readonly site: Site, hour: number, private readonly sun?: THREE.Light & { shadow?: unknown }, crush: CrushDoc[] = [], walks: Walk[] = []) {
+  constructor(private readonly docs: ThrongDoc[], private readonly people: People, private readonly site: Site, private readonly sun?: THREE.Light & { shadow?: unknown }) {
     this.seats = docs.length > 0;
+    this.leaflets = this.seats ? new Leaflets(people) : null;
+    if (this.leaflets) this.group.add(this.leaflets.mesh);
     this.maps = sun?.shadow instanceof SunMaps ? sun.shadow : null;
     this.mid = people.crowd(MIDS);
+  }
+
+  /** Dress them and find each a place; it can be put down at every `yield` (breath.ts). */
+  *gather(hour: number, crush: CrushDoc[] = [], walks: Walk[] = []): Generator<void, void> {
+    const { docs, people } = this;
     for (let i = 0, k = 0; i < FACES; k++) {
       const seed = 90001 + k * 37;
       // nobody comes to this in bathing things
       if (k < FACES * 3 && /Bare|Swim/.test(people.who(seed).wears.top)) continue;
       i++;
-      const child = hash(k, 7) < 0.06;
+      const child = hash(k, 7) < 0.10;
       // a bag across the chest, for a third of them: one comes for hours
       this.face({ seed, child, strap: !child && i % 3 === 0 });
+      yield;
     }
     for (const wear of stageWear(docs)) {
       this.cast.set(wear, this.faces.length);
@@ -272,10 +283,12 @@ export class Throng {
     });
     [this.far, this.last] = parts;
     this.casts = parts.slice(2);
-    for (const d of docs) this.lay(d);
+    yield;
+    for (const d of docs) { this.lay(d); yield; }
     this.bidden = this.size;
     if (crush.some((c) => c.stand > 0)) this.mill(crush, walks);
     this.loose = this.size - this.bidden;
+    yield;
     this.hour(hour);
   }
 
@@ -319,7 +332,7 @@ export class Throng {
   /** Somebody who is here many times over, in everything they might be doing. */
   private face(wish: Partial<PersonAt> & { seed: number }): void {
     const who = this.people.who(wish.seed, wish), robe = /vestment|bishop|choir/.test(wish.wear ?? '');
-    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: wish.free || (sits(w) ? who.prop !== 'crossbody' || undefined : undefined), laid: !robe ? undefined : act === 'sitFold' ? 'Fold' : act === 'sitKnees' ? 'Knees' : undefined, same: true }));
+    const as = WAYS.map((act, w): PersonAt => ({ x: 0, y: 0, z: 0, yaw: 0, speed: 0, phase: 0, ...wish, act, free: wish.free || (sits(w) ? who.prop !== 'crossbody' || undefined : undefined), laid: !robe ? undefined : act === 'sitLap' ? 'Lap' : act === 'sitRest' ? 'Rest' : undefined, same: true }));
     if (this.seats) for (const w of robe ? ROBED : [[way('sit')]]) this.people.keep(as[w[0]]);
     this.faces.push({ as, row: this.people.keep(as[0]), full: /handbag|shopping|umbrella|tote/.test(who.prop), hat: who.wears.hat === 'none' ? '' : `${who.wears.hat} ${who.row[17]}`, wet: -1, opens: opens(wish.seed), brolly: false });
   }
@@ -453,7 +466,8 @@ export class Throng {
     const { site } = this, G = 1.3, ways = new Cells<{ x: number; z: number; r: number }>(4), a: At = { x: 0, z: 0, dx: 0, dz: 0 };
     for (const w of walks) if (w.crush) for (let s = 0; s <= w.len; s += 0.8) { along(w, s, a); ways.add(a.x, a.z, { x: a.x, z: a.z, r: Math.min(1.5, Math.max(0.5, w.half * 0.6)) }); }
     const noise = (x: number, z: number, m: number): number => { const u = x / m, v = z / m, i = Math.floor(u), j = Math.floor(v), s = (t: number): number => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900 + m); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
-    const open = (x: number, z: number): boolean => site.terrain.classAt(x, z) === PAVING && !site.plan.solid(x, z);
+    const level = (x: number, z: number): boolean => { const y = site.terrain.height(x, z); return Math.abs(site.terrain.height(x + 1, z) - y) < 0.35 && Math.abs(site.terrain.height(x, z + 1) - y) < 0.35; };
+    const bare = crush.some((c) => c.bare), open = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return (c === PAVING || ((c === SAND || c === GRAVEL || (c === BARE && bare)) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
     const maps = new Map<CrushDoc, { map: Map<string, number[]>; n: number }>(), done = new Set<string>();
     for (const c of crush) {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];
@@ -701,13 +715,14 @@ export class Throng {
     for (const { c, i } of near) {
       const l = (c.people ??= Array.from({ length: c.n }, (_, i): PersonAt => { const o = i * WHO, w = c.who, p = this.faces[w[o + 4]].as[w[o + 5]]; return { ...p, x: w[o], y: w[o + 1], z: w[o + 2], yaw: w[o + 3], glance: looks(w[o + 5], w[o + 6]), thick: w[o + 7] }; }));
       const p = this.wet(c.who[i * WHO + 4]) ? this.raised(c, i) : l[i];
-      p.x = c.who[i * WHO]; p.z = c.who[i * WHO + 2]; // (they may have made room for the eye, street.ts)
+      p.x = c.who[i * WHO]; p.y = c.who[i * WHO + 1]; p.z = c.who[i * WHO + 2]; // (they may have made room for the eye, street.ts)
       out.push(p);
       (close.get(c) ?? close.set(c, new Set()).get(c)!).add(i);
     }
     // the rest stay as they are for as long as nothing has moved; now and then they shift their weight
     if (!moved && ++this.frame % 9) return;
     this.stale = false;
+    this.leaflets?.show(near.map(({ d, c, i }) => ({ d, p: c.people![i] })), time);
     seen.sort((p, q) => p.d - q.d);
     let m = 0, chairs = 0;
     const n2 = [0, 0], into = [far, last].map((q) => q.at.map((q) => q.array as Float32Array));

@@ -4,31 +4,53 @@ import * as THREE from 'three/webgpu';
 import { Break, If, Loop, abs, clamp, dot, float, floor, fract, int, log2, max, min, mix, oneMinus, select, sin, smoothstep, step, texture, uniformArray, vec2 } from './nodes';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
+import { OWN, REST, clothed } from './grass-colour';
 import { chance, dice } from './pick';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
 
-const KINDS = 17, BANK = 16; // surface.py's sixteen, and the raw face of a bank that a river has cut
+const KINDS = 18, BANK = 16, VERGE = 17; // surface.py's sixteen, the raw face of a bank that a river has cut, and a road's shoulder
 const STEPS = 8, DEEP = 0.0032; // metres a pixel covers, under which there is depth
 
 /** What a spot looks like: its colour as a share of the usual one, how it leans across and along, how rough, how high (0 to 1), whether the sun gets
  *  to it, and the square's own usual colour. */
 export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
-export class Floor {
-  /** a row for each kind of ground and one for a bank's sheer, as many of how dark it lies under its grass, then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
-  private readonly known: N;
-  private readonly banks: boolean;
+/** Where a lawn is walked on: from the noise `n1` over 7.3 m and `n2` over 1.1 m (WALKED says where they are read). The turf thins there and the earth shows. */
+export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
+export const WALKED = { wide: 7.3, on: 0.4, fine: 1.1 };
 
-  /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears; under `bank` the same for the raw face of a bank */
+export class Floor {
+  /** a row for each kind of ground and one for a bank's sheer, as many of how dark it lies under its grass and how grey that is, as many of what grass that is (`clothed`), then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
+  private readonly known: N;
+  private readonly under: THREE.Vector4[];
+  private readonly grass: THREE.Vector4[];
+  private readonly banks: boolean;
+  /** whether the gravel beside its roads is another than that of its rivers and tracks */
+  readonly verges: boolean;
+
+  /** `of`: by kind of ground (surface.py's number) the square on most of it, the one in patches, the share of that, how much of its own colour it wears; under `bank` the same for the raw face of a bank, under `verge` for a road's shoulder */
   constructor(private readonly set: Surfaces, of: Record<string, [string, string, number, number]>, private readonly sun: N, sward: number[][] = []) {
     this.banks = !!of.bank;
-    const rows = Array.from({ length: KINDS }, (_, c) => { const r = of[c === BANK ? 'bank' : c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
+    this.verges = !!of.verge;
+    const rows = Array.from({ length: KINDS }, (_, c) => { const r = of[c === BANK ? 'bank' : c === VERGE ? 'verge' : c]; return r ? new THREE.Vector4(set.at(r[0]), set.at(r[1]), r[2], r[3]) : new THREE.Vector4(-1, -1, 0, 0); });
     const usual = set.list.flatMap((q) => q.sizes.map(() => q.colour));
     set.second.forEach((to, i) => { usual[to] = usual[i]; });
-    this.known = uniformArray([...rows, ...rows.map((_, c) => new THREE.Vector4(1 - 0.5 * Math.min(1, sward[c]?.[1] ?? 0) ** 1.5, 0, 0, 0)), ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
+    this.grass = rows.map(() => new THREE.Vector4());
+    this.under = rows.map(() => new THREE.Vector4());
+    this.grown(sward);
+    this.known = uniformArray([...rows, ...this.under, ...this.grass, ...set.metres.flatMap((m, i) => [new THREE.Vector4(m, set.depth[i], set.rough[i], 0), new THREE.Vector4(...usual[i], 0)])], 'vec4');
   }
+
+  /** Which grass stands on each kind of ground (plants.py's swards), now or in another month. */
+  grown(sward: number[][]): void {
+    this.under.forEach((v, c) => v.set(1 - 0.5 * Math.min(1, sward[c]?.[1] ?? 0) ** 1.5, sward[c]?.[8] ?? 0, 0, 0));
+    this.grass.forEach((v, c) => { const s = sward[c]; v.set(s?.[0] ?? 0, s?.[1] ?? 0, s?.[9] ?? OWN[c] ?? REST, s?.[6] ?? 0); });
+  }
+
+  /** The colour of this kind of ground with its grass on it, from too far off for tufts (grass-colour.ts). */
+  clothed(cls: N, seen: N, down: N): N { return clothed(seen, this.known.element(int(cls).add(KINDS * 2)), this.known.element(int(cls).add(KINDS)).y, down); }
 
   /** 1 where this kind of ground is laid with these squares. */
   lies(cls: N): N { return step(0, this.known.element(int(cls)).x); }
@@ -42,7 +64,7 @@ export class Floor {
     // which of the two squares: patches a metre or three wide with crumbled edges
     const n1 = texture(noiseTexture(), xz.div(6.7)).level(0).toVar(), n2 = texture(noiseTexture(), xz.div(1.3).add(0.37)).level(0).toVar();
     const which = step(n1.g.mul(0.62).add(n2.b.mul(0.38)), row.z.sub(0.5).mul(0.62).add(0.5));
-    const id = int(select(which.greaterThan(0.5), row.y, row.x)).toVar(), F = this.known.element(id.mul(2).add(KINDS * 2)).toVar();
+    const id = int(select(which.greaterThan(0.5), row.y, row.x)).toVar(), F = this.known.element(id.mul(2).add(KINDS * 3)).toVar();
     // the square starts somewhere else in every patch, and between two of them the higher lies on top
     const k = n1.r.mul(9).add(n2.r.mul(0.5)).toVar(), k0 = floor(k).toVar();
     const start = (q: N) => fract(sin(vec2(q.mul(12.9898), q.mul(78.233))).mul(43.7)).toVar();
@@ -91,7 +113,7 @@ export class Floor {
       lit.assign(mix(float(1), lit, smoothstep(DEEP * 0.8, DEEP * 0.4, near)));
     });
     // the picture's own way up is away from z
-    return { tint: r.tint, lean: vec2(r.slope.x.negate(), r.slope.y).toVar(), rough: F.z, high: r.h, lit, own: this.known.element(id.mul(2).add(KINDS * 2 + 1)).rgb.toVar() };
+    return { tint: r.tint, lean: vec2(r.slope.x.negate(), r.slope.y).toVar(), rough: F.z, high: r.h, lit, own: this.known.element(id.mul(2).add(KINDS * 3 + 1)).rgb.toVar() };
   }
 
   /** Where the square starts anew: the other of the two as well, the higher on top. */
@@ -104,6 +126,9 @@ export class Floor {
       r.h.assign(mix(q.h, r.h, w));
     });
   }
+
+  /** What gravel is laid with beside a road (`by`: 1 there). */
+  verge(cls: N, by: N): N { return select(abs(cls.sub(7)).lessThan(0.5).and(by.greaterThan(0.5)), float(VERGE), cls); }
 
   /** What a steep piece of this ground is laid with. */
   bank(cls: N): N { return this.banks ? select(cls.lessThan(0.5), float(BANK), cls) : cls; }

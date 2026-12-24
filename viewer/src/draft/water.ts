@@ -16,7 +16,7 @@ const PURE = [0.35, 0.06, 0.02], CLEAR: Record<string, Rgb> = { sea: [0.006, 0.0
 const RUNS = new Set(['river', 'stream', 'canal', 'tidal_channel', 'ditch', 'drain', 'brook']);
 const NOT = new Set(['physical', 'spring', 'waterfall', 'wastewater', 'human_made/fish_pass']);
 
-export type Water = Part & { shore: Shore | null; /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
+export type Water = Part & { shore: Shore | null; /** the middle square's banks, and how high its water stands */ far: Pick<Shore, 'banks' | 'wet' | 'level'> | null; /** a ring's cells that lie under water */ wet: (Uint8Array | null)[]; line: string };
 
 /** From the colour seen looking down: what the deep water sends back, and what a metre of it takes (water.py's `optics`). */
 function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
@@ -27,6 +27,20 @@ function optics(seen: ArrayLike<number>): { back: number[]; takes: number[] } {
 const median = (a: number[]): number => a.sort((p, q) => p - q)[a.length >> 1] ?? 0;
 const quantile = (a: number[], f: number): number => a.sort((p, q) => p - q)[Math.floor((a.length - 1) * f)] ?? 0;
 const tagOf = (s: Shape): string => String(s.props.subtype ?? s.props.class ?? 'water');
+/** A town's drinking water, kept up on a hill in a tank with a lid: the map has it as a lake, and nobody there sees any water. */
+export function lidded(plot: Plot, s: Shape): boolean {
+  if (s.kind !== 3) return false;
+  const tags = told<Record<string, string>>(s.props, 'source_tags') ?? {}, reservoir = /^(reservoir|water_storage)$/;
+  if (/^(yes|roof)$/.test(tags.covered ?? '') || tags.location === 'underground') return true;
+  if (plot.living === 'country' || !(reservoir.test(String(s.props.class ?? '')) || reservoir.test(tags.water ?? ''))) return false;
+  const p = s.p[0];
+  let x = 0, z = 0;
+  for (let i = 0; i < p.length; i += 2) { x += p[i] / (p.length / 2); z += p[i + 1] / (p.length / 2); }
+  if (Math.abs(turn(p)) / 2 > 3e4 || Math.max(Math.abs(x), Math.abs(z)) > plot.lands[1].half * 0.8) return false;
+  const rim: number[] = [], round: number[] = [];
+  for (let i = 0; i < p.length; i += 2) { const l = Math.hypot(p[i] - x, p[i + 1] - z) || 1, out = 1 + 80 / l; rim.push(plot.ground(p[i], p[i + 1])); round.push(plot.ground(x + (p[i] - x) * out, z + (p[i + 1] - z) * out)); }
+  return median(rim) - median(round) > 2.5; // (a pond lies in a dip)
+}
 /** How broad a stream is that the map has as a line. */
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 
@@ -79,7 +93,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     const ring = strip(q, w / 2);
     if (ring) bodies.push({ name: null, kind: 'river', runs: true, sea: false, parts: [{ p: [ring], ring: 0 }], area: (w * p.length) / 2, level: 0 });
   }
-  if (!bodies.length && !sheer) return { files, doc: {}, wet, line: '', shore: null };
+  if (!bodies.length && !sheer) return { files, doc: {}, wet, line: '', shore: null, far: null };
 
   // ---- which cells are wet, whose they are, and at what level
   const doc: WaterDoc = { bodies: [], wind, maps: [], reach: FAR, ...(sheer ? { falls: sheer } : {}) }, pos: number[] = [], idx: number[] = [], who: number[] = [], runLevel: (Float32Array | null)[] = [null, null, null], seaCells: (Uint8Array | null)[] = [null, null, null], fresh = [false, false, false];
@@ -108,7 +122,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     }
     if (!any) continue;
     list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && !b.level) b.level = +quantile(sums[i], 0.25).toFixed(2); });
-    if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < 4e5 && sums[num.get(b)! - 1].length));
+    if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < (sea ? 2e6 : 4e5) && sums[num.get(b)! - 1].length), sea ? seaAt : NaN);
     // a river's surface: the lowest of the ground across it, made even along it
     if (run.some(Boolean)) {
       const low = new Float32Array(n * n), sum = new Float32Array(n * n), reach = Math.max(1, Math.round((r ? 24 : 7) / l.cell));
@@ -158,7 +172,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
   if (sea) for (let o = 0; o < out.length; o++) if (out[o]) l3.h[o] = Math.min(l3.h[o], seaAt - drop(((o % l3.n) + 0.5) * l3.cell - l3.half, (Math.floor(o / l3.n) + 0.5) * l3.cell - l3.half) - 30);
 
   // ---- a sheet for each, in pieces small enough to bend with a river
-  const look = (b: Body): { back: number[]; takes: number[] } => {
+  const look = (b: Body, ...or: Body[]): { back: number[]; takes: number[] } => {
     if (b.kind === 'pool') return { back: [0.016, 0.115, 0.15], takes: [0.35, 0.05, 0.02] };
     const got: number[][] = [[], [], []];
     for (const s of sats) {
@@ -169,6 +183,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
         for (let i = a + 2, step = Math.max(1, (e - a) >> 5); i <= e - 2 && got[0].length < 4000; i += step) { const o = (j * s.n + i) * 3, x = (i + 0.5) * c - s.half; if (s.rgb[o] >= 0 && within(p, x, z - 2 * c) && within(p, x, z + 2 * c)) for (let k = 0; k < 3; k++) got[k].push(s.rgb[o + k]); }
       });
     }
+    if (got[0].length <= 12 && or.length) return look(or[0], ...or.slice(1));
     return optics(got[0].length > 12 ? got.map(median) : CLEAR[b.kind] ?? CLEAR.lake);
   };
   const running = still.filter((b) => b.runs), near0 = (b: Body): number => Number(b.parts.some((q) => q.ring === 0)),
@@ -191,7 +206,8 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
       });
     }
   };
-  if (running.length) { const big = running[0]; doc.bodies.push({ name: big.name, kind: 'river', level: null, area: Math.round(running.reduce((s, b) => s + b.area, 0)), ...look(big), fetch: Math.min(3, Math.sqrt(big.area) / 1000) }); for (const b of running) sheet(b, 0); }
+  // running water is one body, and has the colour of what flows here, not of a broader river two valleys on
+  if (running.length) { const ringOf = (b: Body): number => Math.min(...b.parts.map((q) => q.ring)), big = running[0], here = [...running].sort((p, q) => ringOf(p) - ringOf(q) || q.area - p.area).slice(0, 12); doc.bodies.push({ name: big.name, kind: 'river', level: null, area: Math.round(running.reduce((s, b) => s + b.area, 0)), ...look(here[0], ...here.slice(1)), fetch: Math.min(3, Math.sqrt(big.area) / 1000) }); for (const b of running) sheet(b, 0); }
   for (const b of rest) { doc.bodies.push({ name: b.name, kind: b.kind === 'pool' ? 'human_made' : 'lake', level: b.level, area: Math.round(b.area), ...look(b), fetch: +(Math.min(12, Math.sqrt(b.area) / 1000) * 0.7).toFixed(4) }); sheet(b, doc.bodies.length - 1); }
   if (pos.length) { doc.position = 'w_pos.gzb'; doc.index = 'w_idx.gzb'; doc.body = 'w_body.gzb'; files['w_pos.gzb'] = new Float32Array(pos); files['w_idx.gzb'] = new Uint32Array(idx); files['w_body.gzb'] = new Uint8Array(who); }
   if (sea) {
@@ -199,9 +215,10 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     doc.sea = { level: +seaAt.toFixed(2), back: c.back, takes: c.takes, ...o, surf: null };
   }
   const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 400 ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
+  const outer = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 4000 ? [] : b.parts.filter((q) => q.ring === 1).flatMap((q) => q.p))), far = wet[1] && outer.length ? { banks: outer, wet: wet[1], level: stillLevel[1] } : null;
   // (told while the draft is made: what one can walk to, not the lakes beyond the hills)
   const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
-  return { files, wet, shore, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : few ? `${few} without a name` : 'None close by' };
+  return { files, wet, shore, far, doc: { water: doc, ocean: sea ? { level: +seaAt.toFixed(2) } : null }, line: names.length ? names.join(', ') : few ? `${few} without a name` : 'None close by' };
 }
 
 const nearSea = (own: Uint8Array, o: number, n: number): boolean => { const i = o % n, j = Math.floor(o / n); for (const r of [6, 16, 30]) for (const [a, b] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) { const q = i + a, k = j + b; if (q >= 0 && k >= 0 && q < n && k < n && own[k * n + q]) return true; } return false; };
@@ -271,8 +288,9 @@ function open_(p: Float64Array, over: Uint8Array, gentle: (x: number, z: number)
   return any ? out : [p];
 }
 
-/** A town's canals are one water, which the map cuts up at every bridge: pieces that all but touch stand at one level. */
-function evened(list: Body[]): void {
+/** A town's canals are one water, which the map cuts up at every bridge: pieces that all but touch stand at one level.
+ *  By the sea they are docks and marinas, which are the sea's own water. */
+function evened(list: Body[], seaAt: number): void {
   const done = new Set<Body>(), at = list.map((b) => b.parts.filter((q) => q.ring === 0).flatMap((q) => { const o: number[] = [], p = q.p[0]; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]), n = Math.max(1, Math.ceil(d / 8)); for (let k = 0; k < n; k++) o.push(p[i] + ((p[j] - p[i]) * k) / n, p[i + 1] + ((p[j + 1] - p[i + 1]) * k) / n); } return o; }));
   const touch = (a: number[], b: number[]): boolean => { for (let i = 0; i < a.length; i += 2) for (let j = 0; j < b.length; j += 2) if (Math.abs(a[i] - b[j]) < 28 && Math.abs(a[i + 1] - b[j + 1]) < 28) return true; return false; };
   for (const first of list) {
@@ -284,7 +302,7 @@ function evened(list: Body[]): void {
     const l = all.map((b) => [b.level, Math.sqrt(b.area)]).sort((a, b) => a[0] - b[0]);
     let left = l.reduce((s, q) => s + q[1], 0) * 0.35;
     const level = l.find((q) => (left -= q[1]) <= 0)![0];
-    for (const b of all) b.level = level;
+    for (const b of all) b.level = Math.abs(level - seaAt) < 1.8 ? +seaAt.toFixed(2) : level;
   }
 }
 

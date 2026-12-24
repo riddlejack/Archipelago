@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -15,20 +15,26 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
 const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT], CROWD = 100;
+/** those of them that stand up side by side like fingers, and don't spread into a fan */
+const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
-const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS];
+const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL];
 let slots = new Map<number, number>();
 /** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
 export const anew = (): void => { slots = new Map(); };
 /** Cells from here on are pictures out of the library (library/make/brush.py), and not drawn here. */
 const LIBRARY = 1000;
-const shelf: [ImageBitmap, number][] = [];
+const shelf: [ImageBitmap, number, boolean][] = [];
 /** and the twigs among them have a picture of many too, whose cell is this much higher */
 const THRONG = 5000, twigs: number[] = [];
+/** pictures of ferns, which run together as the drawn feathers do */
+const fronds: number[] = [];
+/** How a library kind holds its twigs: every way, up like fingers, or as a fern's fronds. */
+export type Held = 'any' | 'up' | 'fern';
 /** Put a library file's pictures at hand, two twigs and maybe a truss side by side: the cells they are now. */
-export function shelve(b: ImageBitmap): number[] {
-  const cells = Array.from({ length: Math.round((b.width / b.height) * 2) }, (_, i) => LIBRARY + shelf.push([b, i]) - 1);
-  twigs.push(...cells.slice(0, 2));
+export function shelve(b: ImageBitmap, held: Held = 'any'): number[] {
+  const cells = Array.from({ length: Math.round((b.width / b.height) * 2) }, (_, i) => LIBRARY + shelf.push([b, i, held === 'up']) - 1);
+  (held === 'fern' ? fronds : twigs).push(...cells.slice(0, 2));
   return cells;
 }
 /** Where on the sheet a cell's (s, t) lies: s across from -1 to 1, t up from 0 to 1. */
@@ -62,14 +68,14 @@ type G = OffscreenCanvasRenderingContext2D;
 const grey = (v: number, warm = 0) => `rgb(${v * (1 + warm)},${v},${v * (1 - warm)})`;
 
 /** What is to be drawn: which cell where, and the pictures at hand. */
-export interface SheetAsk { slots: Map<number, number>; shelf: [ImageBitmap, number][] }
-export const sheetAsk = (): SheetAsk => ({ slots, shelf });
+export interface SheetAsk { slots: Map<number, number>; shelf: [ImageBitmap, number, boolean][]; fronds: number[] }
+export const sheetAsk = (): SheetAsk => ({ slots, shelf, fronds });
 /** how many rows of cells it has, and its size */
 export const sheetSize = (cells = slots.size) => { const rows = Math.max(1, Math.ceil(cells / COLS)); return { rows, W: COLS * CELL, H: rows * CELL }; };
 
 /** The sheet as pixels, each smaller copy after it: rgb = light and hue over the leaf's own colour (half is 1), a = leaf. And `lean`: how each leaf
  *  of a library picture lies on its card, right and up, and how it shines; what is drawn here lies flat. A worker does it (aside-jobs.ts). */
-export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typeof copies>; lean: Uint8Array<ArrayBuffer> } {
+export function sprayPixels({ slots, shelf, fronds }: SheetAsk): { sheet: ReturnType<typeof copies>; lean: Uint8Array<ArrayBuffer> } {
   const { W, H } = sheetSize(slots.size), g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g.lineCap = 'round';
   g.lineJoin = 'round';
@@ -81,7 +87,7 @@ export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typ
     draw(g, cell, mulberry(21 + cell * 31), shelf);
     g.restore();
   }
-  const sheet = copies(new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), W, H, slots);
+  const sheet = copies(new Uint8Array(g.getImageData(0, 0, W, H).data.buffer), W, H, slots, [...FEATHERS, ...fronds]);
   const g2 = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!;
   g2.fillStyle = 'rgb(128,128,0)';
   g2.fillRect(0, 0, W, H);
@@ -93,8 +99,8 @@ export function sprayPixels({ slots, shelf }: SheetAsk): { sheet: ReturnType<typ
 }
 
 /** Half as large each time, no cell bleeding into the next, and each with the share of leaf that the drawing has. */
-function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<number, number>): { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] {
-  const cells = slots.size, out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = FEATHERS.map((c) => slots.get(c));
+function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<number, number>, light: number[]): { data: Uint8Array<ArrayBuffer>; width: number; height: number }[] {
+  const cells = slots.size, out = [{ data: base, width: W, height: H }], CUT = 0.34 * 255, whole: number[] = [], feathers = light.map((c) => slots.get(c)), airy = new Set(light.filter((c) => c === BRACKEN || c >= LIBRARY).map((c) => slots.get(c)));
   for (let k = 0; k < cells; k++) { // the gaps take the leaves' mean colour, so that edges don't darken
     const x0 = (k % COLS) * CELL, y0 = Math.floor(k / COLS) * CELL, sum = [0, 0, 0, 0];
     let on = 0;
@@ -121,7 +127,7 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
     }
     // small enough and even a thin spray has to stay a mark on the screen
     if (n >= 4) for (let k = 0; k < cells; k++) {
-      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (k === slots.get(BRACKEN) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
+      const edge = outline.get(k), shut = Math.min(1, Math.max(0, 1.6 - n / 53)) * (airy.has(k) ? 0.45 : 1); // three dots from leaflet to leaflet: half shut; one and a half: one leaf
       if (edge && shut) {
         const f = CELL / n;
         for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
@@ -169,11 +175,12 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
   }
   if (cell >= CROWD) {
     // (unlike in size and out of line, or they close to one smooth fan)
-    const at = [[-14, -136], [24, -122], [-56, -100], [58, -84], [-22, -100], [16, -88], [-74, -52], [72, -40], [-38, -62], [40, -54], [0, -62], [-46, -18], [38, -14], [-4, -24]].map(([x, y]) => [x + (r() - 0.5) * 22, y + (r() - 0.5) * 26, x / 95 + (r() - 0.5) * 0.4, 0.24 + r() * 0.19]).reverse(); // the tips last, for they stand in the light
+    const upright = cell >= THRONG ? shelf[cell - THRONG - LIBRARY]?.[2] : UPRIGHT.includes(cell - CROWD);
+    const at = upright ? Array.from({ length: 17 }, (_, i) => { const x = ((i * 0.618) % 1 - 0.5) * 176, t = r() ** 0.8; return [x, -8 - t * (150 - Math.abs(x) * 0.7), x / 260 + (r() - 0.5) * 0.34, 0.26 + r() * 0.16]; }).sort((p, q) => p[1] - q[1]) : [[-14, -136], [24, -122], [-56, -100], [58, -84], [-22, -100], [16, -88], [-74, -52], [72, -40], [-38, -62], [40, -54], [0, -62], [-46, -18], [38, -14], [-4, -24]].map(([x, y]) => [x + (r() - 0.5) * 22, y + (r() - 0.5) * 26, x / 95 + (r() - 0.5) * 0.4, 0.24 + r() * 0.19]).reverse(); // the tips last, for they stand in the light
     g.strokeStyle = grey(52, 0.12); g.lineWidth = 2; // the twigs that hold them
     for (const [x, y] of at) { g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(x * 0.25, y * 0.7, x, y); g.stroke(); }
     for (const [x, y, a, k] of at) {
-      over(x + Math.sin(a) * 90 * k, y - 110 * k, 165 * k, 0.62); // each stands before the last, and shades it
+      over(x + Math.sin(a) * 90 * k, y - 110 * k, 165 * k, upright ? 0.36 : 0.62); // each stands before the last, and shades it
       g.save(); g.translate(x, y); g.rotate(a); g.scale(k * (r() < 0.5 ? -1 : 1), k);
       draw(g, cell - (cell >= THRONG ? THRONG : CROWD), r, shelf);
       g.restore();
@@ -361,10 +368,18 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         }
       }
       break;
-    case LAVENDER: // a bare stalk and a tight spike of small flowers at the end of it, one ring a little below the rest
+    case LAVENDER: // a bare stalk, and at its end whorl over whorl of small ribbed cups, a floret open here and there, one whorl a little below the rest
       for (const [a, L] of [[-0.20, 214], [0.02, 246], [0.24, 204]]) {
-        const [ex, ey] = twig(0, 0, a, L, 3, 84);
-        for (const t of [0.60, 0.70, 0.735, 0.77, 0.805, 0.84, 0.875, 0.91, 0.945, 0.98]) for (const s of [-1, 1, -0.3, 0.4]) { g.fillStyle = grey(92 + r() * 86); g.beginPath(); g.ellipse(ex * t + s * 8.5, ey * t + (r() - 0.5) * 4, 6, 5, s * 0.8, 0, 7); g.fill(); }
+        const [ex, ey] = twig(0, 0, a, L * 0.97, 2.2, 84), rings = [0.58, 0.70, 0.74, 0.775, 0.81, 0.845, 0.88, 0.915, 0.95, 0.98];
+        rings.forEach((t, i) => {
+          const wide = (i === 0 ? 0.7 : 1 - 0.55 * Math.max(0, (t - 0.80) / 0.18) ** 1.4) * (0.85 + r() * 0.3), x = ex * t, y = ey * t;
+          over(x, y + 5, 13, 0.55); // each whorl shades the one under it
+          for (let q = 0; q < 7; q++) {
+            const u = (q / 6 - 0.5) * 2 * (0.9 + r() * 0.2), b = a + u * 0.95, px = x + u * 4.4 * wide, py = y + Math.abs(u) * 2.2 + (r() - 0.5) * 2.4, l = (7.5 + r() * 3) * (0.7 + 0.3 * wide);
+            leaf(px, py, b, l, 2.5, 66 + r() * 60 + (1 - Math.abs(u)) * 14, 0, 0.75, 0.8);
+            if (r() < 0.30) { const fx = px + Math.sin(b) * l, fy = py - Math.cos(b) * l; g.fillStyle = grey(168 + r() * 60); for (let w = 0; w < 4; w++) { g.beginPath(); g.ellipse(fx + Math.cos(w * 1.571 + b) * 1.7, fy + Math.sin(w * 1.571 + b) * 1.5, 1.5, 1.2, w * 1.571 + b, 0, 7); g.fill(); } }
+          }
+        });
       }
       break;
     case TUFT: // a handful of a tall grass: fine blades from one foot, arching over at their ends
@@ -415,19 +430,23 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     }
-    case SPIRE: { // the same from a few steps off, in its two colours over a pale tint: ring over ring on a dark stem, a pale banner over deep blue wings, daylight between the rings, grey-green buds at the tip
-      twig(0, 0, 0, 236, 9, 0); g.strokeStyle = 'rgb(46,26,36)'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -236); g.stroke();
-      for (let y = 12 + r() * 4, q = 0; y < 196; y += 20 + r() * 7, q++) {
-        const t = y / 196, w = 84 * (1 - t * 0.42), open = Math.min(1, (1.12 - t) * 2.4);
-        for (const [x0, k] of (q & 1 ? [[-0.98, 0.72], [0.98, 0.72], [-0.52, 0.95], [0.52, 0.95], [0, 1]] : [[-0.86, 0.85], [0.86, 0.85], [-0.28, 1], [0.30, 1]])) {
-          const x = x0 * w + (r() - 0.5) * 8, py = -y - 11 + r() * 10, rx = 25 * k * (0.7 + 0.3 * open), v = (0.75 + r() * 0.5) * (0.7 + 0.3 * k), pale = open * (0.35 + r() * 0.62) * k;
-          over(x, py + 7, 24, 0.45);
-          g.fillStyle = `rgb(${30 * v + 8},${20 * v + 6},${104 * v})`; g.beginPath(); g.ellipse(x + x0 * 5, py + 3.5, rx, 7.2, 0, 0, 7); g.fill();
-          g.fillStyle = `rgba(0,0,0,0.25)`; g.beginPath(); g.ellipse(x + x0 * 5, py + 5.5, rx * 0.12, 4.5, 0, 0, 7); g.fill();
-          g.fillStyle = `rgb(${44 + 168 * pale},${34 + 172 * pale},${112 + 98 * pale})`; g.beginPath(); g.ellipse(x, py - 5.5, rx * 0.86, 5.6, 0, 0, 7); g.fill();
+    case SPIRE: { // the same from a few steps off, in its two colours over a pale tint: rings of single flowers on a dark stem, each a small pale banner over deep blue wings, daylight between them, and a short knob of grey-green buds at the tip (the card it goes on is a third as wide as it is high, so round is drawn wide here)
+      g.strokeStyle = 'rgb(46,26,36)'; g.lineWidth = 8; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -232); g.stroke();
+      for (let y = 8 + r() * 5, q = 0; y < 218; q++) {
+        const t = y / 218, w = 74 * (1 - t) ** 0.62 + 9, k0 = 0.42 + 0.58 * (1 - t) ** 0.7, m = q & 1 ? [-1, 1, -0.55, 0.52, 0.02] : [-0.9, 0.86, -0.30, 0.33];
+        for (const x0 of m) {
+          if (r() < 0.07) continue;
+          const side = Math.abs(x0), x = x0 * w + (r() - 0.5) * 9, py = -y - 10 + (1 - side * side) * 8 * k0 + (r() - 0.5) * 9, l = (7.6 + r() * 2.2) * k0, v = (0.70 + r() * 0.6) * (1 - 0.22 * side), pale = (0.25 + r() * 0.75) * Math.min(1, (1.05 - t) * 2.2), a = x0 * 0.45 + (r() - 0.5) * 0.3;
+          over(x, py + 8 * k0, 24 * k0, 0.42);
+          g.save(); g.translate(x, py); g.scale(3.1 * (1 - 0.25 * side), 1); g.rotate(a);
+          g.fillStyle = `rgb(${34 * v + 8},${22 * v + 6},${112 * v})`; g.beginPath(); g.ellipse(0, l * 0.45, l, l * 0.82, 0, 0, 7); g.fill();
+          g.fillStyle = `rgba(150,130,255,${0.10 + r() * 0.16})`; g.beginPath(); g.ellipse(-l * 0.35, l * 0.2, l * 0.4, l * 0.35, 0, 0, 7); g.fill();
+          g.fillStyle = `rgb(${52 + 160 * pale},${40 + 166 * pale},${118 + 90 * pale})`; g.beginPath(); g.moveTo(-l * 0.80, -l * 0.95); g.quadraticCurveTo(0, -l * 1.35, l * 0.80, -l * 0.95); g.quadraticCurveTo(l * 0.55, 0, 0, l * 0.30); g.quadraticCurveTo(-l * 0.55, 0, -l * 0.80, -l * 0.95); g.fill();
+          g.restore();
         }
+        y += (21 + r() * 5) * k0;
       }
-      for (let k = 0; k < 40; k++) { const t = k / 40, y = 186 + t * 62, w = 40 * (1 - t) ** 0.8 + 3, x = (k % 5 - 2) / 2 * w, v = 0.7 + r() * 0.5; leaf(x * 0.45, -y, x / 60, 17 - t * 5, 11 - t * 5, 1, 0, 0.6); g.fillStyle = `rgb(${88 * v},${98 * v},${66 * v})`; g.beginPath(); g.ellipse(x * 0.8, -y - 3, 9 - t * 3, 6.5, x / 90, 0, 7); g.fill(); }
+      for (let k = 0; k < 26; k++) { const t = k / 26, y = 212 + t * 36, w = 26 * (1 - t) ** 0.7 + 4, x = (k % 4 - 1.5) / 1.5 * w, v = 0.55 + r() * 0.6; g.fillStyle = `rgb(${92 * v},${92 * v},${84 * v})`; g.beginPath(); g.ellipse(x, -y, 13 - t * 5, 6 - t * 2, x / 90, 0, 7); g.fill(); }
       break;
     }
     case PEA: // one flower of it, from a little above: a hood folded back, two swollen wings, a pale mark that says where the nectar is
@@ -662,6 +681,27 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.beginPath(); g.moveTo(-l * 0.9, l * 0.25); g.bezierCurveTo(-l * 1.05, -l * 0.6, -l * 0.4, -l * 0.92, 0, -l * 0.78); g.bezierCurveTo(l * 0.4, -l * 0.92, l * 1.05, -l * 0.6, l * 0.9, l * 0.25); g.quadraticCurveTo(0, l * 0.9, -l * 0.9, l * 0.25); g.fill(); g.restore();
       }
       break;
+    case TASSEL: // small feathery heads on stalks of their own, not quite at one level: in each a bundle of slender florets, the hairs of their stamens standing out of them
+      for (const [x, y] of Array.from({ length: 38 }, (_, i) => { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 38); return [Math.cos(a) * q * 100, -152 + Math.sin(a) * q * 62 - (1 - q) * 18 + (r() - 0.5) * 16]; }).sort((p, q) => p[1] - q[1])) {
+        if (r() < 0.4) { g.strokeStyle = 'rgb(58,76,60)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(x * 0.3, y * 0.5, x, y); g.stroke(); }
+        over(x, y - 4, 24, 0.42);
+        const back = Math.min(1, (y + 240) / 130), lit = (0.72 + 0.30 * back) * (0.85 + r() * 0.3), lean = x / 130;
+        for (let k = 0; k < 10; k++) {
+          const a = lean + (r() - 0.5) * 2.6, l = 13 + r() * 11, v = lit * (88 + k * 6 + r() * 26), ex = x + Math.sin(a) * l, ey = y - Math.cos(a) * l;
+          g.strokeStyle = grey(v * (0.60 + 0.2 * r()), 0.02); g.lineWidth = 4; g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x + (ex - x) * 0.6, y + (ey - y) * 0.6); g.stroke();
+          for (const b of [-0.6, 0, 0.6]) { g.strokeStyle = grey(v); g.lineWidth = 2.4; g.beginPath(); g.moveTo(x + (ex - x) * 0.55, y + (ey - y) * 0.55); g.lineTo(ex + Math.sin(a + b) * l * 0.4, Math.max(-252, ey - Math.cos(a + b) * l * 0.4)); g.stroke(); }
+        }
+      }
+      break;
+    case PETAL: { // one petal, as wide as the cell is: fine veins fanning out from its foot, a soft fold or two, and a rim that is thin and a little ragged
+      const edge = (s: number) => { g.bezierCurveTo(s * 96, -6, s * 128, -96, s * 118, -164); g.bezierCurveTo(s * 108, -226, s * 62, -252, s * 26, -245); };
+      const q = g.createLinearGradient(0, 0, 0, -250); q.addColorStop(0, grey(92)); q.addColorStop(0.45, grey(116)); q.addColorStop(0.86, grey(132)); q.addColorStop(1, grey(152)); g.fillStyle = q;
+      g.beginPath(); g.moveTo(0, 0); edge(1); g.quadraticCurveTo(0, -236, -26, -245); g.bezierCurveTo(-62, -252, -108, -226, -118, -164); g.bezierCurveTo(-128, -96, -96, -6, 0, 0); g.fill();
+      g.globalCompositeOperation = 'source-atop';
+      for (let k = 0; k < 4; k++) { const x = (r() - 0.5) * 150, w = 22 + r() * 26, l = g.createLinearGradient(x - w, 0, x + w, 0); l.addColorStop(0, 'rgba(0,0,0,0)'); l.addColorStop(0.45, `rgba(0,0,0,${0.10 + r() * 0.08})`); l.addColorStop(0.62, `rgba(255,255,255,${0.08 + r() * 0.08})`); l.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = l; g.fillRect(x - w, -256, 2 * w, 256); }
+      for (let k = -9; k <= 9; k++) { g.strokeStyle = `rgba(0,0,0,${0.05 + r() * 0.06})`; g.lineWidth = 1.4; g.beginPath(); g.moveTo(k * 2, 0); g.quadraticCurveTo(k * 11, -110, k * 13.5 + (r() - 0.5) * 8, -250); g.stroke(); }
+      break;
+    }
     case PETALS: // open four- and five-petalled flowers in a loose head
       for (let k = 0; k < 15; k++) { const a = k * 2.4, q = Math.sqrt(k / 15) * 88, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q; over(x, y + 6, 34, 0.35); flower(x, y, 27 + r() * 7, 4 + (k & 1), 124 + r() * 40, 88, 0.42); }
       break;

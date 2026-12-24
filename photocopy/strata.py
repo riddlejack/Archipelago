@@ -882,24 +882,92 @@ def clefts(q: dict, mode=("nearest", "nearest")) -> np.ndarray:
     return -1.0 * ndimage.gaussian_filter(ndimage.maximum_filter1d(open_, max(1, round(.3 / px)), axis=1), (.4 / px, .04 / px), mode=mode)
 
 
-def ledges(q: dict, round_: bool) -> np.ndarray:
+def brinks(a: np.ndarray, turns=14, soft=(.3, 1.3), mode="nearest") -> np.ndarray:
+    """A relief at LEDGE to a pixel, its slopes up and down the wall made steps: each place is drawn level towards the steepest place above and
+    beneath it (a shock filter)."""
+    a = a.astype(np.float32)
+    for _ in range(turns):
+        bend = np.gradient(np.gradient(ndimage.gaussian_filter(a, (soft[0] / LEDGE, soft[1] / LEDGE), mode=mode), axis=0), axis=0)
+        down, up = np.diff(a, axis=0, append=a[-1:]), np.diff(a, axis=0, prepend=a[:1])
+        way = np.clip(bend / 2e-4, -1, 1)
+        a = a - .45 * (np.maximum(way, 0) * np.hypot(np.maximum(up, 0), np.minimum(down, 0)) + np.minimum(way, 0) * np.hypot(np.minimum(up, 0), np.maximum(down, 0)))
+    return a
+
+
+def undercut(a: np.ndarray, batter=.75) -> np.ndarray:
+    """Hollows as weather leaves them in lying beds: at their deepest right under the lip, and out again gently to the bed below, `batter` metres to a metre."""
+    a = a.copy()
+    for i in range(1, len(a)):
+        np.minimum(a[i], a[i - 1] + batter * LEDGE, out=a[i])
+    return a
+
+
+def broken(a: np.ndarray, round_: bool, seed=5) -> np.ndarray:
+    """The same lips broken off in pieces: rock parts along its joints, so a brink runs on in steps, one piece a hand lower or further out than the
+    next, and never as one drawn line. Pieces are half a metre to two metres long, and every metre of height has its own."""
+    rng, (H, W), thick = np.random.default_rng(seed), a.shape, ndimage.uniform_filter1d(a, round(.9 / LEDGE), axis=0)
+    row, tall = np.arange(H, dtype=np.float32)[:, None] + np.zeros((1, W), np.float32), round(1.1 / LEDGE)
+    out = np.zeros_like(a)
+    for i in range(0, H, tall):
+        ends = np.cumsum(np.exp(rng.uniform(np.log(.4), np.log(2.2), int(W * LEDGE / .4) + 2)) / LEDGE)
+        piece = np.searchsorted(ends, np.arange(W))
+        if round_:
+            piece[piece == piece[-1]] = 0
+        # (a thin one is a crack along a bed, which goes straight on: broken as much as a tall one, it would be a squiggle)
+        deep = np.clip((-ndimage.minimum(thick[i:i + tall], np.broadcast_to(piece, a[i:i + tall].shape), np.arange(piece.max() + 1)) - .2) / .3, 0, 1)
+        row[i:i + tall] += (deep * rng.normal(0, .13, len(deep)).clip(-.28, .28) / LEDGE)[piece]
+        out[i:i + tall] = ((.3 + .7 * deep) * rng.normal(0, .07, len(deep)).clip(-.16, .16))[piece]
+    # (level stone between lips is whole: only near a brink do pieces stand apart)
+    near = np.clip(ndimage.maximum_filter(np.abs(np.gradient(a, axis=0)), (round(.7 / LEDGE), 1)) / .1, 0, 1)
+    return ndimage.map_coordinates(a, [row, np.broadcast_to(np.arange(W), (H, W))], order=1, mode="nearest") + out * near
+
+
+def lips(q: dict, along: np.ndarray, y: np.ndarray, out: np.ndarray) -> np.ndarray | None:
+    """Metres to move a photographed wall by, at LEDGE to a pixel, so that its measured swells are ledges again. Matching photographs finds where
+    a wall swells and falls back, and rounds off every brink: what was a flat face with a hard lip over a hollow comes out as a bolster, and the shade
+    beneath it as a soft smear. The steepest place of each fall is where the lip was; faces are drawn level towards it from both sides
+    (a shock filter), and just under a lip that hangs over the stone is eaten back a little further. `out` is how far the wall's own points stand out."""
+    W, H = (max(2, round(n * q["px"] / LEDGE)) for n in q["rgb"].shape[1::-1])
+    r, c = np.floor((q["top"] - y) / LEDGE).astype(int), np.floor(along / LEDGE).astype(int)
+    on = (r >= 0) & (r < H) & (c >= 0) & (c < W)
+    if on.sum() < 200:
+        return None
+    flat = r[on] * W + c[on]
+    soft = lambda a, up, side: ndimage.gaussian_filter(a, (up / LEDGE, side / LEDGE), mode="nearest")
+    mid = float(np.median(out[on]))
+    here, sums = (np.bincount(flat, v, H * W).reshape(H, W) for v in (np.ones(int(on.sum())), out[on] - mid))
+    n = soft(here, .22, .5)
+    was = soft(sums, .22, .5) / np.maximum(n, 1e-6)
+    sure = np.clip(soft(here, .5, .5) / .02 - .5, 0, 1)
+    now = brinks(was)
+    # (a point where the wall turns away or the ground begins is no ledge)
+    plain = np.clip(1.6 - np.abs(np.gradient(soft(was, .5, .5), axis=0)) / LEDGE / .9, 0, 1) * np.clip(1.6 - np.abs(np.gradient(soft(was, .5, .5), axis=1)) / LEDGE / .9, 0, 1)
+    hang = np.maximum(-np.gradient(now, axis=0), 0)  # how much further in it is, a pixel down
+    under = np.zeros_like(now)
+    for i in range(1, 6):
+        under[i:] = np.maximum(under[i:], hang[:-i] * (1 - i / 6))
+    return np.clip(now - was - 1.6 * np.minimum(under, .22), -.6, .4) * sure * plain
+
+
+def ledges(q: dict, round_: bool, lip: np.ndarray | None = None) -> np.ndarray:
     """Which beds of a photographed wall stand out and which lie back, in centimetres over 128: the dark bands that run on along it are the hollows
     under the ones that hold. What matching knows of them is a tenth of that and lost in its own noise; from the light alone comes where
     they are, and how deep is a guess. The viewer moves the wall by it, so that its beds cut its outline as well (hew.ts)."""
     import cv2
     px, mode = q["px"], ("nearest", "wrap" if round_ else "nearest")
     # (a bed runs on for metres: what is no longer than it is high is a stain or a pocket, and moved by it a wall is but lumpy)
-    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.12 / px, 2.4 / px), mode=mode)
+    a = ndimage.gaussian_filter(q["out"].astype(np.float32), (.10 / px, 3.2 / px), mode=mode)
     a -= ndimage.gaussian_filter(a, (1.3 / px, 3.0 / px), mode=mode)
     a = a * .26 / max(float(a.std()), 1e-4)
     # rock breaks: a bed ends in a flat face with a hard lip, and does not swell out and back like dough
     # one or two rule a wall and the rest are a hand deep: all alike, they were a stack of bolsters, where such faces are nearly flush
-    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 4 / px), mode=mode) / .3, .15, 1.1) ** 2
-    a = np.where(a < 0, .6, .2) * np.tanh(a / .11) * strong
+    strong = np.clip(ndimage.gaussian_filter(np.abs(a), (.5 / px, 5 / px), mode=mode) / .3, .15, 1.1) ** 1.5
+    a = np.where(a < 0, .85, .3) * np.tanh(a / .08) * strong
     a = .3 * a + .7 * ndimage.gaussian_filter(a, (.05 / px, .5 / px), mode=mode)
-    a = np.maximum(a + clefts(q, mode), -1.25)
     H, W = a.shape
-    return np.clip(128.5 + 100 * cv2.resize(a, (max(2, round(W * px / LEDGE)), max(2, round(H * px / LEDGE))), interpolation=cv2.INTER_AREA), 0, 255).astype(np.uint8)
+    small = lambda a: cv2.resize(a, (max(2, round(W * px / LEDGE)), max(2, round(H * px / LEDGE))), interpolation=cv2.INTER_AREA)
+    a = undercut(broken(brinks(small(a), 5, (.12, .8), mode), round_)) + small(clefts(q, mode))
+    return np.clip(128.5 + 100 * np.maximum(a if lip is None else a + lip, -1.25), 0, 255).astype(np.uint8)
 
 
 def rough(walls: list[dict], step=.5) -> dict | None:
@@ -922,8 +990,9 @@ def rough(walls: list[dict], step=.5) -> dict | None:
     return dict(foot=round((lo + .5) * step, 2), step=step, of=[round(float(x), 2) for x in np.clip(.5 + .65 * (v - a) / (b - a), .45, 1.25)])
 
 
-def pack(w, out) -> dict | None:
-    """The pictures the viewer dresses the cliffs in: colour, and a relief with its tilt along and up the wall and how deep it lies."""
+def pack(w, out, points: tuple | None = None) -> dict | None:
+    """The pictures the viewer dresses the cliffs in: colour, and a relief with its tilt along and up the wall and how deep it lies.
+    `points`: every point of the cliffs, and which of the photographed walls it wears most of."""
     s = w.data.get("stone")
     if not s:
         return None
@@ -941,7 +1010,13 @@ def pack(w, out) -> dict | None:
         size = panels.fit(hung)[1]
         doc["walls"] = dict(colour=out.image("c_walls", srgb8(panels.atlas(hung, size, lambda q: q["rgb"], s["mean"])), 90), relief=out.image("c_walls_relief", panels.atlas(hung, size, lambda q: relief(q, "nearest"), (128, 128, 230)).astype(np.uint8), 90),
                             size=[size[1], size[0]], each=[dict(run=[round(float(v), 5) for v in q["run"]], start=round(q["a0"], 3), px=q["px"], at=list(q["corner"]), size=[q["rgb"].shape[1], q["rgb"].shape[0]]) for q in hung])
-    held = [ledges(s, True), *(ledges(q, False) for q in hung or [])]
+    held = [ledges(s, True)]
+    for i, q in enumerate(hung or []):
+        lip = None
+        if points is not None and (of := points[1] == i).any():
+            at, look = points[0][of], np.array([-q["run"][1], q["run"][0]])
+            lip = lips(q, at[:, [0, 2]] @ q["run"] - q["a0"], at[:, 1], at[:, [0, 2]] @ (look * np.sign(look @ q["look"])))
+        held.append(ledges(q, False, lip))
     doc["ledges"] = dict(bin=out.bin("c_ledges", np.concatenate([q.ravel() for q in held])), size=[[q.shape[1], q.shape[0]] for q in held], px=LEDGE)
     if beds := rough([s, *(hung or [])]):
         doc["rough"] = beds
