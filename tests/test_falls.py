@@ -214,3 +214,18 @@ def test_a_short_stream_on_a_dry_hillside_has_no_fall(monkeypatch):
     monkeypatch.setattr(falls, "_running", lambda w: 0.)
     w.data["near"]["water"].append(Feature(shapely.LineString([(0, -510), (0, -120)]), id="t", **{"class": "stream"}))  # it comes from beyond the map
     assert len(falls.find(w, [])) == 1
+
+
+def test_two_pieces_of_a_great_fall_meet_at_their_seam():
+    def piece(x0, out, rows):
+        V = np.zeros((9, rows, 8), np.float32)
+        V[..., 0] = x0 + np.arange(9)[::-1, None] * 4  # the first strip lies farthest along the brink
+        V[..., 1] = -np.linspace(0, 50, rows)
+        V[..., 2] = out * np.linspace(0, 1, rows)
+        return dict(verts=V.reshape(-1, 8), rows=rows)
+
+    one, other = piece(0, 6, 40), piece(32, 2, 44)
+    falls._close(one, other)
+    A, B = one["verts"].reshape(9, 40, 8), other["verts"].reshape(9, 44, 8)
+    assert np.abs(A[0, -1, :3] - B[-1, -1, :3]).max() < 0.01 and abs(A[0, -1, 2] - 4) < 0.01
+    assert abs(A[-1, -1, 2] - 6) < 0.01 and abs(B[0, -1, 2] - 2) < 0.01  # what lies farther off stays

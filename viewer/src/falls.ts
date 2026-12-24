@@ -114,8 +114,9 @@ export class Falls {
       body.mulAssign(mix(brink, float(1), smoothstep(0.1, 0.6, t)));
       // Behind the rocks that stand up in the brink nothing goes over but a trickle. Such a gap is widest there and closes as the ropes beside it spread; a few metres across at most, and never in the middle, where the river runs deepest.
       const strand = noise(1.7, 0.27, q, t.mul(0.03).add(when.mul(0.04))).add(noise(0.7, 0.61, q, t.mul(0.05).add(when.mul(0.09))).mul(0.7)).sub(0.85).toVar(); // (at the brink it comes in strands, fine ones beside broad ones, that keep their places)
-      const edge = mix(float(-0.13), float(-0.5), smoothstep(0, float(0.75), down)), dry = smoothstep(edge, edge.sub(0.05), noise(23, 0.37, S.x.add(sway.mul(0.5)), t.mul(0.003).add(0.2)).sub(0.5).add(S.w.sub(0.42).abs().mul(0.5)).add(thread.mul(0.12)).add(lump.mul(0.14))).mul(oneMinus(deep)).toVar();
-      body.assign(mix(body, body.min(smoothstep(0.55, 0.75, noise(1.9, 0.4, q.add(noise(9, 0.7, q, t.mul(0.35)).sub(0.5).mul(2)), t.mul(0.12).add(when.mul(0.05))).add(lump0.mul(0.35))).mul(0.7)), dry));
+      const edge = mix(float(-0.13), float(-0.5), smoothstep(0, float(0.75), down)), hole = noise(23, 0.37, S.x.add(sway.mul(0.5)), t.mul(0.003).add(0.2)).sub(0.5).add(thread.mul(0.12)).toVar();
+      const dry = smoothstep(edge, edge.sub(0.05), hole.add(S.w.sub(0.42).abs().mul(0.5)).add(lump.mul(0.14))).mul(oneMinus(deep)).toVar();
+      body.assign(mix(body, body.min(smoothstep(0.55, 0.75, noise(1.9, 0.4, q, t.mul(0.04).add(when.mul(0.03))).add(lump0.mul(0.35))).mul(0.7)), dry));
       body.assign(body.max(smoothstep(0.14, 0.02, t).mul(brink).mul(oneMinus(dry)).mul(0.98))); // whole where it bends over: no sky shows through a river
       // out at its sides it thins over its last third and is gone before it lands: no strand comes down to the pool as a line
       body.mulAssign(oneMinus(smoothstep(0.4, 0.12, S.w.add(lump.mul(0.12))).mul(smoothstep(0.45, 0.85, down))));
@@ -129,7 +130,7 @@ export class Falls {
       const top = normalize(nor).mul(nor.y.sign()).toVar();
       there.mulAssign(mix(float(1), smoothstep(-0.02, 0.08, dot(top, normalize(cameraPosition.sub(positionWorld)))), smoothstep(0.35, 0.6, top.y).mul(oneMinus(rim))));
       there.mulAssign(oneMinus(rim.mul(fore.select(smoothstep(0.03, -0.03, t.sub(mix(float(0.4), float(0.2), deep)).add(lump0.mul(0.05))), float(1)))));
-      there.mulAssign(oneMinus(dry.mul(rim).mul(smoothstep(1.2, 0.8, t)))); // (nor does what is left of it stand up over the rock)
+      there.mulAssign(oneMinus(max(dry, smoothstep(-0.09, -0.14, hole.add(S.w.sub(0.42).max(0).mul(0.5))).mul(oneMinus(deep))).mul(rim).mul(smoothstep(1.2, 0.8, t)))); // (nor does what is left of it, or runs beyond it, stand up over the rock)
       const cover = body.toVar();
       body.assign(body.max(rim.mul(brink).mul(smoothstep(2.1, 1.4, t.add(lump0.mul(0.4))).mul(oneMinus(dry)))));
       // where it bends away from the eye its rim is broken by the lumps, or it ends against the sky like cut cloth
