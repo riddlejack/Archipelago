@@ -44,7 +44,7 @@ function jag(t: N, size: number, salt: N): N {
  *  `dy` the steps to the next ones, `on` how much of it is wanted, `lie` which way its beds look where they stand on end. */
 export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly number[]): { tint: N; lean: N; open: N } {
   const tint = float(1).toVar(), lean = vec3(0).toVar(), open = float(1).toVar(), w = on.mul(smoothstep(0.4, 0.12, foot)).toVar();
-  const { axes, size } = layOut(lie);
+  const { axes, size } = layOut(lie), steep = !!lie && lie[1] ** 2 < 0.3; // (beds on end part along joints that run straight up a bared slab, as high as it stands)
   If(w.greaterThan(0.01), () => {
     const across = axes.map((v) => vec3(...(v as [number, number, number]))), square = across.map((v) => abs(dot(n, v)).toVar());
     // the noise lies flat on whichever side of a block the wall is there: on any other plane it is drawn out into hair
@@ -56,7 +56,7 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     const chip = coarse.rgb.sub(0.5).mul(0.05).add(fine.rgb.sub(0.5).mul(0.05)).toVar(), plain = across.map((v, e) => dot(p, v).add(sway.mul(e === 2 ? 1 : 2)).toVar());
     const [A, U, B] = plain.map((q, e) => {
       const which = cutUp(q, size[e], int(e * 57 + 7)).which, along = plain[e ? 0 : 1].add(plain[e === 2 ? 1 : 2].mul(0.77)); // (it runs along whichever of the two the wall has)
-      return q.add(jag(along, 1.9, which.mul(int(13)).add(int(e * 101 + 19))).mul(0.62).add([chip.x, chip.y, chip.z][e]).mul(lies[e])).toVar();
+      return q.add(jag(along, steep && !e ? 5.5 : 1.9, which.mul(int(13)).add(int(e * 101 + 19))).mul(steep && !e ? 0.5 : 0.62).add([chip.x, chip.y, chip.z][e]).mul(lies[e])).toVar();
     });
     const lay = (part: number, w: N) => {
       const small = part > 1, k = cutUp(B.mul(part), size[2], int(11)), i = cutUp(A.mul(part), size[0], k.at.mul(int(5)).add(int(1))), j = cutUp(U.mul(part), size[1], k.at.mul(int(5)).add(int(2)).add(i.at.mul(int(131))));
@@ -66,7 +66,7 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
       [i, j, k].forEach((q, e) => {
         const its = chaos(q.which.mul(int(7)).add(int(e * 1009 + part)), e === 2 ? int(3) : k.at).toVar(), far = q.d.div(lies[e].mul(part)).toVar();
         // some stand open, more of them in one stretch of the wall than in the next, and none all the way
-        const holds = smoothstep(0, 0.12, its.sub(small ? 0.62 : 0.24).add(broad.r.sub(0.5).mul(0.9))).mul(smoothstep(0.26, 0.44, coarse.a.mul(0.35).add(broad.b.mul(0.65)).add(its.mul(0.12)))).mul(smoothstep(0.85, 0.65, square[e])).mul(w).toVar();
+        const holds = smoothstep(0, 0.12, its.sub(small ? 0.62 : 0.24).add(broad.r.sub(0.5).mul(0.9))).mul(smoothstep(steep && !e ? 0.16 : 0.26, steep && !e ? 0.32 : 0.44, coarse.a.mul(0.35).add(broad.b.mul(0.65)).add(its.mul(0.12)))).mul(smoothstep(0.85, 0.65, square[e])).mul(w).toVar();
         const gape = its.mul(its).mul(small ? 0.035 : 0.09).add(small ? 0.008 : 0.018).mul(fine.g.mul(1.3).add(0.35)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
         const line = exp(far.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(holds).toVar();
         tint.mulAssign(line.mul(0.72).oneMinus());
@@ -84,7 +84,8 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     const lid = square[2].greaterThan(max(square[0], square[1])).toVar(), end = square[0].greaterThan(square[1]).toVar();
     const first = select(lid, across[0], select(end, across[1], across[0])).toVar(), second = select(lid, across[1], across[2]).toVar();
     const wideX = 4.3, wideY = 3.1, X0 = dot(p, first).add(sway).toVar(), Y0 = dot(p, second).add(sway).toVar();
-    const X = X0.add(jag(Y0, 1.5, cutUp(X0, wideX, int(71)).which.mul(int(11)).add(int(301)))).add(chip.x.mul(1.3)).toVar(), Y = Y0.add(jag(X0, 1.2, cutUp(X0, wideX, int(71)).which.mul(int(3)).add(int(507))).mul(0.8)).add(chip.y.mul(1.3)).toVar();
+    const long = steep ? select(lid, float(4.5), float(1)).toVar() : float(1); // a slab's pieces are as much taller than they are wide
+    const X = X0.add(jag(Y0.div(long), 1.5, cutUp(X0, wideX, int(71)).which.mul(int(11)).add(int(301)))).add(chip.x.mul(1.3)).toVar(), Y = Y0.add(jag(X0, 1.2, cutUp(X0, wideX, int(71)).which.mul(int(3)).add(int(507))).mul(0.8)).add(chip.y.mul(1.3)).div(long).toVar();
     const row = cutUp(X, wideX, int(71)), next = row.which.sub(select(row.at.equal(row.which), int(1), int(0))).toVar();
     const piece = (i: N) => cutUp(Y, wideY, i.mul(int(5)).add(int(73)));
     /** how many shells have gone from a piece: more of them in one stretch than in the next */
@@ -100,7 +101,7 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
       tint.mulAssign(select(up, face.mul(0.12).add(1), exp(d.div(thick.mul(0.35).add(0.01)).pow(2).negate()).mul(some).mul(0.6).oneMinus()));
     };
     step(gone(next, beside.at), row.d, row.side, first, row.which, Y0);
-    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d, mine.side, second, mine.which.add(row.at.mul(int(13))), X0);
+    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d.mul(long), mine.side, second, mine.which.add(row.at.mul(int(13))), X0);
     tint.mulAssign(here.sub(0.8).mul(0.11).mul(w).add(1));
     lean.subAssign(n.mul(dot(lean, n)));
   });

@@ -109,7 +109,7 @@ export class Grain {
     const f = fract(atan(n.z, n.x.add(1e-5)).div(Math.PI).add(1.5)).mul(WAYS).add(rag.mul(0.5)).toVar(), k = floor(f), t = smoothstep(0.46, 0.54, fract(f)).toVar();
     const walls = [0, 1].map((i) => {
       const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec3(cos(a), 0, sin(a)).toVar();
-      const B = leans ? normalize(vec3(0, 1, 0).sub(vec3(T.z.negate(), 0, T.x).mul(step(0, dot(n.xz, vec2(T.z.negate(), T.x))).mul(2).sub(1)).mul(leans))).toVar() : vec3(0, 1, 0), q = this.along(T, B);
+      const B = leans ? normalize(vec3(0, 1, 0).sub(vec3(T.z.negate(), 0, T.x).mul(step(0, dot(n.xz, vec2(T.z.negate(), T.x))).mul(2).sub(1)).mul(leans))).toVar() : vec3(0, 1, 0), q = this.along(T, B, leans);
       return { ...q, w: (i ? t : float(1).sub(t)).mul(float(1).sub(top)).toVar(), uv: vec2(dot(p, q.T).add(m.mul(17.3)), dot(p, q.B).negate()).toVar() };
     });
     const q = this.along(vec3(1, 0, 0), vec3(0, 0, -1));
@@ -117,11 +117,15 @@ export class Grain {
   }
 
   /** The two ways of a plane turned so that `B` runs from bed to bed, as they come out in it. */
-  private along(T: N, B: N): { T: N; B: N } {
+  private along(T: N, B: N, leans: N | null = null): { T: N; B: N } {
     if (!this.lie || this.turns) return { T, B };
     const b = vec3(...this.lie), q = vec2(dot(b, T), dot(b, B)).toVar(), u = q.div(max(length(q), 0.02)).toVar();
-    // (a plane that is itself a bed shows none; one that is nearly so still has them the way they lie, or level stripes would cross a bare slab)
-    u.assign(normalize(mix(vec2(0, 1), u, smoothstep(0.02, 0.08, length(q)))));
+    // A plane that is itself a bed shows no edges of others. Where beds stand on end such a wall is a bare slab, and what marks it runs down it, a little aslant: cracks, runs of water and
+    // the edges of what has slid off. Drawn by how the beds happen to cross it, level stripes went over it.
+    const steep = this.lie[1] ** 2 < 0.3, slab = steep ? normalize(vec2(1, 0.22)) : vec2(0, 1);
+    // (on a slope that turns this way and that they would run another way every few metres, like the rings in a knot of wood: there it all goes down the hill)
+    const more = steep && leans ? abs(leans).mul(0.45) : float(0);
+    u.assign(normalize(mix(slab.mul(step(0, dot(u, slab)).mul(2).sub(1)), u, smoothstep(more.add(steep ? 0.26 : 0.02), more.add(steep ? 0.46 : 0.08), length(q)))));
     return { T: T.mul(u.y).sub(B.mul(u.x)).toVar(), B: T.mul(u.x).add(B.mul(u.y)).toVar() };
   }
 
