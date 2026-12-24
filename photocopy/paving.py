@@ -96,7 +96,20 @@ STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US
 PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .198, .193), poured=False)}
 
 
+# the middles of towns that keep to a stone of their own: latitude, longitude, kilometres round it
+YORK = replace(UK, walk=((STONE, 6), (SLABS, 1)), tint=((.222, .207, .177), (.186, .176, .156), (.24, .224, .193)), kerb=(.27, .265, .26), foot=((STONE, 4), (SETTS, 1)))
+MIDDLE = (
+    (51.5115, -.1330, 2.6, YORK), (51.5140, -.0880, 1.5, YORK), (51.4960, -.1650, 2.2, YORK),  # London: sawn York stone in three widths, laid in courses across the pavement, the kerb of granite
+    (51.3830, -2.3610, 1.0, replace(YORK, tint=((.215, .195, .165), (.185, .172, .152), (.235, .212, .176)))),  # Bath: Pennant stone
+    (55.9530, -3.1960, 1.6, replace(YORK, tint=((.215, .208, .19), (.18, .176, .165), (.24, .225, .195)))),  # Edinburgh: Caithness flags and Hailes stone
+)
+
+
 def habit(w) -> Habit:
+    at = getattr(w, "frame", None)
+    for la, lo, km, h in MIDDLE if at is not None else ():
+        if math.hypot(la - at.lat, (lo - at.lon) * math.cos(math.radians(at.lat))) * 111.2 < km:
+            return h
     if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
         return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)

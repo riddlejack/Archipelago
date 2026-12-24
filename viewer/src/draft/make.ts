@@ -29,7 +29,7 @@ export interface Made { files: Files; doc: WorldDoc; /** which state of the libr
 interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
-interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it */ old?: [number, number, number, number][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
+interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it, and a 1 where it is only the middle of a big city */ old?: [number, number, number, number, number?][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
 
 /** How far out houses and streets are fetched whole, metres. */
 const REACH = 1800;
@@ -174,7 +174,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
   join(H.lands);
-  const old = !!oldTown(await index!, lat, lon);
+  const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
   if (!old) kit.hues = seenWalls(await index!, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)
   const [sat, wide] = await looking;
   const map: Plot['map'] = {};
