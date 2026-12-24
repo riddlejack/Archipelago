@@ -238,6 +238,28 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
   return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 
+/** Glades in a mountain wood, and the trees that stand about in the open ground beside it. From above, a cell that is half spruce and half scree comes out as something between them, and a
+ *  mountain's foot of such cells is one dull cloth, which the air before it makes one blue. But a spot has trees or it has none: as much of a cell is given to meadow and scree as its
+ *  light tells, down the gullies first, where avalanches keep trees from standing, and the rest is as dark as spruces are. Both together keep the light the cell had.
+ *  `where` says how far all this holds, `was` is the cell as it was seen, `among` 1 where it was taken for open ground among woods and 0 for wood, `gully` and `foot` as in `patches`. Gives how much of the pixel is open,
+ *  how much of that still has its snow, the open ground's colour and the wood's. */
+export function glades(p: N, seen: N, was: N, among: N, gully: N, foot: N, where: N, snow: SnowDoc | null): { opens: N; snow: N; ground: N; wood: N } {
+  const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), on = where.mul(smoothstep(0.34, 0.24, light)).toVar(), // (what is lighter is snow already)
+     green = was.g.div(max(was.r, 0.002)).toVar();
+  // (leaves are lighter than needles, and greener: a closed beechwood is no wood with holes. And a green pasture is darker than dry grass and stones, and no less open)
+  const closed = smoothstep(1.3, 1.6, green).mul(0.014).add(0.023).min(light).toVar(), lush = smoothstep(1.1, 1.3, green).mul(among).toVar(), full = mix(float(0.18), max(light, 0.07), lush).toVar();
+  const share = light.sub(closed).div(full.sub(closed).max(0.01)).clamp(0, 1).toVar();
+  const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
+  const kind = n(390, 0.71).toVar(), at = n(730, 0.23).r.sub(0.5).mul(0.7).add(n(210, 0.57).g.sub(0.5).mul(0.8)).add(n(61, 0.11).b.sub(0.5).mul(0.25)).sub(gully.mul(0.6)).toVar();
+  // (evened out, so that a tenth of the wood is open where a tenth should be)
+  const even = smoothstep(-0.32, 0.32, at).clamp(0.01, 0.98), soft = smoothstep(4, 60, foot).mul(0.1).add(0.02), opens = smoothstep(soft.negate(), soft, share.sub(even)).mul(step(0.01, share)).toVar();
+  // (the sheet from above holds back what is bright, as it does with snow: scree that it has at 0.18 is as light as this)
+  const ground = mix(mix(vec3(0.80, 0.86, 0.50), vec3(1.50, 1.41, 1.25), smoothstep(0.4, 0.6, kind.g)).mul(kind.b.mul(0.8).add(0.6)).mul(0.18), seen, lush);
+  const lies = snow ? smoothstep(snow.low, snow.low + 700, p.y).mul(smoothstep(0.1, 0.35, gully.add(kind.r.sub(0.5).mul(0.5)))) : float(0);
+  const wood = mix(seen, was.mul(vec3(0.9, 1.05, 0.9)), among).toVar();
+  return { opens: mix(among, opens, on), snow: lies.mul(on), ground: mix(seen, ground, on), wood: mix(seen, wood.mul(closed.div(wood.dot(vec3(0.3, 0.6, 0.1)).max(1e-3))), on) };
+}
+
 /** How much scrub stands on open ground too far off for plants of their own, in shares of the squares below that have a bush: on scrub, on soil and
  *  gravel, on rock, on grass. */
 const SCRUBBY: Record<string, readonly [number, number, number, number]> = {

@@ -254,7 +254,7 @@ async function clock({ parts, tries }) {
     for (const end = performance.now() + 10000; performance.now() < end;) { const t = await raf(); gaps.push(t - was); was = t; }
     const sum = gaps.reduce((x, y) => x + y, 0);
     gaps.sort((x, y) => x - y);
-    seen = { fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
+    seen = { trail: a.governor?.trail, fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
   return { webgpu: !!device, settled, still, without, tried, asks, life, ride, seen, faults };
 }
