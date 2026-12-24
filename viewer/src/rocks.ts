@@ -312,6 +312,11 @@ export class Rocks {
       const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
       if (show > much && !(c !== ROCK && this.wayside(x, z))) { much = show; deep = 0.33; }
     }
+    // stones on a slope no river could lay them on came down it: broken ones of every size, thicker in some streaks than in others, and the largest at the foot
+    if (c === GRAVEL && !river && slope > 0.35 && tier !== PEBBLES && !this.wayside(x, z)) {
+      const strewn = smooth(0.35, 0.55, slope) * smooth(1.5, 1.1, slope) * (0.16 + 0.5 * smooth(0.40, 0.70, drifts(x / 9, z / 9, 9) * 0.6 + drifts(x / 3.5, z / 3.5, 4) * 0.4));
+      if (strewn > much) { much = strewn; deep = 0.36; }
+    }
     for (const f of this.feet) {
       const d = Math.hypot(x - f.x, z - f.z);
       if (d > f.out || tier === PEBBLES || slope > 1.3) continue;
