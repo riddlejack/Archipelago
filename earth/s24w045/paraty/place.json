@@ -1,0 +1,16 @@
+{
+  "photocopy": 1,
+  "name": "Paraty",
+  "at": [-23.2203, -44.713],
+  "within": 350,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Paraty", "for": "cobbled streets all through the historic center, no cars, colonial houses of 250 years and more"}
+  ],
+  "touches": [
+    {"fact": "house.family", "value": {"brazilian colonial": 1}, "why": "white-washed colonial houses of one and two floors stand in rows, with colored frames round the doors and windows"},
+    {"fact": "house.wall_colour", "value": {"white": 0.97, "cream": 0.03}, "why": "the walls are white-washed; the color is on doors, windows and their frames"},
+    {"fact": "road.residential.surface", "value": "stones", "why": "the old streets are laid with large rounded stones"}
+  ]
+}
