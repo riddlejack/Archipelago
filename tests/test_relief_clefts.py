@@ -60,3 +60,15 @@ def test_a_cleft_runs_on_down_and_is_no_pit():
     left = wall - d
     inner = ndimage.minimum_filter(left, 3)[5:-5, 5:-5]
     assert (left[5:-5, 5:-5] > inner).all()  # from every spot there is a way down
+
+
+def test_a_cleft_high_in_a_wall_has_worn_the_wall_below_it_too():
+    n, cell = 300, 2.0
+    x, z = np.meshgrid(np.arange(n) * cell, np.arange(n) * cell)
+    wall = np.maximum(z - 100, 0).astype(np.float32) * 1.4  # its foot lies at z = 100, and below it is level ground
+    high = np.where((np.abs(x - 300) < 6) & (np.abs(z - 380) < 40), 10, 0).astype(np.float32)
+    d = relief.drained(wall, relief.run_on(wall, high, cell), cell)
+    down = d[:, 148:153].max(1)
+    assert down[172:205].min() > 7 and down[130:165].min() > 1.5  # shallower and shallower
+    assert down[:45].max() == 0 and d[:, :140].max() == 0 and d[:, 160:].max() == 0
+    assert relief.run_on(wall, np.zeros_like(wall), cell).max() == 0

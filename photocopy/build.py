@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1050,6 +1050,8 @@ def _trees(w: World):
         r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(U[:, 0], U[:, 1]))
         ground = w.data["classes"][0][::2, ::2][r, c]
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH)) & ~suburb.mown(w, U[:, 0], U[:, 1])
+        if (told := w.data.get("floored")) is not None:  # nor up through a floor a place was told to have
+            ok &= ~told[r, c]
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     T = suburb.in_strips(w, T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])])
@@ -1417,6 +1419,30 @@ def _unshade(w: World):
         w.data["sats"][r], w.data["covers"][r] = surface.unshade(sat, cover, w.ground[r], w.grids[r].cell, high, way, crown)
 
 
+OPEN = {"grassland", "meadow", "scree", "bare_rock", "rock", "shingle", "quarry", "farmland", "glacier", "heath", "orchard", "vineyard", "cemetery", "golf_course", "pitch", "ski_slope", "piste", "archaeological_site"}
+
+
+def _mended(w: World):
+    """The map of leaf heights with the holes closed that it has in a wood (woods.py)."""
+    part = 0.0
+    for r, c in enumerate(w.data.get("canopy") or []):
+        cov, sat, g = w.data["covers"][r], w.data["sats"][r], w.grids[r]
+        if c is None or cov is None or sat is None or cov.shape != c.top.shape:
+            continue
+        near = w.data["near" if r == 0 else "mid"]
+        burn = lambda P: surface.rasterize([(p, 1) for p in P], g) > 0 if P else None
+        bare = burn([f.geom for k in ("land", "land_use") for f in near.get(k, []) if f.props.get("class") in OPEN and f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area < 3e6])
+        walls = burn([f.geom for f in near.get("building", []) if f.geom.area > 25]) if r < 2 else None
+        if walls is not None and walls.any():  # on a level lot a gap in the leaves is a lawn
+            flat = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[r], 6 / g.cell), g.cell)) < .4
+            lots = flat & (ndimage.distance_transform_edt(~walls) * g.cell < 45)
+            bare = lots if bare is None else bare | lots
+        c.top, c.cover, much = woods.mend(c.top, c.cover, cov, sat, g.cell, bare, walls, np.random.default_rng(int(abs(w.frame.lat * 1e4)) + r))
+        part = max(part, much)
+    if part > .003:
+        w.note("woods", "inferred", "WorldCover, Sentinel-2", f"up to {100 * part:.0f}% of the ground is wood that the map of leaf heights misses, in the shade or beside walls; its trees are as tall as those next to it")
+
+
 def _sage(w: World):
     """In sagebrush country the open plain is brush, a clump every step or two, and the land cover calls half of it grass. What is grass there is
     what stays green: along water, and where hay is grown."""
@@ -1485,6 +1511,7 @@ def build(w: World, log=None) -> World:
     _houses_off(w)
     _unshade(w)
     _covers(w)
+    _mended(w)
     quays.stand(w)
     coast.shape(w)
     # one photo of the shore may ask for it all again (strand.py), and one of a river as it ran long ago (channel.py)
@@ -1536,6 +1563,7 @@ def build(w: World, log=None) -> World:
     embank.joined(w)
     embank.again(w)
     embank.sharp(w)
+    things.faced(w)
     water.stumps(w)
     things.floors(w)
     _classes(w)

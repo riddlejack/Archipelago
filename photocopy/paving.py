@@ -880,6 +880,7 @@ def level(w, plan: Plan) -> None:
     """A street is laid true: the lumps a survey leaves in it, of cars and rubbish it took for ground, are pressed out."""
     walk = [q for q in w.data["near"].get("segment", []) if q.props.get("class") in ("pedestrian", "living_street") and q.geom.geom_type == "LineString" and not surface.raised(q)]
     _paths(w)
+    _squares(w)
     # a road through open country is laid by a paver too, and takes a rise in one long curve
     wild = [q for q in w.data["near"].get("segment", []) if q.props.get("subtype") == "road" and q.props.get("country") and q.props.get("class") in surface.CARRIAGE and
             q.geom.geom_type == "LineString" and q.geom.length > 6 and not surface.raised(q)]
@@ -903,6 +904,44 @@ def level(w, plan: Plan) -> None:
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize(shapes, fine["grid"]).astype(np.float32), 4))
     _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
+
+
+def _squares(w, far: float = 4.0, step: float = .45) -> None:
+    """A square is laid by paviors, true to a line from one side to the other: the hand's breadth up and down a survey has in it is planters,
+    people and its own error. It keeps the slope it lies on. Where the ground rises more than `step` metres within a pace or two there are steps,
+    a wall or the brink of a quay: those stay as they are, and what lies on either side of them is laid by itself."""
+    near = w.data["near"]
+    shapes = [f.geom.buffer(1) for f in near.get("land_use", []) + near.get("land", []) + near.get("infrastructure", []) if (f.props.get("class") or f.props.get("subtype")) in squares.OPEN and
+              f.geom.geom_type in ("Polygon", "MultiPolygon") and (f.props.get("surface") or "") not in ("grass", "dirt", "sand", "gravel", "unpaved", "ground")]
+    g, y = w.grids[0], w.ground[0]
+    if not shapes or (on := surface.rasterize([(q, 1) for q in shapes], g) > 0).shape != y.shape or not on.any():
+        return
+    n, s = 2 * round(1.5 / g.cell) + 1, far / g.cell
+    slope = np.minimum(np.hypot(*np.gradient(ndimage.gaussian_filter(y, s), g.cell)), .12)
+    calm = np.clip((step + .2 - (ndimage.maximum_filter(y, n) - ndimage.minimum_filter(y, n) - n * g.cell * slope)) / .2, 0, 1) * on
+    sheets, _ = ndimage.label(calm > 0)
+    more, pad = np.zeros(y.shape), round(3 * s)
+    trust = np.zeros(y.shape, np.float32)
+    for i, box in enumerate(ndimage.find_objects(sheets), 1):
+        box = tuple(slice(max(0, q.start - pad), q.stop + pad) for q in box)
+        mine = calm[box] * (sheets[box] == i)
+        if mine.sum() < 12 / g.cell ** 2:
+            continue
+        blur = lambda q: ndimage.gaussian_filter(mine * q, s, mode="constant")
+        v, u = np.mgrid[:mine.shape[0], :mine.shape[1]] / s
+        h = y[box].astype(np.float64)
+        # the plane that fits best round every cell, so that a slope runs on to the edge of the square
+        k = np.maximum(blur(1.0), 1e-4)
+        mu, mv, mh = blur(u) / k, blur(v) / k, blur(h) / k
+        uu, vv, uv, uh, vh = blur(u * u) / k - mu * mu + .05, blur(v * v) / k - mv * mv + .05, blur(u * v) / k - mu * mv, blur(u * h) / k - mu * mh, blur(v * h) / k - mv * mh
+        det = np.maximum(uu * vv - uv * uv, 1e-4)
+        off = mh + ((vv * uh - uv * vh) * (u - mu) + (uu * vh - uv * uh) * (v - mv)) / det - h
+        t = ndimage.gaussian_filter(mine, .8 / g.cell) * mine * np.clip((step - np.abs(off)) / .15, 0, 1)
+        more[box] += off * t
+        trust[box] += t
+    w.ground[0] = (y + more).astype(y.dtype)
+    if fine := w.data.get("close"):  # nor do finer points add any
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(trust, *fine["grid"].centres()), 0, 1))
 
 
 def _unheld(w) -> None:
@@ -1024,7 +1063,9 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
     w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
-    walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
+    from . import things
+    told = [hull for hull, _, part in things.grounds(w) if not part]  # (what a place tells stands on ground of its own: the base of a lost statue is no front to bring the street up to)
+    walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and not any(hull.contains(f.geom.centroid) for hull in told) for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
     if not walls or (soft < 2 and not beside):
         return
     foot = surface.rasterize(walls, g) > 0

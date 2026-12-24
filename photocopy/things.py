@@ -1301,6 +1301,57 @@ def backs(w) -> None:
     w.ground[0] = new
 
 
+def faced(w) -> None:
+    """Where the survey saw a wall and a place tells the same one in parts, the told one stands: the survey's, a step off, came through its face as a
+    slab of concrete. Only what a told wall without openings hides from foot to top is taken out; what goes on past its ends stays."""
+    from .earth import No
+    runs = w.data.get("embanked")
+    if not runs:
+        return
+    g, told = w.grids[0], []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            y, turn = float((w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), w.height(x, z)[0])), float(t.get("turn", 0))
+            for p in (q for p in check(t["parts"]) for q in unfold(p)):
+                if p["is"] != "wall" or "times" in p or p.get("bend") or p.get("holes") or float(p["tall"]) < 1:
+                    continue
+                own = p.get("at", (0, 0, 0))
+                q = np.column_stack(_turned(*np.array([p["from"], p["to"]], float).T, float(p.get("turn", 0)), (own[0], own[-1])))
+                foot = y + float(p.get("foot", 0))
+                told.append((shapely.LineString(np.column_stack(_turned(*q.T, turn)) + (x, z)), foot, foot + float(p["tall"])))
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+    if not told:
+        return
+    tree, foots, tops = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
+    left = []
+    for q, top, foot, *rest in runs:
+        q, top, foot = (np.asarray(v, float) for v in (q, top, foot))
+        far = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+        if far[-1] < .5:
+            left.append((q, top, foot, *rest))
+            continue
+        s = np.unique(np.r_[far, np.linspace(0, far[-1], int(far[-1] / .5) + 2)])
+        at, y1, y0 = np.column_stack([np.interp(s, far, q[:, k]) for k in (0, 1)]), np.interp(s, far, top), np.interp(s, far, foot)
+        hidden = np.zeros(len(s), bool)
+        i, j = tree.query(shapely.points(at), predicate="dwithin", distance=1.6)
+        hidden[i[(tops[j] > y1[i] - .5) & (foots[j] < y0[i] + .3)]] = True
+        hidden = ndimage.binary_opening(np.pad(hidden, 4, mode="edge"), np.ones(9))[4:-4]  # (a wall that only crosses it hides nothing)
+        if not hidden.any():
+            left.append((q, top, foot, *rest))
+            continue
+        parts, n = ndimage.label(~hidden)
+        for k in range(1, n + 1):
+            e = np.flatnonzero(parts == k)
+            if s[e[-1]] - s[e[0]] > .6:
+                e = e[np.isin(s[e], far) | (e == e[0]) | (e == e[-1])]
+                left.append((at[e], y1[e], y0[e], *rest))
+    w.data["embanked"] = left
+
+
 def treads(w, n: int = 2048) -> np.ndarray | None:
     """How far the floor a thing brings lies over the ground, in 2 mm, `n` cells a side of the nearest ring: `floors` lays the ground a hand's
     breadth lower, and whoever stood on that would be in the floor up to the ankles. Seats, kerbs and tables are not broad enough to count."""

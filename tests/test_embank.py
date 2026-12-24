@@ -508,5 +508,5 @@ def test_a_walk_the_map_draws_over_the_brink_runs_on_the_quay():
 
 def test_a_wall_beside_told_paving_is_of_its_stone_and_dressed():
     w = SimpleNamespace(data={"grounds": [{"geom": shapely.box(0, 0, 10, 10), "colour": "#83604f", "laid": "stone"}, {"geom": shapely.box(0, 20, 10, 30), "colour": "#448844", "laid": "grass"}]})
-    assert embank._dressed(w, shapely.LineString([(0, 18), (10, 18)])) == {"stone": "#83604f", "dressed": True}
-    assert embank._dressed(w, shapely.LineString([(0, 80), (10, 80)])) == {}
+    assert embank.dressed_as(w, shapely.LineString([(0, 18), (10, 18)])) == {"stone": "#83604f", "dressed": True}
+    assert embank.dressed_as(w, shapely.LineString([(0, 80), (10, 80)])) == {}
