@@ -26,6 +26,7 @@ HOLLOW, LOOPS = "#4a433a", 130  # what no sky reaches, and how far off one can s
 THICK, BREAST, MERLON, EVERY, GAP = .42, .85, 1.75, 2.35, .52  # of the breastwork: thickness, height at a gap and at a merlon, from one merlon to the next, how wide a gap is
 GRANITE, BRICK, PAVED = "#aca292", "#94897a", "#c0baac"
 LIME = -1.25e4  # in `foot`: brick laid in lime mortar as wide as a finger, each fired its own shade (bridges.ts)
+DRY = -1e4  # and that this stone stands in no water: nought would draw a tide line on it
 STEP = 1.2  # metres along it between two sections
 STEEP, RISER = .125, .17  # steeper than this the way is stairs, long and low ones first; and how high each is
 
@@ -179,7 +180,7 @@ class _Heap:
         m = m / max(float(np.linalg.norm(m)), 1e-9)
         M, k = self.M, len(self.M.P)
         M.P += [tuple(map(float, p)) for p in q]; M.N += [tuple(map(float, m))] * 4; M.U += [tuple(map(float, u)) for u in uv]
-        M.S += [stuff] * 4; M.C += [tone] * 4; M.G += [size] * 4; M.F += [LIME if stuff == K.BRICK else 0.0] * 4; M.K += [self.kind] * 4; M.R += [0] * 4
+        M.S += [stuff] * 4; M.C += [tone] * 4; M.G += [size] * 4; M.F += [LIME if stuff == K.BRICK else DRY] * 4; M.K += [self.kind] * 4; M.R += [0] * 4
         M.T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
 
     from .buildings import BLANK as kind
@@ -339,7 +340,7 @@ def _tower(w, q, way: np.ndarray | None, y: float | None, rng, i: int, gates=())
         parts += [{"is": "block", **B, "size": [l, 2.7, d], "at": [0, top - .1, 0]}, {"is": "block", "of": "wood", "colour": "#5d2b22", "size": [l * .8, 1.9, .06], "at": [0, top, d / 2 + .02]},
                   {"is": "roof", "of": "tile", "colour": "#55565a", "size": [l, d], "at": [0, top + 2.6, 0], "tall": 1.5, "hip": 0, "eave": .6, "sag": .5}]
     M = things.moved(things.make(parts), turn, (c.x, y, c.y))
-    M.F = [LIME if q == K.BRICK else f for q, f in zip(M.S, M.F)]
+    M.F = [LIME if q == K.BRICK else DRY for q in M.S]
     return M
 
 
