@@ -192,7 +192,8 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     # peaks: a high skyline that is far off, not the bank across the road
     peaks = np.where(f.d[e.argmax(1)] > 1200, np.clip(sky, 0, 30), 0)
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
-    value += .6 * _horn(f, wall)
+    horn = _horn(f, wall)
+    value += .6 * horn + horn * np.clip(3 * wrap(wet), 0, 1)  # and one that rises out of the water before it is what people come for: Mitre Peak over Milford Sound
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
@@ -540,7 +541,7 @@ def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
     return float(out.mean())
 
 
-def _gorges(w, stood: list[tuple], reach: float) -> list[tuple]:
+def _gorges(w, stood: list[tuple], reach: float, houses: np.ndarray = np.zeros((0, 4))) -> list[tuple]:
     """Down into a gorge from its brink: a river far under one's feet with walls beyond it. Every other look is laid along the horizon, and from the rim of the
     Horseshoe Bend that shows a plain, for the river lies 300 m down in front of one's toes."""
     best, masks = None, w.data.get("wet") or {}
@@ -568,6 +569,8 @@ def _gorges(w, stood: list[tuple], reach: float) -> list[tuple]:
         k = int(held.argmax())
         mine = _between(f.az[i], f.az[k]) < WIDE / 2
         v = 2.6 + 2.6 * float(np.clip(held[k] / 160, 0, 1)) - .45 * math.hypot(x, z) / reach
+        if (near := (np.hypot(houses[:, 0] - x, houses[:, 2] - z) < 250).sum()) > 40:  # who stands in Oia came for the white houses over the water, and not for the water with his back to them
+            v -= 1.6 * min(near / 120, 1) * (1 - float(_village(f, houses)[k]))
         if held[k] > 40 and (best is None or v > best[0]):
             low = float(np.average(f.elev[i, j][mine], weights=size[mine]))
             t = shapely.Point(np.average(X[wet][mine], weights=size[mine]), np.average(Z[wet][mine], weights=size[mine]))
@@ -1034,7 +1037,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     hung = _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
-    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
+    for v, x, z, yaw, up, _, name, *down in _gorges(w, stood, reach, houses) + hung + _sights(w, stood, reach, tops) + own + _keep(w, castle, stood, reach, tops) + _thing(w, reach) + _mountain(w, stood, reach):
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or "The bridge", *down)))
