@@ -118,7 +118,7 @@ def ledge(M, at, A, y0, y1, out, kind=TRIM):
 # ------------------------------------------------------------------------------------------------ steel towers
 
 def deco_tower(M, b, s, high, plane, bed, water, more):
-    """The Golden Gate's: two legs of broad flat planes that step in at every strut, struts faced with eight deep folds, and X braces below the road.
+    """The Golden Gate's: two legs of broad flat planes that step in at every strut, struts faced with ten shallow folds, and X braces below the road.
     How many planes and folds, and how wide: counted and measured on photographs taken from its footway."""
     at = Place(b, s)
     y0 = at.y
@@ -173,13 +173,13 @@ def deco_tower(M, b, s, high, plane, bed, water, more):
         v = plane - size[i + 1][1] + .3  # the leg below it is the broader
         D = size[i + 1][0] * .60
         h = z - y
-        # eight folds, a good two metres from ridge to ridge, each cut off slantwise at its foot so that they end in a row of points
-        k = 8
+        # ten folds, a little under two metres from ridge to ridge and of which nine points show between the legs, each cut off slantwise at its foot so that they end in a row of points
+        k = 10
         fold = lambda deep: [(D + (deep * big if j % 2 else 0), -v + 2 * v * j / (2 * k)) for j in range(2 * k + 1)]
         both = lambda q: q + [(-p, o) for p, o in q[::-1]]
-        loft(M, at, both(fold(.85)), y + h * .36, both(fold(.85)), z - h * .10, ACCENT)
-        loft(M, at, both(fold(.06)), y + h * .36 - .75 * big, both(fold(.85)), y + h * .36, ACCENT)
-        block(M, at, -D - .05 * big, D + .05 * big, -v, v, y + h * .22, y + h * .36 - .75 * big + .02, ACCENT, foot=True)
+        loft(M, at, both(fold(.44)), y + h * .36, both(fold(.44)), z - h * .10, ACCENT)
+        loft(M, at, both(fold(.06)), y + h * .36 - .60 * big, both(fold(.44)), y + h * .36, ACCENT)
+        block(M, at, -D - .05 * big, D + .05 * big, -v, v, y + h * .22, y + h * .36 - .60 * big + .02, ACCENT, foot=True)
         block(M, at, -D - .95 * big, D + .95 * big, -v, v, z - h * .10, z, ACCENT, foot=True)
         block(M, at, -D * .86, D * .86, -v, v, y + h * .06, y + h * .22 + .02, ACCENT, foot=True)
         block(M, at, -D * .74, D * .74, -v, v, y, y + h * .06, ACCENT, foot=True)
@@ -472,8 +472,8 @@ def gate_tower(M, b, s, high, plane, bed, water, more):
         P = shapely.union_all([shapely.Polygon(shaft(c, w, g)) for c, w in spots] + [shapely.box(-tie, -half + cut_ + .2, tie, half - cut_ - .2)])
         return np.asarray(shapely.geometry.polygon.orient(P, 1.0).exterior.coords)[:-1]
     head = high * .885
-    levels = [(-1.0, 1.0 * f), (high * .27, 1.0 * f), (high * .27 + 1.0 * f, 1.0 * f), (high * .27 + 3.2 * f, .5 * f), (high * .59, .5 * f), (high * .59 + .9 * f, .5 * f), (high * .59 + 2.9 * f, 0.0), (head, 0.0)]
-    plain = {1, 2, 5}  # at each offset a tall band is cut smooth, a few courses under the slope as well
+    levels = [(-1.0, 1.0 * f), (high * .28, 1.0 * f), (high * .28 + 1.0 * f, 1.0 * f), (high * .28 + 3.2 * f, .5 * f), (high * .59, .5 * f), (high * .59 + .9 * f, .5 * f), (high * .59 + 2.9 * f, 0.0), (head, 0.0)]
+    plain = {2, 5}  # at each offset a tall band is cut smooth, at the upper one a few courses under the slope as well
     for c, w in spots:
         for i, ((y, g), (z, k)) in enumerate(zip(levels, levels[1:])):
             loft(M, at, shaft(c, w, g), y, shaft(c, w, k), z, GILT if i in plain or g != k else skin)
@@ -1218,7 +1218,8 @@ def _shade(colour: str, k: float) -> str:
     return "#" + "".join(f"{int(np.clip(round(int(colour[i:i + 2], 16) * k), 0, 255)):02x}" for i in (1, 3, 5))
 
 
-ORDERS = ((0.0, .27, .10), (.33, .62, .25), (.68, 1.045, .40))  # of the great arches: from where to where, off the opening's edge, and how far out; a dark hollow between them
+ORDERS = ((0.0, .31, .10), (.315, .655, .25), (.66, 1.045, .40))  # of the great arches: from where to where, off the opening's edge, and how far out
+SHRINE = 2.84  # the outer two run on down behind the shrines at the arch's feet (metres over the road), flat there, since a shrine is hollow
 
 
 def _moulded_arch(M, at, f, l, rim, foot=-1.4):
@@ -1230,19 +1231,22 @@ def _moulded_arch(M, at, f, l, rim, foot=-1.4):
     front, rng = (at.d[0] * f, 0, at.d[1] * f), np.random.default_rng(7)
     half, spring = P[0][0], P[0][1]
 
-    def stone(a0, a1, n0, n1, wide, z, gap=.007, start=0.0, soot=1.0):
-        """One of them, from a0 to a1 along the opening's edge, reaching from `start` to `wide` away from it, its edges a little rounded."""
+    def stone(a0, a1, n0, n1, wide, z, gap=.004, start=0.0, soot=1.0, splay=.014):
+        """One of them, from a0 to a1 along the opening's edge, reaching from `start` to `wide` away from it, its edges a little rounded and
+        the one towards the opening cut back by `splay`."""
         a0, a1, wide = a0 + n0 * start, a1 + n1 * start, wide - start
         e = (a1 - a0) / max(np.hypot(*(a1 - a0)), 1e-6) * gap
         c = [a0 + e, a1 - e, a1 - e + n1 * wide, a0 + e + n0 * wide]
         m = sum(c) / 4
-        near = [q + (m - q) / max(np.hypot(*(m - q)), 1e-6) * .022 for q in c]
+        near = [q + (m - q) / max(np.hypot(*(m - q)), 1e-6) * .014 for q in c]
+        near[0], near[1] = near[0] + n0 * (splay - .014), near[1] + n1 * (splay - .014)
+        back = (z - splay, z - splay, z - .014, z - .014)
         with wearing(M, TRIM=(K.STONE, _shade("#b1a897", soot * rng.uniform(.93, 1.05)), WHOLE)):
             quad(M, [at(f * (l + z), *q) for q in near], front, TRIM)
-            for q0, q1, p0, p1 in zip(c, c[1:] + c[:1], near, near[1:] + near[:1]):
+            for q0, q1, p0, p1, b0, b1 in zip(c, c[1:] + c[:1], near, near[1:] + near[:1], back, back[1:] + back[:1]):
                 w = (q0 + q1) / 2 - m
-                quad(M, [at(f * (l + z), *p0), at(f * (l + z), *p1), at(f * (l + z - .022), *q1), at(f * (l + z - .022), *q0)], (at.n[0] * w[0] + front[0] * .5, w[1], at.n[1] * w[0] + front[2] * .5), TRIM)
-                quad(M, [at(f * (l + z - .022), *q0), at(f * (l + z - .022), *q1), at(f * (l - .05), *q1), at(f * (l - .05), *q0)], (at.n[0] * w[0], w[1], at.n[1] * w[0]), TRIM)
+                quad(M, [at(f * (l + z), *p0), at(f * (l + z), *p1), at(f * (l + b1), *q1), at(f * (l + b0), *q0)], (at.n[0] * w[0] + front[0] * .5, w[1], at.n[1] * w[0] + front[2] * .5), TRIM)
+                quad(M, [at(f * (l + b0), *q0), at(f * (l + b1), *q1), at(f * (l - .05), *q1), at(f * (l - .05), *q0)], (at.n[0] * w[0], w[1], at.n[1] * w[0]), TRIM)
 
     with wearing(M, TRIM=(K.STONE, "#4a443b", WHOLE)):  # the mortar they lie in, and the shade in the hollows
         for i in range(len(P) - 1):
@@ -1252,16 +1256,25 @@ def _moulded_arch(M, at, f, l, rim, foot=-1.4):
     k = 2
     for i in range(0, len(P) - 1, k):
         j = min(i + k, len(P) - 1)
-        if P[i:j + 1, 1].mean() < 3.1:  # the outer two die away behind the shrines at its feet, which are hollow
-            stone(P[i], P[j], out[i], out[j], 1.045, ORDERS[0][2])
-            continue
         for (k0, k1, z), turn in zip(ORDERS, (0, 1, 0)):  # the joints of one order lie over the middles of the next
             a_, b_ = max(i - turn, 0), min(j - turn, len(P) - 1) if j < len(P) - 1 else j
-            stone(P[a_], P[b_], out[a_], out[b_], k1, z, start=k0, soot=1.04 - .16 * (z < .3) - .10 * (z < .2))  # the farther in, the less rain ever washes them
+            if a_ == b_:
+                continue
+            p, q, n, o_ = P[a_], P[b_], out[a_], out[b_]
+            look = dict(start=k0, soot=1.04 - .16 * (z < .3) - .10 * (z < .2))  # the farther in, the less rain ever washes them
+            deep = lambda h: z if h > SHRINE or not k0 else ORDERS[0][2]
+            if k0 and min(p[1], q[1]) < SHRINE < max(p[1], q[1]):  # one stone, in two pieces behind the shrine's roof
+                u = (SHRINE - p[1]) / (q[1] - p[1])
+                mid, way = p + (q - p) * u, n + (o_ - n) * u
+                stone(p, mid, n, way, k1, deep(p[1]), splay=.05 if p[1] > SHRINE else .014, **look)
+                stone(mid, q, way, o_, k1, deep(q[1]), splay=.05 if q[1] > SHRINE else .014, **look)
+            else:
+                stone(p, q, n, o_, k1, deep((p[1] + q[1]) / 2), splay=.05 if k0 and p[1] > SHRINE else .014, **look)
     y = np.linspace(foot, spring, max(1, round((spring - foot) / .66)) + 1)
     for e in (1, -1):
         for i in range(len(y) - 1):
-            stone(np.array([e * half, y[i]]), np.array([e * half, y[i + 1]]), *[np.array([e, 0.0])] * 2, 1.02 if (len(y) - i) % 2 else .74, ORDERS[0][2])
+            for k0, k1, _ in ORDERS:
+                stone(np.array([e * half, y[i]]), np.array([e * half, y[i + 1]]), *[np.array([e, 0.0])] * 2, k1, ORDERS[0][2], start=k0, soot=.94)
     with wearing(M, TRIM=(K.STONE, "#b9b09f", WHOLE)):
         for (k0, z0), (k1, z1) in zip([(1.04, .30), (1.10, .50), (1.24, .54), (1.32, .30)], [(1.10, .50), (1.24, .54), (1.32, .30), (1.32, 0)]):
             for i in range(len(P) - 1):

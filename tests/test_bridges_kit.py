@@ -482,8 +482,8 @@ def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
     assert P[:, 1].max() > b.deck(245) + 9  # the towers
 
 
-def test_golden_gates_struts_have_eight_folds():
-    """Counted on photographs from its footway: eight ridges on either face of a cross beam, two metres and more apart."""
+def test_golden_gates_struts_have_ten_folds():
+    """Counted on photographs from its footway: nine points show on either face of a cross beam, a little under two metres apart."""
     b = bridge(L=2737.0, **facts("golden gate bridge"))
     M = kit.Kit(kit.skins(FAMILIES["church"]))
     t0 = 600.0
@@ -493,4 +493,4 @@ def test_golden_gates_struts_have_eight_folds():
     along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
     there = (P[:, 1] > .23 * 152) & (P[:, 1] < .30 * 152) & (np.abs(across) < 9.4) & (along > 0)
     ridge = there & (along > along[there].max() - .02)
-    assert len(np.unique(across[ridge].round(1))) in (7, 8)  # (the outermost may lie behind a leg's edge)
+    assert len(np.unique(across[ridge].round(1))) in (9, 10)  # (the outermost may lie behind a leg's edge)
