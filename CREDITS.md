@@ -62,6 +62,7 @@ How each kind of rock breaks, some metres of cliff, then a metre or two of it, t
 | [Cliff Side](https://polyhaven.com/a/cliff_side) | James Ray Cock, Jenelle van Heerden and Dario Barresi | sandstone (block) |
 | [Coastal Cliff 01](https://polyhaven.com/a/coastal_cliff_01) | Rob Tuytel and Rico Cilliers | tuff (wall) |
 | [Coastal Cliff 02](https://polyhaven.com/a/coastal_cliff_02) | Rob Tuytel | limestone (wall) |
+| [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) | Amal Kumar | sandstone (block) |
 | [Dry Riverbed Rock](https://polyhaven.com/a/dry_riverbed_rock) | Amal Kumar | granite (skin), gneiss (skin) |
 | [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar | conglomerate (wall, block, skin) |
 | [Marble Cliff 01](https://polyhaven.com/a/marble_cliff_01) | Amal Kumar | basalt (wall), slate (wall) |
@@ -77,11 +78,11 @@ How each kind of rock breaks, some metres of cliff, then a metre or two of it, t
 | [Rock 01](https://polyhaven.com/a/rock_01) | Rob Tuytel | karst (skin), conglomerate (block, skin) |
 | [Rock 04](https://polyhaven.com/a/rock_04) | Rob Tuytel | tuff (block) |
 | [Rock 05](https://polyhaven.com/a/rock_05) | Rob Tuytel | tuff (skin) |
-| [Rock 2](https://polyhaven.com/a/rock_2) | Rob Tuytel | limestone (block, skin) |
+| [Rock 2](https://polyhaven.com/a/rock_2) | Rob Tuytel | limestone (skin) |
 | [Rock 3](https://polyhaven.com/a/rock_3) | Rob Tuytel | basalt (skin) |
-| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (wall) |
+| [Rock Face](https://polyhaven.com/a/rock_face) | Greg Zaal and Dario Barresi | tuff (wall), limestone (block) |
 | [Rock Face 01](https://polyhaven.com/a/rock_face_01) | Dario Barresi | slate (wall, block) |
-| [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi and Rico Cilliers | granite (block) |
+| [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi and Rico Cilliers | granite (block), limestone (block) |
 | [Rocks Ground 09](https://polyhaven.com/a/rocks_ground_09) | Rob Tuytel | conglomerate (wall) |
 | [Sandstone Cracks](https://polyhaven.com/a/sandstone_cracks) | Rob Tuytel | sandstone (skin), chalk (skin) |
 | [Worn Rock Natural 01](https://polyhaven.com/a/worn_rock_natural_01) | Rob Tuytel and Dimitrios Savva | chalk (block) |

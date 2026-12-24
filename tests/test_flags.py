@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import earth, flags, things
+from photocopy import earth, flags, kit, things
 
 
 def town(cc="US", rc="US-IN", year=2026, tall=9.0, **props):
@@ -44,7 +44,10 @@ def test_a_told_flag_stands_and_leans_where_its_part_says():
     (x, y, z, dx, dy, dz, tall, wide, whose), = things.flags(w)
     assert np.allclose([dx, dz], [-1, 0], atol=.01) and np.allclose([x, y, z], [100 - 3 - 4, 17, 52], atol=.1) and whose == "us-ca" and wide > .9
     w.place = {"cc": "FR", "rc": "FR-75"}
-    assert not things.flags(w) and not things.flags(w)  # another country's: left out, and said once to whoever sent it
+    assert not things.flags(w)  # another country's: left out, and whoever sent it is told
+    w.when, w.frame = datetime(2026, 5, 1, tzinfo=timezone.utc), N(xz=w.frame.xz, lat=48.8, lon=2.3)
+    w.grids = w.grids * 2
+    things.stand(w, kit.Kit())
     assert len(w.data["touches_wrong"]) == 1 and "does not belong here" in w.data["touches_wrong"][0]
     for wrong in ({"whose": "atlantis"}, {"times": {"n": 2, "step": [1, 0, 0]}}):
         with pytest.raises(earth.No):

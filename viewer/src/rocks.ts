@@ -30,6 +30,10 @@ const TIERS = [
   { from: 0.055, to: 0.16, plot: 4, reach: 15, per: 46 }, // what a river bar is paved with, for whoever stands on it
 ] as const;
 const PEBBLES = 3;
+/** Blocks of a breakwater, by tier: how far apart, how broad, and how far up they sit. A square of its plan is HEAP across (photocopy/armour.py). */
+const BLOCKS: ({ apart: number; from: number; to: number; up: number } | null)[] = [{ apart: 0.8, from: 0.25, to: 0.5, up: 0.2 }, { apart: 1, from: 0.7, to: 1.25, up: 0.18 }, { apart: 2, from: 1.15, to: 1.8, up: 0.16 }, null];
+const HEAP = 4;
+const square = (a: number, b: number): number => (a + 32768) * 65536 + b + 32768;
 const STEEPEST = 2.4; // the slope of the size curve: for each rock twice as wide, five half as wide
 /** Finer to coarser: how finely a ball is cut, how tall on screen it must be, and how many may be drawn. */
 const LEVELS = [{ cut: 9, px: 190, most: 30, shade: true }, { cut: 3, px: 40, most: 320, shade: true }, { cut: 2, px: 14, most: 1000, shade: true }, { cut: 1, px: 5, most: 2400, shade: true }, { cut: 0, px: 2, most: 3200, shade: false }];
@@ -229,6 +233,7 @@ export class Rocks {
   private sea = -1e9;
   private bare = BARE.temperate;
   private readonly lots: Lot[] = [{ levels: LEVELS, tiers: [2, 1, 0], heaps: [], strain: 1 }, { levels: SMALL, tiers: [PEBBLES], heaps: [], strain: 1 }];
+  private readonly armour = new Set<number>();
   private readonly plots: Map<number, Float32Array>[] = TIERS.map(() => new Map());
   private readonly last = { p: new THREE.Vector3(1e9, 0, 0), q: new THREE.Quaternion(9, 0, 0, 0), fov: 0 };
   private readonly view = new THREE.Frustum();
@@ -243,6 +248,7 @@ export class Rocks {
     if (!ground) return R;
     R.ground = ground;
     R.sea = doc.ocean ? doc.ocean.level : -1e9;
+    for (let i = 0; i < (doc.armour?.length ?? 0); i += 2) R.armour.add(square(doc.armour![i], doc.armour![i + 1]));
     R.bare = BARE[doc.plants?.kind ?? ''] ?? BARE.temperate;
     R.kind = usualRock(doc);
     R.fall = new Fall(ground, R.sea);
@@ -255,6 +261,8 @@ export class Rocks {
     return R;
   }
 
+  /** Is this a breakwater, all of blocks that people brought? */
+  private heaped(x: number, z: number): boolean { return this.armour.size > 0 && this.armour.has(square(Math.floor(x / HEAP), Math.floor(z / HEAP))) && this.ground.classAt(x, z) === GRAVEL; }
   /** Is there made ground at the water's edge about here? */
   private paved(x: number, z: number): boolean {
     let n = 0;
@@ -276,6 +284,7 @@ export class Rocks {
     const g = this.ground, c = g.classAt(x, z), y = g.height(x, z);
     if (c < 0 || c === ASPHALT || c === PAVING || (tier === PEBBLES && c !== SAND) || g.built(x, z) || y < g.shoreline(x, z) - 1.4) return null;
     const k = this.fall.cell(x, z), fell = k < 0 ? 0 : this.fall.thick[k], w = g.nearWater(x, z), slope = g.slope(x, z), salt = y - this.sea;
+    if (this.heaped(x, z)) return null; // `guard` lays these
     const river = salt > 0.4 && (c === GRAVEL ? g.bar(x, z) : w < 45 && g.runs(x, z) > 0.12);
     if (w < 8 && this.paved(x, z)) return null; // between a town's quays the river has been cleared for boats
     if (salt < -3 || (salt > 0.4 && w < (river ? -9 : -0.5) && fell < 0.1)) return null;
@@ -311,6 +320,23 @@ export class Rocks {
     return much > 0.002 ? { much, worn, round: worn || washed, deep, fell: byFall >= much && byFall > 0.02, most } : null;
   }
 
+  /** The quarried blocks of a breakwater: side by side, broken and not rounded, all of one grey, dark and green where the tide comes. */
+  private guard(t: number, x0: number, z0: number, r: () => number, out: number[]): void {
+    const G = BLOCKS[t], g = this.ground, plot = TIERS[t].plot;
+    if (!G || !this.armour.size) return;
+    for (let b = Math.floor(z0 / HEAP); b * HEAP < z0 + plot; b++) for (let a = Math.floor(x0 / HEAP); a * HEAP < x0 + plot; a++) {
+      if (!this.armour.has(square(a, b))) continue;
+      const n = Math.round(HEAP / G.apart);
+      for (let k = 0; k < n * n; k++) {
+        const x = (a + ((k % n) + 0.15 + r() * 0.7) / n) * HEAP, z = (b + (Math.floor(k / n) + 0.15 + r() * 0.7) / n) * HEAP, size = G.from + (G.to - G.from) * r() ** 1.6;
+        const spin = r() * 6.283, flat = 0.75 + r() * 0.35, lean = r() * 6.283, which = r(), grey = 0.13 + 0.12 * r(), warm = r(), y = g.height(x, z);
+        if (x < x0 || z < z0 || x >= x0 + plot || z >= z0 + plot || y < this.sea - 1.6 || !this.heaped(x, z) || g.built(x, z) || Math.hypot(x, z) < CLEAR + size * 1.6) continue;
+        const weed = 1 - smooth(0.5, 1.3, y - this.sea + 0.3 * which), tint = grey * (1 - 0.45 * weed);
+        out.push(x, y + size * G.up * flat, z, size * 0.5, spin, flat, lean, Math.floor(which * (SHAPES - ROUND)), tint * (1.02 + 0.10 * warm - 0.08 * weed), tint, tint * (0.95 - 0.12 * warm - 0.22 * weed), Math.max(g.shoreline(x, z), this.sea + 0.7));
+      }
+    }
+  }
+
   private sow(t: number, i: number, j: number): Float32Array {
     const T = TIERS[t], g = this.ground, x0 = g.x0 + i * T.plot, z0 = g.z0 + j * T.plot, r = mulberry((i * 73856093) ^ (j * 19349663) ^ ((t + 1) * 83492791)), out: number[] = [];
     const n = Math.floor(T.per * T.plot * T.plot + r());
@@ -338,6 +364,7 @@ export class Rocks {
       const shape = lie.round ? SHAPES - 1 - Math.floor(which * ROUND) : Math.floor(which * (SHAPES - ROUND));
       out.push(x, y, z, size * 0.5, spin, flatness, lean, shape + (g.classAt(x, z) === SNOW ? 0.5 : 0), mixed(this.tint.r, 0), mixed(this.tint.g, 1), mixed(this.tint.b, 2), wet);
     }
+    this.guard(t, x0, z0, r, out);
     return Float32Array.from(out);
   }
 

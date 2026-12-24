@@ -964,10 +964,15 @@ def screens(w) -> list[list[float]]:
     return out
 
 
+def _flags_here(w) -> set[str]:
+    """Whose flags may fly in a world: those of where it lies."""
+    cc, rc = (str(w.place.get(k) or "").lower() for k in ("cc", "rc"))
+    return {cc, rc, "eu", "un", *(("us-sf", "us-chicago") if cc == "us" else ())}
+
+
 def flags(w) -> list[list]:
     """The flags among the things: rows as those of flags.py. One stands on a pole `tall` metres long, whose foot is at `at`; `tilt` leans it toward
     whoever looks at the front of the thing. Only the flags of where the place lies fly: its country's, its state's, the union's, the United Nations'."""
-    here = {str(w.place.get("cc") or "").lower(), str(w.place.get("rc") or "").lower(), "eu", "un", *(("us-sf", "us-chicago") if w.place.get("cc") == "US" else ())}
     out = []
     for t in said(w):
         try:
@@ -975,11 +980,7 @@ def flags(w) -> list[list]:
             if not w.grids[0].contains(x, z, 0):
                 continue
             for p in check(t["parts"]):
-                if p["is"] != "flag":
-                    continue
-                if p["whose"] not in here:
-                    if (no := f"the thing {str(t.get('thing'))[:40]!r}: the flag {p['whose']!r} does not belong here") not in (wrong := w.data.setdefault("touches_wrong", [])):
-                        wrong.append(no)
+                if p["is"] != "flag" or p["whose"] not in _flags_here(w):
                     continue
                 (a, y, b), tall, turn, lean = (float(v) for v in p.get("at", (0, 0, 0))), float(p["tall"]), float(t.get("turn", 0)), math.radians(float(p.get("tilt", 0)))
                 a, b = _turned(a, b, turn)
@@ -1031,6 +1032,8 @@ def stand(w, out: K.Kit) -> list[str]:
             M = make(parts)
             out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
             names.append(str(t["thing"]))
+            for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
+                w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")
         except (No, KeyError, TypeError, ValueError) as e:
             w.data.setdefault("touches_wrong", []).append(f"the thing {str(t.get('thing'))[:40]!r}: {e}")
     return names

@@ -162,6 +162,19 @@ def quiet(r: Rock, shape, colour):
     r.h, r.tilt, r.col = r.h * shape, [t * shape for t in r.tilt], r.col ** colour
 
 
+def dull(r: Rock, most=1.3):
+    """Shells, salt and lichen that shine out of a scan, taken most of the way down: up a whole cliff they would be a sprinkling of white dots."""
+    r.col = np.where(r.col > most, most + (r.col - most) * .25, r.col).astype(F)
+
+
+def grime(r: Rock, much, wide=(.006, .025, .08)):
+    """Dust, damp and what lives on them keep to the hollows, and edges are rubbed clean: what shows a rock's shape on a day without sun. `wide` are the
+    breadths of the hollows it is looked for in, metres."""
+    on = sum(np.tanh((r.h - (low := r.s.blur(r.h, w))) / max(float((r.h - low).std()), 1e-6) / 1.5) for w in wide)
+    on -= on.mean()
+    r.dye(np.exp(much * on)[..., None] * (1 + .25 * much * np.minimum(on, 0)[..., None] * c(-.4, .1, .9)), np.ones_like(on))
+
+
 def sheets(r: Rock, each, deep, share=.35):
     """Whole planes that peel: here and there a sheet some hands thick is gone, or one more is left, and its edge is sharp, in straight runs and corners."""
     s = r.s
@@ -306,11 +319,23 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
+def broken(r: Rock, shape):
+    """Soft limestone as it breaks by the sea: thin leaves and pits along its beds, what is left of its grey skin, and dirt in the hollows."""
+    dull(r)
+    quiet(r, shape, 1.3)
+    beds(r, .3, .03, spread=.8, slot=.05, fine=.12, tint=.09)
+    pits(r, .03, .008, .006, .16)
+    crust(r, .3, .004, .6)
+    grime(r, .22)
+
+
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
     wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .6, .45), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
     other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .6, .45), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
-    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14), pits(r, .016, .006, .010, .10), crust(r, .34, .005, .6))),
-    skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: quiet(r, 1, .4)),
+    # (it flakes and breaks in facets a hand to an arm across, along its beds and up its joints: an even skin with thin lines in it was plaster)
+    block=(rock(scan, "rock_face_03", grey=.6), .9, lambda r: broken(r, 1.5)),
+    again=(rock(scan, "rock_face", grey=.5), None, lambda r: broken(r, 1.6)),
+    skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: (quiet(r, 1, .5), grime(r, .10, (.0015, .006)))),
 ))
 
 kind("karst", "hard grey limestone and dolomite", ["dolomit", "dolostone", "dachstein", "dachstein limestone", "reef", "micrit", "marble", "massive limestone", "platform carbonate", "jurassic limestone", "triassic limestone", "cretaceous limestone", "devonian limestone", "carboniferous limestone", "mississippian limestone"], (.37, .365, .345), .8, dict(
@@ -325,6 +350,7 @@ kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "gre
     wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
     other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
     block=(rock(scan, "cliff_side", grey=.3), 1, plain),
+    again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (over(r, rock(scan, "cliff_side", turn=2, grey=.3), .25, .9), beds(r, .24, .02, spread=.8, slot=.03, fine=.10, tint=.12), grime(r, .12))),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))
 
@@ -379,16 +405,19 @@ kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
 ))
 
 
+SECOND = dict(other="wall", again="block")  # a size may have two squares, laid by turns, so that nothing in it comes round in a row
+
+
 def grow(name: str, size: str) -> Rock:
     source, scale, touch = KINDS[name]["sizes"][size]
     got = source()
-    if scale is None:  # as wide as the first
-        first, by, _ = KINDS[name]["sizes"]["wall"]
+    if scale is None:  # as wide as the one it takes turns with
+        first, by, _ = KINDS[name]["sizes"][SECOND[size]]
         scale = first()[4]["metres"] * by / got[4]["metres"]
     r = Rock(got, scale, sum(map(ord, name + size)) * 7, source.name)
     r.shallow(r.metres * .02)
     touch(r)
-    if size in ("skin", "block"):
+    if size in ("skin", "block", "again"):
         nowhere(r, 1.2 if size == "skin" else 2.0)
     r.col = np.clip(r.col, .03, 3.9)
     return r
@@ -432,7 +461,7 @@ def bake(name: str):
     for size in k["sizes"]:
         r = grow(name, size)
         stains.append([])
-        z = sizes[0] if size == "other" else None
+        z = sizes[-1] if size in SECOND else None
         span = z and (-z["level"] * z["depth"], (1 - z["level"]) * z["depth"])
         colour, relief, depth, level = pack(r.s, r.h, r.col * c(*k["colour"]), k["colour"], r.tilt, plain=PLAIN, stain=stains[-1], span=span)
         files = dict(colour=f"{name}-{size}.webp", relief=f"{name}-{size}-relief.webp")
