@@ -333,6 +333,11 @@ def test_a_pavement_laid_level_does_not_lean_on_the_wall_below():
     embank.again(w)
     assert np.abs(g.sample(w.ground[0], *p.T) - was).mean() < .8
 
+    w.ground[0] = laid = np.where(near, w.ground[0].max(), w.ground[0]).astype(np.float32)
+    w.data["embanked"] = []  # and where the wall turned out to be none, the pavement stays as it was laid
+    embank.again(w)
+    assert np.array_equal(w.ground[0], laid)
+
 
 def test_a_quay_wall_goes_on_where_the_survey_lost_it_for_a_few_metres_but_not_for_long():
     from photocopy import embank

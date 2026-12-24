@@ -550,7 +550,8 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
 
 def again(w) -> None:
     """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
-    there. It is taken away again, but where a way goes through."""
+    there. It is taken away again, but where a way goes through, and only before walls that still stand: many a wall the survey seemed to see held nothing
+    up once the street was laid (paving._unheld), and a pavement would cave in there."""
     from scipy.spatial import cKDTree
     k, g = w.data.get("ledges"), w.grids[0]
     if not k or not k["good"].any():
@@ -566,8 +567,12 @@ def again(w) -> None:
     band &= (v < 1.3) & (v > -2)
     x, z = g.centres()
     far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    left = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if not left:
+        return
+    stands = k["good"] & (shapely.distance(shapely.union_all(left), shapely.points(k["p"])) < 1)
     G = w.ground[0].copy()
-    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    G[band] = np.where(stands[i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
     w.ground[0] = G
 
 
