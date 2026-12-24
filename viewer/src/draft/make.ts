@@ -381,7 +381,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
   // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
   if (views[0] && !main) {
-    const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt); }, was = ms;
+    const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt) - 0.12 * Math.max(0, (noon - 1.5 * 3.6e6 - t) / 3.6e6); }, was = ms; // (nor before people are about)
     let most = worth(was) + 0.12;
     for (let t = noon - 3.5 * 3.6e6; t <= noon + 5.5 * 3.6e6; t += 1.2e6) if (sun(lat, lon, t).alt > Math.min(16, aim * 0.8) && worth(t) > most && !dark(t)) { most = worth(t); ms = t; }
     s = sun(lat, lon, ms);
