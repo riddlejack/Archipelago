@@ -1010,6 +1010,76 @@
     0.04
    ]
   },
+  "betula-pubescens-czerepanovii": {
+   "name": "mountain birch",
+   "latin": "Betula pubescens czerepanovii",
+   "kind": "tree",
+   "look": "aspen",
+   "h": 6.2,
+   "r": 2.4,
+   "sprays": 1219,
+   "leaf": [
+    0.144,
+    0.2555,
+    0.0565
+   ],
+   "twig": [
+    0.096,
+    0.0661,
+    0.037
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.32,
+   "dry": false,
+   "bark": [
+    [
+     0.4851,
+     0.4233,
+     0.3613
+    ],
+    [
+     0.0685,
+     0.0513,
+     0.0409
+    ]
+   ],
+   "scan": "birch",
+   "flute": 0.03,
+   "slim": 0.05,
+   "upper": [
+    0.7231,
+    0.6654,
+    0.5906,
+    0.05
+   ],
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 1,
+   "size": 402498,
+   "cover": 0.19,
+   "autumn": [
+    [
+     0.6308,
+     0.2542,
+     0.013
+    ],
+    [
+     0.552,
+     0.1274,
+     0.0116
+    ],
+    [
+     0.6939,
+     0.3763,
+     0.0232
+    ]
+   ],
+   "for": []
+  },
   "bursera-simaruba": {
    "name": "gumbo-limbo",
    "latin": "Bursera simaruba",
