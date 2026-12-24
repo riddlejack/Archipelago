@@ -145,9 +145,11 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     const high = Math.min(3, Math.max(0.4, Number(s.props.height) || (w === 'hedge' ? 1.3 : w === 'fence' ? 1.6 : 1.15)));
     for (const r of s.p) {
       let run: number[][] = [];
-      const done = (): void => { if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'GB' || cc === 'NL' || cc === 'AU' ? 'brick' : HAS[cc]?.front.some(([q]) => q === 'plaster') ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
+      const done = (): void => { if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'GB' || cc === 'NL' || cc === 'AU' ? 'brick' : (HAS[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1])?.front.some(([q, n]) => q === 'plaster' && (!!HAS[cc] || n > 35)) ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
       for (let i = 0; i + 3 < r.length; i += 2) for (const q of steps([r[i], r[i + 1]], [r[i + 2], r[i + 3]]).slice(i ? 1 : 0)) {
-        if (Math.max(Math.abs(q[0]), Math.abs(q[1])) > REACH + 60 || field.read(q[0], q[1]) < 0.15 || solid(q[0], q[1])) { done(); continue; }
+        // (and in a city none a step or two before a house: that is where its shop opens on the pavement)
+        const before = plot.living === 'city' && w !== 'retaining_wall' && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => solid(q[0] + 3.4 * Math.cos((k * Math.PI) / 4), q[1] + 3.4 * Math.sin((k * Math.PI) / 4)));
+        if (before || Math.max(Math.abs(q[0]), Math.abs(q[1])) > REACH + 60 || field.read(q[0], q[1]) < 0.15 || solid(q[0], q[1])) { done(); continue; }
         run.push(q);
         for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const o = cell(q[0] + a, q[1] + b); if (o >= 0) mapped[o] = 1; }
       }

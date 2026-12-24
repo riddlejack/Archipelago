@@ -1,166 +1,174 @@
-"""Which quarters are subdivisions, where their garages are, and what stands on their fronts."""
-
+"""A made-up subdivision: a street with houses in gardens, a court that ends in a circle, and what lies between kerb and front door."""
 import math
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 import shapely
 
-from photocopy import buildings as B, facades as fa, suburb
+from photocopy import bundle, paving, squares, suburb, surface
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
 
 
-def grid(step=100, half=400):
-    return [shapely.LineString(c) for v in range(-half, half + 1, step) for c in ([(v, -half), (v, half)], [(-half, v), (half, v)])]
+def way(points, c="residential", **props):
+    return Feature(shapely.LineString(points), {"subtype": "road", "class": c, **props})
 
 
-def bent(half=400):
-    out = []
-    for k in range(9):
-        t = np.linspace(0, 2 * math.pi, 40)
-        out.append(shapely.LineString(np.column_stack([-half + t / (2 * math.pi) * 2 * half, -half + k * 100 + 45 * np.sin(2 * t + k)])))
-    return out
+def home(x, z, wide=16, deep=11, **props):
+    return Feature(shapely.box(x - wide / 2, z - deep / 2, x + wide / 2, z + deep / 2), props)
 
 
-def rows(n=14, step=50, area=200.0, spread=0.0, seed=1):
-    r = np.random.default_rng(seed)
-    at = np.array([(x * step, z * step) for x in range(-n // 2, n // 2) for z in range(-n // 2, n // 2)], float)
-    return at, area * np.exp(r.normal(0, spread, len(at)))
+def place(cc="US", back=20.0, gap=26.0, extra=(), wide=16):
+    """A street from west to east, and off its middle a court to the south that ends after eighty metres."""
+    segments = [way([(-110, 0), (0, 0)], names={"primary": "Elm Street"}), way([(0, 0), (110, 0)], names={"primary": "Elm Street"}), way([(0, 0), (0, 80)], names={"primary": "Elm Court"})]
+    homes = [home(x, s * back, wide) for x in np.arange(-100, 101, gap) for s in (-1, 1) if s < 0 or abs(x) > 14]
+    homes += [home(s * 24, z, 11, 14) for s in (-1, 1) for z in (44, 62, 84)] + [home(0, 104, 14, 11)]
+    homes = [h for i, h in enumerate(homes) if not any(h.geom.distance(o.geom) < 1 for o in homes[:i])]
+    g = Grid(120, 240)
+    w = SimpleNamespace(place={"cc": cc}, grids=[g], ground=[np.zeros((g.n, g.n), np.float32)], receipt=[], note=lambda *a: None,
+                        data={"near": {"segment": segments + list(extra), "building": homes, "infrastructure": []}, "mid": {}, "scans": [None]})
+    w.height = lambda x, z: g.sample(w.ground[0], np.atleast_1d(x), np.atleast_1d(z))
+    return w
 
 
-NONE = np.zeros((0, 2))
+def kerb(w):
+    return np.concatenate([w.data["kerbs"][f:f + n] for f, n, *_ in w.data["kerb_runs"]])
 
 
-def test_bent_streets_of_like_houses_are_a_subdivision_and_a_grid_is_none():
-    at, area = rows(spread=.15)
-    here = np.zeros((1, 2))
-    assert suburb.quarter(here, bent(), at, area, NONE)[0] >= suburb.ENOUGH
-    assert suburb.quarter(here, grid(), at, area, NONE)[0] < suburb.ENOUGH
+def test_grass_lies_between_kerb_and_sidewalk():
+    w = place()
+    paving.lay(w)
+    k = kerb(w)
+    assert (k[:, 7] == suburb.KERB).all() and k[:, 4].max() < .25  # the kerb alone
+    walks = shapely.union_all(w.data["walks"])
+    for z in (-1, 1):  # half the street, then grass, then concrete, then grass again
+        half = surface.width_of(w.data["near"]["segment"][0]) / 2
+        at = lambda off: walks.contains(shapely.Point(-62.0, z * (half + off)))
+        assert [at(o) for o in (.5, 1.5, 2.6, 4.2)] == [False, False, True, False]
+    grass = shapely.union_all([g for g, kind in w.data["laid"] if kind == surface.GRASS])
+    assert grass.contains(shapely.Point(-62.0, half + 1))
 
 
-def test_old_places_on_winding_roads_are_none():
-    here = np.zeros((1, 2))
-    at, area = rows(spread=.15)
-    assert suburb.quarter(here, bent(), at, area * .5, NONE)[0] < suburb.ENOUGH  # small houses
-    assert suburb.quarter(here, bent(), at[::2] + 9, area[::2], at + 20)[0] < suburb.ENOUGH  # a shed behind every one
-    mixed = rows(spread=.75)[1]
-    assert suburb.quarter(here, bent(), at, mixed, NONE)[0] < suburb.ENOUGH  # of every size
-    assert suburb.quarter(here, bent(), at[:8], area[:8], NONE)[0] == 0  # a few farms
+def test_the_ground_behind_the_kerb_is_as_high_as_the_kerb_and_the_street_is_not():
+    w = place()
+    paving.lay(w)
+    y = lambda x, z: float(w.height(x, z)[0])
+    assert abs(y(-62, 0)) < .02
+    assert .1 < y(-62, 6.5) < .25 and .1 < y(-62, 7.2) < .28
+    assert abs(y(-62, 14)) < .03  # the garden comes down again to where it was
 
 
-HOUSE = [(0, 0), (16, 0), (16, 12), (6.4, 12), (6.4, 16), (0, 16)]  # a wing of 6.4 m stands four metres forward, to the street in the south
+def test_a_dead_end_widens_to_a_circle_that_the_kerb_goes_round():
+    w = place()
+    paving.lay(w)
+    assert len(w.data["bulbs"]) == 1
+    r = np.sqrt(w.data["bulbs"][0].area / np.pi)
+    assert 8 < r <= 15
+    k = kerb(w)
+    d = np.hypot(k[:, 0], k[:, 1] - 80)
+    assert abs(d[k[:, 1] > 82].min() - r) < .3
+    assert w.data["corners"].contains(shapely.Point(r - 1, 80))  # and there is tar in it
 
 
-def garage(key="a", ring=HOUSE, drives=None, have=(1, 1, 1)):
-    lines = np.array([shapely.LineString([(-60, 32), (60, 32)])], dtype=object)
-    return suburb.garage(np.array(ring, float), key, shapely.STRtree(lines), lines, have, drives)
+def test_every_house_has_a_drive_and_the_kerb_is_let_down_before_it():
+    w = place()
+    paving.lay(w)
+    drives = w.data["drives"]
+    assert len(drives) >= .7 * len(w.data["near"]["building"])
+    k, homes = kerb(w), shapely.union_all([f.geom for f in w.data["near"]["building"]])
+    for shape, tar, start, d, wide, run in drives:
+        assert shape.distance(homes) < .5 and shape.intersection(homes).area < .1
+        end = start + d * run
+        near = k[np.hypot(*(k[:, :2] - end).T) < 1]
+        assert len(near) and near[:, 5].max() < .06
+    told = bundle.suburb.told(w)
+    assert len(told["mouths"]) == len(drives) and told["cars"]
 
 
-def test_the_garage_is_the_wing_that_stands_forward():
-    g = garage()
-    assert g["at"] == pytest.approx([3.2, 16]) and g["wide"] == pytest.approx(6.4) and g["two"]
-    d = g["along"]
-    assert (-d[1], d[0]) == pytest.approx((0, 1))  # its way out is to the street
+@pytest.mark.parametrize("what", [dict(cc="FR"), dict(back=13.0), dict(gap=17.2)])
+def test_other_streets_keep_their_pavements(what):
+    """Elsewhere in the world, where houses stand at the pavement, and where they stand in a row."""
+    w = place(**what)
+    paving.lay(w)
+    k = kerb(w)
+    k = k[(abs(k[:, 1]) < 8) & (abs(k[:, 0]) > 20)]
+    assert (k[:, 7] != suburb.KERB).all() and k[:, 4].max() > .9
 
 
-def test_a_drive_on_the_map_says_which_end():
-    box = [(0, 0), (18, 0), (18, 11), (0, 11)]
-    for x in (3.0, 15.0):
-        g = garage(ring=box, drives=shapely.LineString([(x, 13), (x, 32)]))
-        assert abs(g["at"][0] - x) < 1
+def test_the_maps_own_sidewalks_say_how_broad_the_strip_is():
+    side = [way([(-110, z), (110, z)], "footway", subclass="sidewalk") for z in (-9.0,)] + [way([(-110, 9), (-9, 9)], "footway"), way([(9, 9), (110, 9)], "footway")]
+    w = place(extra=side)
+    paving.lay(w)
+    assert not any(s.props.get("guess") for s in w.data["near"]["segment"])
+    walks = shapely.union_all(w.data["walks"])
+    assert walks.contains(shapely.Point(-62.0, 9)) and walks.contains(shapely.Point(-62.0, -9)) and not walks.contains(shapely.Point(-62.0, 7))
 
 
-def test_a_narrow_house_has_none():
-    assert garage(ring=[(0, 0), (7, 0), (7, 14), (0, 14)]) is None
+def test_laying_it_twice_changes_nothing():
+    w = place()
+    paving.lay(w)
+    n = len(w.data["near"]["segment"]), len(w.data["drives"])
+    paving.lay(w)
+    assert (len(w.data["near"]["segment"]), len(w.data["drives"])) == n
 
 
-def test_a_drive_joins_its_street():
-    s = suburb._joined(shapely.LineString([(0, 0), (50, 0), (90, 30)]), [(20.0, 0.0), (49.95, 0.0)])
-    assert list(s.coords) == [(0, 0), (20, 0), (50, 0), (90, 30)]
+def grid(n=7, step=90):
+    c = (np.arange(n) - n // 2) * step
+    return [way([(a, z), (b, z)]) for z in c for a, b in zip(c, c[1:])] + [way([(x, a), (x, b)]) for x in c for a, b in zip(c, c[1:])]
 
 
-def house(bricks, only=False):
-    f = fa.FAMILIES["suburb house"]
-    poly = shapely.Polygon(HOUSE)
-    tags = {"id": "a"}
-    j = B.Job(poly, 0.0, 0.0, 5.6, 0, None, "gabled", f, 7, True, tags)
-    ring = B.rings(poly)[0]
-    n = len(ring)
-    edges = []
-    fronts, door = {}, None
-    for k in range(n):
-        a, b = ring[k], ring[(k + 1) % n]
-        south = abs(a[1] - b[1]) < .01 and a[1] > 11
-        edges.append([B.FRONT if south else B.SIDE, -1e9, 0, 0, 9])
-        if south:
-            L = abs(a[0] - b[0])
-            fronts[k] = [(0.0, L, "garage" if a[1] > 15 else "wall")]
-            door = (k, L / 2) if a[1] < 15 else door
-    j.edges = np.array(edges, float)
-    j.tags = {**tags, "suburb": dict(fronts=fronts, door=door, bricks=bricks)}
-    if only:
-        j.tags["suburb"]["only"] = f
-        j.family = fa.FAMILIES["suburb brick"]
-    return j
+def courts(n=6, step=90):
+    c = (np.arange(n) - n // 2) * step
+    main = [way([(a, 0), (b, 0)]) for a, b in zip(c, c[1:])]
+    return main + [way([(x, 0), (x + 8, s * 30), (x + 2, s * 70)]) for i, x in enumerate(c[1:-1]) for s in ((-1) ** i,)]
 
 
-def heads(out):
-    return out[6][out[6][:, 1] > 0]  # (the first row says nothing)
+def test_wires_are_buried_where_streets_end_in_courts_and_hang_where_they_make_a_grid():
+    for streets, buried in ((grid(), False), (courts(), True)):
+        w = place()
+        w.data["near"]["segment"] = streets
+        suburb._wires(w, streets)
+        inner = [s for s in streets if abs(s.geom.centroid.x) < 120 and abs(s.geom.centroid.y) < 120]
+        assert all((s.props.get("wires") is False) == buried for s in inner)
+    # poles that somebody has mapped say more than any plan
+    streets = courts()
+    w = place()
+    w.data["near"].update(segment=streets, infrastructure=[Feature(shapely.Point(x, 6), {"class": "power_pole"}) for x in (-60, -20, 20, 60)])
+    suburb._wires(w, streets)
+    assert streets[2].props.get("wires") is None
 
 
-def test_one_front_door_and_one_garage():
-    rows_ = heads(B.build_one(house(False)))
-    low = rows_[:, 7].astype(int) // 4 % 4
-    assert (low == fa.GARAGE).sum() == 1
-    assert (rows_[:, 8] >= 0).sum() == 1
-    assert rows_[low == fa.GARAGE][0][8] == -1  # nobody's front door is in the garage's wall
+def test_houses_beside_a_leafy_street_make_it_a_towns():
+    w = place()
+    for s in w.data["near"]["segment"]:
+        s.props.update(country=True, apart=True)
+    far = way([(-110, 100), (-60, 118)], country=True, apart=True)
+    w.data["near"]["segment"].append(far)
+    assert suburb.housed(w) == 3
+    assert not any(s.props["country"] for s in w.data["near"]["segment"][:3]) and far.props["country"]
 
 
-def test_bricks_stand_before_the_ground_floor_only():
-    main, bricks = B.build_one(house(True)), B.build_one(house(True, only=True))
-    assert (heads(main)[:, 8] >= 0).sum() == 0 and (heads(bricks)[:, 8] >= 0).sum() == 1  # the door is in the bricks
-    assert len(heads(bricks)) == 2
-    P = bricks[0]
-    assert P[:, 1].max() < 3.4 and P[:, 2].max() == pytest.approx(16 + suburb.PROUD, abs=.06)
-    south = main[0][(main[3] == B.WALL) & (main[0][:, 2] > 15.9) & (main[1][:, 2] > .9)]
-    assert south[:, 1].min() > 2  # and boards begin where they end
+def test_a_garage_is_a_wall_of_its_own_where_the_drive_comes_to_it():
+    from photocopy import buildings
+    told = [9.0, 0.0, 0.0, 1.0, 5.2]  # the drive meets a wall that runs east along z = 0 and looks south
+    assert buildings._garage(told, (0, 0), (1, 0), 12.0) == (pytest.approx(6.05), 12.0)
+    assert buildings._garage(told, (0, 0), (1, 0), 20.0) == (pytest.approx(6.05), pytest.approx(11.95))
+    assert buildings._garage(told, (20, 0), (-1, 0), 20.0) is None  # the wall that looks away
+    assert buildings._garage(told, (0, 4), (1, 0), 20.0) is None and buildings._garage(None, (0, 0), (1, 0), 12.0) is None
+    w = place()
+    paving.lay(w)
+    assert sum("garage" in f.props for f in w.data["near"]["building"]) == len(w.data["drives"])
 
 
-def test_who_builds_with_what():
-    assert suburb.habit({"cc": "US", "rc": "US-GA"})[0] > .3 > suburb.habit({"cc": "US", "rc": "US-IL"})[0]
-    assert suburb.habit({"cc": "CA", "rc": "CA-ON"})[0] > .5
+def test_the_slabs_of_a_sidewalk_lie_along_it_also_where_it_turns():
+    line = shapely.LineString([(0, 0), (40, 0), (40, 30), (60, 50)])
+    walk = line.buffer(suburb.WALK / 2, cap_style="square", join_style="round")
+    parts = suburb._stretches([walk], [line])
+    assert shapely.union_all(parts).symmetric_difference(walk).area < .05 and sum(p.area for p in parts) == pytest.approx(walk.area, abs=.05)
+    assert sorted(round(math.degrees(squares.heading(p, (None, []))[0])) % 180 for p in parts if p.area > 5) == [0, 45, 90]
 
 
-def test_the_dry_west_keeps_its_stucco():
-    class W:
-        place = {"cc": "US", "rc": "US-AZ"}
-    assert suburb.family(W, "a", fa.FAMILIES["ranch stucco"], 5, 1).name == "ranch stucco"
-    assert suburb.family(W, "a", fa.FAMILIES["us house"], 5, 1).name == "suburb house"
-
-
-def test_a_wing_the_laser_found_keeps_its_garage():
-    """The front is one wall on the map, and the laser cuts it where the low wing ends, a little beyond the garage."""
-    j = house(False)
-    j.poly = shapely.Polygon([(0, 0), (18, 0), (18, 12), (0, 12)])
-    ring = B.rings(j.poly)[0]
-    k = next(k for k in range(4) if ring[k][1] == ring[(k + 1) % 4][1] == 12)
-    j.edges = np.array([[B.FRONT if i == k else B.SIDE, -1e9, 0, 0, 9] for i in range(4)], float)
-    j.tags["suburb"] = dict(fronts={k: [(0.0, 6.2, "garage"), (6.2, 18.0, "wall")]}, door=(k, 8.8), bricks=False)
-    from photocopy.roofs import FLAT, Block
-    cut = [Block(shapely.box(0, 0, 7.4, 12), [(0, 0, 3.0)], FLAT), Block(shapely.box(7.4, 0, 18, 12), [(0, 0, 5.8)], FLAT)]
-    M = B.Mesh()
-    B.stand(j, M, cut, np.random.default_rng(1))
-    rows_ = np.array(M.rows)
-    rows_ = rows_[(rows_[:, 1] > 0) & (rows_[:, 7].astype(int) % 4 == B.FRONT)]
-    garage_ = rows_[rows_[:, 7].astype(int) // 4 % 4 == fa.GARAGE]
-    assert len(garage_) == 1 and garage_[0][1] == pytest.approx(7.4)
-    assert (rows_[:, 8] >= 0).sum() == 1
-
-
-def test_cars_stand_on_the_drives_and_not_on_the_walk():
-    class W:
-        data = {"near": {"segment": [suburb.Feature(shapely.LineString([(k * 20, 0), (k * 20, 18)]), {"id": f"{k}/drive", "drive": 5.4}) for k in range(60)]
-                         + [suburb.Feature(shapely.LineString([(0, 50), (0, 60)]), {"id": "short/drive", "drive": 5.4})]}}
-    c = suburb.cars(W)
-    assert 25 < len(c) < 70
-    assert c[:, 1].min() >= 2.9 and c[:, 1].max() < 6.2  # the road and the walk are twelve metres off
-    assert (np.cos(c[:, 2]) < 0).mean() > .6  # noses to the garage
+def test_streets_are_tarred_but_where_a_state_pours_them():
+    share = lambda cc, rc: suburb.poured(SimpleNamespace(place={"cc": cc, "rc": rc}))
+    assert share("US", "US-NE") > .5 > .1 > share("US", "US-IL") and share("AU", "AU-NSW") < .05

@@ -11,7 +11,7 @@ import math
 import numpy as np
 import shapely
 
-from . import carriage, markings, suburb, surface
+from . import carriage, markings, surface
 
 WIDE, DEEP, DRIVE = 2.7, 5.4, 7.2  # metres: a bay, and the way between two rows of them
 AMPLE = {"US": 2.75, "CA": 2.75, "AU": 2.6, "JP": 2.5, "GB": 2.4, "IE": 2.4, "IT": 2.5, "FR": 2.5, "ES": 2.5, "DE": 2.5, "NL": 2.5}
@@ -128,9 +128,7 @@ def held(w, P: np.ndarray) -> np.ndarray:
 def lay(w, plan, taken: list) -> tuple[list, list]:
     """The car parks' outlines, and each as a street of its own for the tar; w.data gets `bays` (x, z, facing, whether a car stands there) and more paint."""
     parks = find(w, plan, taken)
-    w.data["bays"] = own = suburb.cars(w)
-    if len(own):
-        w.note("cars on the drives", "invented", "", f"{len(own):,}, as many as stand before houses by day")
+    w.data["bays"] = np.zeros((0, 4), np.float32)
     if not parks:
         return [], []
     aisles = [s for s in plan.roads if s.props.get("class") == "service"]
@@ -167,8 +165,8 @@ def lay(w, plan, taken: list) -> tuple[list, list]:
         kind = carriage.CONCRETE if str(tags.get("surface") or "").startswith("concrete") else carriage.TAR
         streets.append(carriage.Way(np.stack([a, b]), x, "service", 0, True, seed, half, kind=kind, age=round(.35 + .5 * seed, 3)))
     if out:
-        b = np.concatenate(out).astype(np.float32)
-        w.data["bays"] = np.concatenate([b, own])
+        w.data["bays"] = np.concatenate(out).astype(np.float32)
+        b = w.data["bays"]
         seen = (b[:, 3] >= 0).any()
         w.note("car parks", "inferred", "OpenStreetMap contributors, via Overture Maps", f"{len(parks)} laid with tar where the map has them, with {len(b):,} bays along their mapped aisles or, where none is mapped, in as many rows as there is room for"
                + (f"; a car stands in the {int((b[:, 3] > 0).sum()):,} where the laser met one, though which car is invented" if seen else "; which are taken is invented"))

@@ -133,6 +133,17 @@ export const cabinet = (hue: number, w: number, h: number, d: number): Prop => b
     k.paint(0xb5b8b8, 0.3, 0.8).box(0.02, 0.1, 0.03, w * 0.08, 0.1 + h * 0.52, d / 2 + 0.02).paint(0xd8c23a, 0.5).tile(0.07, 0.06, -w * 0.25, 0.1 + h * 0.8, d / 2 + 0.0125).paint(0xd9d7cd, 0.6).tile(0.12, 0.08, w * 0.22, 0.1 + h * 0.8, d / 2 + 0.0125);
   }
 }, 30, 140, h / 2, h);
+/** An American letter box on its post by the kerb, where the postman reaches it from his van: an arched tin with a door, a flag on its right. */
+export const mailbox = (tin: number, post: number): Prop => both((k, near) => {
+  k.paint(post, 0.9).taper(0.092, 0.092, 0.092, 0.092, 0, 1.06, 0, -0.06);
+  k.paint(post, 0.9).box(0.14, 0.022, 0.46, 0, 1.07, 0).box(0.07, 0.07, 0.36, 0, 0.88, 0.02, near ? -0.62 : 0);
+  const n = near ? 10 : 4, r = 0.083, y = 1.165;
+  k.paint(tin, 0.42, 0.2).box(r * 2, 0.085, 0.48, 0, y - 0.0425, 0);
+  for (let i = 0; i < n; i++) { const a = (Math.PI * (i + 0.5)) / n, l = 2 * r * Math.sin(Math.PI / (2 * n)) + 0.002; k.box(l, 0.004, 0.48, Math.cos(a) * r, y + Math.sin(a) * r, 0, 0, 0, a - Math.PI / 2); }
+  for (const z of [0.243, -0.238]) k.box(r * 2.04, 0.088, 0.008, 0, y - 0.041, z).plate(r * 1.03, near ? 22 : 8, 0.008, 0, y, z);
+  if (near) k.paint(0x9b9fa0, 0.35, 0.8).box(0.018, 0.034, 0.02, 0, y + 0.062, 0.255).paint(0xa3171a, 0.5).box(0.004, 0.03, 0.17, r + 0.006, y - 0.02, 0.06).box(0.004, 0.05, 0.05, r + 0.006, y - 0.01, 0.13)
+    .paint(0xd9d6cc, 0.5).tile(0.028, 0.042, -0.042, y - 0.045, 0.2478).tile(0.028, 0.042, -0.008, y - 0.045, 0.2478).tile(0.028, 0.042, 0.026, y - 0.045, 0.2478);
+}, 22, 120, 1.0, 0.35);
 
 // ---------------------------------------------------------------------------------------------------- the edge of the road
 

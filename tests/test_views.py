@@ -74,6 +74,26 @@ def test_a_great_bridge_is_what_one_comes_for(world):
     assert np.abs((to - best["yaw"] + 180) % 360 - 180).min() < 12
 
 
+def test_nobody_comes_for_a_footbridge(world):
+    from photocopy.bridges import Bridge
+    v = views.find(world, many=1)[0]
+    a, n = np.radians(v["yaw"]), 40
+    s = np.linspace(0, 80, n)
+    way = np.array([np.cos(a), np.sin(a)])
+    c = np.array([v["x"], v["z"]]) + 70 * np.array([np.sin(a), -np.cos(a)]) + (s[:, None] - 40) * way
+    high = np.full(n, float(world.height(v["x"], v["z"])[0]) + 6)
+    deck = lambda kind: Bridge(s=s, c=c, n=np.tile([-way[1], way[0]], (n, 1)), half=np.full(n, 2.0), y=high, low=high - 6, road=(-2, 2), name="Test Deck", tags={}, kind=kind)
+    stood = [(v["x"], v["z"], views._score(world, v["x"], v["z"], views._houses(world, 380))[2])]
+    try:
+        got = {}
+        for kind in ("covered", "arch"):
+            world.data["bridges"] = [deck(kind)]
+            got[kind] = views._bridges(world, stood, 380)[0][0]
+    finally:
+        del world.data["bridges"]
+    assert got["arch"] - got["covered"] > .9
+
+
 def test_a_great_tower_is_what_one_comes_for(world):
     from photocopy.sources.overture import Feature
     # it stands before the best view, eighty metres high, and low houses all about it don't count
@@ -135,9 +155,29 @@ def test_somebody_s_own_house_is_seen_from_its_street(world):
         hid = views._home(w)
         assert not hid or abs(hid[0][1]) > 12 or hid[0][2] < 12
         assert not any(v["name"] == name for v in views.find(w))  # a photo's spot isn't a house that anybody asked for
+        # a wing of a castle isn't somebody's own house either
+        w.data["near"]["building"].append(Feature(shapely.box(20, -8, 34, 8), {"height": 40.0, "names": {"primary": "Palas"}}))
+        assert views._home(w) == []
     finally:
         w.data["near"].update(had)
         w.data["trees"] = trees
+
+
+def test_one_stands_on_a_high_footbridge(world):
+    """The castle is looked at from the bridge over the gorge, not from the gorge's floor under it."""
+    from types import SimpleNamespace as Bridge
+    deck = lambda up: lambda s: np.full(len(s), float(world.height(40, 30)[0]) + up)
+    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
+    had = world.data.get("bridges")
+    try:
+        world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]
+        (x, z, y), = views._decks(world, 350)
+        assert (x, z) == (40, 30) and y > world.height(40, 30)[0] + 59
+        there = [v for v in views.find(world) if (v["x"], v["z"]) == (40, 30)]
+        assert all(abs(v["y"] - y - views.EYE) < .02 for v in there)
+        assert views._score(world, x, z, floor=y)[2].elev.min() < views._score(world, x, z)[2].elev.min()  # and it's the depth that one sees
+    finally:
+        world.data["bridges"] = had or []
 
 
 def test_the_finest_ground_lies_between_who_looks_and_the_place():
