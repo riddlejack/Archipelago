@@ -1266,8 +1266,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
             bare = np.maximum(bare, .55)
         if look["lush"] is not None:  # and where the slopes about it are bare, a ledge is
             grows = grows * np.interp(look["land_grid"].sample(look["lush"], x, z), [.03, .25], [0, 1])
-        if (dome := (w.data.get("domes") or [None] * 2)[r]) is not None and dome.any():
-            grows = grows * (1 - g.sample(dome.astype(np.float32), x, z))
+        if look.get("dome") is not None:
+            grows = grows * (1 - look["land_grid"].sample(look["dome"].astype(np.float32), x, z))
         bare = bare * (1 - grows)
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
@@ -1576,7 +1576,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
-        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell), lush=_lush(w, q),
+        looks[r] = dict(bare=None, dome=(w.data.get("domes") or [None] * 2)[q], reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell), lush=_lush(w, q),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     jobs = []
     g0 = w.grids[0]
