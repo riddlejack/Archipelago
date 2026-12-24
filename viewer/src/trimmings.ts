@@ -2,6 +2,7 @@
 // trimmings-lay.ts says what hangs on a wall. Here every sort of thing is one mesh drawn many times over, holding those
 // near the eye. Each grows out of its wall as it comes into reach, so nothing pops, and the lists are made again bit by
 // bit, one part a frame, as the eye moves.
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin, smoothstep, step,
@@ -314,7 +315,7 @@ export class Trimmings {
 
   /** Rails, lace, gratings and washing: flat pictures cut out by distance, their thickness seen from the side. */
   private sheets(): THREE.MeshStandardNodeMaterial {
-    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }), q = this.place(false, true), map = S.patterns(), anchor = attribute('anchor', 'vec3') as N;
+    const m = flat(new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide })), q = this.place(false, true), map = S.patterns(), anchor = attribute('anchor', 'vec3') as N;
     m.positionNode = q.world;
     const uv = varying(vec2(anchor.x.add(0.5).mul(q.size.z), anchor.y.mul(q.more.z))) as N, k = varying(q.tint.w) as N, tint = varying(q.tint.rgb) as N, nw = varying(q.n) as N, T = varying(q.T) as N, seen = varying(q.seen) as N;
     const tile = varying(vec2(q.size.x.div(q.size.z), q.size.y.div(q.more.z))) as N, U = varying(vec3(0, cos(q.more.x), 0).add(vec3(sin(q.at.w), 0, cos(q.at.w)).mul(sin(q.more.x)))) as N;

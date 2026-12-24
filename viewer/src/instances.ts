@@ -1,5 +1,6 @@
 // Draws the things on the pavement: one mesh for each kind and level of detail, holding whichever of them are in reach.
 // Beside them: the glow round every lamp, the wires, and what lies flat in the road.
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin,
@@ -181,7 +182,7 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
   geo.setAttribute('wireA', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((w) => [...w.a, w.sag])), 4));
   geo.setAttribute('wireB', new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((w) => [...w.b, w.r])), 4));
   geo.instanceCount = list.length;
-  const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+  const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   const a = attribute('wireA', 'vec4') as N, b = attribute('wireB', 'vec4') as N, t = positionGeometry.x as N;
   const q = mix(a.xyz, b.xyz, t).sub(vec3(0, a.w.mul(4).mul(t).mul(oneMinus(t)), 0)).toVar();
   const run = b.xyz.sub(a.xyz).add(vec3(0, a.w.mul(-4).mul(oneMinus(t.mul(2))), 0)), to = cameraPosition.sub(q), d = length(to), px = d.mul(g.pixel), thick = max(b.w, px.mul(0.5)), w = thick.add(px.mul(0.6));

@@ -13,6 +13,7 @@
 // (`twin`), and the card is told nothing but its shape: of 685 things a frame in a draft of Soho some 480.
 //
 // Switches: ?follow=off, ?twins=off
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,6 +54,8 @@ export function followers(renderer: THREE.WebGPURenderer): Follows {
 
   r._renderScene = function (...a: N[]) {
     led = new Map();
+    const over = a[0]?.overrideMaterial;
+    if (over?.isShadowPassMaterial) flat(over);
     // (one pass may ask for another in the middle, a mirror or the shadows; after it everybody is led anew)
     try { return scene.apply(this, a); } finally { led = new Map(); }
   };
