@@ -39,8 +39,6 @@ export interface CliffsDoc extends HewDoc {
   /** one per square of faces: its corner, the size of a step, and how much of the files is its own */
   tiles: { at: [number, number, number]; step: number; points: number; quads: number }[];
   position: string; normal: string; colour: string; quads: string;
-  /** the middle of clefts whose width was told, x and z in turn: there the rock's big forms stand out little */
-  tight?: number[];
   /** What photographs show of this rock (photocopy/strata.py): a picture of the face, whose rows keep their height, and its relief: tilt along
    *  and up the wall, and how open it lies. `px` is the metres each of its pixels covers, `way` is which way the wall looks at each point (x, z), and how much of it is bare stone. */
   stone?: StoneDoc & { way: string };
@@ -56,7 +54,7 @@ export interface CliffsDoc extends HewDoc {
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
-const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole });
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight });
 
 export class Cliffs {
   readonly group = new THREE.Group();
