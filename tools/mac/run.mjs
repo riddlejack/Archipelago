@@ -74,47 +74,34 @@ function witness() {
   wrap(window.GPUBuffer?.prototype, 'getMappedRange', null);
   wrap(window.GPUQueue?.prototype, 'writeBuffer', null);
   wrap(window.GPUQueue?.prototype, 'writeTexture', null);
-  // How long the card itself is at each batch of work it is handed. A system takes the card away from whoever holds it for seconds.
-  const long = (w.long = []), passes = (w.passes = { n: 0, ms: 0 }), lots = new Map();
-  let batch = 0;
-  const read = async (device, lot) => {
-    const { set, whose } = lot, size = whose.length * 16;
-    if (!size) return;
-    const got = device.createBuffer({ size, usage: 0x204 }), to = device.createBuffer({ size, usage: 0x9 }), e = device.createCommandEncoder(); // QUERY_RESOLVE | COPY_SRC, MAP_READ | COPY_DST
-    e.resolveQuerySet(set, 0, whose.length * 2, got, 0);
-    e.copyBufferToBuffer(got, 0, to, 0, size);
-    device.queue.submit([e.finish()]);
-    await to.mapAsync(1);
-    const t = new BigUint64Array(to.getMappedRange()), of = new Map();
-    whose.forEach((o, i) => { const ms = Number(t[i * 2 + 1] - t[i * 2]) / 1e6; if (!(ms >= 0 && ms < 60000)) return; passes.n++; passes.ms += ms; const b = of.get(o.batch) ?? { at: o.at, ms: 0, of: [] }; b.ms += ms; b.of.push([ms, o.name]); of.set(o.batch, b); });
-    for (const b of of.values()) long.push({ at: b.at, ms: Number(b.ms.toFixed(1)), passes: b.of.length, of: b.of.sort((x, y) => y[0] - x[0]).slice(0, 4).map(([ms, n]) => `${ms.toFixed(1)} ${n}`) });
-    long.sort((x, y) => y.ms - x.ms).splice(14);
-    set.destroy(); got.destroy(); to.destroy();
-  };
-  const E = window.GPUCommandEncoder?.prototype, make = D.createCommandEncoder;
-  D.createCommandEncoder = function (...a) { const e = make.apply(this, a); e.__of = this; e.__batch = ++batch; return e; };
-  for (const k of ['beginRenderPass', 'beginComputePass']) {
-    const f = E[k];
-    E[k] = function (d = {}) {
-      const device = this.__of;
-      if (!device?.features.has('timestamp-query') || d.timestampWrites) return f.call(this, d);
-      let lot = lots.get(device);
-      if (!lot || lot.whose.length === 512) {
-        if (lot) setTimeout(() => void read(device, lot).catch((e) => { w.untimed = String(e); }), 3000);
-        lots.set(device, lot = { set: device.createQuerySet({ type: 'timestamp', count: 1024 }), whose: [] });
-      }
-      const i = lot.whose.length, c = d.colorAttachments?.[0]?.view, z = c?.__of;
-      lot.whose.push({ batch: this.__batch, at: Math.round(performance.now()), name: `${this.label || ''} ${d.label ?? ''} ${z ? `${z.width}x${z.height} ${z.format}` : k === 'beginComputePass' ? 'compute' : 'depth'}` });
-      return f.call(this, { label: d.label, colorAttachments: d.colorAttachments, depthStencilAttachment: d.depthStencilAttachment, occlusionQuerySet: d.occlusionQuerySet, maxDrawCount: d.maxDrawCount, timestampWrites: { querySet: lot.set, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 } });
-    };
-  }
+  // How long the card is at each batch of work it is handed (it won't say itself, so: from when the batch before was done), and what it still
+  // had to do when it was lost. A page that is busy hears late that a batch is done, so a long one may only have been noticed late.
+  const long = (w.long = []), at = (w.at = new Map()), E = window.GPUCommandEncoder?.prototype, make = D.createCommandEncoder, finish = E.finish, hand = window.GPUQueue.prototype.submit;
+  let batch = 0, free = 0;
+  D.createCommandEncoder = function (...a) { const e = make.apply(this, a); e.__does = []; return e; };
+  const does = (k, say) => { const f = E[k]; E[k] = function (...a) { if (this.__does.length < 400) this.__does.push(say(...a)); return f.apply(this, a); }; };
+  does('beginRenderPass', (d) => { const z = (d.colorAttachments?.[0]?.view ?? d.depthStencilAttachment?.view)?.__of; return `${d.label ?? 'draw'} ${z ? `${z.label} ${z.width}x${z.height} ${z.format}` : ''}`; });
+  does('beginComputePass', (d) => d?.label ?? 'compute');
+  does('copyBufferToTexture', (_, t) => `to texture ${t.texture.width}x${t.texture.height} ${t.texture.format}`);
+  does('copyTextureToTexture', (_, t) => `texture to texture ${t.texture.width}x${t.texture.height} ${t.texture.format}`);
+  E.finish = function (...a) { const c = finish.apply(this, a); c.__does = `${this.label || ''}: ${[...new Set(this.__does)].slice(0, 5).join(', ')} (${this.__does.length})`; return c; };
   const T = window.GPUTexture.prototype, look = T.createView;
   T.createView = function (...a) { const v = look.apply(this, a); v.__of = this; return v; };
-  window.__cardTimes = async () => { for (const [d, lot] of lots) { lots.delete(d); await read(d, lot).catch((e) => { w.untimed = String(e); }); } return { passes, long, untimed: w.untimed }; };
+  window.GPUQueue.prototype.submit = function (list) {
+    const n = ++batch, t0 = performance.now(), what = [...list].map((c) => c.__does ?? '?').join(' + '), got = hand.call(this, list);
+    at.set(n, { t0, what });
+    this.onSubmittedWorkDone().then(() => {
+      if (w.lost) return;
+      const t = performance.now(), ms = t - Math.max(t0, free);
+      free = t; at.delete(n);
+      if (ms > (long.at(-1)?.ms ?? 0) || long.length < 14) long.push({ n, at: Math.round(t0), ms: Math.round(ms), what }), long.sort((x, y) => y.ms - x.ms).splice(14);
+    }, () => {});
+    return got;
+  };
   const ask = window.GPUAdapter.prototype.requestDevice;
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
     const d = await ask.apply(this, a);
-    void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
+    void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
     return d;
   };
 }
@@ -277,8 +264,8 @@ async function fell(since) {
   }
   let system = [];
   try {
-    system = execSync(`log show --style compact --last ${Math.ceil((Date.now() - since) / 1000)}s --predicate '(process CONTAINS "WebKit" OR process == "kernel" OR process == "runningboardd") AND (eventMessage CONTAINS[c] "gpu" OR eventMessage CONTAINS[c] "metal" OR eventMessage CONTAINS "memorystatus" OR eventMessage CONTAINS[c] "jetsam")'`, { maxBuffer: 1 << 28, timeout: 60000 }).toString().split('\n')
-      .filter((l) => /error|fail|kill|crash|terminat|jetsam|memorystatus|exceed|hang|lost|timeout|limit/i.test(l)).filter((l, i, all) => all.findIndex((m) => m.slice(24).replace(/\d+/g, '') === l.slice(24).replace(/\d+/g, '')) === i).slice(0, 25).map((l) => l.slice(0, 420));
+    system = execSync(`log show --style compact --last ${Math.ceil((Date.now() - since) / 1000)}s --predicate '(process CONTAINS "WebKit.GPU" OR (process == "kernel" AND (sender CONTAINS "GPU" OR eventMessage CONTAINS "killing")))'`, { maxBuffer: 1 << 28, timeout: 60000 }).toString().split('\n')
+      .filter((l) => /error|fail|kill|abort|fault|exceed|hang|lost|timeout|restart/i.test(l)).filter((l, i, all) => all.findIndex((m) => m.slice(24).replace(/\d+/g, '') === l.slice(24).replace(/\d+/g, '')) === i).slice(0, 25).map((l) => l.slice(0, 420));
   } catch (e) { system = [String(e).slice(0, 200)]; }
   return { reports, system };
 }
@@ -297,7 +284,7 @@ async function opens(world, engine, query) {
     }
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    const c = await card(page), work = await within(20, page.evaluate(() => window.__cardTimes?.())).catch(() => null);
+    const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
     return { opened, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
