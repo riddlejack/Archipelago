@@ -637,6 +637,9 @@ def draw_in(w, by: float = .2) -> None:
     out = k[i[m], 2:4]
     off = ((P[m, :2] - k[i[m], :2]) * out).sum(1)
     P[m, :2] -= out * np.maximum(off + by, 0)[:, None].astype(P.dtype)
+    T = road[1]
+    a, b = P[T[:, 1], :2] - P[T[:, 0], :2], P[T[:, 2], :2] - P[T[:, 0], :2]
+    w.data["carriage"] = (P, T[a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0], *road[2:])  # slivers at the kerb that this turned over
 
 
 def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
@@ -651,12 +654,12 @@ def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
 
 
 def kept_clear(w) -> list[tuple]:
-    """Lines no trunk stands on, and how far from each its bark may be: the sidewalks beyond the grass, the drives, and the circles at dead ends. The strip between is where they stand."""
+    """Lines no trunk stands on, how far from each its bark may be, and that no bush hangs over them: the sidewalks beyond the grass, the drives, and the circles at dead ends. The strip between is where they stand."""
     if not any(s.props.get("lawn") is not None for s in w.data["near"].get("segment", [])):
         return []
-    return [(s.geom, WALK / 2 + .3) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
-        [(shapely.LineString([start, start + d * run]), wide / 2 + .3) for _, _, start, d, wide, run in w.data.get("drives") or []] + \
-        [(b.centroid.buffer(.05).exterior, math.sqrt(b.area / math.pi) + .5) for b in w.data.get("bulbs") or []]
+    return [(s.geom, WALK / 2 + .3, True) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
+        [(shapely.LineString([start, start + d * run]), wide / 2 + .3, True) for _, _, start, d, wide, run in w.data.get("drives") or []] + \
+        [(b.centroid.buffer(.05).exterior, math.sqrt(b.area / math.pi) + .5, True) for b in w.data.get("bulbs") or []]
 
 
 def _by(w, x, z, far) -> np.ndarray:

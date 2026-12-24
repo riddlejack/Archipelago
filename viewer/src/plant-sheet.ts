@@ -18,7 +18,7 @@ const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH,
 /** those of them that stand up side by side like fingers, and don't spread into a fan */
 const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
-const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, POMPON, PLUMELET, WINGS, PINNA, PANICLE, LAVENDER, PLUME];
+const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, POMPON, PLUMELET, WINGS, PANICLE, LAVENDER, PLUME];
 let slots = new Map<number, number>();
 /** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
 export const anew = (): void => { slots = new Map(); };
@@ -342,15 +342,13 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
       }
       break;
-    case PINNA: { // one side branch of a bracken frond, stretched to the breadth of its cell: feathers in pairs along it, and each cut again into blunt lobes no longer than a fingernail
-      twig(0, 0, 0, 246, 3.0, 96, 0.05);
-      g.save(); g.scale(3.6, 1); // (it hangs on a strap a quarter as broad as it is long)
-      for (let k = 21; k >= 0; k--) for (const s of [-1, 1]) {
-        const t = 0.03 + k * 0.0445, L = (29 * Math.min(1, 0.80 + t) * (1 - t ** 2.4) ** 0.9 + 3) * (0.94 + r() * 0.1), y = -t * 246, a = s * (1.24 - t * 0.40) + (r() - 0.5) * 0.10, v = 84 + r() * 44 + (s > 0 ? -12 : 12), n = Math.max(3, Math.round(L / 4.4)), ux = Math.sin(a), uy = -Math.cos(a);
-        for (let q = n - 1; q >= 0; q--) for (const w of [-1, 1]) { const f = (q + 0.35) / n, long = (5.6 * Math.min(1, L / 26) * Math.min(1, 1.5 * (1 - f) ** 0.62) + 1.0) * (0.9 + r() * 0.2); leaf(ux * L * f, y + uy * L * f, a + w * 1.02, long, 2.35, v * (0.86 + r() * 0.26) * (w > 0 ? 0.88 : 1.08), -0.02, 0.8, 0.9); }
-        leaf(0, y, a, L, 0.95, v * 0.94, -0.02, 0.4, 1.25);
+    case PINNA: { // one side branch of a bracken frond: feathers in pairs along it, longest at its foot, each cut again into blunt lobes
+      twig(0, 0, 0, 244, 3.4, 112, 0.05);
+      for (let k = 16; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.045 + k * 0.057, L = 108 * (1 - t) ** 0.85 + 8, y = -t * 246, a = s * (1.22 - t * 0.42) + (r() - 0.5) * 0.08, v = 88 + r() * 44 + (s > 0 ? -14 : 14), n = Math.max(3, Math.round(L / 5.6));
+        leaf(0, y, a, L, Math.max(1.8, L * 0.030), v * 0.9, -0.02, 0.4, 1.2);
+        for (let q = 0; q < n; q++) for (const w of [-1, 1]) { const f = (q + 0.45) / n, long = (5.4 * (1 - f) ** 0.6 + 1.2) * (0.5 + 0.5 * L / 116); leaf(Math.sin(a) * L * f, y - Math.cos(a) * L * f, a + w * 0.98, long, 2.5, v * (0.82 + r() * 0.36), -0.02, 0.9, 1.1); }
       }
-      g.restore();
       break;
     }
     case BRACKEN: // the whole frond, for afar: a broad triangle of three feathers and more above them

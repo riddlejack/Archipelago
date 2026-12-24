@@ -173,7 +173,7 @@ def garage(ring, key: str, streets: shapely.STRtree, lines: np.ndarray, have: tu
     _, m, d, n, wide, seen = best
     if luck(key, "garage") > have[0] and not (air and seen and seen[0] > .7):
         return None
-    return dict(at=[float(m[0]), float(m[1])], along=[float(d[0]), float(d[1])], wide=float(wide), two=bool(wide >= 5.6), seen=seen)
+    return dict(at=[float(m[0]), float(m[1])], along=[float(d[0]), float(d[1])], wide=float(wide), two=bool(wide >= 4.6), seen=seen)
 
 
 def _way_out(g: dict, streets, lines, solid: shapely.STRtree, shapes) -> bool:
