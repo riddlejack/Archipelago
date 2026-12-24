@@ -527,13 +527,16 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         wood = area < 420 and u < .72 or cc in ("NO", "FO", "IS") and area < 700
         f = replace(F, walls=("#f1efe8", "#f3f1ea", "#8e3527", "#e6cf8f") if wood else ("#efebe0", "#e6dcc6", "#8d4a38"), skin=fa.DECK if wood else fa.STUCCO, trim=("#f4f2ea",), sash=("#f4f2ea",), roof=("#3f4145", "#4b4d52", "#5c4a42"), roof_skin=fa.SLATE, accent=("#6f9a86", "#3f4145"), cornice=(.12, .25), eaves=.3)
         return Look("church", cap="broach", slim=3.1, stem=1.0, tower="front", pitch=1.3, arch=2 if u < .6 else 3, white=wood, sheet=not wood, high=.5, glass=.3, tall=.85, stone=False, cock=not wood, clock=not wood), f
+    # a parish church there has a small plain dome or none: the great ones, with columns round the drum, are few, and people know them
+    v = u * 7.31 % 1
+    over = "dome" if area > 4000 or big and v < .35 else "low" if big and v < .55 else ""
     if where == "italy" and (area > 4000 or p.get("facade_material") in ("stone", "marble", "travertine", "limestone")):
         # the walls of the great ones have kept their warm crust, the columns before them stand in the rain and are pale
         f = replace(F, walls=("#bba389", "#bfa88f", "#b69e85") if area > 4000 else ("#d0c0ac", "#d3c4b1", "#cbbba6"), skin=fa.ASHLAR, trim=("#d6cfc4", "#d2cbc0"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c3c4be", "#c9c9c2"), cornice=(.4, .6), eaves=.4)
-        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
+        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome=over, sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where == "italy":
         f = replace(F, walls=("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e") if u < .7 else ("#a86a4c", "#b0785a"), skin=fa.STUCCO if u < .7 else fa.BRICK, trim=("#e6dcc6", "#e0d3b8"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
-        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside" if u < .7 else "back", bells=2 if u < .6 else 3, open=True, pitch=.5, order=u < .62, corbels=u >= .62, rose=u >= .5, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
+        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside" if u < .7 else "back", bells=2 if u < .6 else 3, open=True, pitch=.5, order=u < .62, corbels=u >= .62, rose=u >= .5, dome=over, sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where in ("iberia", "latin") or where == "us_west" and u < .45 and not PLAIN.search(name):
         twin = big or where == "latin" and area > 520
         f = replace(F, walls=("#e9dcc0", "#e2c99a", "#efe9dc", "#d9b98a", "#e6cfae") if where != "iberia" or u < .5 else ("#cdb48a", "#c9b28e", "#c2a27e"), skin=fa.STUCCO if where != "iberia" or u < .5 else fa.ASHLAR, trim=("#efe6d2", "#dccba8"), roof=("#a8623f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c79a4a", "#4f7f8f", "#e0d2b0", "#8d979b"), cornice=(.35, .5), eaves=.35)

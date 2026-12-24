@@ -11,7 +11,7 @@ on:
         required: false
   push:
     branches: [claude/project-thread-vkfffv]
-    paths: [earth/front.json, .github/workflows/front.yml]
+    paths: [earth/front.json, .github/workflows/front.yml, photocopy/publish.py]
 
 permissions:
   contents: read

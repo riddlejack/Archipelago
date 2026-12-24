@@ -8,7 +8,7 @@ import type { Terrain } from './terrain';
 type N = any;
 
 /** The material classes plants care about (photocopy/surface.py's order), and one row more for cut grass. */
-export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, MOWN = 16;
+export const SOIL = 0, GRASS = 1, FOREST = 2, ASPHALT = 3, PAVING = 4, SAND = 5, ROCK = 6, GRAVEL = 7, SNOW = 9, SCRUB = 10, BED = 11, COBBLE = 12, DECK = 15, MOWN = 16;
 const M = 1024, IN = 8, OUT = 32; // the map's side, and how far into and away from water it measures, metres
 const BUILT = 255, CUT = 254, DUG = 253;
 

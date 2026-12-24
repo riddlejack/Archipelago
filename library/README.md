@@ -74,6 +74,8 @@ What photos taught, and what is easy to get wrong:
   far it swells under the crown.
 * A hemlock is known from afar by its tip, which bows over: `nod` says how much of it. A black spruce by its lowest boughs, of which some are `dead`.
 * A stout limb swells where it leaves the trunk. Without that it looks stuck on, most of all on a baobab.
+  The swelling is not a collar, the same all round: near the trunk each point of the limb's skin spreads until it lies on the trunk's bark and takes the trunk's
+  light there (`_fillet` in `photocopy/library.py`, `joined` in `viewer/src/trees.ts`), so the two meet as one skin with no edge.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
 * A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
 * `pollard`: a tree cut back to its knuckles every winter. `spokes` are its arms; each forks once and ends in fists, and straight shoots stand out of
