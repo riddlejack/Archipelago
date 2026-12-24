@@ -177,7 +177,7 @@ export class Traffic {
   hush(q: Quiet | null): void {
     this.shut.clear();
     this.quiet = q;
-    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: NEAR / 2 }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
+    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: Math.hypot(NEAR / 2, 9) }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
     if (this.wary) beside(this.wary);
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
     if (this.opening) {

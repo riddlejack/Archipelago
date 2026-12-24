@@ -336,8 +336,8 @@ export class Life {
       if (t < 300 && !crag && (site.bushy(x, z, long * 0.3) || site.shows(x, z, S * 0.6, long * 0.4) < 0.8)) continue;
       const male = i < males ? 1 : 0, small = !male && i > 0 && i <= (s.young?.count ?? 0), size = S * (male ? s.male!.size : 0.93 + r() * 0.12) * (small ? s.young!.size * (0.9 + own() * 0.2) : kept ? 0.95 + own() * 0.12 : 1);
       const k = out.length;
-      // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log
-      const calm = (kept ? 0.05 : 0.16 + (male ? 0.2 : 0)) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - (kept ? 0.6 : 0.25)) / 0.2));
+      // deep in brush it mostly holds its head up: with that and its legs out of sight, a buffalo is only a dark log, and a cow a white one (sheep feed in any grass)
+      const calm = (kept ? 0.05 : 0.16 + (male ? 0.2 : 0)) + r() * 0.12, deep = Math.min(1, Math.max(0, (site.cover(x, z) / size - (kept && S < 1 ? 0.6 : 0.25)) / 0.2));
       const lies = own() < (s.lying ?? 0) && deep < 0.5 && Math.abs(site.ground.slope(x, z)) < 0.25;
       let lot = own(), wears: C3 = [0, 0, 0], plain = 0;
       for (const [share, k] of s.coats ?? []) if ((lot -= share) < 0) { const c = s.dress.coat; wears = k; plain = Math.max(1, Math.round((c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1) * 1000)); break; }
