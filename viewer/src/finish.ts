@@ -506,7 +506,9 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
           // (a place that has lost half its sky has most of its light from walls and ground already)
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
-          c.rgb.assign(was.mul(kept).add(back.mul(shows)));
+          // a corner is never brighter than the open wall beside it, unless what stands before it sends more than that wall has: red rock glowed along every edge
+          const hid: N = left.oneMinus().toVar(), most: N = max(was, own.mul(g.rgb).div(hid.max(0.1))).mul(hid.mul(0.3).oneMinus());
+          c.rgb.assign(min(was.mul(kept).add(back.mul(shows)), most));
           // an eye that opened for a street in the shade holds back what stands in the sun beside it, as a phone does, or red brick there goes pink
           const over: N = u.middle.sub(uOpened).sub(w4.a).toVar();
           const stops: N = over.mul(u.local.div(uOpened.add(1))).clamp(-0.2, 0.7).add(over.add(1).min(0).mul(0.25).max(-0.8).mul(smoothstep(0.5, 2, uOpened)));

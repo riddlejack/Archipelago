@@ -111,7 +111,7 @@ PLACES = """
 26.9239,75.8267 80 2400 .10 sights|the Hawa Mahal
 27.1713,78.0422>27.1738,78.0422 17 3000 .14 sights|the Taj Mahal
 13.41245,103.86236>13.41245,103.86527 5 1500 .12 sights|the causeway of Angkor Wat
-30.3223,35.4517 21 900 .40 sights|the Treasury at Petra
+30.3223,35.4517 21 700 .13 sights|the Treasury at Petra
 22.5600,88.3520 110 4800 .08 market|New Market
 27.7075,85.3123 90 4000 .08 market|Asan
 41.0365,28.9850>41.0285,28.9740 28 9000 .03 bright|Istiklal Street|Daily Sabah, 2025: 240,000 people on weekdays, 427,000 at weekends
