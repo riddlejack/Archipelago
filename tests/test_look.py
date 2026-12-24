@@ -273,3 +273,24 @@ def test_a_grove_told_from_a_height_to_a_height_can_be_looked_at():
     from photocopy import referee
     got = referee._targets(_town([]), [{"grove": {"Ulmus pumila": 1}, "at": "48.8,14.3", "within": 20, "height": [4, 9], "why": "seen"}])
     assert got[0]["tall"] == 9
+
+
+def test_an_earlier_tries_views_are_kept_where_they_show_the_same():
+    from photocopy import referee
+    w = _town([])
+    view = lambda what, x, yaw=10.0: dict(at=[x, 1.65, 0.0, yaw, 0.0, 60.0], of=[], what=what)
+    ground, own = "what was changed, from the ground", "the place's own view"
+    got = referee.steady(w, [view(own, 1), view(ground, 1), view(ground, 40)], [view(own, 0), view(ground, 0), view(ground, 60)])
+    assert [v["at"][0] for v in got] == [1, 0, 40]
+
+
+def test_a_try_never_keeps_an_agent_waiting_for_long(tmp_path, monkeypatch, capsys):
+    from photocopy import place
+    f = tmp_path / "place.json"
+    f.write_text("{}")
+    now = [0.0]
+    monkeypatch.setattr(place.subprocess, "Popen", lambda *q, **k: NS(pid=1))
+    monkeypatch.setattr(look, "at_work", lambda note: note.is_file())
+    monkeypatch.setattr(place, "time", NS(monotonic=lambda: now[0], sleep=lambda s: now.__setitem__(0, now[0] + s)))
+    place.tried(NS(file=f, soft=True, photos=None, wait=570, at_it=False, stop=False), tmp_path)
+    assert now[0] <= 201 and "alone" in capsys.readouterr().out
