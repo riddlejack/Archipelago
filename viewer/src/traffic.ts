@@ -25,8 +25,11 @@ export interface Quiet { x: number; z: number; r: number }
 /** What whoever arrives looks out over, and which way: nobody drives across it in the first seconds, as a van right before the lens hides the place. Past it, along the way they look, all goes on;
  *  but a small street that they stand in themselves is empty as far as the eye takes it in, or a car comes at them out of the middle of the picture. */
 export interface Opening extends Quiet { dx: number; dz: number }
+interface Eye { x: number; z: number; dx: number; dz: number }
 /** That many seconds. */
 const ARRIVE = 5;
+/** On a great avenue a car eight meters off fills a quarter of the picture: its lanes right beside whoever arrives, as far ahead as `NEAR`, stay empty for so many seconds. */
+const WARY = 80, NEAR = 16;
 /** and how many metres of a small street before them nobody drives in then */
 const LOOK = 75;
 
@@ -174,18 +177,21 @@ export class Traffic {
   hush(q: Quiet | null): void {
     this.shut.clear();
     this.quiet = q;
+    const beside = (e: Eye): void => this.close({ x: e.x + (e.dx * NEAR) / 2, z: e.z + (e.dz * NEAR) / 2, r: NEAR / 2 }, (_p, great, path) => great && nearestOn(path, e.x, e.z).d < 9);
+    if (this.wary) beside(this.wary);
     for (const c of [...this.cars, ...this.riders]) c.plan.length = c.sure; // think again
     if (this.opening) {
       const o = this.opening, ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
       this.close(o, (p, great) => !great && Math.abs(p.dx * o.dx + p.dz * o.dz) < 0.7);
-      // (a great avenue goes on as ever, but for the lane that somebody stands in or right beside)
-      this.close({ x: ex + o.dx * 5, z: ez + o.dz * 5, r: 7 }, (_p, great, path) => great && nearestOn(path, ex, ez).d < 5);
+      // (a great avenue goes on as ever, but for the lanes that somebody stands in or right beside)
+      beside((this.wary = { x: ex, z: ez, dx: o.dx, dz: o.dz }));
       this.empty(o);
     }
     if (q) this.close(q);
   }
   private quiet: Quiet | null = null;
   private opening: Opening | null;
+  private wary: Eye | null = null;
   /** Shut the lanes of the small street somebody looks along, from right before them to where a car is small. */
   private empty(o: Opening): void {
     const ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
@@ -437,6 +443,7 @@ export class Traffic {
 
   step(time: number): void {
     if (this.opening && time > ARRIVE) { this.opening = null; this.hush(this.quiet); }
+    if (this.wary && time > WARY) { this.wary = null; this.hush(this.quiet); }
     for (const c of this.cars) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const c of this.riders) { c.ox = c.x; c.oz = c.z; c.oyaw = c.yaw; }
     for (const l of this.roads.lanes) {

@@ -106,7 +106,9 @@ def cloisters(w, raw) -> int:
     from . import gothic
     near = [i for i, r in enumerate(raw) if r[2]]
     church = [i for i in near if raw[i][0].get("subtype") == "religious" and raw[i][1].area > 700 and ABBEY.search(" ".join([str(raw[i][0].get("name") or ""), str((raw[i][0].get("names") or {}).get("primary") or ""), str(((raw[i][0].get("names") or {}).get("rules") or ""))]))]
-    if not church:
+    # (and what leans on a great cathedral, a sacristy, a chapter room or its masons' yard, is no townhouse either)
+    minster = [i for i in near if i not in church and raw[i][0].get("class") in ("cathedral", "basilica") and raw[i][1].area > 2500]
+    if not church and not minster:
         return 0
     G = np.array([raw[i][1] for i in near], object)
     a, b = shapely.STRtree(G).query(G, predicate="dwithin", distance=1.5)
@@ -114,9 +116,13 @@ def cloisters(w, raw) -> int:
     own = [k for k, i in enumerate(near) if i not in church and not raw[i][0].get("castle") and G[k].area > 70 and raw[i][0].get("class") in (None, "religious", "church", "monastery", "abbey", "museum") and raw[i][0].get("subtype") in (None, "religious")
            and (raw[i][0].get("subtype") is None or not (raw[i][0].get("names") or {}).get("primary") or called(k))]
     n = 0
-    for i in church:
-        ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
-        todo = [near.index(i), *ward]
+    for i in church + minster:
+        if i in minster:
+            ward, todo = {k for k, r in enumerate(near) if r != i and not raw[r][0].get("castle") and 20 < G[k].area < 700 and G[k].distance(raw[i][1]) < 1 and raw[r][0].get("subtype") in (None, "religious", "outbuilding", "residential")
+                          and raw[r][0].get("class") in (None, "house", "residential", "religious", "chapel", "shed", "roof") and not (raw[r][0].get("names") or {}).get("primary")}, []
+        else:
+            ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
+            todo = [near.index(i), *ward]
         while todo:
             for k in b[a == todo.pop()]:
                 if (k := int(k)) in own and k not in ward and G[k].distance(raw[i][1]) < 45:
