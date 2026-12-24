@@ -43,8 +43,8 @@ SAID = {
     **dict.fromkeys(("brick", "bricks"), "brick"), **dict.fromkeys(("concrete", "concrete_block", "cement_block", "jersey_barrier", "noise_barrier", "retaining_wall", "seawall"), "concrete"), "plaster": "plaster",
 }
 WALLS = ("concrete", "stone", "drystone", "brick", "plaster", "white")
-TALL = dict(wire=1.2, netting=1.15, mesh=1.8, iron=1.15, rails=1.25, boards=1.7, barrier=1.02, concrete=1.0, stone=1.1, drystone=1.25, brick=1.2, plaster=1.5, white=1.0)
-STEP = dict(wire=4.2, netting=3.0, mesh=3.0, iron=2.4, rails=2.8, boards=2.4, barrier=2.0)  # metres from post to post
+TALL = dict(wire=1.2, netting=1.15, mesh=1.8, iron=1.15, rails=1.25, boards=1.7, barrier=1.02, glass=1.8, concrete=1.0, stone=1.1, drystone=1.25, brick=1.2, plaster=1.5, white=1.0)
+STEP = dict(wire=4.2, netting=3.0, mesh=3.0, iron=2.4, rails=2.8, boards=2.4, barrier=2.0, glass=2.6)  # metres from post to post
 WOODS = ("#7a7064", "#857a6b", "#6d655b")  # weathered, as nearly all of them are
 TANNED = ("#8a7a5e", "#7d7056")
 
@@ -57,6 +57,8 @@ def _tags(q) -> dict:
 def said(q, open_: bool, paved: bool = False) -> str | None:
     """What the map says one of them is made of. On a square of stone a wooden fence is a low barrier for crowds, and not a garden's boards."""
     wall, t = q.props.get("class") == "wall", _tags(q)
+    if "glass" in (t.get("fence_type"), t.get("wall"), t.get("material"), t.get("wall:type")):
+        return "glass"  # the wall round the Eiffel Tower: whatever the map calls it, one sees through
     for k in ("fence_type", "fence", "wall", "material", "wall:type"):
         word = SAID.get(t.get(k, "").replace(" ", "_"))
         if t.get(k) == "wood" and not wall:
@@ -76,7 +78,7 @@ def usual(todo: list, where: str) -> dict:
             for q, o, metres in todo:
                 if (q.props.get("class") == "wall") == wall and (wall or o == open_):
                     all_ += metres
-                    if word := said(q, o):
+                    if (word := said(q, o)) and word != "glass":  # (no custom anywhere)
                         much[word] = much.get(word, 0) + metres
             best = max(much, key=much.get) if much else None
             out[wall, open_] = best if best and much[best] > max(60, .15 * all_) else h[2 * wall + open_]
@@ -188,6 +190,12 @@ def _fence(M, sort: str, p: np.ndarray, y: np.ndarray, h: float, rng, steel: boo
             M.bar(at(i, -.2), at(i, h + .06), .05, sort=K.BOX, kind="iron")
         for i in range(n - 1):
             M.bar(at(i, .03 + h / 2), at(i + 1, .03 + h / 2), .03, h - .06, K.RAIL, "iron", up=(0, 1, 0), size=.125)
+    elif sort == "glass":  # of clean sheets one sees the posts, the foot and the edge
+        for i in range(n):
+            M.bar(at(i, -.2), at(i, h), .07, .12, sort=K.BOX, kind="tube")
+        for i in range(n - 1):
+            M.bar(at(i, .1), at(i + 1, .1), .16, .2, sort=K.BOX, kind="tube")
+            M.bar(at(i, h), at(i + 1, h), .03, .05, sort=K.BOX, kind="tube")
     elif sort == "barrier":  # what keeps a crowd back on a square: two boards on trestles, one set beside another
         for i in range(n - 1):
             d = p[i + 1] - p[i]
@@ -286,7 +294,7 @@ def plan(w) -> list[dict]:
             top = top + rng.uniform(-.04, .06, len(top))
         out.append(dict(sort=sort, line=p, foot=y, top=top, high=h, seed=seed))
         metres[sort] = metres.get(sort, 0) + long[i]
-    names = dict(wire="wire", netting="sheep netting", mesh="chain link", iron="iron railings", rails="post and rail", boards="boards", barrier="crowd barriers", concrete="concrete", stone="stone", drystone="dry stone", brick="brick", plaster="plastered", white="whitewashed")
+    names = dict(wire="wire", netting="sheep netting", mesh="chain link", iron="iron railings", rails="post and rail", boards="boards", barrier="crowd barriers", glass="glass", concrete="concrete", stone="stone", drystone="dry stone", brick="brick", plaster="plastered", white="whitewashed")
     w.note("fences and garden walls", "mapped", "Overture infrastructure", ", ".join(f"{m:,.0f} m {names[s]}" for s, m in sorted(metres.items(), key=lambda t: -t[1]))
            + f". Their lines are the map's, and so is the height of {told} of them; what the map does not say they are made of is like its neighbours, or as the country has it")
     return out

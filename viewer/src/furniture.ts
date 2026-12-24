@@ -763,19 +763,51 @@ export class Furniture {
     for (const r of this.roads.roads) {
       const m = along(r.line, r.line.len / 2, this.p), town = this.built.density(m.x, m.z), shops = this.built.shops(m.x, m.z), [s0, s1] = this.span(r, 1.5);
       if (r.rank < 1 || r.rank > 6 || r.deck || town < 0.05 || s1 - s0 < 6) continue;
-      const each = much * (0.55 + Math.min(1.2, shops * 2)) * 1.6; // to a drift of ten metres; two in three of those hold next to none
+      const each = much * (0.55 + Math.min(1.2, shops * 2)) * 2.8; // to a drift of ten metres; two in three of those hold next to none
       for (const e of [1, -1]) for (let d = 0; d * 10 < s1 - s0; d++) {
         const own = r.id * 131 + d * 2 + (e > 0 ? 1 : 0), n = Math.floor(each * 3 * hash(own, 701) ** 2 + hash(own, 702));
         for (let i = 0; i < Math.min(n, 14); i++) {
-          const id = own * 17 + i, u = hash(id, 703), s = s0 + d * 10 + 5 + (hash(id, 704) - 0.5) * (hash(own, 705) * 7 + 3), out = u < 0.62 ? -0.04 - 0.34 * hash(id, 706) ** 1.7 : 0.25 + 2.6 * hash(id, 706);
+          const id = own * 17 + i, u = hash(id, 703), s = s0 + d * 10 + 5 + (hash(id, 704) - 0.5) * (hash(own, 705) * 7 + 3), out = u < 0.62 ? -0.32 - 0.3 * hash(id, 706) ** 1.7 : 0.25 + 2.6 * hash(id, 706);
           if (s > s1) continue;
-          const k = this.kerb(r, s, e, out);
-          if (this.built.solid(k.x, k.z) || !this.clear(k.x, k.z, 0.05) || this.ground.under?.(k.x, k.z)) continue;
-          this.scraps.add(k.x, this.ground.height(k.x, k.z) + 0.004, k.z, hash(id, 708) * 6.283, hash(id, 707), hash(id, 709));
-          this.count.litter++;
+          const k = this.kerb(r, s, e, out), low = out < 0 ? this.kerb(r, s, e, out - 0.3) : k;
+          this.shed(k.x, k.z, id, low.x, low.z);
+        }
+      }
+      // and round the corners, where the water turns and the wind lets go of it
+      if (this.ground.lift) for (const e of [1, -1]) for (const end of [0, 1]) {
+        const own = r.id * 131 + 7919 + e + end * 3, n = Math.floor(each * 5 * hash(own, 701) + hash(own, 702)), line = n ? this.bend(r, end ? s1 : s0, e, end ? 1 : -1) : [];
+        for (let i = 0; i < Math.min(n, 14) && line.length; i++) {
+          const id = own * 17 + i, q = line[Math.floor(hash(id, 704) * line.length)], out = hash(id, 703) < 0.8 ? 0.02 + 0.32 * hash(id, 706) ** 1.7 : -0.4 - 1.6 * hash(id, 706), o = (hash(id, 710) - 0.5) * 0.4;
+          const x = q[0] - q[2] * out + q[3] * o, z = q[1] - q[3] * out - q[2] * o, low = out > 0 ? 0.35 : 0;
+          this.shed(x, z, id, x - q[2] * low, z - q[3] * low);
         }
       }
     }
+  }
+  /** (How high the ground is just by a kerb is not known to a hand's breadth: what lies in the gutter lies as high as the road a step out, at `a`, `b`.) */
+  private shed(x: number, z: number, id: number, a: number, b: number): void {
+    if (this.built.solid(x, z) || !this.clear(x, z, 0.05) || this.ground.under?.(x, z)) return;
+    this.scraps.add(x, this.ground.height(a, b) + 0.004, z, hash(id, 708) * 6.283, hash(id, 707), hash(id, 709));
+    this.count.litter++;
+  }
+  /** The kerb from where a road's own ends, on toward the next: points in the gutter, half a step apart, each with the way to the pavement. */
+  private bend(r: Road, s: number, side: number, on: number): [number, number, number, number][] {
+    const k = this.kerb(r, s, side, -0.45), out: [number, number, number, number][] = [];
+    along(r.line, s, this.p);
+    let x = k.x, z = k.z, hx = this.p.dx * on, hz = this.p.dz * on;
+    const turn = side * on; // the pavement lies always to the same hand
+    for (let i = 0; i < 24; i++) {
+      const nx = -hz * turn, nz = hx * turn;
+      x += hx * 0.45; z += hz * 0.45;
+      let o = -0.5;
+      while (o < 0.8 && !this.up(x + nx * o, z + nz * o)) o += 0.06;
+      if (o >= 0.8 || o === -0.5) break; // it is lowered here, or an island begins
+      const px = x + nx * (o - 0.08), pz = z + nz * (o - 0.08), last = out[out.length - 1];
+      if (last) { const u = px - last[0], v = pz - last[1], l = Math.hypot(u, v) || 1, a = hx + 0.8 * u / l, b = hz + 0.8 * v / l, m = Math.hypot(a, b); hx = a / m; hz = b / m; }
+      x = px; z = pz;
+      out.push([x, z, nx, nz]);
+    }
+    return out;
   }
 
   private lids(): void {
