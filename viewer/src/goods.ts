@@ -12,7 +12,7 @@ type Shop = NonNullable<WorldDoc['buildings']>['shops'][number];
 export const GOODS: Record<string, { full?: true; rack: number }> = {
   grocer: { rack: 1.17 }, clothes: { full: true, rack: 1.12 }, shoes: { rack: 1.02 }, chemist: { rack: 1.05 }, books: { rack: 1.06 }, bakery: { rack: 0.90 },
   jewels: { rack: 0 }, electric: { rack: 1.14 }, bar: { rack: 0 }, hardware: { rack: 1.08 }, fabrics: { rack: 0.96 }, general: { rack: 1.28 }, luggage: { rack: 0.80 },
-  florist: { rack: 1.22 }, butcher: { rack: 0.94 }, toys: { rack: 1.28 },
+  florist: { rack: 1.22 }, butcher: { rack: 0.94 }, fish: { rack: 0.86 }, toys: { rack: 1.28 },
 };
 
 /** Words in a shop's name, or in what the map calls it, that say what it sells: English, then as it is painted over doors elsewhere. */
@@ -31,7 +31,8 @@ const SELLS: [string, RegExp][] = [
   ['florist', /florist|\bflowers?\b|\bfleurs?\b|fleuriste|\bfior[ai]|florer[ií]a|floricultura|blumen|цвет|花屋|花店|garden cent/],
   ['toys', /\btoys?\b|jouets?\b|giocattol|jugueter|spielwaren|spielzeug|brinquedo|игруш|玩具|おもちゃ|model shop|hobby/],
   ['butcher', /butcher|\bmeats?\b|boucher|charcut|macell|salumer|carnicer|metzger|fleischer|açougue|talho|мяс|肉/],
-  ['grocer', /grocer|market|\bdeli\b|bodega|fruit|vegetable|fishmonger|pickle|convenience|épicerie|alimenta|frutería|frutta|abarrotes|lebensmittel|mercearia|продукт|八百屋|食品/],
+  ['fish', /^(?!.*(cloth|\bpets?\b|aquari|tropical|tackle|fishing|surf|gifts?\b|\bchips?\b)).*(fishmonger|\b(fish|seafoods?|shellfish|oysters?|lobsters?|crabs?)\b|poissonn|mar[ée]yeur|pescher|pescader|pescater|peixar|fisch(gesch|hand|markt|laden)|vis(handel|winkel)\b|fiske(hand|but|aff)|balıkç|рыб|морепродукт|ψαρ|ιχθυο|سمك|أسماك|魚屋|鮮魚|魚店|鱼店|海鮮|海鲜|水産|생선|수산)/],
+  ['grocer', /grocer|market|\bdeli\b|bodega|fruit|vegetable|pickle|convenience|épicerie|alimenta|frutería|frutta|abarrotes|lebensmittel|mercearia|продукт|八百屋|食品/],
   ['clothes', /cloth|fashion|boutique|apparel|\bwear|hosiery|tailor|dress|menswear|\bmode\b|moda\b|\bropa\b|abbigliamento|vestid|bekleidung|одежд|服/],
   ['general', /gift|souvenir|antique|furniture|\blamps?\b|\bhome\b|houseware|variety|bazar|novelt|regalos|geschenk|cadeaux|flea|thrift/],
 ];
@@ -52,7 +53,7 @@ function lot(s: string): number {
 /** What it sells, by GOODS; nothing for a bank. `t` is the map's own word for it, where a world has kept that. */
 export function sells(shop: Shop, nth: number): string {
   const said = `${shop.n ?? ''} ${(shop.t ?? '').replaceAll('_', ' ')}`.toLowerCase(), r = lot(`${said}/${shop.n ? '' : `${nth}${shop.c}`}`);
-  if (shop.k === 0) return /\bdeli\b|delicatessen|pickle|market/.test(said) ? 'grocer' : ''; // where people eat, whatever else its name says
+  if (shop.k === 0) return /fishmonger|(sea ?food|\bfish) (market|shop|store)|poissonnerie|pescheria|pescader[ií]a|peixaria|魚屋|鮮魚店/.test(said) ? 'fish' : /\bdeli\b|delicatessen|pickle|market/.test(said) ? 'grocer' : ''; // where people eat, whatever else its name says
   if (shop.k === 8) return '';
   // (its own name before the map's word for it)
   const by = [shop.n ?? '', (shop.t ?? '').replaceAll('_', ' ')].map((s) => SELLS.find(([, w]) => w.test(s.toLowerCase()))).find((s) => s);

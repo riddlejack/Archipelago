@@ -255,6 +255,11 @@ def lay(w) -> None:
         w.ground[0] = np.where(walk, level + 1.35, w.ground[0]).astype(np.float32)
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
+    if fine and level is not None and w.data.get("wet") and (out := w.data["wet"].get(0)) is not None and out.any():  # out in the stream the survey met bridges and barges, not walls
+        stream = ndimage.distance_transform_edt(out) * g.cell > 1.6
+        if stream.any():
+            low = float(np.percentile((survey - level)[stream], 30))  # as the survey has the water itself
+            survey = np.where(stream & (survey - level > low + .7), level + low, survey).astype(np.float32)
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
     step &= ~_driven(w, g)
     if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
@@ -446,8 +451,8 @@ def cut(w):
     return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
 
 
-def stone(where: str, plain):
-    """What such walls are built of there."""
+def stone(where: str, plain, p: dict | None = None):
+    """What such walls are built of there. One river is walled in one stone: `kin` keeps its pieces alike."""
     from . import facades as fa
     walls, skin, trim = {
         "france": (("#b3ab9c", "#a9a192", "#bcb4a6"), fa.ASHLAR, ("#c2bbad", "#b7b0a2")), "italy": (("#a5937a", "#9b8b76", "#b09f86"), fa.ASHLAR, ("#c3b8a4",)), "iberia": (("#b3a58a", "#a99d88"), fa.ASHLAR, ("#c4baa6",)),
@@ -455,6 +460,8 @@ def stone(where: str, plain):
         "germany": (("#9a9184", "#a3988a", "#8d8477"), fa.ASHLAR, ("#b1aaa0",)), "alps": (("#918b80", "#9d978c"), fa.ASHLAR, ("#aaa59b",)), "east_europe": (("#978e80", "#a1998b"), fa.ASHLAR, ("#b1aa9e",)), "balkans": (("#b3a88f", "#a79c85"), fa.ASHLAR, ("#c2b9a5",)),
         "greece": (("#b9ae98", "#ada38f"), fa.ASHLAR, ("#cbc3b2",)), "levant": (("#c2ae88", "#b7a480"), fa.ASHLAR, ("#cdbd9c",)), "caucasus": (("#94897a", "#8a8073"), fa.ASHLAR, ("#aca497",)),
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))
+    if p and (p.get("under") or skin == fa.ASHLAR):  # by a river it is of big blocks, black with crust and green where the water stands (viewer/src/facade.ts reads that off `stain` and `reveal`)
+        return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#7d7a73",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
     return replace(plain, walls=walls, skin=skin, trim=trim, roof=("#7d7a73", "#86827a"))
 
 
@@ -462,6 +469,7 @@ def things(w):
     """(outline, tags) of each piece of wall."""
     if not w.data.get("embanked"):
         return
+    from . import ships
     over = [f.geom.buffer(surface.width_of(f) / 2) for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString"]
     over = shapely.STRtree(over) if over else None
     crag, own = w.data.get("cliff", {}).get(0), _native(w)
@@ -472,7 +480,7 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
 
 
@@ -509,14 +517,39 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
+def _great(M, ln, run, y1, y0) -> tuple[float, float] | None:
+    """Where a wall is high and long enough for boats to be drawn in under the square: a wide low arch in its highest stretch. Returns what it takes of the wall."""
+    from . import ornament as o
+    from .ornament import HOLE
+    if run[-1] < 11:
+        return None
+    s = np.linspace(4, run[-1] - 4, 24)
+    high = np.interp(s, run, np.asarray(y1) - np.asarray(y0))
+    u = float(s[np.argmax(high - .04 * abs(s - run[-1] / 2))])
+    H = float(np.interp(u, run, np.asarray(y1) - np.asarray(y0)))
+    if H < 4.6:
+        return None
+    h = min(4.4, H - 1.3)
+    w = float(np.clip(h * 1.5, h + .5, min(6.5, run[-1] * .5)))
+    at = lambda v: np.array([np.interp(v, run, ln[:, 0]), np.interp(v, run, ln[:, 1])])
+    a, b = at(u - w / 2), at(u + w / 2)
+    d = (b - a) / np.hypot(*(b - a))
+    n = np.array(o.out(d))
+    proud = max(max(float((at(v) - a) @ n) for v in np.linspace(u - w / 2 - .5, u + w / 2 + .5, 7)), 0) + .27  # clear of the wall where that bends outward
+    foot = float(max(np.interp(v, run, y0) for v in (u - w / 2, u, u + w / 2))) - .15
+    o.opening(M, tuple(a + n * proud), tuple(d), float(np.hypot(*(b - a))) / 2, round(w * 4) / 4, foot, foot + h, 2, HOLE, frame=.42, proud=.10, sill=False)
+    return u - w / 2 - .6, u + w / 2 + .6
+
+
 def _vaults(j, M, ln, y1, y0) -> None:
     """In a high wall of rough stone by a harbour or under a terrace: dark arched vaults where boats and nets are kept, and the spouts that drain it."""
     from . import ornament as o
     from .ornament import HOLE
     run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    great = _great(M, ln, run, y1, y0)  # the harbour's own wall stands on one wide arch
     for i in range(len(ln) - 1):
         l = float(run[i + 1] - run[i])
-        if l < 1.6:
+        if l < 1.6 or great and great[0] < run[i + 1] and great[1] > run[i]:
             continue
         d, m = (ln[i + 1] - ln[i]) / l, ln[i]
         a = tuple(m + np.array(o.out(d)) * .25)
@@ -549,9 +582,9 @@ def _arcade(M, ln, y1, y0) -> None:
         o.opening(M, tuple(a + np.array(o.out(d)) * (.25 + max(bulge, 0))), d, 1.3, 2.4, max(low + .2, top - 4.3), top - .75, 2, frame=.24, proud=.05, sill=False, hollow=True)
 
 
-def _railing(M, ln, y) -> None:
-    """Posts, a hand rail and two bars, as they stand along any harbour."""
-    from .buildings import IRON
+def _railing(M, ln, y, crossed=False) -> None:
+    """Posts, a hand rail and two bars, as they stand along any harbour; `crossed`: a white one with a cross in every bay, as round a square over the sea."""
+    from .buildings import IRON, TRIM
     for i in range(len(ln) - 1):
         l = float(np.hypot(*(ln[i + 1] - ln[i])))
         if l < .3:
@@ -560,6 +593,17 @@ def _railing(M, ln, y) -> None:
         for k in range(n):
             u, v = (k + .5) / n, y[i] + (y[i + 1] - y[i]) * (k + .5) / n
             c, p = ln[i] + d * l * u, ln[i] + d * l * k / n
+            if crossed:
+                M.box(tuple(p), tuple(d), (.05, .05), float(v) - .1, float(v) + 1.08, TRIM)
+                M.box(tuple(c), tuple(d), (l / n / 2, .045), float(v) + .98, float(v) + 1.05, TRIM, under=True)
+                M.box(tuple(c), tuple(d), (l / n / 2, .03), float(v) + .10, float(v) + .15, TRIM, under=True)
+                m = (-d[1], d[0])
+                for s in (-1, 1):
+                    e = d * (l / n / 2 - .05) * s
+                    P = [(c[0] - e[0], v + .12, c[1] - e[1]), (c[0] + e[0], v + .92, c[1] + e[1]), (c[0] + e[0], v + .99, c[1] + e[1]), (c[0] - e[0], v + .19, c[1] - e[1])][::s]
+                    for f in (1, -1):
+                        M.face([(x + m[0] * .02 * f, float(h), z + m[1] * .02 * f) for x, h, z in P[::f]], (m[0] * f, 0.0, m[1] * f), TRIM)
+                continue
             M.box(tuple(p), tuple(d), (.022, .022), float(v) - .1, float(v) + 1.02, IRON)
             for at, r in ((1.0, .022), (.66, .011), (.33, .011)):
                 M.box(tuple(c), tuple(d), (l / n / 2, r), float(v) + at - r, float(v) + at + r, IRON, under=True)
@@ -591,7 +635,7 @@ def raise_wall(j, M, look, rng):
     elif j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
     if iron:
-        _railing(M, ln, y1 + rail)
+        _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6)
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad

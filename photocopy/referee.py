@@ -178,7 +178,7 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
     foot = lambda x, z: w.footing(float(x), float(z)) + 1.65
     if view and "at" in view:
         x, z = (float(v) for v in w.frame.xz(*view["at"]))
-        out.append(dict(at=[x, foot(x, z), z, float(view.get("bearing", 0)), 2.0, 55.0], of=[], what="the place's own view"))
+        out.append(dict(at=[x, foot(x, z) + max(view.get("up", 0) - 1.65, 0), z, float(view.get("bearing", 0)), float(view.get("tilt", 2)), 55.0], of=[], what="the place's own view"))
     facts = {t["fact"] for t in touches if "fact" in t}
     some = [s for s in w.data.get("stands") or [] if s[3] is not None][:6]
     if some:
@@ -301,12 +301,14 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_text(job["text"], encoding="utf-8")
     sides = {"before": home, "after": after}
+    have, busy = _gather(place, out / "photos", photos)  # first, so that there is all the time of building and drawing to ask again
     with ThreadPoolExecutor(at_once) as ex:
         when = _hour(place, job["news"])
         took = list(ex.map(lambda k: _make(place, sides[k], out / k, when), sides))
     w = load(out / "after")
     views, unseen, dim = stands(w, job["news"] + job["gone"], place.get("view"))
-    have = _gather(w, place, out / "photos", photos)
+    if busy:
+        have, busy = _gather(place, out / "photos", photos)
 
     def shoot(k):
         for i, got in enumerate(still.take(out / k, [line(s) for s in views], SIZE, SAMPLES, soft=soft)):
@@ -315,16 +317,19 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
             (out / f"{k}-{i + 1}.jpg").write_bytes(got)
     with ThreadPoolExecutor(at_once) as ex:
         list(ex.map(shoot, sides))
+    if busy:
+        have, busy = _gather(place, out / "photos", photos)
     lost = {k: json.loads((out / k / "left-out.json").read_text(encoding="utf-8")) for k in sides}
     left = [v for v in lost["after"] if v not in lost["before"]]  # what a neighbour's touches missed is not this sender's doing
     (out / "left-out.json").write_text(json.dumps(left, ensure_ascii=False, indent=1), encoding="utf-8")
-    doc = dict(id=job["id"], of=hashlib.sha256(job["text"].encode()).hexdigest(), views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, ground=ground(place["at"], home))
+    doc = dict(id=job["id"], of=hashlib.sha256(job["text"].encode()).hexdigest(), views=views, unseen=unseen, dim=dim, left_out=len(left), bytes=[_weight(out / k) for k in sides], seconds=[round(t) for t in took], photos=have, busy=busy, ground=ground(place["at"], home))
     (out / "drawn.json").write_text(json.dumps(doc, indent=1))
     return doc
 
 
-def _gather(w, place: dict, into: Path, given: Path | None = None) -> list[dict]:
-    """Photos of the real place by people who gave them away, none younger than AGED days; `given`: a folder of them with a credits.json."""
+def _gather(place: dict, into: Path, given: Path | None = None) -> tuple[list[dict], bool]:
+    """Photos of the real place by people who gave them away, none younger than AGED days; `given`: a folder of them with a credits.json.
+    And whether Wikimedia Commons had time for it: that it was busy says nothing of the place."""
     import io
 
     from PIL import Image
@@ -332,7 +337,8 @@ def _gather(w, place: dict, into: Path, given: Path | None = None) -> list[dict]
     from . import net, review
     from .sources import commons
     into.mkdir(parents=True, exist_ok=True)
-    out = []
+    out, busy = [], False
+    net.rested("commons.wikimedia.org", "upload.wikimedia.org")
 
     def keep(raw, credit):
         im = Image.open(io.BytesIO(raw)).convert("RGB")
@@ -343,11 +349,11 @@ def _gather(w, place: dict, into: Path, given: Path | None = None) -> list[dict]
     if given:
         for c in json.loads((given / "credits.json").read_text())[:PHOTOS]:
             keep((given / c["file"]).read_bytes(), f"{c['by']}, {c['licence']}, {c['page']}")
-        return out
+        return out, False
     try:
         some = [p for p in commons.near(*place["at"], min(max(place["within"], 300), 1000)) if .5 < p.width / p.height < 2.4 and p.age is not None and p.age > AGED]
     except net.Unavailable:
-        some = []
+        some, busy = [], True
     by: dict[str, int] = {}
     for p in sorted(some, key=lambda p: earth.apart(place["at"], (p.lat, p.lon))):
         if len(out) >= PHOTOS or by.get(p.by, 0) >= 2:
@@ -355,9 +361,11 @@ def _gather(w, place: dict, into: Path, given: Path | None = None) -> list[dict]
         try:
             keep(commons.glance(p, 960), p.credit + ", " + p.page)
             by[p.by] = by.get(p.by, 0) + 1
-        except (net.Unavailable, OSError):
+        except net.Unavailable:
+            busy = True
+        except OSError:
             continue
-    return out
+    return out, busy and len(out) < LEAST
 
 
 # ------------------------------------------------------------------------------------------------ judge
@@ -546,6 +554,8 @@ def decide(job: dict, drawn: dict | None = None, verdict: dict | None = None) ->
     a, b = drawn["bytes"]
     if b > a * HEAVIER[0] + HEAVIER[1]:
         return out("change", f"it makes the place {b / a:.1f} times as heavy to load; tell its things in fewer parts")
+    if drawn.get("busy"):
+        return out("later", "Wikimedia Commons had no time to show photos of the place; it is looked at again by itself")
     if len(drawn["photos"]) < LEAST:
         return out("person", "too few open photos of the place were found to judge it by")
     if verdict is None:
@@ -617,6 +627,9 @@ def main(argv=None):
         keep("verdict.json", dict(words=words.get("worst", "none"), rounds=[unblind(have(f"round-{i + 1}/answer.json"), order) for i, order in enumerate(key)], by="by hand"))
     elif a.step == "judge":
         (a.dir / "verdict.json").unlink(missing_ok=True)  # not the one of another place
+        if len(have("drawn.json")["photos"]) < LEAST:
+            print("too few photos to judge by: nobody is asked")
+            return
         try:
             judge(a.dir, have("job.json"))
         except Later as e:

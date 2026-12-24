@@ -189,22 +189,25 @@ def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
     k = 1 / math.cos(math.radians(float(la)))
     r = grid.half * k * 1.02
     # (the server gives up on a big piece of country at once: it is asked for two kilometres at a time)
-    n = max(1, math.ceil(grid.half / 1100))
-    side, px = 2 * r / n, min(4000, round(grid.n * 1.1)) // n if n > 1 else 4000
+    # The square around the spot comes in quarters at its full 4000 pixels: one picture of that size took it 85 seconds, its four quarters side by side 25
+    wide = grid.half > 1100
+    n = math.ceil(grid.half / 1100) if wide else 2
+    side, px = 2 * r / n, min(4000, round(grid.n * 1.1)) // n if wide else 2000
 
     def part(q):
         i, j = q
         x0, y1 = mx - r + i * side, my + r - j * side
-        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=120) if n == 1 else dict(timeout=max(30, patience * 1.5), tries=2)))
+        raw = net.get(NAIP, params=dict(bbox=f"{x0},{y1 - side},{x0 + side},{y1}", bboxSR=3857, imageSR=3857, size=f"{px},{px}", format="jpgpng", bandIds="0,1,2", f="image"), **(dict(timeout=max(30, patience * 1.5), tries=2) if wide else dict(timeout=60, tries=6)))
         return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"))
     todo = [(i, j) for j in range(n) for i in range(n)]
-    start = time.monotonic()
-    first = part(todo[0])
-    if n > 1 and time.monotonic() - start > patience:  # on a bad day it takes half a minute for each
-        raise net.Unavailable("the aerial picture server is too slow just now")
+    start, parts = time.monotonic(), []
+    if wide:
+        parts = [part(todo[0])]
+        if time.monotonic() - start > patience:  # on a bad day it takes half a minute for each
+            raise net.Unavailable("the aerial picture server is too slow just now")
     ex = ThreadPoolExecutor(4)
     try:
-        parts = [first, *ex.map(part, todo[1:])]
+        parts += ex.map(part, todo[len(parts):])
     finally:
         ex.shutdown(cancel_futures=True)
     im = np.concatenate([np.concatenate(parts[j * n:j * n + n], 1) for j in range(n)]).astype(np.float32) / 255
