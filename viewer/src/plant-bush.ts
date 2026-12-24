@@ -399,10 +399,10 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
   // a twig as long as its leaves ask for: a leaf is that share of its picture
   const [cell, share] = ([[SMALL, 0.13], [ROUND, 0.1], [BROAD, 0.17], [NEEDLE, 0.2]] as const)[twigs], shoot = Math.min(0.32, Math.max(0.1, blade / share)), gap = Math.max(own ? own.across * 0.35 : shoot / 3.4, Math.sqrt(area / 850));
   g.clings = true; // it is cut to follow the ground
-  g.trim = !!own;
+  g.trim = g.faced = !!own;
   for (const c of own?.cells ?? [cell]) onSheet(c, 0, 0); // (the picture of many stands beside that of one, so that one comes first)
   const box = (out: number, rank: number, skin: number, dark: number) => { // the whole of it in fourteen faces: as many as a bush's (Plant.shell)
-    const y0 = -0.05, y1 = H * (out > 1 ? 1 : 0.96), X = hx * (out > 1 ? 1.02 : 1), quad = (a: P3, b: P3, c: P3, d: P3, n: P3, w: number, h: number, lo: number, hi: number) => {
+    const y0 = -0.05, y1 = H * (out > 1 ? 1 : own ? 0.90 : 0.96), X = hx * (out > 1 ? 1.02 : 1), quad = (a: P3, b: P3, c: P3, d: P3, n: P3, w: number, h: number, lo: number, hi: number) => {
       const u = r() * 0.5, v = [[-0.9 + u, 0.04], [-0.9 + u + w, 0.04], [-0.9 + u + w, 0.04 + h], [-0.9 + u, 0.04 + h]].map(([s, t], i) => { const p = [a, b, c, d][i], q = i < 2 ? lo : hi; return g.vert(p.x, p.y, p.z, n, ...onSheet(skin, Math.min(0.95, s), Math.min(0.96, t)), scale(leaf, dark * (0.8 + r() * 0.4)), -q); });
       g.tri(v[0], v[1], v[2], v[0], v[2], v[3]);
     };
@@ -413,8 +413,8 @@ export function hedge(seed: number, leaf: C3, flower: C3 | null, H: number, [lon
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) { const a = -X + (i * 2 * X) / 3, b = a + (2 * X) / 3, z = s * hz * out * (1 - batter); quad(new V(a, y1, 0), new V(b, y1, 0), new V(b, y1, z), new V(a, y1, z), UP, w, Math.min(0.5, broad * 0.6), 1, 0.85); }
   };
   g.solid = true;
-  box(0.93, -1, BODY, 0.85);
-  box(1.0, -1.2, own ? own.cells[0] : NET, own ? 1.15 : 0.95);
+  box(own ? 0.80 : 0.93, -1, BODY, 0.85); // (behind the layer that never goes: a picture as wide as this has leaves as long as a hand)
+  box(own ? 0.86 : 1.0, -1.2, own ? own.cells[0] : NET, own ? 1.15 : 0.95);
   g.group(-2, new V());
   const o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * (hx + 0.12), 0, z * (hz + 0.16), UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
   g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);

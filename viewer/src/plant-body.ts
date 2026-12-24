@@ -23,6 +23,8 @@ export class Plant {
   clings = false;
   /** cut to one face, by shears: a piece that stays when others go hardly grows, or it stands out of the face as a shard */
   trim = false;
+  /** what it wears are pictures of a whole piece of it, and never of many such pieces side by side: those would be patches without a leaf in them */
+  faced = false;
   /** it is far wider than tall, so its width says how large it looks */
   mat = false;
   /** how tall it was grown to be, metres; 0 if it is the same at any height */
@@ -214,7 +216,7 @@ export class Plant {
       const way = byte(this.n[v * 3] * 0.5 + 0.5, 255) + byte(this.n[v * 3 + 1] * 0.5 + 0.5, 255) * 256 + byte(this.n[v * 3 + 2] * 0.5 + 0.5, 255) * 65536;
       const hue = byte(Math.sqrt(c[k]), 255) + byte(Math.sqrt(c[k + 1]), 255) * 256 + byte(Math.sqrt(c[k + 2]), 255) * 65536;
       const occ = c[k + 3], seen = unbroken(this.u[v * 2], this.u[v * 2 + 1]) ? occ + (occ < 0 ? -2 : 2) : occ; // past 1 it says that there are no gaps to cut
-      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (this.trim || single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + (this.free.has(v) ? 64 : 0) + Math.round(this.meant * 100) * 128], i * 12);
+      o.set([this.p[v * 3], this.p[v * 3 + 1], this.p[v * 3 + 2], way, hue, byte(this.u[v * 2], 4095) + byte(this.u[v * 2 + 1], 4095) * 4096, seen, this.hub[k + 3], this.hub[k], this.hub[k + 1], this.hub[k + 2], (this.solid ? 1 : 0) + (this.stiff ? 2 : 0) + (this.clings ? 4 : 0) + (!this.faced && crowded(this.u[v * 2], this.u[v * 2 + 1]) ? 8 : 0) + (this.trim || single(this.u[v * 2], this.u[v * 2 + 1]) ? 16 : 0) + (this.mat ? 32 : 0) + (this.free.has(v) ? 64 : 0) + Math.round(this.meant * 100) * 128], i * 12);
     });
     return { corners: o, ranks: Float32Array.from(ranks) };
   }
