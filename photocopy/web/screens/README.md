@@ -32,6 +32,14 @@ name on them (Solenne, Yuza, Halden, Murmur ...) is made up. Please keep it so: 
 | `jewel` | a ring with a diamond | ours, lit by `studio_small_09` |
 | `perfume`, `soda`, `lipstick`, `macarons`, `headphones`, `phone` | what they say | ours |
 | `caramel`, `ribbon`, `pour` | caramel, and thick shining colour | ours |
+| `wristwatch`, `sneaker`, `burger`, `icecream`, `handbag`, `serum`, `sparkling`, `vinyl`, `curtain`, `piano`, `dunes` | what they say; the shoe lands in a puddle | ours |
+| `train` | a red train under a snowy peak | train, forest and tracks ours, under panorama `kloofendal_48d_partly_cloudy_puresky`; the peak is the Matterhorn as measured, from Mapzen's Terrain Tiles (AWS Open Data) |
+| `poolside` | a hotel's pool at dusk | ours, under panorama `qwantani_dusk_2_puresky` |
+| `windowseat` | a wing at sunset through a plane's windows | ours, before panorama `belfast_sunset_puresky` |
+| `balloons` | hot-air balloons at dawn | ours, before panorama `kiara_1_dawn` |
+| `quietmoon` | a house on a hill before the moon | ours |
+| `roses` | a round bunch of roses | ours, with the flowers of `library/make/goods` |
+| `chess` | a king and his pieces | model `chess_set` |
 
 `faces/` holds what a wall of faces shows (a part `screen` in a place file, such as Crown Fountain's in Chicago): portraits of nobody, taken of our
 own modelled people (`viewer/public/people`, from MakeHuman's CC0 base mesh) by `viewer/tools/faces.mjs`.
@@ -44,11 +52,11 @@ github.com/google/fonts); the fonts themselves are not here.
 
 ```
 cd tools/screens
-pip install bpy numpy pillow fonttools skia-pathops opencv-python-headless
+pip install bpy numpy pillow fonttools skia-pathops opencv-python-headless scikit-image
 python scenes.py /tmp/shots               # path traced in Blender, some minutes each; QUICK=.4 for a rough look; a name for one of them
 python places.py /tmp/shots               # cut out of the panoramas
 python pack.py /tmp/shots ../../viewer/public/screens
 python letters.py ../../viewer/public/screens/say
 ```
 
-A new picture is a function in `scenes.py` or a line in `places.py`, and a line in `PLAY` in `viewer/src/screens-art.ts`. The whole set should stay under 3 MB.
+`scenes.py` also draws what is in `adverts.py`. A new picture is a function in either, or a line in `places.py`, and a line in `PLAY` in `viewer/src/screens-art.ts`. The whole set should stay under 3 MB.

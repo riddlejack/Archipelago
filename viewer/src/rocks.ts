@@ -444,8 +444,10 @@ export class Rocks {
       const above = vFoot.x.div(max(vFoot.y, 0.05)).toVar();
       col.assign(mix(this.ground.colourNode(positionWorld.xz).mul(0.9), col, smoothstep(-0.05, 0.32, above.add(near.r.mul(0.2)).sub(0.1)).mul(0.6).add(0.4)));
       // (surf throws itself up a shore; a river wets its stones a hand high and no more)
-      const wet = smoothstep(mix(float(0.28), float(0.06), vWorn), mix(float(-0.12), float(-0.03), vWorn), positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(mix(float(0.35), float(0.06), vWorn)))).toVar();
+      const wet = smoothstep(mix(float(0.28), float(0.10), vWorn), mix(float(-0.12), float(-0.03), vWorn), positionWorld.y.sub(vFoot.z).add(wide.r.sub(0.5).mul(mix(float(0.35), float(0.06), vWorn)))).toVar();
       col.mulAssign(mix(float(1), float(0.42), wet));
+      // what a river never leaves dry has a skin of brown weed
+      col.mulAssign(mix(vec3(1), vec3(0.80, 0.78, 0.50), smoothstep(0.03, -0.10, positionWorld.y.sub(vFoot.z)).mul(vWorn).mul(near.b.mul(0.6).add(0.55)).min(1)));
       const snow = smoothstep(0.35, 0.65, own.y.add(near.r.sub(0.5).mul(0.3))).mul(vCol.w).mul(oneMinus(wet)).toVar();
       col.assign(mix(col, vec3(0.80, 0.82, 0.85), snow));
       own.assign(normalize(mix(own, vec3(0, 1, 0), snow.mul(0.5))));
