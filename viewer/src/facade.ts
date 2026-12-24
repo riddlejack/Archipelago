@@ -881,8 +881,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       // a small column beside a door, of gray marble with its streaks running round and down it (ornament.column, `marble`)
       const marble = tr.mul(step(399.9, wallA.x)).mul(step(wallA.x, 599.9)).mul(step(299.9, wallA.y)).toVar();
       If(marble.greaterThan(0.5), () => {
-        const w1 = texture(noiseTexture(), vec2(wallA.x.div(2.1), p.y.div(3.3))).rg, streaks = texture(noiseTexture(), vec2(wallA.x.div(1.7).add(p.y.mul(0.16)).add(w1.x.mul(0.35)), p.y.div(7).add(w1.y.mul(0.25)))).b;
-        col.assign(mix(vec3(0.17, 0.17, 0.172), vec3(0.50, 0.49, 0.465), smoothstep(0.28, 0.74, streaks.mul(0.7).add(w1.x.mul(0.3)))));
+        const w1 = texture(noiseTexture(), vec2(wallA.x.div(3.1), p.y.div(4.3))).rg, lie1 = wallA.x.div(1.9).add(p.y.mul(0.22)).add(w1.x.mul(0.16)); // broad soft clouds, and thin veins that all run one way
+        const cloud1 = texture(noiseTexture(), vec2(lie1.mul(0.6), p.y.div(9))).b, vein1 = texture(noiseTexture(), vec2(lie1.mul(1.3), p.y.div(11).add(w1.y.mul(0.10)))).r, thin1 = smoothstep(0.045, 0.0, abs(vein1.sub(0.5))).mul(smoothstep(0.35, 0.75, cloud1).mul(0.75).add(0.25));
+        col.assign(mix(mix(vec3(0.33, 0.33, 0.335), vec3(0.53, 0.52, 0.495), smoothstep(0.30, 0.66, cloud1)), vec3(0.20, 0.20, 0.21), thin1.mul(0.75)));
       });
       // the cornice of an old house is pressed iron: soot in its folds, and rust where the paint has let go
       const iron1 = topped.mul(tr).mul(step(0.155, rec(12).x)).toVar(), at1 = vec2(p.x.add(p.z), p.y).toVar();
@@ -943,7 +944,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         rolled.assign(normalize(vec3(r2.x, 1, r2.y)));
       }).Else(() => { col.mulAssign(mix(float(1), smoothstep(0.25, 0.75, texture(noiseTexture(), p.xz.div(9).add(seed)).g).mul(0.35).add(0.72), flat)); });
       col.mulAssign(mix(float(1), grime.mul(0.3).add(0.82), tr));
-      rough.assign(mix(float(0.86), s.relief.z, amt)); rough.assign(mix(rough, float(0.30), marble)); // (polished, and without a pore)
+      rough.assign(mix(float(0.86), s.relief.z, amt)); rough.assign(mix(rough, float(0.22), marble)); // (polished, and without a pore)
       const along = normalize(mix(vec3(1, 0, 0), T, step(0.02, abs(n.x).add(abs(n.z))))), fall = normalize(vec3(n.x.mul(n.y), n.y.mul(n.y).sub(1), n.z.mul(n.y)).add(vec3(0, 0, 1e-4)));
       N0.assign(normalize(mix(n, normalize(n.add(along.mul(s.relief.x)).add(fall.mul(s.relief.y))), amt)));
       N0.assign(normalize(mix(N0, n.add(along.mul(round.x)).add(fall.mul(round.y)), round.z)));
