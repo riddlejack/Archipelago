@@ -669,7 +669,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1, stepped = roof === 'flat' && l.far < 2 && !l.part && !hung && !l.open && eave > 7 && !GLAZED.test(k.family) ? setBack(l, edges) : null;
-    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(covered && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && roll(l.seed, 71) < covered.share ? { walk: covered } : {}) });
+    const over = covered(l.x, l.z);
+    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(over && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && roll(l.seed, 71) < over.share ? { walk: over } : {}) });
     owner.push(l);
   });
   // ---- which way each wall looks
@@ -786,7 +787,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), among = keeping(plot);
   for (const f of fronts) {
     const { h, e, lot } = f, whole = lot.group === lot.s.id, own = dice(lot.s.id, 'shop'); // (fronts.ts leaves the wall away by the same draw)
-    if (!f.have.length && e.L >= 3 && h.kit.use !== 'tower' && (whole ? own : roll(f.seed, 3)) < among(lot.s)) f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
+    if (!f.have.length && e.L >= 3 && (h.kit.use !== 'tower' || (lively && h.eave - h.ground < 34)) && (whole ? own : roll(f.seed, 3)) < among(lot.s)) f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
     if (!f.have.length) {
       // the kit's house shows whether such a house has a shop; along quiet streets only some do
       if (!h.kit.front[4] || e.L < 3 || (whole && plot.living === 'city' && WALLED(plot.kit.cc) ? own * 2 : roll(f.seed, 1)) > (h.kit.where === 'centre' ? 0.6 : 0.3)) continue;

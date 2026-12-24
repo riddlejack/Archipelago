@@ -156,7 +156,17 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
       if (Math.hypot(p[i] - v.x, p[i + 1] - v.z) > L + 66) continue;
       for (let k = 0; k < m; k++) { const t = (k + 0.5) / m, x = p[i] + dx * t - v.x, z = p[i + 1] + dz * t - v.z, f = x * ux + z * uz; if (f > 15 && f < 60 && Math.abs(x * uz - z * ux) < 0.46 * f) n += (c * L) / m / 45; }
     }
-    return Math.min(1, n);
+    return Math.min(1.6, n);
+  };
+  // (nobody stands on the island between two carriageways, among its poles)
+  const island = (v: { x: number; z: number; yaw: number }): boolean => {
+    const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), on = [0, 0];
+    for (const { p } of drives) for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], L = Math.hypot(dx, dz);
+      if (Math.hypot(p[i] - v.x, p[i + 1] - v.z) > L + 40 || Math.abs(dx * uz - dz * ux) > 0.3 * L) continue;
+      for (let d = 1; d < L; d += 3) { const x = p[i] + (dx * d) / L - v.x, z = p[i + 1] + (dz * d) / L - v.z, f = x * ux + z * uz, e = z * ux - x * uz; if (f > -4 && f < 34 && Math.abs(e) > 1.5 && Math.abs(e) < 15) on[e < 0 ? 0 : 1]++; }
+    }
+    return on[0] > 5 && on[1] > 5;
   };
   // What greets a visitor is shops, people and cars 15 to 60 metres off in the middle of the picture, with houses on both sides, in the sun; and what sends them away is
   // a blank wall near by and empty paving. A lane without shops never comes before a street that has them. (The weights choose what blind judges chose in twelve towns.)
@@ -178,8 +188,8 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   const shopping = held.some((q) => sight(q.v).street > 0.15);
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
-    return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 1.6 * Math.max(0, s.bare - 0.62) : 2.5 * Math.max(0, s.bare - 0.55))
-      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 2.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 1.1 * known(v);
+    return 4 * Math.min(0.5, s.built) + 5 * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 1.6 * Math.max(0, s.bare - 0.62) : 2.5 * Math.max(0, s.bare - 0.55))
+      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? 1.8 * Math.min(1, sight(q.v).built / 0.18) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);

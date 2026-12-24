@@ -60,17 +60,17 @@ class Place:
 
 def quad(M, pts, n, kind):
     """A flat face through these corners that looks the way n points, more or less."""
-    p = np.asarray(pts, float)
-    f = np.zeros(3)
-    for i in range(1, len(p) - 1):
-        f += np.cross(p[i] - p[0], p[i + 1] - p[0])
-    l = np.linalg.norm(f)
+    p = [(float(x), float(y), float(z)) for x, y, z in pts]  # (plain numbers: a cathedral has a hundred thousand of these)
+    (x0, y0, z0), a, b, c = p[0], 0.0, 0.0, 0.0
+    for (x1, y1, z1), (x2, y2, z2) in zip(p[1:-1], p[2:]):
+        u0, u1, u2, v0, v1, v2 = x1 - x0, y1 - y0, z1 - z0, x2 - x0, y2 - y0, z2 - z0
+        a, b, c = a + u1 * v2 - u2 * v1, b + u2 * v0 - u0 * v2, c + u0 * v1 - u1 * v0
+    l = math.sqrt(a * a + b * b + c * c)
     if l < 1e-7:
         return
-    f /= l
-    if f @ np.asarray(n, float) < 0:
-        p, f = p[::-1], -f
-    M.face([tuple(q.tolist()) for q in p], tuple(f.tolist()), kind)
+    if a * float(n[0]) + b * float(n[1]) + c * float(n[2]) < 0:
+        p, l = p[::-1], -l
+    M.face(p, (a / l, b / l, c / l), kind)
 
 
 def loft(M, at: Place, A, ya, B, yb, kind, top=None, foot=None):

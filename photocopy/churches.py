@@ -7,6 +7,7 @@ buttresses, how the front is made.
 
 from __future__ import annotations
 
+import itertools
 import math
 
 import numpy as np
@@ -355,18 +356,24 @@ def _supply(j, A, look, rng):
         k = float((np.array([e.x, e.y]) - c) @ d)
         d = -d if k > 0.25 * L else d
     if len(towers) > 1:  # a pair of them flanks the front, on a long side too, where that looks on the square (Sant'Agnese on Piazza Navona)
-        t0, t1 = sorted(towers, key=lambda m: -m.poly.area)[:2]
-        a, b = (np.array([t.poly.centroid.x, t.poly.centroid.y]) for t in (t0, t1))
-        side = math.sqrt(t0.poly.area)
-        if t1.poly.area > .7 * t0.poly.area and abs(t0.eave - t1.eave) < 2 and np.hypot(*(b - a)) > 1.4 * side:
-            n = np.array([-(b - a)[1], (b - a)[0]]) / np.hypot(*(b - a))
+        free = [t for t in towers if not any(m.role == "drum" and m.poly.contains(t.poly.centroid) for m in A)]  # (a dome's lantern is drawn as one too)
+        at = lambda t: np.array([t.poly.centroid.x, t.poly.centroid.y])
+        best = None
+        for t0, t1 in itertools.combinations(free, 2):
+            a, b = at(t0), at(t1)
+            far, small = float(np.hypot(*(b - a))), min(t0.poly.area, t1.poly.area)
+            if small < .7 * max(t0.poly.area, t1.poly.area) or abs(t0.eave - t1.eave) > 2 or far < 2.2 * math.sqrt(small):
+                continue
+            n = np.array([-(b - a)[1], (b - a)[0]]) / far
             k = float(((a + b) / 2 - c) @ n)
-            reach = np.ptp(np.asarray(j.poly.exterior.coords if j.poly.geom_type == "Polygon" else shapely.get_coordinates(j.poly))[:, :2] @ n)
-            if abs(k) > .18 * reach:
-                d = n * np.sign(k)
-                if look.order:
-                    for m in A:
-                        m.tags = {**m.tags, "between": (a, b)}
+            reach = np.ptp(shapely.get_coordinates(j.poly) @ n)
+            if abs(k) > .18 * reach and (best is None or far > best[0]):
+                best = far, n * np.sign(k), a, b
+        if best:
+            _, d, a, b = best
+            if look.order:
+                for m in A:
+                    m.tags = {**m.tags, "between": (a, b)}
     # the height mapped for the whole church runs to the tip of the cross; parts often stop at the drawn dome
     if j.laser is None and not j.tags.get("height") and look.dome == "dome" and look.order:  # nobody has said how high its dome stands: a great one of the Baroque has a drum with windows, clear of the roof, and the lantern goes up with it
         roof = max((m.peak for m in A if m.role in ("nave", "body")), default=None)
@@ -977,6 +984,8 @@ def cupola(j, M, A, m, look, front):
     c = (m.poly.centroid.x, m.poly.centroid.y)
     r, near = math.sqrt(m.poly.area / math.pi), j.near
     under = max([q.peak if q.kind != roofs.FLAT else q.eave for q in A if q is not m and q.role not in ("pole", "column", "tower") and q.poly.contains(shapely.Point(c)) and q.peak < m.peak - 0.5 and not (q.role == "drum" and q.eave > m.eave - .4 * r)], default=m.foot)
+    if under == m.foot:  # its circle is cut out of the roofs it stands among, on the map: they hide its foot all the same
+        under = max([q.eave + .6 * (q.peak - q.eave) for q in A if q.role in ("nave", "body") and q.poly.area > .5 * m.poly.area and q.poly.distance(m.poly) < 1 and q.eave < m.eave - 1], default=under)
     y0, y1 = max(m.foot, min(under - r * 0.5, m.eave - 0.2)) if m.foot < under else m.foot, m.eave
     h, rise = y1 - y0, m.rise
     skin = SHEET if look.sheet else PITCHED

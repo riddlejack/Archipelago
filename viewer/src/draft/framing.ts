@@ -2,7 +2,7 @@
 // long side or a church's, a garden wall before one's nose: each has cost a town its first impression though the street ran on past it for miles.
 import type { ViewDoc } from '../load';
 import type { Screen } from './fronts';
-import type { Plot } from './plot';
+import { within, type Plot } from './plot';
 import { Files as Filed } from './roads-net';
 import { keeping, windowed } from './trade-words';
 
@@ -18,19 +18,37 @@ export interface Sight { /** how much of the ground before one lies in shade, 0 
 export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { walls: (v: Stand) => number; sight: (v: Stand) => Sight; light: (v: Stand, sun: { alt: number; az: number }) => number } {
   const among = keeping(plot), faces = new Filed<Face>(16), doors = new Filed<[number, number]>(16), put = (f: Face): void => faces.put(f, Math.min(f[0], f[2]), Math.min(f[1], f[3]), Math.max(f[0], f[2]), Math.max(f[1], f[3]));
   for (const q of plot.map.place ?? []) if (q.p[0] && windowed(q)) doors.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+  // (a house keeps its shops on the street; the end wall that it turns to a corner is as blank as any)
+  const ways = new Filed<[number, number]>(16);
+  for (const w of plot.map.segment ?? []) if (w.kind === 2 && /^(trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian)$/.test(String(w.props.class ?? ''))) for (const p of w.p) for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], n = Math.ceil(Math.hypot(dx, dz) / 5);
+    for (let k = 0; k < n && n < 800; k++) { const x = p[i] + (dx * (k + 0.5)) / n, z = p[i + 1] + (dz * (k + 0.5)) / n; if (Math.abs(x) < 500 && Math.abs(z) < 500) ways.put([x, z], x, z); }
+  }
+  const fronts = (ax: number, az: number, bx: number, bz: number, out: number): boolean => {
+    const L = Math.hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+    for (const [x, z] of ways.near(mx + uz * out * 9, mz - ux * out * 9, L / 2 + 10)) { const d = ((x - mx) * uz - (z - mz) * ux) * out; if (d > 1 && d < 19 && Math.abs((x - mx) * ux + (z - mz) * uz) < L / 2 + 2) return true; }
+    return false;
+  };
   for (const b of plot.map.building ?? []) {
     const r = b.p[0];
     if (b.kind !== 3 || !r || Math.hypot(r[0], r[1]) > 480) continue;
     let a = 0;
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
     const what = `${String(b.props.class ?? '')} ${String(b.props.subtype ?? '')}`, area = Math.abs(a) / 2, h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2 || (HOLY.test(what) ? Math.min(18, 5 + 0.4 * Math.sqrt(area)) : 7), dull = DULL.test(what) || (area > 900 && h < 9), keeps = among(b);
+    const walls: [ax: number, az: number, bx: number, bz: number, L: number, street: boolean, shops: number][] = [], box = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
       const L = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]) || 1;
-      // (a wall with shops in it is what one came for)
-      let shops = 0;
-      for (const [x, z] of doors.near((r[i] + r[j]) / 2, (r[i + 1] + r[j + 1]) / 2, L / 2 + 6)) { const t = ((x - r[j]) * (r[i] - r[j]) + (z - r[j + 1]) * (r[i + 1] - r[j + 1])) / L; if (t > -2 && t < L + 2 && Math.abs((x - r[j]) * (r[i + 1] - r[j + 1]) - (z - r[j + 1]) * (r[i] - r[j])) / L < 7) shops++; }
-      put([r[j], r[j + 1], r[i], r[i + 1], h, b.id, shops && !dull ? SHOPPING : dull ? 0.12 : 0.24, shops && !dull ? 1 : dull ? 0 : keeps]);
+      walls.push([r[j], r[j + 1], r[i], r[i + 1], L, L > 3 && fronts(r[j], r[j + 1], r[i], r[i + 1], Math.sign(a)), 0]);
+      box[0] = Math.min(box[0], r[i]); box[1] = Math.min(box[1], r[i + 1]); box[2] = Math.max(box[2], r[i]); box[3] = Math.max(box[3], r[i + 1]);
     }
+    // (a wall with shops in it is what one came for; each shop is in the wall on the street that is nearest to where the map has it, as in houses.ts)
+    const open = walls.some((w) => w[5]) ? walls.filter((w) => w[5]) : walls;
+    if (!dull) for (const [x, z] of doors.near((box[0] + box[2]) / 2, (box[1] + box[3]) / 2, Math.hypot(box[2] - box[0], box[3] - box[1]) / 2 + 7)) {
+      let best = within(b.p, x, z) ? 22 : 7, at: (typeof walls)[0] | null = null;
+      for (const w of open) { const t = Math.max(0, Math.min(1, ((x - w[0]) * (w[2] - w[0]) + (z - w[1]) * (w[3] - w[1])) / (w[4] * w[4]))), d = Math.hypot(x - w[0] - (w[2] - w[0]) * t, z - w[1] - (w[3] - w[1]) * t); if (d < best) { best = d; at = w; } }
+      if (at) at[6]++;
+    }
+    for (const [ax, az, bx, bz, , street, shops] of walls) put([ax, az, bx, bz, h, b.id, shops ? SHOPPING : dull ? 0.12 : 0.24, shops ? 1 : dull ? 0 : street ? keeps : 0.1 * keeps]);
   }
   for (const [n, [p, h, may = 0.07, whose = `wall ${n}`]] of screens.entries()) for (let i = 1; i < p.length; i++) put([p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], h, whose, may, 0]);
 
