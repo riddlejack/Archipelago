@@ -423,3 +423,19 @@ def test_tower_bridges_hangers_land_behind_the_parapet():
     rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - .15) < .01)
     assert rods.sum() > 30 and np.abs(v[rods]).max() < 8.7  # the parapet stands at 9
     assert m[rods][:, [1, 4]].min() >= 70  # and none hangs down over the edge
+
+
+def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
+    from photocopy import galata
+    b = bridge(L=490.0, half=21.0, **{k: v for k, v in facts("galata (bridge|k[öo]pr)").items() if k not in ("half", "road")})
+    b.low = np.full(80, -12.0)
+    b.more["on"] = np.full(80, True)
+    b.y = np.full(80, 3.0)
+    galata.profile(b)
+    assert np.isclose(b.y[[0, -1]], 3.0).all() and 8 < b.deck(245) < 9
+    M = built(b, greats.MAKE["galata"])
+    P = np.asarray(M.P)
+    s = (P[:, [0, 2]] - b.c[0]) @ [.6, .8]
+    under = (P[:, 1] > .5) & (P[:, 1] < 4)
+    assert under[np.abs(s - 245) < 38].sum() == 0 and under[np.abs(s - 120) < 30].sum() > 500  # ships pass in the middle, and beside it people eat
+    assert P[:, 1].max() > b.deck(245) + 9  # the towers

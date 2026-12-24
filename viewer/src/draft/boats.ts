@@ -32,6 +32,8 @@ const SIZE: Record<Kind, [number, number, number]> = { gondola: [10.8, 10.9, 0.1
 export function boats(plot: Plot, draw: Quad, under: (x: number, z: number) => boolean): number {
   const S = plot.shore;
   if (!S?.walls.length || plot.living === 'country') return 0;
+  // (a small river has no harbor: only where canals are what a town lives by do boats lie on narrow water)
+  const wide = plot.frame.lat > 45.2 && plot.frame.lat < 45.6 && plot.frame.lon > 12.1 && plot.frame.lon < 12.6 || /^(NL|BE|GB)$/.test(plot.kit.cc ?? '') ? [] : [12, 24, 36];
   const h = habit(plot), all = h.kinds.reduce((a, k) => a + k[1], 0), [ex, ez] = plot.frame.corner, had: [number, number, number][] = [];
   const wet = (x: number, z: number): boolean => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i >= 0 && j >= 0 && i < N && j < N && S.wet[j * N + i] === 1; };
   let n = 0;
@@ -45,7 +47,7 @@ export function boats(plot: Plot, draw: Quad, under: (x: number, z: number) => b
       for (const [k, f] of h.kinds) { kind = k; pick -= f; if (pick < 0) break; }
       const [a, b, slim] = SIZE[kind], L = a + (b - a) * lot('long'), B = L * slim * (0.94 + 0.12 * lot('broad')), c = at(s + L / 2), off = 0.55 + B / 2, x = c.x - c.u * off, z = c.z - c.v * off, dx = c.v, dz = -c.u;
       // open water under all of it, room for others to pass, and nothing overhead
-      const free = Math.max(Math.abs(x), Math.abs(z)) < HALF - 20 && [-0.5, 0, 0.5].every((t) => wet(x + dx * L * t - c.u * B, z + dz * L * t - c.v * B) && !under(x + dx * L * t, z + dz * L * t)) && [B / 2 + 1.5, B / 2 + 3.5].every((t) => wet(x - c.u * t, z - c.v * t)) && had.every(([p, r, l]) => Math.hypot(p - x, r - z) > (l + L) * 0.36 + 1);
+      const free = Math.max(Math.abs(x), Math.abs(z)) < HALF - 20 && [-0.5, 0, 0.5].every((t) => wet(x + dx * L * t - c.u * B, z + dz * L * t - c.v * B) && !under(x + dx * L * t, z + dz * L * t)) && [B / 2 + 1.5, B / 2 + 3.5, ...wide].every((t) => wet(x - c.u * t, z - c.v * t)) && had.every(([p, r, l]) => Math.hypot(p - x, r - z) > (l + L) * 0.36 + 1);
       if (!free || g > 0.5 * h.share + 0.25) { s += free ? L + 1.5 : 3; continue; }
       const turn = (lot('turn') - 0.5) * 0.07, way = lot('way') < 0.5 ? 1 : -1, cx = (dx + c.u * turn) * way, cz = (dz + c.v * turn) * way;
       boat(draw, { x, z, y: c.low, c: [cx, cz], L, B, kind, lot });
@@ -125,7 +127,7 @@ function boat(draw: Quad, { x, y, z, c, L, B, kind, lot }: Boat): void {
   if (kind === 'launch') { // decked in front, a screen, and seats behind it
     for (let i = Math.floor(n * 0.6); i < n - 1; i++) draw([at(run[i], -half[i], sheer[i] + 0.02), at(run[i], half[i], sheer[i] + 0.02), at(run[i + 1], half[i + 1], sheer[i + 1] + 0.02), at(run[i + 1], -half[i + 1], sheer[i + 1] + 0.02)], y, PLATE, tone('#e6e4dc'), 0, [0, 1, 2, 3].map(() => [0, 1, 0]));
     const a = L * 0.12, q = wide(a) * 0.86, up = edge(a);
-    if (lot('cabin') < 0.4) { box(-L * 0.14, L * 0.2, q, up - 0.15, up + 0.45, 0.05, PLATE, tone('#e6e4dc'), tone('#e6e4dc')); box(-L * 0.13, L * 0.17, q * 0.97, up + 0.45, up + 1.0, 0.1, PLATE, tone('#20262b'), tone('#e2e0d8'), true); }
+    if (lot('cabin') < 0.4) { box(-L * 0.1, L * 0.2, q, up - 0.15, up + 0.42, 0.06, PLASTER, tone('#e6e4dc'), tone('#e6e4dc')); box(-L * 0.09, L * 0.17, q * 0.93, up + 0.42, up + 0.76, 0.12, PANE, tone('#2b343a'), tone('#2b343a')); box(-L * 0.11, L * 0.15, q * 0.9, up + 0.76, up + 0.83, 0.03, PLASTER, tone('#e2e0d8'), tone('#e2e0d8')); }
     else { draw([at(a, -q, up), at(a - 0.35, -q * 0.9, up + 0.48), at(a - 0.35, q * 0.9, up + 0.48), at(a, q, up)], y, PANE, tone('#2b343a'), 0, [0, 1, 2, 3].map(() => [c[0] * 0.8, 0.6, c[1] * 0.8])); box(-L * 0.12, -L * 0.03, q * 0.8, 0.02, up - 0.02, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); box(-L * 0.38, -L * 0.28, q * 0.8, 0.02, up - 0.06, 0.05, PLASTER, tone('#c9c4b6'), tone('#d6d1c4')); }
   } else for (const u of [-0.3, -0.05, 0.18]) { const a = u * L, q = wide(a) * 0.93, up = edge(a) - 0.18; box(a - 0.12, a + 0.12, q, up - 0.05, up, 0, WOOD, wood, wood); } // thwarts
   if (lot('motor') < 0.7) box(-L / 2 - 0.34, -L / 2 - 0.02, 0.15, -0.3, edge(-L / 2) + 0.38, 0.12, PLATE, tone(lot('make') < 0.6 ? '#22262a' : '#e4e4df'), tone('#22262a'));

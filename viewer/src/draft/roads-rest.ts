@@ -4,6 +4,7 @@ import { blur } from './raster';
 import { POINT, TAR, type Kerbs } from './roads-kerbs';
 import { clipped, fill } from './roads-field';
 import { Files } from './roads-net';
+import type { Land } from './plot';
 
 const PAVING = 4, FAR = 15;
 
@@ -84,4 +85,30 @@ export function rest(k: Kerbs, sq: { at: number[]; index: number[] }, of: Uint8A
     if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
   }
   return laid;
+}
+
+/** Lawns lie flush with the pavement before them, not a step below it: the ground behind it is brought up to its edge and runs out again within a few metres. */
+export function flush(k: Kerbs, of: Uint8Array, n: number, land: Land): void {
+  const { h, n: m, half, cell } = land, up = new Float32Array(m * m), under = new Uint8Array(m * m), FLAT = 3.6, OUT = 9;
+  for (const [first, many] of k.runs) for (let i = first; i + 1 < first + many; i++) {
+    const o = i * POINT, q = o + POINT, L = Math.hypot(k.p[q] - k.p[o], k.p[q + 1] - k.p[o + 1]), steps = Math.max(1, Math.ceil(L / (cell * 0.7)));
+    if (L > 40) continue;
+    for (let s = 0; s < steps; s++) {
+      const t = (s + 0.5) / steps, at = (e: number): number => k.p[o + e] * (1 - t) + k.p[q + e] * t, x = at(0), z = at(1), u = at(2), v = at(3), wide = at(4), lift = k.p[o + 7] > 0.5 || k.p[q + 7] > 0.5 ? 0 : at(10), low = Math.min(lift, at(5));
+      for (let d = 0; d < wide + (lift > 0.02 ? OUT : 0); d += cell * 0.7) {
+        const a = Math.floor((x + u * d + half) / cell), b = Math.floor((z + v * d + half) / cell);
+        if (a < 0 || b < 0 || a >= m || b >= m) break;
+        const c = b * m + a, off = ((a + 0.5) * cell - half - x) * u + ((b + 0.5) * cell - half - z) * v - wide;
+        if (off < -0.2) { if (at(10) > 0.05 && k.p[o + 7] < 0.5) under[c] = 1; continue; }
+        const e = off < FLAT ? 1 : Math.max(0, 1 - (off - FLAT) / (OUT - FLAT));
+        // (where the kerb is let down it begins as low as that)
+        up[c] = Math.max(up[c], (low + (lift - low) * Math.min(1, Math.max(0, off / 1.3))) * Math.min(1, (off + 0.2) / 0.5) * e * e * (3 - 2 * e));
+      }
+    }
+  }
+  const f = n / m;
+  for (let c = 0; c < m * m; c++) if (up[c] > 0 && !under[c]) {
+    const i = c % m, j = (c - i) / m, w = of[Math.floor((j + 0.5) * f) * n + Math.floor((i + 0.5) * f)];
+    if (w === 255 || w === PAVING) h[c] += up[c];
+  }
 }

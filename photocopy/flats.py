@@ -15,6 +15,7 @@ from . import channel, surface
 NEAREST, FARTHEST = 60.0, 1200.0  # metres from the lens: closer by the photo's own ground is told finer (tread.py)
 HIGH, WIDE = 3.0, 260.0  # metres over the water and away from it, as far as floods still turn the stones over
 LEANS, BLUFF = .38, ":bluff"  # how steep a slope is a bluff
+PALE = .31  # what dry silt and gravel on such a slope give back of the light
 OPEN = .45  # how much of a wood may show at most (unfold.woods)
 KEEP = (surface.BED, surface.ROOFTOP, surface.DECK, surface.PITCH, surface.COBBLE, surface.PAVING, surface.ASPHALT, surface.SNOW, surface.FIELD, surface.ROCK)
 
@@ -42,6 +43,20 @@ def _burn(w, ident: str, r, c, kinds, colours) -> None:
     was = K[r, c].copy(), C[r, c].copy()
     K[r, c], C[r, c] = kinds, colours.astype(C.dtype)
     w.data["trodden"][_name(ident)] = (r, c, *was)
+
+
+def bared(w, ident: str, trees: np.ndarray) -> np.ndarray:
+    """Which of today's trees (x, y, z, …) stand where that photo has nothing but bare slope."""
+    out = np.zeros(len(trees), bool)
+    was = w.data.get("trodden", {}).get(_name(ident + BLUFF))
+    if was is not None and len(trees):
+        g, n = w.grids[0], w.data["classes"][0].shape[0]
+        on = np.zeros((n, n), bool)
+        on[was[0], was[1]] = True
+        c, r = ((np.floor((trees[:, i] - m + g.half) * n / (2 * g.half))).astype(int) for i, m in ((0, g.cx), (2, g.cz)))
+        ok = (r >= 0) & (c >= 0) & (r < n) & (c < n)
+        out[ok] = on[r[ok], c[ok]]
+    return out
 
 
 def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
@@ -95,6 +110,7 @@ def _steep(w, ident: str, u: dict | None, image: np.ndarray, log) -> bool:
     r, c = np.nonzero(bare)
     # gravel and pale loam, as such bluffs are where a river cuts its own old stones
     earth = (2 * surface.ALBEDO[surface.GRAVEL] + surface.ALBEDO[surface.SOIL]) / 3
+    earth = earth * PALE / float(earth @ np.array([.3, .6, .1]))
     v = earth * np.exp(np.clip(.4 * (light[r, c] - np.median(light[r, c])), -.35, .25))[:, None] * np.random.default_rng(7).normal(1, .04, len(r))[:, None]
     w.data.setdefault("trodden", {})
     _burn(w, ident, r, c, surface.SOIL, v)
