@@ -153,8 +153,18 @@ export class Water {
     }
     return y;
   }
-  /** How much water stands over a height `y` in the near ring; 0 where it is dry. */
-  deep(x: number, z: number, y: number): number { return this.near0?.wet(x, z) ? Math.max(0, (this.brim(x, z) ?? y) - y) : 0; }
+  /**
+   * How much water stands over a height `y` in the near ring; 0 where it is dry. A river's bed often runs on for a few metres past the
+   * edge the map gives the river, to the foot of the wall that holds it: lower than the water next to it, it is under water too.
+   */
+  deep(x: number, z: number, y: number): number {
+    const near = this.near0, over = (u: number, v: number): number => Math.max(0, (this.brim(u, v) ?? y) - y);
+    if (!near) return 0;
+    if (near.wet(x, z)) return over(x, z);
+    let least = Infinity;
+    for (const r of [2, 5]) for (let k = 0; k < 8; k++) { const u = x + Math.cos(k * 0.785) * r, v = z + Math.sin(k * 0.785) * r; if (near.wet(u, v)) least = Math.min(least, over(u, v)); }
+    return least < Infinity ? least : 0;
+  }
   /** A half-float picture read between its pixels; `u` and `v` run 0 to 1. */
   private static read(t: THREE.DataTexture, u: number, v: number, c: number): number {
     const n = t.image.width as number, d = t.image.data as unknown as Uint16Array, H = THREE.DataUtils.fromHalfFloat, x = (u - Math.floor(u)) * n - 0.5, y = (v - Math.floor(v)) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
