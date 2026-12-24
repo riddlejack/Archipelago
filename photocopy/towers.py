@@ -408,6 +408,15 @@ def civic_tower(j, M, look, rng):
     return g + H, False, False
 
 
+def _teeth(j, M, P, y, **how) -> None:
+    """Battlements, or the plain parapet with a coping that castles have north of the Alps, where guns had long come when their walls were last raised."""
+    if not j.tags.get("untoothed"):
+        return o.battlements(M, P, y, **how)
+    k = how.get("thick", .5)
+    q = how.get("proud", .12)
+    o.moulding(M, P, [(0, y - .3), (q, y - .1), (q, y + 1.0), (q + .06, y + 1.02), (q + .06, y + 1.16), (q - k - .06, y + 1.16), (q - k - .06, y + 1.02), (q - k, y + 1.0), (q - k, y - .05)], True, BLANK)
+
+
 def castle_tower(j, M, look, rng):
     side = math.sqrt(j.poly.area)
     H = mapped(j) or (j.height if j.laser is not None else float(np.clip(side * 2.1, 7, 24)))
@@ -462,7 +471,7 @@ def keep(j, M, poly, y0, y1, look, cap=None, tip=None):
     elif j.tags.get("battlements") == "brackets" and near:
         brackets(M, P, y1, closed=True)
     else:
-        o.battlements(M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
+        _teeth(j, M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
     if near:
         for i in range(len(P)):
             a, b = P[i], P[(i + 1) % len(P)]
@@ -490,7 +499,7 @@ def _great_tower(j, M, m, turrets, look):
     P, g, y1 = ms.corners(m.poly.simplify(.3)), j.ground, m.eave
     H = y1 - g
     M.level([tuple(p) for p in P], y1, LEVEL)
-    o.battlements(M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
+    _teeth(j, M, P, y1, h=1.3, step=2.1, fine=True, proud=.12)
     floors = max(2, round(H / 6.2))
     for i in range(len(P)):
         a, b = P[i], P[(i + 1) % len(P)]
@@ -576,7 +585,7 @@ def castle(j, M, look, rng):
             M.upright(q[i], q[(i + 1) % len(q)], j.base - 0.4, g + H, g + H, BLANK)
     for t in roofs.triangles(j.poly):
         B._slope(M, t, (0, 0, g + H))
-    o.battlements(M, P, g + H, h=1.4, step=1.9, fine=near)
+    _teeth(j, M, P, g + H, h=1.4, step=1.9, fine=near)
     r = float(np.clip(0.055 * math.sqrt(A) + 1.6, 2.2, 5.5))
     turn = 0
     for i in range(len(P)):  # a round tower where the wall turns outward

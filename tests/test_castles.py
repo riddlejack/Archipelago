@@ -286,3 +286,12 @@ def test_a_tower_wears_the_hat_the_laser_has_seen():
     assert towers._hat(job(np.full(len(x), 24.0))) is None, "flat"
     assert towers._hat(job(24 + 9.0 * (np.hypot(x, z) < 1.5))) is None, "a turret on its top"
     assert towers._hat(SimpleNamespace(poly=round_, ground=10.0, laser=None)) is None
+
+
+def test_no_teeth_north_of_the_alps_but_on_a_romantics_castle():
+    def dressed(name, cc):
+        w = SimpleNamespace(place={"cc": cc})
+        raw = [({"id": "a", "name": name}, shapely.box(0, 0, 20, 20), True)]
+        castles._dress(w, raw, [0], [raw[0][1]], {0}, [])
+        return bool(raw[0][0].get("untoothed"))
+    assert dressed("Festung Hohensalzburg", "AT") and not dressed("Schloss Neuschwanstein", "DE") and not dressed("Castello Scaligero", "IT")
