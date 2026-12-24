@@ -382,12 +382,13 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     mid = np.array([f.geom.centroid.coords[0] for f in near])[:, :2]
     tall = np.array([max(float(f.props.get("height") or 0), float(w.height(*c, "top")[0] - w.height(*c)[0])) for f, c in zip(near, mid)])
     out = []
-    listed = [p.geom for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
+    listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
+    famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
     for f, c, h in zip(near, mid, tall):
         asked = f.geom.distance(Point(0, 0)) < 12
-        grand = f.props.get("class") in SIGHTS
+        grand = f.props.get("class") in SIGHTS or (bool(f.name) and any(f.geom.contains(p) for p in famed))  # Chichen Itza's pyramid is a building of no class with a monument's name in it
         if asked and f.name and f.geom.area > 150:  # the Potala is on the map as an outline with a name and nothing more, Notre-Dame as ten metres high
-            grand, h = grand or any(f.geom.distance(p) < 12 for p in listed), max(h, _above(w, f.geom))
+            grand, h = grand or any(f.geom.distance(p.geom) < 12 for p in listed), max(h, _above(w, f.geom))
         if not f.name or h < (18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
             continue
         others = np.sort(tall[(np.hypot(*(mid - c).T) < 500) & (tall < h)])
