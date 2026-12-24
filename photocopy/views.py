@@ -7,7 +7,7 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, castles, eastern, frame, geo, geysers, landmarks, megaliths, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, landmarks, megaliths, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -590,7 +590,8 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         tall[i] = max(tall[i], q["height"] + q.get("stand", 0))
     court = next((q["chief"] for q in halls.values() if q.get("chief") is not None and q["chief"].contains(Point(0, 0))), None)
     falls = any(q.get("great") for q in w.data.get("falls") or [])  # (nobody goes to Niagara for the visitor centre)
-    out, south = [], w.place.get("cc") in ("CN", "TW", "HK", "MO", "KR", "KP", "VN")
+    out, south = [], w.place.get("cc") in ("CN", "TW", "HK", "MO", "KR", "KP", "VN", "BT")
+    holy = south and dzong.here(w)
     listed = [p for p in w.data["near"].get("place", []) if p.props.get("basic_category") in castles.KINDS]
     famed = [p.geom for p in listed if (p.props.get("confidence") or 0) > .8]
     for i, (f, c, h, mill) in enumerate(zip(near, mid, tall, mills)):
@@ -630,7 +631,7 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
             v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
             v += .9 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
-            if south and i in halls:  # the front of a hall there faces south, with the court and its steps before it
+            if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
