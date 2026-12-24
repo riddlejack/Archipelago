@@ -97,6 +97,7 @@ export class Screens {
   constructor(doc: WorldDoc, private readonly sky: Sky) {
     const boards = doc.screens;
     if (!boards?.length) return;
+    this.lit = boards;
     this.first = doc.views?.[0];
     if (doc.screens_first) this.before = new Set(doc.screens_first.map((i) => boards[i]));
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
@@ -154,7 +155,7 @@ export class Screens {
         for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f);
         // the walls and the air round it send it back paler than it came
         const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
-        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.6;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.42;
       });
       tell(this.time.value as number);
       this.tells.push(tell);
@@ -164,20 +165,38 @@ export class Screens {
   /** What each board throws on the street: the mean colour of its picture, and of the next as that comes on. */
   private readonly tells: ((time: number) => void)[] = [];
 
+  /** How much of what `camera` sees is lit boards, about: each by the room it takes up there and by how light its picture is. */
+  glare(camera: THREE.PerspectiveCamera): number {
+    const e = camera.matrixWorld.elements, half = Math.tan((camera.fov * Math.PI) / 360), across = half * camera.aspect;
+    let sum = 0;
+    for (const [i, [x, y, z, rx, rz, w, h, , printed]] of this.lit.entries()) {
+      const dx = x - e[12], dy = y - e[13], dz = z - e[14], l = Math.hypot(rx, rz) || 1, facing = (dx * rz - dz * rx) / l, ahead = -(dx * e[8] + dy * e[9] + dz * e[10]), c = TELLS[i];
+      if (printed || !c || facing <= 0 || ahead < 2) continue;
+      const u = (dx * e[0] + dy * e[1] + dz * e[2]) / ahead / across, v = (dx * e[4] + dy * e[5] + dz * e[6]) / ahead / half;
+      if (Math.abs(u) > 1 || Math.abs(v) > 1) continue;
+      sum += Math.min(0.3, (w * h * facing) / ahead ** 3 / (4 * half * across)) * Math.min(1, (c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15) / BRIGHT);
+    }
+    return sum;
+  }
+  private lit: Board[] = [];
+
   /** `eased`: how much wider than the sky asks the eye is open. In a shaded street by day it opens far, and a board's colours would all run to white, as they don't for a camera set between the two. */
   update(time: number, eased = 1): void {
     this.time.value = time;
     for (const f of this.tells) f(time);
     const dark = this.sky.darkness.value as number;
     this.share = dark + (1 - dark) / Math.max(1, eased) ** 0.7;
-    this.screen.value = this.share / this.sky.exposure;
+    this.held = Math.max(1, 1 / eased) ** 0.9;
+    this.screen.value = (this.share * this.held) / this.sky.exposure;
   }
+  /** by how much an eye that has closed for them would dim them: in a photo set for such a square they are still as light as paper */
+  private held = 1;
 
   /** While the street is drawn for its mirrors: a screen seen by day looks as bright as paper in the sun, but gives an eighth of its light, and no pane may glow with it.
    *  `eased`: how much wider than the sky asks the eye is open. */
   mirrored(yes: boolean, eased = 1): void {
     const dark = this.sky.darkness.value as number;
-    this.screen.value = (yes ? dark + ((1 - dark) * 0.12) / eased : this.share) / this.sky.exposure;
+    this.screen.value = (yes ? dark + ((1 - dark) * 0.12) / eased : this.share) * this.held / this.sky.exposure;
   }
   private share = 1;
 

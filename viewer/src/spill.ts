@@ -16,8 +16,9 @@ export interface Pane {
   ground?: number; board?: number;
 }
 
-/** A screen's light against white paper as the eye is open there. No picture can show it: on Times Square the boards give the pavement several times what the street lamps do. */
-export const BRIGHT = 2;
+/** A screen's light against white paper as the eye is open there. No picture can show it: a board of 700 candela a square metre hangs there under a
+ *  sky of 20, and on Times Square the boards give the pavement about four times what the sky does. The eye closes for them (app.ts, `meter`), so they themselves look no brighter for it. */
+export const BRIGHT = 8;
 
 /** What each lit board throws at this moment, by its number: the colour of the picture it shows (screens.ts tells). */
 export const TELLS: ([number, number, number] | undefined)[] = [];
