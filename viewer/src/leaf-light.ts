@@ -14,8 +14,9 @@ const THROUGH = vec3(1.35, 1.40, 0.45);
 export const through = (col: N): N => col.mul(mix(vec3(1.05), THROUGH, smoothstep(0.02, 0.4, col.g.sub(col.b).div(max(col.g, 1e-3))))).div(col.g.mul(2.5).add(1));
 /** Leaves hang every way at once, so a crown in the sun is darker than a wall of its leaves. */
 const SUNLIT = 0.80;
-/** How much of the light all round reaches a leaf or a bough that sees the share `open` of the sky. Light goes round inside a crown, so its shade is lighter than that share alone. */
-export const shaded = (open: N, leaf: N, least = 0.12): N => pow(open.clamp(least, 1), mix(float(0.50), float(0.42), leaf)).mul(mix(float(1.15), float(1.5), leaf));
+/** How much of the light all round reaches a leaf or a bough that sees the share `open` of the sky. Light goes round inside a crown, so its shade is a little lighter than that share alone;
+ *  but only a little, for a leaf keeps nine tenths of what falls on it: between the boughs of a tree with the sun behind it, it is nearly black. */
+export const shaded = (open: N, leaf: N, least = 0.04): N => pow(open.clamp(least, 1), mix(float(0.50), float(0.68), leaf)).mul(mix(float(1.15), float(1.45), leaf));
 /** The share of a flat leaf's shine that a tuft of them keeps: each hides most of the bright sky from the next. */
 const WAX = 0.35;
 
