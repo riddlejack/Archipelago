@@ -73,18 +73,18 @@ BRED = ("rosebush", "briar", "geranium", "hibiscus")
 HEDGES = {
     "cool": (("box", "Buxus sempervirens", "#4f6a2c"), ("privet", "Ligustrum ovalifolium", "#526f30"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
     "cold": (("box", "Buxus sempervirens", "#4f6a2c"), ("yew", "Taxus baccata", "#30502a"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
-    "north": (("alpine currant", "Ribes alpinum", "#4d7030"), ("alpine currant", "Ribes alpinum", "#4d7030"), ("tea-leaved willow", "Salix phylicifolia", "#56733a")),
+    "north": (("alpine currant", "Ribes alpinum", "#4d7030"), ("alpine currant", "Ribes alpinum", "#4d7030"), ("downy birch", "Betula pubescens", "#56732f")),
     "warm": (("box", "Buxus sempervirens", "#4f6a2c"), ("cherry laurel", "Prunus laurocerasus", "#42682a"), ("Italian cypress", "Cupressus sempervirens", "#3a5630")),
     "tropic": (("jungle geranium", "Ixora coccinea", "#3c6a28"), ("weeping fig", "Ficus benjamina", "#3c6828"), ("Chinese hibiscus", "Hibiscus × rosa-sinensis", "#3d6b27")),
     "dry": (("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c"), ("oleander", "Nerium oleander", "#51703c")),
 }
 # what else has seeded itself into one between fields that nobody clips square, and how much of it
-SEEDED = {"Crataegus monogyna": (("blackthorn", "Prunus spinosa", "#44592d", .25), ("dog rose", "Rosa canina", "#4c6632", .12)), "Salix phylicifolia": (("alpine currant", "Ribes alpinum", "#4d7030", .12),)}
+SEEDED = {"Crataegus monogyna": (("blackthorn", "Prunus spinosa", "#44592d", .25), ("dog rose", "Rosa canina", "#4c6632", .12)), "Betula pubescens": (("alpine currant", "Ribes alpinum", "#4d7030", .12),)}
 # how long a leaf of each is, metres, and how its twigs are set: small round leaves in rows, small and pointed, broad, or needles
 TWIGS = ("small", "round", "broad", "needle")  # (in this order in the viewer: `hedge` in plant-bush.ts)
 LEAVES = {"Buxus sempervirens": (.019, "round"), "Ligustrum ovalifolium": (.034, "broad"), "Crataegus monogyna": (.032, "small"), "Taxus baccata": (.022, "needle"),
           "Prunus laurocerasus": (.09, "broad"), "Cupressus sempervirens": (.012, "needle"), "Ixora coccinea": (.07, "broad"), "Ficus benjamina": (.06, "broad"),
-          "Hibiscus × rosa-sinensis": (.075, "broad"), "Nerium oleander": (.10, "small"), "Ribes alpinum": (.035, "broad"), "Salix phylicifolia": (.05, "small")}
+          "Hibiscus × rosa-sinensis": (.075, "broad"), "Nerium oleander": (.10, "small"), "Ribes alpinum": (.035, "broad"), "Betula pubescens": (.035, "broad")}
 # mild and moist all summer though the hills behind are parched: here hydrangeas are what one remembers. South, north, west, east.
 FOG = [(36.4, 42, -124.6, -122.2), (42.3, 44, -9.6, -1.5), (36.8, 42.3, -9.6, -8.2), (36.7, 39.9, -31.5, -24.9), (32.3, 33.2, -17.4, -16.2)]
 
