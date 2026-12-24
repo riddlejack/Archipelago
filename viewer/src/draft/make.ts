@@ -129,9 +129,16 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
     // (a lamp post three steps before the middle cuts the picture in two)
     const cut = (s: number): number => posts.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
-    const spoilt = (s: number): number => shut(s) + cut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
+    const leaves = (s: number): number => shut(s) + cut(s), spoilt = (s: number, by = leaves(s)): number => by + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
     let best = 0, least = spoilt(0);
-    for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
+    for (let i = 2; i <= 36 && least > 0.03; i++) {
+      const s = (i % 2 ? -0.25 : 0.5) * i;
+      if (drowned(s)) continue;
+      const by = leaves(s);
+      if (by + Math.abs(s) * 0.004 >= least - 0.02) continue; // (no wall makes it better)
+      const q = spoilt(s, by) + Math.abs(s) * 0.004;
+      if (q < least - 0.02) { least = q; best = s; }
+    }
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
     return { v: at(best), least, on: (s: number) => (drowned(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
   };

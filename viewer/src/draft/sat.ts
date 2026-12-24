@@ -38,7 +38,10 @@ function squares(lat: number, lon: number): { zone: number; id: string }[] {
 
 interface Scene { base: string; bad: number; date: string; zone: number; south: boolean }
 const scenes = new Map<string, Promise<Scene[]>>();
-/** The pictures of a square in a month of the last years, the clearest first. */
+/** So many papers are read at a time, and no more once one of these tells of a sky as clear as this. (A square has 20 to 45 pictures to look through; for the
+ *  middle of London 245 papers were read, 22 kB each and six at a time, to choose two, and the whole draft waited two seconds for them.) */
+const PAPERS = 8, CLEAR = 4;
+/** The pictures of a square in a month of the last years, the clearest first of those that were looked at. */
 function clear(id: string, zone: number, south: boolean, month: number): Promise<Scene[]> {
   const key = `${id}/${month}`;
   let p = scenes.get(key);
@@ -46,12 +49,14 @@ function clear(id: string, zone: number, south: boolean, month: number): Promise
     const now = new Date(), last = now.getUTCFullYear() - (now.getUTCMonth() + 1 > month ? 0 : 1), out: Scene[] = [];
     for (const [years, months] of [[[last, last - 1], [month]], [[last, last - 1], [(month % 12) + 1, ((month + 10) % 12) + 1]]]) {
       const lists = await Promise.all(years.flatMap((y) => months.map((m) => ask(`${S2}?list-type=2&delimiter=/&prefix=sentinel-s2-l2a-cogs/${id}/${y}/${m}/`, (r) => r.text()).catch(() => ''))));
-      await Promise.all(lists.flatMap((t) => [...t.matchAll(/<CommonPrefixes><Prefix>([^<]+)<\/Prefix>/g)].map(async ([, at]) => {
+      const names = lists.flatMap((t) => [...t.matchAll(/<CommonPrefixes><Prefix>([^<]+)<\/Prefix>/g)].map(([, at]) => at));
+      // (the newest year's come first)
+      while (names.length && !(out.length >= PAPERS && out.some((s) => s.bad < CLEAR))) await Promise.all(names.splice(0, PAPERS).map(async (at) => {
         const name = at.replace(/\/$/, '').split('/').pop()!, j = await json<{ properties: Record<string, number | string> }>(`${S2}${at}${name}.json`).catch(() => null);
         if (!j) return;
         const q = j.properties;
         out.push({ base: S2 + at, zone, south, date: String(q.datetime ?? '').slice(0, 10), bad: Number(q['eo:cloud_cover'] ?? 100) + 0.8 * Number(q['s2:nodata_pixel_percentage'] ?? 0) });
-      })));
+      }));
       out.sort((a, b) => a.bad - b.bad);
       if (out[0]?.bad < 12) break;
     }

@@ -40,8 +40,9 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
       from = i + 2; gone = 0;
       if (far > HALF || L < 12) continue;
       let n = 0;
-      for (const q of shops) { const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (L * L))); if (Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < BESIDE) n++; }
-      if (few.length) { let m = 0; for (const q of few) { const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (L * L))); if (Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < BESIDE) m++; } n = Math.max(n, m / 4); }
+      const mx = (a[0] + a[2]) / 2, mz = (a[1] + a[3]) / 2, wide = L / 2 + BESIDE;
+      for (const q of shops) { if (Math.abs(q[0] - mx) > wide || Math.abs(q[1] - mz) > wide) continue; const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (L * L))); if (Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < BESIDE) n++; }
+      if (few.length) { let m = 0; for (const q of few) { if (Math.abs(q[0] - mx) > wide || Math.abs(q[1] - mz) > wide) continue; const t = Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dz) / (L * L))); if (Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dz * t) < BESIDE) m++; } n = Math.max(n, m / 4); }
       const thick = Math.max((n * RUN) / Math.max(L, RUN * 0.6), untold && s.props.class === 'pedestrian' ? 9 : 0);
       if (thick < (main(s) ? MANY : FEW) || out.some((c) => c.at.length === 2 && Math.hypot(c.at[0] - (a[0] + a[2]) / 2, c.at[1] - (a[1] + a[3]) / 2) < c.r)) continue;
       // (some four hundred an hour past six doors, two thousand past thirty)
