@@ -164,7 +164,8 @@ def test_a_garage_is_a_wall_of_its_own_where_the_drive_comes_to_it():
 def test_the_slabs_of_a_sidewalk_lie_along_it_also_where_it_turns():
     line = shapely.LineString([(0, 0), (40, 0), (40, 30), (60, 50)])
     walk = line.buffer(suburb.WALK / 2, cap_style="square", join_style="round")
-    parts = suburb._stretches([walk], [line])
+    parts, lines = suburb._stretches([walk], [line])
+    assert len(lines) == 3
     assert shapely.union_all(parts).symmetric_difference(walk).area < .05 and sum(p.area for p in parts) == pytest.approx(walk.area, abs=.05)
     assert sorted(round(math.degrees(squares.heading(p, (None, []))[0])) % 180 for p in parts if p.area > 5) == [0, 45, 90]
 
@@ -201,3 +202,10 @@ def test_a_sidewalk_among_gardens_is_one_slab_broad_and_the_viewer_can_tell():
     assert len(mine) and mine[:, 4].min() >= 1000 * squares.SLAB - 4
     narrow = mine[(mine[:, 4] > 1000 * squares.SLAB) & (mine[:, 4] < 1001 * squares.SLAB)]
     assert len(narrow) > .5 * len(mine)
+
+
+def test_slabs_follow_a_walk_that_bends():
+    a = np.linspace(0, 1, 30)
+    line = shapely.LineString(np.stack([40 * np.sin(a), 40 * np.cos(a)], 1))
+    s, v = squares._beside(line, shapely.get_coordinates(line.interpolate(20).buffer(.7)))
+    assert abs(s - 23).max() < .8 and abs(v / squares.SLAB - 1000.5).max() < .5

@@ -482,7 +482,7 @@ def walks(w, plan) -> list[tuple]:
     else:
         paved = shapely.union_all([q.buffer(WALK / 2, cap_style="square", join_style="round") for q in lines if q.length > .4]).buffer(.4).buffer(-.4)
         paved = [q for q in getattr(paved, "geoms", [paved]) if q.geom_type == "Polygon" and q.area > 1]
-        paved = _stretches(paved, lines)
+        paved, w.data["walk_lines"] = _stretches(paved, lines)
     drives = w.data.get("drives") or []
     held = shapely.STRtree(paved) if paved else None
     out = [(q, CONCRETE) for q in paved]
@@ -501,22 +501,20 @@ def walks(w, plan) -> list[tuple]:
     return out
 
 
-def _stretches(paved: list, lines: list) -> list:
-    """Sidewalks cut where they turn, so that the slabs of each stretch lie along it."""
+def _stretches(paved: list, lines: list) -> tuple[list, list]:
+    """Sidewalks cut where they turn, so that the slabs of each stretch lie along it; and the lines down the middle of them."""
     runs = shapely.line_merge(shapely.union_all([q for g in lines for q in getattr(g, "geoms", [g]) if q.geom_type == "LineString"]))
     straight = []
     for q in getattr(runs, "geoms", [runs]):
-        c = shapely.get_coordinates(q.simplify(.25))[:, :2]
+        c = shapely.get_coordinates(q.simplify(.1))[:, :2]
         d = np.diff(c, axis=0)
-        yaw, first = np.unwrap(np.arctan2(d[:, 1], d[:, 0])), 0
-        for i in range(1, len(d) + 1):
-            if i == len(d) or abs(yaw[i] - yaw[first]) > .09:
-                straight.append(shapely.LineString(c[first:i + 1]))
-                first = i
+        turn = np.abs(np.angle(np.exp(1j * np.diff(np.arctan2(d[:, 1], d[:, 0]))))) > .2
+        at = [0, *(np.flatnonzero(turn) + 1), len(d)]
+        straight += [shapely.LineString(c[i:j + 1]) for i, j in zip(at[:-1], at[1:])]
     straight.sort(key=lambda q: -q.length)
     strips = [q.buffer(WALK / 2 + .02, cap_style="flat") for q in straight if q.length > .6]
     if not strips:
-        return paved
+        return paved, []
     tree, held = shapely.STRtree(strips), shapely.STRtree(paved)
     out, rest = [], []
     for i, q in enumerate(strips):
@@ -536,7 +534,7 @@ def _stretches(paved: list, lines: list) -> list:
             out[k] = shapely.union(out[k], q)
         else:
             out.append(q)
-    return out
+    return out, straight
 
 
 def _steps(w, k: np.ndarray) -> list:
