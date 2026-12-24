@@ -1,0 +1,211 @@
+"""What still stands of the oldest: pyramids, the tombs round them, the Sphinx and the temples of the Greeks."""
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+import shapely
+
+from photocopy import hellas, kit, necropolis, pyramid, things
+from photocopy.raster import Grid
+from photocopy.sources.overture import Feature
+
+PARTS = [
+    {"is": "pyramid", "size": [102, 104], "tall": 65, "now": 61, "gash": {"side": "back", "wide": 7, "tall": 26}, "casing": [{"from": 0, "to": 8}]},
+    {"is": "pyramid", "size": [31, 31], "tall": 24, "now": 16, "steps": 4, "rubble": 1},
+    {"is": "sphinx", "tall": 20.2},
+    {"is": "mastaba", "size": [40, 20], "tall": 5},
+    {"is": "peristyle", "size": [30.88, 69.5], "columns": [8, 17], "wide": 1.905, "tall": 10.43},
+    {"is": "peristyle", "size": [14, 32], "columns": [6, 13], "wide": 1.02, "tall": 5.7, "stands": {"left": "WWW6300000WWW"}, "load": {"left": "321000000123"}, "gable": {"front": [.2, .1]}},
+    {"is": "colonnade", "from": [0, 0], "to": [20, 0], "columns": 6, "wide": 1.6, "tall": 10, "stands": "W6420W"},
+    {"is": "oldwall", "from": [0, 0], "to": [30, 0], "thick": 1.2, "tops": [12, 6, 0, 0, 3]},
+    {"is": "theatre", "inner": 9.6, "rows": 32, "rise": .43, "deep": .78, "wedges": [5, 10], "walk": 19, "wall": 1.6},
+    {"is": "theatre", "inner": 10.4, "rows": 26, "sweep": 200, "ruined": .6},
+    {"is": "altar", "rings": [[30, 2], [24, 2]], "stairs": [[0, 6], [90, 5]]},
+    {"is": "roundhall", "wide": 24.5, "tall": 5, "roofs": [[14.6, 7, 10.35, 9.1], [12.45, 14.2, 6.9, 16], [9.25, 20.8, 1.15, 27.1]], "sign": [2.6, 3.9]},
+]
+
+
+def made(*parts):
+    k = things.make(things.check([dict({"of": "weathered", "colour": "#c2a57e"}, **p) for p in parts]))
+    return k, np.asarray(k.P, float), np.asarray(k.N, float), np.asarray(k.T, int)[:, :3]
+
+
+@pytest.mark.parametrize("part", PARTS, ids=lambda p: p["is"])
+def test_it_faces_out_and_costs_no_more_than_a_thing_may(part):
+    k, P, N, T = made(part)
+    c = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    assert ((c * N[T[:, 0]]).sum(1) > -1e-6).mean() > .985
+    assert 8 <= len(T) < 60_000 and np.isfinite(P).all() and np.isfinite(N).all()
+    assert np.array_equal(P, made(part)[1])  # the same ruin each time
+
+
+def test_a_pyramid_tells_the_page_its_courses_and_ends_where_it_does_today():
+    k, P, _, _ = made(PARTS[0])
+    assert 58 < P[:, 1].max() < 62 and abs(np.ptp(P[P[:, 1] < 1][:, 0]) - 102) < 24  # (stones that fell lie farther out)
+    F = np.asarray(k.F)
+    assert F.max() <= pyramid.CODE and np.unique(np.floor(pyramid.CODE - F[F > pyramid.CODE - 290])).size > 60
+
+
+def test_a_column_that_is_told_gone_is_gone_and_a_stump_is_as_high_as_told():
+    _, P, _, _ = made(PARTS[6])
+    high = lambda x: max((q[1] for q in P if abs(q[0] - x) < 1.2 and q[1] < 9.2), default=0)  # (under what the columns carry)
+    assert high(16) == 0 and 4.5 < high(4) < 6.6 and 1 < high(12) < 2.9
+    whole = made({"is": "colonnade", "from": [0, 0], "to": [20, 0], "columns": 6, "wide": 1.6, "tall": 10, "beam": 0})[1]
+    assert abs(whole[:, 1].max() - 10) < .1
+
+
+def test_a_wall_comes_down_as_told():
+    _, P, _, _ = made(PARTS[7])
+    top = lambda a, b: P[(P[:, 0] >= a) & (P[:, 0] <= b)][:, 1].max(initial=0)
+    assert 11 < top(0, 2) < 13 and top(17, 20) == 0 and 2 < top(27, 30) < 4
+
+
+def world(cc="EG", **more):
+    class W:
+        place = {"cc": cc}
+        grids = [Grid(128, 256), Grid(1024, 256)]
+        frame = type("F", (), {"xz": staticmethod(lambda lat, lon: (lon, lat))})
+        said = []
+
+        def note(self, *a, **k):
+            self.said = [*self.said, a[0]]
+    w = W()
+    hill = 40 * np.exp(-(np.hypot(*w.grids[0].centres()) / 60) ** 2)
+    w.ground = [hill.astype(np.float32), np.zeros((256, 256), np.float32)]
+    w.height = lambda x, z: w.ground[0][tuple(np.clip(np.rint(np.asarray(q) + 127.5).astype(int), 0, 255) for q in (np.atleast_1d(z), np.atleast_1d(x)))]
+    w.data = {"near": {"building": [
+        Feature(shapely.box(-50, -50, 50, 50), {"id": "p", "names": {"primary": "Pyramid of Somebody"}}),
+        Feature(shapely.box(80, -20, 95, 10), {"id": "t"}),
+        Feature(shapely.box(80, 40, 120, 60), {"id": "temple", "class": "temple"}),
+        Feature(shapely.box(-120, 90, -100, 110), {"id": "h", "class": "house"})]}}
+    return w
+
+
+def test_the_tombs_beside_a_pyramid_are_stone_and_houses_stay_houses():
+    w = world()
+    old = [w.data["near"]["building"][1]]
+    assert necropolis.take(w, "EG", old) == []
+    assert [q["kind"] for q in w.data["tombs"]] == ["pyramid", "temple", "tomb"]
+    assert [f.props["id"] for f in w.data["near"]["building"]] == ["h"] and "tombs and temples" in w.said
+    out = kit.Kit()
+    assert necropolis.stand(w, out) == 3 and set(out.S) == {kit.LICHEN}
+    w = world("PE")
+    assert necropolis.take(w, "PE", old) == old and "tombs" not in w.data
+
+
+def test_the_hill_that_the_survey_made_of_a_pyramid_is_taken_from_under_it():
+    w = world()
+    necropolis.take(w, "EG", [])
+    before = float(w.height(0, 0)[0])
+    necropolis.level(w)
+    at = w.height(np.array([0, 40, -40]), np.array([0, 40, 40]))
+    assert before > 35 and np.ptp(at) < .5 and at.max() < 12
+
+
+def test_a_greek_temple_has_its_grooved_slab_at_the_very_corner():
+    S = hellas.Stones("#cbbd9f", 1, 0, 0)
+    seen = []
+    real = hellas._grooved
+    hellas._grooved = lambda S, o, a, b, u, w, *r: seen.append(round(u, 2))
+    try:
+        hellas._row(S, [0, 3.7, 8, 11.7], (0, 0), (1, 0), (0, 1), 0, 1.9, 10, None, "222", 3.3, (.9, .9))
+    finally:
+        hellas._grooved = real
+    assert len(seen) == 7 and min(seen) - .444 * 1.9 / 2 == pytest.approx(-.9, abs=.01) and max(seen) + .444 * 1.9 / 2 == pytest.approx(12.6, abs=.01)
+
+
+def _field(stones):
+    """A flat field with stones drawn into the map."""
+    g = Grid(128, 1.0)
+    land = [SimpleNamespace(geom=q, name=None, props={"class": "stone", "source_tags": {"historic": "stone"}}) for q in stones]
+    return SimpleNamespace(data={"near": {"land": land}}, grids=[g], height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))), note=lambda *a, **k: None, place={})
+
+
+def test_standing_stones_rise_from_their_own_outlines(monkeypatch):
+    from photocopy import standing
+    one, pair = shapely.box(-1, -.6, 1, .6), shapely.box(8, -1, 13.5, 1.2)
+    w = _field([one, pair])
+    monkeypatch.setattr(standing, "told", lambda w: [(0, 0, 4.1, 0, 0., None), (10.5, 0, 6.5, 2, 1., None)])
+    monkeypatch.setattr(things, "in_the_way", lambda *a: [])
+    M = kit.Kit()
+    assert standing.stand(w, M) == 2
+    P = np.array(M.P)
+    mine = P[P[:, 0] < 4]
+    assert 3.9 < mine[:, 1].max() < 4.6 and abs(mine[:, 0]).max() < 1.4
+    trilithon = P[P[:, 0] > 4]
+    assert 6.2 < trilithon[:, 1].max() < 6.9
+    between = trilithon[(abs(trilithon[:, 0] - 10.75) < .2)]
+    assert between[:, 1].min() > 5.2  # one walks through under the lintel
+
+
+def test_a_stone_is_closed_faces_outward_and_stands_in_the_ground(monkeypatch):
+    from photocopy import standing
+    monkeypatch.setattr(things, "in_the_way", lambda *a: [])
+    M = kit.Kit()
+    standing.stand(_field([shapely.box(9, -4.8, 11, -3.2)]), M)
+    P, T, N = np.array(M.P), np.array(M.T), np.array(M.N)
+    face = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    out = P[T].mean(1) - [10, 0, -4]
+    out[:, 1] = 0
+    side = (np.abs(face[:, 1]) < .5 * np.linalg.norm(face, axis=1)) & (P[T].mean(1)[:, 1] < .8 * P[:, 1].max())  # (the top is dented)
+    assert ((face * out).sum(1)[side] > 0).mean() > .97 and ((N[T[:, 0]] * out).sum(1)[side] > 0).mean() > .95
+    assert P[:, 1].min() < -.25 and 2 < P[:, 1].max() < 4.6 and np.hypot(*(P[:, [0, 2]] - [10, -4]).T).max() < 1.8
+
+
+def test_a_stone_nobody_told_of_says_it_is_a_guess():
+    from photocopy import standing
+    w = _field([shapely.box(-.5, -.4, .5, .4)])
+    q, = standing.found(w)
+    assert q["how"] == "guessed" and 1 < q["tall"] < 2.5
+
+
+def test_a_maiden_carries_her_slab_at_the_height_she_is_told():
+    M = things.make(things.check([{"is": "caryatid", "of": "weathered", "colour": "#cbbd9f", "tall": 2.31, "at": [1, 2, 3]}]))
+    P = np.array(M.P)
+    assert abs(P[:, 1].max() - 4.31) < .03 and abs(P[:, 1].min() - 2) < .03
+    assert abs(P[:, [0, 2]].mean(0) - [1, 3]).max() < .1
+
+
+def test_a_theatre_opens_to_its_front_and_has_a_way_through_it():
+    M, P, N, T = made({"is": "theatre", "inner": 10, "rows": 20, "rise": .4, "deep": .8, "walk": 10})
+    assert P[:, 2].max() < 10.2 and P[:, 2].min() < -26 and abs(P[:, 1].max() - 20 * .4 - 1.2 * .4) < .1
+    seats = N[T[:, 0]][:, 1] > .9
+    assert seats.mean() > .3 and (P[T[seats]].mean(1)[:, 1] >= 0).all()
+
+
+def _wall():
+    """A ridge with a wall along it, a tower on the wall, and a farmhouse some way off."""
+    grid = Grid(256, 256)
+    x, z = grid.centres()
+    hill = 30 * np.exp(-(z / 60) ** 2) + .1 * x
+    line = Feature(shapely.LineString([(-240, 0), (240, 0)]), {"class": "city_wall", "names": {"primary": "慕田峪长城"}})
+    tower = Feature(shapely.box(-5, -5, 5, 5), {"class": "defensive"})
+    w = SimpleNamespace(grids=[grid, grid], ground=[hill.copy(), hill.copy()], place={"cc": "CN"}, data={"near": {"infrastructure": [line, tower], "building": [Feature(shapely.box(40, 90, 50, 98), {})], "segment": []}}, note=lambda *a, **k: None)
+    w.height = lambda a, b: grid.sample(w.ground[0], np.atleast_1d(a), np.atleast_1d(b))
+    return w
+
+
+def test_the_great_wall_follows_its_ridge_and_one_can_walk_on_it():
+    from photocopy import greatwall
+    w = _wall()
+    greatwall.take(w)
+    assert not w.data["near"]["infrastructure"] and len(w.data["near"]["building"]) == 1
+    before = w.height([-100, 100], [0, 0])
+    M = kit.Kit()
+    assert greatwall.stand(w, M) == 1
+    greatwall.raised(w)
+    up = w.height([-100, 100], [0, 0]) - before
+    assert (up > 5).all() and (up < 8).all()
+    assert abs(w.height(0, 12)[0] - _wall().height(0, 12)[0]) < .01  # and beside it the hill is as it was
+    P, T, N = np.array(M.P), np.array(M.T), np.array(M.N)
+    assert P[:, 1].max() > w.height(0, 0)[0] + 6  # the tower
+    face = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+    assert ((face * N[T[:, 0]]).sum(1) > -1e-6).all()
+
+
+def test_a_wall_called_great_elsewhere_is_left_alone():
+    from photocopy import greatwall
+    w = _wall()
+    w.place["cc"] = "GB"
+    greatwall.take(w)
+    assert len(w.data["near"]["infrastructure"]) == 2 and greatwall.stand(w, kit.Kit()) == 0

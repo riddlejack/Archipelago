@@ -8,7 +8,6 @@ import shapely
 import shapely.affinity
 
 from photocopy import megaliths
-from photocopy.buildings import Mesh
 
 
 def stone(x, z, a, b, turn=0.0, **t):
@@ -34,16 +33,3 @@ def test_a_henge_has_uprights_with_stones_across_them_and_fallen_ones():
 def test_a_boulder_nobody_set_up_is_none():
     f = NS(props={"class": "stone", "source_tags": {"natural": "stone"}}, geom=shapely.box(0, 0, 2, 2), name=None)
     assert megaliths.find(NS(data={"near": {"land": [f]}})) == []
-
-
-def test_a_stone_is_closed_faces_outward_and_stands_in_the_ground():
-    M = Mesh()
-    megaliths._stone(M, np.array([10.0, -4.0]), (0.8, 0.6), 1.2, .6, -.3, 4.2, np.random.default_rng(3))
-    P, T, N = np.array(M.P), np.array(M.T), np.array(M.N)
-    face = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
-    mid = P[T].mean(1)
-    out = mid - [10, 0, -4]
-    out[:, 1] = 0
-    side = np.abs(face[:, 1]) < .5 * np.linalg.norm(face, axis=1)
-    assert ((face * out).sum(1)[side] > 0).mean() > .97 and ((N[T[:, 0]] * out).sum(1)[side] > 0).mean() > .95
-    assert P[:, 1].min() < -.25 and 4.1 < P[:, 1].max() < 4.35 and np.hypot(*(P[:, [0, 2]] - [10, -4]).T).max() < 1.8

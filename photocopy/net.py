@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -87,7 +88,10 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
                 _keep(p, r.content)
             return r.content
         except requests.exceptions.ProxyError as e:
-            raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
+            if attempt == tries - 1 or re.search(r"\b40[37]\b|orbidden", str(e)):
+                raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
+            last = e  # (a proxy that merely lost the line says so in the same words, and once cost Giza its map)
+            time.sleep(1.5 * 2**attempt)
         except (requests.RequestException, OSError) as e:
             last = e
             if attempt < tries - 1:
@@ -111,7 +115,10 @@ def piece(url: str, start: int, length: int, tries: int = 4) -> bytes | None:
             _keep(p, r.content)
             return r.content
         except requests.exceptions.ProxyError as e:
-            raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
+            if attempt == tries - 1 or re.search(r"\b40[37]\b|orbidden", str(e)):
+                raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
+            last = e  # (a proxy that merely lost the line says so in the same words, and once cost Giza its map)
+            time.sleep(1.5 * 2**attempt)
         except (requests.RequestException, OSError) as e:
             last = e
             time.sleep(1.5 * 2**attempt)
