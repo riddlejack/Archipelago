@@ -88,7 +88,8 @@ def dead(T: np.ndarray, kind: np.ndarray, town: np.ndarray, lat: float, lon: flo
 
 
 # Kinds that have a form of their own for the inside of a wood, where trees raced each other for the light: long bare trunks, and narrow, ragged crowns.
-CROWDED = {k: k + " crowded" for k in ("Populus angustifolia", "Pinus contorta", "Fagus sylvatica")}
+CROWDED = {k: k + " crowded" for k in ("Populus angustifolia", "Pinus contorta", "Fagus sylvatica", "Quercus robur", "Quercus rubra", "Acer saccharum",
+                                              "Picea abies", "Pinus sylvestris")}
 
 
 def crowded(T: np.ndarray) -> np.ndarray:

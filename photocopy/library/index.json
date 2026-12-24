@@ -404,6 +404,70 @@
     "Acer leucoderme"
    ]
   },
+  "acer-saccharum-crowded": {
+   "name": "crowded maple",
+   "latin": "Acer saccharum crowded",
+   "kind": "tree",
+   "look": "oak",
+   "h": 25,
+   "r": 3.9,
+   "sprays": 1805,
+   "leaf": [
+    0.1325,
+    0.2432,
+    0.0963
+   ],
+   "twig": [
+    0.1543,
+    0.1175,
+    0.0603
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.48,
+   "dry": false,
+   "bark": [
+    [
+     0.2664,
+     0.2423,
+     0.2016
+    ],
+    [
+     0.0578,
+     0.0467,
+     0.0356
+    ]
+   ],
+   "scan": "ridged",
+   "flute": 0.03,
+   "under": [
+    3.4066,
+    1.9594,
+    4.0694
+   ],
+   "backs": true,
+   "skin": 0,
+   "size": 499021,
+   "cover": 0.491,
+   "autumn": [
+    [
+     0.624,
+     0.1441,
+     0.016
+    ],
+    [
+     0.6939,
+     0.2542,
+     0.0252
+    ],
+    [
+     0.521,
+     0.0685,
+     0.0116
+    ]
+   ],
+   "for": []
+  },
   "adansonia-digitata": {
    "name": "baobab",
    "latin": "Adansonia digitata",
@@ -4621,6 +4685,52 @@
     "Picea *"
    ]
   },
+  "picea-abies-crowded": {
+   "name": "crowded Norway spruce",
+   "latin": "Picea abies crowded",
+   "kind": "tree",
+   "look": "spruce",
+   "h": 30,
+   "r": 3.7,
+   "sprays": 2210,
+   "leaf": [
+    0.0705,
+    0.1133,
+    0.0419
+   ],
+   "twig": [
+    0.149,
+    0.0904,
+    0.032
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.34,
+   "dry": false,
+   "bark": [
+    [
+     0.2623,
+     0.1559,
+     0.1022
+    ],
+    [
+     0.0723,
+     0.0395,
+     0.0242
+    ]
+   ],
+   "scan": "plane",
+   "flute": 0.03,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 570974,
+   "cover": 0.257,
+   "for": []
+  },
   "picea-glauca": {
    "name": "white spruce",
    "latin": "Picea glauca",
@@ -5401,6 +5511,58 @@
     0.0802,
     0.36
    ]
+  },
+  "pinus-sylvestris-crowded": {
+   "name": "crowded Scots pine",
+   "latin": "Pinus sylvestris crowded",
+   "kind": "tree",
+   "look": "pine",
+   "h": 24,
+   "r": 2.9,
+   "sprays": 1192,
+   "leaf": [
+    0.1732,
+    0.219,
+    0.1237
+   ],
+   "twig": [
+    0.2004,
+    0.1359,
+    0.0756
+   ],
+   "gloss": 0.4,
+   "through": 0.2,
+   "base": 0.62,
+   "dry": false,
+   "bark": [
+    [
+     0.2664,
+     0.1946,
+     0.147
+    ],
+    [
+     0.0529,
+     0.0331,
+     0.0252
+    ]
+   ],
+   "scan": "pine",
+   "flute": 0.03,
+   "upper": [
+    0.5271,
+    0.227,
+    0.0802,
+    0.36
+   ],
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 562691,
+   "cover": 0.29,
+   "for": []
   },
   "pinus-thunbergii": {
    "name": "Japanese black pine",
@@ -6932,6 +7094,71 @@
     "Castanea *"
    ]
   },
+  "quercus-robur-crowded": {
+   "name": "crowded oak",
+   "latin": "Quercus robur crowded",
+   "kind": "tree",
+   "look": "oak",
+   "h": 24,
+   "r": 4.7,
+   "sprays": 1869,
+   "leaf": [
+    0.0767,
+    0.1455,
+    0.0431
+   ],
+   "twig": [
+    0.1213,
+    0.0931,
+    0.0505
+   ],
+   "gloss": 0.28,
+   "through": 0.5,
+   "base": 0.42,
+   "dry": false,
+   "bark": [
+    [
+     0.1946,
+     0.1812,
+     0.15
+    ],
+    [
+     0.0284,
+     0.0242,
+     0.0194
+    ]
+   ],
+   "scan": "camphor",
+   "flute": 0.07,
+   "stretch": 1.5,
+   "broad": 1.9,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 464088,
+   "cover": 0.42,
+   "autumn": [
+    [
+     0.305,
+     0.1221,
+     0.0284
+    ],
+    [
+     0.2122,
+     0.0844,
+     0.0296
+    ],
+    [
+     0.3813,
+     0.1946,
+     0.0356
+    ]
+   ],
+   "for": []
+  },
   "quercus-rubra": {
    "name": "red oak",
    "latin": "Quercus rubra",
@@ -7012,6 +7239,77 @@
     0.1912,
     0.4
    ]
+  },
+  "quercus-rubra-crowded": {
+   "name": "crowded red oak",
+   "latin": "Quercus rubra crowded",
+   "kind": "tree",
+   "look": "oak",
+   "h": 25,
+   "r": 4.3,
+   "sprays": 1811,
+   "leaf": [
+    0.0807,
+    0.1817,
+    0.0621
+   ],
+   "twig": [
+    0.1174,
+    0.0975,
+    0.0503
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.46,
+   "dry": false,
+   "bark": [
+    [
+     0.2747,
+     0.2664,
+     0.2384
+    ],
+    [
+     0.0331,
+     0.0296,
+     0.0242
+    ]
+   ],
+   "scan": "camphor",
+   "flute": 0.07,
+   "stretch": 1.6,
+   "broad": 1.7,
+   "upper": [
+    0.2346,
+    0.2232,
+    0.1912,
+    0.4
+   ],
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 467113,
+   "cover": 0.353,
+   "autumn": [
+    [
+     0.3916,
+     0.0513,
+     0.0232
+    ],
+    [
+     0.4851,
+     0.1248,
+     0.0242
+    ],
+    [
+     0.2747,
+     0.0284,
+     0.0194
+    ]
+   ],
+   "for": []
   },
   "quercus-serrata": {
    "name": "konara oak",

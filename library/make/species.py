@@ -461,6 +461,16 @@ like("pinus-contorta", "crowded lodgepole pine", "Pinus contorta crowded", "pine
 like("fagus-sylvatica", "crowded beech", "Fagus sylvatica crowded", "oak", 27, 4.6, .36, "#4c7038", ("#8b8b82", "#5c5c53"), base=.46, leader=.6, uneven=.6, climb=.42, sprays=2300, limbs=8,
      crown=[(0, .3), (.12, .6), (.35, .92), (.6, 1), (.8, .88), (.93, .6), (1, .2)])
 
+like("quercus-robur", "crowded oak", "Quercus robur crowded", "oak", 24, 4.7, .36, "#4d6a38", ("#7a766c", "#2f2b26"), base=.42, leader=.62, uneven=.7, climb=.42, limbs=7, sprays=1750, tufts=42, gather=.45, heads=.45, lean=.04,
+     crown=[(0, .3), (.12, .6), (.35, .9), (.6, 1), (.8, .9), (.93, .62), (1, .22)])
+like("quercus-rubra", "crowded red oak", "Quercus rubra crowded", "oak", 25, 4.3, .30, "#4e7443", ("#8f8d86", "#33302b"), base=.46, leader=.7, uneven=.65, climb=.42, limbs=8, sprays=1750, tufts=42, gather=.45, heads=.45, lean=.03,
+     crown=[(0, .3), (.12, .6), (.35, .92), (.6, 1), (.8, .88), (.93, .58), (1, .2)])
+like("acer-saccharum", "crowded maple", "Acer saccharum crowded", "oak", 25, 3.9, .28, "#4f7a40", ("#8d877c", "#443d35"), base=.48, leader=.75, uneven=.6, climb=.45, limbs=8, sprays=1750, tufts=42, gather=.45, heads=.45, lean=.02,
+     crown=[(0, .35), (.12, .65), (.35, .95), (.6, 1), (.8, .84), (.93, .55), (1, .18)])
+like("picea-abies", "crowded Norway spruce", "Picea abies crowded", "spruce", 30, 3.7, .26, "#4b6a3f", ("#8c6e5a", "#4c382b"), base=.34, sprays=2200, spray=1.2, uneven=.35,
+     bough=SPECIES["picea-abies"]["bough"] | dict(many=130, dead=.8), crown=[(0, .5), (.12, .8), (.3, 1), (.5, .86), (.72, .58), (.88, .3), (.96, .13), (1, .02)])
+like("pinus-sylvestris", "crowded Scots pine", "Pinus sylvestris crowded", "pine", 24, 2.9, .22, "#70815f", ("#8d7a6b", "#41332c"), base=.62, leader=.7, uneven=.8, sprays=1200, tufts=20, limbs=7)
+
 PALE_OAK = ("#8f3f2c", "#a0552f", "#7c3a30")
 # North America
 like("quercus-virginiana", "coast live oak", "Quercus agrifolia", "oak", 13, 8.0, .48, "#435635", ("#7d766c", "#2b2622"), ("Quercus agrifolia*", "Quercus wislizeni*", "Quercus engelmannii"), base=.12,
