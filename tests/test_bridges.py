@@ -151,3 +151,12 @@ def test_a_passage_between_two_houses_clears_the_street_below():
     w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
     b, = laid(w)
     assert abs(b.y[0]) < .3 and "aloft" not in b.more  # a long one ramps up
+
+
+def test_a_long_way_up_to_a_great_bridge_is_not_another_one(monkeypatch):
+    """Brooklyn Bridge had a third tower: what the map draws beyond the bridge's outline is as long as its main span."""
+    monkeypatch.setattr(bridges, "FAMOUS", [("great bridge", "", {"kind": "suspension", "main": 60, "towers": "stone"})])
+    deck = Feature(shapely.box(-45, -8, 45, 8), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("name", "Great Bridge")], "names": {"primary": "Great Bridge"}})
+    B = laid(valley([road([(-45, 0), (115, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"})], [deck]))
+    assert len(B) == 2 and sorted(b.kind for b in B) == ["arch", "suspension"]
+    assert max(B, key=lambda b: b.length).kind == "suspension"
