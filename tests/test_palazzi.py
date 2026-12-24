@@ -29,3 +29,12 @@ def test_the_flame_arch_is_closed_and_narrows_to_its_tip():
     q = ornament.arc(1.0, 0.0, 3.0, 4, 8)
     x, y = np.array(q).T
     assert np.isclose(y.max(), 3) and np.isclose(x[y.argmax()], 0) and np.allclose(sorted(x), sorted(-x))
+
+
+def test_a_chimney_widens_upward():
+    M = buildings.Mesh()
+    palazzi.chimney(M, (0.0, 0.0), 10.0, (1.0, 0.0), np.random.default_rng(2))
+    P = np.array(M.P, float)
+    wide = lambda a, b: np.hypot(P[:, 0], P[:, 2])[(P[:, 1] > a) & (P[:, 1] < b)].max()
+    top = P[:, 1].max()
+    assert 12 < top < 13.6 and wide(top - .5, top) > 1.3 * wide(8.9, 10.5)
