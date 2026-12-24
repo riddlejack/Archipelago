@@ -561,6 +561,18 @@ def _above(w, g) -> float:
     return float(np.percentile(w.height(*q.T, "top"), 85) - np.percentile(w.height(*q.T), 15)) if len(q) else 0.0
 
 
+def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
+    """Which way a church turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
+    if f.props.get("class") not in ("church", "cathedral", "basilica", "abbey", "minster", "monastery"):
+        return np.zeros(2)
+    tall = [(p.geom.centroid, p.geom.area) for p in w.data["near"].get("building_part", []) if (p.props.get("height") or 0) > .8 * h and f.geom.contains(p.geom.representative_point())]
+    if tall:
+        way = np.average([[q.x - c[0], q.y - c[1]] for q, _ in tall], axis=0, weights=[a for _, a in tall])
+        if (r := float(np.hypot(*way))) > .2 * long:
+            return way / r
+    return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
+
+
 def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
@@ -611,6 +623,7 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         hull = f.geom.convex_hull
         R = shapely.get_coordinates(hull)[:, :2]
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
+        front = _front(w, f, c, h, long)
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
@@ -633,6 +646,7 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
+            v -= .5 * float(front @ to)  # Cologne from behind its choir was as good as from before its doors
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:  # and where the map says that one looks from there
                 v += .6
@@ -805,6 +819,7 @@ def _isles(f) -> tuple[float, float]:
         steps = int((np.abs(np.diff(np.log(np.maximum(d[o], 20)))) > .35).sum())  # one behind the other
         top = float(sky[np.abs(off[o]) < 26].max())
         good = min(float(sky.std()) / 3, 1) + .07 * min(steps, 12) + .8 * math.exp(-((top - 13) / 6) ** 2) - .2 * max(float(sky.mean()) - 7, 0)
+        good += 1.2 * float((sky > 1.2).mean()) - max(float(sky.max()) - 20, 0) / 15  # (one cliff beside the boat and open sea next to it is not what one came for)
         best = max(best, (good, float(az)))
     return best
 

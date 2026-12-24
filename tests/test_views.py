@@ -1,5 +1,7 @@
 """The good places to stand."""
 
+from types import SimpleNamespace
+
 import numpy as np
 import shapely
 
@@ -373,3 +375,14 @@ def test_a_chosen_spot_a_step_from_the_brink_of_a_quay_is_on_the_quay():
     assert [round(views._level(quay, x, 0), 2) for x in (-.6, -3)] == [-3.7, -3.7]
     hill = Shore(lambda x: x * .8)
     assert abs(views._level(hill, .5, 0) - .4) < 1e-9
+
+
+def test_a_cathedral_is_met_where_its_towers_stand():
+    dom = SimpleNamespace(props={"class": "cathedral"}, geom=shapely.box(-70, -30, 70, 30), name="Dom")
+    tower = SimpleNamespace(props={"height": 150}, geom=shapely.box(50, -20, 68, 20))
+    w = SimpleNamespace(place={"cc": "DE"}, data={"near": {"building_part": [tower]}})
+    assert views._front(w, dom, np.zeros(2), 150, 76) == pytest.approx([1, 0])
+    w.data["near"]["building_part"] = []
+    assert views._front(w, dom, np.zeros(2), 60, 76)[0] < 0  # nobody drew its towers: to the west, as most were laid out
+    dom.props["class"] = "castle"
+    assert not views._front(w, dom, np.zeros(2), 60, 76).any()
