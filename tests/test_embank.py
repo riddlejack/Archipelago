@@ -491,3 +491,9 @@ def test_a_walk_the_map_draws_over_the_brink_runs_on_the_quay():
     assert x.min() > 31 and x.max() < 36  # past the slabs along the brink, on level ground
     assert w.height(*shapely.get_coordinates(over.geom).T).min() > -.4
     assert [behind.geom, down.geom] == before  # one that lies well stays, and so does one that goes down to the water
+
+
+def test_a_wall_beside_told_paving_is_of_its_stone_and_dressed():
+    w = SimpleNamespace(data={"grounds": [{"geom": shapely.box(0, 0, 10, 10), "colour": "#83604f", "laid": "stone"}, {"geom": shapely.box(0, 20, 10, 30), "colour": "#448844", "laid": "grass"}]})
+    assert embank._dressed(w, shapely.LineString([(0, 18), (10, 18)])) == {"stone": "#83604f", "dressed": True}
+    assert embank._dressed(w, shapely.LineString([(0, 80), (10, 80)])) == {}
