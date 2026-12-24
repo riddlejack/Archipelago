@@ -504,12 +504,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const esc = mod(floor(r2.y.div(32)), 16).sub(1).toVar(), runs = floor(r2.y.div(512)), rusty = step(-0.5, esc).mul(oneMinus(under)).mul(step(cv, floors)).mul(cover(uu.div(bw), esc, esc.add(max(runs, 2)), du.div(bw))).toVar();
         const below = fract(cv.sub(max(sill.sub(0.34), 0.06).div(storey))).oneMinus().mul(storey).toVar(), bolts = smoothstep(0.55, 0.85, texture(noiseTexture(), vec2(uu.div(0.9).add(seed.mul(3)), floor(cv).mul(0.37).add(py.div(90)))).g);
         col.mulAssign(mix(vec3(1), vec3(0.72, 0.50, 0.36), rusty.mul(bolts).mul(smoothstep(1.5, 0.05, below)).mul(oneMinus(win)).mul(0.75)));
-        // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them: a boss between two leaves
+        // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them, a star or a round one by the house
         const pb1 = bw.mul(max(f11.w, 1)), tieX = u.sub(floor(u.div(pb1).add(0.5)).mul(pb1)).mul(1.3).toVar(), tieY = p.y.sub(first).add(0.16).toVar(), tieAt = tieY.sub(floor(tieY.div(storey).add(0.5)).mul(storey)).mul(1.3).toVar();
-        const tieR = min(length(vec2(tieX, tieAt)).div(0.11), min(length(vec2(abs(tieX).sub(0.17), tieAt).div(vec2(0.13, 0.085))), length(vec2(tieX, abs(tieAt).sub(0.10)).div(vec2(0.075, 0.08))))).toVar();
+        const arm5 = abs(fract(tieX.atan(tieAt).mul(5 / (2 * Math.PI))).sub(0.5)).mul(2).toVar(), starred = step(0.45, h1(seed.mul(17).add(3))).toVar(), tieR = length(vec2(tieX, tieAt)).div(mix(float(0.15), arm5.pow(1.5).mul(0.6).add(0.4).mul(0.235), starred)).toVar();
         const tied = stood.mul(step(0.1, f10.y)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(1.12, 0.92, tieR).mul(tied).toVar();
         col.assign(mix(col, mix(vec3(0.030, 0.029, 0.029), vec3(0.055, 0.036, 0.026), smoothstep(0.45, 0.62, texture(noiseTexture(), vec2(uu.div(0.5), p.y.div(0.7))).r)), tie));
-        N0.assign(normalize(mix(N0, n.add(T.mul(tieX.mul(2.2))).add(vec3(0, 1, 0).mul(tieAt.mul(2.2))), tie))); ao.assign(mix(ao.mul(oneMinus(smoothstep(1.9, 1.0, tieR).mul(step(tieAt, 0)).mul(tied).mul(0.25))), float(1), tie)); // cast smooth, a little proud, its shade on the brick under it
+        N0.assign(normalize(mix(N0, n.add(T.mul(tieX.mul(1.4))).add(vec3(0, 1, 0).mul(tieAt.mul(1.4))), tie))); ao.assign(mix(ao.mul(oneMinus(smoothstep(1.9, 1.0, tieR).mul(step(tieAt, 0)).mul(tied).mul(0.25))), float(1), tie)); // cast smooth, a little proud, its shade on the brick under it
         // a grille through the wall for the room's air conditioner
         const mid0 = x0.add(x1).mul(0.5), grille = cover(fu, mid0.sub(0.34), mid0.add(0.34), du).mul(cover(fv, v0.sub(0.62), v0.sub(0.2), dv)).mul(inGrid).mul(keep).mul(sleeve).mul(oneMinus(cutIn)).mul(step(0.5, iv.add(1))).toVar();
         const slits = clamp(float(0.5).sub(abs(fract(fv.div(0.055)).sub(0.5))).mul(2), 0, 1);
@@ -581,7 +581,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const wb = h2(iu.mul(3.1).add(seed), iv.mul(1.7)).sub(0.5).mul(0.012), wc = h2(iv.mul(2.3), iu.add(seed.mul(9))).sub(0.5).mul(0.012);
         const gN = normalize(n.add(T.mul(wb)).add(vec3(0, 1, 0).mul(wc))).toVar();
         const glass = pane.mul(oneMinus(frame)).mul(oneMinus(blank1)).toVar();
-        const tinted = wall.mul(2.6).clamp(0, 1.4), coat = mix(vec3(1), mix(vec3(dot(tinted, vec3(0.3, 0.6, 0.1))), tinted, 0.62), curtain).toVar(); // (a tint in glass is a gray with a lean, never the color of a paint)
+        const tinted = wall.mul(2.6).clamp(0, 1.4), coat = mix(vec3(1), mix(vec3(dot(tinted, vec3(0.3, 0.6, 0.1))), tinted, 0.36), curtain).toVar(); // (a tint in glass is a gray with a lean, never the color of a paint)
         const facing = float(1).sub(max(dot(view.negate(), n), 0)).pow(5);
         // (dark glass is dark for what lies behind it; its face mirrors the sky nearly as well as clear glass does, and aslant quite as well)
         const skin2 = mix(coat.max(vec3(0.76, 0.79, 0.82).mul(curtain)), vec3(1), smoothstep(0.02, 0.35, facing)).toVar();
@@ -599,7 +599,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const sunR = step(0, dot(sky.sunDir, n).negate()).mul(oneMinus(cityShare(p))).mul(smoothstep(roofline.mul(0.25), roofline.mul(0.45), looks.add(sin(across.mul(0.9)).mul(1.2)))).toVar();
         const wallR = mix(mix(vec3(0.24, 0.12, 0.08), vec3(0.34, 0.27, 0.18), step(0.45, hutR)), vec3(0.42, 0.40, 0.36), step(0.78, hutR)).mul(sunR.mul(1.5).add(mix(float(0.55), float(0.26), cityShare(p))));
         const housesR = mix(mix(wallR, vec3(0.05, 0.055, 0.06), paneR), wallR.mul(0.73), smoothstep(0.5, 1.8, wideR));
-        const share = paneShare(p, n, p.y.sub(f8.x), view.sub(n.mul(dot(view, n).mul(2)))).toVar(), slant1 = facing.mul(0.96).add(0.04), fres = mix(slant1.mul(1.94).div(slant1.add(1)), facing.mul(0.72), curtain).add(max(mix(float(0.004), mix(float(0.09), float(0.24), smoothstep(4, 9, p.y.sub(f8.x))), curtain) /* at the pavement a glass wall is clear */, work.mul(step(24, f8.y.sub(f8.x))).mul(mix(float(0.17), float(0.33), curtain)))).mul(mix(mix(housesR, vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), max(sees, share))).mul(mix(vec3(1), vec3(0.50, 0.43, 0.34), classical)).toVar(); // (a great old front's panes stand deep in their stone, under the dust of an age)
+        const share = paneShare(p, n, p.y.sub(f8.x), view.sub(n.mul(dot(view, n).mul(2)))).toVar(), slant1 = facing.mul(0.96).add(0.04), fres = mix(slant1.mul(1.94).div(slant1.add(1)), facing.mul(0.72), curtain).add(max(mix(float(0.004), mix(float(0.09), float(0.24), smoothstep(4, 9, p.y.sub(f8.x))), curtain) /* at the pavement a glass wall is clear */, work.mul(step(24, f8.y.sub(f8.x))).mul(mix(float(0.17), float(0.27), curtain)))).mul(mix(mix(housesR, vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), max(sees, share))).mul(mix(vec3(1), vec3(0.50, 0.43, 0.34), classical)).toVar(); // (a great old front's panes stand deep in their stone, under the dust of an age)
         // and where the sun lies on the fronts across the way, they burn in the panes of the shaded side, bent as the glass is bent
         const bent = texture(noiseTexture(), vec2(uu.add(jog), qy.add(rnd.mul(9))).div(1.6)).rg.sub(0.5).mul(mix(float(0.045), float(0.03), curtain)).toVar(), gB = normalize(gN.add(T.mul(bent.x)).add(vec3(0, 1, 0).mul(bent.y))).toVar();
         const across1 = mirrored(p, view.sub(gB.mul(dot(view, gB).mul(2))), n, p.y.sub(f8.x)).toVar(), burn = across1.w.mul(oneMinus(church)).mul(oneMinus(share)).toVar();
@@ -1211,7 +1211,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
   mat.metalnessNode = pM;
   mat.emissiveNode = pE;
   mat.aoNode = pA;
-  mat.envNode = cityLight(() => ({ p: positionWorld, n: pW.xyz, above: pW.w }));
+  mat.envNode = cityLight(() => ({ p: positionWorld, n: pW.xyz, above: pW.w }), sky.sunDir);
   mat.receivedShadowNode = ((shade: N) => shade.mul(pS)) as never;
   return mat;
 }
