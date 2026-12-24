@@ -216,6 +216,8 @@ function own(kit: Kit): Map<string, number> {
 function lowered(all: Lot[], plot: Plot): void {
   // (nor is a house of one room six floors high, unless the map says what it is: that was a mast, a tree or its neighbour)
   for (const l of all) if (!l.part && !l.floors && !l.use && !l.s.props['@name'] && l.told > 11 && l.told > 1.7 * Math.sqrt(l.area) + 2) l.told = 0;
+  // (and nobody lives or works in a needle, whatever its name)
+  for (const l of all) if (!l.part && /^(house|flats|shop|office|shed)?$/.test(l.use) && l.told > 14 && l.told > 5 * Math.sqrt(l.area)) l.told = l.floors && l.floors * 3.2 < 5 * Math.sqrt(l.area) ? l.floors * 3.2 : 0;
   const most = Math.max(0, ...own(plot.kit).values());
   if (!most) return;
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 2500) l.told = 0;
