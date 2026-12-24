@@ -453,3 +453,15 @@ def test_a_town_has_one_stone_for_those_on_foot():
     w = town("FR", [road([(-45, 8), (-45, 80)], "pedestrian")])
     _, tint, h = paving._stone(w)
     assert len({tint(paving.STONE, x, z) for x in (-300, 0, 170) for z in (-90, 40, 210)}) == 1 and paving.town(w, h) in h.tint
+
+
+def test_a_kerb_goes_round_a_bend_and_not_from_corner_to_corner():
+    r, a = 9, np.radians(np.arange(0, 91, 15))
+    bend = shapely.LineString([*np.stack([r * np.cos(a), r * np.sin(a)], 1), (-40, r)]).buffer(3, cap_style="flat")
+    ring = paving._eased(bend).exterior
+    p = shapely.get_coordinates(shapely.line_interpolate_point(ring, paving._bent(ring)))
+    way = np.unwrap(np.arctan2(*np.diff(p, axis=0).T))
+    turn = np.degrees(np.abs(np.diff(way)))
+    round_ = (np.hypot(*p[1:-1].T) > 4) & (p[1:-1, 0] > .5) & (p[1:-1, 1] > 1)
+    assert turn[round_].max() < 8 and np.median(turn[round_]) < 3
+    assert abs(shapely.Polygon(ring).area - bend.area) < .01 * bend.area and (turn > 60).sum() >= 1  # what is a corner stays one

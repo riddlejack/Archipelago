@@ -237,7 +237,7 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
     foot = shapely.union_all(w.data.get("hems") or [])
     if foot.intersects(asphalt):  # a street over a quay ends at the wall (things.py)
         asphalt = shapely.union_all([q for q in getattr(asphalt.difference(foot), "geoms", [asphalt.difference(foot)]) if q.geom_type == "Polygon" and q.area > 12])
-    asphalt = plan.asphalt = asphalt.simplify(.012)
+    asphalt = plan.asphalt = _eased(asphalt.simplify(.012))
     if not plan.kerbed:
         return empty
     h = habit(w)
@@ -386,16 +386,35 @@ def _mouth(ways: list) -> float:
     return math.hypot(a + 4.7, b) + 2
 
 
+def _eased(area):
+    """The edge of the roads without the corners a map's drawing leaves in a bend: stones there are cut to the curve. What is a corner in truth, by a drive, stays one."""
+    def ring(r_):
+        c = np.asarray(r_.coords)[:-1, :2]
+        for _ in range(3):
+            to, by = np.roll(c, -1, 0) - c, c - np.roll(c, 1, 0)
+            turn = np.degrees(np.abs(np.arctan2(by[:, 0] * to[:, 1] - by[:, 1] * to[:, 0], (by * to).sum(1))))
+            some = (turn > 2.5) & (turn < 33)
+            if not some.any():
+                break
+            a, b = np.maximum(np.hypot(*by.T), 1e-9), np.maximum(np.hypot(*to.T), 1e-9)
+            at = np.stack([np.where(some[:, None], c - by * np.minimum(.27, .8 / a)[:, None], c), c + to * np.minimum(.27, .8 / b)[:, None]], 1)
+            c = at.reshape(-1, 2)[np.stack([np.ones(len(c), bool), some], 1).ravel()]
+        return c
+    out = shapely.multipolygons([shapely.Polygon(ring(q.exterior), [ring(h) for h in q.interiors]) for q in getattr(area, "geoms", [area]) if q.geom_type == "Polygon" and not q.is_empty])
+    return shapely.make_valid(out.simplify(.002)) if len(out.geoms) else area
+
+
 def _bent(ring) -> np.ndarray:
-    """How far along a ring its points are: a step apart where it runs straight, three to a step round a corner, that no kerb is seen
+    """How far along a ring its points are: a step apart where it runs straight, three or six to a step round a corner, that no kerb is seen
     to be made of pieces."""
-    n = max(8, round(ring.length / STEP)) * 3
+    n = max(8, round(ring.length / STEP)) * 6
     s = np.arange(n) * ring.length / n
     at = shapely.get_coordinates(shapely.line_interpolate_point(ring, s))
     way = np.unwrap(np.arctan2(*(np.roll(at, -1, 0) - at).T))
-    turn = np.abs(np.roll(way, -2) - np.roll(way, 2))
+    turn = np.abs(np.roll(way, -4) - np.roll(way, 4))
     turn = np.minimum(turn, np.abs(2 * np.pi - turn))
-    return s[(np.arange(n) % 3 == 0) | (ndimage.maximum_filter1d(turn, 5, mode="wrap") > .1)]
+    turn, k = ndimage.maximum_filter1d(turn, 9, mode="wrap"), np.arange(n)
+    return s[(k % 6 == 0) | (turn > .1) & (k % 2 == 0) | (turn > .3)]
 
 
 def _straights(at: np.ndarray, way: np.ndarray, lean: float = .24, least: float = 5.0) -> np.ndarray:
