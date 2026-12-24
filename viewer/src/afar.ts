@@ -211,17 +211,26 @@ export class Afar {
   }
 }
 
+/** The noise laid the way the ground falls and drawn out along it, as slides, gullies and what grows between them are: a look `size` metres wide and four times as long. `n`: how the slope faces, on the whole. */
+export function downhill(xz: N, n: N): (size: number, by: number) => N {
+  // one of eight even or eight odd directions, each changed only while it does not show, as in terrain.ts `crags`
+  const S = 16, turn = atan(n.z, n.x).div(Math.PI * 2).mul(S).toVar(), even = floor(turn.mul(0.5).add(0.5)).mul(2).toVar(), odd = floor(turn.mul(0.5)).mul(2).add(1).toVar(), w = smoothstep(0.2, 0.8, abs(turn.sub(even))).toVar();
+  const way = (k: N) => { const a = k.mul((Math.PI * 2) / S), c = cos(a), q = sin(a); return vec2(dot(xz, vec2(q, c.negate())), dot(xz, vec2(c, q)).mul(0.25)).toVar(); };
+  const a = way(even), b = way(odd);
+  return (size, by) => mix(texture(noiseTexture(), a.div(size).add(even.mul(0.37).add(by))), texture(noiseTexture(), b.div(size).add(odd.mul(0.37).add(by))), w);
+}
+
 /** Snow in patches. A satellite's cell that is half snow comes out grey, and a mountainside of them wears a film of milk. But snow lies or it does not:
  *  the same share of the ground is given to it here, in the gullies and on the ledges first, with an edge. `seen` is the cell's colour, `steep` how much
  *  steeper this very spot is than the slope, `stands` which way it faces, 1 for level, `gully` how far it lies in a hollow. Gives how much of the pixel is snow, and the ground without any. */
-export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N): { snow: N; bare: N } {
+export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: N, down?: (size: number, by: number) => N): { snow: N; bare: N } {
   const grey = vec3(...doc.bare), dark = grey.dot(vec3(0.3, 0.6, 0.1)), light = seen.dot(vec3(0.3, 0.6, 0.1)).toVar();
   // (what is bright and has a hue is pale rock or straw)
   const hue = max(max(seen.r, seen.g), seen.b).sub(min(min(seen.r, seen.g), seen.b)).div(max(light, 0.01)), here = on.mul(smoothstep(doc.low, doc.low + 160, p.y)).mul(smoothstep(0.42, 0.22, hue)).toVar();
   const share = light.sub(dark).div(float(doc.full).sub(dark)).clamp(0, 1).mul(here).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(0.6)).div(size).add(by)) as N);
-  const at = n(410, 0.13).r.sub(0.5).mul(0.7).add(n(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.66, 0.36, stands).mul(0.7)).sub(gully.mul(0.9)).add(0.46).clamp(0.04, 0.96).toVar();
-  const soft = smoothstep(4, 60, foot).mul(0.16).add(0.035);
+  const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
+  const soft = smoothstep(8, 60, foot).mul(0.16).add(0.03);
   return { snow: smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)), bare: mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)) };
 }
 
@@ -243,18 +252,17 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
  *  light tells, down the gullies first, where avalanches keep trees from standing, and the rest is as dark as spruces are. Both together keep the light the cell had.
  *  `where` says how far all this holds, `was` is the cell as it was seen, `among` 1 where it was taken for open ground among woods and 0 for wood, `gully` and `foot` as in `patches`. Gives how much of the pixel is open,
  *  how much of that still has its snow, the open ground's colour and the wood's. */
-export function glades(p: N, seen: N, was: N, among: N, gully: N, foot: N, where: N, snow: SnowDoc | null): { opens: N; snow: N; ground: N; wood: N } {
+export function glades(p: N, seen: N, was: N, among: N, gully: N, foot: N, where: N, down: (size: number, by: number) => N, snow: SnowDoc | null): { opens: N; snow: N; ground: N; wood: N } {
   const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), on = where.mul(smoothstep(0.34, 0.24, light)).toVar(), // (what is lighter is snow already)
      green = was.g.div(max(was.r, 0.002)).toVar();
   // (leaves are lighter than needles, and greener: a closed beechwood is no wood with holes. And a green pasture is darker than dry grass and stones, and no less open)
   const closed = smoothstep(1.3, 1.6, green).mul(0.014).add(0.023).min(light).toVar(), lush = smoothstep(1.1, 1.3, green).mul(among).toVar(), full = mix(float(0.18), max(light, 0.07), lush).toVar();
   const share = light.sub(closed).div(full.sub(closed).max(0.01)).clamp(0, 1).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
-  const kind = n(390, 0.71).toVar(), at = n(730, 0.23).r.sub(0.5).mul(0.7).add(n(210, 0.57).g.sub(0.5).mul(0.8)).add(n(61, 0.11).b.sub(0.5).mul(0.25)).sub(gully.mul(0.6)).toVar();
-  // (evened out, so that a tenth of the wood is open where a tenth should be)
-  const even = smoothstep(-0.32, 0.32, at).clamp(0.01, 0.98), soft = smoothstep(4, 60, foot).mul(0.1).add(0.02), opens = smoothstep(soft.negate(), soft, share.sub(even)).mul(step(0.01, share)).toVar();
-  // (the sheet from above holds back what is bright, as it does with snow: scree that it has at 0.18 is as light as this)
-  const ground = mix(mix(vec3(0.80, 0.86, 0.50), vec3(1.50, 1.41, 1.25), smoothstep(0.4, 0.6, kind.g)).mul(kind.b.mul(0.8).add(0.6)).mul(0.18), seen, lush);
+  const kind = n(390, 0.71).toVar(), at = n(730, 0.23).r.sub(0.5).mul(0.4).add(down(170, 0.57).g.sub(0.5).mul(0.7)).add(down(47, 0.11).b.sub(0.5).mul(0.3)).sub(gully).toVar();
+  // (evened out, so that a tenth of the wood is open where a tenth should be; and a wood thins out toward its edge)
+  const even = smoothstep(-0.4, 0.4, at).clamp(0.01, 0.98), soft = smoothstep(4, 60, foot).mul(0.2).add(0.11), opens = smoothstep(soft.negate(), soft, share.sub(even)).mul(smoothstep(0, 0.05, share)).toVar();
+  const ground = mix(mix(vec3(0.70, 0.76, 0.46), vec3(0.93, 0.93, 0.87), smoothstep(0.35, 0.65, kind.g)).mul(kind.b.mul(0.5).add(0.75)).mul(0.18), seen, lush);
   const lies = snow ? smoothstep(snow.low, snow.low + 700, p.y).mul(smoothstep(0.1, 0.35, gully.add(kind.r.sub(0.5).mul(0.5)))) : float(0);
   const wood = mix(seen, was.mul(vec3(0.9, 1.05, 0.9)), among).toVar();
   return { opens: mix(among, opens, on), snow: lies.mul(on), ground: mix(seen, ground, on), wood: mix(seen, wood.mul(closed.div(wood.dot(vec3(0.3, 0.6, 0.1)).max(1e-3))), on) };
