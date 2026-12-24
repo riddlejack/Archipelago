@@ -1974,6 +1974,7 @@ def pack(w, out) -> dict | None:
                 M[..., 3] = np.where(m, np.maximum(felt * 63, np.where(fall > .045, 64 + np.clip((fall - .045) / .05, 0, .8) * 191, 0)), 0)
                 # And a great river that comes down so breaks over every ledge of its bed, in white lines that lie across it.
                 power = np.clip((ndimage.gaussian_filter(np.where(m, fall * np.minimum(depth, 4), 0), 80 / g.cell) / np.maximum(ndimage.gaussian_filter(m.astype(float), 80 / g.cell), .05) - .010) / .02, 0, 1) * (off > 0) * np.clip((off.max() - 15) / 25, 0, 1)
+                power = np.maximum(power, falls.above(w, r) * (off > 0))
                 if power.any():
                     M[..., 3] = np.maximum(M[..., 3], np.where(m & (power > .05), 64 + _ledges(u, g.cell) * power * 170, 0))
                 if g.cell < 4 and stones:
@@ -2002,6 +2003,7 @@ def pack(w, out) -> dict | None:
             V.append(falls.stand_clear(f["verts"], f["way"], np.vstack(rock)) if rock and sum(map(len, rock)) else f["verts"])
             T.append(f["tris"] + n)
             n += len(f["verts"])
+        V = falls.whole(over, V)
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
                             each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc

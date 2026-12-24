@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, embank, facades, facets, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, eastern, embank, facades, facets, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -469,6 +469,8 @@ def find(w) -> None:
             no |= (far * g.cell < 500) & (h - np.asarray(level)[i, j] < 20)  # and its streets step down to it by walls and ramps
         if r == 0 and w.data.get("port") is not None:  # a harbour's quay stands steep over its dredged basin, and is masonry
             no |= ndimage.binary_dilation(w.data["port"], iterations=max(1, int(4 / g.cell)))
+        if (ward := eastern.wards(w)) is not None:  # every step of the hill a castle of Japan stands on was faced with stone, down to its moat
+            no |= surface.rasterize([(ward, 1)], g) > 0
         scanned = bigwall.zone(w, *g.centres(), h)
         no |= scanned
         w.data["bank"][r] = bank = banks(w, g, h, scope)

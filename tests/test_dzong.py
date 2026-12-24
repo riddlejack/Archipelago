@@ -42,6 +42,21 @@ def test_one_outline_becomes_blocks_that_follow_the_slope():
     assert 1 <= len(red) < len(blocks) / 3 and all(abs(r[1].centroid.x) < 80 for r in red) and sum(r[0]["id"] == "p" for r in blocks) == 1
 
 
+def test_the_great_stairs_lie_on_the_hill_and_end_at_a_door():
+    """The reviewers saw sealed boxes that hung off the rock and led nowhere."""
+    w, raw, _ = raised()
+    legs = [r[0]["eastern"]["leg"] for r in raw if "leg" in r[0].get("eastern", {})]
+    for low, high in zip(legs[::2], legs[1::2]):
+        assert low["door"] is None and high["door"] is not None and abs(low["y1"] - high["y0"]) < .01
+        for t in (low, high):
+            mid = [t["a"] + (t["b"] - t["a"]) * f + t["n"] * 3.5 for f in np.linspace(.1, .9, 9)]
+            over = np.interp(np.linspace(.1, .9, 9), np.linspace(0, 1, len(t["up"])), t["up"]) - w.height(*np.array(mid).T)
+            assert (over > .3).all() and (over < 7).all() and (np.diff(t["up"]) >= 0).all()
+    red = next(r[1] for r in raw if r[0].get("eastern", {}).get("red"))
+    south = {round(float(z), 1) for (_, z), (_, z1) in zip(red.exterior.coords, red.exterior.coords[1:]) if abs(z - z1) < .01 and z > 0}
+    assert len(south) == 3, "its face stands in three depths"
+
+
 def test_only_there_and_only_such_houses():
     assert raised(name="布达拉宫酒店")[2] == 0 and raised(name="拉萨百货大楼")[2] == 0
     w = W()
