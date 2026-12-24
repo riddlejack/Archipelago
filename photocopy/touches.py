@@ -8,8 +8,10 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"road": "Palace Avenue", "surface": "bricks", "colour": "#8a4a3a"}    bricks are red if no colour is told; stones have one too
     {"road": "LAT,LON", "within": 20, "width": 9.3, "parking": "none"}    a stretch of it: 20 m up and down the street from there
     {"road": "LAT,LON", "block": true, "lanes": 2, "parking": {"north": "angled", "south": "parallel"}}    one block of it, between two crossings
+    {"road": "Kirkwood Avenue", "wires": false}                        no poles and wires along it
     {"house": "LAT,LON", "wall": "#c99c58", "floor": 3.2}              one house; the words are those of houses.py
-    {"patch": "LAT,LON", "line": [[0, 0], [12, 0], [12, 9]], "laid": "bricks", "colour": "#8a4a3a"}    a stretch of it, by its corners in metres east and south
+    {"patch": "LAT,LON", "line": [[0, 0], [12, 0], [12, 9]], "laid": "bricks", "colour": "#8a4a3a"}    a stretch of it, by its corners in metres east and south;
+                                                                       "along": 90 is the way the long side of its bricks or slabs runs, by the compass
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"plant": "Carduus nutans", "at": "LAT,LON", "height": 1.2}        or a flower or a bush, by its Latin or its common name (flora_plants.py)
     {"plant": "musk thistle", "top": [0.51, 0.69], "away": 1.8, "photo": "gate"}    one that a photo shows close by: where its top is in it, and how far off
@@ -17,6 +19,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
                                                                        place of those that grew there: within so many metres, or in a "line" round it as for a patch; "keep": true leaves the old ones
     {"plant": "Picea engelmannii", "top": [0.21, 0.61], "away": 100, "crown": 9, "photo": "adams"}    a tree the same way: how tall it is follows from the ground there
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
+    {"clear": "lamps", "at": "LAT,LON", "within": 6}                   the street lamps the program guessed there, or the map marks; told ones stay
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
     {"footfall": 6000, "at": "LAT,LON", "to": "LAT,LON", "within": 30, "clock": "shops"}    a street or square with a crowd every day: people in its busiest hour (crush.py)
     {"thing": "the clock tower", "at": "LAT,LON", "turn": 12, "instead": true, "parts": [...]}    what the program has no way to make, told in parts (things.py)
@@ -56,12 +59,13 @@ from shapely.ops import substring
 
 from . import almanac, dossier
 
+CLEAR = ("trees", "lamps")  # what can be taken away
 KINDS = ("fact", "road", "patch", "house", "lamps", "grove", "plant", "clear", "thing", "gathering", "footfall", "logs", "story")
 STORY = 300  # letters
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
 PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
 SIDES = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
-LAMPS = ("acorn", "twin", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
+LAMPS = ("acorn", "globe", "twin", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
 GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "sand", "grass", "water")  # as mappers call them; "water" is a pool or a canal with built edges, in the place of what the map draws there
 
 
@@ -129,6 +133,7 @@ def correct(w) -> None:
     w.data.pop("grounds", None)
     w.data.pop("pools", None)
     w.data.pop("lamps", None)
+    w.data.pop("unlit", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
     for t in sorted(w.data.get("touches") or [], key=lambda t: ("block" in t) + 2 * ("road" in t and "within" in t)):  # what is said of one block goes before what is said of the whole street, and of a stretch of it before both
         if name := t.get("fact"):
@@ -148,7 +153,9 @@ def correct(w) -> None:
             if t["laid"] == "water":
                 w.data.setdefault("pools", []).append(p)
             else:
-                w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
+                w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour"), along=t.get("along")))
+        elif t.get("clear") == "lamps":
+            w.data.setdefault("unlit", []).append((*_at(w, t["at"]), float(t.get("within", 5))))
         elif "lamps" in t:
             x, z = _at(w, t["lamps"])
             how = {k: t[k] for k in ("sort", "colour", "letters") if k in t}
@@ -217,6 +224,8 @@ def _road(w, name: str, t: dict) -> None:
                 f.props["road_colour"] = t["colour"]
             if t.get("width"):
                 f.props["width_rules"] = [dict(value=float(t["width"]), between=None)]
+            if "wires" in t:
+                f.props["wires"] = bool(t["wires"])
             if t.get("lanes"):
                 f.props["lanes_told"] = int(t["lanes"])
             if t.get("parking"):
@@ -299,7 +308,7 @@ def green(w) -> None:
             _complain(w, f"no room for a tree there: {json.dumps(t)[:80]}")
         planted += [dict(plant=n, xz=(x, z), height=round(h, 1)) for _, n, x, z, h in some]
     for t in [*todo, *planted]:
-        if not ("plant" in t or "clear" in t) or "top" in t or "foot" in t:
+        if not ("plant" in t or t.get("clear") == "trees") or "top" in t or "foot" in t:
             continue
         try:
             x, z = t["xz"] if "xz" in t else _at(w, t["at"])
@@ -308,6 +317,7 @@ def green(w) -> None:
             continue
         if "clear" in t:
             keep &= np.hypot(T[:, 0] - x, T[:, 2] - z) > float(t.get("within", 5))
+            w.data.setdefault("cleared", []).append((x, z, float(t.get("within", 5))))
             continue
         if small := flora.by_name(str(t["plant"])):
             low.append((small, x, z, float(np.clip(t.get("height", np.mean(small.h)), .05, 4))))
@@ -322,6 +332,7 @@ def green(w) -> None:
         h = float(t.get("height", 9))
         like = T[T[:, 11] == held.index(ident)] if T.shape[1] > 11 else T[:0]
         leaf = np.median(like[:, 6:9], 0) if len(like) else np.median(T[:, 6:9], 0) if len(T) else np.array([.06, .09, .035])
+        w.data.setdefault("cleared", []).append((x, z, float(t.get("crown", h * .6)) / 2))  # the laser met its lowest twigs: they are no bushes under it
         rows.append([x, float(w.height(x, z)[0]), z, h, float(t.get("crown", h * .6)) / 2, 0, *leaf, 0, 0, held.index(ident)])
     n = len(T) - int(keep.sum())
     T = T[keep]

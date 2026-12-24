@@ -271,6 +271,17 @@ const acorn = (): LampShape => ({
   }, 45, 300, 2.2, 2.6), light: [0, 3.88, 0], lumen: 0.5, tone: WARM,
 });
 
+/** Along American river walks and in parks: a white glass globe on a plain dark post, on a square foot of concrete. */
+const globe = (): LampShape => ({
+  ...both((k, near) => {
+    k.paint(0xb9b3a7, 0.9, 0).box(0.44, 0.34, 0.44, 0, 0.17, 0);
+    k.paint(IRON, 0.55, 0.3);
+    if (near) k.turned([[0.16, 0.34], [0.16, 0.42], [0.12, 0.48], [0.105, 0.86], [0.075, 0.96], [0.06, 1.1], [0.055, 3.62], [0.085, 3.66], [0.06, 3.72], [0.12, 3.82], [0.125, 3.87]], 0, 0, 12);
+    else k.turned([[0.15, 0.34], [0.07, 0.95], [0.055, 3.65], [0.12, 3.87]]);
+    k.paint(0xf6f3ea, 0.25, 0, GLOW.lamp).turned([[0.1, 3.86], [0.17, 3.93], [0.215, 4.03], [0.23, 4.13], [0.215, 4.23], [0.16, 4.33], [0.08, 4.385], [0, 4.4]], 0, 0, near ? 18 : 8);
+  }, 45, 300, 2.2, 2.6), light: [0, 4.13, 0], lumen: 0.5, tone: WARM,
+});
+
 /** Downtown Chicago and other American centres: a tall cast post, and on each end of its scrolled crosspiece a glass acorn. The crosspiece lies across the street. */
 const twin = (): LampShape => ({
   ...both((k, near) => {
@@ -386,7 +397,7 @@ const poled = (): LampShape => ({
     k.paint(0xf4f4ee, 0.3, 0, GLOW.lamp).box(0.14, 0.03, 0.46, 0, 5.405, 1.15);
   }, 40, 300, 5.3, 1.3), light: [0, 5.35, 1.15], lumen: 0.5, tone: WHITE,
 });
-export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, twin, saucer, crook: crook(), column, candelabrum, wall, span, poled };
+export const LAMPS = { cobra: cobra(false), led: cobra(true), bracket: bracket(false), blade: bracket(true), slim, acorn, globe, twin, saucer, crook: crook(), column, candelabrum, wall, span, poled };
 export type LampKind = keyof typeof LAMPS;
 
 // ------------------------------------------------------------------------------------------------------------ the rest

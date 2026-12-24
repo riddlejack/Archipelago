@@ -1,17 +1,35 @@
 {
   "photocopy": 1,
   "name": "Wacker Drive and the Riverwalk, east",
-  "at": [41.8879,-87.625],
+  "at": [
+    41.8879,
+    -87.625
+  ],
   "within": 700,
-  "by": ["riddlejack"],
+  "by": [
+    "riddlejack"
+  ],
   "terms": "CC0-1.0",
-  "view": {"at":[41.88792,-87.62642],"bearing":52,"when":"2025-09-10T14:30"},
+  "view": {
+    "at": [
+      41.88792,
+      -87.62642
+    ],
+    "bearing": 52,
+    "when": "2025-09-10T14:30"
+  },
   "sources": [
-    {"url":"https://en.wikipedia.org/wiki/Wacker_Drive","for":"two streets one over the other, faced with limestone and a balustrade, 1926"},
-    {"url":"https://www.openstreetmap.org/copyright","for":"the river's edge"}
+    {
+      "url": "https://en.wikipedia.org/wiki/Wacker_Drive",
+      "for": "two streets one over the other, faced with limestone and a balustrade, 1926"
+    },
+    {
+      "url": "https://www.openstreetmap.org/copyright",
+      "for": "the river's edge"
+    }
   ],
   "touches": [
-    {"thing":"Beds of the Riverwalk Dearborn to State","at":"41.887089,-87.628967","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Dearborn to State", "at": "41.887089,-87.628967", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-22.89,2.68],[-21.89,2.69],[-21.62,2.92],[-21.6,5.63],[-21.83,5.92],[-23.29,5.88],[-23.52,5.77],[-25.06,2.72],[-24.96,2.48],[-24.72,2.38],[-23.18,2.37],[-22.97,2.49]],"foot":0.21,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-23.01,2.86],[-21.96,2.87],[-21.8,3.01],[-21.78,5.57],[-21.92,5.74],[-23.25,5.7],[-23.39,5.63],[-24.87,2.72],[-24.68,2.56],[-23.22,2.55],[-23.12,2.61]],"foot":0.26,"tall":0.385},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[53.35,-0.37],[56.17,-0.41],[56.39,-0.34],[56.52,-0.06],[56.52,2.03],[56.44,2.26],[56.17,2.38],[53.39,2.37],[53.17,2.3],[53.04,2.03],[53.0,-0.06],[53.1,-0.27]],"foot":-0.43,"tall":0.43,"stones":0.9},
@@ -20,7 +38,7 @@
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-27.84,-12.84],[-24.59,-0.87],[-24.62,-0.69],[-24.73,-0.62],[-26.03,-0.6],[-26.21,-0.72],[-28.16,-7.55],[-28.18,-12.82],[-28.03,-12.99]],"foot":0.3,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[-27.84,-12.84],[-24.59,-0.87],[-24.62,-0.69],[-24.73,-0.62],[-26.03,-0.6],[-26.21,-0.72],[-28.16,-7.55],[-28.18,-12.82],[-28.03,-12.99]],"foot":0.67,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]}
     ]},
-    {"thing":"Beds of the Riverwalk Michigan to Columbus east part","at":"41.888373,-87.621736","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Michigan to Columbus east part", "at": "41.888373,-87.621736", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[39.43,4.35],[37.41,2.5],[37.32,2.25],[37.43,2.01],[37.71,1.92],[61.16,4.85],[61.42,5.13],[61.43,6.39],[61.3,6.63],[61.04,6.7],[39.63,4.44]],"foot":-7.06,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[39.53,4.2],[37.56,2.4],[37.56,2.16],[37.73,2.11],[61.07,5.02],[61.24,5.2],[61.25,6.35],[61.18,6.48],[61.03,6.52]],"foot":-7.01,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[39.53,4.2],[37.56,2.4],[37.56,2.16],[37.73,2.11],[61.07,5.02],[61.24,5.2],[61.25,6.35],[61.18,6.48],[61.03,6.52]],"foot":-6.64,"tall":0.35,"wide":0.7,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
@@ -31,7 +49,7 @@
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-21.27,-0.52],[-26.27,-1.28],[-26.51,-1.42],[-26.57,-1.62],[-26.57,-8.28],[-26.41,-8.57],[-26.18,-8.63],[-20.22,-7.93],[-19.97,-7.77],[-19.92,-7.54],[-20.87,-0.82],[-21.0,-0.59]],"foot":-7.13,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-21.27,-0.7],[-26.21,-1.45],[-26.36,-1.54],[-26.39,-8.23],[-26.29,-8.41],[-20.29,-7.76],[-20.13,-7.66],[-21.04,-0.88],[-21.12,-0.74]],"foot":-7.08,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk Michigan to Columbus middle","at":"41.888422,-87.622595","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Michigan to Columbus middle", "at": "41.888422,-87.622595", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-28.07,4.64],[-30.2,3.79],[-30.38,3.63],[-30.37,0.65],[-30.18,0.34],[-10.88,1.0],[10.54,2.72],[10.75,2.84],[13.55,6.38],[13.63,6.61],[13.52,6.85],[13.24,6.95],[5.12,6.02],[-11.85,4.5]],"foot":-0.12,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-28.04,4.46],[-30.2,3.55],[-30.19,0.7],[-30.08,0.52],[-10.89,1.18],[10.48,2.89],[10.63,2.98],[13.43,6.6],[13.39,6.71],[13.22,6.76],[5.14,5.84],[-11.85,4.32]],"foot":-0.07,"tall":0.385},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[36.37,7.52],[43.67,8.64],[43.92,7.39],[44.17,7.23],[44.54,7.3],[44.73,7.61],[44.69,11.67],[44.52,11.82],[44.32,11.85],[23.13,8.23],[22.92,8.12],[22.84,7.89],[22.99,7.6],[27.42,4.68],[36.21,6.16],[36.39,6.27],[36.47,6.46]],"foot":-0.19,"tall":0.43,"stones":0.9},
@@ -46,7 +64,7 @@
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-33.31,2.48],[-40.96,2.68],[-41.09,2.52],[-41.07,0.36],[-40.89,0.23],[-32.39,0.49],[-32.27,0.66],[-32.34,2.61],[-32.51,2.73]],"foot":-0.01,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[-33.31,2.48],[-40.96,2.68],[-41.09,2.52],[-41.07,0.36],[-40.89,0.23],[-32.39,0.49],[-32.27,0.66],[-32.34,2.61],[-32.51,2.73]],"foot":0.36,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]}
     ]},
-    {"thing":"Beds of the Riverwalk Michigan to Columbus west part","at":"41.888470,-87.623689","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Michigan to Columbus west part", "at": "41.888470,-87.623689", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-4.19,-3.27],[-4.08,-3.48],[-3.87,-3.57],[16.12,-3.7],[16.34,-3.6],[16.44,-3.39],[16.47,1.05],[16.35,1.29],[16.13,1.37],[6.7,1.52],[-3.81,-1.02],[-4.01,-1.15]],"foot":-0.16,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-4.0,-3.23],[-3.83,-3.39],[16.08,-3.52],[16.26,-3.34],[16.29,1.01],[16.22,1.14],[16.1,1.19],[6.72,1.34],[-3.74,-1.18],[-3.84,-1.25]],"foot":-0.11,"tall":0.385},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[28.91,-1.89],[28.95,-3.67],[29.05,-3.88],[29.25,-3.98],[49.19,-4.42],[49.4,-4.3],[49.48,-4.07],[49.47,1.96],[49.35,2.16],[49.12,2.24],[29.57,1.62],[20.74,2.49],[20.54,2.44],[20.4,2.29],[20.26,-1.24],[20.47,-1.57]],"foot":-0.05,"tall":0.43,"stones":0.9},
@@ -63,28 +81,28 @@
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-9.48,-2.29],[-34.26,-8.68],[-34.5,-8.92],[-34.5,-9.46],[-34.39,-9.63],[-34.17,-9.71],[-19.57,-9.53],[-14.96,-9.05],[-9.09,-3.88],[-9.01,-3.69],[-9.05,-2.55],[-9.21,-2.33]],"foot":-0.22,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-9.47,-2.47],[-34.17,-8.84],[-34.32,-8.99],[-34.32,-9.4],[-34.14,-9.53],[-19.58,-9.35],[-15.03,-8.88],[-9.24,-3.77],[-9.23,-2.61],[-9.32,-2.49]],"foot":-0.17,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk State to Wabash","at":"41.887194,-87.627420","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk State to Wabash", "at": "41.887194,-87.627420", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[12.0,-0.24],[12.27,-0.25],[12.48,-0.03],[14.4,6.15],[14.2,6.37],[13.89,6.35],[9.96,3.55],[5.08,3.69],[4.87,3.6],[4.76,3.39],[4.81,3.16]],"foot":-0.14,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[12.04,-0.07],[12.2,-0.07],[12.32,0.06],[14.2,6.1],[14.12,6.18],[13.95,6.17],[10.02,3.37],[5.12,3.51],[4.95,3.36],[4.97,3.28]],"foot":-0.09,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[12.04,-0.07],[12.2,-0.07],[12.32,0.06],[14.2,6.1],[14.12,6.18],[13.95,6.17],[10.02,3.37],[5.12,3.51],[4.95,3.36],[4.97,3.28]],"foot":0.28,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-24.77,5.71],[-24.9,1.77],[-24.9,-3.93],[-24.69,-4.25],[-4.84,-4.66],[7.97,-10.61],[8.24,-10.62],[8.43,-10.44],[10.68,-3.96],[10.68,-3.73],[10.5,-3.53],[3.18,-0.0],[-10.44,4.45],[-24.38,6.05],[-24.63,5.98]],"foot":-0.14,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-24.59,5.67],[-24.72,1.77],[-24.72,-3.88],[-24.59,-4.07],[-4.8,-4.48],[8.01,-10.43],[8.17,-10.44],[8.28,-10.34],[10.5,-3.93],[10.5,-3.8],[10.39,-3.68],[3.11,-0.16],[-10.48,4.27],[-24.36,5.87],[-24.51,5.83]],"foot":-0.09,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk Wabash to Michigan east part","at":"41.888525,-87.625034","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Wabash to Michigan east part", "at": "41.888525,-87.625034", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-25.44,9.52],[-8.72,-0.52],[-3.85,-1.94],[-3.41,-2.01],[-3.17,-1.83],[-3.14,-1.57],[-3.31,-1.36],[-19.41,7.57],[-25.15,10.15],[-25.41,10.14],[-25.58,9.97],[-25.59,9.7]],"foot":-0.21,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-25.32,9.66],[-8.65,-0.35],[-3.81,-1.77],[-3.46,-1.82],[-3.34,-1.73],[-3.33,-1.62],[-3.42,-1.5],[-19.49,7.41],[-25.18,9.97],[-25.4,9.89]],"foot":-0.16,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[-25.32,9.66],[-8.65,-0.35],[-3.81,-1.77],[-3.46,-1.82],[-3.34,-1.73],[-3.33,-1.62],[-3.42,-1.5],[-19.49,7.41],[-25.18,9.97],[-25.4,9.89]],"foot":0.21,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[15.66,-4.95],[18.81,-5.23],[19.05,-4.96],[19.04,-3.99],[18.77,-3.75],[15.85,-3.51],[3.97,0.28],[3.7,0.26],[3.54,0.09],[3.3,-0.88],[3.35,-1.08],[3.51,-1.22]],"foot":-0.3,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[15.7,-4.77],[18.74,-5.04],[18.87,-4.89],[18.87,-4.07],[18.7,-3.92],[15.82,-3.69],[3.94,0.09],[3.71,0.0],[3.49,-0.88],[3.6,-1.06]],"foot":-0.25,"tall":0.385}
     ]},
-    {"thing":"Beds of the Riverwalk Wabash to Michigan west part","at":"41.888007,-87.626190","turn":0,"why":"outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
+    {"thing": "Beds of the Riverwalk Wabash to Michigan west part", "at": "41.888007,-87.626190", "turn": 0, "why": "outlines from OpenStreetMap; the kerb, how high it stands and what grows in the beds are guessed", "parts": [
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[16.51,-15.34],[16.77,-15.39],[16.99,-15.23],[17.98,-11.43],[15.84,-9.29],[13.14,-9.62],[7.72,-9.28],[7.53,-9.34],[7.4,-9.54],[7.42,-9.77]],"foot":-0.34,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[16.57,-15.17],[16.73,-15.2],[16.83,-15.12],[17.78,-11.48],[15.77,-9.48],[13.14,-9.8],[7.75,-9.46],[7.58,-9.59],[7.59,-9.67]],"foot":-0.29,"tall":0.385},
       {"is":"flowers","of":"plaster","colour":"#41582f","line":[[16.57,-15.17],[16.73,-15.2],[16.83,-15.12],[17.78,-11.48],[15.77,-9.48],[13.14,-9.8],[7.75,-9.46],[7.58,-9.59],[7.59,-9.67]],"foot":0.08,"tall":0.33,"wide":0.6,"colours":["#4f6b38","#5a7440","#486232","#c9c3d8","#d8a4b4","#4f6b38"]},
       {"is":"prism","of":"stone","colour":"#b9b1a2","line":[[-15.99,14.96],[-16.37,17.54],[-18.37,19.39],[-18.75,19.41],[-18.93,19.11],[-18.93,15.21],[-18.84,14.98],[-0.31,-2.47],[1.24,-3.47],[1.48,-3.5],[1.65,-3.4],[1.92,-2.61],[1.84,-2.32],[0.41,-1.21]],"foot":-0.38,"tall":0.43,"stones":0.9},
       {"is":"prism","of":"soil","colour":"#4b3a2c","line":[[-16.16,14.87],[-16.54,17.45],[-18.45,19.21],[-18.65,19.23],[-18.75,19.06],[-18.75,15.24],[-18.69,15.08],[-0.2,-2.33],[1.31,-3.29],[1.51,-3.27],[1.74,-2.6],[1.69,-2.42],[0.29,-1.34]],"foot":-0.33,"tall":0.385}
     ]},
-    {"thing":"Wacker Drive wall, Dearborn to State","at":"41.886966,-87.628889","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Dearborn to State", "at": "41.886966,-87.628889", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-36.96,-26.46],"to":[-33.68,-16.93],"foot":-4.7,"tall":4.49,"thick":0.75,"holes":{"wide":3.74,"tall":2.19,"foot":1.35,"every":5.041,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-37.48,-26.28],"to":[-34.2,-16.75],"foot":-4.7,"tall":4.39,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-36.87,-0.03,-26.49],"to":[-33.59,-0.02,-16.96],"wide":1.25,"deep":0.4},
@@ -221,7 +239,7 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[45.02,-21.83],"to":[50.04,-28.38],"foot":-8.2,"tall":3.2,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[45.02,-4.94,-21.78],"to":[50.04,-4.92,-28.33],"wide":0.7,"deep":0.2}
     ]},
-    {"thing":"Wacker Drive wall, Michigan to Columbus, east part","at":"41.888140,-87.621529","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Michigan to Columbus, east part", "at": "41.888140,-87.621529", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-43.75,-17.76],"to":[-32.93,-15.51],"foot":-14.65,"tall":14.09,"thick":0.75,"holes":{"wide":4.23,"tall":4.2,"foot":8.94,"every":5.526,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-43.86,-17.22],"to":[-33.04,-14.97],"foot":-14.65,"tall":13.99,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-43.73,-0.38,-17.86],"to":[-32.91,-0.27,-15.61],"wide":1.25,"deep":0.4},
@@ -336,7 +354,7 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[39.33,-26.54],"to":[44.25,-25.95],"foot":-17.99,"tall":3.8,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[39.33,-14.13,-26.49],"to":[44.25,-14.12,-25.9],"wide":0.7,"deep":0.2}
     ]},
-    {"thing":"Wacker Drive wall, Michigan to Columbus, middle","at":"41.888204,-87.622574","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Michigan to Columbus, middle", "at": "41.888204,-87.622574", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-43.01,-19.84],"to":[-32.46,-17.89],"foot":-13.75,"tall":11.92,"thick":0.75,"holes":{"wide":4.06,"tall":4.2,"foot":6.77,"every":5.363,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-43.11,-19.3],"to":[-32.56,-17.35],"foot":-13.75,"tall":11.82,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-42.99,-1.65,-19.94],"to":[-32.44,-1.38,-17.99],"wide":1.25,"deep":0.4},
@@ -449,7 +467,7 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[37.95,-30.02],"to":[42.99,-29.44],"foot":-17.16,"tall":3.73,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[37.95,-13.36,-29.97],"to":[42.99,-13.36,-29.39],"wide":0.7,"deep":0.2}
     ]},
-    {"thing":"Wacker Drive wall, Michigan to Columbus, west part","at":"41.888285,-87.623596","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Michigan to Columbus, west part", "at": "41.888285,-87.623596", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-42.21,-8.07],"to":[-31.56,-8.72],"foot":-10.94,"tall":9.43,"thick":0.75,"holes":{"wide":4.03,"tall":4.2,"foot":4.28,"every":5.334,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-42.18,-7.52],"to":[-31.53,-8.17],"foot":-10.94,"tall":9.33,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-42.21,-1.33,-8.17],"to":[-31.57,-1.14,-8.82],"wide":1.25,"deep":0.4},
@@ -562,7 +580,7 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[36.79,-26.89],"to":[41.79,-27.0],"foot":-14.2,"tall":3.88,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[36.79,-10.26,-26.84],"to":[41.79,-10.26,-26.95],"wide":0.7,"deep":0.2}
     ]},
-    {"thing":"Wacker Drive wall, State to Wabash","at":"41.886978,-87.627273","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, State to Wabash", "at": "41.886978,-87.627273", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-37.07,-15.26],"to":[-26.69,-18.58],"foot":-5.43,"tall":5.49,"thick":0.75,"holes":{"wide":4.15,"tall":3.19,"foot":1.35,"every":5.45,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-36.9,-14.74],"to":[-26.52,-18.06],"foot":-5.43,"tall":5.39,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-37.1,0.24,-15.35],"to":[-26.72,0.28,-18.68],"wide":1.25,"deep":0.4},
@@ -662,7 +680,7 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[11.15,-46.32],"to":[13.93,-49.01],"foot":-8.81,"tall":3.64,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[11.15,-5.06,-46.27],"to":[13.93,-5.11,-48.96],"wide":0.7,"deep":0.2}
     ]},
-    {"thing":"Wacker Drive wall, Wabash to Michigan, east part","at":"41.888322,-87.625226","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Wabash to Michigan, east part", "at": "41.888322,-87.625226", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program; how far its dark railing runs is guessed", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-32.98,5.46],"to":[-23.67,0.92],"foot":-9.5,"tall":9.02,"thick":0.75,"holes":{"wide":3.88,"tall":4.2,"foot":3.87,"every":5.176,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-32.74,5.96],"to":[-23.43,1.42],"foot":-9.5,"tall":8.92,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-33.02,-0.3,5.37],"to":[-23.72,-0.22,0.83],"wide":1.25,"deep":0.4},
@@ -760,9 +778,33 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[25.75,-29.39],"to":[30.3,-30.35],"foot":-12.83,"tall":3.63,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[25.75,-9.14,-29.34],"to":[30.3,-9.14,-30.3],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[30.3,-30.35],"to":[35.02,-31.35],"foot":-12.83,"tall":3.63,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[30.3,-9.14,-30.3],"to":[35.02,-9.14,-31.3],"wide":0.7,"deep":0.2}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[30.3,-9.14,-30.3],"to":[35.02,-9.14,-31.3],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-32.98,-7.88,-0.83],"to":[-19.97,-7.87,-8.73],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-32.98,-8.82,-0.83],"to":[-19.97,-8.81,-8.73],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-32.98,-8.94,-0.83],"turn":-31.3,"times":{"n":9,"step":[1.626,0.001,-0.988]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-32.916,-8.81,-0.869],"turn":-31.3,"times":{"n":101,"step":[0.129,0.0,-0.078]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-19.97,-7.87,-8.73],"to":[-2.22,-7.9,-19.35],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-19.97,-8.81,-8.73],"to":[-2.22,-8.84,-19.35],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-19.97,-8.93,-8.73],"turn":-30.9,"times":{"n":12,"step":[1.614,-0.003,-0.965]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-19.906,-8.8,-8.768],"turn":-30.9,"times":{"n":138,"step":[0.129,-0.0,-0.077]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-2.22,-7.9,-19.35],"to":[7.25,-7.94,-25.06],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-2.22,-8.84,-19.35],"to":[7.25,-8.88,-25.06],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-2.22,-8.96,-19.35],"turn":-31.1,"times":{"n":7,"step":[1.578,-0.007,-0.952]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-2.156,-8.83,-19.389],"turn":-31.1,"times":{"n":74,"step":[0.128,-0.001,-0.077]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[7.25,-7.94,-25.06],"to":[12.1,-7.96,-26.47],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[7.25,-8.88,-25.06],"to":[12.1,-8.9,-26.47],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[7.25,-9.0,-25.06],"turn":-16.2,"times":{"n":4,"step":[1.617,-0.007,-0.47]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[7.321,-8.87,-25.081],"turn":-16.2,"times":{"n":34,"step":[0.143,-0.001,-0.041]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[12.1,-7.96,-26.47],"to":[25.75,-7.98,-29.34],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[12.1,-8.9,-26.47],"to":[25.75,-8.92,-29.34],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[12.1,-9.02,-26.47],"turn":-11.9,"times":{"n":9,"step":[1.706,-0.003,-0.359]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[12.173,-8.89,-26.485],"turn":-11.9,"times":{"n":93,"step":[0.147,-0.0,-0.031]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[25.75,-7.98,-29.34],"to":[35.02,-7.98,-31.3],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[25.75,-8.92,-29.34],"to":[35.02,-8.92,-31.3],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[25.75,-9.04,-29.34],"turn":-11.9,"times":{"n":6,"step":[1.854,0.0,-0.392]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[25.824,-8.91,-29.356],"turn":-11.9,"times":{"n":63,"step":[0.147,0.0,-0.031]}}
     ]},
-    {"thing":"Wacker Drive wall, Wabash to Michigan, west part","at":"41.887846,-87.626011","turn":0,"why":"the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program", "parts": [
+    {"thing": "Wacker Drive wall, Wabash to Michigan, west part", "at": "41.887846,-87.626011", "turn": 0, "why": "the limestone wall between Upper Wacker Drive and the Riverwalk, its openings to the lower street, balustrade, and the walk with its quay, heights and lines from the USGS 3D Elevation Program; how far its dark railing runs is guessed", "parts": [
       {"is":"wall","of":"stone","colour":"#b9ae99","from":[-33.81,9.98],"to":[-24.35,7.22],"foot":-8.59,"tall":7.2,"thick":0.75,"holes":{"wide":3.63,"tall":4.2,"foot":2.05,"every":4.929,"head":"flat"},"stones":0.6},
       {"is":"wall","of":"stone","colour":"#34312d","from":[-33.66,10.51],"to":[-24.2,7.75],"foot":-8.59,"tall":7.1,"thick":0.2},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[-33.84,-1.21,9.88],"to":[-24.38,-1.02,7.12],"wide":1.25,"deep":0.4},
@@ -884,7 +926,25 @@
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[23.45,-48.44],"to":[27.68,-51.01],"foot":-11.62,"tall":3.72,"thick":0.5},
       {"is":"bar","of":"stone","colour":"#c6bca8","from":[23.45,-7.84,-48.39],"to":[27.68,-7.84,-50.96],"wide":0.7,"deep":0.2},
       {"is":"wall","of":"concrete","colour":"#9b948a","from":[27.68,-51.01],"to":[32.19,-53.75],"foot":-11.62,"tall":3.72,"thick":0.5},
-      {"is":"bar","of":"stone","colour":"#c6bca8","from":[27.68,-7.84,-50.96],"to":[32.19,-7.84,-53.7],"wide":0.7,"deep":0.2}
-    ]}
+      {"is":"bar","of":"stone","colour":"#c6bca8","from":[27.68,-7.84,-50.96],"to":[32.19,-7.84,-53.7],"wide":0.7,"deep":0.2},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-16.0,-6.8,-24.5],"to":[-3.06,-6.77,-32.34],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-16.0,-7.74,-24.5],"to":[-3.06,-7.71,-32.34],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-16.0,-7.86,-24.5],"turn":-31.2,"times":{"n":9,"step":[1.617,0.004,-0.98]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-15.936,-7.73,-24.539],"turn":-31.2,"times":{"n":101,"step":[0.128,0.0,-0.078]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-3.06,-6.77,-32.34],"to":[14.73,-6.7,-43.1],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[-3.06,-7.71,-32.34],"to":[14.73,-7.64,-43.1],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[-3.06,-7.83,-32.34],"turn":-31.2,"times":{"n":13,"step":[1.482,0.006,-0.897]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[-2.996,-7.7,-32.379],"turn":-31.2,"times":{"n":139,"step":[0.128,0.001,-0.077]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[14.73,-6.7,-43.1],"to":[27.68,-6.68,-50.96],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[14.73,-7.64,-43.1],"to":[27.68,-7.62,-50.96],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[14.73,-7.76,-43.1],"turn":-31.3,"times":{"n":9,"step":[1.619,0.003,-0.982]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[14.794,-7.63,-43.139],"turn":-31.3,"times":{"n":101,"step":[0.128,0.0,-0.078]}},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[27.68,-6.68,-50.96],"to":[32.19,-6.68,-53.7],"wide":0.06,"deep":0.045,"sort":"box"},
+      {"is":"bar","of":"metal","colour":"#232a26","from":[27.68,-7.62,-50.96],"to":[32.19,-7.62,-53.7],"wide":0.035,"deep":0.035,"sort":"box"},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.055,1.12,0.055],"at":[27.68,-7.74,-50.96],"turn":-31.3,"times":{"n":4,"step":[1.503,0.0,-0.913]}},
+      {"is":"block","of":"metal","colour":"#232a26","size":[0.02,0.93,0.02],"at":[27.744,-7.61,-50.999],"turn":-31.3,"times":{"n":35,"step":[0.129,0.0,-0.078]}}
+    ]},
+    {"lamps": "41.888363,-87.625524", "line": [[0.0, 0.0], [12.838, -7.741], [25.715, -15.45], [38.971, -21.238], [53.651, -24.326]], "sort": "globe", "why": "photos show white globes on dark posts along the walk; how far apart they stand, and so where each one is, is guessed"},
+    {"lamps": "41.887973,-87.626331", "line": [[0.0, 0.0], [11.216, -9.448], [24.045, -17.22], [36.879, -24.982], [49.711, -32.757]], "sort": "globe", "why": "photos show white globes on dark posts along the walk; how far apart they stand, and so where each one is, is guessed"}
   ]
 }

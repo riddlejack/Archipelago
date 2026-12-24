@@ -27,6 +27,7 @@ export function sentAfter(device: N): void {
     let own: ArrayBuffer | null = null;
     buffer.getMappedRange = (): ArrayBuffer => {
       if (size > desk.byteLength) desk = new ArrayBuffer(Math.ceil(size / 65536) * 65536);
+      new Uint8Array(desk, 0, size).fill(0); // (what nobody writes is nought, as in a new buffer)
       return (own = desk);
     };
     buffer.unmap = (): void => {

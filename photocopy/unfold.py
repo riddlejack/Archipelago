@@ -140,6 +140,20 @@ def _on_water(world, c: Camera, floor: np.ndarray, over: float = -0.02) -> np.nd
     return cv2.resize(out.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
 
 
+def in_water(world, x: np.ndarray, z: np.ndarray, off: float = 0.0) -> np.ndarray:
+    """Whether each spot lies in a river, a lake or the sea, or within `off` metres of one. The finer map has the last word."""
+    out, done = np.zeros(len(x), bool), np.zeros(len(x), bool)
+    for g, wet in zip(world.grids[:2], (world.data.get("water_wet") or [])[:2]):
+        if wet is None:
+            continue
+        inside = g.contains(x, z) & ~done
+        done |= inside
+        for a, b in ((0, 0), (off, 0), (-off, 0), (0, off), (0, -off))[:5 if off else 1]:
+            i, j = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(x[inside] + a, z[inside] + b))
+            out[inside] |= np.asarray(wet)[i, j] > 0
+    return out
+
+
 def _straighten(q: np.ndarray, lab: np.ndarray, boxes, size: np.ndarray) -> np.ndarray:
     """A post is straight, and the network's reading of it is not: fit a small plane round every pixel, among its own thing's pixels only.
     (One over the distance to a flat surface runs evenly across a picture.)"""
@@ -1009,11 +1023,7 @@ def thicket(u: dict, world, trees: np.ndarray, held: list, most: int = 14000) ->
         new[:, 6:9] *= rng.uniform(.85, 1.15, (n, 1))
         out.append(new)
     new = np.concatenate(out)
-    wet, grid = (world.data.get("water_wet") or [None])[0], world.grids[0]
-    if wet is not None:
-        i, j = (np.clip(np.rint(v).astype(int), 0, grid.n - 1) for v in grid.rc(new[:, 0], new[:, 2]))
-        new = new[~((np.asarray(wet)[i, j] > 0) & grid.contains(new[:, 0], new[:, 2]))]
-    return new
+    return new[~in_water(world, new[:, 0], new[:, 2])]
 
 
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
