@@ -621,6 +621,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     door = -1
     if street and n:
         mine = sorted((u - along, r) for e, u, r in j.shops if e == k and -0.5 <= u - along <= L + 0.5)
+        if mine and j.floor is not None and 0 <= k < len(j.edges if j.edges is not None else ()) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > .9:
+            mine = []  # a shop has its floor at the street, not up on a stone base
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
         elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN or tall:

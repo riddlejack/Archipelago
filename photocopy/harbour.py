@@ -16,7 +16,7 @@ from scipy import ndimage
 
 from . import facades, surface
 from . import kit as K
-from .buildings import BLANK, TRIM
+from .buildings import ACCENT, BLANK, TRIM
 
 MOST = 46
 HULL, WALE, DECK_, COVER = 20, 21, 22, 23  # wear of a boat's own, over the kinds a building has
@@ -29,6 +29,8 @@ PAINT = {
     "canal": (("#1f2a26", "#c9b58a", "#8f6a42"), ("#1d2c44", "#e9e4d6", "#9a7448"), ("#23262a", "#7d2b26", "#8a6a47"), ("#e4e0d4", "#24405c", "#97764f"), ("#6b4326", "#3a2517", "#a07a4c"), ("#2c4a3a", "#e0d9c4", "#8f6a42"), ("#8b9196", "#24282c", "#7d766a"),
               ("#33404a", "#c9c6bb", "#8f6a42"), ("#74302a", "#e6e0d0", "#8f6a42")),
 }
+SORTS = ("row", "decked", "motor")
+SHARE = {"south": (.28, .38, .34), "north": (.45, .20, .35), "canal": (.55, .05, .40)}  # how many are of each sort
 ALONG = 55  # most boats tied up along the canals of a town
 COVERS = ("#2f5f94", "#3a6f8f", "#4d7a5f", "#c9ccc8", "#8fa6b3", "#35506b", "#b7a98c")
 
@@ -210,17 +212,24 @@ def _sheet(M, P, kind, flip=False):
 
 
 def boat(b: dict) -> K.Kit:
-    """One of them: planked sides, a rubbing strake and a gunwale, thwarts, and what lies in it or over it."""
+    """One of them: planked sides, a rubbing strake and a gunwale, and what lies in it or over it. Three sorts: open to row, with thwarts; a decked
+    fishing boat with an engine under a box and a post at either end; and a low motorboat of white plastic with a foredeck and a windscreen."""
     rng = np.random.default_rng(b["look"])
     sets = PAINT[b["kind"]]
     hull, wale, wood = sets[rng.integers(len(sets))]
+    sort = SORTS[int(np.random.default_rng(b["look"] + 5).choice(3, p=SHARE[b["kind"]]))]
+    motor, decked = sort == "motor", sort == "decked"
+    if motor:
+        hull, wale, wood = ("#eceae4", "#e4e6e4", "#f0efea")[rng.integers(3)], ("#24405c", "#2f6ea3", "#d9d8d2", "#7d2b26", "#3b4146")[rng.integers(5)], "#d8d6ce"
     L, B = b["long"], b["long"] * rng.uniform(.34, .39)
     H, draft = L * .17, L * .055
-    ends = b["kind"] == "south" and rng.random() < .75  # pointed at both ends
+    ends = (b["kind"] == "south" and rng.random() < .75 or decked) and not motor  # pointed at both ends
+    if motor:
+        B, H = L * .37, L * .135
     M = K.Kit({BLANK: (K.PLATE, hull, 0), TRIM: (K.WOOD, wood, 0), HULL: (K.PLATE, hull, 0), WALE: (K.PLATE, wale, 0), DECK_: (K.WOOD, wood, 0), COVER: (K.PLASTER, COVERS[rng.integers(len(COVERS))], 0)})
     t = np.linspace(0, 1, 15)  # stern to bow
     full = np.sin(np.pi * np.clip(t, 0, 1)) ** .62 if ends else np.where(t < .45, .80 + .20 * np.sin(np.pi * t / .9), np.maximum(np.cos(np.pi * (t - .45) / 1.1), 0) ** .7)
-    half, sheer = B / 2 * np.maximum(full, .012), H + L * (.055 * (2 * t - 1) ** 2 + .045 * np.maximum(2 * t - 1, 0) ** 2)
+    half, sheer = B / 2 * np.maximum(full, .012), H + L * (.055 * (2 * t - 1) ** 2 + .045 * np.maximum(2 * t - 1, 0) ** 2) * {"row": 1.0, "decked": .62, "motor": .42}[sort]
     keel = -draft + L * .16 * np.maximum((t - .80) / .20, 0) ** 2 + (L * .12 * np.maximum((.16 - t) / .16, 0) ** 2 if ends else 0)
     along = (t - .5) * L + np.where(t > .9, (t - .9) * L * .25, 0)
     v = np.array([0, .25, .5, .75, 1.0])  # from the keel up to the gunwale
@@ -237,8 +246,8 @@ def boat(b: dict) -> K.Kit:
     y = keel[:, None] + (sheer - keel)[:, None] * v
     for side in (1, -1):
         _sheet(M, at(along[:, None], side * half[:, None] * flare, y), HULL, flip=side > 0)
-        inner = at(along[:, None], side * np.maximum(half[:, None] * flare - .035, 0), y + .02)
-        _sheet(M, inner, DECK_, flip=side < 0)
+        inner = at(along[:, None], side * np.maximum(half[:, None] * flare * .93 - .03, 0), y + .02 + .10 * (1 - v) * (np.abs(2 * t - 1)[:, None] ** 6))
+        _sheet(M, inner[2:-2] if ends else inner[:-2], DECK_, flip=side < 0)  # (at the very ends the two sides are one post)
         top, low = half, half * (.985) + .025
         # a strake in the second colour under the gunwale, and the gunwale itself
         _sheet(M, np.stack([at(along, side * (low + .004), sheer - .13), at(along, side * (low + .012), sheer + .005)], 1), WALE, flip=side > 0)
@@ -248,12 +257,55 @@ def boat(b: dict) -> K.Kit:
         M.face([tuple(p) for p in q], (-c[0], 0.0, -c[1]), WALE)
         M.face([tuple(p) for p in q[::-1]], (c[0], 0.0, c[1]), DECK_)
     inside = lambda a: float(np.interp(a, along, half))
+
+    def deck(t0: float, t1: float, crown: float, kind) -> None:  # laid from side to side, a little higher along the middle, and closed toward the well
+        k, n = np.linspace(-1, 1, 7), np.linspace(t0, t1, 7)
+        a, e, y = np.interp(n, t, along), np.interp(n, t, half), np.interp(n, t, sheer)
+        _sheet(M, at(a[:, None], e[:, None] * .97 * k, y[:, None] + .015 + crown * e[:, None] / B * (1 - k ** 2)), kind)
+        i, way = (0, -1.0) if t0 > .5 else (-1, 1.0)
+        q = [tuple(at(a[i], e[i] * .95 * u, y[i] + (crown * e[i] / B * (1 - u * u)))) for u in k] + [tuple(at(a[i], e[i] * .68 * u, H * .35)) for u in (1, -1)]
+        M.face(q if way < 0 else q[::-1], (way * c[0], 0.0, way * c[1]), kind)
+        M.face(q[::-1] if way < 0 else q, (-way * c[0], 0.0, -way * c[1]), kind)
+
+    def crate(a0: float, a1: float, q0: float, q1: float, y0: float, y1: float, kind) -> None:
+        r = [(a0, q0), (a0, q1), (a1, q1), (a1, q0)]
+        M.face([tuple(at(a, q, y1)) for a, q in r], (0.0, 1.0, 0.0), kind)
+        for (a, q), (e, f), (n0, n1) in zip(r, r[1:] + r[:1], ((-1, 0), (0, 1), (1, 0), (0, -1))):
+            n = (c[0] * n0 + s[0] * n1, 0.0, c[1] * n0 + s[1] * n1)
+            M.face([tuple(at(a, q, y0)), tuple(at(e, f, y0)), tuple(at(e, f, y1)), tuple(at(a, q, y1))], n, kind)
+            M.face([tuple(at(a, q, y1)), tuple(at(e, f, y1)), tuple(at(e, f, y0)), tuple(at(a, q, y0))], n, kind)
+
+    if decked:
+        for i, up in ((0, .30), (-1, .46)):  # the posts at stern and bow
+            p = at(along[i] * .985, 0.0, float(sheer[i]) - .15)
+            M.bar(p, p + np.array([c[0] * along[i] * .015, up, c[1] * along[i] * .015]), .10, .08, kind=DECK_)
     if rng.random() < (.62 if b["ashore"] else .34 if b["kind"] == "canal" else .42):  # a tarpaulin over all of it, high along the middle and tied down at the sides
         k = np.linspace(-1, 1, 7)
         crest = L * .075 * np.sin(np.pi * np.clip(t * 1.0, .04, .96)) ** .5
         fold = rng.normal(0, .012, (len(t), 7)) * (np.abs(k) < .99)
         P = at(along[:, None], (half[:, None] + .05) * k, sheer[:, None] + crest[:, None] * (1 - np.abs(k) ** 1.6) + fold - .10 * (np.abs(k) > .99))
         _sheet(M, P, COVER)
+    elif motor:
+        _sheet(M, np.stack([at((np.linspace(.03, .6, 6) - .5) * L, sd * .56 * np.interp((np.linspace(.03, .6, 6) - .5) * L, along, half), H * .2) for sd in (-1, 1)], 1), HULL)
+        deck(.58, 1.0, .16, HULL)
+        a, y = float(np.interp(.60, t, along)), float(np.interp(.60, t, sheer)) + .05
+        e, top = inside(a) * .80, y + L * .075
+        k = np.linspace(-1, 1, 7)  # the windscreen, wrapped round the well and leaning back
+        P = np.stack([at(a - .32 * k ** 2 * e, e * k, y + 0 * k), at(a - .14 - .36 * k ** 2 * e, e * .93 * k, top - .05 * k ** 2)], 0)
+        M.wear[ACCENT] = (K.PLATE, "#3b4a52", 0)
+        _sheet(M, P, ACCENT)
+        _sheet(M, P, ACCENT, flip=True)
+        for q0, q1 in ((-.62, -.12), (.12, .62)):  # two seats, and a bench across the stern
+            crate(a - L * .20, a - L * .13, q0 * e, q1 * e, H * .2, H * .72, COVER)
+            crate(a - L * .215, a - L * .20, q0 * e, q1 * e, H * .2, H * 1.12, COVER)
+        crate(along[0] + .30, along[0] + .72, -.62 * inside(along[0] + .5), .62 * inside(along[0] + .5), H * .2, H * .66, COVER)
+    elif decked:
+        _sheet(M, np.stack([at((np.linspace(.12, .8, 6) - .5) * L, sd * .62 * np.interp((np.linspace(.12, .8, 6) - .5) * L, along, half), H * .28) for sd in (-1, 1)], 1), DECK_)
+        deck(.70, .985, .10, DECK_)
+        deck(.015, .20, .10, DECK_)
+        crate(-L * .13, L * .05, -B * .17, B * .17, H * .28, H * 1.02, TRIM if rng.random() < .5 else HULL)
+        if rng.random() < .5:  # nets in a heap, or a crate of floats
+            crate(-L * .27, -L * .19, -B * .2, B * .16, H * .28, H * .75, COVER)
     else:
         floor = np.linspace(.10, .88, 6)
         a = (floor - .5) * L
@@ -268,7 +320,7 @@ def boat(b: dict) -> K.Kit:
             for q in (-.16, .20):
                 r0, r1 = at(-L * .34, q * B, float(np.interp(-L * .3, along, sheer)) - .15), at(L * .22, q * B * .7, float(np.interp(L * .2, along, sheer)) - .13)
                 M.bar(r0, r1, .045, sort=K.ROD, kind=DECK_)
-    if not ends and rng.random() < .6:  # an outboard motor
+    if motor or not ends and rng.random() < .6:  # an outboard motor
         from .things import _drawn_in
         e = at(along[0] - .16, 0.0, float(sheer[0]) - .1)
         r = [(e[0] + c[0] * i * .17 + s[0] * j * .13, e[2] + c[1] * i * .17 + s[1] * j * .13) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
