@@ -285,6 +285,15 @@ const guard: Make = (c, cast, at, i, seed) => {
   const q = place(cast.one(seed, { child: false }), c.site, p[0], p[1], p[2]);
   return party(p[0], p[1], 0.5, [q], (t) => steady(q, 'guard', t));
 };
+/** Behind a counter that is told in parts, whatever the ground's map says of the spot: it lies in a house. */
+const keep: Make = (c, cast, _, i, seed) => {
+  const at = cast.spot.at!, o = i * 3;
+  if (o >= at.length) return null;
+  const q = place(cast.one(seed, { child: false }), c.site, at[o], at[o + 1], at[o + 2] + (hash(seed, 685) - 0.5) * 0.4);
+  q.y = cast.spot.floor ?? q.y;
+  const R = roles([q], () => ['sell', 'clasped', 'sell', 'left', 'right']);
+  return party(q.x, q.z, 0.5, [q], (t) => live(R, t, 9, seed));
+};
 /** Somebody plays; the rest have stopped to listen, in half a ring. Where enough gather they stand all round, and it is a tale that is told. */
 const perform: Make = (c, cast, at, i, seed, most) => {
   if (i) return null;
@@ -595,7 +604,7 @@ function waiters(c: Ctx, spot: SpotDoc, tables: Party[], key: number): Party[] {
   return out;
 }
 
-const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, perform, fish, stall, market, sunbathe, picnic, camp, sit: sitting, steps, pray, farm, dig, herd, exercise, golf };
+const MAKES: Partial<Record<SpotDoc['do'], Make>> = { bench, cafe, talk, wait, queue, look, photo, guard, keep, perform, fish, stall, market, sunbathe, picnic, camp, sit: sitting, steps, pray, farm, dig, herd, exercise, golf };
 
 /** Fill a spot with parties until as many are there as its busiest hour has. */
 export function settle(c: Ctx, spot: SpotDoc, key: number): Party[] {

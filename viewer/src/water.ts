@@ -43,6 +43,8 @@ export interface WaterDoc {
   /** `sea`: which of the ring's water is the sea's: a map of it, or 1 for all and 0 for none. */
   maps: ({ file: string; n: number; sea?: string | number } | null)[];
   reach: number;
+  /** how steeply what stands past the water rises from it, radians, where that is much */
+  over?: number;
   falls?: FallsDoc;
 }
 
@@ -74,7 +76,7 @@ export class Water {
   private falls: Falls | null = null;
   private springs: Springs | null = null;
   /** where water lands from a height, the nearest few: the pool runs outward from there, and heaves, and carries foam */
-  private feet: { at: number[]; high: number; wide: number; hard: number }[] = [];
+  private feet: { at: number[]; way: number[]; high: number; wide: number; hard: number; great: boolean }[] = [];
   private current: Current | null = null;
   private painted = { t: -1e9, sun: new THREE.Vector3() };
   private readonly surfs: ({ t: THREE.DataTexture; cx: number; cz: number; half: number; waves: number } | null)[] = [];
@@ -203,6 +205,7 @@ export class Water {
     const w = new Water(doc, sky, renderer), d = doc.water as WaterDoc | undefined;
     if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at), await Weave.load(new Source(''))); w.group.add(w.springs.group); }
     if (!d?.maps) return w;
+    w.glass.over = d.over ?? w.glass.over;
     const maps = await Promise.all(d.maps.map(async (m) => {
       if (!m) return null;
       const p = new Uint8Array(await src.bin(m.file)), k = m.n * m.n, out = new Uint8Array(k * 4);
@@ -217,7 +220,7 @@ export class Water {
     if (d.bodies.some((b) => b.level === null && b.ice === undefined)) w.current = await Current.load(new Source(''));
     if (d.position && d.index && d.body && d.bodies.length) {
       const [p, i, b] = await Promise.all([src.bin(d.position), src.bin(d.index), src.bin(d.body)]);
-      w.feet = [...(d.falls?.each ?? [])].sort((q, r) => Math.hypot(q.foot[0], q.foot[2]) - Math.hypot(r.foot[0], r.foot[2])).slice(0, 3).map((f) => ({ at: f.foot, high: f.high, wide: f.wide, hard: Math.min(1, 0.3 + f.high / 45) * Math.min(1, f.flow ?? 1) }));
+      w.feet = [...(d.falls?.each ?? [])].sort((q, r) => Math.hypot(q.foot[0], q.foot[2]) - Math.hypot(r.foot[0], r.foot[2])).filter((f, i) => i < 3 || (i < 14 && f.heart !== undefined)).map((f) => ({ at: f.foot, way: f.way, great: f.heart !== undefined, high: f.high, wide: f.wide, hard: Math.min(1, 0.3 + f.high / 45) * Math.min(1, f.flow ?? 1) }));
       const P = (w.mesh = new Float32Array(p)), who = new Uint8Array(b), n = P.length / 3, back = new Float32Array(n * 4), takes = new Float32Array(n * 4);
       for (let v = 0; v < n; v++) {
         const q = d.bodies[who[v]];
@@ -645,18 +648,20 @@ out.assign(vec3(e.at, 1));
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
-        const pound = float(0).toVar(), foamy = float(0).toVar(), rings = vec2(0).toVar(), ringed = float(0).toVar();
+        const pound = float(0).toVar(), foamy = float(0).toVar(), rings = vec2(0).toVar(), ringed = float(0).toVar(), webs = float(0).toVar();
         for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
-          const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
+          // (how far out from the line it lands along, not from the middle of that)
+          const from = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), line = vec2(-f.way[1], f.way[0]), off = from.sub(line.mul(dot(from, line).clamp(f.wide * -0.45, f.wide * 0.45))).toVar(), r = length(off).max(0.1).toVar(), s = exp(r.div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
           flow.addAssign(off.div(r).mul(s.mul(0.8 + 0.3 * Math.sqrt(f.high)))); // (thrown out by it as far as it digs)
           pound.assign(max(pound, s.mul(f.hard)));
           // and waves run out from where it lands, short-crested, a hand or two high, and are spent within a few boat's lengths
-          const run = r.sub(f.wide * 0.4).max(0).toVar(), crook = texture(noiseTexture(), P.xz.div(23)).rg.toVar(), len = 2.6, k1 = (Math.PI * 2) / len, ph1 = r.add(crook.r.sub(0.5).mul(9)).mul(k1).sub(this.clock.mul(Math.sqrt(k1 * 9.81))).toVar(), thin1 = smoothstep(0.5, 0.15, max(length(gx), length(gy)).div(len)).toVar();
+          const run = r, crook = texture(noiseTexture(), P.xz.div(23)).rg.toVar(), len = 2.6, k1 = (Math.PI * 2) / len, ph1 = r.add(crook.r.sub(0.5).mul(9)).mul(k1).sub(this.clock.mul(Math.sqrt(k1 * 9.81))).toVar(), thin1 = smoothstep(0.5, 0.15, max(length(gx), length(gy)).div(len)).toVar();
           const a2 = exp(run.div(-24)).mul(smoothstep(0, 3, run)).mul(smoothstep(0.25, 0.6, texture(noiseTexture(), P.xz.div(11).sub(off.div(r).mul(this.clock).mul(0.09))).r)).mul(f.hard).mul(0.55).toVar();
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 2).div(0.04 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.05 * Math.min(f.high, 90)).div(0.04 * Math.min(f.high, 90) + 10).clamp(0, 1)).mul(f.hard)));
+          if (f.great) webs.assign(max(webs, exp(r.div(-2.5 * f.high)).mul(0.75).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -666,7 +671,7 @@ out.assign(vec3(e.at, 1));
         brisk.assign(smoothstep(0.15, 0.8, v).mul(K.runs));
         stir.assign(smoothstep(0.42, 0.68, boil).mul(1.05).add(smoothstep(0.52, 0.66, carried(43, 0.2)).mul(0.5)).add(0.4)); // sparks gather where the water wells up
         const lanes = smoothstep(0.40, 0.60, texture(noiseTexture(), vec2(shore.div(31), dot(P.xz, vec2(0.7, 0.7)).div(230)).add(boil.mul(0.06))).r.mul(0.6).add(carried(43, 0.2).mul(0.4))).mul(1.25).add(0.3).toVar(); // slicks and ruffled water lie side by side, drawn out along the banks
-        const quick = v.mul(0.058).add(0.014).add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
+        const quick = v.mul(0.058).add(v.mul(0.3).min(0.014)) /* (one that is held behind a lock has only the wind's ripples, and towers and boats lie in it as broken streaks) */.add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
@@ -705,14 +710,22 @@ out.assign(vec3(e.at, 1));
           froth.assign(texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(1.7)).g.mul(k0).add(texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(1.7).add(0.3)).g.mul(oneMinus(k0))).mul(0.4).add(0.52).min(0.95));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
-          If(pound.greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
+          If(max(pound, webs).greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
             const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
             const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
-            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
+            // (three sizes laid askew to one another and curled by a fourth: from a rim the tiles of one would show as a grid)
+            const web = float(0).toVar();
+            if (this.feet.some((f) => f.great)) If(webs.greaterThan(0.02), () => {
+              const q = P.xz.add(texture(noiseTexture(), P.xz.div(151).add(this.clock.mul(0.0007))).rg.sub(0.5).mul(70)).toVar(), at = (size: number, a: number) => texture(noiseTexture(), vec2(q.x.mul(Math.cos(a)).add(q.y.mul(Math.sin(a))), q.y.mul(Math.cos(a)).sub(q.x.mul(Math.sin(a)))).div(size)).level(0).r;
+              const p = at(233, 0.5).mul(0.45).add(at(89, 1.7).mul(0.33)).add(at(37, 2.6).mul(0.22)).sub(0.5).mul(2.6).add(0.5);
+              web.assign(smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).mul(0.88));
+            });
+            foamy.mulAssign(smoothstep(-0.5, 4, shore).mul(0.7).add(0.3)); // (thinner where it meets the rock)
+            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(web).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, max(foamy.mul(foamy).mul(0.6), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
+            milk.assign(max(milk, max(max(foamy.mul(foamy).mul(0.6), webs.mul(0.6)), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));
@@ -827,7 +840,7 @@ out.assign(vec3(e.at, 1));
       const day = sky.key.mul(sunny).mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
       // a wave with the light behind it glows
       const through = K.sea ? max(lift, 0).mul(pow(clamp(dot(V, sky.sunDir.negate()), 0, 1), 3)).mul(0.5) : float(0);
-      const body = mix(K.back.mul(mix(vec3(1), vec3(0.65, 0.92, 2.4), deepens)), vec3(0.085, 0.19, 0.205).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
+      const body = mix(K.back.mul(mix(vec3(1), vec3(0.65, 0.92, 2.4), deepens)), vec3(0.080, 0.21, 0.185).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors

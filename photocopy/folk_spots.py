@@ -306,7 +306,7 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.locals_away = p.crowd
     p.clock = clock
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, served, stalls, fields, slopes, camps, herds):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -1305,6 +1305,42 @@ def treads(L, S, p, a, P):
         n = f["wide"] * f["n"] * p.sit * (.26 if busy else .10 * min(.05 + .5 * p.full + .6 * p.strangers, 1)) * (1.15 if p.rest else 1)
         S.put("steps", min(n, 160), f"steps, {busy}" if busy else "leisure", 3, at=[(f["x"], f["z"], f["yaw"])], road=True, name=f["name"],
               flight=[round(f[k], 3) for k in ("y", "wide", "n", "up", "run")])
+
+
+def counters(w) -> list[list]:
+    """The counters of stalls and kiosks told in parts (things.py): a front at the height of a counter, some meters long, with its thin top laid on it. For
+    each thing where whoever serves there stands, behind the middle of it or a step to a side, and which way they look: its own +z. And how high the floor is."""
+    out = []
+    for t in things.said(w):
+        try:
+            blocks, turn, at = [q for q in things.check(t["parts"]) if q["is"] == "block" and len(q.get("at", ())) == 3], float(t.get("turn", 0)), []
+            low = [q for q in blocks if .9 <= q["size"][1] <= 1.2 and .3 <= q["size"][2] <= .8 and 2 <= q["size"][0] <= 8]
+            tops = [q for q in blocks if q["size"][1] <= .1]
+            if not low:
+                continue
+            x0, z0 = things._spot(w, t)
+            for q in low:
+                a, y, b = (float(v) for v in q["at"])
+                if not any(abs(r["at"][1] - y - q["size"][1]) < .06 and math.hypot(r["at"][0] - a, r["at"][2] - b) < .3 and abs(r["size"][0] - q["size"][0]) < .6 for r in tops):
+                    continue
+                c, more = math.radians(float(q.get("turn", 0))), q.get("times") or {}
+                step, own = more.get("step", (0, 0, 0)), (.18 * q["size"][0], -q["size"][2] / 2 - .42)
+                for i in range(int(more.get("n", 1))):
+                    side = own[0] * (-1, 0, 1)[(i + len(at)) % 3]
+                    u, v = things._turned(a + i * step[0] + side * math.cos(c) - own[1] * math.sin(c), b + i * step[-1] + side * math.sin(c) + own[1] * math.cos(c), turn)
+                    fx, fz = things._turned(-math.sin(c), math.cos(c), turn)
+                    at.append((x0 + float(u), z0 + float(v), float(_yaw(fx, fz))))
+            if at:
+                out.append([things._base(w, x0, z0) + min(q["at"][1] for q in low), at])
+        except (things.No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
+def served(L, S, p, a, P):
+    """Somebody behind each counter that is told, while such places are open."""
+    for floor, at in counters(L.w):
+        S.put("keep", len(at), "market", 3, at=at, road=True, kin="local", floor=round(float(floor), 2))
 
 
 def _queue(L, p, q) -> list:
