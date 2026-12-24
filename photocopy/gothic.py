@@ -1375,7 +1375,7 @@ def fleche(M, S: Scheme, fine: bool) -> None:
         return
     u, top, r = S.fleche
     if not S.helm:  # from the roof to the cross it is some six times as high as it is broad with its gables; what the map draws is its core
-        r = min(max(r, (top - S.ridge) / 12.8), S.half * .8)
+        r = min(max(r, (top - S.ridge) / 14.2), S.half * .8)
     y0 = S.helm - 2.6 * r if S.helm else S.ridge - 3.5
     H = top - y0
     lead = (K.METAL, S.style.get("fleche", S.style.get("lead", "#6f7577")), 0)
@@ -1398,12 +1398,12 @@ def fleche(M, S: Scheme, fine: bool) -> None:
             _slope(M, S, [(p, y + tall) for p in R], LEVEL)
             y += tall
         c = S.w(u, 0)
-        R = [np.array(S.w(*p)) for p in ring(r * .70)]
+        R = [np.array(S.w(*p)) for p in ring(r * .66)]
         o.tent(M, R, S.y + y, (c[0], S.y + top - 2.6, c[1]), BLANK)
         for p in R:
             way = (p - np.array(c)) / np.hypot(*(p - np.array(c)))
             for k in np.linspace(.03, .95, 26 if fine else 0):
-                leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .62 * (1 - k * .5), way)
+                leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .80 * (1 - k * .5), way)
         o.lathe(M, c, [(.16, S.y + top - 4), (.16, S.y + top - 2.2), (.55, S.y + top - 1.9), (.55, S.y + top - 1.5), (.12, S.y + top - 1.3)], 8, TRIM)
     d = S.e if abs(S.e[0]) < .7 else np.array([-S.e[1], S.e[0]])
     o.cross(M, c, S.y + top - 1.5, 3.2, d, "latin", ball=False, kind=GILT)
