@@ -45,7 +45,7 @@ export class SideBySide {
   private mode: 'wait' | 'whole' | 'moving' = 'wait';
   private readonly waits = new Set<Promise<unknown>>();
   /** shaders made in `whole`, and on the move */
-  readonly made = { whole: 0, moving: 0, frames: 0 };
+  readonly made = { whole: 0, moving: 0, frames: 0, uses: 0, page: 0, card: 0 };
   private readonly on: boolean;
   /** in slices: how long a frame may make things ready, for how long it has, how many it has, and whether it left any for the next */
   private gather = false;
@@ -120,10 +120,12 @@ export class SideBySide {
     let n = FIRST;
     for (let k = 0; k < 90; k++) {
       this.room = n; this.over = false; this.fresh = this.making = 0;
+      const begun = performance.now();
       try { this.as('whole', frame); } finally { this.room = null; }
       const from = performance.now();
       await this.done();
       const ms = performance.now() - from;
+      this.made.uses++; this.made.page += from - begun; this.made.card += ms;
       this.spoilt();
       if (!this.over) return;
       n = ms < QUICK ? n * 2 : ms > SLOW ? Math.max(3, n >> 1) : n;
