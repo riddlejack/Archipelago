@@ -45,7 +45,7 @@ export class Show {
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
-    this.rig.depth = (x, z, y) => { const w = app.water?.near0; return w?.wet(x, z) ? (w.top(x, z) ?? y) - y : 0; };
+    this.rig.depth = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
     this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z);
     let warned = -1e9;
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say('That\u2019s the edge. Press F to fly', 3200); } };

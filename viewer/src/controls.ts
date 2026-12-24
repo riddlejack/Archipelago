@@ -166,7 +166,7 @@ export class Rig {
     let best: THREE.Vector3 | null = null, least = Infinity;
     for (let r = 0; r <= 240 && r < least; r += 3) for (let i = 0, n = Math.max(1, Math.round(r * 1.5)); i < n; i++) {
       const a = (i / n) * 2 * Math.PI, u = x + Math.sin(a) * r, v = z + Math.cos(a) * r, y = this.floor(u, v, by), cost = r + 1.5 * Math.abs(y - by);
-      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0) continue;
+      if (cost >= least || !this.room(u, v) || this.depth(u, v, y) > 0.05) continue;
       const round = (d: number, most: number): number => [0, 1, 2, 3, 4, 5, 6, 7].filter((k) => { const p = u + Math.sin(k * 45 * D) * d, q = v + Math.cos(k * 45 * D) * d, h = this.floor(p, q, y); return Math.abs(h - y) < most && this.room(p, q) && this.depth(p, q, h) < WADE; }).length;
       if (round(0.8, 0.5) < 8 || round(3, 1.5) < 5) continue;
       least = cost;
