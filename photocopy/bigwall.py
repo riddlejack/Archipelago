@@ -299,6 +299,30 @@ def zone(w, x: np.ndarray, z: np.ndarray, h: np.ndarray | None = None) -> np.nda
     return out
 
 
+def tuck(w, P: np.ndarray) -> np.ndarray:
+    """Corners `P` of the land's own rock, led in behind one of these walls where the two meet. That rock is known by the metre at best and stands a
+    little before the wall or behind it, square by square: left there it ended over the wall in a torn edge."""
+    P = P.copy()
+    for one in w.data.get("bigwalls") or []:
+        m, j, d = _of(one, P[:, 0], P[:, 2], 260)
+        k = max(1, round(1 / one["cell"]))
+        size, small = k * one["cell"], ndimage.binary_closing(np.pad(one.get("whole", one["full"])[::k, ::k], 4), iterations=3)[4:-4, 4:-4]
+        if not len(m) or not small.any():
+            continue
+        out, near = ndimage.distance_transform_edt(~small, return_indices=True)
+        deep = (ndimage.distance_transform_edt(small) - out) * size  # metres inside the wall's outline
+        at = np.stack([(P[m, 1] - one["y"]) / size, j / k])
+        r, c = (np.clip(np.round(q).astype(int), 0, n - 1) for q, n in zip(at, small.shape))
+        stands = one["off"][::k, ::k][near[0][r, c], near[1][r, c]]
+        lies, before = ndimage.map_coordinates(deep, at, order=1, mode="nearest"), d - stands
+        smooth = lambda a, b, q: (t := np.clip((q - a) / (b - a), 0, 1)) * t * (3 - 2 * t)
+        # (what stands ten metres out from it is a rock of its own, and what is above its rim or under its foot stays)
+        back = np.maximum(before + 1.5, 0) * smooth(-6, 0, lies) * smooth(11, 7, before) * ((at[0] > -6 / size) & (at[0] < small.shape[0] + 6 / size))
+        P[m, 0] -= one["face"][j, 0] * back
+        P[m, 2] -= one["face"][j, 1] * back
+    return P
+
+
 def _through(a: np.ndarray, full: np.ndarray, k: int) -> np.ndarray:
     """A picture without its detail (finer than `k` cells) and carried over its gaps: each is filled from as near as anything is known."""
     small = (max(1, a.shape[1] // k), max(1, a.shape[0] // k))
