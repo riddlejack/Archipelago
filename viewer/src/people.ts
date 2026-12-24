@@ -5,6 +5,7 @@ import { renderGroup, uniform } from './nodes';
 import { ABREAST, ARMS, BONE, BONES, FRAMES, IDLES, IDLE_FRAMES, IDLE_SECONDS, TALL, cycleOf, layPoses, type ArmStyle, type Doable, type IdleStyle } from './person-gait';
 import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
+import { LAYINGS } from './person-rig';
 import { ClearUmbrellas, TOP } from './brolly';
 import { LOOK_TEXELS, anyplace, opens, person, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
@@ -80,9 +81,9 @@ export type Worn = Pick<SpotDoc, 'wear' | 'cover' | 'kin'>;
 /** what is laid as cloth over whoever sits in it (robes.py) */
 const ROBES = /^(vestment|bishop|choir)$/;
 /** what is done with hands laid flat, on something or against one another */
-const FLAT = /^(sit|sitFold|sitLap|sitRest|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
+const FLAT = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitLean|tailor|kneel|kneelPray|bow|lieBack|lieFront|legsOut|recline|pray|prayOpen|shade|wave|taichi|crawl|breast|tread|float|prone|surf)$/;
 /** what leaves one free to look about */
-const LOOKS = /^(sit|sitFold|sitLap|sitRest|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
+const LOOKS = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
 type Marked = PersonAt & { [FOUND]?: Known };
@@ -223,7 +224,7 @@ export class People {
     see({}, Math.round(240 * share), 1, 1);
     see({ rain: true }, Math.round(60 * share), 1, 0.3);
     const seen = new Set<string>();
-    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); if (ROBES.test(s.wear)) for (const laid of ['Lap', 'Rest'] as const) see({ wear: s.wear, cover: 'none', female: false, laid }, 24, 5000 + seen.size * 100, 0.7); } }
+    for (const s of spots) { const k = `${s.wear}|${s.cover}|${s.kin}`; if (s.wear && !seen.has(k)) { seen.add(k); see({ kin: s.kin, wear: s.wear, cover: s.cover, free: true }, Math.round(24 * share), 5000 + seen.size * 100, 0.7); if (ROBES.test(s.wear)) for (const laid of LAYINGS) see({ wear: s.wear, cover: 'none', female: false, laid }, 8, 5000 + seen.size * 100, 0.7); } }
     // nothing at all comes first: the shaders know it as nought
     return Object.fromEntries(SHAPES.map(([, set]) => { const m = count.get(set)!, l = [...m.entries()].sort((a, b) => b[1] - a[1]).map((q) => q[0]); return [set, NAMES[set][0] === 'none' ? [0, ...l.filter((q) => q)] : l]; }));
   }
@@ -272,7 +273,7 @@ export class People {
     let k = this.known.get(key);
     if (k) { this.seeds.set(p.seed, k); if (p.same) (p as Marked)[FOUND] = k; return k; }
     const ask: Wish = { female: p.female, child: p.child, look: p.look, free: p.free, kin: p.kin, wear: p.wear, cover: p.cover, clan: p.clan, nth: p.nth, blood: p.blood, age: p.age, kit: p.kit, crash: p.crash, strap: p.strap, laid: this.shapes.robed ? p.laid : undefined, ...(wet ? { rain: true, brolly: this.busy(p) ? false : p.brolly } : {}) }, who = this.dress(p.seed, ask, this.place);
-    while (this.rows[this.last % MOST]?.stays) this.last++;
+    for (let n = 0; n < MOST && this.rows[this.last % MOST]?.stays; n++) this.last++;
     const row = this.last++ % MOST, gone = this.rows[row];
     // the longest known makes room
     if (gone) { this.known.delete(gone.key); if (this.seeds.get(gone.seed) === gone) this.seeds.delete(gone.seed); }
@@ -348,6 +349,7 @@ export class People {
   /** Nobody in a skirt to the knee sits on the ground with knees up or apart: they kneel. */
   private acts(a: Doable, k: Known): Doable {
     a = this.then(a) as Doable;
+    if (a === 'shade' && !(this.place.air.sun > 0.45)) return 'hip'; // no hand before the eyes without sun
     // nor does anybody in a robe or a skirt to the shoes cross their legs: it would part
     if (a === 'sitCross' && ((TOPS[k.who.wears.top]?.hem ?? 1) < 0.3 || (BOTTOMS[k.who.wears.bottom]?.skirt?.hem ?? 1) < 0.3)) return 'sit';
     return (a === 'kneesUp' || a.startsWith('tailor')) && (/Pollera|Knee|Pencil|Pleated/.test(k.who.wears.bottom) || /fDress|fShift|cDress/.test(k.who.wears.top)) ? 'kneel' : a;
@@ -425,7 +427,7 @@ export class People {
     const doing = p.act && this.acts(p.act, k), talks = doing ? /talk/i.test(doing) : p.speed < 0.1 && k.idle === 'talk';
     if (doing) {
       [left, right] = this.poses.loops[doing].hands;
-      if (FLAT.test(doing)) { const own = /Lap|Rest/.test(doing) ? p.seed * 7 + Math.round((p.x + p.z) * 31) : 0; if (!left && own % 5 < 2) left = 3; if (!right && own % 7 < 3) right = 3; } // (on a robe most hands lie easy) else if (doing === 'point') right = 4;
+      if (FLAT.test(doing)) { const own = /Lap|Rest|Turn/.test(doing) ? p.seed * 7 + Math.round((p.x + p.z) * 31) : 0; if (!left && own % 5 < 2) left = 3; if (!right && own % 7 < 3) right = 3; } // (on a robe most hands lie easy) else if (doing === 'point') right = 4;
     }
     else {
       // each hand: open, round a phone, or closed on a strap or a handle

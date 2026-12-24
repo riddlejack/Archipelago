@@ -1,6 +1,6 @@
 // A robot visitor. It opens a world with no graphics card and no network, stands where each photo was taken, and checks
 // that the photo lies on the world exactly: pixel for pixel, point for point, and still stuck to the ground a few steps away.
-//   node tests/visit.mjs valley.html worlds/valley/expected.json [--out stills/] [--gpu]
+//   node tests/visit.mjs valley.html worlds/valley/expected.json [--out stills/] [--photo 1] [--gpu]
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,8 @@ import { resolve } from 'node:path';
 
 const args = process.argv.slice(2), gpu = args.includes('--gpu');
 const out = args.includes('--out') ? args[args.indexOf('--out') + 1] : null;
-const [file, wantFile] = args.filter((a, i) => !a.startsWith('--') && args[i - 1] !== '--out');
+const only = args.includes('--photo') ? Number(args[args.indexOf('--photo') + 1]) - 1 : null;
+const [file, wantFile] = args.filter((a, i) => !a.startsWith('--') && !['--out', '--photo'].includes(args[i - 1]));
 const want = JSON.parse(readFileSync(wantFile, 'utf8'));
 let pw;
 for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}/`]) {
@@ -20,7 +21,7 @@ const began = Date.now();
 const trouble = [], bad = [];
 if (out) mkdirSync(out, { recursive: true });
 
-// Each photo has a browser of its own, all at the same time: without a graphics card, a browser draws on one core.
+// Each photo has a browser of its own, all at the same time. Where one browser already keeps every core busy, give each a machine: --photo 1, --photo 2.
 const visit = async (i, w, said) => {
   const browser = await pw.chromium.launch({ executablePath: process.env.CHROME || undefined, args: gpu ? [...soft, ...vulkan] : soft });
   const context = await browser.newContext({ viewport: { width: 1200, height: 800 }, offline: true });
@@ -157,7 +158,7 @@ const visit = async (i, w, said) => {
 };
 
 const said = want.map(() => []);
-await Promise.all(want.map((w, i) => visit(i, w, said[i])));
+await Promise.all(want.map((w, i) => (only === null || only === i ? visit(i, w, said[i]) : null)));
 for (const line of said.flat()) console.log(line);
 for (const t of trouble) console.log('BAD ', t);
 console.log(`${bad.length + trouble.length ? 'NOT RIGHT' : 'all right'}, ${((Date.now() - began) / 1000).toFixed(0)} s`);

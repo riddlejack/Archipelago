@@ -311,3 +311,11 @@ def test_the_floor_a_thing_brings_tells_how_far_over_the_ground_it_lies(monkeypa
     for x, z in ((0, 0), (-8, 12), (5, 0)):  # a seat is nothing to stand on
         assert at(x, z) + w.height(x, z)[0] == pytest.approx(.2, abs=.01)
     assert at(14, 0) == 0
+
+
+def test_two_runs_of_a_wall_a_step_apart_meet_and_two_of_other_heights_do_not():
+    run = lambda x0, x1, top: (np.array([[x0, 0.], [x1, 0.]]), np.array([top, top]), np.array([0., 0.]), True, False)
+    runs = [run(0, 10, 3.), run(11.4, 20, 3.1), run(21.4, 30, 5.)]
+    embank._met(runs)
+    assert max(q[0][:, 0].max() for q in runs[:1]) == 11.4 or runs[1][0][:, 0].min() == 10
+    assert runs[2][0][:, 0].min() == 21.4 and runs[1][0][:, 0].max() == 20

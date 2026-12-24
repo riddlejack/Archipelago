@@ -294,12 +294,37 @@ def test_the_valley_has_people(bundle):
     assert doc["folk"]["kin"][0]["id"] == "local" and any(r["part"] == "people" and r["how"] == "invented" for r in doc["receipt"])
 
 
+def test_a_working_harbour_has_people_by_its_boats(town):
+    w = copy.copy(town)
+    w.receipt = []
+    heaps = [(-120., 90.), (-100., 95.), (-80., 100.), (-60., 92.)]
+    w.data = {**town.data, "water_sea": [np.zeros((4, 4), bool)], "gear": [dict(what="net", at=(x, 0., z), turn=0., look=1) for x, z in heaps],
+              "boats": [dict(at=(x - 6, 0., z + 4), ashore=True) for x, z in heaps] * 5}
+    more = [s for s in folk.gather(w).spots if s["do"] == "talk" and any(math.hypot(x - a, z - b) < 14 for x, z, _ in np.reshape(s["at"], (-1, 3)) for a, b in heaps)]
+    assert 8 <= sum(s["n"] for s in more) <= 24 and any(s.get("wear") == "work" for s in more)
+    w.data["boats"] = w.data["boats"][:2]
+    assert not [s for s in folk.gather(w).spots if s.get("wear") == "work" and s["do"] == "talk"]
+
+
+def test_far_people_have_their_own_trousers_on():
+    """Who stands far off is painted from the same row of numbers as who stands near (person-dress.ts), and must take the right one: once it took the shirt's second colour."""
+    src = Path(__file__).parents[1] / "viewer/src"
+    row = (src / "person-dress.ts").read_text().split("const row = [")[1]
+    four = [line.strip() for line in row.splitlines() if line.strip()][3]
+    names = re.findall(r"pack\(O\.(\w+)\)", four)
+    far = (src / "throng.ts").read_text()
+    for what, name in (("legs", "a"), ("shoe", "shoeHex")):
+        assert re.search(rf"{what} = sq\(un\(l3\.{'xyzw'[names.index(name)]}\)\)", far), what
+
+
 def test_the_table_of_crowded_places_is_sound():
     from photocopy import crush
     assert len(crush.KNOWN) > 150 and len({k[5] + str(k[0]) for k in crush.KNOWN}) == len(crush.KNOWN)
     for at, r, flow, stand, clock, name, _ in crush.KNOWN:
         assert clock in crush.CLOCKS and 10 <= r <= 250 and 1000 <= flow <= 10000 and 0 < stand <= 1.2 and name
         assert all(-90 < lat < 90 and -180 < lon < 180 for lat, lon in at)
+        # a square looks full with far fewer than one thinks: only these three are packed from end to end
+        assert name in ("Times Square", "Shibuya crossing", "Dotonbori") or r < 60 or stand <= .2, name
         if len(at) > 1:
             (a, b), (c, d) = at
             assert 60 < math.hypot((a - c) * 111e3, (b - d) * 111e3 * math.cos(math.radians(a))) < 1700, name
