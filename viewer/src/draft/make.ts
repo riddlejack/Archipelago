@@ -58,6 +58,27 @@ async function open(data: string, row: KitRow): Promise<Kit> {
 const send = (data: string, kit: unknown): void => { void index!.then(({ lib = '' }) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}?${lib}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
 
 const VILLAS = /^(FR|BE|LU|NL|DE|AT|CH|DK|SE|NO|FI)$/;
+/** The share of the homes round the spot that stand wall to wall with another one. */
+function joined(buildings: Shape[]): number {
+  const near = buildings.filter((b) => b.layer === 'building' && b.kind === 3 && Math.hypot(b.p[0][0], b.p[0][1]) < 380).map((b) => b.p[0]), whose = new Map<number, number>();
+  // (each metre of a wall says whose it is, and -1 where two claim it)
+  const walk = (r: ArrayLike<number>, see: (key: number) => void): void => {
+    for (let k = 0; k < r.length; k += 2) {
+      const j = (k + 2) % r.length, dx = r[j] - r[k], dz = r[j + 1] - r[k + 1], n = Math.max(1, Math.ceil(Math.hypot(dx, dz)));
+      for (let t = 0; t < n; t++) see(Math.round(r[k] + (dx * t) / n) * 8192 + Math.round(r[k + 1] + (dz * t) / n));
+    }
+  };
+  near.forEach((r, i) => walk(r, (key) => { const w = whose.get(key); whose.set(key, w === undefined || w === i ? i : -1); }));
+  let homes = 0, held = 0;
+  for (const r of near) {
+    const a = Math.abs(turn(r)) / 2;
+    if (a < 45 || a > 480) continue;
+    let all = 0, both = 0;
+    walk(r, (key) => { all++; if (whose.get(key) === -1) both++; });
+    homes++; if (both > 0.12 * all) held++;
+  }
+  return homes ? held / homes : 1;
+}
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
 function living(buildings: Shape[], cc: string): Living {
   let near = 0, wide = 0, homes = 0, n = 0;
@@ -66,6 +87,8 @@ function living(buildings: Shape[], cc: string): Living {
     if (d < 350) { near += a / 384845; n++; if (a < 480) homes += a / 384845; }
     if (d < 1200) wide += a / 4523893;
   }
+  // (houses with ground all round them, however close the lots: Boise, Seattle, Chicago's bungalows, Los Angeles. No town of terraces is like that)
+  if (near > 0.03 && near < 0.4 && wide > 0.12 && homes > 0.4 * near && LAWNS.test(cc) && joined(buildings) < 0.3) return 'suburb';
   // (a house to itself or one of a pair, in the midst of miles of the same; terraces stand closer, and shops and halls are larger)
   if (near > 0.03 && near < 0.28 && wide > 0.12 && n < 1150 && homes > 0.6 * near && LAWNS.test(cc)) return 'suburb';
   // (and on the continent, where a small town's streets would pass for one by that: nearly all of the roofs are small, and it goes on for miles)
