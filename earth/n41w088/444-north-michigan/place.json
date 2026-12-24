@@ -1,0 +1,18 @@
+{
+  "photocopy": 1,
+  "name": "444 North Michigan",
+  "at": [41.89069, -87.624789],
+  "within": 300,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.88922, -87.62405], "bearing": 340, "tilt": 25, "when": "2025-09-10T14:30"},
+  "sources": [{"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline, how it is turned and how high it is"}, {"url": "https://www.flickr.com/search/?text=wrigley%20building%20chicago", "for": "columns, floors and windows, counted in openly licensed photos"}],
+  "touches": [
+    {"thing": "444 North Michigan", "at": "41.89069,-87.624789", "turn": -1.54, "instead": true, "why": "outline and height by the open map of Overture; a white grid of ten bays by four with long dark windows between bands, by a photo; 34 floors of 3.4 m fit the height, the lobby and the roof house are guessed", "parts": [
+      {"is": "block", "of": "storeys", "colour": "#d6d3ca", "size": [60.572, 16.8, 23.905], "at": [0, -7, 0], "front": {"bay": 6.177, "pier": 1.0, "storey": 9.8, "band": 1.0, "foot": 0, "deep": 0.4, "bars": 4, "glass": "#2b3338"}},
+      {"is": "block", "of": "storeys", "colour": "#d6d3ca", "size": [61.772, 112.2, 25.105], "at": [0, 9.8, 0], "front": {"bay": 6.176, "pier": 0.62, "storey": 3.4, "band": 1.42, "foot": 9.8, "deep": 0.45, "sunk": 0.12, "bars": 4, "glass": "#2b3338", "bands": "#d6d3ca"}},
+      {"is": "block", "of": "plaster", "colour": "#d6d3ca", "size": [61.872, 2.1, 25.205], "at": [0, 121.95, 0]},
+      {"is": "block", "of": "concrete", "colour": "#77797a", "size": [30, 7.5, 13], "at": [3, 124.0, -1]},
+      {"is": "block", "of": "concrete", "colour": "#8a8b8a", "size": [9, 4.5, 9], "at": [-19, 124.0, 0]}]}
+  ]
+}
