@@ -4,7 +4,7 @@ import * as THREE from 'three/webgpu';
 import { faceOf, type Face, type Outline } from './sign-faces';
 import type { Side } from './roadside-look';
 import { measure, write, type Hand } from './sign-letters';
-import { distances } from './edge-sums';
+import { aside, later } from './aside';
 
 /** pixels tall a capital is in the words, and pixels round each that hold the way to its edge */
 export const CAP = 36, PAD = 9;
@@ -70,16 +70,16 @@ export class SignAtlas {
     this.size.faces = [W, H];
     this.bytes = (W * H * 4 * 4) / 3;
 
-    const words = [...this.words.values()], h = whole(pack(words.map((w) => w.spot), SIDE, 2)), px = new Uint8Array(SIDE * h);
-    for (const w of words) {
-      const { x, y, w: a, h: b } = w.spot, c = new OffscreenCanvas(a, b).getContext('2d', { willReadFrequently: true })!;
+    // the letters are drawn here, and how far each point lies from their edge is worked out aside: the first picture waits for it
+    const h = whole(pack([...this.words.values()].map((w) => w.spot), SIDE, 2)), words = [...this.words.values()].map(({ text, hand, spot: { x, y, w: a, h: b } }) => {
+      const c = new OffscreenCanvas(a, b).getContext('2d', { willReadFrequently: true })!;
       c.fillStyle = '#000';
-      write(c, w.text, a / 2, PAD + CAP, CAP, w.hand, a - PAD * 2);
-      const d = distances(c.getImageData(0, 0, a, b).data, a, b, REACH);
-      for (let j = 0; j < b && y + j < h; j++) px.set(d.subarray(j * a, (j + 1) * a), (y + j) * SIDE + x);
-    }
-    const l = (this.letters = new THREE.DataTexture(px, SIDE, h, THREE.RedFormat));
-    l.minFilter = THREE.LinearMipmapLinearFilter; l.magFilter = THREE.LinearFilter; l.generateMipmaps = true; l.anisotropy = 8; l.unpackAlignment = 1; l.needsUpdate = true;
+      write(c, text, a / 2, PAD + CAP, CAP, hand, a - PAD * 2);
+      return { rgba: c.getImageData(0, 0, a, b).data, x, y, w: a, h: b };
+    });
+    const l = (this.letters = new THREE.DataTexture(new Uint8Array(SIDE * h), SIDE, h, THREE.RedFormat));
+    later(aside('letterEdges', { words, side: SIDE, high: h, reach: REACH }).then((px) => { l.image.data = px; l.needsUpdate = true; }));
+    l.minFilter = THREE.LinearMipmapLinearFilter; l.magFilter = THREE.LinearFilter; l.generateMipmaps = true; l.anisotropy = 8; l.unpackAlignment = 1;
     this.size.letters = [SIDE, h];
     this.bytes += (SIDE * h * 4) / 3;
   }
