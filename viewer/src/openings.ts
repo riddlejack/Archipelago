@@ -123,10 +123,10 @@ export function shutBy(doc: WorldDoc): number {
   return hour >= 21 || hour < 7 ? share + (south ? 0.25 : 0.15) : share;
 }
 
-/** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; and how many of the rollers somebody has written on. */
+/** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; (In America New York has them, a Main Street has none.) And how many of the rollers somebody has written on. */
 export function rollers(doc: WorldDoc): [number, number, number] {
   const cc = (doc.place.cc ?? '').toUpperCase(), year = Number(doc.time.utc.slice(0, 4)), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
-  const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP TH VN KH LA ID PH MY BR AR MX CO PE EC BO NG KE GH'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : 0.09) : 0.05;
+  const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP TH VN KH LA ID PH MY BR AR MX CO PE EC BO NG KE GH'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : Math.hypot(doc.anchor.lat - 40.73, doc.anchor.lon + 73.95) < 0.4 ? 0.09 : 0.012) : 0.05;
   return [cc && (hour < 10 || hour >= 20) ? Math.min(0.7, share + 0.25) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc)];
 }
 
