@@ -1239,6 +1239,7 @@ def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     roads.settle(w, log)
+    roads.ease(w)
     aboard = _afloat(w)
     for r, scope in ((0, "near"), (1, "mid")):
         surface.country(w.grids[r], w.data["covers"][r], w.data[scope])

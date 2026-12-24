@@ -866,11 +866,11 @@ export class Roads {
 
   /** Who gives way to whom, where there are no lights: the smaller road to the bigger; where all are alike, as the country has it. */
   private order(): void {
-    const way = this.doc.traffic?.priority ?? 'main', all = way === 'all_way_stop';
+    const way = this.doc.traffic?.priority ?? 'main', all = way === 'all_way_stop', lit = this.nodes.filter((n) => n.signal);
     for (const n of this.nodes) {
       if (n.signal || n.arms.length < 3) continue;
       // a few metres from lights nobody is told to stop once more
-      n.byLights = n.arms.some((a) => a.road.line.len < 30 && a.road.rank > 0 && !!(this.nodes[a.road.a].signal || this.nodes[a.road.b].signal));
+      n.byLights = n.arms.some((a) => a.road.line.len < 30 && a.road.rank > 0 && !!(this.nodes[a.road.a].signal || this.nodes[a.road.b].signal)) || lit.some((o) => Math.hypot(o.x - n.x, o.z - n.z) < 24);
       const stop = all && !n.byLights, top = Math.max(...n.arms.map((a) => a.road.rank)), tops = n.arms.filter((a) => a.road.rank === top), fast = top >= 6;
       const lie = (a: Arm, b: Arm): number => a.dx * b.dx + a.dz * b.dz - (a.road.name && a.road.name === b.road.name ? 0.35 : 0);
       if (tops.length === n.arms.length && !fast && top > 0) {

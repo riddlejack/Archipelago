@@ -61,6 +61,8 @@ def test_a_yard_of_gravel_beside_a_road_is_laid_and_the_gravel_the_map_has_goes_
     Z, X = np.mgrid[0:n, 0:n] * (2 * g.half / n) - g.half
     ahead, side = far(X + g.cx, Z + g.cz)
     K = np.where(np.abs(side) < 3, surface.ASPHALT, np.where(np.abs(side) < 4.5, surface.GRAVEL, surface.GRASS)).astype(np.uint8)
+    K[(ahead > 45) & (ahead < 100) & (side > 4.5) & (side < 14)] = surface.SOIL  # the picture from above has the yard as bare ground
+    K[(ahead > 10) & (ahead < 30) & (side < -20) & (side > -30)] = surface.SOIL
     was = np.select([(K == surface.ASPHALT)[..., None], (K == surface.GRAVEL)[..., None]], [(.075, .075, .077), (.12, .08, .06)], (.13, .13, .07)).astype(np.float32)
     w = copy(world)
     w.data = dict(world.data, classes=[K.copy()], colours=[was.copy()])
@@ -72,6 +74,7 @@ def test_a_yard_of_gravel_beside_a_road_is_laid_and_the_gravel_the_map_has_goes_
     now, colour = w.data["classes"][0], w.data["colours"][0]
     laid = now[(ahead > 48) & (ahead < 60) & (side > 5) & (side < 8)]
     assert len(laid) and (laid == surface.GRAVEL).mean() > .9  # further out than grass is told from brush
+    assert (now[(ahead > 85) & (ahead < 98) & (side > 5) & (side < 13)] == surface.GRAVEL).all() and (now[(ahead > 12) & (ahead < 28) & (side < -21) & (side > -29)] != surface.GRAVEL).all()
     strip = (K == surface.GRAVEL) & (np.abs(ahead - 15) < 10)
     assert colour[strip].mean() > 1.8 * was[strip].mean() and colour[strip].mean(0)[0] < 1.35 * colour[strip].mean(0)[2]
     assert (now[K == surface.ASPHALT] == surface.ASPHALT).all()
