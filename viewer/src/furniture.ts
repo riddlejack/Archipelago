@@ -196,7 +196,7 @@ export class Furniture {
   private before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
-      if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.6 : 0.88))) return true;
+      if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : 0.78))) return true;
     }
     return false;
   }
@@ -368,7 +368,8 @@ export class Furniture {
     return true;
   }
 
-  private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0, how: { colour?: string; letters?: string } = {}): void {
+  private lamp(kind: P.LampKind, at: Spot, seed: number, dy = 0, how: { sort?: string; colour?: string; letters?: string } = {}): void {
+    if (!how.sort && this.doc.unlit?.some(([x, z, r]) => Math.hypot(at.x - x, at.z - z) < r)) return; // somebody has seen that none stands there
     const own = kind === 'crook' ? ` ${how.colour ?? ''} ${how.letters ?? ''}` : '', shape = this.shapes[kind + own] ??= own ? P.crook(how.colour ? parseInt(how.colour.slice(1), 16) : undefined, how.letters)() : P.LAMPS[kind](), y = this.ground.height(at.x, at.z) + dy, power = 0.85 + hash(seed, 67) * 0.3, c = Math.cos(at.yaw), s = Math.sin(at.yaw);
     const [lx, ly, lz] = shape.light, x = at.x + lx * c + lz * s, z = at.z - lx * s + lz * c;
     const hex = (Math.round(Math.sqrt(shape.tone[0]) * 255) << 16) | (Math.round(Math.sqrt(shape.tone[1]) * 255) << 8) | Math.round(Math.sqrt(shape.tone[2]) * 255);

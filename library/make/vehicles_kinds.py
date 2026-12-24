@@ -181,7 +181,7 @@ def lamps(k: Build, d):
             for mat, p, *o in g.get("panes", []):
                 k.flush(W(shape(p) ^ grow(c, -.003), .5, .1), mat)
             for kind, u, y, r, *o in g.get("bits", []):
-                k.flush(W(CS.circle(r, 7).translate((u, y)) ^ grow(c, -.003), .5, .1), "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
+                k.flush(W(CS.circle(r, 14 if kind == "round" else 7).translate((u, y)) ^ grow(c, -.003), .5, .1), (o[2] if len(o) > 2 and o[2] else o[1]) if kind == "round" else "beam" if kind == "projector" else "reflector" if kind == "bowl" else "beam")
             if not rear:  # without glass over it a lamp is two dots in a hole
                 k.cover(cut, "lens", -.002)
             continue
@@ -202,6 +202,14 @@ def lamps(k: Build, d):
                     m = m.scale((o[1], 1, 1))
                 put(m.translate((x, y, z)), "reflector")
                 put(M.sphere(r * .2, 8).translate((x, y, z - s * .012)), "beam")
+            elif kind == "round":  # as buses and lorries wear them: a dish of coloured plastic in a rubber ring, with diodes behind it
+                mat, lit = o[1], o[2] if len(o) > 2 else None
+                put(lathe([(r * .9, -.02), (r * 1.10, -.02), (r * 1.10, .008), (r * 1.02, .012), (r * .9, .004)], seg).rotate((0, -90 * s, 0)).translate((x, y, z)), "rubber")
+                put(M.sphere(r, seg).scale((1, 1, .16)).translate((x, y, z)), mat)
+                if lit and k.lod == NEAR:
+                    for ring, m in ((0, 1), (.36, 6), (.72, 12)):
+                        for a in np.arange(m) * 2 * np.pi / m:
+                            put(M.sphere(r * .10, 6).scale((1, 1, .5)).translate((x + r * ring * np.cos(a), y + r * ring * np.sin(a), z + s * r * .16 * (1 - ring * ring) ** .5)), lit)
             elif kind == "led":
                 put(box(r * 2, .020, .02, .004, at=(x, y, z)), "beam")
         for mat, pts, w, *o in g.get("lines", []):
@@ -359,6 +367,8 @@ def dress(d, name):
         info.update(zr=d.zr_all, tail=[x, y, z], plates=[info["plates"][0], [.70, z - .03, 0]], half=1.2 if d.kind == "box_truck" else 1.27)
     if getattr(d, "route", None):
         info["route"] = d.route
+    if getattr(d, "route_back", None):
+        info["routeBack"] = d.route_back
     if getattr(d, "cab", False):
         info["cab"] = True
     if getattr(d, "three", False):

@@ -47,6 +47,7 @@ import { nearLamps } from './glint';
 import { sparing } from './lets';
 import { plainMips } from './mips';
 import { sentAfter } from './buffers';
+import { inParcels, type Parcels } from './parcel';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -125,6 +126,7 @@ export class App {
   private governor: Governor | null = null;
   /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
   follows: Follows = { on: false, drawn: 0, followed: 0 };
+  parcels: Parcels = { on: false };
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -177,6 +179,7 @@ export class App {
     slim(this.renderer);
     sparing(this.renderer);
     sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);
+    this.parcels = inParcels((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
@@ -729,14 +732,17 @@ export class App {
    *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
    *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
-    const { over, best, fill } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0, fill: 0 }));
+    const { over, best, fill, lost } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0, fill: 0, lost: 0 }));
     const dark = this.sky.darkness.value as number;
     // where something bright is in view, what is dark beside it stays so; deep in a wood there is nothing to be dark beside
     // (streets in full shade read two to three stops under the middle, the floor of a rainforest six)
     const wood = THREE.MathUtils.smoothstep(-fill, 3.4, 5.4);
     this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5) * (1 - wood);
     // (a street deep in shade fills the picture, and a camera is set for it, and lets the one sunlit front at its end and the strip of sky go white)
-    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    // moss and wet lava are dark in the best of light, and a camera held close to them that took them for shade would wash them out: the eye opens no further than
+    // light is missing, which is what the sun gives beside the sky, and what walls and hollows keep off. (Under trees it is the leaves that take it; and after sunset nobody can tell.)
+    const missing = this.sky.shaded - lost + 3 * wood + 3 * (1 - THREE.MathUtils.smoothstep(this.sky.sunDir.value.y, 0.02, 0.2));
+    this.wide = 2 ** (Math.min(3.4, missing, Math.max(-0.35, -0.5 * over, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the

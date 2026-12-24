@@ -228,8 +228,9 @@ export class Plants {
     p.group.add(p.sward.group, p.brink.group);
     await inSpells(p.raise(d));
     if (d.garden && garden) {
-            p.planted = new Float32Array(garden);
-      for (let q = 0; q < p.planted.length; q += 7) {
+      const row = d.garden.row ?? 7, all = new Float32Array(garden); // (worlds built before beds had soil of their own have seven to a row)
+      p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
+      for (let q = 0; q < p.planted.length; q += 8) {
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
@@ -483,11 +484,12 @@ export class Plants {
     };
     // what people planted stands where they put it
     for (const q of this.beds.get(named(i, j)) ?? []) {
-      const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n];
+      const [n, x, z, h, spin, by, light, soil] = this.planted.subarray(q, q + 8), told = soil > -1e8, k = this.bedKinds[n];
       if (k < 0) continue; // cut down, or not up yet
       const ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
       const near = Math.min(...ways.map(tall)), fit = ways.filter((v) => tall(v) < near + 0.05);
-      out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      const slope = told ? [0, 0] : [g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5)]; // the soil of a raised bed is raked level
+      out[k].push(x, (told ? soil : g.height(x, z)) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], slope[0], slope[1]);
     }
     for (const q of this.shown) {
       const [, , h, broad, lush] = q;
@@ -520,7 +522,8 @@ export class Plants {
         const c = g.classAt(x, z);
         if (c < 0 || g.nearWater(x, z) < 0.2 || c === MOWN && v < 60) continue;
         const pick = which(v / 100, c, x, z, r());
-        if (pick >= 0) put(pick, x + (r() - 0.5) * 0.7, z + (r() - 0.5) * 0.7, Math.min(v / 100, this.kinds[pick].h[1] * 1.45) * (1 + r() * 0.2), r, 0.45 + 1.13 * Math.sqrt(near));
+        const u = x + (r() - 0.5) * 0.7, w = z + (r() - 0.5) * 0.7;
+        if (pick >= 0 && g.nearWater(u, w) >= 0.2) put(pick, u, w, Math.min(v / 100, this.kinds[pick].h[1] * 1.45) * (1 + r() * 0.2), r, 0.45 + 1.13 * Math.sqrt(near));
       }
     }
     return out.map((v) => Float32Array.from(v));
@@ -557,6 +560,8 @@ export class Plants {
     const meant = floor(C.w.div(128)).div(100), over = mix(float(1), at.w.div(max1(meant)), step(0.01, meant));
     const crowd = step(7.5, mod(C.w, 16)).mul(step(fract(floor(id.div(4)).mul(0.618)).mul(0.7).add(1.45), grown.mul(over)));
     const shade = step(B.w, -1.5).toVar();
+    // (far off, where the ground wears its grass's colour or a wood's shade, this one's own would lie round the bush as a pale ring: it draws in under it)
+    size.mulAssign(mix(float(1), float(0.62), shade.mul(smoothstep(60, 180, away))));
     const q = C.xyz.add(A.xyz.sub(C.xyz).mul(size)).toVar(), k = at.w.mul(vec3(look.y, 1, look.y));
     const turn = (a: N) => vec3(a.x.mul(c).sub(a.z.mul(s)), a.y, a.x.mul(s).add(a.z.mul(c)));
     const p = turn(q.mul(k)).toVar();
@@ -592,7 +597,7 @@ export class Plants {
       const blow = length(sky.wind).add(0.01), gust = S.gust(at.xz), sway = h.max(0).pow(1.6).mul(at.w).mul(blow.min(12).mul(0.006));
       const w = sky.wind.div(blow).mul(gust.add(0.15)).mul(sway).add(vec2sin(p, at).mul(sway).mul(0.35));
       const lum = dot(S.ground.colourNode(at.xz), vec3(0.3, 0.6, 0.1));
-      vCol.assign(mix(col.mul(mix(float(1), clamp(lum.div(0.11), 0.6, 1.5), 0.3)), S.ground.colourNode(at.xz).mul(0.52), shade));
+      vCol.assign(mix(col.mul(mix(float(1), clamp(lum.div(0.11), 0.6, 1.5), 0.3)), S.ground.colourNode(at.xz).mul(mix(float(0.52), float(0.26), smoothstep(60, 180, length(S.eye.sub(at.xyz))))), shade));
       vNor.assign(n);
       vOcc.assign(vec3(occ, leafy, whole));
       vUv.assign(uv.mul(vec2(1, SHEET_ROWS / rows)));
@@ -613,7 +618,7 @@ export class Plants {
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
     m.roughnessNode = mix(float(0.85), float(0.42), shine);
-    m.specularIntensityNode = mix(float(0.25), float(0.9), shine); // felted and matt: a plain surface this rough turns white against the sun
+    m.specularIntensityNode = mix(float(0.25), float(0.9), shine).mul(step(0.01, vOcc.y)); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
     // grey felt has its shine in its colour already
     const deep = mix(float(1), smoothstep(0.05, 0.45, s.g), step(1e-4, own.z)); // (a leaf that lies deep between others in its picture mirrors them, and not the sky)
