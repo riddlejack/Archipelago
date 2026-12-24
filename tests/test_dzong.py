@@ -55,3 +55,17 @@ def test_a_wall_leans_inward_only_where_it_looks_out():
         P = P[::-1]
     Q = dzong._drawn_in(P, np.array([1.0, 0, 0, 0]))
     assert abs(shapely.Polygon(Q).area - 90) < 1e-6 and shapely.Polygon(P).buffer(1e-6).contains(shapely.Polygon(Q))
+
+
+def test_a_japanese_keep_stands_on_a_foot_of_stone():
+    """The shader draws rough stone below a house's own ground, and houses are raised in other processes: what one of them writes on its job is lost."""
+    from photocopy import facades as fa
+    from photocopy import tenshu
+    from photocopy.buildings import Job, build_one, record
+    p = {"height": 47.0, "eastern": {"walls": ("#f1efe9",), "posts": "#4b392b", "stone": "#a29a8a", "roof": ("#7e8384",), "great": True, "keep": True, "height": 47.0}}
+    j = Job(shapely.box(-13, -10, 13, 10), 0., 0., 47., 0, None, None, fa.settle(fa.FAMILIES["shed"], 7), 7, True, p)
+    colour = {k: (0.5, 0.5, 0.5) for k in ("wall", "roof", "trim", "sash", "accent", "infill")} | {"skin": 18, "roof_skin": 20, "cover": 0, "boards": 0}
+    f = record(j.family, j, colour, 47.0, False, False, False, np.random.default_rng(1))
+    assert 13 < f[32] < 16 and f[34] == 0 and abs(f[32] - tenshu.stone(j)) < .01
+    build_one(j)
+    assert j.ground == 0

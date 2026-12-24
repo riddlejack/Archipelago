@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
+from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -1190,7 +1190,7 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
         band = float(rng.choice([0, 0, 2, 3, 3, 4]))
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
-            cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
+            cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground + (tenshu.stone(j) if (j.tags.get("eastern") or {}).get("keep") else 0.0), top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
             *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron + 32768 * (0 if f.blinds is None else 1 + round(6 * f.blinds))]
 
@@ -1446,6 +1446,9 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             rest = poly.difference(shapely.union_all(low)) if low else poly
             if rest.area > .25 * poly.area:
                 bare = {k: v for k, v in p.items() if k != "parts"}
+                if not landmarks.civic(p) and (bell := next((q for q, g in sub if clock(q, g)), None)):  # the hall a belfry stands on was built with it: a few tall floors of the same stone under a steep roof
+                    bare.update({"castle": True, "range": True, "roof_shape": bare.get("roof_shape") or "hipped", "height": max(bare.get("height") or 0, 15.5), "num_floors": None},
+                                **{k: bell[k] for k in ("facade_color", "facade_material") if bell.get(k) and not bare.get(k)})
                 on = [g for q, g in sub if (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9)]
                 if on and shapely.union_all(on).area > .5 * poly.area:  # the shaft of Prague's town hall: its gallery and its roof are drawn as parts, and stand on it
                     bare["roof_shape"] = "flat"

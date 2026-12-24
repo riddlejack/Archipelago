@@ -243,7 +243,8 @@ def test_a_gorge_told_as_cliff_joins_the_cliffs():
     gorge = {"is": "slot", "of": "cliff", "colour": "#a5674c", "line": [[-20, 0], [0, 2], [20, 0]], "wide": 6, "tall": 30}
     w = SimpleNamespace(frame=Frame(30.3222, 35.4517), grids=[Grid(256, 1024, 0, 0)], height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))),
                         data={"touches": [{"thing": "a cleft", "at": "30.3222,35.4517", "parts": [gorge]}]})
-    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))
+    assert not livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))  # (never among what is cut in blocks)
+    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3), worn=True)
     P, N = (np.vstack([q[k] for q in got]) for k in (0, 1))
     assert w.data["livingrock"] == sum(len(q[4]) for q in got) > 4000
     assert all(q[4].max() == len(q[0]) - 1 for q in got)
@@ -316,7 +317,10 @@ def _maya():
 def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the_square():
     from photocopy import teocalli
     w, old = _maya()
-    assert teocalli.take(w, "GT", old) == []
+    palace = Feature(shapely.box(0, 70, 60, 110).difference(shapely.box(10, 80, 50, 111)), {"id": "palace", "names": {"primary": "Palacio"}})
+    w.data["near"]["building"].append(palace)
+    assert teocalli.take(w, "GT", old) == [palace]  # its walls stand, and it has no roof
+    w.data["near"]["building"].remove(palace)
     assert [f.props["id"] for f in w.data["near"]["building"]] == ["church", "h"] and "stepped pyramids" in w.said
     assert [q["kind"] for q in w.data["tombs"]] == ["teocalli", "stage"] and necropolis.dug(w) == []
     parts, turn, middle = teocalli.told(w, w.data["tombs"][0])

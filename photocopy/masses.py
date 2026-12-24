@@ -173,7 +173,7 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             slim = (h - lo) / max(side, 0.5)
             if lo > 0.55 * h and lo > 9 and compact(poly) > 0.8 and slim > 0.9 and side < 14 and any((t.get("roof_shape") in ("dome", "onion")) and g.area > 3 * poly.area and g.contains(poly.centroid) for t, g in parts):
                 m.role = "lantern"
-            elif side < 15 and slim > 1.9 and compact(poly) > 0.62 and h > 0.42 * tallest and not any(t is not q and g.area > 1.5 * poly.area and (t.get("height") or 0) > h - 1 and g.distance(poly) < 0.5 and (t.get("min_height") or 0) < h - 5 for t, g in parts):
+            elif (side < 15 or side < 24 and slim > 4) and slim > 1.9 and compact(poly) > 0.62 and h > 0.42 * tallest and not any(t is not q and g.area > 1.5 * poly.area and (t.get("height") or 0) > h - 1 and g.distance(poly) < 0.5 and (t.get("min_height") or 0) < h - 5 for t, g in parts):
                 m.role = "tower"
             elif rounded(poly) and lo > 2 and m.kind != FLAT:
                 m.role = "drum"
