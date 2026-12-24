@@ -1,12 +1,13 @@
 // Packs the built site with its data into one folder that opens on a computer with nothing but Node on it, or can be put on any static host.
-//   node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR]
+//   node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR] [--built DIR]
+//   --built is what `photocopy publish` made: worlds/, files/ and atlas.json
 // OUT/site is what a host serves. "Open Photocopy.command" (macOS, Linux) and "Open Photocopy.bat" (Windows) serve it here and open the browser.
 import { chmod, cp, mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('..', import.meta.url)), arg = (n) => { const i = process.argv.indexOf(`--${n}`); return i < 0 ? null : process.argv[i + 1]; }, out = process.argv[2];
-if (!out || out.startsWith('--') || !arg('data')) { console.error('node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR]'); process.exit(1); }
+if (!out || out.startsWith('--') || !arg('data')) { console.error('node site/tools/pack.mjs OUT --data DIR [--worlds DIR] [--earth DIR] [--built DIR]'); process.exit(1); }
 if ((await readdir(out).catch(() => [])).length) { console.error(`${out} is not empty`); process.exit(1); }
 const site = join(resolve(out), 'site');
 await mkdir(site, { recursive: true });
@@ -15,6 +16,8 @@ await cp(join(here, 'host/_headers'), join(site, '_headers'));
 for (const d of ['kits', 'lib', 'places']) await cp(join(arg('data'), d), join(site, 'data', d), { recursive: true });
 if (await stat(join(arg('data'), 'tall')).catch(() => null)) await cp(join(arg('data'), 'tall'), join(site, 'data', 'tall'), { recursive: true }); // the towers behind the drafts
 for (const d of ['worlds', 'earth']) if (arg(d) && await stat(arg(d)).catch(() => null)) await cp(arg(d), join(site, d), { recursive: true });
+// what `photocopy publish` laid out: worlds/, files/ and atlas.json beside each other, as they name one another
+for (const d of ['worlds', 'files', 'atlas.json']) if (arg('built') && await stat(join(arg('built'), d)).catch(() => null)) await cp(join(arg('built'), d), join(site, d), { recursive: true });
 await writeFile(join(out, 'serve.mjs'), `// Serves the folder "site" to this computer only, and opens the browser on it.
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';

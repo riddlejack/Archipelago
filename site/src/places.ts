@@ -58,6 +58,17 @@ export const STRIPS: Spot[] = ([
   ['Dumbo', 40.70291, -73.99012], ['Lofoten', 67.93247, 13.08877], ['French Quarter', 29.95949, -90.06554], ['Petra', 30.3285, 35.4444],
 ] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
 
+/** What the first visitors should meet once it is built in full; such a strip hangs before the others. */
+const BEST: Spot[] = ([
+  ['Times Square', 40.7566, -73.9863], ['Manarola', 44.10633, 9.72748], ['Taj Mahal', 27.1751, 78.0421], ['Lombard Street', 37.8021, -122.4187], ['Grand Canyon', 36.0591, -112.1093], ['Chicago River', 41.8885, -87.6249],
+  ['Colosseum', 41.8902, 12.4922], ['Lofoten', 67.93247, 13.08877], ['Tower Bridge', 51.5055, -0.0754], ['Dumbo', 40.70291, -73.99012], ['Skógafoss', 63.5321, -19.5114], ['Sample Gates', 39.16654, -86.52657],
+] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
+/** The strips to hang: those of the best that are finished, then as many of the rest as make up the row. */
+export function row(places: Places): Spot[] {
+  const done = BEST.filter((s) => places.world(s));
+  return [...done, ...STRIPS.filter((s) => !done.some((d) => d.name === s.name))].slice(0, STRIPS.length);
+}
+
 /** A name out of an address or a file: letters, numbers and plain points only, so that it can go into a page, a command and a prompt. */
 export function plain(name: string | null | undefined, most = 60): string {
   return (name ?? '').normalize('NFC').replace(/[^\p{L}\p{M}\p{N} ,.'’()\-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, most).trim();

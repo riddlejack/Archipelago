@@ -11,7 +11,7 @@ import { draft, forget, type Step } from './draft';
 import { Earth } from './earth';
 import { Finder } from './finder';
 import { Better, clip } from './panel';
-import { Places, plain, type Improved, type Spot, type World } from './places';
+import { Places, plain, type Improved, type Spot, type World, row as hanging } from './places';
 import { print, shot, stand, type Shot } from './photo';
 import { strips, wordmark } from './sheet';
 import { land, overhead } from './world';
@@ -48,6 +48,7 @@ const finder = new Finder({
 const word = (text: string, f: () => void, more: Record<string, string> = {}) => el('button', { type: 'button', class: 'word', onclick: f, ...more }, text);
 const made = el('button', { type: 'button', class: 'word', hidden: true, onclick: () => roll() });
 const pick = el('input', { type: 'file', accept: 'image/*,.heic,.heif', hidden: true, tabindex: '-1', onchange: () => { const f = pick.files?.[0]; pick.value = ''; if (f) void lay(f); } });
+const tabs = strips({ go: (s) => go(s), look: (s) => earth.look(s), mine });
 const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
   el('div', { class: 'ask' }, finder.root,
     el('p', { class: 'near' }, `${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} to come closer, then ${matchMedia('(pointer: coarse)').matches ? 'tap' : 'click'} a street to copy it. `, word('Back to the whole Earth', () => void earth.up())),
@@ -55,7 +56,7 @@ const front = el('section', { class: 'front', 'aria-label': 'Choose a place' },
     el('p', { class: 'say' }, 'Or ', word('put a photo on the glass', () => pick.click()), ` and stand where it was taken. It never leaves your ${matchMedia('(pointer: coarse)').matches ? 'phone' : 'computer'}.`),
     el('p', { class: 'say' }, 'Add a day since 1940 and it has the real weather of that day: ', word('Boston, February 7, 1978', () => finder.say('Boston, February 7, 1978')), '.'),
     el('p', { class: 'say' }, 'The first copy is rough. Anyone can make it better for everyone. ', made, el('button', { type: 'button', class: 'word', onclick: () => about(null) }, 'How it works'))),
-  pick, strips({ go: (s) => go(s), look: (s) => earth.look(s), mine }));
+  pick, tabs);
 
 const receipt = el('ol', { class: 'receipt' }), goingName = el('h2', { tabindex: '-1' }), goingWhere = el('p', { class: 'where' }), state = el('p', { class: 'state', role: 'status' }), acts = el('p', { class: 'acts' });
 const going = el('section', { class: 'going', 'aria-label': 'On the way' }, el('div', {}, goingName, goingWhere, receipt, state, acts));
@@ -84,6 +85,7 @@ function be(s: 'globe' | 'going' | 'there'): void {
 be('globe');
 
 void places.ready.then(() => {
+  tabs.hang(hanging(places));
   const lights = new Map<string, { name: string; lat: number; lon: number; by: string[] }>();
   for (const w of places.worlds) lights.set(w.id, { name: plain(w.name), lat: w.at[0], lon: w.at[1], by: [] });
   for (const p of places.improved) lights.set(p.id, { name: plain(p.name), lat: p.at[0], lon: p.at[1], by: (p.by ?? []).map((b) => plain(b, 39)) });
