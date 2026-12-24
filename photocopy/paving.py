@@ -1066,7 +1066,7 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     tree_ = shapely.STRtree([shapely.Point(*c) for c, _, _ in tips]) if tips else None
 
     def decks(s, y):
-        if tree_ is None or s.props.get("class") not in surface.CARRIAGE:
+        if tree_ is None or getattr(s, "props", {}).get("class") not in surface.CARRIAGE:
             return None
         more = np.zeros(len(y))
         for e in (0, -1):
@@ -1074,7 +1074,8 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
             near = [(abs(tips[i][1] - y[e]), tips[i][1] - y[e]) for i in tree_.query(p, predicate="dwithin", distance=9) if math.dist(tips[i][0], p.coords[0]) < max(tips[i][2] - 1.5, 1.2)]
             if near and (off := min(near))[0] < 1.2:
                 far = np.arange(len(y)) * s.geom.length / max(len(y) - 1, 1)
-                more += off[1] * np.clip(1 - (far if e == 0 else far[::-1]) / min(14, max(s.geom.length, 1)), 0, 1) ** 2
+                t = np.clip((far if e == 0 else far[::-1]) / min(20, max(s.geom.length, 1)), 0, 1)
+                more += off[1] * (1 - t * t * (3 - 2 * t))
         return more
     for s, reach, *by in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)

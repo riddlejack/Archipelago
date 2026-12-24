@@ -291,3 +291,16 @@ def test_a_footbridge_ends_at_the_path_it_leads_to_and_not_on_the_terrace_past_i
     w = valley([road([(40, 0), (52, 0)], "footway", road_flags=BRIDGE)])  # with no path there it does go up to the terrace
     w.ground[0] = np.where(x > 54, 5, w.ground[0]).astype(np.float32)
     assert float(laid(w)[0].y.max()) > 4
+
+
+def test_the_street_comes_to_the_deck_without_a_step():
+    from photocopy import paving
+    w = valley([road([(-190, 0), (-30, 0)], "secondary"), road([(-30, 0), (30, 0)], "secondary", road_flags=BRIDGE), road([(30, 0), (190, 0)], "secondary")], deep=6.0)
+    b, = laid(w)
+    b.y = b.y + .5
+    streets = [(q, 4.0) for q in w.data["near"]["segment"] if not surface.raised(q)]
+    paving._grade(w, [*streets, (SimpleNamespace(geom=shapely.LineString([(-60, 30), (-40, 30)])), 1.0)])  # (some of what is graded is no street)
+    bridges.dig(w, w.data["bridges"])
+    x = np.array([-30.5, -33, -60])
+    y = w.height(x, np.zeros(3))
+    assert abs(y[0] - b.y[0]) < .2 and abs(y[1] - b.y[0]) < .12 and y[2] < b.y[0] - .3
