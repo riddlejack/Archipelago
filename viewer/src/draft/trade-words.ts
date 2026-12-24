@@ -1,6 +1,32 @@
 // What stands over the door of a shop that the map has no name for: its trade, in the language of the street. Half the shops of the world are not on
 // the map, and a row of blank boards is seen in no town. A trade is no claim about anybody: no firm's name is made up here.
 
+import { BUSTLE } from './crowds';
+import type { Plot, Shape } from './plot';
+
+// which words of a place's kind make it a shop: photocopy/facades.py's own
+const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eatery buffet deli sandwich', 'cafe coffee tea bakery ice_cream dessert patisserie donut juice smoothie', 'bar pub brewery wine nightlife lounge cocktail beer',
+  'grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer', 'clothing fashion shoe jewelry boutique apparel department_store accessories', 'salon barber beauty nail spa hair massage tattoo',
+  'bank atm pharmacy drugstore optician optical post_office laundr cleaner', 'store shop book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print', 'hotel hostel theatre cinema gym fitness yoga'].map((s) => s.split(' '));
+export const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
+
+/** How likely a house keeps a shop that the map has not heard of. Where life is lived in the street every other ground floor is one, a roller beside the
+ * next; elsewhere it is those between shops that are known. */
+export function keeping(plot: Plot): (s: Shape) => number {
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), known = plot.living !== 'city' ? [] : (plot.map.place ?? []).filter((s) => {
+    const c = Number(s.props.confidence);
+    return s.kind === 1 && c > 0.55 && s.props['@name'] && (s.props.operating_status ?? 'open') === 'open' && trade(String(s.props.basic_category ?? s.props.category ?? '').toLowerCase()) >= 0;
+  }).map((s) => s.p[0]);
+  return (s) => {
+    if (!lively && known.length < 4) return 0;
+    const p = s.p[0], m = p.length / 2;
+    let x = 0, z = 0, n = 0;
+    for (let i = 0; i < p.length; i += 2) { x += p[i] / m; z += p[i + 1] / m; }
+    for (const q of known) if ((q[0] - x) ** 2 + (q[1] - z) ** 2 < 2025) n++;
+    return lively ? Math.min(0.92, 0.38 + 0.13 * n) : n > 3 ? Math.min(0.6, 0.1 * n) : 0;
+  };
+}
+
 /** kind of shop as facades.py counts them, the map's word for the trade (the goods in the window go by it), and how many there are of it */
 const TRADES: [number, string, number][] = [[0, 'restaurant', 5], [1, 'cafe', 3], [1, 'bakery', 3], [2, 'bar', 2], [3, 'grocery_store', 5], [3, 'butcher_shop', 2], [4, 'clothing_store', 4], [4, 'shoe_store', 2], [4, 'fabric_store', 2], [5, 'hair_salon', 4],
   [6, 'pharmacy', 2], [6, 'optician', 1], [6, 'laundry', 1], [7, 'hardware_store', 2], [7, 'stationery_store', 2], [7, 'mobile_phone_store', 3], [7, 'florist', 1], [7, 'gift_shop', 2]];
@@ -56,6 +82,7 @@ const WORDS: Record<string, string> = {
   id: 'Rumah Makan|Warung Makan|Nasi Goreng|Bakso;Warung Kopi|Es Teh;Roti & Kue;-;Toko Kelontong|Minimarket|Sembako;-;Toko Baju|Busana Muslim;Toko Sepatu;Penjahit|Toko Kain;Pangkas Rambut|Salon;Apotek;Optik;Laundry Kiloan;Toko Bangunan|Toko Listrik;Alat Tulis|Fotokopi;Pulsa & Aksesoris HP|Servis HP;Toko Bunga;Toko Emas|Oleh-Oleh',
   ms: 'Restoran|Nasi Kandar|Kedai Makan;Kopitiam|Kedai Kopi;Kedai Roti|Kek;-;Kedai Runcit|Pasar Mini;-;Butik|Pakaian;Kasut;Kedai Jahit|Tekstil;Kedai Gunting Rambut|Salun;Farmasi;Optik|Cermin Mata;Dobi;Hardware|Kedai Elektrik;Alat Tulis|Buku;Telefon Bimbit;Kedai Bunga;Kedai Emas|Cenderamata',
   tl: 'Carinderia|Eatery|Lechon Manok;Coffee Shop|Milk Tea;Bakery|Bakeshop;Videoke Bar;Sari-Sari Store|Mini Mart|Grocery;Meat Shop;RTW|Boutique;Shoes;Tailoring;Barber Shop|Beauty Salon|Parlor;Botika|Pharmacy;Optical Clinic;Laundry Shop;Hardware|Electrical Supply;School Supplies|Xerox;Cellphone Repair|Load;Flower Shop;Pawnshop|General Merchandise',
+  lo: 'ຮ້ານອາຫານ|ເຝີ;ກາເຟ;ເຂົ້າຈີ່;-;ຮ້ານຂາຍເຄື່ອງ|ມິນິມາກ;-;ເສື້ອຜ້າ;ເກີບ;ຕັດຫຍິບ;ຕັດຜົມ|ເສີມສວຍ;ຮ້ານຂາຍຢາ;ແວ່ນຕາ;ຊັກລີດ;ວັດສະດຸກໍ່ສ້າງ;ເຄື່ອງຂຽນ;ໂທລະສັບ;ດອກໄມ້;ຂອງທີ່ລະນຶກ',
   km: 'អាហារដ្ឋាន|បាយសាច់ជ្រូក;កាហ្វេ;នំប៉័ង;-;ទំនិញចម្រុះ;-;សម្លៀកបំពាក់;ស្បែកជើង;កាត់ដេរ;កាត់សក់|អ៊ុតសក់;ឱសថស្ថាន;វ៉ែនតា;បោកអ៊ុត;គ្រឿងសំណង់;សៀវភៅ;ទូរស័ព្ទ;ផ្កាស្រស់;ហាងមាស',
   ja: '食堂|そば処|ラーメン|居酒屋|定食;喫茶|珈琲;パン|和菓子;スナック|酒場;食料品|酒|青果;精肉店;洋品店|婦人服;靴;呉服|手芸;理容|美容室;薬局;めがね;クリーニング;金物|電器;書店|文具;携帯電話修理;生花店;雑貨|時計',
   ko: '식당|분식|국밥|치킨|삼겹살;커피|카페;베이커리|떡집;호프|포차;슈퍼|마트|과일;정육점;의류|옷가게;신발;수선|커튼;미용실|헤어;약국;안경;세탁소;철물|전기;문구|서점;휴대폰;꽃집;금은방|잡화',
@@ -76,7 +103,7 @@ const SPOKEN: Record<string, string> = {
   DK: 'da', GL: 'da', FO: 'da', NO: 'no', SE: 'sv', FI: 'fi', IS: 'is', PL: 'pl', CZ: 'cs', SK: 'sk', HU: 'hu', RO: 'ro', MD: 'ro', HR: 'hr', BA: 'hr', RS: 'sr', ME: 'sr', SI: 'sl', AL: 'sq', XK: 'sq', EE: 'et', LV: 'lv', LT: 'lt',
   RU: 'ru', BY: 'ru', KZ: 'ru', KG: 'ru', UA: 'uk', BG: 'bg', MK: 'mk', GR: 'el', CY: 'el', TR: 'tr', AZ: 'az', GE: 'ka', AM: 'hy', MN: 'mn',
   MA: 'ar fr', DZ: 'ar fr', TN: 'ar fr', LY: 'ar', EG: 'ar', SD: 'ar', JO: 'ar', PS: 'ar', LB: 'ar fr', SY: 'ar', IQ: 'ar', SA: 'ar en', AE: 'ar en', QA: 'ar en', KW: 'ar en', BH: 'ar en', OM: 'ar en', YE: 'ar', MR: 'ar fr', IL: 'he', IR: 'fa', AF: 'fa',
-  TH: 'th', VN: 'vi', ID: 'id', MY: 'ms zh', BN: 'ms', PH: 'tl', KH: 'km', JP: 'ja', KR: 'ko', CN: 'zh', HK: 'tw', MO: 'tw', TW: 'tw',
+  TH: 'th', VN: 'vi', ID: 'id', MY: 'ms zh', BN: 'ms', PH: 'tl', KH: 'km', LA: 'lo', JP: 'ja', KR: 'ko', CN: 'zh', HK: 'tw', MO: 'tw', TW: 'tw',
 };
 
 /** The board of a shop without a name in that country: what is written there, its kind and the map's word for it. Null where the shop keeps its board blank. `r` gives chances from 0 to 1. */

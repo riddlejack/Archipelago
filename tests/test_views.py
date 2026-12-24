@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from photocopy import views
+from photocopy import build, views
 
 
 def test_views_are_open_dry_and_apart(world):
@@ -107,5 +107,50 @@ def test_a_view_that_people_chose_goes_first(world):
         assert V[0]["name"] != "Test Meadow" and V[-1]["name"] == "Test Meadow"
         world.data["places"] = [dict(here, view=dict(when="2026-06-01T17:00"))]  # an hour alone is no view
         assert views.find(world)[0]["name"] != "Test Meadow"
+    finally:
+        del world.data["places"]
+
+
+def test_somebody_s_own_house_is_seen_from_its_street(world):
+    from photocopy.sources.overture import Feature
+    from shapely import LineString, Point
+    w, had = world, {k: world.data["near"].get(k, []) for k in ("building", "segment")}
+    house = shapely.box(-6, -5, 6, 5)
+    away = lambda k: [f for f in had[k] if f.geom.distance(Point(0, 0)) > 70]
+    w.data["near"]["building"] = [*away("building"), Feature(house, {"class": "house", "height": 7.0})]
+    w.data["near"]["segment"] = [*away("segment"), Feature(LineString([(-60, 24), (60, 24)]), {"subtype": "road", "class": "residential"})]
+    trees = w.data["trees"]
+    w.data["trees"] = trees[np.hypot(trees[:, 0], trees[:, 2]) > 60]
+    try:
+        spot = views._home(w)
+        assert len(spot) == 1
+        _, x, z, yaw, up, _, name = spot[0]
+        assert name == "The house at this spot" and 12 < z < 45 and abs(x) < 25 and up > 0
+        assert abs((yaw - np.degrees(np.arctan2(-x, z)) + 180) % 360 - 180) < 3
+        # a wall of leaves down to the ground before it: one steps aside, or doesn't go there at all
+        row = np.zeros((9, trees.shape[1] if len(trees) else 12), np.float32)
+        row[:, 0], row[:, 2], row[:, 3], row[:, 4] = np.linspace(-16, 16, 9), 12, 7, 2.6
+        row[:, 1] = w.height(row[:, 0], row[:, 2])
+        w.data["trees"] = np.vstack([w.data["trees"], row])
+        hid = views._home(w)
+        assert not hid or abs(hid[0][1]) > 12 or hid[0][2] < 12
+        assert not any(v["name"] == name for v in views.find(w))  # a photo's spot isn't a house that anybody asked for
+    finally:
+        w.data["near"].update(had)
+        w.data["trees"] = trees
+
+
+def test_the_finest_ground_lies_between_who_looks_and_the_place():
+    assert build._lean(512, None) == (0, 0) and np.allclose(build._lean(512, 90), (256, 0))
+    x, z = build._lean(512, 314, (370, 352))  # the Eiffel Tower from the lawns, half a kilometre off
+    assert max(abs(x), abs(z)) <= 256 and max(abs(370 - x), abs(352 - z)) < 300
+
+
+def test_a_skyline_is_looked_at_from_across_the_water(world):
+    la, lo = world.frame.lat, world.frame.lon
+    far = [float(k) for k in world.frame.latlon(1300.0, 0.0)]
+    try:
+        world.data["places"] = [dict(name="Test Skyline", at=[la, lo], within=1400, view=dict(at=far, bearing=270))]
+        assert views.find(world)[0]["name"] == "Test Skyline"
     finally:
         del world.data["places"]

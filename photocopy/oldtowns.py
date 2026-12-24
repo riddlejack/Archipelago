@@ -49,6 +49,9 @@ HOUSES = (
       roof="#c4ab80 #b89f74", roof_skin=STUCCO),
     F("buff brick house", "#c8ac7e #bfa274 #d1b78c #b99b6d", skin=BRICK, trim="#d1b78c #c8ac7e", sash="#5b4030 #7a5a40", accent="#5b4030 #35608a #3f6f8a", fh=3.2, gh=3.6, bay=2.9, ww=1.1, wh=1.5, sill=.7, panes=(2, 2), arch=1, surround=LINTEL, reveal=.18, band=.3, cornice=(.1, .25), shops=.6, sides=.3, ac=.1,
       roof="#c4ad86 #b39c76", roof_skin=STUCCO),
+    # (what bankers and merchants built on the Grande Rue de Pera after the fire of 1870: Paris and Vienna on lots of seven metres)
+    F("pera house", "#cfc4b0 #d8cdb8 #bfae95 #d6bda0 #b9a68c #c9a893 #dcd6c8 #b7b0a2", skin=STUCCO, trim="#e0d7c4 #cfc4b0", sash="#5b4030 #efeadd #3a3f3c", accent="#3f3a34 #35503c #5b4030", fh=3.7, gh=4.8, bay=2.2, ww=1.15, wh=2.3, sill=.4, panes=(2, 3), surround=HOOD,
+      reveal=.22, band=.8, base=.8, cornice=(.55, .7), brackets=True, projecting=.35, balcony=JULIET, balconies=.7, pitched=.3, kind="hipped", pitch=.4, eaves=.15, shops=.95, sides=.25, stain=.35, roof="#a5674a #8a5240 #8d8a84", roof_skin=TILE),
     # --- Britain
     F("bath stone terrace", "#d3b984 #cbb07a #dcc594 #c2a873 #d6be8c", skin=ASHLAR, trim="#dcc594 #d3b984", sash="#f2efe7", accent="#141416 #1d2a3a #17261f #4f1a1a", fh=3.3, gh=3.6, bay=2.1, ww=1.0, wh=1.95, sill=.6, panes=(3, 4), surround=FRAME, reveal=.16, band=.5, base=.4, cornice=(.35, .4), pitched=.9, pitch=.75,
       eaves=.08, chimney=.95, thick=.09, shops=.35, sides=.3, roof="#4b4e54 #55575b #5d5f66", roof_skin=SLATE),
@@ -62,6 +65,9 @@ HOUSES = (
     F("wharf house", "#a5432f #c98a3c #e6dcc4 #b5523a #efe9da #d6a04c #8f3a2c", skin=CLAPBOARD, trim="#efe9da #e6dcc4", sash="#f2efe7", accent="#2f4a3a #5b231d #22303f", fh=2.8, gh=3.1, bay=1.9, ww=.9, wh=1.35, sill=.8, panes=(2, 3), surround=FRAME, reveal=.06, cornice=(0, 0), pitched=1, pitch=1.05, eaves=.3, gable=1, corners=.14,
       shops=.6, sides=.1, roof="#8a4a38 #55585a #7d4634", roof_skin=TILE),
     # --- France, Spain and the south
+    # (the hill villages of the Luberon and the Alpilles: gray and cream limestone out of the hill itself, laid dry or pointed with lime, under pale canal tiles)
+    F("luberon stone", "#c6baa0 #bbae92 #d0c5ab #b1a68c #cabd9f #bdb29a", skin=RUBBLE, trim="#d6ccb4 #cbbfa4", sash="#e8e2d2 #8fa3a0 #7a6a55", accent="#8fa3a0 #7f9aa8 #9aa88a #a5b0a8 #7a6a55", fh=2.8, gh=3.0, bay=3.1, ww=.9, wh=1.35, sill=.8, panes=(2, 3), surround=LINTEL, reveal=.28, shutters=.8,
+      cornice=(.12, .15), pitched=.97, pitch=.32, eaves=.25, gable=.1, chimney=.6, shops=.45, thick=.09, roof="#b8946e #a8825c #c4a27c #b08a66", roof_skin=TILE),
     F("perigord house", "#c9aa70 #bf9f64 #d3b681 #b5965e #d9c08e", skin=RUBBLE, trim="#d9c08e #d3b681", sash="#efe9da #6f5a44 #8f958f", accent="#6f5a44 #5f6f66 #7a4a38 #8f958f", fh=2.9, gh=3.2, bay=2.7, ww=.95, wh=1.5, sill=.7, panes=(2, 3), surround=LINTEL, reveal=.24, shutters=.7, cornice=(.08, .1), pitched=1, pitch=1.15, eaves=.2,
       gable=.35, chimney=.7, shops=.5, sides=.3, roof="#7d6a54 #8a7358 #6f5f4c", roof_skin=SLATE),
     F("sevillian house", "#f0ece2 #efe9da #dcae55 #c4603f #f0ece2 #e6cf9c", skin=STUCCO, trim="#d8a23f #d8a23f #f0ece2 #b5523a", sash="#5b4030 #35503c", accent="#35503c #5b4030", fh=3.3, gh=3.7, bay=2.5, ww=1.0, wh=2.0, sill=.15, panes=(2, 3), surround=FRAME, reveal=.18, band=.35, base=.3, cornice=(.2, .25), balcony=JULIET, balconies=.9,
@@ -105,6 +111,14 @@ HOUSES = (
       eaves=.1, gable=.8, shops=.65, sides=.3, roof=_TILES, roof_skin=TILE),
     F("quebec stone house", "#928c80 #878176 #a59f92 #e3ddd0 #9b9488 #7d776c", skin=RUBBLE, trim="#efece2 #e6e1d4", sash="#f2efe7", accent="#7a2a22 #22405f #2f5a46 #1f1f21", fh=2.9, gh=3.2, bay=2.5, ww=1.0, wh=1.65, sill=.7, panes=(2, 4), surround=FRAME, reveal=.2, shutters=.25, cornice=(.15, .2), pitched=1, pitch=1.15, eaves=.35,
       chimney=.9, shops=.55, sides=.4, roof="#8a3a32 #3f7f6f #55585a #7d4a40 #8f9496", roof_skin=SEAM),
+    # (the Vieux Carre after its fires: plastered brick to the pavement, French doors with green shutters on every floor, and galleries of cast iron over the walk)
+    F("creole townhouse", "#c9a47a #b56a50 #d8cdb0 #a9b09a #c98f70 #e6dcc4 #9a5f4c #bfae8c #d9b98a #a87f6a #cfd0c0", skin=STUCCO, trim="#efece2 #e2dccb", sash="#efece2", accent="#1f3a2c #24483a #17261f #22405f #3a2a20", fh=3.6, gh=4.1, bay=1.95, ww=1.05, wh=2.5, sill=.05, panes=(2, 4), surround=LINTEL,
+      reveal=.16, shutters=.95, cornice=(.3, .5), pitched=.7, pitch=.55, eaves=.25, gable=.5, chimney=.7, gallery=1.9, shops=.55, stain=.4, sides=.12, roof="#6b6660 #55524e #7a5a4a", roof_skin=SLATE),
+    # (the shopping streets that American towns from Berkeley to Tacoma built between the railroad and the war: three to eight floors with wide windows)
+    F("downtown brick", "#8f4f3b #a0614a #7d4636 #b08a68 #c19a74 #94563f", skin=BRICK, trim="#dccfb4 #cdbb99 #e2d9c6", sash="#2b2f30 #4a4038 #e2dfd5", fh=3.7, gh=4.7, bay=2.7, ww=1.65, wh=2.0, sill=.75, panes=(2, 2), surround=LINTEL, reveal=.2, band=.5,
+      cornice=(.5, .75), brackets=True, shops=.92, sides=.3, roof="#8d8a84 #a8a59e #75736f"),
+    F("terracotta block", "#dccfb4 #cdbb99 #e2d9c6 #c7ad8b #d5c2a0 #cfc6b6", skin=STUCCO, trim="#e9e1cf #dccfb4", sash="#2b2f30 #4a4038", fh=3.7, gh=4.9, bay=2.9, ww=1.95, wh=2.1, sill=.7, panes=(3, 2), surround=FRAME, reveal=.24, band=.7, base=.6,
+      cornice=(.6, .85), brackets=True, shops=.92, sides=.3, roof="#8d8a84 #a8a59e #75736f"),
     F("london stucco", "#efe9da #f2eee2 #ebe4d2 #efe9da #f4f1e8 #e6dfcd", skin=STUCCO, trim="#f4f1e8 #efe9da", sash="#f2efe7", accent="#1a1a1c #17261f #1d2a3a #4f1a1a", fh=3.5, gh=3.9, bay=2.3, ww=1.05, wh=2.15, sill=.45, panes=(2, 3), surround=FRAME, reveal=.16, band=.8, base=.9,
       cornice=(.45, .6), brackets=True, balcony=RUNNING, balconies=.7, porch=.8, pitched=.55, kind="mansard", pitch=.7, eaves=.05, chimney=.95, shops=.12, stain=.15, roof="#4b4e54 #55575b #3f4145", roof_skin=SLATE),
 )
@@ -144,7 +158,7 @@ TOWNS = (
     O("in-kochi-fort", ((9.9650, 76.2430, 2.5),), "town", "Fort Kochi", "fort house 1", "fort house 4; painted concrete 1", 0, 3),
     O("lk-galle-fort", ((6.0260, 80.2170, .8),), "town", "the fort of Galle", "fort house 1", "fort house 1", 0, 3),
     # --- North Africa and the Near East
-    O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8925, -5.5660, 1.2)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
+    O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8930, -5.5665, .85)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
     O("ma-essaouira", ((31.5130, -9.7700, 1.5), (35.7870, -5.8120, .7), (36.7870, 3.0600, .7)), "town", "the white harbours of the Maghreb", "medina white 1", "medina white 1", 7.0, 5),
     O("tn-sidi-bou-said", ((36.8700, 10.3430, 1.2), (36.3960, 10.6140, 1.5)), "town", "Sidi Bou Said", "white and blue house 1", "white and blue house 1", 0, 3),
     O("tz-zanzibar", ((-6.1620, 39.1880, 1.6), (-2.2700, 40.9020, 1.0)), "town"),
@@ -164,6 +178,7 @@ TOWNS = (
     O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0), (51.5330, 9.9350, .75), (51.9060, 10.4270, .9), (50.8090, 8.7700, .6), (51.8340, 10.7850, .9), (51.4160, 9.6520, .6), (51.8170, 9.8680, .6), (48.5200, 9.0550, .6), (48.7420, 9.3070, .6), (49.1120, 9.7370, .6)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
     O("at-salzburg", ((47.8000, 13.0450, 2.2), (47.2680, 11.3930, 1.5), (47.0710, 15.4380, 1.5)), "city", "Salzburg", "town of the middle 1", "town of the middle 5; gruenderzeit 1", 10.0, 5),
     O("ro-transylvania", ((46.2190, 24.7920, 3.0), (45.7980, 24.1520, 3.0), (45.6410, 25.5890, 3.0))),
+    O("fr-luberon", ((43.9115, 5.2003, 1.6), (43.8235, 5.3070, 1.0), (43.8330, 5.2050, 1.0), (43.8320, 5.2735, .7), (43.7440, 4.7953, .8), (43.6965, 7.1215, .7), (43.7280, 7.3615, .7)), "town", "the stone villages of the hills of Provence", "luberon stone 1", "luberon stone 1", 7.0),
     O("fr-sarlat", ((44.8900, 1.2160, 12.0), (44.8000, 1.6180, 5.0), (44.4480, 1.4410, 2.0)), "town", "the golden stone of Perigord", "perigord house 1", "perigord house 1", 7.0),
     # --- Spain, Italy, the islands
     O("es-sevilla", ((37.3860, -5.9920, 3.5), (37.8790, -4.7790, 1.5)), "city", "Seville", "sevillian house 4; andalusian white 2", "sevillian house 6; spanish town 1", 8.0, 5),
@@ -204,6 +219,10 @@ TOWNS = (
     # (London's great estates of the 1840s in cream stucco, with a red brick later on; then the West End and the City, offices in white Portland stone)
     # (Poland's mill city is all tenements of the 1870s to 1910s, three to five high floors under heavy cornices)
     O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "gruenderzeit 6; town of the middle 1; stalinka .5", "gruenderzeit 9; town of the middle .7; modern infill .5", 6.0, 12, True),
+    O("tr-pera", ((41.0320, 28.9765, 1.2),), "city", "the Grande Rue de Pera", "pera house 5; painted concrete 1", "pera house 9; painted concrete 1; modern infill .5", 7.0, 12, True),
+    O("us-vieux-carre", ((29.9588, -90.0650, .85),), "city", "the Vieux Carre", "creole townhouse 1", "creole townhouse 9; rowhouse brick 1", 7.0, 6, True),
+    O("us-west-downtown", ((37.8705, -122.2680, .8), (37.8050, -122.2705, 1.1), (37.3350, -121.8895, .7), (37.4455, -122.1615, .5), (38.5795, -121.4935, 1.0), (45.5200, -122.6765, 1.0), (47.2530, -122.4390, .7), (47.6015, -122.3335, .5)), "city",
+      "the old downtowns of the West Coast", "downtown brick 4; terracotta block 1; postwar brick .5", "downtown brick 4; terracotta block 4; brick loft 1; modern infill .5; postwar brick .4", 10.0, 14, True),
     O("gb-stucco-london", ((51.4968, -.1545, .75), (51.4893, -.1420, .7), (51.4955, -.1800, 1.1), (51.5135, -.1850, 1.1), (51.5290, -.1480, .6)), "city", "the stucco squares of London", "london stucco 5; red london brick 2; london stock 2",
       "london stucco 5; red london brick 3; london stock 1; portland stone .5", 6.0, 12, True),
     O("gb-central-london", ((51.5110, -.1420, 1.9), (51.4985, -.1300, 1.1), (51.5140, -.0880, 1.4), (51.5150, -.1130, 1.3)), "city", "central London", "london stock 4; portland stone 2; red london brick 2; london stucco 1",

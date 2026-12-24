@@ -32,8 +32,8 @@ export function framing(plot: Plot, screens: [number[][], number][], sun: { alt:
   }
   for (const [n, [p, h]] of screens.entries()) for (let i = 1; i < p.length; i++) put([p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], h, `wall ${n}`, 0.07]);
 
-  const cover = (v: Stand): Map<string, [number, number, number]> => {
-    const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), tilt = (v.pitch * Math.PI) / 180, sum = new Map<string, [number, number, number]>(), eye = plot.ground(v.x, v.z) + 1.62;
+  const cover = (v: Stand): Map<string, [share: number, may: number, front: number, close: number]> => {
+    const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), tilt = (v.pitch * Math.PI) / 180, sum = new Map<string, [number, number, number, number]>(), eye = plot.ground(v.x, v.z) + 1.62;
     const near = [...faces.near(v.x + ux * 38, v.z + uz * 38, 46)];
     for (let k = 0; k < COLS; k++) {
       const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t; // (one step along this is one metre deep into the picture)
@@ -49,9 +49,10 @@ export function framing(plot: Plot, screens: [number[][], number][], sun: { alt:
       for (const [u, f] of met.sort((p, q) => p[0] - q[0]).slice(0, 5)) {
         const g = plot.ground(v.x + dx * u, v.z + dz * u) - eye, at = (y: number): number => Math.max(-HALF, Math.min(HALF, Math.tan(Math.atan(y / u) - tilt))), foot = Math.max(low, at(g)), top = at(g + f[4]);
         if (top <= foot) continue;
-        const s = sum.get(f[5]) ?? [0, f[6], 0], part = (top - foot) / (2 * HALF * COLS);
+        const s = sum.get(f[5]) ?? [0, f[6], 0, 0], part = (top - foot) / (2 * HALF * COLS);
         s[1] = Math.max(s[1], f[6]);
         s[0] += part;
+        if (u < 5) s[3] += part;
         if (f[6] === SHOPPING) s[2] += part * (lit(f, v.x + dx * u, v.z + dz * u, -dx, -dz) ? 1 : 0.5);
         sum.set(f[5], s); low = top;
       }
@@ -81,7 +82,8 @@ export function framing(plot: Plot, screens: [number[][], number][], sun: { alt:
   return {
     walls: (v) => {
       let bad = 0, sheds = 0;
-      for (const [share, may] of cover(v).values()) { bad += Math.max(0, share - may); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); }
+      // (even a shop window is too much when it stands at one's shoulder)
+      for (const [share, may, , close] of cover(v).values()) { bad += Math.max(0, share - may, 0.8 * (close - 0.15)); if (may > 0.07 && may < 0.13) sheds += Math.min(share, may); }
       return bad + Math.max(0, sheds - 0.14); // (nor one shed beside another)
     },
     sight: (v) => {

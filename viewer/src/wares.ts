@@ -2,6 +2,7 @@
 // from what the shop sells (goods.ts), how much of it from the country. It stands against the wall, beside the door, and leaves the way by free.
 import * as THREE from 'three/webgpu';
 import type { Buildings } from './facade';
+import { SHUT, lot, rollers } from './openings';
 import { Things } from './doings-gear';
 import { crate, gear, heap, weave, type Gear, type Soft } from './doings-props';
 import { sells } from './goods';
@@ -118,7 +119,7 @@ type Ware = keyof typeof WARES;
 const OUT: Record<string, Ware[]> = {
   grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail'], shoes: ['table'], chemist: ['board'], books: ['table', 'table', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
   fabrics: ['bolts', 'bolts', 'table'], general: ['table', 'table', 'plastics'], luggage: ['table'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
-}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['baskets', 'cases'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'] };
+}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'] };
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 const share = (s: Record<string, number>, cc: string, or: number): number => { for (const k in s) if (k.includes(cc)) return s[k]; return or; };
 const MUCH: Record<string, number> = {
@@ -136,14 +137,14 @@ export class Wares {
 
   /** `free`: a spot on the pavement with nothing on it. `take`: something stands there now. */
   constructor(doc: WorldDoc, b: Buildings, ground: (x: number, z: number) => number, free: (x: number, z: number, r: number) => boolean, take: (x: number, z: number, r: number) => void) {
-    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4));
+    const R = b.rows, B = doc.buildings!, cc = (doc.place.cc ?? '').toUpperCase(), first = B.shop_row ?? 0, much = share(MUCH, cc, 0.3), open = much > 0.8, east = /^(JP|KR|CN|TW|HK|MO)$/.test(cc), year = Number(doc.time.utc.slice(0, 4)), [down] = rollers(doc);
     for (let r = 0; r < first; r++) {
       const o = r * 16, code = Math.round(R[o + 7]), L = R[o + 1];
       if (code < 0 || code % 4 !== 3 || (code >> 2) % 4 !== 1 || L < 3) continue;
       const many = Math.max(1, code >> 5), wide = L / many, dx = R[o + 14], dz = R[o + 15], foot = R[o + 2];
       for (let i = 0; i < many; i++) {
         const id = Math.round(R[o + 11]) - first + i, shop = B.shops[id];
-        if (!shop || wide < 2.9) continue;
+        if (!shop || wide < 2.9 || lot(SHUT + i, 0, r) >= 1 - down) continue; // (nothing stands before a roller that is down)
         const mid = (i + 0.5) * wide, mx = R[o + 12] + dx * mid, mz = R[o + 13] + dz * mid;
         if (Math.max(Math.abs(mx), Math.abs(mz)) > 480) continue;
         const seed = Math.abs(Math.round(mx * 31) * 131 + Math.round(mz * 37)) % 9999991, said = `${shop.n ?? ''} ${shop.t ?? ''}`, sold = sells(shop, id), eats = shop.k < 3;
@@ -161,7 +162,7 @@ export class Wares {
           if (year < 1965 && (w === 'plastics' || w === 'cases' || w === 'few')) w = 'baskets';
           const s = u + (hash(seed + k, 7) - 0.5) * 0.1, off = 0.12 + 0.1 * hash(seed + k, 8) + (w === 'board' ? 0.5 : 0), at = (out: number, v = 0): [number, number] => [mx + dx * (s + v) - dz * out, mz + dz * (s + v) + dx * out];
           // somebody must still get by, and nothing stands on a step
-          const [x, z] = at(off), y = ground(...at(off + 0.4));
+          const [x, z] = at(off), y = Math.min(...[[0.1, -0.5], [0.1, 0.5], [0.4, 0], [0.75, -0.5], [0.75, 0.5]].map(([q, v]) => ground(...at(off + q, v)))) - 0.01; // (it stands on the lowest of its corners, never over it)
           if (Math.abs(y - foot) > 0.45 || ![[0.45, -0.5], [0.45, 0.5], [0.8, 0], [1.7, 0]].every(([q, v]) => free(...at(off + q, v), 0.1))) return;
           if (Math.abs(ground(...at(off + 0.4, -0.55)) - ground(...at(off + 0.4, 0.55))) > 0.12) return;
           const yaw = Math.atan2(-dz, dx) + (w === 'board' ? (hash(seed, 9) < 0.5 ? 1.2 : 0.3) : (hash(seed + k, 9) - 0.5) * 0.08);

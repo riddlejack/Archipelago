@@ -263,6 +263,69 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     return sorted(out, key=lambda r: -r[0])[:3]
 
 
+HOMES = {"house", "detached", "semi", "semidetached_house", "terrace", "bungalow", "residential", "cabin", "farm", "static_caravan", "villa"}
+
+
+def _home(w) -> list[tuple]:
+    """The very house whose spot was given, seen from the street before it, as one shows somebody where one lives. It goes before plain looks, not before great ones."""
+    import shapely
+    from shapely import Point
+    here, near = Point(0, 0), w.data["near"].get("building", [])
+    q = [(f.geom.distance(here), i) for i, f in enumerate(near) if 40 < f.geom.area < 2500 and f.geom.geom_type == "Polygon" and float(f.props.get("height") or 0) < 40]
+    if not q:
+        return []
+    d, i = min(q)
+    home = near[i]
+    if d > (15 if home.props.get("class") in HOMES or home.props.get("subtype") == "residential" else 1):
+        return []
+    n = max(int(home.geom.exterior.length / 1.5), 12)
+    ring = np.array([home.geom.exterior.interpolate(k / n, normalized=True).coords[0][:2] for k in range(n)])
+    c = np.array(home.geom.centroid.coords[0][:2])
+    high = max(float(home.props.get("height") or 0), float(w.height(*c, "top")[0] - w.height(*c)[0]), 3.0)
+    spots = []
+    for f in w.data["near"].get("segment", []):
+        if f.props.get("subtype") != "road" or f.geom.distance(home.geom) > 45 or surface.raised(f):
+            continue
+        way, half = f.props.get("class") not in ("footway", "path", "steps", "cycleway", "service"), surface.width_of(f) / 2
+        for at in np.arange(0, f.geom.length, 3.0):
+            a, b = (np.array(f.geom.interpolate(min(at + k, f.geom.length)).coords[0][:2]) for k in (0, 1))
+            if home.geom.distance(Point(*a)) < 48 and np.hypot(*(b - a)) > .1:
+                r = np.array([a[1] - b[1], b[0] - a[0]]) / np.hypot(*(b - a))
+                spots += [(*(a + r * k * (half + 1.5)), way) for k in ((1, -1) if way else (0,))]
+    T = w.data.get("trees")
+    T = T[np.hypot(T[:, 0] - c[0], T[:, 2] - c[1]) < 80] if T is not None and len(T) else np.zeros((0, 12))
+    low = T[:, 1] + T[:, 3] * np.where(T[:, 3] > 8, .28, .1)  # where a crown begins: one sees a house under those of the street's trees
+    others = shapely.union_all([f.geom.buffer(-.3) for f in near if f is not home and f.geom.distance(home.geom) < 60])
+    best = None
+    for x, z, way in spots:
+        at = Point(x, z)
+        far = home.geom.distance(at)
+        if not 8 < far < 45 or not w.grids[0].contains(x, z, 60) or others.distance(at) < 1 or len(T) and (np.hypot(T[:, 0] - x, T[:, 2] - z) < np.where(low - T[:, 1] < 2.5, T[:, 4] + .3, 1.2)).any():
+            continue
+        y = float(w.height(x, z)[0]) + EYE
+        to = math.degrees(math.atan2(c[0] - x, z - c[1]))
+        up = math.degrees(math.atan2(high * .5 + float(w.height(*c)[0]) - y, far + 4))
+        if up > 25:
+            continue
+        front = ring[np.hypot(*(ring - (x, z)).T) < far + 5]  # what faces one, not its far side
+        free = ~shapely.intersects(others, shapely.linestrings([[(x, z), k] for k in front]))
+        wide = float(np.ptp([(math.degrees(math.atan2(k[0] - x, z - k[1])) - to + 180) % 360 - 180 for k in front])) if len(front) > 1 else 0
+        way_to = front - (x, z)
+        long = np.hypot(*way_to.T)
+        t = np.clip((T[:, 0, None] - x) * way_to[:, 0] + (T[:, 2, None] - z) * way_to[:, 1], 0, None) / long**2  # how far along each line of sight a tree stands
+        off = np.hypot(x + t * way_to[:, 0] - T[:, 0, None], z + t * way_to[:, 1] - T[:, 2, None])
+        seen = []
+        for h in (.3, .6, .9):
+            line = y + t * (w.height(front[:, 0], front[:, 1]) + h * high - y)
+            leaves = (off < T[:, 4, None] * .85) & (line > low[:, None]) & (line < (T[:, 1] + T[:, 3])[:, None])
+            seen.append(free & ~((t < 1) & (leaves | (off < .25))).any(0))
+        seen = float(np.mean(seen))
+        v = seen + .4 * min(wide / 45, 1) + 2 * way - .25 * abs(far - 18) / 18
+        if seen > .2 and (best is None or v > best[0]):
+            best = v, x, z, to % 360, up + 3, None, home.name or "The house at this spot"
+    return [(4.6, *best[1:])] if best else []
+
+
 def _name(w, yaw, water, f, held: float = 0) -> str:
     """What the look is of: a named summit or building in the middle of it, else the water, else only the way it faces."""
     best, (x, y, z) = None, f.eye
@@ -306,11 +369,12 @@ def told(w) -> tuple[list[dict], list[dict]]:
             continue
         x, z = (float(k) for k in w.frame.xz(*v.get("at", q["at"])))
         r = math.hypot(x, z)
-        if not w.grids[0].contains(x, z, 10):
+        own = math.hypot(*w.frame.xz(*q["at"])) < q["within"]
+        if not w.grids[own].contains(x, z, 10):  # (a skyline is looked at from across the water, past the finest ground)
             continue
         y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
         one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True)
-        if math.hypot(*w.frame.xz(*q["at"])) < q["within"]:
+        if own:
             here.append(one)
         elif r < 380:
             by.append(one)
@@ -356,14 +420,16 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
-    for v, x, z, yaw, up, _, name in _falls(w, reach) + _bridges(w, stood, reach) + _sights(w, stood, reach):
+    own = _home(w) if w.data.get("asked") else []
+    home = own[0][-1] if own else None
+    for v, x, z, yaw, up, _, name in _falls(w, reach) + _bridges(w, stood, reach) + _sights(w, stood, reach) + own:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((v, x, z, yaw, 0.0, up, (name or ("The waterfall" if up > 0 and not w.data.get("bridges") else "The bridge"),)))
     rows.sort(key=lambda r: -r[0])
     out, names = [], set()
     for v, x, z, yaw, wet, level, f in rows:
-        if out and v < out[0]["score"] - 1.1:
+        if out and v < max((o["score"] for o in out if o["name"] != home), default=v) - 1.1:
             break
         if any(math.hypot(x - o["x"], z - o["z"]) < 90 and _between(yaw, o["yaw"]) < 80 or math.hypot(x - o["x"], z - o["z"]) < 25 for o in out):
             continue
