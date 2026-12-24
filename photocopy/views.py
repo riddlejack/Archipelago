@@ -369,11 +369,12 @@ def told(w) -> tuple[list[dict], list[dict]]:
             continue
         x, z = (float(k) for k in w.frame.xz(*v.get("at", q["at"])))
         r = math.hypot(x, z)
-        if not w.grids[0].contains(x, z, 10):
+        own = math.hypot(*w.frame.xz(*q["at"])) < q["within"]
+        if not w.grids[own].contains(x, z, 10):  # (a skyline is looked at from across the water, past the finest ground)
             continue
         y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
         one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True)
-        if math.hypot(*w.frame.xz(*q["at"])) < q["within"]:
+        if own:
             here.append(one)
         elif r < 380:
             by.append(one)
