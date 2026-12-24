@@ -207,9 +207,11 @@ def naip(frame: Frame, grid: Grid, patience: float = 20) -> np.ndarray | None:
             raise net.Unavailable("the aerial picture server is too slow just now")
     ex = ThreadPoolExecutor(4)
     try:
-        parts += ex.map(part, todo[len(parts):])
+        parts += ex.map(part, todo[len(parts):], timeout=90)  # some days it takes the question and never answers
+    except TimeoutError:
+        raise net.Unavailable("the aerial picture server is too slow just now") from None
     finally:
-        ex.shutdown(cancel_futures=True)
+        ex.shutdown(wait=False, cancel_futures=True)
     im = np.concatenate([np.concatenate(parts[j * n:j * n + n], 1) for j in range(n)]).astype(np.float32) / 255
     if im.std() < 0.01:
         return None

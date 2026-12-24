@@ -548,15 +548,15 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     }).ElseIf(stuff.equal(GLAZING), () => { // the skin of an office tower: tall sheets of glass between thin bars, a floor to a row, blinds down behind some of them
       const each = max(size, 0.4).toVar(), w = max(abs(dFdx(arc)), abs(dFdy(arc))).max(1e-4).toVar(), wy = max(abs(dFdx(p.y)), abs(dFdy(p.y))).max(1e-4).toVar(), x = arc.div(each).toVar(), storey = 3.8, y = p.y.div(storey).toVar();
       const id = h2(floor(x), floor(y)).toVar(), id2 = h1(id.mul(71.3)).toVar(), s1 = smoothstep(each.mul(0.9), each.mul(0.2), w).toVar(), s2 = smoothstep(storey * 0.9, storey * 0.2, wy).toVar();
-      const bars = max(line(off(arc, each), 0.035, w).mul(s1), line(off(p.y, storey), 0.06, wy).mul(s2)).clamp(0, 1).toVar(), slab = smoothstep(0.80, 0.84, fract(y)).mul(s2).toVar();
+      const bars = max(line(off(arc, each), 0.035, w).mul(s1), line(off(p.y, storey), 0.06, wy).mul(s2)).clamp(0, 1).toVar(), slab = mix(float(0.18), smoothstep(0.80, 0.84, fract(y)), s2).toVar();
       const look = normalize(cameraPosition.sub(p)), facing = abs(dot(look, n)).clamp(0, 1), glance = oneMinus(facing).pow(5).toVar();
-      const blind = step(0.72, id2).mul(step(fract(y).oneMinus(), id.mul(0.7).add(0.2))).mul(s1).toVar();
-      // it is a mirror first: what it gives back of the sky, tinted, and a little of the rooms
+      const blind = mix(float(0.15), step(0.72, id2).mul(step(fract(y).oneMinus(), id.mul(0.7).add(0.2))), s1.mul(s2)).toVar();
+      // seen square on it gives back a third of the sky and lets one see the floors behind it; along the wall it is a mirror
       // coated glass takes most of the blue out again, or a tower would be bluer than the sky it stands before
       const grey = dot(tone, vec3(0.2126, 0.7152, 0.0722)).toVar();
-      col.assign(mix(mix(vec3(grey), tone, 0.35).mul(vec3(0.55, 0.51, 0.44)), vec3(1), glance)); metal.assign(1);
-      const room = max(blind.mul(0.8), slab).mul(0.5).mul(oneMinus(glance)).toVar();
-      col.assign(mix(col, tone.mul(0.55), room)); metal.assign(oneMinus(room.mul(0.7)));
+      col.assign(mix(mix(vec3(grey), tone, 0.35).mul(vec3(0.42, 0.40, 0.36)).mul(id2.mul(0.3).mul(s1).mul(s2).add(0.85)), vec3(1), glance)); metal.assign(mix(float(0.84), float(1), glance));
+      const room = max(blind.mul(0.8), slab).mul(0.75).mul(oneMinus(glance)).toVar();
+      col.assign(mix(col, tone.mul(0.45), room)); metal.assign(metal.mul(oneMinus(room.mul(0.8))));
       rough.assign(mix(float(0.05), float(0.35), room));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.010).mul(s1).mul(s2)); // no two sheets hang quite alike
       col.assign(mix(col, vec3(0.30, 0.32, 0.34), bars.mul(0.8))); metal.assign(mix(metal, float(0.6), bars)); rough.assign(mix(rough, float(0.45), bars));

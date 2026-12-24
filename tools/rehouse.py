@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from photocopy import build, bundle, facing, spans, touches  # noqa: E402
+from photocopy import build, bundle, facing, skyline, spans, touches  # noqa: E402
 from photocopy.__main__ import load  # noqa: E402
 
 
@@ -26,6 +26,8 @@ def main(a: Path, b: Path, parts: bool = False, places: list[str] | None = None)
         said = [t for f in places for t in json.loads(Path(f).read_text())["touches"] if "house" in t]
         w.data["touches"] = [t for t in w.data.get("touches") or [] if "house" not in t] + said
         print(f"{len(said)} houses told by {', '.join(places)}" if touches.houses(w) else "nothing said there is about a house here")
+    if "giants" not in w.data:
+        w.data["giants"] = skyline.giants(w)
     build.restand(w)
     facing.dress(w, doc, W.out)
     for f in a.glob("build_*"):

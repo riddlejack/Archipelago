@@ -110,7 +110,7 @@ def rounded(poly) -> bool:
 
 def from_parts(j, parts: list, guess: float) -> list[Mass]:
     """What the map's own three-dimensional parts say. `parts` is [(tags, outline)]."""
-    out, ground = [], j.ground
+    out, lit, ground = [], [], j.ground
     total = j.tags.get("height") or guess
     tallest = max([q.get("height") or 0 for q, _ in parts] + [total])
     for q, poly in parts:
@@ -163,6 +163,11 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             m = shed(poly, foot, eave, rise, n, **k)
         else:
             m = flat(poly, foot, top, **k)
+        # a little dome over a great one is its lantern's roof, whatever the map leaves open under it
+        if m.role == "drum" and poly.area < 60 and (below := [t.get("height") or 0 for t, b in parts if t.get("roof_shape") in ("dome", "onion") and b.area > 3 * poly.area and b.contains(poly.centroid) and (t.get("height") or 0) <= lo + 1]):
+            if lo - max(below) < 10:
+                m.role, m.foot = "lantern", ground + max(below)
+                lit.append(m)
         # what part it plays: slim and higher than what is round it, a tower; round on top of others, a drum
         if m.role == "body":
             slim = (h - lo) / max(side, 0.5)
@@ -175,6 +180,9 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
             elif lo > 2.5 and h - lo - rise < 5.5 and m.kind == FLAT:
                 m.role = "deck"
         out.append(m)
+    for m in lit:  # and the thin posts round it are its columns, not crosses
+        round_ = [q for q in out if q.role == "pole" and q.poly.distance(m.poly) < 1]
+        out = [q for q in out if len(round_) < 4 or not any(q is t for t in round_)]
     # what of the outline no part stands on is a plain body
     grounded = [m.poly.buffer(0.3) for m in out if m.foot < ground + 1 and m.role != "column"]
     decks = [m.poly.buffer(0.3) for m in out if m.role == "deck" or m.foot >= ground + 1]
