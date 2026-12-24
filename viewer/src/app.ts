@@ -41,6 +41,7 @@ import { makeFinish, type Finish } from './finish';
 import { nearLamps } from './glint';
 import { sparing } from './lets';
 import { plainMips } from './mips';
+import { sentAfter } from './buffers';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -144,6 +145,7 @@ export class App {
     this.follows = followers(this.renderer);
     slim(this.renderer);
     sparing(this.renderer);
+    sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;

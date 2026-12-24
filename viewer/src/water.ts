@@ -930,9 +930,17 @@ out.assign(vec3(e.at, 1));
     }
   }
 
+  /** from where it was last asked whether water is in view, and for how many frames that will do */
+  private readonly looked = { left: 0, e: new THREE.Vector3(1e9, 0, 0), x: 0, y: 0, z: 0, wide: 0 };
   /** Before anything chooses what to draw (mirror.ts). */
   plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean, all = false): void {
-    const seen = this.inView(camera);
+    // a town has thousands of pieces, and what fills the picture is much the same a few frames on, unless one looks elsewhere
+    const at = this.looked, M = camera.matrixWorld.elements, e = camera.position;
+    if (still || at.left-- <= 0 || at.e.distanceToSquared(e) > 1 || M[8] * at.x + M[9] * at.y + M[10] * at.z < 0.9995 || at.wide !== camera.projectionMatrix.elements[0]) {
+      at.left = 3; at.e.copy(e); at.x = M[8]; at.y = M[9]; at.z = M[10]; at.wide = camera.projectionMatrix.elements[0];
+      this.inView(camera);
+    }
+    const seen = this.mirrored;
     this.glass.plan(camera, ready && this.meshes.length && (all || seen) ? this.lies ?? this.level(camera.position) : null, still);
   }
 
