@@ -135,6 +135,22 @@ export function rollers(doc: WorldDoc): [number, number, number, number] {
   return [cc && (hour < 9 || hour >= (bright ? 23 : 20)) ? Math.min(0.7, share + 0.25) : bright ? Math.min(share, 0.04) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc), bright ? 0.06 : 0.28];
 }
 
+/** What the fronts of shops are, as shares of a street: open to the street over a counter, with no glass; an opening in a wall of plaster or stone, no wider than it has
+ *  to be; a wooden window of many small panes; glazed doors that slide past each other. The rest is plate glass from pier to pier, as in America. */
+export function fronts(doc: WorldDoc): [open: number, walled: number, small: number, sliding: number] {
+  const cc = (doc.place.cc ?? '').toUpperCase(), of = (list: string): boolean => cc.length === 2 && list.includes(cc);
+  if (of('IN PK BD LK NP KH LA MM NG KE GH TZ UG ET SN CI CM ML BF BJ TG MZ ZM MW RW MG AO CD SD YE AF HT')) return [0.62, 0.12, 0, 0];
+  if (of('TH VN ID PH MY')) return [0.5, 0.05, 0, 0.05];
+  if (of('MA DZ TN EG LY IR IQ SY JO TR LB PS')) return [0.35, 0.3, 0, 0];
+  if (of('BR MX PE CO EC BO PY VE GT HN NI SV CU DO')) return [0.38, 0.3, 0, 0];
+  if (of('CN HK TW MO')) return [0.3, 0, 0, 0.15];
+  if (of('JP KR')) return [0.08, 0, 0, cc === 'JP' ? 0.5 : 0.25];
+  if (of('GB IE')) return [0, 0.08, 0.42, 0];
+  if (of('IT GR ES PT HR ME AL MT CY AR UY CL')) return [0.02, 0.6, 0, 0];
+  if (of('DE AT CH CZ PL HU SI SK RO BG RS BA MK UA BY LT LV EE RU GE AM NL BE LU DK SE NO FI IS')) return [0, 0.5, 0.06, 0];
+  return cc === 'FR' ? [0.01, 0.2, 0.1, 0] : [0, 0.03, cc === 'US' || cc === 'CA' ? 0.05 : 0.02, 0];
+}
+
 /** Which leaves of a window's shutters are shut: the left, the right. facade.ts has the same sums. */
 export function shutLeaves(w: Wall, bay: number, floor: number, by: number): [boolean, boolean] {
   const who = lot(bay + 211, floor, w.row);
