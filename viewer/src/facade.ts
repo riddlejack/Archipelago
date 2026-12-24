@@ -982,7 +982,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const real1 = mirrored(p, backS, n, yg).toVar(), bays = mix(mix(float(1), float(0.10), paneS), float(0.78), smoothstep(0.5, 1.8, wideS)), known1 = real1.w.mul(day);
             emit.addAssign(mix(madeUp, real1.rgb.mul(bays).mul(oneMinus(shareS)) /* (near the eye the probe mirrors them already: twice was milk) */, known1).mul(facing.mul(0.9).add(0.13)).mul(g2).mul(oneMinus(openF)).mul(oneMinus(steelD)).mul(oneMinus(stuck)));
             // no roller is wider than one person can pull: a broad front shuts with several, side by side between posts
-            const rollW = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(3)), 1)).toVar(), toPost = abs(abs(fract(sx.sub(0.2).div(rollW)).sub(0.5)).sub(0.5)).mul(rollW).toVar(), postR = smoothstep(0.055, 0.045, toPost), besideR = smoothstep(0.10, 0.05, toPost).mul(oneMinus(postR));
+            const rollW = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(3.4).add(0.6)), 1)).toVar(), toPost = abs(abs(fract(sx.sub(0.2).div(rollW)).sub(0.5)).sub(0.5)).mul(rollW).toVar(), postR = smoothstep(0.055, 0.045, toPost), besideR = smoothstep(0.10, 0.05, toPost).mul(oneMinus(postR));
             const steel2 = mix(mix(vec3(0.30, 0.30, 0.29), hue.add(0.04), step(0.55, h1(sr.add(47)))).mul(grime.mul(0.5).add(0.68)), paintC, painted.mul(0.94)).mul(rib2.mul(0.35).add(0.72)).mul(smoothstep(-0.15, 0.9, yg.add(grime.mul(0.5))).mul(0.4).add(0.6)).mul(oneMinus(besideR.mul(0.45))).toVar();
             steel2.assign(mix(steel2, vec3(0.36, 0.36, 0.35), postR));
             col.assign(mix(col, steel2, roll)); rough.assign(mix(rough, float(0.55), roll)); metal.mulAssign(oneMinus(roll)); emit.mulAssign(oneMinus(roll));
