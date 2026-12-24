@@ -148,11 +148,14 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
   mat.colorNode = Fn(() => {
     const p = vec3(skin.at).toVar(), n = normalize(nk.xyz).toVar(), dist = length(p.sub(cameraPosition)).toVar();
     // far off the mesh is coarser than the survey, which then says how the rock is cut up
-    const open = float(1).toVar();
+    const open = float(1).toVar(), ledge = float(0).toVar();
     if (finer) {
-      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(d.blocks ? 0.15 : 0.8)); // (the faces of its blocks are the mesh's own)
+      // (The faces of its blocks are the mesh's own. In layered land the slopes between the walls are part of the mesh too, and have ledges far thinner than its steps.)
+      const ours = d.blocks ? (afar?.column ? smoothstep(0.42, 0.62, n.y).mul(0.75).add(0.15) : float(0.15)) : float(0.8);
+      const known = finer.lay(p.xz, n, open, finer.within(p.xz).mul(smoothstep(250, 900, dist)).mul(ours));
       open.assign(known.sky);
       n.assign(known.n);
+      ledge.assign(known.ledge);
     }
     if (d.blocks) {
       // Its blocks end in flat faces and hard edges. The mesh has a corner every metre or two and turns softly from one to the next: a lip was a smudge five metres wide
@@ -206,8 +209,8 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     n.assign(normalize(S ? n.add(real.tilt.mul(real.on)) : n));
     // (no joint is seen through turf, and the survey's colour tells where that lies; the flat of a ledge is painted as the slope is: `_paint` in photocopy/cliffs.py)
     const seenBy = paint.rgb.mul(paint.rgb).toVar(), turf = smoothstep(0.08, 0.24, seenBy.g.sub(max(seenBy.r, seenBy.b)).div(max(seenBy.g, 0.01))).toVar();
-    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.68).div(0.18).clamp(0, 1).oneMinus() : float(1),
-      S ? real.on.oneMinus() : afar.column ? smoothstep(0.96, 0.86, normalize(nk.xyz).y) : float(1), true);
+    const far = afar?.read(p, n, skin.gk.w.mul(63.5), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.68).div(0.18).clamp(0, 1).oneMinus().max(ledge) : float(1),
+      S ? real.on.oneMinus() : afar.column ? smoothstep(0.96, 0.86, normalize(nk.xyz).y).max(ledge) : float(1), true);
     // and between its blocks, where a photograph does not show them already
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
     const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, S ? real.on.mul(0.25).oneMinus() : float(1), d.dip, gk ?? faces, laid.open.mul(paint.a)) : null;
@@ -222,7 +225,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const hollow = (G ? pow(max(shade, 0.02), smoothstep(3, 45, dist).mul(0.7).add(0.3)) : paint.a).mul(open.mul(0.6).add(0.4)).mul(S ? mix(float(1), real.open, real.on.mul(0.8)) : 1);
     const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).toVar();
     if (afar?.column && sun) { // a ledge gathers what falls from the wall above it, and brush roots in that
-      const lies_ = smoothstep(0.74, 0.86, faces.y).toVar(), off = smoothstep(80, 200, dist).toVar();
+      const lies_ = smoothstep(0.74, 0.86, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
       const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.9)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(fell.tint.mul(b.tint));
       col.assign(mix(col, vec3(...afar.brush.colour).mul(b.lit), b.on));

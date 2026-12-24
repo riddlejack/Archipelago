@@ -1,6 +1,6 @@
 // Which way the ground faces, finer than its mesh: pictures made by photocopy/relief.py where the survey knows more than a ring holds.
 import * as THREE from 'three/webgpu';
-import { abs, dFdx, dFdy, length, max, mix, normalize, oneMinus, smoothstep, texture, vec2, vec3 } from './nodes';
+import { abs, dFdx, dFdy, float, length, max, mix, normalize, oneMinus, smoothstep, texture, vec2, vec3 } from './nodes';
 import type { Ring, Source, WorldDoc } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -20,12 +20,12 @@ export interface ReliefDoc {
 }
 
 export class Relief {
-  private constructor(readonly doc: ReliefDoc, private readonly lie: THREE.Texture | null, private readonly tint: THREE.Texture | null) {}
+  private constructor(readonly doc: ReliefDoc, private readonly lie: THREE.Texture | null, private readonly tint: THREE.Texture | null, private readonly beds: boolean) {}
 
   static load(src: Source, doc: WorldDoc): Promise<Relief[]> {
     return Promise.all((doc.reliefs ?? []).map(async (d) => {
       const [bmp, tint] = await Promise.all([d.lie ? src.bitmap(d.lie) : null, d.colour ? src.texture(d.colour, true) : null]);
-      return new Relief(d, bmp && unfold(bmp), tint);
+      return new Relief(d, bmp && unfold(bmp), tint, !!doc.column);
     }));
   }
 
@@ -40,11 +40,17 @@ export class Relief {
   }
 
   /** The way the ground faces and the sky it sees, laid over what is known already. */
-  lay(xz: N, n: N, sky: N, share: N): { n: N; sky: N } {
-    if (!this.lie) return { n, sky };
+  lay(xz: N, n: N, sky: N, share: N): { n: N; sky: N; ledge: N } {
+    if (!this.lie) return { n, sky, ledge: float(0) };
     const t = texture(this.lie, this.uv(xz)).toVar(), x = t.x.mul(2).sub(1), z = t.y.mul(2).sub(1);
-    const own = vec3(x, max(oneMinus(x.mul(x)).sub(z.mul(z)), 0.02).sqrt(), z);
-    return { n: normalize(mix(n, own, share)), sky: mix(sky, t.z, share) };
+    const own = vec3(x, max(oneMinus(x.mul(x)).sub(z.mul(z)), 0.02).sqrt(), z).toVar(), ledge = float(0).toVar();
+    if (this.beds) {
+      // A bed that holds is a step a few metres tall, one or two points of the survey wide, which straddle it: a soft bend. Where they lean far enough for one it is drawn as what it is, with an edge
+      const flat = length(own.xz).max(0.05).toVar();
+      ledge.assign(smoothstep(0.71, 0.77, flat).mul(share));
+      own.assign(mix(own, normalize(vec3(own.x.div(flat), 0.22, own.z.div(flat))), ledge));
+    }
+    return { n: normalize(mix(n, own, share)), sky: mix(sky, t.z, share), ledge };
   }
 
   /** Its own colour. A bush or a boulder that is one point of the picture from the air turns to a smear once it is drawn many pixels wide: nearer than that

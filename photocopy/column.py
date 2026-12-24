@@ -98,14 +98,14 @@ def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int =
                 much[j, i] = o.mean()
                 if o.sum() < 500:
                     continue
-                q, w = ((y[box][o] - low) / BIN).astype(int), d[box][o]
+                q, w = ((y_[box][o] - low) / BIN).astype(int), d[box][o]
                 got = np.bincount(np.clip(q, 0, n - 1), w, n)
                 for t, s in enumerate(shifts):  # the sum of d times the pile, less what it would be of the pile alone
                     e = np.roll(pile, -s)
                     cnt = np.bincount(np.clip(q, 0, n - 1), minlength=n) if t == 0 else cnt
                     score[j, i, t] = (got * e).sum() / np.sqrt(max((cnt * e * e).sum(), 1e-6))
         score = ndimage.gaussian_filter(score, (.8, .8, 1)) - .002 * score.max() * np.abs(shifts)
-        warp = shifts[score.argmax(-1)].astype(np.float32) * BIN
+        warp += shifts[score.argmax(-1)].astype(np.float32) * BIN  # each turn sets out from the last: beside a fault the beds lie a hundred metres off the way they lean elsewhere
         near = ndimage.gaussian_filter(much, 1)
         warp = ndimage.gaussian_filter(warp * much, 1) / np.maximum(near, 1e-3)
         y_ = y + lay()
