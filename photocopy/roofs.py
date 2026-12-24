@@ -444,6 +444,47 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
     return out
 
 
+def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
+    """The roof of a large old house, which no single ridge could cover: along every outer wall runs a range one or two rooms deep under a ridge of
+    its own, down to the street on one side and to the courtyard on the other, and what is left in the middle is flat. Ranges meet in hips and valleys."""
+    ring = np.asarray(shapely.geometry.polygon.orient(poly.simplify(.3), 1).exterior.coords)[:-1, :2]
+    d = np.roll(ring, -1, 0) - ring
+    L = np.hypot(*d.T)
+    keep = L > .5
+    ring, d, L = ring[keep], d[keep], L[keep]
+    n = len(ring)
+    if n < 3:
+        return [Block(poly, [(0, 0, eave)], FLAT)]
+    d /= L[:, None]
+    into = np.column_stack([-d[:, 1], d[:, 0]])
+    rise = [(pitch * into[k, 0], pitch * into[k, 1], eave - pitch * float(into[k] @ ring[k])) for k in range(n)]  # up from each wall
+    bend = np.array([d[k - 1][0] * d[k][1] - d[k - 1][1] * d[k][0] for k in range(n)])  # over nought where the corner at a wall's start stands out
+    courts = [np.asarray(h.coords)[:, :2] for h in poly.interiors if shapely.Polygon(h).area > 20]
+    out, taken = [], []
+    for k in np.flatnonzero(L > 4):
+        a, wide = ring[k], deep
+        for c in courts:
+            u, v = (c - a) @ d[k], (c - a) @ into[k]
+            if u.max() > .15 * L[k] and u.min() < .85 * L[k] and 4.5 < v.min() < 16:
+                wide = min(wide if wide != deep else 16, float(v.min()))
+        mid = a + d[k] * L[k] / 2
+        ray = shapely.LineString([mid + into[k] * .3, mid + into[k] * 2 * deep]).intersection(poly.exterior)
+        if not ray.is_empty:  # a wing no deeper than that has one ridge
+            across = float(shapely.Point(mid).distance(ray))
+            wide = across if across < 1.5 * wide else wide
+        start, end = bend[k] > .2, bend[(k + 1) % n] > .2
+        lo, hi = (0 if start else -deep / 2), L[k] + (0 if end else deep / 2)  # it runs on to under the ridge of the range it meets
+        box = shapely.Polygon([a + d[k] * lo, a + d[k] * hi, a + d[k] * hi + into[k] * wide, a + d[k] * lo + into[k] * wide])
+        wall = shapely.LineString([a + into[k] * .2, a + d[k] * L[k] + into[k] * .2])
+        part = [q for q in _parts(box.intersection(poly), 4) if q.intersects(wall)]
+        x, z, y = rise[k]
+        planes = [(x, z, y), (-x, -z, 2 * eave + pitch * wide - y)] + ([rise[k - 1]] if start else []) + ([rise[(k + 1) % n]] if end else [])
+        out += [Block(q, planes, HIP) for q in part]
+        taken += part
+    left = poly.difference(shapely.union_all(taken)) if taken else poly
+    return out + [Block(q, [(0, 0, eave)], FLAT) for q in _parts(left, .03)]
+
+
 def _lean(p, blocks, eave) -> Block:
     """A bit that stands out from the main block: its roof runs on down over it, where that leaves headroom."""
     main = next((b for b in blocks if b.kind in (GABLE, HIP)), None)

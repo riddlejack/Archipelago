@@ -341,7 +341,7 @@ def pick(mix, r: float) -> str:
 
 # when what was built lately began: a world as an old photo shows it has none of these
 SINCE = {"modern infill": 2000, "glass flats": 2000, "frame and brick tower": 1996, "rendered tower": 1990, "glass tower": 1984, "banded glass tower": 1980, "curtain wall": 1958, "office ribbon": 1958, "office grid": 1955,
-         "concrete grid tower": 1955, "slab edge tower": 1955, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
+         "concrete grid tower": 1955, "slab edge tower": 1955, "sunny tower": 1955, "desert tower": 1965, "painted tower": 1960, "point block": 1960, "mansion tower": 1975, "aegean block": 1950, "stalinka": 1933, "fifties plaster": 1948, "stone pier tower": 1925, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
 
 
 MASONRY = ("stone", "limestone", "sandstone", "granite", "marble", "terracotta")
@@ -353,14 +353,29 @@ def standing(mix, year: int | None):
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
 
 
+STEEPLE = 60.0  # metres: whatever stands higher in an old center and is no church was put there lately
+SUBURBAN = {"german house", "british semi", "dutch row house", "pavillon", "funkis villa", "forest cottage", "village villa", "steppe house"}  # houses with a garden round them, which came to the edge of town
 OLD_WORLD = {"britain", "low", "north", "france", "germany", "alps", "italy", "iberia", "balkans", "east_europe"}
 SLOPED = {"gabled", "hipped", "half-hipped", "half_hipped", "mansard", "gambrel", "side_hipped", "side_half_hipped", "saltbox"}
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix, fall: float = 0) -> Family:
+TOWN_PALACE = re.compile(r"palazz(o|etto)\b(?!.*\b(ducale|pubblico|vecchio|signori|comunale|civiltà|sport|congressi|esposizioni|mare|laterano|apostolico)\b)", re.I)  # a great family's house on a street
+
+
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix, fall: float = 0, old: bool = False) -> Family:
     """What a building looks like, by what is known of it; `year` where the world is to be as it was, `home` the region with
-    houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py)."""
+    houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py); `old` where it stands in a town's
+    old center (quarters.py)."""
     f = _choose(p, height, area, where, rng, block, lone, town, home, lean, fall)
+    new = lambda n: SINCE.get(n, 0) > 1914 or n in SUBURBAN
+    if old and new(f.name) and p.get("facade_material") not in ("glass", "concrete", "metal") and height < STEEPLE:
+        # nothing says that it is new, and round it hardly anything is: what a street there was made of before the First World War
+        if height > 27 and height > 1.9 * math.sqrt(area):  # the tower of a town hall or of a family that is long gone
+            return FAMILIES["castle tower"]
+        for mix in (*((home.high, home.low) if home else ()), MIX[where + "+"], MIX[where]):
+            if mix := [q for q in mix if not new(q[0])]:
+                f = FAMILIES[pick(mix, float((rng.random() * .55 + block * .45) % 1))]
+                break
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
     return f
@@ -375,6 +390,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
     if p.get("castle"):  # (castles.py)
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
         return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
+    if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
+        return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#cfc0a2", "#c9b896", "#d3c7b0")) if m == "stone" else FAMILIES["palazzo"]
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
     if home:
