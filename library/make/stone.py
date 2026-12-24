@@ -78,7 +78,7 @@ def turbidite(r: Rock, each, deep, slate=.16, rust=.85):
     """What the sea floor keeps of one avalanche after another: thick beds of sandstone, and on each a leaf of dark slate that settled after it. The sandstone
     is cut square across by joints about as far apart as the bed is thick, iron seeps out of them, and the slate between has crumbled back."""
     s, tau = r.s, 2 * np.pi
-    x, y = s.x + .035 * each * s.noise(each * 1.5, each * .08, .8), s.y + .22 * each * s.noise(7 * each, each * .6, .8, 3) + .03 * each * s.noise(each, each * .04, 1.1, 2)
+    x, y = s.x + .035 * each * s.noise(each * 1.5, each * .08, .8), s.y + .07 * each * s.noise(7 * each, each * 1.5, .8, 3) + .018 * each * s.noise(each, each * .04, 1.1, 2)  # (beds of sand lie as flat as the sea floor did, and keep it when they are tilted: wavy ones look like grain in wood)
     bed, _, up, thick = s.beds(each, .6, 0, (s.x, y))
     n = bed.max() + 1
     leaf = (slate * each * np.exp(s.rng.normal(0, .7, n)))[bed].astype(F)          # metres of slate on top of this bed
@@ -416,7 +416,7 @@ kind("slate", "slate, shale and schist", ["slate", "shale", "schist", "phyllit",
 kind("turbidite", "sandstone and slate by turns (flysch)", ["turbidit", "flysch", "macigno", "sandstone and shale", "sandstone and mudstone", "sandstone and siltstone", "sandstone-shale", "alternating sandstone", "marl and sandstone"], (.300, .270, .228), .92, dict(
     wall=(rock(scan, "marble_cliff_03", grey=.7), 1.6, lambda r: (quiet(r, .55, .6), turbidite(r, .95, .30))),
     other=(rock(scan, "marble_cliff_05", turn=1, grey=.7), None, lambda r: (quiet(r, .5, .6), turbidite(r, 1.15, .32))),
-    block=(rock(scan, "quarry_wall", grey=.5), 1, lambda r: r.dye(r.col * c(1.22, .86, .50), step(.3, 1.6, r.s.noise(.5, .02, 1.1)) * .5)),
+    block=(rock(scan, "rock_face_03", grey=.6), 1, lambda r: (quiet(r, .55, .45), facets(r, .55, .045, .06, (88, 92, 2, -3, 62), .002, .35), grime(r, .12), r.dye(r.col * c(1.22, .86, .50), step(.5, 1.8, r.s.noise(.5, .02, 1.1)) * .45))),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.7), 1, crystals),
 ))
 
