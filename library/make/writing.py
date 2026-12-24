@@ -14,21 +14,25 @@ import uharfbuzz as hb
 from fontTools.pens.recordingPen import RecordingPen
 from fontTools.ttLib import TTFont
 
-# Ya Sin (36), 1 to 7: what begins the band round the arches of the Taj Mahal. There the calligrapher stacks the words in lines that cross; here verses 1 to 5
-# stand below and 6 and 7 above them, with their long strokes run up between
-ROWS = (("يس وَالْقُرْآنِ الْحَكِيمِ إِنَّكَ لَمِنَ الْمُرْسَلِينَ عَلَى صِرَاطٍ مُسْتَقِيمٍ تَنْزِيلَ الْعَزِيزِ الرَّحِيمِ ", .28, .80),
-        ("لِتُنْذِرَ قَوْمًا مَا أُنْذِرَ آبَاؤُهُمْ فَهُمْ غَافِلُونَ لَقَدْ حَقَّ الْقَوْلُ عَلَى أَكْثَرِهِمْ فَهُمْ لَا يُؤْمِنُونَ ", .60, .965))
-LINE, HIGH, EM = 9, 256, .46  # the picture's length in heights, its height in dots, the letters' size in heights
+# Ya Sin (36), 1 to 12: what begins the band round the arches of the Taj Mahal. There the calligrapher stacks the words in lines that cross; here verses 1 to 5
+# stand below and 6 and 7 above them, with their long strokes run up between, then 8 below and 9 above, then 10 and 11 below and 12 above
+ROWS = ((("يس وَالْقُرْآنِ الْحَكِيمِ إِنَّكَ لَمِنَ الْمُرْسَلِينَ عَلَى صِرَاطٍ مُسْتَقِيمٍ تَنْزِيلَ الْعَزِيزِ الرَّحِيمِ ", .28, .80),
+         ("لِتُنْذِرَ قَوْمًا مَا أُنْذِرَ آبَاؤُهُمْ فَهُمْ غَافِلُونَ لَقَدْ حَقَّ الْقَوْلُ عَلَى أَكْثَرِهِمْ فَهُمْ لَا يُؤْمِنُونَ ", .60, .965)),
+        (("إِنَّا جَعَلْنَا فِي أَعْنَاقِهِمْ أَغْلَالًا فَهِيَ إِلَى الْأَذْقَانِ فَهُمْ مُقْمَحُونَ ", .28, .80),
+         ("وَجَعَلْنَا مِنْ بَيْنِ أَيْدِيهِمْ سَدًّا وَمِنْ خَلْفِهِمْ سَدًّا فَأَغْشَيْنَاهُمْ فَهُمْ لَا يُبْصِرُونَ ", .60, .965)),
+        (("وَسَوَاءٌ عَلَيْهِمْ أَأَنْذَرْتَهُمْ أَمْ لَمْ تُنْذِرْهُمْ لَا يُؤْمِنُونَ إِنَّمَا تُنْذِرُ مَنِ اتَّبَعَ الذِّكْرَ وَخَشِيَ الرَّحْمَنَ بِالْغَيْبِ فَبَشِّرْهُ بِمَغْفِرَةٍ وَأَجْرٍ كَرِيمٍ ", .28, .80),
+         ("إِنَّا نَحْنُ نُحْيِي الْمَوْتَى وَنَكْتُبُ مَا قَدَّمُوا وَآثَارَهُمْ وَكُلَّ شَيْءٍ أَحْصَيْنَاهُ فِي إِمَامٍ مُبِينٍ ", .60, .965)))
+LINE, HIGH, EM = 9, 256, .46  # a strip's length in heights, its height in dots, the letters' size in heights
 BODY, ALIF = .30, .70  # how high the round letters and the upright strokes of the font stand, in its own size
 
 
 def outlines(file: str) -> list:
-    """The strokes of both lines, in dots of the picture: each line is laid out to just the picture's length."""
+    """The strokes of all lines, in dots of the picture: strip under strip, two lines in each, laid out to just the strip's length."""
     font = TTFont(file)
     font.flavor, raw = None, io.BytesIO()
     font.save(raw)
     shaper, out = hb.Font(hb.Face(raw.getvalue())), []
-    for words, foot, top in ROWS:
+    for i, words, foot, top in ((i, *q) for i, strip in enumerate(ROWS) for q in strip):
         line = hb.Buffer()
         line.add_str(words)
         line.guess_segment_properties()
@@ -50,7 +54,7 @@ def outlines(file: str) -> list:
                 at_y = min(max(foot + up((low + high) / 2 / EM), .03 + (high - low) / 2), .97 - (high - low) / 2)
                 lift = [at_y + y * EM - (low + high) / 2 for y in ys]
             lift = iter(lift)
-            out += [(op, [((q[0] + x + at.x_offset) * kx, HIGH * (1 - next(lift))) for q in points]) for op, points in pen.value]
+            out += [(op, [((q[0] + x + at.x_offset) * kx, HIGH * (i + 1 - next(lift))) for q in points]) for op, points in pen.value]
             x += at.x_advance
     return out
 
