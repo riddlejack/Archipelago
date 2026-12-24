@@ -261,6 +261,16 @@ def test_what_was_let_in_stays_though_its_columns_grew(monkeypatch):
         earth.read(raw)
 
 
+def test_a_list_of_places_puts_nothing_together(tmp_path, monkeypatch):
+    f = tmp_path / PATH.removeprefix("earth/")
+    f.parent.mkdir(parents=True)
+    f.write_text(json.dumps(good(touches=[{"thing": "Post", "at": "35.1690,-5.2634", "why": "x", "parts": [{"is": "block", "of": "stone", "colour": "#998877", "size": [1, 2, 1]}]}])))
+    monkeypatch.setattr(things, "make", lambda *_: pytest.fail("a list weighs nothing"))
+    assert earth.index(tmp_path)[0]["things"] == ["Post"]
+    f.write_text(f.read_text().replace("stone", "cheese"))
+    assert earth.index(tmp_path) == []  # but every word is still read
+
+
 def test_a_file_that_may_just_go_in_comes_back_no_larger():
     from photocopy import earth
     part = {"is": "skin", "of": "stone", "colour": "#998877", "grid": [[[float(i), float(j), 0.25] for j in range(40)] for i in range(42)]}

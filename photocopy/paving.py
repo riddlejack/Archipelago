@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import carparks, carriage, embank, garden, lanes as strips, markings, road_tables, squares, surface
+from . import carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -713,6 +713,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             plan.rows[count] = (out * t).sum(1)  # how far a course that lies askew gets along the street in a metre of its own
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * a[:, None], (at + out * b[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
+            w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
 
@@ -1028,8 +1029,11 @@ def lay(w) -> None:
     """Work both out: w.data gets `kerbs`, `kerb_runs`, `paint` and the rounded `corners` that are road and not pavement."""
     w.data.pop("corners", None)
     plan = Plan(w)
+    before = w.ground[0].copy()
     level(w, plan)
+    ledge.lay(w, before)
     sections(w, plan)
+    w.data.pop("setts", None)
     w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w, plan)

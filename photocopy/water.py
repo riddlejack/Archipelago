@@ -736,7 +736,7 @@ def fill(w) -> None:
             if not m.any():
                 continue
             core = ndimage.binary_erosion(m, iterations=2)
-            h = (G + curve)[core if core.sum() > 12 else m]
+            h = (G + curve)[core if core.sum() > 12 else m] - (.22 if q["id"].startswith("told/") else 0)  # no survey knows of a pool that somebody told: it stands a step under the ground round it
             if "level" not in q:
                 fall = np.ptp(np.percentile(h, [8, 92]))
                 q["runs"] = q["kind"] in RUNS and (fall > .25 or q["kind"] == "river")
@@ -911,6 +911,8 @@ def fill(w) -> None:
                 deep[sl] = np.minimum(deep[sl], .25 + .07 * near)
         if still.any() and town:  # a wall goes straight down into it: no shingle at its foot
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
+        if r == 0 and w.data.get("pools"):  # a pool that somebody told has walls, not a shore: its floor lies as deep right by them
+            deep = np.where(both & (surface.rasterize([(q, 1) for q in w.data["pools"]], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)

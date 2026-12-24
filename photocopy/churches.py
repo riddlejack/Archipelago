@@ -862,6 +862,12 @@ def cap(j, M, m, P, c, look, front, near):
             a = h * 0.10
             o.tent(M, P, y, (c[0], y + a * 2.6, c[1]), skin, over=lip)
             o.lathe(M, c, o.onion_profile(w * 0.80, y + a, h - a), N, skin)
+    elif kind == "dome" and m.tags.get("pointed"):  # drawn up into a point, as a flame is
+        r, h = side * .47, max(h, side * 1.75)
+        tip = y + h
+        o.cornice(M, P, y + 0.05, min(0.5, side * 0.09), lip + 0.12, closed=True)
+        M.level([tuple(p) for p in P], y, LEVEL)
+        o.lathe(M, c, [(r * k, y + h * t) for k, t in ((1, 0), (1.0, .07), (.98, .17), (.92, .28), (.81, .39), (.65, .50), (.47, .61), (.31, .71), (.19, .81), (.09, .91), (0.0, 1.0))], max(16, o.sides_for(r, near)), skin)
     elif kind == "dome":
         w = side / 2
         o.cornice(M, P, y + 0.05, min(0.7, side * 0.12), lip + 0.15, closed=True)
@@ -930,14 +936,14 @@ def cupola(j, M, A, m, look, front):
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
         if near and look.ribs and big and first:  # stone ribs, the seams of the lead, and three rows of round windows under hoods
-            o.great_ribs(M, c, pr, 16, r * 0.045, r * 0.03, kind=skin)  # clad in the roof's own metal
+            o.great_ribs(M, c, pr, 16, r * 0.054, r * 0.04, kind=skin)  # clad in the roof's own metal
             for k in (-1, 0, 1):
                 o.ribs(M, c, pr, 16, 0.07, skin, start=(0.5 + k * 0.2) * o.TAU / 16, proud=0.07)
             Y, R = [p[1] for p in pr], [p[0] for p in pr]
             for t, s in ((0.30, 1.0), (0.62, 0.86), (0.86, 0.6)):
                 y, w = y1 + t * rise, r * 0.12 * s
                 for i in range(16):
-                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45)
+                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45, kind=skin, low=0.66)
         elif near and look.ribs and r > 2:
             o.ribs(M, c, pr, 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
         great = bool(lamp and not room and big and first)  # its lantern has a ball of its own

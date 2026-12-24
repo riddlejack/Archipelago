@@ -965,6 +965,9 @@ def _tile(w, r, rock: Rock, tint, x0: float, z0: float, side: float, v: float, l
         cap = np.where(stack[0][I[0], I[2]], stack[3][I[0], I[2]] + .5, cap)
     worn = np.clip((cap - py) / 2.2, 0, 1)  # weather rounds the brink
     out = out * (.3 + .7 * worn) + .3 * (1 - worn)
+    if r == 0:
+        room = g.sample(_about(w, r, s, "room"), X, Z)[I[0], I[2]]
+        out = np.where(out > .2, .2 + (out - .2) * room, out)
     eaten = 0
     if not isinstance(bite, int):
         top, foot = (g.sample(_about(w, r, s, q), X, Z)[I[0], I[2]] for q in ("high", "low"))
@@ -1074,6 +1077,15 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
         elif what == "sheer":  # how upright the wall by each cell is, whichever side of its brink the cell lies
             a = np.clip((ndimage.maximum_filter(np.hypot(*np.gradient(h, c)), int(1.5 / c) * 2 + 1) - 1.6) / 1.2, 0, 1)
             a = ndimage.gaussian_filter(a, 1.5 / c)
+        elif what == "room":  # how much of its relief a wall has room for: the walls of a cleft a few metres wide would swell until they met
+            k = int(round(24 / c)) * 2 + 1
+            floor = ndimage.minimum_filter(h, k)
+            low = h < floor + .35 * (ndimage.maximum_filter(h, k) - floor)
+            wide = ndimage.distance_transform_edt(ndimage.distance_transform_edt(low) * c <= 7) * c <= 9.5  # what a disc of 14 m across can lie in, and the corners it does not reach
+            a = np.where(ndimage.distance_transform_edt(~(low & ~wide)) * c < 5, .25, 1)
+            if r == 0 and w.data.get("cut"):  # nor does rock swell over the edge of what people cut into it
+                a = np.where(ndimage.distance_transform_edt(surface.rasterize([(q, 1) for q in w.data["cut"]], grid(w, r)) == 0) * c < 2.5, .1, a)
+            a = ndimage.gaussian_filter(a, 1.5 / c)
         elif what == "cap":
             k = int(round(2.4 / c))  # (what a slope climbs behind a point is no brink over it)
             j, i = np.mgrid[-k:k + 1, -k:k + 1]
@@ -1082,6 +1094,12 @@ def _about(w, r, s: float, what: str) -> np.ndarray:
             a = ndimage.gaussian_filter((ndimage.minimum_filter if what == "low" else ndimage.maximum_filter)(h, int(14 / c) * 2 + 1), 3 / c)
         _cache[k] = a
     return a
+
+
+def _room(w):
+    """How much of its relief a wall of the near ring has room for, asked at any place."""
+    g, a = grid(w, 0), _about(w, 0, _own(w, 0), "room")
+    return lambda x, z: np.where(g.contains(x, z, 2), g.sample(a, x, z), 1)
 
 
 def _own(w, r) -> float:
@@ -1145,6 +1163,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
             tuft = n[1](x / 3.4, y / 9, z / 3.4) + .5 * n[2](x / 1.2, y / 4, z / 1.2) + .35 * n[0](x / 17, y * 0, z / 17)
             grows = grows * np.clip(tuft * 3 - .1, 0, 1)
             bare = np.maximum(bare, .55)
+        if look["lush"] is not None:  # and where the slopes about it are bare, a ledge is
+            grows = grows * np.interp(look["land_grid"].sample(look["lush"], x, z), [.03, .25], [0, 1])
         bare = bare * (1 - grows)
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
@@ -1169,6 +1189,21 @@ def _turf(c: np.ndarray, green: np.ndarray, cell: float) -> np.ndarray:
     """The colour of what grows within some metres of each cell, and how much of the ground there it covers."""
     much = ndimage.gaussian_filter(green.astype(np.float32), 6 / cell)
     return np.dstack([ndimage.gaussian_filter(c[..., k] * green, 6 / cell).astype(np.float32) / np.maximum(much, 1e-3) for k in range(3)] + [much])
+
+
+def _lush(w, r: int) -> np.ndarray | None:
+    """How green the satellite saw the open land about each cell of a ring, 0 to 1: its walls and the water left out, for those say nothing of what grows here."""
+    sat, g = w.data["sats"][r], w.grids[r]
+    if sat is None:
+        return None
+    seen, k = surface.greenness(sat, g.cell), w.data["classes"][r]
+    if seen.shape != w.ground[r].shape:
+        return None
+    k = k[:: k.shape[0] // seen.shape[0], :: k.shape[0] // seen.shape[0]]
+    gy, gx = np.gradient(w.ground[r], g.cell)
+    land = (np.interp(np.hypot(gx, gy), [.6, .9], [1, .01]) * np.where(k == surface.BED, .001, 1)).astype(np.float32)
+    s = 60 / g.cell
+    return (ndimage.gaussian_filter(seen * land, s) / np.maximum(ndimage.gaussian_filter(land, s), 1e-6)).astype(np.float32)
 
 
 def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -1317,7 +1352,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
-        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell),
+        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell), lush=_lush(w, q),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     jobs = []
     g0 = w.grids[0]
@@ -1371,7 +1406,7 @@ def skin(w, log=None) -> None:
     with ThreadPoolExecutor(4) as ex:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
     if rock.stone is None:  # (what was photographed breaks as it does there)
-        was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip)
+        was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
         _give_way(w, was, tiles)
         w.data["blocks"] = True
     if w.data.get("bigwalls"):

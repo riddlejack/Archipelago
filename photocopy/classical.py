@@ -487,7 +487,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                 M.ledge(o.at(a, d, u - w / 2), o.at(a, d, u + w / 2), y + h - w / 2 - 0.42, y + h - w / 2 - 0.26, 0.2, ends=False)
                 ledge_rail(w * 0.7, y)
             o.opening(M, a, d, u, w * 1.1, base + Ho * 0.468, base + Ho * 0.53, 0, HOLE, frame=0.30, proud=0.18, fine=near)
-            door(min(clear * 0.62, 3.0), Ho * 0.26, 2)
+            door(min(b * 0.49, clear * 0.8, Ho * 0.135), Ho * 0.26, 2)  # (nearly half the bay, and not twice as high as wide)
             if near:  # over the arch a carved panel, and a mask on the keystone
                 scrolls(M, a, d, u, w * 1.15, base + Ho * 0.325, base + Ho * 0.385)
                 if o.afford(M, "festoons", 1, 6):
@@ -955,7 +955,7 @@ def raise_masses(j, M, A, look, rng, measured=False):
             f = [(*(c := d * v + n * (w.max() + beyond + 0.05)), y + e) for v, e in ((mid - x, 0.02), (mid + x, 0.02), (mid + x, e0), (mid, rise), (mid - x, e0))]
             M.face([(p[0], p[2], p[1]) for p in f], (n[0], 0, n[1]), BLANK, [(0.0, 0.0), (2 * x, 0.0), (2 * x, e0), (x, rise), (0.0, e0)])
             with of_wall(M):
-                o.arms(M, tuple(d * mid + np.array(o.out(d)) * (w.max() + beyond + 0.1)), y + 0.05 * rise, 0.84 * rise, o.out(d))
+                o.arms(M, tuple(d * mid + np.array(o.out(d)) * (w.max() + beyond + 0.1)), y + 0.01 * rise, 0.97 * rise, o.out(d))
     if j.near and not colonnade and g - j.base > 0.5:
         steps(M, j, doorstep, front, min(g - j.base, 4.5))
     passages.open_all(M)
