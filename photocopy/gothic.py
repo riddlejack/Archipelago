@@ -39,6 +39,7 @@ FAMOUS = [
     dict(name="York Minster", at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#cdbf9e", trim="#d6caac", lead="#7c8488", tops=60.0),
     dict(name="Saint Patrick's, New York", at=(40.7585, -73.9762), front="spire", rose=4.0, kings=-1, stone="#d3d0c6", trim="#dcd9d0", lead="#707a7c",
          told=dict(long=86.0, half=7.4, eave=30.0, ridge=42.0, steps=[(18.4, 12.5), (13.6, 19.5)], cross=(54.5, 7.4, 23.5, 23.5), tower=(9.6, 9.6), top=42.0, drum=16.5)),  # (the map has its outline and its two spires)
+    dict(name="Milan", at=(45.4641, 9.1916), front="duomo", rose=0, kings=-1, stone="#d9d0c5", trim="#e0d8ce", lead="#b9b2a6"),  # (duomo.py)
 ]
 
 
@@ -1464,12 +1465,12 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#39424a", 0), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
     M.fine = fine
-    body(M, S, fine)
-    roofs(M, S, fine)
-    front(M, S, fine)
-    arms(M, S, fine)
-    lantern(M, S, fine)
-    fleche(M, S, fine)
+    if st.get("front") == "duomo":
+        from . import duomo  # (it needs all of this file)
+        duomo.raise_(M, S, fine)
+        return M
+    for part in (body, roofs, front, arms, lantern, fleche):
+        part(M, S, fine)
     return M
 
 
@@ -1509,6 +1510,9 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
         return None
     if at is None:
         at = float(np.ravel(w.height(np.array([c.x]), np.array([c.y])))[0])
+    if style and style["front"] == "duomo":
+        from . import duomo
+        return duomo.scheme(parts, at, style) if parts else None
     if style:
         return read(p, poly, parts, at, style) if parts else None
     stone, trim = next((q[1:] for q in STONES if q[0][0] < lat < q[0][2] and q[0][1] < lon < q[0][3]), KIN[cc])
