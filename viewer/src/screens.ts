@@ -31,8 +31,8 @@ function layers(data: Uint8Array, side: number, n: number): THREE.DataArrayTextu
 
 /** Which picture each board begins with, so that it meets its own likeness least on the boards one sees with it, now and in the turns to come. The great ones choose first; then each may think again. */
 function deal(boards: Board[], album: Album, first?: ViewDoc, before?: Set<Board>): number[] {
-  const n = boards.length, starts = new Array<number>(n).fill(-1), WHEN = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75], TIMES = WHEN.length, big = boards.map((b) => Math.min(1, 0.1 + (b[5] * b[6]) / 45));
-  // how far each has come in its round at some moments, close together at first: they do not all turn over at once
+  const n = boards.length, starts = new Array<number>(n).fill(-1), WHEN = [0, 0.125, 0.25, 0.375, 0.5, 0.75, ...Array.from({ length: 18 }, (_, k) => 1 + k / 2)], TIMES = WHEN.length, big = boards.map((b) => Math.min(1, 0.1 + (b[5] * b[6]) / 45));
+  // how far each has come in its round at some moments of the first minute and a half, close together at first: they do not all turn over at once
   const gone = boards.map((b) => WHEN.map((t) => (b[8] || b[7] === BLADE ? 0 : Math.floor(t + b[9] / 10000))));
   // those that whoever arrives sees all at once must differ before anything else
   const a = ((first?.yaw ?? 0) * Math.PI) / 180, at = boards.map(([x, , z, rx, rz, w, h], i) => { // how large it stands there
@@ -70,7 +70,7 @@ function deal(boards: Board[], album: Album, first?: ViewDoc, before?: Set<Board
         const l = shows[by[q] * TIMES + t];
         same[l] += w[q]; kin[album.of[l]] += w[q];
       }
-      for (let c = 0; c < many; c++) { const l = first + ((c + gone[i][t]) % many); met[c] += (same[l] * 0.35 + kin[album.of[l]] * 0.65) * (t < 5 ? 20 : t < 8 ? 3 : 1); } // (one picture cut wide and cut tall is as much a twin)
+      for (let c = 0; c < many; c++) { const l = first + ((c + gone[i][t]) % many); met[c] += (same[l] * 0.35 + kin[album.of[l]] * 0.65) * (t < 5 ? 20 : 5); } // (one picture cut wide and cut tall is as much a twin)
     }
     let mine = 0;
     for (let k = 0; k < many; k++) { const c = (k + i * 3) % many; if (k === 0 || met[c] < met[mine] - 1e-9) mine = c; }
