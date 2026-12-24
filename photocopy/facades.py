@@ -469,9 +469,9 @@ SHOP_WORDS = {
     3: "grocery supermarket convenience market butcher fishmonger liquor food_store greengrocer",
     4: "clothing fashion boutique apparel department_store accessories",
     5: "salon barber beauty nail spa hair massage tattoo",
-    6: "bank atm pharmacy drugstore optician optical post_office laundr cleaner",
+    6: "pharmacy drugstore optician optical post_office laundr cleaner",
     7: "store shop shoe jewelry watch book hardware furniture flower florist gift toy electronics antique bicycle retail art_gallery gallery pet print",
-    8: "hotel hostel theatre cinema gym fitness yoga",
+    8: "bank atm hotel hostel theatre cinema gym fitness yoga",
 }
 FASCIA = {0: "#6b1f1a #1f2a24 #2a211b #8a4a1c #18181a", 1: "#e3d7bd #3b2a20 #2f4a44 #d8c4a4 #7a4a30", 2: "#17261f #1a1a1d #3a1c18 #22303f", 3: "#1f5a34 #a5261d #d9a21b #1d4a7a", 4: "#141416 #e6e3dc #2b2b2d #8a7a68",
           5: "#caa9a4 #2a2a2c #e6e0d4 #5a7a7a", 6: "#1d3a6a #1f5a4a #a5261d #e6e3dc", 7: "#22303f #7a5a2c #2f4a3a #4a2030 #c9b48c", 8: "#1a1a1d #3a2c1e #22303f"}
