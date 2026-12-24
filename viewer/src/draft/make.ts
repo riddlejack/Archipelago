@@ -177,13 +177,15 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(16, 0.9 * f + 3)) n += f < 32 ? 1 : 0.5; }
     return Math.min(1, n / 4);
   };
+  // (and a town on canals is known by them: Amsterdam, Bruges, Venice)
+  const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), moored = (v: { x: number; z: number; name: string }): boolean => v.name.startsWith('Beside ') && canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; });
   const shopping = held.some((q) => sight(q.v).street > 0.15);
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
     return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - 5 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55))
       + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 2.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 1.1 * known(v);
   };
-  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? 1.8 * Math.min(1, sight(q.v).built / 0.18) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (with a wall at one's shoulder one turns a little to the other side)
   for (const [i, q] of ranked.entries()) if (i < 12 && q.least > 0.12) for (const turn of [-9, 9]) { const p = stand({ ...q.v, yaw: +((q.v.yaw + turn + 360) % 360).toFixed(1) }), w = worth(p) - 0.12; if (w > ranked[i].worth) ranked[i] = { ...p, worth: w }; }

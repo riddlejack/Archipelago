@@ -258,7 +258,7 @@ function slopes(h: House, sk: Skeleton, shape: RoofShape, top: number, k: KitHou
       const e = edges[i], face = sk.faces[i], c = face[face.length >> 1], t = (N[c * 3] - e.x) * e.dx + (N[c * 3 + 1] - e.z) * e.dz, d = N[c * 3 + 2];
       peak.set(i, [t, top + steep * d]);
       apex.set(i, [e.x + e.dx * t, e.z + e.dz * t, d]);
-      const up = near && !h.hung && e.face === FRONT && e.beside < top - 2.2 ? gable(k.family, e.L, peak.get(i)!, top, h.ground, h.seed) : null;
+      const up = near && !h.hung && (e.face === FRONT || e.gap > 7) && e.beside < top - 2.2 ? gable(k.family, e.L, peak.get(i)!, top, h.ground, h.seed) : null;
       if (up) ends.set(i, up);
     }
   }
