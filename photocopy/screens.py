@@ -121,7 +121,14 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                 continue
             sides = [(*_outward(j.poly, a, d, l), l) for a, d, l in _fronts(j.poly)]
             free = [_free(a + d * l / 2, n, k, near, tree) for a, d, n, l in sides]
-            bent, taken = _bends(sides, free, np.random.default_rng(abs(j.seed) + 31), share, j.ground + 5.2, j.ground + min(j.height - .6, high * 1.05)) if share > .5 else ([], {})
+
+            def heads(i: int) -> bool:
+                """The narrow end of a block at the head of the square, in sight of its middle: boards one over the other up to the roof."""
+                a, d, n, l = sides[i]
+                m = a + d * l / 2
+                far = float(np.hypot(*(mid - m)))
+                return l < 24 and float(n @ (mid - m)) / max(far, 1) > .8 and j.height > 40 and share > .7 and not any(near[q].height > .4 * j.height for q in tree.query(shapely.LineString([m + n * 14, mid]), predicate="intersects") if q != k)
+            bent, taken = _bends(sides, [f and not heads(i) for i, f in enumerate(free)], np.random.default_rng(abs(j.seed) + 31), share, j.ground + 5.2, j.ground + min(j.height - .6, high * 1.05)) if share > .5 else ([], {})
             dist = float(np.hypot(*(mid - j.poly.centroid.coords[0])))
             made += [[dist, *q] for q in bent]
             for i, (a, d, n, l) in enumerate(sides):
@@ -141,8 +148,7 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                 to = max(float(n @ (mid - m)) / max(far, 1), 0)  # does it look to the middle?
                 ahead = shapely.LineString([m + n * 14, m + n * 26])
                 wide_open = not any(near[q].height > 5 for q in tree.query(ahead, predicate="intersects") if q != k)  # on the avenue or the square, not down a side street
-                # the narrow end of a block at the head of the square, in sight of its middle: boards to the roof
-                head = l < 24 and to > .8 and j.height > 40 and share > .7 and not any(near[q].height > .4 * j.height for q in tree.query(shapely.LineString([m + n * 14, mid]), predicate="intersects") if q != k)
+                head = heads(i)
                 if rng.random() > share * (1 - .5 * (far / reach) ** 2) * (1.15 if wide_open else .25 + .4 * to) and not (head and wide_open):
                     continue
                 top = j.ground + min(j.height - .6, j.height if head else high * rng.uniform(.6, 1.1))
@@ -186,7 +192,8 @@ def hang(w, jobs, year: int | None = None) -> list[list[float]]:
                         made.append([far, *map(float, (at[0], y + H / 2, at[1], n[0], n[1], W, H)), BLADE, LIT, int(rng.integers(0, 9999))])
             if len(made) > before:  # nothing stands out through its boards
                 j.family = replace(j.family, balconies=0.0, loggia=(), gallery=0.0, escape=0.0)
-    made.sort(key=lambda q: q[0])  # (where there are more than can be drawn, the towers at the head of the square have theirs first)
+    # (where there are more than can be drawn, the towers at the head of the square have theirs first, then those that look largest from its middle)
+    made.sort(key=lambda q: q[0] / math.sqrt(max(q[6] * q[7], 1)))
     out = [q[1:] for q in made[:MOST]]
     if out:
         w.note("lit boards", "invented", "", f"{len(out)} of them on the fronts round {', '.join(h[0] for h in here)}: that they are there is known, what each shows is made up")
