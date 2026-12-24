@@ -268,8 +268,9 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
         elif got:  # too few to fetch a file for: they go as the most like them of what is held already
             me = assets()[got[0]]
             like = [k for k in held if (a := assets()[k])["look"] == me["look"] and (a["h"] < BUSH) == (me["h"] < BUSH)] or [k for k in held if me["h"] < BUSH and assets()[k]["h"] < BUSH]
-            if like:
-                out[every == q] = held.index(like[0])
+            own = next((got[0] for k, v in CROWDED.items() if v == me["latin"] and (got := stand_in(k)) and got[0] in held), None)  # (first of all as the open form of its own kind)
+            if own or like:
+                out[every == q] = held.index(own or like[0])
     return out, held, tally
 
 
