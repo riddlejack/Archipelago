@@ -99,14 +99,9 @@ function witness() {
     }, () => {});
     return got;
   };
-  // `&late`: nothing is let go before the card is done with all it has been handed. The rules don't ask for it; it shows whether a browser goes wrong there.
-  if (new URLSearchParams(location.search).has('late')) for (const P of [window.GPUTexture.prototype, window.GPUBuffer.prototype]) {
-    const f = P.destroy;
-    P.destroy = function () { const q = w.device?.queue; if (q) q.onSubmittedWorkDone().then(() => setTimeout(() => f.call(this), 500), () => {}); else f.call(this); };
-  }
   const ask = window.GPUAdapter.prototype.requestDevice;
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
-    const d = (w.device = await ask.apply(this, a));
+    const d = await ask.apply(this, a);
     void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
     return d;
   };

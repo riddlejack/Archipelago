@@ -1,5 +1,5 @@
-// Do pictures reach the graphics card as they are, whichever way they are sent? In Safari the page writes them there itself (by-hand.ts),
-// and the smaller copies are drawn without bundles (mips.ts). Both must give, to the last bit, what the browser and three.js would have.
+// Are the smaller copies of a picture what they should be? They are drawn without bundles, which hang the card in Safari's engine (mips.ts),
+// and must be to the last bit what three.js makes of them.
 //   node tests/pictures.mjs          (after npm ci in viewer/)
 import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
@@ -12,7 +12,7 @@ for (const at of [import.meta.url, `${execSync('npm root -g').toString().trim()}
 }
 const { build } = createRequire(`${viewer}package.json`)('esbuild');
 const code = (await build({
-  stdin: { contents: "import * as THREE from 'three/webgpu'; import { byHand } from './src/by-hand'; import { plainMips } from './src/mips'; Object.assign(window, { THREE, byHand, plainMips });", resolveDir: viewer, loader: 'ts' },
+  stdin: { contents: "import * as THREE from 'three/webgpu'; import { plainMips } from './src/mips'; Object.assign(window, { THREE, plainMips });", resolveDir: viewer, loader: 'ts' },
   bundle: true, write: false, format: 'iife', target: 'esnext',
 })).outputFiles[0].text;
 
@@ -27,7 +27,6 @@ async function sent(query) {
     await r.init();
     const device = r.backend.device, wrong = [];
     device.onuncapturederror = (e) => wrong.push(e.error.message);
-    byHand(r);
     plainMips(r);
     const cv = new OffscreenCanvas(W, H), g = cv.getContext('2d');
     for (let i = 0; i < 60; i++) { g.fillStyle = `rgb(${i * 4},${255 - i * 3},${(i * 37) % 256})`; g.fillRect((i * 31) % W, (i * 17) % H, 60, 30); }
@@ -51,7 +50,7 @@ async function sent(query) {
   await page.close();
   return got;
 }
-const [theirs, ours] = [await sent('byhand=off&mips=bundles'), await sent('byhand=on')];
+const [theirs, ours] = [await sent('mips=bundles'), await sent('')];
 await browser.close();
 let bad = 0;
 for (const w of [...theirs.wrong, ...ours.wrong]) { bad++; console.log('WRONG', w); }

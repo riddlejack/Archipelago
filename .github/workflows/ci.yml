@@ -109,7 +109,7 @@ jobs:
           npm install -g --no-audit --no-fund playwright-core@1.63.0
           playwright-core install --only-shell chromium
           node tests/shaders.mjs valley.html
-      - name: Pictures reach the card as they are, whichever way they are sent
+      - name: The smaller copies of a picture are what three.js would make
         run: node tests/pictures.mjs
 
   islands:
