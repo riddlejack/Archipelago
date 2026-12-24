@@ -649,9 +649,12 @@ def city_wall(j, M, look, rng):
         if j.tags.get("battlements") == "brackets":
             if s != j.tags.get("inner"):
                 brackets(M, side, y)
+        elif j.tags.get("whitewashed"):
+            o.moulding(M, side, [(.05, y - .75), (.05, y - .12)], False, ACCENT)
+            o.moulding(M, side, [(0, y - .16), (.22, y - .12), (.22, y), (0, y + .02)], False, TRIM)
         elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
-        if H > 5 and s != j.tags.get("inner"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
+        if H > 5 and s != j.tags.get("inner") and not j.tags.get("whitewashed"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
             for a, b in zip(side, side[1:]):
                 l = float(np.hypot(*(b - a)))
                 for k in range(n := int(l / 11 + .45)):
@@ -1067,7 +1070,8 @@ def temple(j, M, look, rng):
     eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))
     rect = shapely.minimum_rotated_rectangle(j.poly)
     q = [tuple(p) for p in ms.corners(rect if A > 0.7 * rect.area else j.poly.convex_hull.simplify(0.4))]
-    inner = [tuple(p) for p in np.array(q) - o.mitre(q, True) * min(1.5, 0.1 * W)]
+    grand = bool(hall and hall["great"])
+    inner = [tuple(p) for p in np.array(q) - o.mitre(q, True) * min(2.6 if grand else 1.5, 0.1 * W)]
     o.slab(M, q, y0, g + 0.5, TRIM)
     o.slab(M, inner, g + 0.4, g + eave + 0.6, BLANK)
     for i in range(len(q)):
@@ -1077,17 +1081,26 @@ def temple(j, M, look, rng):
             continue
         dd = (b - a) / l
         k = max(1, round(l / 3.2))
+        if grand:  # an odd number of bays, eleven at most, and the middle one half as wide again
+            k = max(3, min(11, int(l / 5.2) // 2 * 2 + 1))
+        wide = np.ones(k)
+        wide[k // 2] = 1.5 if grand else 1
+        at_ = np.r_[0, np.cumsum(wide)] / wide.sum()
+        thick = .17 if not grand else float(np.clip(.055 * eave, .2, .5))
         for e in range(k):
-            o.lathe(M, o.at(a, dd, l * e / k + 0.3, -0.35), [(0.17, g + 0.5), (0.16, g + eave)], 8, ACCENT)
+            o.lathe(M, o.at(a, dd, l * at_[e] + (.3 if e == 0 or not grand else 0), -0.35), [(thick, g + 0.5), (thick * .94, g + eave)], 12 if grand else 8, ACCENT)
+            if grand and e == k - 1:
+                o.lathe(M, o.at(a, dd, l - .3, -0.35), [(thick, g + 0.5), (thick * .94, g + eave)], 12, ACCENT)
             if e not in (0, k - 1) or k < 3:
                 ia, ib = np.array(inner[i]), np.array(inner[(i + 1) % len(q)])
                 il = math.hypot(*(ib - ia))
-                if hall and hall["great"]:  # four leaves to a bay, red below and gilded lattice above
-                    y0_, y1_, one = g + .6, g + eave * .8, il / k * .21
+                if grand:  # four leaves to a bay, red below and dark lattice above, in the shade of the porch
+                    bay = il * (at_[e + 1] - at_[e])
+                    y0_, y1_, one = g + .6, g + eave * .8, bay * .21
                     for m in range(4):
-                        u = il * (e + .5) / k + (m - 1.5) * il / k * .235
+                        u = il * (at_[e] + at_[e + 1]) / 2 + (m - 1.5) * bay * .235
                         o.opening(M, ia, dd, u, one, y0_, y1_, 0, ACCENT, frame=0)
-                        o.opening(M, ia, dd, u, one * .68, y0_ + .42 * (y1_ - y0_), y1_ - .25, 0, GILT, frame=0, o=.03)
+                        o.opening(M, ia, dd, u, one * .74, y0_ + .40 * (y1_ - y0_), y1_ - .25, 0, HOLE, frame=0, o=.03)
                 else:
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
@@ -1111,7 +1124,7 @@ def temple(j, M, look, rng):
         return y + rise * 1.4, False, False
     y = g + eave
     if two:
-        sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
+        sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
         for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
@@ -1122,6 +1135,8 @@ def temple(j, M, look, rng):
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known
         pitch = float(np.clip((g + H - y - .9) / (.875 * (roofs.principal(shapely.Polygon(q))[2])), .36, .95))
+    if hall and hall["great"] and look.pitch and (hall.get("hipped")) and len(q) == 4:
+        return wudian(M, q, y, (g + H - y - .9) if H else .3 * W, near), j.laser is not None, False
     top = irimoya(j, M, q, y, pitch, near)
     return top, j.laser is not None, False
 
@@ -1133,8 +1148,11 @@ def sweep_roof(M, q, y, over, rise, inner, near):
     m = o.mitre(p, True)
     n = len(p)
     rings_ = []
-    for f, dy in ((1.0, 0.0), (0.55, 0.16), (0.0, 0.5), (-1.0, 1.0)):
-        rings_.append((p + m * over * f if f >= 0 else c + (p - c) * inner, y + rise * dy - (0.12 * rise if f == 1 else 0)))
+    deep = shapely.Polygon(p).area / max(float(np.hypot(*(np.roll(p, -1, 0) - p).T).sum()), .1) * 2  # from its middle to its walls
+    run, drop = over + deep * (1 - inner), min(.3 * over, .4 * rise)
+    for f in (1.0, 0.55, 0.0, -1.0):  # it eases toward the eave, as a cloth hangs, and is steepest where it meets the wall above
+        s = over * (1 - f) / run if f >= 0 else 1.0
+        rings_.append((p + m * over * f if f >= 0 else c + (p - c) * inner, y - drop + (rise + drop) * (.62 * s + .38 * s * s)))
     lift = max(min(over, 1.4) * 0.34, min(.034 * float(np.hypot(*(np.roll(p, -1, 0) - p).T).mean()), 1.05))  # three to five hundredths of its length
     for i in range(n):
         k = (i + 1) % n
@@ -1143,7 +1161,7 @@ def sweep_roof(M, q, y, over, rise, inner, near):
             (r0, y0), (r1, y1) = rings_[a], rings_[a + 1]
             for s in range(S):
                 t0, t1 = s / S, (s + 1) / S
-                h = lambda t, a_: lift * (abs(2 * t - 1) ** 3) * (1.0, 0.45, 0.0, 0.0)[a_]
+                h = lambda t, a_: lift * (abs(2 * t - 1) ** 3) * (1.0, 0.74, 0.34, 0.0)[a_]  # (the whole corner of the slope sweeps up, not its rim alone)
                 A0, A1 = r0[i] + (r0[k] - r0[i]) * t0, r0[i] + (r0[k] - r0[i]) * t1
                 B0, B1 = r1[i] + (r1[k] - r1[i]) * t0, r1[i] + (r1[k] - r1[i]) * t1
                 o.pane(M, [(A0[0], y0 + h(t0, a), A0[1]), (A1[0], y0 + h(t1, a), A1[1]), (B1[0], y1 + h(t1, a + 1), B1[1]), (B0[0], y1 + h(t0, a + 1), B0[1])], PITCHED, (c[0], y - 50, c[1]))
@@ -1152,6 +1170,64 @@ def sweep_roof(M, q, y, over, rise, inner, near):
                     o.pane(M, [(A0[0], y0 + h(t0, 0) - e, A0[1]), (A1[0], y0 + h(t1, 0) - e, A1[1]), (A1[0], y0 + h(t1, 0), A1[1]), (A0[0], y0 + h(t0, 0), A0[1])], TIMBER, (c[0], y0, c[1]))
     r0, y0 = rings_[0]
     M.level([tuple(v) for v in r0], y0 + 0.02, TIMBER, up=False)
+
+
+def wudian(M, q, y, rise, near) -> float:
+    """The roof kept for the greatest halls of China: four slopes, steep under the ridge and easing toward the eave, ridges of tiles down its hips, and a dragon that bites each end of the top one."""
+    p = np.array(q, float)
+    ang, L, W = roofs.principal(shapely.Polygon(p))
+    d = np.array([math.cos(ang), math.sin(ang)])
+    e, c = np.array([-d[1], d[0]]), p.mean(0)
+    over = float(np.clip(.11 * W, 1.0, 3.2))
+    half = L / 2 - W / 2 * .86  # (the ridge is drawn out a little beyond where even slopes would end it)
+    corner = [c + d * s * (L / 2 + over) + e * t * (W / 2 + over) for s, t in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    ends = [c + d * s * half for s in (-1, 1, 1, -1)]
+    n, S = (8, 10) if near else (3, 2)
+    y0 = y - .30 * over
+    high = rise + .30 * over
+    lift = lambda l: min(.034 * l, 1.9)
+    level = lambda t: y0 + high * (.56 * t + .44 * t * t)
+
+    def at(i, u, t):
+        """u along the eave of slope i, t up it."""
+        a, b, a1, b1 = corner[i], corner[(i + 1) % 4], ends[i], ends[(i + 1) % 4]
+        x = (a + (b - a) * u) * (1 - t) + (a1 + (b1 - a1) * u) * t
+        up = lift(float(np.hypot(*(b - a)))) if i % 2 == 0 else lift(L)
+        return float(x[0]), level(t) + up * abs(2 * u - 1) ** 3.2 * (1 - t) ** 3, float(x[1])
+    for i in range(4):
+        for k in range(n):
+            for m in range(S):
+                t0, t1, u0, u1 = k / n, (k + 1) / n, m / S, (m + 1) / S
+                o.pane(M, [at(i, u0, t0), at(i, u1, t0), at(i, u1, t1), at(i, u0, t1)], PITCHED, (c[0], y - 60, c[1]))
+        for m in range(S):  # the edge of the eave, and its dark underside
+            a, b = at(i, m / S, 0), at(i, (m + 1) / S, 0)
+            o.pane(M, [(a[0], a[1] - .22, a[2]), (b[0], b[1] - .22, b[2]), b, a], PITCHED, (c[0], a[1], c[1]))
+            w0, w1 = (p_ + (c - p_) * .02 for p_ in (corner[i] + (corner[(i + 1) % 4] - corner[i]) * v for v in (m / S, (m + 1) / S)))
+            f = (L / 2) / (L / 2 + over)
+            g0, g1 = c + (w0 - c) * f, c + (w1 - c) * f
+            o.pane(M, [(a[0], a[1] - .22, a[2]), (b[0], b[1] - .22, b[2]), (g1[0], y + .25, g1[1]), (g0[0], y + .25, g0[1])], TIMBER, (c[0], y + 60, c[1]))
+    top, r = y0 + high, float(np.clip(.016 * W, .16, .42))
+    for i in range(4) if near else ():  # the ridges down its hips, and the little row of beasts at their ends
+        P = np.array([at(i, 0, t) for t in np.linspace(.02, 1, 10)])
+        for a, b in zip(P, P[1:]):
+            s = b - a
+            s = np.array([-s[2], s[0]]) / max(np.hypot(s[0], s[2]), 1e-6) * r
+            A = [(a[0] + k * s[0], a[1] + v, a[2] + k * s[1]) for k, v in ((-1, -.1), (-.7, 2.2 * r), (.7, 2.2 * r), (1, -.1))]
+            B = [(b[0] + k * s[0], b[1] + v, b[2] + k * s[1]) for k, v in ((-1, -.1), (-.7, 2.2 * r), (.7, 2.2 * r), (1, -.1))]
+            for v in range(3):
+                o.pane(M, [A[v], A[v + 1], B[v + 1], B[v]], PITCHED, tuple((a + b) / 2 - (0, .1, 0)))
+        out_ = corner[i] - ends[i]
+        out_ = out_ / np.hypot(*out_)
+        for k in range(int(np.clip(W / 3.4, 3, 10))):
+            q_ = at(i, 0, .035 + .022 * k)
+            M.box((q_[0], q_[2]), out_, (.16, .09), q_[1] + 2 * r, q_[1] + 2 * r + .62, PITCHED)
+    M.box(c, d, (half, r * 1.1), top - .2, top + 3.2 * r, PITCHED)
+    for s in (-1, 1):
+        z = c + d * s * (half - .05 * W)
+        big = float(np.clip(.085 * W, .8, 3.4))
+        for (w, a, b), off in zip(((.42, 0, .55), (.34, .5, .85), (.2, .8, 1.0)), (0, .06, .20)):  # its body, its neck, and its tail that curls inward
+            M.box(z - d * s * big * off, d, (big * w, r * 1.35), top + big * a, top + big * b, PITCHED)
+    return top + 3.2 * r
 
 
 def irimoya(j, M, q, y, pitch, near):
