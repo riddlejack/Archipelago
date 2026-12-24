@@ -18,6 +18,7 @@ people's work on one place together. What a file does to the look of a place is 
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import os
@@ -97,7 +98,8 @@ def number(low: float, high: float, whole: bool = False):
 def among(*words):
     def f(v):
         if not isinstance(v, (str, bool)) or v not in words:
-            raise No("is one of: " + ", ".join(map(str, words)))
+            near = difflib.get_close_matches(v[:60], [q for q in words if isinstance(q, str)], 3) if isinstance(v, str) and len(words) > 16 else []  # only our own words are said, never the sender's
+            raise No((f"is none of ours; the nearest: {', '.join(near)}. It " if near else "") + "is one of: " + (_short(list(words)) if len(words) > 16 and any("." in str(q) for q in words) else ", ".join(map(str, words))))
         return v
     return f
 
@@ -305,13 +307,13 @@ def _says(rule) -> str:
 def _short(names: list[str]) -> str:
     """house.wall, flats.wall as house|flats.wall"""
     rows: dict = {}
-    for n in names:
+    for n in [q for q in names if "." in q]:
         first, _, last = n.rpartition(".")
         rows.setdefault(last, []).append(first)
     out: dict = {}
     for last, first in rows.items():
         out.setdefault(tuple(first), []).append(last)
-    return ", ".join(f"{'|'.join(k)}.{'|'.join(v)}" for k, v in out.items())
+    return ", ".join([*(f"{'|'.join(k)}.{'|'.join(v)}" for k, v in out.items()), *(q for q in names if "." not in q)])
 
 
 def words(of: str) -> str:

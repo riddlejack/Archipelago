@@ -57,9 +57,10 @@ def _heights(lat: float, lon: float, t: datetime, h: dict) -> dict:
     return {k: round(x) for k, x in (("cloud_base", base), ("mixed_layer", stirred)) if x is not None}
 
 
-def fair(lat: float, lon: float, t: datetime) -> datetime | None:
+def fair(lat: float, lon: float, t: datetime, again: bool = False) -> datetime | None:
     """The same hour on a real day near that date, in the last few years, when it was dry with some cloud about and the haze was
-    what it usually is. A place nobody has photographed is then shown on a day it has had. None when nothing can be asked."""
+    what it usually is. A place nobody has photographed is then shown on a day it has had. None when nothing can be asked.
+    Between the tropics the seasons are a wet one and a dry one: where no day near that date was fair (Machu Picchu in January), half a year away."""
     from . import air
     t = t.astimezone(timezone.utc)
     last = datetime.now(timezone.utc) - timedelta(days=7)
@@ -77,6 +78,8 @@ def fair(lat: float, lon: float, t: datetime) -> datetime | None:
         heaps = max(low, mid)
         return abs(heaps - .25) + (2 * max(heaps - .45, 0)) + .8 * max(high - .3, 0) + min(rain * 4000, 2)
     best = sorted(sky, key=lambda q: off(*q[1:]))[:5]
+    if off(*best[0][1:]) > .4 and abs(lat) < 23.5 and not again and (dry := fair(lat, lon, t + timedelta(days=182), True)):
+        return dry
     haze = [air._try(lat, lon, q[0]) for q in best]
     known = sorted(f["green"] for f in haze if f)
     if not known:

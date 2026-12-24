@@ -5,9 +5,10 @@ import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, frontFacing, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
-  textureLoad, transformNormalToView, uniform, varying, varyingProperty, vec2, vec3, vec4,
+  textureLoad, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
+import { FOLLOWED, stepped } from './motion';
 import { TEX_W, Part, Set } from './person-body';
 import { BodyLight, bodyOf, Kind, headAt, paintFoot, paintHair, paintHand, paintHead, type Bare } from './person-face';
 import { HATS, handPoint } from './person-gear';
@@ -83,8 +84,10 @@ const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w
 
 /** Per person: pa = x y z yaw, pb = the two frames of the pose, how far between them, scale, pc = look, hands, a standing frame and how much of it. */
 export const pa = () => attribute('pa', 'vec4') as N, pb = () => attribute('pb', 'vec4') as N, pc = () => attribute('pc', 'vec4') as N;
-/** pt = how far they lean over to their right and back with what they ride, and whether they ride at all. */
+/** pt = how far they lean over to their right and back with what they ride, and how many rows of the poses they went on in this frame. */
 const pt = () => attribute('pt', 'vec3') as N;
+/** pm = how far they went in this frame, metres, and how far round (motion.ts). */
+const pm = () => attribute('pm', 'vec4') as N;
 
 const pose = (T: Tables, bone: N, k: number, row: N): N => textureLoad(T.poses, ivec2(row.mod(ABREAST).mul(BONES * 2).add(bone.mul(2)).add(k), row.div(ABREAST)), int(0));
 
@@ -127,9 +130,9 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   mat.userData.snow = false;
   // where a robe hangs open one sees its inside; from a few metres on
   if (level < 2) mat.side = THREE.DoubleSide; // where a sleeve meets the chest so few points leave a slit, and cloth behind it is better than sky
-  const vP = varyingProperty('vec4', 'pP') as N, vN = varyingProperty('vec4', 'pN') as N, vU = varyingProperty('vec4', 'pU') as N, vA = varyingProperty('vec3', 'pA') as N, vW = varyingProperty('float', 'pW') as N, vX = varyingProperty('vec4', 'pX') as N;
+  const vP = varyingProperty('vec4', 'pP') as N, vN = varyingProperty('vec4', 'pN') as N, vU = varyingProperty('vec4', 'pU') as N, vA = varyingProperty('vec3', 'pA') as N, vW = varyingProperty('float', 'pW') as N, vX = varyingProperty('vec4', 'pX') as N, vM = varyingProperty('vec2', 'pM') as N;
 
-  mat.positionNode = Fn(() => {
+  mat.positionNode = Fn((builder: { context: { pixelShare?: object } }) => {
     const at = attribute('at', 'vec4') as N, A = pa(), B = pb().toVar(), C = pc().toVar(), row = int(C.x.add(0.5)), which = int(at.z.add(0.5));
     const l0 = look(T, 0, row), l1 = look(T, 1, row).toVar(), l9 = look(T, 9, row).toVar(), lH = look(T, 7, row).toVar(), l16 = look(T, 16, row).toVar(), part = at.w.toVar(), isV = (k: number) => part.equal(k);
     const eyes = glance(T.clock, floor(C.y.div(4096)).mod(1024)).toVar(), hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32));
@@ -267,6 +270,17 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     vW.assign(C.x);
     vX.assign(vec4(extra.xy, select(free, float(0), extra.z), extra.w));
     const place = turn(out).mul(B.w).add(A.xyz).toVar();
+    // where this point was in the last frame: they stood elsewhere, and near by it is seen that the limb it is on hung otherwise too. That goes by the one
+    // bone which moves it most. Only for the eye's picture (temporal.ts), not for a shadow or a mirror.
+    if (FOLLOWED && builder.context.pixelShare) {
+      const M = pm().toVar(), was = out.toVar();
+      if (level < 2) If(abs(tilt.z).greaterThan(0.001), () => {
+        const b = select(wb.greaterThan(wa), b1, code.mod(32)).toVar(), g = boneAt(T, b, B, C), h = boneAt(T, b, vec4(B.xy, B.z.sub(tilt.z), B.w), C);
+        was.addAssign(qrot(h.q, p).add(h.t).sub(qrot(g.q, p)).sub(g.t));
+      });
+      const c = cos(M.w), s = sin(M.w), then = turn(was).toVar();
+      vM.assign(stepped(place, place.sub(vec3(then.x.mul(c).sub(then.z.mul(s)), then.y, then.z.mul(c).add(then.x.mul(s))).mul(B.w).add(A.xyz).sub(M.xyz))));
+    }
     // A strap, and a hood or collar on the back, lie on cloth that swells as it likes: they are drawn a little nearer, along the line of sight, so they never sink in.
     // So is a robe that was laid over a gown, by less than a finger.
     if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(isV(Part.STRAP), float(0.045), select(free.and(isV(Part.DRAPE)), float(0.008), select(isV(Part.COLLAR), smoothstep(1.50, 1.45, y0).mul(smoothstep(-0.03, -0.06, s0.z)).mul(0.035).add(0.016), float(0))))));
@@ -399,8 +413,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   if (level < 2) mat.setupLightingModel = () => new BodyLight(worn, kinds, vA) as never;
   mat.aoNode = ao;
   mat.emissiveNode = worn.mul(lampShape(positionWorld, normalWorld, q.y)).mul(ao);
-  // whoever rides goes by too fast to be built up over frames (temporal.ts)
-  mat.userData.moves = varying(pt().z);
+  mat.userData.step = vM;
   return mat;
 }
 

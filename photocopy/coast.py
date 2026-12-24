@@ -122,7 +122,7 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
     lum = (r + g + b) / 3
     dry = (warm > 1.13) & (r > .039)
     if cover is not None:
-        dry |= np.isin(cover, (60,)) & (warm > 1.0) & (lum > .049)
+        dry |= np.isin(cover, (60,)) & (warm > 1.0) & (lum > .05)
         dry &= ~((cover == 80) & (warm < 1.25))
     d = ndimage.distance_transform_edt(sea) * cell
     dry &= d < OUT

@@ -1,12 +1,10 @@
 """The satellite's picture ends at a reflectance of a quarter, and what is brighter is told by its bands."""
-import numpy as np
-
 from photocopy import surface
 from photocopy.sources import imagery
 
 
 def test_one_scale():
-    assert surface.FULL == imagery.FULL == .2505
+    assert surface.FULL == imagery.FULL == .25
 
 
 def test_line_and_scale_agree():

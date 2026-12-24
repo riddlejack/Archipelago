@@ -66,7 +66,7 @@ def test_a_japanese_castle_is_a_keep_of_many_roofs_on_a_stone_foot():
     from photocopy.buildings import Job, build_one
     w = _world("JP")
     raw = [({"id": "k", "name": "Himeji Castle (姫路城)", "height": 46.4, "num_floors": 6}, shapely.box(-16, -12, 16, 12), True), ({"id": "t", "name": "ちの櫓"}, shapely.box(60, 0, 76, 8), True),
-           ({"id": "h", "name": "Castle Hotel (ホテル姫路城)"}, shapely.box(90, 0, 120, 30), True), ({"id": "x"}, shapely.box(60, 40, 70, 50), True)]
+           ({"id": "h", "name": "Castle Hotel (ホテル姫路城)"}, shapely.box(90, 0, 120, 30), True), ({"id": "x"}, shapely.box(160, 40, 170, 50), True)]
     assert castles.mark(w, raw) == 0 and eastern.mark(w, raw) == 2
     p = raw[0][0]
     assert p["eastern"]["keep"] and raw[1][0]["eastern"]["height"] < 12
@@ -114,3 +114,11 @@ def test_an_outline_of_stone_alone_is_a_terrace_in_steps_with_stairs():
     assert 9 < P[:, 1].max() < 11
     foot = P[(P[:, 2] > 57) & (np.abs(P[:, 0]) < 4.1)]
     assert len(foot) and foot[:, 1].max() < .1  # the stairs come down to the court
+
+
+def test_a_great_hall_by_itself_in_its_cloister_is_one_too():
+    """Nara's Great Buddha Hall: nothing else with a hall's name within a hundred metres."""
+    raw = [({"name": "Great Buddha Hall (大仏殿)", "class": "shrine", "subtype": "religious", "height": 48.7}, shapely.box(0, 0, 86, 56), True),
+           ({"name": "東大寺学園幼稚園", "class": "kindergarten", "subtype": "education"}, shapely.box(200, 0, 240, 30), True)]
+    got = eastern.halls("JP", raw)
+    assert list(got) == [0] and got[0]["great"] and got[0]["height"] == 48.7

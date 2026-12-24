@@ -432,6 +432,10 @@ def castle(j, M, look, rng):
     g, near = j.ground, j.near
     A = j.poly.area
     H = mapped(j) or j.height
+    if parts and sum(q.area for _, q in parts) < .3 * A:  # a map that has drawn no more than the lighthouse on its wall
+        parts = None
+    if j.tags.get("guns"):
+        return _gun_fort(j, M)
     if j.laser is not None:
         return None if not near else _measured_castle(j, M, look, rng)
     if parts:
@@ -459,7 +463,7 @@ def castle(j, M, look, rng):
                     if not s.party and s.L > 3 and s.eave - s.low > 3:
                         ms.windows(M, s, s.low + 0.5, s.eave - 0.2, max(1, round(s.L / 5)), 0.9, 1.5, 1.6, 2)
         return max(m.peak for m in T), False, False
-    if A < 150:
+    if A < 150 or j.tags.get("rampart"):  # (a bastion is one broad tower, whatever its outline)
         keep(j, M, j.poly, j.base - 0.4, g + max(H, 8), look)
         return g + max(H, 8) + 1.4, False, True
     H = float(np.clip(H * 0.8 if mapped(j) else 7 + 0.05 * math.sqrt(A), 5, 16))
@@ -495,6 +499,36 @@ def castle(j, M, look, rng):
         c = j.poly.representative_point()
         keep(j, M, roofs._parts(shapely.Polygon(o.square((c.x, c.y), axis(j.poly), s / 2)))[0], g, g + H * 1.75, look)
     return g + H * (1.75 if A > 500 else 1.3) + 1.4, False, True
+
+
+def _gun_fort(j, M):
+    """A fort built against ships: sheer walls round a court, tiers of gun ports, and a plain parapet to stand behind."""
+    g, tier = j.ground, 4.3
+    H = float(np.clip(mapped(j) or 5 + .13 * math.sqrt(j.poly.area), 5, 15))
+    n = max(1, int((H - 1.2) // tier))
+    for ring in (j.poly.exterior, *j.poly.interiors):
+        P = np.asarray(ring.simplify(.4).coords)[:-1, :2]
+        P = P if shapely.LinearRing(P).is_ccw == (ring is j.poly.exterior) else P[::-1]
+        for i in range(len(P)):
+            a, b = P[i], P[(i + 1) % len(P)]
+            L = math.hypot(*(b - a))
+            if L < .3:
+                continue
+            d = (b - a) / L
+            M.upright(a, b, j.base - .4, g + H, g + H, BLANK)
+            M.upright(b, a, g + H - 1.1, g + H, g + H, BLANK)
+            if not j.near:
+                continue
+            for h in (H - 1.35, H - .25):  # a string course below the parapet, and its coping
+                M.ledge(o.at(a, d, 0, .1), o.at(a, d, L, .1), g + h, g + h + .25, .12, kind=TRIM, ends=False)
+            m = int(L // 5.5)
+            for t in range(n):
+                y = g + H - 1.6 - tier * (n - t) + 1.5
+                for k in range(m):
+                    o.opening(M, a, d, (k + .5) * L / m, .75, y, y + 1.15, 0, IRON, frame=.28, proud=.05)
+    for t in roofs.triangles(j.poly):
+        B._slope(M, t, (0, 0, g + H - 1.1))
+    return g + H, False, True
 
 
 def _measured_castle(j, M, look, rng):
@@ -973,7 +1007,7 @@ def irimoya(j, M, q, y, pitch, near):
     g = shapely.Polygon(o.square(c, d, L / 2 - W * 0.17, W * 0.33))
     y1 = y + W * 0.19 * pitch * 2 * 0.98
     m = gable(g, y1 - 0.5, y1 - 0.15, W * 0.33 * pitch * 1.5, ang)
-    ms.sides(j, [m], m, None, M, TRIM)
+    ms.sides(j, [m], m, None, M, BLANK if j.tags.get("eastern") else TRIM)
     ms.roof(j, M, m, 0.45, near)
     cap = PITCHED if j.tags.get("eastern") else IRON  # (the ridge is laid of the same tiles)
     a, b = c - d * (L / 2 - W * 0.17), c + d * (L / 2 - W * 0.17)

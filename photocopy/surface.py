@@ -100,7 +100,7 @@ def patchy(w) -> dict | None:
     rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
     grey = float(rock @ np.array([.3, .6, .1]))
     rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .07, .17)  # (never as dark as a shadow, nor as green as what grows about it)
-    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.25)
+    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.36)
 
 
 def width_of(seg) -> float:
@@ -351,7 +351,7 @@ def _roads(grid: Grid, k: np.ndarray, wc: np.ndarray | None, over: dict) -> np.n
     return np.where(r > 0, r - 1, k).astype(np.uint8)
 
 
-FULL = .2505  # the most light that the satellite's pictures have a number for (as sources/imagery.py has it)
+FULL = .25  # the most light that the satellite's pictures have a number for
 
 
 def beach(sat: np.ndarray, sand: np.ndarray) -> np.ndarray:
@@ -645,8 +645,8 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             m = k == c
             pure = m if grid.cell >= 8 else ndimage.uniform_filter(m.astype(np.float32), w) > 0.86
             built = c in (ASPHALT, PAVING, COBBLE, ROOFTOP, DECK)
-            if c == SNOW:  # the picture's scale ends below it: only its shades are news
-                base[m] = ALBEDO[c] * np.clip(lum_s[m] / .4, .75, 1)[:, None]
+            if c == SNOW:  # brighter than the satellite's scale goes: only its shades are news
+                base[m] = ALBEDO[c] * np.clip(lum_s[m] / .24, .75, 1)[:, None]
                 continue
             if pure.sum() < 30:
                 continue
@@ -825,6 +825,28 @@ def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = 
         m &= greenness(sat, cell) < .5
     out[m] = np.where(wob[m] > .5, 2, 1)
     return out
+
+
+def domes(ground: np.ndarray, cell: float, wc: np.ndarray) -> np.ndarray:
+    """In a land where it hardly ever rains: what stands high over the plain with bare ground on it and walls round it is rock all over, its top too, and what the land cover takes for grass there
+    is rock of another colour. A dune is as high and as bare, but sand never lies steeper than 34 degrees."""
+    h = ndimage.gaussian_filter(ground, 12 / cell)
+    high = h - ndimage.minimum_filter(h, 2 * round(400 / cell) + 1) > 25
+    out = np.zeros(high.shape, bool)
+    if high.mean() * high.size * cell**2 < 2e4:
+        return out
+    wide = max(3, round(300 / cell))
+    share = lambda m: ndimage.uniform_filter(m.astype(np.float32), wide)
+    all_ = np.maximum(share(high), 1e-3)
+    top = high & (wc != 10) & (share(high & (wc == 60)) > .55 * all_)
+    parts, n = ndimage.label(ndimage.binary_dilation(top, iterations=max(1, round(24 / cell))))
+    if not n:
+        return out
+    gz, gx = np.gradient(h, cell)
+    steep = ndimage.mean(high & (np.hypot(gx, gz) > .85), parts, np.arange(n + 1))
+    steep[0] = 0
+    top &= (steep > .04)[parts]
+    return high & (wc != 10) & ndimage.binary_dilation(top, iterations=max(1, round(90 / cell)))
 
 
 def greenness(sat: np.ndarray, cell: float) -> np.ndarray:

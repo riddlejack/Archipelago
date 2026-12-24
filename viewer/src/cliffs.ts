@@ -54,7 +54,7 @@ export interface CliffsDoc extends HewDoc {
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
-const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers });
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole });
 
 export class Cliffs {
   readonly group = new THREE.Group();
@@ -218,9 +218,9 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const seenBy = paint.rgb.mul(paint.rgb).toVar(), turf = smoothstep(0.08, 0.24, seenBy.g.sub(max(seenBy.r, seenBy.b)).div(max(seenBy.g, 0.01))).toVar();
     const far = afar?.read(p, n, skin.gk.w.mul(afar.reach), dx, dy, afar.massive ? turf.mul(0.85).oneMinus() : afar.column && !S ? normalize(nk.xyz).y.sub(0.6).div(0.14).clamp(0, 1).oneMinus().max(ledge) : float(1),
       S ? real.on.oneMinus() : afar.column ? smoothstep(0.88, 0.76, normalize(nk.xyz).y).max(ledge) : float(1), true);
-    // and between its blocks, where a photograph does not show them already (but few in a great wall of one stone: there they hung like plumb lines)
+    // and between its blocks, where a photograph does not show them already (but few in a great wall of one stone: there they hung like plumb lines, and from afar the one cluster left on it was handwriting)
     const wideOf = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)).toVar(), faces = normalize(nk.xyz).toVar();
-    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(-0.7).add(1) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a), !!afar?.column) : null;
+    const parted = d.blocks && d.weak && loose(d as HewDoc) ? cracks(p, faces, wideOf, dx, dy, S ? real.on.mul(0.85).oneMinus() : float(1), d.lie) : d.weak && !d.lie ? clefts(p, faces, wideOf, dx, dy, (S ? real.on.mul(0.25).oneMinus() : float(1)).mul(far ? far.mass.mul(smoothstep(120, 350, dist).mul(-0.28).sub(0.7)).add(1) : 1), d.dip, gk ?? faces, laid.open.mul(paint.a), !!afar?.column) : null;
     const looks = normalize(far ? n.add(laid.lean).sub(far.grad) : n.add(laid.lean)).toVar(), lies = laid.open.mul(far ? far.open : 1).toVar();
     const whole = parted && d.coat ? looks.toVar() : looks; // (as if it were not cracked: plants root in a crack and close over it, and by its overhanging side it ran through the moss as a bare, pale worm. And on bare rock they are green lines along its cracks: so it goes by whichever of the two lies flatter)
     if (parted) {

@@ -37,6 +37,8 @@ export interface Person {
   /** 0 the palest skin .. 1 the darkest; 0 straight .. 1 coily */
   tone: number; curl: number;
   prop: (typeof PROPS)[number];
+  /** what they have on comes from a shop, in whatever colour they liked: no uniform, no robe, nothing a people wears in its own colours */
+  chose: boolean;
   /** what they have on, by the names in person-cloth.ts and person-gear.ts */
   wears: { top: string; bottom: string; drape: string; hat: string; shoe: string; hair: string };
   row: number[];
@@ -63,6 +65,32 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), 
 
 // ------------------------------------------------------------------------------------------------ colours, with how often each is met
 
+/** A colour a little otherwise: rounder toward its neighbours, paler or fuller, lighter or darker, as three numbers from 0 to 1 say. Gray stays gray. */
+function tinged(c: number, [round, full, light]: readonly [number, number, number]): number {
+  const R = c >> 16, G = (c >> 8) & 255, B = c & 255, mid = R * 0.3 + G * 0.59 + B * 0.11, t = (round - 0.5) * 0.8, a = 0.72 + full * 0.42, k = Math.min(0.84 + light * 0.32, 238 / Math.max(R, G, B)); // (white cloth is not whiter than white)
+  // (t turns the colour about the line of grays, by up to twenty-three degrees each way)
+  const x = R - mid, y = G - mid, z = B - mid, s = Math.sin(t) / Math.sqrt(3), q = Math.cos(t), put = (v: number): number => Math.max(0, Math.min(255, Math.round((mid + a * v) * k)));
+  return (put(x * q + (z - y) * s) << 16) | (put(y * q + (x - z) * s) << 8) | put(z * q + (y - x) * s);
+}
+/** Where in a row colours of cloth stand that may be the same as the top's, which is at TOP_HUE. */
+const TOP_HUE = 10, CLOTHS = [10, 11, 12, 13, 17, 48, 49, 51, 52, 53, 56];
+const rgb = (packed: number): [number, number, number] => [packed & 255, (packed >> 8) & 255, (packed >> 16) & 255];
+/** How much a top's colour is one that is noticed across a street: 0 for black, gray, navy or white. */
+export function loudness(who: Person): number { const c = rgb(who.row[TOP_HUE]); return Math.max(...c) - Math.min(...c); }
+/** From 0, the same, to 1, nothing alike: how far apart the hues of two loud tops are. */
+export function unlike(a: Person, b: Person): number {
+  const [p, q] = [a, b].map((w) => { const c = rgb(w.row[TOP_HUE]), m = (c[0] + c[1] + c[2]) / 3, v = c.map((x) => x - m), l = Math.hypot(...v) || 1; return v.map((x) => x / l); });
+  return (1 - p[0] * q[0] - p[1] * q[1] - p[2] * q[2]) / 2;
+}
+/** The same person with the `n`th other colour of top out of the wardrobe. */
+export function otherwise(who: Person, n: number, seed: number): Person {
+  const dye = mulberry(Math.imul(Math.floor(seed) + 7, 2654435761) ^ 0x51c7), first = dye(), c = tinged(TOPS_LOUD[(Math.floor(first * TOPS_LOUD.length) + n * 5) % TOPS_LOUD.length], [dye(), dye(), dye()]), row = who.row.slice(), was = row[TOP_HUE];
+  for (const i of CLOTHS) if (row[i] === was) row[i] = pack(c);
+  return { ...who, row };
+}
+/** Tops that shops anywhere sell in any colour. What a people wears in its own colours is not among them, nor what a job hands out. */
+const SHOPS = /^[mfc](Tee|Tank|Polo|Shirt|Blouse|Short|Sport|LongSport|Knit|Hood|Roll|Jacket|Zip|Rain|Cardigan|Coat|Trench|Puffer|Park|Down|Ski|Dress|Sun|Shift|Midi|Tunic)(Wide|In|Short|Open|ShortIn)?$/;
+const TOPS_LOUD = [0xb3402f, 0xc9772e, 0xd0aa40, 0x3f7f55, 0x2f7596, 0x2f4d86, 0x76508a, 0xc26a80, 0x3a9088, 0x8a3040, 0x7d8a4a, 0x7f9cc0, 0xb98a78];
 type Hues = readonly (readonly [number, number])[];
 const hues = (s: string): Hues => s.split(' ').map((q) => { const [h, w] = q.split(':'); return [parseInt(h, 16), Number(w ?? 1)] as const; });
 // Faces at the colours measured on 960 people: L* 56 to 61, a* 11 to 12, b* 14 to 18 on average (Xiao and others, Skin
@@ -235,9 +263,9 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     street: () => { everyday(true); if (child) return; if (m) { if (F > 18.5) tee('mTeeWide'); else if (F > 11) { knit('mHood'); } O.bottom = F > 25 && has(0.5) ? 'mShorts' : one('mWide:4 mCargo:3 mJogger:3 mSlim:1'); if (O.bottom !== 'mShorts') { O.a = has(0.45) ? of(DENIM) : of(hues('17181a:6 4a4a48:2 5c6152:2 a3947a:1')); O.low = O.bottom === 'mWide' && has(0.6) ? Low.JEANS : undefined; } } else { if (F > 18.5) tee(has(0.7) ? 'fTeeWide' : 'fTank'); else if (F > 11) knit('fHood'); O.bottom = one('fWide:5 fMom:3 fJogger:2 fSkinny:2'); O.low = undefined; if (O.bottom !== 'fSkinny') { O.a = has(0.6) ? of(DENIM) : of(TIGHT); if (has(0.6)) O.low = Low.JEANS; } } O.shoe = 'sneaker'; },
     sport: () => {
       if (child) { kid(); if (F > 12) { tee('cTee'); O.A = of(GIFT); O.weave = 0; O.bottom = F > 15 ? 'cShorts' : 'cLong'; O.a = 0x17181a; O.low = Low.SPORT; } return; }
-      const h = has(0.45) ? of(GIFT) : of(LIGHT);
-      if (f) { set({ top: F > 24 && !islam ? one('fSport:3 fTank:4 fTee:3') : F > 12 ? one('fTee:3 fLongSport:4') : F > 4 ? 'fLongSport' : 'fJacket', A: h, weave: 0, inner: h, bottom: F > 23 && !islam && has(0.55) ? 'fKit' : 'fSkinny', a: of(TIGHT), low: undefined }); if (O.bottom === 'fKit') O.low = Low.SPORT; }
-      else set({ top: F > 26 && has(0.3) ? 'mTank' : F > 13 ? 'mTee' : F > 5 ? 'mZip' : 'mPuffer', A: h, weave: 0, inner: h, chest: F < 13 && has(0.4), bottom: F > 10 && has(clamp(F / 22, 0.2, 0.9)) ? 'mKit' : 'mJogger', a: of(hues('17181a:7 23283a:3 5d6166:2')), low: Low.SPORT, b: has(0.5) ? 0xe0ded8 : h });
+      const h = has(0.45) ? mine(GIFT) : mine(LIGHT);
+      if (f) { set({ top: F > 24 && !islam ? one('fSport:3 fTank:4 fTee:3') : F > 18 ? one('fTee:3 fLongSport:4') : F > 4 ? 'fLongSport' : 'fJacket', A: h, weave: 0, inner: h, bottom: F > 23 && !islam && has(0.55) ? 'fKit' : 'fSkinny', a: of(TIGHT), low: undefined }); if (O.bottom === 'fKit') O.low = Low.SPORT; }
+      else set({ top: F > 26 && has(0.3) ? 'mTank' : F > 18 ? 'mTee' : F > 5 ? 'mZip' : 'mPuffer', A: h, weave: 0, inner: h, chest: F < 18 && has(0.4), bottom: F > 10 && has(clamp((F - 8) / 16, 0.05, 0.9)) ? 'mKit' : 'mJogger', a: of(hues('17181a:7 23283a:3 5d6166:2')), low: Low.SPORT, b: has(0.5) ? 0xe0ded8 : h });
       O.B = h > 0x9a0000 ? 0x1b1b1d : 0xe4e1d8; O.b = O.low === Low.SPORT && has(0.4) ? 0xdad8d2 : O.a; O.shoe = 'sneaker'; O.shoeHex = has(0.5) ? of(CANVAS) : of(GIFT);
     },
     beach: () => {
@@ -499,6 +527,13 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
   const headScale = child ? 1 + (1.75 / height - 1) * 0.62 : f ? 1.02 + (1.63 / height - 1) * 0.4 : 1 + (1.76 / height - 1) * 0.4;
   const cut = O.cut ?? CUT[tops] ?? Cut.PLAIN, low = O.low ?? LOW[O.bottom] ?? (G.hem < 0 ? Low.PLAIN : /Skirt|Knee|Pencil|Pleat|Gym|Sari|Sarong|Lungi|Wrap|Pollera|Chima|Corte/.test(O.bottom) ? Low.SKIRT : /Legs|none/.test(O.bottom) ? Low.PLAIN : Low.CHINO), N = G.neck, strap = STRAP[tops];
   const collar = G.quilt ? (G.collar === 'hood' ? 2 : 3) : G.collar === 'hood' ? 1 : tops === 'fAodai' ? 5 : /Kurta|Kameez/.test(tops) ? 4 : 0, detail = O.chest ? 3 : clamp(O.sash, 0, 9.4), bag = PROPS.indexOf(O.prop), fold = O.drape === 'none' ? 0 : /waistcoat|gilet/.test(O.drape) ? 1 : O.drape.startsWith('vest') ? 2 : O.drape === 'agbada' ? 0.3 : O.drape.startsWith('chasuble') ? 0.5 : /shawl|blanket|poncho|surplice/.test(O.drape) ? 0.4 : 0;
+  // no two shops sell quite the same blue, and no two have washed it as often: whoever has the same colour on out of the few there are here does not have the same one
+  const ownClothes = !wish.kit && !/hivis|monk|vestment|bishop|choir|formal/.test(style) && !/Shuka|Monk/.test(tops);
+  if (ownClothes) {
+    // (what is cut from the same cloth stays the same: a hood, a lining, the trousers of a suit)
+    const dye = stir(seed, 0x2b91), { A, a } = O, tops = [dye(), dye(), dye()] as const, lows = [dye(), dye(), dye()] as const;
+    for (const k of ['A', 'inner', 'B', 'C', 'a', 'b', 'c', 'ha', 'hb', 'da', 'db'] as const) if (O[k] === A) O[k] = tinged(A, tops); else if (O[k] === a) O[k] = tinged(a, lows);
+  }
   // how far a brim reaches ahead, and whether all round; without a hat where the hair is parted
   const brim = HATS[hat]?.brim, part = hat === 'none' ? HAIRS[hair]?.part : undefined;
   const row = [
@@ -521,5 +556,5 @@ export function person(seed: number, place: Place, wish: Wish = {}): Person {
     tuck, (O.under ? 1 : 0) + (brim ? brim[0] * 2 + (brim[1] > 0.03 ? 0.25 : 0) : part !== undefined ? 0.25 + part : 0), /^(hood|pointed|hijab|shayla|niqab|habit|tagelmust)$/.test(hat) ? 1 : hat === 'headscarf' ? 0.4 : 0, Math.round(kin.face[0] * 63) * 64 + Math.round(kin.face[1] * 63),
     ...faceOf({ build: kin.face.map((v, i) => v * 0.35 + (i === family ? 0.65 : 0)), female: f, years, heavy, luck }), 0.12 + own() ** 1.6 * (child ? 0.8 : 0.55), hair === 'cornrows' ? 1 : 0,
   ];
-  return { female: f, child, old, height, age: years / 90, build: kin.face, family, tone, curl, prop: O.prop, wears: { top: tops, bottom: O.bottom, drape: O.drape, hat, shoe: O.shoe, hair }, row, r: r() };
+  return { female: f, child, old, height, age: years / 90, build: kin.face, family, tone, curl, prop: O.prop, chose: ownClothes && SHOPS.test(tops) && /^(none|scarf|gilet.*|waistcoat.*)$/.test(O.drape), wears: { top: tops, bottom: O.bottom, drape: O.drape, hat, shoe: O.shoe, hair }, row, r: r() };
 }

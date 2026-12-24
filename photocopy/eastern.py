@@ -98,10 +98,8 @@ def halls(cc: str, raw) -> dict[int, dict]:
         return out
     near = [i for i, r in enumerate(raw) if r[2] and not r[0].get("part") and r[0].get("class") in FREE and not NEW.search(r[0].get("name") or "")]
     named = [i for i in near if HALL.search(raw[i][0].get("name") or "")]
-    if len(named) < 4:
-        return out
     emperor = sum(bool(THRONE.search(raw[i][0].get("name") or "")) for i in named) >= 12
-    for ward in shapely.get_parts(shapely.union_all([raw[i][1].buffer(NEAR / 2) for i in named])):
+    for ward in shapely.get_parts(shapely.union_all([raw[i][1].buffer(NEAR / 2) for i in named])) if len(named) > 3 else ():
         own = [i for i in named if ward.intersects(raw[i][1])]
         throne = sum(bool(THRONE.search(raw[i][0].get("name") or "")) for i in own)
         if len(own) < 4 or not throne:
@@ -118,6 +116,11 @@ def halls(cc: str, raw) -> dict[int, dict]:
                 out[i] = {**coat, "great": great, **drawn(g, sub)}
             else:
                 out[i] = {**coat, "great": great, "height": raw[i][0].get("height") or rise(g, great)}
+    for i in near:  # one that stands by itself in its cloister, as Nara's Great Buddha Hall does
+        p, g = raw[i][0], raw[i][1]
+        if i not in out and THRONE.search(p.get("name") or "") and (p.get("class") in ("temple", "shrine", "monastery") or p.get("subtype") == "religious") and g.area > 120 and oblong(g):
+            great = g.area > 1200
+            out[i] = {**_coat(cc, False, p["name"]), "great": great, **(drawn(g, p["parts"]) if p.get("parts") else {"height": p.get("height") or rise(g, great)})}
     return out
 
 
@@ -135,7 +138,7 @@ def keeps(w, raw) -> dict[int, dict]:
         coat = dict(walls=("#e8e4d9", "#e4dfd3"), posts="#2f2b28" if (boards := bool(BLACK.search(name))) else "#4b392b", stone="#a29a8a", roof=("#6d9a86", "#65917e") if COPPER.search(name) else ("#565b5e", "#5d6265"))
         for k in near:
             q, b = raw[k][0], raw[k][1]
-            if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and TURRET.search(q.get("name") or ""):
+            if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and (TURRET.search(q.get("name") or "") or not q.get("name") and b.distance(g) < 80 and b.area < 1200):
                 out[k] = {**coat, "great": False, "height": q.get("height") or rise(b)}
         out[i] = {**coat, "great": True, "keep": True, "boards": boards, "height": p.get("height") or tenshu.height(g)}
     return out

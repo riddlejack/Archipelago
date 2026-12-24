@@ -161,3 +161,55 @@ def test_a_range_with_one_stair_drawn_stays_whole():
     w.frame = SimpleNamespace(latlon=lambda x, z: (48.636, -1.511))
     assert castles.cloisters(w, raw) == 2
     assert raw[1][0]["range"] and "parts" not in raw[1][0] and raw[2][0]["range"] and "range" not in raw[3][0]
+
+
+def test_within_a_towns_wall_no_block_of_flats_stands():
+    from photocopy import vernacular as v
+    home = v.local({"cc": "FR"}, 48.636, -1.511)
+    for k in range(40):
+        p = {"id": str(k), "class": ["apartments", "hotel", None, "house"][k % 4], "old_town": True}
+        f = fa.choose(p, 9.0 + k % 14, 90 + 20 * k, "france", np.random.default_rng(k), (k * .37) % 1, False, True, None, home)
+        assert f in [fa.FAMILIES[n] for n, _ in home.low], (k, f)
+
+
+def test_a_fort_of_which_only_the_lighthouse_is_drawn_is_still_a_fort():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort, light = shapely.box(-25, -25, 25, 25), shapely.box(-2, -2, 2, 2)
+    p = {"height": 15.0, "name": "Fort Point", "parts": [({"height": None}, light)]}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    R = build_one(Job(fort, 0., 0., 15., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))
+    P = np.asarray(R[0], float)
+    assert np.ptp(P[:, 0]) > 48 and 9 < P[:, 1].max() < 24
+
+
+def test_a_fort_built_for_cannon_has_neither_teeth_nor_a_keep():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort = shapely.box(-25, -25, 25, 25).difference(shapely.box(-12, -12, 12, 12))
+    p = {"height": 13.7, "name": "Fort Point", "castle": True, "guns": True}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    for near in (True, False):
+        P = np.asarray(build_one(Job(fort, 0., 0., 13.7, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0], float)
+        assert abs(P[:, 1].max() - 13.7) < .3 and np.abs(P[:, 0]).max() < 26.5
+
+
+def test_a_castle_in_the_thick_of_a_town_leaves_the_neighbours_their_houses():
+    """Vernazza: twelve houses that lean on Castello Doria were castle too, and its tower had its height over the sea."""
+    w = _world("Castello Doria", "castle")
+    w.place["cc"] = "IT"
+    houses = [({"id": f"h{i}"}, shapely.box(20 + 9 * (i % 8), -40 + 9 * (i // 8), 29 + 9 * (i % 8), -31 + 9 * (i // 8)), True) for i in range(56)]
+    raw = [({"id": "c", "name": "Castello Doria", "height": 9.0}, shapely.box(-12, -12, 20, 12), True), ({"id": "t", "height": 60.0}, shapely.box(-2, 12, 2, 16), True), *houses]
+    assert castles.mark(w, raw) == 2
+    assert raw[0][0]["castle"] and raw[1][0]["castle"] and 20 < raw[1][0]["height"] < 30 and not any(r[0].get("castle") for r in raw[2:])
+
+
+def test_a_hotel_called_a_chateau_is_no_castle():
+    """The Château Frontenac: its neighbours made up a castle, and the hotel itself was left out of its own first view."""
+    f = lambda q, **p: Feature(q, {"names": {"primary": p.pop("name")} if "name" in p else None, **p})
+    walls = [f(shapely.box(-120, 20, -80, 60)), f(shapely.box(40, 20, 80, 60))]
+    sight = [f(shapely.Point(9, 9), name="Château Frontenac", basic_category="landmark", confidence=.95)]
+    w = SimpleNamespace(place={"cc": "CA"}, data={"near": {"building": walls, "place": sight}})
+    assert len(castles.asked(w)) == 2
+    w.data["near"]["building"].append(f(shapely.box(-50, -50, 40, 20), name="Fairmont Le Château Frontenac", **{"class": "hotel"}))
+    assert castles.asked(w) == []

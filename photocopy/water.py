@@ -1446,7 +1446,7 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
         return None
     if s.shape[0] != w.grids[r].n:
         return None
-    v = s[part][m]
+    v = 1.42 * s[part][m]  # (every rule below was set against photos when the satellite's scale was thought to be so much longer: imagery.FULL)
     near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
     if near is not None:
         # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky
@@ -1454,8 +1454,8 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
         red, dark = v[:, 0], near[1][part][m]
         less = v - np.clip(red - (red - dark) / .55, 0, None)[:, None]
         # Nor is it water that is as bright in infrared as in red (the muddiest river is little over half so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
-        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .0085) & (less[:, 1:].min(1) < .0014))]
-    v = v[v.max(1) < .21]  # not cloud, not glint
+        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .012) & (less[:, 1:].min(1) < .002))]
+    v = v[v.max(1) < .3]  # not cloud, not glint
     return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 
 

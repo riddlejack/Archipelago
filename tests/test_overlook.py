@@ -113,3 +113,10 @@ def test_a_bay_of_islands_is_seen_from_a_boat_among_them():
     at = overlook.among(g, h, wet)
     assert at and 1200 < at[1] < 2700 and abs(at[2] - 180) < 40
     assert overlook.among(g, np.where(z < -1500, 4, -5).astype(np.float32), ~np.broadcast_to(z < -1500, h.shape)) is None
+
+
+def test_the_boat_lies_on_the_water_and_not_on_an_island():
+    """Ha Long: the only dry spots within reach were in the wood on top of one, and one of them won."""
+    w = SimpleNamespace(data=dict(overlook=dict(bay=True, bearing=176.0)), origin_elevation=0.0, height=lambda x, z, what="ground": np.array([60.0 if z > 300 else -4.0]))
+    (v, x, z, yaw, _, _, name), = views._mountain(w, [(10.0, 310.0, None), (120.0, 260.0, None), (0.0, 80.0, None)], 380)
+    assert (x, z, yaw, name) == (0.0, 80.0, 176.0, "Among the islands")

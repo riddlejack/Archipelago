@@ -61,6 +61,10 @@ def _next_door(frame: Frame) -> list[str]:
     return [f"{zone}{band}{col[int(e // 1e5) - 1]}{row}"]
 
 
+FULL = .25  # the most light that these pictures have a number for: so it was in all of seventeen scenes, of six places from 2019 to 2023 (the handbook says .3558)
+LINE = .1016, .7  # from a band's number, ten thousand to the whole, to the picture's
+
+
 def _prefixes(prefix: str) -> list[str]:
     xml = net.get(S2, params={"list-type": "2", "delimiter": "/", "prefix": prefix}, cache=False).decode()
     return re.findall(r"<Prefix>([^<]+)</Prefix>", xml)[1:]
@@ -90,11 +94,6 @@ def scenes(tile: str, month: int, year: int, want: int = 3) -> list[tuple[float,
         if found and found[0][0] < 15:
             break
     return found[:want]
-
-
-# What the pictures' numbers mean: 255 is a reflectance of a quarter, and so it was in every scene looked at, of six places from 2019 to 2023 and whatever made them. A band has ten thousand to the whole.
-FULL = .2505
-LINE = .1016, .7  # from a band's number to the picture's
 
 
 def unclipped(a: np.ndarray, bands) -> np.ndarray:

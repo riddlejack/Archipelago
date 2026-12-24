@@ -65,6 +65,8 @@ import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
 import { chance } from './pick';
 import { Weather, clockOf, moment, type Hour } from './weather';
+import { holdRoots } from './held';
+import { beat } from './motion';
 import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temporal';
 
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
@@ -173,6 +175,7 @@ export class App {
     const lost = this.renderer.onDeviceLost;
     this.renderer.onDeviceLost = (info) => { lost.call(this.renderer, info); this.halt(); this.onLost?.(info.message); };
     buildBlocksOnce();
+    holdRoots();
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
@@ -211,7 +214,7 @@ export class App {
     const [layers, reliefs] = await Promise.all([App.shared(), Relief.load(this.src, doc)]);
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
-    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded);
+    const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', doc.plants?.bushes, this.sky.sunDir, doc.snow, doc.cliffs?.bedded, doc.cliffs?.whole);
     const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
@@ -872,6 +875,7 @@ export class App {
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
     else if (!this.q.has('hold') && !this.q.has('still') && !this.posing) this.tick();
+    beat.begin(this.clock);
     this.aim();
     this.cliffs.update(this.camera, this.tall());
     yield;
@@ -934,6 +938,7 @@ export class App {
       }
       this.temporal ? this.built(this.temporal, !!e) : this.pipeline.render();
     });
+    beat.end(this.clock);
     this.scene.matrixWorldAutoUpdate = true;
     if (!e || e !== this.exposing) return;
     this.shutter.add(this.renderer);
