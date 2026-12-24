@@ -253,7 +253,7 @@ MIX = {
     "arid": (("arid earth", 5), ("tropical concrete", 1)), "arid+": (("arid earth", 2), ("tropical concrete", 2), ("levant stone", 2), ("aegean block", 1)),
     "levant": (("levant stone", 5), ("aegean block", 1)), "levant+": (("levant stone", 5), ("aegean block", 2)),
     "japan": (("japan house", 7), ("tokyo pencil", 1)), "japan+": (("tokyo pencil", 4), ("mansion block", 4)),
-    "china": (("tropical concrete", 3), ("japan house", 1.5), ("tokyo pencil", 1.5)), "china+": (("mansion block", 4), ("tokyo pencil", 2), ("panel slab", 2)),
+    "china": (("tropical concrete", 3), ("chinese tiled house", 3)), "china+": (("chinese walk-up", 6), ("panel slab", 1), ("korean shop block", 1)),
     "se_asia": (("shophouse", 3), ("tropical concrete", 3)), "se_asia+": (("shophouse", 3), ("tropical concrete", 3), ("painted concrete", 2), ("tiled front", 1)),
     "s_asia": (("painted concrete", 5), ("tiled front", 1.5), ("tin roof house", 2)), "s_asia+": (("painted concrete", 5), ("tiled front", 2.5), ("modern infill", .2)),
     "tropics": (("tropical concrete", 4), ("tin roof house", 3), ("painted concrete", 1)), "tropics+": (("tropical concrete", 4), ("painted concrete", 2), ("tiled front", 1), ("modern infill", .4)),
@@ -400,11 +400,12 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES[pick(standing(MIX[where + "+"], 1914), r)]
     if height > 27:
         # homes, unless the map says work; downtown, the higher the likelier an office
+        there = home and getattr(home, "tall", ()) or TALL[where]
         homes = c in FLATS or s == "residential"
         work = s in ("commercial", "medical", "education") or c in ("office", "commercial") or not homes and rng.random() < (.22 if height < 45 else .4 if height < 75 else .7)
         r = float((rng.random() * .8 + block * .2) % 1)
         if m == "brick":
-            return FAMILIES[pick([q for q in TALL[where] if FAMILIES[q[0]].skin == BRICK] or [("red brick tower", 1)], r)]
+            return FAMILIES[pick([q for q in there if FAMILIES[q[0]].skin == BRICK] or [("red brick tower", 1)], r)]
         if m in MASONRY and where in NEW_WORLD:  # there nobody has built so high of cut stone since the war
             return FAMILIES["deco tower" if height > 110 or work and r < .3 else "prewar tower"]
         if m == "concrete":
@@ -412,7 +413,7 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         if work:
             old = where in ("nyc", "sf", "us_east") and rng.random() < .35
             return FAMILIES["deco tower" if old else pick(HIGH if height > 75 else _WORK, r)]
-        return FAMILIES[pick((*TALL[where], ("glass flats", 2), ("glass tower", 1)) if height > 75 else TALL[where], r)]
+        return FAMILIES[pick((*there, ("glass flats", 2), ("glass tower", 1)) if height > 75 else there, r)]
     if where == "cyclades" and height < 14 and m is None:
         return FAMILIES["cycladic"]
     if (s in ("commercial", "medical", "education") or c == "office") and height > 13 and area > 500 and rng.random() < 0.6:

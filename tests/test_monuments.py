@@ -46,10 +46,11 @@ def test_an_amphitheatre_fills_its_oval_and_leaves_the_sand_free():
 
 def test_a_bar_of_stone_is_no_steel_member():
     bar = {"is": "bar", "from": [0, 1, 0], "to": [6, 1, 0], "wide": 0.4, "deep": 0.2}
-    k, P, N, T = made(bar | {"of": "stone"})
+    k, P, N, T = made(bar | {"of": "marble"})
     assert not k.members and len(T) == 12 and np.allclose(np.ptp(P, 0), (6, 0.2, 0.4))
     assert (((P - (3, 1, 0)) * N).sum(1) > 0).all()
-    assert len(things.make([bar | {"of": "metal", "colour": "#444444"}]).members) == 1
+    sort = lambda of: things.make([bar | {"of": of, "colour": "#444444"}]).members[0][8]
+    assert sort("stone") == sort("concrete") == things.K.HEWN != sort("metal")  # drawn with its grain and joints, and no rivets
 
 
 def test_the_same_ruin_each_time():

@@ -45,7 +45,7 @@ export function embank(plot: Plot): void {
     for (let k = 0; k <= m; k++) { const o = cell(p[i] + (dx * k) / m, p[i + 1] + (dz * k) / m); if (o >= 0 && !wet[o]) street[o] = 1; }
   }
   // how much of the dry land round a spot is under a roof
-  const share = blur(Float32Array.from(roof), N, 30), dry = blur(Float32Array.from({ length: N * N }, (_, o) => 1 - wet[o]), N, 30), thick = plot.living === 'city' ? 0.1 : 0.16;
+  const share = blur(Float32Array.from(roof), N, 30), dry = blur(Float32Array.from({ length: N * N }, (_, o) => 1 - wet[o]), N, 30), city = plot.living === 'city', thick = city ? 0.05 : 0.16;
   const toHouse = distance((o) => roof[o] === 1, N, 1, 30), toStreet = distance((o) => street[o] === 1, N, 1, 30), lake = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && wet[o] === 1; };
 
   for (const ring of S.banks) {
@@ -72,7 +72,7 @@ export function embank(plot: Plot): void {
     for (let i = 0; i < m; i++) {
       const [x, z] = p[i], [u, v] = way[i], q = cell(x + u * 2, z + v * 2);
       if (q < 0 || Math.max(Math.abs(x), Math.abs(z)) > HALF - 8 || !lake(x - u * 1.8, z - v * 1.8) || lake(x + u * 1.8, z + v * 1.8) || soft[q]) continue;
-      good[i] = toHouse[q] < 3 || ((toHouse[q] < 9 || toStreet[q] < 6) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
+      good[i] = toHouse[q] < 3 || ((toHouse[q] < (city ? 14 : 9) || toStreet[q] < (city ? 16 : 6)) && share[q] > thick * Math.max(dry[q], 0.15)) ? 1 : 0;
     }
     // small gaps are walled too, and nobody builds a few metres of quay
     const built = (a: number, b: number): boolean => { for (let k = a + 1; k < b; k++) { const i = (from + k) % m, q = cell(p[i][0] + way[i][0] * 2, p[i][1] + way[i][1] * 2); if (q < 0 || soft[q] || (toHouse[q] > 16 && toStreet[q] > 10)) return false; } return true; };
