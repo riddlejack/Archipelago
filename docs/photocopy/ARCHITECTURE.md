@@ -48,6 +48,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `carparks.py` | car parks: tar inside the mapped outline, bays along each mapped aisle (or in the rows its shape has room for), and a car in every bay where the laser met one |
 | `squares.py` | squares, terraces and yards laid in stone from edge to edge, the courses straight with the longest front: those with an outline on the map, and those only the ground's classes know |
 | `quays.py` | the wall a crowded town meets the sea with, the level ground behind it and the deep water in front |
+| `armour.py` | breakwaters the map knows of: where the page lays quarried blocks one by one |
 | `embank.py` | walls that hold a town's ground up: a river's quays, a street above a street. Found as steps in the survey, or along the water of a dense town, with the ground carried level up to them; and along the rivers of the rest of the town, past the near square (`afar`) |
 | `bridges.py` | every bridge on the map: which pieces are one, its deck as the laser saw it or as its ends and what it clears demand, its kind; well-known ones by name (`FAMOUS`) |
 | `spans.py` | the deck of a bridge, and what carries one of any of fifteen kinds (`MAKE`), from a boardwalk to a cable-stayed bridge |
@@ -62,6 +63,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `fronts.py` | what a photo says about the buildings it shows: each front laid flat, its wall and trim colours, how its windows are spaced, and (for a guessed height, or with `--old`) that it was lower or was not there; and how wide and tall a church's tower and spire are (`towers`). The table is `w.data["fronts"]`, by photo and building |
 | `landmarks.py` | knows a landmark from its tags, name and region and hands it to `churches.py`, `classical.py` or `towers.py`, built from `masses.py` and `ornament.py`; figures and leafy capitals are `library/carved.npz` (made by `library/make/carved.py`) |
 | `skyline.py` | takes tall buildings apart into the map's 3D parts, near and miles off: walls with windows go back to `buildings.py`; slanted glass, spires, domes and piles of round slices are stood up from `kit.py` |
+| `gothic.py` | the great Gothic cathedrals: `read` turns the map's parts into a scheme (nave, transept, aisles, towers, choir), `raise_` builds it bay by bay with cut tracery, flyers, portals and roses; what one alone has stands in its table FAMOUS |
 | `forecourt.py` | a mapped roof beside a listed filling station becomes its canopy, with pumps, lamps and a price board in the brand's colours, no badge copied |
 | `oldtowers.py` | what a tower of before the war wears over its windows: a base of dressed stone, corner strips and pilasters, cornices, piers that run past the parapet, urns |
 | `arches.py` | triumphal arches, by name and outline: one way through or three, coffered vaults, carved panels, columns, an inscription on those everybody reads |

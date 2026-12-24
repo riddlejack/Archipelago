@@ -148,6 +148,10 @@ def test_a_bridge_seen_from_above_is_no_gravel_bar():
     assert bar[spit].mean() > .7 and not bar[under & (np.abs(x) < 30)].any()
     w.data["bridges"] = []
     assert water._bars(w, 0, run, [])[under & (np.abs(x) < 30)].any()  # as it was
+    house = lambda x, z: SimpleNamespace(geom=shapely.box(x, z, x + 12, z + 16))
+    w.data["near"] = {"building": [house(s * 60 - 6 + dx * s, z) for s in (-1, 1) for dx in (0, 18, 36, 54) for z in range(-120, 110, 20)]}
+    bar = water._bars(w, 0, run, [])  # and between a town's houses there are no spits at all
+    assert bar is None or not bar.any()
 
 
 def test_a_fountain_basin_is_no_pond_and_a_small_pond_lies_at_the_height_the_finer_survey_gives_it():

@@ -46,8 +46,9 @@ export class Shape {
       }
     }
     for (const e of [-0.5, 0.5]) {
-      const c = line.map(([z, y]): [V3, V3] => [[e, y, z], [0, 0, 0]]);
-      this.face(e > 0 ? c.reverse() : c, [Math.sign(e), 0, 0]);
+      // (each end is a fan of triangles, spread from its corner at the wall, from where a hollow outline is seen whole)
+      const last = line[line.length - 1], c = (last[0] ? line : [last, ...line.slice(0, -1)]).map(([z, y]): [V3, V3] => [[e, y, z], [0, 0, 0]]);
+      this.face(e > 0 ? [c[0], ...c.slice(1).reverse()] : c, [Math.sign(e), 0, 0]);
     }
     return this;
   }
@@ -131,7 +132,7 @@ export function peak(): THREE.BufferGeometry {
 
 /** A scrolled bracket, under a cornice, a hood or a balcony. */
 export function bracket(): THREE.BufferGeometry {
-  const line: [number, number][] = [[0, 0], [0.26, 0.03], [0.36, 0.16], [0.34, 0.34], [0.52, 0.55], [0.86, 0.66], [1, 0.80], [1, 1]];
+  const line: [number, number][] = [[0, 0], [0.20, 0], [0.33, 0.04], [0.38, 0.12], [0.34, 0.21], [0.29, 0.31], [0.34, 0.44], [0.50, 0.55], [0.74, 0.61], [0.90, 0.67], [0.96, 0.76], [0.93, 0.85], [0.84, 0.89], [0.84, 0.92], [1, 0.92], [1, 1], [0, 1]];
   return new Shape().moulding(line).done();
 }
 
