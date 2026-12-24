@@ -856,11 +856,28 @@ def _lit(c: np.ndarray, on: np.ndarray, cell: float) -> None:
     c[dim, :3] += (.85 * share * (out - c[dim, :3])).astype(c.dtype)
 
 
+def _bleached(w) -> None:
+    """Bare limestone in the ground's own mesh is as pale as the walls that stand beside it (`_unsoiled`)."""
+    more, tint = w.data.get("rock_paler", 1.), w.data["tint"]
+    if more < 1.1:
+        return
+    lum = np.array([.3, .6, .1], np.float32)
+    for c, k in zip(w.data["colours"], w.data["classes"]):
+        at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+        on = k[np.ix_(at, at)] == surface.ROCK
+        v = c[on, :3]
+        l = np.maximum(v @ lum, 1e-3)
+        up = np.clip(float(tint @ lum) * 1.05 / l, 1, more)[:, None]
+        grey = l[:, None] * (np.asarray(tint, np.float32) / float(tint @ lum))  # (and as grey: what made it dark was brown)
+        c[on, :3] = ((v + (grey - v) * min(1, more - 1) * .8) * up).astype(c.dtype)
+
+
 def crumbs(w) -> None:
     """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
     if tint is None:
         return
+    _bleached(w)
     much = _desert(w) * float(np.interp(tint[0] / max(tint[1], 1e-3), [1.9, 2.2], [0, 1]))
     rock = _iron(tint) * (_desert(w) > 0) * (not w.data.get("column"))  # its far walls too, which the ground's own mesh draws (a pile of beds has a colour for each)
     if not much + rock:
@@ -891,7 +908,9 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
             own = broad[q] / (broad[q] @ lum)
             # how pale it is was seen, and its kind helps with the hue; but where moss hides it, what was seen is mostly the moss
             hid = .9 * stones.grown(w)
-            pale = np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid) * (1 - .4 * hid)
+            seen = float(np.exp(np.log(broad[q] @ lum) * (1 - hid) + np.log(kind @ lum) * hid))
+            pale = _unsoiled(w, seen, hid) * (1 - .4 * hid)
+            w.data["rock_paler"] = _unsoiled(w, seen, hid) / max(seen, 1e-3)
             # (in a desert nothing grows on it, and every kind wears the same rust: there the eye knows best)
             says = .3 - .25 * _desert(w)
             return np.clip(_rusted((own * (1 - says) * (1 - hid) + kind / (kind @ lum) * (says + (1 - says) * hid)) * pale), .04, .62)
@@ -966,6 +985,20 @@ def _midsummer(w, r: int, faces: np.ndarray, green: np.ndarray) -> np.ndarray:
     seen = faces & (pair[0][..., 0] > .02) & (pair[1][..., 0] > .02)
     then, now = (float(np.median(c[seen][:, 1] / c[seen][:, 0])) if seen.sum() > 100 else 1. for c in pair)
     return green * max(1., then / now)
+
+
+def _unsoiled(w, pale: float, hid: float) -> float:
+    """How pale a wall is that the map knows for limestone. From orbit a face is one pixel with its clefts, its own shade and the brush on its ledges, and all of them darken it, but nothing makes it
+    paler than it is: Dubrovnik's white cliffs came out as brown as mud."""
+    told = w.fact("rock")
+    share = (told.shares or {}) if told else {}
+    sure = sum(share.get(n, 0) for n in ("limestone", "karst", "chalk"))
+    if sure < .6:
+        return pale
+    own = [(share.get(k["id"], 0), float(np.asarray(k["colour"]) @ [.3, .6, .1])) for k in stones.library.surfaces(stones.PACK)["kinds"] if k["id"] in ("limestone", "karst", "chalk")]
+    own = sum(a * b for a, b in own) / sum(a for a, _ in own)
+    much = .65 * float(np.interp(sure, [.6, .9], [0, 1])) * (1 - hid) * float(np.interp(own / max(pale, 1e-3), [1.2, 1.9], [0, 1]))
+    return float(np.exp(np.log(max(pale, 1e-3)) * (1 - much) + np.log(own) * much))
 
 
 def _mountain(w, r: int) -> np.ndarray | None:
