@@ -68,6 +68,8 @@ export class Layout {
   private readonly small = new Map<number, number[]>();
   private readonly over = new Map<number, number[]>();
   private readonly cc: string;
+  /** a hot dry corner of America, where many shops keep the sun off the pavement with a roof, as Australian ones do */
+  private readonly desert: boolean;
   private readonly shut: number;
   private readonly rails: number[];
   /** the houses that have a fire escape, by what tells one from another: its back has a record of its own (photocopy/flanks.py) */
@@ -81,6 +83,7 @@ export class Layout {
 
   constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
+    this.desert = this.cc === 'US' && doc.anchor.lat < 37.5 && doc.anchor.lon < -98 && doc.anchor.lon > -116.8;
     asidesOf(doc).forEach((a, i) => { const to = a.up ? this.over : this.small; to.set(a.shop, [...(to.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]); });
     this.shut = shutBy(doc);
     [this.down] = rollers(doc);
@@ -764,7 +767,7 @@ export class Layout {
     const { w } = this, f = w.f, many = w.units, W = w.L / many, zone = Math.min(w.first - w.ground, SHOP_HIGH), over = w.ground + zone, first = this.doc.buildings!.shop_row, list = this.doc.buildings!.shops;
     if (zone < 2.2) return;
     const lip = over < w.first - 0.01 ? 0.09 : w.floors >= 2 && f.band >= 0.7 ? 0.24 : w.mask ? 0.32 : w.balcony ? 0.23 : 0.09, y0 = over - 0.95 + 0.09, y1 = over - lip;
-    const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) ? this.canopy(y0) : null;
+    const taken = this.upstairs(w.shop - first, many), roof = ROOFED.has(this.cc) || (this.desert && this.house(86) < 0.6) ? this.canopy(y0) : null;
     for (let i = 0; i < many; i++) {
       const row = (w.shop + i) * 16, shop = w.shop + i - first, it = list[shop];
       if (!it) continue;
