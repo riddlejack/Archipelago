@@ -322,6 +322,24 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
 SIGHTS = {"church", "cathedral", "basilica", "mosque", "temple", "castle", "palace", "monument", "tower", "fort", "townhall"}
 
 
+def _aim(w, x: float, y: float, z: float, yaw: float, pitch: float, f) -> tuple[float, float]:
+    """A wide view turned and lowered so far that a castle or a great tower that stands in it is whole, a third of the way in: from the crag over Neuschwanstein
+    the lakes and the mountains drew the look away until the castle was cut off at the picture's edge."""
+    best = None
+    for b in w.data["near"].get("building", []):
+        c = b.geom.centroid
+        h, d = float(b.props.get("height") or 0), math.hypot(c.x - x, c.y - z)
+        if not b.name or h < (18 if b.props.get("class") in SIGHTS else 40) or not 90 < d < 1200 or h / d < .05:
+            continue
+        foot, off = float(w.height(c.x, c.y)[0]), (math.degrees(math.atan2(c.x - x, z - c.y)) - yaw + 180) % 360 - 180
+        if abs(off) < 50 and (best is None or h / d > best[0]) and f.sees(np.array([[c.x, foot + h * k, c.y] for k in (.6, .95)]), 3.0).all():
+            best = h / d, off, math.degrees(math.atan2(foot - y, d))
+    if best is None:
+        return yaw, pitch
+    _, off, low = best
+    return (yaw + off - math.copysign(min(abs(off), 14), off)) % 360, max(min(pitch, low + 25 - 9), -16.0)
+
+
 def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
     """Spots far enough off to take in the tallest there are: from anywhere near the foot of the Burj Khalifa one sees a wall."""
     a, d = np.meshgrid(np.radians(np.arange(0, 360, 12)), half + h * np.array([.75, .95, 1.2, 1.5]))
@@ -580,7 +598,10 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if name in names:
             continue
         names.add(name)
-        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round((decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, 2), yaw=round(yaw, 1), pitch=round(float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9)), 1), score=round(v, 3)))
+        y, pitch = (decks[x, z] if (x, z) in decks else float(w.height(x, z)[0])) + EYE, float(np.clip(level - 3, -15, 40) if fall else np.clip(level * .35 - 1, -7, 9))
+        if not road and not fall and w.look is None:
+            yaw, pitch = _aim(w, float(x), y, float(z), yaw, pitch, f)
+        out.append(dict(name=name, x=round(float(x), 2), z=round(float(z), 2), y=round(y, 2), yaw=round(yaw, 1), pitch=round(pitch, 1), score=round(v, 3)))
         if len(out) == many:
             break
     return out
