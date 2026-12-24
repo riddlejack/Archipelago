@@ -592,6 +592,43 @@ def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     return out
 
 
+def inland(w) -> None:
+    """A walk along the water runs on the quay. A map draws it a step or two off, over the brink, and what it is paved with hung down before the wall like a cloth:
+    it is moved in until its edge lies behind the coping."""
+    from scipy.spatial import cKDTree
+    k = w.data.get("ledges")
+    if not k or not (on := k["good"]).any():
+        return
+    p, up, top, sea = k["p"][on], k["up"][on], k["top"][on], k["under"][on]
+    tree = cKDTree(p)
+    for s in w.data["near"].get("segment", []):
+        if s.props.get("class") not in ("footway", "path", "pedestrian", "cycleway") or s.props.get("subclass") in ("sidewalk", "crosswalk") or s.geom.geom_type != "LineString" or s.geom.length < 4 or surface.raised(s):
+            continue
+        n = max(3, int(s.geom.length) + 1)
+        q = shapely.get_coordinates(shapely.line_interpolate_point(s.geom, np.linspace(0, s.geom.length, n)))[:, :2]
+        far, i = tree.query(q, distance_upper_bound=4)
+        near = np.isfinite(far)
+        i = np.where(near, i, 0)
+        t = np.gradient(q, axis=0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        v, half = ((q - p[i]) * up[i]).sum(1), max(surface.width_of(s), 1.5) / 2
+        # behind the slabs along the brink if there is room for both, or else on them
+        want = np.where(w.height(*(p[i] + up[i] * (2 * half + 2.2)).T) < top[i] + 1.4, half + 2.2, half + 1.1)
+        near &= (np.abs((t * up[i]).sum(1)) < .6) & (v > np.where(sea[i], -3, 0)) & (v < want)  # (one that crosses the wall is a gangway, or steps down to the water; before a dry wall another way may run along its foot)
+        if near.sum() < 3:
+            continue
+        raw = up[i] * np.where(near, want - v, 0)[:, None]
+        gap, m = ndimage.label(~near)
+        for j in range(1, m + 1):  # past steps that come up through the wall it runs straight on
+            e = np.flatnonzero(gap == j)
+            if len(e) < 18 and e[0] > 0 and e[-1] < n - 1:
+                raw[e] = np.column_stack([np.interp(e, [e[0] - 1, e[-1] + 1], raw[[e[0] - 1, e[-1] + 1], c]) for c in (0, 1)])
+        move = ndimage.gaussian_filter1d(ndimage.median_filter(raw, (5, 1), mode="nearest"), 1.5, axis=0, mode="nearest")
+        for e, o in ((0, np.arange(n)), (n - 1, np.arange(n)[::-1])):  # its ends go where the next way's go
+            move += (raw[e] - move[e]) * np.exp(-o / 2.5)[:, None]
+        s.geom = shapely.LineString(q + move).simplify(.08)
+
+
 def _kept_low(k: dict, over: np.ndarray) -> np.ndarray:
     """Such a stretch over the water is the harbour's wall all the same, and stays as high as the walk on it is elsewhere. Gives the stretches that are to go."""
     over = over.copy()

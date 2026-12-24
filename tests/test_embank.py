@@ -477,3 +477,17 @@ def test_a_harbours_wall_goes_on_level_where_the_cliff_comes_down_to_its_walk():
     over = (np.arange(90) < 20) | (np.arange(90) > 70)
     gone = embank._kept_low(k, over)
     assert not gone[:60].any() and np.all(k["top"][:60] == 2) and gone[71:].all()
+
+
+def test_a_walk_the_map_draws_over_the_brink_runs_on_the_quay():
+    w = quay(2.0)
+    along = lambda x, kind="footway": Feature(shapely.LineString([(x, -100), (x, 100)]), {"id": f"{x}", "subtype": "road", "class": kind})
+    over, behind, down = along(28.6), along(-40), Feature(shapely.LineString([(24, 0), (38, 0)]), {"id": "down", "subtype": "road", "class": "footway"})
+    embank.lay(w)
+    w.data["near"]["segment"] = [over, behind, down]
+    before = [behind.geom, down.geom]
+    embank.inland(w)
+    x = shapely.get_coordinates(over.geom)[:, 0]
+    assert x.min() > 31 and x.max() < 36  # past the slabs along the brink, on level ground
+    assert w.height(*shapely.get_coordinates(over.geom).T).min() > -.4
+    assert [behind.geom, down.geom] == before  # one that lies well stays, and so does one that goes down to the water

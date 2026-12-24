@@ -333,3 +333,10 @@ def test_two_streets_of_stones_do_not_lie_one_through_the_other():
     assert len(outline) >= 4
     assert sum(q.area for q in outline) - shapely.union_all(outline).area < 2
     assert shapely.box(-3, -3, 3, 3).difference(shapely.union_all(outline)).area < .3
+
+
+def test_a_climbing_lane_never_comes_down_again():
+    from photocopy.paving import _climbs
+    y = np.array([0, 1, 2, 3.4, 2.8, 2.9, 4, 5.])
+    got = _climbs(y)
+    assert np.all(np.diff(got) >= -1e-9) and np.allclose(got[[0, 1, 2, 6, 7]], y[[0, 1, 2, 6, 7]]) and abs(got[3:6] - y[3:6].mean()).max() < 1e-6

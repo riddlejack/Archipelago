@@ -1502,6 +1502,7 @@ def build(w: World, log=None) -> World:
     quays.lay(w)
     foreshore.find(w)
     embank.lay(w)
+    embank.inland(w)
     embank.afar(w)
     bridges.lay(w)
     elevated.lay(w)
