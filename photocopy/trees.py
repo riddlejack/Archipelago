@@ -14,6 +14,7 @@ NAMES = ("oak", "spruce", "palm", "cypress", "shrub", "cottonwood", "aspen", "pi
          "plane", "lime", "locust", "cherry", "jacaranda", "fig", "orange", "ginkgo", "elm")
 (OAK, SPRUCE, PALM, CYPRESS, SHRUB, COTTONWOOD, ASPEN, PINE, UMBRELLA, OLIVE, EUCALYPTUS, TROPICAL, WILLOW, DRY, JUNIPER,
  PLANE, LIME, LOCUST, CHERRY, JACARANDA, FIG, ORANGE, GINKGO, ELM) = range(24)
+HELD = 127  # in the place of how far it is to the next: one that holds on in a wall of rock, and keeps the height it is given
 # a grown one's height, its crown's radius as a share of that, and how dark it is from above (0 pale, 1 dark)
 SHAPE = np.array([(15, .36, .45), (20, .14, 1.0), (10, .27, .3), (12, .085, .9), (2.4, .5, .4), (20, .19, .30), (13, .15, .2), (18, .18, .75), (15, .32, .7), (5.5, .42, .2), (22, .20, .5), (22, .27, .6),
                   (3.8, .48, .3), (1.6, .6, .3), (4.6, .42, .7),

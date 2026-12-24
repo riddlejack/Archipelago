@@ -550,11 +550,11 @@ def _overlook(at: tuple[float, float], alone: bool) -> dict | None:
     if not alone and earth.near(*at):
         return None
     try:
-        seen = overlook.find(*at)
+        seen = overlook.find(*at) or overlook.bridge(*at)
     except (Unavailable, OSError):  # the world is built without knowing
         return None
     if seen:
-        print(f"  this is the top of {seen['name']}: the world stands where it is seen from, {seen['off'] / 1000:.1f} km off at {seen['at'][0]},{seen['at'][1]}{', a viewpoint on the map' if seen['viewpoint'] else ''}. For one on the top itself add --here", flush=True)
+        print(f"  this is {'on' if seen.get('bridge') else 'the top of'} {seen['name']}: the world stands where it is seen from, {seen['off'] / 1000:.1f} km off at {seen['at'][0]},{seen['at'][1]}{', a viewpoint on the map' if seen['viewpoint'] else ''}. For one on the spot itself add --here", flush=True)
     return seen
 
 

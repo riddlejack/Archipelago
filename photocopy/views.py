@@ -7,7 +7,8 @@ import math
 import numpy as np
 import shapely
 
-from . import bridges, castles, geo, sight, surface
+from . import bridges, castles, geo, megaliths, sight, surface
+from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
 WIDE = 66.0  # what one look takes in
@@ -353,6 +354,16 @@ def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
     return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=4000)) for x, z in q]
 
 
+def _wet(w, x: float, z: float, to: np.ndarray, far: float) -> float:
+    """How much of the way ahead is water, 0 to 1."""
+    d, wet = np.linspace(8, max(far, 9), 24), w.data.get("wet") or {}
+    X, Z, out = x + to[0] * d, z + to[1] * d, np.zeros(24)
+    for r in (1, 0):
+        if wet.get(r) is not None and (on := w.grids[r].contains(X, Z, w.grids[r].cell)).any():
+            out[on] = w.grids[r].sample(wet[r].astype(np.float32), X[on], Z[on])
+    return float(out.mean())
+
+
 def _above(w, g) -> float:
     """How high most of a building stands over its lowest ground, courts left out: a palace climbs its hill."""
     x0, z0, x1, z1 = g.bounds
@@ -375,8 +386,8 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     for f, c, h in zip(near, mid, tall):
         asked = f.geom.distance(Point(0, 0)) < 12
         grand = f.props.get("class") in SIGHTS
-        if asked and f.name and not grand and f.geom.area > 150 and any(f.geom.distance(p) < 12 for p in listed):  # the Potala is on the map as an outline with a name, and nothing more
-            grand, h = True, max(h, _above(w, f.geom))
+        if asked and f.name and f.geom.area > 150:  # the Potala is on the map as an outline with a name and nothing more, Notre-Dame as ten metres high
+            grand, h = grand or any(f.geom.distance(p) < 12 for p in listed), max(h, _above(w, f.geom))
         if not f.name or h < (18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
             continue
         others = np.sort(tall[(np.hypot(*(mid - c).T) < 500) & (tall < h)])
@@ -396,6 +407,7 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
                 continue
             up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
             v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
+            v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
             if best is None or v > best[0]:
                 best = v, x, z, yaw, (up + max(down, -12)) / 2, q
@@ -409,6 +421,11 @@ def _thing(w, reach: float) -> list[tuple]:
     """Whoever gives the very spot of a fountain or a statue with a name wants to stand before it."""
     here = shapely.Point(0, 0)
     some = [f for f in w.data["near"].get("infrastructure", []) if f.name and f.props.get("class") in THINGS and f.geom.distance(here) < 18]
+    hosts = [b.geom for b in w.data["near"].get("building", []) if b.name and b.geom.area > 150 and b.geom.distance(here) < 12]
+    some = [f for f in some if f.geom.geom_type != "Point" or not any(b.distance(f.geom) < 6 for b in hosts)]  # a relief on the Arc de Triomphe is not what one came for
+    if ring := [(g, p["height"]) for g, p in megaliths.find(w) if g.distance(here) < 40]:  # a circle of stones is looked at whole
+        known = [p for p in w.data["near"].get("place", []) if p.name and p.props.get("basic_category") in castles.KINDS and p.geom.distance(here) < 60]
+        some = [Feature(shapely.union_all([g for g, _ in ring]).convex_hull, {"class": "stone", "height": max(h for _, h in ring), "names": {"primary": max(known, key=lambda p: p.props.get("confidence") or 0).name if known else "The stones"}})]
     if not some:
         return []
     f = max(some, key=lambda f: (math.sqrt(f.geom.area) / 6 - f.geom.distance(here) / 6))

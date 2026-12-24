@@ -226,10 +226,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       rough.assign(mix(float(0.88), s.relief.z, near));
       // rain and years: darker under edges and near the pavement, streaks between
       const streak = texture(noiseTexture(), vec2(u.div(2.3).add(seed), p.y.div(40))).b;
-      col.mulAssign(mix(float(0.86), float(1.07), grime).mul(mix(float(1), streak.mul(0.3).add(0.82), laid.mul(-0.38).add(0.5).add(step(2.5, rec(3).w).mul(0.5)))));
+      col.mulAssign(mix(float(0.91), float(1.05), grime).mul(mix(float(1), streak.mul(0.3).add(0.82), laid.mul(-0.38).add(0.5).add(step(2.5, rec(3).w).mul(0.5)))));
       col.mulAssign(mix(float(0.72), float(1), smoothstep(-0.1, 1.4, y)));
       if (lent) { // a great old front of cut stone: black where a ledge kept the rain off, in tongues that hang down from it, and paler where it runs
-        const old1 = laid.mul(step(rec(17).y, -0.01)).mul(step(0.5, rec(17).x)), hang = texture(noiseTexture(), vec2(u.div(5.3).add(seed.mul(3)), p.y.div(90))).g, blot1 = texture(noiseTexture(), vec2(u.div(13), p.y.div(17)).add(seed)).b;
+        const old1 = laid.mul(step(rec(17).y, -0.01)).mul(step(0.5, rec(17).x)), hang = texture(noiseTexture(), vec2(u.div(5.3).add(seed.mul(3)), p.y.div(90))).g, blot1 = texture(noiseTexture(), vec2(u.div(2.6), p.y.div(26)).add(seed)).b; // (rain runs down: dirt lies in tongues narrower than a window's bay, never in clouds over three floors)
         const under1 = smoothstep(float(1.2).add(hang.mul(7)), 0.0, f8.y.sub(p.y));
         // a river's wall (embank.py): the same crust, rain running down it from every joint of its coping, a dark band as high as the floods stand, and green slime where it is always wet
         const quay1 = laid.mul(step(1.5, rec(12).x)).toVar(), wet1 = p.y.sub(rec(6).z).toVar();
@@ -572,8 +572,14 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const office1 = select(h1(rnd.add(13)).lessThan(0.05), floor(h1(rnd.add(7)).mul(4)).mul(0.17).add(0.12), step(0.46, h1(let1.add(9))).mul(floor(h1(let1.add(15)).mul(3)).mul(0.12).add(0.10)));
         const cl = h1(rnd.add(6)), drop = v1.sub(qy).div(wh), seen1 = floor(said.div(32768)), blind = step(drop, select(seen1.greaterThan(0.5), select(cl.mul(6).lessThan(seen1.sub(1)), floor(h1(rnd.add(7)).mul(3)).mul(0.22).add(0.56), float(-1)), mix(cl.mul(1.15).sub(0.5), office1, work)));
         const drape = step(min(qx.sub(x0), x1.sub(qx)).div(ww), h1(rnd.add(9)).mul(0.26).add(0.10).mul(step(0.5, h1(rnd.add(27)))).sub(0.01)).mul(oneMinus(blind)).mul(oneMinus(work));
-        const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), mix(h1(rnd.add(12)), h1(seed.add(12)).mul(0.6).add(h1(rnd.add(12)).mul(0.15)), work)).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near)));
-        const hung = max(blind, drape).mul(oneMinus(church)).toVar(); // it hangs just behind the pane and takes the light of the street
+        const cloth = mix(vec3(0.74, 0.71, 0.64), vec3(0.55, 0.50, 0.45), mix(h1(rnd.add(12)), h1(seed.add(12)).mul(0.6).add(h1(rnd.add(12)).mul(0.15)), work)).mul(mix(float(1), sin(qx.mul(70)).mul(0.12).add(0.9), drape.mul(near))).toVar();
+        // and what people stand on the sill: a plant in its pot, a pile of books or boxes. In three windows of eight, and never where a shop or a tower's glass runs to the floor
+        const own1 = h1(rnd.add(51)).toVar(), over1 = qy.sub(v0).sub(0.05).toVar(), side1 = qx.sub(x0.add(ww.mul(h1(rnd.add(52)).mul(0.56).add(0.22)))).toVar(), big1 = h1(rnd.add(53)).toVar();
+        const there1 = step(own1, 0.38).mul(oneMinus(curtain)).mul(oneMinus(church)).mul(step(0.8, ww)).mul(oneMinus(smoothstep(0.06, 0.16, max(du, dv)))).toVar(), ball1 = big1.mul(0.13).add(0.13).toVar();
+        const bush1 = step(length(vec2(side1, over1.sub(0.13).sub(ball1).mul(0.8))), ball1.mul(texture(noiseTexture(), vec2(qx, qy).mul(1.9).add(rnd.mul(0.37))).level(0).r.mul(1.5).add(0.32))), pot1 = step(abs(side1), over1.mul(0.12).add(0.07)).mul(step(over1, 0.15)), green1 = step(own1, 0.23);
+        const box1 = step(abs(side1.add(step(big1.mul(0.24).add(0.10), over1).mul(0.05))), big1.mul(0.13).add(0.09)).mul(step(over1, big1.mul(0.30).add(0.16))), sat1 = there1.mul(mix(box1, max(bush1, pot1), green1)).toVar();
+        cloth.assign(mix(cloth, mix(mix(vec3(0.42, 0.34, 0.24), vec3(0.20, 0.23, 0.28), step(0.5, big1)).mul(mix(float(0.6), float(1), step(0.12, fract(over1.div(0.11))))), mix(vec3(0.34, 0.16, 0.09), vec3(0.055, 0.12, 0.035), bush1), green1), sat1));
+        const hung = max(sat1, max(blind, drape).mul(oneMinus(church))).toVar(); // it hangs just behind the pane and takes the light of the street
         inside.assign(mix(inside, cloth.mul(warm).mul(lampOn).mul(mix(h1(rnd.add(33)).pow(1.7).mul(0.7).add(0.08), level.mul(0.5), work)).mul(lamps).mul(smoothstep(v0.sub(0.4), v1, qy).mul(0.5).add(0.6)), hung));
         // coloured glass, dull from outside by day and glowing from within at night
         const gem = h2(floor(qx.mul(5)), floor(qy.mul(4).add(floor(qx.mul(5)).mul(0.5)))), lead = max(line(abs(fract(qx.mul(5)).sub(0.5)).sub(0.5), 0.05, du.mul(5)), line(abs(fract(qy.mul(4)).sub(0.5)).sub(0.5), 0.05, dv.mul(4)));

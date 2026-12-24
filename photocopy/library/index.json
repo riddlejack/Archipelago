@@ -1149,7 +1149,7 @@
    "latin": "Borassus flabellifer",
    "kind": "tree",
    "look": "palm",
-   "h": 16,
+   "h": 21,
    "r": 2.75,
    "sprays": 98,
    "leaf": [
@@ -1164,7 +1164,7 @@
    ],
    "gloss": 0.4,
    "through": 0.5,
-   "base": 0.68,
+   "base": 0.757,
    "dry": true,
    "bark": [
     [
@@ -1186,7 +1186,7 @@
     1.35
    ],
    "skin": 0,
-   "size": 434951,
+   "size": 437817,
    "cover": 0.293,
    "for": [
     "Borassus *",

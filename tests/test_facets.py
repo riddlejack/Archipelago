@@ -30,3 +30,18 @@ def test_a_great_wall_gets_corners_and_scars_within_what_a_survey_misses():
 def test_a_low_step_is_left_alone():
     t = wall(20)
     assert facets.cut([t], lambda x, y, z: np.full(x.shape, 20.0))[0][0] is t[0]
+
+
+def test_a_corner_that_wanders_on_its_way_up_runs_straight():
+    x, y = np.meshgrid(np.arange(0, 80, 2.0), np.arange(0, 150, 2.5))
+    at = 40 + 3 * np.sin(y / 9)  # a rib 4 m wide and 3 m deep, that goes to and fro
+    P = np.stack([x.ravel(), y.ravel(), 3 * np.exp(-((x - at) / 4) ** 2).ravel()], 1)
+    slope = np.gradient(P[:, 2].reshape(x.shape), 2.0, axis=1).ravel()
+    N = np.stack([-slope, 0 * slope, 0 * slope + 1], 1)
+    N /= np.linalg.norm(N, axis=1, keepdims=True)
+    D = np.tile([0., 0, 1], (len(P), 1))
+    off, n = facets._plumb(P, N, D, np.ones(len(P)))
+    unrest = lambda q: q.reshape(x.shape)[10:-10].std(0).max()
+    assert unrest(P[:, 2] + off) < .55 * unrest(P[:, 2]) and unrest(n[:, 0]) < .55 * unrest(N[:, 0])
+    assert (P[:, 2] + off).max() > 1.2  # (it is a rib still)
+    np.testing.assert_allclose(np.linalg.norm(n, axis=1), 1, atol=.02)
