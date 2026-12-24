@@ -115,3 +115,17 @@ def test_a_beach_goes_on_to_the_foot_of_its_cliff():
     got = surface.to_the_foot(k, sand, face, high, np.zeros((60, 60)), 1.0)
     assert (got[:, 21:34] == surface.SAND).all() and (got[:, 38:] == surface.GRASS).all()
     assert (surface.to_the_foot(k, sand, face & False, high, np.zeros((60, 60)), 1.0) == k).all()
+
+
+def test_under_the_trees_of_a_suburb_lies_lawn_and_round_a_cabin_a_wood():
+    import shapely
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(128, 256)
+    k, flat = np.full((256, 256), surface.FOREST, np.uint8), np.zeros((256, 256), np.float32)
+    rows = [Feature(shapely.box(x - 7, z - 5, x + 7, z + 5), {}) for x in range(-110, 111, 24) for z in range(-100, 101, 40)]
+    lawn = surface.under_garden_trees(g, k, flat, {"building": rows})
+    middle = lawn[64:192, 64:192]
+    assert (middle == surface.GRASS).mean() > .9
+    assert (surface.under_garden_trees(g, k, flat + 1, {"building": rows}) == surface.FOREST).all()  # not on a hillside
+    assert (surface.under_garden_trees(g, k, flat, {"building": rows[30:32]}) == surface.FOREST).all()

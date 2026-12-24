@@ -414,7 +414,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // too far off for tufts it has their colour all the same
     if (lying) {
       const off = smoothstep(95, 215, dist).mul(smoothstep(0.35, 0.62, n.y)).toVar();
-      If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, ray.y.negate()).div(max(seen, vec3(0.002)))), off)); });
+      If(off.greaterThan(0.004), () => { col.assign(mix(col, col.mul(lying.clothed(main, seen, dot(ray, n).negate()).div(max(seen, vec3(0.002)))), off)); });
     }
     // worn turf shows the earth that feet have dried, paler and browner than what lies in the dark under a closed one
     if (lying) {

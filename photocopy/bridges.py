@@ -45,7 +45,7 @@ STAND = {
 FAMOUS: list[tuple[str, str, dict]] = [
     (r"galata (bridge|k[öo]pr)", "TR", dict(kind="beam", build="galata", half=21.0, layout="galata", road=(-14.3, 14.3), paint="#8fb9c6")),
     (r"golden gate bridge", "US", dict(kind="suspension", stand="golden gate", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", stand="brooklyn", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", stand="brooklyn", tower=48, main=486, deck=43, side=284, towers="stone", stays="#7f7c77", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#76736e", stone="#898378", course=.68, flag=True, timber="#78746d")),
     (r"manhattan bridge", "US", dict(kind="suspension", stand="manhattan", tower=53, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a", cables="#c3c6c0", ropes="#a3abab")),
     (r"williamsburg bridge", "US", dict(kind="suspension", stand="williamsburg", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", stand="george washington", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
@@ -689,9 +689,13 @@ def _once(B) -> None:
             mid = np.array([np.mean([b.at(b.length * u if (b.c[-1] - b.c[0]) @ (first.c[-1] - first.c[0]) > 0 else b.length * (1 - u)) for b in same], 0) for u in (.35, .5, .65)])
             keep = min(same, key=lambda b: float(shapely.distance(shapely.LineString(b.c), shapely.points(mid)).sum()))
             gone |= {id(b) for b in same if b is not keep}
-            if (up := keep.more.get("upper")) and keep.more.get("seen"):  # the laser met the upper roads, and all of them come to the ground together
-                u = np.clip(np.minimum(keep.s, keep.length - keep.s) / 250, 0, 1)
-                keep.y = keep.y - up * u * u * (3 - 2 * u)
+            if (up := keep.more.get("upper")) and keep.more.get("seen"):
+                # the laser met the upper roads; but over the middle, open to the sky between them, the lower deck. A line that runs a storey beneath another one is down there already
+                at, amid = shapely.points(keep.c), np.abs(keep.s / keep.length - .5) < .25
+                over = [np.median((np.interp(shapely.line_locate_point(shapely.LineString(b.c), at), b.s, b.y) - keep.y)[amid]) for b in same if b.more.get("seen") and b is not keep]
+                if max(over, default=0) < .5 * up:  # all of them come to the ground together
+                    u = np.clip(np.minimum(keep.s, keep.length - keep.s) / 250, 0, 1)
+                    keep.y = keep.y - up * u * u * (3 - 2 * u)
     B[:] = [b for b in B if id(b) not in gone]
 
 

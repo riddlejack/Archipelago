@@ -73,3 +73,22 @@ def test_the_cracks_drawn_near_the_eye_lie_between_the_same_blocks():
     for number in ("0x5bf03635", "0x27d4eb2d", "0x165667b1", "0x9e3779b1", "0x2c1b3c6d", "0.76", "0.38", "131", "0.35", "23"):
         assert number in hew and number in cracks, number
     assert "layOut(lie)" in cracks and "layOut(lie, level)" in hew
+
+
+def test_rock_on_end_has_no_flat_undersides():
+    was, lie = [wall(48 * k) for k in range(16)], (.2, .24, .95)
+
+    def down(tiles):
+        out = []
+        for p, _, _, _, q in tiles:
+            p = p.astype(float)
+            n = np.cross(p[q[:, 2]] - p[q[:, 0]], p[q[:, 3]] - p[q[:, 1]])
+            out.append(n[:, 1] / np.linalg.norm(n, axis=1))
+        return np.concatenate(out)
+    got = down(blocks.set_out(was, lie=lie))
+    assert (got < -blocks.DOWN - .1).sum() == 0
+    kept, blocks.DOWN = blocks.DOWN, 9
+    try:
+        assert (down(blocks.set_out(was, lie=lie)) < -kept - .1).sum() > 400  # there are such, if nothing is done
+    finally:
+        blocks.DOWN = kept

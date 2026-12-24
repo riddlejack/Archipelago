@@ -17,7 +17,8 @@ export class Roofs {
   /** the same without the caution: a house told in parts, one on the other, has undersides all through it and is missing above */
   private readonly all: Float32Array;
 
-  constructor(b: Buildings, ground: (x: number, z: number) => number) {
+  /** `solid`: landmarks told in parts are built with the bridges and not with the houses. They come into `roughly` alone, a few at a time (`more`). */
+  constructor(b: Buildings, ground: (x: number, z: number) => number, private readonly solid: readonly { geometry: unknown }[] = []) {
     const top = new Float32Array(N * N).fill(-Infinity), open = new Uint8Array(N * N), S = b.spans, out = (this.top = new Float32Array(N * N).fill(-Infinity));
     this.all = top;
     if (!S) return;
@@ -43,6 +44,17 @@ export class Roofs {
   }
 
   at(x: number, z: number): number { return look(this.top, x, z); }
+
+  private taken = 0;
+  /** Takes in some more of the landmarks, for a millisecond or two of a frame. */
+  more(): void {
+    for (const t = performance.now(); this.taken < this.solid.length && performance.now() - t < 1.5; this.taken++) {
+      const g = this.solid[this.taken].geometry as { index: { array: Uint32Array }; boundingBox: { min: { x: number; y: number; z: number }; max: { x: number; y: number; z: number } }; attributes: Record<string, { array: Float32Array | Int8Array }> }, { min, max } = g.boundingBox;
+      if (max.y - min.y < 6 || max.x < -HALF || max.z < -HALF || min.x > HALF || min.z > HALF) continue; // (a bare deck: one sees on under it)
+      const ix = g.index.array, P = g.attributes.position.array, K = g.attributes.nk.array;
+      for (let i = 0; i < ix.length; i += 3) if (K[ix[i] * 4 + 1] > 25) fill(P, ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3, 0, (k, y) => { if (y > this.all[k]) this.all[k] = y; });
+    }
+  }
 
   /** The roof here, for a sign or a name that may as well be missing: for what is left out of the picture, ask `at`. */
   roughly(x: number, z: number): number { return look(this.all, x, z); }
