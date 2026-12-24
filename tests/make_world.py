@@ -50,6 +50,10 @@ def main(out: Path):
         photos.append(shots.embed(out, Image.fromarray(a), Fit(c, "pins", rms_px=0.0), name, title=name, when=place.WHEN.isoformat()))
         want.append(expected(w, c))
     place.put_photos(out, photos)
+    # cars at the kerb, where neither photo looks: up close they are drawn by shaders of their own, which shaders.mjs has to see
+    doc = json.loads((out / "world.json").read_text(encoding="utf-8"))
+    doc["bays"] = [[-62.0 - 6.5 * i, -71.9, 1.571, 1] for i in range(6)]
+    (out / "world.json").write_text(json.dumps(doc), encoding="utf-8")
     (out / "expected.json").write_text(json.dumps(want))
     print(f"{out}: {[(len(q['points']), len(q['skyline'])) for q in want]} points and skyline columns")
 

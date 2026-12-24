@@ -5,7 +5,7 @@
   "within": 400,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [40.7576, -73.98585], "bearing": 205, "when": "2026-05-14T20:40"},
+  "view": {"at": [40.757624, -73.985839], "bearing": 20, "tilt": 12, "when": "2026-06-04T20:42"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "outlines, heights and parts of the towers"},
     {"url": "https://en.wikipedia.org/wiki/Times_Square", "for": "which buildings stand round the square, and what they are built of"}

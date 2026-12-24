@@ -26,6 +26,8 @@ const set = (s: string): Set<string> => new Set(s.split(' '));
 const SPLIT = set('MV GE AM AZ TR GR CY BG RO MK AL RS BA ME HR IT ES PT MT IL PS JO LB EG MA TN DZ LY SA AE QA OM KW BH YE IQ IR PK IN BD LK NP CN TW HK MO JP KR VN TH KH LA MM MY SG ID PH BR MX AR CL CO PE UA RU KZ UZ');
 const WASHING = set('MV GE AM AZ TR GR IT ES PT MT CU BR MX CO PE EC CN HK MO IN BD LK NP VN KH MM TH ID PH EG MA TN DZ LB AL RS BG RO');
 const DISHES = set('GE AM AZ TR GR AL MK RS BG RO IT PT EG MA TN DZ LY SA IQ IR PK IN BD GB IE PL UA BR MX CO');
+/** where little lamps on bent necks lean over a painted board */
+const NECKS = set('GB IE US CA FR BE NL LU DE AT CH DK SE NO FI IS AU NZ');
 const FLOWERS = set('CH AT DE LI FR IT SI NL BE');
 /** and where a few people do; in Kanazawa or Nashik nobody hangs geraniums out of a window */
 const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA RO BG AL MK ME LT LV EE UA RU GE');
@@ -39,8 +41,6 @@ const TOWERS = set('JP KR CN TW HK MO');
 const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX PE EC BO CO GT PY DO TR IQ JO');
 /** where a roof hung from the front runs over the pavement from shop to shop */
 const ROOFED = set('AU NZ');
-/** Where a lamp on a bent neck hangs over a shop's name. */
-const NECKS = set('US CA GB IE FR BE NL LU DE AT CH DK SE NO FI IS IT ES PT MT AU NZ');
 /** Where nearly every shop has a printed sheet lit from behind for a board. */
 const SHEETS = set('IN PK BD NP LK TH LA KH VN MM ID PH MY CN KE TZ UG RW ET NG GH CI SN CM EG MA DZ TN BR PE BO CO EC');
 const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');

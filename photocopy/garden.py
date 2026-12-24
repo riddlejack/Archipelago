@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import LineString, STRtree, contains_xy, distance, points, union_all
 
-from . import flora, library
+from . import flora, library, vines
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, PAVING, PITCH, ROCK, ROOFTOP, SNOW, rasterize
 
 MOST = 26_000  # pieces of hedge and plants together; the nearest are kept
@@ -41,6 +41,19 @@ BEDS = {
         Michaelmas daisy | Symphyotrichum novi-belgii | aster | #46682f | .5-.9 | .45 | 1 | #8f78c4 #c878a8 @8-10 | gone
         garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 1.5 | #c41e2c #e8b81e @5-6 | gone
         dwarf mountain pine | Pinus mugo | krummholz | #35502a | .5-1.0 | 1.1 | .8 | | green
+    """,
+    # the cities between the Great Lakes and the Atlantic: hot summers over ground that froze to the knee, where the big garden
+    # hydrangea seldom flowers. Clipped evergreens, and low annuals set out in May and pulled up at the first frost
+    "snowy": """
+        Green Velvet box | Buxus 'Green Velvet' | sclero | #44662c | .5-.85 | .85 | 2.2 | | green
+        wax begonia | Begonia × semperflorens-cultorum | geranium | #5a7a34 | .20-.30 | .27 | 3 | #c41e2c #d8486c #c41e2c #ece2e0 @5-10 | gone
+        zonal geranium | Pelargonium × hortorum | geranium | #5a8038 | .3-.45 | .4 | .9 | #cc2430 @5-10 | gone
+        shrub rose | Rosa 'Knock Out' | briar | #3f6530 | .7-1.1 | .9 | .9 | #c21e4a @6-10 | twigs
+        smooth hydrangea | Hydrangea arborescens | hydrangea | #4c7434 | .8-1.2 | 1.1 | .7 | #e6e8d4 @6-8 | twigs
+        orange coneflower | Rudbeckia fulgida | aster | #4a6c30 | .45-.7 | .42 | .8 | #e6a41c @7-10 | gone
+        purple coneflower | Echinacea purpurea | aster | #4a6a34 | .6-.9 | .42 | .6 | #b8689c @6-8 | gone
+        catmint | Nepeta × faassenii | lavender | #788a68 | .35-.55 | .6 | .8 | #8478bc @5-9 | gone
+        garden tulip | Tulipa gesneriana | tulip | #5c8048 | .3-.5 | .22 | 3 | #c41e2c #e8b81e #d8628c #ece8dc @4-5 | gone
     """,
     "warm": """
         lavender | Lavandula angustifolia | lavender | #83907a | .4-.65 | .6 | 2 | #7a68b8 @5-8 | green
@@ -73,6 +86,7 @@ BRED = ("rosebush", "briar", "geranium", "hibiscus")
 HEDGES = {
     "cool": (("box", "Buxus sempervirens", "#4f6a2c"), ("privet", "Ligustrum ovalifolium", "#526f30"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
     "cold": (("box", "Buxus sempervirens", "#4f6a2c"), ("yew", "Taxus baccata", "#30502a"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
+    "snowy": (("box", "Buxus sempervirens", "#4f6a2c"), ("yew", "Taxus baccata", "#30502a"), ("hawthorn", "Crataegus monogyna", "#4c6c30")),
     "north": (("alpine currant", "Ribes alpinum", "#4d7030"), ("alpine currant", "Ribes alpinum", "#4d7030"), ("downy birch", "Betula pubescens", "#56732f")),
     "warm": (("box", "Buxus sempervirens", "#4f6a2c"), ("cherry laurel", "Prunus laurocerasus", "#42682a"), ("Italian cypress", "Cupressus sempervirens", "#3a5630")),
     "tropic": (("jungle geranium", "Ixora coccinea", "#3c6a28"), ("weeping fig", "Ficus benjamina", "#3c6828"), ("Chinese hibiscus", "Hibiscus × rosa-sinensis", "#3d6b27")),
@@ -88,12 +102,16 @@ LEAVES = {"Buxus sempervirens": (.019, "round"), "Ligustrum ovalifolium": (.034,
 # mild and moist all summer though the hills behind are parched: here hydrangeas are what one remembers. South, north, west, east.
 FOG = [(36.4, 42, -124.6, -122.2), (42.3, 44, -9.6, -1.5), (36.8, 42.3, -9.6, -8.2), (36.7, 39.9, -31.5, -24.9), (32.3, 33.2, -17.4, -16.2)]
 
+SNOWY = ("eastern", "tallgrass")  # (keys of flora.floras)
+
 
 def climate(w) -> str:
     """Which of the lists above the gardeners of this place choose from."""
     lat, lon = w.frame.lat, w.frame.lon
     if any(s < lat < n and a < lon < b for s, n, a, b in FOG):
         return "cool"
+    if lat > 36.5 and next(iter(flora.zones(flora.at(lat, lon), w.origin_elevation)), "") in SNOWY:
+        return "snowy"
     kind = flora.climate(lat, lon, w.origin_elevation, {})
     if kind == "tropic":
         return "tropic" if abs(lat) < 29 else "warm"  # (the gardens of the Gulf and of southern China see frost)
@@ -246,7 +264,8 @@ def plant(w) -> dict | None:
     """Everything that was planted, each where it stands: `kinds`, and for each plant its kind, x, z, height, the way it is turned,
     how wide against how it was grown, and how light. None where the map knows of nothing."""
     hedges, beds = _on_the_wall(_mapped(w)[0], w.data.get("walled") or []), _beds(w)
-    if not hedges and not beds:
+    vine = vines.rows(w)
+    if not hedges and not beds and not len(vine):
         return None
     if w.data.get("walled") and hedges:  # nothing else grows in a hedge
         full = union_all([a.buffer(.36) for a, _ in hedges])
@@ -325,6 +344,9 @@ def plant(w) -> dict | None:
             area, n_beds, n_walled = area + b.area, n_beds + (sort != "walled"), n_walled + (sort == "walled")
             h = np.array([choice[v]["h"] for v in q]).reshape(-1, 2)
             rows.append(np.column_stack([q + first, p, h[:, 0] + (h[:, 1] - h[:, 0]) * rng.beta(2, 2, len(p)), rng.uniform(0, 2 * np.pi, len(p)), rng.uniform(.9, 1.15, len(p)), rng.uniform(.88, 1.12, len(p))]))
+    if len(vine):
+        rows.append(np.column_stack([vine[:, 0] + len(kinds), vine[:, 1:]]))
+        kinds.append(dict(vines.KIND))
     A = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 7), np.float32)
     if not len(A):
         return None

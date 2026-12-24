@@ -5,8 +5,8 @@ choir, and the long gown under both.
   python viewer/tools/robes.py POSES.json OUT [names]     needs Blender as a module (pip install bpy)
 
 No rule for bending cloth with the bones under it makes a robe fall over folded arms and off two knees, so here it is cut flat,
-dropped over the figure of bodies.bin in the very pose it is worn in (person-acts.ts sitLap and sitRest), and let come to
-rest: once for each pose. `python viewer/tools/robes.py pack POSES.json OUT` then puts them into bodies.bin beside the figure, on the
+dropped over the figure of bodies.bin in the very pose it is worn in (`inRobe` in person-acts.ts), and let come to
+rest: once for each pose. `python viewer/tools/robes.py pack POSES.json OUT` then writes public/people/robes.bin, on the
 grids of person-cloth.ts: where each point is on the figure that stands, so that the bones of the pose bring it to where the
 cloth lay. POSES.json: npx esbuild viewer/tools/robes-poses.ts --bundle --platform=node | node > POSES.json
 After bodies.py has made a new figure this must be run again.
@@ -23,7 +23,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from folds import DOC, PI, RAW, SHOULDER, _n, about, arm, leg, lerp, put, smooth, trunk, tube  # noqa: E402
+from folds import PI, SHOULDER, about, arm, leg, lerp, put, smooth, trunk, tube  # noqa: E402
 
 PELVIS, CHEST, HEAD, UPPER, THIGH = 0, 1, 2, (3, 5), (7, 11)
 SEAT, SIDES = 0.468, (1, -1)
@@ -155,9 +155,31 @@ def lay(start, rest, hold, solids, frames, mass=0.3, stiff=15.0, bend=0.5, gap=0
     return np.stack([q[:, 0], q[:, 2], -q[:, 1]], 1).reshape(start.shape)
 
 
+def pleats(P, cut, count, seed, most=0.016, skip=0.02, soon=0.12):
+    """Cloth that is cut wider than where it lies must go somewhere. Left to itself on so coarse a net it only grows thick; so its
+    spare width is laid into upright folds to begin with, `count` round the whole, no two alike, each as deep as there is width for."""
+    rng = np.random.default_rng(seed)
+    nr, nc = P.shape[:2]
+    t = np.arange(nc) / nc * 2 * PI
+    wave = t * count + sum(rng.uniform(0.5, 1.3) * np.sin(k * t + rng.uniform(0, 7)) for k in (2, 3, 5))
+    size = 1 + 0.45 * sum(np.sin(k * t + rng.uniform(0, 7)) for k in (3, 7)) / 2
+    side = lambda Q: np.linalg.norm(np.roll(Q, -1, 1) - Q, axis=-1)
+    own, spare = side(P), side(cut)
+    wide = lambda x: sum(np.roll(x, k, 1) for k in range(-6, 7)) / 13
+    own, spare = wide(own), wide(spare)
+    over_ = np.clip(spare / np.maximum(own, 1e-6) - 1, 0, 0.8)
+    # one fold: a sine of depth A and k to the metre is longer than its foot by (A k)^2 / 4
+    k = np.gradient(wave)[None] / np.maximum(own, 1e-6)
+    A = np.minimum(2 * np.sqrt(over_) / np.maximum(k, 1), most) * size
+    N = facing(P)
+    N *= np.sign(((P - P.mean(1, keepdims=True)) * N).sum(-1).mean())
+    down_ = smooth(skip * nr, (skip + soon) * nr, np.arange(nr))[:, None]
+    return P + N * (A * np.sin(wave) * down_)[..., None]
+
+
 # The forearms are held out to the sides until the cloth hangs and its front has been pressed into the lap; then they come in over it, and the hands lie on top, as
 # with one who sits down in a robe. How far they are turned out at the elbow, and how high above where they come to lie.
-OUTWARD = [(1.75, 0.10), (1.3, 0.14), (0.8, 0.16), (0.35, 0.15), (0.0, 0.10), (0.0, 0.0)]
+OUTWARD = [(1.75, 0.12), (1.3, 0.20), (0.8, 0.24), (0.35, 0.22), (0.0, 0.14), (0.0, 0.0)]
 
 
 def solids(B, way=((0.0, 0.0),)):
@@ -166,7 +188,7 @@ def solids(B, way=((0.0, 0.0),)):
     return l + [box(0, SEAT - 0.03, 0.0, 0.46, 0.05, 0.44), box(0, 0.68, -0.262, 0.46, 0.36, 0.03)]
 
 
-def gown(B, nr=int(120 * FINE), nc=int(176 * FINE), wide=0.285):
+def gown(B, seed=1, nr=int(120 * FINE), nc=int(176 * FINE), wide=0.285):
     """The gown under it all, from the waist: drawn over thighs and shins as a tube that bends at the knee, cut as a straight one."""
     a, v = np.meshgrid(np.arange(nc) / nc * 2 * PI, np.linspace(0, 1, nr))
     y = lerp(1.02, 0.015, v)
@@ -206,10 +228,13 @@ def gown(B, nr=int(120 * FINE), nc=int(176 * FINE), wide=0.285):
     start[..., 1] = np.maximum(start[..., 1], 0.02)
     under = (start[..., 2] < 0.20) & (start[..., 1] < SEAT + 0.02)
     start[..., 1] = np.where(under, SEAT + 0.012, start[..., 1])
-    return cut, lay(start, cut, hold, body, 90, mass=0.25, bend=0.35, gap=0.006)
+    # (on the lap it is sat smooth; its folds begin at the knees)
+    start = pleats(start, cut, 26, seed, most=0.016, skip=0.42, soon=0.2)
+    start[..., 1] = np.maximum(start[..., 1], 0.015)
+    return cut, lay(start, cut, hold, body, 90, mass=0.5, bend=0.03, gap=0.006, push=6, rub=0.8, damp=1.5)
 
 
-def over(B, reach, slope, gown_, nr=int(130 * FINE), nc=int(220 * FINE), **how):
+def over(B, reach, slope, gown_, seed=1, count=22, nr=int(130 * FINE), nc=int(220 * FINE), **how):
     """A round cloth with a hole for the head, `reach` metres long by angle, dropped over them."""
     a, v = np.meshgrid(np.arange(nc) / nc * 2 * PI, np.linspace(0, 1, nr))
     r0 = 1.0 / np.hypot(np.sin(a) / 0.092, np.cos(a) / 0.085)
@@ -226,9 +251,12 @@ def over(B, reach, slope, gown_, nr=int(130 * FINE), nc=int(220 * FINE), **how):
     P = lay(start, cut, hold, S, 52, span=(1, 48), calm=False, **how)
     # its front would hang like a tent from the chest to the knees, and the hands would end up under it: it is laid down the chest, along the lap and off the knees,
     # and keeps still while they come in over it
-    front = np.repeat(smooth(np.cos(0.72), np.cos(0.50), np.cos(a[:1])), nr, 0)
-    P += (down(B, under, a, d) - P) * front[..., None]
-    P = lay(P, cut, np.maximum(hold, front), solids(B, OUTWARD) + [under], 48, span=(1, 44), calm=False, **how)
+    broad = 0.4 * smooth(0.35, 0.50, d)
+    front = smooth(np.cos(0.72 + broad), np.cos(0.50 + broad), np.cos(a)) * smooth(0.03, 0.15, d)  # round the neck it stays round
+    P += (pleats(down(B, under, a, d), cut, count, seed, 0.022 - 0.013 * smooth(0.42, 0.52, d) * smooth(0.98, 0.88, d), 0.06, 0.30) - P) * front[..., None]
+    # (cloth that is held still gives way to nothing, itself included: the sleeves would come in through it. So it is a solid for them as well)
+    still = P.reshape(-1, 3).copy(), [f for f in tube(P) if front.ravel()[list(f)].min() > 0.9]
+    P = lay(P, cut, np.maximum(hold, front), solids(B, OUTWARD) + [under, still], 48, span=(1, 44), calm=False, **how)
     return cut, lay(P, cut, hold, solids(B) + [under], 100, **how)
 
 
@@ -254,11 +282,11 @@ def down(B, under, a, d):
                 break
             z = max(z1, 0.0)
             out.append((y, z))
-        top = None
+        top, high = None, out[-1][0] + 0.03
         for z in np.arange(out[-1][1] + 0.01, 0.8, 0.01):
-            h = hit((x, 0.95, z), (0, -1, 0))
-            y1 = 0.95 - h if h is not None else 0.0
-            if top is not None and y1 < top - 0.05:
+            h = hit((x, high, z), (0, -1, 0))
+            y1 = high - h if h is not None else 0.0
+            if top is not None and z > 0.3 and y1 < top - 0.05:
                 break
             top = y1
             out.append((y1, z))
@@ -286,19 +314,20 @@ REACH = {k: (lambda a, f=f, g=g: lerp(f, g, smooth(0.12, 0.92, SHARE(a)))) for k
 LIMP = dict(push=6, rub=0.5, damp=1.0)
 JOBS = {
     "chasuble": (REACH["chasuble"], 0.62, dict(bend=0.02, mass=0.80, **LIMP)),
-    "chasuble2": (REACH["chasuble"], 0.70, dict(bend=0.01, mass=0.70, **{**LIMP, "push": 2})),
-    "chasuble3": (REACH["chasuble"], 0.54, dict(bend=0.05, mass=0.90, **LIMP)),
-    "surplice": (REACH["surplice"], 0.66, dict(bend=0.01, mass=0.50, **{**LIMP, "push": 3})),
-    "surplice2": (REACH["surplice"], 0.58, dict(bend=0.02, mass=0.60, **LIMP)),
+    "chasuble2": (REACH["chasuble"], 0.70, dict(bend=0.01, mass=0.70, seed=2, count=26, **LIMP)),
+    "surplice": (REACH["surplice"], 0.66, dict(bend=0.01, mass=0.50, seed=3, count=32, **LIMP)),
 }
+# where the usual cut falls badly: with both hands laid on the lap the wide one lets a sleeve down through the chest, whatever its folds are
+OWN = {("chasuble", "sitLap"): (0.70, dict(bend=0.01, mass=0.72, seed=8, count=24))}
+POSES = "sitLap", "sitRest", "sitClasp", "sitTurn"  # as in person-acts.ts, which has each in the mirror too
 
-# ------------------------------------------------------------------------------------------------ into bodies.bin
+# ------------------------------------------------------------------------------------------------ into robes.bin
 
-LAID = (133, 46), (81, 26)  # points round and down of the robe and of the gown under it: as in the two grids `apart` of person-cloth.ts
-SIDEWAYS = 0.22  # how much closer the columns stand at the sides, where the arms are: also there
+LAID = (161, 52), (97, 28)  # points round and down of the robe and of the gown under it: as in the two grids `apart` of person-cloth.ts
+SIDEWAYS = 0.08  # how much closer the columns stand at the sides, where the arms are: also there
 
 
-WORST = (1.5, 0.003, 0.008, 0.025)  # what `faults` may find: stretched half as long again, three and eight points in a thousand bare of what should be covered (arms, gown), and quads in the depth of its folds that cross
+WORST = (1.5, 0.003, 0.008, 0.025, 0.008)  # what `faults` may find: stretched half as long again, three and eight points in a thousand bare of what should be covered (arms, gown), quads that cross in the depth of its folds, and where that is seen: there it is a line where a sleeve lies against the chest
 
 
 def soft(P, rows, cols):
@@ -316,11 +345,12 @@ def soft(P, rows, cols):
 
 
 def sample(P, r, c):
+    """round it through the points on a curve, or folds four points wide are cut off at their backs; down it straight from one to the next"""
     i, j = np.minimum(np.floor(r).astype(int), len(P) - 2), np.floor(c).astype(int)
     u, v = (r - i)[:, None, None], (c - j)[None, :, None]
-    n = P.shape[1]
-    at = lambda a, b: P[a][:, b % n]
-    return (at(i, j) * (1 - v) + at(i, j + 1) * v) * (1 - u) + (at(i + 1, j) * (1 - v) + at(i + 1, j + 1) * v) * u
+    w = (v * (v * (2 - v) - 1) / 2, (v * v * (3 * v - 5) + 2) / 2, v * (v * (4 - 3 * v) + 1) / 2, v * v * (v - 1) / 2)
+    R = sum(P[:, (j + k) % P.shape[1]] * x for k, x in zip((-1, 0, 1, 2), w))
+    return R[i] * (1 - u) + R[i + 1] * u
 
 
 def facing(P):
@@ -372,7 +402,7 @@ def bare(Q, skin):
                 yield what, p, q, hit[3], divmod(hit[2], nc - 1)
 
 
-def calm(Q, sharp=0.1):
+def calm(Q, sharp=-0.8):
     """a fold too fine for the grid is a spike in it: where two quads side by side turn almost back on one another, the cloth is smoothed"""
     for _ in range(12):
         N = np.cross(Q[1:, 1:] - Q[:-1, :-1], Q[1:, :-1] - Q[:-1, 1:])
@@ -430,19 +460,30 @@ def press(Q, B, under=0.004):
     return Q
 
 
+def sunk(P, by=0.05):
+    """The gown as it lies on the lap and in the crease at the waist is seen by nobody: it is drawn in there, or the robe would have to be lifted off it, in creases too narrow for that"""
+    N = facing(soft(P, 4, 4))  # which way is out, whatever its creases do
+    N *= np.sign(((P - P.mean(1, keepdims=True)) * N).sum(-1).mean())
+    v, a = np.linspace(0, 1, len(P))[:, None], np.arange(P.shape[1]) / P.shape[1] * 2 * PI
+    k = smooth(0.44, 0.34, v) * smooth(0.3, 0.7, np.cos(a))[None]  # as far as the shortest robe reaches
+    k[:2] = 0
+    return P - N * (k * by)[..., None]
+
+
 def lifted(Q, top=0.55, least=0.06):
     """behind the chair it hangs straight down, and must end above the ground"""
     Q, low = Q.copy(), Q[..., 1].min()
     if low < least:
-        k = Q[..., 1] < top
-        Q[k, 1] = top - (top - Q[k, 1]) * (top - least) / (top - low)
+        behind = smooth(0.2, -0.4, np.cos(np.linspace(-PI, PI, Q.shape[1])))[None]  # not the front, which ends on the shins
+        up = np.maximum(top - Q[..., 1], 0) * (1 - (top - least) / (top - low))
+        Q[..., 1] = np.maximum(Q[..., 1] + up * behind, least)
     return Q
 
 
 def sewn(Q):
     """a hem is folded over and stitched, so its edge runs in long soft waves and has no small teeth"""
     Q = Q.copy()
-    for k, times in ((-1, 6), (-2, 4), (-3, 2)):
+    for k, times in ((-1, 1),):
         for _ in range(times):
             E = Q[k, :-1]
             E = E / 2 + (np.roll(E, 1, 0) + np.roll(E, -1, 0)) / 4
@@ -464,6 +505,117 @@ def crossing(Q):
         if max(abs(i - k), min(abs(j - l), nc - 1 - abs(j - l))) > 2:
             out |= {(i, j), (k, l)}
     return out
+
+
+EYES = [np.array([np.sin(a) * 2.5, y, np.cos(a) * 2.5]) for a in (-1.4, -0.7, 0, 0.7, 1.4) for y in (1.0, 1.6)]
+
+
+def torn(Q, B, under):
+    """Which of these anybody would see who stands before or beside whoever wears it: there one layer comes out through another, in teeth."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    nr, nc = Q.shape[:2]
+    trees = [BVHTree.FromPolygons(Q.reshape(-1, 3).tolist(), [(i * nc + j, i * nc + j + 1, (i + 1) * nc + j + 1, (i + 1) * nc + j) for i in range(nr - 1) for j in range(nc - 1)])]
+    trees += [BVHTree.FromPolygons(P.tolist(), [tuple(f) for f in F]) for P, F in [*solids(B), (under.reshape(-1, 3), tube(under))]]
+    out = []
+    for i, j in crossing(Q):
+        at = Q[i : i + 2, j : j + 2].reshape(-1, 3).mean(0)
+        for eye in EYES:
+            way = at - eye
+            far = np.linalg.norm(way)
+            if all(t.ray_cast(Vector(eye), Vector(way / far), far - 0.006)[0] is None for t in trees):
+                out.append((i, j))
+                break
+    return out
+
+
+def layers(Q, spot, gap, calm_, step, view, whole, rounds=7):
+    """Two layers of cloth that lie a millimetre apart go in and out of one another on this grid. Round a `spot` it is decided, patch by patch, which of the
+    two lies on top, by where most of the patch is, and they are held `gap` apart. Of all rounds that leave the cloth `whole` the one is kept after which the least is seen."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    nr, nc = Q.shape[:2]
+    n = nc - 1
+    F = [(i * nc + j, i * nc + j + 1, (i + 1) * nc + j + 1, (i + 1) * nc + j) for i in range(nr - 1) for j in range(n)]
+    round_ = lambda d: np.minimum(np.abs(d) % n, n - np.abs(d) % n)
+    here = np.zeros((nr, n), bool)
+    for i, j in spot:
+        here |= (np.abs(np.arange(nr) - i - 0.5) < 9)[:, None] & (round_(np.arange(n) - j - 0.5) < 9)[None]
+    here[:3] = False
+    best, side = (len(view(Q)), Q), np.zeros((nr, n))
+    for t in range(rounds):
+        T = BVHTree.FromPolygons(Q.reshape(-1, 3).tolist(), F)
+        high, out, has, mate = np.zeros((nr, n)), np.zeros((nr, n, 3)), np.zeros((nr, n), bool), np.zeros((nr, n, 2))
+        for i, j in zip(*np.nonzero(here)):
+            p = Vector(Q[i, j])
+            # the nearest cloth that is not its own neighbour
+            far = [(d, k, at, way) for at, way, k, d in T.find_nearest_range(p, 0.014) if max(abs(k // n + 0.5 - i), round_(k % n + 0.5 - j)) >= 4]
+            if far:
+                _, k, at, way = min(far, key=lambda q: q[0])
+                has[i, j], out[i, j], high[i, j], mate[i, j] = True, way, (p - at).dot(way), divmod(k, n)
+        if t == 0:
+            done = np.zeros((nr, n), bool)
+            for first in zip(*np.nonzero(has)):
+                if done[first]:
+                    continue
+                todo, patch = [first], []
+                done[first] = True
+                while todo:
+                    a, b = todo.pop()
+                    patch.append((a, b))
+                    for q in ((a + 1, b), (a - 1, b), (a, (b + 1) % n), (a, (b - 1) % n)):
+                        if 0 <= q[0] < nr and has[q] and not done[q] and out[q] @ out[a, b] > 0.2 and abs(mate[q][0] - mate[a, b][0]) < 5 and round_(mate[q][1] - mate[a, b][1]) < 5:
+                            done[q] = True
+                            todo.append(q)
+                top = np.sign(sum(high[q] for q in patch)) or 1
+                if any(high[q] * top < 0 for q in patch):
+                    side[tuple(np.transpose(patch))] = top
+            live = side != 0
+            for _ in range(3):
+                live = live | np.roll(live, 1, 1) | np.roll(live, -1, 1) | np.concatenate([live[1:], live[-1:]]) | np.concatenate([live[:1], live[:-1]])
+            live &= here
+        side = np.where(has & live & (side == 0), np.sign(high), side)
+        short = np.where(has, np.maximum(gap - side * high, 0) * side, 0)
+        M = out * np.where(np.abs(short) > 0.03, 0, short)[..., None] * step
+        for _ in range(4):  # what is beside it goes along
+            B = (M * 2 + np.roll(M, 1, 1) + np.roll(M, -1, 1) + np.concatenate([M[:1], M[:-1]]) + np.concatenate([M[1:], M[-1:]])) / 6
+            M = np.where((np.linalg.norm(M, axis=-1) > np.linalg.norm(B, axis=-1))[..., None], M, B)
+        P = Q[:, :-1]
+        even = (np.roll(P, 1, 1) + np.roll(P, -1, 1) + np.concatenate([P[:1], P[:-1]]) + np.concatenate([P[1:], P[-1:] * 2 - P[-2:-1]])) / 4 - P
+        M = M + even * calm_ * (live & has)[..., None]
+        M[:3] = 0
+        P = P + M
+        Q = np.concatenate([P, P[:, :1]], 1)
+        left = len(view(Q))
+        if left < best[0] and whole(Q):
+            best = left, Q
+        if not best[0]:
+            break
+    return best[1]
+
+
+def parted(Q, view, whole):
+    """no layer comes out through another where that would be seen: spot after spot, with every way of going about it that `layers` has"""
+    ways = [(gap, calm_, step) for gap in (0.003, 0.005) for calm_ in (0.15, 0.3, 0.5) for step in (0.5, 0.25)]
+    for _ in range(3):
+        bad = view(Q)
+        before = len(bad)
+        for how in ways if bad else ():
+            Q = layers(Q, bad, *how, view, whole)
+        bad, spots = set(view(Q)), []
+        while bad:
+            spot = {bad.pop()}
+            while more := {q for q in bad if any(max(abs(q[0] - a), abs(q[1] - b)) < 6 for a, b in spot)}:
+                spot, bad = spot | more, bad - more
+            spots.append(spot)
+        for spot in spots:
+            for how in ways:
+                Q = layers(Q, spot, *how, view, whole)
+        if len(view(Q)) in (0, before):
+            break
+    return Q
 
 
 def untangle(Q, most=0.02):
@@ -492,12 +644,17 @@ def untangle(Q, most=0.02):
     return Q
 
 
-def faults(Q, flat, skin):
+def pulled(Q, flat):
+    """how many times as long the worst edge of the grid is as in the cloth as it was cut"""
+    size = lambda P: [np.linalg.norm(np.diff(P, axis=k), axis=-1) for k in (0, 1)]
+    return max(float((a / np.maximum(b, 0.012)).max()) for a, b in zip(size(Q), size(flat)))
+
+
+def faults(Q, flat, skin, B, under):
     """What would show as torn: how far the worst edge of the grid is stretched past its length in the cloth as it was cut, how much of
     the forearms and of the gown comes through it, and how much of it passes through itself."""
-    size = lambda P: [np.linalg.norm(np.diff(P, axis=k), axis=-1) for k in (0, 1)]
     seen = [k for k, *_ in bare(Q, skin)]
-    return max(float((a / np.maximum(b, 0.012)).max()) for a, b in zip(size(Q), size(flat))), {k: seen.count(k) / sum(len(P) for w, P, *_ in skin if w == k) for k in ("arm", "gown")} | {"itself": len(crossing(Q)) / Q[1:, 1:, 0].size}
+    return pulled(Q, flat), {k: seen.count(k) / sum(len(P) for w, P, *_ in skin if w == k) for k in ("arm", "gown")} | {"itself": len(crossing(Q)) / Q[1:, 1:, 0].size, "seen": len(torn(Q, B, under)) / Q[1:, 1:, 0].size}
 
 
 def pack(poses, out):
@@ -505,10 +662,10 @@ def pack(poses, out):
     from mathutils.bvhtree import BVHTree
 
     rng = np.random.default_rng(7)
-    names, parts, worst, how = [], [], [], {}
-    for pose in ("sitLap", "sitRest"):
+    names, parts, worst, how, found = [], [], [], {}, {}
+    for pose in POSES:
         B, under = Body(poses[pose]), dict(np.load(out / f"gown-{pose}.npz"))
-        under["one"] = press(under["one"], B, 0.012)
+        under["one"] = sunk(press(under["one"], B, 0.012))
         R = {b: np.stack([turn(B.q[b], e) for e in np.eye(3)], -1) for b in (PELVIS, CHEST)}
         how[pose] = [[round(float(x), 5) for x in [*R[b].ravel(), *(B.p[b] - R[b] @ B.j[b])]] for b in (PELVIS, CHEST)]
         for name in ("gown", *JOBS):
@@ -529,15 +686,17 @@ def pack(poses, out):
                 lay_, Q = Q, lifted(calm(slacken(Q, flat)))
                 for k in range(4):
                     Q = clear(untangle(press(sewn(Q), B) if k < 1 else Q), flat, skin)
-                Q = clear(Q, flat, skin, 0.007)
+                Q = clear(slacken(Q, flat), flat, skin, 0.007)
+                Q = parted(Q, lambda q: torn(q, B, under["one"]), lambda q: pulled(q, flat) < 1.45 and not any(k == "arm" for k, *_ in bare(q, skin)))
                 # where it was moved the light falls on it as it lies now
                 now = facing(Q[:, :-1])
                 now = np.concatenate([now, now[:, :1]], 1)
                 N += (now - N) * smooth(0.006, 0.025, np.linalg.norm(Q - lay_, axis=-1))[..., None]
                 N /= np.maximum(np.linalg.norm(N, axis=-1, keepdims=True), 1e-6)
-                pull, through = faults(Q, flat, skin)
+                pull, through = faults(Q, flat, skin, B, under["one"])
                 print(name, pose, "stretched", round(pull, 2), "through it", {k: f"{v:.1%}" for k, v in through.items()}, flush=True)
                 worst.append((pull, *through.values()))
+                found[f"{name}-{pose}"] = [round(v, 4) for v in worst[-1]]
             # how much of the sky each point sees past the cloth, the body and the chair
             tris = []
             pts = []
@@ -563,20 +722,15 @@ def pack(poses, out):
             print(name, pose, "sky", round(float(sky.mean()), 2), "size", np.abs(Q).max(0).max(0).round(2), flush=True)
     if (np.max(worst, 0) > WORST).any():
         sys.exit(f"torn: {np.max(worst, 0).round(3)}, and no more than {WORST} is let through")
-    doc = {k: v for k, v in DOC.items() if k != "robes" and k != "poses"}
-    old = {k: v for k, v in doc["parts"].items() if not k.startswith("robe-")}
-    end = max(at + int(np.prod(shape)) * {"i2": 2, "u2": 2}.get(kind.lstrip("<"), 1) for at, kind, shape in old.values())
-    body = bytearray(RAW[4 + _n:][:end])
-    doc["robes"], doc["poses"] = names, how
+    body, where = bytearray(), {}
     for k, a in zip(names, parts):
         while len(body) % 4:
             body.append(0)
-        old[f"robe-{k}"] = [len(body), "i2", list(a.shape)]
+        where[k] = [len(body), list(a.shape)]
         body += a.tobytes()
-    doc["parts"] = old
-    head = json.dumps(doc, separators=(",", ":")).encode()
+    head = json.dumps({"robes": where, "poses": how, "faults": found}, separators=(",", ":")).encode()
     head += b" " * (-len(head) % 4)
-    to = Path(__file__).resolve().parent.parent / "public" / "people" / "bodies.bin"
+    to = Path(__file__).resolve().parent.parent / "public" / "people" / "robes.bin"
     to.write_bytes(gzip.compress(struct.pack("<I", len(head)) + head + bytes(body), 9, mtime=0))
     print(to, to.stat().st_size, "bytes")
 
@@ -587,7 +741,7 @@ if __name__ == "__main__":
         sys.exit()
     poses, out = json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
-    for pose in ("sitLap", "sitRest"):
+    for pose in POSES:
         B, at = Body(poses[pose]), out / f"gown-{pose}.npz"
         if not at.exists():
             cut, got = gown(B)
@@ -595,8 +749,9 @@ if __name__ == "__main__":
             print(at.name, "done", flush=True)
         under = np.load(at)["one"]
         for name, (reach, slope, how) in JOBS.items():
+            cut_, own = OWN.get((name, pose), (slope, {}))
             if sys.argv[3:] and f"{name}-{pose}" not in sys.argv[3:]:
                 continue
-            cut, got = over(B, reach, slope, under, **how)
+            cut, got = over(B, reach, cut_, under, **how | own)
             np.savez(out / f"{name}-{pose}.npz", cut=cut, one=got)
             print(name, pose, "done", flush=True)
