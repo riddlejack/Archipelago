@@ -92,12 +92,15 @@ function joined(buildings: Shape[]): number {
 }
 /** How people live on the spot, by how much of the ground is under roofs there and in the country round it. */
 function living(buildings: Shape[], cc: string): Living {
-  let near = 0, wide = 0, homes = 0, n = 0;
+  let near = 0, wide = 0, homes = 0, n = 0, core = 0, large = 0, high = 0;
   for (const b of buildings) if (b.layer === 'building' && b.kind === 3) {
     const d = Math.hypot(b.p[0][0], b.p[0][1]), a = Math.abs(turn(b.p[0])) / 2;
     if (d < 350) { near += a / 384845; n++; if (a < 480) homes += a / 384845; }
     if (d < 1200) wide += a / 4523893;
+    if (d < 200) { core += a / 125664; if (a > 480) large += a / 125664; if (Number(b.props.height) > 9 || Number(b.props.num_floors) > 2) high += a / 125664; }
   }
+  // (the middle of a town, though homes on lawns begin three streets on: Berkeley)
+  if (core > 0.3 && large > 0.6 * core && high > 0.45 * core && wide > 0.05) return 'city';
   // (houses with ground all round them, however close the lots: Boise, Seattle, Chicago's bungalows, Los Angeles. No town of terraces is like that)
   if (near > 0.03 && near < 0.4 && wide > 0.12 && homes > 0.4 * near && LAWNS.test(cc) && joined(buildings) < 0.3) return 'suburb';
   // (a house to itself or one of a pair, in the midst of miles of the same; terraces stand closer, and shops and halls are larger)
