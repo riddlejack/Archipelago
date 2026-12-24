@@ -292,8 +292,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     pC.assign(col);
     // the wheels have worn the tops of the stones smooth: there it shines the most. Between the tracks the tar stays dark, and
     // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain
-    const rubbed = track.mul(noise(vec2(s.div(4.7), t.div(0.37)).add(seed)).g.mul(1.2).add(0.4)).toVar(); // not evenly: long thin smears of it, as the lorries' tyres left them
-    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.36))).mul(rubbed.mul(1.6).add(0.55)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(2.2).add(oil.mul(0.4)).add(0.45))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
+    const rubbed = track.mul(mix(float(1), noise(vec2(s.div(7.3), t.div(0.83)).add(seed)).g.mul(0.7).add(noise(vec2(s.div(1.9), t.div(0.31)).add(seed)).b.mul(0.3)).mul(2), 0.4)).toVar(); // not evenly, as the lorries' tyres left it
+    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.36))).mul(rubbed.mul(1.6).add(0.55)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(0.6).add(oil.mul(0.4)).add(0.45))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
     return four(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
@@ -365,16 +365,23 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     // a line or a bar goes otherwise: whole but where wheels run, for each pass takes a little and the bond goes last; what goes then goes as chips
     // a finger to a hand across, ragged where stones hold on to it, so there is a clean paint between them and never a sprinkling
     const half = at.z.mul(0.5), stone = max(length(dx), length(dy)).toVar(), lip = smoothstep(0.035, 0, half.sub(abs(at.y)));
-    const lost = min(of.x.add(noise(p.xz.div(9.7)).g.sub(0.5).mul(0.16)), 1).max(0).pow(2.2).mul(0.6).add(lip.mul(of.x).mul(0.14)).toVar();
-    const chip = noise(p.xz.div(0.55)).r.mul(0.5).add(noise(p.xz.yx.div(1.13)).r.mul(0.34)).add(noise(p.xz.div(1.13).add(0.4)).a.mul(0.16)).add(T.height.mul(40).clamp(-0.05, 0.05).negate().mul(near)).toVar();
+    // some yards of it are nearly whole and the next half gone: the wear itself comes in patches
+    const lost = min(of.x.add(noise(p.xz.div(9.7)).g.sub(0.5).mul(0.16)).add(noise(p.xz.div(4.3)).b.sub(0.5).mul(of.x).mul(1.1)), 1).max(0).pow(2.2).mul(0.6).add(lip.mul(of.x).mul(0.14)).toVar();
+    // nicks of a finger's breadth, flakes of a hand's, and a few that ran together: never all of one size
+    const bent = noise(p.xz.div(0.67)).gb.sub(0.5).mul(0.14).add(p.xz).toVar(); // no flake has a round rim
+    const nick = noise(p.xz.div(0.47)).b, flake = noise(bent.div(0.83)).g, slab = noise(bent.yx.div(1.71)).r;
+    const chip = nick.mul(0.36).add(flake.mul(0.24)).add(slab.mul(0.30)).add(noise(p.xz.div(1.13).add(0.4)).a.mul(0.10)).add(T.height.mul(40).clamp(-0.05, 0.05).negate().mul(near)).toVar();
     // what is lower than this has come off: the share of the noise that is (its middle is .52, two thirds of it within .11)
-    const odds = lost.clamp(0.004, 0.996).toVar(), low = odds.div(oneMinus(odds)).log().mul(0.0635).add(0.52), edge = stone.mul(0.6).add(0.012);
+    const odds = lost.clamp(0.004, 0.996).toVar(), low = odds.div(oneMinus(odds)).log().mul(0.056).add(0.52), edge = stone.mul(0.6).add(0.012);
     const chips = mix(smoothstep(low.sub(edge), low.add(edge), chip), oneMinus(lost), smoothstep(0.02, 0.09, stone)), keep = mix(chips, broad, lane);
+    // worn thin before it flakes: the tops of the stones look through, and fine cracks run across it
+    const thinned = smoothstep(0.12, 0.42, of.x.add(slab.sub(0.5).mul(0.5))), crack = smoothstep(0.010, 0.003, abs(noise(p.xz.div(1.9)).b.sub(0.5).add(n0.sub(0.5).mul(0.03)))).mul(step(0.5, n9.g)).mul(near);
+    const pores = oneMinus(oneMinus(lane).mul(max(thinned.mul(smoothstep(0.46, 0.64, noise(p.xz.div(0.31)).a.mul(0.5).add(n0.mul(0.5)))).mul(0.55).mul(near.mul(0.6).add(0.4)), crack.mul(0.7))));
     const w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     const grime = mix(float(1), float(0.72), mix(lost.mul(1.2).min(1), gone.mul(0.8), lane)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
     pC.assign(mix(colour.mul(grime).mul(n9.g.sub(0.5).mul(lane).mul(0.3).add(1)), vec3(0.058, 0.055, 0.053).mul(T.tint), rubbed.mul(0.66).add(dripped.mul(0.4)).min(0.8)));
     pR.assign(float(0.62).add(gone.mul(0.2)).add(lane.mul(0.12)).sub(rubbed.mul(0.16)));
-    return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)).mul(oneMinus(patch)).mul(oneMinus(torn.mul(0.8))));
+    return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)).mul(pores).mul(oneMinus(patch)).mul(oneMinus(torn.mul(0.8))));
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;
