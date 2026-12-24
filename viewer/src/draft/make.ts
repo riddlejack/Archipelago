@@ -144,7 +144,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     return Math.hypot(v.x - a - dx * t, v.z - b - dz * t) < c.r + 5 ? 1.4 * Math.min(1, c.walk / 0.3) : 0;
   }));
   // (a street in the sun with its houses on both sides comes before a dark one, though a dark one full of people and shops comes before one with nobody in it, and before a corner of empty paving)
-  const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 3 * Math.min(0.4, s.built) + 4 * Math.min(0.35, s.shops) - (life ? 2.8 : 5) * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
+  const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - (life ? 2.8 : 5) * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (a street often starts with two blind walls and empty paving, and its shops a dozen steps on)
@@ -157,7 +157,7 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   // (whoever comes to a town on the water is shown it)
   const wet = (q: (typeof all)[0]): boolean => q.v.name.startsWith('Beside '), shore = all.find((q) => wet(q) && off(q, 20));
   if (shore && got.length > 1 && !got.some(wet)) got.splice(1, got.length > 3 ? 1 : 0, shore);
-  return { views: got.map((q) => q.v), lively: !!got[0] && got[0].worth > 5.8 && life(got[0].v) > 0.9 };
+  return { views: got.map((q) => q.v), lively: !!got[0] && got[0].worth > 6.2 && life(got[0].v) > 0.9 };
 }
 /** What grows there; on the bare ground of a city people walk, and little comes up. */
 function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
