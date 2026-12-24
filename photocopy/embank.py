@@ -30,17 +30,25 @@ def _disk(r: float) -> np.ndarray:
     return np.hypot(x, y) <= r + .3
 
 
+def built(roofs: np.ndarray, wet: np.ndarray | None, cell: float, wides=(140, 320)) -> np.ndarray:
+    """How much of the land round each cell lies under roofs. A great square is no sign of open country, and nor is a river, or the lawns before a palace with the city
+    on every side of them: by the Eiffel Tower the walls of the Seine were missing."""
+    share = np.zeros(roofs.shape, np.float32)
+    for wide in (*wides, 900):
+        k = int(wide / cell) | 1
+        q = ndimage.uniform_filter(roofs.astype(np.float32), k)
+        q = q if wet is None else q / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), k), .25)
+        share = np.maximum(share, q * (1.3 if wide == 900 else 1))
+    return share
+
+
 def _town(w, g) -> tuple[np.ndarray, np.ndarray]:
     """Cells of built-up town, and the ground under houses."""
     near = w.data["near"]
     houses = [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")]
     roofs = surface.rasterize([(q, 1) for q in houses], g) > 0
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
-    share = np.zeros((g.n, g.n), np.float32)
-    for wide in (140, 320):  # a great square is no sign of open country, and nor is a river
-        k = int(wide / g.cell) | 1
-        q = ndimage.uniform_filter(roofs.astype(np.float32), k)
-        share = np.maximum(share, q if wet is None else q / np.maximum(1 - ndimage.uniform_filter(wet.astype(np.float32), k), .25))
+    share = built(roofs, wet, g.cell)
     made = [(f.geom.buffer(surface.width_of(f) / 2 + 5), 1) for f in near.get("segment", []) if f.props.get("subtype") == "road" and not surface.raised(f) and f.props.get("class") not in ("track", "path", None)]
     made += [(f.geom.buffer(5), 1) for f in near.get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.area > 0]
     by = ndimage.binary_dilation(roofs, iterations=int(6 / g.cell)) | (surface.rasterize(made, g) > 0)
