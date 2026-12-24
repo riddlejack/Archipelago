@@ -329,6 +329,8 @@ function chooser(plot: Plot) {
   K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
   const known = plot.old ? own(plot.kit) : null;
+  // (the shops of a small American town are of brick behind a cornice, whatever its houses are of)
+  const street = /^(US|CA)$/.test(plot.kit.cc) && K.some((k) => k.use === 'shop' && k.roof === 'flat');
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
@@ -351,6 +353,7 @@ function chooser(plot: Plot) {
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
       else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (c.where > 0 && l.area > (c.where > 1 ? 1500 : 5000)) || (l.area < 26 && c.where > 1) ? 0.6 : c.where < 2 ? 6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
+      if (street && want === 'shop' && u === 'shop' && !pitched) s += k.roof === 'flat' ? -1.6 : 1.6;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
       if (flat ? k.roof !== 'flat' : pitched && k.roof === 'flat') s += 0.7; else if (l.roof && k.roof === l.roof) s -= 0.5;
       if (k.row !== party > 0.18) s += 0.4;

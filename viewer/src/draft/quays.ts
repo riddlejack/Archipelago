@@ -89,6 +89,8 @@ export function embank(plot: Plot): void {
   const share = blur(Float32Array.from(roof), N, 30), dry = blur(Float32Array.from({ length: N * N }, (_, o) => 1 - wet[o]), N, 30), city = plot.living === 'city', thick = city ? 0.03 : 0.16;
   const toHouse = distance((o) => roof[o] === 1, N, 1, 30), toStreet = distance((o) => street[o] === 1, N, 1, 30), lake = (x: number, z: number): boolean => { const o = cell(x, z); return o >= 0 && wet[o] === 1; };
 
+  // (the map has many a river in pieces that lie over one another: one wall is enough)
+  const had = new Set<string>(), spot = (x: number, z: number, u: number, v: number): string => `${Math.round(x)},${Math.round(z)},${u > 0.3 ? 1 : u < -0.3 ? -1 : 0},${v > 0.3 ? 1 : v < -0.3 ? -1 : 0}`;
   for (const ring of S.banks) {
     // the bank in even steps that keep its corners
     const p: [number, number][] = [];
@@ -133,6 +135,8 @@ export function embank(plot: Plot): void {
       }
       // its top runs level, or climbs as gently as the street behind it
       for (let i = 0; i < high.length; i++) { let s = 0, c = 0; for (let k = -8; k <= 8; k++) if (high[i + k] !== undefined) { const f = 9 - Math.abs(k); s += high[i + k] * f; c += f; } w.top.push(s / c); }
+      if (w.p.filter(([x, z], i) => had.has(spot(x, z, ...w.n[i]))).length > 0.5 * w.p.length) continue;
+      w.p.forEach(([x, z], i) => had.add(spot(x, z, ...w.n[i])));
       if (w.p.length > 4) S.walls.push(w);
     }
   }

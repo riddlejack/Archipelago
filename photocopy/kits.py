@@ -547,6 +547,7 @@ class Town:
         self.kind, self.rng, self.n, self.main = kind, rng, Counter(), main  # `main`: its shops stand along a Main Street
         self.features: dict[str, list] = {k: [] for k in ("building", "building_part", "infrastructure", "land", "land_use", "water", "place", "segment")}
         self.taken: list = []
+        self.doors: list[tuple[float, float]] = []  # where a shop surely is
 
     def add(self, type_: str, geom, **props):
         from .sources.overture import Feature
@@ -721,6 +722,7 @@ class Town:
         while u < x1 - 5:
             w, d = min(float(r.uniform(6.2, 9.5)), x1 - u), float(r.uniform(17, 26))
             self.house("centre", u + w / 2, z + side * d / 2, w, d, 0 if side > 0 else math.pi, num_floors=int(r.choice([1, 2, 2, 2, 3])), **{"class": "retail", "subtype": "commercial"})
+            self.doors.append((u + w / 2, z + side * 1.0))
             u += w
 
     def _village(self, up):
@@ -757,12 +759,18 @@ class Town:
             if r.random() < .5:
                 self.house("country", x - 17, z + 9, r.uniform(4, 6), r.uniform(3.5, 5), r.uniform(-.6, .6), **{"class": "hut"})
 
+    def _trade(self, x: float, z: float, i: int):
+        import shapely
+        self.add("place", shapely.Point(x, z), names=dict(primary=f"kit {i}", common=None), basic_category=("restaurant", "cafe", "grocery_store", "clothing_store", "bank", "pharmacy", "hotel", "bar", "hardware_store")[i % 9], confidence=.9, operating_status="open")
+
     def _furnish(self, places: int):
         """Shops and services by their trade, whose names no kit keeps, and a few things by the kerb."""
         import shapely
+        for i, (x, z) in enumerate(self.doors):
+            self._trade(x, z, i)
         for i in range(places):
             x, z = (float(self.rng.uniform(-140, 140)), 8.0 * (1 if i % 2 else -1))
-            self.add("place", shapely.Point(x, z), names=dict(primary=f"kit {i}", common=None), basic_category=("restaurant", "cafe", "grocery_store", "clothing_store", "bank", "pharmacy", "hotel", "bar", "hardware_store")[i % 9], confidence=.9, operating_status="open")
+            self._trade(x, z, i)
         for x in range(-140, 141, 28):
             self.add("infrastructure", shapely.Point(x, 7), subtype="transit" if x % 5 else "pedestrian", **{"class": "street_lamp"})
         # a tree every dozen metres along some of the streets: the builder gives them the kinds that the country plants
