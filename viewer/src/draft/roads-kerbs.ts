@@ -90,8 +90,7 @@ export function bareStone(r: Road, h: Habit, cc = ''): number | null {
   const loose = [...r.said].some((v) => LOOSE.has(v)), narrow = ['residential', 'unclassified', 'living_street', 'service', 'tertiary', 'secondary'].includes(r.cls) && r.w < 6.5;
   if (r.country || r.up || r.deep || r.rail || loose || !(r.cls === 'pedestrian' || r.alley || (narrow && !r.kerbed))) return null;
   const said = [...r.said].find((v) => v in LAID);
-  // (paving stones are blocks of concrete in most countries, and round the Adriatic slabs of trachyte or limestone)
-  if (said) return said === 'paving_stones' && /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : LAID[said];
+  if (said) return laidIn(said, h, cc);
   if (r.alley && TARRED.test(cc) && r.seed < 0.97) return TAR;
   return r.cls === 'pedestrian' || r.alley || (r.seed * 5.3) % 1 < h.shared * (r.cls === 'living_street' ? 1.5 : 1) ? pick(h.foot, r.seed) : TAR;
 }
@@ -233,6 +232,8 @@ export function ramps(k: Kerbs, spots: [Way, number][], h: Habit): void {
 
 const OPEN = new Set(['plaza', 'pedestrian', 'marketplace', 'square', 'courtyard', 'forecourt']);
 const GREEN = new Set(['grass', 'garden', 'park', 'flowerbed', 'fountain', 'water', 'pond', 'swimming_pool', 'playground', 'pitch', 'wood', 'forest', 'scrub', 'shrub', 'basin', 'reflecting_pool']);
+/** What a map means by it. (Paving stones are blocks of concrete in most countries, round the Adriatic slabs of trachyte or limestone, and in an old town the stone it is all laid in.) */
+const laidIn = (said: string, h: Habit, cc: string): number => (said !== 'paving_stones' ? LAID[said] : h.one ? h.foot.find((q) => q[0] !== TAR)?.[0] ?? BLOCKS : /^(IT|SM|VA|MT|HR|ME)$/.test(cc) ? STONE : BLOCKS);
 const UNLAID = new Set(['asphalt', 'gravel', 'grass', 'dirt', 'sand', 'wood', 'compacted', 'fine_gravel', 'unpaved', 'ground']);
 const kindOf = (s: Shape): string => String(s.props.class ?? s.props.subtype ?? '');
 const areaOf = (p: ArrayLike<number>): number => { let a = 0; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) a += p[j] * p[i + 1] - p[i] * p[j + 1]; return Math.abs(a) / 2; };
@@ -249,7 +250,7 @@ export function squares(plot: Plot, h: Habit, half: number): Square[] {
     for (let i = 0; i < s.p[0].length; i += 2) far = Math.min(far, Math.max(Math.abs(s.p[0][i]), Math.abs(s.p[0][i + 1])));
     if (far > half || area < 12) continue;
     const luck = (Math.abs(x) * 0.0137 + Math.abs(z) * 0.0291) % 1;
-    out.push({ p: s.p, area, stone: said in LAID ? LAID[said] : SMALL_STONES.has(cc) ? SETTS : pick(h.foot.filter((q) => q[0] !== TAR).length ? h.foot.filter((q) => q[0] !== TAR) : h.foot, luck) });
+    out.push({ p: s.p, area, stone: said in LAID ? laidIn(said, h, cc) : SMALL_STONES.has(cc) ? SETTS : pick(h.foot.filter((q) => q[0] !== TAR).length ? h.foot.filter((q) => q[0] !== TAR) : h.foot, luck) });
   }
   return out.sort((a, b) => a.area - b.area);
 }

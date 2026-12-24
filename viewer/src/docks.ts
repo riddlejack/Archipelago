@@ -6,7 +6,7 @@ import { solid } from './casters';
 import type { WorldDoc } from './load';
 import type { Slot } from './parking';
 import { GLOW, both, type Kit, type Prop, type V3 } from './props';
-import { hash, nearestOn, type Road, type Roads } from './roads';
+import { along, hash, nearestOn, type Road, type Roads } from './roads';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -30,18 +30,22 @@ export function paintOf(name: string): { hue: number; since: number } {
 }
 
 /** A station beside a road: from where to where along it, on which side, and whether it stands in the parking lane. */
-export interface Station { x: number; z: number; n: number; hue: number; id: number; lies: number | null; by: { road: Road; side: 1 | -1; from: number; to: number; lane: boolean } | null }
+export interface Station { x: number; /** the ground at its spot, as the survey has it */ y: number; z: number; n: number; hue: number; id: number; lies: number | null; by: { road: Road; side: 1 | -1; from: number; to: number; lane: boolean } | null }
 
 /** Where they stand, and which parked cars give way to them. */
 export function stations(doc: WorldDoc, roads: Roads, slots: Slot[]): { list: Station[]; gone: Set<Slot> } {
   const list: Station[] = [], gone = new Set<Slot>(), year = +doc.time.utc.slice(0, 4);
-  doc.things.forEach(([k, x, , z, how], id) => {
+  doc.things.forEach(([k, x, y, z, how], id) => {
     if (k !== 'docks') return;
     const told = how as unknown as Hired, { hue, since } = paintOf(told.name);
     if (year < since) return;
     let n = told.n ?? (told.lies ? Math.max(5, Math.round((told.lies[0] - POST) / PITCH)) : 19);
-    const at: Station = { x, z, n, hue, id, lies: told.lies?.[1] ?? null, by: null }, b = roads.beside(x, z, 14);
+    const at: Station = { x, y, z, n, hue, id, lies: told.lies?.[1] ?? null, by: null }, b = roads.beside(x, z, 14);
     list.push(at);
+    if (b?.road.deck && at.lies === null) { // beside a bridge's ramp, on the street under it: along the ramp, with the wheels to its wall
+      const p = along(b.road.line, b.s, { x: 0, z: 0, dx: 0, dz: 0 }), off = (x - p.x) * p.dz - (z - p.z) * p.dx, w = off > 0 ? -1 : 1; // (the row's front looks along (sin yaw, cos yaw))
+      at.lies = Math.atan2(w * p.dz, -w * p.dx) + Math.PI / 2;
+    }
     if (!b || b.d > b.road.w / 2 + 6 || b.road.deck) return;
     const { road, side } = b, long = n * PITCH + POST;
     // runs of the parking lane, end to end, where nothing else keeps the kerb
