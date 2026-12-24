@@ -381,3 +381,9 @@ def test_pale_stones_are_not_mud():
     assert water._stones(mud, 18) < .05 and water._stones(flour, 18) < .05
     assert water._stones(granite, 60) == 0  # broad enough for the satellite to see the water itself
     assert water._stones(np.array([.02, .021, .018]), 18) == 0  # dark already
+
+
+def test_a_lake_milky_with_flour_is_believed():
+    assert water._flour(np.array([.018, .094, .130])) == 1  # Moraine Lake in July
+    assert water._flour(np.array([.012, .030, .035])) == 0  # deep and clear
+    assert water._flour(np.array([.030, .050, .020])) == 0  # green with weed

@@ -222,6 +222,8 @@ def _falls(w, reach: float) -> list[tuple]:
     wet = {r: m for r, m in w.data.get("wet", {}).items() if m is not None}
     for q in w.data.get("falls") or []:
         foot, high = np.array(q["foot"], float), float(q["high"])
+        if q.get("great"):
+            continue  # all its pieces are looked at together, below
         if not (q.get("known") or q.get("name")) and (high < 6 or q["wide"] < 3):
             continue  # a gully's trickle, which may be dry the day one comes
         if high < 4 or math.hypot(foot[0], foot[2]) > 1.6 * reach + 2 * high:
@@ -247,7 +249,42 @@ def _falls(w, reach: float) -> list[tuple]:
         if best:
             v, *spot = best
             out.append((2.6 + v + .8 * min(math.log2(high / 4) / 4, 1.2) - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, q.get("name")))
+    for long in {q["great"] for q in w.data.get("falls") or [] if q.get("great")}:
+        out += _great_fall(w, [q for q in w.data["falls"] if q.get("great") == long], long, reach, wet)
     return out
+
+
+def _great_fall(w, parts: list[dict], long: float, reach: float, wet: dict) -> list[tuple]:
+    """The look at a fall hundreds of metres broad: from the open rim over against it, where most of its brink is in sight."""
+    foot, high = np.mean([q["foot"] for q in parts], 0), float(np.median([q["high"] for q in parts]))
+    if math.hypot(foot[0], foot[2]) > 1.6 * reach + long:
+        return []
+    lips = np.array([[q["foot"][0], q["foot"][1] + t * q["high"], q["foot"][2]] for q in parts for t in (.3, .95)])
+    way, best = np.sum([q["way"] for q in parts], 0), None
+    way = math.atan2(way[0], -way[1])
+    for back in (.35, .5, .7, .9, 1.2):
+        for side in range(-80, 81, 8):
+            a, d = way + math.radians(side), back * long + high
+            x, z = foot[0] + d * math.sin(a), foot[2] - d * math.cos(a)
+            r = 0 if w.grids[0].contains(x, z, 5) else 1
+            if not w.grids[r].contains(x, z, 5):
+                continue
+            y, top = float(w.height(x, z)[0]), float(w.height(x, z, "top")[0])
+            near = w.height(x + np.array([2.0, -2, 0, 0]), z + np.array([0, 0, 2.0, -2]))
+            if top - y > .5 or np.abs(near - y).max() > 1.6 or r in wet and w.grids[r].sample(wet[r].astype(np.float32), np.array([x]), np.array([z]))[0] > .05:
+                continue
+            at = np.degrees(np.arctan2(lips[:, 0] - x, z - lips[:, 2]))
+            yaw = math.degrees(math.atan2(foot[0] - x, z - foot[2])) % 360
+            off = (at - yaw + 180) % 360 - 180
+            f = sight.fan(w, np.array([x, y + EYE, z]), yaw - 45, yaw + 45, STEP * 2, far=6000)
+            seen = float(np.mean(f.sees(lips, 3.0) & (np.abs(off) < 38)))
+            v = 1.6 * seen - .3 * abs(back - .6) - .002 * abs(side)
+            if seen > .4 and (best is None or v > best[0]):
+                best = v, x, z, yaw, math.degrees(math.atan2(foot[1] + .6 * high - y - EYE, d)), f
+    if best is None:
+        return []
+    v, *spot = best
+    return [(4.2 + v - .4 * math.hypot(foot[0], foot[2]) / reach, *spot, parts[0].get("name"))]
 
 
 def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:

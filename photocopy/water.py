@@ -1376,6 +1376,9 @@ def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     return c * (1 - .42 * t[..., None]).astype(np.float32)
 
 
+SKIN = [.006, .009, .011]  # what a satellite sees mirrored on water, of the sky
+
+
 def optics(seen: np.ndarray) -> tuple[list, list]:
     """From the colour seen looking down: what the deep water sends back, and what a metre of it takes (red, green, blue).
 
@@ -1383,7 +1386,7 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     the other two then say what is dissolved in it.
     """
     # some of what comes up is the sky, mirrored
-    R = np.clip(np.asarray(seen, float) - [.006, .009, .011], [.0015, .003, .003], [.22, .24, .24])
+    R = np.clip(np.asarray(seen, float) - SKIN, [.0015, .003, .003], [.22, .24, .24])
     b = 2 * R[0] * PURE[0] / (1 - 2 * R[0])
     a = np.maximum(b / (2 * R) - b, PURE)
     a = np.minimum(a, 3.0)
@@ -1442,6 +1445,13 @@ def _stones(seen: np.ndarray, wide: float) -> float:
     the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
     red, green, blue = np.maximum(seen, 1e-3)
     return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
+
+
+def _flour(seen: np.ndarray) -> float:
+    """How surely a lake is milky with rock that a glacier ground to flour: bright in green and blue and hardly at all in red. Nothing else on land looks so
+    to a satellite, so where it does it is believed outright, and the lake lies turquoise under its peaks (Moraine Lake)."""
+    red, green, blue = np.maximum(seen, 1e-3)
+    return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .045) / .03, 0, 1))
 
 
 def _wind(w) -> tuple[float, float]:
@@ -1770,7 +1780,10 @@ def pack(w, out) -> dict | None:
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
             trust = max(mud, .9 if muddy else .2 if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
+            flour = 0. if runs else _flour(colour)
+            trust += (1 - trust) * flour
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
+            colour = colour + flour * np.array(SKIN)  # (its mirrored sky was taken off with the infrared already, and it is too bright to have been much)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
             takes = [round(v + .11, 4) for v in takes]

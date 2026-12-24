@@ -159,3 +159,23 @@ def test_a_river_is_fullest_when_the_snow_melts():
     place = lambda m: SimpleNamespace(when=datetime(2025, m, 20), frame=SimpleNamespace(lat=37.73, lon=-119.55), origin_elevation=1500.0, ground=[np.full((4, 4), 700.0)], credits={})
     got = [falls._season(place(m), 0.0) for m in range(1, 13)]
     assert int(np.argmax(got)) in (3, 4, 5) and got[4] > 1.3 and got[8] < .9 and falls._season(SimpleNamespace(when=None), 0.0) == 1
+
+
+def test_a_horseshoe_is_followed_along_its_brink():
+    w = Place()
+    river = Feature(shapely.box(-110, -120, 110, 124), id="r", subtype="river", **{"class": "river"})
+    w.data["near"]["water"].append(river)
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        out = np.hypot(x, z - 60) - 80  # metres outside a bowl that opens to the south
+        out = np.where(z > 60, np.abs(x) - 80, out)
+        w.ground[i] = (45 * np.clip(out / 30 + .5, 0, 1)).astype(np.float32)  # and spray hid its foot: the survey draws an even slope there
+    falls.plunge(w)
+    brink = [b for b in w.data["great"] if b["ring"] == 0]
+    assert len(brink) == 1 and 330 < brink[0]["long"] < 460 and brink[0]["high"] > 35  # a half circle and two straight sides
+    got = [f for f in falls.find(w, [dict(poly=river.geom, kind="river")]) if f["ring"] == 0]
+    assert 5 < len(got) < 16 and all(f["name"] == "Test Falls" and f["high"] > 30 for f in got)
+    assert abs(sum(f["wide"] for f in got) / brink[0]["long"] - 1) < .1
+    for a, b in zip(got, got[1:]):  # each piece takes up where the last left off
+        p, q = (f["verts"].reshape(-1, 8)[f["verts"].reshape(-1, 8)[:, 7] == 0] for f in (a, b))
+        assert np.hypot(*(p[0, [0, 2]] - q[-1, [0, 2]])) < 14 and abs(p[0, 3] - q[-1, 3]) < 4
