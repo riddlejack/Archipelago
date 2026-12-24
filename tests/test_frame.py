@@ -96,3 +96,15 @@ def test_who_photographs_a_town_leans_on_the_railing():
     assert abs(x) < .01 and abs(z + 3.6) < .01
     assert frame._lean(w, 0.0, -1.0, 90) == (0.0, -1.0)  # (it runs beside)
     assert frame._lean(w, 0.0, 2.0, 0) == (0.0, 2.0)  # (too far to belong to this view)
+
+
+def test_no_guessed_tree_stands_before_a_cathedrals_doors():
+    import shapely
+    from types import SimpleNamespace as NS
+    from photocopy import build
+    tree = lambda x, z: [x, 0.0, z, 8.0, 2.0, *[0.0] * 7]
+    front, aside, behind, mapped = tree(1, -60), tree(40, -60), tree(1, -130), tree(-4, -50)
+    f = NS(props={"class": "tree"}, geom=shapely.Point(-4, -50))
+    w = NS(look=None, data=dict(views=[dict(x=0.0, z=0.0, y=1.65, yaw=0.0)], beheld={(0.0, 0.0): (np.array([0, 90.0, -100.0]), 40.0, 50.0)}, scans=[None], near={"land": [f]}, trees=np.array([front, aside, behind, mapped], np.float32)))
+    build._part(w)
+    assert w.data["trees"][:, [0, 2]].tolist() == [[40, -60], [1, -130], [-4, -50]]

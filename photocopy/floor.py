@@ -61,7 +61,8 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
 
 
 # a square that is another one laid smaller and pressed flatter, at no bytes of its own: which, how much smaller, how much flatter
-FINER = {"road-grit": ("gravel", .42, .6)}  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
+FINER = {"road-grit": ("gravel", .42, .6),  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
+         "walk-grit": ("gravel", .20, .35)}  # and what a town spreads on its squares and park walks is sieved finer still, rolled, and trodden all day
 
 
 def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = None) -> tuple[str, str, float]:
@@ -69,7 +70,8 @@ def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = No
     no flood has rolled them round, however near the water they lie."""
     if black:
         return "lava-gravel", "gravel", .12
-    g, wet = k == GRAVEL, k == BED
+    g, wet, made = k == GRAVEL, k == BED, np.isin(k, (ASPHALT, PAVING, COBBLE))
+    town = made.mean() > .2  # there it is a trodden square, or a walk beside a moat (Himeji), and no river's bar
     if fell is not None:
         n = len(k)
         near = np.s_[n * 3 // 8:n * 5 // 8, n * 3 // 8:n * 5 // 8]  # (what lies round the viewer has the say, where enough does)
@@ -78,9 +80,10 @@ def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = No
             return "gravel", "desert-ground", .25
     if g.any() and wet.any():
         near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
-        town = np.isin(k, (ASPHALT, PAVING, COBBLE)).mean() > .2  # there it is a trodden walk beside a moat (Himeji), not a river's bar
         if not town and near[g[::2, ::2]].mean() > .5:
             return "river-stones", "gravel", .30
+    if town and g.any() and (ndimage.distance_transform_edt(~made[::2, ::2]) * cell * 2 < 25)[g[::2, ::2]].mean() > .5:
+        return "walk-grit", "road-grit", .30
     return "gravel", "desert-ground", .25
 
 

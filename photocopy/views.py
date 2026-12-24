@@ -598,6 +598,13 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
     return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
 
 
+def _barred(f, yaw: float, near: float) -> float:
+    """How far a house or a wall right before the eye stands across the middle of a look, 0 to 1: a cottage under Chartres hid all of the cathedral but its spires."""
+    m = np.abs((f.az - yaw + 180) % 360 - 180) < 15
+    up = f.elev[np.ix_(m, (f.d > 3) & (f.d < near))]
+    return float(np.clip((np.median(up.max(1)) - 3) / 10, 0, 1)) if up.size else 0.0
+
+
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
@@ -613,8 +620,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         tree, up = shapely.STRtree([f.geom.representative_point() for f in parts]), np.array([float(f.props["height"]) for f in parts])
         a, b = tree.query([f.geom for f in near], "contains")
         np.maximum.at(tall, a, up[b])
-        for i, k in sorted(zip(a, b), key=lambda q: up[q[1]]):
-            tips[int(i)] = parts[k].geom.centroid  # (Bruges' belfry stands at the front of its hall)
+        for i, k in zip(a, b):
+            if up[k] > .92 * tall[i]:  # (Bruges' belfry stands at the front of its hall; Cologne has two, and the nearer one rises higher in the picture)
+                tips.setdefault(int(i), []).append(parts[k].geom.centroid.coords[0][:2])
     if (scan := (w.data.get("scans") or [None])[0]) is not None:  # the laser knows how high the whole of it goes: over the middle of the Château Frontenac there is a court
         lab = surface.rasterize([(f.geom, i + 1) for i, f in enumerate(near)], w.grids[0], np.int32)
         up = np.where(lab > 0, scan.surface - scan.ground, 0)
@@ -668,9 +676,11 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             seen = float(hit.mean())
             if seen < .6:
                 continue
-            up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
-            v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
-            v += .9 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - x, t[1] - z))
+            up, down = math.degrees(math.atan2(foot + h - q.eye[1], math.hypot(tip[0] - x, tip[1] - z))), math.degrees(math.atan2(foot - q.eye[1], d))
+            v = 1.5 * seen + 1.0 * math.exp(-(max((up - 41) / 18, (23 - up) / 11, 0)) ** 2) - .3 * math.hypot(x, z) / reach
+            v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d))
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
@@ -684,8 +694,8 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         if some:
             v, *spot = _pick(w, some)
             if tops is not None:
-                tip = tips.get(i, Point(*c))
-                tops[spot[0], spot[1]] = np.array([tip.x, foot + h, tip.y]), *size[spot[0], spot[1]]
+                tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
+                tops[spot[0], spot[1]] = np.array([tip[0], foot + h, tip[1]]), *size[spot[0], spot[1]]
             out.append((1.3 + v + .9 * min(math.log2(max(above, 1)) / 3, 1.2) + (.3 if grand else 0) + (.4 + min(low / 8, 1) if i in halls and halls[i]["great"] else 0) + ((1.5 if falls and f.props.get("class") not in SIGHTS else 3.2 if grand or f.geom.area > 1500 and h > 25 else 1.5) if asked else 0), *spot, f.name))
     return sorted(out, key=lambda r: -r[0])[:3]
 
@@ -1020,6 +1030,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
+    fronts = w.data["beheld"] = {}  # what is seen whole from there: its top, how many degrees high and wide it is
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     hung = _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
@@ -1054,8 +1065,9 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if (x, z) not in hung:
             one, against = frame.better(w, one, lambda X, Z: _open(w, X, Z))
             one = frame.forward(w, one)
-            if (x, z) in tops:
+            if fall and (x, z) in tops:  # (another look from the same spot, over the lake, keeps its lens)
                 one = frame.whole(one, *tops[x, z])
+                fronts[one["x"], one["z"]] = tops[x, z]
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))

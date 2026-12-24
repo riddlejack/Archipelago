@@ -410,3 +410,12 @@ def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
         return float(w.height(8, 0)[0])
     assert after([]) > -1  # the foot of a front comes up to its street
     assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies
+
+
+def test_a_way_of_other_stone_is_cut_out_of_the_square_it_crosses():
+    w = SimpleNamespace(data={"grounds": [dict(geom=shapely.box(-3, -40, 3, 10), laid="stone", colour="#b9b4a8", along=None), dict(geom=shapely.box(50, 50, 60, 60), laid="sand", colour=None, along=None)]})
+    square = shapely.box(-20, -20, 20, 20)
+    out = paving._inlaid(w, [(square, paving.BLOCKS)])
+    way = [g for g, k in out if k == paving.MAPPED["stone"]]
+    assert len(way) == 1 and abs(way[0].area - 6 * 30) < 1e-6
+    assert abs(sum(g.area for g, _ in out) - square.area) < 1e-6 and not any(g.overlaps(way[0]) for g, k in out if k == paving.BLOCKS)

@@ -31,8 +31,8 @@ def _spread(P: np.ndarray, *more) -> list[np.ndarray]:
     return [np.stack([ndimage.map_coordinates(q[..., k], at, order=1) for k in range(q.shape[2])], 2) if q.ndim == 3 else ndimage.map_coordinates(q, at, order=1) for q in (P, *more)]
 
 
-def sheets(w) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
-    """Every such sheet in the world's own axes: its points, which way it looks, and how much of the sky it sees."""
+def sheets(w) -> list[tuple[np.ndarray, np.ndarray, np.ndarray, bool]]:
+    """Every such sheet in the world's own axes: its points, which way it looks, how much of the sky it sees, and whether water has cut it."""
     from . import slot, things
     from .earth import No
     out = []
@@ -60,9 +60,9 @@ def sheets(w) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
                         thick = N * float(p.get("thick", .05)) / 2
                         for s, a, b in ((1, *air), (-1, *air[::-1])):
                             if a >= b or a > .6:
-                                out.append((P + s * thick, s * N, sky))
+                                out.append((P + s * thick, s * N, sky, False))
                     else:
-                        out.append((P, N, sky))
+                        out.append((P, N, sky, True))
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
     return out
@@ -77,18 +77,21 @@ def narrowed(w, was):
     return lambda x, z: np.minimum(was(x, z), np.interp(near.query(np.column_stack([x, z]), distance_upper_bound=9)[0], [5, 9], [.3, 1]))
 
 
-def tiles(w, rock, tint, room) -> list:
-    """These sheets as tiles of the cliffs' skin: points, normals, colours, sky and bareness, quads."""
+def tiles(w, rock, tint, room, worn=False) -> list:
+    """These sheets as tiles of the cliffs' skin: points, normals, colours, sky and bareness, quads. The walls of a cleft (`worn`) are asked for by themselves: water has rubbed them
+    into long hollows, and they are not to be cut in blocks as the rest is."""
     out, had = [], 0
     n = rock.n
     laid = sheets(w)
     room = narrowed(w, room)
-    for P, N, sky in laid:
+    for P, N, sky, cleft in laid:
+        if cleft != worn:
+            continue
         shape, q = P.shape[:2], P.reshape(-1, 3)
         x, y, z = q.T
         stands, deep, _ = rock.out(x, y, z, FINE, np.full(len(q), .8))
         rim = np.minimum.reduce([a if s > 0 else a[::-1] if e == 0 else a[:, ::-1] for e in (0, 1) for s in (1, -1) for a in [np.indices(shape)[e]]]) * FINE
-        ease = np.clip(rim.ravel() / 2.5, 0, 1)  # where it meets its neighbour it keeps to what was told
+        ease = np.clip(rim.ravel() / 2.5, 0, 1) * (.3 if worn else 1)  # where it meets its neighbour it keeps to what was told
         stands = np.clip(stands - 1.0, -1.2, 1.2) * (.1 + .9 * room(x, z)) * ease
         P = (q + N.reshape(-1, 3) * stands[:, None]).reshape(P.shape)
         M = _normals(P)
@@ -114,5 +117,5 @@ def tiles(w, rock, tint, room) -> list:
                 use, inv = np.unique(Q, return_inverse=True)
                 out.append((p[use].astype(np.float32), M[use].astype(np.float32), np.clip(c[use], .008, .85).astype(np.float32), A[use].astype(np.float32), inv.reshape(-1, 4)))
                 had += len(Q)
-    w.data["livingrock"] = had
+    w.data["livingrock"] = had + (w.data.get("livingrock", 0) if worn else 0)
     return out
