@@ -584,7 +584,7 @@ export class Plants {
     const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w.min(mix(float(1e3), float(SHORT), stiff)).mul(mat.mul(MAT - 1).add(1)))).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar();
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
-    const grown = pow(keep, -0.33).min(mix(mix(float(6), float(1.6), single), mix(float(2.5), float(1.45), single), solid)).toVar(), size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), grown, step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
+    const grown = pow(keep, -0.33).min(mix(mix(float(6), float(1.25), single), mix(float(2.5), float(1.45), single), solid)).toVar(), size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), grown, step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
     // the shell swells out from inside the sprays as they thin
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     // grown to twice its size, by that or because the whole bush stands taller than it was drawn, it wears the picture of many, one spray after another
@@ -641,8 +641,10 @@ export class Plants {
     const cave = mix(float(1), mix(float(0.55), float(1), smoothstep(0.07, 0.62, vOcc.x)).mul(mix(float(1), smoothstep(0.07, 0.62, vOcc.x).mul(0.82).add(0.18), step(0.01, vOcc.y))), vOcc.z.mul(step(0.01, vOcc.y)).mul(-0.6).add(1)); // (less so on what is drawn as one skin: that has its dark in its drawing)
     const s = texture(sheet, vUv).bias(-0.7), own = texture(lean, vUv);
     // measured beside photos of bracken, bramble and box, a green leaf drawn in its table's colour comes out greyer than it is, with the blue of the sky in it
-    const full = vCol.g.sub(vCol.b).div(vCol.g.max(1e-3)), green = smoothstep(0.45, 0.68, full).mul(oneMinus(smoothstep(0.76, 0.92, full).mul(0.8))).mul(step(vCol.r, vCol.g)).mul(step(0.01, vOcc.y));
-    const base = vCol.mul(mix(vec3(1), vec3(0.95, 1.02, 0.52), green)).mul(pow(s.rgb.mul(2).add(1e-4), vec3(step(1e-4, own.z).mul(0.45).add(1)))).mul(mix(float(0.80), float(1.05), vOcc.x)).mul(cave);
+    const full = vCol.g.sub(vCol.b).div(vCol.g.max(1e-3)), green = smoothstep(0.56, 0.74, full).mul(oneMinus(smoothstep(0.76, 0.92, full).mul(0.8))).mul(step(vCol.r, vCol.g)).mul(step(0.01, vOcc.y));
+    // and leaves in the sun are nearer olive than any table of leaf colours has them: nine tenths as red as they are green in photos of gardens and of dry hills, where ours came out at seven
+    const olive = vCol.g.mul(0.74).sub(vCol.r).max(0).mul(0.55).mul(smoothstep(0.2, 0.45, full)).mul(step(0.01, vOcc.y));
+    const base = vCol.add(vec3(olive, 0, 0)).mul(mix(vec3(1), vec3(0.97, 1.0, 0.55), green)).mul(pow(s.rgb.mul(2).add(1e-4), vec3(step(1e-4, own.z).mul(0.45).add(1)))).mul(mix(float(0.80), float(1.05), vOcc.x)).mul(cave);
     // a leaf of a library picture turns from its card the way it did when it was made
     const l = own, px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
     const right = normalize(px.mul(uy.y).sub(py.mul(ux.y)).mul(side).add(1e-9)), up = normalize(px.mul(uy.x).sub(py.mul(ux.x)).mul(side).add(1e-9)), tilt = l.xy.mul(2).sub(1.004);
