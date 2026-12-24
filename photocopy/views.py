@@ -421,6 +421,8 @@ def _thing(w, reach: float) -> list[tuple]:
     """Whoever gives the very spot of a fountain or a statue with a name wants to stand before it."""
     here = shapely.Point(0, 0)
     some = [f for f in w.data["near"].get("infrastructure", []) if f.name and f.props.get("class") in THINGS and f.geom.distance(here) < 18]
+    hosts = [b.geom for b in w.data["near"].get("building", []) if b.name and b.geom.area > 150 and b.geom.distance(here) < 12]
+    some = [f for f in some if f.geom.geom_type != "Point" or not any(b.distance(f.geom) < 6 for b in hosts)]  # a relief on the Arc de Triomphe is not what one came for
     if ring := [(g, p["height"]) for g, p in megaliths.find(w) if g.distance(here) < 40]:  # a circle of stones is looked at whole
         known = [p for p in w.data["near"].get("place", []) if p.name and p.props.get("basic_category") in castles.KINDS and p.geom.distance(here) < 60]
         some = [Feature(shapely.union_all([g for g, _ in ring]).convex_hull, {"class": "stone", "height": max(h for _, h in ring), "names": {"primary": max(known, key=lambda p: p.props.get("confidence") or 0).name if known else "The stones"}})]
