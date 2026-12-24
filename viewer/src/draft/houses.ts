@@ -564,7 +564,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   const hues = new Map<string, unknown>(); // the colour one part has, for those of which nothing is said
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
   // (a palace, a convent or a school of the old kind is large, but its wings round the courts are no deeper than a house, and tiled like one)
-  const winged = (l: Lot): boolean => (!!plot.old || !/^(US|CA|AU|NZ|JP|KR|CN|TW|SG|HK)$/.test(kit.cc)) && (2 * l.area) / l.around < 17;
+  const winged = (l: Lot): boolean => (!!plot.old || !/^(US|CA|AU|NZ|JP|KR|CN|TW|SG|HK)$/.test(kit.cc)) && (2 * l.area) / l.around < (plot.old && l.told < 14 && flats < 0.3 ? 48 : 17); // (and where a whole block is drawn as one house, it is still a block of tiles)
   const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.main || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && ((l.area > 1500 && !winged(l)) || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
   const heads = new Map<number, number>();
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
