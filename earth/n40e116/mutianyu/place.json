@@ -10,6 +10,7 @@
     {"url": "https://en.wikipedia.org/wiki/Mutianyu", "for": "granite, 7 to 8.5 m high, 4 to 5 m broad on top, battlements on both sides"}
   ],
   "touches": [
-    {"fact": "rock", "value": "granite", "why": "the wall's foot is cut from the granite of the ridge"}
+    {"fact": "rock", "value": "granite", "why": "the wall's foot is cut from the granite of the ridge"},
+    {"house": "40.430680,116.564150", "gone": true, "why": "a low shed among the trees, drawn as a two-storey house on the skyline"}
   ]
 }

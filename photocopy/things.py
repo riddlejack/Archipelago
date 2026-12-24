@@ -857,7 +857,7 @@ def _beam(M: K.Kit, a, b, wide: float, deep: float) -> None:
         o.pane(M, [e - side - up, e + side - up, e + side + up, e - side + up], BLANK, m)
 
 
-def _part(p: dict, plain: bool = False) -> K.Kit:
+def _part(p: dict, plain: int = 0) -> K.Kit:
     stuff = STUFF[p["of"]]
     if stuff == K.STOREYS and p.get("front"):
         stuff = K.Front(**p["front"])
@@ -888,7 +888,7 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         line = o.onion_profile(r, at[1], h) if shape == "onion" else [(r * (1 - k) ** .62, at[1] + h * k) for k in np.linspace(0, 1, 12)] if shape == "pointed" else o.dome_profile(r, at[1], h, 12)
         o.lathe(M, own, line, o.sides_for(r) if r < 6 else 48, BLANK, sweep=o.TAU, crease=1.2)
     elif s == "column":
-        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=not plain and p.get("times", {}).get("n", 1) <= 6)
+        o.column(M, own, at[1], at[1] + float(p["tall"]), float(p["wide"]) / 2, p.get("order", "doric"), fine=plain < 2 and p.get("times", {}).get("n", 1) <= 6, leaves=not plain)
     elif s == "amphitheatre":
         own = tuple(float(v) for v in p.get("at", (0, 0)))
         arena.build(M, p)
@@ -1034,7 +1034,9 @@ def _make(parts: str, least: float = 0) -> K.Kit:
     parts = [q for p in json.loads(parts) for q in unfold(p)]
     out = _put_together(parts, least=least)
     if weight(out) > most(parts) and any(p["is"] == "column" for p in parts):  # too much with every leaf of its capitals: then as they are in a long row
-        out = _put_together(parts, plain=True, least=least)
+        out = _put_together(parts, plain=1, least=least)
+        if weight(out) > most(parts):  # and only if that is still too much, with shafts of few sides
+            out = _put_together(parts, plain=2, least=least)
     return out
 
 
@@ -1047,7 +1049,7 @@ def _large(M: K.Kit, least: float) -> K.Kit:
     return M
 
 
-def _put_together(parts: list[dict], plain: bool = False, least: float = 0) -> K.Kit:
+def _put_together(parts: list[dict], plain: int = 0, least: float = 0) -> K.Kit:
     out = K.Kit()
     for p in parts:
         if p["is"] in BARE:  # it shapes the land itself (`floors`), or the viewer draws it (`cars`, `bulbs`)
@@ -1818,9 +1820,24 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
-def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float, float, float]]:
+def _roofed(M: K.Kit, hole: np.ndarray, x0: float, z0: float, cell: float) -> float:
+    """How much of what a thing closes in lies under something of it."""
+    from PIL import Image, ImageDraw
+    if not M.T:
+        return 0.
+    q = (np.asarray(M.P, float)[np.asarray(M.T)][..., [0, 2]] - (x0, z0)) / cell
+    a, b = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
+    q = q[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > .1]
+    im = Image.new("1", hole.shape[::-1])
+    pen = ImageDraw.Draw(im)
+    for t in q:
+        pen.polygon([tuple(v) for v in t], fill=1)
+    return float(np.asarray(im)[hole].mean())
+
+
+def in_the_way(M: K.Kit, height, most: float = 130, beds=()) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
-    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court and open to the sky. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
     from scipy import ndimage
     if not M.P and not M.members and not beds:
         return []
@@ -1857,7 +1874,7 @@ def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float,
     full[((q[:, 2] - z0) / cell).astype(int), ((q[:, 0] - x0) / cell).astype(int)] = True
     inside, n = ndimage.label(ndimage.binary_fill_holes(full) & ~full)
     for i in range(1, n + 1):
-        if (hole := inside == i).sum() * cell ** 2 < 60:
+        if (hole := inside == i).sum() * cell ** 2 < 60 or _roofed(M, hole, x0, z0, cell) > .7:  # (a terrace is stone all through)
             full |= hole
     deep = ndimage.distance_transform_edt(full)
     out, left = [], full.copy()

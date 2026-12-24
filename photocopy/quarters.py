@@ -20,6 +20,7 @@ LANDS = {"britain", "low", "north", "france", "germany", "alps", "italy", "iberi
 AROUND, CELL = 150.0, 25.0  # metres that say what kind of quarter a house stands in, and the cells they are counted in
 TOUCH, COVER, SKEW, PLOT, EVEN = 10.3, .45, 5.2, -1.52, -1.96  # weights of the four signs, fitted on the ninety quarters
 TOWERS, TALL = 36.0, .1  # metres: no old house is so high, and with so many of them it is no old center
+MINSTER, CLOSE = 2500.0, 130.0  # square metres of a great cathedral, and how far from its walls its square and the houses round that reach
 SMALL, SHED = 25.0, 40.0  # square metres: sheds and kiosks don't count, and what is no larger than the second stands in a yard
 STREETS = {"residential", "unclassified", "living_street", "pedestrian", "tertiary", "secondary", "primary", "trunk"}
 # towns burnt down in the war and built anew on the old streets: middle, and kilometres round it
@@ -84,6 +85,9 @@ def old(w, where: str, at: np.ndarray) -> np.ndarray:
     big = shapely.area(G) > SMALL
     high = np.array([height(f.props) or np.nan for f in B], float)
     yes = scores(G[big], high[big], at) > 0
+    if sees := [f.geom for f in B if f.props.get("class") in ("cathedral", "basilica") and f.geom.area > MINSTER]:
+        # the square before a great cathedral is old too, though its houses are palaces as large as a whole block and stand at right angles (Milan)
+        yes |= shapely.distance(shapely.points(at), shapely.union_all(sees)) < CLOSE
     lat, lon = w.frame.latlon(at[:, 0], at[:, 1])
     for a, b, km in REBUILT:
         yes &= np.hypot((lon - b) * np.cos(np.radians(a)), lat - a) * 111.2 > km

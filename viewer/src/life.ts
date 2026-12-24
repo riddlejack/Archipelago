@@ -299,6 +299,7 @@ export class Life {
       const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
       const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
+      fine.mesh.castShadow = true;
       L.group.add(fine.mesh, plain.mesh);
       for (const h of [fine, plain]) if (h.shade) L.group.add(h.shade);
     }
@@ -387,7 +388,7 @@ export class Life {
         out.push(x, y, z, row(hen ? 'hen' : 'sit'), a0, a0 * 0.45, drift, (0.16 + r() * 0.1) / a0, r() * 0.9 + drift, 0, 0, size, 0, 0, 2, r());
       } else {
         const y = Math.max(site.ground.height(x, z), on === 'edge' ? (site.level(x, z) ?? -1e9) - B.stand.leg * S * 0.7 : -1e9) + (small && site.ground.classAt(x, z) === GRAVEL ? 0.1 : 0); // on a river's bar it sits on top of the stones, not between them
-        out.push(x, y, z, row('sit'), pecks, 0, (S > 0.3 ? drift : 0) + (r() + r() - 1) * (n > 3 ? 1.6 : 3), 0, 0, 0, 0, size, 0, 0, 1, r());
+        out.push(x, y, z, row('sit'), pecks, 0, (S > 0.3 ? drift : 0) + (r() + r() - 1) * (n > 3 ? 1.6 : 3), 0, 0, on === 'edge' ? 0 : 1, 0, size, 0, 0, 1, r());
       }
       tall.push(size * (afloat ? 0.6 : 0.8));
       placed.push([x, z]);

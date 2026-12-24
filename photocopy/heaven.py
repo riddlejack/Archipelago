@@ -17,8 +17,10 @@ import numpy as np
 from . import kit as K
 
 RED, GREEN, BLUE, TEAL, LEAF, INK = "#8c3324", "#3f6a55", "#33508c", "#5f9a98", "#b8923e", "#1c1714"
+DEEP, JADE, GILT, PALE = "#233a78", "#22594a", "#b3883a", "#a9b5a0"  # the blue and the green of painted beams, the gold on them, and the pale lines between
 TAU = 2 * math.pi
-MOST = 110_000  # triangles: a whole hall on its three terraces, in two words
+SOILED = -1.32e4  # by it, less how far a spot lies under its ledge, the page knows marble that was never washed (bridges.ts)
+MOST = 205_000  # triangles: a whole hall on its three terraces, in two words
 
 
 def words(number, several, among, colour, size) -> dict:
@@ -31,9 +33,9 @@ def words(number, several, among, colour, size) -> dict:
 class _Round:
     """Faces laid round an upright axis. Bearings are in radians from the front (+z), to the right."""
 
-    def __init__(self, M, at):
+    def __init__(self, M, at, lip=None):
         from .buildings import BLANK
-        self.M, self.at, self.kind = M, at, BLANK
+        self.M, self.at, self.kind, self.lip = M, at, BLANK, lip  # `lip`: how high the ledge is that rain runs down from, black with four hundred years of it
 
     def spot(self, r, t, y):
         return self.at[0] + r * math.sin(t), self.at[1] + y, self.at[2] + r * math.cos(t)
@@ -50,7 +52,7 @@ class _Round:
         n = n / max(float(np.linalg.norm(n)), 1e-9)
         M, k = self.M, len(self.M.P)
         M.P += q; M.N += [tuple(map(float, v)) for v in normals] if normals else [tuple(map(float, n))] * len(q); M.U += [tuple(map(float, u)) for u in uv]
-        M.S += [stuff] * len(q); M.C += [tone] * len(q); M.G += [size] * len(q); M.F += [M.water] * len(q); M.K += [self.kind] * len(q); M.R += [0] * len(q)
+        M.S += [stuff] * len(q); M.C += [tone] * len(q); M.G += [size] * len(q); M.F += [M.water] * len(q) if self.lip is None or stuff != K.MARBLE else [SOILED - max(self.lip - v[1], 0) for v in q]; M.K += [self.kind] * len(q); M.R += [0] * len(q)
         M.T += [(k, k + i, k + i + 1) for i in range(1, len(q) - 1)]
 
     def turned(self, line, n, stuff, tone, size, a=0.0, b=TAU, about=None):
@@ -83,7 +85,7 @@ class _Round:
                 self.face([p(-d, -w, h), p(d, -w, h), p(d, w, h), p(-d, w, h)], [(0, 0), (deep, 0), (deep, wide), (0, wide)], stuff, tone, size, (0, up, 0))
 
 
-def _rail(R: _Round, a, b, stuff, tone, spouts=False, each=1.55):
+def _rail(R: _Round, a, b, stuff, tone, each=1.55, fine=True):
     """A marble balustrade from one spot to the next, both (x, y, z) at its foot in the round's own axes: posts with a cloud on their heads, and between them slabs cut through under a handrail"""
     a, b = np.asarray(a, float), np.asarray(b, float)
     flat = math.hypot(b[0] - a[0], b[2] - a[2])
@@ -106,18 +108,46 @@ def _rail(R: _Round, a, b, stuff, tone, spouts=False, each=1.55):
     for i in range(n + 1):
         p = a + o * i
         t = math.atan2(side[0], side[2])
-        for w, y0, y1 in ((.22, -.05, 1.04), (.25, 1.04, 1.38)):
-            c = _Round(R.M, tuple(base + p + [0, y0, 0]))
-            c.box(0, t, 0, w, w, y1 - y0, stuff, tone, skip="under" if y0 < 0 else "")
+        c = _Round(R.M, tuple(base + p), R.lip)
+        c.box(0, t, -.05, .22, .22, 1.07, stuff, tone, skip="under")
+        if fine:
+            c.turned([(.085, 1.0), (.140, 1.07), (.112, 1.13), (.150, 1.19), (.140, 1.35), (0, 1.43)], 8, stuff, tone, 5.0)
+        else:
+            c.box(0, t, 1.02, .25, .25, .36, stuff, tone)
         if i == n:
             break
         q = a + o * (i + 1)
         u, v = p + o * (.11 / each), q - o * (.11 / each)
         slab(u, v, -.03, .50, .14)
         slab(u, v, .72, .86, .15)
-        for k in (.0, .5, 1.0):  # the clouds and vases that carry the handrail
-            m = u + (v - u) * (k * .8 + .1)
-            slab(m - way * .10, m + way * .10, .50, .72, .11)
+        long = float(np.linalg.norm(v - u))
+        for k, half in ((0, 1), (.5, 2), (1, -1)) if fine else ((.5, 2),):  # what carries the handrail is cut as a cloud on a vase: what is left open between two of them has a round belly and a drawn mouth
+            _cloud(R, base + u + (v - u) * k, (v - u) / long, side, half, min(long * .21, .30), stuff, tone, fine)
+
+
+CLOUD = [(.46, 0), (.18, .06), (.42, .13), (.98, .19), (1.0, .225)]  # half of one: how far out at a height
+
+
+def _cloud(R: _Round, foot, way, side, half, wide, stuff, tone, fine=True):
+    """One support of a handrail; `half`: 1 or -1 only what lies that way from its middle, against a post"""
+    y0, d = .497, side * .055
+    for s in ((half,) if half != 2 else (1, -1)):
+        q = [foot + way * s * wide * x + [0, y0 + h, 0] for x, h in CLOUD]
+        m = [foot + [0, y0 + h, 0] for _, h in CLOUD]
+        for f in (1, -1):
+            for i in range(len(q) - 1):
+                R.face([m[i] + d * f, q[i] + d * f, q[i + 1] + d * f, m[i + 1] + d * f], [(0, CLOUD[i][1]), (wide * CLOUD[i][0], CLOUD[i][1]), (wide * CLOUD[i + 1][0], CLOUD[i + 1][1]), (0, CLOUD[i + 1][1])], stuff, tone, 5.0, side * f)
+        for i in (1, 2) if fine else ():
+            R.face([q[i] - d, q[i] + d, q[i + 1] + d, q[i + 1] - d], [(0, 0), (.11, 0), (.11, .05), (0, .05)], stuff, tone, 5.0, way * s)
+
+
+def _spout(R: _Round, r, t, y, stuff, tone):
+    """A dragon's head under a post, for the rain to run out of: a neck that thickens, a brow with its horn laid back, a snout turned up over an open jaw, and the dark of its mouth"""
+    R.box(r + .30, t, y - .01, .50, .20, .25, stuff, tone, skip="in", over=.04)
+    R.box(r + .48, t, y + .20, .24, .27, .14, stuff, tone, skip="in under", over=-.10)
+    R.box(r + .70, t, y + .11, .34, .19, .11, stuff, tone, skip="in", over=.05)
+    R.box(r + .64, t, y - .03, .26, .16, .07, stuff, tone, skip="in top", over=.03)
+    R.box(r + .64, t, y + .035, .22, .13, .08, K.PLASTER, "#3b362f", skip="in top under")
 
 
 def altar(M, p: dict) -> tuple[float, float]:
@@ -129,6 +159,7 @@ def altar(M, p: dict) -> tuple[float, float]:
     rings = [(float(r), float(h)) for r, h in p["rings"]]
     y = 0.0
     for k, (r, h) in enumerate(rings):
+        R.lip = R.at[1] + h * .97
         inner = rings[k + 1][0] - .3 if k + 1 < len(rings) else 0.0
         n = max(48, round(TAU * r / 2.2))
         # a foot, a waist drawn in, and a lip: as such terraces have been cut since the pagodas of the Tang
@@ -148,9 +179,11 @@ def altar(M, p: dict) -> tuple[float, float]:
             m = max(1, round((b - a) * r / 1.62))
             for i in range(m):
                 s, e = a + (b - a) * i / m, a + (b - a) * (i + 1) / m
+                R.lip = R.at[1] + h + .86
                 f = lambda v: ((r - .12) * math.sin(v), h, (r - .12) * math.cos(v))
-                _rail(R, f(s), f(e), stuff, tone, each=9)
-                R.box(r + .42, s, h * .80, .62, .24, .26, stuff, tone, over=.05)  # a dragon's head under each post, for the rain to run out of
+                _rail(R, f(s), f(e), stuff, tone, each=9, fine=math.cos((s + e) / 2) > -.25)  # (round the back, where few come, with less)
+                R.lip = R.at[1] + h * .97
+                _spout(R, r, s, h * .78, stuff, tone)
         for t, w in stairs:
             steps = max(2, round(h / .155))
             tread = .335
@@ -185,7 +218,7 @@ def altar(M, p: dict) -> tuple[float, float]:
                     e = a * d
                     R.face([base + q0 + e - [0, .4, 0], base + q1 + e - [0, .4, 0], base + q1 + e + [0, .10, 0], base + q0 + e + [0, h + .06, 0]], [(0, 0), (run, 0), (run, .5), (0, h)], stuff, tone, .62, a * d)
                 R.face([base + q0 - a * .17 + [0, h + .06, 0], base + q1 - a * .17 + [0, .10, 0], base + q1 + a * .17 + [0, .10, 0], base + q0 + a * .17 + [0, h + .06, 0]], [(0, 0), (run, 0), (run, .3), (0, .3)], stuff, tone, 5.0, (0, 1, 0))
-                _rail(R, q0 + [0, h + .05, 0], q1 + [0, .12, 0], stuff, tone)
+                _rail(R, q0 + [0, h + .05, 0], q1 + [0, .12, 0], stuff, tone, fine=math.cos(t) > -.25)
         R.at = (R.at[0], R.at[1] + h, R.at[2])
     return at[0], at[2]
 
@@ -235,22 +268,36 @@ def hall(M, p: dict) -> tuple[float, float]:
         beam = min(low + (1.75 if not i else 1.75), under - (.55 if not i else 1.15))
         R.turned([(drum, low), (drum, under + .85)], 72, K.PLASTER, "#35584d", 5.0)
         _painted(R, drum, low, beam, n, two=not i)
-        # brackets, each arm a little farther out than the one below
+        # brackets: in each cluster three arms one over the other, each reaching farther out and wider than the one below, a block at every end that carries the next; between two clusters it is dark
         m = n * (8 if i < 2 else 6)
         rise = under - beam
         reach = min((eave - drum) * .52, 1.7)
+        pitch = TAU * drum / m
+        R.turned([(drum + .02, beam), (drum + .02, under + .5)], 72, K.PLASTER, "#17211f", 5.0)
+        R.turned([(drum + .10, beam - .10), (drum + .30, beam - .08), (drum + .30, beam), (drum + .05, beam + .01)], 72, K.PLASTER, "#23483c", 5.0)  # the plank they stand on
         for k in range(m):
             t = TAU * (k + .5) / m
+            one, other = ("#1f4a3d", "#22386b") if k % 2 else ("#22386b", "#1f4a3d")
+            R.box(drum + .20, t, beam, .30, .30, rise * .16, K.PLASTER, other, skip="in under", over=.05)
             for s in range(3):
-                tone = ("#2f5546", "#2b4375")[(k + s) % 2]
-                R.box(drum + reach * (s + .5) / 3, t, beam + rise * s / 3, reach * (s + 1) / 3 + .10, (.40, .66, .86)[s] * TAU * drum / m, rise / 3 * .82, K.PLASTER, tone, skip="in")
+                y, out, high = beam + rise * (.16 + .28 * s), drum + reach * (s + .75) / 3, rise * .28
+                far, wide = out / drum * pitch, (.62, .80, .92)[s]
+                if math.cos(t) < -.25:  # (round the back, where few come, with less)
+                    R.box(out, t, y + high * .05, .14, far * wide * .8, high * .80, K.PLASTER, other, skip="in top", over=.03)
+                    continue
+                R.box((drum + out) / 2 + .08, t, y, out - drum + .20, .11, high * .58, K.PLASTER, one, skip="in top")  # the arm that reaches out, and its painted beak
+                R.box(out + .20, t, y + .01, .02, .075, high * .46, K.PLASTER, "#7f8672", skip="in side top under")
+                R.box(out, t, y + high * .05, .11, far * wide * .74, high * .50, K.PLASTER, other, skip="in top")  # the arm along the wall
+                R.box(out + .058, t, y + high * .05, .012, far * wide * .74, high * .10, K.PLASTER, "#7f8672", skip="in side top under")
+                for x in (-.40, 0, .40):
+                    R.box(out, t + x * wide * pitch / drum, y + high * .56, .17, .17, high * .44, K.PLASTER, one, skip="in top", over=.03)
         # rafters in two rows, green, their ends red and gold
         m = round(TAU * eave / .42)
         for k in range(m):
             t = TAU * k / m
             c = lip - .02
             R.box(eave - .46, t, c - .10, .74, .15, .13, K.PLASTER, GREEN, skip="in top out")
-            R.box(eave - .10, t, c - .10, .03, .16, .14, K.PLASTER, "#a5392a", skip="in top side")
+            R.box(eave - .10, t, c - .10, .03, .16, .14, K.PLASTER, "#a5392a", skip="in top side under")
         R.turned([(eave - .12, lip - .005), (drum + reach * .9, under + .42)][::-1], 72, K.PLASTER, "#6d2a20", 5.0)
         for s, t in zip(np.linspace(0, TAU, 73), np.linspace(0, TAU, 73)[1:]):  # boards over the rafters, seen from below
             R.face([R.spot(eave - .02, s, lip + .045), R.spot(eave - .02, t, lip + .045), R.spot(drum, t, under + .62), R.spot(drum, s, under + .62)], [(0, 0), (1, 0), (1, 1), (0, 1)], K.PLASTER, "#6d2a20", 5.0, (0, -1, 0))
@@ -326,7 +373,7 @@ def _leaf(R: _Round, r, t, y, wide, tall, door):
         bar(0, h, w, .045)
     R.box(r - .012, t, foot, .03, w, top - foot, K.PLASTER, "#5c3a22", skip="in side top under")
     n = max(3, round(w / .19))
-    for k in range(1, n):
+    for k in range(1, n) if math.cos(t) > -.3 else ():
         bar(-w / 2 + w * k / n, foot, .022, top - foot, "#9b6a35")
     m = max(2, round((top - foot) / .19))
     for k in range(1, m):
@@ -345,14 +392,24 @@ def _painted(R: _Round, r, y0, y1, n, two):
         for i in range(n):
             t, w = i * each, each * r
             put = lambda x, k0, k1, long, d, tone: R.turned([(r + d, a + h * k0), (r + d, a + h * k1)], 3 if long > 1 else 1, K.PLASTER, tone, 5.0, t + (x - long / 2) / r, t + (x + long / 2) / r)
-            one, other = ((BLUE, TEAL) if (i + j) % 2 else (TEAL, GREEN))
-            put(0, 0, 1, w - .9, .10, LEAF)
-            put(0, .06, .94, w - 1.0, .115, other)
+            one, other = ((DEEP, JADE) if (i + j) % 2 else (JADE, DEEP))
+            put(0, 0, 1, w - .9, .10, GILT)
+            put(0, .05, .95, w - .98, .115, other)
+            for s in (-1, 1):  # towards the posts: a band, then a square with a flower in it, and clouds
+                put(s * w * .355, .05, .95, .05, .125, PALE); put(s * w * .305, .10, .90, w * .075, .125, GILT); put(s * w * .305, .14, .86, w * .066, .13, one)
+                put(s * w * .305, .32, .68, w * .035, .14, GILT); put(s * w * .305, .42, .58, w * .015, .145, "#8c3324"); put(s * w * .262, .05, .95, .05, .125, PALE)
+            put(0, .12, .88, w * .47, .125, GILT); put(0, .16, .84, w * .455, .13, PALE); put(0, .19, .81, w * .445, .135, one)
+            # in the long field two dragons after a pearl, in leaf gold: from the court only that they coil is seen
             for s in (-1, 1):
-                put(s * w * .30, .12, .88, w * .10, .13, one); put(s * w * .30, .30, .70, w * .05, .145, LEAF)
-            put(0, .12, .88, w * .42, .13, LEAF); put(0, .17, .83, w * .40, .145, BLUE if one == TEAL else "#7fb0a4")
-            for x in (-.12, 0, .12):
-                put(x * w, .32, .68, w * .07, .16, LEAF)
+                for k in range(9) if math.cos(t) > -.3 else ():
+                    x, y = .030 + .021 * k, .50 + .17 * math.sin(k * 1.35 + (0 if s > 0 else .9)) * min(1, .4 + k * .2)
+                    fat = (.13, .17, .15, .13, .12, .11, .09, .07, .05)[k]
+                    put(s * w * x, y - fat, y + fat, w * .017, .145, GILT)
+                    if k in (2, 5, 7):
+                        put(s * w * (x + .006), y - fat - .10, y + fat + .09, w * .007, .142, "#93702c")
+            put(0, .42, .58, w * .018, .15, "#a5392a")
+            for k in range(14) if math.cos(t) > -.3 else ():  # and along the lower edge a row of beads
+                put(w * .82 * ((k + .5) / 14 - .5), .0, .035, w * .025, .12, PALE)
             q = t + each / 2
             c = _Round(R.M, R.spot(r - .05, q, a - (.02 if j or not two else 0)))
-            c.turned([(.42, 0), (.42, h * .3)], 10, K.PLASTER, GREEN, 5.0); c.turned([(.43, h * .3), (.43, h * .7)], 10, K.PLASTER, LEAF if j else TEAL, 5.0); c.turned([(.42, h * .7), (.42, h)], 10, K.PLASTER, BLUE, 5.0)
+            c.turned([(.42, 0), (.42, h * .3)], 10, K.PLASTER, JADE, 5.0); c.turned([(.43, h * .3), (.43, h * .7)], 10, K.PLASTER, GILT, 5.0); c.turned([(.435, h * .36), (.435, h * .64)], 10, K.PLASTER, "#8c3324" if j else DEEP, 5.0); c.turned([(.42, h * .7), (.42, h)], 10, K.PLASTER, DEEP, 5.0)

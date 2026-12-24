@@ -104,8 +104,8 @@ export class Rig {
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
     this.off = p.slide ?? [0, 0];
     this.alight();
-    this.looking = false;
     this.setMode(mode);
+    this.looking = mode === 'walk';
     if (mode === 'air') this.findFocus();
     this.apply();
   }
@@ -123,7 +123,8 @@ export class Rig {
   private alight(): void {
     const { x, y, z } = this.pos, by = y - EYE;
     const ledge = this.lifted() > 0.3 && Array.from({ length: 32 }, (_, k) => [k * 22.5 * D, k < 16 ? 2.85 : 3.5]).some(([a, d]) => Math.abs(by - this.floor(x + Math.sin(a) * d, z + Math.cos(a) * d, by)) < 1.6);
-    this.perch = ledge ? this.pos.clone() : null;
+    // (in a river there is none: whoever stood on one there would be shut in by the water round it)
+    this.perch = ledge && this.depth(x, z, this.floor(x, z, by)) <= WADE ? this.pos.clone() : null;
   }
 
   private look(): void {
@@ -316,6 +317,7 @@ export class Rig {
         if (f.mode === 'air') this.findFocus();
         this.alight();
         this.setMode(f.mode === 'walk' && this.lifted() > 0.3 && !this.perch ? 'stand' : f.mode); // a view from higher up than one's own eyes is held until something is touched
+        this.looking = this.mode === 'walk';
         f.done();
       }
       return;

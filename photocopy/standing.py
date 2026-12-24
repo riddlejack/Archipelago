@@ -19,7 +19,7 @@ from .buildings import BLANK
 
 CODE = -8.0e4  # in `foot` less this: how high up the stone, so that the page knows moss from lichen (bridges.ts `stood`)
 WHOLE = 5.1  # a face that is one stone, with no joints in it
-SARSEN, BLUE = "#9a978e", "#7d827f"
+SARSEN, BLUE = "#989690", "#7d827f"
 MOST = 90_000  # triangles for all of them
 NEAR = 2.6  # metres within which a told spot means a stone of the map's
 
@@ -83,6 +83,9 @@ def found(w) -> list[dict]:
         q = q.convex_hull if q.area / q.convex_hull.area > .82 else q.buffer(0)
         if q.geom_type != "Polygon" or not .1 < q.area < 200:
             continue
+        if p.get("invented"):
+            out.append(dict(poly=q, tall=float(p["height"]), n=0, thick=0., colour=None, how="invented"))
+            continue
         best = min(says, key=lambda s: q.distance(shapely.Point(s[:2])), default=None)
         if best and q.distance(shapely.Point(best[:2])) < NEAR and min(raw, key=lambda o: o[0].distance(shapely.Point(best[:2])))[0] is g:
             out.append(dict(poly=q, tall=best[2], n=best[3], thick=best[4], colour=best[5], how="told"))
@@ -104,20 +107,27 @@ def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine
     poly = poly.buffer(-.12, join_style="round").buffer(.12) if poly.buffer(-.12).area > .5 * poly.area else poly
     c = np.array(poly.representative_point().coords[0]) if not poly.contains(poly.centroid) else np.array(poly.centroid.coords[0])
     tall, edge = top - foot, np.asarray(shapely.segmentize(poly.exterior, .06).coords)[:-1]
-    n = int(np.clip(poly.length / (.17 * fine), 14, 60))
-    rows = int(np.clip(tall / (.20 * fine), 5, 34))
+    n = int(np.clip(poly.length / (.17 * fine), 14 if fine < 3 else 7, 60))
+    rows = int(np.clip(tall / (.20 * fine), 5 if fine < 3 else 3, 34))
     # the outline, step by step: evenly along it, so that long stones keep their corners
     along = np.linspace(0, len(edge), n, endpoint=False).astype(int)
     ring = edge[along]
     if shapely.Polygon(ring).exterior.is_ccw:
         ring = ring[::-1]
     narrow = math.sqrt(poly.area)
-    soft = min(.24 * narrow, .45 * tall, .38) * (.45 if flat else 1)  # how far the weather has rounded its shoulders
+    dressed = not flat and tall > 2.9 and fine < 3  # squared with mauls once: its edges are still edges
+    soft = min(.24 * narrow, .45 * tall, .38) * (.45 if flat else .42 if dressed else 1)  # how far the weather has rounded its shoulders
     t = np.linspace(0, 1, rows + 1)
     lay = _smooth(rng, (rows + 1, n), (max(rows * .16, 1), max(n * .07, 1))) * .072 + _smooth(rng, (rows + 1, n), (max(rows * .06, .7), max(n * .025, .7))) * .030
     lay += _smooth(rng, (rows + 1, n), (rows * .5, .8)) * .024  # runnels, worn from top to foot
     hole = _smooth(rng, (rows + 1, n), (.8, .8))
     lay -= np.clip(hole - 2.1, 0, 1) * .10
+    if dressed:  # weather and picks have eaten hollows into its faces, as large as a head or a wheelbarrow
+        up, along_ = np.linspace(0, tall, rows + 1)[:, None], np.arange(n)[None, :] * poly.length / n
+        for _ in range(int(rng.integers(9, 16))):
+            h, u, wide, high = rng.uniform(.3, tall), rng.uniform(0, poly.length), rng.uniform(.16, .5), rng.uniform(.18, .75)
+            du = np.abs(along_ - u)
+            lay -= rng.uniform(.05, .17) * np.exp(-((np.minimum(du, poly.length - du) / wide) ** 2 + ((up - h) / high) ** 2) ** 1.6)
     lay *= min(narrow / 1.3, 1.25) * (.55 if flat else 1)
     lean = rng.normal(0, .012, 2) * tall * (0 if flat else 1)
     tip = rng.normal(0, .10, 2).clip(-.17, .17) * (0 if flat else 1)  # no top is level
@@ -135,15 +145,15 @@ def _stone(M, poly, foot: float, top: float, tone: str, rng, ground: float, fine
         p = c + out / np.maximum(far, 1e-6) * r + lean * s
         G[i] = np.column_stack([p[:, 0], foot + y + s ** 5 * (p - c - lean * s) @ tip, p[:, 1]])
     G[-1, :, 1] += _smooth(rng, (3, n), (.1, max(n * .06, 1)))[1] * min(.05 * tall, .07) * (.4 if flat else 1)
-    _skin(M, G, tone, ground, rng, cap=True, under=flat)
+    _skin(M, G, tone, ground, rng, cap=(.35, .7, 1.0) if fine < 3 else (.6, 1.0), under=flat)
 
 
-def _skin(M, G, tone: str, ground: float, rng, cap=True, under=False) -> None:
+def _skin(M, G, tone: str, ground: float, rng, cap=(.35, .7, 1.0), under=False) -> None:
     n = G.shape[1]
     rings = [G]
     mid = G[-1].mean(0) + [0, .02, 0]
     if cap:  # its top falls away to all sides, a little hollow
-        rings.append(np.stack([G[-1] + (mid - G[-1]) * k + [0, .035 * math.sin(math.pi * min(k, .9)), 0] + rng.normal(0, .012, (n, 3)) * (k < 1) for k in (.35, .7, 1.0)]))
+        rings.append(np.stack([G[-1] + (mid - G[-1]) * k + [0, .035 * math.sin(math.pi * min(k, .9)), 0] + rng.normal(0, .012, (n, 3)) * (k < 1) for k in cap]))
     if under:
         low = G[0].mean(0)
         rings.insert(0, np.stack([G[0] + (low - G[0]) * k for k in (1.0, .5)]))
@@ -201,15 +211,34 @@ def _strips(q, cuts: list[tuple[float, float]]) -> list:
     return out
 
 
+def _slim(q: dict):
+    """Its outline as thick as such a stone is. Whoever draws one on the map from the air goes round its lean, its shadow and its worn foot: filled up to its whole height, that was twice
+    the stone. The dressed ones are half as broad as they stand out of the grass, the tallest less (Stonehenge's: 2.1 by 1.1 by 4.1 m, and 2.5 by 1.1 by 6.6), and hardly more than a metre thick."""
+    poly, tall = q["poly"], q["tall"] - (q["thick"] if q["n"] else 0)
+    if q["how"] == "invented" or tall < 2.6 or poly.area < 1.2:
+        return poly
+    r = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
+    a, b = r[1] - r[0], r[2] - r[1]
+    if math.hypot(*a) < math.hypot(*b):
+        a, b = b, a
+    long, deep = math.hypot(*a), math.hypot(*b)
+    broad = np.interp(tall, (2.6, 4.1, 6.6), (.60, .52, .37)) * tall
+    k = (1 if q["n"] else min(1, broad / long)), min(1, max(1.1, .25 * tall if not q["n"] else 1.1) / deep)
+    turn = math.degrees(math.atan2(a[1], a[0]))
+    c = poly.centroid
+    return shapely.affinity.rotate(shapely.affinity.scale(shapely.affinity.rotate(poly, -turn, origin=c), k[0], k[1], origin=c), turn, origin=c)
+
+
 def stand(w, out) -> int:
     """Put them among what the page draws as stone."""
-    from . import things
+    from . import megaliths, things
     stones = found(w)
     if not stones:
         return 0
-    fine = max(1.0, math.sqrt(sum(2 * min(q["poly"].length / .17, 60) * min(q["tall"] / .2 + 4, 38) * max(1, 1.6 * q["n"]) for q in stones) / MOST))
+    fine = max(1.0, math.sqrt(sum(2 * min(q["poly"].length / .17, 60) * min(q["tall"] / .2 + 4, 38) * max(1, 1.6 * q["n"]) for q in stones if q["how"] != "invented") / MOST))
+    eyes = np.array([(0.0, 0.0)] + [v[1:3] for v in megaliths.views(w, 380)]) if any(q["how"] == "invented" for q in stones) else None
     for q in stones:
-        poly = q["poly"]
+        poly = _slim(q)
         c = poly.centroid
         rng = np.random.default_rng(int(abs(c.x * 13 + c.y * 7) * 10))
         edge = np.asarray(poly.exterior.coords)[:, :2]
@@ -222,7 +251,7 @@ def stand(w, out) -> int:
         if q["n"]:
             r = np.asarray(shapely.minimum_rotated_rectangle(poly).exterior.coords)
             long = max(math.dist(r[0], r[1]), math.dist(r[1], r[2]))
-            n, wide = q["n"], min(.8 * long / q["n"], 2.45)
+            n, wide = q["n"], min(.8 * long / q["n"], .52 * (q["tall"] - q["thick"]), 2.45)
             mids = np.linspace(wide / 2, long - wide / 2, n)
             for m, p in zip(mids, _strips(poly, [(m - wide / 2 * rng.uniform(.88, 1.02), m + wide / 2 * rng.uniform(.88, 1.02)) for m in mids])):
                 _stone(M, p.buffer(-.06), low - .4, base + q["tall"] - q["thick"] + .03, tone, rng, base, fine)
@@ -230,11 +259,18 @@ def stand(w, out) -> int:
             for p in _strips(poly, [(s + (.02 if i else 0), e - (.02 if i < len(ends) - 2 else 0)) for i, (s, e) in enumerate(zip(ends, ends[1:]))]):
                 _stone(M, p, base + q["tall"] - q["thick"], base + q["tall"] * rng.uniform(.99, 1.0), tone, rng, base, fine, flat=True)
         else:
-            _stone(M, poly, low - .35, base + q["tall"], tone, rng, base, fine)
+            # of a thousand in rows only those near by are cut finely
+            much = fine if q["how"] != "invented" else float(np.clip(np.hypot(*(eyes - (c.x, c.y)).T).min() / 11, 1.2, 6))
+            _stone(M, poly, low - .35, base + q["tall"], tone, rng, base, much)
+            if q["how"] == "told" and q["tall"] > 6.5 and not q["n"]:  # it carried a lintel once, which a peg on its head held
+                _stone(M, shapely.Point(c.x, c.y).buffer(.24), base + q["tall"] - .25, base + q["tall"] + .36, tone, rng, base, 1)
         out.join(M)
         w.data.setdefault("in_the_way", []).extend(things.in_the_way(M, w.height))
-    how = [q["how"] for q in stones]
-    w.note("standing stones", "measured" if how.count("measured") > len(how) / 2 else "inferred", "OpenStreetMap", f"{len(stones)} outlines from the map; heights: " + ", ".join(f"{how.count(k)} {k}" for k in ("told", "measured", "guessed") if k in how))
+    how = [q["how"] for q in stones if q["how"] != "invented"]
+    if how:
+        w.note("standing stones", "measured" if how.count("measured") > len(how) / 2 else "inferred", "OpenStreetMap", f"{len(how)} outlines from the map; heights: " + ", ".join(f"{how.count(k)} {k}" for k in ("told", "measured", "guessed") if k in how))
+    if len(how) < len(stones):
+        w.note("rows of stones", "invented", "OpenStreetMap", f"{len(stones) - len(how)} stones: the map has the outline of their field, not the stones; how many rows there are and how thick they stand is as at Carnac, which stone stands where is made up")
     return len(stones)
 
 

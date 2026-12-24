@@ -1003,7 +1003,7 @@ us-seattle 47.61 -122.33 city; us-oregon-coast 44.63 -124.05 country; us-alaska 
 ca-prairie 51.2 -106.5 country; ca-calgary 51.05 -114.07 city; ca-shield 51.5 -88.5 wild; ca-nova-scotia 44.65 -63.58 town; ca-arctic 63.75 -68.52 country; mx-mexico-city 19.43 -99.14 city; mx-oaxaca 17.06 -96.72 town; mx-yucatan 20.97 -89.62 town
 mx-sonora 29.09 -110.96 town; gt-antigua 14.56 -90.73 town; cr-san-jose 9.93 -84.08 town; cu-havana 23.135 -82.36 city; jm-kingston 17.98 -76.79 town; do-santo-domingo 18.47 -69.90 city; co-bogota 4.61 -74.07 city; co-cartagena 10.42 -75.55 town
 ve-caracas 10.50 -66.91 city; ec-quito -0.22 -78.51 city; pe-lima -12.05 -77.04 city; pe-cusco -13.52 -71.98 town; pe-amazon -4.5 -74.0 wild; bo-altiplano -17.9 -67.8 wild; br-sao-paulo -23.55 -46.64 city; br-rio -22.91 -43.18 city
-br-salvador -12.97 -38.51 city; br-minas -20.39 -43.50 town; br-manaus -3.12 -60.02 town; br-cerrado -13.5 -47.5 wild; br-porto-alegre -30.03 -51.22 city; ar-buenos-aires -34.61 -58.39 city; ar-pampa -36.0 -62.0 country; ar-mendoza -32.89 -68.84 town
+br-salvador -12.990 -38.475 city; br-minas -20.660 -43.786 town; br-manaus -3.12 -60.02 town; br-cerrado -13.5 -47.5 wild; br-porto-alegre -30.03 -51.22 city; ar-buenos-aires -34.61 -58.39 city; ar-pampa -36.0 -62.0 country; ar-mendoza -32.89 -68.84 town
 ar-patagonia -46.5 -69.5 wild; cl-santiago -33.44 -70.65 city; cl-chiloe -42.48 -73.77 country; cl-atacama -23.2 -68.6 wild; au-sydney -33.87 151.20 city; au-melbourne -37.81 144.96 city; au-brisbane -27.47 153.02 city; au-perth -31.95 115.86 city
 au-outback -24.5 133.0 wild; au-darwin -12.46 130.84 town; au-nsw-country -33.3 149.1 country; nz-auckland -36.85 174.76 city; nz-otago -45.03 168.66 country; fj-suva -18.14 178.44 town
 us-ohio 39.96 -83.10 suburb; us-illinois-suburbs 41.77 -88.15 suburb; us-minnesota 44.93 -93.42 suburb; us-new-jersey 40.75 -74.30 suburb; us-massachusetts 42.38 -71.30 suburb; us-maryland 39.05 -77.10 suburb; us-carolina 35.78 -78.80 suburb
@@ -1222,7 +1222,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--month", type=int, help="1 to 12; else July in the north and January in the south")
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--missing", action="store_true", help="with all: only those that are not there yet")
-    ap.add_argument("--only", help="with all: only ids with this in them")
+    ap.add_argument("--only", help="with all: only ids with this in them, or just the ids of a list with commas")
     a = ap.parse_args(argv)
     if a.do == "streets":  # tell finished kits again how their country lays its streets
         for f in sorted((a.out / "kits").glob("*.json")):
@@ -1249,7 +1249,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     jobs = [(a.id, *map(float, q.split(",")), a.kind, a.month, a.out) for q in a.at] if a.do == "bake" else []
     if a.do == "all":
-        jobs = [(*q, a.month, a.out) for q in places() + old_towns() if (not a.only or a.only in q[0]) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
+        jobs = [(*q, a.month, a.out) for q in places() + old_towns() if (not a.only or (q[0] in a.only.split(",") if "," in a.only else a.only in q[0])) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
     bad = 0
     if jobs:
         from concurrent.futures import ProcessPoolExecutor

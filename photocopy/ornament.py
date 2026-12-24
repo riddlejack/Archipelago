@@ -337,9 +337,9 @@ def _scrolled(M, c, d, y, h, r, sides) -> None:
                 sheet(M, *((b, G) if float((g * G[:-1, 0]).sum()) > 0 else (b[:, ::-1], G)), TRIM)
 
 
-def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False):
+def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=0.0, sweep=TAU, fine=True, marble=False, leaves=True):
     """A column with its base and capital. `r` is half the thickness at the foot. With a sweep of less than a whole turn it
-    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of."""
+    is a column half sunk in a wall. `marble`: its shaft is of gray streaked marble, whatever the house is of. `leaves`: its capital is carved, not only a bell."""
     n = sides or sides_for(r, fine)
     n = n if sweep > 6 else max(6, round(n * sweep / TAU))
     start = math.atan2(-d[0], d[1]) if sweep > 6 else start  # the seam of its stone goes to the back
@@ -356,7 +356,7 @@ def column(M, c, y0, y1, r, order="corinthian", d=(1.0, 0.0), sides=None, start=
         M.U[k:] = [(u, v + 300.0) for u, v in M.U[k:]]  # (the page knows it by how high it lies)
     if order == "corinthian":
         R = r * 0.86
-        size = "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
+        size = None if not leaves else "n" if fine and r > 0.8 and afford(M, "capitals", 15500, 140000) else "f" if (fine or r > 0.5) and afford(M, "capitals", 2510, 145000) else None
         if size:
             carved(M, size + "c", c, top, (-d[1], d[0]), (R, cap / 2.5, R))
             # the block the leaves are cut from: nobody sees through a capital
@@ -1059,7 +1059,7 @@ def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0
         d = (math.sin(a), -math.cos(a))
         rr = r * (math.cos(math.pi / sides) if sides and sides == windows else math.cos(math.pi / n) if not sides else math.cos(math.pi / n))
         p = (c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr)
-        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
+        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, GLASS, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
         if columns:
             for e in (-0.5,) if r < 8 else (-0.62, -0.38):
                 b = a + e * TAU / windows

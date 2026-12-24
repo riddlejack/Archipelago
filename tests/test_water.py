@@ -454,3 +454,14 @@ def test_a_great_tide_over_silt_is_neither_clear_nor_turquoise():
     seen = np.array([.04, .075, .066])
     (R, G, B), takes = water.ocean(seen, tide=13)
     assert B < R < G < 1.3 * R and min(takes) > 1 > max(water.ocean(seen)[1])
+
+
+def test_puddles_and_ledges():
+    wet = np.zeros((80, 80), bool)
+    wet[10:13, 10:14] = wet[40:60, 20:60] = wet[0:3, 70:74] = True  # a puddle, a pool, and the end of something larger
+    assert water._puddles(wet, 1.0).sum() == 12
+    u = np.zeros((200, 200, 2))
+    u[..., 0] = 3  # runs along x, so its ledges lie along the other way
+    n = water._ledges(u, 2.0)
+    assert 0.1 < (n > 0.3).mean() < 0.45 and 0 <= n.min() and n.max() <= 1
+    assert np.abs(np.diff(n, axis=0)).mean() < 0.8 * np.abs(np.diff(n, axis=1)).mean()

@@ -435,6 +435,11 @@ def dress(j, M, A, look, rng):
             continue
         if m.role == "column":
             c = m.poly.centroid
+            under = max((q.peak for q in A if q is not m and q.role not in ("column", "pole") and q.poly.distance(c) < 1), default=None)
+            if under is not None and m.eave > under + 2.5:  # nothing rests on it: a needle on a buttress or a corner, never a pillar
+                foot, side = max(m.foot, under - 1.0), math.sqrt(m.poly.area)
+                o.pinnacle(M, (c.x, c.y), front, float(np.clip(min(side, (m.eave - foot) / 7), .4, 2.4)), foot, m.eave - foot)
+                continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
         if m.role == "tower":
@@ -638,7 +643,7 @@ def screen(j, M, s, look, off: float):
         u = float(np.clip(i * b, w * .6, L - w * .6))
         for v in ((u - w * .62, u + w * .62) if 0 < i < n and b > 3.6 * w else (u,)):
             o.pilaster(M, a, d, v, w, foot, top, .26)
-    o.entablature(M, [a, o.at(a, d, L)], y, H * .13, .28, dentils=True)
+    o.entablature(M, [a, o.at(a, d, L)], top, H * .13, .28, dentils=True)
     o.balustrade(M, [o.at(a, d, 0, .1), o.at(a, d, L, .1)], y + .02, h=1.25, fine=j.near, every=b, budget=160)
     main = n // 2 if off < .2 else -1
     for i in range(n):

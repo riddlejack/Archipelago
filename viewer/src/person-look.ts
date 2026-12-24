@@ -4,7 +4,7 @@
 import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, clamp, cos, cross, dot, exp, float, floor, fract, frontFacing, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
+  Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, floor, fract, frontFacing, fwidth, int, ivec2, length, max, mix, normalWorld, normalize, oneMinus, positionWorld, property, select, sin, smoothstep, step, texture,
   textureLoad, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
@@ -78,7 +78,7 @@ const GRIP = new THREE.Vector3(); handPoint(true, 0.09, 0.004, -0.030, GRIP); //
 const MITRE = Object.keys(HATS).indexOf('mitre');
 const HIGH = Object.entries(HATS).flatMap(([name, h], i) => (h.crown && (h.edge[1] >= 1.68 || name === 'mitre') ? [i] : []));
 const HEART = vec3(0, 1.628, -0.012);
-export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; /** and how much snow lies on them */ snow: N; kit: Kit }
+export interface Tables { shapes: THREE.DataTexture; poses: THREE.DataTexture; looks: THREE.DataTexture; clock: N; /** how hard it rains on them, 0 to 1 */ rain: N; /** and how much snow lies on them */ snow: N; kit: Kit; /** where the sun is, for what throws their shadows */ sun?: N }
 
 const qrot = (q: N, v: N): N => v.add(cross(q.xyz, cross(q.xyz, v).add(v.mul(q.w))).mul(2));
 
@@ -132,7 +132,7 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
   if (level < 2) mat.side = THREE.DoubleSide; // where a sleeve meets the chest so few points leave a slit, and cloth behind it is better than sky
   const vP = varyingProperty('vec4', 'pP') as N, vN = varyingProperty('vec4', 'pN') as N, vU = varyingProperty('vec4', 'pU') as N, vA = varyingProperty('vec3', 'pA') as N, vW = varyingProperty('float', 'pW') as N, vX = varyingProperty('vec4', 'pX') as N, vM = varyingProperty('vec2', 'pM') as N;
 
-  mat.positionNode = Fn((builder: { context: { pixelShare?: object } }) => {
+  const stands = (cast: boolean): N => Fn((builder: { context: { pixelShare?: object } }) => {
     const at = attribute('at', 'vec4') as N, A = pa(), B = pb().toVar(), C = pc().toVar(), row = int(C.x.add(0.5)), which = int(at.z.add(0.5));
     const l0 = look(T, 0, row), l1 = look(T, 1, row).toVar(), l9 = look(T, 9, row).toVar(), lH = look(T, 7, row).toVar(), l16 = look(T, 16, row).toVar(), part = at.w.toVar(), isV = (k: number) => part.equal(k);
     const eyes = glance(T.clock, floor(C.y.div(4096)).mod(1024)).toVar(), hands = C.y.mod(1024), right = floor(hands.div(32)), left = hands.sub(right.mul(32));
@@ -270,9 +270,12 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     vW.assign(C.x);
     vX.assign(vec4(extra.xy, select(free, float(0), extra.z), extra.w));
     const place = turn(out).mul(B.w).add(A.xyz).toVar();
+    // For the sun's maps: a leg is thinner than a pixel of the second one, and its shadow would be lost between the feet and the shadow of the body. So what throws
+    // it is broader by about half a pixel (`stout` in people.ts), but only across the light, and as much further from it, so that nobody's own skin is in its shade.
+    if (cast && T.sun) { const m = normalize(vN.xyz), s = T.sun; place.addAssign(m.sub(s.mul(dot(m, s))).sub(s.mul(0.7)).mul(pt().z)); }
     // where this point was in the last frame: they stood elsewhere, and near by it is seen that the limb it is on hung otherwise too. That goes by the one
     // bone which moves it most. Only for the eye's picture (temporal.ts), not for a shadow or a mirror.
-    if (FOLLOWED && builder.context.pixelShare) {
+    if (!cast && FOLLOWED && builder.context.pixelShare) {
       const M = pm().toVar(), was = out.toVar();
       if (level < 2) If(abs(tilt.z).greaterThan(0.001), () => {
         const b = select(wb.greaterThan(wa), b1, code.mod(32)).toVar(), g = boneAt(T, b, B, C), h = boneAt(T, b, vec4(B.xy, B.z.sub(tilt.z), B.w), C);
@@ -288,6 +291,8 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
     if (level < 2) place.addAssign(normalize(cameraPosition.sub(place)).mul(select(free.and(isV(Part.DRAPE)), smoothstep(1.42, 1.46, s0.y).mul(0.022), float(0))));
     return place;
   })();
+  mat.positionNode = stands(false);
+  if (level && T.sun) (mat as unknown as { castShadowPositionNode: N }).castShadowPositionNode = stands(true);
 
   // what the painting leaves for the light
   const row = int(vW.add(0.5)), l = (k: number) => look(T, k, row);
@@ -421,10 +426,11 @@ export function personMaterial(T: Tables, level: 0 | 1 | 2): THREE.MeshStandardN
 export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
   const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
   m.userData.lies = true;
-  const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N;
+  const vG = varyingProperty('vec2', 'cG') as N, vL = varyingProperty('vec4', 'cL') as N, vR = varyingProperty('vec4', 'cR') as N, vH = varyingProperty('vec2', 'cH') as N, vT = varyingProperty('float', 'cT') as N, /** from far off it lies so flat to the eye that it is less than a pixel high: there it is broader and darker */ vF = varyingProperty('float', 'cF') as N;
   m.positionNode = Fn(() => {
-    const A = pa(), B = pb().toVar(), C = pc().toVar(), g = attribute('position', 'vec3').xz.mul(1.32), cs = cos(A.w), sn = sin(A.w);
+    const A = pa(), B = pb().toVar(), C = pc().toVar(), off = smoothstep(10, 45, length(cameraPosition.sub(A.xyz)).mul(cameraProjectionMatrix.element(1).y.reciprocal()).mul(2.145)).toVar(), g = attribute('position', 'vec3').xz.mul(1.32).mul(off.mul(0.5).add(1)).toVar(), cs = cos(A.w), sn = sin(A.w);
     vG.assign(g);
+    vF.assign(off);
     // of each foot: its middle, half of it from there to the toe, and how high it is
     const high: N[] = [];
     for (const [v, bone, x] of [[vL, 9, 0.09], [vR, 13, -0.09]] as [N, number, number][]) {
@@ -434,7 +440,9 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
     }
     vH.assign(vec2(high[0], high[1]));
     const p = vec3(g.x.mul(cs).add(g.y.mul(sn)), 0.012, g.y.mul(cs).sub(g.x.mul(sn))).mul(B.w).toVar();
-    p.y.addAssign(p.xz.dot(attribute('lean', 'vec2')));
+    const lean = attribute('lean', 'vec3') as N;
+    p.y.addAssign(p.xz.dot(lean.xy).add(lean.z));
+    vT.assign(smoothstep(0.0, 0.05, lean.z));
     p.addAssign(A.xyz);
     // a little toward the eye, more from far off, so that no pebble stands through it (the bias of a material turns round where depth is reversed)
     const see = cameraPosition.sub(p).toVar(), far = length(see).toVar();
@@ -446,10 +454,10 @@ export function contactMaterial(T: Tables): THREE.MeshBasicNodeMaterial {
       const ends = v.zw, along = vec2(v.x, v.y), run = vG.sub(along).toVar(), on = clamp(run.dot(ends).div(ends.dot(ends).max(1e-4)), -1, 1).toVar();
       return length(run.sub(ends.mul(on))).sub(0.042).max(0);
     };
-    const under = (v: N, up: N) => exp(one(v).div(up.mul(0.9).add(0.042)).negate()).mul(oneMinus(smoothstep(0.0, 0.2, up)));
+    const under = (v: N, up: N) => exp(one(v).div(up.mul(0.9).add(0.042).add(vF.mul(0.07))).negate()).mul(oneMinus(smoothstep(0.0, 0.2, up)));
     const feet = max(under(vL, vH.x), under(vR, vH.y)).mul(0.78);
-    // a grown body hides about a fifth of the sky from the ground right by it, and hardly any two steps off
-    const r = length(vG), body = oneMinus(smoothstep(0.12, 0.66, r)).mul(0.26);
+    // a grown body hides about a third of the sky from the ground right by it, and hardly any two steps off; between blades of grass it is darker still
+    const r = length(vG).div(vF.mul(0.5).add(1)), body = oneMinus(smoothstep(0.12, 0.66, r)).mul(mix(float(0.36), float(0.58), max(vT, vF.mul(0.8))));
     return vec4(vec3(0), oneMinus(oneMinus(feet).mul(oneMinus(body))).mul(smoothstep(0.66, 0.5, r)));
   })();
   return m;

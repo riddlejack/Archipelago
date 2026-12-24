@@ -360,7 +360,7 @@ export class Hew {
   private readonly ledges: ReturnType<typeof shown> | null;
 
   constructor({ doc, falls, seen }: Wall) {
-    this.free = spare(falls, doc.tight);
+    this.free = spare(falls, doc.tight, 0.04, 11); // (water has rubbed the walls of a cleft smooth: they swell and hollow, and nothing has broken off them in pieces)
     this.ledges = seen ? shown(seen.stone, seen.ledges) : null;
     this.blocks = loose(doc) ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
     this.ends = loose(doc);
@@ -431,7 +431,8 @@ export class Hew {
     const out = rest.map((q) => new (q.a.constructor as { new(n: number): Float32Array })(most * q.w));
     let count = n;
     const face = (k: number) => { const x = G[k * 4], y = G[k * 4 + 1], z = G[k * 4 + 2], l = Math.hypot(x, y, z) || 1; return [x / l, y / l, z / l]; };
-    const W = rest.find((q) => q.name === 'way')?.a, O = rest.find((q) => q.name === 'who')?.a, V = this.carve, cell = t.cell / c, held = c === 1 && !this.ends && t.cell < 1; // (a mesh that came this fine was carved where it was made)
+    const W = rest.find((q) => q.name === 'way')?.a, O = rest.find((q) => q.name === 'who')?.a, V = this.carve, cell = t.cell / c, held = c === 1 && !this.ends && t.cell < 1; // (a mesh that came this fine was carved where it was made,
+    const fine = this.ends ? 1 : clamp(t.cell - 0.35, 0.12, 1); // and has its ledges: cut finer it only gets what is smaller than its squares)
     /** A corner of the new mesh, `f` of the way between four of the old. */
     const lay = (id: number, v: number[], f: number[], still: boolean): number => {
       const o = id * 3, p = [0, 0, 0], N = [0, 0, 0];
@@ -452,10 +453,14 @@ export class Hew {
         const D = this.looks(base[o], base[o + 1], base[o + 2]);
         for (let e = 0; e < 3; e++) dir[o + e] = D[e];
         much *= smooth(0.15, 0.7, N[0] * D[0] + N[1] * D[1] + N[2] * D[2]); // (and what looks another way than all the rest would only be dragged along)
-      } else { dir[o] = N[0] / flat; dir[o + 1] = 0; dir[o + 2] = N[2] / flat; }
+      } else { // (level, and as the wall looks as a whole: on broken ledges its corners look every way, and pushed metres apart they were great shards that hung over the abyss)
+        const D = this.looks(base[o], base[o + 1], base[o + 2]), h = Math.hypot(D[0], D[2]), one = h > 0.25;
+        dir[o] = one ? D[0] / h : N[0] / flat; dir[o + 1] = 0; dir[o + 2] = one ? D[2] / h : N[2] / flat;
+        much *= smooth(0.1, 0.6, (N[0] * dir[o] + N[2] * dir[o + 2]) / flat);
+      }
       if (!still && much > 0) {
         const [x, y, z] = [base[o], base[o + 1], base[o + 2]], [d, h] = V(x, y, z, this.top(x, z) - y, smooth(0.62, 0.3, N[1]), cell, this.ends ? [dir[o], dir[o + 1], dir[o + 2]] : N), room = Math.min(far * 0.45 * ease(far), this.free(x, y, z));
-        push[id] = clamp(d, -Math.min(this.most[0], room), Math.min(this.most[1], room)) * much;
+        push[id] = clamp(d * fine, -Math.min(this.most[0], room), Math.min(this.most[1], room)) * much;
         dark[id] = h * Math.min(1, room) * much;
       }
       if (!still && this.ledges && W && O && seen > 0.02 && steep > 0) {

@@ -46,10 +46,12 @@ interface Lot {
 }
 
 const GREY = [1.08, 1, 0.86];
-/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is. */
+/** The usual colour of the rock a country is made of (linear), where its geology is known; and where its walls were photographed, theirs, a little paler as a clean break is; or that of its walls as they are drawn. */
 export function usualRock(doc: WorldDoc): readonly number[] | null {
   const wall = doc.cliffs?.stone?.mean;
   if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
+  const face = doc.cliffs?.shown; // (what has lain there for a hundred years has the weather of the wall on it, not the colour of a clean break)
+  if (face) return face;
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
 /** Whether that rock was once lava. */

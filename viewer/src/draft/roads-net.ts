@@ -2,7 +2,7 @@
 // kerb to kerb, which pieces follow each other as one way, and where ways meet.
 import type { RoadLook, TrafficLook } from '../road-doc';
 import type { StripUse } from '../load';
-import { dice, roadClass, told, within, type Kit, type Plot, type Shape } from './plot';
+import { dice, roadClass, told, within, type Kit, type Plot, type Shape, type Yards } from './plot';
 
 export type Strip = [number, number, StripUse, -1 | 0 | 1];
 /** How a country lays its streets: `Habit` in photocopy/paving.py, brought by the kit. */
@@ -38,6 +38,7 @@ export interface Road {
   said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; /** how full of parked cars its kerb is by day, where it has shops */ full?: number; x: Strip[] | null; rail: boolean;
   /** places along it, in metres, where the map joins it to others */
   joins: { id: string; at: number }[];
+  /** all of its line and what joins it, where its ends are laid as drives over a pavement */ whole?: { p: number[]; joins: { id: string; at: number }[] };
 }
 
 // ------------------------------------------------------------------------------------------------ lines
@@ -302,6 +303,50 @@ function unsaid(plot: Plot, roads: Road[]): void {
 }
 
 /** The number a street goes by: its name's, so that all pieces of it are alike. */
+/** A drive ends where it comes to a street that people walk in: the map leads it to the street's middle, and its gravel or tar lay across the slabs there. */
+export function trimmed(all: Road[]): Road[] {
+  const strolls = all.filter((r) => r.cls === 'pedestrian' && !r.up && !r.deep && r.w > 4).map((r) => ({ l: new Line(r.p), h: r.w / 2 }));
+  if (!strolls.length) return all;
+  return all.filter((r) => {
+    if (r.cls !== 'service' || r.sub !== 'driveway' || r.up || r.deep) return true;
+    const l = new Line(r.p), on = (s: number): boolean => { const [x, z] = l.at(s); return strolls.some((q) => q.l.near(x, z).d < q.h); };
+    let a = 0, b = l.length;
+    while (a < b && on(a)) a += 0.5;
+    while (b > a && on(b)) b -= 0.5;
+    if (b - a < 2.5) return false;
+    if (a || b < l.length) r.p = part(r.p, a, b);
+    return true;
+  });
+}
+/** Where a lane between houses comes to a street the pavement goes on over it, and the kerb is only let down: such an end is cut off the lane and handed back, to be laid like the drive of a garage. */
+export function crossovers(drive: Road[]): Yards {
+  const out: Yards = {}, streets = new Files<{ r: Road; l: Line }>(32), ends = new Map<string, number>();
+  for (const r of drive) {
+    for (const j of r.joins) ends.set(j.id, (ends.get(j.id) ?? 0) + 1);
+    if (!r.kerbed || r.up || r.country) continue;
+    const l = new Line(r.p);
+    for (let i = 1; i < l.n; i++) streets.put({ r, l }, Math.min(l.x[i - 1], l.x[i]) - 1, Math.min(l.z[i - 1], l.z[i]) - 1, Math.max(l.x[i - 1], l.x[i]) + 1, Math.max(l.z[i - 1], l.z[i]) + 1);
+  }
+  for (const r of drive) {
+    if (r.cls !== 'service' || r.name || r.w > 5 || r.up || r.deep || r.sub === 'parking_aisle') continue;
+    const l = new Line(r.p), cut = [0, l.length];
+    for (const end of [0, 1]) {
+      const [x, z] = l.at(end * l.length), q = streets.at(x, z).find((v) => v.l.near(x, z).d < 0.8);
+      if (!q) continue;
+      const far = q.r.w / 2 + 5.4, s = end ? l.length - far : far, [tx, tz] = l.at(s), n = Math.hypot(x - tx, z - tz), nx = (x - tx) / n, nz = (z - tz) / n, [ux, uz] = q.l.way(q.l.near(x, z).s);
+      // (not where it comes in aslant, winds, or meets another lane before it is out)
+      if (n < 0.96 * far || Math.abs(nx * ux + nz * uz) > 0.5 || r.joins.some((j) => { const d = end ? l.length - j.at : j.at; return d > 0.5 && d < far + 1 && (ends.get(j.id) ?? 0) > 1; })) continue;
+      cut[end] = s;
+      out[`over/${r.seed}/${Math.round(x)}/${Math.round(z)}`] = { x: tx, z: tz, nx, nz, half: r.w / 2 - 0.35, a: 0, b: 0, lane: true };
+    }
+    if (cut[0] === 0 && cut[1] === l.length) continue;
+    if (cut[1] - cut[0] < 3) { for (const end of [0, 1]) { const [x, z] = l.at(end * l.length); delete out[`over/${r.seed}/${Math.round(x)}/${Math.round(z)}`]; } continue; }
+    r.whole = { p: r.p, joins: r.joins };
+    r.p = part(r.p, cut[0], cut[1]);
+    r.joins = r.joins.filter((j) => j.at >= cut[0] - 0.1 && j.at <= cut[1] + 0.1).map((j) => ({ id: j.id, at: j.at - cut[0] }));
+  }
+  return out;
+}
 function seedOf(n: string): number {
   let h = 0, i = 0;
   for (const ch of n) h += ch.codePointAt(0)! * (i++ * 7 + 3);
