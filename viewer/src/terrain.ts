@@ -538,7 +538,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // leaning ground turns its face from part of the sky, which the lighting knows; only what else hides it counts here
     // living and loose ground is matt; paving and rock shine a little
     pM.assign(select(main.lessThan(2.5).or(abs(main.sub(8)).lessThan(0.5)).or(abs(main.sub(10)).lessThan(0.5)).or(abs(main.sub(13)).lessThan(0.5)), float(0.22), float(0.7)));
-    pS.assign(open.mul(max(hides, buried)).div(n.y.mul(0.5).add(0.5)).min(1));
+    // (a hollow that is more than a pixel wide from hundreds of metres off is lit by its own other side: it is dark, never black)
+    pS.assign(max(open.mul(max(hides, buried)), smoothstep(80, 400, dist).mul(0.2)).div(n.y.mul(0.5).add(0.5)).min(1));
     pC.assign(col);
     return vec4(col, 1);
   })();
