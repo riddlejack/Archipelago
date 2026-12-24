@@ -1105,6 +1105,48 @@ def _above(j, M, blocks, main, rng):
         for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
                 _gabled(j, M, b, main, put)
+    if j.tags.get("railway") and main:
+        for c, r, turn in round_corners(j.poly):  # a turret's own roof: eight steep sides to a needle
+            foot = [c + r * np.array([math.cos(turn + k * math.pi / 4), math.sin(turn + k * math.pi / 4)]) for k in range(8)]
+            within = [b for b in main if b.kind != FLAT and shapely.dwithin(b.poly, shapely.Point(*c), r)]
+            if not within:
+                continue
+            near_by = [float(b.top(*(c + (q - c) * .9))) for q in foot for b in within if shapely.contains_xy(b.poly, *(c + (q - c) * .9))]
+            y = float(np.percentile(near_by, 15)) - .3 if near_by else j.ground + j.height
+            tip = y + 2.5 * r
+            for a, b in zip(foot, foot[1:] + foot[:1]):
+                n = (a + b) / 2 - c
+                n = n / math.hypot(*n)
+                M.face([(a[0], y, a[1]), (c[0], tip, c[1]), (b[0], y, b[1])], (float(n[0]) * .92, .37, float(n[1]) * .92), PITCHED)
+            M.turned(c, [(.16, tip - .5), (.12, tip + .3), (.34, tip + .7), (.12, tip + 1.1), (.05, tip + 2.6), (0, tip + 2.6)], 8, TRIM)
+
+
+def round_corners(poly) -> list[tuple[np.ndarray, float, float]]:
+    """Where an outline swells into a turret, most of a circle or an octagon in short sides: (its middle, its radius, the bearing of a corner)."""
+    ring = shapely.geometry.polygon.orient(poly).simplify(.25).exterior
+    r = np.asarray(ring.coords)[:-1, :2]
+    n = len(r)
+    d = np.roll(r, -1, 0) - r  # the side that leaves each corner
+    L = np.hypot(d[:, 0], d[:, 1])
+    was = np.roll(d, 1, 0)
+    bend = np.degrees(np.arctan2(was[:, 0] * d[:, 1] - was[:, 1] * d[:, 0], (was * d).sum(1)))
+    good = (bend > 15) & (bend < 62)
+    if n < 6 or good.all():
+        return []  # (all round: a tower of its own)
+    out, start = [], int(np.argmin(good))
+    run: list[int] = []
+    for k in [*((start + i) % n for i in range(n)), start]:
+        if good[k] and (not run or L[run[-1]] < 9):
+            run.append(k)
+            continue
+        if len(run) >= 3 and bend[run].sum() > 125:
+            p = r[run]
+            (x, z, q), *_ = np.linalg.lstsq(np.c_[2 * p, np.ones(len(p))], (p * p).sum(1), rcond=None)
+            c, size = np.array([x, z]), math.sqrt(max(q + x * x + z * z, 0))
+            if 2.2 < size < 9.5 and np.abs(np.hypot(*(p - c).T) - size).max() < .18 * size:
+                out.append((c, size * 1.05, math.atan2(*(p[len(p) // 2] - c)[::-1])))
+        run = [k] if good[k] else []
+    return out
 
 
 def _gabled(j, M, b, main, put):
