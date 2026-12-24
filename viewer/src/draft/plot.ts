@@ -73,6 +73,8 @@ export interface Plot {
   map: Record<string, Shape[]>;
   /** how far out the houses, and how far out the streets, are fetched in full */
   reach: number;
+  /** where the sun stands when the draft is opened, in degrees; nothing before that is settled */
+  sun: { alt: number; az: number } | null;
   /** height of the ground: from the finest square that has the spot */
   ground(x: number, z: number): number;
 }

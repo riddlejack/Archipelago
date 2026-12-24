@@ -104,6 +104,8 @@ function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** Where the wires have long gone under the streets of a town, however many still hang in its villages. */
 const BURIED = /^(FR|GB|IE|IT|ES|PT|DE|AT|CH|BE|LU|DK|NO|SE|FI|PL|CZ|SK|HU|SI|HR|EE|LV|LT|MC|SG|HK|MO|IL)$/;
+/** And where at least the old towns that people travel to see are rid of them. */
+const SHOWN = /^(VN|CN|JP|KR|TW|MX|CO|EC|CU|PA|DO|PR|BR|HR|ME|MY|CA|UZ)$/;
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
 async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
   const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
@@ -176,7 +178,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
-  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
+  const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, sun: null, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
   map.water = map.water?.filter((s) => !lidded(plot, s));
@@ -189,12 +191,26 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   embank(plot);
+  // ---- the hour: an afternoon of the kit's own month, the sun some way down
+  const year = new Date().getUTCFullYear() - (new Date().getUTCMonth() + 1 > kit.month ? 0 : 1), noon = Date.UTC(year, kit.month - 1, 12, 12) - lon * 240000;
+  let ms = noon;
+  const top = sun(lat, lon, noon).alt, aim = Math.min(38, top * 0.72);
+  while (sun(lat, lon, ms).alt > aim && ms < noon + 9 * 3.6e6) ms += 6e5;
+  // (deep in a valley that is long after the sun has gone behind the mountain: then as late as it still shines on the spot)
+  const dark = (t: number): boolean => {
+    const { alt, az } = sun(lat, lon, t), D = Math.PI / 180, u = Math.sin(az * D), v = -Math.cos(az * D), rise = Math.tan((alt - 1.5) * D);
+    let out = 0;
+    for (const [x, z] of [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]]) { const y = plot.ground(x, z); for (let d = 60; d < 14000; d *= 1.07) if (plot.ground(x + u * d, z + v * d) - y > rise * d) { out++; break; } }
+    return out > 1;
+  };
+  for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
+  plot.sun = sun(lat, lon, ms);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
   step({ part: 'houses', done: 0.1 });
   const skies = skyline(await beyond, map.building);
-  const raising = o.raise({ lat, lon, kit, living: how, old, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, seed: plot.seed, lands: H.lands, sea: plot.sea, map: { ...map, building: [...map.building, ...skies] }, reach: REACH });
+  const raising = o.raise({ lat, lon, kit, living: how, old, yards: plot.yards, shore: wet.shore && { ...wet.shore, banks: [], firm: null, walls: [] }, seed: plot.seed, lands: H.lands, sea: plot.sea, sun: plot.sun, map: { ...map, building: [...map.building, ...skies] }, reach: REACH });
   raising.catch(() => null); // (whoever waits for it below hears of it)
   step({ part: 'ground', done: 0.1 });
   const land = ground(plot, layers, sats, wet.wet, way.surface);
@@ -210,19 +226,6 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
 
-  // ---- the hour: an afternoon of the kit's own month, the sun some way down
-  const year = new Date().getUTCFullYear() - (new Date().getUTCMonth() + 1 > kit.month ? 0 : 1), noon = Date.UTC(year, kit.month - 1, 12, 12) - lon * 240000;
-  let ms = noon;
-  const top = sun(lat, lon, noon).alt, aim = Math.min(38, top * 0.72);
-  while (sun(lat, lon, ms).alt > aim && ms < noon + 9 * 3.6e6) ms += 6e5;
-  // (deep in a valley that is long after the sun has gone behind the mountain: then as late as it still shines on the spot)
-  const dark = (t: number): boolean => {
-    const { alt, az } = sun(lat, lon, t), D = Math.PI / 180, u = Math.sin(az * D), v = -Math.cos(az * D), rise = Math.tan((alt - 1.5) * D);
-    let out = 0;
-    for (const [x, z] of [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]]) { const y = plot.ground(x, z); for (let d = 60; d < 14000; d *= 1.07) if (plot.ground(x + u * d, z + v * d) - y > rise * d) { out++; break; } }
-    return out > 1;
-  };
-  for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
   const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20;
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
@@ -236,7 +239,10 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     const { floor, materials } = own as { floor?: Record<string, unknown[]>; materials?: { list: { id: string }[] } }, f = floor?.['0'], has = ['desert-ground', 'dry-earth', 'gravel'].find((q) => q !== f?.[0] && materials?.list.some((v) => v.id === q));
     if (f?.[1] === 'thin-turf') own.floor = { ...floor, 0: [f[0], has ?? f[0], has ? 0.35 : 0, 0] } as typeof own.floor;
   }
-  if (how === 'city' && own.roads && BURIED.test(kit.cc)) own.roads = { ...own.roads, wires: 0 };
+  // among shops and where nobody keeps to a lane traffic crawls, and a street holds more of it (traffic_tables.py tells this only of the largest cities)
+  const drive = own.traffic;
+  if (how === 'city' && drive?.busy === 1 && (drive.lane_discipline ?? 1) < 0.45) own.traffic = { ...drive, busy: +(1.25 + Math.min(0.55, (map.place ?? []).filter((q) => Math.max(Math.abs(q.p[0][0]), Math.abs(q.p[0][1])) < 300).length / 300)).toFixed(2) };
+  if (own.roads && ((how === 'city' && BURIED.test(kit.cc)) || (old && SHOWN.test(kit.cc)))) own.roads = { ...own.roads, wires: 0 };
   const doc = {
     photocopy: 1, builder: 'draft', id: 'draft', title: o.name ?? null, place: { ...(town || o.name ? { locality: town ?? o.name } : {}), ...(part ? { neighborhood: part } : {}), country: kit.place.country ?? '', cc: kit.cc },
     anchor: { lat, lon, elevation: +H.up.toFixed(1), precise: true }, time: { utc: new Date(ms).toISOString(), offset_h: offset(row.tz, ms, lon), ...(row.tz ? { zone: row.tz } : {}) },

@@ -20,9 +20,10 @@ def test_every_region_names_houses_that_exist():
 
 
 @pytest.mark.parametrize("cc, lat, lon, name", [
-    ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
+    ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, "Oslo and Trondheim"), ("NO", 61.0, 9.0, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
     ("IT", 41.89, 12.49, None), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "inner London"), ("GB", 51.28, 1.08, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
-    ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.96, -90.06, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 35.68, 139.7, None), ("AE", 25.08, 55.14, "the Gulf")])
+    ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.96, -90.06, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 35.68, 139.7, None), ("AE", 25.08, 55.14, "the Gulf"),
+    ("US", 40.73, -73.99, None), ("US", 37.77, -122.42, None), ("US", 40.726, -73.514, "Long Island and the Levittowns"), ("US", 43.615, -116.20, "the towns of the dry West"), ("US", 35.595, -82.55, "the mountain South"), ("SD", 15.6, 32.5, "the towns of the Sudan")])
 def test_a_place_finds_its_region(cc, lat, lon, name):
     assert getattr(v.local({"cc": cc}, lat, lon), "name", None) == name
 
@@ -31,6 +32,14 @@ def drawn(cc, lat, lon, n=300, **p):
     home, known = v.local({"cc": cc}, lat, lon), v.Counted(lat, lon)
     rng = np.random.default_rng(4)
     return [fa.choose(p, 7, 90, "north" if cc == "NO" else "britain", rng, float(rng.random()), home=v.counted(home, known), lean=known.lean) for _ in range(n)]
+
+
+@pytest.mark.parametrize("cc, lat, lon, not_there", [("RU", 55.755, 37.617, "log izba"), ("CH", 47.37, 8.54, "alpine"), ("IR", 35.70, 51.40, "arid earth"), ("PK", 31.55, 74.34, "arid earth"), ("NL", 52.09, 5.12, "british semi"), ("MN", 47.92, 106.91, "japan house"), ("DK", 55.68, 12.57, "half timbered")])
+def test_a_big_city_is_not_built_of_cottages(cc, lat, lon, not_there):
+    home, rng = v.local({"cc": cc}, lat, lon), np.random.default_rng(4)
+    for height in (7, 15):
+        got = [fa.choose({"class": "apartments" if height > 10 else "house"}, height, 160, "alps" if cc == "CH" else "arid", rng, float(rng.random()), home=home).name for _ in range(200)]
+        assert got.count(not_there) < 30
 
 
 def test_towers_of_the_gulf_are_mostly_glass():

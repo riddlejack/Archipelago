@@ -32,7 +32,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   const blocks = !plot.old && h.walk.reduce((a, q) => a + (q[0] === 5 ? q[1] : 0), 0) > 0.3 * h.walk.reduce((a, q) => a + q[1], 0), foot = h.foot.map(([stone, w]): [number, number] => [blocks && (stone === 3 || stone === 6) ? 5 : stone, w]), laid = foot.filter((q) => q[0] !== 4), all = laid.reduce((a, q) => a + q[1], 0);
   if (!laid.length) return { ...h, foot };
   const [ex, ez] = plot.frame.corner, main = pick(plot.old && laid.some((q) => q[0] !== 5 && q[0] !== 0) ? laid.filter((q) => q[0] !== 5 && q[0] !== 0) : laid, dice(Math.floor(ex / 1500), Math.floor(ez / 1500), 'stone'));
-  return { ...h, one: plot.old, foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
+  return { ...h, one: plot.old, ...(plot.old ? { tint: [h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 export async function roads(plot: Plot): Promise<Roads> {
   const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(habit(kit), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
@@ -144,6 +144,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   Object.assign(files, bridges.files); Object.assign(doc, bridges.doc);
   doc.streets = streets(all, plot, raised);
   doc.things = points.filter((s) => String(s.props.class) in POINTS && !(s.props.class === 'bollard' && inside(s.p[0][0], s.p[0][1]))).map((s) => { const [x, z] = s.p[0]; return [POINTS[String(s.props.class)], +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2)]; });
+  doc.things.push(...docks(plot));
   if (drive_.mouths.length) doc.drives = { cars: drive_.cars.map((c) => c.map((v) => +v.toFixed(2)) as [number, number, number]), mouths: drive_.mouths.map((c) => c.map((v) => +v.toFixed(2)) as [number, number]) };
   doc.views = views(plot, all.filter((r) => !r.up && !r.deep && !r.rail), houses, wet, (x, z) => inside(x, z) || over.some((b) => b.line.near(x, z).d < Math.max(...b.side) + 2.5), (x, z, kerb) => { const d = field.read(x, z); return d < 0.3 && (kerb || !!low[field.who]?.kerbed); });
   doc.stands = doc.views.map((v) => [v.x, v.z, v.y, v.yaw]);
@@ -160,7 +161,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   ];
   // once the ground is known: in a town what is paved between the pavements and the houses lies as high as they do
   const fill_ = (classes: Uint8Array): Files => {
-    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && !stoneOf.has(q) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N, plot.ground)) return {};
+    if (plot.living === 'country' || !rest(K, low.filter((q) => !q.kerbed && !stoneOf.has(q) && !loose(q.roads[0].r)), H, sq, classes, own, solid, plot.shore?.walls.length ? plot.shore.wet : null, HALF, N, plot.ground, (x, z) => dice(Math.floor((x + plot.frame.corner[0]) / 110), Math.floor((z + plot.frame.corner[1]) / 110), 'yard'))) return {};
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array(K.p), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };
@@ -190,6 +191,26 @@ function streets(all: Road[], plot: Plot, raised: Map<Road, (s: number) => numbe
       for (let k = i ? 1 : n; k <= n; k++) { const v = i ? at[i - 1] + ((s - at[i - 1]) * k) / n : s, [x, z] = l.at(v); p.push(+x.toFixed(2), +(up ? up(v) : plot.ground(x, z)).toFixed(2), +z.toFixed(2)); }
     });
     out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.x ? { x: r.x } : {}) });
+  }
+  return out;
+}
+
+/** Stations of shared bicycles, as photocopy/docks.py reads them off the map: how many docks, whose, and which way they lie where they are outlined. */
+function docks(plot: Plot): NonNullable<WorldDoc['things']> {
+  const out: NonNullable<WorldDoc['things']> = [], seen: number[][] = [];
+  for (const s of plot.map.infrastructure ?? []) {
+    if (s.props.class !== 'bicycle_rental' || !s.p[0]) continue;
+    const t = words(s), p = s.p[0], sort = String(t.bicycle_rental ?? '');
+    if (t.shop || /\b(shop|dropoff_point|key_dispensing_machine|dockless|floating)\b/.test(sort) || !(sort === 'docking_station' || t['ref:gbfs'] || (t.network && t.capacity))) continue;
+    let x = 0, z = 0;
+    for (let i = 0; i < p.length; i += 2) { x += (2 * p[i]) / p.length; z += (2 * p[i + 1]) / p.length; }
+    if (Math.max(Math.abs(x), Math.abs(z)) > HALF - 3 || seen.some(([a, b]) => Math.hypot(a - x, b - z) < 6)) continue;
+    seen.push([x, z]);
+    const n = parseInt(t.capacity ?? '', 10), name = t.network ?? t.brand ?? t.operator ?? told<{ primary?: string }>(s.props, 'names')?.primary ?? '';
+    // (its longest side says how it lies: radians from south toward east)
+    let long = 0, lies = 0;
+    if (s.kind === 3) for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz); if (d > long) { long = d; lies = (Math.atan2(dx, dz) + Math.PI) % Math.PI; } }
+    out.push(['docks', +x.toFixed(2), +plot.ground(x, z).toFixed(2), +z.toFixed(2), { name, ...(n > 0 ? { n: Math.min(120, Math.max(5, n)) } : {}), ...(long > 4 && long < 90 ? { lies: [+long.toFixed(1), +lies.toFixed(3)] } : {}) }] as unknown as NonNullable<WorldDoc['things']>[number]);
   }
   return out;
 }
@@ -268,6 +289,25 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
   }
   for (const v of all) if (!v.name) { const n = called(v.x, v.z); v.name = n ? `Beside ${n}` : 'Beside the water'; }
   all.sort((a, b) => b.score - a.score);
+  // of two streets as good as each other the one with sun on its fronts, and rather with the sun behind one than before one
+  if (plot.sun && plot.sun.alt > 3) {
+    const tops = (plot.map.building ?? []).map((b) => Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2).filter((v) => v > 2).sort((a, b) => a - b), high = tops[tops.length >> 1] ?? 6;
+    const az = plot.sun.az / D, su = Math.sin(az), sv = -Math.cos(az), climb = Math.tan(plot.sun.alt / D), open = (x: number, z: number, up: number): number => (up + Math.min(80, houses.ray(x, z, su, sv, 80)) * climb > high ? 1 : 0);
+    for (const v of all.slice(0, 80)) {
+      const a = v.yaw / D, u = [Math.sin(a), -Math.cos(a)];
+      let lit = 0, of = 0;
+      for (const d of [6, 14, 24, 38]) {
+        const x = v.x + u[0] * d, z = v.z + u[1] * d;
+        lit += open(x, z, 0); of++;
+        for (const f of [-1, 1]) {
+          const px = -u[1] * f, pz = u[0] * f, w = houses.ray(x, z, px, pz, 26);
+          if (w < Infinity) { of++; if (px * su + pz * sv < -0.1) lit += open(x + px * (w - 0.3), z + pz * (w - 0.3), Math.min(5, high * 0.6)); }
+        }
+      }
+      v.score += 0.8 * (lit / of) - 0.2 * (u[0] * su + u[1] * sv);
+    }
+    all.sort((a, b) => b.score - a.score);
+  }
   const got: Spot[] = [], shore = all.find((v) => v.name.startsWith('Beside '));
   for (const v of all) { if (got.length >= 4) break; if (got.every((g) => Math.hypot(g.x - v.x, g.z - v.z) > 45 && g.name !== v.name)) got.push(v); }
   for (const v of all) { if (got.length >= 3) break; if (got.every((g) => Math.hypot(g.x - v.x, g.z - v.z) > 45)) got.push(v); }
