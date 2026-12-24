@@ -4,16 +4,17 @@ import assert from 'node:assert/strict';
 import { Governor } from '../viewer/src/govern.ts';
 
 const PX = 1440 * 810; // CSS pixels of the window
-/** A screen of so many hertz; the page's own milliseconds; the card's, as fixed + per million pixels; from `at` seconds on, others. */
-function live(name, { hz = 60, page, fixed, each, seconds = 90, hitch = 0.02, change = [], start = 2, lo = 0.4, hi = 2, noise = 0.06, serial = false, seed = 7 }) {
+/** `flow`: a late frame is shown at the next beat and the one after it is begun meanwhile, as browsers do: one of 19 ms misses a beat in seven, not every second one.
+ *  A screen of so many hertz; the page's own milliseconds; the card's, as fixed + per million pixels; from `at` seconds on, others. */
+function live(name, { hz = 60, page, fixed, each, seconds = 90, hitch = 0.02, change = [], start = 2, lo = 0.4, hi = 2, noise = 0.06, serial = false, flow = false, seed = 7 }) {
   let r = seed;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Governor(start, lo, hi), slot = 1000 / hz, log = [];
-  let t = 0, steps = 0, soft = 0, frames = 0;
+  let t = 0, owed = 0, steps = 0, soft = 0, frames = 0;
   while (t < seconds) {
     const now = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each }), mp = (PX * g.ratio ** 2) / 1e6;
     const card = now.fixed + now.each * mp;
     let ms = (serial ? now.page + card : Math.max(now.page, card)) * (1 - noise + rand() * noise * 2) + (rand() < hitch ? 60 : 0);
-    ms = Math.ceil(ms / slot - 0.02) * slot;
+    if (flow) { owed += ms; ms = Math.max(1, Math.ceil(owed / slot - 0.02)) * slot; owed = Math.max(owed - ms, -slot * 0.3); } else ms = Math.ceil(ms / slot - 0.02) * slot;
     t += ms / 1000;
     if (t > seconds - 20) { frames++; soft += g.ratio; }
     if (g.frame(ms / 1000)) { steps++; log.push(`${t.toFixed(1)}s ${g.ratio.toFixed(2)}`); }
@@ -51,4 +52,9 @@ const fine = soho.filter((e) => e.ratio < 1.3).length;
 is('a noisy machine that gains by fewer pixels finds that out in the end', fine >= 7, soho);
 e = live('four frames a second', { page: 20, fixed: 60, each: 60, seconds: 60 });
 is('frames of a third of a second are late too', e.ratio < 0.6, e);
-console.log(`govern: ${good} of 12`);
+// Jack's MacBook, 2026-12-24: its own 4 ms and so many a million pixels, on a screen of 60 hertz
+for (const [place, page, fixed, each] of [['Times Square', 9, 8, 3.2], ['the Sample Gates', 9, 5, 3.6], ['Tower Bridge', 9, 3, 3.9], ['Dumbo', 9, 6, 4]]) {
+  e = live(place, { page, fixed, each, flow: true, hitch: 0.003, seconds: 120 });
+  is(`${place}: hardly a beat in twenty is missed`, e.fps > 56.5 && e.ratio > 1, e);
+}
+console.log(`govern: ${good} of 16`);
