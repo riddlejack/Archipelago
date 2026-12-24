@@ -376,3 +376,22 @@ def test_a_kerb_that_ends_goes_into_the_ground():
         half = np.minimum(q[:, 6] - q[0, 6], q[-1, 6] - q[:, 6])
         assert (q[half > 2.1, 5] > 0).all()
     assert ends
+
+
+def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
+    from photocopy import things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 128)
+    x, _ = g.centres()
+    street = Feature(shapely.LineString([(0, -50), (0, 50)]), {"class": "pedestrian", "subtype": "road", "id": "s"})
+    base = Feature(shapely.box(9, -8, 20, 8), {"id": "b"})
+
+    def after(told):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x > 7, -1.5, 0.).astype(np.float32)], data={"near": {"building": [base], "segment": [street]}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        monkeypatch.setattr(things, "grounds", lambda w: told)
+        paving._grade(w, [(street, 3)])
+        return float(w.height(8, 0)[0])
+    assert after([]) > -1  # the foot of a front comes up to its street
+    assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies

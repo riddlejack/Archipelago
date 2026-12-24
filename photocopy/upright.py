@@ -300,6 +300,7 @@ def leaves(w) -> np.ndarray | None:
 
 def hung(w) -> np.ndarray | None:
     """Bushes on the walls and at their feet, where a photo shows them: rows like those of `w.data["trees"]`. How tall each is, is inferred."""
+    from . import cliffs
     T, out = w.data.get("trees"), []
     if T is None or not len(T):
         return None
@@ -331,6 +332,8 @@ def hung(w) -> np.ndarray | None:
         row[:, :3], row[:, 3], row[:, 4], row[:, 5] = np.column_stack([x, w.grids[0].sample(w.ground[0], x, z) - .12 * h, z]), h, .75 * h, trees.SHRUB
         _like(T, row, np.random.default_rng(12))
         out.append(row)
+    if (more := cliffs.perched(w)) is not None:  # and in green country on any wall, seen by nobody
+        out.append(more)
     return np.concatenate(out) if out else None
 
 
