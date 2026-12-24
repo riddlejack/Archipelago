@@ -81,7 +81,7 @@ bush("wild olive", "Olea europaea sylvestris", "sclero", .21, .052, "~lance", 1.
 bush("caper", "Capparis spinosa", "shrub", .24, .045, "~round", 1.0, ("Capparis *", "Cercocarpus *"), F(.06, 1, 4, "~obovate", 2.2, .14), twigs=T(6, .46, .5), hang=.1)
 # ---------------------------------------------------------------------------------------- North America
 # grey three-toothed leaves no longer than a fingernail, in tufts up every shoot
-bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
+bush("big sagebrush", "Artemisia tridentata", "sage", .125, .0185, "~trident", .8, ("Artemisia *", "Seriphidium *"), None, dict(len=[.12, .19], aspect=.38), twigs=T(30, .30, .42, sub=1, bare=.05, clear=0, vary=.3, angle=.5), fill=.62, open=.62, hang=-.05, thick=.0085, twig=linear("#5f594e"))
 # switches with leaves like threads, and flat heads of small gold brushes
 bush("rubber rabbitbrush", "Ericameria nauseosa", "rabbitbrush", .20, .046, "~needle", 1.7, ("Ericameria *", "Chrysothamnus *", "Artemisia filifolia", "Gutierrezia *"),
      F(.055, 36, 7, "~lance", 1.7, .62), dict(aspect=.42), twigs=T(13, .30, .5, sub=0, bare=.1, clear=0), fill=.40, open=.45, hang=0, thick=.006, twig=linear("#66684f"), quality=68)
