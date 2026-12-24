@@ -7,7 +7,7 @@ import { FLOWERS, wildflower } from './plant-bloom';
 import { great, type Great } from './plant-great';
 import { hydrangea } from './plant-hydrangea';
 import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
-import { BROAD, FROND, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
+import { BROAD, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
@@ -55,7 +55,7 @@ function litter(seed: number, dry = false): Plant {
     const at = lie(0.55), a = r() * 6.283, l = (0.30 + r() * 0.22) * (dry ? 0.75 : 1), ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0.01, Math.cos(a) * l * 0.5);
     at.y = 0.012 + i * 0.002;
     g.group(0.2 + r() * 0.8, at);
-    g.card(at, ax, w, LITTER, UP, scale(dry ? [.125, .108, .086] : [.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
+    g.card(at, ax, w, dry ? DUFF : LITTER, UP, scale(dry ? [.125, .108, .086] : [.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
   }
   for (let i = 0; i < (dry ? 6 : 16); i++) {
     const at = lie(0.6), a = r() * 6.283, l = i < 2 ? 0.5 + r() * 0.5 : 0.12 + r() * 0.3, th = i < 2 ? 0.009 : 0.003 + r() * 0.003, e = at.clone().add(new V(Math.cos(a) * l, 0, Math.sin(a) * l)), c = scale(dry ? [.150, .134, .112] : [.105, .082, .060], 0.6 + r() * 0.9);

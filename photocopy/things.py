@@ -1144,6 +1144,51 @@ def hems(w) -> None:
                 w.data["hems"].append(part.buffer(2.2, join_style="mitre").intersection(shapely.union_all(shapely.buffer(shapely.points(at), 5.5))))
 
 
+def treads(w, n: int = 2048) -> np.ndarray | None:
+    """How far the floor a thing brings lies over the ground, in 2 mm, `n` cells a side of the nearest ring: `floors` lays the ground a hand's
+    breadth lower, and whoever stood on that would be in the floor up to the ankles. Seats, kerbs and tables are not broad enough to count."""
+    from .earth import No
+    g = w.grids[0]
+    cell, left, up = 2 * g.half / n, (g.cx - g.half, g.cz - g.half), None
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue
+        if not len(M.T):
+            continue
+        q = np.asarray(M.P, float)[np.asarray(M.T)]
+        u = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        q, u = (a[(u[:, 1] > .97 * np.linalg.norm(u, axis=1)) & (u[:, 1] > .1)] for a in (q, u))  # level, and looking up
+        mid = q.mean(1)
+        near = np.abs(mid[:, 1] - w.height(mid[:, 0], mid[:, 2])) < .6
+        for (a, b, c), v in zip(q[near], u[near]):
+            f = np.stack([a, b, c])[:, [0, 2]]
+            (i0, j0), (i1, j1) = (np.clip(k, 0, n).astype(int) for k in (np.floor((f.min(0) - left) / cell), np.ceil((f.max(0) - left) / cell)))
+            if i1 <= i0 or j1 <= j0:
+                continue
+            X, Z = left[0] + (np.arange(i0, i1) + .5) * cell, left[1] + (np.arange(j0, j1)[:, None] + .5) * cell
+            in_ = np.logical_and.reduce([(Z - p[2]) * (r[0] - p[0]) - (X - p[0]) * (r[2] - p[2]) <= 1e-6 for p, r in ((a, b), (b, c), (c, a))])
+            if in_.any():
+                up = np.full((n, n), -1e4, np.float32) if up is None else up
+                y = a[1] - (v[0] * (X - a[0]) + v[2] * (Z - a[2])) / v[1]
+                up[j0:j1, i0:i1] = np.maximum(up[j0:j1, i0:i1], np.where(in_, y, -1e4))
+    if up is None:
+        return None
+    r, c = np.nonzero(up > -1e3)
+    over = np.zeros((n, n), np.float32)
+    over[r, c] = up[r, c] - w.height(left[0] + (c + .5) * cell, left[1] + (r + .5) * cell)
+    good = ndimage.binary_opening((over > .01) & (over < .5), np.ones((3, 3)))
+    if not good.any():
+        return None
+    far, near = ndimage.distance_transform_edt(~good, return_indices=True)
+    over = np.where(good, over, np.where((over >= .01) & (far * cell < 1.6), over[tuple(near)], 0))  # under a bench the floor goes on
+    return np.round(over * 500).astype(np.uint8)
+
+
 def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None = None, seed: int = 0) -> None:
     """The land brought to one height inside an outline, and led back to its own within `soft` metres round it: a garden, a terrace, or a gorge
     that the survey is too coarse to know. Its edge wanders by up to `wild` metres, as rock does; `only` up fills and never digs, down the reverse."""
