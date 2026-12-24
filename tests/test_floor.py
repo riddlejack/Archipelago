@@ -205,6 +205,21 @@ def test_the_wind_off_the_sea_cuts_what_stands_on_a_cliff_and_not_what_stands_in
     assert plants.blown(SimpleNamespace(grids=[g], ground=[up], data={})) is None
 
 
+def test_no_bush_stands_in_the_reach_of_the_waves():
+    g = Grid(128., 256)
+    z, x = np.meshgrid(*(np.arange(256) - 127.5,) * 2, indexing="ij")
+    k = np.full((512, 512), surface.ROCK, np.uint8)
+    k[400:] = surface.PAVING
+    up = np.where(x < 0, -2, np.minimum(x * .5, 12)).astype(np.float32)  # rock that rises one in two out of an open sea
+    w = SimpleNamespace(grids=[g], ground=[up], origin_elevation=0., data=dict(water_sea=[x < 0], classes=[k], covers=[None]))
+    at = lambda *p: list(plants.salted(w, *np.float32(p).T))
+    assert at((2, 0), (5, 0), (9.5, 0), (40, 0), (2, 100)) == [True, True, False, False, False]  # a street tree on a quay is looked after
+    w.data["covers"] = [np.full((64, 64), 95)]
+    assert not any(at((2, 0), (5, 0)))  # and mangroves root there
+    w.data["water_sea"] = [None]
+    assert not any(at((2, 0)))
+
+
 def test_ground_between_the_bushes_gets_back_the_light_they_took():
     g = Grid(256., 256)
     k = np.full((512, 512), surface.SCRUB, np.uint8)

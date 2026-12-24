@@ -216,6 +216,27 @@ def blown(w) -> np.ndarray | None:
     return out if (out > .1).any() else None
 
 
+def salted(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Which of these points on wild ground lie in the reach of the waves, where salt keeps every woody thing off the rock: less than some three metres
+    and a half over an open sea and ten metres from it, two in a sheltered bay. Mangroves excepted; and what stands in a town's paving or lawn, somebody looks after."""
+    g, sea = w.grids[0], (w.data.get("water_sea") or [None])[0]
+    out = np.zeros(len(x), bool)
+    m = g.contains(x, z)
+    if sea is None or not sea.any() or not m.any():
+        return out
+    d = ndimage.distance_transform_edt(~sea) * g.cell
+    open_ = np.clip(ndimage.uniform_filter(sea.astype(np.float32), max(3, int(160 / g.cell))) / .45, 0, 1)
+    k = w.data["classes"][0]
+    wild = np.isin(k[::k.shape[0] // g.n, ::k.shape[0] // g.n], (ROCK, SCRUB, SAND, GRASS, SOIL, GRAVEL)) & (w.data["plants"]["low"] != 254 if "plants" in w.data and "low" in w.data["plants"] else True)
+    if (cover := (w.data.get("covers") or [None])[0]) is not None:
+        at = np.arange(g.n) * cover.shape[0] // g.n
+        wild &= cover[np.ix_(at, at)] != 95
+    reach = wild & (d < 10) & (w.ground[0] + w.origin_elevation < 2 + 1.6 * open_)
+    r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(x[m], z[m]))
+    out[m] = reach[r, c]
+    return out
+
+
 def _calm(c: tuple) -> tuple:
     """A leaf held in the hand is brighter than a bush of them, where each shades the next: strong greens are taken down, and lose some of their purity."""
     r, g, b = c

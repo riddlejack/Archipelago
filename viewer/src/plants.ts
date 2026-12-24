@@ -414,6 +414,7 @@ export class Plants {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
       if (c < 0 || (g.slope(x, z) > (broad ? 2.6 : K.slope) && !(K.bush && rim(x, z)))) return; // what was measured stands there, however steep
       if (K.bush && !shown && raw(x, z) && !rim(x, z)) return;
+      if (K.bush && !shown && !K.wet && K.form !== 'mangrove' && g.salted(x, z)) return;
       const gale = shown || broad || K.form === 'litter' ? 0 : g.blown(x, z); // the wind off the sea keeps it low, and it spreads instead
       h *= 1 - (K.bush ? 0.64 : 0.74) * gale;
       const top = shown ? 9 : this.under(x, z);
