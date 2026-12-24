@@ -30,7 +30,8 @@ EM = 200
 
 # how each line is set: a plain and even hand, a heavy one, a wide one, an old one with fine and strong strokes, a tall and narrow one
 HAND = dict(fly="even", fresh2="light", listen="heavy", look="wide", drive="light", bloom="fine", wake="fine", cold="tall", fresh="heavy", tonight="fine", hungry="heavy", show="fine", play="tall", soon="light", time="fine", sweet="fine",
-            rest="even", wild="wide", shine="fine", breathe="light", ripe="heavy")
+            rest="even", wild="wide", shine="fine", breathe="light", ripe="heavy",
+            run="tall", rail="fine", stay="fine", seat="wide", rise="light", moon="fine", cheers="fine", melt="fine", spin="heavy", yours="fine", again="fine", open="fine", away="wide", glow="light")
 FACES = {
     "EN": dict(even=("jost/Jost[wght].ttf", 500, .04), light=("jost/Jost[wght].ttf", 300, .10), heavy=("archivo/Archivo[wdth,wght].ttf", 900, -.02), wide=("archivo/Archivo[wdth,wght].ttf", (800, 125), 0), fine=("bodonimoda/BodoniModa[opsz,wght].ttf", 500, .01), tall=("anton/Anton-Regular.ttf", 0, .01), sign=("archivo/Archivo[wdth,wght].ttf", 700, 0)),
     "JP": dict(even=("zenkakugothicnew/ZenKakuGothicNew-Medium.ttf", 0, .06), light=("zenkakugothicnew/ZenKakuGothicNew-Regular.ttf", 0, .14), heavy=("zenkakugothicnew/ZenKakuGothicNew-Black.ttf", 0, 0), wide=("zenkakugothicnew/ZenKakuGothicNew-Bold.ttf", 0, .12), fine=("zenoldmincho/ZenOldMincho-SemiBold.ttf", 0, .06),
@@ -45,27 +46,37 @@ FACES["ES"] = FACES["EN"]
 
 SAY = {
     "EN": dict(fly="FLY AWAY", fresh2="NEW", listen="LISTEN", look="LOOK UP", drive="NIGHT DRIVE", bloom="Bloom", wake="Wake up slowly", cold="ICE COLD", fresh="FRESH", tonight="Tonight", hungry="HUNGRY?", show="The Last Train Home", play="PLAY ON", soon="COMING SOON", time="Take your time", sweet="Sweet things", rest="STAY IN",
-               wild="GO FURTHER", shine="Forever", breathe="BREATHE", ripe="RIPE", stand=["HOTEL", "PIZZA", "THEATRE", "GIFTS", "DELI", "PARKING", "CAMERAS", "TICKETS"]),
+               wild="GO FURTHER", shine="Forever", breathe="BREATHE", ripe="RIPE", run="RUN WILD", rail="Take the slow train", stay="Stay a while", seat="WINDOW SEAT", rise="RISE", moon="The Quiet Moon", cheers="Cheers", melt="One more scoop", spin="SIDE B", yours="For you", again="Your move", open="OPENING NIGHT", away="SOMEWHERE ELSE", glow="Glow",
+               stand=["HOTEL", "PIZZA", "THEATRE", "GIFTS", "DELI", "PARKING", "CAMERAS", "TICKETS"]),
     "JP": dict(fly="旅に出よう", fresh2="新発売", listen="聴こう。", look="見上げて", drive="夜を、走る。", bloom="満開", wake="おはよう、珈琲。", cold="つめたい!", fresh="搾りたて", tonight="今夜限り", hungry="お腹すいた?", show="終電の歌", play="もう一試合", soon="近日登場", time="時を味わう", sweet="甘い時間", rest="ただいま。",
-               wild="もっと、遠くへ", shine="永遠に", breathe="深呼吸", ripe="完熟", stand=["居酒屋", "ラーメン", "カラオケ", "焼肉", "喫茶", "寿司", "薬局", "電気"]),
+               wild="もっと、遠くへ", shine="永遠に", breathe="深呼吸", ripe="完熟", run="走れ!", rail="のんびり、列車で。", stay="もう一泊", seat="窓側の席", rise="空へ", moon="静かな月", cheers="乾杯", melt="もう一つ、いかが。", spin="B面", yours="あなたへ", again="次の一手", open="初日", away="知らない場所へ", glow="うるおい",
+               stand=["居酒屋", "ラーメン", "カラオケ", "焼肉", "喫茶", "寿司", "薬局", "電気"]),
     "HK": dict(fly="出發", fresh2="新登場", listen="細聽", look="抬頭看", drive="夜車", bloom="花開", wake="早晨", cold="冰涼透心", fresh="鮮榨", tonight="今晚", hungry="肚餓未?", show="尾班車", play="開波", soon="即將登場", time="慢慢嚟", sweet="甜蜜時光", rest="返屋企", wild="行得更遠", shine="永恆", breathe="深呼吸", ripe="正當造",
+               run="跑起來", rail="坐火車，慢慢去", stay="住多晚", seat="窗口位", rise="升空", moon="靜月", cheers="飲杯", melt="再嚟一球", spin="B面", yours="送給你", again="到你喇", open="首演之夜", away="去第二度", glow="水潤",
                stand=["海鮮酒家", "茶餐廳", "珠寶金行", "藥房", "相機", "燒臘", "酒樓", "冰室"]),
     "TW": dict(fly="出發", fresh2="新上市", listen="聆聽", look="抬頭看", drive="夜行", bloom="花開", wake="早安", cold="冰涼", fresh="現榨", tonight="今晚", hungry="餓了嗎?", show="末班車", play="開踢", soon="即將登場", time="慢慢來", sweet="甜蜜時光", rest="回家", wild="走得更遠", shine="永恆", breathe="深呼吸", ripe="當季",
+               run="跑起來", rail="搭火車，慢慢去", stay="多住一晚", seat="靠窗座位", rise="升空", moon="靜月", cheers="乾杯", melt="再來一球", spin="B面", yours="送給你", again="換你了", open="首演之夜", away="去別的地方", glow="水潤",
                stand=["牛肉麵", "火鍋", "藥局", "電影院", "眼鏡", "滷味", "書店", "咖啡"]),
     "CN": dict(fly="出发", fresh2="新品", listen="聆听", look="抬头看", drive="夜行", bloom="花开", wake="早安", cold="冰爽", fresh="鲜榨", tonight="今晚", hungry="饿了吗?", show="末班车", play="开场", soon="即将登场", time="慢下来", sweet="甜蜜时光", rest="回家", wild="走得更远", shine="永恒", breathe="深呼吸", ripe="当季",
+               run="跑起来", rail="坐火车，慢慢去", stay="多住一晚", seat="靠窗座位", rise="升空", moon="静月", cheers="干杯", melt="再来一球", spin="B面", yours="送给你", again="该你了", open="首演之夜", away="去别处", glow="水润",
                stand=["火锅", "酒店", "药房", "小吃", "茶楼", "眼镜", "书店", "面馆"]),
     "KR": dict(fly="떠나요", fresh2="신상품", listen="들어봐요", look="위를 봐", drive="밤의 드라이브", bloom="활짝", wake="좋은 아침", cold="시원하게", fresh="신선한", tonight="오늘 밤", hungry="배고파요?", show="막차", play="한 판 더", soon="곧 공개", time="천천히", sweet="달콤하게", rest="집에서", wild="더 멀리", shine="영원히", breathe="숨 쉬어요", ripe="제철",
+               run="달려라", rail="느리게, 기차로", stay="하루 더", seat="창가 자리", rise="하늘로", moon="고요한 달", cheers="건배", melt="한 스쿱 더", spin="B면", yours="당신에게", again="당신 차례", open="첫 공연", away="낯선 곳으로", glow="촉촉하게",
                stand=["노래방", "치킨", "카페", "약국", "서점", "냉면", "호텔", "안경"]),
     "TH": dict(fly="ออกเดินทาง", fresh2="ใหม่", listen="ฟัง", look="มองขึ้นไป", drive="ขับยามค่ำ", bloom="เบ่งบาน", wake="อรุณสวัสดิ์", cold="เย็นชื่นใจ", fresh="สดใหม่", tonight="คืนนี้", hungry="หิวไหม?", show="รถไฟเที่ยวสุดท้าย", play="เล่นต่อ", soon="เร็วๆ นี้", time="ช้าๆ", sweet="หวานใจ", rest="กลับบ้าน", wild="ไปให้ไกล",
-               shine="ตลอดไป", breathe="หายใจ", ripe="สุกงอม", stand=["HOTEL", "MASSAGE", "GOLD", "SEAFOOD", "NOODLES", "TAILOR", "SPA", "BAR"]),
+               shine="ตลอดไป", breathe="หายใจ", ripe="สุกงอม", run="วิ่ง", rail="ไปรถไฟช้าๆ", stay="พักต่ออีกคืน", seat="ที่นั่งริมหน้าต่าง", rise="ลอยขึ้นไป", moon="จันทร์สงบ", cheers="ไชโย", melt="อีกสักลูก", spin="หน้า B", yours="เพื่อคุณ", again="ตาคุณแล้ว", open="รอบปฐมทัศน์", away="ที่ไหนสักแห่ง", glow="ผิวฉ่ำ",
+               stand=["HOTEL", "MASSAGE", "GOLD", "SEAFOOD", "NOODLES", "TAILOR", "SPA", "BAR"]),
     "ES": dict(fly="VUELA", fresh2="NUEVO", listen="ESCUCHA", look="MIRA ARRIBA", drive="DE NOCHE", bloom="Florece", wake="Despierta", cold="BIEN FRÍO", fresh="FRESCO", tonight="Esta noche", hungry="¿HAMBRE?", show="El Último Tren", play="A JUGAR", soon="PRÓXIMAMENTE", time="Sin prisa", sweet="Algo dulce", rest="EN CASA", wild="MÁS LEJOS",
-               shine="Para siempre", breathe="RESPIRA", ripe="DE TEMPORADA", stand=["TEATRO", "CAFÉ", "HOTEL", "PIZZA", "CINE", "LIBROS", "TANGO", "FARMACIA"]),
+               shine="Para siempre", breathe="RESPIRA", ripe="DE TEMPORADA", run="CORRE", rail="Ve en tren", stay="Quédate", seat="VENTANILLA", rise="SUBE", moon="La Luna Callada", cheers="Salud", melt="Una bola más", spin="CARA B", yours="Para ti", again="Te toca", open="NOCHE DE ESTRENO", away="OTRO LUGAR", glow="Luz propia",
+               stand=["TEATRO", "CAFÉ", "HOTEL", "PIZZA", "CINE", "LIBROS", "TANGO", "FARMACIA"]),
 }
 # the small print, the same everywhere: who it is from, and what it is
 SMALL = dict(solenne="SOLENNE", solenne2="eau de parfum", verrane="Verrane", petalle="pétalle", ovelo="ovelo", ovelo2="the light one", murmur="murmur", meridia="MERIDIA AIR", farholt="FARHOLT", farholt2="tents and packs", halden="HALDEN", halden2="fully electric", aldren="ALDREN", aldren2="watchmakers", clou="Maison Clou",
-             elmhus="elmhus", volanta="VOLANTA", kohaku="kohaku iced tea", yuza="YUZA", yuza2="sparkling citrus", grove="The Grove Market", lumen="LUMEN HALL", lumen2="nightly at eight", brack="BRACK & LOWE", brack2="eyewear", pines="Hollow Pines Lodge", tidewater="Tidewater Radio  98.1")
+             elmhus="elmhus", volanta="VOLANTA", kohaku="kohaku iced tea", yuza="YUZA", yuza2="sparkling citrus", grove="The Grove Market", lumen="LUMEN HALL", lumen2="nightly at eight", brack="BRACK & LOWE", brack2="eyewear", pines="Hollow Pines Lodge", tidewater="Tidewater Radio  98.1",
+             vallonia="VALLONIA RAIL", marenza="The Marenza", marenza2="rooms by the sea", patty="Patty Lane", orsavelle="ORSAVELLE", petalle2="face serum", film="in cinemas this winter", belorme="Belorme", frostwick="frostwick", tidewater2="Tidewater Records", marlow="Marlow & Stem", rook="ROOK & LANTERN", rook2="board games", hallowick="concert pianos")
 HANDS = dict(solenne="light", solenne2="light", verrane="fine", petalle="light", ovelo="even", ovelo2="light", murmur="heavy", meridia="even", farholt="wide", farholt2="light", halden="wide", halden2="light", aldren="even", aldren2="light", clou="fine", elmhus="heavy", volanta="wide", kohaku="even", yuza="tall", yuza2="even",
-             grove="even", lumen="even", lumen2="light", brack="wide", brack2="light", pines="even", tidewater="even")
+             grove="even", lumen="even", lumen2="light", brack="wide", brack2="light", pines="even", tidewater="even",
+             vallonia="wide", marenza="fine", marenza2="light", patty="heavy", orsavelle="light", petalle2="light", film="light", belorme="fine", frostwick="heavy", tidewater2="even", marlow="fine", rook="wide", rook2="light", hallowick="light")
 
 _held: dict = {}
 
