@@ -114,6 +114,7 @@ export class Trees {
   data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
+  sunk!: Float32Array; // how far below the ground each one's foot lies
   private bounds!: Float32Array; // and from where to where it reaches: x, z, x, z, and its highest top
   private tex!: THREE.DataTexture;
   private wood!: THREE.DataTexture;
@@ -225,7 +226,7 @@ export class Trees {
     for (let q = 0; q * 6 < T.length; q++) {
       let most = 0, up = 0;
       for (let i = T[q * 6]; i < T[q * 6 + 1]; i++) {
-        const k = i * 12, x = d[k], z = d[k + 2], a = Math.min(0.5, d[k + 3] * 0.012), y = Math.min(height(x - a, z - a), height(x + a, z - a), height(x - a, z + a), height(x + a, z + a)), by = y - d[k + 1];
+        const k = i * 12, x = d[k], z = d[k + 2], a = Math.min(0.5, d[k + 3] * 0.012), y = Math.min(height(x - a, z - a), height(x + a, z - a), height(x - a, z + a), height(x + a, z + a)) - this.sunk[i], by = y - d[k + 1];
         if (!Number.isFinite(by)) continue;
         d[k + 1] = y; most = Math.max(most, Math.abs(by)); up = Math.max(up, by);
       }
@@ -236,7 +237,7 @@ export class Trees {
 
   private async plant(ask: FieldAsk): Promise<void> {
     const got = await aside('treeField', ask), rows = Math.ceil(got.n / PER);
-    this.count = got.n; this.data = got.data; this.facing = got.facing; this.present = got.present; this.tiles = got.tiles; this.bounds = got.bounds;
+    this.count = got.n; this.data = got.data; this.facing = got.facing; this.present = got.present; this.tiles = got.tiles; this.bounds = got.bounds; this.sunk = got.sunk;
     this.tex = new THREE.DataTexture(this.data, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
 
