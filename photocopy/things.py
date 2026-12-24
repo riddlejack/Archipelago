@@ -918,16 +918,27 @@ def floors(w) -> None:
         A, B, C = (np.asarray(M.P, float)[np.asarray(M.T)[:, i]] for i in range(3))
         n = np.cross(B - A, C - A)
         area = np.linalg.norm(n, axis=1) / 2
-        flat = (np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5)
-        shapes = [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[flat]]
-        if shapes:
+        level = np.abs(n[:, 1]) > 1.94 * area
+        flat = level & (area > 1.5)
+        cut = lambda which: [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[which]]
+        if flat.any():
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
-            for y, at in _heights(shapes, g):
+            near_by = level & (area > .05) & (np.abs(A[:, 1] - w.height(A[:, 0], A[:, 2])) < 4)
+            tops = list(_heights(cut(near_by & (n[:, 1] > 0)) + _copings(M, w), g, True))
+            for y, at in _heights(cut(flat), g):
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
+                if not near.any():
+                    continue
+                for top, on in tops:  # nor is the underside of a kerb, or the top of a wall that has a coping on it
+                    if y + .15 < top < y + 1.2:
+                        near &= ~on
                 near |= ndimage.binary_dilation(near, iterations=max(round(3 / g.cell), 1)) & at & (w.ground[0] > y)  # at the foot of a wall the laser's grid has a slope
                 low[near] = np.maximum(low[near], y - .12)  # the top of a slab, not its underside
                 up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
                 onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
+                if onto.any():  # with its kerb; but a rail, a bench or a table top is not broad enough for one
+                    onto = ndimage.binary_opening(np.logical_or.reduce([at, *(on for top, on in tops if abs(top - y) < .25)]), np.ones((3, 3)))
+                    onto &= (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)
                 up[onto] = np.maximum(up[onto], y - .06)
     if up is not None:
         if (wet := (w.data.get("wet") or {}).get(0)) is not None:
@@ -981,7 +992,8 @@ def docks(w) -> None:
             M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, _base(w, x, z), z))
         except (No, KeyError, TypeError, ValueError):
             continue
-        P = np.asarray(M.P, float)[np.unique(np.asarray(M.T))] if len(M.T) else np.zeros((0, 3))
+        P0 = np.asarray(M.P, float)
+        P = P0[np.unique(np.asarray(M.T))] if len(M.T) else np.zeros((0, 3))
         r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(P[:, 0], P[:, 2]))
         deep = P[:, 1] < level[i[r, c], j[r, c]] - 1
         low = P[deep]
@@ -989,6 +1001,15 @@ def docks(w) -> None:
             edge = _raster([(hull.buffer(2.5), 1)], g) & ~wet & (far * g.cell < 7)
             if edge.any() and np.median((w.ground[0] - level[i, j])[edge]) > 4:  # (a low quay in front of it is one that people walk on)
                 under |= edge
+                q = np.stack([P0[np.asarray(M.T)[:, k]] for k in range(3)], 1)  # and a spur of the bank left standing before the dock's own floor
+                flat = (np.ptp(q[..., 1], axis=1) < .05) & (np.abs(q[:, 0, 1] - np.median(level[broad]) - 1) < 2)
+                foot = [(p, 1) for t_ in q[flat] if (p := shapely.Polygon(t_[:, [0, 2]])).area > 1.5]
+                if foot:
+                    left, m = ndimage.label(~wet & ~under & ~_raster(foot, g))
+                    small, by = np.bincount(left.ravel(), minlength=m + 1) * g.cell**2 < 400, np.zeros(m + 1, bool)
+                    by[np.unique(left[ndimage.binary_dilation(edge)])] = True
+                    by[0] = False
+                    under |= (small & by)[left] & _raster([(hull.buffer(6), 1)], g)
     if not under.any():
         return
     bed = level[i, j] - 2.5
@@ -1006,14 +1027,24 @@ def _raster(shapes: list[tuple], g) -> np.ndarray:
     return surface.rasterize(shapes, g) > 0
 
 
-def _heights(shapes: list[tuple], g):
+def _copings(M, w) -> list[tuple]:
+    """The tops of the level bars that lie near the ground: the edge of a quay, a kerb."""
+    out = []
+    for px, py, pz, wide, qx, qy, qz, high, *_ in M.members:
+        run = math.hypot(qx - px, qz - pz)
+        if wide > .3 and run > .5 and abs(qy - py) < .1 * run and abs(py - float(w.height(px, pz)[0])) < 4:
+            out.append((shapely.LineString([(px, pz), (qx, qz)]).buffer(wide / 2, cap_style="flat"), (py + qy + high) / 2))
+    return out
+
+
+def _heights(shapes: list[tuple], g, whole: bool = False):
     """The cells under flat pieces, by height: (height, which cells)."""
     from . import surface
     by: dict[float, list] = {}
     for p, y in shapes:
         by.setdefault(round(y, 1), []).append((p, 1))
     for y, q in by.items():
-        yield y, surface.rasterize(q, g) > 0
+        yield y, surface.rasterize(q, g, all_touched=whole) > 0
 
 
 def grounds(w) -> list[tuple]:

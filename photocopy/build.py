@@ -668,6 +668,20 @@ def _drowned(w, x, z) -> np.ndarray:
     return out
 
 
+def _downtown(w, g, h, quarter) -> np.ndarray:
+    """Cells of a town, eight metres broad, that are mostly street, track, bridge or house: a street on two levels, a railway on stilts and
+    the foot of a tower all stand as high over the laser's ground as a wood does, and downtown closed with one."""
+    f = replace(g, n=g.n * 4)
+    near = [q for q in w.data["mid"].get("segment", []) if q.geom.geom_type in ("LineString", "MultiLineString")]
+    lines = [(q.geom.buffer((surface.width_of(q) if q.props.get("subtype") == "road" else 5) / 2 + 1.5), 1) for q in near
+             if q.props.get("class") in surface.CARRIAGE or q.props.get("subtype") == "rail" and surface.raised(q)]
+    solid = [(q.geom, 1) for q in w.data["mid"].get("building", []) if q.geom.geom_type in ("Polygon", "MultiPolygon")]
+    if not solid:
+        return np.zeros((g.n, g.n), bool)
+    taken = (surface.rasterize(lines + solid, f) > 0).reshape(g.n, 4, g.n, 4).mean((1, 3))
+    return (quarter > .15) & ((taken > .4) | (h > 32) | (taken > .15) & (h > 20))
+
+
 def _trees(w: World):
     rng = np.random.default_rng(7)
     g0, g1 = w.grids[0], w.grids[1]
@@ -758,6 +772,7 @@ def _trees(w: World):
                 H, share = _leaves(w, r)
                 h, mask = np.where(flown, h, H), np.where(flown, mask, np.where(built[r], 0, share))
         if r:
+            mask = mask & ~_downtown(w, g, h, quarter)
             far[r] = h, np.where(g0.contains(*g.centres()), 0, mask).astype(np.float32)
             continue
         T = trees.from_canopy(g, h, mask, 2.6)
