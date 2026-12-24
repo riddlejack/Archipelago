@@ -122,7 +122,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     }
     if (!any) continue;
     list.forEach((b, i) => { if (!b.runs && !b.sea && sums[i].length && !b.level) b.level = +quantile(sums[i], 0.25).toFixed(2); });
-    if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < 4e5 && sums[num.get(b)! - 1].length));
+    if (!r && plot.living === 'city') evened(list.filter((b) => !b.runs && !b.sea && b.kind !== 'pool' && b.area < (sea ? 2e6 : 4e5) && sums[num.get(b)! - 1].length), sea ? seaAt : NaN);
     // a river's surface: the lowest of the ground across it, made even along it
     if (run.some(Boolean)) {
       const low = new Float32Array(n * n), sum = new Float32Array(n * n), reach = Math.max(1, Math.round((r ? 24 : 7) / l.cell));
@@ -285,8 +285,9 @@ function open_(p: Float64Array, over: Uint8Array, gentle: (x: number, z: number)
   return any ? out : [p];
 }
 
-/** A town's canals are one water, which the map cuts up at every bridge: pieces that all but touch stand at one level. */
-function evened(list: Body[]): void {
+/** A town's canals are one water, which the map cuts up at every bridge: pieces that all but touch stand at one level.
+ *  By the sea they are docks and marinas, which are the sea's own water. */
+function evened(list: Body[], seaAt: number): void {
   const done = new Set<Body>(), at = list.map((b) => b.parts.filter((q) => q.ring === 0).flatMap((q) => { const o: number[] = [], p = q.p[0]; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]), n = Math.max(1, Math.ceil(d / 8)); for (let k = 0; k < n; k++) o.push(p[i] + ((p[j] - p[i]) * k) / n, p[i + 1] + ((p[j + 1] - p[i + 1]) * k) / n); } return o; }));
   const touch = (a: number[], b: number[]): boolean => { for (let i = 0; i < a.length; i += 2) for (let j = 0; j < b.length; j += 2) if (Math.abs(a[i] - b[j]) < 28 && Math.abs(a[i + 1] - b[j + 1]) < 28) return true; return false; };
   for (const first of list) {
@@ -298,7 +299,7 @@ function evened(list: Body[]): void {
     const l = all.map((b) => [b.level, Math.sqrt(b.area)]).sort((a, b) => a[0] - b[0]);
     let left = l.reduce((s, q) => s + q[1], 0) * 0.35;
     const level = l.find((q) => (left -= q[1]) <= 0)![0];
-    for (const b of all) b.level = level;
+    for (const b of all) b.level = Math.abs(level - seaAt) < 1.8 ? seaAt : level;
   }
 }
 

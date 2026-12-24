@@ -36,6 +36,10 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     for (let i = 0, m = Math.max(2, Math.ceil(L / 4)); i <= m; i++) { const [x, z] = q.line.at((L * i) / m); if (Math.max(Math.abs(x), Math.abs(z)) < half) { stand.put(spots.length, x, z); spots.push([x, z, 0, r, -1]); } }
     way.push(Math.atan2(z1 - z0, x1 - x0)); made.push(plain(q.seed, habit));
   }
+  // (and what lies far from every street, squares the map has no outline of: as they are paved there)
+  const open = made.length, foot = habit.foot.filter((q) => q[0] !== TAR), OPEN = 260;
+  way.push(way[0] ?? 0); made.push([foot.length ? pick(foot, 0.5) : BLOCKS, ...habit.tint[0] as [number, number, number]]);
+  const runOf = (o: number, x: number, z: number): number => (o >= 0 ? spots[o][3] : Math.max(Math.abs(x), Math.abs(z)) < OPEN ? open : -1);
   const yard = (o: number): boolean => of[o] === PAVING && !solid[o] && !walk[o] && !own[o];
   // where the ground is covered at all; its edge, smoothed; and how far in one is from it
   const all = new Float32Array(n * n), deep = new Float32Array(n * n);
@@ -71,8 +75,9 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   const C = 1, lim = half - 8, tri = (r: number, a: number[], b: number[], c: number[]): void => { const t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-3) return; laid += Math.abs(t) / 2; const u = put(a[0], a[1], r), v = put(b[0], b[1], r), w = put(c[0], c[1], r); if (t < 0) sq.index.push(u, v, w); else sq.index.push(u, w, v); };
   const lay = (x: number, z: number, c: number): void => {
     const [o] = nearest(x + c / 2, z + c / 2);
-    if (o < 0) return;
-    const r = spots[o][3], pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
+    const r = runOf(o, x, z);
+    if (r < 0) return;
+    const pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], g = clipped(pt, pt.map(([a, b]) => smooth(all, a, b) - 0.5));
     for (let v = 1; v + 1 < g.length; v++) tri(r, g[0], g[v], g[v + 1]);
   };
   // blocks of two metres where all of it is open, else metre by metre; a block with small neighbours has their corners along its sides too, or on
@@ -95,9 +100,10 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const sides = [o - 1, o + B, o + 1, o - B].map((e) => kind[e] === 1);
     if (!sides.includes(true)) { lay(x, z, 2 * C); continue; }
     const [w] = nearest(x + C, z + C);
-    if (w < 0) continue;
+    const r = runOf(w, x, z);
+    if (r < 0) continue;
     const ring = [[x, z], [x, z + C], [x, z + 2 * C], [x + C, z + 2 * C], [x + 2 * C, z + 2 * C], [x + 2 * C, z + C], [x + 2 * C, z], [x + C, z]].filter((_, q) => !(q & 1) || sides[q >> 1]);
-    ring.forEach((e, q) => tri(spots[w][3], [x + C, z + C], e, ring[(q + 1) % ring.length]));
+    ring.forEach((e, q) => tri(r, [x + C, z + C], e, ring[(q + 1) % ring.length]));
   }
   // a pavement goes on level where it meets some of this
   for (const [, , , , o] of spots) if (o >= 0 && k.p[o + 7] < 0.5) {

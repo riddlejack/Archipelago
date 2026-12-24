@@ -100,6 +100,8 @@ HOUSES = (
     F("medina white", "#ece8dc #efece2 #e6e0d0 #dfe3e0 #ece8dc #dcc9a0", skin=STUCCO, trim="#ece8dc #cfd8dc", sash="#35608a #5b4030 #4f7a88", accent="#35608a #3f7a9a #5b4030 #35604f", fh=3.0, gh=3.2, bay=3.6, ww=.75, wh=1.15, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(.05, .2), sides=.25, roof="#d8d2c4 #c9c2b2 #dcd8cc"),
     F("medina blue", "#9dbfdc #aecbe2 #8bb3d8 #c0d6e6 #86acd4 #a6c6e0", skin=STUCCO, trim="#7fa8d2 #6f9ccc #8fb6da", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, dado=(0, 1.1, 1.9), sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
     F("medina blue foot", "#ece9e2 #e6e8e8 #f0eee8 #dfe6ea #e9e2d2", skin=STUCCO, trim="#7fa8d2 #6f9ccc #8fb6da", sash="#35608a #5b4030", accent="#2f6aa0 #35608a #5b4030", fh=2.9, gh=3.0, bay=3.4, ww=.75, wh=1.1, sill=1.1, panes=(2, 2), arch=1, surround=NONE, reveal=.28, cornice=(0, 0), pitched=.4, pitch=.35, eaves=.2, dado=(1.3, 1.9, 2.4, 3.0), sides=.25, thick=.09, roof="#a56a4c #94604a #b07a5a", roof_skin=TILE),
+    F("gulf villa", "#e4dccb #d9ccb4 #ece7db #cfc0a4 #dcd3c2 #e8dfcc #c9b79a", skin=STUCCO, trim="#ece7db #d9ccb4 #b8a584", sash="#4a4f52 #6b5a48 #8d9194", accent="#6b4a34 #4a3628 #7d6a55", fh=3.5, gh=3.7, bay=3.7, ww=1.35, wh=1.9, sill=.6, panes=(2, 1), arch=.5, surround=FRAME, reveal=.18, band=.2, cornice=(.12, .3), balcony=SLAB, balconies=.35, ac=.1, garage=.3, pitched=.22, pitch=.42, roof="#c9bfa9 #b8a98f #a86a4c"),
+    F("gulf flats", "#d8cab0 #cdbda0 #e2d9c6 #c4ac88 #d6cfc0 #b99f7e", skin=STUCCO, trim="#ece7db #cdbda0 #a89878", sash="#4a5558 #8d9194", infill="#6f8a94 #5d7480 #8a7a62", fh=3.2, gh=4.4, bay=3.4, ww=2.0, wh=1.7, sill=.6, panes=(2, 1), surround=NONE, reveal=.12, cornice=(.06, .3), rhythm=(EVEN, TURNS), proud=.1, slab=.18, balcony=SLAB, balconies=.6, ac=.2, stain=.1, shops=.6, roof="#c9bfa9 #b8a98f"),
     F("red brick frame", "#9a5a42 #a5674c #8d5140 #a87258 #94604a #b9a68a", skin=BRICK, trim="#a59f92 #b0aa9c", sash="#7a5a3a #8d9194", accent="#4f6a5a #6a4a36 #3b4a55", fh=3.0, gh=3.4, bay=2.9, ww=1.05, wh=1.25, sill=.95, panes=(2, 2), surround=NONE, reveal=.12, cornice=(0, 0), proud=.05, slab=.22, pier=.13, every=(1, 2), sides=.15, balcony=SLAB, balconies=.55, ac=.2, stain=.5, shops=.4, roof="#a59d8e #8d8678"),
     F("yemen tower", "#a5714f #94634a #b08262 #8a5a44", skin=BRICK, trim="#efece2", sash="#efece2 #5b4030", accent="#5b4030", fh=2.9, gh=3.2, bay=2.4, ww=.85, wh=1.3, sill=.9, panes=(2, 2), arch=2, surround=FRAME, reveal=.2, band=.8, cornice=(.05, .3), roof="#c9b08a #b89f7c", roof_skin=STUCCO),
     # --- south and east of Asia
@@ -176,6 +178,7 @@ class Local:
     half: float  # share of the two-storey houses whose upper floor is under the slope of the roof
     plot: float  # metres of street to a house where the map drew a row as one; 0 leaves outlines alone
     most: float  # storeys; a house measured from space as higher than this was not seen well
+    tall: tuple = ()  # homes over 27 m; empty for what the wider region builds
 
     def holds(self, cc: str, lat: float, lon: float) -> bool:
         return (not self.cc or cc in self.cc.split()) and (not self.boxes or any(s <= lat <= n and w <= lon <= e for s, n, w, e in self.boxes))
@@ -186,9 +189,9 @@ def _mix(text: str) -> tuple:
     return tuple((n.rsplit(" ", 1)[0].strip(), float(n.rsplit(" ", 1)[1])) for n in text.split(";")) if text else ()
 
 
-def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0):
+def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0, tall=""):
     low = _mix(low)
-    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most)
+    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most, _mix(tall))
 
 
 LOCALS = (
@@ -250,6 +253,7 @@ LOCALS = (
     L("Chefchaouen", "MA", (35.15, 35.19, -5.29, -5.24), "medina blue 4; medina blue foot 5", "medina blue 3; medina blue foot 5", "", 0, 6.0, 4),
     L("the Moroccan south", "MA", (29.0, 32.6, -10.0, -4.0), "medina rose 1", "medina rose 4; tropical concrete 1", "medina rose 1", 0, 8.0, 5),
     L("the Maghreb's coast", "MA DZ TN LY", (), "medina white 4; arid earth 1", "medina white 3; tropical concrete 2", "arid earth 1", 0, 8.0, 6),
+    L("the Gulf", "AE QA KW BH SA", (), "gulf villa 5; aegean block 1; arid earth .8", "gulf flats 5; modern infill 1; levant stone .7", "gulf villa 2; arid earth 3", most=9, tall="glass flats 3; glass tower 3; rendered tower 1.5; banded glass tower 1.5; desert tower 1.5"),
     L("the Nile", "EG", (), "red brick frame 5; arid earth 1", "red brick frame 6; tropical concrete 1", "arid earth 2; red brick frame 2", 0, 9.0, 12),
     L("the highlands of Yemen", "YE", (), "yemen tower 1", "yemen tower 1", "yemen tower 1", 0, 0, 8),
     # --- Africa south of the Sahara

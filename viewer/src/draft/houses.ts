@@ -414,9 +414,17 @@ export async function houses(plot: Plot): Promise<Part> {
   const hues = new Map<string, unknown>(); // the colour one part has, for those of which nothing is said
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
   const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
+  const heads = new Map<number, number>();
+  all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
+  /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
+  const towering = (l: Lot, i: number): number => { for (const e of plans[i].edges) { const t = heads.get(e.beside); if (t !== undefined && all[t].told > 2.2 * l.told && all[t].area > 0.12 * l.area) return t; } return -1; };
   const pick = (l: Lot, i: number, flatly: boolean): KitHouse => {
     const lead = l.part ? chief.get(l.group)! : i;
-    if (!l.part) return choose(l, round[i], flatly, plans[i].party);
+    if (!l.part) {
+      // (broad and low at a tower's foot: its podium, built with it and like it)
+      const t = l.told < 32 && l.area > 500 && l.far < 2 ? towering(l, i) : -1;
+      return t < 0 ? choose(l, round[i], flatly, plans[i].party) : choose(all[t], round[t], true, plans[t].party);
+    }
     let k = chosen.get(l.group);
     if (!k) chosen.set(l.group, (k = choose(all[lead], round[lead], flatness(all[lead], round[lead]), plans[lead].party)));
     return k;

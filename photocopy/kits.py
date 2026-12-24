@@ -608,6 +608,10 @@ class Town:
                     for j, (w, d) in enumerate(((24, 22), (30, 18), (22, 26), (28, 20))):
                         h = r.uniform(32, 110) if big else r.uniform(17, 34)
                         self.house("centre", x0 + (13 if j % 2 else 44), z0 + (15 if j < 2 else 55), w, d, height=float(h), num_floors=round(h / 3.4), **({"class": "office", "subtype": "commercial"} if j % 2 else {"class": "apartments", "subtype": "residential"}))
+                    # (and a row of towers, as different as they come: a real skyline picks from these alone)
+                    for j, w in enumerate((18, 24, 30, 36, 20, 26, 22, 32) if big else ()):
+                        h = (34, 48, 62, 78, 95, 115, 140, 180)[j]
+                        self.house("centre", -110 + 32 * j, -255, min(w, 26), 22, height=float(h), num_floors=round(h / 3.4), **({"class": "office", "subtype": "commercial"} if j in (1, 4, 6) else {"class": "apartments", "subtype": "residential"}))
                     continue
                 if (i, k) == (2, 1):
                     self.block("centre", x0, z0, x1, z1, (16, 26), (13, 17), num_floors=up(*floors, .8))
