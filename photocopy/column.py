@@ -231,7 +231,7 @@ def _ruddy(c: np.ndarray) -> np.ndarray:
     much = np.clip((iron - 1.42) / .33, 0, 1)
     more = iron ** (.42 * much)
     out = c * np.stack([more, np.ones_like(more), more ** -.12], -1)
-    return (out * ((c @ w) / np.maximum(out @ w, 1e-3) * (1 - .1 * much))[..., None]).astype(np.float32)
+    return (out * ((c @ w) / np.maximum(out @ w, 1e-3) * (1 - .3 * much))[..., None]).astype(np.float32)
 
 
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:

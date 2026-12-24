@@ -178,7 +178,9 @@ export class Afar {
         If(w.greaterThan(0.01), () => {
           const { course, a, b, block } = blocks!, SIDE = 0.34; // (turned further than a fifth of a right angle, a low sun lit one and left the next in the dark, like a chessboard)
           const to = floor(atan(n.z, n.x).div(SIDE).add(block)).add(0.5).sub(block).mul(SIDE).add(block.sub(0.5).mul(0.12)).toVar(), flat = vec2(cos(to), sin(to)).mul(length(n.xz));
-          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w));
+          // (along a wall that the sun only brushes, a face turned by a few degrees is lit or black: that is a coat of camouflage, and the wall's own stains and corners tell more)
+          const calm = smoothstep(0.1, 0.45, abs(dot(n, this.sun))).mul(0.85).add(0.15).toVar();
+          grad.addAssign(vec3(n.x.sub(flat.x), 0, n.z.sub(flat.y)).mul(w).mul(calm));
           // the joints between them stand open, and a course that holds throws its shade on the weaker one under it
           const wide = max(foot.mul(0.8), 0.45), gap = (d: N) => exp(d.div(wide).pow(2).negate()), thin = float(0.45).div(wide);
           const hard = chaos(course.at.add(1).mul(1.91)), roof = float(8).sub(course.below).max(0).div(1.6).negate();
@@ -200,7 +202,7 @@ export class Afar {
           const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
           const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
-          grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w));
+          grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w).mul(calm));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
         });
       }

@@ -19,6 +19,13 @@ LEAST, MOST = 1.0, 9.0  # metres such a wall is high
 SHORT = 6.0  # metres of it that are worth building
 
 
+def _water(level: np.ndarray, wet: np.ndarray, g, p: np.ndarray) -> np.ndarray:
+    """How high the water stands nearest to these points."""
+    i, j = ndimage.distance_transform_edt(~wet, return_distances=False, return_indices=True)
+    r, c = (np.clip(np.rint(q).astype(int), 0, g.n - 1) for q in g.rc(*p.T))
+    return level[i[r, c], j[r, c]]
+
+
 def lay(w, before: np.ndarray) -> None:
     """Walls under every such path of the near ground, added to w.data["embanked"] (embank.py builds them). `before`: the ground before the paths were cut."""
     g, h, near = w.grids[0], w.ground[0], w.data["near"]
@@ -32,6 +39,8 @@ def lay(w, before: np.ndarray) -> None:
     have = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
     have = shapely.union_all(have).buffer(3) if have else None
     new, out = [], w.data.setdefault("embanked", [])
+    wet = (w.data.get("wet") or {}).get(0)
+    level = w.data["water_level"][0] if wet is not None and wet.any() and w.data.get("water_level") else None
     out = out if out is not None else []
     for s in todo:
         half = surface.width_of(s) / 2 + 1  # (between two cells the ground is a ramp: that is under the flagstones along the wall, and not under who walks there)
@@ -48,6 +57,15 @@ def lay(w, before: np.ndarray) -> None:
             up, on = a * side, (lean * side > STEEP) & inside
             edge = p - up * half
             top = ndimage.gaussian_filter1d(g.sample(h, *p.T), 1.5, mode="nearest")
+            sea = np.zeros(n, bool)
+            if level is not None:  # a way along the water is a quay: it was laid level, and goes over no rock that the survey has beside it
+                sea = np.max([g.sample(wet.astype(np.float32), *(edge - up * o).T) for o in (1, 2.5, 4)], 0) > .5
+                sea = ndimage.binary_opening(ndimage.binary_closing(np.pad(sea, 4), iterations=3)[4:-4] | sea, iterations=2)
+                if sea.any():
+                    low = ndimage.gaussian_filter1d(ndimage.percentile_filter(top, 25, size=31, mode="nearest"), 4, mode="nearest")
+                    low = np.maximum(low, np.minimum(top, _water(level, wet, g, edge) + 1.4))
+                    much = ndimage.gaussian_filter1d(sea.astype(float), 3, mode="nearest")
+                    top = top * (1 - much) + np.minimum(top, low) * much
             # down the slope as long as it is as steep as a wall is after the survey's blur
             steps = np.arange(0, 7, .5)
             y = np.stack([g.sample(before, *(edge - up * o).T) for o in steps])
@@ -78,7 +96,7 @@ def lay(w, before: np.ndarray) -> None:
                         keep.append(j)
                 i = np.asarray(keep)
                 if len(i) > 3 and np.hypot(*np.diff(edge[i], axis=0).T).sum() >= SHORT:
-                    new.append(dict(edge=edge[i], up=up[i], top=top[i], foot=foot[i], reach=reach[i], half=np.full(len(i), half), side=side))
+                    new.append(dict(edge=edge[i], up=up[i], top=top[i], foot=foot[i], reach=reach[i], half=np.full(len(i), half), side=side, sea=sea[i]))
     if not new:
         return
     E, U, T, F, R, H = (np.concatenate([q[k] for q in new]) for k in ("edge", "up", "top", "foot", "reach", "half"))
@@ -115,7 +133,8 @@ def lay(w, before: np.ndarray) -> None:
                 break
             # the high ground lies to the line's right
             i = np.arange(a, b)[::1 if q["side"] > 0 else -1]
-            out.append((q["edge"][i], q["top"][i], q["foot"][i], False, True, float(min(2 * q["half"][0], 2.8)), True))
+            under = bool(q["sea"][i].mean() > .5)  # (nobody turns arches in the sea)
+            out.append((q["edge"][i], q["top"][i], q["foot"][i], under, True, float(min(2 * q["half"][0], 2.8)), *(() if under else (True,))))
         long += float(np.hypot(*np.diff(q["edge"], axis=0).T).sum())
     w.data["embanked"] = out
     w.note("walls under paths", "inferred", "", f"{long:,.0f} m, where a path runs across a slope too steep to walk on: as high as the survey's ground falls beside it, {np.median(T - F):.1f} m as a rule; stone, arches and railing are the country's usual")
