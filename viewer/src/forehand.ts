@@ -7,7 +7,8 @@
 // is there already, or on its way, it gets that one. Whatever is not on the list is made as ever; whatever is on it in vain is not begun
 // any more once the place itself is there.
 //
-//   shaders/       beside the site's pages, a file for each of a dozen places, written by site/tools/shaders.mjs when the site is packed
+//   shaders/       beside the site's pages, written by site/tools/shaders.mjs when the site is packed: what most of a dozen places have, which is
+//                  begun before anybody knows where one is going, and a file for each with what else it has
 //   IndexedDB      what this browser asked for in the last few places by itself, for places after the first, and for a page without that file
 //
 // A list holds only for the program that wrote it: a line changed in one shader, and the old one would be made for nothing. So it bears the
@@ -27,9 +28,9 @@ import { fits, form, plain, read, type Form } from './forehand-sums';
 
 /** One shader pipeline: which texts, which layouts of bindings, and all else it was asked for with, as JSON. */
 type Pipe = [vertex: number, fragment: number, groups: number[], rest: string];
-export interface Listed { program: string; texts: string[]; groups: string[]; pipes: Pipe[]; places: { at: [number, number]; pipes: number[] }[] }
+export interface Listed { program: string; texts: string[]; groups: string[]; pipes: Pipe[]; places: { at: [number, number]; /** so many of its pipes, from the start, are for the first picture */ first: number; pipes: number[] }[] }
 
-interface Made { pipe: Pipe; asked: boolean; is: Promise<N> | null; done: N }
+interface Made { pipe: Pipe; asked: boolean; /** for the first picture */ first: boolean; is: Promise<N> | null; done: N }
 
 /** how many places a browser keeps the list of */
 const PLACES = 4;
@@ -47,8 +48,8 @@ class Told { constructor(readonly pipe: N, readonly group: number, readonly numb
 /** What stands for the numbers of one half of a shader among its bindings: 0 the corners', 1 the pixels'. */
 const LISTED = [1, 2].map((visibility, binding) => ({ binding, visibility, buffer: {} }));
 
-/** What the site sends: which places it has, and in which file. */
-interface Sent { program: string; places: { at: [number, number]; file: string }[] }
+/** What the site sends: a list of what most places have, and which places it has, each in a file of its own with what is left. */
+interface Sent { program: string; common: string; places: { at: [number, number]; file: string }[] }
 function nearest<T extends { at: [number, number] }>(l: T[], at: [number, number]): T {
   const far = (p: [number, number]): number => { const x = ((p[1] - at[1] + 540) % 360) - 180; return (x * Math.cos((p[0] * Math.PI) / 180)) ** 2 + (p[0] - at[0]) ** 2; };
   return l.reduce((a, b) => (far(b.at) < far(a.at) ? b : a));
@@ -68,6 +69,7 @@ export class Forehand {
   private readonly groupsOf = new WeakMap<object, number[]>();
   private readonly make: { module: (d: N) => N; group: (d: N) => N; bind: (d: N) => N; buffer: (d: N) => N; write: (b: N, data: N) => void; layout: (d: N) => N; pipe: (d: N) => N; later: (d: N) => Promise<N> };
   private queue: string[] = [];
+  private readonly later: string[] = [];
   private busy = 0;
   private over = false;
 
@@ -117,33 +119,31 @@ export class Forehand {
     };
   }
 
-  /** Make what places near this one needed, a few at a time, in the order of the list: what most places have comes first. */
-  ahead(list: Listed, at: [number, number] | null): void {
-    if (list.program !== PROGRAM || this.over || !list.places.length) return;
-    // (nobody knows where it goes: what all of them had)
-    const near = at ? nearest(list.places, at).pipes : list.places[0].pipes.filter((n) => list.places.every((p) => p.pipes.includes(n)));
+  /** Make what a place of a list needed, a few at a time and in its order: at once what its first picture had, and the rest when this one has had its own. */
+  ahead(list: Listed, place: Listed['places'][number]): void {
+    if (list.program !== PROGRAM) return;
     const texts = new Map<number, number>(), groups = new Map<number, number>();
     const here = (own: Map<number, number>, all: Map<string, number>, from: string[], n: number): number => { let k = own.get(n); if (k === undefined) own.set(n, (k = numbered(all, from[n]))); return k; };
-    for (const n of near) {
+    for (const [i, n] of place.pipes.entries()) {
       const [v, f, g, rest] = list.pipes[n];
       for (const t of [v, f]) if (t >= 0 && !texts.has(t)) { const w = form(list.texts[t]); if (w) { const l = this.forms.get(w.bones) ?? []; this.forms.set(w.bones, l); l.push({ t: here(texts, this.texts, list.texts, t), form: w.form }); } }
       const pipe: Pipe = [here(texts, this.texts, list.texts, v), f < 0 ? -1 : here(texts, this.texts, list.texts, f), g.map((k) => here(groups, this.groups, list.groups, k)), rest], key = JSON.stringify(pipe);
       if (this.pipes.has(key)) continue;
-      this.pipes.set(key, { pipe, asked: false, is: null, done: null });
-      this.queue.push(key);
+      this.pipes.set(key, { pipe, asked: false, first: false, is: null, done: null });
+      (i < place.first ? this.queue : this.later).push(key);
     }
     this.next();
   }
-  /** The place is there and asks for itself: begin nothing more ahead of it. */
-  stop(): void { this.over = true; this.queue = []; }
+  /** The first picture is there. What it had no use for is dropped, and what one meets on the way comes next; not in Safari's engine, where the page would stop for each. */
+  shown(): void { this.over = true; this.queue = alone() ? [] : this.later; this.next(); }
 
   /** What this visit asked for, as part of a list. */
   list(at: [number, number], before: Listed | null = null): Listed {
     const texts = new Map<string, number>(), groups = new Map<string, number>(), pipes = new Map<string, number>(), own = { t: [...this.texts.keys()], g: [...this.groups.keys()] };
     const put = (p: Pipe, t: string[], g: string[]): number => numbered(pipes, JSON.stringify([numbered(texts, t[p[0]]), p[1] < 0 ? -1 : numbered(texts, t[p[1]]), p[2].map((k) => numbered(groups, g[k])), p[3]]));
     const near = (p: [number, number]): boolean => Math.abs(p[0] - at[0]) < 0.02 && Math.abs(p[1] - at[1]) < 0.03;
-    const places = [{ at, pipes: [...this.pipes.values()].filter((p) => p.asked).map((p) => put(p.pipe, own.t, own.g)) }];
-    if (before?.program === PROGRAM) for (const p of before.places.filter((q) => !near(q.at)).slice(0, PLACES - 1)) places.push({ at: p.at, pipes: p.pipes.map((n) => put(before.pipes[n], before.texts, before.groups)) });
+    const asked = [...this.pipes.values()].filter((p) => p.asked).sort((a, b) => +b.first - +a.first), places = [{ at, first: asked.filter((p) => p.first).length, pipes: asked.map((p) => put(p.pipe, own.t, own.g)) }];
+    if (before?.program === PROGRAM) for (const p of before.places.filter((q) => !near(q.at)).slice(0, PLACES - 1)) places.push({ at: p.at, first: p.first, pipes: p.pipes.map((n) => put(before.pipes[n], before.texts, before.groups)) });
     return { program: PROGRAM, texts: [...texts.keys()], groups: [...groups.keys()], pipes: [...pipes.keys()].map((k) => JSON.parse(k) as Pipe), places };
   }
 
@@ -175,8 +175,9 @@ export class Forehand {
     // (one half may be drawn by a form and the other as it is)
     const all = lists.some(Boolean) && [v, f].every((t) => !t?.numbers || t.group === g.length) ? have(v.form, f ? f.form : -1) : undefined;
     let p = all ?? own;
-    if (!p) { const pipe: Pipe = [v.own, f ? f.own : -1, g, rest]; this.pipes.set(JSON.stringify(pipe), (p = { pipe, asked: false, is: null, done: null })); }
+    if (!p) { const pipe: Pipe = [v.own, f ? f.own : -1, g, rest]; this.pipes.set(JSON.stringify(pipe), (p = { pipe, asked: false, first: false, is: null, done: null })); }
     if (!p.asked) if (p.is || p.done) this.met++; else this.missed++;
+    if (!p.asked) p.first = !this.over;
     p.asked = true;
     if (!all) return { p, own: p, told: (pipe) => pipe };
     return { p, own: own ?? ({} as Made), told: (pipe) => new Told(pipe, g.length, this.make.bind({ layout: this.group(this.beside(p!.pipe)!), entries: lists.flatMap((l, binding) => (l ? [{ binding, resource: { buffer: this.numbers(l) } }] : [])) })) };
@@ -245,20 +246,32 @@ const packed = async (l: Listed): Promise<Blob> => new Response(new Blob([JSON.s
 const opened = async (b: Blob): Promise<Listed> => new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).json() as Promise<Listed>;
 const own = async (): Promise<Listed | null> => { try { const b = await answer((await store()).get('own') as IDBRequest<Blob | undefined>); return b ? await opened(b) : null; } catch { return null; } };
 
-/** Begin at once with a new graphics card. `at`: where this page is going, if it is known. */
-export function forehand(device: N, at: [number, number] | null, sent: string | null): Forehand | null {
+/** The lists of the site, on their way before there is a graphics card. */
+export class Lists {
+  private readonly all: Promise<Sent | null>;
+  readonly common: Promise<Listed | null>;
+  private readonly own: Promise<Listed | null>;
+  constructor(private readonly from: string | null) {
+    const how = said(), off = !PROGRAM || how === 'off';
+    this.own = off || how === 'sent' ? Promise.resolve(null) : own();
+    this.all = off || !from || how === 'own' ? Promise.resolve(null) : this.get<Sent>('index.json').then((l) => (l?.program === PROGRAM && l.places.length ? l : null));
+    this.common = this.all.then((l) => l && this.get<Listed>(l.common));
+  }
+  private get<T>(file: string): Promise<T | null> { return fetch(new URL(file, new URL(this.from!, location.href))).then((r) => (r.ok ? (r.json() as Promise<T>) : null)).catch(() => null); }
+  /** Where one is going is known: what this browser had there or near by, and the nearest place of the site. */
+  async towards(f: Forehand, at: [number, number]): Promise<void> {
+    void this.own.then((l) => l && f.ahead(l, nearest(l.places, at)));
+    const l = await this.all, near = l && await this.get<Listed>(nearest(l.places, at).file);
+    await this.common;
+    if (near) f.ahead(near, near.places[0]);
+  }
+}
+
+/** Takes over a new graphics card, and begins with what most places have. */
+export function forehand(device: N, lists: Lists): Forehand | null {
   if (!device?.createRenderPipelineAsync || said() === 'off') return null;
   const f = new Forehand(device);
-  if (!PROGRAM) return f;
-  void (async () => {
-    const mine = said() === 'sent' ? null : await own();
-    if (mine) f.ahead(mine, at);
-    if (!sent || said() === 'own') return;
-    const get = <T>(file: string): Promise<T | null> => fetch(new URL(file, new URL(sent, location.href))).then((r) => (r.ok ? (r.json() as Promise<T>) : null)).catch(() => null), all = await get<Sent>('index.json');
-    if (all?.program !== PROGRAM || !all.places.length) return;
-    const l = await get<Listed>((at ? nearest(all.places, at) : all.places[0]).file);
-    if (l) f.ahead(l, at);
-  })();
+  void lists.common.then((l) => l && f.ahead(l, l.places[0]));
   return f;
 }
 /** Keep what this visit asked for, for the next. */
