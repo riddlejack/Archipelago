@@ -107,6 +107,7 @@ class Family:
     dado: tuple = ()  # metres of wall painted in the trim's colour from the ground up; a building draws one
     boards: tuple = ()  # how its bare timber has weathered: 0 brown, 1 grey, over 1 new
     row_front: bool = False  # its narrow fronts are built a row at a time, all to one plan (victorian.py)
+    dormers: float = 0.0  # metres from one gabled dormer to the next along the eaves of a steep roof; 0 none
     steep: str = ""  # the kind of house it is after all where the laser saw a steep roof on it
     # what somebody who has seen the house says of it (houses.py)
     crown: str = ""  # the colour of the cornice, or of a bare top with no cornice, where it is not that of the trim
@@ -162,9 +163,10 @@ FAMILIES = {f.name: f for f in (
     # --- round the Mediterranean and east of it
     F("italian stucco", "#d9a679 #e0b98a #c98f6b #e3c9a0 #d6a45f #e8d9bd #c77f5a #dcc39a #e2d2b0", skin=STUCCO, trim="#e6dcc6 #d8c8a8", sash="#5b4030 #e8e2d2", accent="#35503c #4a3a2c #5c6f5a #6b5a44", fh=3.35, gh=3.8, bay=2.8, ww=1.05, wh=1.8, sill=.8, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.35, base=.3, cornice=(.5, .4), pitched=.9, kind="hipped", pitch=.36, eaves=.55, balcony=JULIET, balconies=.3, chimney=.5, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("spanish town", "#efe6d2 #e8d7b0 #e3c08a #f2eee4 #d9a67c #e6cfa6 #dcd0b8", skin=STUCCO, trim="#e9dfc8 #d8b06a", sash="#5b4030 #35503c #efeae0", accent="#4a3a2c #35503c", fh=3.3, gh=3.8, bay=2.7, ww=1.05, wh=2.15, sill=.12, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.25, band=.3, cornice=(.35, .4), pitched=.55, pitch=.36, kind="hipped", balcony=JULIET, balconies=.95, roof="#a8623f #b57350 #9a5a3c", roof_skin=TILE),
-    F("castle", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=4.1, gh=4.6, bay=3.9, ww=1.0, wh=1.9, sill=1.05, panes=(2, 3), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.5),
-    F("castle hall", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.2, gh=5.4, bay=2.5, ww=1.05, wh=2.55, sill=1.15, panes=(2, 3), arch=2, rhythm=(PAIRS,), band=.6, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.5),
+    F("castle", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=4.1, gh=4.6, bay=3.9, ww=1.0, wh=1.9, sill=1.05, panes=(2, 3), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.9, dormers=7.8),
+    F("castle hall", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.2, gh=5.4, bay=2.5, ww=1.05, wh=2.55, sill=1.15, panes=(2, 3), arch=2, rhythm=(PAIRS,), band=.6, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.9),
     F("castle tower", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.4, gh=6.2, bay=5.5, ww=.62, wh=1.6, sill=1.5, panes=(1, 2), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.5),
+    F("railway chateau", "#a5714f #a87a58 #9c6b4c", skin=BRICK, trim="#c9bfa8", sash="#e4e0d4", accent="#3a2f28", fh=3.35, gh=5.2, bay=2.6, ww=1.1, wh=1.85, sill=.75, panes=(2, 2), surround=LINTEL, reveal=.22, band=.8, base=5.0, cornice=(.3, .5), pitched=1, kind="hipped", pitch=1.35, eaves=.25, roof="#6f9583", roof_skin=SEAM, dormers=3.6, chimney=.8),
     F("stone village", "#c9b48c #bfa77f #d3c09a #b59d78 #cdbb97 #a8967a", skin=ASHLAR, trim="#d8c9a8 #b8a27c", sash="#5b4030 #6f7f6a #7d95a0", accent="#4f6a5a #5c7a88 #5b4030", fh=2.9, gh=3.0, bay=3.2, ww=.9, wh=1.25, sill=.9, panes=(2, 2), surround=LINTEL, reveal=.32, shutters=.7, cornice=(0, 0), pitched=.95, pitch=.38, eaves=.25, chimney=.6, roof="#b57350 #a8623f #c08a60", roof_skin=TILE),
     F("cycladic", "#f6f4ee #f3f1ea #f7f6f1 #efeae0 #f6f4ee #f1e6d6", skin=STUCCO, trim="#f6f4ee #efeae0", sash="#2f5f94 #3a78a8 #4a86a0 #6b7f86 #7a5a3a", accent="#2f5f94 #3a78a8 #27527f #5a93ab", fh=2.8, gh=2.8, bay=2.9, ww=.85, wh=1.3, sill=.95, panes=(2, 1), arch=1, surround=NONE, reveal=.28, shutters=.3, cornice=(0, 0), roof="#efece4 #e4dfd3 #f3f1ea #dcd6c8"),
     F("aegean block", "#efece4 #e8e3d6 #dcd6c8 #f3f1ea #d9d2c0 #e6dcc8", skin=STUCCO, trim="#e6e2d8", sash="#8a8d8c #d8d6ce", fh=3.0, gh=3.6, bay=3.2, ww=1.9, wh=2.0, sill=.1, panes=(2, 1), surround=NONE, reveal=.12, cornice=(0, 0), balcony=RUNNING, balconies=.95, ac=.3, roof="#bdbab3 #cfcabf"),
@@ -341,7 +343,7 @@ def pick(mix, r: float) -> str:
 
 # when what was built lately began: a world as an old photo shows it has none of these
 SINCE = {"modern infill": 2000, "glass flats": 2000, "frame and brick tower": 1996, "rendered tower": 1990, "glass tower": 1984, "banded glass tower": 1980, "curtain wall": 1958, "office ribbon": 1958, "office grid": 1955,
-         "concrete grid tower": 1955, "slab edge tower": 1955, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
+         "concrete grid tower": 1955, "slab edge tower": 1955, "sunny tower": 1955, "desert tower": 1965, "painted tower": 1960, "point block": 1960, "mansion tower": 1975, "aegean block": 1950, "stalinka": 1933, "fifties plaster": 1948, "stone pier tower": 1925, "white brick tower": 1950, "red brick tower": 1938, "postwar brick": 1946, "panel slab": 1958, "apartment tower": 1950, "mansion block": 1962, "tokyo pencil": 1970}
 
 
 MASONRY = ("stone", "limestone", "sandstone", "granite", "marble", "terracotta")
@@ -353,17 +355,38 @@ def standing(mix, year: int | None):
     return [q for q in mix if SINCE.get(q[0], 0) <= (year or 9999)] or list(mix)
 
 
+STEEPLE = 60.0  # metres: whatever stands higher in an old center and is no church was put there lately
+SUBURBAN = {"german house", "british semi", "dutch row house", "pavillon", "funkis villa", "forest cottage", "village villa", "steppe house"}  # houses with a garden round them, which came to the edge of town
 OLD_WORLD = {"britain", "low", "north", "france", "germany", "alps", "italy", "iberia", "balkans", "east_europe"}
 SLOPED = {"gabled", "hipped", "half-hipped", "half_hipped", "mansard", "gambrel", "side_hipped", "side_half_hipped", "saltbox"}
 
 
-def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix, fall: float = 0) -> Family:
+TOWN_PALACE = re.compile(r"palazz(o|etto)\b(?!.*\b(ducale|pubblico|vecchio|signori|comunale|civiltà|sport|congressi|esposizioni|mare|laterano|apostolico)\b)", re.I)  # a great family's house on a street
+
+
+def choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool = False, town: bool = True, year: int | None = None, home=None, lean=lambda mix, kind: mix, fall: float = 0, old: bool = False) -> Family:
     """What a building looks like, by what is known of it; `year` where the world is to be as it was, `home` the region with
-    houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py)."""
+    houses of its own that it lies in, `lean` moves a mix toward what was counted there (both vernacular.py); `old` where it stands in a town's
+    old center (quarters.py)."""
     f = _choose(p, height, area, where, rng, block, lone, town, home, lean, fall)
+    new = lambda n: SINCE.get(n, 0) > 1914 or n in SUBURBAN
+    if old and new(f.name) and p.get("facade_material") not in ("glass", "concrete", "metal") and height < STEEPLE:
+        # nothing says that it is new, and round it hardly anything is: what a street there was made of before the First World War
+        if height > 27 and height > 1.9 * math.sqrt(area):  # the tower of a town hall or of a family that is long gone
+            return FAMILIES["castle tower"]
+        for mix in (*((home.high, home.low) if home else ()), MIX[where + "+"], MIX[where]):
+            if mix := [q for q in mix if not new(q[0])]:
+                f = FAMILIES[pick(mix, float((rng.random() * .55 + block * .45) % 1))]
+                break
     if year and SINCE.get(f.name, 0) > year:
         f = FAMILIES[pick(standing(TALL[where] if height > 27 else MIX[where + "+" if height > 10 else where], year), float(rng.random()))]
     return f
+
+
+def _tiled(p: dict) -> bool:
+    """Is its roof the red of burnt clay as the satellite sees it (above.py)? Offices and flats of the last hundred years have flat ones, of gravel or felt."""
+    seen = p.get("roof_seen")
+    return bool(seen) and seen[3] > .7 and seen[0] < .5 and seen[0] > 1.55 * seen[2] and seen[1] < .82 * seen[0]
 
 
 def _choose(p: dict, height: float, area: float, where: str, rng, block: float, lone: bool, town: bool, home=None, lean=lambda mix, kind: mix, fall: float = 0) -> Family:
@@ -372,9 +395,19 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
     the villages keep to houses, large ones too."""
     c, s, m = p.get("class"), p.get("subtype"), p.get("facade_material")
     r = float((rng.random() * 0.55 + block * 0.45 + rng.random() * 0.12) % 1)
+    if p.get("railway"):  # (castles.railway)
+        return FAMILIES["railway chateau"]
     if p.get("castle"):  # (castles.py)
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
         return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
+    if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
+        if home is not None and home.name.startswith("Florence") and m in (None, "stone"):
+            # the great ones there are of brown sandstone in blocks, windows round-headed under a cornice as deep as a balcony; the lesser of straw-colored plaster
+            if m or area > 550:
+                return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#bda67d", "#b39b72", "#c6b088"), trim=("#b5a07a", "#aa956e"), arch=2, surround=FRAME, eaves=1.3)
+            f = FAMILIES["florentine stucco"]
+            return replace(FAMILIES["palazzo"], walls=f.walls, trim=f.trim, accent=f.accent, eaves=1.2, cornice=(0, 0), brackets=False)
+        return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#cfc0a2", "#c9b896", "#d3c7b0")) if m == "stone" else FAMILIES["palazzo"]
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
     if home and p.get("old_town"):  # within the walls all are the region's own, however high they climb the hill: no flats, no offices
@@ -411,7 +444,7 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES["curtain wall"]
     if c == "office" and area > 2200 and 13 < height < 75 and m is None and where not in ("nyc", "us_east"):  # floors so deep came with air conditioning, and most of them behind glass
         return FAMILIES[pick((("curtain wall", 5), ("office ribbon", 2), ("office grid", 1)), float((rng.random() * .8 + block * .2) % 1))]
-    if 27 < height < 42 and where in OLD_WORLD and m is None and (p.get("sloped") or p.get("roof_shape") in SLOPED):
+    if 27 < height < 42 and where in OLD_WORLD and m is None and (p.get("sloped") or p.get("roof_shape") in SLOPED or _tiled(p)):
         # nobody has put a pitched roof on a tower: a big old house, a warehouse or a hotel from before the war
         return FAMILIES[pick(standing(MIX[where + "+"], 1914), r)]
     if height > 27:
@@ -432,7 +465,7 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         return FAMILIES[pick((*there, ("glass flats", 2), ("glass tower", 1)) if height > 75 else there, r)]
     if where == "cyclades" and height < 14 and m is None:
         return FAMILIES["cycladic"]
-    if (s in ("commercial", "medical", "education") or c == "office") and height > 13 and area > 500 and rng.random() < 0.6:
+    if (s in ("commercial", "medical", "education") or c == "office") and height > 13 and area > 500 and rng.random() < 0.6 and not (where in OLD_WORLD and _tiled(p)):
         return FAMILIES[pick((("office ribbon", 2), ("office grid", 2), ("curtain wall", 1)), r)]
     if where in ("us_east", "us_west", "mountain", "canada") and not lone and height < 16 and (s == "commercial" or s is None and c is None and area > 420):
         return FAMILIES[pick(MAIN_STREET, r)]  # its blocks of shops are of brick where its houses are of boards
@@ -502,8 +535,9 @@ PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55
 
 def shop_kind(category: str | None) -> int | None:
     c = (category or "").lower()
+    own = c.split("_")  # (a short word has to be one of its words: every public plaza, fountain and toilet was a pub with its name over the door)
     for k, words in SHOP_WORDS.items():
-        if any(w in c for w in words.split()):
+        if any(w in own or len(w) > 3 and w in c for w in words.split()):
             return k
     return None
 

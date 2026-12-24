@@ -12,7 +12,7 @@ south side), y up from the ground.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -32,7 +32,7 @@ FAMOUS = [
     dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#cfc6b1", trim="#d6cebb", lead="#83898d", fleche="#6d7274"),
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
-    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#7fa08c"),
+    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#8d9e93"),
     dict(name="Cologne", at=(50.9413, 6.9583), front="spire", rose=0, kings=-1, stone="#7f776a", trim="#8b8274", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
@@ -167,6 +167,9 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
             base = max(h for q, g, h in own if g.area > .6 * ground[1].area)
             tip, top, drum = max(slim), base, (top - base) * .8
         towers.append(Tower((u0 + u1) / 2, (v0 + v1) / 2, a, b, top, tip, drum))
+    if style.get("front") == "spire" and style.get("alike", True) and len(towers) == 2 and (own := max(towers, key=lambda t: t.tip - t.top)).tip > own.top + 8:
+        # twins, whatever roof somebody gave the second one on the map
+        towers = [replace(t, top=own.top, tip=own.tip, drum=own.drum) for t in towers]
     west = min([U(nave).min(), *(t.u - t.a / 2 for t in towers)])
     # (nave and choir are often two roofs on the map, and so are the arms of the transept)
     lies = lambda g, a: abs(_box(g)[0] @ a) > .95
@@ -640,7 +643,7 @@ def leaf(M, c, y, h, way, up=.35):
         on = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
         out = np.cross(side, on)
         out /= max(np.linalg.norm(out), 1e-9)
-        P.append([path[i] + side * w * h, path[i] + out * w * h * .7, path[i] - side * w * h, path[i] - out * w * h * .7])
+        P.append([path[i] + side * w * h, path[i] + out * w * h * .75, path[i] - side * w * h])  # three-sided
     P = np.array(P)
     P = np.concatenate([P, P[:, :1]], 1)
     mid = np.array(path)[:, None]
@@ -973,14 +976,21 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
     holes = [foils(x, y, r * .15, 6, 0, 2)]
     ray = lambda a, r0, r1, w0, w1: shapely.Polygon([(x + r0 * math.cos(a) - w0 * math.sin(a), y + r0 * math.sin(a) + w0 * math.cos(a)), (x + r0 * math.cos(a) + w0 * math.sin(a), y + r0 * math.sin(a) - w0 * math.cos(a)),
                                                      (x + r1 * math.cos(a) + w1 * math.sin(a), y + r1 * math.sin(a) - w1 * math.cos(a)), (x + r1 * math.cos(a) - w1 * math.sin(a), y + r1 * math.sin(a) + w1 * math.cos(a))])
-    for n, r0, r1, off in ((petals, .20, .50, 0.0), (petals * 2, .58, .84, .5)):
-        for i in range(n):
-            a = (i + off) * 2 * math.pi / n
-            w0, w1 = r * r0 * math.sin(math.pi / n) - r * .016, r * r1 * math.sin(math.pi / n) - r * .02
-            holes.append(ray(a, r * r0, r * r1, w0, w1).union(shapely.Point(x + r * r1 * math.cos(a), y + r * r1 * math.sin(a)).buffer(w1, quad_segs=3)))
-    for i in range(petals * 2):
-        a = i * math.pi / petals
-        holes.append(shapely.Point(x + r * .915 * math.cos(a), y + r * .915 * math.sin(a)).buffer(r * .045, quad_segs=2))
+    at = lambda a, q: (x + r * q * math.cos(a), y + r * q * math.sin(a))
+    step = 2 * math.pi / petals
+    for i in range(petals):
+        a = i * step
+        # a petal, drawn out from the eye to a round head
+        w1 = r * .45 * math.sin(step / 2) - r * .012
+        holes.append(shapely.union_all([ray(a, r * .20, r * .45, r * .20 * math.sin(step / 2) - r * .012, w1), shapely.Point(*at(a, .45)).buffer(w1, quad_segs=4), shapely.Point(*at(a, .20)).buffer(r * .03, quad_segs=2)]))
+        if fine:  # three leaves in the corner between two heads
+            holes.append(foils(*at(a + step / 2, .565), r * .052, 3, a + step / 2, 2))
+        for k in (.25, .75):  # and over it two lights side by side, each under a head of three leaves
+            t = a + k * step
+            w = r * .80 * math.sin(step / 4) - r * .014
+            head = foils(*at(t, .80), w * 1.04, 3, t, 2) if fine else shapely.Point(*at(t, .80)).buffer(w, quad_segs=3)
+            holes.append(shapely.union_all([ray(t, r * .655, r * .80, r * .655 * math.sin(step / 4) - r * .014, w * .86), head]))
+    holes += [shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
     W.plate(disc.difference(shapely.union_all(holes)), -deep + .42, -deep + .04, TRIM)
     for k, (r0, r1, z) in enumerate(((1.0, 1.05, -.5), (1.05, 1.10, -.25), (1.10, 1.17, .12))):
         W.plate(shapely.Point(x, y).buffer(r * r1, quad_segs=seg).difference(shapely.Point(x, y).buffer(r * r0, quad_segs=seg)), z, -deep, TRIM)
@@ -1267,10 +1277,26 @@ def front(M, S: Scheme, fine: bool) -> None:
         p, q = ((0, s * wide), (S.deep, s * wide)) if s > 0 else ((S.deep, s * wide), (0, s * wide))
         _bayed(M, S, p, q, S.low, t3, 1, tw * .3, t2, t3 - 3, 2, .8, fine=fine, rail_=False)
         A = Wall(M, S, p, q)
+        stand = max(y0, top)  # where the towers' own piers begin: these carry them, or they would hang in the air
         for x in (1.0, A.L - 1.0):
-            A.box(x - 1, x + 1, S.low, t3, 0, 1.6, BLANK, top=1.0)
+            half, x = 1.2, 1.2 if x < 2 else A.L - 1.2
+            for y0_, y1_, z in ((S.low, t1, 2.9), (t1 - 1.6, t2, 2.2), (t2 - 1.4, stand + .1, 1.5)):  # drawn in at every storey, under a weathering, and never a stage over the air
+                A.box(x - half, x + half, y0_, y1_, 0, z, BLANK, top=1.1 if y1_ < stand else .3)
+                if fine:
+                    A.box(x - half - .12, x + half + .12, y1_ - 1.5, y1_ - 1.15, 0, z + .28, TRIM, top=.12)
+        for y, h in ((t1, .6), (t2 - .3, .7), (t3, .8)):
+            A.ledge(y, h, 1.0)
+        if fine:
+            blind(A, 2.2, A.L - 2.2, t1 + .1, t2 - 1.1, 0, 1.3, .24)
+            blind(A, 2.2, A.L - 2.2, t1 * .12, t1 * .34, 0, 1.6, .2)
+        if kind == "tier":  # the open gallery goes round the towers
+            arcade(A, t3 + .1, stand - .5, 1.5, z=.55, x0=2.0, x1=A.L - 2.0, wall=False, bar=.13)
+            A.ledge(stand, .7, 1.2)
+            rail(A, stand, 1.4, z=.9, step=1.0 if fine else 3)
     B = Wall(M, S, (S.deep, wide), (S.deep, -wide))
     B.flat(shapely.box(0, S.steps[0][1], B.L, t3), 0, BLANK)
+    for x in (.95, B.L - .95) if S.towers else ():  # and behind, down to the aisles' roofs
+        B.box(x - .95, x + .95, S.steps[0][1] - 1, max(y0, top) + .1, 0, .95, BLANK, top=.1)
     if S.towers and max(y0, top) > t3 + .1:  # the towers' own stumps, behind the gallery
         for t in S.towers:
             M.box(S.w(t.u + .8, t.v), S.e, (t.a / 2 - .8, t.b / 2), S.y + t3, S.y + max(y0, top), BLANK)
@@ -1300,14 +1326,14 @@ def arms(M, S: Scheme, fine: bool) -> None:
             continue
         W = Wall(M, S, *(((u - w, l), (u + w, l)) if s > 0 else ((u + w, -l), (u - w, -l))))
         c = W.L / 2
-        r = min(W.L * .385, eave * .22, 6.6)
+        r = min(W.L * .405, eave * .235, 6.8)
         cy = eave - r * 1.12 - .4
         ph = min(eave * .30, 11)
         cl0, cl1 = cy - r * 1.18 - eave * .14, cy - r * 1.22
         holes = [lancet(c, W.L * .44, -.7, ph, 9), shapely.Point(c, cy).buffer(r * 1.17, quad_segs=12), shapely.box(1.6, cl0, W.L - 1.6, cl1)]
         W.plate(shapely.box(0, S.low, W.L, eave).difference(shapely.union_all(holes)), 0, -.9, BLANK)
         portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17, side=True)
-        rose(W, c, cy, r, fine=fine, petals=12)
+        rose(W, c, cy, r, fine=fine, petals=16 if r > 4.5 and fine else 12)
         W.flat(shapely.box(1.6, cl0, W.L - 1.6, cl1), -.88, GLASS)
         arcade(W, cl0, cl1, (W.L - 3.2) / 8, z=-.3, x0=1.6, x1=W.L - 1.6, wall=False)
         W.ledge(cl0 - .1, .4, .5)
@@ -1315,21 +1341,20 @@ def arms(M, S: Scheme, fine: bool) -> None:
         rail(W, eave, 1.3, z=.4, step=1.0 if fine else 3)
         G = Wall(M, S, *(((u - w, l - .9), (u + w, l - .9)) if s > 0 else ((u + w, -l + .9), (u - w, -l + .9))))
         g = shapely.Polygon([(-.3, eave), (G.L + .3, eave), (G.L / 2, ridge + 1.2)])
-        eye = (ridge - eave) * .17
-        G.plate(g.difference(shapely.Point(G.L / 2, eave + (ridge - eave) * .36).buffer(eye, quad_segs=6)), 0, -.7, BLANK)
-        G.flat(shapely.Point(G.L / 2, eave + (ridge - eave) * .36).buffer(eye, quad_segs=6), -.6, GLASS)
-        G.plate(shapely.Point(G.L / 2, eave + (ridge - eave) * .36).buffer(eye, quad_segs=6).difference(foils(G.L / 2, eave + (ridge - eave) * .36, eye * .9, 6, 0, 3)), -.2, -.55, TRIM)
+        eye, ey = (ridge - eave) * .19, eave + (ridge - eave) * .37
+        G.plate(g.difference(shapely.Point(G.L / 2, ey).buffer(eye * 1.17, quad_segs=6)), 0, -.7, BLANK)
+        rose(G, G.L / 2, ey, eye, deep=.66, petals=6, fine=fine)
         G.plate(g.difference(shapely.Polygon([(.5, eave), (G.L - .5, eave), (G.L / 2, ridge)])), .3, 0, TRIM)
         if fine:
             for k in np.linspace(.06, .92, 9):
                 for q in (-1, 1):
                     leaf(M, G.P(G.L / 2 + q * (G.L / 2 + .3) * (1 - k), 0, 0)[::2], S.y + eave + (ridge + 1.2 - eave) * k, .75, G.d * q)
         flower(M, G.P(G.L / 2, 0, -.2)[::2], S.y + ridge + 1, 2.6)
-        for x in (.9, W.L - .9):
+        for x in (.1, W.L - .1):  # they stand at the corners, clear of the rose
             for y0, y1, z in ((S.low, eave * .45, 2.4), (eave * .45, eave * .8, 1.9), (eave * .8, eave + .6, 1.4)):
-                W.box(x - 1.1, x + 1.1, y0, y1, -.4, z, BLANK, top=.9)
+                W.box(x - 1, x + 1, y0 - (1.4 if y0 > S.low else 0), y1, -1.2, z, BLANK, top=.9)  # (down into the weathering of the stage below)
                 if fine:
-                    blind(W, x - .95, x + .95, max(y0, 0) + 1.6, y1 - 1.5, z, .95, .1)
+                    blind(W, x - .86, x + .86, max(y0, 0) + 1.6, y1 - 1.5, z, .95, .1)
             pinnacle(M, S, u + (x - c) * (1 if s > 0 else -1), s * (l + .3), 2.0, eave + .4, (ridge - eave) * .95, leaves=5 if fine else 0)
         # the sides, over the aisles and beyond them
         n = max(1, round((l - h) / 6.2))
@@ -1349,6 +1374,8 @@ def fleche(M, S: Scheme, fine: bool) -> None:
     if not S.fleche:
         return
     u, top, r = S.fleche
+    if not S.helm:  # from the roof to the cross it is some six times as high as it is broad with its gables; what the map draws is its core
+        r = min(max(r, (top - S.ridge) / 14.2), S.half * .8)
     y0 = S.helm - 2.6 * r if S.helm else S.ridge - 3.5
     H = top - y0
     lead = (K.METAL, S.style.get("fleche", S.style.get("lead", "#6f7577")), 0)
@@ -1371,12 +1398,12 @@ def fleche(M, S: Scheme, fine: bool) -> None:
             _slope(M, S, [(p, y + tall) for p in R], LEVEL)
             y += tall
         c = S.w(u, 0)
-        R = [np.array(S.w(*p)) for p in ring(r * .70)]
+        R = [np.array(S.w(*p)) for p in ring(r * .66)]
         o.tent(M, R, S.y + y, (c[0], S.y + top - 2.6, c[1]), BLANK)
         for p in R:
             way = (p - np.array(c)) / np.hypot(*(p - np.array(c)))
             for k in np.linspace(.03, .95, 26 if fine else 0):
-                leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .62 * (1 - k * .5), way)
+                leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .80 * (1 - k * .5), way)
         o.lathe(M, c, [(.16, S.y + top - 4), (.16, S.y + top - 2.2), (.55, S.y + top - 1.9), (.55, S.y + top - 1.5), (.12, S.y + top - 1.3)], 8, TRIM)
     d = S.e if abs(S.e[0]) < .7 else np.array([-S.e[1], S.e[0]])
     o.cross(M, c, S.y + top - 1.5, 3.2, d, "latin", ball=False, kind=GILT)

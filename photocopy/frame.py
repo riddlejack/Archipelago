@@ -1,0 +1,147 @@
+"""What is in the picture from a spot, and a few steps to one side when it is mostly the roof of the house in front.
+
+views.py says where there is much to see. A person with a camera then moves about: up to the railing instead of across the road from it, past the shed
+that fills a third of the view, a little up with the lens and a little longer. This does the same with the heights alone, for no picture is drawn while a
+world is built. From fresh reviewers of the first untouched places: what stands nearest the lens is what gives a world away."""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from . import sight, surface
+
+LENS, ASPECT = 48.0, 1.6  # degrees from top to bottom, and the shape of a window
+LONG = (48.0, 40.0, 33.0)
+STEPS = (4, 9, 16, 26)  # metres to walk
+FLOORS = (surface.ASPHALT, surface.PAVING, surface.GRASS, surface.PITCH, surface.DECK)
+
+
+@dataclass
+class Seen:
+    """Shares of the picture, and the points it is made of."""
+    near: float  # what stands up close by
+    floor: float  # bare road, paving or lawn before one's feet
+    sky: float
+    far: float  # all that lies further off
+    P: np.ndarray
+    share: np.ndarray  # of each point
+
+    @property
+    def cost(self) -> float:
+        """How much there is against it, 0 for a good picture."""
+        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0)
+
+
+class Look:
+    """The rays from one spot, from which every turn and lens within their fan is read."""
+
+    def __init__(self, w, eye, yaw: float, spread: float = 58.0, far: float = 9000.0):
+        self.f = f = sight.fan(w, np.asarray(eye, float), yaw - spread, yaw + spread, 3.0, far=far, grow=.012)
+        self.yaw = yaw
+        seen = f.elev > f.best + 1e-4
+        i, j = np.nonzero(seen)
+        a = np.radians(f.az[i])
+        x, z = f.eye[0] + np.sin(a) * f.d[j], f.eye[2] - np.cos(a) * f.d[j]
+        self.i, self.d, self.P = i, f.d[j], np.column_stack([x, f.eye[1] + np.tan(np.radians(f.elev[i, j])) * f.d[j], z])
+        self.lo, self.hi = f.best[i, j], f.elev[i, j]
+        self.stands = w.height(x, z, "top") - w.height(x, z) > .8
+        self.bare = np.zeros(len(x), bool)
+        K = w.data.get("classes") or []
+        for r in range(min(len(K), 2) - 1, -1, -1):
+            if K[r] is not None and (on := w.grids[r].contains(x, z, w.grids[r].cell)).any():
+                row, col = w.grids[r].rc(x[on], z[on])
+                k = K[r].shape[0] / w.grids[r].n
+                self.bare[on] = np.isin(K[r][np.clip((row * k).astype(int), 0, K[r].shape[0] - 1), np.clip((col * k).astype(int), 0, K[r].shape[1] - 1)], FLOORS)
+
+        T = w.data.get("trees")  # (in the wood itself the heights know a crown only as one cell over its trunk)
+        self.wood = np.zeros((0, 4))
+        if T is not None and len(T):
+            m = (np.abs(T[:, 0] - f.eye[0]) < 26) & (np.abs(T[:, 2] - f.eye[2]) < 26)
+            dx, dz = T[m, 0] - f.eye[0], T[m, 2] - f.eye[2]
+            self.wood = np.column_stack([np.degrees(np.arctan2(dx, -dz)), np.maximum(np.hypot(dx, dz), 1.5), T[m, 4], T[m, 3]])
+
+    def seen(self, yaw: float, pitch: float, lens: float = LENS) -> Seen:
+        tall = math.tan(math.radians(lens / 2))
+        off = np.radians((self.f.az - yaw + 180) % 360 - 180)
+        inside = np.abs(np.tan(np.clip(off, -1.5, 1.5))) <= tall * ASPECT
+        row = lambda e: np.clip(np.tan(np.radians(np.clip(e - pitch, -89, 89))) / tall, -1, 1)
+        s = (row(self.hi) - row(self.lo)) / 2 * inside[self.i] / max(inside.sum(), 1)
+        foot = float((row(self.f.best[:, 0]) + 1)[inside].mean() / 2) if inside.any() else 0  # (between the lowest edge and the first ray's end there is nothing)
+        near = float(s[self.stands & (self.d < 26)].sum())
+        if len(self.wood):
+            az, d, r, h = self.wood[np.abs((self.wood[:, 0] - yaw + 180) % 360 - 180) < np.degrees(np.arctan(tall * ASPECT))].T
+            near = max(near, min(float((np.minimum(r / d / (tall * ASPECT), .5) * np.minimum(h / d / (2 * tall), 1)).sum()), .9))
+        floor = float(s[~self.stands & self.bare & (self.d < 60)].sum()) + foot
+        far = float(s[(self.d >= 60) | (self.d >= 26) & self.stands].sum())
+        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s)
+
+
+    def horn(self, yaw: float) -> float:
+        """By how many degrees one far peak in the middle of the look stands above the dips to both its sides: the Matterhorn, and no ridge."""
+        sky, off = self.f.skyline, (self.f.az - yaw + 180) % 360 - 180
+        there = (np.abs(off) < 12) & (self.f.skyline_distance() > 3000)
+        if not there.any():
+            return 0.0
+        i = int(np.where(there, sky, -90).argmax())
+        dip = [float(sky[m].min()) if m.any() else 90.0 for m in ((off < off[i]) & (off > off[i] - 26), (off > off[i]) & (off < off[i] + 26))]
+        return max(float(sky[i]) - max(*dip, 0.0), 0.0) if sky[i] > 6 else 0.0
+
+
+def _main(look: Look, yaw: float, pitch: float) -> tuple[np.ndarray, np.ndarray, float]:
+    """What the look was chosen for: the points in the middle of it that lie well off, a weight for each, and the height of their top in degrees."""
+    s = look.seen(yaw, pitch)
+    off = np.abs((look.f.az[look.i] - yaw + 180) % 360 - 180)
+    m = (s.share > 0) & (off < 17) & (look.d > 45)
+    if not m.any():
+        return np.zeros((0, 3)), np.zeros(0), 0.0
+    P, k = look.P[m], s.share[m]
+    if len(P) > 400:
+        i = np.argsort(-k)[:400]
+        P, k = P[i], k[i]
+    return P, k / k.sum(), float(look.hi[m].max())
+
+
+def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
+    """The same view from a few steps away, or with the lens a little higher or longer, if that makes a clearly better picture, and what there still is against it. `stand(x, z)` says which spots one can stand on."""
+    y0 = float(w.height(v["x"], v["z"])[0])
+    up = v["y"] - y0
+    first = Look(w, (v["x"], v["y"], v["z"]), v["yaw"])
+    P, k, _ = _main(first, v["yaw"], v["pitch"])
+    peak = lambda horn, lens: 4 * max(.25 - horn / lens, 0) if horn > 3 else 0.0  # a peak known by its shape takes a quarter of the picture's height
+    was = first.seen(v["yaw"], v["pitch"]).cost + peak(first.horn(v["yaw"]), LENS)
+    best, left = (was, v), was
+    if not len(P) or was < .08:
+        return v, was
+    spots = np.zeros((1, 2))
+    if walk and stand is not None and up < 3:
+        a, r = np.meshgrid(np.radians(np.arange(0, 360, 36)), STEPS)
+        q = np.column_stack([(np.sin(a) * r).ravel(), (np.cos(a) * r).ravel()])
+        spots = np.vstack([spots, q[stand(v["x"] + q[:, 0], v["z"] + q[:, 1])]])
+    c = (P[:, [0, 2]] * k[:, None]).sum(0)  # the middle of it
+    ahead = math.degrees(math.atan2(c[0] - v["x"], v["z"] - c[1]))
+    for dx, dz in spots:
+        x, z, r = v["x"] + dx, v["z"] + dz, math.hypot(dx, dz)
+        eye = np.array([x, float(w.height(x, z)[0]) + up, z])
+        if r and abs(eye[1] - v["y"]) > 6:
+            continue
+        yaw = (v["yaw"] + math.degrees(math.atan2(c[0] - x, z - c[1])) - ahead) % 360
+        look = Look(w, eye, yaw) if r else first
+        there = look.f.sees(P, .4)
+        kept = float((k * there).sum()) if r else 1.0
+        if kept < .8:
+            continue
+        top = float(np.degrees(np.arctan2(P[there, 1] - eye[1], np.hypot(*(P[there][:, [0, 2]] - (x, z)).T))).max()) if there.any() else 0
+        horn = look.horn(yaw)
+        for lens in LONG:
+            most = max(v["pitch"], min(v["pitch"] + 9, 14))
+            for pitch in np.arange(v["pitch"], most + .1, 2.5):
+                if lens < LENS and top - pitch > .42 * lens:  # its top stays in
+                    continue
+                cost = look.seen(yaw, pitch, lens).cost + peak(horn, lens) + .004 * r + .5 * (1 - kept) + .006 * (LENS - lens) + .012 * (pitch - v["pitch"])
+                if cost < best[0]:
+                    left = look.seen(yaw, pitch, lens).cost
+                    best = cost, dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2), yaw=round(yaw, 1), pitch=round(float(pitch), 1), **({"lens": lens} if lens != LENS else {}))
+    return (best[1], left) if best[0] < was - .06 else (v, first.seen(v["yaw"], v["pitch"]).cost)

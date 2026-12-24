@@ -45,7 +45,7 @@ SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel
 
 # what the map says an open place is laid with, and the lands whose squares are laid with small stones where it says nothing
 LAID_WITH = {**dict.fromkeys(("sett", "cobblestone", "unhewn_cobblestone", "cobblestone:flattened", "pebblestone"), COBBLE), **dict.fromkeys(("paving_stones", "stone", "bricks", "brick", "marble", "granite", "tiles"), PAVING),
-             **dict.fromkeys(("asphalt", "concrete", "concrete:plates"), ASPHALT), **dict.fromkeys(("gravel", "fine_gravel", "compacted"), GRAVEL), **dict.fromkeys(("ground", "dirt", "earth", "unpaved"), SOIL), "grass": GRASS, "wood": DECK, "sand": SAND}
+             **dict.fromkeys(("asphalt", "concrete", "concrete:plates"), ASPHALT), **dict.fromkeys(("gravel", "fine_gravel", "compacted"), GRAVEL), **dict.fromkeys(("ground", "dirt", "earth", "unpaved"), SOIL), "grass": GRASS, "wood": DECK, "sand": SAND, "rock": ROCK}
 OPEN = {"pedestrian", "plaza", "marketplace", "parking", "playground", "jetty", "quay"}
 SMALL_STONES = set("IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT".split())
 
@@ -100,7 +100,7 @@ def patchy(w) -> dict | None:
     rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
     grey = float(rock @ np.array([.3, .6, .1]))
     rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .07, .17)  # (never as dark as a shadow, nor as green as what grows about it)
-    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.36)
+    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.25)
 
 
 def width_of(seg) -> float:
@@ -651,7 +651,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)
-            trust = 0.35 if built else .97 if c == SAND else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock)
+            trust = 0.35 if built else .97 if c == SAND or c == ROCK and seen[0] > 1.35 * seen[1] else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock; and nothing but red rock is red)
             if c == ASPHALT and grid.cell < 8:
                 # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
                 base[m] = ALBEDO[c] * np.clip(seen.mean() / .085, .85, 1.35)
@@ -825,6 +825,28 @@ def brow(h: np.ndarray, face: np.ndarray, cell: float, sat: np.ndarray | None = 
         m &= greenness(sat, cell) < .5
     out[m] = np.where(wob[m] > .5, 2, 1)
     return out
+
+
+def domes(ground: np.ndarray, cell: float, wc: np.ndarray) -> np.ndarray:
+    """In a land where it hardly ever rains: what stands high over the plain with bare ground on it and walls round it is rock all over, its top too, and what the land cover takes for grass there
+    is rock of another colour. A dune is as high and as bare, but sand never lies steeper than 34 degrees."""
+    h = ndimage.gaussian_filter(ground, 12 / cell)
+    high = h - ndimage.minimum_filter(h, 2 * round(400 / cell) + 1) > 25
+    out = np.zeros(high.shape, bool)
+    if high.mean() * high.size * cell**2 < 2e4:
+        return out
+    wide = max(3, round(300 / cell))
+    share = lambda m: ndimage.uniform_filter(m.astype(np.float32), wide)
+    all_ = np.maximum(share(high), 1e-3)
+    top = high & (wc != 10) & (share(high & (wc == 60)) > .55 * all_)
+    parts, n = ndimage.label(ndimage.binary_dilation(top, iterations=max(1, round(24 / cell))))
+    if not n:
+        return out
+    gz, gx = np.gradient(h, cell)
+    steep = ndimage.mean(high & (np.hypot(gx, gz) > .85), parts, np.arange(n + 1))
+    steep[0] = 0
+    top &= (steep > .04)[parts]
+    return high & (wc != 10) & ndimage.binary_dilation(top, iterations=max(1, round(90 / cell)))
 
 
 def greenness(sat: np.ndarray, cell: float) -> np.ndarray:

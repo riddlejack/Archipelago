@@ -41,6 +41,7 @@ import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, company, eyes, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
+import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
@@ -161,7 +162,7 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false, lift);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift);
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();

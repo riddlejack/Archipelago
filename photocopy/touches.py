@@ -66,7 +66,7 @@ ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "brick
 PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
 SIDES = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
 LAMPS = ("acorn", "globe", "twin", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
-GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "sand", "grass", "water")  # as mappers call them; "water" is a pool or a canal with built edges, in the place of what the map draws there
+GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "sand", "grass", "rock", "water")  # as mappers call them; "rock" is the living rock, bare, "water" is a pool or a canal with built edges, in the place of what the map draws there
 
 
 def read(folder: Path) -> tuple[list[dict], list[str]]:

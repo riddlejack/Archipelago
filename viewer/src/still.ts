@@ -54,7 +54,7 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
   } else {
     const v = doc.views?.[n('view', 1) - 1];
     if (!v) throw new Error(`this world has ${doc.views?.length ?? 0} views of its own`);
-    p = { position: [v.x, Math.max(v.y, app.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 };
+    p = { position: [v.x, Math.max(v.y, app.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 };
   }
   const [c, s] = [Math.cos(p.yaw * RAD), Math.sin(p.yaw * RAD)], [r, b] = [n('right'), n('back')], x = p.position[0] + c * r - s * b, z = p.position[2] + s * r + c * b;
   const y = w.has('over') ? app.terrain.height(x, z) + n('over') : p.position[1] + n('up');

@@ -20,11 +20,11 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, kerbside, knolls, library, life, necropolis, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, aloft, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
+from .sources import air, aloft, archive, aurora, canopy, climate, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
 
 BUNDLE = 1
 
@@ -159,7 +159,7 @@ def _peaks(w: World, feats) -> list[dict]:
         gx, gz = np.meshgrid(x + t * r, z + t * r)
         y = w.height(gx.ravel(), gz.ravel())
         i = int(y.argmax())
-        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation")))
+        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation"), known=len((f.props.get("names") or {}).get("common") or [])))  # in how many languages it has a name
     return out
 
 
@@ -233,9 +233,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         tops = overture.query("land", fr, far, overture.index(), ("peak", "volcano"))
     except (net.Unavailable, OSError):
         tops = []
+    try:  # does rain or frost shape the rock here, or hardly anything?
+        dry = float(climate.months(fr.lat, fr.lon, 0)["wet"].mean()) < .1
+    except (net.Unavailable, OSError):
+        dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
@@ -350,7 +354,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     w.data["own"] = [str(p) for p in own or []]
     w.data["survey"], w.data["lidar"] = w.ground[0].copy(), (sheets.NAME[flat] if flat else survey.name) if scans[0] is not None else None
-    w.data["scans"] = scans
+    w.data["scans"], w.data["dry"] = scans, dry
     if close.lay(w):
         log("ground close by: " + w.receipt[-1]["detail"])
     x, z = wide.centres()
@@ -358,7 +362,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 
@@ -555,6 +559,9 @@ def _classes(w: World):
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
         k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
+        if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
+            dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
+            k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
             k = _wooded(w, r, k)
             wood = k == surface.FOREST
@@ -644,16 +651,16 @@ def _classes(w: World):
         if r == 0:
             k = water.turfed(w, k)
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
-        k = falls.scoured(w, r, k)
+        k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
             k = embank.dressed(w, k)
-        c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
+        c = geysers.paint(w, r, k, water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
         c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
         for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
-            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel"):
+            if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel", "rock"):
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
                 if m.any():
                     light = c[m] @ np.array([.3, .6, .1], np.float32)
@@ -714,13 +721,17 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     near = w.data["near"]
     far, high = ndimage.distance_transform_edt(~sea) * g.cell, w.ground[0] + w.origin_elevation
     roads = [q for q in near.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
-    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
+    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", []) if not B._on_a_hump(w, q.props, q.geom)]
     drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
     drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
     free = (k == surface.PAVING) & up(cov == 50) & (told := surface.rasterize(drawn, fine) == 0) & up(far < 70)
     w.data["untold"] = told & up(far < 70)
     rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
     lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
+    # (nor does a drawn street go up a rock: what is steeper there than one can walk was never laid, unless it is a stair)
+    stairs_ = surface.rasterize([(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads if q.props.get("class") == "steps"], fine) > 0
+    by_rock = ndimage.distance_transform_edt(k != surface.ROCK) * fine.cell < 6
+    lost |= (k == surface.PAVING) & ~stairs_ & by_rock & up((cov == 50) & (far < 70)) & (ndimage.gaussian_filter(slope, 2.5 / fine.cell) > .45)
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
@@ -821,6 +832,8 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = np.where(built[r] | np.isin(k, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SAND, surface.PITCH, surface.FIELD, surface.SNOW)), 0, wt)
         if r in w.data.get("mole", {}):
             wt[w.data["mole"][r]] = 0
+        if bare := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] != "grass"]:  # somebody has seen what lies there
+            wt[surface.rasterize(bare, g)[tuple(slice(None, None, g.n // n) for n in x.shape)] > 0] = 0
         # it roots in the hollows and gives up where the rock is sheer
         hollow = ndimage.gaussian_filter(w.ground[r], 14 / g.cell) - w.ground[r]
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)
@@ -885,7 +898,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)] + [(q, 1) for q in greatwall.strip(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     # a lodge and its cabins stand among the trees of the wood that was there: only a village plants limes and maples
@@ -1115,7 +1128,7 @@ def _trees(w: World):
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH)) & ~suburb.mown(w, U[:, 0], U[:, 1])
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
-    T = suburb.in_strips(w, T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])])
+    T = suburb.in_strips(w, T[~(falls.struck(w, T[:, 0], T[:, 1], T[:, 3]) | geysers.struck(w, T[:, 0], T[:, 1]))])
     T = T[~_through_floor(w, T)]
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
@@ -1579,6 +1592,12 @@ def _sage(w: World):
 def _covers(w: World):
     """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
     _sage(w)
+    if w.data.get("dry"):
+        bare = [None if c is None else surface.domes(h, q.cell, c) for q, h, c in zip(w.grids, w.ground, w.data["covers"])]
+        if any(m is not None and m.any() for m in bare):
+            w.data["domes"] = bare
+            w.data["covers"] = [c if m is None else np.where(m, np.uint8(60), c) for c, m in zip(w.data["covers"], bare)]
+            w.note("bare rock", "inferred", "WorldCover, elevation", f"{max(m.sum() * q.cell**2 for q, m in zip(w.grids, bare) if m is not None) / 1e6:.1f} square kilometres that stand over the plain are rock to the very top")
     g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
     if cov is None:
         return
@@ -1657,10 +1676,13 @@ def build(w: World, log=None) -> World:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     _courts(w)
+    necropolis.level(w)
     things.lands(w)
     shelf.cut(w)
     falls.plunge(w)
     cliffs.sharpen(w)
+    if np.median(w.data["native"][0]) <= 1.2:
+        w.ground[0] = cliffs.blunt(w.ground[0], w.grids[0].cell, w.data.get("fins"))
     shelf.again(w)
     big, near = bigwall.sort(w.data.get("wall_files") or [])
     strata.bring(w, near)
@@ -1678,6 +1700,7 @@ def build(w: World, log=None) -> World:
     bridges.split(w.data["near"])
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
+    geysers.find(w)
     water.fill(w)
     things.docks(w)
     quays.lay(w)
@@ -1701,7 +1724,9 @@ def build(w: World, log=None) -> World:
     things.faced(w)
     water.stumps(w)
     things.floors(w)
+    greatwall.raised(w)
     _classes(w)
+    greatwall.laid(w)
     apron.even(w)
     log("ground painted")
     column.find(w, log)
@@ -1715,6 +1740,7 @@ def build(w: World, log=None) -> World:
         for r in w.data.get("talus", {}):  # and what fell off them is the same stone
             w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
+    cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
     B.raise_all(w, log)
@@ -1725,7 +1751,7 @@ def build(w: World, log=None) -> World:
         log(f"buildings: {len(w.data['buildings']['facts'])}, {len(w.data['buildings']['index']):,} triangles")
     _trees(w)
     log(f"trees: {len(w.data['trees']):,}")
-    w.data["classes"] = [falls.scoured(w, r, k, True) for r, k in enumerate(w.data["classes"])]
+    w.data["classes"] = [geysers.crusted(w, r, falls.scoured(w, r, k, True)) for r, k in enumerate(w.data["classes"])]
     plants.grow(w)
     life.grow(w)
     _tops(w)

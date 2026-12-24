@@ -52,6 +52,15 @@ def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
     assert across > 2.5 * down  # long down the slope, thin across it
 
 
+def test_a_dry_dome_is_grooved_from_crest_to_foot_and_no_cone_stands_on_the_plain():
+    h = np.clip(1.4 * X, 0, 300).astype(np.float32)  # a plain, a side, a top
+    wet, dry = (summits.fluted(h, COARSE, G, q) - h for q in (False, True))
+    side = (X > 60) & (X < 150)
+    assert np.abs(dry[X < -30]).max() < 1 and np.abs(wet[(X > -30) & (X < 5)]).max() < 3
+    assert dry.max() < .01 and dry[side].min() < -6 and (dry[side] > -1).mean() > .3  # cut in, and nothing stuck on between
+    assert np.abs(np.diff(dry, axis=0))[:, 258:270].mean() > np.abs(np.diff(dry, axis=1))[:, 258:270].mean()  # (long down the slope)
+
+
 def test_gullies_are_the_same_in_every_ring():
     fine = Grid(500, 500)
     a = summits.fluted((1500 + 1.2 * fine.centres()[0]).astype(np.float32), np.full(fine.centres()[0].shape, 30.0, np.float32), fine)
@@ -66,3 +75,31 @@ def test_gullies_are_the_same_in_every_ring():
 def test_gentle_or_well_surveyed_ground_gets_none(lean, native):
     h = (1500 + lean * X).astype(np.float32)
     assert (summits.fluted(h, np.full(h.shape, native, np.float32), G) == h).all()
+
+
+def test_a_far_table_mountain_is_flat_up_to_its_edge_and_a_horn_keeps_its_point():
+    g = Grid(2048, 512)
+    x, z = g.centres()
+    r = np.hypot(x, z)
+    table = (400 / (1 + np.exp((r - 700) / 45))).astype(np.float32)  # as a survey from orbit has it: round at the brink and at the foot
+    horn = np.maximum(900 - 1.3 * r, 0).astype(np.float32)
+    far = np.full_like(table, 30.0)
+    new = summits.brinks(table, far, g)
+    lean = lambda h: np.degrees(np.arctan(np.hypot(*np.gradient(h, g.cell)))).max()
+    assert lean(new) > lean(table) + 6 and abs(new - table).max() < 60
+    assert new[r < 500] == pytest.approx(table[r < 500], abs=3) and new[r > 950] == pytest.approx(table[r > 950], abs=3)
+    top = r < 200
+    assert summits.brinks(horn, far, g)[top] == pytest.approx(horn[top], abs=4)
+    assert summits.brinks(table, np.ones_like(table), g) is table or np.array_equal(summits.brinks(table, np.ones_like(table), g), table)
+
+
+def test_a_wall_askew_to_the_surveys_rows_has_no_row_of_knobs():
+    from photocopy import cliffs
+    g = Grid(1024, 256)
+    x, z = g.centres()
+    out, along = (x + .5 * z) / 1.118, (z - .5 * x) / 1.118
+    wall = np.clip(out * 1.4, -100, 100)
+    knobs = (wall + 10 * np.sin(along * 2 * np.pi / 60) * np.exp(-(out / 50) ** 2)).astype(np.float32)
+    face = (np.abs(out) < 40) & (np.abs(x) < 800) & (np.abs(z) < 800)
+    even = cliffs.plumb(knobs, g.cell, 24, 12.0)
+    assert (even - wall)[face].std() < .45 * (knobs - wall)[face].std()

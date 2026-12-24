@@ -87,6 +87,9 @@ HOUSES = (
       cornice=(.16, .22), pitched=.64, pitch=.26, eaves=.34, gable=.15, sides=.9, balcony=LONG, balconies=.93, chimney=.5, stain=.3, thick=.14, roof="#b07050 #a56a4c #bd7f5c #9a6044 #b98a68", roof_skin=TILE),
     F("venetian house", "#ac6853 #ba7d62 #9f5846 #c28c6c #cea980 #c8b190 #935d4d #d6c1a5", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, thick=.09, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, thick=.09, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
+    # what is left of the towers that great families lived in: sheer rough stone, a small window here and there, the top taken down long ago and tiled over
+    F("tower house", "#b8925c #ae8852 #bf9b66 #a88452", skin=RUBBLE, trim="#b8a27c #ae9670", sash="#5b4030 #4a3a2c", accent="#4a3a2c #5b4030", fh=3.9, gh=4.6, bay=4.2, ww=.85, wh=1.55, sill=1.0, panes=(2, 2), arch=1, surround=LINTEL, reveal=.32, shutters=.1, sides=.4, cornice=(0, 0),
+      pitched=1, kind="hipped", pitch=.3, eaves=.35, chimney=.2, roof="#a56a4c #9a6044 #b07a5a", roof_skin=TILE),
     F("tuscan stone", "#b8a27e #a8936f #c4b08c #9a8664 #d9bd8c #d3b083", skin=RUBBLE, trim="#c9b48c #a88a66", sash="#5b4030 #6f5a44", accent="#5b4030 #35503c #6b4a30", fh=3.0, gh=3.2, bay=3.3, ww=.95, wh=1.45, sill=.85, panes=(2, 2), arch=1, surround=LINTEL, reveal=.28, shutters=.45, cornice=(0, 0), pitched=1, pitch=.34, eaves=.45, gable=.1, chimney=.7, thick=.09, roof="#a56a4c #9a6044 #b07a5a #8e5840", roof_skin=TILE),
     F("apulian white", "#efece4 #f1efe8 #ece8dc #efece4 #e6dcc4", skin=STUCCO, trim="#d8c9a8 #e6dcc4", sash="#5b6f5a #7a5a3a #e8e2d2", accent="#4f6a5a #35608a #7a5a3a", fh=3.4, gh=3.5, bay=3.0, ww=.95, wh=1.75, sill=.3, panes=(2, 2), surround=FRAME, reveal=.28, cornice=(.12, .3), balcony=JULIET, balconies=.6, roof="#cfc8b8 #bdb6a6 #d8d2c4"),
     # --- Spain, Portugal and the islands
@@ -100,6 +103,18 @@ HOUSES = (
     F("tbilisi yard house", "#d9b9ac #c9a0a0 #b9c4cc #9fb0bd #d8cba8 #e0c98f #c9a582 #b7bfa9 #cdb7a3 #ae7058 #d3c6b4", skin=STUCCO, trim="#e6e0d0 #d8cfba #9fb0b4", sash="#5b4030 #e2dac6 #6b4a30", accent="#ece8dc #9fb4c0 #6f8f86 #6b4a30 #ece8dc #7a5a3a", fh=3.1, gh=3.0, bay=2.2, ww=.95, wh=1.9, sill=.55, panes=(2, 3), arch=1, surround=FRAME, reveal=.16,
       band=.2, cornice=(.25, .3), pitched=.97, kind="hipped", pitch=.36, eaves=.5, sides=.15, balcony=TIMBER, balconies=.85, ac=.12, chimney=.3, roof="#8a3f36 #7a4a42 #8f9496 #77797b #a05a42 #94604a", roof_skin=SEAM),
     # --- the big cities between Copenhagen and Ulaanbaatar, where a region's cottages would be out of place
+    # Rome's own: limewash of faded ocher, salmon and cream over tall floors, frames of travertine or painted like it, brown and grey-green shutters
+    F("roman stucco", "#deb27c #e6c598 #dca27e #ecdab8 #e2bd80 #d8946c #e9d3ae #dcb184 #cc8462 #e6c4a8", skin=STUCCO, trim="#e0d6c2 #d6cab4", sash="#5b4a3c #e6e0d2", accent="#6b5a48 #5a4a3c #5f6a5c #857c6c #4f5a4c", fh=3.55, gh=4.5, bay=2.75, ww=1.1, wh=1.9, sill=.8, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.8, band=.35, base=.6, cornice=(.55, .5),
+      pitched=.85, kind="hipped", pitch=.34, eaves=.5, balcony=JULIET, balconies=.2, chimney=.5, shops=.5, roof="#b56c46 #a86040 #bd7850 #9c5a3e", roof_skin=TILE),
+    # Florence and the towns down the Arno: straw, cream and pale yellow, frames and sills of gray sandstone, green or brown shutters, and rafters that reach a meter over the street
+    F("florentine stucco", "#e6d3a4 #ecdfc2 #dfc68e #e9dbb8 #e3cf9e #efe6d0 #d9bd86 #e5d2b2 #dcc9a0", skin=STUCCO, trim="#a59c8a #978f80 #b0a692", sash="#5b4a3c #e6e0d2", accent="#3f5243 #4a5a48 #5b4a3c #35483c", fh=3.6, gh=4.5, bay=2.9, ww=1.05, wh=1.9, sill=.85, panes=(2, 2), surround=FRAME, reveal=.22, shutters=.85, band=.22, base=.5, cornice=(0, 0),
+      pitched=.98, kind="hipped", pitch=.32, eaves=.95, chimney=.5, shops=.5, roof="#b0694a #a56044 #b87654 #985840", roof_skin=TILE),
+    # the town palaces of Italy: a plain broad block, floors half as tall again as those next door, a gable over every window and a cornice that shades the top one
+    F("palazzo", "#d9bf98 #dfc8a8 #d2aa86 #d8b592 #e2d2b6 #cba480 #d8c2a4", skin=STUCCO, trim="#ddd3c0 #d4c9b4", sash="#5b4a3c #4a4038", accent="#4a3a2c #5b4a38", fh=4.5, gh=5.4, bay=3.6, ww=1.35, wh=2.4, sill=.95, panes=(2, 3), surround=HOOD, reveal=.3, shutters=.2, band=.5, base=1.0, cornice=(.95, .9), brackets=True,
+      pitched=.95, kind="hipped", pitch=.3, eaves=.55, chimney=.4, roof="#b56c46 #a86040 #bd7850 #9c5a3e", roof_skin=TILE),
+    # what the bombed cities of Germany were built again with in the 1950s: smooth plaster, wide windows without frames, shops below, a plain tiled roof
+    F("fifties plaster", "#d9d0b8 #cfc6b0 #d6c9a4 #c9c3b6 #dcd6c6 #cdb79a #bfc2b4 #d3bfa6", skin=STUCCO, trim="#d8d1bf #c4bdac", sash="#efece2 #e6e2d6 #6b5a48", accent="#3f4145 #5b4a38 #35503c", fh=2.85, gh=3.7, bay=2.5, ww=1.4, wh=1.4, sill=.85, panes=(2, 1), surround=NONE, reveal=.1, base=.4, cornice=(.12, .2),
+      pitched=1, pitch=.6, eaves=.35, gable=.05, chimney=.6, shops=.55, balcony=SLAB, balconies=.2, stain=.3, roof="#7d4634 #8a4a38 #5c4a42 #4b4d52", roof_skin=TILE),
     F("copenhagen block", "#8c5244 #a5604a #7d463a #c9a56c #d3b27c #dac896 #b98a5a #e0ded4", skin=BRICK, trim="#d8cfba #e6e0d0 #b9b1a0", sash="#efece2 #2f3a34", accent="#22303f #2f4a3a #4a2a22", fh=3.05, gh=3.3, bay=2.2, ww=1.15, wh=1.65, sill=.75, panes=(2, 2), surround=LINTEL, reveal=.1, band=.3, base=.7, cornice=(.25, .35), pitched=1, kind="mansard", pitch=.9, eaves=.25, gable=0, chimney=.9, shops=.4, sides=.1, roof="#8e4a34 #7d4634 #4b4d52 #3f4145", roof_skin=TILE),
     F("oslo block", "#d8c08c #cfa777 #e3d3ac #b9785a #c9b8a0 #a9664c #dcd6c6 #b7a98c #9c4a3a", skin=STUCCO, trim="#ece4cf #dcd2ba", sash="#efeadd #3f4a42 #6b4a30", accent="#2f3a34 #4a3a2c #22303f", fh=3.2, gh=3.6, bay=2.35, ww=1.1, wh=1.75, sill=.75, panes=(2, 2), surround=HOOD, reveal=.14, band=.45, base=.8, cornice=(.4, .5), brackets=True, pitched=1, kind="mansard", pitch=.7, eaves=.2, gable=0, chimney=.85, shops=.4, sides=.1, balcony=SLAB, balconies=.2, roof="#3f4145 #4b4d52 #6b4a40", roof_skin=SLATE),
     F("dutch row house", "#85543f #a57768 #74483a #b99680 #96603f #d2b48a #6a4438", skin=BRICK, trim="#efece2 #e2ddd0", sash="#f2efe7 #f2efe7 #3f4a42", accent="#22303f #2f4a3a #6b2a24 #efece2", fh=2.75, gh=2.75, bay=2.7, ww=1.95, wh=1.5, sill=.65, panes=(2, 1), surround=LINTEL, reveal=.07, base=.2, cornice=(0, 0), pitched=1, pitch=.85, eaves=.35, gable=0, chimney=.85, sides=.15, roof="#8a4a34 #7d4634 #4b4a4c #3f4042 #6a4438", roof_skin=TILE),
@@ -287,6 +302,8 @@ LOCALS = (
     L("the Valais and the Bernese Oberland", "CH", ((45.9, 46.75, 7.0, 8.5),), "walser chalet 6; alpine 1", "walser chalet 3; alpine 3", "walser chalet 1", 0, 0, 4),
     L("the Engadine", "CH", (46.3, 47.0, 9.5, 10.5), "engadine house 5; walser chalet 1", "engadine house 1", "engadine house 1; walser chalet 1", 0, 0, 4),
     L("the towns of the Swiss plain", "CH", ((46.12, 46.60, 5.95, 6.75), (46.70, 47.75, 6.80, 7.55), (46.90, 47.85, 7.35, 8.60), (47.20, 47.75, 8.45, 9.50)), "german house 5; funkis villa 1.5; modern infill 1", "town of the middle 4; gruenderzeit 3; modern infill 2.5", "german house 2; alpine 2", .2, 0, 6),
+    L("the German cities built anew", "DE", ((50.09, 50.15, 8.62, 8.75), (50.91, 50.97, 6.91, 7.00), (51.29, 51.34, 9.45, 9.54), (52.35, 52.40, 9.69, 9.78), (51.49, 51.54, 7.42, 7.51), (51.43, 51.48, 6.97, 7.05), (51.46, 51.50, 7.18, 7.26), (48.88, 48.91, 8.68, 8.73),
+      (48.76, 48.80, 9.15, 9.21), (49.13, 49.155, 9.20, 9.24), (49.47, 49.51, 8.44, 8.50), (51.03, 51.06, 13.71, 13.77), (52.11, 52.15, 11.61, 11.67)), "fifties plaster 5; german house 1.5; gruenderzeit 1.5", "fifties plaster 5; gruenderzeit 2.5; modern infill 1.5; panel slab .5", "german house 1", 0, 0, 8),
     L("the brick north of Germany", "DE", ((52.6, 55.1, 6.6, 12.6), (51.4, 52.6, 5.9, 8.2)), "german house 4; dutch row house 3; forest cottage 1.5", "gruenderzeit 5; copenhagen block 2; postwar brick 1.5; modern infill 1", "german house 2; dutch row house 1; half timbered 1", .3, 0, 5),
     L("the half timbered towns of Germany", "DE", ((49.2, 52.2, 8.2, 11.5),), "german house 4; half timbered 3", "town of the middle 2; half timbered 3; gruenderzeit 3", "german house 2; half timbered 1", 0.4, 7.0),
     L("the old towns between the Elbe and the Danube", "CZ SK PL HU LT LV EE SI", (), "german house 5; town of the middle 1", "town of the middle 4; gruenderzeit 4; panel slab 1", "german house 1", 0.5, 9.0),
@@ -295,6 +312,8 @@ LOCALS = (
     L("the Ligurian coast", "IT", ((43.95, 44.55, 8.35, 9.95), (43.75, 44.1, 7.5, 8.35)), "ligurian tower 4; ligurian tiled 4; italian stucco 1", "ligurian tower 1; ligurian tiled 1", "ligurian tower 1; ligurian tiled 2; italian stucco 2; stone village 1", 0, 5.6, 6),
     L("Burano", "IT", (45.480, 45.490, 12.405, 12.425), "burano house 1", "burano house 1", "", 0, 5.0, 3),
     L("Venice", "IT", (45.35, 45.60, 12.2, 12.6), "venetian house 1", "venetian house 1", "venetian house 1", 0, 8.0, 5),
+    L("Rome", "IT", (41.79, 42.0, 12.36, 12.62), "roman stucco 1", "roman stucco 8; apartment tower 1; modern infill .5", "italian stucco 2; stone village 1", 0, 0, 7),
+    L("Florence and the lower Arno", "IT", (43.65, 43.97, 10.25, 11.36), "florentine stucco 5; tuscan stone 1.2", "florentine stucco 9; tuscan stone .7", "tuscan stone 2; florentine stucco 1", 0, 0, 7),
     L("Tuscany and Umbria", "IT", (42.3, 44.1, 9.9, 13.0), "tuscan stone 5; italian stucco 3", "italian stucco 4; tuscan stone 2", "tuscan stone 1", 0, 7.0, 5),
     L("Apulia and the white south", "IT MT", ((39.7, 41.95, 16.0, 18.6), (35.7, 36.2, 14.1, 14.7)), "apulian white 5; stone village 1", "apulian white 5; modern infill .5", "apulian white 2; stone village 1", 0, 6.0, 4),
     L("the towns of Italy's south", "IT", (36.0, 41.3, 8.0, 18.6), "italian stucco 5; stone village 1.5; aegean block 1", "italian stucco 8; aegean block 2; modern infill .3", "stone village 1; italian stucco 1", 0, 0, 7, tall="sunny tower 1"),
@@ -561,6 +580,7 @@ def counted(home: Local, c: Counted) -> Local:
     return replace(home, low=c.lean(home.low, "house", most), high=c.lean(home.high, "flats", most), lone=c.lean(home.lone, "house", most))
 
 
+PALACE = re.compile(r"\b(palaz|palác|palac|palais|palast|paleis|palau|paço|pałac|casa d|ca')", re.I)  # one house, however long
 WORKS = re.compile(r"\b(brew ?house|brewery|warehouse|wharf|granary|malt ?house|maltings|cannery|cotton mill|flour mill|roller mill|pakhuis|speicher)\b|speicher$", re.I)
 BRICKED = {"GB", "IE", "US", "CA", "NL", "BE", "DE", "DK", "SE", "NO", "PL", "AU", "NZ"}
 
@@ -590,7 +610,7 @@ def plots(raw: list[tuple], home: Local, read: dict) -> list[tuple]:
     joined = np.bincount(pairs[0], minlength=len(raw)) > 1
     for (p, poly, near, xy), touches in zip(raw, joined):
         c, s, high = p.get("class"), p.get("subtype"), p.get("height") or (p.get("num_floors") or 0) * 3.1
-        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding")
+        whole = c in fa.HOLY | fa.CIVIC | fa.SHED | {"school", "hospital", "hotel", "office", "retail"} or s in ("civic", "religious", "industrial", "agricultural", "education", "medical", "outbuilding") or bool(PALACE.search((p.get("names") or {}).get("primary") or ""))
         if whole or p.get("castle") or p.get("works") or high > 22 or p["id"] in read or p.get("look") or p.get("what") or p.get("part") or poly.area < 11 * home.plot or poly.area > 6000 or (not near and math.hypot(poly.centroid.x, poly.centroid.y) > 1500):
             out.append((p, poly, near, xy))
             continue

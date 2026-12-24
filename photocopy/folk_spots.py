@@ -19,8 +19,8 @@ import shapely.ops
 from scipy import ndimage
 
 from . import folk_tables as T
-from . import crush, gatherings, surface, things
-from .surface import ASPHALT, BED, FIELD, PITCH, SAND, SNOW
+from . import crush, gatherings, geysers, surface, things
+from .surface import ASPHALT, BED, FIELD, PITCH, ROCK, SAND, SNOW
 
 MOST = 250  # spots a world may carry
 CORNERS = 24
@@ -49,6 +49,8 @@ class Ground:
         self.map = w.data.get("near") or {}
         k = w.data["classes"][0]
         self.k = k = k[::2, ::2] if k.shape[0] == 2 * n else k
+        if (crust := geysers.bare(w, n)) is not None:  # (sinter is laid as sand is, but it is no beach)
+            self.k = k = np.where(crust & (k == SAND), ROCK, k)
         # houses: as they were built, or as the map draws them
         foot = [(q, 1) for q, _, near in w.data.get("footprints", []) if near] or [(f.geom, 1) for f in self.map.get("building", []) if f.props.get("class") not in ("roof", "carport") and f.props.get("subtype") != "roof"]
         self.houses = [q for q, _ in foot]
@@ -96,6 +98,8 @@ class Ground:
         self.open = self.reach & ~self.road & ~self.trunk & ~self.bar & (self.slope < .42) & (~self.wet | self.ice)
         x, z = g.centres()
         self.open &= g.contains(x, z, RIM)
+        if w.data.get("springs"):
+            self.open &= ~geysers.scalding(w, x, z)
         self.x, self.z = x, z
         self.wall, (self.wi, self.wj) = ndimage.distance_transform_edt(~self.built, return_indices=True) if self.built.any() else (np.full((n, n), 999.), np.zeros((2, n, n), int))
         self.off = ndimage.distance_transform_edt(self.open)  # room to every side
@@ -1203,6 +1207,17 @@ def sights(L, S, p, a, P):
             if len(line) > 5:
                 queued += 1
                 S.put("queue", len(line) * .7 * p.out, "sights", 1.2, at=line, name=f.name)
+    # whoever has come to see a geyser waits for it in a ring, as near as the ropes let them
+    if (v := geysers.main(L.w)) and v["high"] >= 8:
+        n, far, at = 46 * (.15 + p.strangers) * p.out * p.sights * (1.3 if p.rest else 1), float(np.clip(1.1 * v["high"], 14, 80)), []
+        for i in range(90):
+            a = i * 2.39996 + p.rng.normal(0, .05)
+            x, z = v["x"] + math.sin(a) * (far + abs(p.rng.normal(0, 1.6))), v["z"] - math.cos(a) * (far + abs(p.rng.normal(0, 1.6)))
+            if L.ok(x, z) and all(math.hypot(x - q[0], z - q[1]) > .7 for q in at):
+                at.append((x, z, _yaw(v["x"] - x, v["z"] - z) + p.rng.normal(0, .12)))
+        k = len(at) // 3
+        S.put("photo", min(n * .3, k), "sights", 2, at=at[:k], name=v["name"])
+        S.put("look", min(n * .7, len(at) - k), "sights", 2, at=at[k:], name=v["name"])
     # where the land itself is the sight: the best views near a road or path
     if p.town < .3 and L.way.any():
         away = ndimage.distance_transform_edt(~L.way) * L.g.cell

@@ -154,8 +154,9 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
     // by the kerb of a town: a line now and then, and where one may not stop
     if (q.town && !deck && big && DRIVEN.has(x[0][2]) && DRIVEN.has(x[x.length - 1][2]) && luck(q, 16) < look.edge_town[5]) for (const v of [a + 0.45, z - 0.45]) P.along(q, open, v, look.edge_town[4], look.edge_town[0], look.edge_town[1] === 'dash' ? [look.edge_town[2], look.edge_town[3]] : null, old);
     const [colour, k, where, share] = look.no_parking ?? ['none', 'none', 'none', 0];
-    if (where === 'road' && share && q.kerbed && !deck && (k === 'double' || luck(q, 17) < share * (big ? 1.3 : 0.8))) {
-      const spans = luck(q, 17) < share * (big ? 1.3 : 0.8) ? open : open.flatMap(([b, c]): [number, number][] => (c - b > 14 ? [...(b > 1 ? [[b, b + 6] as [number, number]] : []), ...(c < q.line.length - 1 ? [[c - 6, c] as [number, number]] : [])] : []));
+    const often = k === 'double' && q.roads.some(({ r }) => r.full) ? 0.95 : share * (big ? 1.3 : 0.8); // (a street of shops has them from end to end)
+    if (where === 'road' && share && q.kerbed && !deck && (k === 'double' || luck(q, 17) < often)) {
+      const spans = luck(q, 17) < often ? open : open.flatMap(([b, c]): [number, number][] => (c - b > 14 ? [...(b > 1 ? [[b, b + 6] as [number, number]] : []), ...(c < q.line.length - 1 ? [[c - 6, c] as [number, number]] : [])] : []));
       for (const [r, v, e] of [[x[0], a, 1], [x[x.length - 1], z, -1]] as [Strip, number, number][]) if (!PARKED.has(r[2]) || spans !== open) for (const o of k === 'double' ? [0.25, 0.43] : [0.25]) P.along(q, spans, v + e * o, 0.075, colour, k === 'dash' ? [1, 1] : null, old * 0.8);
     }
     // lanes with a colour of their own, and what is written on them

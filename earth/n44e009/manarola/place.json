@@ -5,7 +5,7 @@
   "within": 700,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [44.107368, 9.726024], "bearing": 151.5, "tilt": 5.5, "up": 18.4, "when": "2026-05-17T16:30"},
+  "view": {"at": [44.107368, 9.726024], "bearing": 146, "tilt": 2.5, "up": 18.4, "when": "2026-05-17T16:30"},
   "touches": [
     {"fact": "beds", "value": [76, 315], "why": "the beds stand nearly upright and lean to the north-west in photos of the harbor rocks"},
     {"fact": "rock", "value": "turbidite", "why": "the sandstone and shale beds of the Cinque Terre, plain in every photo of the harbor"},

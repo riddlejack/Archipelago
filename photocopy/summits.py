@@ -16,6 +16,8 @@ from scipy import ndimage
 COARSE = 20.0  # metres between a survey's points, from which on it can miss a summit
 LEAST, MOST = 15.0, 170.0  # metres that are missing: less is the survey's usual error, and more a slip of somebody's pen
 ABOUT = 200.0  # metres in which the survey's own top of that mountain is looked for
+ASTRAY = 18.0  # metres: how far to one side the brink of a wall may stand from where such a survey has it
+BROAD = 24.0  # and how small a step in a wall it can know of
 
 
 @dataclass
@@ -85,9 +87,55 @@ def put_back(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn]) -> np.n
     return h
 
 
-def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
+def brinks(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
+    """The brink of a high wall, and its foot. Points thirty metres apart straddle both, so a table mountain comes out round like a loaf. Where the ground is as steep as rock stands, what lies over
+    the middle of a face moves out toward the drop and what lies under it moves back in, by no more than the survey can be wrong by: the face is steeper, the tops are flat up to their edge.
+    (Near by, cliffs.sharpen does it.)"""
+    coarse = native >= COARSE
+    if not coarse.any() or not 6 <= grid.cell <= 10:
+        return h
+    cell = grid.cell
+    f = ndimage.gaussian_filter(h, 10 / cell)
+    gz, gx = np.gradient(f, cell)
+    much = np.clip((np.hypot(gx, gz) - .8) / .45, 0, 1) * coarse
+    if not much.any():
+        return h
+    k = 2 * round(30 / cell) + 1
+    much = ndimage.gaussian_filter(ndimage.maximum_filter(much.astype(np.float32), k), 12 / cell)
+    # only between a wall and what lies level over it or under it: a horn has no such top, and would lose its point
+    lean = np.hypot(gx, gz)
+    level = ndimage.gaussian_filter((lean < .5).astype(np.float32), 16 / cell)
+    j, i = np.nonzero(much > .02)
+    ux, uz = (v[j, i] / np.maximum(lean[j, i], 1e-3) / cell for v in (gx, gz))
+    sill = np.zeros((2, *h.shape), np.float32)
+    for q, far in enumerate((1, -1)):
+        sill[q, j, i] = np.max([ndimage.map_coordinates(level, (j + far * r * uz, i + far * r * ux), order=1, mode="nearest") for r in (25, 50, 75)], 0)
+        sill[q] = np.clip((ndimage.gaussian_filter(sill[q], 12 / cell) - .3) / .3, 0, 1)
+    out = h.copy()
+    for box in ndimage.find_objects(ndimage.label(ndimage.binary_dilation(much > .02, iterations=3))[0]):
+        q, m, over, under = h[box].astype(np.float32), much[box], sill[0][box], sill[1][box]
+        if min(q.shape) < 5:
+            continue
+        s = .4
+        for _ in range(round(ASTRAY / (s * cell))):
+            a = ndimage.gaussian_filter(q, BROAD / cell)
+            y, x = np.gradient(a)
+            yy, yx = np.gradient(y)
+            bend = (np.gradient(x, axis=1) * x * x + 2 * yx * x * y + yy * y * y) / (x * x + y * y + 1e-3)
+            p = np.pad(q, 1, mode="edge")
+            w, e, n, l = (p[1:-1, :-2] - q, p[1:-1, 2:] - q, p[:-2, 1:-1] - q, p[2:, 1:-1] - q)
+            up = np.hypot(np.maximum(np.maximum(w, e), 0), np.maximum(np.maximum(n, l), 0))
+            down = np.hypot(np.minimum(np.minimum(w, e), 0), np.minimum(np.minimum(n, l), 0))
+            way = np.clip(bend / .15, -1, 1)  # under nought: it bows out, so it lies over the face's middle
+            q = q + s * m * (np.maximum(-way, 0) * up * over - np.maximum(way, 0) * down * under)
+        out[box] = np.where(m > 0, q, out[box])
+    return out.astype(h.dtype)
+
+
+def fluted(h: np.ndarray, native: np.ndarray, grid, dry: bool = False) -> np.ndarray:
     """The ribs and gullies of a steep mountainside, which points thirty metres apart have ironed out. Rain and falling stones wear them straight down the slope, so a noise is drawn out along
-    the way the ground falls: what is thin across a slope is long down it, and bends as the slope does. The mean height stays what was surveyed."""
+    the way the ground falls: what is thin across a slope is long down it, and bends as the slope does. The mean height stays what was surveyed. In a `dry` land no frost breaks the rock: there rare floods have worn grooves into one smooth skin, and each runs from
+    the crest to the foot."""
     coarse = native >= COARSE
     if not coarse.any() or grid.cell > 10:
         return h
@@ -99,6 +147,9 @@ def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
     gz, gx = np.gradient(f, cell)
     steep = np.hypot(gx, gz)
     much = np.clip((steep - .65) / .5, 0, 1) * coarse[::k, ::k][:n, :n]
+    # (at its foot a rib begins, it doesn't stand there: full height down there made a loose cone of each on the plain)
+    r = 2 * round(60 / cell) + 1
+    much *= np.clip((f - ndimage.minimum_filter(f, r)) / 32 - .1, 0, 1)
     j, i = np.nonzero(much > 0)
     if not len(j):
         return h
@@ -115,22 +166,41 @@ def fluted(h: np.ndarray, native: np.ndarray, grid) -> np.ndarray:
         return (t[ib, ia] * (1 - a) + t[ib, ja] * a) * (1 - b) + (t[jb, ia] * (1 - a) + t[jb, ja] * a) * b
 
     wide, thin = np.zeros(len(j), np.float32), np.zeros(len(j), np.float32)
-    step, sums = 14.0, 0
+    step, long = 14.0, 20 if dry else 9
     for way in (1, -1):
         x, z = (x0 + i * cell).astype(np.float32), (z0 + j * cell).astype(np.float32)
-        for m in range(9):
+        for m in range(long):
             if m or way > 0:
-                wide += noise(tile[0], x, z, 46.0)
-                if m < 6:
+                wide += noise(tile[0], x, z, 105.0 if dry else 46.0)
+                if m < long * 2 // 3:
                     thin += noise(tile[1], x, z, 19.0)
-                sums += 1
             c, r = np.clip(((x - x0) / cell + .5).astype(np.int32), 0, n - 1), np.clip(((z - z0) / cell + .5).astype(np.int32), 0, n - 1)
             x, z = x + way * step * ux[r, c], z + way * step * uz[r, c]
     some = noise(tile[1], (x0 + i * cell) + 999, z0 + j * cell, 310.0) + .5  # deep here, hardly there
     wide, thin = np.abs(wide / max(wide.std(), 1e-6)), np.abs(thin / max(thin.std(), 1e-6))  # sharp where it is least: a gully; the ribs between are round
     d = np.zeros((n, n), np.float32)
-    d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
+    if dry:  # cut in, one here and one there, and nothing stuck on between them
+        d[j, i] = -much[j, i] * ((9 + 20 * some) * np.clip(1 - wide / .85, 0, 1) + (1 + 3 * some) * np.clip(1 - thin / .5, 0, 1))
+    else:
+        d[j, i] = much[j, i] * (.35 + 1.3 * some) * (9 * (np.minimum(wide, 1.8) - .77) + 3.2 * (np.minimum(thin, 1.8) - .77))
     if k > 1:
         d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
         d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])
     return h + d.astype(h.dtype)
+
+
+def worn(h: np.ndarray, native: np.ndarray, grid, horns: list[Horn], dry: bool) -> np.ndarray:
+    """What such a survey makes of steep ground, mended. First goes what it adds: along a wall that runs askew to its rows it has a row of knobs, as far apart as its points. Then comes back
+    what it rounds off: summits, brinks and gullies. (A dome of the desert is round.)"""
+    if grid.cell <= 10 and (coarse := native >= COARSE).any():
+        from . import cliffs
+        k = max(1, round(8 / grid.cell))
+        n = grid.n // k
+        low = h[:n * k, :n * k].reshape(n, k, n, k).mean((1, 3)) if k > 1 else h
+        d = (cliffs.plumb(low, grid.cell * k, round(1000 / (grid.cell * k) ** 2) + 8, 12.0) - low).astype(np.float32)
+        if k > 1:
+            d = ndimage.zoom(d, k, order=1, mode="nearest", grid_mode=True)
+            d = np.pad(d, [(0, grid.n - d.shape[0]), (0, grid.n - d.shape[1])])
+        h = np.where(coarse, h + d, h).astype(h.dtype)
+    h = put_back(h, native, grid, horns)
+    return fluted(h if dry else brinks(h, native, grid), native, grid, dry)
