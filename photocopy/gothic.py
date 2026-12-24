@@ -79,6 +79,7 @@ class Scheme:
     style: dict = field(default_factory=dict)
     choir: tuple | None = None  # one built after the nave, higher or broader: (its steps, its eave, its ridge)
     plain: bool = False  # its nave is older than flying arches
+    low: float = -.6  # how far down its walls go: on a hill to the lowest ground
     under: object = None  # its outline on the ground, where only that was known
     helm: float = 0.0  # the tip of a steep roof of slate on the lantern, out of which the fleche grows
 
@@ -363,12 +364,12 @@ def guess(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
     return Scheme(c, e, at, long, half, eave, ridge, steps, (x, w, *top), [], steps[0][0], 5.0, fleche, lantern, square, chapels, style, choir=choir, plain=bool(low), helm=helm or 0.0)
 
 
-def _ground(w, poly) -> float:
+def _ground(w, poly, share: float = 80) -> float:
     """The floor of a church on a hill: on the top of it, whatever its middle does."""
     b = poly.bounds
     X, Z = np.meshgrid(np.linspace(b[0], b[2], 24), np.linspace(b[1], b[3], 24))
     on = shapely.contains_xy(poly, X, Z)
-    return float(np.percentile(w.height(X[on], Z[on]), 80)) if on.any() else 0.0
+    return float(np.percentile(w.height(X[on], Z[on]), share)) if on.any() else 0.0
 
 
 # ------------------------------------------------------------------------------------------------ the mason's yard
@@ -580,7 +581,7 @@ def _pier(M, S, u, v, way, y1, long=2.9, thick=1.15, fine=True):
     way = np.array(way, float) / math.hypot(*way)
     side = np.array([-way[1], way[0]])
     q = np.array([u, v])
-    for k, (y0, yt, reach) in enumerate(((-.6, y1 * .42, long + .9), (y1 * .42, y1 * .76, long + .35), (y1 * .76, y1, long))):
+    for k, (y0, yt, reach) in enumerate(((S.low, y1 * .42, long + .9), (y1 * .42, y1 * .76, long + .35), (y1 * .76, y1, long))):
         A, B = q + way * reach - side * thick / 2, q + way * reach + side * thick / 2
         W = Wall(M, S, A, B)
         if W.n @ (S.e * way[0] + np.array([-S.e[1], S.e[0]]) * way[1]) < 0:
@@ -644,7 +645,7 @@ def body(M, S: Scheme, fine: bool) -> None:
             # aisles, each lower one outside the next
             if two:
                 _bayed(M, S, *run(inner), low - .5, high, n, bay * .50, low + 2.4, high - 1.3, 2, .6, fine=fine, rail_=False)
-            _bayed(M, S, *run(wa), -.6, low if two else high, n, bay * .62, min(2.6, low * .22), (low if two else high) - 1.5, 3 if two else 2, .7, fine=fine, gable=2.6 if fine and S.style.get("front") != "spire" else 0)
+            _bayed(M, S, *run(wa), S.low, low if two else high, n, bay * .62, min(2.6, low * .22), (low if two else high) - 1.5, 3 if two else 2, .7, fine=fine, gable=2.6 if fine and S.style.get("front") != "spire" else 0)
             _lean(M, S, a, b, s, inner, h, high, high + lean)
             if two:
                 _deck(M, S, a, b, s, wa, inner, low)
@@ -664,7 +665,7 @@ def body(M, S: Scheme, fine: bool) -> None:
         if r > S.wide + .3:
             for p, q in (((u0, -r), (u0, -S.wide + .5)), ((u0, S.wide - .5), (u0, r))):
                 W = Wall(M, S, p, q)
-                W.plate(shapely.box(0, -.6, r - S.wide + .5, top + (0 if r == wa and two else lean * .3)), 0, -.7, BLANK)
+                W.plate(shapely.box(0, S.low, r - S.wide + .5, top + (0 if r == wa and two else lean * .3)), 0, -.7, BLANK)
     if S.square:
         return _flat_east(M, S, fine)
     # the apse, and round it the ambulatory and what lies beyond
@@ -675,7 +676,7 @@ def body(M, S: Scheme, fine: bool) -> None:
         _bayed(M, S, p, q, high - 1, eave, 1, 9, sill, eave - 1.5, 2, fine=fine)
     m = k + 2 if inner < 14 else k + 4
     m = m if fine else k
-    for r, y0, y1, ys, many in ([(inner, low - .5, high, low + 2.4, 2)] if two else []) + [(wa, -.6, low if two else high, 2.6, 2)]:
+    for r, y0, y1, ys, many in ([(inner, low - .5, high, low + 2.4, 2)] if two else []) + [(wa, S.low, low if two else high, 2.6, 2)]:
         Q = _ring(r, uc, m)
         for p, q in zip(Q, Q[1:]):
             _bayed(M, S, p, q, y0, y1, 1, 5.2, ys, y1 - 1.5, many, .7, fine=fine, rail_=not two or r == wa)
@@ -697,7 +698,7 @@ def body(M, S: Scheme, fine: bool) -> None:
         t = math.atan2(v, u - uc)
         Q = [(u + r * math.cos(a), v + r * math.sin(a)) for a in np.linspace(t + 2.1, t - 2.1, 8)]
         for p, q in zip(Q, Q[1:]):
-            _bayed(M, S, p, q, -.6, y, 1, 3.0, 3.0, y - 1.6, 2, .5, fine=fine, rail_=False)
+            _bayed(M, S, p, q, S.low, y, 1, 3.0, 3.0, y - 1.6, 2, .5, fine=fine, rail_=False)
         apex = (u, v)
         for p, q in zip(Q, Q[1:]):
             _slope(M, S, [(p, y), (q, y), (apex, y + r * .9)])
@@ -716,7 +717,7 @@ def _flat_east(M, S, fine):
     wa, high = steps[0][0], steps[-1][1]
     W = Wall(M, S, (u, h), (u, -h))
     big = (h, 1.62 * h, eave * .14, eave + (ridge - eave) * .16)
-    face = shapely.Polygon([(0, -.6), (2 * h, -.6), (2 * h, eave), (h, ridge + 1.2), (0, eave)])
+    face = shapely.Polygon([(0, S.low), (2 * h, S.low), (2 * h, eave), (h, ridge + 1.2), (0, eave)])
     W.plate(face.difference(lancet(*big, 12)), 0, -1.0, BLANK)
     window(W, *big, many=6, deep=1.0)
     for x in np.linspace(.04, .94, 12) if fine else ():
@@ -725,7 +726,7 @@ def _flat_east(M, S, fine):
     flower(M, W.P(h, 0, -.3)[::2], S.y + ridge + 1, 2.4)
     for s in (1, -1):
         p, q = ((u, s * wa), (u, s * h)) if s > 0 else ((u, s * h), (u, s * wa))
-        _bayed(M, S, p, q, -.6, high, max(1, round((wa - h) / 7)), 3.6, high * .2, high - 1.6, 3, .8, fine=fine)
+        _bayed(M, S, p, q, S.low, high, max(1, round((wa - h) / 7)), 3.6, high * .2, high - 1.6, 3, .8, fine=fine)
         for v in (h, wa):
             top = eave if v == h else high
             _pier(M, S, u - 1.6, s * v, (1, 0), top, 2.6, fine=fine)
@@ -1003,7 +1004,7 @@ def front(M, S: Scheme, fine: bool) -> None:
         big = (W2 / 2, mid * .62, t2 + 1.5, t3 - 2)
         holes.append(lancet(*big))
     holes += [lancet(*q) for q in side]
-    wall = shapely.box(0, -.6, W2, t3)
+    wall = shapely.box(0, S.low, W2, t3)
     for x0, x1 in ((0, tw), (tw, W2 - tw), (W2 - tw, W2)):
         W.plate(wall.intersection(shapely.box(x0, -1, x1, t3)).difference(shapely.union_all(holes)), 0, -.9, BLANK)
     for i, (x, w, h) in enumerate(zip(xs, pw, ph)):
@@ -1054,7 +1055,7 @@ def front(M, S: Scheme, fine: bool) -> None:
     # four piers climb the front from the ground to the towers
     for x in (1.0, tw, W2 - tw, W2 - 1.0):
         w = 1.0 if x in (1.0, W2 - 1.0) else 1.15
-        for y0_, y1_, z in ((-.6, t1, 2.3), (t1, t2, 1.9), (t2, t3 + (0 if kind == "tier" else 1.5), 1.5)):
+        for y0_, y1_, z in ((S.low, t1, 2.3), (t1, t2, 1.9), (t2, t3 + (0 if kind == "tier" else 1.5), 1.5)):
             W.box(x - w, x + w, y0_, y1_, 0, z, BLANK, top=.9 if y1_ != t1 else .2)
             W.box(x - w - .08, x + w + .08, y1_ - .4, y1_ - .1, 0, z + .1, TRIM)
             if kind != "tier" and fine:
@@ -1070,10 +1071,10 @@ def front(M, S: Scheme, fine: bool) -> None:
     top = t3 if kind != "tier" else t3 + gal * .20 + .5
     for s in (1, -1):
         p, q = ((0, s * wide), (S.deep, s * wide)) if s > 0 else ((S.deep, s * wide), (0, s * wide))
-        _bayed(M, S, p, q, -.6, t3, 1, tw * .3, t2, t3 - 3, 2, .8, fine=fine, rail_=False)
+        _bayed(M, S, p, q, S.low, t3, 1, tw * .3, t2, t3 - 3, 2, .8, fine=fine, rail_=False)
         A = Wall(M, S, p, q)
         for x in (1.0, A.L - 1.0):
-            A.box(x - 1, x + 1, -.6, t3, 0, 1.6, BLANK, top=1.0)
+            A.box(x - 1, x + 1, S.low, t3, 0, 1.6, BLANK, top=1.0)
     B = Wall(M, S, (S.deep, wide), (S.deep, -wide))
     B.flat(shapely.box(0, S.steps[0][1], B.L, t3), 0, BLANK)
     if S.towers and max(y0, top) > t3 + .1:  # the towers' own stumps, behind the gallery
@@ -1100,7 +1101,7 @@ def arms(M, S: Scheme, fine: bool) -> None:
         ph = min(eave * .30, 11)
         cl0, cl1 = cy - r * 1.18 - eave * .14, cy - r * 1.22
         holes = [lancet(c, W.L * .44, -.7, ph, 9), shapely.Point(c, cy).buffer(r * 1.17, quad_segs=12), shapely.box(1.6, cl0, W.L - 1.6, cl1)]
-        W.plate(shapely.box(0, -.6, W.L, eave).difference(shapely.union_all(holes)), 0, -.9, BLANK)
+        W.plate(shapely.box(0, S.low, W.L, eave).difference(shapely.union_all(holes)), 0, -.9, BLANK)
         portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17, side=True)
         rose(W, c, cy, r, fine=fine, petals=12)
         W.flat(shapely.box(1.6, cl0, W.L - 1.6, cl1), -.88, GLASS)
@@ -1121,7 +1122,7 @@ def arms(M, S: Scheme, fine: bool) -> None:
                     leaf(M, G.P(G.L / 2 + q * (G.L / 2 + .3) * (1 - k), 0, 0)[::2], S.y + eave + (ridge + 1.2 - eave) * k, .75, G.d * q)
         flower(M, G.P(G.L / 2, 0, -.2)[::2], S.y + ridge + 1, 2.6)
         for x in (.9, W.L - .9):
-            for y0, y1, z in ((-.6, eave * .45, 2.4), (eave * .45, eave * .8, 1.9), (eave * .8, eave + .6, 1.4)):
+            for y0, y1, z in ((S.low, eave * .45, 2.4), (eave * .45, eave * .8, 1.9), (eave * .8, eave + .6, 1.4)):
                 W.box(x - 1.1, x + 1.1, y0, y1, -.4, z, BLANK, top=.9)
                 if fine:
                     blind(W, x - .95, x + .95, max(y0, 0) + 1.6, y1 - 1.5, z, .95, .1)
@@ -1136,7 +1137,7 @@ def arms(M, S: Scheme, fine: bool) -> None:
             if l > S.steps[0][0] + .8:
                 a = (u + e * w, s * S.steps[0][0])
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
-                _bayed(M, S, p, q, -.6, high, 1, 3.0, 3, high - 2, 2, fine=fine, crown=False)
+                _bayed(M, S, p, q, S.low, high, 1, 3.0, 3, high - 2, 2, fine=fine, crown=False)
 
 
 def fleche(M, S: Scheme, fine: bool) -> None:
@@ -1258,6 +1259,7 @@ def find(w, p: dict, poly, parts, at: float | None) -> Scheme | None:
         S = guess(p, poly, parts, max(at, _ground(w, poly)), style | {"front": "gable", "rose": 0, "lead": "#5f666c"})
         if S:
             S.under = poly
+            S.low = float(np.clip(_ground(w, poly.buffer(1.5), 3) - S.y - 1, -24, -.6))
         return S
     spires = bool(S.towers) and all(t.tip > t.top + 12 for t in S.towers)
     S.style.update(front="spire" if spires else "gable", rose=0 if spires or lat > 50.8 else 5.0)
