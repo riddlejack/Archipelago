@@ -176,6 +176,7 @@ def _seed(s) -> float:
 
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
+SUNK = .12  # how far under the road's edge a kerb that ends is let into the ground: no end of one is to be seen
 LOW = .2  # the coping that holds a bed, hardly higher than the kerb it goes on from
 BAND = .45  # metres of concrete that a brick street ends in
 ACROSS = 9.0  # instead of an angle: the courses run square to the way
@@ -326,6 +327,16 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 wall[d < wide + .1] = 0
             lawn = good & grass[i] & ~walled  # the kerb alone, and what is mown begins behind it
             good &= (wide > .45) | walled | lawn
+            if walled.any() and not good.all():  # the coping runs on past a gap of a step or two, where the bed does
+                turn = -int(np.argmax(walled))
+                on, own_ = np.roll(good, turn), np.roll(walled, turn)
+                at_ = np.unwrap(np.roll(s, turn), period=ring.length)
+                gap, count_ = ndimage.label(~on)
+                for k_ in range(1, count_ + 1):
+                    g = np.flatnonzero(gap == k_)
+                    if g[-1] + 1 < n and own_[g[0] - 1] and own_[g[-1] + 1] and at_[g[-1] + 1] - at_[g[0] - 1] < 3.5:
+                        on[g] = own_[g] = True
+                good, walled = np.roll(on, -turn), np.roll(own_, -turn)
             wide[walled], wall[walled] = .3, 0
             wide[lawn], wall[lawn] = .2, suburb.KERB
             high = np.where(walled, LOW, h.high)
@@ -344,7 +355,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 along -= along[0]
                 hi = high[q]
                 if not good.all():  # it runs out into the ground at its ends
-                    hi = hi * np.clip(np.minimum(along, along[::-1]) / 2 + .1, 0, 1)
+                    f = np.clip(np.minimum(along, along[-1] - along) / 2, 0, 1)
+                    hi = hi * f - SUNK * (1 - f)
                 P.append(np.column_stack([at[q], out[q], wide[q], hi, along, wall[q]]))
                 road = plan.roads[int(np.bincount(i[q]).argmax())]
                 u = _seed(road)

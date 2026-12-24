@@ -85,6 +85,8 @@ def settle(w, B) -> None:
     b.more |= {"water": water, "on": np.abs(a) < SPAN / 2, "breaks": tuple(b.s), "mid": -float(a[0]), "banks": (left[-1][2], right[-1][2])}
     b.strips = [(-11.0, -8.0, 0, "foot", (0, 0)), (-BACK, BACK, 0, "foot", (0, 0)), (8.0, 11.0, 0, "foot", (0, 0))]
     gone = {id(q) for q in ours if q is not first}
+    # the passage across under the portico is a covered way of its own on the map
+    gone |= {id(q) for q in B if q is not b and q.outline is not None and q.outline.intersection(b.outline).area > .6 * q.outline.area}
     B[:] = [q for q in B if id(q) not in gone]
 
 
