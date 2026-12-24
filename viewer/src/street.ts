@@ -258,7 +258,7 @@ export class Street {
     await breath();
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...steps], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {

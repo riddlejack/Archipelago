@@ -222,8 +222,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["f"] = 1  # through open country, no town near
     if any("as_private" in (((q.get("when") or {}).get("recognized")) or []) for q in s.props.get("access_restrictions") or []):
         out["v"] = 1  # a private one: whoever lives there, now and then
-    if any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
-        out["u"] = 1  # on a campus the wires went under the ground long ago
+    if s.props.get("wires") is False or any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
+        out["u"] = 1  # somebody saw none; and on a campus they went under the ground long ago
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
         out["x"] = section
     if over:
@@ -346,6 +346,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["era"] = year
     doc["views"] = w.data.get("views") or []
     doc["stands"] = w.data.get("stands") or []
+    if w.data.get("in_the_way"):  # where a thing told in parts leaves nobody room (things.py)
+        doc["inTheWay"] = w.data["in_the_way"]
     if (bays := w.data.get("bays")) is not None and len(bays := bays[bays[:, 3] != 0]):  # those that stood empty need nobody
         doc["bays"] = [[round(float(x), 2), round(float(z), 2), round(float(a), 3), int(f)] for x, z, a, f in bays]
     if told := things.cars(w):  # on the open floors of a garage, at a height of their own
@@ -397,6 +399,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["trams"] = rails
     if told := w.fact("walk.lamps") if hasattr(w, "fact") else None:  # which lamps stand along the footpaths, where somebody has looked
         doc["lamps"] = told.value
+    if dark := w.data.get("unlit"):  # and where there is none
+        doc["unlit"] = [[round(float(v), 2) for v in q] for q in dark]
     if told := touches.stories(w):
         doc["stories"] = told
         w.note("stories", "mapped", "whoever looked after this place", f"{len(told)} of them; each says in its touch where it was read")
