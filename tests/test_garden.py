@@ -156,3 +156,10 @@ def test_a_walled_bed_reaches_as_far_as_the_maps_hedge_and_nothing_hangs_over_it
 def test_every_hedge_has_leaves_of_its_own_length():
     assert {k[1] for row in garden.HEDGES.values() for k in row} <= set(garden.LEAVES)
     assert all(.005 < long < .15 and set_ in garden.TWIGS for long, set_ in garden.LEAVES.values())
+
+
+def test_a_garden_rose_has_a_wild_roses_leaves_and_its_own_flowers():
+    rose = dict(form="rosebush", latin="Rosa × hybrida")
+    assert garden.twigs(rose) == "rosa-canina" and garden.twigs(dict(form="hedge", latin="Buxus sempervirens")) is None
+    got = garden.wear(rose, dict(file="a.webp", look=dict(len=[.1, .2], gap=.1, lead=.3), bloom=dict(share=.26, len=.055)))
+    assert got == dict(file="a.webp", look=dict(len=[.1, .2], gap=.1))

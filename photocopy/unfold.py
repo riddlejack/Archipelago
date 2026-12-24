@@ -1212,9 +1212,10 @@ def _swept(alpha: np.ndarray, hand: np.ndarray, q: np.ndarray, f: float) -> np.n
     return np.where(cv2.dilate(drop[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 0, alpha).astype(np.uint8)
 
 
-def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray, low: float = 2.0) -> np.ndarray:
+def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray, low: float = 2.0, by: np.ndarray | None = None) -> np.ndarray:
     """Without the grass and the low brush that was cut out with a fence or a gate: plants grow there in the world (`bushes`), and a sheet of
-    them, seen from beside the camera, is a green rag on the ground. What is taller, or is no plant, stays."""
+    them, seen from beside the camera, is a green rag on the ground. What is taller, or is no plant, stays; but where logs stand for
+    themselves (`by`), low scraps that touch them are what grew at their feet, whatever glass and haze have made of its green."""
     if u.get("leafy") is None or u.get("flat") is None:
         return alpha
     (h, w), c = q.shape, u["camera"]
@@ -1245,6 +1246,11 @@ def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray
     r, g, b = np.moveaxis(cv2.GaussianBlur(cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA), (0, 0), 3).astype(np.float32), -1, 0)
     grass = (on & whole & ~gone & (g > .97 * r) & (b < .8 * g)).astype(np.uint8)
     gone |= drop(grass, cv2.morphologyEx(grass, cv2.MORPH_OPEN, np.ones((k, k), np.uint8)))
+    if by is not None:
+        rest = (on & ~gone).astype(np.uint8)
+        lab, n = ndimage.label(rest)
+        few = np.bincount(lab.ravel(), minlength=n + 1) < (.1 * w) ** 2
+        gone |= drop(rest, cv2.dilate(by.astype(np.uint8), np.ones((k, k), np.uint8)) > 0) & few[lab]
     big = lambda v: cv2.resize(v.astype(np.uint8), alpha.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
     left = np.where(big(gone), 0, alpha).astype(np.uint8)
     # what little is left where a green thing stood was its rim
@@ -1337,7 +1343,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         q = lone(q, a, round_)
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
-        a = _browsed(a, u, q, world, image)
+        a = _browsed(a, u, q, world, image, by=round_)
         q = _of_the_wood(q, (q > 0) & ~known & (cv2.resize(a, (q.shape[1], q.shape[0]), interpolation=cv2.INTER_AREA) > 60))
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name
