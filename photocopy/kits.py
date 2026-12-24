@@ -965,6 +965,28 @@ def stamp(out: Path) -> str:
     return h.hexdigest()[:8]
 
 
+def halves(out: Path) -> dict:
+    """Every large picture of the kits' library once more at half its size, in `out`/half, for phones and slow lines: a quarter of the bytes. The page draws them as
+    large as the whole ones (viewer/src/load.ts), so nothing else has to know. For the index: `whole`, the pictures that have no half."""
+    from PIL import Image
+    lib, half, whole = Path(out) / "lib", Path(out) / "half", []
+    half.mkdir(exist_ok=True)
+    for f in sorted(lib.glob("*.webp")):
+        to = half / f.name
+        if f.stat().st_size < 40_000:
+            whole.append(f.name)
+        elif not to.is_file() or to.stat().st_mtime < f.stat().st_mtime:
+            im = Image.open(f)
+            if im.width % 2 or im.height % 2:
+                whole.append(f.name)
+            else:
+                im.resize((im.width // 2, im.height // 2), Image.Resampling.BOX).save(to, quality=80, method=6, exact=True)
+    for f in half.iterdir():  # what the library has no more
+        if not (lib / f.name).is_file():
+            f.unlink()
+    return dict(whole=whole)
+
+
 def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
@@ -1016,7 +1038,7 @@ def index(out: Path) -> dict:
     from scipy import ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
-    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
+    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text())) | halves(out)
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
@@ -1098,7 +1120,7 @@ def main(argv: list[str] | None = None) -> int:
                 renew(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
         f = a.out / "kits" / "index.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())), separators=(",", ":"), ensure_ascii=False))
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())) | halves(a.out), separators=(",", ":"), ensure_ascii=False))
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

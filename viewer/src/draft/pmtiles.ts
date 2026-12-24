@@ -74,8 +74,8 @@ export class PMTiles {
     return p;
   }
 
-  /** A tile's bytes, unpacked; null where the map has none. */
-  async tile(z: number, x: number, y: number): Promise<ArrayBuffer | null> {
+  /** Where a tile lies in the file, and how large it is packed; null where the map has none. */
+  private async find(z: number, x: number, y: number): Promise<{ at: number; size: number } | null> {
     const h = await this.head(), id = tileId(z, x, y);
     if (z < h.min || z > h.max) return null;
     let at = h.root, size = h.rootSize;
@@ -87,9 +87,18 @@ export class PMTiles {
       if (!e) return null;
       if (!e.run) { at = h.leaf + e.at; size = e.size; continue; }
       if (id >= e.id + e.run) return null;
-      const b = await piece(this.url, h.data + e.at, e.size);
-      return h.tiles === Packed.Gzip ? gunzip(b) : b;
+      return { at: h.data + e.at, size: e.size };
     }
     return null;
+  }
+  /** How many bytes some tiles are together, before any of them is fetched. */
+  async weigh(l: [number, number, number][]): Promise<number> { return (await Promise.all(l.map((t) => this.find(...t)))).reduce((a, t) => a + (t?.size ?? 0), 0); }
+
+  /** A tile's bytes, unpacked; null where the map has none. */
+  async tile(z: number, x: number, y: number): Promise<ArrayBuffer | null> {
+    const h = await this.head(), t = await this.find(z, x, y);
+    if (!t) return null;
+    const b = await piece(this.url, t.at, t.size);
+    return h.tiles === Packed.Gzip ? gunzip(b) : b;
   }
 }
