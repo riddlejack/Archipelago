@@ -29,7 +29,7 @@ const h2 = (a: N, b: N): N => fract(sin(a.mul(127.1).add(b.mul(311.7))).mul(4375
 /** Share of a pixel of width w that lies in [a, b], for a box edge that never shimmers. */
 const cover = (x: N, a: N, b: N, w: N): N => clamp(min(x.add(w.mul(0.5)), b).sub(max(x.sub(w.mul(0.5)), a)).div(w), 0, 1);
 /** The same for a thin line of half width h at zero. */
-const line = (x: N, h: number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), -h)).div(w), 0, 1);
+const line = (x: N, h: N | number, w: N): N => clamp(min(x.add(w.mul(0.5)), h).sub(max(x.sub(w.mul(0.5)), typeof h === 'number' ? -h : h.negate())).div(w), 0, 1);
 
 /** numbers in a wall's row, in a building's record, and how many of each go side by side in their textures */
 export const ROW = 16, FACTS = 72;
@@ -510,11 +510,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
 
         // panes, sash bars and the frame round them
         const cols = max(f6.x, 1), rowsN = max(f6.y, 1), gx = qx.sub(x0).div(ww).mul(cols), gy = qy.sub(v0).div(wh).mul(rowsN);
-        const bar = max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), 0.022, du), line(abs(fract(gy).sub(0.5)).sub(0.5).mul(wh.div(rowsN)), 0.022, dv)).toVar();
+        // (the bars between small panes are as thin as a thumb; one down the middle of a window is the edge of two sashes)
+        const thin = mix(float(0.022), float(0.014), step(3.5, max(cols, rowsN))), bar = max(line(abs(fract(gx).sub(0.5)).sub(0.5).mul(ww.div(cols)), thin, du), line(abs(fract(gy).sub(0.5)).sub(0.5).mul(wh.div(rowsN)), thin, dv)).toVar();
         // a broad opening of many small panes holds two sashes side by side, a post between them and a rail where the halves of each meet
-        const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.55, ww)).mul(oneMinus(curtain)).toVar();
+        const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
         const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
-        bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), 0.075, du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), 0.04, dv)))));
+        bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.055), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
         const rim = oneMinus(cover(qx, x0.add(0.06), x1.sub(0.06), du).mul(cover(qy, v0.add(0.07), v1.sub(0.06).sub(crown(qx)), dv)));
         const frame = max(bar, rim).mul(mix(float(1), float(0.0), curtain)).mul(oneMinus(blank1)).toVar();
 
@@ -708,11 +709,16 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const alone = step(r2.x, -0.5), left = step(0.5, r2.x), room_ = mix(len.sub(bw), len, alone), at = mix(mix(bw.add(room_.mul(0.5)), room_.mul(0.5), left), len.mul(0.5), alone), hw = mix(min(room_.mul(0.42), 1.35).max(0.9), mix(min(len.mul(0.42), 1.3), min(len.mul(0.5).sub(0.35), 2.45), step(5.6, len)), alone);
             const g0 = u.sub(at).toVar(), gq = g0.add(V.x.div(V.z).mul(0.28)).toVar(), yq = yg.add(V.y.div(V.z).mul(0.28)).toVar(), gh = min(zone.sub(0.45), 2.25);
             const hole2 = cover(g0, hw.negate(), hw, du).mul(cover(yg, float(-1), gh, dv)).toVar(), lid = cover(gq, hw.negate(), hw, du).mul(cover(yq, float(-1), gh, dv)), rib = max(line(fract(yq.div(0.52)).sub(0.5), 0.03, dv.div(0.52)), line(fract(gq.div(0.68).add(0.5)).sub(0.5), 0.025, du.div(0.68)).mul(0.6));
-            const tone = mix(mix(trimC, vec3(0.62, 0.60, 0.55), 0.4), accent.mul(1.4).add(0.02), step(0.62, h1(seed.add(41))));
+            const tone = mix(mix(trimC, vec3(0.62, 0.60, 0.55), 0.4), accent.mul(1.4).add(0.02), step(mix(float(0.62), float(0.92), alone), h1(seed.add(41)))); // (a broad one is white or the wall's own pale colour)
             const round = cover(g0, hw.negate().sub(0.13), hw.add(0.13), du).mul(cover(yg, float(-1), gh.add(0.15), dv));
             col.assign(mix(col, trimC, round));
             col.assign(mix(col, mix(trimC.mul(0.35), tone.mul(oneMinus(rib.mul(0.35).mul(near))), lid), hole2));
-            rough.assign(mix(rough, float(0.55), hole2));
+            // each of its fields is pressed out and catches the light at its rim; on some the top row is glass
+            const fieldX = abs(fract(gq.div(0.68).add(0.5)).sub(0.5)).mul(0.68), fieldY = abs(fract(yq.div(0.52)).sub(0.5)).mul(0.52), press = lid.mul(hole2).mul(alone).mul(near).toVar(), inX = cover(fieldX, float(-1), float(0.27), du), inY = cover(fieldY, float(-1), float(0.19), dv);
+            const lites = press.mul(step(h1(seed.add(43)), 0.38)).mul(step(1.56, yq)).mul(step(yq, 2.08)).mul(inX).mul(inY).toVar(), rimF = press.mul(inX.mul(inY)).mul(oneMinus(cover(fieldX, float(-1), float(0.245), du).mul(cover(fieldY, float(-1), float(0.165), dv)))).mul(oneMinus(lites));
+            col.mulAssign(oneMinus(rimF.mul(0.16)));
+            col.assign(mix(col, vec3(0.035, 0.04, 0.045).mul(oneMinus(lamps.mul(0.5))), lites.mul(oneMinus(line(fract(gq.div(0.34)).sub(0.5).mul(0.34), 0.012, du)))));
+            rough.assign(mix(mix(rough, float(0.55), hole2), float(0.1), lites));
             sunny.mulAssign(oneMinus(hole2.mul(0.55)));
             ao.mulAssign(oneMinus(hole2.mul(0.25)));
             N0.assign(normalize(mix(N0, n, round)));
@@ -867,7 +873,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const cut4 = max(fat, eye.negate().sub(step(0.6, h1(lr.add(9))))).toVar(), inside4 = step(0, letter).mul(step(letter, 4.5)).mul(piece);
             const body4 = smoothstep(0.012, -0.004, cut4).mul(inside4).toVar(), rim4 = body4.mul(smoothstep(-0.040, -0.028, cut4));
             const hueT = h1(st.add(63)), fill4 = mix(mix(vec3(0.60, 0.61, 0.62), vec3(0.62, 0.60, 0.20), step(0.4, hueT)), mix(vec3(0.15, 0.40, 0.50), vec3(0.60, 0.20, 0.32), step(0.8, hueT)), step(0.6, hueT)), paintC = mix(mix(vec3(0.03, 0.03, 0.05), vec3(0.45, 0.05, 0.05), step(0.7, hueT).mul(oneMinus(piece))), fill4, body4.mul(oneMinus(rim4))), painted = max(ink, body4).mul(tagged).toVar();
-            const f = facing.mul(0.95).add(0.055).mul(mix(float(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), cityShare(p)))).toVar(); // across the street stand houses, not sky
+            // (a shop's window is two panes with air between: four faces, a seventh of the street head-on, where one face alone gives back a twentieth)
+            const f = facing.mul(0.86).add(0.14).mul(mix(float(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), cityShare(p)))).toVar(); // across the street stand houses, not sky
             const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, float(0.06), w_.sub(0.06), du)).mul(oneMinus(lobby));
             const body = mix(skinC, mix(skinC, hue, 0.7), board).mul(mix(float(0.85), float(1), grime)).toVar();
             // under the glass: panelled wood, glazed tiles, brick or stone
