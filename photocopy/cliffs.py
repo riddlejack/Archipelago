@@ -467,6 +467,8 @@ def find(w) -> None:
             wet, level = (over_sheet(w, np.asarray(q[1], np.float32)) if r == WIDE else q[0] for q in (w.data["wet"], w.data["water_level"]))
             far, (i, j) = ndimage.distance_transform_edt(np.asarray(wet) < .5, return_indices=True)
             no |= (far * g.cell < 500) & (h - np.asarray(level)[i, j] < 20)  # and its streets step down to it by walls and ramps
+        if r == 0 and w.data.get("port") is not None:  # a harbour's quay stands steep over its dredged basin, and is masonry
+            no |= ndimage.binary_dilation(w.data["port"], iterations=max(1, int(4 / g.cell)))
         scanned = bigwall.zone(w, *g.centres(), h)
         no |= scanned
         w.data["bank"][r] = bank = banks(w, g, h, scope)
