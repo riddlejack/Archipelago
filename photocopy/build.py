@@ -20,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, shelf, ships, solid, spans, stairs, strata, suburb, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, suburb, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1446,6 +1446,8 @@ def build(w: World, log=None) -> World:
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
     if n := doubt.clear(w):
         log(f"outlines on the map that are no buildings: {n}")
+    if n := ruins.fell(w):
+        log(f"ruins, which have walls but no roofs: {n}")
     roads.settle(w, log)
     roads.ease(w)
     aboard = _afloat(w)

@@ -290,6 +290,9 @@ def plan(w) -> list[dict]:
         if len(top) > 4:  # a wall's top is laid to a line, and does not follow every bump
             pad = np.pad(top, 2, mode="edge")
             top = np.maximum((pad[:-4] + pad[1:-3] + pad[2:-2] + pad[3:-1] + pad[4:]) / 5, y + .6 * h)
+        if _tags(q).get("ruins"):  # (ruins.py) no longer level: stones have come down at every place but a few
+            wild = np.interp(np.arange(len(top)), np.arange(0, len(top) + 2, 2), rng.uniform(-.8, .35, len(np.arange(0, len(top) + 2, 2))))
+            top = np.maximum(top + wild, y + .35)
         if sort == "drystone":
             top = top + rng.uniform(-.04, .06, len(top))
         out.append(dict(sort=sort, line=p, foot=y, top=top, high=h, seed=seed))
