@@ -19,6 +19,9 @@
 //            first shaders while the page still writes the last. Where going over the whole city takes long by itself, a slice is as much longer:
 //            a frame's own work once ate up the slice, and Safari's engine went over all of Soho again for each single shader, a minute long
 //   send     large pictures (LARGE) get their room on the card at once, but what is in them follows one at a time, in the gaps
+//   use      a card may make the last of a shader only when it first draws with it, in the midst of a frame. A hundred and fifty of those in one
+//            frame took GitHub's Macs 7 to 14 s, and a card that is kept so long is taken away (Nairobi, 2026-12-24, was lost every time). So what
+//            is new is drawn a few shaders to a frame, more or fewer as the card keeps up, and the next frame waits until it is done
 //
 // The frames that count are drawn after that, as before.
 //
@@ -27,6 +30,7 @@ import type * as THREE from 'three/webgpu';
 import { SPELL, breath, inSpells } from './breath';
 
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
+const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
 const SLICE = 70, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
@@ -53,6 +57,12 @@ export class SideBySide {
   /** pictures that have their room on the card, and not yet what belongs in it */
   private readonly unsent = new Map<THREE.Texture, { options: unknown; mips: boolean }>();
   private send: (t: THREE.Texture) => void = () => undefined;
+
+  /** while what is new is drawn with for the first time: the shaders that have been, how many more may be in this frame, and whether any had to wait */
+  private readonly used = new WeakSet<object>();
+  private room: number | null = null;
+  private over = false;
+  private done: (() => Promise<unknown>) | null = null;
 
   /** while things are brought in a few at a time: which have been, and since when this frame has been at it */
   private few: { had: Set<string>; since: number; left: number } | null = null;
@@ -84,7 +94,40 @@ export class SideBySide {
       }
       return out;
     };
-    if ((renderer.backend as N).isWebGPUBackend && new URLSearchParams(location.search).get('slices') !== 'off') this.slice(renderer as N, scene);
+    if ((renderer.backend as N).isWebGPUBackend && new URLSearchParams(location.search).get('slices') !== 'off') { this.slice(renderer as N, scene); this.sip(renderer.backend as N, scene); }
+  }
+
+  private sip(b: N, scene: THREE.Scene): void {
+    const mine = this, draw = b.draw;
+    if (!draw || !b.device?.queue) return;
+    this.done = () => b.device.queue.onSubmittedWorkDone();
+    b.draw = function (o: N, info: N) {
+      const p = this.get(o.pipeline).pipeline;
+      if (mine.room !== null && o.scene === scene) {
+        if (!p || mine.used.has(p)) return;
+        if (!mine.room) { mine.over = true; return; }
+        mine.room--;
+      }
+      if (p) mine.used.add(p);
+      draw.call(this, o, info);
+    };
+  }
+
+  /** Draw with every shader once, a few to a frame that is never shown. */
+  private async use(frame: () => void): Promise<void> {
+    if (!this.done) return;
+    let n = FIRST;
+    for (let k = 0; k < 90; k++) {
+      this.room = n; this.over = false; this.fresh = this.making = 0;
+      try { this.as('whole', frame); } finally { this.room = null; }
+      const from = performance.now();
+      await this.done();
+      const ms = performance.now() - from;
+      this.spoilt();
+      if (!this.over) return;
+      n = ms < QUICK ? n * 2 : ms > SLOW ? Math.max(3, n >> 1) : n;
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   }
 
   private slice(r: N, scene: THREE.Scene): void {
@@ -159,18 +202,26 @@ export class SideBySide {
         this.sending(SENDING);
         this.spoilt();
         await next();
+        if (!this.gather) await this.settle(frame, next);
         continue;
       }
       i++;
       if (!this.waits.size && !this.unsent.size) return;
-      while (this.unsent.size) { this.sending(SENDING); await next(); }
-      await Promise.all(this.waits);
-      this.spoilt();
-      await next();
+      await this.settle(frame, next);
     }
     this.gather = false;
     while (this.unsent.size) this.sending(1e3);
     frame();
+  }
+
+  /** Until all that was asked for is there, and has been drawn with once. */
+  private async settle(frame: () => void, next: () => Promise<unknown>): Promise<void> {
+    while (this.unsent.size) { this.sending(SENDING); await next(); }
+    await Promise.all(this.waits);
+    this.spoilt();
+    await next();
+    await this.use(frame);
+    await next();
   }
 
   async sparing(frame: () => Generator<void, void>): Promise<void> {

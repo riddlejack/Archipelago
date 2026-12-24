@@ -807,10 +807,10 @@ def things(w):
         kept = under and not village and .9 < fall and not way and not canals
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
-                                                                      **_dressed(w, ln)}
+                                                                      **dressed_as(w, ln)}
 
 
-def _dressed(w, ln) -> dict:
+def dressed_as(w, ln) -> dict:
     """Beside paving of cut stone whose colour somebody has told, a wall is of that stone and as smooth: the terrace of a monument is no field wall, however few houses stand near."""
     near = [(q["geom"].distance(ln), q["colour"]) for q in w.data.get("grounds") or [] if q.get("colour") and q["laid"] in ("stone", "paving_stones", "marble", "granite", "tiles")]
     far, colour = min(near, default=(99, None), key=lambda q: q[0])
@@ -897,8 +897,8 @@ def _great(M, ln, run, y1, y0) -> tuple[float, float] | None:
     n = np.array(o.out(d))
     proud = max(max(float((at(v) - a) @ n) for v in np.linspace(u - w / 2 - .5, u + w / 2 + .5, 7)), 0) + .27  # clear of the wall where that bends outward
     foot = float(max(np.interp(v, run, y0) for v in (u - w / 2, u, u + w / 2))) - .15
-    o.opening(M, tuple(a + n * proud), tuple(d), float(np.hypot(*(b - a))) / 2, round(w * 4) / 4, foot, foot + h, 2, HOLE, frame=0, sill=False)
-    return u - w / 2 - .6, u + w / 2 + .6
+    o.opening(M, tuple(a + n * proud), tuple(d), float(np.hypot(*(b - a))) / 2, round(w * 4) / 4, foot, foot + h, 2, HOLE, frame=.55, proud=.16, sill=False)  # (turned in a ring of long stones: without it the arch was a black sheet hung on a blank wall)
+    return u - w / 2 - .9, u + w / 2 + .9
 
 
 def _vaults(j, M, ln, y1, y0) -> None:

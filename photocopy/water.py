@@ -295,9 +295,14 @@ def _bodies(w):
                 continue
             seen.add(f.props["id"])
             c, s = f.props.get("class"), f.props.get("subtype")
-            if s == "ocean" or c in SEA or (f.props.get("is_salt") and f.geom.area > 5e6):
-                ocean = f.geom if ocean is None else ocean.union(f.geom)
-                continue
+            named = s == "ocean" or c in SEA
+            if named or (f.props.get("is_salt") and f.geom.area > 5e6):
+                lies = _lies(w, f.geom)  # (the ground of a sea may be its bed)
+                if lies < 12 and (named or lies > -12):
+                    ocean = f.geom if ocean is None else ocean.union(f.geom)
+                    continue
+                if named:  # an arm of a lake up in the hills is a "bay" too, and lies in the lake's own outline
+                    continue
             if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
             if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
@@ -315,6 +320,15 @@ def _bodies(w):
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     return _joined(out, lines), ocean
+
+
+def _lies(w, geom) -> float:
+    """Metres over the sea of the ground that an outline has within our reach, as a rule."""
+    g = w.grids[2]
+    m = surface.rasterize([(geom, 1)], g, all_touched=True) > 0
+    if not m.any():
+        return 0.0
+    return float(np.median((w.ground[2] + _curve(g))[m])) + w.origin_elevation
 
 
 def _joined(out: list, lines: list, wide: float = 60.0) -> list:
@@ -1207,7 +1221,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
         # water and the satellite's green together put its edge right for 86 of 100 points, where green alone managed 72.
         leaf = np.clip((green + .04) / .12, -.5, 1.5) + .6 * np.clip(over / .8, 0, 1.5) + .1
         scan = w.data["scans"][r]
-        if scan is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
+        if scan is not None and scan.intensity is not None:  # and a laser sees it itself, a metre at a time: leaves send its infrared back, stones do not
             I = scan.intensity
             if I.shape[0] != g.n:
                 q = I.shape[0] // g.n
@@ -1423,6 +1437,13 @@ def _believed(seen: np.ndarray, clear: np.ndarray, trust: float, wide: float) ->
     return clear * (1 - trust) + seen * trust
 
 
+def _stones(seen: np.ndarray, wide: float) -> float:
+    """How surely what the satellite saw of a river no more than a few of its pixels broad is not water at all, but pale stones under a foot of it and
+    the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
+    red, green, blue = np.maximum(seen, 1e-3)
+    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
+
+
 def _wind(w) -> tuple[float, float]:
     a = w.data.get("weather") or {}
     return float(a.get("wind_speed_10m") or 3.5), float(a.get("wind_direction_10m") or 240)
@@ -1455,7 +1476,7 @@ def _open_sea(w) -> dict:
     g = w.grids[2]
     sea = w.data["water_sea"][2]
     if sea is None or not sea.any():
-        return dict(fetch=30.0, toward=0.0, swell=0.4)
+        return dict(fetch=30.0, toward=0.0, swell=0.4, period=5.0)
     x, z = g.centres()
     d = np.where(sea, np.hypot(x, z), np.inf)
     i = near = np.unravel_index(int(np.argmin(d)), d.shape)
@@ -1747,8 +1768,8 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud = np.clip((colour[0] - .03) / .04, 0, 1)
-            trust = max(mud, .9 if muddy else .2 if runs else .7)  # held behind a lock it has a colour one knows it by
+            mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
+            trust = max(mud, .9 if muddy else .2 if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves

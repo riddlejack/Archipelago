@@ -6,6 +6,7 @@ from pathlib import Path
 from types import SimpleNamespace as NS
 
 import numpy as np
+import pytest
 import shapely
 
 from photocopy import buildings, classical, facades as fa, facing, houses, library, once
@@ -140,3 +141,33 @@ def test_what_is_told_of_a_whole_tower_goes_for_its_parts():
     from photocopy import facades as fa
     f = houses.dressed(k, fa.FAMILIES["glass tower"])
     assert f.pier == .7 and f.proud == .65 and f.every == (1,) and f.walls == ("#b3a896",)
+
+
+def test_a_corner_house_has_its_door_where_it_is_told():
+    from photocopy import earth
+    said = earth.grammar()["house"][1]["entrance"]
+    assert said("east") == "east" and said({"east": 7}) == {"east": 7}
+    for wrong in ("left", {"left": 1}, 3):
+        with pytest.raises(Exception):
+            said(wrong)
+
+
+def test_each_front_of_a_house_may_have_its_own_windows():
+    from photocopy import buildings, earth, masses
+    from photocopy import facades as fa
+    said = earth.grammar()["house"][1]
+    window = {"south": [2.05, 2.4, 0.75], "east": [1.3, 2.4, 0.75]}
+    assert said["window"](window) == window and said["window"]([1, 2, 1]) and said["bay"]({"south": 3.2, "east": 2.7})
+    f = houses.dressed(dict(told=dict(window=window, bay={"south": 3.2, "east": 2.7})), fa.FAMILIES["brick loft"])
+    assert (f.ww, f.wh, f.sill, f.bay) == (2.05, 2.4, 0.75, 3.2)  # the first named goes for the fronts nobody spoke of
+    assert buildings.faces(1, 0) == "south" and masses.own(1.3, 2.4, .75, 1) == -(26 + 512 * 48 + 262144 * 3 + 4194304)
+
+
+def test_cream_brick_stays_cream_and_red_brick_is_held_back():
+    from photocopy import buildings
+    from photocopy.facades import linear
+    for named in ("#d9d2c4", "#e8dcc0", "#cbb189", "#c9a877", "#d8a59b"):
+        r, g, b = buildings._fired(linear(named))
+        assert r > g > b
+    r, g, _ = buildings._fired(np.array([.8, .1, .05]))
+    assert r < .45 and g > .13

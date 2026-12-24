@@ -43,6 +43,7 @@ const TAKEN = new URLSearchParams(location.search).has('take'), BUDGET = TAKEN ?
 const CLEAR = 1.2; // metres left open where the photographer stood
 const PAVED = [ASPHALT, PAVING, COBBLE, DECK], AROUND8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 const FEW = 5; // pieces to one instance of the far draw
+const TALLEST = 10; // metres over the middle of a square of ground that something on it may reach
 const MANY = 14000; // the most of those that brush on the horizon may take
 
 /** How much of a plant is drawn from `far` of its own heights away. One with a shell can let its sprays go sooner. */
@@ -171,7 +172,7 @@ export class Plants {
   private tall!: Bunch;
   /** Brush beyond all else, a few dots each: laid out again only when the eye has gone some way. */
   private yonder!: Bunch;
-  private readonly there = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(9, 0, 0, 0), fov: 0, high: 0, thin: 1 };
+  private readonly there = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(9, 0, 0, 0), fov: 0, high: 0, thin: 1, room: 3 };
   /** counts up when all the ground in view has been sown that a turn or a jump had brought up: kept shadows are out of date */
   settled = 0;
   private behind = false;
@@ -454,8 +455,8 @@ export class Plants {
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
         if (a * K.most * heath > per * (like + (1 - like) * Math.min(0.8, cut * 2)) * more * held * (1 + (heath > 1 ? 4.5 : 1.5) * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         if (!K.wet && g.nearWater(x, z) < 0.6) continue; // (asked last, for it is the dearest question)
-        put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
-          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
+        put(k, x, z, short ? (K.dry ? 0.22 + 0.55 * s * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
+          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, K.dry ? s ** 2.8 * 0.85 + Math.max(0, d - 0.45) * 0.35 : s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
@@ -729,7 +730,8 @@ export class Plants {
   /** Brush on a bare slope shows from much further off: looked for by the block, for most of them are out of sight. */
   private look(e: THREE.Vector3, force: boolean): void {
     const T = this.there, c = this.camera!, high = this.shared.px.value, g = this.ground, R = this.reach, wide = PLOT * BLOCK;
-    if (!force && T.at.distanceToSquared(e) < 9 && Math.abs(T.turn.dot(c)) > 0.9997 && Math.abs(high / T.high - 1) < 0.02) { // (three metres, or three degrees)
+    const room = (T.room = Math.max(3, Math.min(30, (e.y - this.afield.height(e.x, e.z)) * 0.04)));
+    if (!force && T.at.distanceToSquared(e) < room * room && Math.abs(T.turn.dot(c)) > 0.9997 && Math.abs(high / T.high - 1) < 0.02) { // (three metres, or more of them from high up; or three degrees)
       if (!this.waiting.length) return;
       // the squares that were not sown yet: a few in each frame, and all is laid out anew now and then, not for every few of them
       while (this.waiting.length && this.time()) { const b = this.waiting.pop()!, a = this.waiting.pop()!, key = named(a, b); if (!this.plots.has(key) && !this.distant.has(key)) this.distant.set(key, this.sow(a, b, true)); }
@@ -744,7 +746,7 @@ export class Plants {
         const a = (bi + i) * BLOCK, b = (bj + j) * BLOCK, x = g.x0 + (a + BLOCK / 2) * PLOT, z = g.z0 + (b + BLOCK / 2) * PLOT, d = Math.hypot(x - e.x, z - e.z);
         if (d - wide * 0.71 > this.afar) continue;
         this.ball.center.set(x, this.afield.height(x, z), z);
-        this.ball.radius = wide + d * 0.055; // (as far as one may turn before it is done again)
+        this.ball.radius = wide + d * 0.055 + room - 3; // (as far as one may turn before it is done again)
         if (this.view.intersectsSphere(this.ball)) for (let q = 0; q < BLOCK; q++) for (let p = 0; p < BLOCK; p++) this.lay(a + p, b + q, e, force, R);
       }
       const full = this.yonder.n / this.yonder.cap, was = T.thin;
@@ -768,8 +770,11 @@ export class Plants {
     const near = this.within(a, b), g = this.ground, x = g.x0 + (a + 0.5) * PLOT, z = g.z0 + (b + 0.5) * PLOT, d = Math.hypot(x - e.x, z - e.z) - PLOT * 0.71;
     if (past ? d <= past || d > this.afar : d > this.reach) return;
     if (!near && !this.afield.ready) { void this.arrive(e); return; }
-    this.ball.center.set(x, (near ? g : this.afield).height(x, z) + 0.5, z);
-    this.ball.radius = PLOT * 0.95 + (past ? d * 0.055 : 0);
+    const G = near ? g : this.afield, y = G.height(x, z), most = past ? this.afar : this.reach, h = PLOT / 2;
+    // (from the air the ground right below is out of reach as well, and sowing it held up every frame of a flight; unless a corner of it stands far higher than its middle)
+    if (e.y - y - TALLEST > most && e.y - Math.max(G.height(x - h, z - h), G.height(x + h, z - h), G.height(x - h, z + h), G.height(x + h, z + h)) - TALLEST > most) return;
+    this.ball.center.set(x, y + 0.5, z);
+    this.ball.radius = PLOT * 0.95 + (past ? d * 0.055 + this.there.room - 3 : 0);
     // what is just out of sight still throws its shadow in
     const seen = d <= 6 || this.view.intersectsSphere(this.ball);
     // and the far maps are kept until the eye has turned by ten degrees

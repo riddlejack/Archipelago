@@ -6,6 +6,7 @@ import math
 import numpy as np
 import pytest
 import shapely
+from scipy import spatial
 
 from photocopy import squares, surface, paving, stairs
 from photocopy.raster import Grid
@@ -340,3 +341,57 @@ def test_a_climbing_lane_never_comes_down_again():
     y = np.array([0, 1, 2, 3.4, 2.8, 2.9, 4, 5.])
     got = _climbs(y)
     assert np.all(np.diff(got) >= -1e-9) and np.allclose(got[[0, 1, 2, 6, 7]], y[[0, 1, 2, 6, 7]]) and abs(got[3:6] - y[3:6].mean()).max() < 1e-6
+
+
+def test_a_square_is_laid_true_and_keeps_its_slope_its_steps_and_its_quay():
+    w = town("IT", [])
+    w.data["near"]["land_use"] = [Feature(shapely.box(-100, 20, -30, 100), {"subtype": "pedestrian", "class": "pedestrian"})]
+    x, z = w.grids[0].centres()
+    lumps = .12 * np.sign(np.sin(x * 1.1) * np.sin(z * .9))
+    true = x * .03 + 1.2 * (z > 60) - 5.0 * (z > 90)  # it leans, a terrace stands across it, and it ends over a harbor
+    w.ground[0] = (true + lumps).astype(np.float32)
+    paving._squares(w)
+    left = np.abs(w.ground[0] - true)
+    for inside in ((z > 24) & (z < 56), (z > 64) & (z < 86), (z > 94) & (z < 98)):
+        assert left[inside & (x > -96) & (x < -34)].max() < .06
+    lawn = (x > 20) & (z > 20)
+    assert np.array_equal(w.ground[0][lawn], (true + lumps).astype(np.float32)[lawn])
+
+
+def test_a_kerb_that_ends_goes_into_the_ground():
+    w = town("IT")
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if f.geom.centroid.x < 30]  # open land on one side, where there is no kerb
+    paving.lay(w)
+    k, ends = w.data["kerbs"], 0
+    tree = spatial.cKDTree(k[:, :2])
+    who = np.concatenate([np.full(r[1], i) for i, r in enumerate(w.data["kerb_runs"])])
+    for i, (first, n, *_) in enumerate(w.data["kerb_runs"]):
+        q = k[first:first + n]
+        if q[:, 10].max() < .05 or math.dist(q[0, :2], q[-1, :2]) < .6:
+            continue  # it goes all the way round
+        for e in (0, -1):
+            if all(who[j] == i for j in tree.query_ball_point(q[e, :2], .6)):
+                ends += 1
+                assert q[e, 5] < -.05
+        half = np.minimum(q[:, 6] - q[0, 6], q[-1, 6] - q[:, 6])
+        assert (q[half > 2.1, 5] > 0).all()
+    assert ends
+
+
+def test_a_street_brings_no_ground_up_to_what_a_place_tells_itself(monkeypatch):
+    from photocopy import things
+    from photocopy.raster import Grid
+    from photocopy.sources.overture import Feature
+    g = Grid(64., 128)
+    x, _ = g.centres()
+    street = Feature(shapely.LineString([(0, -50), (0, 50)]), {"class": "pedestrian", "subtype": "road", "id": "s"})
+    base = Feature(shapely.box(9, -8, 20, 8), {"id": "b"})
+
+    def after(told):
+        w = SimpleNamespace(grids=[g], ground=[np.where(x > 7, -1.5, 0.).astype(np.float32)], data={"near": {"building": [base], "segment": [street]}})
+        w.height = lambda px, pz: g.sample(w.ground[0], np.atleast_1d(px), np.atleast_1d(pz))
+        monkeypatch.setattr(things, "grounds", lambda w: told)
+        paving._grade(w, [(street, 3)])
+        return float(w.height(8, 0)[0])
+    assert after([]) > -1  # the foot of a front comes up to its street
+    assert after([(base.geom.buffer(1), base.geom.centroid, False)]) < -1.2  # the base of a lost statue lies where it lies

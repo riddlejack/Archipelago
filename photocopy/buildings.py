@@ -50,6 +50,13 @@ ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLA
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
 
 
+def _fired(wall: np.ndarray) -> np.ndarray:
+    """The colour of a brick wall for the colour somebody named. Only a red one is held back: cream bricks keep their red, or they would come out mint green."""
+    if wall[0] > wall[1] > wall[2]:
+        wall = np.array([min(wall[0], max(.5, wall[1] * 1.3)), max(wall[1], wall[0] / 3.6), max(wall[2], wall[0] / 6.5)])
+    return (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+
+
 def tag_colour(v: str | None) -> np.ndarray | None:
     if not v:
         return None
@@ -215,7 +222,7 @@ def storeys(f: fa.Family, ground: float, eave: float, crown: float, told: int | 
     H = max(eave - ground, 1.0)
     use = max(H - crown, 1.0)
     n = max(1, round((use - f.gh) / f.fh) + 1) if f.gh else max(1, round(use / f.fh))
-    if told and 2.4 < H / told < (3.8 if f.fh < 3.1 else 5.6):  # low rooms are never as tall as a palace's, whatever the map counted
+    if told and 2.4 < H / told < (3.8 if f.fh < 3.1 else 5.6 if f.fh < 5 else 7.2):  # low rooms are never as tall as a palace's, whatever the map counted
         n = told
     whole = f.gh + (n - 1) * f.fh if f.gh else n * f.fh
     if not told and use > 1.13 * whole and use > .84 * (whole + f.fh) and not f.knee:  # rather one floor more than all of them stretched
@@ -708,6 +715,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     if face == FRONT and k in (j.tags.get("tract") or {}).get("fronts", ()):
         tract.front(j, M, p, d, L, pts, ts, ys, g, foot, k, along, style, rng, room)
         return
+    windows = {w: v[side] for w in told_of.SIDED if isinstance(v := (j.tags.get("told") or {}).get(w), dict) and (side := faces(*d)) in v}
+    if "bay" in windows:
+        f = replace(f, bay=windows["bay"])
     peak = max(ys) - min(ys[0], ys[-1]) if len(ts) > 2 else 0
     street = face == FRONT
     n = max(1, round(L / f.bay)) if L > 1.5 else 0
@@ -737,6 +747,9 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         door = (0 if style["chance"][1] < 0.5 else n - 1) if n < 5 else n // 2
         if rise := _uphill(j, k, g.ground):  # people come in where the street is level with the floor
             door = n - 1 if rise > 0 else 0
+        if way_in := (j.tags.get("told") or {}).get("entrance"):  # a corner house has two fronts, and as a rule one door
+            way_in = way_in if isinstance(way_in, dict) else {way_in: door}
+            door = min(max(int(way_in[side_]), 0), n - 1) if (side_ := faces(*d)) in way_in else -1
         if j.floor is not None and k >= 0 and j.edges is not None and k < len(j.edges) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > 2.7:
             door = -1  # nobody comes in over a drop
         if style["project"] and g.floors >= 1 and L > 4.2 and g.first - g.ground > 2.2:
@@ -758,9 +771,12 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         dress = style["balcony"]
     if f.ac and n and style["chance"][3] < 0.8:
         dress += 16
+    if "window" in windows and not shop:
+        from . import masses
+        shop = masses.own(*windows["window"], int(f.arch))
     if f.loggia:
         dress &= ~7  # its balconies are counted in bays, not hung on by the viewer
-    if street and n and j.near and style["flight"] and g.floors and not shop and not tall and not mask >> door & 1 and room > 5:
+    if street and n and j.near and style["flight"] and g.floors and shop <= 0 and not tall and not mask >> door & 1 and room > 5:
         if carpentry.flight(M, p, d, L, g, n, door, room, foot, (BLANK, TRIM, ACCENT, GLASS, LEVEL)):
             dress &= ~8
             low = fa.GARAGE if n > 1 and L > 5 else low
@@ -793,7 +809,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         carpentry.porch(M, p, d, L, g, f, door, n, room, foot if j.floor is None else j.floor - .3, rng, _slope, TIMBER, TRIM)
     if street and n and j.near and f.gallery and not tall and not mask:
         carpentry.galleries(M, p, d, L, g, min(f.gallery, room - .4), IRON, TRIM)
-    if street and n and j.near and f.skirt and g.floors and (low == 0 or f.gallery and shop) and not mask:
+    if street and n and j.near and f.skirt and g.floors and (low == 0 or f.gallery and shop > 0) and not mask:
         carpentry.skirt(M, p, d, L, g.first + (-.55 if f.gallery else .12), min(f.skirt, room - .3), _slope, TRIM)
     if j.near and f.loggia and f.rail[0] == fa.OUTSIDE and n and g.floors > 1:
         _stacks(j, M, p, d, L, g, n)
@@ -1143,8 +1159,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
     if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
-    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name
-        wall = (wall * .78 + float(wall @ (.21, .72, .07)) * .22) * .92
+    if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
+        wall = _fired(wall)
     own, cover = np.random.default_rng(j.seed + 3), p.get("cover") or 0
     if not pitched and roof_skin == fa.FELT and f.wall != fa.SHEDS and not p.get("look"):
         cover, tone = rooftops.skin(j, p, own)
@@ -1292,7 +1308,8 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
         if i in marks:
-            p = {**p, **marks[i]}
+            sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
+            p = {**p, **marks[i], **({"parts": sub} if sub else {})}
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
                 if not p.get(k) and (t := [(g.area, str(q[k])) for q, g in sub or [] if q.get(k) and g.area > 14]):
                     p[k] = max(t)[1]
@@ -1473,6 +1490,17 @@ def era(w: World) -> int:
     return min(w.when.year, max(old.values())) if old else w.when.year
 
 
+def _bridges_own(w) -> list:
+    """Where no house of the map stands: the foot of a hung bridge's tower is on the map as a house, and so may be a bridge with shops on it. The bridge brings its own."""
+    from .bridges import footings, supports
+    B = w.data.get("bridges") or []
+    own = [b.outline for b in B if (b.kind in ("suspension", "stayed", "towers", "anchorage") or b.more.get("build")) and b.outline is not None]
+    if own:
+        own = [shapely.union_all([o, *(p for p in supports(w) if p.intersects(o))]) for o in own]
+        own += [q for b in B for q in footings(b)]
+    return own
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1484,12 +1512,7 @@ def raise_all(w, log) -> None:
     from . import landmarks, pueblo, skyline, things
     raw = []
     said, year = fronts.merge(w), era(w)
-    # the foot of a hung bridge's tower is on the map as a house; the bridge brings its own
-    towers = [b.outline for b in w.data.get("bridges") or [] if b.kind in ("suspension", "stayed", "towers", "anchorage") and b.outline is not None]
-    if towers:
-        from .bridges import footings, supports
-        towers = [shapely.union_all([b, *(p for p in supports(w) if p.intersects(b))]) for b in towers]
-        towers += [q for b in w.data["bridges"] for q in footings(b)]
+    towers = _bridges_own(w)
     decks = [b for b in w.data.get("bridges") or [] if b.outline is not None]
     found = [q for q in _footprints(w) if q[0].get("class") != "bridge_structure"]
     # a map is right to half a metre, and a photo shows better how a house stands to its neighbours
@@ -1609,6 +1632,8 @@ def raise_all(w, log) -> None:
         else:
             if guess and not laser and p.get("height") and p.get("class") in ("apartments", "house", "residential", "terrace") and guess > 4.8 * (p.get("num_floors") or 99) + 5:
                 guess = 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
+            elif guess and not laser and p.get("height") and p.get("num_floors") and poly.area < 400 and p.get("class") not in SLENDER and guess > 7 * p["num_floors"] + 6:
+                guess = 3.6 * p["num_floors"] + 1.5  # nor is a small shop or a pavilion of one floor as high as a ship's mast
             if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors

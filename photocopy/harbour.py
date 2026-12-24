@@ -199,13 +199,14 @@ def moor(w) -> None:
     paved = surface.rasterize([(q, 1) for q in quay], g) > 0 if quay else np.zeros_like(wet)
     paved |= dry * g.cell < 16
     hard = wide & ring & town & paved & clear & (dry * g.cell < 38) & (ndimage.distance_transform_edt(~roofs) * g.cell < 26) & (over > .3) & (over < 9) & (shut[back[0], back[1]] > .55)
-    # drawn up side by side, all their bows to the water, in rows that keep one distance from it, as far from walls as the place lets them
+    # drawn up side by side, all their bows to the water and all aslant by as much, as boats are hauled up (straight ahead of the eye a boat with its bow toward it
+    # seemed to stand on its stern), in rows that keep one distance from it, as far from walls as the place lets them
     reach = ndimage.gaussian_filter(dry * g.cell, 1.2 / g.cell)
     room = ndimage.distance_transform_edt(hard) * g.cell
     for px, pz, n, r, c in _rows(g, hard, reach, 5.0, (2.35, 2.75), MOST // 2, had, rng, (room > .8) & (reach > 2.2)):
-        turn = math.atan2(-n[1], -n[0]) + rng.normal(0, .05)
+        turn = math.atan2(-n[1], -n[0]) + .52 + rng.normal(0, .06)
         boats.append(dict(at=(px, float(ground[r, c]), pz), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(3.7, 5.6)), ashore=True, look=int(rng.integers(1 << 30)), kind=kind,
-                          pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.15, .15))))
+                          pitch=float(np.clip(gx[r, c] * math.cos(turn) + gz[r, c] * math.sin(turn), -.08, .08))))
     if sum(b["ashore"] for b in boats) > 7:  # where there is a hard to draw them up on, fewer are left in the water
         few = [b for b in boats if not b["ashore"]][:max(12, 26 - sum(b["ashore"] for b in boats))]
         boats = few + [b for b in boats if b["ashore"]]

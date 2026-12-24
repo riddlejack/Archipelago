@@ -76,6 +76,8 @@ class RingMesh {
   private readonly shows: Float32Array[];
   /** the lowest and highest of each patch, by level */
   private readonly spans: Float32Array[];
+  /** how high the middle of each patch lies, by level, as far as anybody has asked */
+  private readonly middles: Float64Array[] = [];
   private readonly seen = new Patches(MAX_PATCHES);
   /** for the kept maps, and for the live ones (sun-maps.ts), which take less ground */
   private readonly shade = new Patches(MAX_CAST);
@@ -199,9 +201,10 @@ class RingMesh {
       let e = 0;
       if (level > 0 || reach < Infinity) {
         const dx = Math.max(x - eye.x, 0, eye.x - x - s), dz = Math.max(z - eye.z, 0, eye.z - z - s);
-        const dy = Math.max(0, eye.y - this.height(x + s / 2, z + s / 2) - s * 0.5);
-        const d = Math.hypot(dx, dz, dy), g = errors[level], w = Math.round(Math.sqrt(g.length));
-        e = g[Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))];
+        const g = errors[level], w = Math.round(Math.sqrt(g.length)), k = Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s)), M = (this.middles[level] ??= new Float64Array(g.length).fill(NaN));
+        if (M[k] !== M[k]) M[k] = this.height(x + s / 2, z + s / 2);
+        const d = Math.hypot(dx, dz, Math.max(0, eye.y - M[k] - s * 0.5));
+        e = g[k];
         if (d > reach) return;
         if (level > 0 && (e > d * slip + least || s > d * 4)) {
           const h = s / 2;
@@ -467,7 +470,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (afar) {
       // (a steep bank under grass is no wall: no cleft runs through it, or it is a black hole in a green hill)
-      const sod = smoothstep(1.15, 1.4, seen.g.div(max(seen.r, 0.004))).mul(smoothstep(0.42, 0.55, n.y)), bare = smoothstep(0.86, 0.66, n.y).mul(afar.massive ? sod.oneMinus() : 1).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
+      // (nor through a knob of a few paces on a slope: a wall is steep over a hundred metres and more)
+      const sod = smoothstep(1.15, 1.4, seen.g.div(max(seen.r, 0.004))).mul(smoothstep(0.42, 0.55, n.y)), wall = smoothstep(0.38, 0.58, length(texture(normal, lies).level(Math.log2(130 / g.ring.cell)).rg.sub(0.5)).mul(2));
+      const bare = smoothstep(0.86, 0.66, n.y).mul(afar.massive ? sod.oneMinus().mul(wall) : 1).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
       const far = afar.read(p, n, nt.w.mul(255).sub(128).mul(afar.reach / 127), dx, dy, bare, on);
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));
@@ -656,8 +661,18 @@ export class Terrain {
   /** Another month's grass, for where it is seen from too far for tufts. */
   grown(sward: number[][]): void { this.lying?.grown(sward); }
 
+  private lies = new Float64Array(0);
+  private heights: ArrayLike<number>[] = [];
+
   height(x: number, z: number): number {
-    for (const r of this.all) if (r.holds(x, z)) return r.height(x, z);
+    // (asked some fifty thousand times in a frame while the eye flies, so the rings' own `holds` and `height` stand here once more, on one short list)
+    if (this.lies.length !== this.all.length * 7) { this.lies = Float64Array.from(this.all.flatMap(({ ring: r }) => [r.cx, r.cz, r.half - r.cell, r.half, r.cell, r.height.n, r.height.n - 1.001])); this.heights = this.all.map((r) => r.h); }
+    const L = this.lies;
+    for (let o = 0, k = 0; o < L.length; o += 7, k++) if (Math.abs(x - L[o]) < L[o + 2] && Math.abs(z - L[o + 1]) < L[o + 2]) {
+      const n = L[o + 5], most = L[o + 6], u = Math.min(most, Math.max(0, (x - L[o] + L[o + 3]) / L[o + 4] - 0.5)), v = Math.min(most, Math.max(0, (z - L[o + 1] + L[o + 3]) / L[o + 4] - 0.5));
+      const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * n + i, h = this.heights[k];
+      return (h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + n] * (1 - a) + h[q + n + 1] * a) * b;
+    }
     return this.rings[this.rings.length - 1].height(x, z);
   }
 
@@ -689,7 +704,8 @@ export class Terrain {
   update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
     const eye = camera.position, wide = this.wide;
     const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
-    if (this.last.distanceTo(eye) < MOVE && !turned && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
+    const step = this.last.distanceTo(eye), H = this.horizon;
+    if (step < MOVE && !turned && H.move === MOVE && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
     this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
@@ -703,8 +719,13 @@ export class Terrain {
     wide.updateProjectionMatrix();
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
-    this.looks++;
-    if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
+    // (what the land hides is looked over with room for the next frames where the eye flies, and once more when it has come to rest)
+    const move = Horizon.ahead(step, MOVE);
+    if (move === MOVE || !H.holds(wide, move)) {
+      H.move = move;
+      this.looks++;
+      if (this.hiding) H.look(wide, (x, z) => this.height(x, z));
+    }
     for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps);
   }
 

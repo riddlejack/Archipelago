@@ -476,7 +476,7 @@ def ground(w) -> tuple[np.ndarray, int]:
 def unlawn(w, low: np.ndarray) -> int:
     """A park on the map is a lawn from edge to edge, and in it lie plazas that nobody drew. From an aeroplane they show: pale, and as blue as they are
     red, which no grass is, green or withered. Square metres of them, which from here on are paved."""
-    if "naip" not in w.credits:
+    if not {"naip", "air"} & set(w.credits):
         return 0  # from space a pixel is ten metres, and a path makes all of it pale
     c, k = w.data["colours"][0], w.data["classes"][0]
     cell = 2 * w.grids[0].half / c.shape[0]

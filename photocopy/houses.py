@@ -14,6 +14,7 @@ what is left out stays as the photo, the map or the region has it.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -30,15 +31,15 @@ BOWED = .25  # in place of how its windows are arched: they are flat, and the ho
 HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
-    "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
-    "window": "[width, height, foot above the floor], metres", "reveal": "how far the glass lies behind the wall, metres: .1 to .25, more hides the windows from along the street", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
+    "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next; for a house whose fronts differ {\"south\": 3.2, \"east\": 2.7}, by where each looks",
+    "window": "[width, height, foot above the floor], metres, or that by where each front looks", "reveal": "how far the glass lies behind the wall, metres: .1 to .25, more hides the windows from along the street", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
     "piers": "[width, how far out, every how many windows one], metres: upright strips up the whole front; its color is the trim's", "whole": "true: this goes for every part the map draws of the building, not only the one at this spot", "slabs": "height of the strip of trim at the edge of every floor, metres",
     "gable": "how a gable toward the street ends: plain (the roof itself), step, neck (between two carved wings), bell or spout, as in Holland and Flanders",
     "blind": "every how many windows one is bricked up", "blinds": "how many of its windows have a blind or a curtain drawn, 0 to 1", "stripes": "string courses of darker brick: true", "belts": "darker courses at the feet and heads of the windows: true", "frieze": "metres of smooth band right over the top windows, in the trim's colour", "arched": "which floor has round heads, counted from the top", "band": "0 to 1, how strong the line between floors is",
-    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or [first, last] of those they run past, or either by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
+    "stairhead": "false: no box or tank stands on the roof", "escape": "a fire escape on the front: true or false, or true with its paint: black, rust or trim; for a corner house {\"east\": \"rust\"}, by where the front with it looks", "landing": "which window, counted from 0 at the left, the fire escape's landings begin at, or [first, last] of those they run past, or either by where the front looks", "shop": "true or false", "shops": "what the shops are, from left to right, each by its trade (DELI GROCERY, PHARMACY, BAR, SHOES ...) or as [trade, name on the sign]; for a corner house {\"north\": [...], \"west\": [...]}, by where each front looks", "entrance": "where people go in, by where that front looks: \"east\", or {\"east\": 3} with the window it takes the place of, counted from 0 at the left; other fronts have no door", "stoop": "steps up to the door: true or false", "units": "0 to 1, windows with an air conditioner", "with": "the start of the key of the house next to it, when both are one building behind one front", "cross": "false: no cross on a church's spire", "moved": "[metres east, metres north] from where the map has it, half a metre or so",
     "shape": "of the roof: flat, gabled, hipped, mansard, pyramidal, skillion or dome",
     "slim": "for a church: how broad its tower is against the map's, e.g. 0.8", "pointed": "true: its dome is drawn up into a point",
     "gone": "true: it does not stand there", "battlements": "true or false, for a length of town wall (its `height` counts too, and `whole` says it of all the wall)", "belfry": "false: no tower or bell gable is made up for a church", "as": "what it is built as, whatever the map or its name says: house, church, palace, castle, mosque, temple or synagogue; a `family` alone makes a house of it",
@@ -58,7 +59,8 @@ def find(w, name: str) -> str | None:
     except ValueError:
         return None
     at = shapely.Point(*w.frame.xz(lat, lon))
-    far = [p.distance(at) for p, *_ in w.data["footprints"]]
+    keys = w.data["footprint_keys"]
+    far = [math.inf if keys[j].startswith("embankment/") else p.distance(at) for j, (p, *_) in enumerate(w.data["footprints"])]  # (nobody means a piece of the quay)
     # of outlines one inside another, the smallest: a tower on its own podium
     i = min((j for j, d in enumerate(far) if d == 0), key=lambda j: w.data["footprints"][j][0].area, default=None)
     if i is None and far:  # beside them all: the nearest house, and a fountain or a town wall (their keys tell what they are) only if there is none
@@ -153,6 +155,7 @@ def held(found: list, marks: dict[int, dict], said: dict) -> dict[int, dict]:
     return out
 
 
+SIDED = ("window", "bay")  # what may differ from one front of a house to the next; the first named goes for the others
 COLOURS = ("wall", "trim", "sash", "door", "roof", "covered", "laid")
 
 
@@ -177,6 +180,7 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     if q.get("family"):
         f = replace(fa.FAMILIES[q["family"]], walls=f.walls) if "wall" in t else fa.FAMILIES[q["family"]]
     n: dict = {}
+    q = {k: next(iter(v.values())) if k in SIDED and isinstance(v, dict) else v for k, v in q.items()}
     for word, field in (("wall", "walls"), ("trim", "trim"), ("sash", "sash"), ("door", "accent")):
         if q.get(word):
             n[field] = (q[word],)
