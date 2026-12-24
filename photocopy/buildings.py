@@ -21,7 +21,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
-from . import carpentry, castles, facades as fa, fronts
+from . import carpentry, castles, communes, facades as fa, fronts
 from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
@@ -1745,6 +1745,7 @@ def raise_all(w, log) -> None:
             fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home or as_high == as_high else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base), old=bool(center))
             if p.get("works"):
                 fam = vernacular.of_works(w.place.get("cc") or "")
+            fam = communes.tower_house(p, poly.area, guess or seen or 14, w.place.get("cc") or "", lat, lon) or fam
             if key in (w.data.get("tract") or ()) and not p.get("facade_material"):
                 fam = tract.family(w, key, fam, guess or seen or 5, seed)
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):
