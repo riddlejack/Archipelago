@@ -657,7 +657,7 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.05 * Math.min(f.high, 90)).div(0.04 * Math.min(f.high, 90) + 10).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(0.06 * Math.min(f.high, 90) + 12).clamp(0, 1)).mul(f.hard)));
           if (f.great) webs.assign(max(webs, exp(r.div(-2.5 * f.high)).mul(0.75).mul(smoothstep(6, 4, r.div(f.high))))); // under a great river it lies in webs for many times the height it fell
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
@@ -706,6 +706,18 @@ out.assign(vec3(e.at, 1));
           white.addAssign(far.mul(rapid.mul(0.8).add(smoothstep(1.3, 2.4, v).mul(felt).mul(0.10))));
           froth.assign(texture(this.lace, P.xz.sub(flow.mul(f0.sub(0.5)).mul(T)).div(1.7)).g.mul(k0).add(texture(this.lace, P.xz.sub(flow.mul(f1.sub(0.5)).mul(T)).div(1.7).add(0.3)).g.mul(oneMinus(k0))).mul(0.4).add(0.52).min(0.95));
           milk.assign(white.mul(0.3).add(rapid.mul(0.6)).min(0.8));
+          // Rapids seen from hardly above them are all crests: the white side of one stands before the water between it and the next. So look back
+          // along the way the eye came, up to where it was a crest's height over the water, for the first that stands in the way.
+          if (this.feet.some((f) => f.great)) If(rapid.greaterThan(0.04).and(V.y.lessThan(0.09)), () => {
+            const back = V.xz.div(max(length(V.xz), 1e-3)).toVar(), high = 1.7, far1 = min(float(high).div(max(V.y, 0.002)), dist.mul(0.7)).toVar(), crest = float(0).toVar();
+            const at = (p: N) => texture(noiseTexture(), p.div(61).add(vec2(0, this.clock.mul(0.004)))).level(0).r.sub(0.5).add(texture(noiseTexture(), p.div(17).sub(vec2(this.clock.mul(0.02), 0))).level(0).g.sub(0.5).mul(0.55));
+            for (let i = 0; i < 8; i++) {
+              const u = (i + 0.5) / 8, h = at(P.xz.add(back.mul(far1.mul(u)))).sub(0.03).mul(7).clamp(0, 1).mul(high).toVar(), y = far1.mul(u).mul(V.y).toVar();
+              crest.assign(select(y.lessThan(h), smoothstep(0.1, 0.7, y.div(h.max(0.01))).mul(0.75).add(0.2), crest)); // (nearest to the eye last: that one hides the others)
+            }
+            const lies = at(P.xz).sub(0.03).mul(7).clamp(0, 1).mul(0.6); // what stands just here
+            white.assign(max(white, max(crest, lies).mul(smoothstep(0.09, 0.04, V.y)).mul(smoothstep(0.04, 0.22, rapid)).mul(0.9)));
+          });
           // foam that is thrown out is torn to strings, fewer the farther they have come; and where all is white, down a chute or under a fall, it is heaped and holed
           If(max(pound, webs).greaterThan(0.04).or(rapid.greaterThan(0.2)), () => {
             const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
@@ -717,12 +729,15 @@ out.assign(vec3(e.at, 1));
             if (this.feet.some((f) => f.great)) If(webs.greaterThan(0.02), () => {
               const q = P.xz.add(texture(noiseTexture(), P.xz.div(151).add(this.clock.mul(0.0007))).rg.sub(0.5).mul(70)).toVar(), at = (size: number, a: number) => texture(noiseTexture(), vec2(q.x.mul(Math.cos(a)).add(q.y.mul(Math.sin(a))), q.y.mul(Math.cos(a)).sub(q.x.mul(Math.sin(a)))).div(size)).level(0).r;
               const p = at(233, 0.5).mul(0.45).add(at(89, 1.7).mul(0.33)).add(at(37, 2.6).mul(0.22)).sub(0.5).mul(2.6).add(0.5);
-              web.assign(smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).mul(0.88));
+              // most of it hangs in strands a metre wide and less, with half clear milk between them; only near the fall is it whole
+              const lot = smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).toVar(), strand = (size: number, a: number, w: number) => smoothstep(w, w * 0.2, abs(at(size, a).sub(0.5)));
+              web.assign(max(lot.pow(4).mul(webs).mul(1.1), lot.mul(max(strand(83, 0.9, 0.035), strand(41, 2.1, 0.045)).max(strand(19, 3.0, 0.06).mul(0.8)).mul(0.72).add(0.14))).min(0.88));
+              milk.assign(max(milk, lot.mul(0.75)));
             });
-            foamy.mulAssign(smoothstep(-0.5, 4, shore).mul(0.7).add(0.3)); // (thinner where it meets the rock)
-            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(web).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
+            foamy.mulAssign(smoothstep(-0.5, 5, shore.add(rafts.mul(3))).mul(0.85).add(0.15)); // (thinner where it meets the rock)
+            const w = foamy.mul(foamy.mul(0.6).add(0.4)).mul(0.64).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(web).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, max(max(foamy.mul(foamy).mul(0.6), webs.mul(0.6)), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
+            milk.assign(max(milk, max(max(foamy.mul(foamy).mul(0.6), webs.mul(0.45)), pound.pow(2.5).mul(0.62).mul(rafts.mul(1.6).add(0.8).clamp(0.25, 1))))); // (full of fine air for some way: without that a white fall stands on black water)
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));
