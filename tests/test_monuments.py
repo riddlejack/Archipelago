@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import shapely
 
-from photocopy import arena, earth, kit, things
+from photocopy import arena, earth, things
 from photocopy.raster import Grid
 
 OVAL = {"is": "amphitheatre", "of": "stone", "colour": "#c2b294", "size": [133, 101], "arena": [68, 38], "bays": 60, "storeys": [9.5, 9.5]}
