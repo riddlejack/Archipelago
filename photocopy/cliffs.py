@@ -1207,14 +1207,20 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
         bare = bare * (1 - weed)
         c = c * (1 - weed[:, None]) + np.array([.035, .040, .022]) * weed[:, None]
     if pile and not real:  # the flat of a ledge is the slope's own ground, or every wall has a pale hem (the viewer reads it as such: `meshed` in afar.ts)
-        flat = np.clip((N[:, 1] - .68) / .18, 0, 1)
-        c = c * (1 - flat[:, None]) + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * flat[:, None]
+        flat = np.clip((N[:, 1] - .60) / .14, 0, 1)
+        c = c * (1 - flat[:, None]) + _land(look, x, z) * flat[:, None]
         deep, bare = deep * (1 - flat), bare * (1 - flat)
     if look["bare"] is not None:  # past the face it is only the ground again
         rock_ = np.clip(g.sample(look["steep"], x, z) * 2.5 - .25, 0, 1)[:, None]
-        c = c * rock_ + np.stack([look["land_grid"].sample(look["land"][..., k], x, z) for k in range(3)], 1) * (1 - rock_)
+        c = c * rock_ + _land(look, x, z) * (1 - rock_)
         deep, bare = deep * rock_[:, 0], bare * rock_[:, 0]
     return np.clip(c, .008, .85), np.column_stack([np.clip(1 - .6 * deep, .3, 1), bare])
+
+
+def _land(look: dict, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """The ground's own colour, as fine as it is known: where the skin runs out over a slope no edge shows."""
+    c, g = look["fine"] if look.get("fine") is not None else (look["land"], look["land_grid"])
+    return np.stack([g.sample(c[..., k], x, z) for k in range(3)], 1)
 
 
 def _turf(c: np.ndarray, green: np.ndarray, cell: float) -> np.ndarray:
@@ -1378,6 +1384,7 @@ def skin(w, log=None) -> None:
         shown = w.data["under"]["near"] = np.where(behind, np.minimum(land["ground"], ndimage.minimum_filter(land["ground"], 5) - .5), land["ground"]).astype(np.float32)
     bare = ndimage.binary_dilation(q["ground"] - shown > .12, iterations=2) & ndimage.binary_dilation(face[WIDE], iterations=12)
     looks = {}
+    fine = relief._near(w, w.data["sheet"]) if w.data.get("column") else None
     for r in SHEETS:
         g, q = grid(w, r), 0 if r == 0 else 1
         c, cls = w.data["colours"][q], w.data["classes"][q]
@@ -1410,6 +1417,7 @@ def skin(w, log=None) -> None:
     v = _steps(w, np.array([q[0] == 0 for q in jobs]), *np.array([(q[1] + q[3] / 2, q[2] + q[3] / 2, q[4], q[5], q[6]) for q in jobs]).T)
     tint = _tint(w, 0 if face[0].any() else 1, b)
     looks[WIDE]["bare"] = bare.astype(np.float32)
+    looks[WIDE]["fine"] = None if fine is None else (fine, grid(w, WIDE))
     if face[0].any():  # what looks out between the skin and the ground is the same rock
         c = w.data["colours"][0]
         k = c.shape[0] // face[0].shape[0]

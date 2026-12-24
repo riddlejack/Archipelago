@@ -253,7 +253,9 @@ def pack(w, out) -> list[dict]:
         if land:  # drawn as ground of its own, whose shape says how light falls on it
             h = w.data.get("under", {}).get(name, land["ground"])
             sky = out.image(f"sky_{name}", np.clip(surface.sky_view(land["ground"], g.cell, 40 * g.cell) * 255 + .5, 0, 255).astype(np.uint8), 72)
-            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky))
+            faced = name == "near" and w.data.get("column") and w.data.get("cliffs")  # layered land's slopes between its walls are drawn with these, and their ledges are thinner than that mesh
+            ledges = dict(ledges=out.image("lie_near", _picture(a["ground"], g.cell), 82)) if faced else {}
+            got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=None, colour=c, height=out.u16(f"height_{name}", h, g.cell / 100), sky=sky, **ledges))
         elif fine or c:
             got.append(dict(ring=ring, half=g.half, cx=g.cx, cz=g.cz, cell=g.cell, native=round(native, 1), lie=out.image(f"lie_{name}", _picture(a["ground"], g.cell), 72) if fine else None,
                             colour=c))
