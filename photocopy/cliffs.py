@@ -1345,13 +1345,13 @@ def _high(w, p: np.ndarray) -> tuple:
 
 def matted(w, p: np.ndarray, N: np.ndarray) -> np.ndarray:
     """How much of the rock at each point lies under a mat of dry grass and low scrub, 0 to 1: under the brink the land behind goes on down a wall that leans back, three quarters of it
-    covered, and ends along a ragged line about half way down; under that only its ledges wear it. How far down it comes is inferred."""
+    covered, and ends along a ragged line about a third of the way down; under that only its ledges wear it. How far down it comes is inferred."""
     p = p.astype(float)
     n = N[:, 1] / np.maximum(np.linalg.norm(N[:, :3].astype(float), axis=1), 1e-6)
     share, green = _high(w, p)
     turn = np.random.default_rng(43).normal(size=(6, 3)) * np.array([[.07], [.1], [.2], [.33], [.6], [1.0]])
     ragged = np.sin(p @ turn.T + np.arange(6)) @ np.array([1, 1, .8, .7, .5, .4]) / 2.6  # (from tens of metres down to a few)
-    return np.clip(np.interp(share, [.3, .55, .8], [-.9, .05, .55]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .25, .5]) + .9 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
+    return np.clip(np.interp(share, [.5, .74, .95], [-.9, .0, .5]) + np.interp(n, [-.15, .1, .4, .7], [-1.4, -.1, .25, .5]) + .9 * ragged, 0, 1) * np.interp(green, [.1, .6], [0, 1])
 
 
 def _wears(w) -> bool:
