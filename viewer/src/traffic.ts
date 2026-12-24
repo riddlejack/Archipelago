@@ -7,6 +7,8 @@ import type { Pick } from './parking';
 export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
 const FLOW: Record<string, number> = { motorway: 16, trunk: 15, primary: 11, secondary: 9, tertiary: 6.5, unclassified: 4, residential: 3.4, living_street: 1, service: 0.6, unknown: 0.4 };
+/** A lane that leads to a ranch or two out in the country is empty nearly all day, whatever a town's street of that kind carries. */
+const flow = (r: { c: string; open: boolean; private: boolean }): number => (FLOW[r.c] ?? 1) * (r.open && (FLOW[r.c] ?? 1) < 3.9 ? 0.05 : 1) * (!r.private ? 1 : r.open ? 0.02 : 0.15);
 /** Where a town has more cars than can be drawn, the streets round the place itself have all of theirs, and those farther off go short. */
 export function crowd(wish: number[], far: number[], room: number): number[] {
   let a = 0, b = 1e6;
@@ -88,7 +90,7 @@ export class Traffic {
     const lanes = roads.lanes.filter((l) => (l.driven || l.ridden) && l.use !== 'bus' && !l.pocket && l.len > 9), town = (l: Lane): number => { const p = along(l, l.len / 2, this.f); return Math.min(1, (l.road.deck ? shores(built, p.x, p.z) : built.density(p.x, p.z)) / 0.3); };
     // out in the country it is the land's cars that count, not the street's trade: few where they are old, or where most ride something smaller
     const small = look.bodies_open.motorcycle + look.bodies_open.scooter || 0, far = Math.max(0.35, Math.min(1, (20 - (look.age ?? 12)) / 8, 1.1 - 1.5 * small));
-    const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * ((FLOW[l.road.c] ?? 1) / 2.7) * (l.road.open ? far : 1) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
+    const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * (flow(l.road) / 2.7) * (l.road.open ? far : 1) * (0.25 + 0.75 * town(l)) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
     const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));
     const share = (b: Record<string, number>): number => { let q = 0, s = 0; for (const k in b) { s += b[k]; if (TWO.has(k)) q += b[k]; } return q / (s || 1); }, two = riding ? share(look.bodies) : 0;
@@ -98,7 +100,7 @@ export class Traffic {
     this.fill(lanes, total * (1 - two) - over > room ? crowd(theirs, lanes.map((l) => { const p = along(l, l.len / 2, this.f); return Math.hypot(p.x, p.z); }), room / Math.max(k, 1e-6)) : theirs, Math.round(room), pick, false);
     this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
     // on two wheels they keep to small streets and to their own strips more than cars do
-    if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + (FLOW[l.road.c] ?? 1) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
+    if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
   }
 
   private fill(lanes: Lane[], wish: number[], n: number, pick: Pick, two: boolean, salt = two ? 500000 : 0): void {
@@ -190,7 +192,7 @@ export class Traffic {
       if (c.two ? !t.to.ridden && t.to.use !== 'cars' : !(c.kind === 'bus' ? t.to.driven || t.to.bus : t.to.driven)) return 0;
       const fit = (this.may(c.kind, t.to) && !(c.two && !t.to.ridden) ? 1 : 0.0001) * (t.from.road.rank > 4 && !t.node.signal ? 1 / (1 + t.clash.size) : 1), // nobody weaves over a motorway for the fun of it
         strip = c.two && t.to.use === 'cycle' ? 5 : 1;
-      return k * (this.shut.size && (this.shut.has(t) || this.shut.has(t.to)) ? 1e-4 : 1) * ((FLOW[t.to.road.c] ?? 1) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
+      return k * (this.shut.size && (this.shut.has(t) || this.shut.has(t.to)) ? 1e-4 : 1) * (flow(t.to.road) * (t.hand === 0 ? 2.2 : t.hand < 0 ? 1 : 0.7) * fit * strip * (!c.two && this.room(t.to) < c.len + 3 && t.to.stop > c.len + 1.4 ? 0.1 : 1) + 1e-6);
     };
     for (const [o, k] of from) for (const t of o.turns) sum += w(t, k);
     let r = this.roll() * sum;
@@ -685,7 +687,7 @@ export class Traffic {
       if (time < o.till) return true;
       const c = o.car, own = this.entries.filter((l) => this.may(c.kind, l) && (c.two ? l.ridden : l.driven || c.kind === 'bus'));
       let sum = 0;
-      const short = (l: Lane): boolean => !!this.roads.nodes[l.dir ? l.road.b : l.road.a].short, w = (l: Lane): number => (short(l) ? 0.1 : 1) * (c.two && l.use === 'cycle' ? 20 : FLOW[l.road.c] ?? 1);
+      const short = (l: Lane): boolean => !!this.roads.nodes[l.dir ? l.road.b : l.road.a].short, w = (l: Lane): number => (short(l) ? 0.1 : 1) * (c.two && l.use === 'cycle' ? 20 : flow(l.road));
       for (const l of own) sum += w(l);
       let r = this.roll() * sum, l = own[0];
       for (const e of own) { r -= w(e); if (r <= 0) { l = e; break; } }

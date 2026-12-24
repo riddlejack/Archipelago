@@ -167,7 +167,15 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     # stones first, then scattered seedlings with the grit between them, and turf only at the very back
     green = (_step(.58, 1.02, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
     s = s * (1 - green) + np.array([.100, .112, .052]) * np.clip(grit, .8, 1.25)[..., None] * green
+    # before it closes, each of this year's tufts stands by itself among the stones, more of them with every step up the bar
+    likely = _step(.38, 1.0, F + .12 * up(_noise(shape, [int(7 * m), int(2 * m)], 36))) ** 1.6 * .5
+    tuft = np.clip(1.5 * ndimage.gaussian_filter((np.random.default_rng(37).random(k.shape) < likely).astype(np.float32), .5), 0, .85)[..., None]
+    s = s * (1 - tuft) + np.array([.086, .118, .036]) * np.clip(grit, .7, 1.4)[..., None] * tuft
     c = c * (1 - bar[..., None]) + s * bar[..., None]
+    # and they run on over the bare strip that is left between the stones and the turf
+    hem = np.clip(up(ndimage.uniform_filter(ndimage.binary_dilation(stones, disk, iterations=2).astype(np.float32), 2 * r + 1)) - bar, 0, 1) * np.isin(k, (SOIL, GRASS, SCRUB, GRAVEL))
+    hem = (hem * np.clip(1.5 * ndimage.gaussian_filter((np.random.default_rng(38).random(k.shape) < .42).astype(np.float32), .6), 0, .85))[..., None]
+    c = c * (1 - hem) + np.array([.086, .118, .036]) * np.clip(grit, .7, 1.4)[..., None] * hem
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
     lum = c @ np.array([.3, .6, .1])
     # (as far as it was seen green, and with the blue it was seen to have: late in a dry summer such grass is more olive than lawn)
@@ -182,6 +190,27 @@ climate = flora.climate
 def water_runs(w) -> bool:
     f = w.data.get("feed")
     return f is not None and bool((f > .3).any())
+
+
+def blown(w) -> np.ndarray | None:
+    """How hard the wind off the sea cuts what grows here, 0 to 1, a value for each four metres: most along the brink of a cliff, where a shrub that stands
+    to the chest farther in is a mat over the ankles, less in a hollow, nothing on a beach's own level or three hundred metres back."""
+    g, sea = w.grids[0], (w.data.get("water_sea") or [None])[0]
+    if sea is None or not sea.any():
+        return None
+    s = max(1, round(4 / g.cell))
+    n = g.n // s * s
+    fold = lambda a: a[:n, :n].reshape(n // s, s, n // s, s).mean((1, 3))
+    up, wet = fold(w.ground[0].astype(np.float32)), fold(sea.astype(np.float32)) > .5
+    if not wet.any():
+        return None
+    level, cell = float(np.median(up[wet])), g.cell * s
+    d = ndimage.distance_transform_edt(~wet) * cell
+    high = np.clip((up - level - 3) / 9, 0, 1)
+    round_ = ndimage.gaussian_filter(up, 36 / cell, mode="nearest")
+    open_ = np.clip(.85 + (up - round_) / 9, .15, 1)  # a knoll or a brink, against a hollow
+    out = np.where(wet, 0, np.exp(-(d / 130) ** 1.3) * high * open_).astype(np.float32)
+    return out if (out > .1).any() else None
 
 
 def _calm(c: tuple) -> tuple:
@@ -302,7 +331,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
-        T[q][6] = float(np.clip(T[q][6] * (.35 + 1.5 * straw), 0, .95))
+        T[q][6] = float(np.clip(T[q][6] * (.35 + (2.1 if q == GRAVEL else 1.5) * straw), 0, .95))  # (stones hold no water: what stands in them dries first)
     # crops: green and short in spring, tall and ripe in high summer, stubble after
     if abs(lat) > 20:
         T[FIELD][0] = float(np.interp(season, [1, 3, 5, 7, 8, 9, 12], [.06, .10, .40, .75, .55, .14, .06]))
@@ -312,7 +341,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
             T[q][0] *= .6
             T[q][5] *= .4
     # felted leaves and old growth: how much of a dry country's green is grey
-    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK) else 0] for q, v in T.items()}
+    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK, GRAVEL) else 0] for q, v in T.items()}
     if turf["fresh"]:  # and in the wet tropics new leaves come all year
         for q in (GRASS, SCRUB):
             T[q].append(turf["fresh"])
@@ -356,7 +385,8 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
-        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 else 0.0, sedge=.55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
+        walled = w.data.get("held")  # a river held level through a town stands against walls, and nothing roots at their feet
+        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
@@ -511,6 +541,24 @@ def golden(w) -> None:
         c[..., :3] += (much * dry)[..., None] * ((c[..., :3] @ weigh)[..., None] * straw - c[..., :3])
 
 
+def bared(w) -> None:
+    """The picture from the air has dry country's bushes and their shadows in it, and here they are drawn: the ground between them gets back the light they
+    took. Where two fifths of a square are bush, which with its shadow sends back three fifths of what the square does and a little less red than soil, the
+    rest is a quarter brighter than the whole. Not farther out than the bushes are drawn."""
+    c, k, g = w.data["colours"][0], w.data["classes"][0], w.grids[0]
+    if w.data["plants"]["kind"] not in ("steppe", "desert"):
+        return
+    n = c.shape[0]
+    at = np.arange(n) * k.shape[0] // n
+    on = ndimage.gaussian_filter((k[np.ix_(at, at)] == SCRUB).astype(np.float32), 1.2 * n / (2 * g.half))
+    near = np.arange(n) * g.n // n
+    cover = .4
+    fade = on * np.clip((300 - np.hypot(*g.centres())[np.ix_(near, near)]) / 160, 0, 1)
+    dry = np.clip((c[..., 0] / np.maximum(c[..., 1], 1e-3) - .92) / .15, 0, 1)  # green ground is turf, and no soil shows
+    for i, bush in enumerate((.52, .60, .68)):
+        c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
+
+
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
@@ -522,6 +570,7 @@ def grow(w) -> None:
         w.note("plazas", "surveyed", "NAIP aerial imagery", f"{m:,} m² that the map has as lawn or park are pale stone or concrete in the picture from the air, and are paved")
     tended(w, p["low"] == 254)
     golden(w)
+    bared(w)
     w.data["fallen"] = fallen(w, None)
     if (leaves := fallen(w, p["season"])) is not None:
         c, k = w.data["colours"][0], w.data["classes"][0]
@@ -557,7 +606,8 @@ def by_hand(put: list[tuple], season: int) -> dict:
     for q in kinds:
         h = [v[3] for v in put if v[0] == q]
         leaf, bloom = flora.dressed(q, season, 0)
-        look = _flowers([q], 0, season)[0] if q.flowers else bush(q.form, _calm(leaf), q.h, {}, q.wide, bloom, slope=60, name=q.name, latin=q.latin)
+        own = None if q.flowers or leaf == flora.TWIG else library.twigs(q.latin, q.form)
+        look = _flowers([q], 0, season)[0] if q.flowers else bush(library.brush()[own]["body"] if own else q.form, _calm(leaf), q.h, {}, q.wide, bloom, slope=60, name=q.name, latin=q.latin, **(dict(brush=own) if own else {}))
         out.append(look | dict(h=(min(h), max(h) * 1.001), per={}))
     return dict(kinds=out, at=[[kinds.index(q), round(x, 2), round(z, 2), round(h, 2)] for q, x, z, h in put])
 
@@ -580,7 +630,7 @@ def pack(w, out) -> dict:
         low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
-        S, g = np.concatenate(shown), w.grids[0]
+        S, g = np.concatenate([np.column_stack([q, np.zeros((len(q), 5 - q.shape[1]))]) for q in shown]), w.grids[0]
         r, c = g.rc(S[:, 0], S[:, 1])
         r, c = np.round(r).astype(int), np.round(c).astype(int)
         S, r, c = (v[(r > 0) & (c > 0) & (r < n - 1) & (c < n - 1)] for v in (S, r, c))
@@ -601,8 +651,14 @@ def pack(w, out) -> dict:
         p["fallen"] = dict(file=out.bin("fallen", (np.dstack([srgb, leaves[..., 3]]) * 255 + .5).astype(np.uint8)), n=leaves.shape[0], much=p["year"]["fallen"][p["year"]["now"]])
     if water_runs(w):
         p["feed"] = dict(file=out.bin("feed", (np.clip(w.data["feed"], 0, 1) * 255).astype(np.uint8)), n=int(w.grids[0].n))
-    rows, size = library.lend_twigs([*dict.fromkeys([b["brush"] for b in p["bushes"] if b.get("brush")] + [b[3] for m in p["year"]["months"] for b in m["bushes"] if b and b[3]])], out.out)
+    if (cut := blown(w)) is not None:
+        p["blown"] = dict(file=out.bin("blown", (np.clip(cut, 0, 1) * 255 + .5).astype(np.uint8)), n=len(cut), cell=w.grids[0].cell * max(1, round(4 / w.grids[0].cell)), scrub=p["kind"] == "coast")
+    worn = [*dict.fromkeys([b["brush"] for b in p["bushes"] if b.get("brush")] + [b[3] for m in p["year"]["months"] for b in m["bushes"] if b and b[3]] + [b["brush"] for b in p.get("set", {}).get("kinds", ()) if b.get("brush")])]
+    rows, size = library.lend_twigs(worn[:max(12, len(p["bushes"]))], out.out)  # the viewer's sheet of drawings has room for no more
     out.bytes += size
-    p["bushes"] = [b | dict(brush=rows[b["brush"]]) if b.get("brush") else b for b in p["bushes"]]
+    wear = lambda b: b if not b.get("brush") else b | dict(brush=rows[b["brush"]]) if b["brush"] in rows else {k: v for k, v in b.items() if k != "brush"}
+    p["bushes"] = [wear(b) for b in p["bushes"]]
+    if p.get("set"):
+        p["set"] = p["set"] | dict(kinds=[wear(b) for b in p["set"]["kinds"]])
     p["year"] = p["year"] | dict(brushes=rows)
     return p

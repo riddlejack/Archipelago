@@ -21,7 +21,7 @@ export function tussock(seed: number, leaf: C3, bloom: C3 | null, H: number): Gr
     const a = i * GOLDEN + r() * 0.5, q = Math.sqrt((i + 0.5) / 52), d = flat(a), len = H * (0.92 - q * 0.10) * (0.85 + r() * 0.3), path = arch(d, foot * q, len, q * (0.72 + r() * 0.55)), old = q > 0.75 && r() < 0.6, k = 0.78 + r() * 0.44, c = old ? scale([.26, .205, .115], k) : scale(leaf, k, (r() - 0.5) * 0.1), wide = flat(a + 1.57 + (r() - 0.5) * 0.7);
     tops.push({ p: path[3].clone(), len: 0.1 * H }, { p: path[2].clone(), len: 0.1 * H }, { p: path[1].clone(), len: 0.1 * H });
     g.group(((i * 0.7549) % 1) * 0.6, path[0]);
-    g.strap(path, (t) => len * (0.09 + 0.30 * t - 0.06 * t * t), wide, (t) => scale(c, 0.72 + 0.55 * t), (t) => 0.30 + 0.70 * Math.min(1, t * 1.4), TUFT);
+    g.strap(path, (t) => len * (0.09 + 0.30 * t - 0.06 * t * t), wide, (t) => scale(c, 0.56 + 0.44 * t), (t) => 0.30 + 0.70 * Math.min(1, t * 1.4), TUFT);
   }
   for (let i = 0; i < 90; i++) {
     const a = r() * 6.283, q = Math.sqrt(r()), len = H * (0.75 + r() * 0.35), path = arch(flat(a), foot * q, len, q * (0.75 + r() * 0.8)), k = 0.8 + r() * 0.6, c = r() < 0.25 ? straw : leaf, w = flat(r() * 6.283);

@@ -17,7 +17,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, touches, trees, upright, views, water
+from . import __version__, above, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -83,23 +83,42 @@ def locate_names(frame: geo.Frame) -> dict:
     import pyarrow.dataset as ds
     idx = overture.index()
     la, lo = frame.lat, frame.lon
-    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}.json"
+    cache = net.CACHE / "names" / f"{la:.4f}_{lo:.4f}_in.json"
     if cache.is_file():
         return json.loads(cache.read_text())
     d = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division_area", filesystem=overture._fs(), format="parquet")
     f = (pc.field("bbox", "xmin") <= lo) & (pc.field("bbox", "xmax") >= lo) & (pc.field("bbox", "ymin") <= la) & (pc.field("bbox", "ymax") >= la)
-    t = d.to_table(columns=["names", "subtype", "country", "region", "geometry"], filter=f)
-    pt, out = shapely.Point(lo, la), {}
+    t = d.to_table(columns=["names", "subtype", "country", "region", "division_id", "geometry"], filter=f)
+    pt, out, over = shapely.Point(lo, la), {}, {}
     for r in t.to_pylist():
-        if shapely.from_wkb(r["geometry"]).contains(pt):
+        if (g := shapely.from_wkb(r["geometry"])).contains(pt):
             nm = (r["names"].get("common") or {})
             nm = dict(nm).get("en") if nm else None
-            out[r["subtype"]] = nm or r["names"]["primary"]
+            over.setdefault(r["subtype"], {})[r["division_id"]] = (nm or r["names"]["primary"], g)
             out["cc"] = r["country"] or out.get("cc")
             out["rc"] = r["region"] or out.get("rc")
+    for kind, some in over.items():
+        out[kind] = _own(some, _sorts(idx, some) if len({q for q, _ in some.values()}) > 1 else {})
     cache.parent.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps(out))
     return out
+
+
+def _sorts(idx: dict, some: dict) -> dict:
+    """What each of these divisions is: a city, a town, a village, or none of them."""
+    import pyarrow.compute as pc
+    import pyarrow.dataset as ds
+    a, b, c, d = shapely.union_all([g for _, g in some.values()]).bounds
+    t = ds.dataset(f"{overture.BUCKET}/release/{idx['release']}/theme=divisions/type=division", filesystem=overture._fs(), format="parquet")
+    f = (pc.field("bbox", "xmin") > a - .01) & (pc.field("bbox", "xmax") < c + .01) & (pc.field("bbox", "ymin") > b - .01) & (pc.field("bbox", "ymax") < d + .01) & pc.field("id").isin(list(some))
+    return {r["id"]: r["class"] for r in t.to_table(columns=["id", "class"], filter=f).to_pylist()}
+
+
+def _own(some: dict, sorts: dict) -> str:
+    """Which of several divisions of one kind a place is known by. A city lies over old townships that are there for the tax alone (Chicago over
+    South Chicago and North Chicago): the city it is, and otherwise the smallest that is a town or a village."""
+    rank = {"megacity": 0, "city": 0, "town": 1, "village": 1, "hamlet": 2}
+    return min(some.items(), key=lambda q: (rank.get(sorts.get(q[0]), 3), q[1][1].area))[1][0]
 
 
 def towns(frame: geo.Frame) -> list[dict]:
@@ -460,6 +479,10 @@ def _classes(w: World):
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
         k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
+        if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
+            k = _wooded(w, r, k)
+            wood = k == surface.FOREST
+            k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
         if r == 0 and w.data.get("terraces") is not None:
             walls, land = (np.kron(q, np.ones((2, 2), bool)) for q in w.data["terraces"])
             k[land & (k == surface.ROCK)] = surface.SCRUB
@@ -528,7 +551,7 @@ def _classes(w: World):
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
             k = water.turfed(w, k)
-            k = garden.dig(w, paving.yards(w, k, grid), grid)
+            k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         c = water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -540,6 +563,24 @@ def _classes(w: World):
         C.append(c)
     w.data["classes"], w.data["colours"] = K, C
     w.note("ground materials", "inferred", "Overture land use, WorldCover, slope", "texture close up is invented; its colour is measured")
+
+
+def _wooded(w: World, r: int, k: np.ndarray) -> np.ndarray:
+    """Land cover calls a hillside of brush a forest when it is dense and green. Where nothing taller than a person stands within a few steps, by the laser or the
+    canopy map, no trees will be set, and it is brush: a forest floor with nothing on it is a smear."""
+    leaves, scan, cell = (w.data.get("canopy") or [None] * 3)[r] if r < 3 else None, w.data["scans"][r] if r < 2 else None, w.grids[r].cell
+    if leaves is None:
+        return k
+    tall = leaves.cover > .08 if r == 2 else (leaves.top > 2.5) & (leaves.cover > 0)
+    if scan is not None:
+        tall = np.where(_flown(scan), (scan.surface - scan.ground > 2.4) & (scan.veg > 0), tall)
+    near = ndimage.distance_transform_edt(~tall) * cell <= max(1.5 * cell, 14)
+    return np.where((k == surface.FOREST) & ~near, surface.SCRUB, k).astype(k.dtype)
+
+
+def _flown(scan) -> np.ndarray:
+    """Where the laser has been at all. Under a thick wood or on water it may have seen no ground, which is not the same."""
+    return ndimage.gaussian_filter(scan.measured.astype(np.float32), 6) > .15
 
 
 def _leaves(w: World, r: int) -> tuple[np.ndarray, np.ndarray]:
@@ -629,7 +670,7 @@ def _trees(w: World):
     built = [surface.rasterize([(p.buffer(0.8 if r == 0 else 0), v) for p, v in foot], g, all_touched=r == 0) > 0 for r, g in enumerate(w.grids[:2])]
     # what a laser saw over a bridge or far out on the water is a deck, its cables and the ships beneath
     decks = [(b.outline.buffer(5 + np.clip((b.y - b.low).max() / 5, 0, 13)), 1) for b in w.data.get("bridges") or [] if b.outline is not None and (b.y - b.low).max() > 4]
-    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)]
+    decks += [(q, 1) for b in w.data.get("bridges") or [] for q in spans.feet(b)] + [(q, 1) for q in elevated.over(w)]
     houses = ndimage.gaussian_filter(built[1].astype(np.float32), 5)
     quarter = ndimage.gaussian_filter(built[1].astype(np.float32), 450 / g1.cell)  # (before decks and water, where no tree stands either, are counted in)
     for r, g in enumerate(w.grids[:2]):
@@ -704,6 +745,10 @@ def _trees(w: World):
             mask = ndimage.binary_opening(mask, iterations=1)
         else:
             mask &= (covers[1] == 10) | (h > 4) if covers[1] is not None else True
+            flown = _flown(s)
+            if (w.data.get("canopy") or [None] * 3)[r] is not None and not flown.all():  # the survey stops at a county line; past it the canopy map knows
+                H, share = _leaves(w, r)
+                h, mask = np.where(flown, h, H), np.where(flown, mask, np.where(built[r], 0, share))
         if r:
             far[r] = h, np.where(g0.contains(*g.centres()), 0, mask).astype(np.float32)
             continue
@@ -840,7 +885,7 @@ def _trees(w: World):
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
-    T = trees.no_taller(T, T[:, 4].astype(int), float(np.max(fl["tall"])), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng)
+    T = trees.no_taller(T, T[:, 4].astype(int), float(np.max(fl["tall"])), np.clip(g1.sample(houses, T[:, 0], T[:, 1], 0) * 6, 0, 1), rng, library.giants(here, w.origin_elevation))
     N = T[g0.contains(T[:, 0], T[:, 1])]
     if len(N):
         U, k = trees.undergrowth(N, N[:, 4].astype(int), watered(N), rng)
@@ -893,6 +938,9 @@ def _trees(w: World):
     keep = free | (np.arange(len(P)) < len(T)) | ~g0.contains(P[:, 0], P[:, 1])
     P, i = P[keep], i[keep]
     P = trees.elbow_room(P, T[i, 4].astype(int), T[i, 5] == 0)
+    P = trees.off_road(P, T[i, 5] == 0, [(q, surface.width_of(f) / 2 + (1.4 if f.props.get("country") else .3)) for f in w.data["near"].get("segment", [])
+                                         if f.props.get("subtype") == "road" and f.props.get("class") in surface.CARRIAGE and not surface.raised(f)
+                                         for q in getattr(f.geom, "geoms", [f.geom]) if q.length > 2])
     P, i = P[P[:, 3] > 0], i[P[:, 3] > 0]
     lift = w.height(P[:, 0], P[:, 1]) - w.height(T[i, 0], T[i, 1])
     w.data["trees"] = np.column_stack([P[:, 0], y[i] + lift, P[:, 1:], T[i, 4], col[i], T[i, 5], snow[i], cast[i]]).astype(np.float32)
@@ -1226,6 +1274,7 @@ def build(w: World, log=None) -> World:
     w.data["lay"] = {r: w.ground[r].copy() for r in (1, 2) if r < len(w.ground)}
     stairs.climb(w)
     stairs.doorstep(w)
+    elevated.find(w)
     bridges.split(w.data["near"])
     bridges.find(w)
     surface.fit_roads(w.data["near"].get("segment", []), w.data["near"].get("building", []), w.place.get("cc"))
@@ -1234,12 +1283,15 @@ def build(w: World, log=None) -> World:
     embank.lay(w)
     embank.afar(w)
     bridges.lay(w)
+    elevated.lay(w)
     cliffs.find(w)
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
     paving.lay(w)
     embank.sharp(w)
+    water.stumps(w)
+    things.floors(w)
     _classes(w)
     log("ground painted")
     column.find(w, log)

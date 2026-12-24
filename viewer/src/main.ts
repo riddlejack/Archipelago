@@ -72,10 +72,9 @@ async function open(): Promise<void> {
   return world('world/', null);
 }
 
-// Drawing by the processor can hold the page for minutes, so a worker of its own tells `photocopy still` that it is alive.
-if (q.has('still')) {
-  const say = `const f = () => fetch(${JSON.stringify(new URL('./still/alive', location.href).href)}, { method: 'POST' }).catch(() => {}); f(); setInterval(f, 5000);`;
-  new Worker(URL.createObjectURL(new Blob([say], { type: 'text/javascript' })));
+if (q.has('still')) { // a sign of life for whoever waits for the pictures, from a thread of its own, since drawing one holds up the page for minutes
+  const beat = new Worker(URL.createObjectURL(new Blob(['onmessage = (e) => { const say = () => fetch(e.data, { method: "POST" }).catch(() => 0); say(); setInterval(say, 5000); };'], { type: 'text/javascript' })));
+  beat.postMessage(new URL('still/alive', location.href).href);
 }
 
 open().catch((e) => {

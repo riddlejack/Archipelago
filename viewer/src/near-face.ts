@@ -15,7 +15,7 @@ type N = any;
 const CUTS = [2, 4, 8, 16, 32, 64]; // a square cut into so many each way
 const MOST = 4096; // squares drawn at once
 const TRIANGLES = 300_000;
-const ROW = 18; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts), and which way the mesh faces with that
+const ROW = 20; // texels a square: for each corner its place (w: which way the mesh faces), its normal, its colour and which way the wall looks; then how far each stands out (bulge.ts), which way the mesh faces with that, how sharply it bends there, and how fine it is cut
 const pack = (G: Int8Array, v: number) => (G[v * 4] + 127) * 65536 + (G[v * 4 + 1] + 127) * 256 + G[v * 4 + 2] + 127;
 
 export class NearFace {
@@ -85,7 +85,7 @@ export class NearFace {
   private place(nk: N, paint: N, way: N, who: N, gk: N, bk: N, at: N, p2: N, n2: N, s2: N): N {
     const slot = attribute('nfSlot', 'vec4') as N, ends = attribute('nfEnds', 'vec4') as N;
     return Fn(() => {
-      const uv = vec2(positionGeometry.xy).toVar(), own = slot.y;
+      const uv = vec2(positionGeometry.xy).toVar();
       // along an edge shared with a coarser square, corners go where that one has them
       const snap = (t: N, cuts: N) => t.mul(cuts).add(0.5).floor().div(cuts);
       If(uv.y.lessThan(1e-4), () => { uv.x.assign(snap(uv.x, ends.x)); }).ElseIf(uv.y.greaterThan(1 - 1e-4), () => { uv.x.assign(snap(uv.x, ends.z)); });
@@ -113,11 +113,13 @@ export class NearFace {
       bk.assign(bent);
       const dist = length(p.sub(this.grain.eye)).toVar();
       at.assign(p.sub(big)); // where it stood before its big forms were given it
-      const gap = max(length(P[1].xyz.sub(P[0].xyz)), length(P[3].xyz.sub(P[0].xyz))).div(own).toVar();
+      // (told corner by corner, as the bend below is: were each square to have its own, two of them would lift the edge they share by different amounts, and the
+      // slit between them showed as a hairline drawn with a ruler)
+      const of4 = (q: N) => lay([q.x, q.y, q.z, q.w]), gap = of4(get(19).toVar()).toVar();
       const seen = this.px ? sharp(float(this.px * BROAD), length(bent.xz)) : null, known = seen ? select(w.z.mul(seen.on).greaterThan(0.5), seen.px, float(0)) : float(0);
       // Relief goes out the way the stone now faces, and no further than its bends allow: pushed the way the survey's wall faced, the sides of a ledge or
       // a crack slid over one another and stood there as torn flakes
-      const bend = max(length(turns[0].sub(turns[2])).div(max(length(P[0].xyz.sub(P[2].xyz)), 0.05)), length(turns[1].sub(turns[3])).div(max(length(P[1].xyz.sub(P[3].xyz)), 0.05))).toVar();
+      const bend = of4(get(18).toVar()).toVar();
       much.mulAssign(float(0.4).div(max(bend.mul(this.grain.most), 0.4)));
       const turned = step(dot(bent, face), 0.7).toVar(), looks = normalize(mix(face, bent, turned)).toVar(); // (as grain.ts has it for the picture)
       const to = this.grain.lift(p, n, looks, normalize(mix(n, bent, smoothstep(0.98, 0.9, dot(bent, face)))), turned, dist.mul(this.pixel), gap, known, much);
@@ -182,18 +184,42 @@ export class NearFace {
       if (n <= TRIANGLES || px > 60) break;
     }
     this.squares = found.length;
-    // each edge is cut as its coarser side is. Tiles share edges by place, not by number
-    const edge = new Map<string, number>(), key = (P: Float32Array, a: number, b: number) => {
-      const q = (k: number) => Math.round((P[a * 3 + k] + P[b * 3 + k]) * 64);
-      return `${q(0)},${q(1)},${q(2)}`;
-    };
-    for (const f of found) {
-      const P = this.tiles[f.t].g.getAttribute('position').array as Float32Array;
-      for (let e = 0; e < 4; e++) {
-        const k = key(P, f.v[e], f.v[(e + 1) % 4]), was = edge.get(k);
-        if (was === undefined || CUTS[f.cut] < was) edge.set(k, CUTS[f.cut]);
+    // Corners are known by their place: tiles share them, but round them each in its own way, a fraction of a millimetre apart
+    const cells = new Map<number, number[]>(), places: number[] = [], known = new Map<number, number>();
+    const corner = (t: number, v: number): number => {
+      const own = t * 4194304 + v, had = known.get(own);
+      if (had !== undefined) return had;
+      const P = this.tiles[t].g.getAttribute('position').array as Float32Array, q = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]], c = q.map((x) => Math.floor(x * 32)), to = q.map((x, a) => (x * 32 - c[a] < 0.5 ? -1 : 1));
+      const cell = (x: number, y: number, z: number) => ((x & 65535) * 65536 + (z & 65535)) * 65536 + (y & 65535);
+      let id = -1;
+      for (let k = 0; k < 8 && id < 0; k++) for (const w of cells.get(cell(c[0] + (k & 1 ? to[0] : 0), c[1] + (k & 2 ? to[1] : 0), c[2] + (k & 4 ? to[2] : 0))) ?? []) {
+        if (Math.abs(places[w * 3] - q[0]) + Math.abs(places[w * 3 + 1] - q[1]) + Math.abs(places[w * 3 + 2] - q[2]) < 0.006) { id = w; break; }
       }
-    }
+      if (id < 0) {
+        id = places.length / 3;
+        places.push(...q);
+        const k = cell(c[0], c[1], c[2]), l = cells.get(k);
+        if (l) l.push(id); else cells.set(k, [id]);
+      }
+      known.set(own, id);
+      return id;
+    };
+    // each edge is cut as its coarser side is, and each corner bends as sharply, and is cut as coarse, as the sharpest and the coarsest square round it
+    const edge = new Map<number, number>(), key = (a: number, b: number) => Math.min(a, b) * 1048576 + Math.max(a, b), bends: number[] = [], gaps: number[] = [];
+    const ids = found.map((f) => {
+      const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, H = g.getAttribute('bk').array as Int8Array, id = f.v.map((v) => corner(f.t, v));
+      const apart = (A: ArrayLike<number>, w: number, a: number, b: number) => Math.hypot(A[a * w] - A[b * w], A[a * w + 1] - A[b * w + 1], A[a * w + 2] - A[b * w + 2]);
+      let bend = 0;
+      for (const [a, b] of [[f.v[0], f.v[2]], [f.v[1], f.v[3]]]) bend = Math.max(bend, apart(H, 4, a, b) / 127 / Math.max(apart(P, 3, a, b), 0.05));
+      const gap = Math.max(apart(P, 3, f.v[0], f.v[1]), apart(P, 3, f.v[0], f.v[3])) / CUTS[f.cut];
+      for (let e = 0; e < 4; e++) {
+        const k = key(id[e], id[(e + 1) % 4]);
+        edge.set(k, Math.min(CUTS[f.cut], edge.get(k) ?? 1e9));
+        bends[id[e]] = Math.max(bends[id[e]] ?? 0, bend);
+        gaps[id[e]] = Math.max(gaps[id[e]] ?? 0, gap);
+      }
+      return id;
+    });
     const count = CUTS.map(() => 0), R = this.rows;
     found.forEach((f, s) => {
       const g = this.tiles[f.t].g, P = g.getAttribute('position').array as Float32Array, M = g.getAttribute('nk').array as Int8Array, C = g.getAttribute('paint').array as Uint8Array, G = g.getAttribute('gk').array as Int8Array, B = g.getAttribute('big').array as Float32Array, H = g.getAttribute('bk').array as Int8Array;
@@ -204,12 +230,14 @@ export class NearFace {
         R[(s * ROW + 16) * 4 + c] = B[v];
         R[o + 3] = pack(G, v);
         R[(s * ROW + 17) * 4 + c] = pack(H, v);
+        R[(s * ROW + 18) * 4 + c] = bends[ids[s][c]];
+        R[(s * ROW + 19) * 4 + c] = gaps[ids[s][c]];
         for (let a = 0; a < 4; a++) { R[o + 4 + a] = M[v * 4 + a] / 127; R[o + 8 + a] = C[v * 4 + a] / 255; R[o + 12 + a] = W ? W[v * 4 + a] / 127 : 0; }
       });
       const m = this.meshes[f.cut], n = count[f.cut]++;
       const O = g.getAttribute('who')?.array as Float32Array | undefined;
       m.slot.setXYZW(n, s, CUTS[f.cut], O ? O[f.v[0] * 2] : 255, O ? O[f.v[0] * 2 + 1] : 255);
-      const e = [0, 1, 2, 3].map((i) => edge.get(key(P, f.v[i], f.v[(i + 1) % 4])) ?? CUTS[f.cut]);
+      const e = [0, 1, 2, 3].map((i) => edge.get(key(ids[s][i], ids[s][(i + 1) % 4])) ?? CUTS[f.cut]);
       m.ends.setXYZW(n, e[0], e[1], e[2], e[3]);
     });
     this.tex.needsUpdate = true;

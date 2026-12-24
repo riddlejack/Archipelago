@@ -709,6 +709,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     known = np.isfinite(tops).all(0)
     top = np.where(known, np.median(np.nan_to_num(tops, nan=1), 0), 1)
     told = known & (top < .97)
+    fair = _before(u, T)  # with the river behind all of it a tree is seen whole, tall or low; deeper in the wood only one that overtops the rest shows
     # what is told of some goes for the stand they are of
     if told.any():
         from scipy.spatial import cKDTree
@@ -722,6 +723,14 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         trust = np.clip(sum_ / 3, 0, 1)
         whole = float(np.median(top[told & plain])) if (told & plain).sum() > 30 else 1.0  # too far from those, the woods as a whole
         guess = whole + (round_ - whole) * trust
+        fair &= plain & (top > .2)  # (lower than that it had not come up yet)
+        if fair.sum() > 30:
+            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 60 if fair.sum() >= 60 else 30)
+            k = np.exp(-(near / 260) ** 2) + 1e-3
+            v = top[fair][n]  # how tall a wood looks is up to its taller ones: four in five stand no higher
+            order = np.argsort(v, 1)
+            v, k = np.take_along_axis(v, order, 1), np.take_along_axis(k, order, 1)
+            guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .8 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
         top = np.where(told, top, np.minimum(top, np.maximum(guess, .3)))
     share[far] = np.clip(top, 0, 1)
     if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
@@ -747,6 +756,19 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     lost[far] = np.where(known | (away[far] > 60), none[far], lost[far])  # small, not gone
     share[none] = 1
     return share, lost
+
+
+def _before(u: dict, T: np.ndarray) -> np.ndarray:
+    """Which trees of at least 6 m have the river behind them from a quarter of their height up."""
+    out, bed = np.zeros(len(T), bool), u.get("bed")
+    if bed is None or not len(T):
+        return out
+    c = u["camera"].scaled(bed.shape[1])
+    up = np.linspace(.25, 1, 8)
+    px, d = c.project(np.stack([np.repeat(T[:, :1], 8, 1), T[:, 1:2] + up * T[:, 3:4], np.repeat(T[:, 2:3], 8, 1)], -1).reshape(-1, 3))
+    x, y = np.clip(px, 0, (bed.shape[1] - 1, bed.shape[0] - 1)).astype(int).T
+    on = (d > 1) & (px >= 0).all(1) & (px[:, 0] < bed.shape[1]) & (px[:, 1] < bed.shape[0]) & bed[y, x]
+    return on.reshape(-1, 8).all(1) & (T[:, 3] > 6)
 
 
 def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0) -> np.ndarray:
@@ -903,17 +925,17 @@ def bare(u: dict, world, reach: float = 40.0) -> np.ndarray:
     return out | (away < 3.0)
 
 
-def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
-    """What the photo shows standing on open ground, knee-high to head-high: x, z, height and breadth of each, for the world to grow a bush of its
+def bushes(u: dict, world, reach: float = 32.0, image: np.ndarray | None = None) -> np.ndarray:
+    """What the photo shows standing on open ground, knee-high to head-high: x, z, height, breadth and `lush` of each, for the world to grow a bush of its
     own there. By its outline alone: where the ground lies is measured, and how far up from there the photo shows leaves before it shows what is
     behind them. (How far off a mass of twigs is, a network says badly.)"""
     q, c, cell = u["near"], u["camera"], .5
-    none = np.zeros((0, 4), np.float32)
+    none = np.zeros((0, 5), np.float32)
     if q is None or u.get("leafy") is None:
         return none
-    on = (q > 0) & (u["leafy"] > .5) & ~u["flat"]
+    on = (q > 0) & (u["leafy"] > .5)  # (at the foot of a gate it is cut out as one with the gate: what is broad and has leaves is a bush there too)
     if u.get("land") is not None:  # (and what is as far off as the bare ground is that ground: a meadow seen low is leaves all the way up too)
-        on &= np.abs(q - u["land"]) > .07 * u["land"]
+        on &= (np.abs(q - u["land"]) > .07 * u["land"]) | u["flat"]
     h, w = q.shape
     # (only a broad mass: a stalk or a post has an outline too)
     broad = max(3, round(.02 * w)) | 1
@@ -972,7 +994,26 @@ def bushes(u: dict, world, reach: float = 32.0) -> np.ndarray:
         k = at[i, j]
         out.append((X0[k], Z0[k], max(v, LEAST) if away[i, j] < 14 else v, wide))
         H[np.hypot(X - X[i, j], Z - Z[i, j]) < wide * .7] = 0
-    return np.array(out, np.float32).reshape(-1, 4)
+    out = np.array(out, np.float32).reshape(-1, 4)
+    return np.column_stack([out, _lush(out, c, world, image)]).astype(np.float32)
+
+
+def _lush(at: np.ndarray, c: Camera, world, image: np.ndarray | None) -> np.ndarray:
+    """How green each of these bushes (x, z, height, breadth) is beside the rest of them, as a logarithm: a rose among sagebrush is by a third."""
+    if image is None or image.ndim < 3 or not len(at):
+        return np.zeros(len(at))
+    lin = cv2.blur((image.astype(np.float32) / 255) ** 2.2, (3, 3)) + 1e-3
+    H, W = lin.shape[:2]
+    c = c.scaled(W)
+    y = np.ravel(world.height(at[:, 0], at[:, 1], "ground"))
+    px, d = c.project(np.column_stack([at[:, 0], y + .6 * at[:, 2], at[:, 1]]))
+    out = np.full(len(at), np.nan)
+    for i, ((a, b), h, w) in enumerate(zip(px, c.f * at[:, 2] / np.maximum(d, .3) * .3, c.f * at[:, 3] / np.maximum(d, .3) * .3)):
+        some = lin[max(0, int(b - h)):max(0, int(b + h) + 1), max(0, int(a - w)):max(0, int(a + w) + 1)] if d[i] > .3 else lin[:0]
+        if some.size > 60:
+            r, g, b = np.median(some, (0, 1))
+            out[i] = np.log(g / np.sqrt(r * b))
+    return np.nan_to_num(np.clip(out - np.nanmedian(out), -.6, .6)) if np.isfinite(out).any() else np.zeros(len(at))
 
 
 KNEE, LEAST = .42, .5  # metres

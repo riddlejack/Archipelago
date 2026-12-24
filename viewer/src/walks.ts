@@ -33,8 +33,11 @@ const NONE = new Float32Array(0);
 export class Walks {
   readonly walks: Walk[] = [];
   readonly corners: Corner[] = [];
+  /** steps up to the doors of houses (stoops.ts), which stand out into the way */
+  private readonly stairs = new Cells<{ x: number; z: number; r: number }>(4);
 
-  constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false) {
+  constructor(doc: WorldDoc, roads: Roads, ground: Ground, readonly built: Built, private readonly wet: (x: number, z: number) => boolean = () => false, stairs: [x: number, z: number, r: number][] = []) {
+    for (const [x, z, r] of stairs) this.stairs.add(x, z, { x, z, r });
     const src = doc.streets.filter((s) => FOOT.has(s.c));
     const lines = src.map((s) => { const q: number[] = []; for (let i = 0; i < s.p.length; i += 3) q.push(s.p[i], s.p[i + 2]); return q; }), names = src.map((s) => s.c), up = src.map((s) => !!s.b), halves = new Map<number, number>();
 
@@ -278,6 +281,8 @@ export class Walks {
     if (c && c.n > 0.05) w.crush = { n: c.n * 100 * (w.c === 'steps' || w.c === 'path' ? 0.5 : w.c === 'square' ? 0.7 : 1), by: c.by };
   }
 
+  private steps(x: number, z: number): boolean { let on = false; this.stairs.near(x, z, 3, (t) => { if ((t.x - x) ** 2 + (t.z - z) ** 2 < t.r ** 2) on = true; }); return on; }
+
   /** How much of its width there is. A street given over to walkers is used from wall to wall. */
   private widen(w: Walk, ground: Ground, roads: Roads): void {
     const n = Math.ceil(w.len) + 1, most = w.c === 'pedestrian' || w.c === 'living_street' ? 7 : w.crush && w.half > 0.5 ? 4.5 : w.half + 0.3, at: At = { x: 0, z: 0, dx: 0, dz: 0 };
@@ -321,7 +326,7 @@ export class Walks {
     }
     for (let i = 0; i < n; i++) {
       along(w, Math.min(w.len, i), at);
-      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
+      const road = ground.classAt(at.x, at.z) === ASPHALT, bad = (o: number): boolean => { const u = at.x - at.dz * o, v = at.z + at.dx * o; return this.built.solid(u, v) || this.wet(u, v) || this.steps(u, v) || (!road && ground.classAt(u, v) === ASPHALT); };
       // where a line on the map clips a house, round it
       let mid = 0;
       if (bad(0) || (bad(0.4) && bad(-0.4))) { mid = NaN; for (let o = 0.5; o < 3.1 && mid !== mid; o += 0.25) for (const e of [1, -1]) if (mid !== mid && !bad(o * e) && !bad((o + 0.4) * e) && !bad((o - 0.3) * e)) mid = o * e; }

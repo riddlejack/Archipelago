@@ -1,0 +1,44 @@
+{
+  "photocopy": 1,
+  "name": "Crain Communications Building",
+  "at": [41.88483, -87.624977],
+  "within": 300,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [41.883, -87.622774], "bearing": 321, "when": "2025-09-20T11:00"},
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Crain_Communications_Building", "for": "177 m, 39 floors, the slanting top cut in two"},
+    {"url": "https://www.flickr.com/search/?text=crain%20communications%20building&license=1%2C2%2C4%2C5%2C9%2C10", "for": "the two halves of the roof, their white rims and the bands of windows"},
+    {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline and how it is turned"}
+  ],
+  "touches": [
+    {"thing": "The Crain Communications Building", "at": "41.884830,-87.624977", "turn": -45, "instead": true, "why": "the two halves and the gap between them from the map, with their tops at 177.4 and 172.4 m, which give the slope of the roof: down to the south-east by 1.04 m a metre; ribbon windows as in the photos, a storey of 3.95 m guessed", "parts": [
+      {"is": "prism", "of": "storeys", "colour": "#dfe1e1", "line": [[2.333, -28.921], [29.698, -2.404], [8.273, 19.87], [-2.616, 19.87], [-2.828, -10.748], [2.546, -10.748]], "foot": -1, "tall": 127.68, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 9}},
+      {"is": "prism", "of": "storeys", "colour": "#dfe1e1", "line": [[-3.041, -24.112], [-2.616, 20.718], [-2.051, 30.476], [-29.628, 3.606]], "foot": -1, "tall": 116.649, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 9}},
+      {"is": "prism", "of": "storeys", "colour": "#cfd2d3", "line": [[2.546, -10.748], [2.404, -24.042], [-3.041, -24.112], [-2.828, -10.748]], "foot": -1, "tall": 153.5, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 9}},
+      {"is": "loft", "of": "storeys", "colour": "#dfe1e1", "rings": [[126.66, 38.105, 0.35, 16.016, -15.662], [149.844, 38.105, 0.35, 16.016, -15.662], [177.421, 0.05, 0.35, 35.043, -15.662]], "plan": "square", "turn": -135.902, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 0}},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [29.698, 150.294, -2.404], "to": [2.333, 177.871, -28.921], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "storeys", "colour": "#dfe1e1", "rings": [[126.66, 30.906, 0.35, 18.986, 8.733], [149.844, 0.05, 0.35, 34.414, 8.733]], "plan": "square", "turn": -46.112, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 0}},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [8.273, 127.13, 19.87], "to": [29.698, 150.294, -2.404], "wide": 0.9, "deep": 0.7},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [8.273, 127.13, 19.87], "to": [-2.616, 127.13, 19.87], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "metal", "colour": "#c4c8ca", "rings": [[126.66, 30.618, 0.35, -2.722, 4.561], [158.522, 0.05, 0.35, 12.562, 4.561]], "plan": "square", "turn": -90.397},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [-2.616, 127.13, 19.87], "to": [-2.828, 158.972, -10.748], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "metal", "colour": "#c4c8ca", "rings": [[126.66, 5.374, 0.35, -0.141, -10.748], [158.522, 5.374, 0.35, -0.141, -10.748]], "plan": "square", "turn": 0},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [-2.828, 158.972, -10.748], "to": [2.546, 158.972, -10.748], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "metal", "colour": "#c4c8ca", "rings": [[126.66, 18.174, 0.35, 2.44, -19.834], [158.522, 18.174, 0.35, 2.44, -19.834], [177.421, 0.05, 0.35, 11.501, -19.834]], "plan": "square", "turn": -90.669},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [2.546, 158.972, -10.748], "to": [2.333, 177.871, -28.921], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "metal", "colour": "#c4c8ca", "rings": [[115.629, 44.833, 0.35, -2.828, -1.697], [125.797, 44.833, 0.35, -2.828, -1.697], [172.421, 0.05, 0.35, 19.563, -1.697]], "plan": "square", "turn": -90.542},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [-2.616, 126.247, 20.718], "to": [-3.041, 172.871, -24.112], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "storeys", "colour": "#dfe1e1", "rings": [[115.629, 9.774, 0.35, -2.333, 25.597], [125.797, 0.05, 0.35, 2.529, 25.597]], "plan": "square", "turn": -93.318, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 0}},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [-2.051, 116.099, 30.476], "to": [-2.616, 126.247, 20.718], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "storeys", "colour": "#dfe1e1", "rings": [[115.629, 38.503, 0.35, -15.839, 17.041], [143.594, 0.05, 0.35, 3.387, 17.041]], "plan": "square", "turn": -135.744, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 0}},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [-2.051, 116.099, 30.476], "to": [-29.628, 144.044, 3.606], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "storeys", "colour": "#dfe1e1", "rings": [[115.629, 38.408, 0.35, -16.334, -10.253], [143.594, 38.408, 0.35, -16.334, -10.253], [172.421, 0.05, 0.35, 2.845, -10.253]], "plan": "square", "turn": -46.193, "front": {"bay": 1.55, "pier": 0, "storey": 3.95, "band": 2.15, "deep": 0.12, "sunk": 0, "bars": 1, "glass": "#3a4752", "foot": 0}},
+      {"is": "bar", "of": "metal", "colour": "#eceded", "from": [-29.628, 144.044, 3.606], "to": [-3.041, 172.871, -24.112], "wide": 0.9, "deep": 0.7},
+      {"is": "loft", "of": "glazing", "colour": "#56636d", "rings": [[126.85, 10.889, 0.8, 2.828, 19.85], [149.994, 32.527, 0.8, 13.435, -2.404], [158.651, 23.916, 0.8, 9.13, -10.728]], "plan": "square", "stones": 1.6},
+      {"is": "loft", "of": "glazing", "colour": "#56636d", "rings": [[158.693, 18.542, 0.8, 11.817, -10.768], [177.519, 0.1, 0.8, 2.383, -28.871]], "plan": "square", "stones": 1.6},
+      {"is": "loft", "of": "glazing", "colour": "#56636d", "rings": [[115.851, 0.1, 0.8, -2.101, 30.426], [125.947, 9.449, 0.8, -7.341, 20.718], [143.744, 26.887, 0.8, -16.184, 3.606], [172.519, 0.1, 0.8, -3.091, -24.062]], "plan": "square", "stones": 1.6},
+      {"is": "prism", "of": "metal", "colour": "#9ea3a6", "line": [[2.546, -10.748], [2.404, -24.042], [-3.041, -24.112], [-2.828, -10.748]], "foot": 152.45, "tall": 0.3}
+    ]}
+  ]
+}

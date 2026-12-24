@@ -1,4 +1,5 @@
 import * as THREE from 'three/webgpu';
+import { landAbout } from './rock-light';
 import { castPlainly, dropColours, sendOnce } from './casters';
 import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
@@ -43,6 +44,7 @@ import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
+import { Scars } from './scar';
 import { Sticks } from './sticks';
 import type { KeptSunShadow } from './kept-shadow';
 import { MOVERS, NEARBY, SunMaps } from './sun-maps';
@@ -79,6 +81,7 @@ export class App {
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
+  scars = new Scars();
   finish!: Finish;
   shutter!: Shutter;
   rain!: Rain;
@@ -148,7 +151,7 @@ export class App {
     const lying = surfaces && doc.floor ? new Floor(surfaces, doc.floor, this.sky.sunDir, doc.plants?.sward) : null;
     const on = doc.cliffs?.coat?.kind, moss = surfaces && on && surfaces.at(on) >= 0 ? new Grain(surfaces, on) : null;
     const afar = this.q.get('afar') === 'off' ? null : await Afar.load(this.src, doc.column, surfaces, doc.cliffs?.kind, doc.plants?.kind ?? '', this.sky.sunDir, doc.snow, doc.cliffs?.bedded);
-    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers), trees]);
+    const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
     this.water = await Water.load(this.src, doc, this.sky, this.renderer);
@@ -159,18 +162,23 @@ export class App {
     [this.cliffs, this.buildings, this.bridges, this.trees] = await rest;
     if (doc.trees) this.trees.ground((x, z) => this.terrain.height(x, z));
     if (this.terrain.hiding) this.trees.height = (x, z) => this.terrain.height(x, z);
-    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water);
+    this.life = Life.load(doc, this.terrain, this.plants, this.trees, this.water, this.sky);
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     this.screens = new Screens(doc, this.sky);
     this.fountains = new Fountains(doc, this.sky);
-    this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z));
+    this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z), this.water.broad);
     this.rooftops = await Rooftops.load(this.src, doc, this.sky);
     this.sticks = this.q.get('sticks') === 'off' ? new Sticks() : await Sticks.load(doc.photos, this.src);
-    this.scene.add(this.sticks.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    if (this.q.get('scars') !== 'off' && doc.scars) {
+      this.scars = Scars.load(doc.scars, this.terrain, this.plants.ground, lying);
+      this.plants.brink.taken = (x, z) => this.scars.holds(x, z);
+    }
+    this.scene.add(this.sticks.group, this.scars.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
+    landAbout.value.copy(this.terrain.mean);
     await this.sky.like(doc.photos[0] ?? null, this.src, this.sunAt(doc.photos[0]));
     await Promise.all([settled(), this.sky.dark.load(new Source(''))]);
     this.sky.dark.when(Date.parse(doc.time.utc));
@@ -531,6 +539,7 @@ export class App {
     this.plants.update(c, true);
     this.water.update(c, true);
     this.rocks.update(c, true);
+    this.scars.update(c.position, true);
     this.life.update(c, true);
   }
 
@@ -627,11 +636,14 @@ export class App {
    *  eye, or a phone, opens nearly all the way and lets the few patches of sun go pale. By night it is the lamps that say how
    *  dark it is, and an eye among bright windows and lit boards closes for them, so that they are the brightest thing there and the street is not. */
   private async meter(): Promise<void> {
-    const { over, best } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0 }));
+    const { over, best, fill } = await this.finish.meter(this.renderer).catch(() => ({ over: 0, best: 0, fill: 0 }));
     const dark = this.sky.darkness.value as number;
     // where something bright is in view, what is dark beside it stays so; deep in a wood there is nothing to be dark beside
-    this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5);
-    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, -0.5 * over, -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    // (streets in full shade read two to three stops under the middle, the floor of a rainforest six)
+    const wood = THREE.MathUtils.smoothstep(-fill, 3.4, 5.4);
+    this.beside = THREE.MathUtils.smoothstep(best, -2.4, -1.5) * (1 - wood);
+    // (a street deep in shade fills the picture, and a camera is set for it, and lets the one sunlit front at its end and the strip of sky go white)
+    this.wide = 2 ** (Math.min(3.4, Math.max(-0.35, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -651,6 +663,7 @@ export class App {
     const patience = this.trees.patience;
     this.trees.patience = Math.max(patience, 4);
     this.trees.update(camera, true);
+    await this.plants.arrive(camera.position);
     this.plants.patience = 2.5;
     this.plants.high = height;
     this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
@@ -658,7 +671,8 @@ export class App {
       for (let n = 0; n < samples; n++) {
         await new Promise((r) => requestAnimationFrame(r));
         this.draw();
-        if (!n) { await this.meter(); this.draw(); }
+        // (the first drawing has no shade in the deep places yet, so the meter looks once more when it has)
+        for (let k = 0; !n && k < 2; k++) { await this.meter(); await new Promise((r) => requestAnimationFrame(r)); this.draw(); }
         g.drawImage(view, 0, 0);
         const px = g.getImageData(0, 0, width, height).data;
         for (let i = 0, j = 0; i < px.length; i += 4) { sum[j++] += px[i]; sum[j++] += px[i + 1]; sum[j++] += px[i + 2]; }
@@ -680,10 +694,26 @@ export class App {
     return out;
   }
 
+  /** Draw what polished steel mirrors, if it is due (shine.ts), and set the world back to the eye's own view. */
+  private polish(way: unknown): void {
+    const s = this.bridges.shine, n = s ? s.due(this.camera.position, this.sky.sunDir.value, this.frames++, this.posing || this.q.has('still') || !this.open) : 0;
+    if (!s || !n) return;
+    const also = this.camera.userData.also;
+    this.water.group.visible = false; // (it would look for a mirror of its own)
+    this.shaders.again(() => s.draw(this.renderer, this.scene, n, this.sky.sunDir.value, (c) => { this.terrain.update(c); this.trees.update(c, true); this.plants.update(c, true); this.rocks.update(c, true); this.bridges.behind(null); this.paving.behind(null); }, way));
+    this.water.group.visible = true;
+    this.camera.userData.also = also;
+    this.terrain.update(this.camera);
+    this.trees.update(this.camera, true); this.plants.update(this.camera, true); this.rocks.update(this.camera, true);
+    this.seen.land = -1;
+  }
+  private frames = 0;
+
   /** Draw what the glass and metal of a street mirror, if it is due (probe.ts), and leave the world to be set right for the eye. */
   private reflect(way: unknown, open: boolean): void {
     const p = this.sky.street, c = this.camera.position, still = this.posing || open || this.q.has('still') || !this.open;
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
+    if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock); this.trimmings.update(this.camera, this.clock); this.screens.update(this.clock); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors);
     if (!n) return;
     const also = this.camera.userData.also, whole = still || n > 1;
@@ -694,7 +724,7 @@ export class App {
     // the frame itself. A picture to keep has it all (and ?probe=full always)
     const off = (m: THREE.Object3D, far: number): boolean => { const b = (m as THREE.Mesh).geometry?.boundingBox; return !!b && b.distanceToPoint(c) > far; };
     const small = whole || this.q.get('probe') === 'full' ? [] : [this.rooftops.group, this.trimmings.group, ...this.paving.group.children.filter((m) => off(m, 90)), ...this.bridges.group.children.filter((m) => off(m, 250)), ...this.buildings.group.children.filter((m) => off(m, 1200))];
-    this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers, ...small], look, way));
+    this.shaders.again(() => p.draw(this.scene, c, n, this.sky.exposure, this.eye, this.sky.darkness.value, [this.sky.dome, this.sky.dark.stars, this.water.group, this.life.group, ...this.plants.grass, ...this.street.movers, ...small], look, way));
     this.camera.userData.also = also;
     if (whole) this.seen.land = -1;
   }
@@ -705,6 +735,7 @@ export class App {
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
     const full = this.q.get('mirror') === 'full'; // still water mirrors all of the world, and always, for comparing
+    if (way !== undefined) this.polish(way);
     this.reflect(way, !!e && e.n === 0);
     this.water.plan(this.camera, way !== undefined, !!e, full);
     if (e) this.clock = e.from + (e.seconds * e.n) / e.frames;
@@ -718,6 +749,7 @@ export class App {
     this.plants.update(this.camera);
     this.water.update(this.camera);
     this.rocks.update(this.camera);
+    this.scars.update(this.camera.position, this.posing || this.q.has('still'));
     this.life.held = this.clock; // still while a picture is taken
     this.life.update(this.camera);
     Horizon.now = this.terrain.hiding && !this.water.mirrors ? this.terrain.horizon : null;

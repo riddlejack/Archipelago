@@ -56,6 +56,8 @@ What photos taught, and what is easy to get wrong:
 * Bark changes up the trunk: a pine is grey at the foot and orange above, a cottonwood furrowed below and smooth and pale above (`upper`; with `level` its edge is a clean cut, as under a royal palm's crown).
   `stretch` and `broad` say how many times longer and broader than life a bark's picture is laid.
 * A limb is not a smooth bow. Where a side branch leaves, the limb turns the other way (`elbow`), and several stems grow out of one foot.
+  But it doesn't kink like bent pipe: the grower rounds every turn, and near by the viewer draws the curve through a limb's rings, not the straight lines.
+  `climb` says how steeply limbs rise; two numbers are by the trunk and at the crown's edge, for a vase that arches over, as an elm's.
 * A feathered leaf is mostly gaps. If its leaflets are as broad as the space between them, from three metres it is a paddle, and the crown is solid.
 * A flower is a handful of round petals with a deeper throat, not a ragged scrap; a fruit is a ball (`flower=dict(ball=True, ...)`).
   `twigs` is the share of twigs in flower (half, unless you say), `girth` how stout a spike of flowers stands. A trumpet's lobes begin at its rim (`mouth`), and it hangs its head (`nod`).
@@ -65,8 +67,12 @@ What photos taught, and what is easy to get wrong:
   pleated sheet to its middle, and then fingers that hang from `bends` on. `stubs`, `booted`: how many feet of old fronds, and over what share of the stem; `neck`: how
   far it swells under the crown.
 * Twigs begin on wood that is drawn, and a limb's lengths share their rings. A gap of a centimetre is seen from arm's length.
+* A column (Italian cypress, Lombardy poplar) wears its twigs on its skin, as evenly as tiles: `skin_share` is how many of them sit there. By chance alone it gets slits one sees through.
 * A conifer's needles sit along the whole shoot, not in a fan at its end, and most kinds have them all round it. A bough ends in a bud.
   A pine's tuft (`lie="tuft"`) is a star from its end, so close by it wears a third picture, square to its shoot.
+* Scales too: on a sequoia they are awls that stand off the shoot (`rough` in `scale`), on a cypress they lie flat. An acacia's leaves sit in bunches
+  between its thorns (`sprig`: `thorns`, and on what share of the knots, `armed`).
+* A twig is thin and dull. Red or orange wood as bright as in a close photo turns a whole gum or magnolia brown from thirty metres.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
   leaf, .032 is corrugated iron), its edge goes up and down (`wave`), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
@@ -104,6 +110,9 @@ triangles with them as without, and a file is about 60 KB. Recipes are in [`make
 ```
 python library/make/brush.py rosa-canina      # a few seconds; without a name, all of them
 ```
+
+A world lends its bushes twigs in the order they stand in its list, twelve kinds at most: the viewer's sheet of small drawings holds no more.
+A kind past that wears the plain leaves of its body.
 
 `brush.json` says for each which body it goes on, how long its twigs are, how much it flowers, and `for`, its kin. The pictures lie side by side.
 Upper half: light, half grey being as usual, and the outline. Leaves have no hue of their own, because `photocopy/flora_plants.py` says what
@@ -146,5 +155,5 @@ low enough and no wider than the body. A new design wants a row there.
 
 ## Shop windows
 
-`viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of thirteen kinds, set up in Blender by
+`viewer/public/goods/` holds what shops show and keep on their shelves: a picture for each of sixteen kinds, set up in Blender by
 [`make/goods/`](make/goods/README.md) from models of our own and Poly Haven's, all CC0, with makers nobody has heard of on the labels.

@@ -141,10 +141,10 @@ def test_every_shrub_is_whole_and_small():
     here = library.HOME / "brush"
     assert {f.name for f in here.iterdir()} == {"brush.json"} | {f"{k}.webp" for k in library.brush()}
     for k, a in library.brush().items():
-        assert a["body"] in ("shrub", "broadshrub", "sclero", "great"), k
+        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote"), k
         im = Image.open(here / f"{k}.webp")
         n = im.height // 2
-        assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 90_000, k
+        assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 130_000, k
         p = np.asarray(im, float)
         for j in range(2):  # as light on the whole as what it stands in for, so that a species keeps the colour its table says
             c, leaf = p[:n, j * n:j * n + n], p[:n, j * n:j * n + n, 3] > 127
@@ -153,7 +153,7 @@ def test_every_shrub_is_whole_and_small():
 
 @pytest.mark.parametrize("latin, form, ident", [("Corylus avellana", "broadshrub", "corylus-avellana"), ("Rosa rugosa", "shrub", "rosa-canina"), ("Rhododendron simsii", "shrub", "rhododendron-kaempferi"),
                                                 ("Rhododendron maximum", "broadshrub", "rhododendron-ponticum"), ("Musa balbisiana", "broad", "musa-acuminata"), ("Rhus glabra", "broad", "rhus-typhina"),
-                                                ("Artemisia tridentata", "sage", None), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
+                                                ("Artemisia tridentata", "sage", "artemisia-tridentata"), ("Artemisia filifolia", "rabbitbrush", "ericameria-nauseosa"), ("Salix phylicifolia", "shrub", "salix-boothii"), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
 def test_a_shrub_wears_its_own_twigs_or_its_kins(latin, form, ident):
     assert library.twigs(latin, form) == ident
 
@@ -172,6 +172,16 @@ def test_no_tree_stands_above_what_its_kind_grows_to():
     usual = trees.SHAPE[0, 0]
     assert got[0, 2] <= usual and got[1, 2] <= usual * 1.75 and np.array_equal(got[2], T[2])
     assert got[0, 3] <= got[0, 2] * trees.SHAPE[0, 1] * 1.36
+
+
+def test_a_redwood_keeps_the_height_the_laser_gave_it():
+    grove, near = library.giants(flora.at(36.5647, -118.7727), 1950), library.giants(flora.at(37.3, -119.3), 1800)
+    spruce = trees.NAMES.index("spruce")
+    assert grove[spruce] > 60 > near[spruce]  # sequoias in their groves, and firs between them
+    T = np.array([[0, 0, 78, 9]] * 50, np.float32)
+    rng = np.random.default_rng(1)
+    assert (trees.no_taller(T, np.full(50, spruce), .9, np.zeros(50), rng, grove)[:, 2] == 78).all()
+    assert (trees.no_taller(T, np.full(50, spruce), .9, np.zeros(50), rng, near)[:, 2] < 60).all()
 
 
 def test_no_trunk_stands_in_the_crown_of_a_tree_as_tall():

@@ -210,3 +210,67 @@ def test_old_paris_is_not_modern():
     assert mix["modern infill"] < .08 * sum(mix.values()) and mix["old french town"] > .15 * sum(mix.values())
     big = fa.FAMILIES["haussmann"]
     assert v.roofed(big, known, 18, "FR", np.random.default_rng(1)) is big
+
+
+def test_an_old_house_on_a_slope_stands_on_one_level_footing():
+    j = job("ligurian tower", shapely.box(0, 0, 9, 8), height=15.0)
+    j.near, j.where, j.ground = True, "italy", 2.0
+    info = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.2), (0.2, 3.0), (3.0, 3.1), (3.1, 0.0))], float)
+    level = B._footing(j, info)
+    assert 0.3 < level < 3.22 and (3.22 - level) % j.family.fh == pytest.approx(0, abs=.01)  # whole floors lower than the highest ground it touches
+    small = np.array([[0, 0, a, b, 0] for a, b in ((0.0, 0.2), (0.2, 1.6), (1.6, 1.6), (1.6, 0.0))], float)
+    assert B._footing(j, small) == pytest.approx(1.72, abs=.01)  # on a gentler slope a foot of stone makes it level
+    flat = np.array([[0, 0, 0.0, 0.3, 0]] * 4, float)
+    assert B._footing(j, flat) is None
+    j.where = "us west"  # San Francisco steps its houses down the hill instead
+    assert B._footing(j, info) is None
+
+
+def test_storeys_are_not_stretched():
+    f = fa.FAMILIES["ligurian tower"]
+    for H in np.arange(6, 22, .5):
+        for told in (None, 2, 4):
+            g = B.storeys(f, 0.0, float(H), 0.3, told)
+            assert g.storey < f.fh * 1.36, (H, told, g)
+
+
+def test_cornices_meet_at_the_corners():
+    j = job("tenement", shapely.box(0, 0, 8, 20), height=16.0, cornice=(.57, 1.84), brackets=True)
+    j.edges[:, 0] = B.FRONT
+    M = B.Mesh()
+    B.stand(j, M, roofs.inferred(j.poly, 16.0, "flat", 1.0, None, 16.0), np.random.default_rng(1))
+    P = np.array(M.P)[np.array(M.K) == B.TRIM]
+    rim = P[P[:, 1] > P[:, 1].max() - .05]
+    for x, z in ((-.57, -.57), (8.57, -.57), (8.57, 20.57), (-.57, 20.57)):  # the gutter's outer corner, a whole one at each corner of the house
+        assert np.hypot(rim[:, 0] - x, rim[:, 2] - z).min() < .01
+
+
+def test_a_high_building_with_a_pitched_roof_in_old_europe_is_no_concrete_tower():
+    rng = lambda i: np.random.default_rng(i)
+    names = lambda p, where: {fa.choose(p, 33.0, 900.0, where, rng(i), i % 10 / 10).name for i in range(60)}
+    assert names({"roof_shape": "gabled"}, "low") <= {"canal house", "gruenderzeit"}
+    assert names({"sloped": True}, "germany") == {"gruenderzeit"}
+    assert names({}, "low") & {q[0] for q in fa.TALL["low"]}
+
+
+def test_a_wing_and_the_main_house_do_not_both_build_one_wall():
+    from dataclasses import replace
+    o = shapely.geometry.polygon.orient(shapely.Polygon([(62.8, 7.7), (68.5, -2.5), (69.3, -4.1), (65.5, -4.6), (48.4, -6.8), (47.8, 3), (56, 5.3), (60.2, 6.6), (62.3, 7.3)]), -1.0)
+    f = replace(fa.FAMILIES["gruenderzeit"], pitched=1.0, gable=None, projecting=0.0, corners=0)
+    j = B.Job(o, 0.0, 0.0, 18.0, 0, None, "gabled", f, 5, True, {"id": "x"})
+    M = B.Mesh()
+    B.stand(j, M, B.shape(j, np.random.default_rng(1))[0], np.random.default_rng(1))
+    P, K, T = np.concatenate([np.atleast_2d(p) for p in M.P]).reshape(-1, 3), np.concatenate([np.atleast_1d(k) for k in M.K]).ravel(), np.concatenate([np.atleast_2d(t) for t in M.T]).reshape(-1, 3)
+    c = np.asarray(o.exterior.coords)
+    seen = []
+    for p, q in zip(c, c[1:]):
+        d = (q - p) / np.hypot(*(q - p))
+        for s in np.arange(.4, np.hypot(*(q - p)) - .4, .5):
+            m, hits = p + d * s, 0
+            for t in T:
+                a = P[t]
+                u, v = (a[:, [0, 2]] - m) @ d, (a[:, [0, 2]] - m) @ np.array([-d[1], d[0]])
+                if K[t[0]] in (B.WALL, B.BLANK) and np.abs(v).max() < .02 and np.ptp(u) > .5 and shapely.Polygon(np.column_stack([u, a[:, 1]])).contains(shapely.Point(1e-3, 9.137)):
+                    hits += 1
+            seen.append(hits)
+    assert set(seen) == {1}

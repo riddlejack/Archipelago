@@ -27,8 +27,8 @@ OLD = {"france", "italy", "iberia", "britain", "low", "germany", "alps", "east_e
 # name, country: what it is. spans are the openings between abutments; tower is metres over the deck; paint is the colour of its metal
 FAMOUS: list[tuple[str, str, dict]] = [
     (r"golden gate bridge", "US", dict(kind="suspension", tower=150, main=1280, side=343, deck=77, towers="deco", planes=(13.72,), truss=(-8.0, -.4), panel=7.62, every=15.24, cable=.92, near=3.0, fender=True, lamps=True, layout="goldengate", half=13.7, road=(-9.4, 9.4), paint="#863227", cables="#a4493a", stone="#a8a296")),
-    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
-    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, cable=.54, near=9.0, land=7.5, paint="#61798a")),
+    (r"brooklyn bridge", "US", dict(kind="suspension", tower=48, main=486, deck=43, side=284, towers="stone", stays="#8f8778", planes=(13.2, 3.1), panel=2.29, every=2.29, cable=.40, near=6.0, land=4.5, prom=4.3, gate=(19.5, 8.1, 1.9, 10.4), lean=(15.8, .95), layout="brooklyn", road=(-12.8, 12.8), paint="#8a7765", cables="#b3a792", ropes="#8f8475", stone="#898378", course=.68, flag=True, timber="#78746d")),
+    (r"manhattan bridge", "US", dict(kind="suspension", tower=62, main=448, side=221, deck=45, towers="lattice", planes=(14.6, 6.1), half=18.1, layout="manhattan", road=(-13.9, 13.9), truss=(-1.2, 6.2), panel=5.5, web="warren", every=5.5, upper=6.1, cable=.54, near=9.0, land=7.5, paint="#61798a")),
     (r"williamsburg bridge", "US", dict(kind="suspension", tower=60, main=488, side=182, paint="#7b5c55")),
     (r"george washington bridge", "US", dict(kind="suspension", tower=118, main=1067, side=190, deck=69, paint="#8f979b")),
     (r"verrazz?ano", "US", dict(kind="suspension", tower=140, main=1298, side=370, deck=74, paint="#8f979b")),
@@ -184,11 +184,11 @@ def _straight(g) -> list:
 
 def _sources(w):
     """The outlines of bridges and the lines that cross them."""
-    near = w.data["near"]
+    near, own = w.data["near"], w.data.get("elevated_own") or ()  # (an elevated railway is elevated.py's)
     outlines, extra = [], []
     decks = shapely.union_all([f.geom for f in near.get("infrastructure", []) if f.props.get("class") in ("bridge", "viaduct", "aqueduct") and f.geom.geom_type in ("Polygon", "MultiPolygon")])
     for f in near.get("infrastructure", []):
-        if f.props.get("subtype") != "bridge":
+        if f.props.get("subtype") != "bridge" or f.props.get("id") in own:
             continue
         t = _tags(f)
         if f.props.get("class") == "bridge_support" and f.geom.intersection(decks).area > .25 * f.geom.area:
@@ -198,7 +198,7 @@ def _sources(w):
                 outlines += [(shapely.make_valid(q), f.name, {**t, "class": f.props.get("class")}) for q in getattr(f.geom, "geoms", [f.geom]) if q.area > 6]
         elif f.geom.geom_type == "LineString" and f.geom.length > 3:
             extra.append((f.geom, f.name, {**t, "class": f.props.get("class")}))
-    lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f)]
+    lines = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.geom.length > .5 and on_bridge(f) and f.props.get("id") not in own]
     return outlines, extra, lines
 
 
@@ -511,7 +511,8 @@ def lay(w) -> None:
     for b in B:
         if scans:
             if _scanned(w, scans, b) and b.more.get("rest") and np.median(b.y - b.low) < 2:
-                del b.more["seen"]  # that was the ground
+                b.more["flat"] = b.more.pop("seen")  # that was the ground
+    _stacked(B, free)
     # ends on the ground are known, and those the laser saw; the others settle between their neighbours
     Y = np.zeros((len(B), 2))
     for i, b in enumerate(B):
@@ -594,9 +595,17 @@ def lay(w) -> None:
         if b.kind == "boardwalk":
             y = np.maximum(y, b.low + .45)
         b.y = y
+    for i, b in enumerate(B):  # the laser met people, lamps and cars where a deck comes to the street: it ends as high as that
+        for e in (0, 1):
+            if b.more.get("seen") and (i, e) not in free and g.contains(*b.c[-e], 10).all() and .25 < abs(off := float(b.y[-e]) - landing(b, e)[0]) < 1.6:
+                far = np.clip((b.length - b.s if e else b.s) / min(18, b.length / 2), 0, 1)
+                b.y = b.y - off * (1 - far * far * (3 - 2 * far))
     for i, b in enumerate(B):
         _over_the_street(b, need[i], thick[i])
-    from . import greats
+    _beside(B)
+    _once(B)
+    from . import bascule, greats
+    bascule.settle(w, B)
     for b in B:
         greats.layout(b)
     del w.data["_unders"], w.data["_under"]
@@ -606,6 +615,76 @@ def lay(w) -> None:
     named = [b.name for b in B if b.name]
     w.note("bridges", "mapped", "OpenStreetMap contributors, via Overture Maps", f"{len(B)}" + (f", {', '.join(dict.fromkeys(named))[:160]}" if named else "") + ": where they are, their outline and often their kind"
            + (f"; the height of {surveyed} from the laser" if surveyed else "") + ". How many arches or piers, and their ornaments, follow the kind, the length and the country")
+
+
+def _stacked(B, free) -> None:
+    """Where a town has built its streets one over another, the survey takes the upper one for the ground, and what the laser saw on it is the deck
+    all the same: if either end comes to the ground or to a deck that was seen as high as this, no other height fits. (A bridge newer than the
+    flight has the ground seen in its place as well, but leads to something higher: where only the ground was seen, a deck must meet it there.)"""
+    lain = {i: b.more.pop("lain") for i, b in enumerate(B) if "lain" in b.more and b.more.get("rest")}
+    for i in lain:
+        B[i].y = lain[i]
+    left = [i for i, b in enumerate(B) if (b.more.pop("flat", None) or i in lain) and not any(q[2] in ("motorway", "trunk") or q[2] in RAILS for q in b.lines)]
+    for turn in range(4):  # one after another, along a street that the map cuts into pieces
+        for i in list(left):
+            b, good, bad = B[i], 0, 0
+            for e in (0, 1):
+                if (i, e) in free:
+                    o, at = free[i, e]
+                    if B[o].more.get("seen"):
+                        near = abs(float(B[o].y[-int(-1 - at)] if at < 0 else B[o].deck(at)) - b.y[-e]) < 2.5
+                        good, bad = good + near, bad + (not near)
+                elif i not in lain:
+                    good += 1
+            if good and not bad:
+                b.more["seen"] = True
+                if i in lain:
+                    b.more["flush"] = True
+                left.remove(i)
+
+
+def _once(B) -> None:
+    """A great bridge that the map draws road by road, one line for each, still stands there once: the line nearest the middle of them stays."""
+    by: dict[str, list] = {}
+    for b in B:
+        if b.kind == "suspension" and b.more.get("half") and b.name and b.length > .8 * b.more.get("main", 1e9):
+            by.setdefault(b.name, []).append(b)
+    gone = set()
+    for all_ in by.values():
+        while all_:
+            first = max(all_, key=lambda b: b.length)
+            line = shapely.LineString(first.c)
+            same = [b for b in all_ if np.median(shapely.distance(line, shapely.points(b.c))) < 1.5 * first.more["half"]]
+            all_ = [b for b in all_ if not any(b is o for o in same)]
+            mid = np.array([np.mean([b.at(b.length * u if (b.c[-1] - b.c[0]) @ (first.c[-1] - first.c[0]) > 0 else b.length * (1 - u)) for b in same], 0) for u in (.35, .5, .65)])
+            keep = min(same, key=lambda b: float(shapely.distance(shapely.LineString(b.c), shapely.points(mid)).sum()))
+            gone |= {id(b) for b in same if b is not keep}
+            if (up := keep.more.get("upper")) and keep.more.get("seen"):  # the laser met the upper roads, and all of them come to the ground together
+                u = np.clip(np.minimum(keep.s, keep.length - keep.s) / 250, 0, 1)
+                keep.y = keep.y - up * u * u * (3 - 2 * u)
+    B[:] = [b for b in B if id(b) not in gone]
+
+
+def _beside(B) -> None:
+    """A pavement that no outline holds and no laser was sure of floats no higher than the road deck it runs along."""
+    roads = [o for o in B if o.road or any(q[2] in surface.CARRIAGE for q in o.lines)]
+    for b in B:
+        if not b.more.get("rest") or b.more.get("seen") or b.wide(b.length / 2) > 8 or any(q[2] in surface.CARRIAGE or q[2] in RAILS for q in b.lines):
+            continue
+        off = np.full(len(b.s), np.nan)
+        for o in roads:
+            if o is b or o.outline.distance(b.outline) > 4:
+                continue
+            line = shapely.LineString(o.c)
+            p = shapely.points(b.c)
+            s = shapely.line_locate_point(line, p)
+            n = np.stack([np.interp(s, o.s, o.n[:, k]) for k in (0, 1)], 1)
+            along = (shapely.distance(o.outline, p) < 4 + b.half) & (np.abs((n * b.n).sum(1)) > .94) & (s > 0) & (s < o.length)
+            off = np.where(along & (np.isnan(off) | (o.more.get("seen") is not None)), np.interp(s, o.s, o.y) - b.y, off)
+        on = ~np.isnan(off)
+        if on.mean() > .25 and np.median(off[on]) < -.8:
+            b.y = b.y + np.minimum(np.interp(b.s, b.s[on], off[on]), 0)
+            b.more["along"] = True
 
 
 def _carry_on(w, b, e, scans, ground, others) -> None:
@@ -686,7 +765,8 @@ def _scanned(w, scans, b) -> bool:
     k = np.arange(len(h))
     ok = np.isfinite(h)
     h = np.interp(k, k[ok], h[ok])
-    if (h - b.low).max() < 1.5:  # it was flown when there was no bridge, or the bridge was cut out of it
+    if (h - b.low).max() < 1.5 or b.more.get("rest") and np.quantile(h - b.low, .8) < .5:  # it was flown when there was no bridge, or the bridge was cut out of it, or it is what the survey took for the ground (_stacked)
+        b.more["lain"] = np.maximum(ndimage.gaussian_filter1d(ndimage.median_filter(h, max(min(len(h) // 2 * 2 - 1, 15), 1), mode="nearest"), 4, mode="nearest"), b.low)
         return False
     # a deck has no steps in it: what rises or falls faster than any road is a tower, a cable, or the water seen beside it
     size = min(len(h) // 2 * 2 - 1, 31 if b.length > 300 else 15)
@@ -807,7 +887,8 @@ def _dig(w, B) -> None:
         x, z = x[m], z[m]
         from scipy.spatial import cKDTree
         i = cKDTree(b.c).query(np.column_stack([x, z]))[1]
-        cap = b.y[i] - np.minimum(.12 + .25 * np.minimum(b.s[i], b.length - b.s[i]), .6)
+        end = np.minimum(b.s[i], b.length - b.s[i])
+        cap = b.y[i] - (np.minimum(.03 + .05 * end, .15) if b.more.get("flush") else np.minimum(.12 + .25 * end, .6))
         G = w.ground[0]
         G[m] = np.minimum(G[m], cap)
 
@@ -827,6 +908,19 @@ def deck_height(w, x, z):
             q[near] = np.fmax(q[near], b.deck(s))
             y = q.reshape(np.shape(x))
     return y
+
+
+def bare(w, k: np.ndarray) -> np.ndarray:
+    """Nothing grows under a deck that lies close over the ground: what a satellite saw green there stands on it, in tubs."""
+    g, B = w.grids[0], w.data.get("bridges") or []
+    m = surface.rasterize([(b.outline.buffer(.5), 1) for b in B] or [(shapely.box(9e6, 9e6, 9.1e6, 9.1e6), 1)], g) > 0
+    if not m.any():
+        return k
+    x, z = (q[m] for q in g.centres())
+    m[m] = deck_height(w, x, z) - w.ground[0][m] < 2.6
+    n = k.shape[0] // m.shape[0]
+    soft = np.isin(k, (surface.SOIL, surface.GRASS, surface.FOREST, surface.SCRUB, surface.FIELD))
+    return np.where(np.kron(m, np.ones((n, n), bool)) & soft, surface.PAVING, k).astype(k.dtype)
 
 
 def street_height(w, p):
@@ -970,6 +1064,9 @@ def _kind(b, where, had) -> tuple[str, dict]:
                 return ("arch" if facts.get("towers") == "stone" else "beam"), more | {k: v for k, v in facts.items() if k in ("stone", "paint")}
             more |= {k: v for k, v in facts.items() if k != "kind"}
             return facts["kind"], more
+    from .bascule import opens
+    if opens(t) and L > 6:
+        return "bascule", more
     s = " ".join(str(t.get(k, "")) for k in ("bridge:structure", "structure", "bridge", "class")).lower()
     wood = "wood" in f"{t.get('surface', '')} {t.get('material', '')} {t.get('bridge:material', '')}"
     if "boardwalk" in s or wood and b.road is None and t.get("wet", 0) < .3 and L > 25:
@@ -992,7 +1089,7 @@ def _kind(b, where, had) -> tuple[str, dict]:
         return "trestle", more
     if "tied" in s or "bow" in s:
         return "through", more | dict(spans=1)
-    if "movable" in s or "bascule" in s or "swing" in s or "lift" in s:
+    if "movable" in s or "swing" in s or "lift" in s:
         return "beam", more
     old = where in OLD
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900

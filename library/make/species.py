@@ -31,11 +31,11 @@ GOLD, YELLOW, RED, BROWN = ("#b98a2c", "#a9702a", "#c0a03c"), ("#d0ae35", "#c29a
 
 # ------------------------------------------------------------------------------------------------------------ broad leaves that fall
 
-tree("English oak", "Quercus robur", "oak", 20, 8.2, .55, "#527038", "#6b5a45", ("#86827a", "#3f3b35"), ("Quercus petraea*", "Quercus pubescens*", "Quercus alba", "Quercus macrocarpa", "Quercus cerris*", "Quercus garryana", "Quercus lobata", "Quercus faginea*", "Quercus pyrenaica", "Quercus *", "Castanea *"),
-     leader=.3, limbs=6, scan="camphor", uneven=.5, climb=.05, wild=.26, crook=.03, droop=.05, sprays=2800, spray=.9, loose=.8,
-     crown=[(0, .5), (.1, .85), (.3, 1), (.6, 1), (.8, .88), (.92, .66), (1, .25)], shape="~robur", wide=1.2, long=.115, open=1.0, hang=.6, stalk=.05,
-     twigs=T(8, .42, .6, sub=0, end=9, vary=.28, crook=.18, flat=.2, bare=.55, clear=.35), autumn=BROWN, heads=.1, fill=.58, tufts=70, gather=.3, ribs=5, veins=.6, tip=.018, flute=.07,
-     elbow=.5, pleat=.01, shoots=.4)
+tree("English oak", "Quercus robur", "oak", 20, 9.3, .55, "#527038", "#6b5a45", ("#7a766c", "#2f2b26"), ("Quercus petraea*", "Quercus pubescens*", "Quercus alba", "Quercus macrocarpa", "Quercus cerris*", "Quercus garryana", "Quercus lobata", "Quercus faginea*", "Quercus pyrenaica", "Quercus *", "Castanea *"),
+     leader=.3, limbs=6, scan="camphor", uneven=.58, climb=.0, wild=.32, crook=.05, droop=.05, sprays=2800, spray=.9, loose=.8,
+     crown=[(0, .5), (.1, .85), (.3, 1), (.6, 1), (.8, .88), (.92, .66), (1, .25)], shape="~robur", wide=1.2, long=.115, open=1.0, hang=.75, stalk=.05, wave=.08, broad=1.4, stretch=1.4,
+     twigs=T(8, .42, .6, sub=0, end=9, vary=.32, crook=.22, flat=.45, stray=.22, bare=.55, clear=.35), autumn=BROWN, heads=.1, fill=.58, tufts=70, gather=.3, ribs=5, veins=.6, tip=.018, flute=.07,
+     elbow=.8, pleat=.01, shoots=.4)
 tree("red oak", "Quercus rubra", "oak", 21, 8.0, .40, "#4e7443", "#6a5442", ("#8f8d86", "#33302b"), ("Quercus coccinea", "Quercus palustris", "Quercus velutina", "Quercus falcata", "Quercus texana", "Quercus shumardii", "Quercus buckleyi", "Quercus nigra", "Quercus phellos"),
      leader=.3, uneven=.5, climb=.24, crown=[(0, .5), (.12, .85), (.35, 1), (.65, 1), (.82, .92), (.94, .72), (1, .3)], shape="red oak", wide=.83, long=.195, open=.95, hang=.85,
      stalk=.2, twigs=T(6, .42, .75, end=6, bare=.55, clear=.4, vary=.25), autumn=RED, scan="camphor", upper=dict(colour="#858279", above=.4), heads=.1, fill=.46, stretch=1.6, ribs=6,
@@ -64,9 +64,9 @@ tree("quaking aspen", "Populus tremuloides", "aspen", 16, 2.7, .14, "#7d9f5c", "
      base=.44, tufts=55, gather=.45, leader=.93, uneven=.6, climb=.32, crown=TALL, sprays=1150, fill=.28, spray=.6, shape="~aspen", wide=1.1, teeth=18, bite=.005, long=.09, open=1.0,
      hang=1.15, stalk=.46, twigs=T(6, .42, .75), skin=1, scan="aspen", autumn=("#d9ae2a", "#cf9826", "#dcbc48"), back="#a4b596", heads=.15, crook=.02, lean=.05, rise=.4, ribs=4,
      veins=.4, upper=dict(colour="#d2ccb6", above=.035))
-tree("eastern cottonwood", "Populus deltoides", "cottonwood", 24, 9.0, .50, "#5c8242", "#8a7a5c", ("#9a9184", "#3f382f"), ("Populus fremontii*", "Populus nigra", "Populus trichocarpa*", "Populus euphratica", "Populus x canadensis", "Populus *"),
-     leader=.2, uneven=.75, climb=.44, wild=.22, crown=[(0, .4), (.15, .72), (.4, .95), (.65, 1), (.83, .88), (.94, .64), (1, .25)], spray=1.05, shape="~cottonwood", teeth=20,
-     bite=.011, long=.165, open=.9, hang=1.5, stalk=.44, wave=.07, gloss=.6, tufts=60, gather=.4, twigs=T(8, .42, .55, bare=.25, clear=.1, crook=.12), autumn=("#d3a92e", "#c08f28"), fill=.42, limbs=4, scan="cottonwood",
+tree("eastern cottonwood", "Populus deltoides", "cottonwood", 24, 9.0, .50, "#5c8242", "#8a7a5c", ("#948b7e", "#38312a"), ("Populus fremontii*", "Populus nigra", "Populus trichocarpa*", "Populus euphratica", "Populus x canadensis", "Populus *"),
+     leader=.12, base=.24, fork=.8, uneven=.6, climb=.55, wild=.22, crown=[(0, .2), (.15, .5), (.4, .85), (.68, 1), (.85, .9), (.95, .64), (1, .25)], spray=1.05, shape="~cottonwood", teeth=14,
+     bite=.017, long=.165, open=.9, hang=1.5, stalk=.48, wave=.10, gloss=.6, tufts=48, gather=.52, twigs=T(8, .42, .55, bare=.25, clear=.1, crook=.12), autumn=("#d3a92e", "#c08f28"), fill=.42, limbs=4, scan="ridged", broad=1.7, stretch=1.7,
      flute=.07, stem=c("#a3a866"), upper=dict(colour="#918b7c", above=.55), heads=.1, ribs=5, rise=.34, wide=1.2)
 tree("narrowleaf cottonwood", "Populus angustifolia", "cottonwood", 15, 4.0, .22, "#71874f", "#bcb19c", ("#9b968a", "#4d4238"), ("Populus laurifolia", "Populus balsamifera*"),
      base=.18, leader=.3, uneven=.35, tufts=60, gather=.2, climb=.36, wild=.2, crown=TALL, sprays=2600, spray=.6, shape="~narrowleaf", wide=.8, long=.105, open=.95, hang=.8, stalk=.12,
@@ -120,10 +120,10 @@ tree("zelkova", "Zelkova serrata", "oak", 18, 8.2, .4, "#4b6d37", "#5f4a3c", ("#
      base=.17, leader=.08, uneven=.4, climb=.45, crown=[(0, .25), (.18, .58), (.42, .88), (.66, 1), (.84, .84), (.95, .5), (1, .12)], shape="~zelkova", wide=1.0, teeth=12, bite=.03,
      long=.11, open=1.0, hang=1.1, stalk=.05, twigs=T(10, .42, .45, flat=.85), autumn=("#b06a2c", "#c08a34", "#9c4a28"), limbs=7, droop=.09, flute=.05, layer=.25, ribs=11,
      scan="zelkova", fill=.55, ranks=2, pleat=.009, lop=.03)
-tree("American elm", "Ulmus americana", "oak", 24, 10.0, .58, "#4b7235", "#6f5745", ("#5f594f", "#2b2720"), ("Ulmus glabra", "Ulmus minor*", "Ulmus laevis", "Ulmus pumila", "Celtis occidentalis"),
-     base=.42, leader=.06, uneven=.4, climb=(.72, .22), wild=.15, droop=.24, crown=[(0, .1), (.15, .26), (.32, .54), (.5, .82), (.68, 1), (.84, .9), (.94, .6), (1, .18)], shape="~elm", wide=.97,
-     teeth=28, bite=.017, long=.125, open=1.0, hang=.85, stalk=.06, twigs=T(10, .42, .45), autumn=YELLOW, limbs=4, flute=.06, flare=.5, tufts=50, gather=.36, ribs=14, scan="elm",
-     fill=.44, hang_sprays=.78, heads=.12, ranks=2, pleat=.005, lop=.08, rise=.34, veins=.6, shoots=.25, gloss=.45)
+tree("American elm", "Ulmus americana", "oak", 24, 8.0, .58, "#4b7235", "#6f5745", ("#5f594f", "#2b2720"), ("Ulmus glabra", "Ulmus minor*", "Ulmus laevis", "Ulmus pumila", "Celtis occidentalis"),
+     base=.36, leader=.06, uneven=.4, climb=(1.2, .35), wild=.10, droop=.16, tips_up=-.06, crown=[(0, .04), (.15, .14), (.32, .38), (.5, .66), (.68, .92), (.82, 1), (.93, .86), (1, .5)], shape="~elm", wide=.86,
+     teeth=28, bite=.017, long=.12, open=1.0, hang=.6, stalk=.06, twigs=T(10, .42, .45, flat=.8, vary=.14), elbow=.14, autumn=YELLOW, limbs=4, flute=.06, flare=.5, tufts=50, gather=.36, ribs=14, scan="ridged", broad=1.3, stretch=1.3,
+     fill=.44, hang_sprays=.85, heads=.06, ranks=2, pleat=.005, lop=.12, rise=.34, veins=.6, shoots=.10, gloss=.45)
 tree("honey locust", "Gleditsia triacanthos", "oak", 17, 6.8, .27, "#628641", "#7b6248", ("#7a7267", "#4d443a"), ("Gleditsia *", "Styphnolobium japonicum", "Sophora *", "Koelreuteria *", "Albizia julibrissin"),
      base=.2, leader=.35, uneven=.75, climb=.35, wild=.24, layer=.35, loose=.6, crown=[(0, .42), (.15, .78), (.4, 1), (.62, .97), (.8, .8), (.93, .5), (1, .12)], sprays=2300,
      spray=.95, shape="~locust", wide=.82, long=.18, open=1.0, hang=.45, compound=dict(pairs=10, size=.17, end=False, angle=1.45), twigs=T(6, .42, .5, bare=.15, clear=.05, crook=.12),
@@ -160,7 +160,7 @@ tree("bitter orange", "Citrus x aurantium", "olive", 5.0, 1.9, .10, "#446531", "
 tree("southern magnolia", "Magnolia grandiflora", "oak", 17, 5.0, .34, "#425a32", "#7d6a4c", ("#7f7c76", "#44413c"), ("Magnolia *", "Michelia *"),
      base=.14, leader=.86, uneven=.4, climb=.18, crown=[(0, .7), (.1, .95), (.25, 1), (.5, .9), (.75, .62), (.92, .3), (1, .06)], sprays=2400, spray=.9, shape="~magnolia", wide=.88,
      long=.2, open=.75, hang=.75, stalk=.12, twigs=T(5, .42, .24, clear=.65, bare=.65, small=.85, end=7), skin=1, gloss=.75, through=.15,
-     flower=dict(colour="#f6f1e2", petals=9, cup=.8, wide=1.7, at=.25, size=.5, many=1, share=.05, grow=1.0, months=[5, 7.5]), fill=.7, ribs=10, scan="hackberry_warty", back="#6a5540")
+     flower=dict(colour="#f6f1e2", petals=9, cup=.8, wide=1.7, at=.25, size=.5, many=1, share=.05, grow=1.0, months=[5, 7.5]), fill=.7, ribs=10, scan="hackberry_warty", back="#655f3f")
 tree("camphor tree", "Camphora officinarum", "oak", 19, 8.6, .55, "#5e7d3c", "#84764a", ("#7f7365", "#352b23"), ("Camphora *", "Cinnamomum *", "Laurus *", "Persea *", "Ocotea *", "Machilus *", "Schima *", "Apollonias *", "Nectandra *", "Phoebe *", "Tristaniopsis *"),
      base=.18, leader=.2, uneven=.4, climb=.28, crown=[(0, .6), (.12, .88), (.35, 1), (.62, 1), (.82, .84), (.94, .58), (1, .2)], shape="~camphor", wide=.98, long=.105, open=.9,
      hang=.75, stalk=.25, twigs=T(9, .42, .42), gloss=.6, through=.4, ribs=4, tufts=55, gather=.42, scan="camphor", back="#97a985")
@@ -188,10 +188,10 @@ tree("neem", "Azadirachta indica", "oak", 14, 6.9, .36, "#507a36", "#7a5a44", ("
      base=.4, leader=.2, uneven=.38, climb=.2, crown=[(0, .6), (.12, .88), (.35, 1), (.62, .97), (.82, .78), (.94, .5), (1, .18)], sprays=2500, spray=1.0, shape="~neem", wide=.95,
      sickle=.25, teeth=9, long=.30, hang=.62, compound=dict(pairs=6, size=.27), twigs=T(4, .4, .32, bare=.6, clear=.5, end=5), scan="rough", bite=.03)
 tree("jacaranda", "Jacaranda mimosifolia", "oak", 12, 6.5, .28, "#50703f", "#77675a", ("#a0968a", "#5f554b"), ("Jacaranda *",),
-     base=.34, leader=.08, limbs=5, scan="camphor", tip=.02, uneven=.6, climb=.3, wild=.24, crook=.055, sprays=850, fill=.2, spray=1.0, loose=.8, tufts=48, gather=.5, shape="~oval",
+     base=.34, leader=.08, limbs=5, scan="camphor", tip=.02, uneven=.6, climb=.3, wild=.24, crook=.055, sprays=760, fill=.2, spray=1.0, loose=.8, tufts=42, gather=.62, shape="~oval",
      long=.38, opposite=True, hang=.4, compound=dict(pairs=15, size=.26, twice=16, pinna=.065), twigs=T(4, .4, .6),
-     flower=dict(colour="#cbade6", petals=5, size=.084, many=17, share=.8, grow=.8, spike=True, tube=1.45, cup=.8, wide=1.5, mouth=.36, nod=.8, months=[4.2, 6.2], girth=.3, twigs=.8),
-     crown=[(0, .45), (.2, .85), (.45, 1), (.7, .95), (.88, .7), (1, .25)], fork=.7, flute=.07)
+     flower=dict(colour="#9c86cc", petals=5, size=.088, many=11, share=.86, grow=.78, spike=True, tube=1.8, cup=.8, wide=1.2, mouth=.36, nod=1.1, months=[4.2, 6.2], girth=.25, twigs=.66),
+     crown=[(0, .45), (.2, .85), (.45, 1), (.7, .95), (.88, .7), (1, .25)], fork=.58, flute=.07)
 tree("pink trumpet tree", "Handroanthus heptaphyllus", "tropical", 14, 7.4, .30, "#4f7539", "#8a7c69", ("#8d8782", "#4c4540"), ("Handroanthus *", "Tabebuia *", "Lagerstroemia *", "Pleroma *", "Bauhinia *", "Tecomella *", "Cassia *"),
      base=.44, leader=.25, uneven=.35, climb=.32, crown=[(0, .45), (.2, .85), (.45, 1), (.7, .95), (.88, .7), (1, .25)], sprays=2300, spray=.95, shape="~ovate", wide=.72, long=.25,
      opposite=True, open=1.0, hang=.78, compound=dict(pairs=1, size=.52, fingers=5), twigs=T(4, .4, .55),
@@ -219,10 +219,10 @@ tree("baobab", "Adansonia digitata", "tropical", 17, 10, 1.9, "#5f7544", "#8d857
      compound=dict(pairs=1, size=.6, fingers=5, droop=.4), twigs=T(4, .32, .3, bare=.4, clear=.45, end=5, vary=.12, crook=.12), skin=1, fork=1.0, thick=.012, onward=.3, veins=.12,
      curl=.15)
 tree("umbrella thorn", "Vachellia tortilis", "umbrella", 9, 7.2, .24, "#667c4e", "#4a3a30", ("#6a645b", "#26211d"), ("Vachellia *", "Senegalia *", "Acacia raddiana", "Faidherbia *", "Stryphnodendron *", "Mimosa *"),
-     base=.36, flare=.35, clouds=dict(many=56, size=.16, near=.42, flat=.1, **{"from": .86}), leader=.05, limbs=6, scan="furrowed", uneven=.25, climb=-.5, wild=.17, hollow=.0,
-     crown=[(0, .15), (.3, .5), (.6, .88), (.82, 1), (.94, .97), (1, .85)], sprays=1500, fill=.18, spray=.45, layer=.65, shape="~oval", long=.11,
-     sprig=dict(many=8, leaf=.32, open=1.0, thorns=.34, twig=.016, zig=.08, thorn=.01), open=1.1, hang=0, compound=dict(pairs=5, size=.42, twice=8, pinna=.2),
-     twigs=T(8, .38, .4, crook=.3, bare=.15, clear=.08), fork=.3, crook=.035, flute=.13, onward=.3, reach=1100, thick=.0046, elbow=.14, broad=1.5, stretch=1.5)
+     base=.36, flare=.35, clouds=dict(many=80, size=.19, near=.25, flat=.1, **{"from": .84}), leader=.05, limbs=6, scan="furrowed", uneven=.25, climb=-.5, wild=.15, hollow=.0, spokes=[5, .85, .4],
+     crown=[(0, .15), (.3, .5), (.6, .88), (.82, 1), (.94, .97), (1, .85)], sprays=2300, fill=.15, spray=.45, layer=.85, shape="~oval", long=.11,
+     sprig=dict(many=11, leaf=.31, open=1.1, thorns=.42, armed=.3, twig=.020, zig=.08, thorn=.011), open=1.1, hang=0, compound=dict(pairs=5, size=.42, twice=8, pinna=.2),
+     twigs=T(8, .38, .4, crook=.3, bare=.15, clear=.08), fork=.3, crook=.026, flute=.13, onward=.3, reach=1500, thick=.0046, elbow=.34, broad=1.5, stretch=1.5)
 tree("mesquite", "Prosopis glandulosa", "olive", 7, 4.4, .20, "#738a48", "#7d6c58", ("#6c6050", "#2f2820"), ("Prosopis *", "Neltuma *", "Parkinsonia *", "Cenostigma *", "Haloxylon *", "Olneya *", "Acacia *"),
      base=.26, leader=.08, uneven=.7, climb=.05, wild=.3, crook=.05, droop=.08, crown=DOME, sprays=2000, spray=.8, hang_sprays=.2, shape="~lance", long=.14, open=1.0, hang=.9,
      compound=dict(pairs=12, size=.3), twigs=T(6, .44, .5), autumn=None, wide=.6, fill=.38, scan="rough")
@@ -230,18 +230,18 @@ tree("pepper tree", "Schinus molle", "olive", 9, 4.8, .4, "#738a5e", "#8a6a60", 
      base=.3, leader=.12, uneven=.5, climb=.2, droop=.10, crown=DOME, sprays=2800, spray=1.0, breadth=.36, hang_sprays=1.9, lift=0, loose=.28, shape="~lance", wide=.85, long=.22,
      open=.55, hang=.9, compound=dict(pairs=14, size=.23, opposite=False), twigs=T(4, .55, .42, angle=.3, up=.8, main=.96, bare=.02, clear=.02, sub=0, shape=1, **{"from": .02}),
      scan="willow_old", flute=.08, limbs=5, reach=900, leafy=3, strands=dict(long=3.0, clear=.09), sickle=.3)
-tree("river red gum", "Eucalyptus camaldulensis", "eucalyptus", 24, 10, .75, "#667b56", "#a3655a", ("#8b8071", "#4a4238"), ("Eucalyptus globulus*", "Eucalyptus viminalis", "Eucalyptus *", "Corymbia *", "Angophora *", "Melaleuca *", "Grevillea *", "Syncarpia *", "Banksia *"),
+tree("river red gum", "Eucalyptus camaldulensis", "eucalyptus", 24, 10, .75, "#667b56", "#84705a", ("#8b8071", "#4a4238"), ("Eucalyptus globulus*", "Eucalyptus viminalis", "Eucalyptus *", "Corymbia *", "Angophora *", "Melaleuca *", "Grevillea *", "Syncarpia *", "Banksia *"),
      base=.22, leader=.18, uneven=.8, climb=.22, wild=.3, crook=.03, crown=ROUND, tufts=46, gather=.55, sprays=2800, spray=1.1, hang_sprays=.75, lift=0, loose=.6, shape="~gum",
-     wide=.8, sickle=.35, long=.15, open=.75, hang=1.15, stalk=.13, twigs=T(8, .46, .48, up=-.2), skin=4, gloss=.45, through=.25, limbs=6, fill=.5, scan="bluegum", flute=.05,
+     wide=.8, sickle=.35, long=.15, open=.75, hang=1.15, stalk=.13, twigs=T(8, .46, .48, up=-.2), skin=4, gloss=.45, through=.25, limbs=6, fill=.62, thick=.0032, scan="bluegum", flute=.05,
      upper=dict(colour="#cfc7b6", above=.13))
-tree("blue gum", "Eucalyptus globulus", "eucalyptus", 38, 8.0, .8, "#66784f", "#9a8250", ("#a08a70", "#5e4d3a"), ("Eucalyptus regnans", "Eucalyptus grandis", "Eucalyptus saligna", "Eucalyptus obliqua", "Eucalyptus pilularis", "Eucalyptus delegatensis", "Eucalyptus diversicolor", "Corymbia maculata", "Corymbia citriodora"),
+tree("blue gum", "Eucalyptus globulus", "eucalyptus", 38, 8.0, .8, "#66784f", "#87794f", ("#a08a70", "#5e4d3a"), ("Eucalyptus regnans", "Eucalyptus grandis", "Eucalyptus saligna", "Eucalyptus obliqua", "Eucalyptus pilularis", "Eucalyptus delegatensis", "Eucalyptus diversicolor", "Corymbia maculata", "Corymbia citriodora"),
      base=.46, leader=.6, uneven=.75, climb=.32, wild=.2, crown=[(0, .35), (.2, .68), (.45, .93), (.68, 1), (.85, .78), (.95, .45), (1, .1)], tufts=36, gather=.6, sprays=2600,
      spray=1.5, hang_sprays=.6, lift=0, loose=.55, shape="~gum", wide=1.05, sickle=.45, long=.23, open=.75, hang=1.1, stalk=.15, twigs=T(8, .46, .45, up=-.2), skin=4, gloss=.5,
-     through=.22, limbs=8, fill=.52, scan="bluegum", flute=.05, upper=dict(colour="#d4c8b0", above=.1))
-tree("snow gum", "Eucalyptus pauciflora", "eucalyptus", 9, 5.2, .27, "#687c50", "#a56a4e", ("#cbc7bb", "#8b887f"), ("Eucalyptus socialis", "Eucalyptus dumosa", "Eucalyptus gracilis", "Eucalyptus oleosa", "Eucalyptus coccifera", "Eucalyptus gunnii*", "Eucalyptus incrassata", "Eucalyptus albens"),
+     through=.22, limbs=8, fill=.62, thick=.0034, scan="bluegum", flute=.05, upper=dict(colour="#d4c8b0", above=.1))
+tree("snow gum", "Eucalyptus pauciflora", "eucalyptus", 9, 5.2, .27, "#687c50", "#8a7052", ("#cbc7bb", "#8b887f"), ("Eucalyptus socialis", "Eucalyptus dumosa", "Eucalyptus gracilis", "Eucalyptus oleosa", "Eucalyptus coccifera", "Eucalyptus gunnii*", "Eucalyptus incrassata", "Eucalyptus albens"),
      base=.22, stems=4, splay=.62, leader=.05, uneven=.75, climb=.15, wild=.32, crook=.05, crown=[(0, .35), (.25, .75), (.5, 1), (.72, .95), (.9, .58), (1, .1)], tufts=30, gather=.6,
      sprays=1900, spray=.85, hang_sprays=.25, shape="~snow gum", wide=1.0, sickle=.3, long=.115, open=.85, hang=1.0, stalk=.15, twigs=T(7, .44, .45), skin=4, gloss=.5, through=.22,
-     hollow=.45, limbs=6, fill=.52, scan="sycamore", flute=.06)
+     hollow=.45, limbs=6, fill=.62, thick=.0032, scan="sycamore", flute=.06)
 tree("coast sheoak", "Casuarina equisetifolia", "pine", 17, 4.8, .24, "#64785a", "#6f6250", ("#82756c", "#43382f"), ("Casuarina *", "Allocasuarina *", "Tamarix *", "Exocarpos *"),
      base=.18, leader=.82, uneven=.7, climb=.3, wild=.22, crown=TALL, sprays=2500, spray=1.0, hang_sprays=.9, lift=0, loose=.5, long=.34, open=.5, hang=.75,
      scale=dict(wide=.0065, side=(12,), angle=.2, less=.88, deep=.12), twigs=T(9, .46, .28, up=-.2), through=.3, tufts=52, gather=.42, scan="camphor", flute=.08)
@@ -322,9 +322,9 @@ tree("bald cypress", "Taxodium distichum", "spruce", 24, 6.4, .5, "#6b8547", "#8
      bough=dict(many=105, low=.1, high=.6, sag=.3, tip=.02, hang=.24, up=.16, dish=-.06, lost=.08, thick=.013), long=.13, open=.95, hang=.2, thick=.0045,
      needle=dict(many=76, long=.14, wide=.017, open=1.15, lie="flat", twig=.007, taper=.4, sag=.12), twigs=T(12, .46, .38, sub=2, bare=.1, clear=.05, deep=.15, droop=.8), through=.5,
      autumn=("#a8622f", "#96502a", "#b5783a"), lean=.015, crook=.01, scan="cedar", flute=.13, flare=1.25, taper=1.2)
-tree("Italian cypress", "Cupressus sempervirens", "cypress", 15, 1.25, .17, "#4d6746", "#5d4a36", ("#7a6d61", "#38302a"), ("Cupressus sempervirens*", "Callitris *", "Juniperus chinensis*"),
-     form="column", sprays=2800, base=.012, spray=.55, breadth=.42, skin_share=.84, uneven=.12, crown=[(0, .85), (.06, .97), (.22, 1), (.55, .88), (.8, .5), (.93, .17), (1, .01)], long=.22, open=.45,
-     hang=-.2, scale=dict(wide=.016, side=(12, 5), angle=.5), twigs=T(10, .45, .45, bare=.1, angle=.45), through=.15, fan=.14, lean=.008, crook=.005, scan="cedar", limbs=80)
+tree("Italian cypress", "Cupressus sempervirens", "cypress", 15, 1.25, .17, "#536b45", "#5d4a36", ("#7a6d61", "#38302a"), ("Cupressus sempervirens*", "Callitris *", "Juniperus chinensis*"),
+     form="column", sprays=2800, base=.045, spray=.60, breadth=.46, skin_share=.92, core=.2, uneven=.12, crown=[(0, .55), (.06, .85), (.22, 1), (.55, .88), (.8, .5), (.93, .17), (1, .01)], long=.22, open=.45,
+     hang=-.2, scale=dict(wide=.015, side=(12, 5), angle=.38, round=True), twigs=T(10, .42, .45, bare=.1, angle=.34), through=.15, fan=.08, lean=.008, crook=.005, scan="cedar", limbs=80)
 tree("Monterey cypress", "Cupressus macrocarpa", "cypress", 17, 7.0, .50, "#567340", "#7a5c40", ("#8a7c70", "#483d35"), ("Cupressus lusitanica", "Cupressus arizonica*", "Cupressus *", "Austrocedrus *", "Widdringtonia *", "Dacrydium *", "Taxus *", "Torreya *"),
      base=.14, leader=.15, uneven=.55, climb=.36, wild=.24, sprays=2700, spray=1.0, layer=.35, lift=.4,
      crown=[(0, .5), (.12, .72), (.35, .88), (.6, 1), (.8, .98), (.92, .82), (1, .5)], tufts=55, gather=.35, flat=1.2, long=.20, open=.55, hang=-.45,
@@ -334,11 +334,11 @@ tree("Japanese cedar", "Cryptomeria japonica", "spruce", 27, 4.9, .45, "#5a7046"
      bough=dict(many=130, low=-.12, high=.65, sag=.26, tip=.3, hang=.34, up=.22, dish=-.15), long=.20, open=.6, hang=.05, thick=.006,
      needle=dict(many=150, long=.085, wide=.017, open=.68, twig=.013, droop=-.12), twigs=T(12, .46, .45, sub=2, bare=.05, clear=0, shape=.35, deep=.4, droop=.75), through=.2,
      lean=.012, crook=.006, taper=1.25, flare=.8, scan="cedar")
-tree("giant sequoia", "Sequoiadendron giganteum", "spruce", 68, 10.2, 2.5, "#64794f", "#7d6a4a", ("#79492f", "#2a1610"), ("Sequoiadendron *", "Sequoia sempervirens"),
-     base=.5, leader=.98, limbs=46, uneven=.9, climb=.10, wild=.2, onward=.4, droop=.05, tips_up=.28, clouds=dict(many=80, size=.36, near=.2, flat=1.0), tip=.05,
-     crown=[(0, .45), (.1, .7), (.35, .92), (.65, 1), (.85, .95), (.95, .8), (1, .5)], sprays=2800, spray=1.9, breadth=.5, lift=.25, taper=2.3, flare=.75, flute=.10, scan="sequoia",
-     long=.34, open=.55, hang=0, thick=.006, scale=dict(wide=.006, side=(20, 8), angle=.3, deep=.35), twigs=T(14, .44, .5, sub=1, bare=0, clear=0, deep=.35, flat=.25, crook=.05),
-     through=.15, lean=.01, crook=.004, elbow=.1, hang_sprays=.8, stretch=2.0)
+tree("giant sequoia", "Sequoiadendron giganteum", "spruce", 68, 10.2, 2.5, "#64794f", "#7d6a4a", ("#6f452f", "#26140e"), ("Sequoiadendron *", "Sequoia sempervirens"),
+     base=.5, leader=.98, limbs=28, uneven=.9, climb=.10, wild=.2, onward=.4, droop=.05, tips_up=.28, clouds=dict(many=42, size=.42, near=.3, flat=.8), tip=.07,
+     crown=[(0, .45), (.1, .7), (.35, .92), (.65, 1), (.85, .95), (.95, .8), (1, .5)], sprays=2800, spray=1.9, breadth=.5, lift=.25, taper=2.3, flare=.75, flute=.13, scan="willow_old", broad=1.5,
+     long=.34, open=.55, hang=0, thick=.006, scale=dict(wide=.0085, side=(18, 8), angle=.40, round=True, rough=.5), twigs=T(14, .44, .5, sub=1, bare=0, clear=0, deep=.35, flat=.25, crook=.05),
+     through=.15, lean=.01, crook=.004, elbow=.1, hang_sprays=.8, stretch=2.2)
 tree("eastern redcedar", "Juniperus virginiana", "juniper", 9, 2.5, .17, "#647647", "#735338", ("#8c7c6b", "#4a392d"), ("Juniperus scopulorum", "Juniperus *", "Thuja occidentalis", "Platycladus *"),
      form="column", base=.04, uneven=1.0, crown=[(0, .7), (.1, 1), (.28, .98), (.5, .74), (.7, .46), (.86, .2), (1, .02)], sprays=1300, spray=.8, breadth=.42, fan=.95, long=.2,
      open=.5, hang=-.15, scale=dict(wide=.014, side=(11, 6)), twigs=T(10, .42, .42, bare=.1, angle=.55), through=.15, scan="cedar", flute=.07)
@@ -347,9 +347,9 @@ tree("Utah juniper", "Juniperus osteosperma", "juniper", 5, 2.6, .20, "#747a4e",
      scale=dict(wide=.024, side=(8, 5), angle=.7), twigs=T(9, .45, .42, bare=.1), through=.15, scan="cedar", flute=.12, clouds=dict(many=26, size=.36, near=.45, flat=.95), lift=.55,
      loose=1.0)
 tree("deodar cedar", "Cedrus deodara", "spruce", 24, 6.0, .42, "#667a5c", "#6b5d48", ("#948b82", "#4e4038"), ("Cedrus *",),
-     form="spire", base=.05, uneven=.7, sprays=2800, spray=1.35, breadth=.5, crown=[(0, .85), (.1, 1), (.3, .92), (.55, .68), (.8, .38), (.95, .14), (1, .03)],
-     bough=dict(many=165, low=.0, high=.5, sag=.3, tip=-.2, hang=.34, dish=.12, lost=.06, tipward=.9, bare=.03), long=.14, open=.7, hang=.15, thick=.0045,
-     needle=dict(many=130, long=.32, wide=.011, lie="bunch", bunches=5, twig=.013, droop=.15), twigs=T(14, .48, .6, sub=2, bare=0, clear=0, shape=.25, deep=.15, droop=1.3),
+     form="spire", base=.16, uneven=.6, sprays=2800, spray=1.35, breadth=.5, crown=[(0, .85), (.1, 1), (.3, .92), (.55, .68), (.8, .38), (.95, .14), (1, .03)],
+     bough=dict(many=125, low=.08, high=.5, sag=.16, tip=-.15, hang=.40, dish=.08, lost=.06, tipward=.85, bare=.05), long=.14, open=.7, hang=.15, thick=.0045,
+     needle=dict(many=210, long=.31, wide=.007, lie="bunch", bunches=9, twig=.013, droop=.14), twigs=T(14, .48, .6, sub=2, bare=0, clear=0, shape=.25, deep=.15, droop=1.3),
      through=.25, scan="plane")
 tree("Norfolk Island pine", "Araucaria heterophylla", "spruce", 26, 4.4, .36, "#557045", "#5f6d3a", ("#7a7064", "#3c332a"), ("Araucaria cunninghamii", "Araucaria columnaris", "Wollemia *"),
      form="spire", base=.07, uneven=.12, sprays=2400, spray=1.3, breadth=.5, crown=[(0, .9), (.1, 1), (.4, .76), (.7, .44), (.92, .16), (1, .03)],
@@ -363,9 +363,9 @@ tree("Paraná pine", "Araucaria angustifolia", "umbrella", 26, 6.6, .52, "#4b634
 # ------------------------------------------------------------------------------------------------------------ palms and tree ferns
 
 FEATHER = dict(leaflets=70, leaflet=.17, breadth=.42)
-tree("coconut palm", "Cocos nucifera", "palm", 15, 4.2, .15, "#74894a", "#a5a158", ("#9c9184", "#4a423a"), ("Metroxylon *", "Elaeis *", "Attalea *", "Bactris *"),
+tree("coconut palm", "Cocos nucifera", "palm", 15, 4.2, .15, "#667d3c", "#a5a158", ("#8a7e6e", "#443a30"), ("Metroxylon *", "Elaeis *", "Attalea *", "Bactris *"),
      form="palm", scan="coconut", base=.72, leader=.80, lean=.22, flare=1.3, crook=.012, keep=.72, sprays=470, spray=1.0,
-     frond=dict(leaflets=140, leaflet=.225, breadth=.15, angle=.88, bare=.18, vee=-.26, many=30, long=4.9, open=1.95, young=1.4, arch=.9, twist=.9, dead=.07, hang=1.25, ruffle=.05, stem="#a5a158", withered="#96805f", nuts=dict(many=8, each=12, size=.14, out=1.0)),
+     frond=dict(leaflets=125, leaflet=.225, breadth=.15, angle=.80, bare=.18, vee=-.26, many=30, long=4.9, open=1.95, young=1.4, arch=.9, twist=.9, dead=.07, hang=1.05, ruffle=.12, stem="#a5a158", withered="#9c8460", nuts=dict(many=7, each=11, size=.11, out=.65)),
      slim=.075, skin=3, stubs=26, booted=.02, flute=.005)
 tree("date palm", "Phoenix dactylifera", "palm", 14, 3.6, .23, "#7b8763", "#a08e5c", ("#7d6650", "#38281d"), ("Phoenix sylvestris", "Phoenix *", "Butia *", "Jubaea *"),
      form="palm", base=.74, leader=.80, lean=.04, flare=.4, keep=.95, sprays=700, spray=1.0,
@@ -380,8 +380,8 @@ tree("royal palm", "Roystonea regia", "palm", 20, 4.1, .27, "#5c793f", "#7f9a45"
      frond=dict(leaflets=190, leaflet=.19, breadth=.27, angle=1.0, bare=.08, many=19, long=4.8, open=1.5, young=1.45, arch=.85, dead=.03, hang=.85, ruffle=.14, vee=.04, plumy=.24, deep=.7, stem="#8f9c5a"),
      slim=.075, skin=3, stubs=0, booted=.02, scan="palm_ringed", upper=dict(colour="#7d9a4c", above=.765, level=True), flute=.005)
 tree("Mexican fan palm", "Washingtonia robusta", "palm", 21, 2.5, .21, "#6b8046", "#a08e5c", ("#9a9082", "#56493d"), ("Washingtonia *", "Livistona *", "Copernicia *", "Trachycarpus *", "Chamaerops *", "Brahea *", "Pritchardia *"),
-     form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=130, spray=1.0,
-     frond=dict(fan=True, many=100, long=2.6, leaflets=64, span=4.4, stalk=.50, tips=1.9, open=4.4, young=1.45, dead=.55, old=-1.45, short=.95, skirt=3.4, stem="#7f9148", withered="#8d8270", bends=.56),
+     form="palm", base=.82, leader=.93, lean=.03, flare=.7, keep=.62, sprays=170, spray=1.0,
+     frond=dict(fan=True, many=150, long=2.6, leaflets=64, span=4.4, stalk=.50, tips=1.5, open=5.6, young=1.5, dead=.55, old=-1.22, short=.95, skirt=3.4, stem="#7f9148", withered="#98886c", bends=.46, deep=3.2),
      skin=3, stubs=50, booted=.17, scan="palm_ringed", flute=.005)
 tree("cabbage palm", "Sabal palmetto", "palm", 12, 2.5, .20, "#6f8356", "#a08e5c", ("#8f8378", "#4c4039"), ("Sabal *", "Borassus *", "Corypha *", "Mauritia *", "Hyphaene *", "Bismarckia *", "Cordyline *", "Yucca *", "Pandanus *", "Dracaena *"),
      form="palm", base=.70, leader=.82, lean=.04, flare=.4, keep=.95, sprays=150, spray=1.0,

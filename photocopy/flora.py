@@ -28,7 +28,7 @@ from .surface import FIELD, FOREST, GRASS, GRAVEL, ROCK, SAND, SCRUB, SOIL
 GROUND = {"S": SCRUB, "G": GRASS, "F": FOREST, "T": SOIL, "A": SAND, "R": ROCK, "V": GRAVEL, "C": FIELD, "M": 16}  # 16: plants.MOWN
 # the looks the viewer can grow (viewer/src/plant-grow.ts), and how far a bush of each spreads from its foot, in its own heights
 BUSH = dict(sage=.95, shrub=.66, cushion=.98, fern=.8, broad=.6, wand=.45, rabbitbrush=.65, heather=1.1, gorse=.7, broom=.6, bracken=.5, hummock=1.2, tussock=.8, creosote=.7, ocotillo=.35,
-            rosette=.8, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, broadshrub=.7, bamboo=.4, mangrove=.8)
+            rosette=.8, yucca=.35, pricklypear=.9, cholla=.5, saguaro=.12, barrel=.45, fanpalm=.8, sclero=.7, lavender=.8, dwarf=1.7, krummholz=1.4, saltbush=.9, protea=.55, banksia=.6, broadshrub=.7, bamboo=.4, mangrove=.8)
 FLOWER = set("thistle disc spike poppy umbel lupine paintbrush balsamroot foxglove bell cotton iris lily aster tulip everlasting fireweed goldenrod clover mossy".split())
 TWIG, OCHRE = (.095, .075, .055), "#94803c"
 
@@ -457,6 +457,10 @@ def grass(z: dict, season: int, p: Place | None = None) -> dict:
     for k in ("grass", "scrub"):
         out[k] = [float(v) for v in out[k]]
         out[k][6] = min(out[k][6] * cured, .95)
+        # bluestem and the other tall grasses of warm summers come up late: to the knee in July, over the waist and in flower by September
+        late = float(np.clip((out[k][0] - .45) / .3, 0, 1)) if S[0][0]["name"].endswith("bluestem") else 0.0
+        out[k][0] *= 1 + late * (float(np.interp(season, [1, 3, 5, 7, 9, 12], [.6, .3, .35, .55, 1, .75])) - 1)
+        out[k][5] *= 1 + late * (float(np.interp(season, [6, 7, 9], [0, .15, 1])) - 1) if season < 9 else 1
     names = [q for q in (p.named(s["name"], s["latin"]) if p else dict(name=s["name"], latin=s["latin"]) for s, _ in S[:2]) if q]
     return dict(out, grey=float(out["grey"]), fresh=float(out["fresh"]), names=names)
 

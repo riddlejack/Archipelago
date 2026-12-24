@@ -21,6 +21,8 @@ import type { Hour } from './weather';
 
 /** Brightness of the sun above the air, in scene units. Everything lit in the scene follows from it. */
 export const SUN = 20;
+/** An overcast sky where it meets the land, beside what it is on the whole, weighed by the light it sends down (the CIE's: thrice as bright overhead) */
+const LID = 3 / 7;
 /** The table: the clear sky above, and under it the light of the air between here and things, out to FAR metres. */
 const W = 64, H = 96, A = 32, FAR = 200000;
 
@@ -56,6 +58,8 @@ export class Sky {
   private readonly moonLit = uniform(0).setGroup(renderGroup);
   /** how much light the clouds leave to the air under them, 1 on a fair day */
   private readonly airLit = uniform(1);
+  /** how far cloud has shut the whole sky, 0 to 1: such a sky is three times as bright overhead as where it meets the land */
+  private readonly lid = uniform(0);
   /** how much of a town's light the air sends back, beside what as much haze would: a raindrop lets nearly all of it straight on, so a wet night stays dark */
   private readonly sent = uniform(1).setGroup(renderGroup);
   /** how much of the air is falling snow, 0 to 1: with a town under it all of the sky glows then, and not only what lies low */
@@ -64,6 +68,11 @@ export class Sky {
   private drops = 0;
   /** the part of the sky that low cloud covers */
   readonly cover = uniform(0.3);
+  /** how far the finish darkens what sees little of the sky */
+  hollowed = 0;
+  /** What a dull thing takes off the hue of the sky's light. By the numbers shade under a blue sky is three times as blue as sunlight, but an eye gets
+   *  used to it, a camera too, and in photos sand and paint in the shade keep nearly all the colour they have in the sun. */
+  readonly mild = uniform(new THREE.Vector3(1, 1, 1)).setGroup(renderGroup);
   readonly high = uniform(0.2);
   readonly wind = uniform(new THREE.Vector2(6, 2));
   readonly showDisc = uniform(1);
@@ -73,15 +82,21 @@ export class Sky {
   private readonly iced = uniform(1).setGroup(renderGroup);
   private readonly aloftDir = uniform(new THREE.Vector3(0, 1, 0)).setGroup(renderGroup);
   private readonly skyLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** the part of the ground's light that it has straight from the sun */
+  private sunny = 0;
   private readonly groundLight = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** What comes from all round, sky above and ground below, onto a face whose slope up is `y`. */
   around(y: N): N { return mix(this.groundLight, this.skyLight, y.mul(0.5).add(0.5)); }
   /** Tell those who ask what is hidden from the sky how much light comes from where. */
+  /** how much of the sky is cloud, thin or thick, whose light is white */
+  private white(): number { return 1 - (1 - (this.cover.value as number)) * (1 - 0.7 * (this.high.value as number)); }
   light(h: Hollow): void {
+    this.hollowed = h.amount.value as number;
     h.sky.value.copy(this.skyLight.value);
     h.ground.value.copy(this.groundLight.value);
+    h.sunny.value = this.sunny;
     h.sun.value.copy(this.key.value);
-    h.tone();
+    h.tone(this.white(), this.mild.value, this.balance);
   }
   private readonly drift = uniform(new THREE.Vector2()).setGroup(renderGroup);
   private readonly strands = strandTexture();
@@ -287,12 +302,16 @@ export class Sky {
 
       // under broken cloud most of what lights the dark sides, and the air before them, is other cloud, and that is not blue
       const dull = (c: N) => mix(c, vec3(dot(c, vec3(1 / 3))), oneMinus(this.airLit).mul(1.7));
-      const lit = this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(stray(dull(this.skyLight)).mul(m.b)).add(stray(this.groundLight).mul(own.sub(m.b.mul(0.8)).max(0)).mul(this.airLit).mul(0.6));
+      const lit = vec3(0).toVar();
+      lit.assign(this.aloft.mul(m.r.mul(straight).add(m.g.mul(wandered))).add(stray(dull(this.skyLight)).mul(m.b)).add(stray(this.groundLight).mul(own.sub(m.b.mul(0.8)).max(0)).mul(this.airLit).mul(0.6)));
       // the air before it takes some and adds its own, until far cloud is only the horizon's haze
       const up = this.low.floor, part = (h: N) => float(h).mul(oneMinus(exp(up.negate().div(h))));
-      const far = exp(this.extAir.mul(part(8000)).add(this.extHaze.mul(part(this.thin))).mul(reach(y, up).div(up)).negate());
+      lit.mulAssign(mix(float(1), y.mul(2).add(1).mul(LID), this.lid));
+      const clean = exp(this.extAir.mul(part(8000)).add(this.extHaze.mul(part(this.thin))).mul(reach(y, up).div(up)).negate()).toVar();
+      // (under a lid of cloud the light that air takes and the light it gives are one grey, and there is no blue rim to it)
+      const far = mix(clean, vec3(dot(clean, vec3(1 / 3))), this.lid.mul(0.9)).toVar();
       // the whole sky's light has thinned itself on its way through the whole of the air; what lies before the cloud has not
-      const all = oneMinus(exp(this.extAir.mul(8000).add(this.extHaze.mul(this.thin)).mul(reach(y, 8000).div(-8000))));
+      const whole = oneMinus(exp(this.extAir.mul(8000).add(this.extHaze.mul(this.thin)).mul(reach(y, 8000).div(-8000)))).toVar(), all = mix(whole, vec3(dot(whole, vec3(1 / 3))), this.lid.mul(0.9));
       const seen = lit.mul(far).add(dull(open.add(this.glow(d))).mul(own).mul(this.airLit).mul(min(oneMinus(far).div(max(all, 0.02)), 1.5))).toVar();
       // the air before a gap lies in the same shade: far off, where air is all one sees, cloud and gap are one (else they stand over the sea like bars)
       col.assign(mix(dull(col).mul(this.airLit), col, far));
@@ -330,7 +349,7 @@ export class Sky {
       const sxz = normalize(vec2(this.sunDir.x, this.sunDir.z).add(1e-5)), c = acos(clamp(dot(normalize(vec2(d.x, d.z).add(1e-6)), sxz), -1, 1)).div(Math.PI);
       const far = sqrt(clamp(deep.y.div(this.ext.y).div(FAR), 0, 1));
       const own = texture(this.table, vec2(pow(c, 1 / 1.5), far.mul(A - 1).add(H + 0.5).div(H + A))).level(0).rgb.mul(SUN);
-      const t = exp(deep.negate()).toVar(), print = this.printed(own.div(max(oneMinus(t.y), 0.02)));
+      const thin = exp(deep.negate()).toVar(), t = mix(thin, vec3(dot(thin, vec3(1 / 3))), this.lid.mul(0.9)).toVar(), print = this.printed(own.div(max(oneMinus(t.y), 0.02)));
       return vec4(output.rgb.mul(t).add(own.mul(print)).add(this.glow(vec3(d.x, 0.02, d.z)).mul(oneMinus(t))), output.a);
     })();
   }
@@ -403,13 +422,18 @@ export class Sky {
     let mr = 0, mg = 0, mb = 0;
     for (let i = (H / 2) * W * 4; i < t.length; i += 4) { mr += t[i]; mg += t[i + 1]; mb += t[i + 2]; }
     const n = (H / 2) * W, deepest = this.told ? Math.min(1, this.told.rain / 3 + this.told.snowfall / 9) : 0, gloom = 1 - 0.55 * Math.min(1, Math.max(this.falling * 3, deepest)), grey = ((mr + mg + mb) / 3 / n) * 0.95 * gloom; // (rain cloud is deep)
-    for (let i = 0; i < t.length; i += 4) for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96);
+    for (let i = 0; i < t.length; i += 4) {
+      const q = ((Math.floor(i / 4 / W) + 0.5) / H) * 2 - 1, high = LID * (1 + 2 * Math.sin(Math.max(0, q) ** 3 * (Math.PI / 2)));
+      for (let c = 0; c < 3; c++) px[i + c] = THREE.DataUtils.toHalfFloat(t[i + c] * (1 - over * 0.96) + grey * high * [1, 1, 1.01][c] * over * 0.96);
+    }
     const near = worked ? worked.near : air.between([d.x, d.y, d.z], W, A, FAR), sunny = 1 - 0.6 * THREE.MathUtils.smoothstep(this.cover.value, 0.5, 0.95); // the air before far mountains, and before far cloud, lies in the clouds' shade too
     this.airLit.value = over + (1 - over) * sunny;
-    for (let i = 0; i < near.length; i += 4) for (let c = 0, g = (near[i] + near[i + 1] + near[i + 2]) / 3; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat((near[i + c] * sunny + (g - near[i + c]) * (1 - sunny) * 0.7) * (1 - over * 0.96) + grey * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));
+    this.lid.value = over;
+    for (let i = 0; i < near.length; i += 4) for (let c = 0, g = (near[i] + near[i + 1] + near[i + 2]) / 3; c < 3; c++) px[W * H * 4 + i + c] = THREE.DataUtils.toHalfFloat((near[i + c] * sunny + (g - near[i + c]) * (1 - sunny) * 0.7) * (1 - over * 0.96) + grey * LID * [1, 1, 1.01][c] * over * 0.96 * (1 - near[i + 3]));
     this.table.needsUpdate = true;
     const T = air.sunlight([d.x, d.y, d.z]);
-    const veil = 1 - over * 0.99;
+    // thin high cloud lets the sun through and scatters part of it: shadows go softer and are better lit
+    const strewn = 0.28 * (this.high.value as number) * THREE.MathUtils.smoothstep(d.y, 0.05, 0.2) * (1 - over), veil = (1 - over * 0.99) * (1 - strewn);
     this.discLight.value.set(T[0], T[1], T[2]).multiplyScalar(SUN);
     const { air: own, haze } = air.near();
     this.extAir.value.set(...own);
@@ -464,6 +488,7 @@ export class Sky {
     const town = this.townGlow.value * night;
     const shut = 0.85 * (1 - over * over * 0.8);
     this.skyLight.value.set(mean[0] * SUN + 0.0014 * night + 0.0006 * town, mean[1] * SUN + green + 0.0021 * night + 0.0001 * town, mean[2] * SUN + 0.0030 * night - 0.0008 * town).multiplyScalar(shut);
+    for (let c = 0; c < 3; c++) this.skyLight.value.setComponent(c, this.skyLight.value.getComponent(c) + (T[c] * SUN * strewn * Math.max(0, d.y) * 0.5) / Math.PI);
     // the same lean from violet to blue for what it throws on things
     const lean = dusk * (1 - night);
     this.skyLight.value.multiply(new THREE.Vector3(1 - 0.18 * lean, 1 + 0.03 * lean, 1));
@@ -474,6 +499,7 @@ export class Sky {
     // white ground lights the clouds from below; a town keeps its streets dark
     const snow = THREE.MathUtils.smoothstep(this.told?.deep ?? 0, 0.002, 0.06) * (1 - 0.35 * this.townGlow.value), g = this.groundColour.value.clone().lerp(new THREE.Color(0.72, 0.74, 0.77), snow * 0.8);
     [g.r, g.g, g.b].forEach((a, c) => this.groundLight.value.setComponent(c, a * (T[c] * SUN * veil * Math.max(0, d.y) / Math.PI + mean[c] * SUN) + [0.0015, 0.0011, 0.0007][c] * town));
+    { const s = T[1] * SUN * veil * Math.max(0, d.y) / Math.PI; this.sunny = (g.g * s) / Math.max(1e-6, this.groundLight.value.y); }
     this.day.value = Math.min(1.2, E / 17);
     // and with the sun on the horizon a camera is set for the sky, not for the ground
     const low = THREE.MathUtils.smoothstep(d.y, -0.16, -0.04) * (1 - THREE.MathUtils.smoothstep(d.y, 0.05, 0.3));
@@ -485,12 +511,17 @@ export class Sky {
     // sunlight has lost blue on its way down, and an eye or a camera takes what it falls on for white all the same; the gold of a low sun it lets stand
     const lit = [0, 1, 2].map((c) => T[c] * veil + mean[c] * Math.PI * 0.5), grey1 = 0.2126 * lit[0] + 0.7152 * lit[1] + 0.0722 * lit[2], trust = 0.6 * THREE.MathUtils.smoothstep(d.y, 0.02, 0.6);
     this.balance.fromArray(lit.map((x) => (grey1 / Math.max(x, 1e-6)) ** trust));
+    const hue = this.skyLight.value.toArray() as number[], mean1 = 0.2126 * hue[0] + 0.7152 * hue[1] + 0.0722 * hue[2], used = 0.48 * THREE.MathUtils.smoothstep(d.y, 0.02, 0.25);
+    this.mild.value.fromArray(hue.map((x) => { const own = x / Math.max(mean1, 1e-6); return (own + (1 - own) * this.white()) ** -used; }));
     this.prints.value.set(open * 1.65, THREE.MathUtils.smoothstep(d.y, 0, 0.25));
     // sheets lie thick enough that little comes through; and an eye opened for dim ground must not bleach the cloud that still has the sun
     const glare = Math.max(...this.aloft.value.toArray()) * open;
     this.aloft.value.multiplyScalar((1 - over * over * 0.6) * Math.min(1, ((5.5 - 2 * low) / Math.max(glare, 1e-6)) ** 0.8));
     this.aloft.value.multiplyScalar(still > 0 ? under : 1); // the moon stands elsewhere
     this.aloft.value.multiplyScalar(gloom);
+    // light that has gone astray in a lid of cloud is that of sun and blue sky together, which is white
+    const plain = over * 0.92 * THREE.MathUtils.smoothstep(d.y, 0.05, 0.3), one = this.aloft.value.dot(new THREE.Vector3(0.2126, 0.7152, 0.0722));
+    this.aloft.value.lerp(new THREE.Vector3(one, one, one * 1.01), plain);
     this.iced.value = still > 0 ? ice / Math.max(under, 1e-3) : 1;
   }
 
@@ -521,7 +552,7 @@ export class Sky {
       this.envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }
     this.env = this.pmrem.fromScene(this.envScene, 0, 0.1, 100, { renderTarget: this.env } as never) as unknown as THREE.RenderTarget;
-    this.street ??= new Probe(this.renderer, () => this.env!.texture);
+    this.street ??= new Probe(this.renderer, () => this.env!.texture, this.mild);
     this.street.bake();
     this.scene.environment = this.street.sheet.texture;
     this.scene.environmentIntensity = 1;

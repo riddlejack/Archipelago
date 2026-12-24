@@ -13,7 +13,7 @@ import numpy as np
 from scipy import ndimage
 
 from . import flora, library
-from .surface import BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
+from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
 
 PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
@@ -59,15 +59,22 @@ def wood(T: list, kind: str, season: int, damp: bool, drenched: bool = False) ->
     return leaves, "moss-and-leaves" if damp else "leaf-mould" if leaves != "leaf-mould" else "winter-leaves", .30
 
 
+# a square that is another one laid smaller and pressed flatter, at no bytes of its own: which, how much smaller, how much flatter
+FINER = {"road-grit": ("gravel", .42, .6)}  # what a road's shoulder is made of is crushed to a finger's breadth and driven on
+
+
 def stones(k: np.ndarray, cell: float, black: bool) -> tuple[str, str, float]:
     """Loose stones: a river's own on its bars, elsewhere the broken gravel of tracks and slopes."""
     if black:
         return "lava-gravel", "gravel", .12
     g, wet = k == GRAVEL, k == BED
-    if g.any() and wet.any():
-        near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
+    if g.any():
+        near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60 if wet.any() else np.zeros(g[::2, ::2].shape, bool)
         if near[g[::2, ::2]].mean() > .5:
             return "river-stones", "gravel", .30
+        beside = ndimage.distance_transform_edt(k[::2, ::2] != ASPHALT) * cell * 2 < 5 if (k == ASPHALT).any() else np.zeros_like(near)
+        if beside[g[::2, ::2]].mean() > .5:
+            return "road-grit", "gravel", .15
     return "gravel", "desert-ground", .25
 
 
@@ -129,8 +136,13 @@ def thrift(out: dict, much: dict[int, float]) -> dict:
 def lend(floor: dict, doc: dict, out: Path) -> int:
     """Copy the squares a world lies on into its own folder, among its `materials`. Gives their bytes."""
     held, size = [q for r in floor.values() for q in r[:2]], 0
+    held += [FINER[q][0] for q in held if q in FINER]
     for pack, only in ((PACK, None), (LOOSE, 1)):
         lent, n = library.lend_surfaces(pack, held, out, only=only)
         doc.setdefault("materials", dict(steep=lent["steep"], list=[]))["list"] += lent["list"]
         size += n
+    for name, (of, share, flat) in FINER.items():
+        if name in held:
+            q = next(q for q in doc["materials"]["list"] if q["id"] == of)
+            doc["materials"]["list"].append(q | dict(id=name, sizes=[z | dict(metres=round(z["metres"] * share, 3), depth=round(z["depth"] * share * flat, 4)) for z in q["sizes"]]))
     return size

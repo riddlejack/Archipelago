@@ -41,6 +41,29 @@ function join(pieces: Run[]): Run[] {
   return out;
 }
 
+/** The track as rails can lie: the map draws a bend with a few straight pieces, and steel has no corners. Its two ends stay where they are. */
+function bent(p: Run, sigma = 2.5): Run {
+  const l = new Line(p), n = Math.max(8, Math.ceil(l.length)), step = l.length / n, k = Math.min(Math.ceil((3 * sigma) / step), n), at = Array.from({ length: n + 1 }, (_, i) => l.at(i * step));
+  // turned about each end, so that the ends hold
+  const get = (i: number, c: 0 | 1): number => (i < 0 ? 2 * at[0][c] - at[-i][c] : i > n ? 2 * at[n][c] - at[2 * n - i][c] : at[i][c]), out: Run = [];
+  let sum = 0;
+  const round = Array.from({ length: 2 * k + 1 }, (_, i) => { const w = Math.exp(-0.5 * (((i - k) * step) / sigma) ** 2); sum += w; return w; });
+  for (let i = 0; i <= n; i++) { let x = 0, z = 0; round.forEach((w, j) => { x += w * get(i + j - k, 0); z += w * get(i + j - k, 1); }); out.push(x / sum, z / sum); }
+  return thin(out, 0.015);
+}
+/** Without the points that lie on the line of the others to within so many metres. */
+function thin(p: Run, near: number): Run {
+  const n = p.length / 2, keep = new Uint8Array(n), open: [number, number][] = [[0, n - 1]];
+  keep[0] = keep[n - 1] = 1;
+  while (open.length) {
+    const [a, b] = open.pop()!, dx = p[b * 2] - p[a * 2], dz = p[b * 2 + 1] - p[a * 2 + 1], d = Math.hypot(dx, dz) || 1;
+    let far = near, at = -1;
+    for (let i = a + 1; i < b; i++) { const o = Math.abs((p[i * 2] - p[a * 2]) * dz - (p[i * 2 + 1] - p[a * 2 + 1]) * dx) / d; if (o > far) { far = o; at = i; } }
+    if (at > 0) { keep[at] = 1; open.push([a, at], [at, b]); }
+  }
+  return p.filter((_, i) => keep[i >> 1]);
+}
+
 /** Each run in the way its cars go. Lines are mostly drawn that way already; where another lies beside one, the side people drive on tells. */
 function turned(runs: Run[], leftHand: boolean): Run[] {
   const lines = runs.map((r) => new Line(r));
@@ -64,7 +87,7 @@ function turned(runs: Run[], leftHand: boolean): Run[] {
 /** `trams` of world.json, and how many kilometres of rail that is; null where the map has none in the streets. */
 export function trams(rails: Run[], stops: Shape[], streets: { name: string | null; p: ArrayLike<number> }[], cc: string, town: string, leftHand: boolean): { doc: TramsDoc; km: number } | null {
   if (rails.reduce((n, p) => n + new Line(p).length, 0) < 60) return null;
-  const runs = turned(join(rails), leftHand).map((p) => new Line(p)).filter((l) => l.length > 45);
+  const runs = turned(join(rails), leftHand).map((p) => new Line(bent(p))).filter((l) => l.length > 45);
   if (!runs.length) return null;
   const here = TOWNS.find(([c, t]) => c === cc && (!t || t.test(town))), old = here?.[2] ?? 0, sf = cc === 'US' && /^san francisco/i.test(town);
   const roped = sf ? streets.filter((s) => s.name && CABLE.test(s.name)).map((s) => new Line(s.p)) : [];

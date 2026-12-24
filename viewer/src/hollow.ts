@@ -11,7 +11,7 @@
 //
 // The maps are drawn one or two a frame, and only when the eye has gone some way: nothing they hold ever moves.
 import * as THREE from 'three/webgpu';
-import { abs, dot, float, fract, int, ivec2, max, min, mix, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
+import { length, abs, dot, float, fract, int, ivec2, max, min, mix, renderGroup, smoothstep, textureLoad, uniform, uniformArray, vec2, vec3 } from './nodes';
 import { lampLight } from './lamplight';
 import { FOR_KEPT, FOR_THIRD } from './sun-maps';
 
@@ -36,6 +36,8 @@ export class Hollow {
   /** what the sky sends, the ground, and the sun: the same three that light everything */
   readonly sky = uniform(new THREE.Vector3()).setGroup(renderGroup);
   readonly ground = uniform(new THREE.Vector3()).setGroup(renderGroup);
+  /** the part of the ground's light that comes straight from the sun */
+  readonly sunny = uniform(0).setGroup(renderGroup);
   readonly sun = uniform(new THREE.Vector3()).setGroup(renderGroup);
   /** the colour of light that has come off the ground, against light from the sky */
   readonly warm = uniform(new THREE.Vector3(1, 1, 1)).setGroup(renderGroup);
@@ -152,8 +154,9 @@ export class Hollow {
   }
 
   /** 1 where p, lifted off its face n, sees that part of the sky, 0 where something stands before it. Past the maps nothing is known, and it does.
+   *  `sunk`: p may lie so far under the ground, along the way there, and the ground is not to count then.
    *  And the same of a lamp or a lit board in that direction: what stands taller than those hang is behind them, and hides nothing. */
-  private sees(i: number, p: N, n: N, noise: N): { sky: N; lamp: N } {
+  private sees(i: number, p: N, n: N, noise: N, sunk: N = float(0)): { sky: N; lamp: N } {
     const d = this.uWay.element(i).xyz, r = this.uRight.element(i).xyz, u = this.uUp.element(i).xyz;
     const [fine, coarse] = LEVELS.map(({ half, deep }, l) => {
       const texel = (2 * half) / this.size, m = this.uMid.element(l * COUNT + i), q = p.add(n.mul(texel * 1.3)).sub(m.xyz).toVar();
@@ -175,7 +178,7 @@ export class Hollow {
     // each looks for a whole patch of sky and not one point of it, so the higher that thing stands, the softer its edge
     const wide = first.clamp(0, i === SUN ? 0 : 40).mul(0.45).toVar();
     const past = smoothstep(0.85, 0.97, out(coarse.at, coarse.half)).toVar();
-    if (i === SUN) return { sky: max(step(first), past), lamp: float(1) };
+    if (i === SUN) return { sky: max(first.lessThan(slack.add(sunk)).select(1, 0), past), lamp: float(1) };
     const all = [first, above(at.add(side.yx.mul(vec2(-1, 1)).mul(max(wide, texel)))).toVar(), above(at.add(side.mul(max(wide, texel)))).toVar()];
     const share = (f: (h: N) => N): N => max(f(all[0]).add(f(all[1])).add(f(all[2])).div(3), past);
     return { sky: share(step), lamp: share(under) };
@@ -203,19 +206,28 @@ export class Hollow {
     const lum = (v: N) => dot(v, vec3(0.2126, 0.7152, 0.0722)), g = lum(this.ground).toVar();
     const S = lum(this.sky).mul(up).toVar(), G = g.mul(up.oneMinus()).toVar();
     const straight = lum(this.sun).div(Math.PI).mul(max(dot(n, this.uWay.element(SUN).xyz), 0)).mul(this.sees(SUN, p, n, noise).sky).toVar();
+    // ground and walls round about have most of their light from the sun, and where the street lies in shade they have none of it: asked a few steps out from here, and lower
+    const flat = length(n.xz).toVar(), out = vec3(n.x, 0, n.z).toVar(), high = max(this.uWay.element(SUN).y, 0.15).toVar();
+    const floor = [[1.5, 0.8], [4, 2.5], [9, 5]].map(([far, low], k) => { const down = flat.mul(flat).mul(low).toVar(); return this.sees(SUN, p.add(out.mul(far)).sub(vec3(0, down, 0)), n, k % 2 ? noise.yx : noise, min(down.div(high), 8)).sky; })
+      .reduce((a, b) => a.add(b)).div(3).toVar();
+    const has = mix(float(1), floor, this.sunny).toVar();
     // the ground is seen all the way to the horizon, and further off some of it always has light on it
     // and at dusk the lamps light the street whatever the sky does, but not under a car, an awning or somebody's feet
     const lamps = lum(lampLight(p)).toVar(), reached = lamps.mul(lit.div(max(all, 1e-3)).mul(0.94).add(0.06)).mul(cut.oneMinus());
-    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3)))).add(G.mul(about.mul(0.85).add(0.15))).add(straight).add(reached).div(max(S.add(G).add(straight).add(lamps), 1e-6));
+    const left = S.mul(seen).add(g.mul(up).mul(walls.div(max(all, 1e-3))).mul(has.mul(0.7).add(0.3))).add(G.mul(about.mul(0.85).add(0.15)).mul(has)).add(straight).add(reached).div(max(S.add(G).add(straight).add(lamps), 1e-6));
     return mix(float(1), left.min(1), this.amount);
   }
 
-  /** The colour of light in there: that of the ground, beside that of the sky. */
-  tone(): void {
+  /** The colour of light in there: that of the ground, beside that of the sky. `white` is how much of the sky is cloud, thin or thick, whose light is
+   *  white already, `mild` what dull things take off its hue, and `balance` what the eye does to either. */
+  tone(white: number, mild: THREE.Vector3, balance: THREE.Vector3): void {
     const [s, g] = [this.sky.value, this.ground.value].map((v) => { const l = Math.max(1e-6, 0.2126 * v.x + 0.7152 * v.y + 0.0722 * v.z); return [v.x / l, v.y / l, v.z / l]; });
+    for (let c = 0; c < 3; c++) s[c] = (s[c] + (1 - s[c]) * white) * mild.getComponent(c);
     const by = g.map((x, c) => Math.min(2, Math.max(0.4, x / Math.max(s[c], 1e-3)))), far = by[0] / by[2];
     // over red ground that would be five times as red as the sky's light, and every hollow in a canyon wall looked painted orange
-    const held = far > REDDEST ? Math.log(REDDEST) / Math.log(far) : 1;
+    // and a deep street is grey: what bounces about in it takes the blue off the shade, and never makes it brown
+    const most = Math.min(REDDEST, Math.max(1, (0.84 * s[2] * balance.z) / (s[0] * balance.x)));
+    const held = far > most ? Math.log(most) / Math.log(far) : 1;
     this.warm.value.fromArray(by.map((x) => x ** (held * (this.amount.value as number))));
   }
 }

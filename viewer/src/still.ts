@@ -6,6 +6,7 @@
 //   beside=red_fox         a few steps from an animal that is there, by its name; back= says how many metres
 //   up= right= back=        metres, as seen from there;  over= metres above the ground instead of up
 //   turn= down= vfov=       degrees;  hour= the clock there
+//   life=off                without animals
 //   lay=1                   with the photo laid on the place;  colours=photo  the photo as it was edited, not as the place is
 
 import type { App } from './app';
@@ -41,9 +42,10 @@ async function take(app: App, line: string, aspect: number): Promise<void> {
     if (!a) throw new Error(`no ${name} here; there are: ${[...new Set(app.life.roll.map((q) => q.name))].join(', ') || 'no animals'}`);
     // from the side its photographer stands on, looking down on it a little, over the grass
     const from = d?.pose.position ?? app.camera.position.toArray(), away = Math.hypot(from[0] - a.at[0], from[2] - a.at[2]) || 1, far = n('back', 1.5 + a.size * 5), ux = (from[0] - a.at[0]) / away, uz = (from[2] - a.at[2]) / away;
-    const x = a.at[0] + ux * far, z = a.at[2] + uz * far, y = Math.max(app.terrain.height(x, z) + 0.3, a.at[1]) + a.size * 0.5 + far * 0.22;
-    if (a.how === 'swimming') app.clock = app.life.held ?? app.clock;
-    return void app.pose({ position: [x, y, z], yaw: Math.atan2(-ux, uz) / RAD, pitch: Math.atan2(a.at[1] + a.size * 0.5 - y, far) / RAD, roll: 0, vfov: n('vfov', 32) });
+    const flies = /^(soar|loop|dart|line)$/.test(a.how); // and up at it, if it is on the wing
+    const x = a.at[0] + ux * far, z = a.at[2] + uz * far, y = flies ? Math.max(app.terrain.height(x, z) + 1.6, a.at[1] - far * 0.55) : Math.max(app.terrain.height(x, z) + 0.3, a.at[1]) + a.size * 0.5 + far * 0.22;
+    if (flies || a.how === 'swimming') app.clock = app.life.held ?? app.clock;
+    return void app.pose({ position: [x, y, z], yaw: Math.atan2(-ux, uz) / RAD, pitch: Math.atan2(a.at[1] + (flies ? 0 : a.size * 0.5) - y, far) / RAD, roll: 0, vfov: n('vfov', 32) });
   } else {
     const v = doc.views?.[n('view', 1) - 1];
     if (!v) throw new Error(`this world has ${doc.views?.length ?? 0} views of its own`);
@@ -68,6 +70,7 @@ export async function stills(app: App, q: URLSearchParams): Promise<void> {
     let body: Blob | string;
     try {
       await take(app, line, w / h);
+      app.life.group.visible = !/\blife=off\b/.test(line);
       const c = await app.still(w, h, samples || 24), { drawCalls, triangles } = app.renderer.info.render;
       const p = app.camera.position;
       console.info(`${line}: ${drawCalls} draws, ${triangles} triangles, from ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`);

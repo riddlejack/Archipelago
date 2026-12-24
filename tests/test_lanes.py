@@ -198,3 +198,25 @@ def test_kerbs_that_step_in_before_a_crossing_do_so_for_that_stretch_alone():
     assert "park" in {q[2] for q in lanes.section(wide, traffic_tables.traffic("US"), True, lambda n: .5)} and "park" not in {q[2] for q in lanes.section(slim, traffic_tables.traffic("US"), True, lambda n: .5)}
     assert [round(v, 6) for v in slim.props["level_rules"][0]["between"]] == [0, .75] and [round(v, 6) for v in wide.props["level_rules"][0]["between"]] == [round(5 / 6, 6), 1]
 
+
+
+def test_a_photo_of_a_road_says_what_tar_it_is():
+    from photocopy import dress, surface
+    laid, ground = np.full(3, .075), {surface.SOIL: (.9, 0., 0., 20000, .2, -.4), surface.SCRUB: (.8, 0., 0., 9000, .2, -.3)}
+    pale, sure = dress.tarmac({"a": ground | {surface.ASPHALT: (1.6, 0., 0., 21000, 0., 0.)}}, laid)
+    dark, _ = dress.tarmac({"a": ground | {surface.ASPHALT: (.5, 0., 0., 21000, 0., 0.)}}, laid)
+    assert sure > .8 and .12 < pale.mean() < .17 and dark.mean() < .06 and np.ptp(pale) < .03
+    assert dress.tarmac({"a": ground}, laid) is None and dress.tarmac({"a": ground | {surface.ASPHALT: (1.6, 0., 0., 300, 0., 0.)}}, laid) is None
+
+
+def test_a_private_road_is_told_to_the_viewer():
+    from types import SimpleNamespace
+
+    from photocopy import bundle
+    line = np.column_stack([np.linspace(0, 40, 5), np.zeros(5), np.zeros(5)])
+    of = lambda rules: SimpleNamespace(name=None, props={"class": "residential", "subtype": "road", "access_restrictions": rules}, geom=shapely.LineString(line[:, [0, 2]]))
+    w = SimpleNamespace(data=dict(near={}))
+    own = [dict(access_type="allowed", when=dict(recognized=["as_private"]), between=None)]
+    assert bundle._street(w, of(own), "residential", None, line)["v"] == 1
+    assert "v" not in bundle._street(w, of(None), "residential", None, line)
+    assert "v" not in bundle._street(w, of([dict(access_type="designated", when=dict(recognized=None, mode=["hgv"]))]), "residential", None, line)

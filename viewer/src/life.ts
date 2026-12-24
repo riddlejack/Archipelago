@@ -11,6 +11,7 @@ import { FINE, PLAIN, beastForm, growBeast, type C3, type Dress } from './life-s
 import { FINE_BIRD, PLAIN_BIRD, birdForm, growBird } from './life-bird';
 import { growFin, swims } from './life-fin';
 import { Herd, type Marks } from './life-skin';
+import type { Sky } from './sky';
 import type { Terrain } from './terrain';
 import type { Trees } from './trees';
 import type { Water } from './water';
@@ -241,7 +242,7 @@ export class Life {
   private readonly began = performance.now();
   private last = { t: -1e9, x: 1e9, y: 0, z: 0, fov: 0 };
 
-  static load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water): Life {
+  static load(doc: WorldDoc, terrain: Terrain, plants: Plants, trees: Trees, water: Water, sky: Sky): Life {
     const L = new Life(), d = doc.life, ground = plants['ground'] as PlantGround | undefined;
     if (!d?.species.length || !ground) return L;
     const site = new Site(ground, terrain, trees, water, plants, doc), r = mulberry(d.seed + 11);
@@ -273,7 +274,7 @@ export class Life {
       const n = Math.min(list[plan].length / NUM, MOST[plan][1]);
       if (!n) continue;
       const under = (xz: unknown) => ground.groundNode(xz), M = plan === 'beast' ? marks : [];
-      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M);
+      const fine = new Herd(bodies[plan].map((b) => b(true)), plan, Math.min(n, MOST[plan][0]), L.clock, L.pixel, under, M, sky), plain = new Herd(bodies[plan].map((b) => b(false)), plan, n, L.clock, L.pixel, under, M, sky);
       L.plans.push({ all: Float32Array.from(list[plan].slice(0, n * NUM)), n, tall: Float32Array.from(tall[plan]), px: new Float32Array(n), fine, plain, close: CLOSE[plan] });
       L.group.add(fine.mesh, plain.mesh);
     }
@@ -456,11 +457,24 @@ export class Life {
     return this.spot.set(a[k] + b * (Math.cos(th) * a[k + 4] + Math.cos(a[k + 6] - th) * a[k + 5]), a[k + 1], a[k + 2] + b * (Math.sin(th) * a[k + 4] + Math.sin(a[k + 6] - th) * a[k + 5]));
   }
 
-  /** Where to go to see one of a kind. What swims shows itself for a breath at a time, so the clock stops at a good one. */
+  /** Where one on the wing is at a moment, as birdSkin has it: its ring, its place in the flock and its own wandering about that. */
+  private aloft(o: Float32Array, k: number, t: number): [number, number, number] {
+    const [X, Y, Z, , R, S, W, w, from, side, up, , ex, ez, , seed] = o.subarray(k, k + NUM), th = t * w + from, p3 = th * 3 + W * 2;
+    const x = Math.cos(th) * R + Math.cos(W - th) * S + Math.cos(p3) * R * 0.1, z = Math.sin(th) * R + Math.sin(W - th) * S + Math.sin(p3) * R * 0.1;
+    const gx = (-Math.sin(th) * R + Math.sin(W - th) * S - Math.sin(p3) * R * 0.3) * w, gz = (Math.cos(th) * R - Math.cos(W - th) * S + Math.cos(p3) * R * 0.3) * w, pace = Math.max(Math.hypot(gx, gz), 0.001);
+    const nu = Math.abs(w) * (4.3 - 2.8 * THREE.MathUtils.smoothstep(o[k + 11], 0.45, 0.8)) + 0.08, wide = Math.min(pace * 0.22, 3.2), off = side + Math.sin(t * nu + seed * 37) * wide;
+    return [X + x - (gz / pace) * off, Y + ex * Math.cos(th) + ez * Math.sin(th) + up + Math.sin(t * nu * 0.63 + seed * 11) * wide * 0.35, Z + z + (gx / pace) * off];
+  }
+
+  /** Where to go to see one of a kind. What swims shows itself for a breath at a time, so the clock stops at a good one; for what flies it only stops. */
   visit(name: string): (typeof this.roll)[number] | undefined {
     const a = this.roll.find((q) => q.name === name);
+    const o = this.plans.find((p) => p.fine.plan === 'bird')?.all ?? new Float32Array(0), all: number[] = [];
+    if (a && ['soar', 'loop', 'dart', 'line'].includes(a.how)) {
+      for (let k = 0; k < o.length; k += NUM) if (o[k + 14] === 0 && Math.abs(o[k] - a.at[0]) + Math.abs(o[k + 1] - a.at[1]) + Math.abs(o[k + 2] - a.at[2]) < 0.1) return { ...a, at: this.aloft(o, k, (this.held = 30)) };
+      return a;
+    }
     if (a?.how !== 'swimming') return a;
-    const o = this.plans.find((p) => p.fine.plan === 'bird')!.all, all: number[] = [];
     for (let k = 0; k < o.length; k += NUM) if (o[k + 14] === 3 && Math.abs(o[k] - a.at[0]) + Math.abs(o[k + 2] - a.at[2]) < 0.1) all.push(k);
     if (!all.length) return a;
     const up = (k: number, t: number) => { const c = t / o[k + 10] + o[k + 15], b = Math.min(1, ((c - Math.floor(c)) * o[k + 10]) / 2.6); return Math.sin(b * Math.PI) ** 2; };
@@ -503,8 +517,12 @@ export class Life {
         p.fine.put(p.all, at * NUM);
         p.px[at] = -1;
       }
-      // a bird in the air under eight pixels from tip to tip reads as dirt on the picture
-      for (let i = 0; i < p.n; i++) if (p.px[i] > (beast || p.all[i * NUM + 14] === 1 ? 0.8 : 3.6)) p.plain.put(p.all, i * NUM);
+      // what is too small to be known for an animal reads as dirt on the picture: a bird in the air under a dozen pixels
+      // from tip to tip, or a small one on the ground or the water under five from head to foot. The latter grow in
+      for (let i = 0; i < p.n; i++) {
+        const k = i * NUM, aloft = !beast && p.all[k + 14] === 0, slight = !aloft && p.tall[i] < 0.75, grown = slight ? Math.min(1, Math.max(0, (p.px[i] - 4.6) / 2.4)) : 1;
+        if (p.px[i] > (aloft ? 5.4 : slight ? 4.7 : 0.8)) p.plain.put(p.all, k, 0.45 + 0.55 * grown);
+      }
       p.fine.done(); p.plain.done();
     }
   }

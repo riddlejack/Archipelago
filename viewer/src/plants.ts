@@ -6,7 +6,7 @@ import {
 } from './nodes';
 import type { PlantsDoc, Source, WorldDoc } from './load';
 import { mulberry } from './noise';
-import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND } from './plant-ground';
+import { ASPHALT, BED, FOREST, GRAVEL, GRASS, MOWN, OPEN, PlantGround, SAND, SCRUB, SOIL } from './plant-ground';
 import { Herbarium, CORE, PIECES, SHELL, SHELL_IN } from './plant-body';
 import type { BrushDoc } from './plant-bush';
 import { FLOWERS } from './plant-bloom';
@@ -16,6 +16,9 @@ import { sprays } from './plant-sprays';
 import { BushLight, shaded, through } from './leaf-light';
 import { Sward, cutStones, shared, swardTable, thin, type Shared } from './plant-sward';
 import type { Turn } from './season-sums';
+import { drifts } from './drifts';
+import { Afield, type Soil } from './plant-afield';
+import { Wander } from './plant-wander';
 import { Brink } from './plant-brink';
 import { TuftSheet } from './plant-tuft';
 import { usualRock } from './rocks';
@@ -30,20 +33,24 @@ type N = any;
 
 /** share of the light that a bush's leaves send back white */
 const WAXED = 0.05;
-const PLOT = 16, FACTS = 10; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
+const PLOT = 16, FACTS = 10, BLOCK = 4; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
 const SHORT = 1.5; // a cactus' ribs are gone by the distance that a bush this tall loses its leaves
 const TAKEN = new URLSearchParams(location.search).has('take'), BUDGET = TAKEN ? 1600000 : 400000; // triangles all of them may take, shadows and all; past it every plant thins sooner. More where they are taken to another program (take.ts)
 const CLEAR = 1.2; // metres left open where the photographer stood
 const FEW = 5; // pieces to one instance of the far draw
+const MANY = 14000; // the most of those that brush on the horizon may take
 
 /** How much of a plant is drawn from `far` of its own heights away. One with a shell can let its sprays go sooner. */
 const kept = (far: number, solid: boolean) => { const k = Math.min(1, (far / WHOLE) ** -FALL); return Math.max(LEAST, solid ? k * Math.min(1, k / 0.05) : k); };
 
+/** The number of a square of ground; there are such to every side of the near ring. */
+const named = (i: number, j: number): number => (j + 16384) * 32768 + i + 16384;
+
 interface Kind {
-  form: string; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; fed: readonly [number, number] | null; slope: number;
-  drift: number; reach: number; clear: number;
+  form: string; leaf: readonly [number, number, number]; plants: number[]; per: Float32Array; most: number; h: readonly [number, number]; wide: number; bush: boolean; wet: readonly [number, number] | null; fed: readonly [number, number] | null; slope: number;
+  drift: number; reach: number; /** the same for the last few dots of it, on ground with little else to look at */ afar: number; clear: number;
   /** the slowest and quickest water it stands beside, metres a second */
   flow: readonly [number, number];
   /** it is tall enough for the laser to have met it: where a scan flew, it stands only where the scan says */
@@ -104,13 +111,6 @@ class Bunch {
   }
 }
 
-const lattice = (i: number, j: number, s: number) => { let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(s, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
-/** Smooth noise over the ground, 0 to 1. */
-function drifts(x: number, z: number, s: number): number {
-  const i = Math.floor(x), j = Math.floor(z), a = x - i, b = z - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
-  return (lattice(i, j, s) * (1 - u) + lattice(i + 1, j, s) * u) * (1 - v) + (lattice(i, j + 1, s) * (1 - u) + lattice(i + 1, j + 1, s) * u) * v;
-}
-
 /** Flowers have their fields, thirty paces wide, and are missing from most of the ground between. */
 const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
 
@@ -126,16 +126,22 @@ const MATS = ['cushion', 'heather', 'dwarf', 'krummholz', 'lavender', 'hummock',
 
 export class Plants {
   readonly group = new THREE.Group();
-  private ground!: PlantGround;
-  private shared!: Shared;
+  ground!: PlantGround;
+  /** the country beyond the near ring */
+  private afield!: Afield;
+  private shared!: Shared & { ground: PlantGround };
   private sward!: Sward;
-  private brink!: Brink;
+  /** the same for whoever has left the near ring, once somebody has */
+  private roam: { ground: Wander; sward: Sward; laid: number } | null = null;
+  private roaming!: () => Sward;
+  private wander!: Wander;
+  brink!: Brink;
   private scanned = false;
   /** the share of the low bushes that stand where nothing taller was measured */
   private sparse = 1;
   private tops: { x: number; z: number; cell: number; n: number; on: Uint8Array }[] = [];
   private byHand: readonly (readonly number[])[] = [];
-  private shown: readonly (readonly [number, number, number, number])[] = [];
+  private shown: readonly (readonly [number, number, number, number, number?])[] = [];
   private dry = false;
   private stands: NonNullable<WorldDoc['stands']> = [];
   /** what people planted, by the square it stands in: the numbers of its rows in `planted` */
@@ -157,6 +163,9 @@ export class Plants {
   private far!: Bunch;
   /** What is tall enough to throw a shadow that shows from beyond the sun's near maps (sun-maps.ts): without it willows across a river stood pale, and on nothing. */
   private tall!: Bunch;
+  /** Brush beyond all else, a few dots each: laid out again only when the eye has gone some way. */
+  private yonder!: Bunch;
+  private readonly there = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(9, 0, 0, 0), fov: 0, high: 0, thin: 1 };
   /** counts up when all the ground in view has been sown that a turn or a jump had brought up: kept shadows are out of date */
   settled = 0;
   private behind = false;
@@ -165,9 +174,14 @@ export class Plants {
   private readonly lastTurn = new THREE.Quaternion(9, 0, 0, 0);
   private lastFov = 0;
   private readonly view = new THREE.Frustum();
+  private camera: THREE.Quaternion | null = null;
   private readonly m = new THREE.Matrix4();
   private readonly ball = new THREE.Sphere();
   private reach = 0;
+  /** how far off the brush that shows furthest is still drawn */
+  private afar = 0;
+  private sown = 0;
+  private late = false;
   /** how much sooner than usual plants thin, so that a thicket costs no more than a meadow */
   private readonly strain = uniform(1).setGroup(renderGroup);
 
@@ -175,10 +189,13 @@ export class Plants {
     const p = new Plants(), d = doc.plants;
     p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.elevation = doc.anchor.elevation;
     if (!d) return p;
-    const held = [...new Set(d.bushes.flatMap((b) => (b.brush ? [b.brush.file] : [])))];
-    const [colour, low, feed, garden, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, ...held.map((f) => src.bitmap(f))]);
+    const held = [...new Set([...d.bushes, ...(d.set?.kinds ?? [])].flatMap((b) => (b.brush ? [b.brush.file] : [])))];
+    const [colour, low, feed, garden, blown, ...twigs] = await Promise.all([src.bitmap(doc.rings[0].colour), d.low ? src.bin(d.low.file) : null, d.feed ? src.bin(d.feed.file) : null, d.garden ? src.bin(d.garden.file) : null, d.blown ? src.bin(d.blown.file) : null, ...held.map((f) => src.bitmap(f))]);
     held.forEach((f, i) => p.cells.set(f, shelve(twigs[i]))); // before anything grows, for the sheet is drawn from what was grown
     p.ground = new PlantGround(terrain, doc, colour, low ? new Uint8Array(low) : null, feed ? new Uint8Array(feed) : null, water.near0);
+    p.afield = new Afield(terrain, doc);
+    p.wander = new Wander(p.ground, p.afield);
+    if (blown) p.ground.wind = { cut: new Uint8Array(blown), n: d.blown!.n, cell: d.blown!.cell, scrub: d.blown!.scrub };
     const stones = cutStones(p.ground);
     p.scanned = d.scanned;
     p.sparse = d.sparse ?? 1;
@@ -190,15 +207,15 @@ export class Plants {
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
     const fell = d.fallen ? new Uint8Array(await src.bin(d.fallen.file)) : null;
     p.strewn = fell && { bytes: fell, n: d.fallen!.n };
-    p.sward = new Sward(tufts, p.shared, layers, await stones, fell && { doc: d.fallen!, bytes: fell });
+    p.sward = new Sward(tufts, p.shared, layers, await stones, p.ground, fell && { doc: d.fallen!, bytes: fell });
+    p.roaming = () => new Sward(tufts, { ...p.shared, ground: p.roam!.ground }, layers, p.sward);
     p.brink = new Brink(p.shared, tufts);
     p.group.add(p.sward.group, p.brink.group);
     p.raise(d);
     if (d.garden && garden) {
-      const side = Math.floor((p.ground.half * 2) / PLOT);
-      p.planted = new Float32Array(garden);
+            p.planted = new Float32Array(garden);
       for (let q = 0; q < p.planted.length; q += 7) {
-        const key = Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT) * side + Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), l = p.beds.get(key);
+        const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
     }
@@ -207,7 +224,8 @@ export class Plants {
     p.close = new Bunch(PIECES, 12000, leafy, true);
     p.far = new Bunch(FEW, TAKEN ? 120000 : 75000, leafy, false);
     p.tall = new Bunch(PIECES, 8000, leafy, true, true);
-    p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh);
+    p.yonder = new Bunch(FEW, TAKEN ? 60000 : MANY, leafy, false);
+    p.group.add(p.close.mesh, p.far.mesh, p.tall.mesh, p.yonder.mesh);
     return p;
   }
 
@@ -226,7 +244,7 @@ export class Plants {
     this.kind('litter', 12, [1, 1, 1], null, { per: { [FOREST]: 0.55 }, h: [0.75, 1.35], reach: 38, slope: 44, clear: 0.4 });
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
-    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, undefined, true));
+    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }, true));
     this.bedKinds = (d.garden?.kinds ?? []).map((b, i) => ((b as { gone?: boolean }).gone ? -1 : (this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, undefined, true), this.kinds.length - 1)));
   }
 
@@ -272,11 +290,11 @@ export class Plants {
         return { ...k, bloom: blooms ? k.bloom : null, ...(cold.includes(m) && k.winter === 'twigs' ? { form: 'twigs', leaf: [0.07, 0.054, 0.044] as [number, number, number] } : {}), gone: k.winter === 'gone' && !blooms };
       }) },
     };
-    const stood = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach };
+    const stood = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach, afar: this.afar };
     anew();
-    Object.assign(this, { kinds: [], herbs: new Herbarium(), reach: 0 });
+    Object.assign(this, { kinds: [], herbs: new Herbarium(), reach: 0, afar: 0 });
     this.raise(as);
-    const grown = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach, corners: this.herbs.texture(), dry: q.straw > 0.6 };
+    const grown = { kinds: this.kinds, herbs: this.herbs, bedKinds: this.bedKinds, byHand: this.byHand, reach: this.reach, afar: this.afar, corners: this.herbs.texture(), dry: q.straw > 0.6 };
     const leaves = sprays();
     Object.assign(this, stood); // the old ones stand until the new ones' leaves are painted
     await leaves.ready;
@@ -284,7 +302,8 @@ export class Plants {
     Object.assign(this, grown);
     this.plots.clear();
     const leafy = this.material(this.sky, leaves);
-    for (const b of [this.close, this.far, this.tall]) b.mesh.material = leafy;
+    for (const b of [this.close, this.far, this.tall, this.yonder]) b.mesh.material = leafy;
+    this.there.at.x = 1e9;
     old.dispose(); was.dispose();
     const t = this.shared.table;
     (t.image.data as unknown as Float32Array).set(swardTable(as).image.data as unknown as Float32Array);
@@ -292,14 +311,17 @@ export class Plants {
   }
 
   private kind(form: string, seed: number, leaf: readonly [number, number, number], extra: readonly [number, number, number] | null,
-    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; closed?: boolean; flow?: readonly [number, number]; box?: readonly [number, number, number] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
+    o: { per: Record<string, number>; h: readonly [number, number]; wide?: number; wet?: readonly [number, number] | null; fed?: readonly [number, number] | null; slope?: number; drift?: number; reach: number; clear?: number; closed?: boolean; flow?: readonly [number, number]; box?: readonly number[] }, b?: Bloom, own?: { doc: BrushDoc; cells: number[] }, given = false): void {
     const per = new Float32Array(17);
     for (const k of Object.keys(o.per)) per[+k] = o.per[k];
     const most = per.reduce((s, v) => Math.max(s, v), 0);
     if (!most && !given) return;
-    this.kinds.push({ form, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
+    const open = Math.max(...[SOIL, GRASS, 6, GRAVEL, SCRUB].map((c) => per[c])), mat = MATS.includes(form);
+    const afar = !given && o.wide && !o.wet && !mat && o.h[1] >= 0.9 && open > 0.25 * most ? Math.max(o.reach, Math.min(1300, 700 * o.h[1])) : o.reach;
+    this.kinds.push({ form, leaf, afar, plants: growPlants(form, seed, leaf, extra, b, o.h, own, o.box).map((v) => { v.plant.clings ||= MATS.includes(form); return this.herbs.add(v.plant, v.radius, v.tall); }), per, most, h: o.h, wide: o.wide ?? 1, bush: !!o.wide, wet: o.wet ?? null, fed: o.fed ?? null, slope: Math.tan(((o.slope ?? 38) * Math.PI) / 180),
       drift: o.drift ?? 0, flow: o.flow ?? [0, 99], reach: o.reach, clear: o.clear ?? CLEAR, dry: DRY.includes(form), mat: ['heather', 'dwarf', 'cushion'].includes(form), closed: !!o.closed, seen: !given && !!o.wide && o.h[1] > 0.6 && !UNSEEN.includes(form), seed: this.kinds.length * 101 + 7, drawn: 0 });
     this.reach = Math.max(this.reach, o.reach);
+    this.afar = Math.max(this.afar, afar);
   }
 
   /** How tall something may stand here: below the knee for ten metres in front of a viewpoint, or below the line of sight where the ground falls away. */
@@ -335,21 +357,28 @@ export class Plants {
 
   /** Sow one square of ground: a list for each kind, the same whenever it is asked for. */
   private sow(i: number, j: number): Float32Array[] {
-    const g = this.ground, x0 = g.x0 + i * PLOT, z0 = g.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
+    const near = this.within(i, j), g: Soil = near ? this.ground : this.afield, x0 = this.ground.x0 + i * PLOT, z0 = this.ground.z0 + j * PLOT, out: number[][] = this.kinds.map(() => []);
+    /** the last step before the ground breaks off: brush grows right up to it and leans over */
+    const rim = (x: number, z: number) => {
+      const y = g.height(x, z), gx = g.height(x + 0.5, z) - g.height(x - 0.5, z), gz = g.height(x, z + 0.5) - g.height(x, z - 0.5), s = Math.hypot(gx, gz) || 1, up = (d: number) => g.height(x + (gx / s) * d, z + (gz / s) * d) - y;
+      return up(0.6) < 0.3 && up(1.4) - up(0.6) < 0.2;
+    };
     /** broad: how wide it is known to stand, metres; 0 if nobody knows. shown: a photo has it there, so it hides nothing the photo does not */
     const put = (k: number, x: number, z: number, h: number, r: () => number, broad = 0, shown = false) => {
       const K = this.kinds[k], c = g.classAt(x, z), spin = r() * 6.283, turn = r();
-      if (c < 0 || g.slope(x, z) > (broad ? 2.6 : K.slope)) return; // what was measured stands there, however steep
+      if (c < 0 || (g.slope(x, z) > (broad ? 2.6 : K.slope) && !(K.bush && rim(x, z)))) return; // what was measured stands there, however steep
+      const gale = shown || broad || K.form === 'litter' ? 0 : g.blown(x, z); // the wind off the sea keeps it low, and it spreads instead
+      h *= 1 - 0.74 * gale;
       const top = shown ? 9 : this.under(x, z);
       if (h > top) { if (top < 0.6 * Math.min(h, K.h[0]) || top < 0.15) return; h = top; }
       // of the ways this form was grown, one that is as broad for its height
       const as = broad / 2 / h, ways = K.plants, wide = (w: number) => this.herbs.plants[w].radius;
       const miss = (v: number, i: number) => (as ? Math.abs(Math.log(wide(v) / as)) : 0) + (this.herbs.plants[v].tall ? 0.8 * Math.abs(Math.log(h / this.herbs.plants[v].tall)) : 0) + ((turn * (i * 7 + 3)) % 1) * (as ? 0.15 : 0.45);
       const w = ways.map((v, i) => [miss(v, i), v]).reduce((a, b) => (b[0] < a[0] ? b : a))[1];
-      const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3);
+      const by = as ? Math.min(1.35, Math.max(0.85, as / wide(w))) : K.wide * (0.88 + r() * 0.3) * (1 + (K.bush ? 0.8 : 0.25) * gale);
       if (Math.hypot(x, z) < K.clear + (h > 0.4 && K.form !== 'thistle' ? h * wide(w) * by * 0.9 : 0)) return;
       // a verge is cut back before it hangs over the road
-      if (h > 0.5) for (let q = 0; q < 8; q++) { const a = q * 0.785, l = Math.max(0.5, h * wide(w) * by * 0.8); if (g.classAt(x + Math.cos(a) * l, z + Math.sin(a) * l) === ASPHALT) return; }
+      if (h > 0.5 && !shown) for (let q = 0; q < 8; q++) { const a = q * 0.785, l = Math.max(0.5, h * wide(w) * by * 0.8); if (g.classAt(x + Math.cos(a) * l, z + Math.sin(a) * l) === ASPHALT) return; }
       if (h > 0.5 && !shown) {
         const y = g.height(x, z), most = this.most(x, y, z, h * wide(w) * by);
         if (h > most * 2.4) return;
@@ -357,28 +386,31 @@ export class Plants {
       }
       out[k].push(x, g.height(x, z) + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     };
+    const kept = (x: number, z: number) => [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, 3.5], [3.5, -3.5], [-3.5, -3.5]].some(([a, b]) => g.classAt(x + a, z + b) === MOWN);
     const stony = (x: number, z: number) => [[4, 0], [-4, 0], [0, 4], [0, -4], [0, 0]].some(([a, b]) => g.classAt(x + a, z + b) === GRAVEL);
     this.kinds.forEach((K, k) => {
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ (K.seed * 83492791));
-      const known = this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
+      const known = near && this.scanned && K.seen; // the laser would have met a tall one, so what it has not met is knee high
       if (known && K.wet) return;
       const n = K.most * PLOT * PLOT * (K.closed ? 3.4 : K.drift ? 2.4 : 1.6), m = Math.floor(n) + (r() < n % 1 ? 1 : 0);
       for (let q = 0; q < m; q++) {
         const x = x0 + r() * PLOT, z = z0 + r() * PLOT, a = r(), s = r(), c = g.classAt(x, z);
         const short = known && (this.sparse === 1 || c !== FOREST); // (from space nobody sees under a wood)
         if (short && this.sparse < 1 && ((a * 977) % 1) > this.sparse) continue;
-        if (c < 0 || !K.per[c] || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
+        const gale = K.bush ? g.blown(x, z) : 0, per = c < 0 ? 0 : gale && g.wind!.scrub && (c === GRASS || c === SOIL) ? Math.max(K.per[c], K.per[SCRUB] * Math.min(1, 1.5 * gale)) : K.per[c];
+        if (c < 0 || !per || g.built(x, z) || (c === SAND && g.beach(x, z)) || (K.bush && g.mark(x, z) === OPEN) || (short && g.mark(x, z) > 0)) continue;
         const w = g.nearWater(x, z);
         if (K.form === 'reed' && stony(x, z)) continue; // they need mud
+        if (K.form === 'reed' && (s * 7.3) % 1 < 0.7 && kept(x, z)) continue; // and where a lawn is mown down to the water most of them are cut with it
         if (K.wet ? w < K.wet[0] || w > K.wet[1] || (K.flow[1] < 99 && (g.runs(x, z) > K.flow[1] || g.runs(x, z) < K.flow[0])) : w < 0.6) continue;
         const d = drifts(x / (K.drift ? 8 : 13), z / (K.drift ? 8 : 13), K.seed), t = Math.min(1, Math.max(0, (d - 0.5) / 0.22));
         const like = K.closed ? stand(x, z, K.seed) : K.drift ? (1 - K.drift) * 0.4 + t * t * (3 - 2 * t) * K.drift * fields(x, z, K.seed) : K.form === 'litter' ? 0.5 + d : K.dry ? 0.55 + 1.05 * t : 0.10 + 1.5 * t; // (brush of dry country keeps its distance from its like, and is everywhere)
         // young willow comes in as the bar settles; brush stands thickest where the picture from above is darkest
         const more = K.fed ? Math.min(1, Math.max(0, (g.feed(x, z) - K.fed[0]) / (K.fed[1] - K.fed[0]))) ** 0.7 * (K.per[c] === K.most ? 1 : 0.6) : c === GRAVEL && K.bush && !K.wet ? Math.min(1, Math.max(0, (g.feed(x, z) - 0.7) * 3)) : K.seen || MATS.includes(K.form) ? g.shade(x, z) : K.form === 'twigs' || K.form === 'stems' ? 0.35 + 1.5 * Math.exp(-w / 12) : 1; // by a shore the wind keeps the snow thin
         const held = K.bush && !K.dry && !K.wet && !K.fed ? this.holds(k, x, z, c) : 1;
-        if (a * K.most > K.per[c] * like * more * held * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
+        if (a * K.most > per * like * more * held * (1 + 1.5 * gale) * (K.dry ? 1 - 0.95 * g.green(x, z) : 1)) continue;
         put(k, x, z, short ? (K.dry ? 0.32 + 0.48 * s : 0.2 + 0.24 * s) : // (a laser goes through a sagebrush more often than not)
-          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.3 + 0.7 * more * more : 1), r); // (on bare stones they are this year's seedlings)
+          (K.h[0] + (K.h[1] - K.h[0]) * Math.min(1, s * s * 0.65 + Math.max(0, d - 0.2) * 0.5)) * (K.fed && c === GRAVEL ? 0.16 + 0.6 * more ** 3 : 1), r); // (on bare stones they are this year's seedlings)
       }
     });
     // something in flower a few steps before whoever stands to look, a little off the middle, where such a thing would grow
@@ -387,28 +419,26 @@ export class Plants {
       const r = mulberry(977 + n * 131);
       for (let q = 0; q < 7 && blooms.length; q++) {
         const way = (((yaw ?? 0) + (q % 2 ? 1 : -1) * (7 + r() * 13)) * Math.PI) / 180, d = 1.9 + r() * 1.5, x = sx + Math.sin(way) * d, z = sz - Math.cos(way) * d, c = g.classAt(x, z), t = r();
-        if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j || c < 0 || g.built(x, z) || g.nearWater(x, z) < 0.6) continue;
+        if (Math.floor((x - this.ground.x0) / PLOT) !== i || Math.floor((z - this.ground.z0) / PLOT) !== j || c < 0 || g.built(x, z) || g.nearWater(x, z) < 0.6) continue;
         const k = blooms.find((v) => this.kinds[v].per[c] && !this.kinds[v].wet);
         if (k !== undefined) put(k, x, z, this.kinds[k].h[0] + (this.kinds[k].h[1] - this.kinds[k].h[0]) * (0.4 + 0.5 * t), r);
       }
     });
-    /** the species whose height this is, on the ground it likes */
-    const which = (v: number, c: number, x: number, z: number, roll: number): number => {
+    /** the species whose height this is, on the ground it likes; `lush`: and that much greener than most here, where a photo has it so */
+    const which = (v: number, c: number, x: number, z: number, roll: number, lush?: number): number => {
       const water = g.nearWater(x, z), green = g.green(x, z);
-      let sum = 0, pick = -1;
-      for (const pass of [0, 1]) {
-        let s = 0;
-        for (let k = 0; k < this.kinds.length; k++) {
-          const K = this.kinds[k];
-          if (!K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green)))) continue;
-          const w = (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v - K.h[1]) ** 2);
-          if (pass === 0) sum += w; else if (pick < 0 && (s += w) >= roll * sum) pick = k;
-        }
+      const much = this.kinds.map((K, k) => !K.seen || (c === BED && !K.per[c]) || (K.wet && (water < K.wet[0] || water > K.wet[1] * (2.5 + 5 * green))) ? 0
+        : (K.per[c] + 0.004) * (K.wet ? 3 : 1) * (K.dry ? 1 - 0.97 * green : K.wet || K.fed ? 1 : 0.15 + this.holds(k, x, z, c)) * Math.exp(-9 * Math.max(0, v - K.h[1]) ** 2));
+      if (lush !== undefined) {
+        const own = this.kinds.map((K) => Math.log(K.leaf[1] / Math.sqrt(K.leaf[0] * K.leaf[2]))), most = own[much.indexOf(Math.max(...much))];
+        own.forEach((q, k) => { much[k] *= 0.02 + Math.exp(-(((q - most - lush) / 0.12) ** 2)); });
       }
+      let s = roll * much.reduce((a, b) => a + b, 0), pick = -1;
+      much.forEach((w, k) => { if (pick < 0 && w && (s -= w) <= 0) pick = k; });
       return pick;
     };
     // what people planted stands where they put it
-    for (const q of this.beds.get(j * Math.floor((g.half * 2) / PLOT) + i) ?? []) {
+    for (const q of this.beds.get(named(i, j)) ?? []) {
       const [n, x, z, h, spin, by, light] = this.planted.subarray(q, q + 7), k = this.bedKinds[n];
       if (k < 0) continue; // cut down, or not up yet
       const ways = this.kinds[k].plants, tall = (v: number) => Math.abs(Math.log(h / (this.herbs.plants[v].tall || h)));
@@ -416,22 +446,22 @@ export class Plants {
       out[k].push(x, g.height(x, z) - 0.02 * h, z, h, spin, by, light, fit[Math.floor(Math.abs(spin) * 97) % fit.length], g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
     }
     for (const q of this.shown) {
-      const [, , h, broad] = q;
+      const [, , h, broad, lush] = q;
       let [x, z] = q;
-      if (Math.floor((x - g.x0) / PLOT) !== i || Math.floor((z - g.z0) / PLOT) !== j) continue;
+      if (Math.floor((x - this.ground.x0) / PLOT) !== i || Math.floor((z - this.ground.z0) / PLOT) !== j) continue;
       // one that hangs over a drop has its foot in the turf behind the edge
       for (let n = 0; n < 5 && g.slope(x, z) > 1.2; n++) {
         const a = g.height(x + 0.3, z) - g.height(x - 0.3, z), b = g.height(x, z + 0.3) - g.height(x, z - 0.3), l = Math.hypot(a, b) || 1;
         x += (a / l) * 0.2; z += (b / l) * 0.2;
       }
       if (g.classAt(x, z) < 0 || g.built(x, z) || g.nearWater(x, z) < 0.2) continue;
-      const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r());
+      const r = mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), k = which(h, g.classAt(x, z), x, z, r(), lush);
       if (k >= 0) put(k, x, z, Math.min(h, this.kinds[k].h[1] * 1.45), r, broad, true);
     }
     for (const [k, x, z, h] of this.byHand) {
-      if (Math.floor((x - g.x0) / PLOT) === i && Math.floor((z - g.z0) / PLOT) === j) put(k, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);
+      if (Math.floor((x - this.ground.x0) / PLOT) === i && Math.floor((z - this.ground.z0) / PLOT) === j) put(k, x, z, h, mulberry(Math.round(x * 100) * 7919 + Math.round(z * 100)), 0, true);
     }
-    if (this.scanned) {
+    if (near && this.scanned) {
       // where the laser met something low, stand a bush that tall
       const r = mulberry((i * 73856093) ^ (j * 19349663) ^ 4242);
       for (let b = 0; b < PLOT; b++) for (let a = 0; a < PLOT; a++) {
@@ -453,13 +483,13 @@ export class Plants {
   }
 
   /** what is too low to be made out in water (mirror.ts) */
-  get grass(): THREE.Object3D[] { return this.sward ? [this.sward.group] : []; }
+  get grass(): THREE.Object3D[] { return this.sward ? [this.sward.group, ...(this.roam?.sward ? [this.roam.sward.group] : [])] : []; }
 
   /** Every bush that could hide an animal, however small, within r metres of a spot: x, z, how high its top stands in the world, half its width, its own height. */
   thickets(x: number, z: number, r: number): [number, number, number, number, number][] {
     const g = this.ground, out: [number, number, number, number, number][] = [], at = (v: number, o: number) => Math.floor((v - o) / PLOT), side = Math.floor((g.half * 2) / PLOT);
     for (let j = Math.max(0, at(z - r, g.z0)); j <= Math.min(side - 1, at(z + r, g.z0)); j++) for (let i = Math.max(0, at(x - r, g.x0)); i <= Math.min(side - 1, at(x + r, g.x0)); i++) {
-      const key = j * side + i, plot = this.plots.get(key) ?? this.sow(i, j);
+      const key = named(i, j), plot = this.plots.get(key) ?? this.sow(i, j);
       this.plots.set(key, plot);
       for (const p of plot) for (let k = 0; k < p.length; k += FACTS) if (p[k + 3] > 0.12) out.push([p[k], p[k + 2], p[k + 1] + p[k + 3] * 0.9, p[k + 3] * p[k + 5] * this.herbs.plants[p[k + 7]].radius * 0.85, p[k + 3]]);
     }
@@ -567,8 +597,10 @@ export class Plants {
     this.lastTurn.copy(camera.quaternion);
     this.lastFov = camera.fov;
     camera.updateMatrixWorld();
+    this.camera = camera.quaternion;
     this.view.setFromProjectionMatrix(this.m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, camera.reversedDepth);
     this.sward.select(e, this.view);
+    this.follow(e, force);
     const zoom = Math.min(1, Math.max(0.12, tan / 0.466)); // a long lens sees far plants large
     if (!this.brink.select(e, this.view, zoom, force)) this.last.x = 1e9; // the rest next frame
     for (let i = 0; i < (force ? 6 : 1); i++) {
@@ -582,53 +614,107 @@ export class Plants {
     }
   }
 
+  /** Have what is needed to know the ground about the eye, if that is not the near ring alone. */
+  async arrive(e: THREE.Vector3): Promise<void> {
+    const g = this.ground;
+    if (!g || Math.max(Math.abs(e.x - g.x0 - g.half), Math.abs(e.z - g.z0 - g.half)) < g.half - Math.max(this.afar, 230)) return;
+    const known = this.afield.ready;
+    await this.afield.open(this.src, e.x, e.z);
+    if (!known) this.last.x = this.there.at.x = 1e9;
+  }
+
+  /** Beyond the near ring turf and stones go along with the eye. */
+  private follow(e: THREE.Vector3, force: boolean): void {
+    const g = this.ground;
+    if (!this.afield.ready) { if (Math.max(Math.abs(e.x - g.x0 - g.half), Math.abs(e.z - g.z0 - g.half)) > g.half - 230) void this.arrive(e); return; }
+    const out = this.roam?.ground ?? this.wander, on = out.follow(e, force);
+    if (on && !this.roam) { this.roam = { ground: out, sward: null as never, laid: 0 }; this.roam.sward = this.roaming(); this.group.add(this.roam.sward.group); }
+    const R = this.roam;
+    if (!R) return;
+    if (R.laid !== out.laid) { R.laid = out.laid; R.sward.look(); }
+    R.sward.group.visible = on && R.laid > 0;
+    if (R.sward.group.visible) R.sward.select(e, this.view);
+  }
+
+  /** Is a square of ground in the near ring, whose every metre is known? */
+  private within(a: number, b: number): boolean { const n = Math.floor((this.ground.half * 2) / PLOT); return a >= 0 && b >= 0 && a < n && b < n; }
+
   /** Hand the graphics card the plants in view, each at the level its size on screen asks for. */
   private stand(e: THREE.Vector3, force: boolean): void {
-    const g = this.ground, side = Math.floor((g.half * 2) / PLOT), ci = Math.floor((e.x - g.x0) / PLOT), cj = Math.floor((e.z - g.z0) / PLOT), R = Math.ceil(this.reach / PLOT);
+    const g = this.ground, ci = Math.floor((e.x - g.x0) / PLOT), cj = Math.floor((e.z - g.z0) / PLOT), R = Math.ceil(this.reach / PLOT);
     this.close.n = this.far.n = this.tall.n = 0;
     for (const K of this.kinds) K.drawn = 0;
-    let sown = 0, late = false;
-    for (let ring = 0; ring <= R; ring++) for (let j = -ring; j <= ring; j++) for (let i = -ring; i <= ring; i += Math.abs(j) === ring || ring === 0 ? 1 : ring * 2) {
-      const a = ci + i, b = cj + j;
-      if (a < 0 || b < 0 || a >= side || b >= side) continue;
-      const x = g.x0 + (a + 0.5) * PLOT, z = g.z0 + (b + 0.5) * PLOT, d = Math.hypot(x - e.x, z - e.z) - PLOT * 0.71;
-      if (d > this.reach) continue;
-      this.ball.center.set(x, g.height(x, z) + 0.5, z);
-      this.ball.radius = PLOT * 0.95;
-      // what is just out of sight still throws its shadow in
-      const seen = d <= 6 || this.view.intersectsSphere(this.ball);
-      // and the far maps are kept until the eye has turned by ten degrees
-      if (!seen) { this.ball.radius += d * AROUND; if (!this.view.intersectsSphere(this.ball)) continue; }
-      const key = b * side + a;
-      let plot = this.plots.get(key);
-      if (!plot) {
-        if (sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; late = true; continue; } // the rest next frame
-        sown++;
-        this.plots.set(key, (plot = this.sow(a, b)));
+    this.sown = 0; this.late = false;
+    const round = (R: number, each: (i: number, j: number) => void, from = 0) => { for (let r = from; r <= R; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r || r === 0 ? 1 : r * 2) each(i, j); };
+    round(R, (i, j) => this.lay(ci + i, cj + j, e, force, 0));
+    if (this.afar > this.reach) this.look(e, force);
+    if (this.plots.size > 9000) { this.plots.clear(); this.there.at.x = 1e9; }
+    if (this.behind && !this.late) this.settled++;
+    this.behind = this.late;
+    for (const b of [this.close, this.far, this.tall]) b.show();
+  }
+
+  /** Brush on a bare slope shows from much further off: looked for by the block, for most of them are out of sight. */
+  private look(e: THREE.Vector3, force: boolean): void {
+    const T = this.there, c = this.camera!, high = this.shared.px.value, g = this.ground, R = this.reach, wide = PLOT * BLOCK;
+    if (!force && T.at.distanceToSquared(e) < 9 && Math.abs(T.turn.dot(c)) > 0.9997 && Math.abs(high / T.high - 1) < 0.02) return; // (three metres, or three degrees)
+    const bi = Math.floor((e.x - g.x0) / wide), bj = Math.floor((e.z - g.z0) / wide), N = Math.ceil(this.afar / wide), late = this.late;
+    this.late = false;
+    for (let go = 0; go < (force ? 4 : 1); go++) {
+      this.yonder.n = 0;
+      for (let r = Math.max(0, Math.floor(R / wide) - 1); r <= N; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i += Math.abs(j) === r || r === 0 ? 1 : r * 2) {
+        const a = (bi + i) * BLOCK, b = (bj + j) * BLOCK, x = g.x0 + (a + BLOCK / 2) * PLOT, z = g.z0 + (b + BLOCK / 2) * PLOT, d = Math.hypot(x - e.x, z - e.z);
+        if (d - wide * 0.71 > this.afar) continue;
+        this.ball.center.set(x, this.afield.height(x, z), z);
+        this.ball.radius = wide + d * 0.055; // (as far as one may turn before it is done again)
+        if (this.view.intersectsSphere(this.ball)) for (let q = 0; q < BLOCK; q++) for (let p = 0; p < BLOCK; p++) this.lay(a + p, b + q, e, force, R);
       }
-      for (let k = 0; k < this.kinds.length; k++) {
-        const K = this.kinds[k], p = plot[k];
-        if (d > K.reach || (!seen && (K.h[1] * 1.8 < TALL || d + PLOT * 1.5 < PAST))) continue;
-        for (let q = 0; q < p.length; q += FACTS) {
-          const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / (this.herbs.plants[p[q + 7]].stiff ? Math.min(h, SHORT) : h)) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.reach * Math.min(1, 0.45 + h * 0.6);
-          if (L > out) continue;
-          // the pieces the shader keeps at this distance, which come first
-          // what is but a few dots across stands for its neighbours too: some go, and those that stay are broader for it; in a crowd they go first, so that what is near can keep its leaves
-          const dots = (h / L) * this.shared.px.value, small = 9 * this.strain.value ** 0.5, share = Math.max((K.mat ? 0.12 : 0.25) / Math.max(1, this.strain.value) ** 0.5, Math.min(1, dots / small)), lot = (p[q + 4] * 7.3) % 1, stays = K.bush || K.closed ? Math.min(1, Math.max(0, (share * 1.15 - lot) / 0.15)) : 1;
-          if (!stays) continue;
-          const P = this.herbs.plants[p[q + 7]], R = P.ranks, keep = kept(far, P.solid), skip = P.solid && keep >= SHELL_IN ? SHELL : 0;
-          let a = 0, b = R.length;
-          while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
-          const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
-          if (h > TALL && L > PAST) this.tall.add(p, q, now, P.first + skip, count - skip);
-          if (seen) K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
-        }
+      const full = this.yonder.n / this.yonder.cap, was = T.thin;
+      T.thin = Math.min(8, Math.max(1, T.thin * (full > 0.97 ? 1.5 : full / 0.85)));
+      if (Math.abs(T.thin / was - 1) < 0.1) break;
+    }
+    if (this.late) T.at.x = 1e9; else { T.at.copy(e); T.turn.copy(c); T.high = high; }
+    this.late ||= late;
+    this.yonder.show();
+  }
+
+  /** What stands on one square of ground, if it is in sight and further off than `past`. */
+  private lay(a: number, b: number, e: THREE.Vector3, force: boolean, past: number): void {
+    const near = this.within(a, b), g = this.ground, x = g.x0 + (a + 0.5) * PLOT, z = g.z0 + (b + 0.5) * PLOT, d = Math.hypot(x - e.x, z - e.z) - PLOT * 0.71;
+    if (past ? d <= past || d > this.afar : d > this.reach) return;
+    if (!near && !this.afield.ready) { void this.arrive(e); return; }
+    this.ball.center.set(x, (near ? g : this.afield).height(x, z) + 0.5, z);
+    this.ball.radius = PLOT * 0.95 + (past ? d * 0.055 : 0);
+    // what is just out of sight still throws its shadow in
+    const seen = d <= 6 || this.view.intersectsSphere(this.ball);
+    // and the far maps are kept until the eye has turned by ten degrees
+    if (!seen) { if (past) return; this.ball.radius += d * AROUND; if (!this.view.intersectsSphere(this.ball)) return; }
+    const key = named(a, b);
+    let plot = this.plots.get(key);
+    if (!plot) {
+      if (this.sown >= 12 && !force && this.plots.size > 60) { this.last.x = 1e9; this.late = true; return; } // the rest next frame
+      this.sown++;
+      this.plots.set(key, (plot = this.sow(a, b)));
+    }
+    for (let k = 0; k < this.kinds.length; k++) {
+      const K = this.kinds[k], p = plot[k];
+      if (d > K.afar || (!seen && (K.h[1] * 1.8 < TALL || d + PLOT * 1.5 < PAST))) continue;
+      for (let q = 0; q < p.length; q += FACTS) {
+        const L = Math.hypot(p[q] - e.x, p[q + 1] - e.y, p[q + 2] - e.z), h = p[q + 3], far = (L / (this.herbs.plants[p[q + 7]].stiff ? Math.min(h, SHORT) : h)) * (1 + (this.strain.value - 1) * Math.min(1, Math.max(0, (L - NEAR) / (NEAR * 4)))), out = K.afar * Math.min(1, 0.45 + h * 0.6);
+        if (L > out) continue;
+        // the pieces the shader keeps at this distance, which come first
+        // what is but a few dots across stands for its neighbours too: some go, and those that stay are broader for it; in a crowd they go first, so that what is near can keep its leaves
+        const dots = (h / L) * this.shared.px.value, small = 9 * this.strain.value ** 0.5, share = Math.max((K.mat ? 0.12 : 0.25) / Math.max(1, this.strain.value) ** 0.5, Math.min(1, dots / small)), lot = (p[q + 4] * 7.3) % 1, stays = K.bush || K.closed ? Math.min(1, Math.max(0, ((past ? share / this.there.thin : share) * 1.15 - lot) / 0.15)) : 1;
+        if (!stays) continue;
+        const P = this.herbs.plants[p[q + 7]], R = P.ranks, keep = kept(far, P.solid), skip = P.solid && keep >= SHELL_IN ? SHELL : 0;
+        let a = 0, b = R.length;
+        while (a < b) { const m = (a + b) >> 1; if (R[m] * 0.985 <= keep) a = m + 1; else b = m; }
+        const count = P.solid && dots < small && keep < SHELL_IN * 0.6 ? CORE : Math.max(a, Math.min(FEW, R.length)), now = h * Math.min(1, (out - L) / (out * 0.12)) * (K.bush ? stays * (K.mat ? 1 : Math.min(1.6, share ** -0.3)) : 1);
+        if (h > TALL && L > PAST && L < K.reach) this.tall.add(p, q, now, P.first + skip, count - skip);
+        if (past) K.drawn += this.yonder.add(p, q, now, P.first + skip, dots < 2.5 ? FEW : count - skip);
+        else if (seen) K.drawn += (count > 120 ? this.close : this.far).add(p, q, now, P.first + skip, count - skip, K.mat ? Math.min(3, share ** -0.5) : 1); // a mat runs into the next one, and gets no taller
       }
     }
-    if (this.plots.size > 4200) this.plots.clear();
-    if (this.behind && !late) this.settled++;
-    this.behind = late;
-    for (const b of [this.close, this.far, this.tall]) b.show();
   }
 
   /** What is being drawn, for checking the budget. */
@@ -638,9 +724,11 @@ export class Plants {
     const add = (name: string, n: number) => { if (n) { by[name] = Math.round(n); draws++; triangles += n; } };
     if (this.ground) {
       this.sward.tiles.forEach((t, i) => add(`tiles${i}`, t.triangles));
+      if (this.roam?.sward.group.visible) this.roam.sward.tiles.forEach((t, i) => add(`tiles${i}, away`, t.triangles));
       add('close', this.close.triangles);
       add('close, in shadow', this.close.triangles);
       add('far', this.far.triangles);
+      add('yonder', this.yonder.triangles);
       for (const K of this.kinds) if (K.drawn) by[`(${K.form})`] = K.drawn;
     }
     return { draws, triangles: Math.round(triangles), by };
