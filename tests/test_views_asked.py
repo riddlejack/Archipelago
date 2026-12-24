@@ -90,3 +90,30 @@ def test_a_chapel_inside_the_castle_is_no_reason_to_stand_in_its_yard(square):
     assert views._sights(square, stood, 380)[0][-1] == "Chapel"
     near["building"] += [feature("castle", shapely.box(-60, -40, 60, -20), "Castle"), feature("castle", shapely.box(-60, 72, 60, 90), "Castle")]
     assert views._sights(square, stood, 380) == []
+
+
+def test_a_mountain_that_stands_by_itself_is_looked_at_though_the_slope_across_is_higher():
+    """The Matterhorn over Zermatt: 17 degrees up at the valley's end, beside a wooded slope of 28."""
+    from types import SimpleNamespace
+    az = np.arange(0, 360, views.STEP)
+    off = lambda a: np.abs((az - a + 180) % 360 - 180)
+    sky = np.maximum(11 + 6 * np.clip(1 - off(230) / 7, 0, 1), np.where(off(290) < 38, 28, 0)).astype(float)
+    d = np.array([100.0, 1500.0, 8000.0])
+    far = np.where(off(290) < 38, 1, 2)
+    elev = np.full((len(az), 3), -5.0)
+    elev[np.arange(len(az)), far] = sky
+    f = SimpleNamespace(az=az, skyline=sky, d=d, elev=elev, best=np.full(elev.shape, -10.0))
+    v = views._horn(f, np.zeros(len(az), bool))
+    assert v[off(230) < 6].min() > .5 and v[off(290) < 30].max() == 0 and v[off(60) < 60].max() == 0
+
+
+def test_a_long_church_is_seen_whole_and_by_the_height_of_its_towers(square):
+    """130 m long, ten metres high on the map, with towers of 69: from the end of the street, not from under its flank."""
+    X, Z = square.grids[0].centres()
+    square.top = [np.where((np.abs(X) < 65) & (np.abs(Z + 40) < 20), 45, 0).astype(np.float32)]
+    church = feature("cathedral", shapely.box(-65, -60, 65, -20), "Notre-Dame", height=10.5)
+    square.data["near"] = {"building": [church], "building_part": [feature(None, shapely.box(-65, -60, -50, -20), "", height=69.0)]}
+    spots = [(0.0, 34.0), (0.0, 110.0)]
+    stood = [(*p, views._score(square, *p)[2]) for p in spots]
+    [(v, x, z, *_, name)] = views._sights(square, stood, 380)
+    assert name == "Notre-Dame" and (x, z) != spots[0] and v > 4

@@ -141,9 +141,9 @@ export class Afar {
 
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
    *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is painted as rock and not as slope, `on` how much of all this is wanted,
-   *  (`mass`: how much of one great wall of one stone it is.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
-  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N } {
-    const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
+   *  (`mass`: how much of one great wall of one stone it is; `buried`: how much fallen rock hides it.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
+  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N; buried: N } {
+    const buried = float(0).toVar(), tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
@@ -170,7 +170,13 @@ export class Afar {
         }
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
         const own = this.column!.lines === 3 ? smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2)))).toVar() : bare;
-        if (meshed && this.column!.lines === 3) own.assign(max(own, bare));
+        if (meshed && this.column!.lines === 3) {
+          own.assign(max(own, bare));
+          // a ledge doesn't show from end to end: what fell from the wall over it lies on it in heaps, more easily the less steep it stands, and never on a great wall
+          const q = p.xz.add(s.mul(vec2(0.45, -0.35))), heap = texture(noiseTexture(), q.div(230)).g.mul(0.7).add(texture(noiseTexture(), q.div(37)).r.mul(0.3)).toVar();
+          buried.assign(smoothstep(0, 0.05, heap.sub(n.y.max(0).mul(-0.34).add(0.66))).mul(mass.mul(3).clamp(0, 1).oneMinus()).mul(old.oneMinus()));
+          own.mulAssign(buried.oneMinus());
+        }
         if (this.column!.lines === 3) {
           // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
           const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
@@ -310,7 +316,7 @@ export class Afar {
       grad.subAssign(n.mul(dot(grad, n)));
       grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
     });
-    return { tint, grad, open: open.clamp(0.12, 1), mass };
+    return { tint, grad, open: open.clamp(0.12, 1), mass, buried };
   }
 }
 
@@ -414,7 +420,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
   // (level gravel is a river's bar or a beach: every flood clears it)
   const flushed = smoothstep(0.97, 0.90, n.y).mul(0.85).add(0.15);
   const share = is(10).mul(bush).add(is(0).add(is(7).mul(flushed)).mul(soil)).add(is(6).mul(rock)).add(is(1).mul(grass)).mul(smoothstep(0.25, 0.6, n.y)).mul(mix(float(0.55), float(1.25), green)).mul(dry ? smoothstep(0.97, 0.84, n.y).mul(0.75).add(0.65) : 1).mul(much).toVar();
-  // (and its bushes are fewer, larger and darker: cliffrose and oak among the boulders, where the flat has saltbush)
+  // (and its bushes are darker: cliffrose and oak among the boulders, where the flat has saltbush)
   const broken = dry ? smoothstep(0.97, 0.84, n.y).toVar() : float(0);
   If(share.greaterThan(0.01), () => {
     const sight = normalize(p.sub(eye)).toVar(), lean = n.xz.div(max(n.y, 0.2)).negate().toVar(); // how much the ground rises to x and to z
@@ -427,12 +433,12 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
     const best = float(0).toVar(), shade = float(0).toVar(), of = vec4(0, 0, 0, 1).toVar(), across = normalize(vec3(sight.z.negate(), 0, sight.x)).toVar();
     // they gather in some places and leave others bare, in clumps and in drifts: that is what is left of them from miles off
     const drift = texture(noiseTexture(), p.xz.div(61)).r.mul(0.45).add(texture(noiseTexture(), p.xz.div(19).add(0.31)).g.mul(0.3)).add(texture(noiseTexture(), p.xz.div(370).add(0.67)).b.mul(0.35)).toVar();
-    const thick = share.mul(dry ? smoothstep(0.38, 0.68, drift).mul(2.1).add(0.05).mul(broken.mul(-0.33).add(1)) : smoothstep(0.32, 0.76, drift).mul(1.75).add(0.08)).clamp(0, 1).toVar();
+    const thick = share.mul(dry ? smoothstep(0.38, 0.68, drift).mul(2.1).add(0.05) : smoothstep(0.32, 0.76, drift).mul(1.75).add(0.08)).clamp(0, 1).toVar();
     for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
       // (some stand together, large ones among small, and between such groups are a few small ones or none: evenly strewn they were a printed cloth)
       const group = sin(c.x.mul(0.93).add(sin(c.y.mul(0.53)).mul(2.1))).mul(sin(c.y.mul(0.79).add(sin(c.x.mul(0.41)).mul(1.9)))).mul(0.5).add(0.5).toVar();
-      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(dry ? broken.mul(0.23).add(1).mul(broad) : broad).min(SQUARE * 0.62).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
+      const r = h.w.pow(3).mul(1.7).add(dry ? 0.32 : 0.42).mul(group.mul(0.9).add(0.6)).mul(broad).min(SQUARE * 0.62).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.9)).mul(SQUARE).sub(p.xz).toVar();
       const m = vec3(at.x, dot(at, lean).add(r.mul(0.6)), at.y).toVar(), here = step(h.z, thick.mul(group.mul(1.7).add(0.12))).toVar();
       const near = m.sub(sight.mul(dot(m, sight))).toVar(), seen = smoothstep(r.add(foot.mul(0.6)), max(r.sub(foot.mul(0.6)), 0), length(near)).mul(here).mul(r.div(r.add(foot.mul(0.35))).pow(2)).toVar();
       If(seen.greaterThan(best), () => {

@@ -183,7 +183,7 @@ def know(w, raw) -> dict[int, dict]:
     halls = (halls, shapely.STRtree([raw[i][1] for i in halls])) if halls else None
     for i in near:
         p, poly = raw[i][0], raw[i][1]
-        if p.get("hall"):  # (eastern.py)
+        if p.get("eastern"):  # (eastern.py)
             out[i] = dict(what="temple")
             continue
         if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
@@ -505,9 +505,9 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         thai = cc in ("TH", "LA", "KH", "MM")
         indian = cc in ("IN", "NP", "LK", "BD", "ID", "MU", "FJ", "TT", "GY") or "mandir" in name.lower()
         f = replace(F, walls=("#eee8da", "#e4dcc8") if thai else ("#e6d3b0", "#d9a679", "#eae2d2") if indian else ("#d8cbb2", "#eae4d6"), skin=fa.STUCCO, trim=("#7b2f26", "#8e3527", "#5b4029") if not (thai or indian) else ("#c9a23a", "#eae2d2"), accent=("#c9a23a", "#8e3527"), roof=("#a4522f", "#b5652f", "#3f6a4a") if thai else ("#4b4e54", "#55585c", "#3f4a45"), roof_skin=fa.TILE)
-        if p.get("hall"):
+        if p.get("eastern"):
             from . import eastern
-            return Look("temple", cap="tiers", tower="pagoda", pitch=.56 if p["hall"]["great"] else .62, cross="none"), eastern.family(f, p)
+            return Look("temple", cap="tiers", tower="pagoda", pitch=.56 if p["eastern"]["great"] else .62, cross="none"), eastern.family(f, p)
         return Look("temple", cap="spire" if indian else "tiers", tower="chedi" if thai else "shikhara" if indian else "pagoda", pitch=1.15 if thai else .62, cross="none"), f
     if what == "castle":
         soft = where in ("france", "germany", "east_europe", "alps", "north") and area > 700 and not re.search(r"ruin|fort|festung|burg\b", name, re.I)

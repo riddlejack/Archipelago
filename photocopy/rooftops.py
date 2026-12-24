@@ -111,6 +111,8 @@ class Roof:
 
 def furnish(j, M, blocks, main, rng) -> None:
     """Everything on top of a near building."""
+    if j.tags.get("eastern"):  # a palace's gallery has no stair head
+        return
     from . import buildings as B
     f, where = j.family, j.where
     ang, _, _ = roofs.principal(j.poly)

@@ -1,11 +1,13 @@
 // THE DRAFT'S HOUSES: every outline of the map gets the house of the kit that suits it best, stood on its own ground, turned to its
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
-import { boardOf, keeping, trade } from './trade-words';
+import { boardOf, keeping, tenants, trade } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { BUSTLE } from './crowds';
 import { WALLED } from './fronts';
 import { Mesh, ROW } from './houses-mesh';
+import { walks } from './houses-fronts';
+import { spanning, type Span } from './houses-spans';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
 
 /** metres out to which a house has all it can have, and to which it is more than walls and a roof */
@@ -78,7 +80,7 @@ function plain(p: ArrayLike<number>, tol: number): number[] {
   return q;
 }
 
-interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean }
+interface Lot { rings: number[][]; x: number; z: number; area: number; around: number; s: Shape; seed: number; far: 0 | 1 | 2; use: string; /** a roof on posts */ open: boolean; /** height the map tells, floors it tells */ told: number; floors: number; from: number; rise: number; roof: RoofShape | null; part: boolean; who: number; group: string; /** one of the steps in which a house goes down a hillside: a floor or two high */ step?: boolean; /** a shop on the main street of an American town */ main?: boolean; /** part of a bridge the map draws as a building, and whether of its body */ span?: { of: Span; body: boolean; first: boolean } }
 
 /** Which building stands on each square of the plan, counted from 1. */
 class Floorplan {
@@ -170,6 +172,8 @@ function lots(plot: Plot): Lot[] {
       const h = got.filter((q) => q.told).map((q) => q.told);
       if (got.length && h.length) {
         for (const q of got) if (!q.told) q.told = Math.max(q.from + 2.5, whole.told && q.from < 1 ? Math.min(whole.told, Math.max(...h)) : Math.min(...h));
+        const level = Math.min(...mine.map((q) => n0(q.props.level))), bed = got.filter((q) => q.from < 1 && n0(q.s.props.level) === level), bridge = whole.far < 2 ? spanning(plot, whole.rings[0], bed.map((q) => ({ ring: q.rings[0], told: q.told, flat: q.roof !== 'skillion' }))) : null;
+        if (bridge) for (const q of got) q.span = { of: bridge, body: bed.includes(q), first: q === bed[0] };
         if (cover > 0.55) { out.push(...got); continue; }
         // the parts are only what rises over it: the outline stands under them
         const body = low.length ? Math.min(...low.map((q) => q.told)) : Math.min(...got.map((q) => (q.from > 2 ? q.from : q.told)));
@@ -213,6 +217,8 @@ function own(kit: Kit): Map<string, number> {
 function lowered(all: Lot[], plot: Plot): void {
   // (nor is a house of one room six floors high, unless the map says what it is: that was a mast, a tree or its neighbour)
   for (const l of all) if (!l.part && !l.floors && !l.use && !l.s.props['@name'] && l.told > 11 && l.told > 1.7 * Math.sqrt(l.area) + 2) l.told = 0;
+  // (and nobody lives or works in a needle, whatever its name)
+  for (const l of all) if (!l.part && /^(house|flats|shop|office|shed)?$/.test(l.use) && l.told > 14 && l.told > 5 * Math.sqrt(l.area)) l.told = l.floors && l.floors * 3.2 < 5 * Math.sqrt(l.area) ? l.floors * 3.2 : 0;
   const most = Math.max(0, ...own(plot.kit).values());
   if (!most) return;
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 2500) l.told = 0;
@@ -515,7 +521,7 @@ function setBack(l: Lot, edges: Edge[]): { rings: number[][]; edges: Edge[] } | 
   return { rings: [ring], edges: out };
 }
 
-export async function houses(plot: Plot): Promise<Part> {
+export async function houses(plot: Plot): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
   const said = lots(plot);
   main(said, plot, roads(plot));
   const all = terraces(plots(said, plot), plot), kit = plot.kit;
@@ -549,7 +555,7 @@ export async function houses(plot: Plot): Promise<Part> {
     return { edges, party: party / Math.max(l.around, 1) };
   });
   // ---- which house, how high, on what ground
-  const made: House[] = [], owner: Lot[] = [], F = kit.houses[0].facts.length, by: Record<string, KitHouse[]> = { flat: kit.houses.filter((k) => k.roof === 'flat'), sloped: kit.houses.filter((k) => k.roof !== 'flat') }, same = new Map<string, KitHouse[]>();
+  const covered = walks(kit.cc, plot.frame.lat, plot.frame.lon), made: House[] = [], owner: Lot[] = [], F = kit.houses[0].facts.length, by: Record<string, KitHouse[]> = { flat: kit.houses.filter((k) => k.roof === 'flat'), sloped: kit.houses.filter((k) => k.roof !== 'flat') }, same = new Map<string, KitHouse[]>();
   const damp = DAMP.test(kit.cc) && !DRY.test(kit.rc);
   for (const k of kit.houses) { const s = `${k.family}/${k.facts[3]}/${k.facts[56]}`; (same.get(s) ?? (same.set(s, []), same.get(s)!)).push(k); }
   const grounds = new Map<string, number>(), paint = paints(kit);
@@ -578,10 +584,12 @@ export async function houses(plot: Plot): Promise<Part> {
   /** The water a spot lies under, if it does. */
   const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
+  // (in the towns of hot lands what is broad and low is a shop or a hall of concrete under a flat roof: a gable of sheet iron over all its width would make a barn of it)
+  const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
   const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
   all.forEach((l, i) => {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
-    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') ? 'flat' : k.roof);
+    const holy = east && l.use === 'temple' && !flatly, k0 = tame(pick(l, i, flatly), l.roof), own_ = !l.part && !/^(tower|church|civic|shed)$/.test(k0.use), k = holy ? { ...k0, pitch: Math.max(k0.pitch, 0.58), eaves: 0.5 + Math.min(1.1, Math.sqrt(l.area) * 0.07), roof: 'hipped' as const } : own_ ? { ...k0, bay: k0.bay * (0.86 + 0.32 * roll(l.seed, 51)), storey: k0.storey * (0.95 + 0.11 * roll(l.seed, 52)) } : k0, roof: RoofShape = l.roof ?? (flatly || (l.part && l.use !== 'church') || barnish(l, k) ? 'flat' : k.roof);
     const f = Float32Array.from(k.facts);
     // ground
     let lo = Infinity;
@@ -655,7 +663,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1, stepped = roof === 'flat' && l.far < 2 && !l.part && !hung && !l.open && eave > 7 && !GLAZED.test(k.family) ? setBack(l, edges) : null;
-    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
+    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, span: l.span, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined, ...(covered && l.far === 0 && !l.part && !l.open && !hung && l.use !== 'church' && l.use !== 'mosque' && l.use !== 'temple' && l.use !== 'civic' && l.use !== 'shed' && plot.living === 'city' && roll(l.seed, 71) < covered.share ? { walk: covered } : {}) });
     owner.push(l);
   });
   // ---- which way each wall looks
@@ -678,7 +686,7 @@ export async function houses(plot: Plot): Promise<Part> {
   if (M.items.length) files['b_items.gzb'] = Float32Array.from(M.items);
   const seen = made.filter((h, i) => h.facts[36] > 0 && owner[i].s.props['@measured']).length, told = made.filter((h) => h.facts[36] > 0).length - seen;
   return {
-    files,
+    files, signs: made.filter((h) => OWN.test(h.kit.family) && h.area < 700 && Math.abs(h.x) < 480 && Math.abs(h.z) < 480).flatMap((h) => [Math.round(h.x), Math.round(h.z)]),
     doc: {
       buildings: {
         vertices: M.K.n, triangles: M.I.n / 3, count: M.count, walls: first - 1, stride: F, position: 'b_pos.gzb', origin: 'b_org.gzb', normal: 'b_nor.gzb', uv: 'b_uv.gzb', kind: 'b_kind.gzb', index: 'b_idx.gzb', building: 'b_id.gzb',
@@ -785,7 +793,11 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       for (let i = 0; i < units; i++) if (!slot[i] && (free < 0 || Math.abs(i - want) < Math.abs(free - want))) free = i;
       slot[free] = s;
     }
+    // a shop's floor lies at the higher end of its front, or a street that climbs along it runs over its window; the lower end stands on a foot
+    const up = Math.max(e.ga, e.gb) + 0.05 - h.ground;
+    if (up > 0.02 && up < 1.4 && !lot.part) { h.ground += up; h.eave += up; h.facts[32] = h.ground; h.facts[34] = Math.max(h.facts[34], h.ground - 0.55); }
     e.shops = units; e.shop = out.length; h.facts[11] = 1;
+    if (plot.living === 'city') f.up.push(...tenants(plot.kit.cc, units, Math.round((h.eave - h.ground) / 3.4) - 1, f.up.length, (k) => roll(f.seed, 400 + k)));
     let last = '';
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them

@@ -125,6 +125,9 @@ jobs:
       - name: The smaller copies of a picture are what three.js would make
         if: matrix.world == 'valley'
         run: node tests/pictures.mjs
+      - name: No shader asks for the root of what is below nought
+        if: matrix.world == 'valley'
+        run: node tests/held.mjs
 
   islands:
     name: The six islands
@@ -162,6 +165,7 @@ jobs:
           cache: npm
           cache-dependency-path: "*/package-lock.json"
       - run: node --experimental-strip-types --no-warnings tests/govern.mjs
+      - run: node --experimental-strip-types --no-warnings tests/clip.mjs
       - run: node --experimental-strip-types --no-warnings tests/hypot.mjs
       - run: node --experimental-strip-types --no-warnings tests/parcel.mjs
       - run: node --experimental-strip-types --no-warnings tests/untangle.mjs

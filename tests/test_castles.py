@@ -137,6 +137,14 @@ def test_a_tower_in_the_town_wall_stands_little_higher_than_the_wall():
     assert [r[0].get("height") for r in raw] == [9.5, 9.5, None, 21.0, None]
 
 
+def test_a_wing_as_white_as_the_rest_is_of_the_same_stone():
+    raw = _court()
+    raw[0][0]["parts"].append(({"height": 20.0, "facade_color": "#FFFFFF"}, shapely.box(10, 5, 15, 10)))
+    castles.mark(_world("Schloss Neuschwanstein"), raw)
+    wing = raw[0][0]["parts"][1][0]
+    assert wing["facade_material"] == "stone" and wing["facade_color"] == raw[0][0]["facade_color"] != "#FFFFFF"
+
+
 def test_no_panels_within_a_towns_wall():
     w = _world("Old town", "attraction")
     w.data["near"]["infrastructure"] = [Feature(shapely.box(0, 0, 150, 150).exterior, {"class": "city_wall"})]
@@ -162,3 +170,25 @@ def test_within_a_towns_wall_no_block_of_flats_stands():
         p = {"id": str(k), "class": ["apartments", "hotel", None, "house"][k % 4], "old_town": True}
         f = fa.choose(p, 9.0 + k % 14, 90 + 20 * k, "france", np.random.default_rng(k), (k * .37) % 1, False, True, None, home)
         assert f in [fa.FAMILIES[n] for n, _ in home.low], (k, f)
+
+
+def test_a_fort_of_which_only_the_lighthouse_is_drawn_is_still_a_fort():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort, light = shapely.box(-25, -25, 25, 25), shapely.box(-2, -2, 2, 2)
+    p = {"height": 15.0, "name": "Fort Point", "parts": [({"height": None}, light)]}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    R = build_one(Job(fort, 0., 0., 15., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))
+    P = np.asarray(R[0], float)
+    assert np.ptp(P[:, 0]) > 48 and 9 < P[:, 1].max() < 24
+
+
+def test_a_fort_built_for_cannon_has_neither_teeth_nor_a_keep():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort = shapely.box(-25, -25, 25, 25).difference(shapely.box(-12, -12, 12, 12))
+    p = {"height": 13.7, "name": "Fort Point", "castle": True, "guns": True}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    for near in (True, False):
+        P = np.asarray(build_one(Job(fort, 0., 0., 13.7, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0], float)
+        assert abs(P[:, 1].max() - 13.7) < .3 and np.abs(P[:, 0]).max() < 26.5

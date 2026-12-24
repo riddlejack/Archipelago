@@ -11,6 +11,7 @@ import { SIZES } from './vehicle-choice';
 import type { Kit } from './vehicle-kit';
 import { wall } from './cars-material';
 import { makeFinish } from './finish';
+import { holdRoots } from './held';
 import { buildBlocksOnce } from './temporal';
 import { moon, sun } from './astro';
 import { castLamps, lampPower } from './lamplight';
@@ -33,6 +34,7 @@ class Bench {
     const r = (this.renderer = new THREE.WebGPURenderer({ canvas, antialias: false, forceWebGL: this.q.has('webgl'), reversedDepthBuffer: true } as never));
     await r.init();
     buildBlocksOnce();
+    holdRoots();
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.NoToneMapping;

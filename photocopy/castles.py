@@ -20,8 +20,13 @@ TOWERS = {"pyramidal", "onion", "cone", "dome"}
 COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
 FREE, SORTS = (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse"), (None, "civic", "entertainment", "military")  # what a wing of one is on the map
 WINGS = {"entertainment", "military"}
+LIMESTONE = "#ddd8cb"
+WHITE = {"#ffffff", "#fff", "white", LIMESTONE}
 FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
+
+
+GUNS = re.compile(r"^\s*(old |castillo |citadel )?(fort|fortress)\b", re.I)  # in the New World: laid out for cannon, with neither turrets nor teeth
 
 
 def _called(name: str, cc: str) -> bool:
@@ -36,7 +41,7 @@ def _towered(p: dict, g) -> bool:
 def mark(w, raw) -> int:
     """Put `castle` on the outlines of `raw` [(tags, outline, near, …)] that make up one, and steep caps on their towers. Returns how many there were."""
     near = [i for i, r in enumerate(raw) if r[2]]
-    if not near:
+    if not near or w.place.get("cc") in ("JP", "KR", "CN", "TW", "VN"):  # (their castles have neither teeth nor arrow slits: eastern.py)
         return 0
     sure = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") == "castle" and (f.props.get("confidence") or 0) >= .9 and _called(f.name or "", w.place.get("cc") or "")]
     seeds = sure + [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
@@ -68,6 +73,8 @@ def mark(w, raw) -> int:
         for k in ward:
             p, *rest = raw[near[k]]
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
+            if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
+                p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
             if p.get("parts"):
                 p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
             if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
@@ -197,6 +204,9 @@ def _clad(p: dict, coat: dict) -> dict:
     for one in (walls, roof):
         if not any(p.get(k) for k in one):
             p |= {k: coat[k] for k in one if k in coat}
+    own, all_ = ((q.get("facade_color") or "").strip().lower() for q in (p, coat))
+    if (own == all_ or own in WHITE and all_ in WHITE) and not p.get("facade_material") and coat.get("facade_material"):  # (white like the rest of it, and nobody added that it is the same stone)
+        p["facade_material"] = coat["facade_material"]
     return p
 
 
@@ -207,6 +217,6 @@ def _capped(p: dict, g) -> dict:
         p["roof_shape"] = "pyramidal"
     if p.get("roof_color") and GREEN.fullmatch(p["roof_color"].strip()):
         p["roof_color"] = "#5d6b62"  # copper that has stood in the rain, and no paint
-    if p.get("facade_material") == "stone" and (p.get("facade_color") or "").strip().lower() in ("#ffffff", "#fff", "white"):
-        p["facade_color"] = "#ddd8cb"  # white limestone
+    if p.get("facade_material") == "stone" and (p.get("facade_color") or "").strip().lower() in WHITE:
+        p["facade_color"] = LIMESTONE
     return p

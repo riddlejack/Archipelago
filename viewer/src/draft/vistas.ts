@@ -91,7 +91,7 @@ export function vista(plot: Plot, on: Grounds, wet: (Uint8Array | null)[], sun: 
 }
 
 /** Where one stands before a waterfall: down by its foot, far enough off to have all of it, with nothing in between. */
-export function below(plot: Plot, on: Grounds, wet: Uint8Array | null, falls: FallsDoc | undefined): ViewDoc | null {
+export function below(plot: Plot, on: Grounds, wet: Uint8Array | null, falls: FallsDoc | undefined, walls: (v: { x: number; z: number; y: number; yaw: number; pitch: number }) => number): ViewDoc | null {
   const H = RINGS[0].half, n = Math.round(Math.sqrt(on.classes[0].length)), inside = (x: number, z: number): boolean => Math.max(Math.abs(x), Math.abs(z)) < H - 2, cell = (x: number, z: number): number => Math.floor(z + H) * 1024 + Math.floor(x + H);
   const cls = (x: number, z: number): number => on.classes[0][Math.floor(((z + H) / (2 * H)) * n) * n + Math.floor(((x + H) / (2 * H)) * n)];
   let best: ViewDoc | null = null, most = 0;
@@ -111,8 +111,11 @@ export function below(plot: Plot, on: Grounds, wet: Uint8Array | null, falls: Fa
       }
       const score = (seen / 4) * (6 + Math.min(12, f.high / 6)) + (f.name ? 6 : 0) - away / 60 - slope * 4 - Math.abs(off - 1.3) * 2 - Math.abs(Math.abs(turn) - 0.35) * 2 - (c0 === FOREST ? 3 : c0 === ASPHALT ? 1 : 0);
       if (seen < 2 || score <= most) continue;
-      most = score;
-      best = { name: f.name ? `Below ${f.name}` : 'Below the falls', x: +x.toFixed(2), z: +z.toFixed(2), y: +y.toFixed(2), yaw: +((Math.atan2(-u, v) * D + 360) % 360).toFixed(1), pitch: +Math.max(-5, Math.min(24, 0.8 * Math.atan2(fy + f.high / 2 - y, d) * D)).toFixed(1), score: +score.toFixed(2) };
+      // (nor from under somebody's eaves)
+      const yaw = +((Math.atan2(-u, v) * D + 360) % 360).toFixed(1), left = score - 14 * walls({ x, z, y, yaw, pitch: 4 });
+      if (left <= most) continue;
+      most = left;
+      best = { name: f.name ? `Below ${f.name}` : 'Below the falls', x: +x.toFixed(2), z: +z.toFixed(2), y: +y.toFixed(2), yaw, pitch: +Math.max(-5, Math.min(24, 0.8 * Math.atan2(fy + f.high / 2 - y, d) * D)).toFixed(1), score: +left.toFixed(2) };
     }
   }
   return best;
