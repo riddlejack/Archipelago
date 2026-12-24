@@ -304,7 +304,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
     If(round.lessThan(0.5).and(max(max(fwidth(nk.x), fwidth(nk.y)), fwidth(nk.z)).greaterThan(2e-3)).and(stuff.lessThan(1.5)), () => { const g = normalize(cross(dFdx(p), dFdy(p))); n.assign(g.mul(select(dot(g, n).lessThan(0), float(-1), float(1)))); });
     const flat = step(mix(float(0.72), float(0.97), round), abs(n.y)).toVar(); // (a sloping ring of a round shaft is cut in stones like the shaft)
     const T = normalize(select(flat.greaterThan(0.5), vec3(1, 0, 0), vec3(n.z, 0, n.x.negate()))).toVar(), B = cross(n, T).toVar(); // along the face, and up it
-    const u = select(round.greaterThan(0.5), arc, dot(p, T)).toVar(), v = select(flat.greaterThan(0.5), p.z, p.y.div(mix(float(1), sqrt(max(n.y.mul(n.y).oneMinus(), 0.06)), round.mul(step(0.3, abs(n.y)))))).toVar(), px = max(max(abs(dFdx(u)), abs(dFdy(u))), max(abs(dFdx(v)), abs(dFdy(v)))).max(1e-4).toVar();
+    const u = select(round.greaterThan(0.5), arc, dot(p, T)).toVar(), v = select(foot.lessThan(-4.5e4), foot.negate().sub(5e4) /* a dome tells the way up its own curve */, select(flat.greaterThan(0.5), p.z, p.y.div(mix(float(1), sqrt(max(n.y.mul(n.y).oneMinus(), 0.06)), round.mul(step(0.3, abs(n.y))))))).toVar(), px = max(max(abs(dFdx(u)), abs(dFdy(u))), max(abs(dFdx(v)), abs(dFdy(v)))).max(1e-4).toVar();
     const col = vec3(tone).toVar(), tilt = vec2(0).toVar(), rough = float(0.9).toVar(), metal = float(0).toVar(), ao = float(1).toVar(), glow = vec3(0).toVar(), sunny = float(1).toVar();
     const cloud = texture(noiseTexture(), vec2(u.div(17), v.div(23))).r.toVar(), blot = texture(noiseTexture(), vec2(u, v).div(5.3)).g.toVar();
     // where water runs down: here and there and not everywhere, never dead straight, and it gives out on the way. (Even and straight from top to foot it was the grain of sawn wood.)
@@ -628,6 +628,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // every slab from its own block: greyer, creamier, now and then a honey one; and the veins of each run their own way
       col.mulAssign(id.sub(0.5).mul(mix(float(0.34), float(0.27), pale)).mul(seen).add(1)).mulAssign(mix(vec3(1), mix(vec3(0.97, 0.99, 1.02), vec3(1.02, 1.0, 0.95), id2), seen.mul(0.9)));
       col.assign(mix(col, col.mul(vec3(0.99, 0.90, 0.74)), step(0.86, h1(id.mul(57.3))).mul(pale).mul(seen).mul(0.5)));
+      // where a dome leans away and its courses are finer than a pixel, stones still run together in lighter and darker stretches: only the joints are gone
+      const lost = oneMinus(seen).mul(pale).mul(oneMinus(flat)).mul(smoothstep(0.7, 0.25, px)).toVar();
+      If(lost.greaterThan(0.01), () => { col.mulAssign(texture(noiseTexture(), vec2(u.div(each.mul(23)), v.div(each.mul(9)))).r.sub(0.5).mul(0.42).mul(lost).add(1)).mulAssign(mix(vec3(1), vec3(1.03, 1.0, 0.94), smoothstep(0.45, 0.65, texture(noiseTexture(), vec2(u.div(each.mul(31)), v.div(each.mul(13)))).b).mul(lost))); });
       // and red ones come from beds of every kind, plum, buff and grey, trodden pale in the middle and blotched with damp
       const lot = h1(id.mul(23.9)).toVar(), bare = oneMinus(pale).toVar(), damp = texture(noiseTexture(), vec2(u, v).div(5.1).add(id)).b.toVar(), grey = tone.dot(vec3(0.33)).toVar();
       col.assign(mix(col, select(lot.greaterThan(0.80), vec3(1.30, 1.42, 1.38), select(lot.greaterThan(0.62), vec3(1.55, 1.75, 1.55), vec3(0.72, 0.62, 0.66))).mul(grey), smoothstep(0.55, 0.60, lot).mul(bare).mul(seen).mul(0.55)));
@@ -681,7 +684,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const quatre = clamp(abs(cos(atan(c, s).mul(2))).mul(0.45).add(0.55).mul(0.17).sub(four).div(w).add(0.5), 0, 1);
         const hem = max(max(line(down.sub(1.42), 0.026, w), line(down.sub(3.74), 0.02, w)), max(line(down.sub(0.44), 0.026, w), max(line(down.sub(0.08), 0.026, w), line(abs(fract(arc.div(0.59)).sub(0.5)).mul(0.59).div(0.24).add(abs(down.sub(0.26)).div(0.15)).sub(1).mul(0.12), 0.02, w))).mul(step(down, 0.47)));
         const twist = smoothstep(0.30, 0.42, abs(fract(arc.add(down.mul(0.8)).div(0.34)).sub(0.5))).mul(step(0.66, down)).mul(step(down, 1.26)).mul(smoothstep(0.34, 0.12, w));
-        on.assign(max(max(arcade, drop), max(chain, hem)).mul(0.86)); petal.assign(max(flowerlet, quatre).mul(0.9));
+        on.assign(max(max(arcade, drop), max(chain, hem)).mul(mix(float(0.86), float(1.45), smoothstep(0.05, 0.12, px))).min(1)); petal.assign(max(flowerlet, quatre).mul(0.9)); // (from afar the lines hold as a grey lace)
+        col.mulAssign(h1(floor(arc.div(each)).mul(0.317)).sub(0.5).mul(0.10).add(0.95)).mulAssign(vec3(1.0, 0.985, 0.95));
         col.mulAssign(oneMinus(max(twist, step(0.66, down).mul(step(down, 1.26)).mul(smoothstep(0.12, 0.34, w)).mul(0.33)).mul(0.50)));
       }).Else(() => { // what runs round shafts and drums and along parapets, each its own
         const tall = k.mul(2).toVar(), s = select(arc.greaterThan(1.001), arc, along).div(tall.mul(0.5)).toVar(), c = select(arc.greaterThan(1.001), fract(above.div(tall)), arc).toVar(), w = px.div(tall).toVar();
