@@ -117,8 +117,8 @@ class Bunch {
 /** Flowers have their fields, thirty paces wide, and are missing from most of the ground between. */
 const fields = (x: number, z: number, s: number): number => { const t = Math.min(1, Math.max(0, (drifts(x / 43, z / 43, s + 5) - 0.45) / 0.2)); return 0.08 + 1.1 * t * t; };
 
-/** What spreads until it closes: whole fields of it, with a ragged edge and a few strays beyond. */
-const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.22 * (drifts(x / 9, z / 9, s + 6) - 0.5) + 0.10 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.52) / 0.05)); return 0.012 + t * 1.1; };
+/** What spreads until it closes: whole fields of it, with bays and clearings of grass, a ragged edge and a few strays beyond. */
+const stand = (x: number, z: number, s: number): number => { const d = drifts(x / 43, z / 43, s + 5) + 0.62 * (drifts(x / 11, z / 11, s + 6) - 0.5) + 0.16 * (drifts(x / 2.3, z / 2.3, s + 7) - 0.5), t = Math.min(1, Math.max(0, (d - 0.54) / 0.07)); return 0.012 + t * 1.1; };
 
 /** scrub of dry ground, that gives way where the picture from above is green */
 const DRY = ['sage', 'rabbitbrush', 'saltbush', 'creosote', 'cholla', 'pricklypear', 'ocotillo', 'barrel', 'saguaro'];
@@ -242,7 +242,9 @@ export class Plants {
 
   /** Grow every kind that `d` tells of. */
   private *raise(d: PlantsDoc): Generator<void, void> {
-    for (const [i, b] of d.bushes.entries()) { this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }); yield; }
+    // (the library's saltbush twig is of its longest leaves; most of a bush is in tufts of small ones, as drawn here)
+    const twigs = (b: { form: string; brush?: BrushDoc }) => (b.brush && b.form !== 'saltbush' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined);
+    for (const [i, b] of d.bushes.entries()) { this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, wet: b.wet, fed: b.fed, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, twigs(b)); yield; }
     for (const [i, f] of d.flowers.entries()) { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); yield; }
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
@@ -259,7 +261,7 @@ export class Plants {
     this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 }, h: [0.6, 2.6], reach: 120 });
     yield;
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
-    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, b.brush && { doc: b.brush, cells: this.cells.get(b.brush.file)! }, true));
+    d.set?.kinds.forEach((b, i) => this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, twigs(b), true));
     yield;
     this.bedKinds = (d.garden?.kinds ?? []).map((b, i) => ((b as { gone?: boolean }).gone ? -1 : (this.kind(b.form, 211 + i * 19, b.leaf, b.bloom, { per: {}, h: b.h, wide: b.box ? undefined : 1, reach: b.box ? 420 : b.h[1] > 0.6 ? 260 : 170, box: b.box, face: b.face && { across: b.face.across, cells: this.cells.get(b.face.file)! } }, FLOWERS.includes(b.form) && b.bloom ? { form: b.form, colour: b.bloom, eye: [0.30, 0.17, 0.02], size: b.form === 'tulip' ? 0.055 : 0.05, h: b.h, leaf: b.leaf } : undefined, b.brush && b.form !== 'twigs' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined, true), this.kinds.length - 1)));
   }

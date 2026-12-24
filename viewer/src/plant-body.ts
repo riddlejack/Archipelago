@@ -90,6 +90,12 @@ export class Plant {
     this.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
   }
 
+  /** A bundle of stems that ends in flowers: a card whose colour changes from the stems' to the flowers' at `t0` to `t1` of its length. */
+  stems(foot: THREE.Vector3, axis: THREE.Vector3, wide: THREE.Vector3, cell: number, n: THREE.Vector3, stem: C3, head: C3, occ: number, t0: number, t1: number): void {
+    const rows = [0, t0, t1, 1].map((t, i) => [-1, 1].map((s) => this.vert(foot.x + axis.x * t + wide.x * s, foot.y + axis.y * t + wide.y * s, foot.z + axis.z * t + wide.z * s, n, ...onSheet(cell, s, t), i > 1 ? head : i ? stem : scale(stem, 0.4), occ * (0.2 + 0.8 * t))));
+    for (let i = 0; i < 3; i++) { const [a, b] = rows[i], [d, e] = rows[i + 1]; this.tri(a, b, e, a, e, d); }
+  }
+
   tube(path: THREE.Vector3[], r0: number, r1: number, sides: number, c: C3, occ: number, worn?: R): void {
     const t = new V(), a = new V(), b = new V(), n = new V(), base: number[][] = [];
     let streak: number[][] | undefined;

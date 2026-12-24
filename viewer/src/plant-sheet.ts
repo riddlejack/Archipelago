@@ -681,15 +681,17 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.beginPath(); g.moveTo(-l * 0.9, l * 0.25); g.bezierCurveTo(-l * 1.05, -l * 0.6, -l * 0.4, -l * 0.92, 0, -l * 0.78); g.bezierCurveTo(l * 0.4, -l * 0.92, l * 1.05, -l * 0.6, l * 0.9, l * 0.25); g.quadraticCurveTo(0, l * 0.9, -l * 0.9, l * 0.25); g.fill(); g.restore();
       }
       break;
-    case TASSEL: // small feathery heads on stalks of their own, not quite at one level: in each a bundle of slender florets, the hairs of their stamens standing out of them
-      for (const [x, y] of Array.from({ length: 38 }, (_, i) => { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 38); return [Math.cos(a) * q * 100, -152 + Math.sin(a) * q * 62 - (1 - q) * 18 + (r() - 0.5) * 16]; }).sort((p, q) => p[1] - q[1])) {
-        if (r() < 0.4) { g.strokeStyle = 'rgb(58,76,60)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(x * 0.3, y * 0.5, x, y); g.stroke(); }
-        over(x, y - 4, 24, 0.42);
-        const back = Math.min(1, (y + 240) / 130), lit = (0.72 + 0.30 * back) * (0.85 + r() * 0.3), lean = x / 130;
-        for (let k = 0; k < 10; k++) {
-          const a = lean + (r() - 0.5) * 2.6, l = 13 + r() * 11, v = lit * (88 + k * 6 + r() * 26), ex = x + Math.sin(a) * l, ey = y - Math.cos(a) * l;
-          g.strokeStyle = grey(v * (0.60 + 0.2 * r()), 0.02); g.lineWidth = 4; g.beginPath(); g.moveTo(x, y + 4); g.lineTo(x + (ex - x) * 0.6, y + (ey - y) * 0.6); g.stroke();
-          for (const b of [-0.6, 0, 0.6]) { g.strokeStyle = grey(v); g.lineWidth = 2.4; g.beginPath(); g.moveTo(x + (ex - x) * 0.55, y + (ey - y) * 0.55); g.lineTo(ex + Math.sin(a + b) * l * 0.4, Math.max(-252, ey - Math.cos(a + b) * l * 0.4)); g.stroke(); }
+    case TASSEL: // thin stems side by side, each ending in a tuft of slender florets that stand upright, close as the hairs of a brush: no two at one height, and daylight between them
+      for (let q = 0; q < 10; q++) {
+        const k = (q * 7) % 10, a = (k / 9 - 0.5) * 0.62 + (r() - 0.5) * 0.10, L = 186 + ((q * 0.618) % 1) * 46 + r() * 6, x0 = (k - 4.5) * 5, lit = 0.74 + ((q * 0.382) % 1) * 0.5;
+        const [ex, ey] = twig(x0, 0, a, L - 22, 2.1, 118 * lit, 0);
+        for (let t = 0.12; t < 0.9; t += 0.055) leaf(x0 + (ex - x0) * t, ey * t, a + (r() < 0.5 ? -1 : 1) * (0.35 + r() * 0.3), 20 + r() * 12, 1.4, lit * (92 + r() * 50), 0, 0.7, 1);
+        over(ex, ey - 6, 22, 0.62);
+        for (let n = 0; n < 15; n++) { // the outer ones lean away, those before stand lower
+          const u = (n * 0.618) % 1, s = (u - 0.5) * 2, front = n / 14, px = ex + s * 8 + (r() - 0.5) * 2, py = ey + front * 7 - (1 - s * s) * 5, l = 13 + r() * 8, b = a * 0.4 + s * 0.42 + (r() - 0.5) * 0.14, v = lit * (74 + front * 34 + r() * 44);
+          leaf(px, py, b, l, 2.0, v, 0, 0.35, 0.9);
+          const fx = px + Math.sin(b) * l * 0.92, fy = Math.max(-250, py - Math.cos(b) * l * 0.92);
+          g.strokeStyle = grey(Math.min(215, v * 1.35)); g.lineWidth = 1.3; for (const c of [-0.5, 0.5]) { g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx + Math.sin(b + c) * 3.4, Math.max(-252, fy - Math.cos(b + c) * 3.4)); g.stroke(); }
         }
       }
       break;
