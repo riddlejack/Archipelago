@@ -1669,7 +1669,7 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [{**p, "stands": [*spot, turn]} if p["is"] == "amphitheatre" else p for p in parts if not _grown(w, x, z, p)]  # (its clamp holes lie on the joints, and those are the page's)
+            told = [p for p in parts if not _grown(w, x, z, p)]
             if told:
                 M = moved(make(told, _away(w, x, z)), turn, spot)
                 out.join(M)
