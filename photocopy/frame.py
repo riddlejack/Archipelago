@@ -180,10 +180,13 @@ def forward(w, v: dict, most: float = 22.0) -> dict:
     return dict(v, x=round(float(x), 2), z=round(float(z), 2), y=round(float(eye[1]), 2))
 
 
-def whole(v: dict, top: np.ndarray) -> dict:
-    """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture."""
+def whole(v: dict, top: np.ndarray, tall: float = 0.0, wide: float = 0.0) -> dict:
+    """All of what one stands before, to the tip of its spire and a little sky over it: with the lens raised, and with a broader one where the foot would go out of the picture.
+    What stands far off comes nearer with a longer one, as whoever photographs a castle from the park below it does: it is `tall` and `wide` degrees large, and takes two fifths of the height."""
     up = math.degrees(math.atan2(top[1] - v["y"], math.hypot(top[0] - v["x"], top[2] - v["z"])))
     lens = v.get("lens", LENS)
+    if tall and (near := max(tall / .42, wide / (.72 * ASPECT), 22.0)) < lens - 4:
+        return dict(v, lens=round(near, 1), pitch=round(up - .32 * near, 1))
     if up <= v["pitch"] + .45 * lens:
         return v
     for lens in (lens, 48.0, 54.0, 60.0):

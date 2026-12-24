@@ -80,3 +80,10 @@ def test_no_spire_is_cut_off():
     up = np.degrees(np.arctan2(70 - 1.65, 80))
     assert up < v["pitch"] + .46 * v.get("lens", 48) and v["pitch"] - v.get("lens", 48) / 2 < 0  # its tip and its foot
     assert frame.whole(V, np.array([0, 20.0, -80.0])) == V
+
+
+def test_a_castle_across_the_park_comes_nearer():
+    v = frame.whole(dict(V, pitch=3.0), np.array([0, 60.0, -330.0]), tall=7.0, wide=18.0)
+    up = np.degrees(np.arctan2(60 - 1.65, 330))
+    assert v["lens"] == 22 and up < v["pitch"] + 11 and up - 7 > v["pitch"] - 11
+    assert "lens" not in frame.whole(V, np.array([0, 20.0, -50.0]), tall=21.0, wide=60.0)
