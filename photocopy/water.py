@@ -1648,6 +1648,12 @@ def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
     return out
 
 
+def _neighbours(q: dict, bodies: list, g) -> np.ndarray:
+    """Where water lies that stands a hand higher or lower than this one. It has a sheet of its own: this one, laid over it as well, would flood the banks between."""
+    others = [o["poly"].difference(q["poly"]) for o in bodies if o is not q and o.get("level") is not None and .05 < abs(o["level"] - q["level"]) < .35 and o["poly"].distance(q["poly"]) < 30]
+    return surface.rasterize([(p, 1) for p in others], g, all_touched=True) > 0
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `water`: a mesh for each lake and river, its colour and depth law, and a map for each ring."""
     wets, levels, seas = w.data.get("water_wet"), w.data.get("water_level"), w.data.get("water_sea")
@@ -1716,6 +1722,8 @@ def pack(w, out) -> dict | None:
             g = Grid(side * G.cell / 2, side, G.cx - G.half + (b + side / 2) * G.cell, G.cz - G.half + (a + side / 2) * G.cell)
             m = surface.rasterize([(q["poly"].buffer(30 if r == 0 else 0), 1) for q in qs], g, all_touched=runs and r == 1) > 0
             m &= wets[r][sl] if runs else wets[r][sl] & (np.abs(levels[r][sl] + _curve(g) - level) < .35)  # each ring took its level from its own survey
+            if not runs and r == 0:
+                m &= ~_neighbours(qs[0], bodies, g)
             if not m.any():
                 continue
             if colour is None:
@@ -1745,9 +1753,11 @@ def pack(w, out) -> dict | None:
             takes = [round(v + .11, 4) for v in takes]
             if muddy:  # behind a lock or a dam mud hangs in it: a white disc is lost from sight about a metre down
                 takes = [round(max(v, .9 * v / min(takes)), 4) for v in takes]
-        area = sum(q["poly"].area for q in qs)
+        area, still = sum(q["poly"].area for q in qs), 1.0
+        if all(q["id"].startswith("told/") and q["poly"].buffer(-10).is_empty for q in qs):  # a canal or tank in a garden, too narrow for any satellite: grey-green, its floor just to be seen where one looks steeply in, and out of the wind between its kerbs
+            back, takes, still = [.050, .057, .041], [3.6, 3.2, 4.1], .02
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
-                         back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])), 4)))
+                         back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])) * still, 4)))
         if qs[0].get("ice") is not None:
             meta[-1]["ice"] = round(qs[0]["ice"], 2)
         for r, sl, m in mine:

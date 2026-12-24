@@ -58,6 +58,7 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
       const which = cutUp(q, size[e], int(e * 57 + 7)).which, along = plain[e ? 0 : 1].add(plain[e === 2 ? 1 : 2].mul(0.77)); // (it runs along whichever of the two the wall has)
       return q.add(jag(along, steep && !e ? 5.5 : 1.9, which.mul(int(13)).add(int(e * 101 + 19))).mul(steep && !e ? 0.5 : 0.62).add([chip.x, chip.y, chip.z][e]).mul(lies[e])).toVar();
     });
+    const by = float(0).toVar(); // how near one of the great ones is
     const lay = (part: number, w: N) => {
       const small = part > 1, k = cutUp(B.mul(part), size[2], int(11)), i = cutUp(A.mul(part), size[0], k.at.mul(int(5)).add(int(1))), j = cutUp(U.mul(part), size[1], k.at.mul(int(5)).add(int(2)).add(i.at.mul(int(131))));
       // each block has weathered in its own way
@@ -66,9 +67,12 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
       [i, j, k].forEach((q, e) => {
         const its = chaos(q.which.mul(int(7)).add(int(e * 1009 + part)), e === 2 ? int(3) : k.at).toVar(), far = q.d.div(lies[e].mul(part)).toVar();
         // some stand open, more of them in one stretch of the wall than in the next, and none all the way
-        const holds = smoothstep(0, 0.12, its.sub(small ? 0.62 : 0.24).add(broad.r.sub(0.5).mul(0.9))).mul(smoothstep(steep && !e ? 0.16 : 0.26, steep && !e ? 0.32 : 0.44, coarse.a.mul(0.35).add(broad.b.mul(0.65)).add(its.mul(0.12)))).mul(smoothstep(0.85, 0.65, square[e])).mul(w).toVar();
-        const gape = its.mul(its).mul(small ? 0.035 : 0.09).add(small ? 0.008 : 0.018).mul(fine.g.mul(1.3).add(0.35)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
+        // (the small ones come in nests, along the great ones and where the rock is crushed, and there each ends at the next: one by one they were ticks of a pen)
+        const nest = small ? smoothstep(0.3, 0.8, by.add(smoothstep(0.56, 0.70, broad.r).mul(0.75))).toVar() : null;
+        const holds = (nest ? smoothstep(0, 0.2, nest) : smoothstep(0, 0.12, its.sub(0.24).add(broad.r.sub(0.5).mul(0.9))).mul(smoothstep(steep && !e ? 0.16 : 0.26, steep && !e ? 0.32 : 0.44, coarse.a.mul(0.35).add(broad.b.mul(0.65)).add(its.mul(0.12))))).mul(smoothstep(0.85, 0.65, square[e])).mul(w).toVar();
+        const gape = its.mul(its).mul(small ? 0.035 : 0.09).add(small ? 0.004 : 0.018).mul(fine.g.mul(1.3).add(0.35)).mul(nest ?? 1).add(small ? 1e-4 : 0).toVar(), wide = max(foot.mul(0.7), gape).toVar();
         const line = exp(far.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(holds).toVar();
+        if (!small) by.assign(max(by, exp(far.negate()).mul(smoothstep(0.03, 0.08, gape)).mul(holds)));
         tint.mulAssign(line.mul(0.72).oneMinus());
         open.mulAssign(line.mul(0.93).oneMinus().mul(exp(far.div(gape.mul(3.2).add(0.03)).negate()).mul(holds).mul(0.32).oneMinus()));
         const lip = max(gape.mul(2.6), foot.mul(1.2)).toVar();
@@ -120,9 +124,9 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
     const at = flat(p).toVar(), ax = flat(dx).toVar(), ay = flat(dy).toVar(), read = (m: number, over: number) => texture(noiseTexture(), at.div(m).add(over)).grad(ax.div(m), ay.div(m));
     const fine = read(0.61, 0.37).toVar(), rag = read(4.3, 0.13).toVar(), broad = read(37, 0.71).toVar(), course = cutUp(up, 2.6, int(29)).at.toVar(), chip = cutUp(up.add(fine.b.mul(0.3)), 0.37, int(37)).at.toVar();
     const jog = chaos(course, int(31)).sub(0.5).mul(0.34).add(rag.r.sub(0.5).mul(0.16)).add(chaos(chip, int(59)).sub(0.5).mul(0.075)).add(fine.r.sub(0.5).mul(0.05)).add(read(0.13, 0.59).g.sub(0.5).mul(0.007)).toVar(); // (it breaks in steps and corners: noise alone made a stain with a furry edge)
-    // From near (a pixel under some 3 cm) a joint is no black line: most are narrow, they close for some metres, and lie half full of rubble, here more and there less
-    const near = smoothstep(0.045, 0.02, foot).toVar(), shut = mix(float(1), smoothstep(0.36, 0.56, read(11, 0.23).g).mul(0.8).add(0.2), near).toVar();
-    const deep = mix(float(1), smoothstep(0.36, 0.62, read(1.7, 0.47).b).mul(0.75).add(0.25).mul(smoothstep(0.3, 0.75, lit)), near).toVar();
+    // From near (a pixel under some 3 cm) a joint is no black line: most are narrow, they close for some metres, and lie half full of rubble, here more and there less. But it runs on: shut and black by turns it was a chain of ink blots
+    const near = smoothstep(0.045, 0.02, foot).toVar(), shut = mix(float(1), smoothstep(0.36, 0.56, read(11, 0.23).g).mul(0.6).add(0.4), near).toVar();
+    const deep = mix(float(1), smoothstep(0.36, 0.62, read(1.7, 0.47).b).mul(0.4).add(0.6).mul(smoothstep(0.3, 0.75, lit)), near).toVar();
     [axes[0], axes[1]].forEach((v, e) => {
       const across = vec3(...(v as [number, number, number])), square = abs(dot(wall, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
       const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)), e ? 17 : 13, int(41 + e));
@@ -134,7 +138,7 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
       // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth, and from near one sees down it: only the inner third is black
       const out = far.div(wide).toVar(), turned = q.side.greaterThan(0);
       const side = mix(smoothstep(0.35, 0.95, out).mul(select(turned, float(0.45), float(0.14))), smoothstep(0.3, 1, out).mul(select(turned, float(0.72), float(0.34))), near).toVar();
-      tint.mulAssign(line.mul(side.negate().add(0.96)).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      tint.mulAssign(line.mul(side.negate().add(mix(float(0.96), float(0.84), near))).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
       open.mulAssign(line.mul(deep).mul(mix(float(0.97), side.oneMinus().mul(0.97), near)).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
       const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
       lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)))));

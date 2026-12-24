@@ -14,7 +14,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             right, back, left), `roof` {tall, hip, eave, of, colour}, or flat with a `parapet`; `cornice` [proud, tall] in the colour `trim`. `foot` metres
             of its walls go into the ground, for a slope. Say this first, and add only what makes the building itself: it is a dozen parts in one
     block   a box: `size` [across, up, deep], standing with the middle of its foot on `at` [x, y, z]; `top` 0.6 draws it in towards the top
-    prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block
+    prism   any outline `line` [[x, z], ...] raised from `foot` by `tall`; `top` as for a block; "walked": true if visitors go about on top of it,
+            as on the platform of a tomb (lay a patch of stone there too, so that they know it for pavement)
     round   a turned thing: `line` [[radius, height], ...] from the bottom up, round `at` [x, z]; `sweep` for a part of the round, `lobes` and `deep` for flutes
     dome    `wide` across and `tall`, on `at` [x, y, z]; "shape": round, pointed or onion
     column  `wide` at the foot, `tall`, with a base and a capital: "order" doric or corinthian
@@ -237,7 +238,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
     anywhere = {"of": among(*STUFF), "colour": colour}, {"stones": number(.05, 5.1), "turn": number(-360, 360), "times": times, "front": front}
     return anywhere, {
         "block": ({"size": several(size(), tall, size())}, {"at": at3, "top": number(0, 3)}),
-        "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3)}),
+        "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3), "walked": among(True, False)}),
         "round": ({"line": line(several(number(0, WIDE), up), 2, 60)}, {"at": at2, "sweep": number(5, 360), "lobes": number(3, 96, True), "deep": number(0, .5)}),
         "dome": ({"wide": size(), "tall": tall}, {"at": at3, "shape": among("round", "pointed", "onion")}),
         "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "corinthian")}),
@@ -1039,6 +1040,12 @@ def floors(w) -> None:
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
         for p in t["parts"]:
+            if p["is"] == "prism" and p.get("walked"):  # the ground itself comes up inside it, to carry people: a step in from its edge, or its slope would show outside
+                line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])]).buffer(-1.0 - g.cell)
+                if not line.is_empty:
+                    up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
+                    on = _raster([(line, 1)], g)
+                    up[on] = np.maximum(up[on], _base(w, x, z) + float(p.get("foot", 0)) + float(p["tall"]) - .06)
             if p["is"] == "amphitheatre" and (hole := arena.pit(p)):  # the cellars under the sand lie open
                 line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in hole[0])])
                 pits.append((line, _base(w, x, z) - hole[1]))
@@ -1048,7 +1055,8 @@ def floors(w) -> None:
         n = np.cross(B - A, C - A)
         area = np.linalg.norm(n, axis=1) / 2
         level = np.abs(n[:, 1]) > 1.94 * area
-        flat = level & (area > 1.5)
+        rim = np.linalg.norm(B - A, axis=1) + np.linalg.norm(C - B, axis=1) + np.linalg.norm(A - C, axis=1)
+        flat = level & (area > 1.5) & (2 * area > .1 * rim)  # (the foot of a thin facing, however long, is no floor)
         cut = lambda which: [(shapely.Polygon(q[:, [0, 2]]), float(q[:, 1].min())) for q in np.stack([A, B, C], 1)[which]]
         if flat.any():
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
@@ -1099,6 +1107,41 @@ def floors(w) -> None:
         low[at] = y
     if low is not None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
+
+
+def hems(w) -> None:
+    """Where a floor that a thing brings lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and
+    the wall. No street or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too
+    broad. `paving` asks for it, so this comes before the streets are laid, and `floors` after."""
+    from .earth import No
+    g, by, w.data["hems"] = w.grids[0], {}, []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, (w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), float(w.height(x, z)[0])), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue
+        if not len(M.T):
+            continue
+        q = np.asarray(M.P, float)[np.asarray(M.T)]
+        n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        area, longest = np.linalg.norm(n, axis=1) / 2, np.linalg.norm(q - np.roll(q, 1, 1), axis=2).max(1)
+        for f in q[(np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5) & (2 * area > longest)]:  # level, and not as slim as a sill
+            by.setdefault((round(x, 2), round(z, 2), round(float(f[:, 1].min()), 1)), []).append(shapely.Polygon(f[:, [0, 2]]).buffer(.01))
+    ground = w.ground[0]
+    for (*_, y), q in by.items():
+        if (floor := shapely.union_all(q)).area < 20:
+            continue
+        for part in getattr(floor, "geoms", [floor]):
+            in_ = shapely.get_coordinates(shapely.segmentize(part.buffer(-1.5).boundary, 2.))
+            if not len(in_) or abs(np.median(g.sample(ground, in_[:, 0], in_[:, 1])) - y) > 1.5:
+                continue  # a cellar's, or a storey's
+            at = shapely.get_coordinates(shapely.segmentize(part.buffer(3).boundary, 2.))
+            at = at[g.sample(ground, at[:, 0], at[:, 1]) > y + 2.5]
+            if len(at) > 2:
+                w.data["hems"].append(part.buffer(2.2, join_style="mitre").intersection(shapely.union_all(shapely.buffer(shapely.points(at), 5.5))))
 
 
 def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None = None, seed: int = 0) -> None:
