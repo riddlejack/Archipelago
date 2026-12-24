@@ -135,8 +135,14 @@ def _primitive(u, v, y, box):
         k = r < max(0.3, 1.5 * _mid(r))
         if k.sum() < 8:
             break
-    if 0.04 < math.hypot(p[0], p[1]) < 1.6:
-        offer(_cost(y - A @ p) + 0.02, SHED, [tuple(p)])
+    if 0.04 < (steep := math.hypot(p[0], p[1])) < 1.6:
+        # (carpenters lay a roof along the walls: one that falls askew has to explain a good deal more)
+        askew = min(abs(p[0]), abs(p[1])) / steep > .12
+        for i in (0, 1) if askew else ():
+            q = np.polyfit((u, v)[i][k], y[k], 1)
+            if 0.04 < abs(q[0]) < 1.6:
+                offer(_cost(y - np.polyval(q, (u, v)[i])) + 0.02, SHED, [(q[0], 0, q[1]) if i == 0 else (0, q[0], q[1])])
+        offer(_cost(y - A @ p) + (0.10 if askew else 0.02), SHED, [tuple(p)])
     for axis, (w, w0, w1) in enumerate(((v, v0, v1), (u, u0, u1))):
         W = w1 - w0
         if W < 3:
@@ -227,6 +233,18 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
     pick = np.arange(len(y)) if len(y) < 420 else np.random.default_rng(1).choice(len(y), 420, replace=False)
     out: list = []
     _tree(u[pick], v[pick], y[pick].astype(float), box, corners, 5, out, [9])
+    if corners and poly.area > 90 and abs((way := wings(poly))[0] - ang) < 1e-3:  # or, wing by wing as the walls stand: greedy cuts lose their way in a house with many
+        U, V, Y = u[pick], v[pick], y[pick].astype(float)
+        dear = lambda parts: sum(_cost(Y[k] - np.min([a * U[k] + b * V[k] + c for a, b, c in planes], 0)) * k.sum() for (u0, v0, u1, v1), _, planes in parts
+                                 if (k := (U >= u0) & (U <= u1) & (V >= v0) & (V <= v1)).any())
+        hall, taken = [], np.zeros(len(Y), bool)
+        for q in way[1]:
+            k = (U >= q[0]) & (U <= q[2]) & (V >= q[1]) & (V <= q[3]) & ~taken
+            taken |= k
+            if k.sum() > 13 and min(q[2] - q[0], q[3] - q[1]) > 2:
+                hall.append((q, *_primitive(U[k], V[k], Y[k], q)[1:]))
+        if len(hall) > 1 and taken.sum() > .9 * len(Y) and sum((q[2] - q[0]) * (q[3] - q[1]) for q, *_ in hall) > .93 * poly.area and dear(hall) < dear(out) + .02 * len(Y):
+            out = hall
     out = _join(out)
     blocks = []
     for pieces, kind, planes in out:

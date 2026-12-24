@@ -136,13 +136,15 @@ export class People {
   private readonly second: Level;
   private readonly shades: Level[];
   private readonly maps: SunMaps | null;
-  private readonly contact: THREE.InstancedBufferGeometry;
+  /** the dark under the shoes: of the near and the middle ones, and of those far off */
+  private readonly contacts: { geo: THREE.InstancedBufferGeometry; of: Level; lean: THREE.InstancedBufferAttribute }[];
   /** the bodies alone, without the dark under their shoes */
   get bodies(): THREE.Object3D[] { return [...this.levels, this.second, ...this.robes].map((l) => l.mesh); }
   /** how the ground rises to the east and to the south under each of them, which the dark under the shoes lies on */
-  private readonly lean: THREE.InstancedBufferAttribute;
   /** how high the ground is, for those who come with one */
   ground: ((x: number, z: number) => number) | null = null;
+  /** how high the grass about somebody's shoes is, metres: the dark under them lies on it and not in it */
+  turf: ((x: number, z: number) => number) | null = null;
   private readonly clock = uniform(0).setGroup(renderGroup);
   private readonly frustum = new THREE.Frustum();
   private readonly m = new THREE.Matrix4();
@@ -158,11 +160,11 @@ export class People {
   private told = false;
 
   /** `kit`: heads and hands, from `loadKit`; `place`: the air and the kinds of people there are (or 0 deep winter .. 1 high summer, and anybody); `spots`: what they may be found doing. */
-  constructor(_sky: Sky, kit: Kit, place: Place | number = 0.6, private readonly spots: readonly Worn[] = []) {
+  constructor(private readonly sky: Sky, kit: Kit, place: Place | number = 0.6, private readonly spots: readonly Worn[] = []) {
     this.place = typeof place === 'number' ? anyplace(place * 34 - 6) : place;
     this.looksTex = new THREE.DataTexture(this.looks, LOOK_TEXELS, MOST, THREE.RGBAFormat, THREE.FloatType);
     this.looksTex.needsUpdate = true;
-    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots), this.room(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain, snow: this.snow };
+    const shapes = (this.shapes = new Shapes(kit, this.wanted(spots), this.room(spots))), T = { kit, shapes: shapes.texture, poses: this.poses.texture, looks: this.looksTex, clock: this.clock, rain: this.rain, snow: this.snow, sun: sky?.sunDir };
     const make = (base: THREE.BufferGeometry, cap: number, material: THREE.Material, name: string, casts: boolean): Level => {
       const geo = new THREE.InstancedBufferGeometry();
       geo.index = base.index;
@@ -185,7 +187,7 @@ export class People {
     this.robes = shapes.robes.map((base, i) => make(base, i ? SECOND : CAP[0], this.levels[0].mesh.material as THREE.Material, ['robes near', 'robes close by'][i], false));
     this.second = make(shapes.close, SECOND, this.levels[0].mesh.material as THREE.Material, 'people close by', false);
     // the shadows of the near and the middle ones, and of those just out of view: the middle shape where a pixel of the map is a finger's breadth, further off the far one, once for each of the sun's maps they fall into (sun-maps.ts)
-    const maps = _sky?.sun.shadow as unknown;
+    const maps = sky?.sun.shadow as unknown;
     this.maps = maps instanceof SunMaps ? maps : null;
     this.brollies.push({ geo: this.levels[2].geo, dry: shapes.dry });
     this.shades = [[FOR_FIRST, ...(this.maps ? [] : [MOVE_THIRD])], [FOR_SECOND], [MOVE_THIRD], ...(this.maps && !CROWD_WHOLE ? [[FOR_FIRST]] : [])].map((on, i) => {
@@ -207,19 +209,23 @@ export class People {
       this.group.add(mesh);
       return { mesh, geo, a: at[0].array as Float32Array, b: at[1].array as Float32Array, c: at[2].array as Float32Array, t: at[3].array as Float32Array, m: at[4].array as Float32Array, at, n: 0, cast: 0 };
     });
-    // the dark under the shoes, for the near and the middle ones that are in view
-    const g = (this.contact = new THREE.InstancedBufferGeometry()), mid = this.levels[1];
-    g.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5], 3));
-    g.setIndex([0, 2, 1, 0, 3, 2]);
-    ['pa', 'pb', 'pc'].forEach((k, i) => g.setAttribute(k, mid.at[i]));
-    this.lean = new THREE.InstancedBufferAttribute(new Float32Array((mid.a.length / 4) * 2), 2).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
-    g.setAttribute('lean', this.lean);
-    g.instanceCount = 0;
-    const soft = new THREE.Mesh(g, contactMaterial(T));
-    soft.name = 'people contact';
-    soft.frustumCulled = false;
-    soft.renderOrder = 2;
-    this.group.add(soft, this.clear.mesh);
+    // the dark under the shoes, for everybody in view
+    const under = contactMaterial(T);
+    this.contacts = [this.levels[1], this.levels[2]].map((of, i) => {
+      const geo = new THREE.InstancedBufferGeometry(), lean = new THREE.InstancedBufferAttribute(new Float32Array((of.a.length / 4) * 3), 3).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute;
+      geo.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, 0, -0.5, 0.5, 0, -0.5, 0.5, 0, 0.5, -0.5, 0, 0.5], 3));
+      geo.setIndex([0, 2, 1, 0, 3, 2]);
+      ['pa', 'pb', 'pc'].forEach((k, j) => geo.setAttribute(k, of.at[j]));
+      geo.setAttribute('lean', lean);
+      geo.instanceCount = 0;
+      const soft = new THREE.Mesh(geo, under);
+      soft.name = i ? 'people contact, far off' : 'people contact';
+      soft.frustumCulled = false;
+      soft.renderOrder = 2;
+      this.group.add(soft);
+      return { geo, of, lean };
+    });
+    this.group.add(this.clear.mesh);
   }
 
   /** The shapes a crowd here is likely to have on, those of most of them first. */
@@ -528,11 +534,15 @@ export class People {
     for (const r of this.robes) r.n = 0;
     this.clear.begin();
     for (const s of this.shades) s.n = 0;
+    // how much broader they are for the sun than for the eye: half a pixel of the map, and from 12 m on what makes up for a shadow lying so flat to the eye
+    // that a leg's is a quarter of a pixel high and the body's stands apart from the shoes
+    const day = (this.sky?.sunDir.value.y ?? 0) > 0, stout = this.shades.map((_, i) => !day ? 0 : Math.min(0.1, smooth(0.03, 0.06, this.maps?.texels[i % 3] ?? 0) * 0.6 * (this.maps?.texels[i % 3] ?? 0)));
     const shade = (p: PersonAt, inside: boolean): void => {
       const on = this.maps ? this.maps.stands(p.x, p.y, p.z, 2) : 1;
       // in the first map only those close by have the middle shape: in a crowd they are the most expensive thing there is
       const plain = this.shades.length > 3 && Math.hypot(p.x - e.x, p.z - e.z) > CAST_WELL * zoom;
-      this.shades.forEach((s, i) => { if ((i === 3 ? plain && on & 1 : !(plain && i === 0) && on & (1 << i)) && s.n < s.a.length / 4) this.put(s, s.n++, p, time, inside); });
+      const broad = day ? 0.12 * smooth(12, 40, Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) / zoom) : 0;
+      this.shades.forEach((s, i) => { if ((i === 3 ? plain && on & 1 : !(plain && i === 0) && on & (1 << i)) && s.n < s.a.length / 4) { this.put(s, s.n++, p, time, inside); s.t[s.n * 3 - 1] = Math.max(stout[i], broad); } });
     };
     // of more than can be drawn at their best, the nearest are; and a face, or whoever stands up among those who sit, counts for more than the back of a head
     const rank = (p: PersonAt, d: number): number => { const to = (Math.sin(p.yaw) * (e.x - p.x) + Math.cos(p.yaw) * (e.z - p.z)) / (d || 1); return d < 2.5 ? d : d * (to > 0.15 ? 0.6 : p.thick && !p.act?.startsWith('sit') ? 0.65 : 1.1); };
@@ -562,17 +572,19 @@ export class People {
     const seenOnes = later.length;
     for (let i = 0; i < seenOnes && mid.cast < mid.a.length / 4; i++) this.put(mid, mid.cast++, later[i], time, true);
     far.cast = far.n;
-    this.contact.instanceCount = mid.cast;
-    const { ground } = this, slope = this.lean.array as Float32Array;
-    if (ground && mid.cast) {
-      for (let i = 0; i < mid.cast; i++) {
-        const x = mid.a[i * 4], y = mid.a[i * 4 + 1], z = mid.a[i * 4 + 2], R = 0.4;
+    const { ground, turf } = this;
+    for (const { geo, of, lean } of this.contacts) {
+      const n = (geo.instanceCount = of.cast), to = lean.array as Float32Array, at = of.a;
+      if (!n) continue;
+      for (let i = 0; i < n; i++) {
+        const x = at[i * 4], y = at[i * 4 + 1], z = at[i * 4 + 2], R = 0.4;
         let u = 0, v = 0;
         // far off it is too small to be seen lying askew; and who is up on something stands level
-        if (Math.hypot(x - e.x, z - e.z) < 40 * zoom && Math.abs(ground(x, z) - y) < 0.1) { u = (ground(x + R, z) - ground(x - R, z)) / (2 * R); v = (ground(x, z + R) - ground(x, z - R)) / (2 * R); if (Math.abs(u) > 0.7 || Math.abs(v) > 0.7) u = v = 0; }
-        slope[i * 2] = u; slope[i * 2 + 1] = v;
+        if (ground && Math.hypot(x - e.x, z - e.z) < 40 * zoom && Math.abs(ground(x, z) - y) < 0.1) { u = (ground(x + R, z) - ground(x - R, z)) / (2 * R); v = (ground(x, z + R) - ground(x, z - R)) / (2 * R); if (Math.abs(u) > 0.7 || Math.abs(v) > 0.7) u = v = 0; }
+        const lawn = turf ? turf(x, z) : 0;
+        to[i * 3] = u; to[i * 3 + 1] = v; to[i * 3 + 2] = lawn && ground && Math.abs(ground(x, z) - y) < 0.1 ? lawn : 0;
       }
-      this.lean.clearUpdateRanges(); this.lean.addUpdateRange(0, mid.cast * 2); this.lean.needsUpdate = true;
+      lean.clearUpdateRanges(); lean.addUpdateRange(0, n * 3); lean.needsUpdate = true;
     }
     for (const s of this.shades) s.cast = s.n;
     for (const L of [...this.levels, this.second, ...this.robes, ...this.shades]) {

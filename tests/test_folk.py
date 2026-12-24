@@ -406,3 +406,13 @@ def test_broad_steps_are_sat_on():
     folk_spots.treads(SimpleNamespace(w=w), S, p, None, None)
     (s,) = S.best()
     assert 60 < s["n"] < 110 and s["hours"] in p.clock and len(s["flight"]) == 5, "Times Square's are full when it is"
+
+
+def test_visitors_go_up_on_the_terraces_of_an_altar_and_nobody_walks_about_inside_them():
+    from photocopy import crush, kit, things
+    altar = {"is": "altar", "of": "marble", "colour": "#d6d1c5", "rings": [[20, 2.0], [15, 2.0]], "stairs": [[0, 6.6], [90, 4]]}
+    flat = lambda x, z: np.zeros(np.shape(x))
+    full = things.in_the_way(things.make(things.check([altar])), flat)
+    assert any(np.hypot(x, z) < 2 and r > 12 for x, z, r in full)  # stone all through
+    court = [{"is": "wall", "of": "brick", "colour": "#867d70", "from": a, "to": b, "tall": 3, "thick": .4} for a, b in zip([[-9, -9], [9, -9], [9, 9], [-9, 9]], [[9, -9], [9, 9], [-9, 9], [-9, -9]])]
+    assert not any(np.hypot(x, z) < 4 for x, z, _ in things.in_the_way(things.make(things.check(court)), flat))  # but not a court under the sky

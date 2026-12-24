@@ -1743,6 +1743,7 @@ def skin(w, log=None) -> None:
         w.data["blocks"] = True
     elif rock.whole:  # (nor is it to be cut in blocks near by)
         w.data["blocks"] = True
+    tiles += livingrock.tiles(w, rock, tint, _room(w), worn=True)
     if w.data.get("bigwalls"):
         tiles = [(bigwall.tuck(w, at).astype(at.dtype), *rest) for at, *rest in tiles]
     if w.data.get("upright") and not w.data.get("column") and b >= .5:

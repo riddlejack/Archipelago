@@ -212,6 +212,31 @@ def _famed(peaks: list, f) -> np.ndarray:
     return v
 
 
+def _towers(w) -> np.ndarray:
+    """The rocks that stand up like towers, x y z and how high over their feet: a summit with a name and steep ground falling away on nearly all its sides (Meteora, Monument Valley)."""
+    out = []
+    for p in w.data.get("peaks") or []:
+        if math.hypot(p["x"], p["z"]) < 4000:
+            a = np.arange(0, 2 * np.pi, np.pi / 6)
+            foot = np.min([w.height(p["x"] + d * np.sin(a), p["z"] - d * np.cos(a)) for d in (90, 150, 210)], 0)
+            if (high := p["y"] - float(np.quantile(foot, .75))) > 40:
+                out.append((p["x"], p["y"], p["z"], high))
+    return np.array(out).reshape(-1, 4)
+
+
+def _rocks(f, towers: np.ndarray) -> np.ndarray:
+    """How many of them each look holds, by the degrees they rise."""
+    v = np.zeros(len(f.az))
+    if not len(towers):
+        return v
+    d = np.hypot(towers[:, 0] - f.eye[0], towers[:, 2] - f.eye[2])
+    m = (d > 120) & (d < 3500)
+    m[m] = f.sees(towers[m][:, :3] - (0, 3, 0), .4)
+    for (x, _, z, high), far in zip(towers[m], d[m]):
+        v += min(math.degrees(math.atan2(high, far)) / 5, 1.6) * np.clip((36 - _between(f.az, math.degrees(math.atan2(x - f.eye[0], f.eye[2] - z)))) / 12, 0, 1)
+    return 1 - np.exp(-v / 1.4)
+
+
 def _horn(f, wall: np.ndarray) -> np.ndarray:
     """A mountain that stands up by itself, by where it is looked at: the Matterhorn over Zermatt, to which every first view there had its back.
     A far top counts by how high it stands and by how many degrees it rises above the dips on both its sides."""
@@ -573,6 +598,13 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
     return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
 
 
+def _barred(f, yaw: float, near: float) -> float:
+    """How far a house or a wall right before the eye stands across the middle of a look, 0 to 1: a cottage under Chartres hid all of the cathedral but its spires."""
+    m = np.abs((f.az - yaw + 180) % 360 - 180) < 15
+    up = f.elev[np.ix_(m, (f.d > 3) & (f.d < near))]
+    return float(np.clip((np.median(up.max(1)) - 3) / 10, 0, 1)) if up.size else 0.0
+
+
 def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> list[tuple]:
     """Looks at what a place is known by: something with a name that stands far above the houses about it, or a church or a castle, from as far off as one
     steps back to take it in. Whoever gave its very spot has asked for it, so it goes before all else there."""
@@ -644,8 +676,9 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             if seen < .6:
                 continue
             up, down = (math.degrees(math.atan2(foot + h * k - q.eye[1], d)) for k in (1, 0))
-            v = 1.5 * seen + 1.0 * math.exp(-((up - 30) / 13) ** 2) - .3 * math.hypot(x, z) / reach
-            v += .9 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            v = 1.5 * seen + 1.0 * math.exp(-(max(abs(up - 32) - 9, 0) / 11) ** 2) - .3 * math.hypot(x, z) / reach
+            v += 1.3 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
+            v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d))
             v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
@@ -961,6 +994,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
+    towers = _towers(w)
     famous = [p for p in w.data.get("peaks") or [] if p.get("known", 0) >= FAMED]
     if not len(P) and not decks and not len(signs) or (w.data.get("overlook") or {}).get("bay"):  # (Ha Long's one dry spot within reach was the wood on top of an island)
         decks = {(x, z): y for x, z, y in _afloat(w, reach)}
@@ -969,7 +1003,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         stood.append((x, z, f))
         az, sky = f.az, f.skyline
         v = v - .45 * math.hypot(x, z) / reach - .5 * min(abs(float(w.height(x, z)[0])) / 80, 1)  # still the place that was asked for
-        v = v + 1.2 * _city(f, walls) + _famed(famous, f)
+        v = v + 1.2 * _city(f, walls) + _famed(famous, f) + 1.7 * _rocks(f, towers)
         if castle and (k := castle(x, z, f))[0] <= .3:  # out of its own windows
             v = v - 1
         elif castle:  # a great view with the castle in it is the best there is
@@ -994,6 +1028,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
+    fronts = w.data["fronts"] = {}  # what is seen whole from there: its top, how many degrees high and wide it is
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     hung = _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
@@ -1030,6 +1065,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             one = frame.forward(w, one)
             if (x, z) in tops:
                 one = frame.whole(one, *tops[x, z])
+                fronts[one["x"], one["z"]] = tops[x, z]
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))
