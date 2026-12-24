@@ -168,7 +168,11 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); told.fill(1, j * n + a, j * n + e + 1); });
       if (r === 0) fill(q.p, H, 1024, (j, a, e) => { low.fill(CUT.has(w) && (c === GRASS || c === PITCH) ? 254 : 0, j * 1024 + a, j * 1024 + e + 1); });
     }
-    if (r === 0 && yard && !dry && !earthen) for (let o = 0; o < k.length; o++) if (k[o] === SCRUB && !told[o] && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown) k[o] = GRASS;
+    if (r === 0 && yard && !dry && !earthen) {
+      // (an old suburb is all crowns from above, and the coarse cover calls it a forest; under them lie lawns, and the trees stand as many as the satellite sees leaves, none of them on a sidewalk)
+      const road = plot.living === 'suburb' && laid ? distance((o) => laid.of[(o >> 10) * 4096 + (o & 1023) * 2] !== 255, 1024, 1, 16) : null;
+      for (let o = 0; o < k.length; o++) if ((k[o] === SCRUB || k[o] === FOREST) && !told[o]) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (yard[q] < mown || (road && road[q] < 14)) { k[o] = GRASS; low[q] = 254; } }
+    }
     if (r === 0) for (let o = 0; o < k.length; o++) if (k[o] === GRASS && !told[o] && (cover[o] === PAVING + 1 || (yard && yard[(o >> 12) * 1024 + ((o & 2047) >> 1)] < mown))) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 254;
 
     // ---- steep ground sheds its soil; snow lies where it was seen in a month cold enough
