@@ -772,8 +772,7 @@ def _trees(w: World):
                 H, share = _leaves(w, r)
                 h, mask = np.where(flown, h, H), np.where(flown, mask, np.where(built[r], 0, share))
         if r:
-            mask = mask & ~_downtown(w, g, h, quarter)
-            far[r] = h, np.where(g0.contains(*g.centres()), 0, mask).astype(np.float32)
+            far[r] = h, np.where(g0.contains(*g.centres()) | _downtown(w, g, h, quarter), 0, mask).astype(np.float32)  # (a share of it, past the survey's edge)
             continue
         T = trees.from_canopy(g, h, mask, 2.6)
         measured += len(T)
