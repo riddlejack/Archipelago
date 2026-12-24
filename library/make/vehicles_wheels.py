@@ -34,7 +34,7 @@ def tyre(rim, w, seg, near):
     mid = r0 + (h - r0) * .5
     if near:
         prof = [(r0 - .004, -.020), (r0 + .003, -.0085), (r0 + .010, -.0050), (r0 + .0135, -.0075), (mid, -.0008), (h - .034, -.0020), (h - .026, -.0052), (h - .0245, -.0088), (h - .012, -.0135), (h - .0035, -.0215), (h - .0002, -.034)]
-        for c in (.31, .50, .69):  # grooves round the tread
+        for c in (.36, .64):  # grooves round the tread
             x = -w * c
             prof += [(h, x + .0055), (h - .007, x + .004), (h - .007, x - .004), (h, x - .0055)]
         prof += [(h - .0002, -w + .034), (h - .012, -w + .0135)]
@@ -90,12 +90,12 @@ def make(name):
     import vehicles as V
     s = WHEELS[name]; w = .215 * s.get("wide", 1); levels = []
     for lod in (2, 1):
-        near = lod == 2; seg = 64 if near else 36; fine = 56 if near else 28; rr = s["rim"] * R
+        near = lod == 2; seg = 56 if near else 32; fine = 40 if near else 24; rr = s["rim"] * R
         parts = [(tyre(s["rim"], w, seg, near), "rubber")]
         tint = s["tint"]
         # the flange is bright and the barrel behind it, full of brake dust, is not
         flange = [(rr + .003, -.008), (rr + .003, -.004), (rr - .003, -.002), (rr - .009, -.0045), (rr - .012, -.016), (rr - .006, -.018)] if near else [(rr + .003, -.008), (rr - .001, -.002), (rr - .011, -.010), (rr - .006, -.018)]
-        parts.append((lathe(flange, seg if near else fine), "alloy" if s.get("cut") or name == "w_aero" else tint))
+        parts.append((lathe(flange, seg), "alloy" if s.get("cut") or name == "w_aero" else tint))
         barrel = [(rr - .011, -.014), (rr - .017, -.05), (rr - .030, -.085), (rr - .024, -w + .02), (rr - .004, -w + .015), (rr - .004, -.014)]
         parts.append((lathe(barrel if near else [barrel[i] for i in (0, 2, 3, 4, 5)], fine), "steel" if tint != "white" else tint))
         if s.get("n"):
@@ -129,7 +129,7 @@ def make(name):
         for m, mat in parts:
             q = m.to_mesh(); v = np.asarray(q.vert_properties, float)[:, :3]; p = v[np.asarray(q.tri_verts)]
             e = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]); a = np.linalg.norm(e, axis=1); ok = a > 1e-11
-            if mat != "rubber":  # nobody sees the back of a wheel but from under the car
+            if mat not in ("rubber", "under"):  # nobody sees the back of a wheel but from under the car
                 ok &= e[:, 0] > -.2 * a
             p, e, a = p[ok], e[ok], a[ok]
             n = V.creased(p, e / a[:, None], a, limit=.80)

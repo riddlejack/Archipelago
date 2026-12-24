@@ -51,6 +51,9 @@ def hollow(k: Build, d):
     lo = k.tag(M.cube((3, roof - floor, f - r)).translate((-1.5, floor, r)), "trim")
     hi = k.tag(M.cube((3, 3, f - r)).translate((-1.5, roof, r)), "liner")
     inn = (s ^ lo)
+    if max(k.b.axles) < k.b.zf:  # the footwell keeps clear of the wheels, or one looks through an arch into the cabin
+        for z in k.b.axles:
+            inn = inn - k.tag(M.cylinder(3, k.b.arch + .03, k.b.arch + .03, 24 if k.lod == NEAR else 12, True).rotate((0, 90, 0)).translate((0, k.b.wheel[0] - k.b.arch_drop, z)), "trim")
     k.pieces = [[m - inn, q] for m, q in k.pieces]
     s2 = k.tag(k.skin.solid(max(300, k.n // 6), level=-.042), "liner", True)
     k.pieces = [[m - (s2 ^ hi), q] for m, q in k.pieces]
@@ -103,7 +106,7 @@ def patches(k: Build, d):
         c = shape(p, r)
         if k.lod == FAR and (mat in ("paint", "seam") or c.area() < .06) or k.speck and mat != "paint2" or k.lod < NEAR and c.area() < .003:
             continue
-        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .3), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3))[frame](c)
+        cut = dict(side=lambda c: side(c, .45), top=lambda c: above(c, d.belt_y - .3), roof=lambda c: above(c, d.high - .16), nose=lambda c: k.nose(c, .3), tail=lambda c: k.back(c, .3))[frame](c)
         k.flush(cut, mat) if not deep else k.sink(cut, mat, deep)
 
 
@@ -160,7 +163,7 @@ def lamps(k: Build, d):
     for g in d.lamps:
         W = k.nose if g["at"] == "nose" else k.back
         c = shape(g["p"], g.get("r", .015))
-        cut = W(c, .5, .12)
+        cut = W(c, g.get("reach", .5), .12)  # round a tight corner a deep cut would run through itself
         rear = g["at"] == "tail"
         if g.get("flank"):  # round the corner, where the bumper's own direction no longer reaches
             cut = cut + side(poly(g["flank"], g.get("r", .015)), .55)
@@ -168,7 +171,7 @@ def lamps(k: Build, d):
         if k.lod == FAR:
             k.flush(cut, "tail" if rear else "reflector"); continue
         deep = g.get("deep", .070 if not rear else .024)
-        inside = g.get("mat", "steel" if not rear else "tail")
+        inside = g.get("mat", "tail" if rear else "gloss" if d.year > 2012 else "steel")  # black, since lamps are small and clear
         if k.lod == MID:
             k.flush(cut, inside)
             for mat, pts, w, *o in g.get("lines", []):
@@ -241,7 +244,7 @@ def mirrors(k: Build, d):
     if not d.mirror or k.speck:
         return
     z, y, *o = d.mirror
-    w, h, t = o[0] if o else (.250, .165, .125) if d.year > 2004 else (.230, .140, .105); mat = o[1] if len(o) > 1 else "paint"; reach = o[2] if len(o) > 2 else .045
+    w, h, t = o[0] if o else (.240, .152, .112) if d.year > 2004 else (.230, .140, .105); mat = o[1] if len(o) > 1 else "paint"; reach = o[2] if len(o) > 2 else .045
     yb = y - .03
     x = k.b.w0
     for q in (y,):
@@ -264,11 +267,11 @@ def mirrors(k: Build, d):
     back = box(w - .035, h - .035, .02, 0, at=(0, 0, -t / 2))
     turn = lambda m: m.rotate((0, -7, 0)).translate((cx, y, z))
     if mat == "paint" and d.year > 2004:  # its foot is bare plastic, as most are
-        cut = box(1, .2, 1, at=(0, -h * .27 - .1, 0)).rotate((0, 0, -4))
+        cut = box(1, .2, 1, at=(0, -h * .20 - .1, 0))
         k.half.append(k.tag(turn(head ^ cut), "plastic") - k.tag(turn(back), "plastic")); head = head - cut
     k.half.append(k.tag(turn(head), mat) - k.tag(turn(back), "plastic"))
     k.half.append(k.tag(turn(box(w - .038, h - .038, .004, at=(0, 0, -t / 2 + .009))), "mirror"))
-    k.add(M.batch_hull([box(.02, .05, .09, at=(x - .012, y - h * .42, z + .015)), box(.03, .035, .06, at=(x + reach + .03, y - h * .34, z))]), "plastic")
+    k.add(M.batch_hull([box(.02, .05, .09, at=(x - .012, y - h * .42, z + .015)), box(.03, .02, .05, at=(x + reach + .02, y - h * .32, z + .01))]), "plastic")
 
 
 def cabin(k: Build, d):
@@ -398,6 +401,41 @@ def design(**k):
            modern=True, trimmed=None, belt_y=.8, wall=.3, nose_y=.5, tail_y=.6, plates=(.42, .7), sign=None, driver=None, wheels=["w_five"], high=1.45, liner=1.15)
     d.__dict__.update(k)
     return d
+
+
+def emblem(k, y, r, form="disc", rear=False, mat="chrome"):
+    """A maker's badge that is no maker's: a plain disc, two dashes, a square or a hexagon where one looks for one."""
+    if k.lod != NEAR:
+        return []
+    s, b = -1 if rear else 1, k.b
+    z0, z1 = (_deep(b, 0, y + e * r * .5, s) for e in (-1, 1))
+    lean, z = np.degrees(np.arctan2(z0 - z1, r)), max(_deep(b, 0, y, s), (z0 + z1) / 2)
+    if form == "ring":  # a square with round corners
+        out = poly([(-r * .85, -r * .85), (r * .85, -r * .85), (r * .85, r * .85), (-r * .85, r * .85)], r * .45); parts = [(out - out.offset(-r * .24, RND, quality=20), .007)]
+    elif form == "bar":  # two dashes
+        parts = [(CS.square((r * 1.9, r * .30), True).translate((0, e * r * .30)), .006) for e in (-1, 1)]
+    elif form == "hex":
+        out = poly([(np.cos(t) * r, np.sin(t) * r * .9) for t in np.arange(6) * np.pi / 3], .003); parts = [(out - out.offset(-r * .24, RND, quality=12), .007)]
+    else:
+        parts = [(CS.circle(r, 24), .003), (CS.circle(r, 24) - CS.circle(r * .78, 20), .007)]
+    return [(c.extrude(h + .012).translate((0, 0, -.012)).rotate((-lean, 0, 0)).rotate((0, 180 if rear else 0, 0)).translate((0, y, s * z)), mat, True, NEAR) for c, h in parts]
+
+
+STROKES = dict(E="lbmt", F="lmt", H="lrm", I="l", L="lb", T="ct", U="lrb", N="lrt", O="lrtb", C="ltb")
+
+
+def word(k, text, x, y, h=.026, mat="chrome"):
+    """A name in raised letters on the tail, read from behind: x is where it starts, to the left as one reads."""
+    if k.lod != NEAR:
+        return []
+    out, w, t = [], h * .62, h * .17
+    for c in text:
+        bars = dict(l=(t / 2, 0, t, h), r=(w - t / 2, 0, t, h), c=(w / 2, 0, t, h), b=(w / 2, -h / 2 + t / 2, w, t), m=(w / 2, 0, w * .9, t), t=(w / 2, h / 2 - t / 2, w, t))
+        for q in STROKES.get(c, ""):
+            u, v, a, b = bars[q]
+            out.append((box(a, b, .012, at=(x - u, y + v, -_deep(k.b, abs(x - u), y + v, -1) - .0005)), mat, True, NEAR))
+        x -= t * 2.4 if c == "I" else w + h * .26
+    return out
 
 
 def wipers(k, z0, y0, rake=27, w=1, base=(.03, -.55), L=(.62, .50)):

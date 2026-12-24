@@ -154,7 +154,8 @@ export class Cars {
 
   /** Cars that stay where they are. */
   setParked(list: CarAt[]): void {
-    this.parked = list.map((at) => ({ at, look: this.choice.look(at.kind, at.seed) }));
+    const looks = this.choice.apart(list);
+    this.parked = list.map((at, i) => ({ at, look: looks[i] }));
     this.facts = new Float32Array(list.length * F);
     this.from.set(1e9, 0, 0);
     this.parked.forEach(({ at, look }, i) => { void this.fetch(look.design); this.record(at, look, this.facts, i * F); });
