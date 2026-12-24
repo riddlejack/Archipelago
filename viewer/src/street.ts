@@ -206,7 +206,7 @@ export class Street {
       const kerbside = standing.length;
       for (const p of bays) {
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
-        s.settle(c);
+        if (p.y === undefined) s.settle(c); else c.y = p.y;
         standing.push(c);
       }
       await breath();
