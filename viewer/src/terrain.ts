@@ -491,7 +491,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
-    if (afar && !afar.whole && g.ring.cell <= 8) { // bare rock one can walk on is a beach from afar, unless its beds and joints are drawn
+    if (wild && !wild.whole && g.ring.cell <= 8) { // bare rock one can walk on is a beach from afar, unless its beds and joints are drawn
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
       const flat = slabs(p, n, foot, same(float(6)).mul(smoothstep(0.66, 0.8, n.y)).mul(smoothstep(16, 55, dist)).mul(smoothstep(1.12, 1.02, green(seen))));
       col.mulAssign(flat.tint);
