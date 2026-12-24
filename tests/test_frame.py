@@ -87,3 +87,12 @@ def test_a_castle_across_the_park_comes_nearer():
     up = np.degrees(np.arctan2(60 - 1.65, 330))
     assert v["lens"] == 22 and up < v["pitch"] + 11 and up - 7 > v["pitch"] - 11
     assert "lens" not in frame.whole(V, np.array([0, 20.0, -50.0]), tall=21.0, wide=60.0)
+
+
+def test_who_photographs_a_town_leans_on_the_railing():
+    w = _world()
+    w.data["embanked"] = [([(-30.0, -4.0), (30.0, -4.0)], [0, 0], [-9, -9], True, False)]
+    x, z = frame._lean(w, 0.0, -1.0, 0)
+    assert abs(x) < .01 and abs(z + 3.6) < .01
+    assert frame._lean(w, 0.0, -1.0, 90) == (0.0, -1.0)  # (it runs beside)
+    assert frame._lean(w, 0.0, 2.0, 0) == (0.0, 2.0)  # (too far to belong to this view)

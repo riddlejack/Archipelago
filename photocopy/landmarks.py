@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, castles, communes, drywall, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, dzong, eastern, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -461,6 +461,8 @@ def things(w, raw) -> list[Thing]:
                 props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
                 if high > 5 and (c := f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else c).within(rim) and rim.boundary.distance(c) > 14:
                     props |= dict(height=(high := 5.0), battlements=False)  # terraces and walks within the town: teeth stand on its outermost wall alone
+            if dzong.here(w):  # round a palace of Tibet: whitewashed, a dark red band under its coping, and no teeth
+                props |= dict(battlements=False, whitewashed=True)
             if high > 5 and props.get("battlements") is not False and small:
                 props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
@@ -643,6 +645,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd", "#cfc6b2", "#dcd5c6")) if p.get("company", 0) > 2 or p.get("marble") else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if p.get("fitted"):  # the walls of a castle in Japan
         f = replace(F, name=eastern.GREAT, walls=("#8f8b81",), skin=fa.RUBBLE, trim=("#97938a",), **({"accent": f.accent} if what == "terrace wall" else {}))
+    if p.get("whitewashed"):
+        f = replace(F, walls=("#e6e2d8", "#e0dbd0"), skin=fa.STUCCO, trim=("#8a857b",), accent=("#5a1f1b",))
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)

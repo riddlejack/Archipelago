@@ -10,6 +10,7 @@ import math
 from dataclasses import dataclass
 
 import numpy as np
+import shapely
 
 from . import sight, surface
 
@@ -147,6 +148,20 @@ def better(w, v: dict, stand=None, walk: bool = True) -> tuple[dict, float]:
     return (best[1], left) if best[0] < was - .06 else (v, first.seen(v["yaw"], v["pitch"]).cost)
 
 
+def _lean(w, x: float, z: float, yaw: float, near: float = .4) -> tuple:
+    """Right up against the wall in front, where one's eye is over the railing: from two steps behind, its bars cross the picture."""
+    at, to = shapely.Point(x, z), np.array([math.sin(math.radians(yaw)), -math.cos(math.radians(yaw))])
+    lines = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    line = min((q for q in lines if q.distance(at) < 4), key=lambda q: q.distance(at), default=None)
+    if line is None:
+        return x, z
+    way = np.array(line.interpolate(line.project(at)).coords[0]) - (x, z)
+    far = float(np.hypot(*way))
+    if far <= near or way @ to < .3 * far:  # (it runs beside one, or behind)
+        return x, z
+    return tuple(np.array([x, z]) + way * (1 - near / far))
+
+
 def forward(w, v: dict, most: float = 22.0) -> dict:
     """Up to the railing. Where the ground one stands on ends in a drop a few steps ahead, a person walks up to it, and does not take a picture of the pavement (Hallstatt's terrace)."""
     y0 = float(w.height(v["x"], v["z"])[0])
@@ -170,8 +185,8 @@ def forward(w, v: dict, most: float = 22.0) -> dict:
             best = go + abs(turn) / 9, v["x"] + math.sin(a) * go, v["z"] - math.cos(a) * go
     if best is None:
         return v
-    _, x, z = best
-    eye = np.array([x, float(w.height(x, z)[0]) + v["y"] - y0, z])
+    x, z = _lean(w, *best[1:], v["yaw"])
+    eye = np.array([x, float(w.height(*best[1:])[0]) + v["y"] - y0, z])
     first = Look(w, (v["x"], v["y"], v["z"]), v["yaw"])
     P, k, _ = _main(first, v["yaw"], v["pitch"])
     look, lens = Look(w, eye, v["yaw"]), v.get("lens", LENS)

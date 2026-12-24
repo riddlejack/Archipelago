@@ -649,9 +649,12 @@ def city_wall(j, M, look, rng):
         if j.tags.get("battlements") == "brackets":
             if s != j.tags.get("inner"):
                 brackets(M, side, y)
+        elif j.tags.get("whitewashed"):
+            o.moulding(M, side, [(.05, y - .75), (.05, y - .12)], False, ACCENT)
+            o.moulding(M, side, [(0, y - .16), (.22, y - .12), (.22, y), (0, y + .02)], False, TRIM)
         elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
-        if H > 5 and s != j.tags.get("inner"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
+        if H > 5 and s != j.tags.get("inner") and not j.tags.get("whitewashed"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
             for a, b in zip(side, side[1:]):
                 l = float(np.hypot(*(b - a)))
                 for k in range(n := int(l / 11 + .45)):
