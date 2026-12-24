@@ -1090,7 +1090,9 @@ def _eased(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray)
     s = 9 / g.cell
     back = ndimage.gaussian_filter(np.where(ring, over / np.maximum(off, 1), 0), s) / (ndimage.gaussian_filter(ring.astype(float), s) + 1e-6)
     keep = np.clip((_spread(back, ring) - .85) / .3, 0, 1) if ring.any() else 0
-    t = -np.expm1(-off / 7)
+    edge = (off > 0) & (off < max(4, 1.5 * g.cell))
+    step = ndimage.gaussian_filter(np.where(edge, over, 0), s) / (ndimage.gaussian_filter(edge.astype(float), s) + 1e-6)
+    t = 1 - np.exp(-off / np.clip(3 * _spread(step, edge), 7, 20)) * np.clip(1 - off / 60, 0, 1)  # (the higher it stood the longer the slope, or a path along it would need a wall)
     return np.where(~wet & ~runs[i, j] & (off < 60) & (over > 0), lev[i, j] + over * (t + (1 - t) * keep), G).astype(G.dtype)
 
 
