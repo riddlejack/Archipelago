@@ -4,7 +4,7 @@
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
-// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there.
+// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "work": the longest batches of work the card had.
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -169,6 +169,7 @@ function witness() {
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
     const d = await ask.apply(this, a);
     void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
+    void d.lost.then((l) => { if (l.reason !== 'destroyed') console.warn(`THE CARD WAS LOST ${JSON.stringify({ ...w.lost, longest: w.long?.slice(0, 5) })}`); }); // (the page may open the place anew, and then nobody can ask this one)
     return d;
   };
 }
@@ -181,7 +182,7 @@ async function open(url, seen, view, engine = 'chrome', busy = false) {
   const page = await (engine === 'webkit' ? browser.newPage(view) : browser.newPage()), trouble = [];
   page.setDefaultTimeout(600000);
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
-  page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 500)); });
+  page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader|THE CARD/i.test(m.text()))) trouble.push(m.text().slice(0, m.text().startsWith('THE CARD') ? 6000 : 500)); });
   page.on('crash', () => trouble.push('the page died'));
   if (busy) await page.addInitScript(() => { window.__stops = true; });
   await page.addInitScript(witness);
@@ -445,8 +446,9 @@ async function visit(place, engine) {
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    if (place.brief) return { opened, there, stops, pipes, steps, trouble };
-    return { opened, there, stops, pipes, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
+    const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
+    if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
+    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
     for (const f of page.frames()) {

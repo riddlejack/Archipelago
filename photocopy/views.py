@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import shapely
 
-from . import geo, sight, surface
+from . import bridges, geo, sight, surface
 
 STEP = 3.0  # degrees between rays
 WIDE = 66.0  # what one look takes in
@@ -69,6 +70,18 @@ def _candidates(w, reach: float) -> np.ndarray:
         rest = rest[np.argsort(-fall)]
         P = P[np.concatenate([near[:40], rest[:60], rng.choice(rest[60:], 70, replace=False)])]
     return P
+
+
+def _afloat(w, reach: float) -> list[tuple[float, float, float]]:
+    """Out on the water, where nobody can stand on anything: x, z and the deck of a boat there."""
+    s = reach / 5
+    P = np.stack(np.meshgrid(np.arange(-reach, reach + 1, s), np.arange(-reach, reach + 1, s)), -1).reshape(-1, 2)
+    P = P[np.argsort(np.hypot(*P.T))]
+    wet = w.data.get("wet", {}).get(0)
+    P = P[(np.hypot(*P.T) < reach) & w.grids[0].contains(*P.T, 20)]
+    P = P[w.grids[0].sample(wet.astype(np.float32), *P.T) > .99] if wet is not None else P[:0]
+    P = P if len(P) else np.zeros((1, 2))
+    return [(float(x), float(z), float(max(w.footing(x, z), w.height(x, z)[0]))) for x, z in P[:40]]
 
 
 def _signed(w, reach: float) -> np.ndarray:
@@ -263,13 +276,24 @@ def _bridges(w, stood: list[tuple], reach: float) -> list[tuple]:
                 best = v, x, z, float((az.min() + az.max()) / 2) % 360, float(np.median(tall)), f
         if best:
             v, *spot = best
-            plain = 1.0 if b.kind == "beam" and b.length < 300 or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road: nobody comes for those
+            plain = 1.0 if b.kind == "beam" and (b.length < 300 or "water" not in b.more) or b.kind == "covered" and b.length < 140 else 0  # a deck over a crossing, a slip road, a motorway on stilts: nobody comes for those
             asked = .8 if b.name and np.hypot(*b.at(s).T).min() < 12 and b.kind != "beam" else 0  # that very bridge was asked for
             out.append((1.9 + v - plain + asked + .7 * min(math.log10(b.length / 60), 1.4) + (.4 if b.kind != "beam" else 0), *spot, b.name))
     return out
 
 
 SIGHTS = {"church", "cathedral", "basilica", "mosque", "temple", "castle", "palace", "monument", "tower", "fort", "townhall"}
+
+
+def _far_from(w, c: np.ndarray, half: float, h: float) -> list[tuple]:
+    """Spots far enough off to take in the tallest there are: from anywhere near the foot of the Burj Khalifa one sees a wall."""
+    a, d = np.meshgrid(np.radians(np.arange(0, 360, 12)), half + h * np.array([.75, .95, 1.2, 1.5]))
+    q = np.column_stack([(c[0] + d * np.sin(a)).ravel(), (c[1] - d * np.cos(a)).ravel()])
+    q = q[w.grids[1].contains(*q.T, 100)]
+    q = q[_open(w, *q.T)] if len(q) else q
+    wet = w.data.get("wet", {}).get(1)
+    q = q[w.grids[1].sample(wet.astype(np.float32), *q.T) < .01] if wet is not None and len(q) else q
+    return [(float(x), float(z), sight.fan(w, np.array([x, float(w.height(x, z)[0]) + EYE, z]), 0, 360 - STEP, STEP, far=4000)) for x, z in q]
 
 
 def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
@@ -292,7 +316,7 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         if above < 1.6 and not (grand or asked):
             continue
         foot, half, best = float(w.height(*c)[0]), math.sqrt(f.geom.area) / 2, None
-        for x, z, q in stood:
+        for x, z, q in [*stood, *(_far_from(w, c, half, h) if asked and half + .7 * h > .9 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
@@ -414,6 +438,24 @@ def _tilt(w, x: float, y: float, z: float, yaw: float) -> float:
     return round(min(max(3.0, up / 2), 20.0), 1)
 
 
+def _stand(w, x: float, z: float) -> tuple[float, float, float]:
+    """Where somebody stands who chose this spot, and how high. Over water that is the bridge there, a step in from its parapet, also where the place given for it lies
+    a few metres beside it; else a boat. Never the river's bed."""
+    wet, g = w.data.get("wet", {}).get(0), w.grids[0]
+    if wet is None or not g.contains(x, z) or g.sample(wet.astype(np.float32), np.array([x]), np.array([z]))[0] < .5:
+        return x, z, float(w.height(x, z)[0])
+    at = shapely.Point(x, z)
+    for b in sorted((b for b in w.data.get("bridges") or [] if b.outline is not None and not b.more.get("aloft") and b.outline.distance(at) < 6), key=lambda b: b.outline.distance(at)):
+        deck = b.outline.buffer(-min(1.6, .4 * float(b.half.mean())))
+        p = shapely.get_point(shapely.shortest_line(deck, at), 0) if not deck.is_empty else at
+        y = float(bridges.deck_height(w, [p.x], [p.y])[0])
+        if y == y:
+            return p.x, p.y, y
+    level = (w.data.get("water_level") or [None])[0]
+    seen = float(g.sample(level, np.array([x]), np.array([z]))[0]) if level is not None else -1e9
+    return x, z, max(w.footing(x, z), seen)
+
+
 def told(w) -> tuple[list[dict], list[dict]]:
     """The views people chose for places of the shared world: of those the spot lies in, and of those close by. `w.data["places"]` holds the places, the nearest last."""
     here, by = [], []
@@ -426,7 +468,8 @@ def told(w) -> tuple[list[dict], list[dict]]:
         own = math.hypot(*w.frame.xz(*q["at"])) < q["within"]
         if not w.grids[own].contains(x, z, 10):  # (a skyline is looked at from across the water, past the finest ground)
             continue
-        y, yaw = float(w.height(x, z)[0]) + v.get("up", EYE), float(v.get("bearing", 0))
+        x, z, y = _stand(w, x, z)
+        y, yaw = y + v.get("up", EYE), float(v.get("bearing", 0))
         one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **({"clear": v["clear"]} if "clear" in v else {}))
         if own:
             here.append(one)
@@ -454,6 +497,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
+    if not len(P) and not decks and not len(signs):
+        decks = {(x, z): y for x, z, y in _afloat(w, reach)}
     for x, z in [*map(tuple, P), *decks, *map(tuple, signs)]:
         v, wet, f = _score(w, x, z, houses, decks.get((x, z)))
         stood.append((x, z, f))

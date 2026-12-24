@@ -42,6 +42,13 @@ def fallen(near: dict) -> list:
     streets = [f.geom for f in near.get("segment", []) if f.props.get("class") in STREETS]
     ground = shapely.union_all([shapely.make_valid(q) for q in site]) if site else None
     street = shapely.STRtree(streets) if streets else None
+    homes = shapely.STRtree([f.geom.centroid for f in houses if _lived_in(f) or f.props.get("height")])
+    every = shapely.STRtree([f.geom.centroid for f in houses])
+
+    def town(at) -> bool:  # (a harbour town that no car gets into has its sights and no street either: Manarola lost the crown of its village)
+        n = len(homes.query(at, predicate="dwithin", distance=200))
+        return n >= 8 and n > .2 * len(every.query(at, predicate="dwithin", distance=200))
+
     out = []
     for f in houses:
         if _said(f):
@@ -52,7 +59,7 @@ def fallen(near: dict) -> list:
         at = f.geom.centroid
         if ground is not None and ground.contains(at):
             out.append(f)
-        elif sum(q.distance(at) < 200 for q in known) >= 4 and (street is None or not len(street.query(at, predicate="dwithin", distance=120))):
+        elif sum(q.distance(at) < 200 for q in known) >= 4 and (street is None or not len(street.query(at, predicate="dwithin", distance=120))) and not town(at):
             out.append(f)
     return out
 
@@ -106,6 +113,8 @@ def fell(w) -> int:
             f.props.update({"class": "wall", "height": f.props.get("height") or 1.5, "source_tags": [*_tags(f).items(), ("wall", "dry_stone")], "terrace": True})
             held += 1
     near.setdefault("infrastructure", []).extend(out)
+    if len(gone) >= 10:  # nobody has set street lamps along the lanes of a dead city
+        w.data["dark"] = [(float(p.centroid.x), float(p.centroid.y), math.sqrt(p.area / math.pi) + 25) for q in [shapely.union_all([f.geom.centroid.buffer(35) for f in gone])] for p in getattr(q, "geoms", [q])]
     area = math.ceil(sum(f.geom.area for f in gone))
     w.note("ruins", "mapped", "Overture buildings", f"{len(gone)} houses of an old site, {area:,} m² in all, stand as walls without roofs, and {held} walls hold up its terraces. Their lines are the map's; how high they still stand is guessed")
     return len(gone)

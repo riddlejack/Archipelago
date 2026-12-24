@@ -237,8 +237,43 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
                 c = b.centroid
                 W, kind = [(0, 0, max(floor + 2.2, float(np.min([a * c.x + d * c.y + k for a, d, k in W]))))], FLAT
             blocks.append(Block(b.simplify(0.05), W, kind))
-    blocks = _whole(blocks, x, z, y)
+    blocks = _whole(_hipped(blocks, x, z, y), x, z, y)
     return blocks + _standing(blocks, x, z, y, u, v, ang, cell)
+
+
+def _one(a, b):
+    """The outline of two that lie side by side, or None if they make no single one."""
+    both = a.buffer(.06, join_style="mitre").union(b.buffer(.06, join_style="mitre")).buffer(-.06, join_style="mitre")
+    return both.simplify(.08) if both.geom_type == "Polygon" and not both.interiors else None
+
+
+def _hipped(blocks: list[Block], x, z, y) -> list[Block]:
+    """The slopes of one roof that straight cuts have parted: a hip roof has three or four, each lower than the others over its own side of the
+    house. Where the lowest of all their planes explains what the laser saw in both parts as well as each did in its own, they are one."""
+    blocks = list(blocks)
+    seen = {id(b): shapely.contains_xy(b.poly, x, z) for b in blocks}
+    while True:
+        best = None
+        for i, a in enumerate(blocks):
+            for b in blocks[i + 1:]:
+                if FLAT in (a.kind, b.kind) or a.poly.distance(b.poly) > .1:
+                    continue
+                m, n = seen[id(a)], seen[id(b)]
+                if min(m.sum(), n.sum()) < 8:
+                    continue
+                planes = list(a.planes)
+                for q in b.planes:  # (a slope that both have is one)
+                    if all(math.hypot(q[0] - p[0], q[1] - p[1]) > .12 for p in planes):
+                        planes.append(q)
+                c = Block(a.poly, planes, HIP if len(planes) > 2 else GABLE if len(planes) > 1 else SHED)
+                worse = [_cost(y[k] - c.top(x[k], z[k])) - _cost(y[k] - own.top(x[k], z[k])) for own, k in ((a, m), (b, n))]
+                if max(worse) < .07 and (best is None or sum(worse) < best[0]) and (whole := _one(a.poly, b.poly)) is not None:
+                    best = (sum(worse), a, b, Block(whole, planes, c.kind), m | n)
+        if best is None:
+            return blocks
+        _, a, b, c, m = best
+        blocks = [q for q in blocks if q is not a and q is not b] + [c]
+        seen[id(c)] = m
 
 
 def _whole(blocks: list[Block], x, z, y) -> list[Block]:
@@ -255,9 +290,8 @@ def _whole(blocks: list[Block], x, z, y) -> list[Block]:
                 continue
             q = np.asarray(s.poly.exterior.coords)
             off = np.abs(y[m] - g.top(x[m], z[m])) if m.sum() > 5 else np.abs(s.top(q[:, 0], q[:, 1]) - g.top(q[:, 0], q[:, 1]))
-            both = s.poly.buffer(.06, join_style="mitre").union(g.poly.buffer(.06, join_style="mitre")).buffer(-.06, join_style="mitre")
-            if np.median(off) < .5 and both.geom_type == "Polygon" and not both.interiors:
-                blocks[next(i for i, b in enumerate(blocks) if b is g)] = Block(both.simplify(.08), g.planes, g.kind)
+            if np.median(off) < .5 and (both := _one(s.poly, g.poly)) is not None:
+                blocks[next(i for i, b in enumerate(blocks) if b is g)] = Block(both, g.planes, g.kind)
                 blocks = [b for b in blocks if b is not s]
                 break
     return blocks

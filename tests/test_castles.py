@@ -30,7 +30,18 @@ def test_a_castle_is_all_that_stands_round_its_court():
     q = raw[0][0]["parts"][0][0]
     assert q["castle"] and q["roof_shape"] == "pyramidal" and q["roof_height"] == 10 and q["roof_color"] != "#008000"
     f = fa.choose(raw[0][0], 45, 600, "germany", np.random.default_rng(0), .5)
-    assert f.name == "castle" and f.wall == fa.PUNCHED and f.ww < 1.2
+    assert f.name == "castle hall" and f.wall == fa.PUNCHED and f.ww < 1.2
+    assert raw[1][0]["facade_material"] == "stone"  # of the gatehouse nobody said what it is made of
+    assert q["facade_color"] == raw[0][0]["facade_color"] and "facade_material" not in raw[2][0]
+
+
+def test_a_great_hall_has_few_and_tall_floors():
+    from photocopy.buildings import storeys
+    look = lambda h, a: fa.choose({"castle": True}, h, a, "germany", np.random.default_rng(0), .5)
+    hall, tower, wing = look(46, 497), look(52, 25), look(12, 210)
+    assert [f.name for f in (hall, tower, wing)] == ["castle hall", "castle tower", "castle"]
+    assert storeys(hall, 0, 34, .4, 5).floors == 4 and 5 <= storeys(hall, 0, 34, .4, None).floors + 1 <= 7
+    assert tower.ww < hall.ww and tower.bay > 2 * hall.bay
 
 
 def test_an_inn_or_a_street_by_that_name_is_none():
