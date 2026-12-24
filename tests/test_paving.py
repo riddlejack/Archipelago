@@ -485,3 +485,14 @@ def test_a_highway_past_a_village_has_a_verge_and_no_slabs():
     assert (paving._bare(w, k, g)[(np.abs(z + 110) < 6) & (np.abs(x) < 100)] == surface.GRAVEL).all()
     w.data["village"] = False
     assert (paving._bare(w, k, g) == k).all()  # in a city it has its pavement, park or no park beside it
+
+
+@pytest.mark.parametrize("cc,rc", [(c, None) for c in sorted(paving.HABITS)] + [(c[:2], c) for c in sorted(paving.PART)])
+@pytest.mark.parametrize("small", [False, True])
+def test_every_country_has_something_to_lay_a_square_with(cc, rc, small, monkeypatch):
+    monkeypatch.setattr(paving, "_brick", lambda *_: False)  # the picture from the air shows no brick
+    w = town(cc)
+    w.place["rc"], w.data["village"] = rc, small
+    pick, tint, _ = paving._stone(w, SimpleNamespace())
+    kind = pick(shapely.box(0, 0, 9, 9))
+    assert kind in paving.SKIN and len(tint(kind, 4, 4)) == 3
