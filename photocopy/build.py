@@ -316,6 +316,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
         w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
         w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
+        from . import skyline
+        w.data["giants"] = skyline.giants(w)
         for scope in ("near", "mid"):
             w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         w.credits["overture"] = overture.CREDIT
@@ -1218,13 +1220,24 @@ def _afloat(w: World):
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
+def _smeared(g: Grid, h: np.ndarray) -> bool:
+    """Whether a survey is coarser than it says. One that was only drawn finer has no more in it: each time one looks half as closely there is
+    four times as much to see, as on any smooth sheet. Ground that was measured so finely has kerbs, steps and ditches (Sydney 5; London, Paris, Barcelona 2 to 2.7)."""
+    land = ndimage.binary_erosion(h > h.min() + 1.5, iterations=max(1, int(20 / g.cell)))
+    if land.mean() < .05:
+        return False
+    a, b, c = (ndimage.gaussian_filter(h.astype(np.float64), q / g.cell)[land] for q in (1.5, 3, 6))
+    fine, less = float(np.median(np.abs(a - b))), float(np.median(np.abs(b - c)))
+    return less > .002 and less > 3.4 * fine
+
+
 def _squares(w: World):
     """Squares and playing fields are laid flat. A survey with a point every ten metres or more smears whatever stands round one across
     it, so each becomes one plane, no steeper than the survey can be sure of."""
-    done = 0
+    done, smeared = 0, w.grids[0].cell <= 1.5 and w.data["scans"][0] is None and np.median(w.data["native"][0]) >= 3 and _smeared(w.grids[0], w.ground[0])
     for r, scope in ((0, "near"), (1, "mid")):
         g, h, nat = w.grids[r], w.ground[r], w.data["native"][r]
-        if np.median(nat) < 8 or w.data["scans"][r] is not None:
+        if w.data["scans"][r] is not None or not (np.median(nat) >= 8 or smeared):
             continue
         flat = [f.geom.buffer(2) for k in ("land_use", "land", "infrastructure") for f in w.data[scope].get(k, []) if f.props.get("class") in PAVED and f.geom.area > 0]
         if not flat:
