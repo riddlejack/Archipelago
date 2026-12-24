@@ -32,6 +32,8 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
     screen  a wall of light, `size` [across, up], the middle of its foot on `at`, that `shows` one of SHOWS after another: faces are portraits of nobody
             (our own modelled people), a new one every minute and a half. Its light lies just behind `at`
+    flag    a flag on its pole, in the day's own wind: `whose` is a country's two letters ("us", "fr"), one of the United States' ("us-ca"), "eu" or "un"; the pole is `tall`
+            long with its foot on `at`, the cloth `wide` (a quarter of the pole if not told), and `tilt` leans the pole forward by so many degrees, as from a wall
     saying  words brushed on a board, `tall` each, the middle of their foot on `at`; `says` is one of SAYINGS, read from right to left
 
 `turn` turns a part about its own spot. `times` repeats one: {"n": 12, "step": [2.4, 0, 0]} in a row, or {"n": 28, "round": [0, 0], "through": 180} about a
@@ -52,6 +54,7 @@ import json
 import math
 from contextvars import ContextVar
 from functools import lru_cache
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -71,6 +74,7 @@ PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.p
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
+FLAGS = {p.stem for p in (Path(__file__).parent / "web" / "flags").glob("*.webp")} | {p.stem for p in (Path(__file__).parents[1] / "viewer" / "public" / "flags").glob("*.webp")}  # whose flags there are
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
 
@@ -167,6 +171,12 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         if not isinstance(v, str) or not 1 <= len(v) <= 24 or v.strip() != v or any(c != " " and c not in STROKES for c in v):
             raise No("is 1 to 24 capital letters, numbers and spaces")
         return v
+
+    def flag(v):
+        if not isinstance(v, str) or v not in FLAGS:
+            raise No('is a country\'s two letters, "us"; or one of the United States\', "us-ca"; or "eu", "un"')
+        return v
+
     def blossom(v):
         if not isinstance(v, list) or not 1 <= len(v) <= 8:
             raise No("is a list of 1 to 8 colours")
@@ -188,6 +198,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "flowers": ({"line": plan, "tall": size(3), "colours": blossom}, {"foot": up, "wide": number(.1, 3)}),
         "jet": ({"from": at3, "to": at3, "tall": size(80)}, {"wide": size(2)}),
         "screen": ({"size": several(size(), size(TALL)), "shows": among(*SHOWS)}, {"at": at3}),
+        "flag": ({"whose": flag, "tall": size(90)}, {"at": at3, "wide": size(30), "tilt": number(0, 89)}),
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
@@ -210,8 +221,8 @@ def check(parts) -> list[dict]:
         if any(k not in need and k not in can and k != "is" for k in p):
             raise No(f"{i + 1}: a {s} may have only: {', '.join([*need, *can])}")
         for k, v in p.items():
-            if s == "screen" and k == "times":
-                raise No(f"{i + 1}: a screen is told one by one")
+            if s in ("screen", "flag") and k == "times":
+                raise No(f"{i + 1}: a {s} is told one by one")
             if k != "is":
                 try:
                     (need | can)[k](v)
@@ -661,6 +672,9 @@ def _part(p: dict) -> K.Kit:
     elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
         w, h = (float(v) for v in p["size"])
         _drawn_in(M, [(at[0] + i * w / 2, at[2] + z) for i, z in ((-1, -.07), (1, -.07), (1, -.02), (-1, -.02))], at[1], at[1] + h, 1, own)
+    elif s == "flag":  # what its pole stands in; flags.ts puts up the pole and the cloth (`flags`)
+        r, up = .03 + .012 * float(p["tall"]), min(.35, .06 * float(p["tall"]))
+        o.lathe(M, own, [(r, at[1]), (r, at[1] + up * .8), (r * .7, at[1] + up), (0, at[1] + up)], 10, BLANK, sweep=o.TAU, crease=.6)
     elif s == "saying":
         signs, h = SAYINGS[p["says"]], float(p["tall"])
         F = SimpleNamespace(M=M, at=lambda x, y, z: (at[0] + x, y, at[2] + z), way=lambda x, y, z: (x, y, z))
@@ -896,6 +910,28 @@ def screens(w) -> list[list[float]]:
     return out
 
 
+def flags(w) -> list[list]:
+    """The flags among the things: rows as those of flags.py. One stands on a pole `tall` metres long, whose foot is at `at`; `tilt` leans it toward
+    whoever looks at the front of the thing."""
+    out = []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not w.grids[0].contains(x, z, 0):
+                continue
+            for p in check(t["parts"]):
+                if p["is"] != "flag":
+                    continue
+                (a, y, b), tall, turn, lean = (float(v) for v in p.get("at", (0, 0, 0))), float(p["tall"]), float(t.get("turn", 0)), math.radians(float(p.get("tilt", 0)))
+                a, b = _turned(a, b, turn)
+                dx, dz = _turned(0.0, math.sin(lean), turn + float(p.get("turn", 0)))
+                dy = math.cos(lean)
+                out.append([x + a + dx * tall, _base(w, x, z) + y + dy * tall, z + b + dz * tall, dx, dy, dz, tall, float(p.get("wide", max(1.0, min(6.0, tall * .26)))), p["whose"]])
+        except (ValueError, KeyError, TypeError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
 def solid(w, over: float = .5) -> list:
     """The ground under what each thing has standing higher than a person's knee (`over`, in metres), part by part: no tree comes up through
     it. What the laser met on a pier or a spire looks to it much like a tree."""
@@ -905,7 +941,7 @@ def solid(w, over: float = .5) -> list:
             try:
                 x, z = _spot(w, t)
                 for p in t["parts"]:
-                    if p["is"] in ("flowers", "jet"):
+                    if p["is"] in ("flowers", "jet", "flag"):
                         continue
                     k = moved(make([p]), float(t.get("turn", 0)), (x, 0, z))
                     if len(f := _foot(k)):
