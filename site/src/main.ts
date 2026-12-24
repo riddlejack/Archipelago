@@ -308,6 +308,7 @@ async function making(me: Going): Promise<Record<string, string>> {
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
     onKit: (c) => { if (now === me) stage.soon(c); },
+    onStands: stage.waits && !new URLSearchParams(location.search).has('whole') ? (f) => { if (now === me) stage.stands(f); } : undefined,
     onStep: (s) => {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));

@@ -47,6 +47,7 @@ PLACES = """
 40.7255,-73.9967>40.7195,-74.0019 32 3000 .02 shops|Broadway in SoHo
 41.8980,-87.6242>41.8895,-87.6245 40 2600 .02 shops|the Magnificent Mile
 41.8827,-87.6233 55 1500 .12 sights|the Bean
+41.88269,-87.62334 18 1500 .22 sights|the foot of the Bean
 41.88149,-87.62374 42 1000 .042 sights|Crown Fountain
 41.8858,-87.6279>41.8769,-87.6275 32 2600 .02 shops|State Street
 41.8880,-87.6262>41.8870,-87.6336 14 1000 .10 sights|the Chicago Riverwalk
@@ -119,6 +120,20 @@ PLACES = """
 27.17502,78.04219 47 1000 .055 sights|the platform of the Taj Mahal
 13.41245,103.86236>13.41245,103.86527 10 1500 .12 sights|the causeway of Angkor Wat
 30.3223,35.4517 21 1000 .13 sights|the Treasury at Petra
+29.97500,31.13905 45 1100 .035 sights|the square before the Sphinx
+29.97487,31.13760>29.97492,31.13835 12 1200 .10 sights|the way along the Sphinx
+29.98045,31.13421 60 1100 .035 sights|the entrance of the Great Pyramid
+29.97770,31.13330>29.97640,31.13290 25 1000 .02 sights|between the pyramids of Khufu and Khafre
+39.88150,116.40663>39.88210,116.40661 34 2600 .04 sights|the court before the Hall of Prayer for Good Harvests
+37.97170,23.72560>37.97190,23.72680 26 2400 .05 sights|the Acropolis|Greek ministry of culture, 2023: up to 23,000 visitors a day
+37.97205,23.72655 24 1200 .05 sights|the Erechtheion
+37.97158,23.72500 14 2400 .10 sights|the Propylaia
+51.17890,-1.82668>51.17846,-1.82600 12 1000 .06 sights|the path round Stonehenge
+20.68350,-88.56870 60 1800 .03 sights|the great lawn of Chichen Itza
+40.43059,116.56521>40.43017,116.56579 10 1200 .05 sights|the Great Wall at Mutianyu
+40.43154,116.56452>40.43093,116.56451 10 1200 .05 sights|the Great Wall at Mutianyu
+40.42982,116.56595>40.42933,116.56641 10 1200 .05 sights|the Great Wall at Mutianyu
+40.43090,116.56453>40.43059,116.56520 10 1200 .05 sights|the Great Wall at Mutianyu
 22.5600,88.3520 110 4800 .032 market|New Market
 27.7075,85.3123 90 4000 .032 market|Asan
 41.0365,28.9850>41.0285,28.9740 28 9000 .03 bright|Istiklal Street|Daily Sabah, 2025: 240,000 people on weekdays, 427,000 at weekends
@@ -202,6 +217,7 @@ PLACES = """
 53.3440,-6.2592>53.3405,-6.2605 20 4000 .03 shops|Grafton Street
 53.3455,-6.2642 65 3000 .088 nights|Temple Bar
 55.9495,-3.1930>55.9505,-3.1860 28 2500 .06 sights|the Royal Mile
+55.9533,-3.1893>55.9500,-3.2078 30 1500 .012 shops|Princes Street
 37.9761,23.7257 60 3400 .056 bright|Monastiraki
 37.9757,23.7345>37.9765,23.7265 22 4500 .02 shops|Ermou
 42.6417,18.1070>42.6408,18.1100 18 2500 .06 sights|the Stradun
@@ -220,7 +236,7 @@ SCRAMBLE = {"Shibuya crossing": (35.65950, 139.70050), "Oxford Street": (51.5152
 # Streets that are themselves the place to take the picture from, so that people stand in the road all day, and what cars there are wait or keep away:
 # from one end to the other of where they stand, the bearing of what they look at, how many at the busiest hour, name. Judged from photos.
 ROADS = """
-40.70331,-73.98960>40.70378,-73.98958 0 34|Washington Street, before the Manhattan Bridge
+40.70343,-73.98960>40.70388,-73.98958 0 18|Washington Street, before the Manhattan Bridge
 42.35776,-71.06862>42.35760,-71.06920 250 9|Acorn Street
 """
 
@@ -285,6 +301,14 @@ def sights(w, reach: float = 150) -> list[tuple]:
     """The great sights near by, each as the ends of its crowd and how far round it people behave as at a sight: nobody fishes in a temple's pond."""
     here = lambda q: tuple(float(v) for v in w.frame.xz(*q))
     return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
+
+
+def round_the(w, x: float, z: float) -> str | None:
+    """The clock of the crowd that stands about at this spot, or None where nobody does so in numbers."""
+    for at, r, _, stand, clock, *_ in KNOWN if hasattr(w, "frame") else ():
+        if stand >= .05 and _far((x, z), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) < r + 20:
+            return clock
+    return None
 
 
 def axes(w) -> list[tuple]:

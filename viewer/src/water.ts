@@ -656,7 +656,7 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 1.5).div(0.12 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 2).div(0.04 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -675,7 +675,7 @@ out.assign(vec3(e.at, 1));
         slope.addAssign(rings);
         rough.addAssign(ringed);
         // no river is so flat that what it mirrors keeps straight sides
-        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)));
+        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)).mul(smoothstep(0.15, 0.06, min(length(gx), length(gy))))); // (from a canyon's rim its tiles would show as a grid)
         // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
         // broad enough for boats feels half of it over the walls and roofs, and their wash
         const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15).mul(mix(float(1), lanes, 0.25)), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
@@ -710,9 +710,9 @@ out.assign(vec3(e.at, 1));
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
             const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
-            const w = foamy.mul(0.6).add(rafts.mul(0.8).mul(smoothstep(0, 0.3, foamy))).add(hot.mul(0.3)).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
+            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, foamy.mul(0.8)));
+            milk.assign(max(milk, max(foamy.mul(foamy).mul(0.6), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));
@@ -892,7 +892,7 @@ out.assign(vec3(e.at, 1));
       // a square foot of river and many faces: drawn as sparks there they lay on it like stars.)
       const steep = s2.mul(brisk.mul(2.5).add(3.5)).add(brisk.mul(0.031)).add(0.004).toVar(), a1 = length(gx).toVar(), a2 = length(gy).toVar(), size = exp2(floor(log2(mix(min(a1, a2), max(a1, a2), 0.5).max(0.03)).add(1))), cell = floor(P.xz.div(size)).toVar();
       const luck = fract(sin(dot(cell, vec2(12.9898, 78.233)).mod(6.2831853)).mul(43758.5453).add(this.clock.mul(1.7)));
-      const veil = smoothstep(0.35, 0.8, sky.cover), all = bell(steep).mul(brisk.mul(0.4).add(0.2)).mul(oneMinus(veil.mul(0.4))).toVar(), // (through thin cloud the sun is a broad pale patch, and gives a sheen and hardly a spark)
+      const leans = length(vec2(H.x, H.z)).div(max(H.y, 0.05)), veil = smoothstep(0.35, 0.8, sky.cover), all = bell(steep).mul(smoothstep(0.8, 0.35, leans)) /* (no ripple is so steep that it flashes at whoever has the sun behind him) */.mul(brisk.mul(0.4).add(0.2)).mul(oneMinus(veil.mul(0.4))).toVar(), // (through thin cloud the sun is a broad pale patch, and gives a sheen and hardly a spark)
         gleam = pow(max(H.y, 0.3), 4).mul(max(V.y, 0.03)).div(max(float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98)), 0.02)).mul(10).toVar();
       // a few whole points as bright as the sun makes them, crowded along the lines where the current wells up, and between them a bloom of those too small and quick to tell apart
       const odds = all.mul(mix(float(1), stir.mul(stir), 0.7)).mul(2).div(gleam).min(0.85), spark = select(luck.lessThan(odds), gleam, float(0));

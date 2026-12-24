@@ -30,7 +30,9 @@ const BEND = 1.15, TWIST = 1.9;
 
 export class Pose extends Body {
   /** how high the seat and the table are, as this body's size makes them */
-  readonly seat: number; readonly table: number;
+  seat: number; readonly table: number;
+  /** how much farther ahead than on a chair the feet are when somebody sits */
+  ahead = 0;
   /** what is remembered of the arms while an act is gone through, and what is said of them the second time */
   heard: Swing | null = null; said: Swing | null = null;
   constructor(female: boolean) {
@@ -180,7 +182,7 @@ function seated(p: Pose, u: number, o: { hips?: Turn; chest?: Turn; head?: Turn;
   const b = sin(u, 3) * 0.007, w = sin(u, 1, 0.1) * 0.012 * (o.still ?? 1), h = o.hips ?? [0, -0.2], c = o.chest ?? [0, -0.12], g = o.head ?? [0.1 * sin(u, 1, 0.4) + 0.06 * sin(u, 2, 0.1), 0.06];
   p.trunk([w * 0.6, p.seat + 0.128, o.z ?? 0], [h[0], h[1], (h[2] ?? 0) - w * 0.6], [c[0], c[1] + b, (c[2] ?? 0) + w], g);
   const feet = o.feet ?? 'flat';
-  if (feet === 'flat') { p.step(L, [0.125, ANKLE, 0.455], 0.2); p.step(R, [0.115, ANKLE, 0.50], 0.14); }
+  if (feet === 'flat' || (feet === 'tucked' && p.ahead)) { p.step(L, [0.125, ANKLE, 0.455 + p.ahead], 0.2); p.step(R, [0.115, ANKLE, 0.50 + p.ahead], 0.14); }
   else if (feet === 'tucked') { p.step(L, [0.115, ANKLE, 0.42], 0.16); p.step(R, [0.09, ANKLE + 0.035, 0.27], 0.06, 0.32, -0.3); }
   else if (feet === 'out') { p.step(L, [0.10, ANKLE + 0.005, 0.70], 0.22, -0.22); p.step(R, [0.08, ANKLE + 0.01, 0.66], 0.12, -0.18); }
 }
@@ -217,6 +219,10 @@ const inRobe = (how: Laying, w: 1 | -1) => act(20, 14 + (how.charCodeAt(0) + (w 
 });
 
 const mouth = (p: Pose): P3 => p.on(BONE.HEAD, [0, 1.553, 0.10]);
+
+/** The same on broad steps: the seat is STAIR above the feet, which stand a tread or two farther down. */
+export const STAIR = 0.37, /** … and their heels are so far ahead of it */ HEEL = 0.53;
+const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.15; m(p, u); };
 
 const SEATS = {
   sit: act(20, 14, (p, u) => { seated(p, u); p.lap(L, 0.56, 0.45); p.lap(R, 0.50, 0.7); }),
@@ -958,7 +964,11 @@ const WET = {
   }),
 } satisfies Record<string, ActDef>;
 
-export const ACTS = { ...SEATS, ...GROUND, ...WORK, ...STAND, ...PLAY, ...WET };
+const steps = (a: ActDef): ActDef => ({ ...a, make: onSteps(a.make) });
+/** On the broad steps of a square or a museum: the same as on a seat, lower down. */
+const STAIRS = { sitStair: steps(SEATS.sit), sitStairLean: steps(SEATS.sitLean), sitStairPhone: steps(SEATS.sitPhone), sitStairTalkL: steps(SEATS.sitTalkL), sitStairTalkR: steps(SEATS.sitTalkR) };
+
+export const ACTS = { ...SEATS, ...STAIRS, ...GROUND, ...WORK, ...STAND, ...PLAY, ...WET };
 export type Act = keyof typeof ACTS;
 
 /** One act's rows, for one sex. */

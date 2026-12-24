@@ -234,10 +234,11 @@ def _held(w, r: int, runs: np.ndarray) -> tuple[np.ndarray, float]:
             if abs(low - level) < .25:
                 out |= lab == i
     # Below a fall the same river stands lower, and has its own level: Niagara is held by a dam above, and runs free in its gorge.
-    k = max(1, int(24 / g.cell))
+    # And above one it is held only as far as it stands level: between that dam and the brink are rapids that come down fifteen metres.
+    k, most = (max(1, int(56 / g.cell)), 1.2) if w.data.get("falls") else (max(1, int(24 / g.cell)), 5)
     low = ndimage.uniform_filter(np.where(out, np.clip(scan.ground - w.origin_elevation - level, -12, 12), 0).astype(np.float32), k)
     own = ndimage.uniform_filter(out.astype(np.float32), k)
-    return out & (np.abs(low) < 5 * own), level
+    return out & (np.abs(low) < most * own), level
 
 
 def _slack(Y: np.ndarray, size: np.ndarray, at: np.ndarray, sure: list) -> float | None:
@@ -435,12 +436,17 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray
     """Water swallows the laser, so the holes in a scan draw a river's edge to the metre on the day it was flown.
     Gives the mapped bodies moved onto those holes, and the ground with each hole at the height of its nearest bank."""
     hole = ndimage.binary_opening(closed(~scan.measured, 2), iterations=2 if cell < 3 else 1)
+    # Where the flight ended there are no returns either, and no water: past the border in the middle of Niagara the river is where the map has it.
+    parts, k = ndimage.label(hole)
+    n_ = np.arange(k + 1)
+    off = np.isin(parts, n_[1:][(ndimage.sum_labels(hole, parts, n_[1:]) * cell**2 > 3e5) & (ndimage.mean(lab > 0, parts, n_[1:]) < .6)]) if k else np.zeros_like(hole)
+    hole &= ~off
     near = ndimage.binary_dilation(lab > 0, iterations=max(1, int(12 / cell)))
     parts, k = ndimage.label(hole & near)
     if not k:
         return lab, G
     reach = ndimage.binary_propagation(hole & (lab > 0), mask=hole & ndimage.binary_dilation(near, iterations=max(1, int(50 / cell))))
-    size = np.bincount(lab.ravel())
+    size = np.bincount(lab.ravel(), weights=~off.ravel())
     inside = np.bincount(lab.ravel(), weights=hole.ravel())
     dark = inside > .3 * size  # a scan that did return from the water drew no holes in it
     dark[0] = False
@@ -449,7 +455,8 @@ def _dark(scan, lab: np.ndarray, G: np.ndarray, cell: float) -> tuple[np.ndarray
     who = _spread(lab, lab > 0)
     out = np.where(dark[lab], 0, lab)
     out = np.where(reach & dark[who], who, out)
-    return out, np.where(out > 0, _spread(G, ndimage.binary_erosion(scan.measured & ~reach, iterations=1)), G)
+    out = np.where(off, lab, out)
+    return out, np.where((out > 0) & ~off, _spread(G, ndimage.binary_erosion(scan.measured & ~reach, iterations=1)), G)
 
 
 def _bars(w, r: int, run: np.ndarray, over) -> np.ndarray | None:

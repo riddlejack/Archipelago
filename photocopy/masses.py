@@ -190,10 +190,13 @@ def from_parts(j, parts: list, guess: float) -> list[Mass]:
     if rest.area > 0.2 * j.poly.area:
         lows = [m.foot - ground for m in out if m.foot > ground + 2]
         h = min(min(lows, default=99), guess if not j.tags.get("height") else min(j.tags["height"], guess))
-        for p in roofs._parts(shapely.make_valid(rest.buffer(-0.2).buffer(0.2)) if not grounded else rest.buffer(-0.4).buffer(0.4), 10):
+        for p in roofs._parts(shapely.make_valid(rest.buffer(-0.2, join_style="mitre").buffer(0.2, join_style="mitre")) if not grounded else rest.buffer(-0.4, join_style="mitre").buffer(0.4, join_style="mitre"), 10):
             p = j.poly if not grounded else p
             ang, L, W = roofs.principal(p)
-            out.append(gable(p, j.base - 0.4, ground + max(h * 0.72, 3), min(0.4 * W, 5.0), ang))
+            if p.area > .8 * p.minimum_rotated_rectangle.area:
+                out.append(gable(p, j.base - 0.4, ground + max(h * 0.72, 3), min(0.4 * W, 5.0), ang))
+            else:  # one ridge over an outline that turns would leave every wall another height, with eaves that slope
+                out.append(flat(p, j.base - 0.4, ground + max(h * 0.86, 3)))
             if not grounded:
                 break
     return out

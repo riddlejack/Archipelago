@@ -205,8 +205,20 @@ export const stone = (cap: number, body = 0xd9d6cb): Prop => both((k, near) => {
 /** Pay to park. */
 export const meter = (s: Side): Prop => both((k, near) => {
   if (!s.american) { // one machine for the street
-    k.paint(s.cc === 'FR' ? 0x3f5c4e : 0x34434f, 0.45, 0.3).box(0.3, 1.42, 0.24, 0, 0.71, 0).paint(0x2b5c96, 0.5).box(0.31, 0.2, 0.25, 0, 1.52, 0);
-    if (near) k.paint(0x8fa39a, 0.2).tile(0.15, 0.09, 0, 1.2, 0.121).paint(0x8b8f90, 0.5, 0.6).tile(0.2, 0.2, 0, 0.98, 0.121).paint(dark, 0.6).tile(0.06, 0.012, 0, 0.8, 0.1212).tile(0.11, 0.05, 0, 0.62, 0.1212).paint(0xe2e2dc, 0.5).box(0.1, 0.13, 0.256, 0, 1.52, 0);
+    // a case with rounded edges on a plinth, a slanted hood with a solar panel on it, a sign for parking on both sides, and behind it a door with its lock
+    const steel = s.cc === 'US' || s.cc === 'CA', body = s.cc === 'FR' ? 0x3f5c4e : steel ? 0x858b8e : 0x34434f, seg = near ? 20 : 8;
+    k.paint(0x2a2d2f, 0.7).loft([[0, 0, 0.165, 0.135], [0.09, 0, 0.165, 0.135]], seg, 6);
+    k.paint(body, steel ? 0.38 : 0.45, steel ? 0.75 : 0.3).loft([[0.09, 0, 0.15, 0.12], [1.36, 0, 0.15, 0.12], [1.4, 0.004, 0.158, 0.132], [1.5, 0, 0.158, 0.13], [1.56, -0.02, 0.15, 0.1], [1.585, -0.035, 0.12, 0.07]], seg, 6);
+    k.paint(0x2456a0, 0.45).box(0.235, 0.17, 0.25, 0, 1.27, 0);
+    if (!near) return;
+    k.paint(0xe9ebe8, 0.45);
+    for (const [w, h, x, y] of [[0.022, 0.115, -0.026, 1.27], [0.05, 0.02, 0.002, 1.3175], [0.05, 0.02, 0.002, 1.2675], [0.02, 0.069, 0.028, 1.2925]]) k.tile(w, h, x, y, 0.1262).tile(w, h, -x, y, -0.1262, Math.PI); // P
+    k.paint(0x16202c, 0.12, 0.2).box(0.2, 0.008, 0.11, 0, 1.55, 0.05, 0.55); // the panel that runs it
+    k.paint(0x9db3a6, 0.15).tile(0.15, 0.08, 0, 1.12, 0.1212).paint(0x202325, 0.6).tile(0.19, 0.006, 0, 1.175, 0.1211).tile(0.055, 0.006, 0.055, 0.955, 0.1212).tile(0.1, 0.055, 0, 0.7, 0.1212).paint(0xc8cac8, 0.4, 0.5);
+    for (let b = 0; b < 12; b++) k.box(0.014, 0.014, 0.006, -0.062 + (b % 3) * 0.022, 0.99 - Math.floor(b / 3) * 0.022, 0.121);
+    k.paint(0x3a8f4a, 0.4).box(0.026, 0.026, 0.008, 0.055, 0.915, 0.121).paint(0xe6e4da, 0.6).tile(0.16, 0.12, 0, 0.83, 0.1212);
+    k.paint(0x202325, 0.6).tile(0.004, 1.02, -0.118, 0.62, -0.1212, Math.PI).tile(0.004, 1.02, 0.118, 0.62, -0.1212, Math.PI).tile(0.236, 0.004, 0, 1.13, -0.1212, Math.PI).tile(0.236, 0.004, 0, 0.11, -0.1212, Math.PI).paint(0xb5b8b9, 0.3, 0.85).plate(0.014, 14, 0.012, 0.09, 0.72, -0.1212);
+    k.paint(0xe2dfd2, 0.7).tile(0.09, 0.06, -0.04, 0.95, -0.1213, Math.PI).paint(0xb8452e, 0.6).tile(0.05, 0.035, 0.045, 0.52, -0.1213, Math.PI + 0.0); // what people stick on such a thing
     return;
   }
   k.paint(0x7c8184, 0.45, 0.6).bar([[0, 0, 0], [0, 0.5, 0], [0, 1.06, 0]], 0.03, 0.03, near ? 10 : 4);

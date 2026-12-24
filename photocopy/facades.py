@@ -166,7 +166,7 @@ FAMILIES = {f.name: f for f in (
     F("castle", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=4.1, gh=4.6, bay=3.9, ww=1.0, wh=1.9, sill=1.05, panes=(2, 3), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.9, dormers=7.8),
     F("castle hall", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.2, gh=5.4, bay=2.5, ww=1.05, wh=2.55, sill=1.15, panes=(2, 3), arch=2, rhythm=(PAIRS,), band=.6, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.9),
     F("castle tower", "#cbbfa6 #bfb49e #d3c9b2 #b8ab93", skin=ASHLAR, trim="#d8d0be #c4b9a3", sash="#3a332c #4a4138", accent="#3b2a1f #4a3526", fh=5.4, gh=6.2, bay=5.5, ww=.62, wh=1.6, sill=1.5, panes=(1, 2), arch=2, surround=FRAME, reveal=.38, cornice=(.18, .35), pitched=1, kind="hipped", pitch=1.15, eaves=.2, roof="#43464b #4d4f52 #54524f", roof_skin=SLATE, chimney=.5),
-    F("railway chateau", "#a5714f #a87a58 #9c6b4c", skin=BRICK, trim="#c9bfa8", sash="#e4e0d4", accent="#3a2f28", fh=3.35, gh=5.2, bay=2.6, ww=1.1, wh=1.85, sill=.75, panes=(2, 2), surround=LINTEL, reveal=.22, band=.8, base=1.2, cornice=(.3, .5), pitched=1, kind="hipped", pitch=1.35, eaves=.25, roof="#6f9583", roof_skin=SEAM, dormers=3.6, chimney=.8),
+    F("railway chateau", "#a5714f #a87a58 #9c6b4c", skin=BRICK, trim="#c9bfa8", sash="#e4e0d4", accent="#3a2f28", fh=3.35, gh=5.2, bay=2.6, ww=1.1, wh=1.85, sill=.75, panes=(2, 2), surround=LINTEL, reveal=.22, band=.8, base=5.0, cornice=(.3, .5), pitched=1, kind="hipped", pitch=1.35, eaves=.25, roof="#6f9583", roof_skin=SEAM, dormers=3.6, chimney=.8),
     F("stone village", "#c9b48c #bfa77f #d3c09a #b59d78 #cdbb97 #a8967a", skin=ASHLAR, trim="#d8c9a8 #b8a27c", sash="#5b4030 #6f7f6a #7d95a0", accent="#4f6a5a #5c7a88 #5b4030", fh=2.9, gh=3.0, bay=3.2, ww=.9, wh=1.25, sill=.9, panes=(2, 2), surround=LINTEL, reveal=.32, shutters=.7, cornice=(0, 0), pitched=.95, pitch=.38, eaves=.25, chimney=.6, roof="#b57350 #a8623f #c08a60", roof_skin=TILE),
     F("cycladic", "#f6f4ee #f3f1ea #f7f6f1 #efeae0 #f6f4ee #f1e6d6", skin=STUCCO, trim="#f6f4ee #efeae0", sash="#2f5f94 #3a78a8 #4a86a0 #6b7f86 #7a5a3a", accent="#2f5f94 #3a78a8 #27527f #5a93ab", fh=2.8, gh=2.8, bay=2.9, ww=.85, wh=1.3, sill=.95, panes=(2, 1), arch=1, surround=NONE, reveal=.28, shutters=.3, cornice=(0, 0), roof="#efece4 #e4dfd3 #f3f1ea #dcd6c8"),
     F("aegean block", "#efece4 #e8e3d6 #dcd6c8 #f3f1ea #d9d2c0 #e6dcc8", skin=STUCCO, trim="#e6e2d8", sash="#8a8d8c #d8d6ce", fh=3.0, gh=3.6, bay=3.2, ww=1.9, wh=2.0, sill=.1, panes=(2, 1), surround=NONE, reveal=.12, cornice=(0, 0), balcony=RUNNING, balconies=.95, ac=.3, roof="#bdbab3 #cfcabf"),
@@ -401,6 +401,12 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
         return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
     if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
+        if home is not None and home.name.startswith("Florence") and m in (None, "stone"):
+            # the great ones there are of brown sandstone in blocks, windows round-headed under a cornice as deep as a balcony; the lesser of straw-colored plaster
+            if m or area > 550:
+                return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#bda67d", "#b39b72", "#c6b088"), trim=("#b5a07a", "#aa956e"), arch=2, surround=FRAME, eaves=1.3)
+            f = FAMILIES["florentine stucco"]
+            return replace(FAMILIES["palazzo"], walls=f.walls, trim=f.trim, accent=f.accent, eaves=1.2, cornice=(0, 0), brackets=False)
         return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#cfc0a2", "#c9b896", "#d3c7b0")) if m == "stone" else FAMILIES["palazzo"]
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
@@ -529,8 +535,9 @@ PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55
 
 def shop_kind(category: str | None) -> int | None:
     c = (category or "").lower()
+    own = c.split("_")  # (a short word has to be one of its words: every public plaza, fountain and toilet was a pub with its name over the door)
     for k, words in SHOP_WORDS.items():
-        if any(w in c for w in words.split()):
+        if any(w in own or len(w) > 3 and w in c for w in words.split()):
             return k
     return None
 

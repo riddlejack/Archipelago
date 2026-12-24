@@ -425,6 +425,7 @@ class Wall:
         self.d = (b - self.a) / max(self.L, 1e-6)
         self.n = np.array(o.out(self.d))
         self.face = (float(self.n[0]), 0.0, float(self.n[1]))
+        self.plates = []  # what stands of it, and how far out, for the soot under its ledges
 
     def P(self, x, y, z=0.0):
         q = self.a + self.d * x + self.n * z
@@ -432,6 +433,23 @@ class Wall:
 
     def plate(self, g, z, back, kind=BLANK):
         pierced(self.M, self.P, self.face, g, z, back, kind)
+        if kind == BLANK:
+            self.plates.append((g, z))
+
+    def soot(self, y, deep, x0, x1, z) -> None:
+        """Where a ledge keeps the rain off, a hundred years of smoke stay: darkest right under it, gone a man's height below."""
+        M = self.M
+        stuff, colour, size = M.wear.get(BLANK) or (None, "#000000", 0)
+        if not getattr(M, "fine", False) or stuff != K.STONE or x1 - x0 < .8:
+            return
+        band = shapely.box(x0, y - deep, x1, y)
+        for g, out in self.plates:
+            if abs(out - z) < .06 and not (g := g.intersection(band)).is_empty:
+                n = len(M.C)
+                self.flat(g, out + .02, BLANK)
+                for i in range(n, len(M.C)):
+                    k = .78 + .22 * round(min(max((self.S.y + y - M.P[i][1]) / deep, 0), 1) * 12) / 12
+                    M.C[i] = "#" + "".join(f"{round(int(colour[j:j + 2], 16) * k):02x}" for j in (1, 3, 5))
 
     def flat(self, g, z, kind):
         for q in shapely.get_parts(g):
@@ -455,6 +473,8 @@ class Wall:
         x1 = self.L if x1 is None else x1
         self.box(x0, x1, y - high, y - high * .45, z, z + proud * .55, TRIM)
         self.box(x0 - .02, x1 + .02, y - high * .45, y, z, z + proud, TRIM, top=high * .2)
+        if proud > .3:
+            self.soot(y - high, .9 + 1.6 * min(proud, 1.0), x0, x1, z)
 
 
 def lancet(x, w, y0, y1, n=7):
@@ -976,14 +996,21 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
     holes = [foils(x, y, r * .15, 6, 0, 2)]
     ray = lambda a, r0, r1, w0, w1: shapely.Polygon([(x + r0 * math.cos(a) - w0 * math.sin(a), y + r0 * math.sin(a) + w0 * math.cos(a)), (x + r0 * math.cos(a) + w0 * math.sin(a), y + r0 * math.sin(a) - w0 * math.cos(a)),
                                                      (x + r1 * math.cos(a) + w1 * math.sin(a), y + r1 * math.sin(a) - w1 * math.cos(a)), (x + r1 * math.cos(a) - w1 * math.sin(a), y + r1 * math.sin(a) + w1 * math.cos(a))])
-    for n, r0, r1, off in ((petals, .19, .52, 0.0), (petals * 2, .575, .855, .5)):
-        for i in range(n):
-            a = (i + off) * 2 * math.pi / n
-            w0, w1 = r * r0 * math.sin(math.pi / n) - r * .012, r * r1 * math.sin(math.pi / n) - r * .014
-            holes.append(ray(a, r * r0, r * r1, w0, w1).union(shapely.Point(x + r * r1 * math.cos(a), y + r * r1 * math.sin(a)).buffer(w1, quad_segs=3)))
-    for i in range(petals * 2):
-        a = i * math.pi / petals
-        holes.append(shapely.Point(x + r * .915 * math.cos(a), y + r * .915 * math.sin(a)).buffer(r * .045, quad_segs=2))
+    at = lambda a, q: (x + r * q * math.cos(a), y + r * q * math.sin(a))
+    step = 2 * math.pi / petals
+    for i in range(petals):
+        a = i * step
+        # a petal, drawn out from the eye to a round head
+        w1 = r * .45 * math.sin(step / 2) - r * .012
+        holes.append(shapely.union_all([ray(a, r * .20, r * .45, r * .20 * math.sin(step / 2) - r * .012, w1), shapely.Point(*at(a, .45)).buffer(w1, quad_segs=4), shapely.Point(*at(a, .20)).buffer(r * .03, quad_segs=2)]))
+        if fine:  # three leaves in the corner between two heads
+            holes.append(foils(*at(a + step / 2, .565), r * .052, 3, a + step / 2, 2))
+        for k in (.25, .75):  # and over it two lights side by side, each under a head of three leaves
+            t = a + k * step
+            w = r * .80 * math.sin(step / 4) - r * .014
+            head = foils(*at(t, .80), w * 1.04, 3, t, 2) if fine else shapely.Point(*at(t, .80)).buffer(w, quad_segs=3)
+            holes.append(shapely.union_all([ray(t, r * .655, r * .80, r * .655 * math.sin(step / 4) - r * .014, w * .86), head]))
+    holes += [shapely.Point(*at(i * step, .925)).buffer(r * .045, quad_segs=2) for i in range(petals)]
     W.plate(disc.difference(shapely.union_all(holes)), -deep + .42, -deep + .04, TRIM)
     for k, (r0, r1, z) in enumerate(((1.0, 1.05, -.5), (1.05, 1.10, -.25), (1.10, 1.17, .12))):
         W.plate(shapely.Point(x, y).buffer(r * r1, quad_segs=seg).difference(shapely.Point(x, y).buffer(r * r0, quad_segs=seg)), z, -deep, TRIM)
@@ -1272,8 +1299,11 @@ def front(M, S: Scheme, fine: bool) -> None:
         A = Wall(M, S, p, q)
         stand = max(y0, top)  # where the towers' own piers begin: these carry them, or they would hang in the air
         for x in (1.0, A.L - 1.0):
-            A.box(x - 1, x + 1, S.low, t2, 0, 1.9, BLANK, top=.6)
-            A.box(x - 1, x + 1, t2 - .6, stand + .1, 0, 1.3, BLANK, top=.3)
+            half, x = 1.2, 1.2 if x < 2 else A.L - 1.2
+            for y0_, y1_, z in ((S.low, t1, 2.9), (t1 - 1.6, t2, 2.2), (t2 - 1.4, stand + .1, 1.5)):  # drawn in at every storey, under a weathering, and never a stage over the air
+                A.box(x - half, x + half, y0_, y1_, 0, z, BLANK, top=1.1 if y1_ < stand else .3)
+                if fine:
+                    A.box(x - half - .12, x + half + .12, y1_ - 1.5, y1_ - 1.15, 0, z + .28, TRIM, top=.12)
         for y, h in ((t1, .6), (t2 - .3, .7), (t3, .8)):
             A.ledge(y, h, 1.0)
         if fine:
@@ -1342,7 +1372,7 @@ def arms(M, S: Scheme, fine: bool) -> None:
         flower(M, G.P(G.L / 2, 0, -.2)[::2], S.y + ridge + 1, 2.6)
         for x in (.1, W.L - .1):  # they stand at the corners, clear of the rose
             for y0, y1, z in ((S.low, eave * .45, 2.4), (eave * .45, eave * .8, 1.9), (eave * .8, eave + .6, 1.4)):
-                W.box(x - 1, x + 1, y0, y1, -1.2, z, BLANK, top=.9)
+                W.box(x - 1, x + 1, y0 - (1.4 if y0 > S.low else 0), y1, -1.2, z, BLANK, top=.9)  # (down into the weathering of the stage below)
                 if fine:
                     blind(W, x - .86, x + .86, max(y0, 0) + 1.6, y1 - 1.5, z, .95, .1)
             pinnacle(M, S, u + (x - c) * (1 if s > 0 else -1), s * (l + .3), 2.0, eave + .4, (ridge - eave) * .95, leaves=5 if fine else 0)
@@ -1353,6 +1383,9 @@ def arms(M, S: Scheme, fine: bool) -> None:
             a, b = (u + e * w, s * h), (u + e * w, s * l)
             p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
             _bayed(M, S, p, q, high - 1, eave, n, 4.0, sill, eave - 1.5, 2, fine=fine)
+            a, b = (u + e * w, s * h), (u + e * w, s * min(l, S.steps[0][0] + .8))  # and down to the aisle's roof, which leans away from under it
+            p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
+            _bayed(M, S, p, q, S.low, high - 1, 1, 0, 0, 0, crown=False, strips=False, fine=fine)
             if l > S.steps[0][0] + .8:
                 a = (u + e * w, s * S.steps[0][0])
                 p, q = (a, b) if (e > 0) == (s < 0) else (b, a)
@@ -1365,7 +1398,7 @@ def fleche(M, S: Scheme, fine: bool) -> None:
         return
     u, top, r = S.fleche
     if not S.helm:  # from the roof to the cross it is some six times as high as it is broad with its gables; what the map draws is its core
-        r = min(max(r, (top - S.ridge) / 12.8), S.half * .8)
+        r = min(max(r, (top - S.ridge) / 14.2), S.half * .8)
     y0 = S.helm - 2.6 * r if S.helm else S.ridge - 3.5
     H = top - y0
     lead = (K.METAL, S.style.get("fleche", S.style.get("lead", "#6f7577")), 0)
@@ -1388,12 +1421,12 @@ def fleche(M, S: Scheme, fine: bool) -> None:
             _slope(M, S, [(p, y + tall) for p in R], LEVEL)
             y += tall
         c = S.w(u, 0)
-        R = [np.array(S.w(*p)) for p in ring(r * .70)]
+        R = [np.array(S.w(*p)) for p in ring(r * .66)]
         o.tent(M, R, S.y + y, (c[0], S.y + top - 2.6, c[1]), BLANK)
         for p in R:
             way = (p - np.array(c)) / np.hypot(*(p - np.array(c)))
-            for k in np.linspace(.03, .95, 26 if fine else 0):
-                leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .62 * (1 - k * .5), way)
+            for k in np.linspace(.03, .95, 21 if fine else 0):
+                leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .80 * (1 - k * .5), way)
         o.lathe(M, c, [(.16, S.y + top - 4), (.16, S.y + top - 2.2), (.55, S.y + top - 1.9), (.55, S.y + top - 1.5), (.12, S.y + top - 1.3)], 8, TRIM)
     d = S.e if abs(S.e[0]) < .7 else np.array([-S.e[1], S.e[0]])
     o.cross(M, c, S.y + top - 1.5, 3.2, d, "latin", ball=False, kind=GILT)
@@ -1401,12 +1434,12 @@ def fleche(M, S: Scheme, fine: bool) -> None:
         with wearing(M, TRIM=(K.METAL, "#6f9a88", 0)):
             for a in (math.pi / 4, 3 * math.pi / 4, 5 * math.pi / 4, 7 * math.pi / 4):
                 for i in range(4):
-                    q = r + 1.4 + i * 1.55
+                    q = r + 1.0 + i * 1.95
                     x, z = u + q * math.cos(a), q * math.sin(a)
                     y = S.ridge - max(abs(math.sin(a)) * q / S.half, 0) * (S.ridge - S.eave) * .92 + .4
                     c = S.w(x, z)
                     M.box(c, S.e, (.35, .35), S.y + y - 2.2, S.y + y, TRIM)
-                    saint(M, c, S.y + y, 3.2, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), "f")
+                    saint(M, c, S.y + y, 2.7, np.array(c) - np.array(S.w(u, 0)), i + int(a * 3), "f")
 
 
 def lantern(M, S: Scheme, fine: bool) -> None:
@@ -1430,6 +1463,7 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     stone, trim, lead = st.get("stone", "#cbbfa4"), st.get("trim", "#d4c9af"), st.get("lead", "#7c8387")
     M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#39424a", 0), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
+    M.fine = fine
     body(M, S, fine)
     roofs(M, S, fine)
     front(M, S, fine)

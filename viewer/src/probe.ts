@@ -36,12 +36,13 @@ export const cityShare = (p: N): N => on.mul(oneMinus(smoothstep(REACH[0], REACH
 
 /**
  * What a pane at p mirrors along d: which way that lies from where the picture was taken, and in w how far to trust it, 0 to 1. From an
- * eye close to a wall, the wall itself is seen so much aslant that its picture says nothing of what is on it.
+ * eye close to a wall, the wall itself is seen so much aslant that its picture says nothing of what is on it; and a wall whose back the eye has says nothing at all: a
+ * shop window beside one showed its own front, the right way round.
  */
 const city = (p: N, n: N, above: N, d: N): { to: N; sky: N; trust: N } => {
   const there = across(p, n, d).toVar(), flat = max(length(d.xz), 0.05), y0 = above.add(d.y.mul(there.x.div(flat))).toVar();
   // down to the road, if that comes first
-  const run = select(y0.lessThan(0), above.div(max(d.y.negate(), 0.02)), there.x.div(flat)).toVar(), way = p.add(d.mul(run)).sub(spot).toVar(), aslant = abs(dot(way, n)).div(max(length(way), 0.01));
+  const run = select(y0.lessThan(0), above.div(max(d.y.negate(), 0.02)), there.x.div(flat)).toVar(), way = p.add(d.mul(run)).sub(spot).toVar(), aslant = dot(way, n).div(max(length(way), 0.01));
   const sky = smoothstep(-1.5, 1.5, y0.sub(there.y)).mul(there.z).toVar();
   return { to: mix(d, normalize(way), there.z), sky, trust: max(max(smoothstep(0.1, 0.32, aslant), sky), max(step(y0, 0), oneMinus(there.z))).toVar() };
 };

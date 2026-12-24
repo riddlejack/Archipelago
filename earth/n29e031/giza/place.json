@@ -1,0 +1,52 @@
+{
+  "photocopy": 1,
+  "name": "Pyramids of Giza",
+  "at": [29.974942, 31.138026],
+  "within": 1300,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [29.974942, 31.138026], "bearing": 315, "tilt": 10, "when": "2026-02-10T09:30", "clear": 12},
+  "sources": [
+    {"url": "https://en.wikipedia.org/wiki/Great_Pyramid_of_Giza", "for": "sides, heights and courses"}
+  ],
+  "touches": [
+    {"road": "29.974942,31.138026", "surface": "stones", "colour": "#bfab8a", "why": "the way up beside the Sphinx is laid with slabs of the plateau's own limestone"},
+    {"thing": "Great Pyramid of Giza", "at": "29.979175,31.134205", "turn": 0, "instead": true, "why": "230.3 m to a side as Petrie and Glen Dash measured it, 146.6 m high once and 138.5 now, 203 courses, the lowest 1.49 m high", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [230.3, 230.3], "tall": 146.6, "now": 138.0, "course": [1.49, 0.69], "rubble": 0.45, "which": 1}
+    ]},
+    {"thing": "Great Sphinx of Giza", "at": "29.975262,31.137755", "turn": 270, "instead": true, "why": "73.5 m long, 20.2 m high, cut from the living rock; it looks due east", "parts": [
+      {"is": "sphinx", "of": "weathered", "colour": "#b5a283", "head": "#a99478", "clad": "#c2b395", "tall": 20.2, "worn": 1}
+    ]},
+    {"thing": "Pyramid of Henutsen (G1c)", "at": "29.977874,31.136202", "turn": 0, "instead": true, "why": "46.3 m to a side, the best kept of the three", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [46.3, 46.3], "tall": 29.6, "now": 21, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 13}
+    ]},
+    {"thing": "Pyramid of Hetepheres I (G1a)", "at": "29.978866,31.136213", "turn": 0, "instead": true, "why": "49.5 m to a side; most of it has been carried off", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [49.5, 49.5], "tall": 30.3, "now": 13, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 11}
+    ]},
+    {"thing": "Pyramid of Khafre", "at": "29.976069,31.130778", "turn": 0, "instead": true, "why": "215.3 m to a side, 143.5 m high once and 136.4 now; its casing holds on the uppermost quarter", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a18e74", "size": [215.3, 215.3], "tall": 143.5, "now": 136.4, "course": [1.05, 0.62], "casing": [{"from": 97, "to": 143, "colour": "#c6b79c", "proud": 0.9, "torn": 5, "rough": 0.12}], "rubble": 0.6, "which": 2}
+    ]},
+    {"thing": "Pyramid of Menkaure", "at": "29.972525,31.128241", "turn": 0, "instead": true, "why": "102.2 by 104.6 m, 65.5 m high once and 61 now; red granite left rough round its foot, and the hole of 1196 in its north side", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a08c72", "size": [102.2, 104.6], "tall": 65.5, "now": 61, "course": [1.1, 0.74], "casing": [{"from": 0, "to": 8, "colour": "#94796a", "proud": 0.7, "torn": 7, "rough": 1}], "gash": {"side": "back", "at": 0, "foot": 14, "wide": 7, "tall": 26, "deep": 4}, "rubble": 1, "which": 3}
+    ]},
+    {"thing": "Pyramid of Meritites I (G1b)", "at": "29.978343,31.136213", "turn": 0, "instead": true, "why": "49 m to a side; most of it has been carried off", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [49, 49], "tall": 30, "now": 15, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 12}
+    ]},
+    {"thing": "Queens' pyramid G3a", "at": "29.971622,31.128305", "turn": 0, "instead": true, "why": "44 m to a side; granite round its foot", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [44, 44], "tall": 28.4, "now": 23, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 14, "casing": [{"from": 0, "to": 3, "colour": "#94796a", "proud": 0.6, "torn": 3, "rough": 1}]}
+    ]},
+    {"thing": "Queens' pyramid G3b", "at": "29.971631,31.127808", "turn": 0, "instead": true, "why": "never cased, it rises in four steps", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [31.2, 31.2], "tall": 24, "now": 16, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 15, "steps": 4}
+    ]},
+    {"thing": "Queens' pyramid G3c", "at": "29.971613,31.127341", "turn": 0, "instead": true, "why": "never cased, it rises in four steps", "parts": [
+      {"is": "pyramid", "of": "weathered", "colour": "#a8957a", "size": [31.5, 31.5], "tall": 24, "now": 15.5, "course": [0.95, 0.7], "rough": 1.9, "rubble": 0.9, "which": 16, "steps": 4}
+    ]},
+    {"thing": "The Sphinx's enclosure", "at": "29.974437,31.138420", "turn": 0, "why": "the court that was quarried round the Sphinx, its floor on one level with the temple before it, a wall of living rock on the west and the south", "parts": [
+      {"is": "ground", "line": [[-126, -123], [-38, -121], [-34, -116], [15, -116], [15, -62], [-34, -62], [-90, -66], [-126, -70]], "foot": 2.3, "soft": 1.5, "wild": 1.5, "only": "down"}
+    ]},
+    {"thing": "Tomb of Khentkaus I", "at": "29.973391,31.135466", "turn": 0, "instead": true, "why": "a block of living rock 10 m high, 45.5 m to a side, with a tomb of stone on it", "parts": [
+      {"is": "mastaba", "of": "weathered", "colour": "#a8957a", "size": [45.5, 45.8], "tall": 10, "which": 3},
+      {"is": "mastaba", "of": "weathered", "colour": "#ab987d", "at": [0, 8, 0], "size": [28.5, 21], "tall": 8.5, "which": 5}
+    ]}
+  ]
+}

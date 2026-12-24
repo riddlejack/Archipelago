@@ -1,0 +1,320 @@
+"""The Great Wall as the Ming built it: wherever the map draws 长城, at Mutianyu, Badaling, Jinshanling, Simatai, from ridge to ridge as far as one can see.
+
+The map has its line and most of its towers' outlines. The rest follows a rule, for it was built by the length to one pattern: a foot of squared granite six to seven metres broad,
+gray brick above it, drawn in as it rises, a way on top broad enough for five horses, and a breastwork with gaps on both sides. Where the ridge is steep the way becomes stairs
+and the breastwork goes down in steps. Its height over the ground on either side is what the ridge leaves of about seven metres. People walk on it, so the ground itself is
+brought up to the way within its walls.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+
+import numpy as np
+import shapely
+from scipy import ndimage
+
+from . import kit as K
+
+NAME = re.compile(r"长城|長城|great wall of china|great wall\b", re.I)
+LANDS = {"CN"}
+HIGH, FOOT, WAY = 6.6, 3.45, 2.25  # metres: over the ridge, half its breadth at the foot, and half the way between the breastworks
+THICK, BREAST, MERLON, EVERY, GAP = .42, .85, 1.75, 2.35, .52  # of the breastwork: thickness, height at a gap and at a merlon, from one merlon to the next, how wide a gap is
+GRANITE, BRICK, PAVED = "#a49a8a", "#867d70", "#8c867b"
+STEP = 1.2  # metres along it between two sections
+STEEP = .17  # steeper than this the way is stairs
+
+
+def _said(f) -> str:
+    n = f.props.get("names") or {}
+    return " ".join([str(n.get("primary") or ""), *(str(v) for k, v in (n.get("common") or []) if k in ("en", "zh"))]) if isinstance(n, dict) else str(f.name or "")
+
+
+def _merged(lines: list) -> list:
+    u = shapely.line_merge(shapely.union_all(lines))
+    return [q for q in getattr(u, "geoms", [u]) if q.length > 12]
+
+
+def take(w) -> None:
+    """Finds it on the map, and takes its line, its towers and its outlines from what else would be built of them."""
+    if ((getattr(w, "place", None) or {}).get("cc") or "") not in LANDS:
+        return
+    near, seen = (w.data.get("near") or {}), {}
+    for ring in ("near", "mid"):
+        for f in (w.data.get(ring) or {}).get("infrastructure", []):
+            if f.props.get("class") == "city_wall" and f.geom.geom_type in ("LineString", "MultiLineString") and NAME.search(_said(f)):
+                seen.setdefault(f.props.get("id") or f.geom.wkt[:80], f.geom)
+    if not seen:
+        return
+    lines = _merged(list(seen.values()))
+    about = shapely.union_all([q.buffer(7) for q in lines])
+    towers = {}
+    for ring in ("near", "mid"):
+        got = w.data.get(ring) or {}
+        for kind in ("infrastructure", "building"):
+            keep = []
+            for f in got.get(kind, []):
+                on = f.geom.intersects(about)
+                if on and f.props.get("class") in ("defensive", "watchtower") and f.geom.geom_type in ("Polygon", "Point"):
+                    towers.setdefault(f.props.get("id") or f.geom.centroid.wkt, f.geom)
+                elif not (on and (f.props.get("class") == "city_wall" or kind == "building" and f.geom.intersection(about).area > .45 * f.geom.area)):
+                    keep.append(f)
+            if kind in got:
+                got[kind] = keep
+    close = shapely.union_all([q.buffer(400, quad_segs=4) for q in lines])
+    for ring in ("near", "mid"):  # nothing may be built high beside it: a cable car's station, a tea house, no blocks of flats on the ridge
+        for f in (w.data.get(ring) or {}).get("building", []):
+            if not f.props.get("height") and not f.props.get("num_floors") and f.geom.intersects(close):
+                f.props["num_floors"] = 1
+    near["segment"] = [f for f in near.get("segment", []) if not (f.geom.intersects(about) and f.geom.intersection(about).length > .8 * f.geom.length)]  # its own way is laid on it
+    w.data["great_wall"] = {"lines": lines, "towers": [q for q in towers.values()]}
+
+
+def strip(w, wide: float = FOOT + 2.2) -> list:
+    """The ground it takes, where no tree stands."""
+    q = w.data.get("great_wall")
+    return [s.buffer(wide) for s in q["lines"]] + [_square(t).buffer(3) for t in q["towers"]] if q else []
+
+
+def _square(q):
+    """A tower's outline; of a dot on the map a tower of the usual size."""
+    if q.geom_type == "Point":
+        return q.buffer(4.6, cap_style="square")
+    return shapely.minimum_rotated_rectangle(q)
+
+
+def runs(w) -> list[dict]:
+    """Every stretch of it, section by section: where, which way it goes, how high the way lies, and where it passes through a tower."""
+    q = w.data.get("great_wall")
+    if not q:
+        return []
+    if "runs" in q:
+        return q["runs"]
+    out, squares = [], [_square(t) for t in q["towers"]]
+    for line in q["lines"]:
+        n = max(3, round(line.length / STEP))
+        s = np.linspace(0, line.length, n + 1)
+        P = shapely.get_coordinates(shapely.line_interpolate_point(line, s))
+        P = np.stack([ndimage.gaussian_filter1d(P[:, k], 2.2, mode="nearest") for k in (0, 1)], 1)
+        way = np.gradient(P, axis=0)
+        way /= np.maximum(np.linalg.norm(way, axis=1, keepdims=True), 1e-9)
+        out_ = np.stack([-way[:, 1], way[:, 0]], 1)  # to its right as one goes
+        side = [w.height(*(P + out_ * k).T) for k in (-FOOT, 0, FOOT)]
+        ground = ndimage.gaussian_filter1d(np.maximum(side[1], (side[0] + side[2]) / 2 + .4), 5.0, mode="nearest")  # (they levelled the ridge for it; the survey is coarser than its bumps)
+        y = np.maximum(ground + HIGH, np.maximum(side[0], side[2]) + 2.6)
+        y = ndimage.gaussian_filter1d(y, 2.5, mode="nearest")
+        room = np.full(n + 1, -1)
+        for i, t in enumerate(squares):
+            hit = np.flatnonzero(shapely.contains_xy(t.buffer(.4), P[:, 0], P[:, 1]))
+            if len(hit):
+                room[hit] = i
+                y[hit] = float(np.median(y[hit]))
+        # up to a tower's level floor by a few stairs
+        for i in {int(v) for v in room if v >= 0}:
+            a, b = np.flatnonzero(room == i)[[0, -1]]
+            for edge, step in ((a, -1), (b, 1)):
+                for k in range(1, 9):
+                    j = edge + step * k
+                    if 0 <= j <= n and room[j] < 0:
+                        y[j] = y[edge] + (y[j] - y[edge]) * (k / 9) ** .8
+        out.append(dict(P=P, out=out_, y=y, s=np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))], sides=(side[0], side[2]), room=room))
+    q["runs"], q["squares"] = out, squares
+    return out
+
+
+def raised(w) -> None:
+    """The ground brought up to its way within its walls, so that whoever stands or walks there stands on it."""
+    from . import surface
+    g = w.grids[0]
+    for r in runs(w):
+        if not np.any(g.contains(r["P"][:, 0], r["P"][:, 1], 3)):
+            continue
+        x, z = g.centres()
+        middle = shapely.LineString(r["P"])
+        near = surface.rasterize([(middle.buffer(WAY - .15), 1)], g) > 0
+        for i in {int(v) for v in r["room"] if v >= 0}:
+            near |= surface.rasterize([(w.data["great_wall"]["squares"][i].buffer(-.9), 1)], g) > 0
+        if not near.any():
+            continue
+        w.ground[0][near] = (np.interp(shapely.line_locate_point(middle, shapely.points(x[near], z[near])), r["s"], r["y"]) - .06).astype(w.ground[0].dtype)
+
+
+def laid(w) -> None:
+    """What lies on the way is paving, whatever the land beside it is: people stroll there and nothing grows."""
+    from . import surface
+    from .raster import Grid
+    g, k = w.grids[0], w.data["classes"][0]
+    if R := runs(w):
+        way = surface.rasterize([(shapely.LineString(r["P"]).buffer(WAY), 1) for r in R], Grid(g.half, k.shape[0], g.cx, g.cz)) > 0
+        k[way] = surface.PAVING
+
+
+class _Heap:
+    def __init__(self):
+        self.M = K.Kit()
+
+    def quad(self, q, uv, stuff, tone, size, n=None):
+        m = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0])) if n is None else np.asarray(n, float)
+        m = m / max(float(np.linalg.norm(m)), 1e-9)
+        M, k = self.M, len(self.M.P)
+        M.P += [tuple(map(float, p)) for p in q]; M.N += [tuple(map(float, m))] * 4; M.U += [tuple(map(float, u)) for u in uv]
+        M.S += [stuff] * 4; M.C += [tone] * 4; M.G += [size] * 4; M.F += [0.0] * 4; M.K += [self.kind] * 4; M.R += [0] * 4
+        M.T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+
+    from .buildings import BLANK as kind
+
+
+def _length(H: _Heap, r: dict, rng, fine: bool) -> None:
+    P, o, y, s, (gl, gr), room = r["P"], r["out"], r["y"], r["s"], r["sides"], r["room"]
+    n = len(P) - 1
+    at = lambda i, d, h: (P[i, 0] + o[i, 0] * d, h, P[i, 1] + o[i, 1] * d)
+    edge = WAY + THICK
+    for i in range(n):
+        if room[i] >= 0 and room[i + 1] >= 0:
+            continue
+        j, u0, u1 = i + 1, s[i], s[i + 1]
+        for k, g in ((-1, gl), (1, gr)):
+            f = lambda i_, h: k * (edge + .10 + (FOOT - edge) * min(max((y[i_] - h) / HIGH, 0), 1.5))  # leaning in as it rises
+            low = [min(g[i], y[i] - 1) - 1.2, min(g[j], y[j] - 1) - 1.2]
+            mid = [max(low[q] + .6, y[c] - HIGH * .52) for q, c in enumerate((i, j))]
+            for a, b, stuff, tone, size in ((low, mid, K.STONE, GRANITE, .42), (mid, [y[i] - .06, y[j] - .06], K.BRICK, BRICK, .11)):
+                q = [at(i, f(i, a[0]), a[0]), at(j, f(j, a[1]), a[1]), at(j, f(j, b[1]), b[1]), at(i, f(i, b[0]), b[0])]
+                uv = [(u0, a[0]), (u1, a[1]), (u1, b[1]), (u0, b[0])]
+                H.quad(q[::-1] if k < 0 else q, uv[::-1] if k < 0 else uv, stuff, tone, size)
+            if fine:  # the course that stands out where the breastwork begins, and throws the rain off the wall
+                e0, e1 = k * (edge + .10), k * (edge + .24)
+                for h0, h1, d0, d1 in ((-.10, .02, e1, e1), (.02, .021, e1, k * edge), (-.10, -.101, e0, e1)):
+                    q = [at(i, d0, y[i] + h0), at(j, d0, y[j] + h0), at(j, d1, y[j] + h1), at(i, d1, y[i] + h1)]
+                    H.quad(q[::-1] if k < 0 else q, [(u0, 0), (u1, 0), (u1, .12), (u0, .12)][::-1 if k < 0 else 1], K.STONE, GRANITE, 5.0)
+        # the way: level across, a ramp of slabs or a flight of stairs
+        rise = y[j] - y[i]
+        steps = max(1, round(abs(rise) / .24)) if abs(rise) > STEEP * (u1 - u0) and fine else 1
+        for q in range(steps):
+            t0, t1 = q / steps, (q + 1) / steps
+            h0, h1 = (y[i] + rise * t0, y[i] + rise * t1) if steps == 1 else ((y[i] + rise * (t1 if rise > 0 else t0),) * 2)
+            A, B = P[i] + (P[j] - P[i]) * t0, P[i] + (P[j] - P[i]) * t1
+            oa, ob = o[i] + (o[j] - o[i]) * t0, o[i] + (o[j] - o[i]) * t1
+            put = lambda c, v, d, h: (c[0] + v[0] * d, h, c[1] + v[1] * d)
+            H.quad([put(A, oa, -edge, h0), put(A, oa, edge, h0), put(B, ob, edge, h1), put(B, ob, -edge, h1)], [(-edge, u0 + t0), (edge, u0 + t0), (edge, u0 + t1), (-edge, u0 + t1)], K.STONE, PAVED, .40, (0, 1, 0))
+            if steps > 1:
+                c, v = (A, oa) if rise > 0 else (B, ob)
+                lo, hi = (h0 - abs(rise) / steps, h0)
+                q4 = [put(c, v, -edge, lo), put(c, v, edge, lo), put(c, v, edge, hi), put(c, v, -edge, hi)]
+                H.quad(q4 if rise > 0 else q4[::-1], [(-edge, lo), (edge, lo), (edge, hi), (-edge, hi)][::1 if rise > 0 else -1], K.STONE, PAVED, 5.0)
+    # the breastwork, merlon by merlon, each level by itself
+    many = max(1, round(s[-1] / EVERY))
+    for m in range(many):
+        a, b = m * s[-1] / many, (m + 1) * s[-1] / many
+        c = np.interp([a, b - GAP, b, (a + b) / 2], s, np.arange(n + 1))
+        if room[int(np.clip(round(c[3]), 0, n))] >= 0:
+            continue
+        spot = lambda q: np.array([np.interp(q, np.arange(n + 1), v) for v in (P[:, 0], P[:, 1], o[:, 0], o[:, 1], y)])
+        A, G, Z = spot(c[0]), spot(c[1]), spot(c[2])
+        base, top = min(A[4], Z[4]) - .05, max(A[4], Z[4]) if abs(Z[4] - A[4]) < .5 else (A[4] + Z[4]) / 2 + .25
+        for k in (-1, 1):
+            tall = MERLON + rng.uniform(-.04, .04)
+            _block(H, A, G, k, base, top + tall, rng, cap=True)
+            _block(H, G, Z, k, base, top + BREAST, rng, cap=False)
+
+
+def _block(H: _Heap, A, B, k, y0, y1, rng, cap) -> None:
+    """A piece of breastwork between two spots of the way, on its left (k -1) or right; `cap`: bricks laid to a ridge over it"""
+    p = lambda c, d, h: (c[0] + c[2] * k * d, h, c[1] + c[3] * k * d)
+    d0, d1, long = WAY, WAY + THICK, math.dist(A[:2], B[:2])
+    u = float(rng.uniform(0, 30))
+    faces = [([p(A, d1, y0), p(B, d1, y0), p(B, d1, y1), p(A, d1, y1)], long), ([p(B, d0, y0), p(A, d0, y0), p(A, d0, y1), p(B, d0, y1)], long),
+             ([p(A, d0, y0), p(A, d1, y0), p(A, d1, y1), p(A, d0, y1)], THICK), ([p(B, d1, y0), p(B, d0, y0), p(B, d0, y1), p(B, d1, y1)], THICK)]
+    for q, w_ in faces:
+        uv = [(u, y0), (u + w_, y0), (u + w_, y1), (u, y1)]
+        H.quad(q if k > 0 else q[::-1], uv if k > 0 else uv[::-1], K.BRICK, BRICK, .11)
+    if cap:
+        mid, r = (d0 + d1) / 2, y1 + .13
+        for q in ([p(A, d1 + .04, y1), p(B, d1 + .04, y1), p(B, mid, r), p(A, mid, r)], [p(B, d0 - .04, y1), p(A, d0 - .04, y1), p(A, mid, r), p(B, mid, r)]):
+            H.quad(q if k > 0 else q[::-1], [(u, 0), (u + long, 0), (u + long, .3), (u, .3)], K.STONE, GRANITE, 5.0)
+        for c, turn in ((A, 1), (B, -1)):
+            near, far = (d0 - .04, d1 + .04)[::k * turn]
+            H.quad([p(c, near, y1), p(c, far, y1), p(c, mid, r), p(c, mid, r)], [(0, 0), (.4, 0), (.2, .13), (.2, .13)], K.STONE, GRANITE, 5.0)
+    else:
+        q = [p(A, d1, y1), p(B, d1, y1), p(B, d0, y1), p(A, d0, y1)]
+        H.quad(q if k > 0 else q[::-1], [(u, 0), (u + long, 0), (u + long, .4), (u, .4)], K.STONE, GRANITE, 5.0)
+
+
+def _tower(w, q, way: np.ndarray | None, y: float | None, rng, i: int):
+    """A watchtower: a hall of brick on a foot of granite, a door where the way comes in and where it goes out, arched windows between, a platform with a breastwork on top, and on some
+    a small house for the guard."""
+    from . import things
+    c = q.centroid
+    e = np.asarray(q.exterior.coords)
+    a, b = e[1] - e[0], e[2] - e[1]
+    if way is not None and abs(a @ way) / math.hypot(*a) < abs(b @ way) / math.hypot(*b):
+        a, b = b, a  # the first of its sides runs with the wall
+    L, W = math.hypot(*a), math.hypot(*b)
+    turn = math.degrees(math.atan2(a[1], a[0]))
+    ground = np.asarray(w.height(e[:4, 0], e[:4, 1]), float)
+    inside = y is not None
+    y = y if inside else float(ground.max()) + 3.4
+    low = min(float(ground.min()) - 1.5, y - 3) - y
+    B = {"of": "brick", "colour": BRICK, "stones": .11}
+    S = {"of": "stone", "colour": GRANITE, "stones": .42}
+    tall, t = 4.9 + rng.uniform(-.3, .3), 1.1
+    door = {"wide": 1.35, "tall": 2.35, "foot": .02, "head": "round", "every": 40, "ring": [.28, .05]}
+    n = max(2, round(L / 3.2))
+    arch = lambda long, k: {"wide": .82, "tall": 1.45, "foot": 1.0, "head": "round", "every": round((long - 1.6) / k, 2), "ring": [.24, .04]}
+    x, z = L / 2, W / 2
+    parts = [{"is": "block", **S, "size": [L + .5, max(-low - .45, .5), W + .5], "at": [0, low, 0], "top": .985}, {"is": "block", **S, "stones": 5.0, "size": [L + .62, .16, W + .62], "at": [0, -.20, 0]},
+             {"is": "wall", **B, "from": [-x, z - t / 2], "to": [x, z - t / 2], "tall": tall, "thick": t, "holes": arch(L, n)}, {"is": "wall", **B, "from": [x, -z + t / 2], "to": [-x, -z + t / 2], "tall": tall, "thick": t, "holes": arch(L, n)},
+             {"is": "wall", **B, "from": [x - t / 2, z - t], "to": [x - t / 2, -z + t], "tall": tall, "thick": t, "holes": door if inside else arch(W - 2 * t, 2)},
+             {"is": "wall", **B, "from": [-x + t / 2, -z + t], "to": [-x + t / 2, z - t], "tall": tall, "thick": t, "holes": door},
+             {"is": "block", **S, "stones": .40, "colour": PAVED, "size": [L - 2 * t + .1, .1, W - 2 * t + .1], "at": [0, -.08, 0]},
+             {"is": "block", **B, "size": [L - .1, .5, W - .1], "at": [0, tall - .02, 0]}, {"is": "block", **S, "stones": 5.0, "size": [L + .30, .14, W + .30], "at": [0, tall + .28, 0]}]
+    top = tall + .48
+    for long, at, axis in ((L, z - .2, 0), (L, -z + .2, 0), (W, x - .2, 1), (W, -x + .2, 1)):
+        k = max(2, round(long / 2.1))
+        step = (long - .02) / k
+        size = lambda u, h: [u, h, .40] if axis == 0 else [.40, h, u]
+        spot = lambda u, h: [u, h, at] if axis == 0 else [at, h, u]
+        parts += [{"is": "block", **B, "size": size(long, .85), "at": spot(0, top - .06)},
+                  {"is": "block", **B, "size": size(round(step - .5, 3), .95), "at": spot(round(-long / 2 + step / 2, 3), top + .78), "times": {"n": k, "step": [round(step, 3), 0, 0] if axis == 0 else [0, 0, round(step, 3)]}}]
+    if i % 4 == 1 and min(L, W) > 7:  # the guard's house, with a gray roof
+        l, d = L * .5, W * .46
+        parts += [{"is": "block", **B, "size": [l, 2.7, d], "at": [0, top - .1, 0]}, {"is": "block", "of": "wood", "colour": "#5d2b22", "size": [l * .8, 1.9, .06], "at": [0, top, d / 2 + .02]},
+                  {"is": "roof", "of": "tile", "colour": "#55565a", "size": [l, d], "at": [0, top + 2.6, 0], "tall": 1.5, "hip": 0, "eave": .6, "sag": .5}]
+    return things.moved(things.make(parts), turn, (c.x, y, c.y))
+
+
+def stand(w, out) -> int:
+    """All of it that can be seen, among what the page draws as stone."""
+    from . import things
+    R = runs(w)
+    if not R:
+        return 0
+    rng, H = np.random.default_rng(1368), _Heap()
+    reach = w.grids[1].half - 30
+    for r in R:
+        far = np.hypot(r["P"][:, 0], r["P"][:, 1])
+        for near in (True, False):
+            m = (far < 700) == near
+            m &= far < reach
+            for a, b in zip(*(np.flatnonzero(np.diff(np.r_[0, m, 0]) == q) for q in (1, -1))):
+                if b - a > 3:
+                    k = slice(a, min(b + 1, len(far)), 1 if near else 3)
+                    _length(H, {"P": r["P"][k], "out": r["out"][k], "y": r["y"][k], "s": r["s"][k] - r["s"][a], "sides": (r["sides"][0][k], r["sides"][1][k]), "room": r["room"][k]}, rng, near)
+    q = w.data["great_wall"]
+    out.join(H.M)
+    for i, t in enumerate(q["squares"]):
+        c = t.centroid
+        if math.hypot(c.x, c.y) > reach or t.area < 9:
+            continue
+        way = y = None
+        for r in R:
+            on = np.flatnonzero(r["room"] == i)
+            if len(on):
+                way, y = r["P"][on[-1]] - r["P"][on[0]] + 1e-6, float(r["y"][on[0]])
+        M = _tower(w, t, way, y, np.random.default_rng(i + 40), i)
+        out.join(M)
+        if math.hypot(c.x, c.y) < 200:
+            w.data.setdefault("in_the_way", []).extend(things.in_the_way(M, w.height))
+    long = sum(float(r["s"][-1]) for r in R)
+    w.note("the Great Wall", "inferred", "OpenStreetMap", f"{long / 1000:.1f} km of it on the map's own line with {len(q['squares'])} of its towers; its height, breadth and bricks follow the pattern of the Ming wall")
+    return len(R)

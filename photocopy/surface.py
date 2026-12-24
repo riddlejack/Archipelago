@@ -45,7 +45,7 @@ SURFACE = {"paved": ASPHALT, "paving_stones": PAVING, "unpaved": GRAVEL, "gravel
 
 # what the map says an open place is laid with, and the lands whose squares are laid with small stones where it says nothing
 LAID_WITH = {**dict.fromkeys(("sett", "cobblestone", "unhewn_cobblestone", "cobblestone:flattened", "pebblestone"), COBBLE), **dict.fromkeys(("paving_stones", "stone", "bricks", "brick", "marble", "granite", "tiles"), PAVING),
-             **dict.fromkeys(("asphalt", "concrete", "concrete:plates"), ASPHALT), **dict.fromkeys(("gravel", "fine_gravel", "compacted"), GRAVEL), **dict.fromkeys(("ground", "dirt", "earth", "unpaved"), SOIL), "grass": GRASS, "wood": DECK, "sand": SAND}
+             **dict.fromkeys(("asphalt", "concrete", "concrete:plates"), ASPHALT), **dict.fromkeys(("gravel", "fine_gravel", "compacted"), GRAVEL), **dict.fromkeys(("ground", "dirt", "earth", "unpaved"), SOIL), "grass": GRASS, "wood": DECK, "sand": SAND, "rock": ROCK}
 OPEN = {"pedestrian", "plaza", "marketplace", "parking", "playground", "jetty", "quay"}
 SMALL_STONES = set("IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT".split())
 
@@ -651,7 +651,7 @@ def colour(grid: Grid, k: np.ndarray, sat: np.ndarray | None, detail: np.ndarray
             if pure.sum() < 30:
                 continue
             seen = np.median(sat[pure], 0)
-            trust = 0.35 if built else .97 if c == SAND else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock)
+            trust = 0.35 if built else .97 if c == SAND or c == ROCK and seen[0] > 1.35 * seen[1] else 0.85  # (a beach has been cleaned of surf and shade, and sand is as many colours as rock; and nothing but red rock is red)
             if c == ASPHALT and grid.cell < 8:
                 # a road is narrower than the pixel: what is seen of it is half pavement, roofs and glare
                 base[m] = ALBEDO[c] * np.clip(seen.mean() / .085, .85, 1.35)

@@ -195,7 +195,7 @@ def test_one_stands_on_a_high_footbridge(world):
     """The castle is looked at from the bridge over the gorge, not from the gorge's floor under it."""
     from types import SimpleNamespace as Bridge
     deck = lambda up: lambda s: np.full(len(s), float(world.height(40, 30)[0]) + up)
-    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
+    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, y=np.zeros(2), low=np.zeros(2), at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
     had = world.data.get("bridges")
     try:
         world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]
@@ -362,3 +362,14 @@ def test_a_castle_whose_own_place_was_given_is_looked_at_from_outside(world):
     to = np.degrees(np.arctan2(spot.x - v["x"], v["z"] - spot.y))
     assert abs((to - v["yaw"] + 180) % 360 - 180) < 32 and np.hypot(v["x"] - spot.x, v["z"] - spot.y) > 60
     assert views._castle(world) is None  # nobody asked for one
+
+
+def test_a_chosen_spot_a_step_from_the_brink_of_a_quay_is_on_the_quay():
+    class Shore:
+        def __init__(self, height):
+            self.height = lambda x, z: height(np.atleast_1d(np.asarray(x, float)))
+    quay = Shore(lambda x: np.interp(x, [-1, 1], [-3.7, 0]))  # two metres of ramp, where in truth a wall stands at -1
+    assert [round(views._level(quay, x, 0), 2) for x in (3, 1, .6, .1)] == [0, 0, 0, 0]
+    assert [round(views._level(quay, x, 0), 2) for x in (-.6, -3)] == [-3.7, -3.7]
+    hill = Shore(lambda x: x * .8)
+    assert abs(views._level(hill, .5, 0) - .4) < 1e-9

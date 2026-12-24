@@ -268,6 +268,16 @@ def test_a_river_runs_on_to_the_edge_of_its_ring():
     assert closed(hole, 2)[80:120].all() and not closed(hole, 2)[:80].any()
 
 
+def test_where_a_flight_ended_is_no_water():
+    lab, measured = np.zeros((300, 300), int), np.ones((300, 300), bool)
+    lab[100:200] = 1  # a river across the map, half of it past the border the laser stopped at
+    measured[:, 150:] = False
+    G = np.where(lab > 0, -14, 0).astype(np.float32)
+    seen = SimpleNamespace(measured=measured)
+    was, ground = water._dark(seen, lab, G, 8.0)
+    assert (was == lab).all() and (ground == G).all()
+
+
 def test_a_harbour_wall_keeps_the_swell_out():
     wet = np.ones((200, 200), bool)
     wet[:40] = False  # land to the north, and a swell from the south

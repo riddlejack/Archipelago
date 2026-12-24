@@ -26,6 +26,12 @@ def square():
     return w
 
 
+def test_nobody_stands_in_a_fountain_or_in_its_spray(square):
+    """Piazza Navona: the first view was from inside the basin of the Four Rivers."""
+    x, z = np.array([0.0, 17.0, 0.0, 25.0]), np.array([0.0, 0.0, 7.5, 0.0])  # in it, two metres from it on two sides, ten metres off
+    assert list(views._open(square, x, z)) == [False, False, False, True]
+
+
 def test_a_fountain_is_looked_at_from_its_square(square):
     [(_, x, z, yaw, up, _, name)] = views._thing(square, 380)
     assert name == "Fontana" and abs(x) < 40 and 12 < z < 70
@@ -117,3 +123,13 @@ def test_a_long_church_is_seen_whole_and_by_the_height_of_its_towers(square):
     stood = [(*p, views._score(square, *p)[2]) for p in spots]
     [(v, x, z, *_, name)] = views._sights(square, stood, 380)
     assert name == "Notre-Dame" and (x, z) != spots[0] and v > 4
+
+
+def test_a_summit_with_a_name_in_many_languages_turns_the_first_look():
+    """The Matterhorn has a name in eighteen; the slope before one, higher in the sky, has none."""
+    from types import SimpleNamespace
+    az = np.arange(0, 360, views.STEP)
+    f = SimpleNamespace(az=az, eye=np.array([0.0, 1600.0, 0.0]), sees=lambda P, by: np.array([P[0, 2] < 0]))
+    horn, behind = dict(x=0.0, y=4478.0, z=-8500.0), dict(x=0.0, y=4478.0, z=8500.0)
+    v = views._famed([horn], f)
+    assert v[0] > 1 and v[views._between(az, 0) > 40].max() == 0 and views._famed([behind], f).max() == 0  # (hidden from here)

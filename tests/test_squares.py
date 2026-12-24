@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from photocopy import paving, squares
+from photocopy import paving, squares, surface
 from photocopy.raster import Grid
 
 
@@ -154,3 +154,12 @@ def test_what_a_map_leaves_out_of_a_walk_goes_on_in_its_stone():
     assert np.allclose(walk[:, 6:9], .3) and (walk[:, 5] == 3).all() and (yard[:, 5] == 5).all() and not np.allclose(yard[:, 6:9], .3)
     at = lambda q: np.linalg.lstsq(np.column_stack([q[:, :2], np.ones(len(q))]).astype(float), q[:, 3:5].astype(float), rcond=None)[0]
     assert np.allclose(at(old), at(walk), atol=1e-2)  # the joints run through
+
+
+def test_a_yard_the_map_has_no_name_for_meets_the_square_beside_it_along_the_squares_own_edge():
+    grid = Grid(32, 128)
+    mapped = shapely.Polygon([(-20, -20), (22, -3), (16, 12), (-26, -5)])
+    _, left = squares.rest(SimpleNamespace(data={"near": {}, "paved": [mapped]}), np.full((128, 128), surface.PAVING, np.uint8), grid)
+    yard = shapely.union_all(left)
+    assert yard.intersection(mapped).area < .01  # neither over it, where the two came through one another in teeth
+    assert shapely.box(-28, -28, 28, 28).difference(yard).difference(mapped).area < .01  # nor short of it
