@@ -32,7 +32,7 @@ export class NearFace {
   private readonly last = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(), fov: 0 };
 
   /** `px` is the pixel of the photographed stone on this wall, 0 for none. */
-  constructor(private readonly grain: Grain, private readonly px: number, make: (s: Skin) => THREE.MeshStandardNodeMaterial) {
+  constructor(private readonly grain: Grain, private readonly px: number, make: (s: Skin) => THREE.MeshStandardNodeMaterial, private readonly turf = 0) {
     this.tex = new THREE.DataTexture(this.rows, ROW * 16, MOST / 16, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
     const nk = varyingProperty('vec4', 'nfN'), paint = varyingProperty('vec4', 'nfP'), way = varyingProperty('vec4', 'nfW'), who = varyingProperty('vec2', 'nfO'), at = varyingProperty('vec3', 'nfA'), p2 = varyingProperty('vec3', 'nfB'), n2 = varyingProperty('vec3', 'nfC'), s2 = varyingProperty('vec3', 'nfS'), gk = varyingProperty('vec3', 'nfG'), bk = varyingProperty('vec3', 'nfH');
@@ -95,7 +95,8 @@ export class NearFace {
       const four = (o: number) => [0, 1, 2, 3].map((c) => get(c * 4 + o).toVar());
       const lay = (q: N[]) => mix(mix(q[0], q[1], uv.x), mix(q[3], q[2], uv.x), uv.y);
       const P = four(0), M = four(1), p = lay(P).xyz.toVar(), n4 = lay(M).toVar(), n = normalize(n4.xyz).toVar();
-      const much = this.grain.near(p).toVar();
+      // (moss lies over the rock's small steps like a blanket: as sharp as in bare rock they stuck out of it like combs)
+      const much = this.grain.near(p).mul(1 - 0.8 * Math.min(1, Math.max(0, (this.turf - 0.35) / 0.35))).toVar();
       // rounded between its corners as their normals say, or metre-wide squares would show at the edge of a rock
       const pull = (c: number) => p.sub(normalize(M[c].xyz).mul(dot(p.sub(P[c].xyz), normalize(M[c].xyz))));
       const round = mix(mix(pull(0), pull(1), uv.x), mix(pull(3), pull(2), uv.x), uv.y);

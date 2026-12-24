@@ -215,7 +215,7 @@ class RingMesh {
     };
     visit(left, top, r.half * 2, this.off.length - 1);
     to.count = to.geo.instanceCount = n;
-    to.slot.needsUpdate = true;
+    if (n) { to.slot.clearUpdateRanges(); to.slot.addUpdateRange(0, n * 4); to.slot.needsUpdate = true; }
     return !full;
   }
 }
@@ -306,7 +306,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // what is steep is dressed from the side: north to south or east to west, whichever faces it
     const side = normalize(vec3(n.z, 0, n.x.negate()).add(vec3(1e-4, 0, 0)));
     const rag = texture(noiseTexture(), p.xz.add(p.y.mul(0.7)).div(2.3)).b.sub(0.5), ax = abs(n.x), az = abs(n.z);
-    const wall = smoothstep(0.84, 0.70, n.y.add(rag.mul(0.12))).toVar(), east = step(az.add(rag.mul(0.12)), ax).toVar();
+    // (a step of a foot or two in a lawn is a bank of turf, which only a survey finer than the ring's own shows as steep: no rock lies open in it)
+    const leans = mix(n.y, max(n.y, flat.y), step(abs(here.sub(1)), 0.5)); // 1: GRASS
+    const wall = smoothstep(0.84, 0.70, leans.add(rag.mul(0.12))).toVar(), east = step(az.add(rag.mul(0.12)), ax).toVar();
     const up_ = (q: N) => mix(vec2(q.x, q.y.negate()), vec2(q.z, q.y.negate()), east);
     const dx = dFdx(p).toVar(), dy = dFdy(p).toVar();
     const spots = [p.xz, up_(p)].map((q) => q.toVar()), sx = [dx.xz, up_(dx)].map((q) => q.toVar()), sy = [dy.xz, up_(dy)].map((q) => q.toVar());

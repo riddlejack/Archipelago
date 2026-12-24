@@ -261,17 +261,17 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         return v
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak", "bow"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
-             "reveal": metres(.02, .6), "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
+             "reveal": metres(.02, .6), "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "battlements": yes, "frieze": metres(0, 4),
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500), "colour": colour}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500), "wires": yes, "colour": colour}),
         "house": ({"house": spot}, house),
-        "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
+        "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour, "along": number(-180, 360)}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
         "grove": ({"grove": grown, "at": spot}, {"line": outline, "within": metres(2, 80), "count": number(1, 200, True), "height": several(metres(.5, 95), metres(.5, 95)), "keep": yes}),
-        "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
+        "clear": ({"clear": among(*touches.CLEAR), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": lambda v: v if v == "part" else yes(v)}),
         "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
         # a crowd belongs to the day it came together, and is there when a world shows that day
@@ -484,8 +484,8 @@ def read(raw: bytes, path: str | None = None) -> dict:
                     raise No(f"writes {other[0]!r}, and a sign may say only words of the place's name")
             if at and reach and any(apart(at, s) > reach for s in spots(t)):
                 raise No("points to a spot outside the place")
-            if any(same(t, o) for o in good):
-                raise No("speaks of the same thing as one before it")
+            if (o := next((o for o in good if same(t, o) and not (kind(t) == "house" and apart(spots(t)[0], spots(o)[0]) > 2)), None)) is not None:  # (two narrow houses stand nearer to each other than two people point at one)
+                raise No(f"speaks of the same thing as one before it: {str(t[kind(t)])[:40]!r} and {str(o[kind(o)])[:40]!r} are less than {2 if kind(t) == 'house' else NEAR.get(kind(t), 0)} m apart, or say the same fact")
             good.append(t)
         except (No, TypeError, ValueError, KeyError, ArithmeticError, AttributeError) as e:
             bad += 1
@@ -552,6 +552,8 @@ def same(a: dict, b: dict) -> bool:
         return False
     if k == "thing" and (one := a[k].casefold()) != (two := b[k].casefold()) and one.split(",")[0] == two.split(",")[0]:
         return False  # "City Hall" and "City Hall, dome": pieces of one that is too large to be told at once
+    if k == "plant" and min(float(a.get("height") or 0), float(b.get("height") or 0)) > 2:
+        return apart(p[0], q[0]) < 1  # two old trees may stand with their trunks a stride apart
     return apart(p[0], q[0]) < NEAR[k]
 
 

@@ -38,7 +38,7 @@ import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, kept } from './doings-site';
+import { Site, arrival, eyes, kept } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
 import { stoops } from './stoops';
@@ -125,6 +125,8 @@ export class Street {
   guest: PersonAt | null = null;
   /** how far a pavement stands over the ground */
   private lift: (x: number, z: number) => number = () => 0;
+  /** where whoever comes is set down */
+  private eyes: { x: number; z: number }[] = [];
   /** how far the road does */
   private crown: (x: number, z: number) => number = () => 0;
   private decks: Decks | null = null;
@@ -159,7 +161,7 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false, lift);
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
@@ -176,6 +178,7 @@ export class Street {
     };
     s.quiets = [...doc.photos.map((p) => ({ x: p.pose.position[0], z: p.pose.position[2], r: 26 })), ...(doc.stands ?? []).map(([x, z]) => ({ x, z, r: 1.5 }))];
     s.quiet = s.quiets[0] ?? null; // where it opens
+    s.eyes = eyes(doc);
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
     s.start();
@@ -206,7 +209,7 @@ export class Street {
       const kerbside = standing.length;
       for (const p of bays) {
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0 };
-        s.settle(c);
+        if (p.y === undefined) s.settle(c); else c.y = p.y;
         standing.push(c);
       }
       await breath();
@@ -255,7 +258,7 @@ export class Street {
     await breath();
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...steps], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {
@@ -380,7 +383,7 @@ export class Street {
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
-    this.walkers.fresh = !this.rider && !this.doc.photos.length && !!this.doc.views?.some((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
+    this.walkers.fresh = !this.rider && this.eyes.some((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
@@ -658,6 +661,7 @@ export class Street {
         const X = x - fz * side - fx * back, Z = z + fx * side - fz * back;
         if (!w.walk.deck && this.astray(X, Z)) continue;
         const o = put(X, Z, yaw, w.v, came + hash(w.id * 5 + i, 94) * 1.4, w.id * 7 + i * 131, w.pace, w.size > 1 ? w.id : undefined, kids < 9, i >= kids, kids < 9 && i < kids ? (kids > 1 ? i === 0 : hash(w.id, 97) < 0.7) : undefined, w.walk.deck);
+        if (w.walk.c === 'steps') o.y += 0.1; // the treads lie over the slope that is under them
         o.nth = i;
         if (one) o.brolly = i === 1;
         if (hill && !(wetness && this.people!.shelters(o))) this.climb(o, hill[Math.max(0, Math.min(hill.length - 1, Math.round(w.s)))] * w.dir);

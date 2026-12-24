@@ -311,3 +311,35 @@ def test_the_floor_a_thing_brings_tells_how_far_over_the_ground_it_lies(monkeypa
     for x, z in ((0, 0), (-8, 12), (5, 0)):  # a seat is nothing to stand on
         assert at(x, z) + w.height(x, z)[0] == pytest.approx(.2, abs=.01)
     assert at(14, 0) == 0
+
+
+def test_two_runs_of_a_wall_a_step_apart_meet_and_two_of_other_heights_do_not():
+    run = lambda x0, x1, top: (np.array([[x0, 0.], [x1, 0.]]), np.array([top, top]), np.array([0., 0.]), True, False)
+    runs = [run(0, 10, 3.), run(11.4, 20, 3.1), run(21.4, 30, 5.)]
+    embank._met(runs)
+    assert max(q[0][:, 0].max() for q in runs[:1]) == 11.4 or runs[1][0][:, 0].min() == 10
+    assert runs[2][0][:, 0].min() == 21.4 and runs[1][0][:, 0].max() == 20
+
+
+def test_a_pavement_laid_level_does_not_lean_on_the_wall_below():
+    w = quay(4.0)
+    embank.lay(w)
+    k, g = w.data["ledges"], w.grids[0]
+    p = (k["p"] + k["up"] * .6)[k["good"]]
+    was = g.sample(w.ground[0], *p.T)
+    x, z = g.centres()
+    near = np.min([np.hypot(x - a, z - b) for a, b in p[::4]], 0) < 2
+    w.ground[0] = np.where(near, w.ground[0].max(), w.ground[0]).astype(np.float32)  # what paving.level may do
+    embank.again(w)
+    assert np.abs(g.sample(w.ground[0], *p.T) - was).mean() < .8
+
+
+def test_a_quay_wall_goes_on_where_the_survey_lost_it_for_a_few_metres_but_not_for_long():
+    from photocopy import embank
+    n = 200
+    k = dict(p=np.stack([np.arange(n) * .5, np.zeros(n)], 1), at=[0, n], top=np.full(n, 2.0), foot=np.full(n, -3.0), under=np.ones(n, bool), good=np.ones(n, bool))
+    k["good"][40:52] = k["good"][100:140] = k["good"][190:] = False  # 6 m, 20 m, and the wall's own end
+    k["top"][40:52], k["foot"][40:52], k["under"][44:50] = -1.0, -1.5, False
+    embank._closed(k)
+    assert k["good"][:100].all() and k["under"][:100].all() and np.allclose(k["top"][:100], 2) and np.allclose(k["foot"][:100], -3)
+    assert not k["good"][100:140].any() and not k["good"][190:].any()

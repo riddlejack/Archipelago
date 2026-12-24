@@ -228,6 +228,10 @@ export class Cars {
       out = add(out, new THREE.PlaneGeometry(w, h * 1.1).translate(0, y, z - 0.01), MAT.gloss, 0.8);
       out = add(out, new THREE.PlaneGeometry(h * 3.4, h).translate(0, y, z), MAT.sign, 0.9, true, true);
     }
+    if (d.routeBack) {
+      const [y, z, w, h, x] = d.routeBack;
+      out = add(out, new THREE.PlaneGeometry(w, h).rotateY(Math.PI).translate(x * (this.choice.other ? -1 : 1), y, z - 0.012), MAT.sign, 0.9, true, true);
+    }
     if (level === 1 || level === 2) {
       [front, rear].forEach((f, i) => {
         const at = d.plates[i];

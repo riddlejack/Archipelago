@@ -155,8 +155,9 @@ export class Hollow {
 
   /** 1 where p, lifted off its face n, sees that part of the sky, 0 where something stands before it. Past the maps nothing is known, and it does.
    *  `sunk`: p may lie so far under the ground, along the way there, and the ground is not to count then.
+   *  `own`: metres of itself that p may have over it, which are not to count either.
    *  And the same of a lamp or a lit board in that direction: what stands taller than those hang is behind them, and hides nothing. */
-  private sees(i: number, p: N, n: N, noise: N, sunk: N = float(0)): { sky: N; lamp: N } {
+  private sees(i: number, p: N, n: N, noise: N, sunk: N = float(0), own: N = float(0)): { sky: N; lamp: N } {
     const d = this.uWay.element(i).xyz, r = this.uRight.element(i).xyz, u = this.uUp.element(i).xyz;
     const [fine, coarse] = LEVELS.map(({ half, deep }, l) => {
       const texel = (2 * half) / this.size, m = this.uMid.element(l * COUNT + i), q = p.add(n.mul(texel * 1.3)).sub(m.xyz).toVar();
@@ -173,7 +174,7 @@ export class Hollow {
       return deep.sub(mix(raw, float(1).sub(raw), this.reversed).mul(deep).mul(2)).sub(w).toVar();
     };
     // a thing thinner than two pixels of the map is not to stand in its own way
-    const slack = texel.mul(1.6).add(0.03).toVar(), side = noise.sub(0.5).toVar();
+    const slack = texel.mul(1.6).add(0.03).add(own).toVar(), side = noise.sub(0.5).toVar();
     const first = above(at.add(side.mul(texel))), step = (h: N) => h.lessThan(slack).select(1, 0), under = (h: N) => h.lessThan(slack).or(h.mul(d.y).greaterThan(HUNG)).select(1, 0);
     // each looks for a whole patch of sky and not one point of it, so the higher that thing stands, the softer its edge
     const wide = first.clamp(0, i === SUN ? 0 : 40).mul(0.45).toVar();
@@ -186,14 +187,15 @@ export class Hollow {
 
   /**
    * For a place p with its face toward n: how much is left of its light, with what comes back off the walls in place of the sky they hide.
-   * `noise` is two numbers of the pixel's own, and `cut` the part of the lamps' light that something close by keeps off it.
+   * `noise` is two numbers of the pixel's own, and `cut` the part of the lamps' light that something close by keeps off it. `own`: metres about it that it has
+   * shaded itself: a crown's leaves know how much sky their own tree leaves them, and only what stands beyond it is asked for here.
    */
-  over(p: N, n: N, noise: N, cut: N = float(0)): N {
+  over(p: N, n: N, noise: N, cut: N = float(0), own: N = float(0)): N {
     const all = float(0).toVar(), open = float(0).toVar(), most = float(0).toVar(), round = float(0).toVar(), walls = float(0).toVar(), lit = float(0).toVar();
     // what faces down is lit off the ground, and how light the ground is there is asked from a little way below
     const from = p.add(vec3(0, min(n.y, 0).mul(1.2), 0)).toVar(), down = smoothstep(-0.2, -0.6, n.y).toVar();
     for (let i = 0; i < SUN; i++) {
-      const d = this.uWay.element(i), c = dot(n, d.xyz).toVar(), eyes = this.sees(i, from, n, fract(noise.add(vec2(i * 0.7549, i * 0.5698)))), s = eyes.sky.toVar();
+      const d = this.uWay.element(i), c = dot(n, d.xyz).toVar(), eyes = this.sees(i, from, n, fract(noise.add(vec2(i * 0.7549, i * 0.5698))), float(0), own), s = eyes.sky.toVar();
       all.addAssign(max(c, 0).mul(d.w));
       open.addAssign(max(c, 0).mul(d.w).mul(s));
       lit.addAssign(max(c, 0).mul(d.w).mul(eyes.lamp));

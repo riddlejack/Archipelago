@@ -39,4 +39,4 @@ def test_none_in_winter_nor_where_nobody_grows_wine():
 
 def test_the_garden_hands_them_on():
     got = garden.plant(hill())
-    assert got["kinds"][int(got["stand"][0, 0])]["latin"] == "Vitis vinifera" and got["stand"].shape[1] == 7
+    assert got["kinds"][int(got["stand"][0, 0])]["latin"] == "Vitis vinifera" and got["stand"].shape[1] == 8

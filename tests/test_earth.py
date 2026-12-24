@@ -154,6 +154,35 @@ def test_a_bed_of_flowers_stays_inside_its_edge():
         things.check([bed | {"colours": []}])
 
 
+def test_a_bed_is_planted_one_by_one_and_only_with_what_is_known():
+    line = [[0, 0], [6, 0], [6, 2], [0, 2]]
+    P = np.array(things._bedding(line, .34, .5, 2))
+    assert 20 < len(P) < 60 and set(P[:, 4]) == {0, 1}
+    apart = np.hypot(*(P[:, None, :2] - P[None, :, :2]).transpose(2, 0, 1)) + 9 * np.eye(len(P))
+    assert apart.min() > .25  # each stands by itself
+    bed = {"is": "flowers", "of": "plaster", "line": line, "foot": .3, "tall": .34, "wide": .5, "colour": "#4c6b34", "colours": ["#d8a21c", "#a3202c"], "slope": [.05, 0]}
+    top = things._foot(things.make(things.check([bed])))
+    assert len(top)
+    with pytest.raises(earth.No):
+        things.check([bed | {"kind": "plastic"}])
+
+
+def test_a_wall_can_be_told_which_way_it_looks():
+    hole = {"wide": 1, "tall": 1.5, "foot": 1, "ring": [.2, .3]}
+    wall = {"is": "wall", "of": "stone", "colour": "#b9b2a0", "from": [5, 4], "to": [5, 0], "tall": 4, "thick": .4, "holes": hole, "out": True}
+    x = lambda p: things._foot(things.make(things.check([p])))[:, 0]
+    assert x(wall).max() > 5.4 and x(wall).min() > 4.7
+    assert x(wall | {"from": [5, 0], "to": [5, 4]}).min() < 4.6
+
+
+def test_what_is_not_there_can_be_said():
+    for t in ({"clear": "lamps", "at": "39.1667,-86.5257", "within": 9}, {"road": "Kirkwood Avenue", "wires": False}, {"patch": "39.1667,-86.5257", "line": [[0, 0], [4, 0], [4, 4]], "laid": "bricks", "along": 0}):
+        t = t | {"why": "seen in every photo"}
+        assert earth.touch(t) == t
+    with pytest.raises(earth.No):
+        earth.touch({"clear": "houses", "at": "35.1687,-5.2623", "why": "no"})
+
+
 def test_lamps_that_somebody_has_seen():
     t = {"lamps": "39.1667,-86.5257", "line": [[0, 0], [12.5, -30]], "sort": "crook", "colour": "#1c5a43", "letters": "IU", "why": "seen from the air"}
     assert earth.touch(t) == t and earth.spots(t) == ["39.1667,-86.5257"]
@@ -226,6 +255,18 @@ def test_no_tree_grows_through_a_landmark():
     assert w.data["trees"][:, 0].tolist() == [4]
 
 
+def test_a_gate_tower_is_no_tree_and_the_tree_behind_a_wall_is_one():
+    """The laser finds a crown of points on a tower, and its middle lies a little beside it."""
+    from types import SimpleNamespace
+    from photocopy import touches
+    tree = lambda x, h: [x, 0, 0, h, 2.2, 0, .1, .1, .1, 0, 0, 0]
+    block = lambda x, *size: {"is": "block", "of": "stone", "colour": "#cccccc", "size": list(size), "at": [x, 0, 0]}
+    gate = {"thing": "Gate", "at": "0,0", "parts": [block(0, 2, 8, 2), block(-20, 2, 12, 30)], "why": "x"}
+    w = SimpleNamespace(data={"trees": np.array([tree(2, 7.7), tree(2, 14), tree(3, 8), tree(-18, 12)], np.float32), "touches": [gate]}, frame=SimpleNamespace(xz=lambda *_: (0., 0.)), notes=[], note=lambda *a: None)
+    touches.green(w)
+    assert [(round(float(t[0])), round(float(t[3]))) for t in w.data["trees"]] == [(2, 14), (3, 8), (-18, 12)]
+
+
 def test_a_wall_of_light_hangs_where_its_part_says():
     import math
     from types import SimpleNamespace as N
@@ -277,3 +318,30 @@ def test_a_file_that_may_just_go_in_comes_back_no_larger():
     q = {"photocopy": 1, "name": "A", "at": [1, 2], "by": ["a"], "touches": [{"thing": "x", "at": "1,2", "parts": [part] * 7}]}
     said = earth.write(q)
     assert len(said) <= earth.BYTES < len(earth._said(q, None)) and __import__("json").loads(said)["touches"] == q["touches"]
+
+
+def test_two_old_trees_may_stand_a_stride_apart():
+    tree = {"plant": "Acer saccharum", "at": "39.166446,-86.526500", "height": 15}
+    beside = {**tree, "at": "39.166452,-86.526517"}
+    assert not earth.same(tree, beside)
+    assert earth.same(tree, {**tree, "at": "39.166449,-86.526503", "height": 9})  # the same trunk, measured again
+    assert earth.same({**tree, "height": 1.2}, {**beside, "height": 1.2})  # but of flowers so close one is enough
+
+
+def test_nobody_stands_in_a_flower_bed_nor_through_a_wall():
+    import numpy as np
+    from photocopy import kit
+    flat = lambda x, z: np.zeros(np.shape(x))
+    edge = lambda a, b: {"is": "block", "of": "stone", "colour": "#998877", "size": [a, .45, b]}
+    bed = things.make([{**edge(6, .3), "at": [0, 0, -2]}, {**edge(6, .3), "at": [0, 0, 2]}, {**edge(.3, 4), "at": [-3, 0, 0]}, {**edge(.3, 4), "at": [3, 0, 0]}])
+    full = lambda o, x, z: any((x - a) ** 2 + (z - b) ** 2 < r * r for a, b, r in o)
+    o = things.in_the_way(bed, flat)
+    assert full(o, 0, 0) and full(o, 2, 1) and full(o, -3, 0) and not full(o, 4, 0) and len(o) < 60
+    arch = things.make([{**edge(1, 1), "size": [1, 3, 1], "at": [-2, 0, 0]}, {**edge(1, 1), "size": [1, 3, 1], "at": [2, 0, 0]}, {**edge(1, 1), "size": [5, 1, 1], "at": [0, 2.6, 0]}])
+    o = things.in_the_way(arch, flat)
+    assert full(o, 2, 0) and not full(o, 0, 0)  # one walks under it
+    assert things.in_the_way(things.make([{**edge(5, 5), "size": [5, .1, 5]}]), flat) == []  # and over a floor
+    assert things.in_the_way(kit.Kit(), flat) == []
+    from shapely import box
+    o = things.in_the_way(kit.Kit(), flat, beds=[box(-3, -2, 3, 2)])  # nor in a bed whose kerb is no higher than the lawn
+    assert full(o, 0, 0) and full(o, 2.5, 1.5) and not full(o, 4, 0) and len(o) < 40

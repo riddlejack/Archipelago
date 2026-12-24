@@ -843,7 +843,7 @@ def _mountain(w, r: int) -> np.ndarray | None:
     seen = w.data.setdefault("rock_greens", [])
     seen += [(float(q), len(v) * g.cell**2 / 21) for q in np.quantile(green, np.linspace(0, 1, 21))]
     q, much = np.array(sorted(seen)).T
-    w.data["rock_grown"] = float(np.interp(q[np.searchsorted(np.cumsum(much), much.sum() / 2)], [1.03, 1.35], [0, 1]))  # stones.grown
+    w.data["rock_grown"] = float(np.interp(q[np.searchsorted(np.cumsum(much), much.sum() / 2)], [1.03, 1.08, 1.17, 1.3], [0, .15, .7, 1]))  # stones.grown (three quarters moss and grass over grey rock, seen as one, are no greener than 1.17)
     v = v[green <= max(np.percentile(green, 25), 1.02 * np.median(green[green <= np.percentile(green, 25)]))]
     lum = v @ np.array([.3, .6, .1])
     q = np.median(v[(lum >= np.percentile(lum, 30)) & (lum <= np.percentile(lum, 90))], 0)
@@ -1172,6 +1172,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
     under = np.maximum(top - y, 0)
     streak = np.clip(n[1](x / 1.7, y / 40, z / 1.7) * .8 + n[2](x / 5.5, y / 60, z / 5.5) * .7 - .28, 0, 1) * np.exp(-under / 22) * (N[:, 1] < .5) * (.3 if real else 1)
     c *= (1 - (.75 - .25 * B) * streak)[:, None]
+    if pile and not (real and rock.stone["true"]):
+        c = _aged(n, c, x, y, z, under, column.stands(pile, x, y, z))
     c *= (1 - (0 if real else .42) * deep)[:, None]
     grey = np.clip(N[:, 1] * 1.4 - .2, 0, 1) * (1 - B * .5) * (0 if real else .35)
     c = c * (1 - grey[:, None]) + (c.mean(1, keepdims=True) * np.array([.98, 1, .97]) * .95) * grey[:, None]
@@ -1423,10 +1425,11 @@ def skin(w, log=None) -> None:
         c = w.data["colours"][0]
         k = c.shape[0] // face[0].shape[0]
         m = np.kron(ndimage.binary_dilation(face[0], iterations=2), np.ones((k, k), bool)) & (w.data["classes"][0] == surface.ROCK)
-        own = np.clip(c[m].mean(1, keepdims=True) / max(float(np.median(c[m])), 1e-3), .75, 1.25)
-        c = c.copy()
-        c[m] = tint * own * .85
-        w.data["colours"][0] = c
+        if m.any():
+            own = np.clip(c[m].mean(1, keepdims=True) / max(float(np.median(c[m])), 1e-3), .75, 1.25)
+            c = c.copy()
+            c[m] = tint * own * .85
+            w.data["colours"][0] = c
 
     def one(q):
         (r, x0, z0, side, *_), v = q
@@ -1462,6 +1465,28 @@ def skin(w, log=None) -> None:
     w.note("rock faces", "invented", "", f"{n:,} pieces of ledge and crack grown out of the surveyed slope, a few metres at most; which way the rock is bedded is a guess from the ground above it")
     if log:
         log(f"cliffs: {n:,} quads in {len(w.data['cliffs'])} tiles, {'bedded' if b > .5 else 'massive'} ({b:.2f}), rock {np.round(tint, 3)}")
+
+
+def _aged(n: list, c: np.ndarray, x, y, z, under: np.ndarray, tall: np.ndarray) -> np.ndarray:
+    """What time does to a great wall of one stone, `tall` metres high and with its brink `under` metres above each point. The colour that rain brought down over it has not
+    reached everywhere: under the brink, and where slabs came down lately, the stone shows its own grey. Dark crusts hang down from the brink and from wet beds, and the whole
+    of it is deeper here and paler there."""
+    k = np.clip((tall - 24) / 30, 0, 1)
+    if not k.any():
+        return c
+    w = np.array([.3, .6, .1])
+    lum = c @ w
+    # one patch ends at a joint or a bed: its edges are steps, not a fog
+    brink = np.clip((19 + 16 * n[0](x / 52, x * 0, z / 52) + 4 * n[2](x / 7, y / 30, z / 7) - under) / 3.5, 0, 1) * np.clip(tall / 70, .3, 1)
+    fresh = np.clip((n[0](x / 29, y / 44, z / 29) + .35 * n[1](x / 7, y / 11, z / 7) - .50) / .13, 0, 1)
+    own = lum[:, None] * np.array([1.36, 1.0, .70]) / np.dot([1.36, 1.0, .70], w) * 1.1
+    grey = (np.maximum(.88 * brink, .48 * fresh) * k)[:, None]
+    c = c * (1 - grey) + own * grey
+    crust = np.clip((n[1](x / 3.1, y / 85, z / 3.1) * .8 + n[2](x / 8.5, y / 120, z / 8.5) * .7 - .30) / .22, 0, 1) * np.exp(-under / 75)
+    wet = np.clip((n[2](x / 2.4, y / 34, z / 2.4) + .7 * n[0](x / 15, y / 26, z / 15) - .68) / .25, 0, 1)
+    dark = np.clip(np.maximum(crust, .6 * wet), 0, 1) * k
+    c = c * (1 - .55 * dark[:, None]) + lum[:, None] * np.array([.95, 1.0, 1.02]) * .06 * dark[:, None]
+    return c * np.exp(k * (.46 * n[1](x / 41, y / 60, z / 41) + .26 * n[2](x / 14, y / 20, z / 14) - .05))[:, None]
 
 
 def _dusted(look: dict, pile: dict, x, y, z, c: np.ndarray) -> np.ndarray:
