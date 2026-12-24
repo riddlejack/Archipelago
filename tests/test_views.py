@@ -250,6 +250,20 @@ def test_a_lodge_and_its_cabins_are_no_village(world):
     assert lodge < .1 and town > .6
 
 
+def test_a_castle_in_a_wide_view_is_not_cut_off_at_its_edge():
+    from types import SimpleNamespace
+    # three hundred metres off, 30 degrees to the right and a hundred and fifty metres down
+    x, z = 300 * np.sin(np.radians(30)), -300 * np.cos(np.radians(30))
+    hall = SimpleNamespace(geom=shapely.Point(x, z).buffer(12), name="Test Hall", props={"height": 50.0})
+    w = SimpleNamespace(data={"near": {"building": [hall]}}, height=lambda x, z: np.array([-150.0]))
+    f = SimpleNamespace(sees=lambda P, by: np.ones(len(P), bool))
+    yaw, pitch = views._aim(w, 0, 0, 0, 350.0, -1.0, f)
+    foot = -np.degrees(np.arctan2(150, 300))
+    assert abs(views._between(yaw, 30) - 14) < .1 and abs(views._between(yaw, 350) - 26) < .1 and pitch - 25 < foot - 4 and pitch >= -16
+    f.sees = lambda P, by: np.zeros(len(P), bool)
+    assert views._aim(w, 0, 0, 0, 350.0, -1.0, f) == (350.0, -1.0)  # behind a hill
+
+
 def test_a_dead_city_is_looked_at_from_where_one_sees_how_it_lies():
     from types import SimpleNamespace
     az = np.arange(0, 360, views.STEP)

@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
+from . import apron, carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -919,27 +919,9 @@ def _squares(w, far: float = 4.0, step: float = .45) -> None:
     n, s = 2 * round(1.5 / g.cell) + 1, far / g.cell
     slope = np.minimum(np.hypot(*np.gradient(ndimage.gaussian_filter(y, s), g.cell)), .12)
     calm = np.clip((step + .2 - (ndimage.maximum_filter(y, n) - ndimage.minimum_filter(y, n) - n * g.cell * slope)) / .2, 0, 1) * on
-    sheets, _ = ndimage.label(calm > 0)
-    more, pad = np.zeros(y.shape), round(3 * s)
-    trust = np.zeros(y.shape, np.float32)
-    for i, box in enumerate(ndimage.find_objects(sheets), 1):
-        box = tuple(slice(max(0, q.start - pad), q.stop + pad) for q in box)
-        mine = calm[box] * (sheets[box] == i)
-        if mine.sum() < 12 / g.cell ** 2:
-            continue
-        blur = lambda q: ndimage.gaussian_filter(mine * q, s, mode="constant")
-        v, u = np.mgrid[:mine.shape[0], :mine.shape[1]] / s
-        h = y[box].astype(np.float64)
-        # the plane that fits best round every cell, so that a slope runs on to the edge of the square
-        k = np.maximum(blur(1.0), 1e-4)
-        mu, mv, mh = blur(u) / k, blur(v) / k, blur(h) / k
-        uu, vv, uv, uh, vh = blur(u * u) / k - mu * mu + .05, blur(v * v) / k - mv * mv + .05, blur(u * v) / k - mu * mv, blur(u * h) / k - mu * mh, blur(v * h) / k - mv * mh
-        det = np.maximum(uu * vv - uv * uv, 1e-4)
-        off = mh + ((vv * uh - uv * vh) * (u - mu) + (uu * vh - uv * uh) * (v - mv)) / det - h
-        t = ndimage.gaussian_filter(mine, .8 / g.cell) * mine * np.clip((step - np.abs(off)) / .15, 0, 1)
-        more[box] += off * t
-        trust[box] += t
-    w.ground[0] = (y + more).astype(y.dtype)
+    off = apron.lies(y, calm > .5, s, step)[0] - y
+    trust = (ndimage.gaussian_filter(calm, .8 / g.cell) * calm * np.clip((step - np.abs(off)) / .15, 0, 1)).astype(np.float32)
+    w.ground[0] = (y + off * trust).astype(y.dtype)
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - np.clip(g.sample(trust, *fine["grid"].centres()), 0, 1))
 

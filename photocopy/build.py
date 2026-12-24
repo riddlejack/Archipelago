@@ -1050,11 +1050,10 @@ def _trees(w: World):
         r, c = (np.clip(np.rint(v).astype(int), 0, g0.n - 1) for v in g0.rc(U[:, 0], U[:, 1]))
         ground = w.data["classes"][0][::2, ::2][r, c]
         ok = ~built[0][r, c] & ~np.isin(ground, (surface.ASPHALT, surface.PAVING, surface.BED, surface.SNOW, surface.PITCH)) & ~suburb.mown(w, U[:, 0], U[:, 1])
-        if (told := w.data.get("floored")) is not None:  # nor up through a floor a place was told to have
-            ok &= ~told[r, c]
         T = np.vstack([T, np.column_stack([U, k, np.zeros(len(U))])[ok]]).astype(np.float32)
         w.note("undergrowth", "invented", "", f"{int(ok.sum()):,} saplings and tall shrubs under the near trees, where no survey sees")
     T = suburb.in_strips(w, T[~falls.struck(w, T[:, 0], T[:, 1], T[:, 3])])
+    T = T[~_through_floor(w, T)]
     if not len(T):
         w.data["trees"] = np.zeros((0, 12), np.float32)
         return
@@ -1115,6 +1114,17 @@ def _stands(w: World) -> list[list]:
     else:
         first = [[0.0, 0.0, round(w.footing(0, 0) + 1.65, 2), w.look]]
     return first + [[v["x"], v["z"], v["y"], v["yaw"]] for v in w.data.get("views") or []]
+
+
+def _through_floor(w, T: np.ndarray) -> np.ndarray:
+    """Which saplings and bushes (x, z, height, ...) would come up through a floor a place was told to have. A tree stands in a hole in the paving; a bush needs a bed."""
+    told, g = w.data.get("floored"), w.grids[0]
+    out = np.zeros(len(T), bool)
+    if told is not None and len(T):
+        low = np.nonzero((T[:, 2] < 2.5) & g.contains(T[:, 0], T[:, 1]))[0]
+        r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[low, 0], T[low, 1]))
+        out[low] = told[r, c]
+    return out
 
 
 def _part(w: World):

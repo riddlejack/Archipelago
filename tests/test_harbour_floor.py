@@ -135,3 +135,13 @@ def test_the_ground_under_a_floor_that_a_place_tells_is_not_evened_up_through_it
     w.data["floored"] = under = yard & (x > 5)
     apron.even(w)
     assert np.array_equal(w.ground[0][under], met.astype(np.float32)[under]) and w.notes
+
+
+def test_a_quay_does_not_sag_towards_the_paved_floor_below_it():
+    n = 128
+    x, z = Grid(n / 2, n).centres()
+    wavy = .1 * np.sign(np.sin(x) * np.sin(z * .8))
+    w = world(np.where(z < 10, -1.0, -6.0) + wavy, np.full((2 * n, 2 * n), surface.PAVING, np.uint8))
+    w.data["embanked"] = [(np.array([[-64.0, 10.0], [64.0, 10.0]]), np.full(2, -1.0), np.full(2, -6.0), True, False)]
+    apron.even(w)
+    assert np.abs(w.ground[0][z < 9] + 1).max() < .2 and np.abs(w.ground[0][z > 11] + 6).max() < .2

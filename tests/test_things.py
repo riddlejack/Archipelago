@@ -116,3 +116,13 @@ def test_a_square_of_the_maps_does_not_come_through_a_floor_that_a_thing_lays(mo
     near = np.maximum(abs(Q[:, 0]), abs(Q[:, 1])) < 7
     assert not near[new].any()  # no slab left inside the floor
     assert Q[(abs(Q[:, 0]) > 11) | (abs(Q[:, 1]) > 11), 2] == pytest.approx(.1)  # and beside it they lie as they did
+
+
+def test_no_bush_comes_up_through_a_told_floor_but_trees_stay():
+    from photocopy import build
+    g = Grid(20, 40)
+    x, z = g.centres()
+    w = SimpleNamespace(data={"floored": x < 0}, grids=[g])
+    T = np.array([[-5, 0, 1.0, .5], [-5, 3, 9.0, 3], [5, 0, 1.0, .5], [60, 0, 1.0, .5]], np.float32)
+    assert build._through_floor(w, T).tolist() == [True, False, False, False]
+    assert not build._through_floor(SimpleNamespace(data={}, grids=[g]), T).any()
