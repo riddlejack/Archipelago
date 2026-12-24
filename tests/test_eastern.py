@@ -28,11 +28,11 @@ def _court(names, d=60.0):
 def test_halls_are_known_by_their_names_and_what_stands_among_them_too(cc, names):
     w, raw = _world(cc), _court(names, 45.0)
     assert eastern.mark(w, raw) == 5
-    assert "hall" not in raw[-1][0] and raw[-2][0]["hall"]["roof"]
-    assert raw[0][0]["hall"]["great"] and 24 < raw[0][0]["height"] < 30  # the Hall of Supreme Harmony stands 27 m over its terrace
+    assert "eastern" not in raw[-1][0] and raw[-2][0]["eastern"]["roof"]
+    assert raw[0][0]["eastern"]["great"] and 24 < raw[0][0]["height"] < 30  # the Hall of Supreme Harmony stands 27 m over its terrace
     assert 7 < raw[1][0]["height"] < 14
     look, f = landmarks.look("temple", raw[0][0], "east_asia", raw[0][1].area, 1, cc, 35.0)
-    assert look.what == "temple" and f.walls == raw[0][0]["hall"]["walls"]
+    assert look.what == "temple" and f.walls == raw[0][0]["eastern"]["walls"]
 
 
 def test_shops_and_towers_with_such_a_word_are_no_palace():
@@ -45,3 +45,17 @@ def test_shops_and_towers_with_such_a_word_are_no_palace():
 def test_a_gallery_round_a_court_is_as_high_as_it_is_deep():
     ring = shapely.box(0, 0, 60, 80).difference(shapely.box(8, 8, 52, 72))
     assert not eastern.oblong(ring) and 6 < eastern.rise(ring) < 10
+
+
+@pytest.mark.parametrize("poly", [shapely.box(-32, -18, 32, 18), shapely.box(-9, -5, 9, 5), shapely.box(-12, -12, 12, 12), shapely.box(0, 0, 60, 80).difference(shapely.box(8, 8, 52, 72)), shapely.box(0, 0, 40, 8).union(shapely.box(0, 0, 8, 50))])
+def test_halls_and_galleries_stand_as_high_as_they_are_said_to(poly):
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    w, raw = _world("CN"), _court(["太和殿", "中和殿", "保和殿", "太和门"], 45.0)
+    raw[1] = (raw[1][0], shapely.affinity.translate(poly, 0, 45), True)
+    eastern.mark(w, raw)
+    p = {**raw[1][0], "eastern": eastern.halls(w, raw)[0] | {"great": poly.area > 2000}}
+    p["height"] = eastern.rise(poly, poly.area > 2000)
+    kin, f = landmarks.look("temple", p, "china", poly.area, 7, "CN", 39.9)
+    top = build_one(Job(poly, 0.0, 0.0, p["height"], 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0][:, 1].max()
+    assert .75 * p["height"] < top < 1.3 * p["height"]

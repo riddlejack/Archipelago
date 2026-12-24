@@ -823,9 +823,9 @@ def temple(j, M, look, rng):
         for k in range(6):
             o.lathe(M, c, [(0, z + (g + h - z) * (.2 + .1 * k)), (s * (.17 - .015 * k), z + (g + h - z) * (.22 + .1 * k)), (0, z + (g + h - z) * (.24 + .1 * k))], 10, IRON, crease=3)
         return g + h, j.laser is not None, False
-    hall = j.tags.get("hall")
+    hall = j.tags.get("eastern")
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
-        return ordinary(j, M, rng, height=float(np.clip(H or 7, 4, 9)), shape="gabled", min_height=0), False, False
+        return ordinary(j, M, rng, height=.68 * min(H or 7, 10), rise=.32 * min(H or 7, 10), shape="gabled", min_height=0), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
     eave = float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))

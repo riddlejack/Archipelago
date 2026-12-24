@@ -330,7 +330,8 @@ def raw(w) -> np.ndarray | None:
         return None
     at = np.arange(1, n + 1)
     tall = ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 1.5
-    m = np.r_[False, tall & (ndimage.sum(m, lab, at) * g.cell**2 > 40)][lab]
+    sheer = (ndimage.mean(s > 1.5, lab, at) > .3) & (ndimage.maximum(h, lab, at) - ndimage.minimum(h, lab, at) > 5)  # no earth stands like that: it is the wall of a gorge
+    m = np.r_[False, tall & ~sheer & (ndimage.sum(m, lab, at) * g.cell**2 > 40)][lab]
     return m if m.any() else None
 
 

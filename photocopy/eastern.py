@@ -80,16 +80,16 @@ def halls(w, raw) -> dict[int, dict]:
 
 
 def mark(w, raw) -> int:
-    """Put `hall` on the outlines that belong to such a house, and a height where the map has none."""
+    """Put `eastern` on the outlines that belong to such a house, and a height where the map has none."""
     found = halls(w, raw)
     for i, hall in found.items():
         p, *rest = raw[i]
-        raw[i] = ({**p, "hall": hall, "height": hall["height"]}, *rest)
+        raw[i] = ({**p, "eastern": hall, "height": hall["height"]}, *rest)
     if found:
         w.note("halls of palaces and temples", "mapped", "Overture buildings, by their names", f"{len(found)} outlines; where the map has no height it follows from their depth")
     return len(found)
 
 
 def family(f: fa.Family, p: dict) -> fa.Family:
-    q = p["hall"]
+    q = p["eastern"]
     return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roof_skin=fa.TILE, skin=fa.STUCCO)
