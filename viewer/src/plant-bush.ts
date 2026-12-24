@@ -147,12 +147,14 @@ export const LOOKS: Record<string, Look> = {
 
 /** What the library has for a species (photocopy/library/brush): how its bush differs from the usual of its form, and its flowers. */
 export interface BrushDoc { file: string; look: Partial<Look> | Great; bloom?: { share: number; len: number; spike?: boolean; dome?: boolean } }
+/** bushes whose flowers are drawn here unless the library brings some */
+const OWN = ['protea', 'gorse', 'broom', 'lavender'];
 /** That, with `cells` its pictures' places: two twigs, and a truss if it has one. */
 export function dressed(form: string, d: BrushDoc, cells: number[], H: number): Look {
   // a low bush has shorter twigs, and they are not all leaf
   const o = LOOKS[form] ?? PLAIN, look: Look = { ...o, ...(d.look as Partial<Look>) }, k = Math.min(1, Math.max(0.45, (H / 1.1) ** 0.5));
   return { ...look, len: [look.len[0] * k, look.len[1] * k], gap: look.gap * k, cells: cells.slice(0, 2),
-    bloom: d.bloom && cells[2] ? { cell: cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : undefined };
+    bloom: d.bloom && cells[2] ? { cell: cells[2], share: d.bloom.share, len: d.bloom.len, aspect: 0.5, up: 0.5, above: 0.2, tuft: true, face: !d.bloom.spike, dome: d.bloom.dome } : OWN.includes(form) ? o.bloom : undefined };
 }
 
 /** One shrub, H metres tall and R of its own heights from its middle to its edge. */
@@ -220,7 +222,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
   });
   const ax = new V(), wd = new V(), tone = 0.93 + r() * 0.14;
   tufts.forEach((t, ti) => {
-    const sky = Math.min(1, air.open(t.p) * 1.25), k = tone * (0.84 + r() * 0.32), old = o.old && r() < o.old[0];
+    const sky = Math.min(1, air.open(t.p) * 1.25), k = tone * (0.84 + r() * 0.32), going = r(), old = o.old && going < o.old[0] ? mixed(leaf, o.old[1], 0.25 + 0.65 * (1 - going / o.old[0]) ** 2) : null; // (few leaves on a twig have gone brown at once)
     const put = (cell: number, len: number, aspect: number, dir: P3, rank: number, foot: C3, tip: C3, occ: number, sink = 0.55, base = 0.4) => {
       const b = r() * 6.283;
       wd.set(Math.cos(b), 0, Math.sin(b)).cross(dir).normalize().multiplyScalar(len * aspect);
@@ -234,7 +236,7 @@ export function shrubby(form: string, seed: number, leaf: C3, flower: C3 | null,
     const many = t.inner ? Math.max(1, o.cards - 2) : t.shoot ? Math.max(2, o.cards - 1) : o.cards;
     for (let c = 0; c < many; c++) {
       const q = c / Math.max(1, many - 1), dir = t.way.clone().add(dirOn(r).multiplyScalar(o.stray * (0.4 + q * 1.3))).normalize(), len = t.len * (1.12 - q * 0.34) * (0.86 + r() * 0.28), hue = (r() - 0.5) * 0.10 + (o.warm ?? 0);
-      const lit = old ? scale(o.old![1], k) : scale(leaf, k * (0.90 + r() * 0.26), hue), foot = scale(old ? o.old![1] : leaf, k * o.foot, 0.05);
+      const lit = old ? scale(old, k) : scale(leaf, k * (0.90 + r() * 0.26), hue), foot = scale(old ?? leaf, k * o.foot, 0.05);
       const flowers = bloom && o.bloom && !o.bloom.tuft && !t.inner && t.p.y > o.bloom.above * H && r() < o.bloom.share;
       put(flowers ? o.bloom!.cell : o.cells[Math.floor(r() * o.cells.length)], len, o.aspect, dir, Math.min(0.999, (t.inner ? 0.35 : 0) + ((c + r()) / many) * (t.inner ? 0.64 : 0.999)), foot, flowers ? scale(bloom!, 0.75 + r() * 0.5, (r() - 0.5) * 0.12) : lit, 0.12 + 0.88 * sky * (t.inner ? 0.6 : 1));
     }
