@@ -26,6 +26,12 @@ def square():
     return w
 
 
+def test_nobody_stands_in_a_fountain_or_in_its_spray(square):
+    """Piazza Navona: the first view was from inside the basin of the Four Rivers."""
+    x, z = np.array([0.0, 17.0, 0.0, 25.0]), np.array([0.0, 0.0, 7.5, 0.0])  # in it, two metres from it on two sides, ten metres off
+    assert list(views._open(square, x, z)) == [False, False, False, True]
+
+
 def test_a_fountain_is_looked_at_from_its_square(square):
     [(_, x, z, yaw, up, _, name)] = views._thing(square, 380)
     assert name == "Fontana" and abs(x) < 40 and 12 < z < 70

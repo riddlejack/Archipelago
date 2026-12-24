@@ -310,19 +310,26 @@ export class People {
     const wish = ask.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
     return { arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1 };
   }
+  /** which other colour somebody was given, by their key: 0 for their own */
+  private readonly settled = new Map<string, number>();
   /** Whoever comes into the picture in a loud top that somebody near has on already wears another. Black, gray, navy and white may meet. */
   private apart(k: Known, p: PersonAt): void {
     k.apart = true;
     if (k.stays || p.same || !k.who.chose || loudness(k.who) < LOUD) return;
+    // (whoever had to make room for others and is back has on what they had)
+    const own = k.key.split('|wet')[0], had = this.settled.get(own);
+    if (had !== undefined) { if (had) { k.who = otherwise(k.who, had, k.seed); this.enter(k); } return; }
     const near: [who: Person, far: number][] = [];
     for (const q of this.rows) if (q && q !== k && q.apart && q.went && loudness(q.who) >= LOUD) { const d = Math.hypot(q.went.x - p.x, q.went.z - p.z); if (d < APART) near.push([q.who, d]); }
-    let best = k.who, most = -1;
+    let best = k.who, most = -1, which = 0;
     for (let n = 0; n < 9 && most < APART; n++) {
       const who = n ? otherwise(k.who, n, k.seed) : k.who;
       let clear = APART;
       for (const [q, d] of near) if (d < clear && unlike(who, q) < 0.12) clear = d;
-      if (clear > most) { most = clear; best = who; }
+      if (clear > most) { most = clear; best = who; which = n; }
     }
+    if (this.settled.size > 20000) this.settled.clear();
+    this.settled.set(own, which);
     if (best !== k.who) { k.who = best; this.enter(k); }
   }
   /** What the card is to know of them. */
@@ -353,6 +360,7 @@ export class People {
     this.shapes.turn();
     this.place.air = c.air;
     this.change = null;
+    this.settled.clear();
     for (const k of this.rows) if (k) { k.who = c.who.get(k) ?? this.dress(k.seed, k.ask, this.place); Object.assign(k, this.manner(k.who, k.ask)); k.apart = false; this.enter(k); }
     this.worn++;
   }
