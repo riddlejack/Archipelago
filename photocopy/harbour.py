@@ -185,7 +185,7 @@ def moor(w) -> None:
         turn = 2.2 + rng.normal(0, .2)
         boats.append(dict(at=(float(x[a, b]), float(level[a, b]), float(z[a, b])), way=(math.cos(turn), math.sin(turn)), long=float(rng.uniform(4.2, 6.4)), ashore=False, look=int(rng.integers(1 << 30)), kind=kind))
 
-    berthed = _piers(w, wet, ground, float(level.flat[0]), far, kind, had, rng) + _quayside(w, wet & town & (shut > .5), ground, float(level.flat[0]), far, (ri, ci), kind, had, rng)
+    berthed = _piers(w, wet, ground, float(level.flat[0]), far, (ri, ci), kind, had, rng) + _quayside(w, wet & town & (shut > .5), ground, float(level.flat[0]), far, (ri, ci), kind, had, rng)
 
     flat = np.hypot(gx, gz) < .27  # (a slip is steeper than a street)
     wide = ndimage.minimum_filter(flat & ~roofs & ~wet, int(2.1 / g.cell) | 1)
@@ -221,8 +221,15 @@ def moor(w) -> None:
         w.note("small boats", "invented", "", f"{len(boats) - ashore} moored where land shelters the water, {ashore} drawn up on the hard beside it")
 
 
+def _city(w) -> bool:
+    """So much under roofs that its piers are for ferries and yachts, and its quays for walking."""
+    return sum(f.geom.area for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")) > 3e5
+
+
 def _afloat(kind: str, rng, room: float = 99.0) -> dict:
     """What lies at a pier or a quay on that coast: which sort, and how long."""
+    if kind == "city":
+        return dict(sort="motor", long=float(min(rng.uniform(6.0, 9.5), room)))
     if kind == "north" and rng.random() < .62 and room > 7:
         return dict(sort="cutter", long=float(min(rng.choice([rng.uniform(7.2, 9.4), rng.uniform(9, 11.5)]), room)))
     if rng.random() < .55:
@@ -230,10 +237,10 @@ def _afloat(kind: str, rng, room: float = 99.0) -> dict:
     return dict(sort="decked", long=float(min(rng.uniform(5.2, 8.0), room)))
 
 
-def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray, kind: str, had: list, rng) -> list[dict]:
+def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray, nearest, kind: str, had: list, rng) -> list[dict]:
     """Piers the map draws as lines over the water: w.data gets `piers` (a line, how high it lies, whether it floats). Returns the boats along them."""
     g, near = w.grids[0], w.data["near"]
-    w.data["piers"], out = [], []
+    w.data["piers"], out, city = [], [], _city(w)
     lines = [f for f in near.get("infrastructure", []) if f.props.get("class") == "pier" and f.geom.geom_type == "LineString" and 7 < f.geom.length < 260]
     hold = shapely.union_all([f.geom.buffer(1.4) for f in lines]) if lines else None
     clear = lambda q: (g.sample(wet.astype(np.float32), *np.asarray(q).T) > .9).all() and np.hypot(*np.asarray(q).T).max() < g.half - 12
@@ -246,16 +253,21 @@ def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray
             continue
         if g.sample(far, *P[:1].T)[0] > g.sample(far, *P[-1:].T)[0]:  # drawn from the sea: told again from the shore
             P, over = P[::-1], over[::-1]
+        if over[0] and float(g.sample(far, *P[:1].T)[0]) < 14:  # its line stops short of the shore: a gangway goes the rest
+            r, c = (int(np.clip(round(float(v)), 0, wet.shape[0] - 1)) for v in g.rc(*P[0]))
+            xs, zs = g.centres()
+            land = np.array([xs[nearest[0][r, c], nearest[1][r, c]], zs[nearest[0][r, c], nearest[1][r, c]]])
+            P, over = np.vstack([P[0] + (land - P[0]) * 1.08, P]), np.r_[False, over]
         way = shapely.LineString(P).simplify(.25)
         shore = float(np.nan_to_num(g.sample(ground, *P[:1].T)[0], nan=level))
         floats = tags.get("floating") == "yes" or tags.get("mooring") == "yes" and way.length > 30
         w.data["piers"].append(dict(line=np.asarray(way.coords), high=level + (.55 if floats else float(np.clip(shore - level, .9, 2.2))), shore=max(shore, level + .5), level=level, floats=floats))
-        if way.length < 12 or tags.get("mooring") == "no":
+        if way.length < 12 or tags.get("mooring") == "no" or city and not floats:
             continue
         for side in (1, -1):
             v = float(np.argmax(over)) + rng.uniform(4, 7)
             while v < way.length - 1.5 and len(out) < BERTHS:
-                b = _afloat(kind, rng)
+                b = _afloat("city" if city else kind, rng)
                 wide = b["long"] * .36 + .7
                 v += wide / 2
                 p, q = (np.array(way.interpolate(min(max(u, 0), way.length)).coords[0]) for u in (v - .5, v + .5))
@@ -280,7 +292,7 @@ def _piers(w, wet: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray
 def _quayside(w, free: np.ndarray, ground: np.ndarray, level: float, far: np.ndarray, nearest, kind: str, had: list, rng) -> list[dict]:
     """The biggest of a northern fishing fleet lie along the quay where it is straight, high and has water under it."""
     g, out = w.grids[0], []
-    if kind != "north" or not w.data["piers"]:
+    if kind != "north" or not w.data["piers"] or _city(w):
         return out
     x, z = g.centres()
     hard = ndimage.maximum_filter(ground, int(5 / g.cell) | 1) - level

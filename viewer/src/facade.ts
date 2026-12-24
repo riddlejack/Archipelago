@@ -428,8 +428,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const way = mix(dx.sub(dx.mul(over2).div(ww).mul(0.5)), dx.atan(dy.max(1e-3)).mul(half.add(0.12)), turned).div(0.075).add(row2.mul(0.5)).toVar(), fine = smoothstep(0.045, 0.015, max(du, dv));
           const there = cover(over2, float(0), float(0.23), dv).mul(max(turned.mul(step(0, dy)), cover(fu, x0.sub(0.03), x1.add(0.03), du).mul(oneMinus(turned))));
           const joint = max(line(fract(way).sub(0.5).abs().sub(0.5).mul(0.075), 0.005, du), line(fract(over2.div(0.115)).sub(0.5).abs().sub(0.5).mul(0.115), 0.005, dv)).mul(fine);
-          const fired = wall.mul(mix(float(0.92), h1(floor(way).add(row2.mul(17)).add(iu.mul(31)).add(iv.mul(7))).mul(0.42).add(0.70), fine)).mul(mix(float(0.88), float(1.06), grime));
-          col.assign(mix(col, mix(fired, mix(wall, vec3(0.36, 0.33, 0.29), 0.5), joint.mul(0.75)), there));
+          const fired = wall.mul(mix(float(0.92), h1(floor(way).add(row2.mul(17)).add(iu.mul(31)).add(iv.mul(7))).mul(0.42).add(0.70), fine)).mul(mix(float(0.88), float(1.06), grime)).mul(vec3(0.90, 0.82, 0.80));
+          col.assign(mix(col, mix(fired, mix(wall, vec3(0.30, 0.27, 0.24), 0.5), joint.mul(0.75)), there));
         });
         const lines = cover(fv, float(0), float(0.2), dv).mul(step(0, cv)).mul(step(cv, floors.add(0.1))).mul(f7.y).mul(step(f7.y, 1.5)).mul(oneMinus(own)).mul(step(1.5, face));
         // the upper floors of an Alpine house boarded in dark wood: a band of 2 or more says from which floor up
