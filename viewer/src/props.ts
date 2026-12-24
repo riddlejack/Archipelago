@@ -412,6 +412,12 @@ export const hydrant = (cc: string, rc: string): Prop => {
       if (near) k.bar([[-0.215, 0.42, 0], [-0.19, 0.42, 0]], 0.03, 0.03, 5).bar([[0.19, 0.42, 0], [0.215, 0.42, 0]], 0.03, 0.03, 5).ball(0.06, 0.06, 0.02, 0, 0.38, 0.19).ball(0.02, 0.048, 0.048, 0.19, 0.42, 0).ball(0.02, 0.048, 0.048, -0.19, 0.42, 0);
     }, 35, 130, 0.4, 0.5);
   }
+  // Japan's lie under a lid in the road; what one sees is the round red board above it on its pole
+  if (cc === 'JP') return both((k, near) => {
+    const n = near ? 20 : 8;
+    k.paint(0xb9bcbb, 0.45, 0.5).bar([[0, 0, 0], [0, 3.0, 0]], 0.03, 0.03, near ? 8 : 4);
+    k.paint(0xc4231f, 0.5).ball(0.29, 0.29, 0.008, 0, 2.72, 0.036, n).paint(0xf2f0ea, 0.5).ball(0.262, 0.262, 0.011, 0, 2.72, 0.036, n).paint(0xc4231f, 0.5).ball(0.232, 0.232, 0.014, 0, 2.72, 0.036, n);
+  }, 45, 160, 1.6, 0.4);
   if (cc === 'GB' || cc === 'IE') return both((k) => { k.paint(0x9a9a92, 0.85).box(0.12, 0.75, 0.08, 0, 0.375, 0).paint(0xe0b512, 0.5).box(0.2, 0.26, 0.012, 0, 0.62, 0.046).paint(0x111111, 0.6).box(0.018, 0.13, 0.006, -0.04, 0.62, 0.054).box(0.018, 0.13, 0.006, 0.04, 0.62, 0.054).box(0.08, 0.018, 0.006, 0, 0.62, 0.054); }, 30, 80, 0.4, 0.5);
   const hue = cc === 'DE' || cc === 'AT' || cc === 'CH' ? 0x9d2b25 : 0xb0201b;
   return both((k, near) => {
