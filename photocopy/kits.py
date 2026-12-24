@@ -915,6 +915,13 @@ def places() -> list[tuple[str, float, float, str]]:
     return [(n, float(a), float(b), k) for n, a, b, k in (q.split() for line in PLACES.strip().splitlines() for q in line.split(";") if q.strip())]
 
 
+def old_towns() -> list[tuple[str, float, float, str]]:
+    """The kits of single old towns (oldtowns.py), which count only inside their circles."""
+    from . import oldtowns
+    have = {q[0] for q in places()}
+    return [(q.kit, *q.spots[0][:2], q.kind) for q in oldtowns.TOWNS if q.kit not in have]
+
+
 STATES = dict(zip("ALA ASK ARI ARK CAL COL CNT DEL WDC FLA GEO HAW IDA ILL INI IOW KAN KTY LOU MAI MRY MAS MIC MIN MSI MSO MNT NEB NEV NWH NWJ NWM NWY NCA NDA OHI OKL ORE PEN RHO SCA SDA TEN TEX UTA VER VRG WAS WVA WIS WYO".split(),
                   "AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split()))  # the botanists' names for them
 
@@ -951,8 +958,9 @@ def stamp(out: Path) -> str:
 
 def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
-    cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on."""
-    from . import folk
+    cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
+    towns, which come before all of them: kit, latitude, longitude, kilometres."""
+    from . import folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives
     held = []
@@ -969,7 +977,8 @@ def index(out: Path) -> dict:
     eco, biome = np.array([k["eco"] for k in held]), np.array([k["biome"] for k in held])
     realm, wild, cc = np.array([names[e].realm for e in eco]), np.array([k["kind"] == "wild" for k in held]), np.array([k["cc"] or "" for k in held])
     street, own = np.array([h[0] for h in habits]), np.array([h[1] for h in habits])
-    far = {t: np.array([q[k["kind"]] for k in held], float) for t, q in FOR.items()}
+    apart = {q[0] for q in old_towns()}
+    far = {t: np.array([q[k["kind"]] + 1e6 * (k["id"] in apart) for k in held], float) for t, q in FOR.items()}
     number = {r: i for i, r in enumerate(names)}
     tables: dict[str, list] = {t: [] for t in FOR}
     for i in range(int(180 / STEP)):
@@ -990,13 +999,15 @@ def index(out: Path) -> dict:
             # how unlike each kit is, in kilometres: another country is worth so many, another kind of land so many more; next door, neither says as much
             near = np.clip(km / 160, .15, 1)
             people = km + near * (1500 * (cc != c) + 900 * (street != h[0]) + 700 * (own != h[1]))
-            rows["cells"].append(int((km + near * (150 * (cc != c) + 150 * (eco != number[r]) + 900 * (biome != r.biome) + 700 * (realm != r.realm)) + 150 * wild).argmin()))
+            rows["cells"].append(int((km + near * (150 * (cc != c) + 150 * (eco != number[r]) + 900 * (biome != r.biome) + 700 * (realm != r.realm)) + 150 * wild + far["cells"]).argmin()))
             for t in list(FOR)[1:]:
                 rows[t].append(int((people + far[t]).argmin()))
         for t in FOR:
             tables[t].append(rows[t])
     from scipy import ndimage
-    doc = dict(kits=held, lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
+    row = {k["id"]: i for i, k in enumerate(held)}
+    old = [[row[q.kit], *spot] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
+    doc = dict(kits=held, old=old, lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
@@ -1023,6 +1034,10 @@ def _land(lat: float, lon: float):
 
 def find(doc: dict, lat: float, lon: float, table: str = "cells") -> dict:
     """What a browser does with one table of the index, for whoever wants to see it here."""
+    if table != "cells":
+        for k, la, lo, km in doc.get("old", ()):
+            if math.hypot(la - lat, (lo - lon) * math.cos(math.radians(lat))) * 111.2 < km:
+                return doc["kits"][k]
     c = doc[table]
     row = c["rows"][min(int((c["north"] - lat) / c["step"]), len(c["rows"]) - 1)]
     j = int((lon - c["west"]) % 360 / c["step"])
@@ -1082,7 +1097,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     jobs = [(a.id, *map(float, q.split(",")), a.kind, a.month, a.out) for q in a.at] if a.do == "bake" else []
     if a.do == "all":
-        jobs = [(*q, a.month, a.out) for q in places() if (not a.only or a.only in q[0]) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
+        jobs = [(*q, a.month, a.out) for q in places() + old_towns() if (not a.only or a.only in q[0]) and not (a.missing and (a.out / "kits" / f"{q[0]}.json").is_file())]
     bad = 0
     if jobs:
         from concurrent.futures import ProcessPoolExecutor

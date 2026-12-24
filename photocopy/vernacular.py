@@ -20,7 +20,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 
-from . import almanac, facades as fa
+from . import almanac, facades as fa, oldtowns
 from .facades import (ASHLAR, BRICK, CLAPBOARD, CONCRETE, DECK, DRYSTONE, EVEN, FELT, FRAME, HOOD, JULIET, LINTEL, LONG, NONE, PAIRS, RUBBLE, RUNNING, SEAM, SLAB, SLABS, SLATE, STUCCO, THATCH, TILE, TIMBER, TURNS, F)
 
 _COTTAGE = "#1d2a3a #17261f #4f1a1a #e9e6dc #2a2a2c"
@@ -161,7 +161,7 @@ def _rgb(h: str) -> np.ndarray:
     return np.array([int(h[i:i + 2], 16) for i in (1, 3, 5)], float)
 
 
-HOUSES = tuple(replace(f, walls=_bare(f.walls), roof=_bare(f.roof), accent=_bare(f.accent)) for f in HOUSES)
+HOUSES = tuple(replace(f, walls=_bare(f.walls), roof=_bare(f.roof), accent=_bare(f.accent)) for f in (*HOUSES, *oldtowns.HOUSES))
 fa.FAMILIES.update((f.name, f) for f in HOUSES)
 
 
@@ -192,6 +192,8 @@ def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0):
 
 
 LOCALS = (
+    # --- single towns with a face of their own
+    *(L(q.name, "", q.boxes, q.low, q.high, plot=q.plot, most=q.most) for q in oldtowns.TOWNS if q.name),
     # --- the north
     L("the coast of northern Norway", "NO", (65.0, 71.4, 10.5, 31.5), "nordland house 6; rorbu 2.5", "nordland house 4; sea house 2; nordic town 1", "nordland house 5; rorbu 2; falu cottage 1", 0.7, most=2.5),
     L("the Norwegian west", "NO", (57.8, 65.0, 4.0, 7.6), "nordland house 6; sea house 1; nordic timber 2", "nordland house 4; nordic town 3; sea house 1", "nordland house 4; falu cottage 2", 0.5, most=3),

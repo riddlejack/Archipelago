@@ -182,11 +182,12 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     const trade = new Filed<[number, number]>(32), stand = new Filed<[number, number]>(8);
     for (const q of plot.map.place ?? []) if (q.kind === 1) trade.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
     for (const q of plot.map.infrastructure ?? []) if (q.kind === 1) stand.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+    const within = (p: ArrayLike<number>, x: number, z: number): boolean => { let odd = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd; return odd; };
     const busy = (p: ArrayLike<number>): boolean => {
       let x = 0, z = 0, near = 0;
       const n = p.length / 2;
       for (let i = 0; i < p.length; i += 2) { x += p[i] / n; z += p[i + 1] / n; }
-      for (const [a, b] of trade.near(x, z, 32)) { const d = Math.hypot(a - x, b - z); if (d < (lanes ? 6 : 9)) return true; if (d < 32) near++; }
+      for (const [a, b] of trade.near(x, z, 32)) { const d = Math.hypot(a - x, b - z); if (d < (lanes ? 6 : 9) || (lanes && within(p, a, b))) return true; if (d < 32) near++; }
       return near > (lanes ? 9 : 3);
     };
     for (const s of plot.map.building ?? []) {
