@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, facades, facets, folk, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, embank, facades, facets, folk, net, panels, relief, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -438,7 +438,7 @@ def find(w) -> None:
         no |= _stood(w, *g.centres(), STOOD)
         if beds and r == 0:  # a path along the slope lies on ground and walls of its own
             held = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in scope.get("segment", []) if q.geom.geom_type == "LineString" and not surface.raised(q)]
-            held += [(shapely.LineString(ln[0]).buffer(2), 1) for ln in w.data.get("embanked") or [] if len(ln[0]) > 1]
+            held += [(shapely.LineString(ln).buffer(2), 1) for ln in embank.standing(w)]
             no |= surface.rasterize(held, g) > 0
         wets = w.data.get("wet") or {}
         if w.data.get("held") and (1 if r == WIDE else r) in wets and folk.where(w).town > .55:  # a river held level through a town runs between walls, not rocks

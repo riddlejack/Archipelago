@@ -1309,7 +1309,9 @@ def _thin(p: dict) -> bool:
 
 def faced(w) -> None:
     """Where the survey saw a wall and a place tells the same one in parts, the told one stands: the survey's, a step off, came through its face as a
-    slab of concrete. Only what a told wall (or a thin prism) without openings hides from foot to top is taken out; what goes on past its ends stays."""
+    slab of concrete. Only what a told wall (or a thin prism) without openings hides from foot to top is taken out; what goes on past its ends stays.
+    The ground follows: high up to the told wall and no further (embank.moved)."""
+    from . import embank
     from .earth import No
     runs = w.data.get("embanked")
     if not runs:
@@ -1339,7 +1341,7 @@ def faced(w) -> None:
     if not told:
         return
     tree, foots, tops = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
-    left = []
+    left, moved = [], []
     for q, top, foot, *rest in runs:
         q, top, foot = (np.asarray(v, float) for v in (q, top, foot))
         far = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
@@ -1355,6 +1357,16 @@ def faced(w) -> None:
         if not hidden.any():
             left.append((q, top, foot, *rest))
             continue
+        d = np.gradient(at, s, axis=0)
+        low = at + 1.6 * np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]  # out from the wall: the high ground is where z falls as x grows along it
+        parts, n = ndimage.label(hidden)
+        for k in range(1, n + 1):
+            e = np.flatnonzero(parts == k)
+            by = shapely.points(low[e])
+            face = shapely.get_coordinates(shapely.get_point(shapely.shortest_line([told[m][0] for m in tree.nearest(by)], by), 0))
+            keep = np.r_[True, np.hypot(*np.diff(face, axis=0).T) > .2]
+            if keep.sum() > 1:
+                moved.append((face[keep], y1[e][keep], y0[e][keep]))
         parts, n = ndimage.label(~hidden)
         for k in range(1, n + 1):
             e = np.flatnonzero(parts == k)
@@ -1362,6 +1374,7 @@ def faced(w) -> None:
                 e = e[np.isin(s[e], far) | (e == e[0]) | (e == e[-1])]
                 left.append((at[e], y1[e], y0[e], *rest))
     w.data["embanked"] = left
+    embank.moved(w, moved)
 
 
 def treads(w, n: int = 2048) -> np.ndarray | None:

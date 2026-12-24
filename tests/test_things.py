@@ -76,6 +76,27 @@ def test_of_a_wall_surveyed_and_told_the_told_one_stands():
     assert len(left(run((-15, .9), (15, .9)), **ribbon(4))) == 1  # but not a whole house
 
 
+def test_ground_ends_at_the_face_of_the_wall_that_is_told():
+    """The survey had its wall 80 cm before the told one, and the ground stood high up to there."""
+    g, near = Grid(80, 160), Grid(20, 160)
+    high = lambda g: np.where(g.centres()[1] < .8, 4.0, .1).astype(np.float32)
+    parts = [{"is": "prism", "of": "stone", "colour": "#b5ab98", "line": [[-15, -.2], [15, -.2], [15, .2], [-15, .2]], "foot": -.1, "tall": 4.2}]
+    run = (np.array([[-19., .8], [19., .8]]), np.full(2, 4.0), np.full(2, .1), False, False)
+    close = {"grid": near, "edge": high(near) - g.sample(high(g), *near.centres()), "quiet": np.ones((160, 160), bool)}
+    w = SimpleNamespace(data={"touches": [{"thing": "Terrace", "at": "0,0", "parts": parts}], "embanked": [run], "close": close}, grids=[g], ground=[high(g)],
+                        frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)), height=lambda x, z, what="ground": np.zeros(np.size(x)))
+    things.faced(w)
+    x, z = near.centres()
+    y = g.sample(w.ground[0], x, z) + close["edge"]
+    beside = abs(x) < 9
+    assert abs(y[beside & (z > .25)] - .1).max() < .01  # nothing before its face
+    assert abs(y[beside & (z < .1)] - 4).max() < .01  # and the terrace behind it whole
+    x, z = g.centres()
+    assert w.ground[0][(abs(x) < 13) & (z > .8)].max() < .2 and w.ground[0][(abs(x) > 17) & (z < .7) & (z > 0)].min() > 3.9  # past its end the survey's wall stands
+    (face,), (one, two) = w.data["faced"], sorted(w.data["embanked"], key=lambda q: q[0][0, 0])
+    assert abs(face[:, 1] - .2).max() < .01 and one[0][-1, 0] < -14 and two[0][0, 0] > 14
+
+
 def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it():
     g = Grid(80, 160)
     x, z = g.centres()

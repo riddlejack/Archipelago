@@ -747,6 +747,41 @@ def sharp(w) -> None:
     q["edge"], q["quiet"] = edge, quiet
 
 
+def moved(w, runs: list, reach: float = 2.2) -> None:
+    """Where a place tells a wall of its own (things.faced), the ground is high up to that one's face, not up to where the survey had it, half a step before it:
+    what stuck out there showed as gray rock on its face. `runs`: (line, heights of the top and of the foot along it), the high ground on the side where `_signed` has it."""
+    if not runs:
+        return
+    from scipy.spatial import cKDTree
+    w.data.setdefault("faced", []).extend(q for q, *_ in runs)
+    lines, foot = [q for q, *_ in runs], np.concatenate([y0 for *_, y0 in runs])
+    tree, g, q = cKDTree(np.vstack(lines)), w.grids[0], w.data.get("close")
+    ends = shapely.union_all([shapely.LineString(c).buffer(reach, cap_style="flat") for c in lines])  # past its ends the survey's wall goes on
+    fine = None
+    if q is not None:
+        v, near = _signed(lines, q["grid"], reach + 2)
+        x, z = (c[near] for c in q["grid"].centres())
+        edge = np.zeros((q["grid"].n,) * 2, np.float32) if q.get("edge") is None else q["edge"]
+        quiet = np.zeros(edge.shape, bool) if q.get("quiet") is None else q["quiet"]
+        fine = v[near], g.sample(w.ground[0], x, z) + edge[near]
+    def lowered(v, x, z, now, off):
+        out = (v < -off) & (v > -reach) & shapely.contains_xy(ends, x, z)
+        return np.where(out, np.minimum(now, foot[tree.query(np.column_stack([x, z]))[1]]), now), out
+    v, band = _signed(lines, g, reach + 1)
+    X, Z = (c[band] for c in g.centres())
+    w.ground[0][band] = lowered(v[band], X, Z, w.ground[0][band], .5 * g.cell)[0]
+    if fine:
+        want, out = lowered(fine[0], x, z, fine[1], 0)
+        edge[near] = want - g.sample(w.ground[0], x, z)
+        quiet[near] |= out
+        q["edge"], q["quiet"] = edge, quiet
+
+
+def standing(w) -> list[np.ndarray]:
+    """The lines of all walls that hold up ground, the survey's and those that a place tells in their stead."""
+    return [np.asarray(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1] + list(w.data.get("faced") or [])
+
+
 def below(w):
     """The cells at the foot of walls, or None where there are none."""
     k, g = w.data.get("ledges"), w.grids[0]
@@ -766,7 +801,7 @@ def cut(w):
     """The ground a wall stands on, with the ramp that is hidden behind it: no paving is to be laid over it in one piece, or the terrace's
     stone would hang down through the wall to the foot of it. None without walls."""
     close, out = w.data.get("close"), []
-    for ln, *_ in w.data.get("embanked") or []:
+    for ln in standing(w):
         near = close is not None and close["grid"].contains(ln[:, 0], ln[:, 1], 1).all()
         for side in (-.55, .35) if near else (-2.3, .9):  # the high ground lies to the line's right
             out.append(shapely.LineString(ln).buffer(side, cap_style="flat", join_style="mitre", single_sided=True))
