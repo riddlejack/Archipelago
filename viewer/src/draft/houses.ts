@@ -515,7 +515,7 @@ function setBack(l: Lot, edges: Edge[]): { rings: number[][]; edges: Edge[] } | 
   return { rings: [ring], edges: out };
 }
 
-export async function houses(plot: Plot): Promise<Part> {
+export async function houses(plot: Plot): Promise<Part & { /** where the houses stand that a region is known by, x and z by turns */ signs?: number[] }> {
   const said = lots(plot);
   main(said, plot, roads(plot));
   const all = terraces(plots(said, plot), plot), kit = plot.kit;
@@ -678,7 +678,7 @@ export async function houses(plot: Plot): Promise<Part> {
   if (M.items.length) files['b_items.gzb'] = Float32Array.from(M.items);
   const seen = made.filter((h, i) => h.facts[36] > 0 && owner[i].s.props['@measured']).length, told = made.filter((h) => h.facts[36] > 0).length - seen;
   return {
-    files,
+    files, signs: made.filter((h) => OWN.test(h.kit.family) && h.area < 700 && Math.abs(h.x) < 480 && Math.abs(h.z) < 480).flatMap((h) => [Math.round(h.x), Math.round(h.z)]),
     doc: {
       buildings: {
         vertices: M.K.n, triangles: M.I.n / 3, count: M.count, walls: first - 1, stride: F, position: 'b_pos.gzb', origin: 'b_org.gzb', normal: 'b_nor.gzb', uv: 'b_uv.gzb', kind: 'b_kind.gzb', index: 'b_idx.gzb', building: 'b_id.gzb',
