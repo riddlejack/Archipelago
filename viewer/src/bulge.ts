@@ -152,25 +152,31 @@ function tuck({ xyz: P, gk, idx: I, far }: CliffTile & { far: Float32Array }): v
   }
 }
 
-/** One corner that stands out of all round it is a thorn, and beside the eye it is a yard long. It is taken back until it is no sharper than the corner of a block. Those on a tile's rim stay, for the
- *  tile next door has them too. */
-function blunt(P: Float32Array, I: Uint32Array, G: Int8Array, who: Int32Array, out: Float32Array): void {
-  const n = who.length, sum = new Float32Array(n * 5);
-  for (let turn = 0; turn < 3; turn++) {
-    sum.fill(0);
-    for (let i = 0; i < I.length; i += 6) for (let e = 0; e < 4; e++) {
-      const p = I[i + (e === 3 ? 5 : e)], q = I[i + (e === 2 ? 5 : e === 3 ? 0 : e + 1)], x = P[q * 3] - P[p * 3], y = P[q * 3 + 1] - P[p * 3 + 1], z = P[q * 3 + 2] - P[p * 3 + 2], d = Math.sqrt(x * x + y * y + z * z);
-      sum[p * 5] += x; sum[p * 5 + 1] += y; sum[p * 5 + 2] += z; sum[p * 5 + 3] += d; sum[p * 5 + 4]++;
-      sum[q * 5] -= x; sum[q * 5 + 1] -= y; sum[q * 5 + 2] -= z; sum[q * 5 + 3] += d; sum[q * 5 + 4]++;
+/** One corner that stands out of all round it is a thorn, and beside the eye it is a yard long. It is taken back until it is no sharper than the corner of a block. Those on a tile's rim are told what
+ *  the tiles next door have beside them too, and move there as they do here; and where the rock ends its edge is a line with teeth otherwise, as wide as the survey's metre. */
+function blunt(all: { P: Float32Array; I: Uint32Array; who: Int32Array; out: Float32Array; g: CliffTile }[], names: number): void {
+  const rim = new Float32Array(names * 5), most = Math.max(0, ...all.map((t) => t.who.length)), sum = new Float32Array(most * 5);
+  const back = (P: Float32Array, G: Int8Array, out: Float32Array, k: number, q: Float32Array, o: number, edge: boolean) => {
+    const m = q[o + 4];
+    if (!m) return;
+    const x = q[o] / m, y = q[o + 1] / m, z = q[o + 2] / m, high = Math.sqrt(x * x + y * y + z * z), over = high - THORN * (q[o + 3] / m);
+    if (over <= 0 || (x * G[k * 4] + y * G[k * 4 + 1] + z * G[k * 4 + 2]) / 127 >= (edge ? 0.6 * high : 0)) return; // (a pit is none)
+    P[k * 3] += (x * over) / high; P[k * 3 + 1] += (y * over) / high; P[k * 3 + 2] += (z * over) / high;
+    out[k] = Math.max(0, out[k] - over);
+  };
+  for (let turn = 0; turn < 4; turn++) {
+    rim.fill(0);
+    for (const { P, I, who, out, g } of all) {
+      const n = who.length;
+      sum.fill(0, 0, n * 5);
+      for (let i = 0; i < I.length; i += 6) for (let e = 0; e < 4; e++) {
+        const p = I[i + (e === 3 ? 5 : e)], q = I[i + (e === 2 ? 5 : e === 3 ? 0 : e + 1)], x = P[q * 3] - P[p * 3], y = P[q * 3 + 1] - P[p * 3 + 1], z = P[q * 3 + 2] - P[p * 3 + 2], d = Math.sqrt(x * x + y * y + z * z);
+        sum[p * 5] += x; sum[p * 5 + 1] += y; sum[p * 5 + 2] += z; sum[p * 5 + 3] += d; sum[p * 5 + 4]++;
+        sum[q * 5] -= x; sum[q * 5 + 1] -= y; sum[q * 5 + 2] -= z; sum[q * 5 + 3] += d; sum[q * 5 + 4]++;
+      }
+      for (let k = 0; k < n; k++) if (who[k] >= 0) for (let a = 0; a < 5; a++) rim[who[k] * 5 + a] += sum[k * 5 + a]; else back(P, g.gk!, out, k, sum, k * 5, false);
     }
-    for (let k = 0; k < n; k++) {
-      const m = sum[k * 5 + 4];
-      if (who[k] >= 0 || !m) continue;
-      const x = sum[k * 5] / m, y = sum[k * 5 + 1] / m, z = sum[k * 5 + 2] / m, high = Math.sqrt(x * x + y * y + z * z), over = high - THORN * (sum[k * 5 + 3] / m);
-      if (over <= 0 || x * G[k * 4] + y * G[k * 4 + 1] + z * G[k * 4 + 2] >= 0) continue; // (a pit is none)
-      for (let a = 0; a < 3; a++) P[k * 3 + a] += (a ? (a > 1 ? z : y) : x) * (over / high);
-      out[k] = Math.max(0, out[k] - over);
-    }
+    for (const { P, who, out, g } of all) for (let k = 0; k < who.length; k++) if (who[k] >= 0) back(P, g.gk!, out, k, rim, who[k] * 5, true);
   }
 }
 
@@ -286,15 +292,15 @@ export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (Clif
       for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
     }
   }
-  const done = all.map(({ g, P, I, n, who, far, out }) => {
+  for (const { g, P, n, who, out } of all) {
     const G = g.gk!;
     for (let k = 0; k < n; k++) {
       if (who[k] >= 0) out[k] = shared[who[k]];
       for (let a = 0; a < 3; a++) P[k * 3 + a] += (G[k * 4 + a] / 127) * out[k];
     }
-    blunt(P, I, G, who, out);
-    return { ...g, big: out, far };
-  });
+  }
+  blunt(all, S);
+  const done = all.map(({ g, far, out }) => ({ ...g, big: out, far }));
   done.forEach(tuck);
   const now = faces(done, null);
   return done.map((g, i) => ({ ...g, bk: now[i] }));
