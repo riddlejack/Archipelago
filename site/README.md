@@ -43,4 +43,8 @@ Addresses: `/?at=LAT,LON&name=NAME`, with `#v=…` for an exact view and hour (S
     npx wrangler dev -c host/wrangler.jsonc       # here, with KEY=… in host/.dev.vars (not in git)
     npx wrangler deploy -c host/wrangler.jsonc    # needs CLOUDFLARE_API_TOKEN
 
+`node --experimental-strip-types tools/shaders.mjs out/site`, after that, writes `out/site/shaders/`: the shaders of ten places, which browsers make while a
+draft is still in the works. It takes some four minutes and needs Playwright. The lists hold for that very build; without them the site works as well, but the
+first picture comes later.
+
 Finished worlds don't go along: `python -m photocopy publish --host r2` sends them to a bucket (earth/README.md).

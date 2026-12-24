@@ -44,6 +44,8 @@ def test_canopies_follow_the_tracks():
 
 
 def test_a_station_has_walls_of_brick_in_london_and_no_floors_of_offices():
+    assert halls.walls(fa.FAMILIES["civic"], "japan", high=11).name == "office ribbon"  # Shibuya: shops over the tracks, no barn of white planks
+    assert halls.walls(fa.FAMILIES["civic"], "japan", part=True, high=11).name == halls.walls(fa.FAMILIES["civic"], "japan", high=5).name == "station"
     f = halls.walls(fa.FAMILIES["civic"], "britain")
     assert f.wall == fa.SHEDS and f.skin == fa.BRICK
 

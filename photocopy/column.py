@@ -282,6 +282,8 @@ def wear(c: dict, h: np.ndarray, y: np.ndarray, cell: float, sat: np.ndarray, hi
     fine = np.clip(bare / np.maximum(was, .004), .6, 1.5)
     fair = np.clip((light - .8) / .2, 0, 1) * np.clip((1.5 - light) / .2, 0, 1) * lit * (1 - .7 * kind)
     out *= np.exp((.8 - .5 * old) * fair[..., None] * np.log(fine))
+    grey = (out @ lum)[..., None]
+    out = grey + (out - grey) * (1 - .22 * (1 - np.clip(kind, 0, 1)))[..., None]  # (rubble on a slope has come down from every bed above it, and is no bed's own red)
     return np.clip(out, .01, .92).astype(np.float32)
 
 
