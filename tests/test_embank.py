@@ -125,3 +125,20 @@ def test_a_building_that_stands_in_the_river_opens_the_bank_under_its_edge():
         assert "docked" not in w.data
     finally:
         things.said, things._spot = things_said, spot
+
+
+def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    w.height = lambda x, z: np.array([5.0])
+    slab = lambda y, at: {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .2, 20], "at": [at, y, 0]}
+    touch = {"thing": "Walk", "at": "0,0", "turn": 0, "parts": [slab(.2, 0), slab(3, 40)]}
+    monkeypatch.setattr(things, "said", lambda w: [touch])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
+    assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
+    assert at(40) == at(-40) == 5  # not under a roof, nor beside it

@@ -795,7 +795,7 @@ def floors(w) -> None:
     """Where a thing brings a pavement, a pool or a floor of its own, the ground makes room for it: a hand's breadth lower, and not
     standing through it in lumps."""
     from .earth import No
-    g, low = w.grids[0], None
+    g, low, up = w.grids[0], None, None
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -817,6 +817,14 @@ def floors(w) -> None:
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
                 near |= ndimage.binary_dilation(near, iterations=max(round(3 / g.cell), 1)) & at & (w.ground[0] > y)  # at the foot of a wall the laser's grid has a slope
                 low[near] = np.maximum(low[near], y - .12)  # the top of a slab, not its underside
+                up = np.full((g.n, g.n), -1e4, np.float32) if up is None else up
+                onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - .8)  # a pavement laid over lower ground: people and flowers stand on it, not in it
+                up[onto] = np.maximum(up[onto], y - .06)
+    if up is not None:
+        if (wet := (w.data.get("wet") or {}).get(0)) is not None:
+            up[wet] = -1e4
+        w.ground[0] = np.maximum(w.ground[0], up).astype(w.ground[0].dtype)
+        low = np.where(up > -1e3, np.maximum(low, up), low)
     if low is not None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
