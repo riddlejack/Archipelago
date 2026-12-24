@@ -567,6 +567,7 @@ def bared(w) -> None:
     gone = (1 - soil) * parted
     for i in range(3):
         c[..., i] += gone * (ndimage.gaussian_filter(c[..., i] * soil, wide) / np.maximum(share, 1e-3) - c[..., i])
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
     dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
