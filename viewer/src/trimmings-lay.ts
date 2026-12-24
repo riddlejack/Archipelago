@@ -130,7 +130,7 @@ export class Layout {
     for (let i = 0; i <= n; i++) for (let o = Math.max(1.3, out + 0.25); o >= 1.3; o -= 0.7) if (this.solid(...this.at(u0 + ((u1 - u0) * i) / n, o))) return false;
     return true;
   }
-  /** Is this on a square of lit boards? Shops there have signs to the edge of their windows, and seldom an awning. */
+  /** Is this on a square of lit boards? Shops there have signs to the edge of their windows, and hardly ever an awning. */
   private square(u: number): boolean {
     const [x, z] = this.at(u, 1);
     return (this.doc.screens ?? []).some((b) => b[7] !== 6 && b[5] * b[6] > 12 && Math.hypot(b[0] - x, b[2] - z) < 45);
@@ -166,7 +166,7 @@ export class Layout {
     if (facet) return;
     if (w.face === SIDE && !w.bays && w.b >= this.doc.buildings!.count) this.ghost();
     this.courses();
-    if (w.low === SHOPS && w.face === FRONT) this.shops();
+    if (w.low === SHOPS && w.face === FRONT && Math.round(w.door) !== -3) this.shops(); // (-3: at the back of a covered walk, and its boards hang at the street)
     if (w.low === LOBBY && w.face === FRONT) this.lobby();
     if (w.face === FRONT && w.door >= 0 && (w.low === HOUSE || w.low === GARAGE)) this.door();
     this.pipes(taken);
@@ -182,7 +182,7 @@ export class Layout {
       const back = w.face === BACK && this.escapes.has(this.same(w.b)) && w.floors >= 3 && w.floors <= 7 && w.L > 4.5 && this.r(1) < 0.45;
       if (w.escape >= 0) this.escape(Math.min(w.escape, w.bays - 1), mark);
       else if (back) this.escape(Math.floor(w.bays / 2), mark);
-      if (w.balcony) this.balconies(mark, got);
+      if (w.balcony) { this.balconies(mark, got); this.stepOut(got); }
     }
     return (floor, bay) => got[(floor + 1) * w.bays + bay] ?? 0;
   }
@@ -206,11 +206,7 @@ export class Layout {
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
           if (o.sill > 0.2 && there !== 1) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
         }
-        if (there === 1 && o.sill > 0.3) for (const e of [-1, 1]) { // people step out onto a balcony: under the glass the two leaves of a door go down to its floor
-          const wide = o.ww / 2 - 0.012, at = u + (e * o.ww) / 4;
-          this.put('box', at, y0 + 0.05, 0, wide, o.sill - 0.03, 0.03, f.sash, SKIN.plain, 95);
-          if (o.sill > 0.45 && wide > 0.3) this.put('box', at, y0 + 0.17, 0.03, wide - 0.2, o.sill - 0.29, 0.014, f.sash, SKIN.plain, 45);
-        }
+        if (there === 1 && o.sill > 0.45 && o.ww > 0.63 && !f.shutters) for (const e of [-1, 1]) this.put('box', u + (e * o.ww) / 4, y0 + 0.17, 0.03, o.ww / 2 - 0.21, o.sill - 0.29, 0.014, f.sash, SKIN.plain, 45); // the raised panel of a balcony's door
         const crowned = front && !facet && f.frieze > 0 && k === w.floors - 1; // the band over the top row is all the hood it has
         if (front && f.surround && !crowned) {
           const wide = o.ww + 0.28, arch = f.arched && k === w.floors - f.arched ? 2 : f.arch, drop = arch === 1 ? o.ww * 0.1 : arch === 2 ? -o.ww * 0.5 : 0;
@@ -250,7 +246,7 @@ export class Layout {
           else if (o.sill > 0.78 && !there && !(k === 0 && w.low === SHOPS)) this.put('fanUnit', u + (r < 0.1 ? 0.12 : -0.12), y - 0.72, 0, 1, 1, 1, CASING, SKIN.plain, 85);
         }
         // or a line under the sill, out on two arms, with the day's washing
-        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) && this.free(u - o.ww, u + o.ww, 0.5)) {
+        if (WASHING.has(this.cc) && !there && !facet && k >= 1 && o.sill > 0.4 && f.type === 0 && w.floors >= 2 && w.floors < 11 && this.house(24) < 0.6 && this.r(i + 90, k) < (front ? 0.09 : 0.13) && this.free(u - o.ww, u + o.ww, 0.5)) {
           this.washing(u - o.ww / 2 - 0.3, u + o.ww / 2 + 0.3, y - 0.15, 0.48, i * 5 + k);
           continue;
         }
@@ -654,8 +650,8 @@ export class Layout {
   private shutters(bay: number, floor: number, u: number, y: number, ww: number, wh: number): void {
     const { w } = this, sw = Math.min(ww / 2, (w.bw - ww) / 2 - 0.05);
     if (sw < 0.22) return;
-    const [left, right] = shutLeaves(w, bay, floor, this.shut), aged = lot(bay + 223, floor, w.row) * 0.5 + lot(5, 91, w.row) * 0.5;
-    const c = dim(mix(w.f.accent as Rgb, [0.42, 0.44, 0.40], aged * aged * 0.34), aged * 0.5 + 0.85), high = wh + 0.06, foot = y - 0.03, reach = 62;
+    const [left, right] = shutLeaves(w, bay, floor, this.shut);
+    const c = this.shutterColor(bay, floor), high = wh + 0.06, foot = y - 0.03, reach = 62;
     const flap = left && right && wh > 1 && this.r(bay + 170, floor) < 0.4 ? 0.35 + this.r(bay + 171, floor) * 0.3 : 0, low = high * 0.44;
     for (const e of [-1, 1]) {
       if (e < 0 ? left : right) {
@@ -666,6 +662,30 @@ export class Layout {
         } else this.put('box', at, foot, 0.004, wide, high, 0.036, c, SKIN.slats, reach);
       } else this.put('box', u + e * (ww / 2 + sw / 2 + 0.01), foot, 0.02 + this.r(bay + 172 + e, floor) * 0.04, sw - 0.02, high, 0.036, c, SKIN.slats, reach);
     }
+  }
+
+  /** People step out onto a balcony: under the glass the two leaves of a door go down to its floor, and its shutters with them. Seen as far as the balcony itself. */
+  private stepOut(got: Uint8Array): void {
+    const { w } = this, f = w.f, usual = opening(w, false), reach = 250 / this.reach, leaves = f.shutters && f.arch !== 2;
+    for (let k = 0; k < w.floors; k++) for (let i = 0; i < w.bays; i++) {
+      if (got[(k + 1) * w.bays + i] !== 1 || !kept(w, i, k) || balconied(w, i, k) || bricked(w, i, k) || (i < 24 && (w.mask >> i) & 1)) continue;
+      const o = windowAt(w, i, k, usual), y0 = w.first + k * w.storey, sw = Math.min(o.ww / 2, (w.bw - o.ww) / 2 - 0.05);
+      const c = this.shutterColor(i, k), shut = leaves ? shutLeaves(w, i, k, this.shut) : [false, false], span = o.sill + o.wh - 0.02;
+      [-1, 1].forEach((e, j) => {
+        const at = o.u + (e * o.ww) / 4, wide = o.ww / 2 - 0.012;
+        if (shut[j]) this.put('box', at, y0 + 0.05, 0.004, wide, span, 0.036, c, SKIN.slats, reach);
+        else {
+          if (o.sill > 0.3) this.put('box', at, y0 + 0.05, 0, wide, o.sill - 0.03, 0.03, f.sash, SKIN.plain, reach);
+          if (leaves && sw >= 0.22) this.put('box', o.u + e * (o.ww / 2 + sw / 2 + 0.01), y0 + 0.05, 0.02 + this.r(i + 172 + e, k) * 0.04, sw - 0.02, span, 0.036, c, SKIN.slats, reach);
+        }
+      });
+    }
+  }
+
+  /** The color of one window's shutters, as faded as its sun has made it. */
+  private shutterColor(bay: number, floor: number): Rgb {
+    const aged = lot(bay + 223, floor, this.w.row) * 0.5 + lot(5, 91, this.w.row) * 0.5;
+    return dim(mix(this.w.f.accent as Rgb, [0.42, 0.44, 0.40], aged * aged * 0.34), aged * 0.5 + 0.85);
   }
 
   private balconies(mark: (k: number, c0: number, c1: number, v: number) => void, got: Uint8Array): void {
@@ -876,7 +896,7 @@ export class Layout {
       }
       // the top of an old shopfront is a cornice of its own
       if (lip < 0.2 && (r(7) < 0.7 || over < w.first)) this.put('moulding', u, y1 - 0.03, 0, W - 0.04, 0.12, 0.2, dim(hue, 0.9), SKIN.plain, 110);
-      const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.25 : 1);
+      const g = this.level(u, 1.3), under = over - 0.98 - g, awn = ([0.42, 0.5, 0.16, 0.45, 0.14, 0.2, 0.1, 0.28, 0.12][kind] ?? 0.2) * (this.square(u) ? 0.05 : 1);
       if (!roof && r(8) < awn && under > 2.35 && this.free(u - W / 2 + 0.3, u + W / 2 - 0.3, 1.2)) {
         const drop = Math.min(0.85, under - 2.2 + 0.25), c: Rgb = light(hue) < 0.02 ? pick([hue, [0.03, 0.10, 0.06], [0.22, 0.02, 0.02], [0.02, 0.05, 0.14]], r(9)) : hue;
         this.put('awning', u, y0 - 0.06 - drop, 0.02, W - 0.5, drop, 0.95 + r(10) * 0.45, c, r(11) < 0.35 ? SKIN.stripes : SKIN.cloth, 150);

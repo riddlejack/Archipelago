@@ -447,7 +447,7 @@ function title(): void {
   status.replaceChildren(...(n.world ? [by.length ? `Made better by ${by.join(', ')}` : 'Built in full'] : day ? ['Rough copy'] : ['Rough copy', el('span', { class: 'wide' }, ', made just now in your browser')]), day);
   if (n.world && n.work) {
     const id = n.work.id;
-    void pairs(id).then((p) => { if (p.length && now === n) status.append(' ', el('button', { type: 'button', class: 'word', onclick: () => compare(name.textContent ?? '', by, p) }, 'Before and after')); });
+    void pairs(id, n.world.pairs ?? 0).then((p) => { if (p.length && now === n) status.append(' ', el('button', { type: 'button', class: 'word', onclick: () => compare(name.textContent ?? '', by, p) }, 'Before and after')); });
   }
   if (!status.querySelector('.credit')) status.append(' ', el('button', { type: 'button', class: 'word credit', onclick: () => about(app?.doc ?? null) }, 'Credits'));
 }

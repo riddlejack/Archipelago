@@ -105,6 +105,7 @@ jobs:
               bad = sum(map(bool, ex.map(bake, json.loads(os.environ["REQUEST"])["drafts"])))
           sys.exit(bad or subprocess.run([sys.executable, "-m", "photocopy.kits", "index", "--out", "site/dist/data"]).returncode)
           EOF
+          python -m photocopy.kits air --out site/dist/data || true
           python -m photocopy.rise --out site/dist/data || true
       - uses: actions/upload-artifact@v4
         with: { name: site, path: site/dist, retention-days: 1, compression-level: 1 }
@@ -141,3 +142,39 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "drawn-${{ matrix.part }}", path: drawn, retention-days: 3, compression-level: 0, if-no-files-found: ignore }
+
+  back:
+    name: Hand the pictures back
+    needs: mac
+    if: ${{ !cancelled() && needs.mac.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { pattern: drawn-*, path: drawn, merge-multiple: true }
+      # On a branch of its own, drawn/NUMBER, with no history and nothing else in it. sweep.yml takes it away after a day.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ inputs.number }}
+        run: |
+          gh auth setup-git
+          there="https://github.com/$GITHUB_REPOSITORY.git"
+          if [[ "$NUMBER" =~ ^[0-9a-f]{6}$ ]] && mkdir -p drawn && find drawn -name '*.jpg' | grep -q .; then
+            cd drawn
+            find . -mindepth 1 ! -name '*.jpg' ! -name '*.json' -delete
+            git init -q -b "drawn/$NUMBER"
+            git add -A
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Drawn $NUMBER"
+            git push -q "$there" "drawn/$NUMBER"
+            cd ..
+          fi
+
+  sweep:
+    name: Those older than a day
+    needs: back
+    if: ${{ !cancelled() && needs.back.result != 'skipped' }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/sweep.yml

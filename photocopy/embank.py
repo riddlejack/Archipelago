@@ -747,6 +747,77 @@ def sharp(w) -> None:
     q["edge"], q["quiet"] = edge, quiet
 
 
+def moved(w, runs: list, reach: float = 2.2) -> None:
+    """Where a place tells a wall of its own (things.faced), the ground is high up to that one, not up to where the survey had it, half a step before it:
+    what stuck out there showed as gray rock on its face. It ends within the wall, or the wider mesh that is drawn from further off would still come through at every
+    bend. `runs`: (line of its face, heights of the top and of the foot along it, how thick it is), the high ground on the side where `_signed` has it."""
+    if not runs:
+        return
+    from scipy.spatial import cKDTree
+    w.data.setdefault("faced", []).extend(q for q, *_ in runs)
+    lines, foot, thick = [q for q, *_ in runs], np.concatenate([q[2] for q in runs]), np.concatenate([q[3] for q in runs])
+    tree, g, q = cKDTree(np.vstack(lines)), w.grids[0], w.data.get("close")
+    ends = shapely.union_all([_along(c, reach) for c in lines])  # past its ends the survey's wall goes on
+    fine = None
+    if q is not None:
+        v, near = _signed(lines, q["grid"], reach + 2)
+        x, z = (c[near] for c in q["grid"].centres())
+        edge = np.zeros((q["grid"].n,) * 2, np.float32) if q.get("edge") is None else q["edge"]
+        quiet = np.zeros(edge.shape, bool) if q.get("quiet") is None else q["quiet"]
+        fine = v[near], g.sample(w.ground[0], x, z) + edge[near]
+
+    def lowered(v, x, z, now, more):
+        i = tree.query(np.column_stack([x, z]))[1]
+        out = (v < thick[i] + more) & (v > -reach) & shapely.contains_xy(ends, x, z)
+        return np.where(out, np.minimum(now, foot[i]), now), out
+    v, band = _signed(lines, g, reach + 1)
+    X, Z = (c[band] for c in g.centres())
+    w.ground[0][band] = lowered(v[band], X, Z, w.ground[0][band], .3 * g.cell)[0]
+    if fine:
+        want, out = lowered(fine[0], x, z, fine[1], -.1)
+        edge[near] = want - g.sample(w.ground[0], x, z)
+        quiet[near] |= out
+        q["edge"], q["quiet"] = edge, quiet
+
+
+def standing(w) -> list[np.ndarray]:
+    """The lines of all walls that hold up ground, the survey's and those that a place tells in their stead."""
+    return [np.asarray(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1] + list(w.data.get("faced") or [])
+
+
+def brinks(w, streets: list[tuple], wide: float = 5.0, most: float = 2.0) -> list:
+    """What lies between a street for walking and the wall or the railing that keeps people from falling off it belongs to the street: it is as level, and is paved. A survey has it
+    as a ridge of spoil with a railing on it. `streets` are (its line, metres from its middle to its side); gives the outlines of those strips."""
+    g, y = w.grids[0], w.ground[0]
+    held = [shapely.LineString(ln).buffer(.4) for ln in standing(w)]
+    held += [f.geom.buffer(.3) for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("guard_rail", "handrail", "fence", "wall", "retaining_wall") and f.geom.geom_type == "LineString"]
+    lines = [q.buffer(reach, cap_style="flat") for q, reach in streets]
+    if not held or not lines:
+        return []
+    way, edge = (surface.rasterize([(q, 1) for q in shapes], g, all_touched=True) > 0 for shapes in (lines, held))
+    n = round(wide / 2 / g.cell)
+    room = np.pad(way | edge, n)
+    near = ndimage.distance_transform_edt(ndimage.distance_transform_edt(~room) <= n) > n  # (closed by a disk: what is no wider than `wide` between the two)
+    strip = near[n:-n, n:-n] & ~way & (ndimage.distance_transform_edt(~edge) * g.cell < wide)
+    strip &= surface.rasterize([(f.geom.buffer(.5), 1) for f in w.data["near"].get("building", [])], g) == 0
+    far, (i, j) = ndimage.distance_transform_edt(~way, return_indices=True)
+    on = way.astype(np.float32)  # (the street's own height, without what lies beside it)
+    more = (ndimage.gaussian_filter(y * on, 1 / g.cell) / np.maximum(ndimage.gaussian_filter(on, 1 / g.cell), 1e-3))[i, j] - y
+    strip &= (far * g.cell < wide) & (np.abs(more) < most)
+    strip = ndimage.binary_opening(strip | way, iterations=max(1, round(.8 / g.cell))) & strip
+    if not strip.any():
+        return []
+    w.ground[0] = (y + more * strip).astype(y.dtype)
+    if fine := w.data.get("close"):
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(strip.astype(np.float32), *fine["grid"].centres()), 0, 1))
+    from rasterio.features import shapes
+    from rasterio.transform import Affine
+    at = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
+    out = [q for q in (shapely.geometry.shape(q) for q, v in shapes(strip.astype(np.uint8), mask=strip, transform=at) if v) if q.area > 2]
+    w.note("strips between a street and its wall", "inferred", "", f"{sum(q.area for q in out):,.0f} m² laid level with the street")
+    return out
+
+
 def below(w):
     """The cells at the foot of walls, or None where there are none."""
     k, g = w.data.get("ledges"), w.grids[0]
@@ -762,15 +833,31 @@ def below(w):
     return foot
 
 
+def _along(ln: np.ndarray, far: float, **how):
+    """A strip along a line. Where the line folds so sharply that the whole of it can't be drawn at once, piece by piece."""
+    try:
+        return shapely.LineString(ln).buffer(far, cap_style="flat", **how)
+    except shapely.errors.GEOSException:
+        return shapely.union_all([shapely.LineString(q).buffer(far, cap_style="flat", **how).buffer(.01) for q in zip(ln[:-1], ln[1:])])
+
+
 def cut(w):
     """The ground a wall stands on, with the ramp that is hidden behind it: no paving is to be laid over it in one piece, or the terrace's
     stone would hang down through the wall to the foot of it. None without walls."""
     close, out = w.data.get("close"), []
-    for ln, *_ in w.data.get("embanked") or []:
+    for ln in standing(w):
         near = close is not None and close["grid"].contains(ln[:, 0], ln[:, 1], 1).all()
         for side in (-.55, .35) if near else (-2.3, .9):  # the high ground lies to the line's right
-            out.append(shapely.LineString(ln).buffer(side, cap_style="flat", join_style="mitre", single_sided=True))
+            out.append(_along(ln, side, join_style="mitre", single_sided=True))
     return shapely.union_all([q.buffer(.02) for q in out if not q.is_empty]) if out else None
+
+
+def _worn(trim: str, wall: str) -> str:
+    """The coping of a quay that people sit and haul ropes on: hardly paler than the wall, and grayer."""
+    a, b = ([int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in (trim, wall))
+    m = [.45 * x + .55 * y for x, y in zip(a, b)]
+    gray = sum(m) / 3
+    return "#" + "".join(f"{round((.55 * x + .45 * gray) * .97):02x}" for x in m)
 
 
 def stone(where: str, plain, p: dict | None = None):
@@ -782,6 +869,7 @@ def stone(where: str, plain, p: dict | None = None):
         "germany": (("#9a9184", "#a3988a", "#8d8477"), fa.ASHLAR, ("#b1aaa0",)), "alps": (("#918b80", "#9d978c"), fa.ASHLAR, ("#aaa59b",)), "east_europe": (("#978e80", "#a1998b"), fa.ASHLAR, ("#b1aa9e",)), "balkans": (("#b3a88f", "#a79c85"), fa.ASHLAR, ("#c2b9a5",)),
         "greece": (("#b9ae98", "#ada38f"), fa.ASHLAR, ("#cbc3b2",)), "levant": (("#c2ae88", "#b7a480"), fa.ASHLAR, ("#cdbd9c",)), "caucasus": (("#94897a", "#8a8073"), fa.ASHLAR, ("#aca497",)),
     }.get(where, (("#a5a199", "#9c9890", "#aeaaa1"), fa.CONCRETE, ("#b6b2a9",)))
+    trim = tuple(_worn(t, walls[0]) for t in trim)
     if p and (p.get("under") or skin == fa.ASHLAR):  # by a river it is of big blocks, black with crust and green where the water stands (viewer/src/facade.ts reads that off `stain` and `reveal`)
         return replace(plain, name="quay", walls=walls[:1], skin=skin, trim=trim[:1], roof=("#7d7a73",), stain=2.4 if p.get("under") else plain.stain, reveal=p["tide"] if p.get("tide") is not None else plain.reveal)
     return replace(plain, walls=walls, skin=skin, trim=trim, roof=("#7d7a73", "#86827a"))

@@ -29,3 +29,16 @@ def test_bushes_hold_on_in_the_face_of_the_rock_and_most_toward_its_brink():
     assert to_a_metre(8, 10.5) > 1.2 * max(to_a_metre(4, 7), .5)
     hangs[2] = 0
     assert cliffs.perched(w) is None
+
+
+def test_dry_grass_comes_down_over_the_brink_and_leaves_the_foot_bare():
+    g = Grid(64, 128)
+    X, Y = np.meshgrid(np.arange(-40, 40.1, .5), np.arange(0, 30.1, .5))
+    p, N = np.column_stack([X.ravel(), Y.ravel(), np.full(X.size, 5.0)]), np.tile([0, .3, 1.0], (X.size, 1))
+    w = SimpleNamespace(grids=[g], data=dict(hangs=np.stack([np.full((32, 32), v, np.float32) for v in (30, 0, 1)])))
+    m = cliffs.matted(w, p, N)
+    assert .6 < m[p[:, 1] > 26].mean() < .97 and m[p[:, 1] < 13].mean() < .05
+    middle = m[abs(p[:, 1] - 21) < 2]
+    assert middle.min() == 0 and middle.max() > .8  # it ends along a ragged line
+    N[:, 1] = -.4
+    assert cliffs.matted(w, p, N).max() < .7 * m.max()  # hardly any under an overhang

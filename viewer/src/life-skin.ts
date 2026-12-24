@@ -141,7 +141,7 @@ function beastSkin(tex: THREE.DataTexture, clock: N, under: Under): THREE.MeshSt
     const { day, u, wv, gait, curve, at, cy, sy } = walk(clock, A, B, C, stride), r1 = fract(sin(day.mul(12.99).add(seed.mul(78.2))).mul(4375.85)).toVar(), sunk = fract(W.w).toVar(), lies = step(0.01, sunk).toVar();
     const go = smoothstep(0, 0.16, wv).mul(oneMinus(smoothstep(0.84, 1, wv))).mul(oneMinus(lies)).toVar();
     const watch = step(oneMinus(C.w), r1).toVar(); // some turns it never puts its head down at all
-    const look = smoothstep(0.40, 0.45, u).mul(oneMinus(smoothstep(0.66, 0.72, u))).toVar(), alert = max(max(look, watch), lies).toVar();
+    const look = smoothstep(0.40, 0.45, u).mul(oneMinus(smoothstep(0.66, 0.72, u))).mul(step(fract(r1.mul(7.3)), C.w.mul(4))).toVar(), alert = max(max(look, watch), lies).toVar();
     const down = oneMinus(max(alert, go.mul(0.62))).toVar();
 
     // the ground under its fore feet and its hind feet
@@ -388,9 +388,9 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
           }).ElseIf(kind.lessThan(6.5), () => { on.assign(smoothstep(0.1, 0.8, sin(P.x.mul(75).add(mid.mul(9)))).mul(0.6).mul(step(v.pos.w, 1.5)).mul(smoothstep(0.45, 0.65, P.y)).mul(smoothstep(-0.05, 0.25, P.x))); });
       });
       col.assign(mix(col, other.mul(hair.mul(0.5).add(0.75)), on));
-      // wool: each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind
+      // wool: each sheep greyer or whiter than the next, each lock its own shade, clean and yellowish in the partings, stained by the ground underneath and behind
       const soiled = smoothstep(0.56, 0.36, P.y).max(smoothstep(-0.50, -0.66, P.x).mul(0.6)).mul(big.mul(0.9).add(0.35)).min(1).mul(step(kind, 7.5));
-      const wool = col.mul(locks!.y.sub(0.5).mul(0.22).add(1)).mul(mix(vec3(1), mix(vec3(0.74, 0.67, 0.56), vec3(0.62, 0.54, 0.43), step(7.5, kind)), locks!.x)).mul(mix(vec3(1), vec3(0.60, 0.50, 0.38), soiled));
+      const wool = col.mul(fract(v.col.w.mul(3.7)).mul(0.28).add(0.74)).mul(locks!.y.sub(0.5).mul(0.22).add(1)).mul(mix(vec3(1), mix(vec3(0.74, 0.67, 0.56), vec3(0.62, 0.54, 0.43), step(7.5, kind)), locks!.x)).mul(mix(vec3(1), vec3(0.60, 0.50, 0.38), soiled));
       col.assign(mix(col, wool, locks!.z));
     } else {
       // feathers: vanes edge to edge across the wing, soft scales on the back
@@ -408,7 +408,7 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   m.roughnessNode = mix(mix(float(fur ? 0.86 : 0.74), float(0.5), hornlike), float(0.08), eye).sub(wet.mul(0.30));
   m.specularIntensityNode = mix(float(fur ? 0.28 : 0.4), float(1), max(eye, hornlike.mul(0.5)));
   m.metalnessNode = float(0);
-  if (sky) m.setupLightingModel = () => new FeatherLight(sky, pFeather.mul(v.mark.y).mul(0.55)) as never;
+  if (sky) m.setupLightingModel = () => new FeatherLight(sky, pFeather.mul(v.mark.y).mul(0.30)) as never;
   m.aoNode = occ;
   return m;
 }

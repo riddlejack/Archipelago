@@ -4,8 +4,9 @@
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
-// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "work": the longest batches of work the card had.
+// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street ("size": "1920x1080x24"). "hunt": {"view": 1, "spots": [[0.5, 0.3]]}: what covers that spot of the picture (0 to 1 from its left top). "work": the longest batches of work the card had.
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
+// "say": ["a.trimmings.letters.waiting"] with "opens" gives back what these come to twenty seconds after the place showed; `a` is window.photocopy.
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -230,7 +231,7 @@ async function draw(world) {
 }
 
 /** Runs in the page: how long a frame takes at the first view, and as somebody is taken for a ride. */
-async function clock({ parts, tries }) {
+async function clock({ parts, tries, card }) {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
   const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
   // what comes in late (shaders, pictures, plants) is no part of a frame: wait until frames are alike
@@ -301,6 +302,72 @@ async function clock({ parts, tries }) {
     }
     await plain('as it is, again');
   }
+  // How long the card is at each pass of a frame. GitHub's Macs have a card that tells no times (2026-12-24), so one frame is written down, every call of every pass, and
+  // each pass is given to the card again by itself, so many times over that it takes BATCH milliseconds and the wait for its answer counts for little. Whose pass, how
+  // large, how many such in a frame, draws, thousands of triangles, and milliseconds for all of them; `whole` is their sum
+  const costs = async () => {
+    if (!device) return 'no WebGPU';
+    const BATCH = 80, E = GPUCommandEncoder.prototype, kept = [], taken = [], own = new WeakMap(), canvases = new WeakSet(), shown = new WeakSet();
+    const wrap = (o, f, by) => { const was = o[f]; kept.push([o, f, was]); o[f] = by(was); };
+    const copy = (x) => (ArrayBuffer.isView(x) ? x.slice() : x);
+    // (the picture on the page is gone after its frame: its pass is given another to draw in)
+    wrap(GPUCanvasContext.prototype, 'getCurrentTexture', (was) => function () { const t = was.call(this); canvases.add(t); return t; });
+    wrap(GPUTexture.prototype, 'createView', (was) => function (...x) { const v = was.apply(this, x); if (canvases.has(this)) shown.add(v), own.set(v, { size: [this.width, this.height], format: this.format }); return v; });
+    for (const f of ['beginRenderPass', 'beginComputePass']) wrap(E, f, (was) => function (d) {
+      const c = a.renderer._currentRenderContext, pass = was.call(this, d), sums = f === 'beginComputePass';
+      const it = { f, sums, calls: [], draws: 0, triangles: 0, name: sums ? 'sums' : `${c?.id ?? ''} ${c?.textures?.[0]?.name || c?.depthTexture?.name || d.label || ''} ${c?.width ?? ''}x${c?.height ?? ''}` };
+      it.d = sums || !d ? d : { ...d, colorAttachments: Array.from(d.colorAttachments, (q) => q && { view: q.view, resolveTarget: q.resolveTarget, loadOp: q.loadOp, storeOp: q.storeOp, clearValue: q.clearValue, depthSlice: q.depthSlice }), depthStencilAttachment: d.depthStencilAttachment && { ...d.depthStencilAttachment }, occlusionQuerySet: undefined, timestampWrites: undefined };
+      taken.push(it); own.set(pass, it);
+      return pass;
+    });
+    for (const P of [GPURenderPassEncoder.prototype, GPUComputePassEncoder.prototype]) for (const f of Object.getOwnPropertyNames(P)) {
+      if (f === 'constructor' || f === 'label' || f === 'end' || /Query|Debug/.test(f)) continue;
+      wrap(P, f, (was) => function (...x) { const it = own.get(this); it?.calls.push([was, x.map(copy)]); if (it && f.startsWith('draw')) { it.draws++; it.triangles += (x[0] * (x[1] ?? 1)) / 3; } return was.apply(this, x); });
+    }
+    try { s.update(1 / 60); a.draw(); } finally { for (const [o, f, was] of kept.reverse()) o[f] = was; }
+    await device.queue.onSubmittedWorkDone();
+    const spare = new Map(), other = (v) => {
+      if (!shown.has(v)) return v;
+      const { size, format } = own.get(v), k = `${size} ${format}`;
+      if (!spare.has(k)) spare.set(k, device.createTexture({ size, format, usage: GPUTextureUsage.RENDER_ATTACHMENT }));
+      return spare.get(k).createView();
+    };
+    const again = async (it, n) => {
+      const e = device.createCommandEncoder(), d = it.sums || !it.d ? it.d : { ...it.d, colorAttachments: it.d.colorAttachments.map((q) => q && { ...q, view: other(q.view), resolveTarget: q.resolveTarget && other(q.resolveTarget) }) };
+      for (let k = 0; k < n; k++) { const p = e[it.f](d); for (const [f, x] of it.calls) f.apply(p, x); p.end(); }
+      const c = e.finish(), t = performance.now();
+      device.queue.submit([c]);
+      await device.queue.onSubmittedWorkDone();
+      return performance.now() - t;
+    };
+    const names = new Map(), wrong = [];
+    // (an empty batch: what asking alone costs)
+    const none = []; for (let k = 0; k < 9; k++) none.push(await again({ f: 'beginComputePass', sums: true, calls: [] }, 1));
+    const idle = none.sort((x, y) => x - y)[4];
+    for (const it of taken) {
+      if (!it.calls.length) continue;
+      device.pushErrorScope('validation');
+      await again(it, 1);
+      const one = Math.max(0.05, (await again(it, 1)) - idle), n = Math.max(1, Math.min(200, Math.round(BATCH / one))), ms = [];
+      for (let k = 0; k < 3; k++) ms.push((await again(it, n)) - idle);
+      const bad = await device.popErrorScope();
+      if (bad) { wrong.push(`${it.name}: ${bad.message.slice(0, 200)}`); continue; }
+      const q = names.get(it.name) ?? [0, 0, 0, 0];
+      q[0]++; q[1] += it.draws; q[2] += it.triangles / 1000; q[3] += Math.max(0, ms.sort((x, y) => x - y)[1] / n);
+      names.set(it.name, q);
+    }
+    for (const t of spare.values()) t.destroy();
+    const list = [...names].map(([k, q]) => [k, q[0], q[1], Math.round(q[2]), +q[3].toFixed(2)]).sort((x, y) => y[4] - x[4]);
+    return { drawn: `${canvas.width}x${canvas.height}`, whole: +list.reduce((x, y) => x + y[4], 0).toFixed(2), idle: +idle.toFixed(2), passes: list, wrong };
+  };
+  const cost = {};
+  const weigh = async (k) => { try { cost[k] = await costs(); } catch (e) { faults.push(`${k}: ${e}`); } };
+  if (card) {
+    const was = a.ratio;
+    await weigh('standing');
+    for (const r of [0.4, 1]) { a.ratio = r; a.resize(); await time(10); await weigh(`standing, ${r} of a pixel`); }
+    a.ratio = was; a.resize(); await time(10);
+  }
   // what one frame asks of the card, and how long a tenth of a second of street life takes when nothing else is done
   const asks = {};
   if (device) {
@@ -320,7 +387,7 @@ async function clock({ parts, tries }) {
     s.mountUp(true).then(() => (up = true), (e) => faults.push(`ride: ${e}`));
     await until(() => up || s.ride?.on, 40);
     await settle(25);
-    a.halt(); await window.__whose?.('ride'); ride = await time(150); await window.__whose?.('');
+    a.halt(); await window.__whose?.('ride'); ride = await time(150); await window.__whose?.(''); if (card) await weigh('riding');
     a.meter = meter; a.run();
     await sleep(3000);
     const gaps = [], raf = () => new Promise((r) => requestAnimationFrame(r));
@@ -330,7 +397,7 @@ async function clock({ parts, tries }) {
     gaps.sort((x, y) => x - y);
     seen = { trail: a.governor?.trail, fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
-  return { webgpu: !!device, settled, still, without, tried, asks, life, ride, seen, faults };
+  return { webgpu: !!device, settled, still, cost, without, tried, asks, life, ride, seen, faults };
 }
 
 /** With "whose": true, whose work the page does in a frame, standing and riding: milliseconds a frame by function. */
@@ -358,7 +425,7 @@ async function time(world, engine) {
     }
     const opened = sec(t0), stops = await within(20, page.evaluate(() => window.__card?.stops?.slice())).catch(() => null), busy = await whose(browser, page, engine, world.whose);
     log(`${world.name} in ${engine}: open after ${opened} s`);
-    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries }))), trouble };
+    return { opened, stops, busy, ...(await within(420, page.evaluate(clock, { parts: !!world.parts, tries: world.tries, card: !!world.card }))), trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
@@ -428,22 +495,26 @@ async function fell(since) {
   return { reports, system };
 }
 
-/** Only whether it opens and goes on being drawn, for twenty seconds. */
+/** Only whether it opens and goes on being drawn, for twenty seconds. "opened": the page is ready to draw; "there": the cover is off and a visitor sees the place. */
 async function opens(world, engine, query) {
+  const say = world.say ?? [];
   const since = Date.now(), t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
-  let opened = null;
+  let opened = null, there = null;
   try {
-    while (sec(t0) < 150) {
+    while (sec(t0) < 240) {
       const c = await card(page);
       if (c?.lost) break;
       if (opened === null && await within(60, page.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show)))) opened = sec(t0);
-      if (opened !== null && sec(t0) > opened + 20) break;
+      if (opened !== null && there === null && await within(60, page.evaluate(() => { const c = document.getElementById('cover'); return !c || 'gone' in c.dataset; }))) there = sec(t0);
+      if (there !== null && sec(t0) > there + 20) break;
       await new Promise((ok) => setTimeout(ok, 500));
     }
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
-    return { opened, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
+    const made = await within(20, page.evaluate(() => window.photocopy?.shaders?.made)).catch(() => null);
+    const said = say.length ? await within(30, page.evaluate((all) => all.map((what) => { try { return new Function('a', `return ${what}`)(window.photocopy); } catch (e) { return String(e); } }), say)).catch((e) => String(e)) : undefined;
+    return { opened, there, said, made, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
@@ -495,9 +566,39 @@ async function visit(place, engine) {
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    // what a visitor sees who goes down to a view: NAME-look-1.jpg and so on
+    for (const [i, n] of (place.looks ?? []).entries()) {
+      const url = await within(300, frame.evaluate(async ([n, size]) => {
+        const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
+        if (!v) return null;
+        a.resize(w, h);
+        a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
+        return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
+      }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
+      if (url) await writeFile(join(out, `${place.name}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+    }
+    // which thing it is that covers a spot of the picture: each is left out in turn, and named where the spot changes
+    if (place.hunt) {
+      const found = await within(400, frame.evaluate(async ({ view = 1, spots }) => {
+        const a = window.photocopy, v = a.doc.views[view - 1], W = 480, H = 270, all = [];
+        a.resize(W, H);
+        a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
+        const owners = new Map(Object.entries(a).flatMap(([k, x]) => (x?.group?.isObject3D ? [[x.group, k]] : [])));
+        const look = async () => { const g = (await a.still(W, H, 1)).getContext('2d'); return spots.map(([x, y]) => { const d = g.getImageData(Math.round(x * W) - 2, Math.round(y * H) - 2, 5, 5).data; let r = 0; for (let i = 0; i < d.length; i += 4) r += d[i] + 2 * d[i + 1] + 3 * d[i + 2]; return r / 25; }); };
+        const base = await look(), again = await look(), said = [`base ${base.map(Math.round)} again ${again.map(Math.round)}`];
+        const name = (o) => { let own = '', q = o; for (; q && !own; q = q.parent) own = owners.get(q) ?? ''; return `${own}/${o.name || o.parent?.name || o.type}/${o.material?.name || o.material?.type || ''}/${o.geometry?.instanceCount ?? o.count ?? ''}/${Object.keys(o.geometry?.attributes ?? {}).join('+')}`; };
+        const hidden = async (list) => { const was = list.map((o) => o.visible); list.forEach((o) => { o.visible = false; }); const now = await look(); list.forEach((o, i) => { o.visible = was[i]; }); return now.map((q, i) => Math.abs(q - base[i])); };
+        a.scene.traverse((o) => { if (o.isMesh && o.visible) all.push(o); });
+        // halves of halves, until it stands alone
+        const down = async (list, i, depth) => { if (!list.length) return; const d = (await hidden(list))[i]; if (d < 30) return; if (list.length === 1) { said.push(`spot ${i}: ${name(list[0])} changes ${Math.round(d)}`); return; } const m = list.length >> 1; await down(list.slice(0, m), i, depth + 1); await down(list.slice(m), i, depth + 1); };
+        for (let i = 0; i < spots.length; i++) await down(all, i, 0);
+        return said;
+      }, place.hunt)).catch((e) => [String(e).slice(0, 300)]);
+      trouble.push(...found); log(`${place.name}: ${found.join('; ')}`);
+    }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
-    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
+    return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };
   } catch (e) {
     const stops = [], pipes = [];
     for (const f of page.frames()) {

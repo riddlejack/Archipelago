@@ -52,6 +52,15 @@ def test_a_steep_mountainside_gets_its_gullies_back_and_keeps_its_height():
     assert across > 2.5 * down  # long down the slope, thin across it
 
 
+def test_a_dry_dome_is_grooved_from_crest_to_foot_and_no_cone_stands_on_the_plain():
+    h = np.clip(1.4 * X, 0, 300).astype(np.float32)  # a plain, a side, a top
+    wet, dry = (summits.fluted(h, COARSE, G, q) - h for q in (False, True))
+    side = (X > 60) & (X < 150)
+    assert np.abs(dry[X < -30]).max() < 1 and np.abs(wet[(X > -30) & (X < 5)]).max() < 3
+    rough = lambda d: np.abs(np.gradient(d, axis=1))[side].mean() / np.abs(np.gradient(d, axis=0))[side].mean()  # down the slope against across it
+    assert rough(dry) < .8 * rough(wet)
+
+
 def test_gullies_are_the_same_in_every_ring():
     fine = Grid(500, 500)
     a = summits.fluted((1500 + 1.2 * fine.centres()[0]).astype(np.float32), np.full(fine.centres()[0].shape, 30.0, np.float32), fine)

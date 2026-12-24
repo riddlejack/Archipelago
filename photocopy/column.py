@@ -389,6 +389,15 @@ def stands(c: dict, x, y, z) -> np.ndarray:
     return np.interp((height(c, x, y, z) - c["low"]) / BIN - .5, np.arange(len(c["hard"])), walls(c["hard"]))
 
 
+def over_foot(c: dict, x, y, z) -> np.ndarray:
+    """How many metres over the foot of its wall each point lies."""
+    tall = walls(c["hard"])
+    new = np.concatenate([[True], tall[1:] != tall[:-1]])
+    foot = np.maximum.accumulate(np.where(new, np.arange(len(tall)), 0))
+    s = (height(c, x, y, z) - c["low"]) / BIN
+    return (s - foot[np.clip(s.astype(int), 0, len(tall) - 1)]) * BIN
+
+
 def rock(c: dict, x, y, z) -> tuple[np.ndarray, np.ndarray]:
     """The colour of bare rock at points of the world, and of the slope that covers it."""
     s = (height(c, x, y, z) - c["low"]) / BIN - .5

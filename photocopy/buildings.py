@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, facades as fa, fronts
-from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
+from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -41,10 +41,10 @@ NAMED = {"white": "#eceae4", "black": "#2b2b2d", "grey": "#8d8d8d", "gray": "#8d
          "orange": "#c4793f", "green": "#6f8465", "blue": "#6b87a3", "pink": "#d8a59b", "silver": "#b9bcbf", "tan": "#cbb189", "maroon": "#6b2f2c"}
 MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE), "stone": ("#c2b69f", fa.ASHLAR), "wood": ("#8b6a4a", fa.DECK), "metal": ("#a4a8ab", fa.SEAM),
             "plaster": ("#e4dccb", fa.STUCCO), "cement_block": ("#a8a49b", fa.CONCRETE), "timber_framing": ("#dcd0b8", fa.STUCCO), "sandstone": ("#c9a877", fa.ASHLAR),
-            "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "clad": ("#cfcac0", fa.CLAPBOARD)}
+            "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "granite": ("#aca08a", fa.RUBBLE), "clad": ("#cfcac0", fa.CLAPBOARD)}
 ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
-                 "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
+                 "paving": ("#aaa294", fa.FELT), "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
 
 
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
@@ -410,7 +410,10 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
-        kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
+        old = j.tags.get("old")
+        kind = f.kind if rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or old and j.height < 45 or j.tags.get("range")) else "flat"
+        if old and not j.tags.get("range") and kind in ("hipped", "gabled") and (j.poly.area > 900 or j.poly.area > 300 and any(shapely.Polygon(h).area > 20 for h in j.poly.interiors)):
+            return roofs.ranges(j.poly, j.ground + j.height, f.pitch * (.9 + .2 * rng.random())), False
     if kind == "flat" and not j.shape and not j.min_height and (j.relief is not None or f.name == "cycladic"):
         steps = terraces(j, rng)
         if len(steps) > 1:
@@ -421,7 +424,7 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
     if kind == "mansard" and not j.shape:
         eave -= min(2.8, j.height * 0.25)
     way = _ridge_way(j, rng) if f.gable is not None and "roof_orientation" not in j.tags else None
-    return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or 7.0, way), False
+    return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or (10.0 if j.tags.get("range") else 7.0), way, bool(j.tags.get("range"))), False
 
 
 def _ridge_way(j: Job, rng) -> tuple[float, float] | None:
@@ -730,6 +733,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 and not step_ else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
         n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < (1.2 if j.height > 14 else 3.5)) else max(1, round(L / (f.bay * 1.5))) if n else 0
+    if j.tags.get("range") and n > 1 and beside < foot + 4 and min(ys) - foot > 9:
+        castles.buttresses(M, p, d, L, n, foot, min(ys))
     low = door = mask = dress = shop = units = 0
     door = -1
     if street and n:
@@ -740,7 +745,7 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
         elif "loft" in f.name and f.skin == fa.BRICK or (j.tags.get("told") or {}).get("shop") is False and f.wall == fa.PUNCHED:
             pass  # a warehouse comes down to the pavement in the same windows and piers, no hall of glass
-        elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN or tall:
+        elif f.gh > 4.3 and j.height > 18 and not j.tags.get("old") or f.wall == fa.CURTAIN or tall:  # (no palace of old has a hall of glass)
             low = fa.LOBBY
         elif style["chance"][0] < f.garage and L > 5.2:
             low = fa.GARAGE
@@ -1322,7 +1327,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
-            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **({"castle": True} if p.get("castle") else {})}
+            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town") if p.get(k)}}
             sub = _body(poly, sub)
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
@@ -1525,6 +1530,10 @@ def raise_all(w, log) -> None:
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     castles.mark(w, found)
+    castles.cloisters(w, found)
+    castles.on_walls(w, found)
+    castles.old_town(w, found)
+    eastern.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
@@ -1538,6 +1547,7 @@ def raise_all(w, log) -> None:
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
+    raw = [(vernacular.works(p, poly.area, w.place.get("cc") or ""), poly, near, xy) for p, poly, near, xy in raw]
     scan = w.data["scans"][0]
     if home and home.plot and (scan is None or not scan.measured.any()):
         raw = vernacular.plots(raw, home, said)
@@ -1570,6 +1580,12 @@ def raise_all(w, log) -> None:
     for i in np.flatnonzero(~dense & (crowd > 7)):
         dense[i] = sizes[about.query_ball_point(mid[i], 150)].sum() > 12000
     close = about.query_ball_point(mid, 50, return_length=True) if houses else np.zeros(len(raw), int)
+    quarter = quarters.old(w, where, mid)  # in a town's old center
+    told_floors, told_high = (np.array([r[0].get(k) or np.nan for r in raw], float) for k in ("num_floors", "height"))
+    room = np.array([r[1].area for r in raw])
+    for i in np.flatnonzero(quarters.doubted(w, np.array([r[1] for r in raw], object), mid, room, told_floors, quarter & np.isnan(told_high))):
+        raw[i], told_floors[i] = ({**raw[i][0], "num_floors": None}, *raw[i][1:]), np.nan
+    like = quarters.neighbours(mid, room, told_floors, told_high, quarter & np.isnan(told_floors) & np.isnan(told_high), [int(hashlib.sha1(r[0]["id"].encode()).hexdigest()[:8], 16) for r in raw])
     grounds: list[float] = []
     shore = carpentry.shoreline(w) if home else None
     rails = halls.tracks(w)
@@ -1577,7 +1593,7 @@ def raise_all(w, log) -> None:
     greens = shapely.union_all(greens) if greens else shapely.Polygon()
     shapely.prepare(greens)
     quay = vernacular.waterside(home) if shore else home
-    for (p, poly, near, xy), beside, count, by, thick in zip(raw, company, crowd, close, dense):
+    for (p, poly, near, xy), beside, count, by, thick, center, as_high in zip(raw, company, crowd, close, dense, quarter, like):
         lone, apart = not thick, by < 5
         g = gh[o:o + len(xy)]
         o += len(xy)
@@ -1599,12 +1615,16 @@ def raise_all(w, log) -> None:
             laser, height, mean = None, p["height"], p["stands"]
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
+            if p.get("rampart"):  # men stood on it behind its teeth: flat on top, however the laser saw the stairs, the yard and the trees on it
+                laser, height = None, float(min(height, 12.5)) if laser and 4 < height < 20 else p["height"]
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
+            if clear > 7 and laser is not None and np.percentile(laser[2], 98) - mean > .55 * clear > height:  # over one end of it: Fort Point under the Golden Gate had a tower as high as the deck
+                laser = None
             if clear > 7 and height > .55 * clear:
                 laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
             elif 2.8 < clear <= 7 and over.outline.intersection(poly).area > .4 * poly.area and not what:  # a room under the arches of a viaduct: a glazed front up to the deck, no house with steps
@@ -1636,7 +1656,9 @@ def raise_all(w, log) -> None:
                 guess = 3.3 * p["num_floors"] + 3.5  # a height taken from the tower next door
             elif guess and not laser and p.get("height") and p.get("num_floors") and poly.area < 400 and p.get("class") not in SLENDER and guess > 7 * p["num_floors"] + 6:
                 guess = 3.6 * p["num_floors"] + 1.5  # nor is a small shop or a pavilion of one floor as high as a ship's mast
-            if guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
+            if guess is None and not seen and as_high == as_high:  # in an old center a house is as high as those round it
+                floors = int(as_high)
+            elif guess is None and not seen:  # its floors come first: a house of four is not of a kind that has two
                 floors = known.storeys(home, poly.area, count > 70 and beside > 1, np.random.default_rng(seed + 9))
                 floors = min(floors, 3) if lone or apart else floors
                 floors = min(floors, 2) if near and not beside and poly.area < 600 and greens.contains(poly.centroid) else floors  # a lodge, a gardener's house: no tenement stands alone in a park
@@ -1645,9 +1667,13 @@ def raise_all(w, log) -> None:
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, **({"num_floors": 1} if hut else {})}  # a kiosk on a square in a city: no small house with chimneys
                 if hut:
                     guess, laser = min(guess or 3.4, 3.8), None
+            if center:
+                p = {**p, "old": True}
             if near and laser and (guess or 0) > 27 and not p.get("part") and _steep(laser):
                 p = {**p, "sloped": True}
-            fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base))
+            fam = fa.choose(p, p.get("whole") or guess or seen or (floors * 2.9 + .5 if home or as_high == as_high else 8), poly.area, where, rng, block, bool(lone), bool(count > 160), year, quay if near and shore and shore(xy[:, 0], xy[:, 1])[0].min() < 9 else home, known.lean, max(0.0, mean - base), old=bool(center))
+            if p.get("works"):
+                fam = vernacular.of_works(w.place.get("cc") or "")
             if key in (w.data.get("tract") or ()) and not p.get("facade_material"):
                 fam = tract.family(w, key, fam, guess or seen or 5, seed)
             if fam.steep and where == "sf" and laser and not p.get("facade_material") and _steep(laser):

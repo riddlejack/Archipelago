@@ -2,7 +2,7 @@
 // on it, squares and paved lanes, plain bridges, what stands along them, and good places to stand. The files are those of paving.ts,
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
-import { hold, shelves, type Hold } from './hold';
+import { hold, shelves, terraces, type Hold } from './hold';
 import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
@@ -115,12 +115,15 @@ export async function roads(plot: Plot): Promise<Roads> {
   // one that crosses a square is part of it
   const lost = new Set(low.filter((q) => { if (!stoneOf.has(q) || done.has(q)) return false; let n = 0; const L = q.line.length; for (let i = 0; i < 12; i++) if (onSquare(...q.line.at((L * (i + 0.5)) / 12))) n++; return n >= 5; }));
   const said = firm.filter((q) => q.kerbed && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)));
-  setts(said, H, HALF, K);
+  // A lane nobody could pave from wall to wall is a drive, and tarred as one.
+  const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), tars = low.filter(tarry), met = new Filed<Way>(16);
+  for (const q of tars) if (q.kerbed) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); met.put(q, x - 12, z - 12, x + 12, z + 12); }
+  setts(said, H, HALF, K, (x, z, dx, dz) => met.at(x, z).reduce((most, q) => { const n = q.line.near(x, z), [ux, uz] = q.line.way(n.s); return Math.abs(ux * dx + uz * dz) < 0.75 ? Math.max(most, q.half - n.d) : most; }, 0));
   joints(K, houses);
   const drive_ = drives(plot, plot.yards ?? {}, field, K, sq, HALF, H.high, inside);
 
-  // ---- the tar, and what is painted on it. A lane nobody could pave from wall to wall is a drive, and tarred as one.
-  const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), tars = low.filter(tarry), decked = [...tars, ...high];
+  // ---- the tar, and what is painted on it
+  const decked = [...tars, ...high];
   const points = (plot.map.infrastructure ?? []).filter((s) => s.kind === 1 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < HALF - 3), lights = points.filter((s) => s.props.class === 'traffic_signals' || words(s).crossing === 'traffic_signals').map((s): [number, number] => [s.p[0][0], s.p[0][1]]);
   const main = new Filed<Way>(16), marked = decked.filter((q) => !['service', 'unknown', 'living_street'].includes(q.cls));
   for (const q of marked) if (q.cls !== 'motorway') for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); main.put(q, x - 7, z - 7, x + 7, z + 7); }
@@ -165,7 +168,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   if (sq.index.length) { paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' }; files['p_squares.gzb'] = new Float32Array(sq.at); files['p_squares_i.gzb'] = new Uint32Array(sq.index); }
   if (tar.index.length) { paving.carriage = { points: tar.at.length / 11, at: 'p_road.gzb', index: 'p_road_i.gzb', streets: tar.streets }; files['p_road.gzb'] = new Float32Array(tar.at); files['p_road_i.gzb'] = new Uint32Array(tar.index); }
   doc.paving = paving;
-  if (plot.living !== 'city') flush(K, of, N, plot.lands[0]); else evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]);
+  if (plot.living !== 'city') flush(K, of, N, plot.lands[0]); else { held.push(...terraces(K, of, N, solid, plot, houses, PAVING)); evened(K, of, N, solid, plot.lands[0], [...held.flatMap((w) => w.p), ...(plot.shore?.walls ?? []).flatMap((w) => w.p)]); }
   let climbs = 0, walls = 0, plots: Fronts | null = null;
   if (plot.living === 'city') { // (a pavement runs level to the edge of a quay)
     const high = new Filed<number>(8);
@@ -327,6 +330,8 @@ function views(plot: Plot, on: Road[], houses: Houses, wet: (x: number, z: numbe
       for (const a of [-0.2, 0, 0.2]) { const v = [u[0] * Math.cos(a) - u[1] * Math.sin(a), u[1] * Math.cos(a) + u[0] * Math.sin(a)]; for (let k = 1; k <= 10; k++) sea += wet(x + v[0] * k * 7, z + v[1] * k * 7) ? 1 / 30 : 0; const h = seen(x, z, v[0], v[1]); lined += h > 25 && h < 200 ? 1 / 3 : 0; }
       const far = seen(x, z, u[0], u[1]);
       if (sea < 0.4 || far < 30) continue;
+      // (a boat is what one came for, but not its cover over half the picture)
+      if (plot.shore?.moored?.some(([a, b, L]) => { const f = (a - x) * u[0] + (b - z) * u[1], s = Math.abs((b - z) * u[0] - (a - x) * u[1]); return f > -1 && f < 6 + L / 2 && s < f * 0.9 + 3; })) continue;
       all.push({ x, z, yaw: (Math.atan2(u[0], -u[1]) * D + 360) % 360, score: 2 + 1.6 * Math.min(1, sea / 0.7) + 0.5 * Math.min(1, far / 90) + 0.5 * lined - d / 150 + 0.25 * dice(plot.seed, Math.round(x), Math.round(z)), name: '', pitch: 1 });
     }
   }

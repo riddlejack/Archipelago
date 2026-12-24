@@ -20,11 +20,11 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, falls, fins, flora, foreshore, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, summits, surface, talus, things, touches, tract, trees, upright, views, water, woods
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
+from .sources import air, aloft, archive, aurora, canopy, climate, dem, gbif, heights, imagery, lidar, overture, sheets, weather, zealand
 
 BUNDLE = 1
 
@@ -164,9 +164,9 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def _picture_of(fr, grid: Grid, patience: float, cc: str | None = None) -> np.ndarray | None:
-    if cc == "NZ":
+    if cc == "NZ" or cc in aloft.NAME:
         try:
-            return zealand.picture(fr, grid)
+            return zealand.picture(fr, grid) if cc == "NZ" else aloft.picture(cc, fr, grid)
         except net.Unavailable:
             return None
     # A world that is finished for everybody (publish.py) waits out the server's bad day: without this picture Lombard Street's red bricks were tar.
@@ -233,9 +233,13 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         tops = overture.query("land", fr, far, overture.index(), ("peak", "volcano"))
     except (net.Unavailable, OSError):
         tops = []
+    try:  # does rain or frost shape the rock here, or hardly anything?
+        dry = float(climate.months(fr.lat, fr.lon, 0)["wet"].mean()) < .1
+    except (net.Unavailable, OSError):
+        dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
@@ -293,20 +297,24 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 if len(P) < 0.4 * (2 * near) ** 2:
                     continue
                 scans = [lidar.rasterise(P, w.grids[0]), lidar.rasterise(Q, w.grids[1])]
+                if (rock := fins.stand(scans[0], covers[0], w.grids[0].cell)) is not None:
+                    fins.raise_(scans[0], rock)
+                    w.data["fins"] = rock
+                    w.note("towers and fins of rock", "surveyed", f"USGS LiDAR {survey.name}", f"{rock.sum() * w.grids[0].cell ** 2:,.0f} square metres that the survey's keepers had filed with the trees")
                 break
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")
     flat = None
     if use_lidar and scans[0] is None and "own" not in dems[0].used and cc in sheets.NAME:
         try:
-            if flat := sheets.scan(fr, w.grids[:2], cc):
-                scans = flat
+            if got := sheets.scan(fr, w.grids[:2], cc):
+                flat, scans = got
         except net.Unavailable as e:
             log(f"no laser sheets ({e})")
     if flat:  # (their ground is what the rings stand on already)
-        w.credits["lidar"] = sheets.CREDIT[cc]
-        w.note("roofs and trees", "surveyed", sheets.NAME[cc], f"the top of everything within {near:.0f} m, measured by laser every metre; which of it is a roof and which a crown is told from its shape")
-        log(f"laser sheets: {sheets.NAME[cc]}")
+        w.credits["lidar"] = sheets.CREDIT[flat]
+        w.note("roofs and trees", "surveyed", sheets.NAME[flat], f"the top of everything within {near:.0f} m, measured by laser every metre; which of it is a roof and which a crown is told from its shape")
+        log(f"laser sheets: {sheets.NAME[flat]}")
         for r, (g, s) in enumerate(zip(w.grids, scans)):
             if s is not None:
                 m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4)
@@ -345,8 +353,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     w.data["own"] = [str(p) for p in own or []]
-    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), (sheets.NAME[cc] if flat else survey.name) if scans[0] is not None else None
-    w.data["scans"] = scans
+    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), (sheets.NAME[flat] if flat else survey.name) if scans[0] is not None else None
+    w.data["scans"], w.data["dry"] = scans, dry
     if close.lay(w):
         log("ground close by: " + w.receipt[-1]["detail"])
     x, z = wide.centres()
@@ -354,7 +362,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g)
+        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 
@@ -372,6 +380,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         w.data["giants"] = skyline.giants(w)
         for scope in ("near", "mid"):
             w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
+        if flat:
+            sheets.afloat(scans, w.grids, [f.geom for f in w.data["mid"]["water"] if f.geom.geom_type.endswith("Polygon")], [f.geom for f in w.data["mid"]["segment"] if surface.raised(f)])
         w.credits["overture"] = overture.CREDIT
         w.data["peaks"] = _peaks(w, tops or overture.query("land", fr, far, idx, ("peak", "volcano")))
         log(f"map: {len(w.data['near']['building'])} buildings near, {len(w.data['mid']['building'])} within {mid / 1000:.0f} km, {len(w.data['near']['segment'])} road pieces")
@@ -415,9 +425,9 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         sats = [None] * len(w.grids)
         log(f"no satellite colour ({e})")
     aerial = round_ = None
-    if america or cc == "NZ":
-        kind, by, fine, far_ = ("naip", "NAIP aerial imagery", "0.6 m", "1.3 m") if america else ("air", "New Zealand aerial imagery", "0.5 m", "2.7 m")
-        credit = imagery.CREDIT["naip"] if america else zealand.CREDIT
+    if america or cc == "NZ" or cc in aloft.NAME:
+        kind, by, fine, far_ = ("naip", "NAIP aerial imagery", "0.6 m", "1.3 m") if america else ("air", aloft.NAME.get(cc, "New Zealand aerial imagery"), "0.5 m", "2.7 m")
+        credit = imagery.CREDIT["naip"] if america else aloft.CREDIT.get(cc, zealand.CREDIT)
         try:
             q = w.data["sheet"]["grid"]
             # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
@@ -549,6 +559,9 @@ def _classes(w: World):
         if bank is not None and r == 0:
             bank = np.kron(bank, np.ones((2, 2), bool))
         k = surface.classify(grid, cov, slope, over, sat, bank, w.place.get("cc"))
+        if (dome := w.data.get("domes", [None] * 4)[r]) is not None:
+            dome = np.kron(dome, np.ones((2, 2), bool)) if r == 0 else dome
+            k[dome & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.SAND, surface.GRAVEL))] = surface.ROCK
         if r:  # no trees are set on walls so steep, and a forest floor without them is a smear; what holds on there is bushes, and then bare rock
             k = _wooded(w, r, k)
             wood = k == surface.FOREST
@@ -609,7 +622,7 @@ def _classes(w: World):
                 w.note("cut banks", "surveyed", "", f"{torn.sum() * g.cell**2:,.0f} m² of bank the river is cutting: bare earth, as steep as the survey has it")
         if sat is not None:  # snow lies where the satellite saw it in the photo's month
             s = sat
-            snow = (s.min(-1) > 0.30) & (np.ptp(s, axis=-1) < 0.08) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
+            snow = (s.min(-1) > 0.21) & (np.ptp(s, axis=-1) < 0.056) & (ground.repeat(2, 0).repeat(2, 1) if r == 0 else ground).__gt__(-1e9)
             if cov is not None:
                 snow &= ~np.isin(cov, (50,))
             snow = ndimage.binary_opening(snow, iterations=2) if r else snow
@@ -677,7 +690,7 @@ def _wooded(w: World, r: int, k: np.ndarray) -> np.ndarray:
 def _grey(sat: np.ndarray, cell: float) -> np.ndarray:
     """Where the satellite saw pale rock with no more than a little green between."""
     r, g, b = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(3))
-    return (g < 1.06 * r) & (b > .72 * r) & (g > .06)
+    return (g < 1.06 * r) & (b > .72 * r) & (g > .042)
 
 
 def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
@@ -770,7 +783,7 @@ def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
 def _red(sat: np.ndarray, cell: float) -> np.ndarray:
     """Where the satellite saw red earth and sandstone, as bright as no wood is in autumn and redder than straw."""
     r, g = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(2))
-    return (r > 1.28 * g) & (g > .12)
+    return (r > 1.28 * g) & (g > .084)
 
 
 def _flown(scan) -> np.ndarray:
@@ -820,7 +833,7 @@ def _maquis(w: World, built: list, fl: dict, rng) -> np.ndarray:
         wt = wt * np.clip((1.9 - fall) / .8, 0, 1) * np.clip(.7 + .35 * hollow, .25, 1.4)
         sat = w.data["sats"][r]
         if sat is not None and (wt > 0).sum() > 500:
-            q = (sat[..., 1] - sat[..., 0]) / np.maximum(sat[..., 1] + sat[..., 0], 1e-3) - 1.2 * sat.mean(-1)
+            q = (sat[..., 1] - sat[..., 0]) / np.maximum(sat[..., 1] + sat[..., 0], 1e-3) - 1.7 * sat.mean(-1)
             a, b = np.percentile(q[wt > 0], [20, 85])
             wt = wt * np.clip(.25 + 1.5 * (q - a) / max(b - a, 1e-4), .2, 1.9)
         clumps = trees._patches(x.ravel(), z.ravel(), 1, np.random.default_rng(5)).reshape(x.shape)
@@ -891,6 +904,8 @@ def _trees(w: World):
             built[r] |= surface.rasterize(decks, g) > 0
         if wet is not None:
             built[r] |= ndimage.distance_transform_edt(wet) * g.cell > max(4, .8 * g.cell)
+            if r == 0 and embank.standing(w) and (level := embank._flood(w, g)) is not None:  # nor in the river's bed, at the foot of its quay
+                built[r] |= (w.ground[0] < level - .8) & (ndimage.distance_transform_edt(~wet) * g.cell < 6)
     out = []  # x, z, height, crown, kind, and for far ones how far they stand from the next
 
     def add(T, k):
@@ -1137,6 +1152,7 @@ def _trees(w: World):
         if not m.any():
             continue
         q = np.stack([g.sample(ndimage.uniform_filter(s[..., b], max(1, int(12 / g.cell))), T[m, 0], T[m, 1]) for b in range(3)], -1)
+        q = 1.42 * q  # (a leaf is paler than its crown, a good part of which lies in its own shade)
         green = np.clip((q[:, 1] - np.maximum(q[:, 0], q[:, 2])) / 0.02, 0, 1)[:, None]
         q = np.clip(q, 0.01, 0.14)
         col[m] = col[m] * (1 - 0.65 * green) + q * 0.65 * green
@@ -1436,6 +1452,43 @@ def _squares(w: World):
         w.note("squares", "inferred", "Overture Maps", f"{done} squares and playing fields laid level: the survey here is too coarse to show them so")
 
 
+def _courts(w: World):
+    """A paved court between walls is laid level. A survey from the air sees little of its floor, and what it takes for floor at the foot of a tower is
+    half wall: Neuschwanstein's lower court lay there as a heap of gravel 8 m high."""
+    g, h = w.grids[0], w.ground[0]
+    if w.data["scans"][0] is not None or g.cell > 1.5:
+        return
+    paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type == "Polygon" and 150 < f.geom.area < 4000]
+    walls = [f.geom for f in w.data["near"].get("building", []) if f.geom.area > 60 and (f.props.get("height") or 9) > 5]
+    if not paved or not walls:
+        return
+    tree, done = shapely.STRtree(walls), 0
+    x, z = g.centres()
+    for q in paved:
+        near = tree.geometries[tree.query(q, predicate="dwithin", distance=4)]
+        if not len(near) or q.exterior.intersection(shapely.union_all(near).buffer(4)).length < .45 * q.exterior.length:
+            continue
+        a, b = (slice(max(int((lo - c + g.half) / g.cell) - 8, 0), int((hi - c + g.half) / g.cell) + 8) for lo, hi, c in ((q.bounds[0], q.bounds[2], g.cx), (q.bounds[1], q.bounds[3], g.cz)))
+        X, Z, y = x[b, a], z[b, a], h[b, a]
+        on = shapely.contains_xy(q, X, Z)
+        floor = on & ~shapely.contains_xy(shapely.union_all(near).buffer(2), X, Z)
+        if floor.sum() < 60 or np.ptp(np.percentile(y[floor], (5, 95))) < 1.5:
+            continue
+        A, keep = np.column_stack([X[floor] - q.centroid.x, Z[floor] - q.centroid.y, np.ones(floor.sum())]), np.ones(floor.sum(), bool)
+        for _ in range(12):  # the floor is what most of it agrees on
+            k = np.linalg.lstsq(A[keep], y[floor][keep], rcond=None)[0]
+            off = np.abs(A @ k - y[floor])
+            keep = off <= max(np.quantile(off, .6), .15)
+        k[:2] *= min(1, .1 / max(math.hypot(k[0], k[1]), 1e-6))
+        k[2] = np.median(y[floor][keep] - A[keep][:, :2] @ k[:2])
+        flat = k[0] * (X - q.centroid.x) + k[1] * (Z - q.centroid.y) + k[2]
+        t = np.clip(1 - ndimage.distance_transform_edt(~on) * g.cell / 4, 0, 1)
+        h[b, a] = (y * (1 - t) + (flat + np.clip(y - flat, -.15, .15)) * t).astype(h.dtype)
+        done += 1
+    if done:
+        w.note("courts", "inferred", "Overture Maps", f"{done} paved courts between walls laid level")
+
+
 def _houses_off(w: World):
     """A survey from orbit saw a town's roofs and not its streets, thirty metres at a time. What it saw on the average over a quarter is the ground
     and the houses spread out over it, and how much house there is the map and the pictures say: the rest is ground. Only where the quarter
@@ -1533,6 +1586,12 @@ def _sage(w: World):
 def _covers(w: World):
     """The land cover of the ground round the camera, as fine as anything seen from the air shows it."""
     _sage(w)
+    if w.data.get("dry"):
+        bare = [None if c is None else surface.domes(h, q.cell, c) for q, h, c in zip(w.grids, w.ground, w.data["covers"])]
+        if any(m is not None and m.any() for m in bare):
+            w.data["domes"] = bare
+            w.data["covers"] = [c if m is None else np.where(m, np.uint8(60), c) for c, m in zip(w.data["covers"], bare)]
+            w.note("bare rock", "inferred", "WorldCover, elevation", f"{max(m.sum() * q.cell**2 for q, m in zip(w.grids, bare) if m is not None) / 1e6:.1f} square kilometres that stand over the plain are rock to the very top")
     g, cov, sat, air = w.grids[0], w.data["covers"][0], w.data["sats"][0], w.data.get("aerial")
     if cov is None:
         return
@@ -1610,6 +1669,7 @@ def build(w: World, log=None) -> World:
     if lumps:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
+    _courts(w)
     things.lands(w)
     shelf.cut(w)
     falls.plunge(w)

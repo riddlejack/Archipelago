@@ -5,8 +5,8 @@ import { ask, json } from '../ask';
 import { piece } from './pmtiles';
 
 const S2 = 'https://sentinel-cogs.s3.us-west-2.amazonaws.com/';
-/** What 255 stands for in its colour pictures: the share of light sent back. */
-const FULL = 0.3558;
+/** What 255 stands for in its colour pictures: the share of light sent back. (Set against the bands themselves: 254 is 2,496 of their ten thousand.) */
+const FULL = 0.25;
 const RAD = Math.PI / 180;
 
 /** Metres of a place in the grid of a UTM zone (Krueger's series), as the pictures are laid. */
@@ -95,6 +95,14 @@ async function square(url: string, l: Level, k: number): Promise<Uint8Array | nu
   return raw;
 }
 
+/** The same square of one band by itself, which goes on where the colour picture stops at white. */
+async function band(url: string, l: Level, k: number): Promise<Uint16Array | null> {
+  if (!l.size[k]) return null;
+  const b = await piece(url, l.at[k], l.size[k]), raw = new Uint16Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  for (let j = 0; j < l.side; j++) for (let i = j * l.side + 1, end = (j + 1) * l.side; i < end; i++) raw[i] += raw[i - 1];
+  return raw;
+}
+
 export interface Seen { half: number; n: number; /** red, green, blue one after another, 0 to 1; less than 0 where nothing was seen */ rgb: Float32Array; from: string[] }
 
 /** Whether a cloud or thick haze lay over the middle of a picture: even what is darkest there, roofs, leaves and water, is bright, and nothing has a hue. */
@@ -106,7 +114,7 @@ function veiled(rgb: Float32Array, n: number, half: number): boolean {
     if (a < 0) continue;
     lum.push(a * 0.3 + b * 0.6 + c * 0.1); hue += (Math.max(a, b, c) - Math.min(a, b, c)) / Math.max(a, b, c, 1e-3);
   }
-  return lum.length > 100 && hue / lum.length < 0.15 && lum.sort((p, q) => p - q)[Math.floor(lum.length / 10)] > 0.13;
+  return lum.length > 100 && hue / lum.length < 0.15 && lum.sort((p, q) => p - q)[Math.floor(lum.length / 10)] > 0.091;
 }
 
 /** The ground's colour on a square round the spot. `most`: how many of the archive's pictures to look at. */
@@ -145,6 +153,21 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
         }));
       }
       await Promise.all(jobs);
+      // red sand, chalk and salt send back more than the picture has a number for: how much, their bands know (snow is white enough as it is)
+      const F = Float32Array.from(px, (v) => (v / 255) * FULL), over = [0, 0, 0];
+      for (let o = 0; o < px.length; o++) if (px[o] > 253) over[o % 3]++;
+      if (over[2] < 0.5 * W * H) await Promise.all([4, 3, 2].map(async (which, c) => {
+        if (over[c] < 0.03 * W * H) return;
+        const from = `${s.base}B0${which}.tif`, m = (await head(from)).levels.find((q) => q.w === l.w && q.side === l.side), more: Promise<void>[] = [];
+        if (!m) return;
+        for (let b = Math.floor(cy0 / m.side); b <= Math.floor(cy1 / m.side); b++) for (let a = Math.floor(cx0 / m.side); a <= Math.floor(cx1 / m.side); a++) more.push(band(from, m, b * across + a).then((t) => {
+          if (t) for (let y = Math.max(cy0, b * m.side); y <= Math.min(cy1, (b + 1) * m.side - 1); y++) for (let x = Math.max(cx0, a * m.side); x <= Math.min(cx1, (a + 1) * m.side - 1); x++) {
+            const q = ((y - cy0) * W + x - cx0) * 3 + c;
+            if (px[q] > 253) F[q] = Math.min(0.8, Math.max(FULL, t[(y - b * m.side) * m.side + x - a * m.side] / 1e4));
+          }
+        }));
+        await Promise.all(more);
+      })).catch((e) => console.warn('draft: a band of the satellite could not be read', e));
       const was = rgb.slice();
       let got = 0;
       for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) {
@@ -154,7 +177,7 @@ export async function seen(frame: Frame, half: number, n: number, month: number,
         if (xi < 0 || yi < 0 || xi >= W - 1 || yi >= H - 1) continue;
         const p = (yi * W + xi) * 3, w = p + W * 3, sx = x - xi, sy = y - yi;
         if (!(px[p] | px[p + 1] | px[p + 2]) || !(px[w + 3] | px[w + 4] | px[w + 5])) continue; // (never seen)
-        for (let c = 0; c < 3; c++) rgb[o * 3 + c] = (((px[p + c] * (1 - sx) + px[p + 3 + c] * sx) * (1 - sy) + (px[w + c] * (1 - sx) + px[w + 3 + c] * sx) * sy) / 255) * FULL;
+        for (let c = 0; c < 3; c++) rgb[o * 3 + c] = (F[p + c] * (1 - sx) + F[p + 3 + c] * sx) * (1 - sy) + (F[w + c] * (1 - sx) + F[w + 3 + c] * sx) * sy;
         got++;
       }
       if (got && veiled(rgb, n, half)) {

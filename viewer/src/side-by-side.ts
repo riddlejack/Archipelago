@@ -25,7 +25,8 @@
 //
 // The frames that count are drawn after that, as before.
 //
-// Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go.
+// Switches: ?shaders=wait has every shader waited for where it is first needed. ?slices=off does the first frame in one go, ?sips=off draws with all
+// that is new at once.
 import type * as THREE from 'three/webgpu';
 import { SPELL, breath, inSpells } from './breath';
 
@@ -44,7 +45,7 @@ export class SideBySide {
   private mode: 'wait' | 'whole' | 'moving' = 'wait';
   private readonly waits = new Set<Promise<unknown>>();
   /** shaders made in `whole`, and on the move */
-  readonly made = { whole: 0, moving: 0, frames: 0 };
+  readonly made = { whole: 0, moving: 0, frames: 0, uses: 0, page: 0, card: 0 };
   private readonly on: boolean;
   /** in slices: how long a frame may make things ready, for how long it has, how many it has, and whether it left any for the next */
   private gather = false;
@@ -62,6 +63,8 @@ export class SideBySide {
   private readonly used = new WeakSet<object>();
   private room: number | null = null;
   private over = false;
+  /** and whether that was in a map of shadows, which is only drawn again once it has been given up */
+  private overShade = false;
   private done: (() => Promise<unknown>) | null = null;
 
   /** while things are brought in a few at a time: which have been, and since when this frame has been at it */
@@ -99,13 +102,13 @@ export class SideBySide {
 
   private sip(b: N, scene: THREE.Scene): void {
     const mine = this, draw = b.draw;
-    if (!draw || !b.device?.queue) return;
+    if (!draw || !b.device?.queue || new URLSearchParams(location.search).get('sips') === 'off') return;
     this.done = () => b.device.queue.onSubmittedWorkDone();
     b.draw = function (o: N, info: N) {
       const p = this.get(o.pipeline).pipeline;
       if (mine.room !== null && o.scene === scene) {
         if (!p || mine.used.has(p)) return;
-        if (!mine.room) { mine.over = true; return; }
+        if (!mine.room) { mine.over = true; if (o.camera?.isOrthographicCamera) mine.overShade = true; return; }
         mine.room--;
       }
       if (p) mine.used.add(p);
@@ -118,12 +121,15 @@ export class SideBySide {
     if (!this.done) return;
     let n = FIRST;
     for (let k = 0; k < 90; k++) {
-      this.room = n; this.over = false; this.fresh = this.making = 0;
+      this.room = n; this.over = this.overShade = false; this.fresh = this.making = 0;
+      const begun = performance.now();
       try { this.as('whole', frame); } finally { this.room = null; }
       const from = performance.now();
       await this.done();
       const ms = performance.now() - from;
-      this.spoilt();
+      this.made.uses++; this.made.page += from - begun; this.made.card += ms;
+      // (every map of shadows drawn anew each time was most of what this took)
+      if (this.overShade || !this.over) this.spoilt();
       if (!this.over) return;
       n = ms < QUICK ? n * 2 : ms > SLOW ? Math.max(3, n >> 1) : n;
       await new Promise((r) => requestAnimationFrame(r));

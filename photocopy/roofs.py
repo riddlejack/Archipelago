@@ -350,17 +350,17 @@ def _standing(blocks, x, z, y, u, v, ang, cell):
 
 # ------------------------------------------------------------------------------------------------ inferred roofs
 
-def wings(poly) -> tuple[float, list[tuple[float, float, float, float]]]:
-    """The footprint as a few rectangles in its own frame, largest first; one when nothing better fits."""
+def wings(poly, most: int = 7, full: float = .86, price: float = 4) -> tuple[float, list[tuple[float, float, float, float]]]:
+    """The footprint as a few rectangles in its own frame, largest first; one when nothing better fits. `most` of them, each at least so `full`; what one more must save, in m²."""
     ang, _, _ = principal(poly)
     turned = shapely.transform(poly, lambda p: np.column_stack(_uv(p, ang)))
     if not turned.is_valid:  # a footprint whose walls touch or cross once it is turned: its largest sound part
         turned = max(_parts(turned.buffer(0)), key=lambda q: q.area, default=shapely.box(*turned.bounds))
     todo, done = [turned], []
-    while todo and len(todo) + len(done) < 7:
+    while todo and len(todo) + len(done) < most:
         p = todo.pop()
         a, b, c, d = p.bounds
-        if p.area > 0.86 * (c - a) * (d - b) or p.area < 12:
+        if p.area > full * (c - a) * (d - b) or p.area < 12:
             done.append(p.bounds)
             continue
         r = np.asarray(p.exterior.coords)[:, :2]
@@ -372,7 +372,7 @@ def wings(poly) -> tuple[float, list[tuple[float, float, float, float]]]:
                     continue
                 h = [shapely.box(a, b, at, d), shapely.box(at, b, c, d)] if axis == 0 else [shapely.box(a, b, c, at), shapely.box(a, at, c, d)]
                 q = [s for k in h for s in _parts(p.intersection(k))]
-                waste = sum((s.bounds[2] - s.bounds[0]) * (s.bounds[3] - s.bounds[1]) for s in q) + 4 * len(q)
+                waste = sum((s.bounds[2] - s.bounds[0]) * (s.bounds[3] - s.bounds[1]) for s in q) + price * len(q)
                 if best is None or waste < best[0]:
                     best = (waste, q)
         if best is None:
@@ -384,12 +384,17 @@ def wings(poly) -> tuple[float, list[tuple[float, float, float, float]]]:
     return ang, done
 
 
-def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, most: float | None = None, way: tuple | None = None) -> list[Block]:
+def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, most: float | None = None, way: tuple | None = None, few: bool = False) -> list[Block]:
     """Blocks for a roof nobody measured. `kind` is OpenStreetMap's name for it, `pitch` is rise over run, `way` where the
-    ridge is to run, if a region has a habit there."""
+    ridge is to run, if a region has a habit there. `few`: great plain ranges, two or three to an outline, whatever stands out from them."""
     if kind == "flat" or poly.area < 9:
         return [Block(poly, [(0, 0, eave)], FLAT)]
-    ang, rects = wings(poly)
+    if few and len(body := _parts(poly.buffer(-2.4, join_style="mitre").buffer(2.4, join_style="mitre"), 60)):  # without its buttresses, stair towers and closets
+        body = max(body, key=lambda q: q.area)
+        ang, rects = wings(body.simplify(1.5), 4, .74, .05 * poly.area)
+        rects = [b for i, b in enumerate(rects) if not i or min(b[2] - b[0], b[3] - b[1]) > 6 and (b[2] - b[0]) * (b[3] - b[1]) > .1 * poly.area]
+    else:
+        ang, rects = wings(poly)
     if poly.area < 0.6 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in rects):  # no rectangles in its own frame: one roof over all of it
         q = np.asarray(poly.minimum_rotated_rectangle.exterior.coords)[:, :2]
         e = q[1:3] - q[:2]
@@ -440,8 +445,49 @@ def inferred(poly, eave: float, kind: str, pitch: float, along: bool = True, mos
         out += [Block(p, P, k) for p in _parts(area)]
     # corners the rectangles missed
     left = poly.difference(shapely.unary_union([_box(*r, ang) for r in rects]).buffer(0.05))
-    out += [_lean(p, out, eave) for p in _parts(left, 2)]
+    out += [_lean(p, out, eave) for p in _parts(left, .6 if few else 2)]
     return out
+
+
+def ranges(poly, eave: float, pitch: float, deep: float = 12.0) -> list[Block]:
+    """The roof of a large old house, which no single ridge could cover: along every outer wall runs a range one or two rooms deep under a ridge of
+    its own, down to the street on one side and to the courtyard on the other, and what is left in the middle is flat. Ranges meet in hips and valleys."""
+    ring = np.asarray(shapely.geometry.polygon.orient(poly.simplify(.3), 1).exterior.coords)[:-1, :2]
+    d = np.roll(ring, -1, 0) - ring
+    L = np.hypot(*d.T)
+    keep = L > .5
+    ring, d, L = ring[keep], d[keep], L[keep]
+    n = len(ring)
+    if n < 3:
+        return [Block(poly, [(0, 0, eave)], FLAT)]
+    d /= L[:, None]
+    into = np.column_stack([-d[:, 1], d[:, 0]])
+    rise = [(pitch * into[k, 0], pitch * into[k, 1], eave - pitch * float(into[k] @ ring[k])) for k in range(n)]  # up from each wall
+    bend = np.array([d[k - 1][0] * d[k][1] - d[k - 1][1] * d[k][0] for k in range(n)])  # over nought where the corner at a wall's start stands out
+    courts = [np.asarray(h.coords)[:, :2] for h in poly.interiors if shapely.Polygon(h).area > 20]
+    out, taken = [], []
+    for k in np.flatnonzero(L > 4):
+        a, wide = ring[k], deep
+        for c in courts:
+            u, v = (c - a) @ d[k], (c - a) @ into[k]
+            if u.max() > .15 * L[k] and u.min() < .85 * L[k] and 4.5 < v.min() < 16:
+                wide = min(wide if wide != deep else 16, float(v.min()))
+        mid = a + d[k] * L[k] / 2
+        ray = shapely.LineString([mid + into[k] * .3, mid + into[k] * 2 * deep]).intersection(poly.exterior)
+        if not ray.is_empty:  # a wing no deeper than that has one ridge
+            across = float(shapely.Point(mid).distance(ray))
+            wide = across if across < 1.5 * wide else wide
+        start, end = bend[k] > .2, bend[(k + 1) % n] > .2
+        lo, hi = (0 if start else -deep / 2), L[k] + (0 if end else deep / 2)  # it runs on to under the ridge of the range it meets
+        box = shapely.Polygon([a + d[k] * lo, a + d[k] * hi, a + d[k] * hi + into[k] * wide, a + d[k] * lo + into[k] * wide])
+        wall = shapely.LineString([a + into[k] * .2, a + d[k] * L[k] + into[k] * .2])
+        part = [q for q in _parts(box.intersection(poly), 4) if q.intersects(wall)]
+        x, z, y = rise[k]
+        planes = [(x, z, y), (-x, -z, 2 * eave + pitch * wide - y)] + ([rise[k - 1]] if start else []) + ([rise[(k + 1) % n]] if end else [])
+        out += [Block(q, planes, HIP) for q in part]
+        taken += part
+    left = poly.difference(shapely.union_all(taken)) if taken else poly
+    return out + [Block(q, [(0, 0, eave)], FLAT) for q in _parts(left, .03)]
 
 
 def _lean(p, blocks, eave) -> Block:

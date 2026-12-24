@@ -111,6 +111,8 @@ class Roof:
 
 def furnish(j, M, blocks, main, rng) -> None:
     """Everything on top of a near building."""
+    if j.tags.get("eastern"):  # a palace's gallery has no stair head
+        return
     from . import buildings as B
     f, where = j.family, j.where
     ang, _, _ = roofs.principal(j.poly)
@@ -443,7 +445,7 @@ def _slopes(j, M, main, rng, d):
     turn, tilt = math.atan2(fall[0], fall[1]), math.atan(s)
     m = g.representative_point()
     m = g.centroid if g.contains(g.centroid) else m
-    if rng.random() < PANELS.get(where, 0) * 1.1 and fall[1] * sun > .2:
+    if rng.random() < PANELS.get(where, 0) * 1.1 and fall[1] * sun > .2 and not j.tags.get("old_town"):
         n, rows = int(np.clip(math.sqrt(g.area) * .7, 3, 8)), 2 if g.area > 45 else 1
         for i in range(rows):
             o = (i - (rows - 1) / 2) * 1.72 * math.cos(tilt)

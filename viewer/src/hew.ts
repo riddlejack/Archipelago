@@ -14,6 +14,8 @@ export interface HewDoc {
   weak?: number[][];
   /** its mesh is already set out in blocks (photocopy/blocks.py) */
   blocks?: boolean;
+  /** one smooth skin from the crest to the foot, as a desert's bare dome has: nothing broken lies on it and nothing grows there */
+  whole?: boolean;
   /** each bed's top, and how hard it is (0 to 1) */
   layers?: number[][];
 }
@@ -269,7 +271,7 @@ export function layOut(lie?: readonly number[], level?: readonly number[]): { ax
 }
 
 /** Whether a rock comes away in blocks that way, its beds standing on end or there being none, and not in level courses. */
-export const loose = (doc: HewDoc): boolean => !!doc.lie || Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0) < 0.1;
+export const loose = (doc: HewDoc): boolean => !doc.whole && (!!doc.lie || Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0) < 0.1);
 
 /** Rock breaks along planes. A survey knows a wall by a point every metre or two, and what is drawn between them flows like wax; but such a wall is made of blocks,
  *  parted by its beds and by two sets of joints across them, and each of them ends in one flat face. So all that was measured of a block is taken together for one

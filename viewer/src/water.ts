@@ -632,11 +632,11 @@ out.assign(vec3(e.at, 1));
           pound.assign(max(pound, s.mul(f.hard)));
           // and waves run out from where it lands, short-crested, a hand or two high, and are spent within a few boat's lengths
           const run = r.sub(f.wide * 0.4).max(0).toVar(), crook = texture(noiseTexture(), P.xz.div(23)).rg.toVar(), len = 2.6, k1 = (Math.PI * 2) / len, ph1 = r.add(crook.r.sub(0.5).mul(9)).mul(k1).sub(this.clock.mul(Math.sqrt(k1 * 9.81))).toVar(), thin1 = smoothstep(0.5, 0.15, max(length(gx), length(gy)).div(len)).toVar();
-          const a2 = exp(run.div(-14)).mul(smoothstep(0, 3, run)).mul(smoothstep(0.25, 0.6, texture(noiseTexture(), P.xz.div(11).sub(off.div(r).mul(this.clock).mul(0.09))).r)).mul(f.hard).mul(0.28).toVar();
+          const a2 = exp(run.div(-24)).mul(smoothstep(0, 3, run)).mul(smoothstep(0.25, 0.6, texture(noiseTexture(), P.xz.div(11).sub(off.div(r).mul(this.clock).mul(0.09))).r)).mul(f.hard).mul(0.55).toVar();
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, smoothstep(4 + 0.1 * Math.min(f.high, 90), 1.5, r.sub(f.wide * 0.4)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 1.5).div(0.12 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -650,7 +650,7 @@ out.assign(vec3(e.at, 1));
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
-          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w), px));
+          for (const [size, turn, a] of [[6.1, 0.4, 0.8], [2.3, 2.2, 0.8], [0.83, 4.1, 0.65]]) put(this.chop(P.xz, size, turn, d, quick.mul(1.6).mul(a).mul(w).mul(2.2), px));
         }
         slope.addAssign(rings);
         rough.addAssign(ringed);
@@ -689,8 +689,8 @@ out.assign(vec3(e.at, 1));
             const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
-            const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.55, 0.95, foamy.add(rafts.mul(1.2).mul(smoothstep(0, 0.3, foamy)))).toVar();
-            const w = foamy.mul(0.3).add(hot.mul(0.5)).min(1).toVar(), cut = oneMinus(w).toVar();
+            const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
+            const w = foamy.mul(0.6).add(rafts.mul(0.8).mul(smoothstep(0, 0.3, foamy))).add(hot.mul(0.3)).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
             milk.assign(max(milk, foamy.mul(0.8)));
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();

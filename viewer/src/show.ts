@@ -8,6 +8,7 @@ import { Marks } from './marks';
 import { standing } from './photo';
 import { Errands } from './errands';
 import { Stories } from './stories';
+import { Clip, clipType } from './clip';
 import { Ride } from './ride';
 import { Sound } from './sound';
 import { inside, plan, spot, Stage, type Baton } from './stage';
@@ -83,7 +84,7 @@ export class Show {
       still: () => void this.still(),
       truth: (on) => { this.plain = on; },
       shutter: () => void this.expose(),
-      film: () => void this.film(),
+      film: () => this.shoot(),
       errand: () => void this.errand(),
       board: () => (this.hop ? this.rig.setMode('walk') : this.board()),
       sound: (on) => { if (on) void this.sound.start(); else this.sound.stop(); },
@@ -106,7 +107,7 @@ export class Show {
     addEventListener('keydown', (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).tagName === 'INPUT') return;
       const n = Number(e.key);
-      if (e.code === 'KeyJ') void this.film();
+      if (e.code === 'KeyJ') this.shoot();
       else if (e.code === 'KeyE' && this.rig.mode !== 'air') void this.errand();
       else if (e.code === 'KeyB' && !this.ride.on) { if (this.hop) app.street.trams?.bell(); else this.board(); }
       else if (this.hop && /^(Key[WASD]|Escape)$/.test(e.code)) this.rig.setMode('walk');
@@ -232,10 +233,12 @@ export class Show {
     const n = stage.next?.ready;
     if (n) {
       const at = spot(app.doc.anchor, x, z), p = plan(n.doc.anchor, at.lat, at.lon);
-      if (inside(n.doc.rings[0], p.x, p.z) > Math.max(here, 40) + 12) {
+      // (a clip is this world's, and ends with it: so one that is being taken goes on nearly to the edge, and is saved before the other takes over)
+      if (inside(n.doc.rings[0], p.x, p.z) > Math.max(here, 40) + 12 && !(this.cut && here > 40)) {
         this.leaving = true;
+        this.cut?.();
         app.halt();
-        void stage.over(app, this.baton()).catch((e) => { console.warn(e); this.leaving = false; app.run(); });
+        void (this.filmed ?? Promise.resolve()).then(() => stage.over(app, this.baton())).catch((e) => { console.warn(e); this.leaving = false; app.run(); });
         return;
       }
     }
@@ -322,7 +325,7 @@ export class Show {
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 }, 'walk', seconds);
+    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }, 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;
@@ -402,12 +405,21 @@ export class Show {
   }
 
   private mounting = false;
+  /** a ride was asked for in flight */
+  private awaited = false;
   /** Get on a bicycle, or whatever two wheels most people ride here, on the nearest street. */
   async mountUp(led = false): Promise<void> {
-    if (this.rig.flying || this.ride.on) return;
+    if (this.ride.on || this.awaited) return;
+    if (this.rig.flying) { // a place begins with a long flight, and whoever asks for a ride meanwhile gets it on landing
+      this.awaited = true;
+      this.ui.say('You ride as soon as you land');
+      for (let i = 0; i < 100 && this.rig.flying; i++) await new Promise((r) => setTimeout(r, 200));
+      this.awaited = false;
+      if (this.rig.flying || this.ride.on) return;
+    }
     this.leave();
     const id = this.run, from = this.rig.pose();
-    if (!(await this.ride.start()) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
+    if (!(await this.ride.start(undefined, led)) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
     this.ride.led = led;
     // where no photo holds the hour, the day goes by as one rides
     if (!this.chosen && !this.app.doc.photos.length) this.pass(true);
@@ -473,7 +485,7 @@ export class Show {
   private riding(code: string): boolean {
     const r = this.ride;
     if (code === 'KeyV') r.own = !r.own;
-    else if (code === 'KeyG') { r.led = !r.led; this.ui.say(r.led ? 'Hands off. Steer to take over' : 'Yours to steer'); }
+    else if (code === 'KeyG') { r.led = !r.led && !!r.track; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.track ? 'Yours to steer' : 'No street here to be taken along'); }
     else if (code === 'KeyB') this.sound.bell();
     else return code === 'Space';
     return true;
@@ -654,35 +666,43 @@ export class Show {
 
   /** ends the clip that is being taken of a ride */
   private cut: (() => void) | null = null;
+  /** the clip that is being taken, until it is saved */
+  private filmed: Promise<void> | null = null;
+  private shoot(): void {
+    const f = this.film().catch((e) => { this.app.drawn = null; this.cut = null; console.warn('no clip', e); this.ui.say('The clip could not be saved'); });
+    this.filmed ??= f.finally(() => { this.filmed = null; });
+  }
 
   /** Twelve seconds: the photo, the lamp, the place, and a slow turn round it. While riding: the ride itself with its sound, until asked again. */
   private async film(): Promise<void> {
     if (this.cut) return this.cut();
+    if (this.app.drawn) return; // (the one round a photo ends by itself)
     const a = this.app, d = a.photo.current ?? a.doc.photos[0], going = this.ride.on || !!this.hop, heard = going ? this.sound.track() : null;
-    const type = [...(heard ? ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus'] : ['video/mp4;codecs=avc1.640028']), 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t));
-    if (!type) return this.ui.say('This browser cannot record');
-    const s = a.renderer.domElement.captureStream(60);
-    if (heard) s.addTrack(heard);
-    const rec = new MediaRecorder(s, { mimeType: type, videoBitsPerSecond: 18_000_000 }), got: Blob[] = [];
-    rec.ondataavailable = (e) => got.push(e.data);
-    const end = new Promise<void>((r) => { rec.onstop = () => r(); });
-    const keep = (): void => { this.save(new Blob(got, { type }), `${this.slug()}.${type.includes('mp4') ? 'mp4' : 'webm'}`); this.ui.say('Clip saved'); };
+    const type = clipType(!!heard);
+    if (!type) { heard?.stop(); return this.ui.say('This browser cannot record'); }
+    const clip = new Clip(a.renderer.domElement, type, heard);
+    const keep = async (): Promise<void> => {
+      const b = await clip.stop();
+      a.drawn = null;
+      heard?.stop();
+      if (!b.size) return this.ui.say('The clip was too short to save');
+      this.save(b, `${this.slug()}.${clip.ending}`);
+      this.ui.say('Clip saved');
+    };
+    a.drawn = () => clip.frame();
     if (going) {
       this.ui.say(matchMedia('(pointer: coarse)').matches ? 'Filming the ride. Touch the camera again to stop' : 'Filming the ride. J again to stop');
       const stop = new Promise<void>((r) => { this.cut = r; }), most = setTimeout(() => this.cut?.(), 90_000);
-      rec.start(250);
+      clip.start();
       await stop;
       clearTimeout(most);
       this.cut = null;
-      rec.stop();
-      await end;
-      heard?.stop();
       return keep();
     }
     this.ui.show(false);
     if (d) { await this.open(d, true); a.photo.fade.value = 1; this.lampTo(1, 0); this.ui.lamp(null); }
     await this.animate(0.6, () => {});
-    rec.start(250);
+    clip.start();
     if (d) {
       await this.animate(1.2, () => {});
       await this.animate(2.6, (k) => { this.lampTo(1 - k, Math.sin(Math.PI * k) ** 0.4); this.ui.lamp(null); });
@@ -694,9 +714,7 @@ export class Show {
     } else if (this.rig.mode !== 'air') this.rig.setMode('air');
     const y0 = this.rig.yaw;
     await this.animate(4.6, (k) => { this.rig.yaw = y0 + 34 * k; });
-    rec.stop();
-    await end;
+    await keep();
     this.ui.show(true);
-    keep();
   }
 }

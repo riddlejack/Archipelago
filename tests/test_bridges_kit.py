@@ -617,3 +617,77 @@ def test_the_golden_gates_portal_narrows_by_uneven_steps():
     gaps = np.diff(foot[::2])
     assert low - foot.min() > 14 and len(foot) == 10
     assert gaps[0] > 3 * gaps[-1]
+
+
+def test_a_pier_with_round_ends_is_lit_as_round_as_it_is():
+    """Flat facets, wet and in a low sun, flashed one by one."""
+    b = bridge()
+    M, at = kit.Kit({BLANK: (kit.STONE, "#8b8377", .55)}), greats.Place(b, 300.0)
+    ring = [(9 * np.cos(t), e * (12 + 7.6 * np.sin(t))) for e, way in ((1, np.linspace(0, np.pi, 25)), (-1, np.linspace(np.pi, 0, 25))) for t in way]
+    greats._girt(M, at, [ring] * 2, [0, 5], BLANK)
+    P, N, U = np.array(M.P)[:51], np.array(M.N)[:51], np.array(M.U)[:51, 0]
+    assert np.allclose(P[0], P[-1]) and M.wound == [(0, 102)]
+    assert (np.hypot(*(P - [at.c[0], 0, at.c[1]])[:, [0, 2]].T) > 5).all() and ((P - [at.c[0], 0, at.c[1]])[:, [0, 2]] * N[:, [0, 2]]).sum(1).min() > 0  # outwards
+    assert np.allclose(np.diff(U), np.hypot(*np.diff(P[:, [0, 2]], axis=0).T))  # its courses run on
+    assert (N[1:] * N[:-1]).sum(1).min() > np.cos(np.radians(14))  # and no two neighbours look far apart
+
+
+def test_soot_stays_under_brooklyns_ledges():
+    """Darkest where rain never comes, and drawn out in tongues below; what is black already, the joints and the cables' holes, stays as it was."""
+    b, M = standing("brooklyn bridge")
+    at = greats.Place(b, spans._main(b, .22, 1300)[0])
+    P, light = np.array(M.P, float), np.array([sum(int(c[i:i + 2], 16) for i in (1, 3, 5)) / 3 if c[0] == "#" and len(c) == 7 else -1 for c in M.C])
+    v, d = (P[:, [0, 2]] - at.c) @ at.n, (P[:, [0, 2]] - at.c) @ at.d
+    mid, bay = b.more["gate"][2:]
+    face = np.array([s == kit.STONE and abs(g - greats.BESIDE - .68) < 1e-6 for s, g in zip(M.S, M.G)]) & (np.abs(np.abs(d) - b.more["gate"][1] * .6) < .02) & (np.abs(np.abs(v) - mid - bay / 2) < bay / 2)
+    top = P[face, 1].max()
+    under, lower = light[face & (P[:, 1] < top - .8) & (P[:, 1] > top - 2)], light[face & (P[:, 1] < top - 13)]
+    assert len(under) > 50 and len(lower) > 50 and under.mean() < .85 * lower.mean()
+    assert M.C.count("#14120f") > 50
+
+
+def test_doors_lead_out_onto_tower_bridges_piers():
+    """A way through the wall as tall as a door, boards behind it, and the windows begin over its arch."""
+    b, M = standing("tower bridge")
+    at = greats.Place(b, 125.0)
+    P = np.array(M.P, float) - [at.c[0], 70, at.c[1]]
+    s, v, y = P[:, 0] * at.d[0] + P[:, 2] * at.d[1], P[:, 0] * at.n[0] + P[:, 2] * at.n[1], P[:, 1]
+    wood = np.array([q == kit.WOOD for q in M.S])
+    for e in (1, -1):
+        leaf = wood & (np.abs(s) < 1.3) & (np.abs(v * e - 9.55) < 1) & (y < 1.4)
+        assert leaf.sum() > 40 and y[leaf].max() > 1.2 and np.ptp(s[leaf]) > 2
+        tri = np.array(M.T)
+        mid = np.array([s[tri].mean(1), v[tri].mean(1) * e, y[tri].mean(1)]).T
+        before = (np.abs(mid[:, 0]) < .8) & (mid[:, 2] > .2) & (mid[:, 2] < 1.2) & (mid[:, 1] > (v[leaf] * e).max() + .03) & (mid[:, 1] < (v[leaf] * e).max() + .5)
+        assert not before.any()
+
+
+def test_stays_know_how_close_they_lie():
+    """They fan out from one place: close together under the cable, as far apart as their feet at the deck."""
+    b, M = standing("brooklyn bridge")
+    t0 = spans._main(b, .22, 1300)[0]
+    stays = [q for q in M.members if q[8] == kit.ROPE and abs(q[3] - .042) < 1e-6]
+    s = lambda x, z: x * .6 + z * .8
+    near = [q[11] for q in stays if abs(s(q[0], q[2]) - t0) < 12]
+    foot = [q[11] for q in stays if min(q[1], q[5]) < 78 and abs(s(q[0], q[2]) - t0) > 40]
+    assert len(near) > 50 and len(foot) > 50 and np.median(near) < 1 and np.median(foot) > 3
+    assert min(q[11] for q in stays) > .06  # (nought says that a rope hangs by itself)
+
+
+def test_nothing_grows_round_tower_bridges_piers():
+    """The map holds them as land, with a shore: bushes stood in the river against the stone."""
+    from photocopy import surface
+    from photocopy.raster import Grid
+    b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
+    mid = b.at(163, 0)
+    grid = Grid(128, 256, *mid)
+    b.outline = shapely.LineString([b.at(0, 0), b.at(326, 0)]).buffer(9)
+    w = SimpleNamespace(grids=[grid], ground=[np.full((256, 256), -8.0)], data={"bridges": [b]})
+    was = np.full((512, 512), surface.GRAVEL, np.uint8)
+    k = bridges.bare(w, was.copy())
+    at = lambda q: k[int((q[1] - mid[1] + 128) * 2), int((q[0] - mid[0] + 128) * 2)]
+    for t in (125, 213):
+        assert at(b.at(t, 0)) == at(b.at(t, 29)) == at(b.at(t + 13, 0)) == surface.BED
+        assert at(b.at(t, 36)) == surface.GRAVEL
+    b.more["water"] = -1e4  # over dry land they stay as they were
+    assert (bridges.bare(w, was.copy()) != surface.BED).all()
