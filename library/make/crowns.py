@@ -746,11 +746,23 @@ def palm(sp: dict, rng, open_: float) -> Tree:
         el = k.get("old", -1.1) if old else k.get("young", 1.35) - f * k.get("open", 1.7) + rng.normal(0, .06)
         L = L0 * (k.get("short", .7) if old else 1) * rng.uniform(.88, 1.08) * (.72 + .28 * min(1, f * 6))
         if k.get("fan"):
-            L *= 1 if old else rng.uniform(.62, 1.04)  # stalks of every length, so that the head is full and not a shell
+            L *= 1 if old else rng.uniform(.78 if k.get("nods") else .62, 1.04)  # stalks of every length, so that the head is full and not a shell
             v = d * math.cos(el) + np.array([0, math.sin(el), 0])
             v = unit(v + _any(rng) * .08)
             u = across(v, np.cross([0, 1, 0], d) + _any(rng) * .25)
             o = crown - [0, (f * k.get("deep", 4) / 4 if not old else ((f - 1) / k["dead"] + 1 + rng.normal(0, .09)) * k.get("skirt", .1)) * sp["trunk"] * 4, 0]
+            if k.get("nods"):  # a stiff fan on a stalk of its own: its blade is bent down from the stalk's end, so that it shows its face to whoever stands before the tree
+                stalk, over = L * k["held"], u * (1 if u[1] > 0 or abs(v[1]) > .95 else -1)
+                over = unit(over + across(v, _any(rng)) * k.get("rolls", .35))
+                s = np.linspace(0, 1, LRINGS)[:, None]
+                line = o + v * stalk * s - np.array([0, .10, 0]) * stalk * s**2
+                tree.limbs.append((line, np.linspace(.030, .013, LRINGS) * L / 2.5))
+                b = k["nods"] * (.25 + .75 * min(1, 2.2 * f)) * rng.uniform(.7, 1.3)  # the youngest stand up straight, closed yet
+                w, n_ = unit(v * math.cos(b) - over * math.sin(b)), over * math.cos(b) + v * math.sin(b)
+                if old:
+                    w, n_ = unit(d * rng.uniform(.0, .45) + [0, -1, 0]), d + _any(rng) * .5
+                tree.twig(line[-1], w, n_, L * (1 - k["held"]) * (1.25 if old else 1), .5, .1 if old else .3 + .5 * rng.random(), .5, 1 if old else 0, unit(d * .4 + [0, .8, 0]), rng.random() < .5)
+                continue
             fall = unit(v + np.array([0, -.16, 0]))
             tree.twig(o, fall, np.cross(u, v) * (1 if np.cross(u, v)[1] > 0 else -1) + _any(rng) * .15, L, .5, .1 if old else .3 + .5 * rng.random(), .5, 1 if old else 0, unit(d * .4 + [0, .8, 0]), rng.random() < .5)
             continue
