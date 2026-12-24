@@ -122,14 +122,16 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const even = smoothstep(0.3, 0.05, A.x), mown = step(row.toFloat().sub(MOWN).abs(), 0.5).toVar();
     const fine = texture(noiseTexture(), root2.div(1.1)).level(0).toVar(), bare = worn(n2, fine).mul(mown).toVar(); // where a lawn is walked on it is thin and low
     const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
-    const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.5), A.w), float(1.3), mix(r.x, h.x, A.w.mul(0.7)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
+    const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.34), A.w), mix(float(1.3), float(1.65), A.w), mix(r.x, h.x.mul(h.x), A.w.mul(0.85)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
     high.assign(mix(high, A.x.mul(1.05).mul(bare.mul(-0.3).add(1)), mown));
     const wide = D.z.mul(mix(high.div(D.y).clamp(0.3, 1.7), float(1.4), mown)).mul(ring.stretch).toVar();
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
     const patchy = mix(float(0.55), float(1.4), n1.r).mul(mix(float(0.7), float(1.25), n2.g));
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).mul(bare.mul(-0.45).add(1)).toVar();
-    const tuft = max(step(h.z, full.mul(1.2)), young.mul(0.7)).mul(mix(float(0.7), float(1.2), h.x));
+    // (in dry country they stand where one stood before and held the soil: in drifts some paces wide, with bare ground of the same width between)
+    const drift = smoothstep(0.49, 0.60, n2.r.mul(0.65).add(n1.r.mul(0.35))).toVar();
+    const tuft = max(step(h.z, full.mul(mix(float(0.36), float(2.3), drift))), young.mul(mix(float(0.07), float(0.85), drift))).mul(mix(float(0.7), float(1.2), h.x));
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));

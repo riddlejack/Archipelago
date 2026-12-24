@@ -64,7 +64,7 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
     const f = p.clone().addScaledVector(way, -len * 0.82);
     if (f.y < 0) f.y = 0;
     g.group(((i * 0.7549) % 1), f);
-    g.card(f, way.multiplyScalar(len), wide, SPIKES, d.clone().add(dirOn(r).multiplyScalar(0.07)).normalize(), scale(c, k * 0.70), 0.42 + 0.58 * Math.min(1, 0.25 + v), scale(c, k), 0.62);
+    g.card(f, way.multiplyScalar(len), wide, SPIKES, d.clone().add(dirOn(r).multiplyScalar(0.07)).normalize(), scale(c, k * 0.70), 0.60 + 0.40 * Math.min(1, 0.25 + v), scale(c, k), 0.70);
   }
   g.heart(tops, SPIKES, 130, 0.22, 0.42, scale(mixed(leaf, [.20, .155, .10], 0.7), 0.9), r);
   if (bloom && !ring) for (let i = 0; i < 26; i++) { // seed heads on thin straws
