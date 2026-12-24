@@ -12,7 +12,7 @@ const SELLS = { 'NG GH SN ML BF NE TG BJ CI CM GN SL LR GM GW TD CF CG CD GA AO 
 
 interface Folk { out?: number; sit?: number }
 /** `rows`, `first`: the walls of the houses, sixteen numbers each, those on a street before the rest (openings.ts, readWall); `shops` by the number a wall gives. `low` is 255 under a roof. */
-export function outside(plot: Plot, folk: Folk, rows: Float32Array, first: number, shops: { n: string | null; k: number }[], classes: Uint8Array, low: Uint8Array): unknown[] {
+export function outdoors(plot: Plot, folk: Folk, rows: Float32Array, first: number, shops: { n: string | null; k: number }[], classes: Uint8Array, low: Uint8Array): unknown[] {
   const cc = plot.kit.cc, n = Math.round(Math.sqrt(classes.length)), H = 512, out: unknown[] = [], taken: number[][] = [], roll = (x: number, z: number, k: number): number => { const [ex, ez] = plot.frame.corner; return dice(Math.round((x - ex) * 2), Math.round((z - ez) * 2), k); };
   const cls = (x: number, z: number): number => (Math.max(Math.abs(x), Math.abs(z)) < H - 6 ? classes[Math.floor(((z + H) / (2 * H)) * n) * n + Math.floor(((x + H) / (2 * H)) * n)] : -1);
   const ok = (x: number, z: number): boolean => { const c = cls(x, z); return (c === PAVING || c === COBBLE || c === SOIL) && low[Math.floor(z + H) * 1024 + Math.floor(x + H)] !== 255; };

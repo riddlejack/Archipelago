@@ -5,7 +5,7 @@
   "within": 110,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.89693, -87.62478], "bearing": 48, "when": "2025-09-10T11:00"},
+  "view": {"at": [41.896984, -87.624032], "bearing": 302, "tilt": 23, "when": "2025-09-10T12:30"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Chicago_Water_Tower", "for": "heights, dates and stone"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Chicago_Water_Tower", "for": "its shape and colours"},
