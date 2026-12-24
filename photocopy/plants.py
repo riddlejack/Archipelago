@@ -8,6 +8,7 @@ and height of every low bush.
 from __future__ import annotations
 
 import numpy as np
+import shapely
 from scipy import ndimage
 from shapely import box
 
@@ -222,6 +223,16 @@ def _calm(c: tuple) -> tuple:
     return round(r * k, 4), round(g * k, 4), round(max(b, pure * .28 * g) * k, 4)
 
 
+def _quayed(w, pools: list, by) -> bool:
+    """Is most of the shore here a city's: houses or a square within forty metres of broad water?"""
+    shore = [q["poly"].intersection(by).boundary.difference(by.boundary.buffer(1)) for q in pools if q["poly"].area > 15000 and q["poly"].intersects(by)]
+    at = [ln.interpolate(s) for ln in shore for s in np.arange(0, ln.length, 25.0)]
+    homes = [p for p, *_ in w.data.get("footprints") or [] if p.area > 60]
+    if len(at) < 12 or len(homes) < 40:
+        return False
+    return len(np.unique(shapely.STRtree(homes).query(at, predicate="dwithin", distance=60)[0])) > .5 * len(at)
+
+
 def _reeds(season: int, cold: float) -> tuple[float, float, float]:
     """The colour of reeds and sedge in a month as the north counts it: where winters bite, last year's stand as dry straw until May."""
     dry = cold * float(np.interp(season, [1, 3, 5, 6, 9, 10, 11, 12], [1, 1, .55, 0, .1, .5, .85, 1]))
@@ -385,7 +396,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
-        walled = w.data.get("held")  # a river held level through a town stands against walls, and nothing roots at their feet
+        walled = w.data.get("held") or _quayed(w, pools, by)  # a river held level through a town stands against walls, and nothing roots at their feet
         edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],

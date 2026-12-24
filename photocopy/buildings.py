@@ -1009,6 +1009,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     if wall is not None and wall[0] >= wall[1] >= wall[2] and wall.max() < 2.4 * wall.min() and p.get("facade_material") not in ("wood", "plaster"):
         # a pale wall picked off a photo is often a shade too green: no stone or brick lies further from red than this
         wall[1] = min(wall[1], wall[2] + .6 * (wall[0] - wall[2]))
+    if wall is not None and p.get("facade_material") == "concrete" and wall.min() > .42 and not f.told:  # "light gray" on a chart is all but white in the sun; concrete goes gray and a little brown in the rain
+        wall = wall * .6 * np.array([1.05, 1.0, .92])
     wall_told = wall is not None or p.get("facade_material") in MATERIAL
     if p.get("facade_material") in MATERIAL and f.wall != fa.CURTAIN:
         h, skin = MATERIAL[p["facade_material"]]

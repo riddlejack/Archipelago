@@ -7,6 +7,16 @@
   "terms": "CC0-1.0",
   "view": {"at": [51.5044, -0.0785], "bearing": 75, "when": "2025-06-20T15:00"},
   "touches": [
+    {"house": "51.50365,-0.07371", "family": "london stock", "wall": "#a88f64", "trim": "#b7a27a", "sash": "#2f3a40", "heads": "curved", "hoods": "plain", "bay": 3.0, "floor": 3.3, "window": [1.35, 1.9, 0.7], "band": 0, "belts": false, "cornice": [0.25, 0.6], "shop": false, "why": "Butlers Wharf: a long Victorian warehouse of yellow stock brick, seven floors of low arched windows"},
+    {"house": "51.50396,-0.07471", "family": "london stock", "wall": "#a88f64", "trim": "#b7a27a", "sash": "#2f3a40", "heads": "curved", "hoods": "plain", "bay": 3.0, "floor": 3.3, "window": [1.35, 1.9, 0.7], "band": 0, "belts": false, "cornice": [0.25, 0.6], "shop": false, "why": "Butlers Wharf West: yellow stock brick, as its neighbour"},
+    {"house": "51.50414,-0.07530", "family": "london stock", "wall": "#a88f64", "trim": "#b7a27a", "sash": "#2f3a40", "heads": "curved", "hoods": "plain", "bay": 3.0, "floor": 3.3, "window": [1.35, 1.9, 0.7], "band": 0, "belts": false, "cornice": [0.25, 0.6], "shop": false, "why": "Anchor Brewhouse, right beside the bridge: weathered yellow-brown stock brick"},
+    {"house": "51.50419,-0.07971", "family": "glass tower", "wall": "#5d6b70", "trim": "#c3c7c6", "bay": 1.5, "floor": 4.0, "shop": false, "whole": true, "why": "4 More London Riverside: clear glass from floor to floor with thin pale bands"},
+    {"house": "51.50441,-0.08037", "family": "glass tower", "wall": "#5d6b70", "trim": "#c3c7c6", "bay": 1.5, "floor": 4.0, "shop": false, "whole": true, "why": "3 More London Riverside: the same glass office front"},
+    {"house": "51.50456,-0.08124", "family": "glass tower", "wall": "#5d6b70", "trim": "#c3c7c6", "bay": 1.5, "floor": 4.0, "shop": false, "whole": true, "why": "7 More London Riverside: curved glass fronts with silver fins"},
+    {"house": "51.50515,-0.08310", "family": "glass tower", "wall": "#5d6b70", "trim": "#c3c7c6", "bay": 1.5, "floor": 4.0, "shop": false, "whole": true, "why": "the glass offices behind Hay's Galleria"},
+    {"house": "51.50526,-0.08044", "family": "glass tower", "wall": "#5d6b70", "trim": "#c3c7c6", "bay": 1.5, "floor": 4.0, "shop": false, "whole": true, "why": "2 More London Riverside, by the water: glass offices"},
+    {"house": "51.50537,-0.08127", "family": "glass tower", "wall": "#5d6b70", "trim": "#c3c7c6", "bay": 1.5, "floor": 4.0, "shop": false, "whole": true, "why": "1 More London Place: glass offices"},
+    {"house": "51.50660,-0.07320", "family": "concrete grid tower", "wall": "#8a7f70", "trim": "#93887a", "sash": "#26282a", "bay": 3.4, "floor": 2.8, "window": [2.2, 1.5, 0.7], "laid": "concrete-precast", "whole": true, "shop": false, "why": "The Tower Hotel: a stepped block of brown-gray ribbed concrete, 1973"},
     {"story": "On 30 December 1952 the road began to rise with a number 78 bus still on it. The driver, Albert Gunter, put his foot down and jumped the gap, landing three feet lower on the other side. He got ten pounds and a day off.", "title": "The bus that jumped", "at": "51.50548,-0.07536", "why": "told in Tower Bridge's own history of the bus jump, from the Daily Telegraph's report"}
   ]
 }

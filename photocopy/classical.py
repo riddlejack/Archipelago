@@ -249,7 +249,8 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
                     if not mid:
                         o.opening(M, a, d, u, r, low + ph * 1.28, low + ph * 1.28 + Ho * 0.065, 0, HOLE, frame=0.32, proud=0.18, fine=near)
         elif near and Ho > 5 and (front or Ho > 9) and o.afford(M, "frames", 1, 60 if front else 34):
-            aedicule(M, a, d, u, ww * 1.02, y, hi, (1 + i % 2) if Ho > 6 else 0, 0.22, rail=front and mid and base > low + 2 and o.afford(M, "balconies", 1, 3), fine=front)
+            bow = ww * 0.5 if even and front and look.arch == 2 else 0  # a round head rises over the window's own height, and the frame's lintel lies over that
+            aedicule(M, a, d, u, ww * 1.02, y, hi + bow, (1 + i % 2) if Ho > 6 else 0, 0.22, rail=front and mid and base > low + 2 and o.afford(M, "balconies", 1, 3), fine=front)
     if not three and door >= 0 and near and n >= 1 and L > 5:
         h = (base - low if base > low + 2 else Ho * 0.55) * 0.86
         o.door(M, a, d, (door + 0.5) * W, min(W * 0.5, h * 0.55), low + 0.15, h, 2 if look.arch else 0, steps=2, y_ground=j.base)
@@ -971,7 +972,9 @@ def raise_masses(j, M, A, look, rng, measured=False):
     if j.near and not colonnade and g - j.base > 0.5:
         steps(M, j, doorstep, front, min(g - j.base, 4.5))
     passages.open_all(M)
-    return max(m.peak for m in A), measured, all(m.kind == roofs.FLAT for m in A)
+    tops = [m for m in A if m.role not in ("column", "pole", "lantern") and not m.cap]
+    # mostly flat, it is under felt or gravel, not under copper by the acre
+    return max(m.peak for m in A), measured, sum(m.poly.area for m in tops if m.kind == roofs.FLAT) > .6 * sum(m.poly.area for m in tops)
 
 
 def free(M, c, d, y, w) -> bool:
