@@ -31,12 +31,15 @@ const SHAPES: Record<string, RoofShape> = { flat: 'flat', gabled: 'gabled', gamb
 const DAMP = /^(IN|BD|LK|NP|MM|TH|VN|KH|LA|PH|ID|MY|PG|NG|GH|CI|BJ|TG|LR|SL|GN|CM|CD|CG|GA|GQ|UG|RW|BI|KE|TZ|MZ|MG|EC|CO|VE|PA|CR|NI|HN|GT|SV|BZ|CU|DO|HT|JM|BR|SR|GY)$/, DRY = /^IN-(RJ|GJ)$/;
 const CHURCH = /^(church|cathedral|chapel|monastery|basilica|religious)$/, TEMPLE = /^(shrine|temple|synagogue|wayside_shrine)$/, EAST = /^(JP|KR|KP|CN|TW|HK|MO|VN|TH|LA|KH|MM|BT|MN|SG)$/, SHED = /^(warehouse|industrial|garage|garages|shed|hangar|barn|farm_auxiliary|carport|stable|sty|cowshed|greenhouse|hut|factory|storage_tank|silo|manufacture|boathouse|outbuilding|agricultural)$/;
 const CIVIC = /^(government|townhall|courthouse|library|museum|palace|civic|public|castle|train_station|stadium|grandstand|parliament)$/, HOME = /^(house|detached|semidetached_house|residential|bungalow|cabin|farm|terrace|villa|static_caravan|houseboat)$/, FLATS = /^(apartments|dormitory|hotel|hospital|school|college|university|kindergarten)$/, SHOPPY = /^(retail|commercial|supermarket|kiosk|service|shop)$/;
+/** Where a house of prayer with no more said of it is a mosque; and where its minaret is a square tower with a smaller one on top. */
+const ISLAM = /^(MA|DZ|TN|LY|EG|EH|MR|SD|SO|DJ|KM|SA|AE|QA|KW|BH|OM|YE|JO|SY|IQ|IR|AF|PK|BD|TR|AZ|TM|UZ|TJ|KG|KZ|ID|MY|BN|MV|SN|ML|NE|GM|GN|XK|PS)$/, MAGHREB = /^(MA|DZ|TN|EH)$/;
 /** What the map's words say a house is for; nothing if they don't. */
-function useOf(s: Shape): string {
+function useOf(s: Shape, cc: string): string {
   for (const w of [String(s.props.class ?? ''), String(s.props.subtype ?? '')]) {
     if (!w) continue;
     if (w === 'mosque') return 'mosque';
-    if (TEMPLE.test(w)) return 'temple';
+    if (w === 'religious' && ISLAM.test(cc)) return 'mosque';
+    if (TEMPLE.test(w) || (w === 'religious' && EAST.test(cc))) return 'temple';
     if (CHURCH.test(w)) return 'church';
     if (CIVIC.test(w)) return 'civic';
     if (SHED.test(w)) return 'shed';
@@ -151,7 +154,7 @@ function lots(plot: Plot): Lot[] {
     let round = 0;
     for (const r of rings) for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) round += Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
     return {
-      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)),
+      rings, x: cx, z: cz, area, around: round, s, seed: Math.floor(dice(part ? whole.id : s.id) * 4294967296) | 0, far: far < CLOSE ? 0 : far < NEAR ? 1 : 2, use: useOf(whole, plot.kit.cc), open: /^(roof|canopy|shelter|carport)$/.test(String(whole.props.class ?? '')), told: told > 1.5 ? told : 0, floors: Math.min(120, n0(pr.num_floors)),
       from, rise: n0(pr.roof_height), roof: SHAPES[String(pr.roof_shape ?? '')] ?? null, part, who: 0, group: part ? whole.id : s.id,
     };
   };
@@ -207,6 +210,8 @@ function own(kit: Kit): Map<string, number> {
 /** Old towns are low, and most heights in them were guessed from space, where a narrow court between tall eaves looks like a roof. A height far over
  *  what is built there is not believed, unless somebody counted the floors: such a house is as high as those round it. */
 function lowered(all: Lot[], plot: Plot): void {
+  // (nor is a house of one room six floors high, unless the map says what it is: that was a mast, a tree or its neighbour)
+  for (const l of all) if (!l.part && !l.floors && !l.use && !l.s.props['@name'] && l.told > 11 && l.told > 1.7 * Math.sqrt(l.area) + 2) l.told = 0;
   const most = Math.max(0, ...own(plot.kit).values());
   if (!most) return;
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 2500) l.told = 0;
@@ -639,7 +644,7 @@ export async function houses(plot: Plot): Promise<Part> {
     const top = ground + eave;
     if (l.from < 3) tops[l.who] = Math.max(tops[l.who], top);
     const hung = l.from > 1, stepped = roof === 'flat' && l.far < 2 && !l.part && !hung && !l.open && eave > 7 && !GLAZED.test(k.family) ? setBack(l, edges) : null;
-    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
+    made.push({ rings: stepped?.rings ?? l.rings, afloat: l.open ? drowned(l.x, l.z) : null, edges: stepped?.edges ?? edges, x: l.x, z: l.z, area: l.area, base: lo, ground, eave, rise: l.rise, foot: hung ? ground + l.from : lo - 0.4, hung, floors: l.floors && l.told ? Math.round(l.floors) : 0, roof, kit: k, facts: f, seed: l.seed, far: l.far, use: l.use === 'mosque' ? 'mosque' : l.use || (k.use === 'church' ? '' : k.use), way: [1, 0], open: l.open, stacks: east || Math.abs(plot.frame.lat) < 24 ? 0.03 : 0.62, dome: l.use === 'mosque' && MAGHREB.test(kit.cc) ? 'cone' : l.use !== 'church' || l.part ? '' : domed(kit.cc, l.area, roll(l.seed, 19)), garage: plot.yards ? plot.yards[l.s.id] ?? null : undefined });
     owner.push(l);
   });
   // ---- which way each wall looks

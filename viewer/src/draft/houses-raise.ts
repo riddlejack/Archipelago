@@ -425,6 +425,15 @@ function towers(M: Mesh, h: House, shape: RoofShape, top: number, peak: number):
   if (h.hung || h.area < 130 || shape === 'dome' || shape === 'onion') return;
   const front = h.edges.filter((e) => e.face === FRONT).sort((a, b) => b.L - a.L)[0] ?? h.edges[0], w = Math.min(3.4, Math.max(1.6, Math.sqrt(h.area) * 0.1)), left = roll(h.seed, 51) < 0.5;
   const s = left ? w + 0.1 : front.L - w - 0.1, inX = front.dz, inZ = -front.dx, x = front.x + front.dx * s + inX * (w + 0.1), z = front.z + front.dz * s + inZ * (w + 0.1);
+  if (h.use === 'mosque' && h.dome === 'cone') { // a Moorish one: square, with a parapet, and a lantern on it a third as broad
+    const q = Math.min(2.1, Math.max(1.3, w * 0.75)), y = h.ground + Math.max(16, h.eave * 2.3), a = front.dx, b = front.dz;
+    if (!inside(h.rings[0], x, z)) return;
+    M.box(x, z, a, b, q, q, h.foot, y, BLANK, TRIM); M.box(x, z, a, b, q + 0.12, q + 0.12, y - 3.1, y - 2.8, TRIM); M.box(x, z, a, b, q + 0.14, q + 0.14, y - 0.2, y + 0.75, TRIM);
+    for (const [ux, uz] of [[a, b], [-a, -b], [b, -a], [-b, a]]) { const cx = x - uz * (q + 0.02), cz = z + ux * (q + 0.02), l = q * 0.4; M.upright(cx - ux * l, cz - uz * l, cx + ux * l, cz + uz * l, y - 7, y - 4.2, y - 4.2, LOUVRE); }
+    M.box(x, z, a, b, q * 0.45, q * 0.45, y + 0.7, y + 4.2, BLANK, TRIM);
+    M.turned(x, z, [0, 0.25, 0.5, 0.75, 1].map((t) => [Math.cos(t * 1.5708) * q * 0.45, y + 4.2 + Math.sin(t * 1.5708) * q * 0.5] as Pt), 12, TRIM);
+    return;
+  }
   if (h.use === 'mosque') {
     const r = Math.min(8, Math.sqrt(h.area) * 0.24);
     if (inside(h.rings[0], h.x, h.z)) { M.turned(h.x, h.z, [[r, top - 0.3], [r, top + r * 0.35]], 24, TRIM); M.turned(h.x, h.z, [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => [Math.cos(t * 1.5708) * r, top + r * 0.35 + Math.sin(t * 1.5708) * r] as Pt), 24, SHEET); }
