@@ -63,14 +63,14 @@ export function wildflower(b: Bloom, seed: number): Grown {
 
   switch (b.form) {
     case 'lupine': { // a thick mound of wheels of leaflets, and spires over it, each at its own stage: pods below, flowers, green buds at the tip
-      const n = Math.round((7 + r() * 4) * (b.closed ? 1.9 : 1)), R = b.closed ? Math.min(0.46, H * 0.66) : Math.min(0.30, H * 0.42), wheels = b.closed ? 190 : 104, POD: C3 = [.150, .150, .085], BUD: C3 = [.115, .150, .080];
+      const n = Math.round((7 + r() * 4) * (b.closed ? 1.9 : 1)), R = b.closed ? Math.min(0.46, H * 0.66) : Math.min(0.30, H * 0.42), wheels = b.closed ? 190 : 104, POD: C3 = [.135, .165, .072], BUD: C3 = [.115, .150, .080];
       for (let i = 0; i < n; i++) {
         const f = spot(i, n, R * (b.closed ? 0.85 : 0.6)), L = Math.min(0.26, Math.max(0.10, H * 0.27)) * (0.72 + r() * 0.5), top = f.clone().multiplyScalar(b.closed ? 1.15 : 1.6).setY(H * (0.62 + 0.38 * Math.sqrt(r()))), way = top.clone().sub(f).normalize().add(new V(0, 0.4, 0)).normalize(), base = top.clone().addScaledVector(way, -L);
         const last = 0.005 + (i / n) * 0.42; // a spire goes as a whole, or its flowers would hang in the air
         stem(f, base, 0.0032, GREEN, last * 0.96);
         const gone = Math.min(1.1, Math.max(-0.25, (b.late ?? 0.4) * 1.45 - 0.25 + gauss(r) * 0.30)), own = scale(mixed(tint(hue), [.42, .38, .56], 0.18), 1.12), ax = way.clone(), some = Math.min(1, Math.max(0, 1 - gone)), all = mixed(POD, own, 0.15 + 0.75 * some);
         stem(base, base.clone().addScaledVector(ax, L * 0.97), 0.0022, mixed(GREEN, hue, 0.25), last * 0.96, 0);
-        if (some > 0.4) crossed(base, ax.clone().multiplyScalar(L), L * 0.155, SPIRE, scale(mixed(own, [.40, .35, .50], 0.66), 0.70 + r() * 0.34, (r() - 0.5) * 0.10), 2, last * 0.98, undefined, 0.75);
+        if (some > 0.4) crossed(base, ax.clone().multiplyScalar(L), L * 0.155, SPIRE, scale(mixed(mixed(own, [.40, .35, .50], 0.66), POD, Math.max(0, gone) * 0.8), 0.70 + r() * 0.34, (r() - 0.5) * 0.10), 2, last * 0.98, undefined, 0.75);
         else crossed(base, ax.clone().multiplyScalar(L), L * 0.17, LUPINE, scale(mixed(all, BUD, 0.35 * some), 0.80), 2, last * 0.98, scale(all, 0.85), 0.7); // what is behind them, and all there is of them from far away
         const x = new V(1, 0, 0.01).cross(ax).normalize(), z = ax.clone().cross(x), rings = Math.max(6, Math.round(L / 0.020));
         for (let q = 0; q < rings; q++) {
