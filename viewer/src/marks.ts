@@ -92,6 +92,7 @@ export class Marks {
     });
     this.wires.setAttribute('d', wires);
 
+    Horizon.roofs?.more();
     const boxes: [number, number, number, number][] = [];
     const list: { n: Name; x: number; y: number; s: number }[] = [];
     this.names.forEach((m, i) => {

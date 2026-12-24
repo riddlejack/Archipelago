@@ -101,7 +101,7 @@ export class Bridges {
   /** members of each group from the thickest, to leave off those too thin to matter from where one stands */
   private readonly lots: { mesh: THREE.Mesh; thick: Float32Array; box: THREE.Box3; hidden?: boolean }[] = [];
   /** what of the masonry and the decks the eye sees, in the same squares as throw its shadow */
-  private readonly parts: THREE.Mesh[] = [];
+  readonly parts: THREE.Mesh[] = [];
 
   /** what polished steel mirrors, if the place has any */
   shine: Shine | null = null;

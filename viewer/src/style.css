@@ -39,11 +39,11 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .thumb img { height: 100%; display: block; min-width: 34px; object-fit: cover; }
 .thumb:hover, .thumb[data-on] { opacity: 1; }
 .thumb[data-on] { border-color: var(--ink); }
-.spot { flex: none; width: 38px; height: 46px; display: grid; place-items: center; opacity: .74; border-radius: 8px; transition: opacity .2s; }
-.spot svg { width: 22px; height: 22px; fill: currentColor; stroke: none; }
-.spot path { opacity: .45; }
-.spot:hover, .spot[data-on] { opacity: 1; }
-.spot[data-on] path { opacity: .9; }
+.spot:not(.name) { flex: none; width: 38px; height: 46px; display: grid; place-items: center; opacity: .74; border-radius: 8px; transition: opacity .2s; }
+.spot:not(.name) svg { width: 22px; height: 22px; fill: currentColor; stroke: none; }
+.spot:not(.name) path { opacity: .45; }
+.spot:not(.name):hover, .spot:not(.name)[data-on] { opacity: 1; }
+.spot:not(.name)[data-on] path { opacity: .9; }
 .day { display: flex; align-items: center; gap: 9px; font-variant-numeric: tabular-nums; }
 .day output { width: 2.9em; text-align: right; }
 .day input { width: 128px; accent-color: var(--ink); height: 28px; }
