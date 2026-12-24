@@ -47,6 +47,27 @@ def _pile(y, v, low: float, n: int, soft: float = .7) -> tuple[np.ndarray, np.nd
     return m, c
 
 
+def _bedless(y: np.ndarray, d: np.ndarray, low: float, n: int) -> np.ndarray:
+    """0 to 1 for each step of the pile: whether it is rock without beds. Under the layers of a deep canyon lies what was there before them, granite and schist: as steep and as
+    broken as they are, but how high a place lies there tells nothing of where its cliffs stand."""
+    at, half, out = low + (np.arange(n) + .5) * BIN, 45.0, np.zeros(n, np.float32)
+    order = np.argsort(y)
+    y, d = y[order], d[order]
+    mid = np.arange(low + half, low + n * BIN, 20.)
+    got = np.zeros(len(mid), bool)
+    for i, m in enumerate(mid):
+        a, b = np.searchsorted(y, (m - half, m + half))
+        if b - a > 800:
+            e = d[a:b] - d[a:b].mean()
+            got[i] = e.std() > .18 and _told(y[a:b], e, 4) < .02 + 40 / (b - a)
+    who, m = ndimage.label(got)
+    for k in range(1, m + 1):  # a hundred metres of it, at the foot of the pile or not far above: the river's edge is a step of its own
+        i = np.flatnonzero(who == k)
+        if mid[i[-1]] - mid[i[0]] >= 80 and mid[i[0]] - y[0] < 260:
+            out[at < mid[i[-1]] + half * .6] = 1
+    return ndimage.gaussian_filter1d(out, 4 / BIN)
+
+
 def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int = 3) -> dict | None:
     """`dip`: metres to add to a height for each metre east and south; `warp`: more to add, on a coarse grid over the same ground;
     `low`: the height of the pile's foot; `hard`: how much steeper than its surroundings each step of it stands; `told`: how sure all this is."""
@@ -90,7 +111,8 @@ def learn(h: np.ndarray, x: np.ndarray, z: np.ndarray, cell: float, turns: int =
         y_ = y + lay()
     told = _told(y_.flat[at], d.flat[at], 4)
     pile, c = _pile(y_[on], d[on], low, n)
-    return dict(dip=(a, b), lay=(y_ - y).astype(np.float32), low=low, hard=np.where(c > 40, pile[:, 0], 0).astype(np.float32), much=c, told=told, on=on, y=y_)
+    old = _bedless(y_.flat[at], d.flat[at], low, n)
+    return dict(dip=(a, b), lay=(y_ - y).astype(np.float32), low=low, hard=(np.where(c > 40, pile[:, 0], 0) * (1 - old)).astype(np.float32), much=c, old=old, told=told, on=on, y=y_)
 
 
 def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, way: float, turns: int = 10) -> np.ndarray:
@@ -149,6 +171,47 @@ def colours(c: dict, h: np.ndarray, cell: float, sat: np.ndarray, high: float, w
             q[k] = q[k] ** (1 + more * gay)
             q[k] /= np.maximum(q[k] @ np.array([.3, .6, .1], np.float32), 1e-3)[:, None]
     return ((own + (hue - own) * (.08 + .92 * gay)) * (mean * (lum / mean) ** (.45 + .55 * gay))[..., None]).astype(np.float32)
+
+
+def walls(hard: np.ndarray) -> np.ndarray:
+    """How tall the great wall is that each step of the pile stands in, metres, and 0 where the pile lies back: a mile of rock is a few dozen layers, some
+    that stand up as one cliff for a hundred metres, some that go down by turns, and each breaks in its own way."""
+    on = ndimage.gaussian_filter1d(hard, 4 / BIN) > .1
+    on = ndimage.binary_opening(ndimage.binary_closing(on, iterations=int(5 / BIN)), iterations=int(5 / BIN))
+    who, n = ndimage.label(on)
+    tall = np.bincount(who, minlength=n + 1) * BIN
+    tall[0] = 0
+    return tall[who].astype(np.float32)
+
+
+def _washed(c: dict, out: np.ndarray) -> np.ndarray:
+    """The colours of the cliffs as rain leaves them. A satellite looks down on a wall and hardly sees it, least of all bed by bed; but a tall one is one stone, and the rain
+    brings the colour of the beds above down over it: the great grey limestone of the Grand Canyon is red from the shales it stands under."""
+    tall, w = walls(c["hard"]), np.array([.3, .6, .1], np.float32)
+    lum = np.maximum(out @ w, 1e-3)
+    hue, much = np.log(np.maximum(out / lum[..., None], 1e-3)), c["much"] + 1e-3
+    wide = lambda a, k: ndimage.gaussian_filter1d(a * much[:, None], k / BIN, axis=0) / ndimage.gaussian_filter1d(much, k / BIN)[:, None]
+    own, new, who = hue[0], hue[0].copy(), ndimage.label(tall > 0)[0]
+    even = wide(own, 9.)
+    for q in range(1, who.max() + 1):
+        at = np.flatnonzero(who == q)
+        m, up = (own[at] * much[at, None]).sum(0) / much[at].sum(), np.arange(at[-1] + 1, min(at[-1] + 1 + int(200 / BIN), len(own)))
+        up = up[much[up] > 40]
+        if len(up) > 5:  # it is the reddest of what lies above that stains, and the nearest most
+            red = np.clip((own[up] - m)[:, 0], 0, None)
+            k = np.exp(-(up - at[-1]) * BIN / 110) * red**2
+            m = m + ((own[up] * k[:, None]).sum(0) / max(k.sum(), 1e-9) - m) * .85 * float(np.clip(red.max() / .08, 0, 1))
+        t = np.interp(tall[at[0]], [12, 60], [.35, .85])
+        new[at] = even[at] * (1 - t) + m * t
+    new[who == 0] = .5 * even[who == 0] + .5 * own[who == 0]
+    new = ndimage.gaussian_filter1d(new, 1, axis=0)
+    # (a wall is as light as its beds are taken together, and each a little more or less)
+    k = np.interp(tall, [0, 60], [.8, .45])
+    lum0 = np.exp(np.log(lum[0]) * k + np.log(np.maximum(wide(lum[0][:, None], 14.)[:, 0], 1e-3)) * (1 - k))
+    col = np.exp(new)
+    out = out.copy()
+    out[0] = col / np.maximum(col @ w, 1e-3)[:, None] * lum0[:, None]
+    return out.astype(np.float32)
 
 
 def _light(h: np.ndarray, cell: float, high: float, way: float) -> tuple[np.ndarray, np.ndarray]:
@@ -219,7 +282,13 @@ def find(w, log=None) -> None:
     if c is None or c["told"] < .15:
         return
     c["colours"] = colours(c, a["ground"], a["grid"].cell, sat, *sun)
-    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
+    if c["gay"] > 0:
+        c["colours"] += (_washed(c, c["colours"]) - c["colours"]) * c["gay"]
+    if c["old"].max() > .5:  # it is all one rock, whatever bush or shade a satellite's square had in it at one height or another
+        k = (c["old"] * (c["much"] + 1e-3))[:, None]
+        for q in c["colours"]:
+            q += ((q * k).sum(0) / k.sum() - q) * c["old"][:, None]
+    w.data["column"] = dict(grid=a["grid"], sun=sun, **{k: c[k] for k in ("old", "dip", "lay", "low", "hard", "much", "told", "colours", "gay")})
     tall = (c["much"] > 40).sum() * BIN
     w.note("layers of the rock", "surveyed", "the elevation survey and Sentinel-2", f"{tall:.0f} m of beds laid back to where they formed; height alone tells {c['told']:.0%} of where cliffs stand")
     if log:
@@ -238,7 +307,7 @@ def _raw(w, g: Grid) -> np.ndarray | None:
 def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     """The pile from bottom to top as the viewer reads it at every pixel, finer than any map of the ground: how each step of it differs in colour
     from some ten metres about it (128 is not at all), and in a fourth channel how much steeper it stands (above 128). Three lines: bare rock, slopes,
-    and how the two differ at each height. A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and
+    and how the two differ at each height, with how much the rock there has no beds in its fourth channel (128 is not at all). A slope lies under what fell from the beds, so little of them shows in it. Beds thinner than the survey tells apart are made up, thick and
     thin as beds come: thin ones where the land steps down by turns, and few and thick in what stands as one great wall."""
     rng, m = np.random.default_rng(seed), c["colours"].shape[1]
     s = (np.arange(n) + .5) * m * BIN / n
@@ -246,16 +315,20 @@ def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
     soft = lambda a, k: ndimage.gaussian_filter1d(a, k, axis=0, mode="nearest")
     at = np.arange(m) * BIN + BIN / 2
     hard = np.interp(s, at, c["hard"])
-    stands = soft(hard, wide)
-    thick = np.interp(stands, np.quantile(stands, [.5, .9]) + [0, 1e-6], [1, 4.5])
+    tall = np.interp(s, at, walls(c["hard"]))
+    thick = np.interp(tall, [0, 15, 50, 110], [1, 1.7, 3.4, 8])
+    slight = np.interp(tall, [30, 100], [1, .5])  # and in one great wall they hardly differ
     u = np.cumsum(1 / thick) * m * BIN / n
     top = np.cumsum(np.exp(rng.normal(.55, .8, 4 * m)).clip(.6, 9))
     bed = np.searchsorted(top, u)
     holds = rng.standard_normal(4 * m + 1)
     own, over = holds[bed], np.clip((holds[bed + 1] - holds[bed]) / 1.6, 0, 1)  # a bed that holds throws its shade on a weaker one under it
     under = (top[bed] - u) * thick
-    shut = np.exp(-(under / .5) ** 2) * (.3 + .7 * over) + .6 * over * np.exp(-under / 1.3)
-    fine = own - soft(own, wide)
+    shut = np.exp(-(under / .5) ** 2) * (.3 + .7 * over) + .6 * over * np.exp(-under / np.minimum(.8 * thick, 2.6))
+    shut *= slight
+    fine = (own - soft(own, wide)) * slight
+    old = np.interp(s, at, c["old"]) if c.get("old") is not None else np.zeros(n)
+    fine, shut = fine * (1 - old), shut * (1 - old)
     lean = np.clip((hard - soft(hard, wide)) * 1.6 + .10 * fine - .35 * shut, -1, 1)
     out, sides = [], []
     for k, q in enumerate(c["colours"]):
@@ -263,7 +336,7 @@ def strip(c: dict, seed: int = 0, n: int = 4096) -> np.ndarray:
         d = np.exp((q - soft(q, wide)) * (1.2 - .7 * k) + ((.10 * fine - .28 * shut) * (1 - .85 * k))[:, None])
         out.append(np.column_stack([d * 128, 128 + 127 * lean * (1 - .5 * k)]))
         sides.append(soft(q, wide))
-    out.append(np.column_stack([np.exp(sides[0] - sides[1]) * 128, np.full(n, 128.)]))
+    out.append(np.column_stack([np.exp(sides[0] - sides[1]) * 128, 128 + 127 * old]))
     return np.clip(np.stack(out) + .5, 0, 255).astype(np.uint8)
 
 
@@ -282,6 +355,11 @@ def pack(w, out) -> dict | None:
 def height(c: dict, x, y, z) -> np.ndarray:
     """How high in the pile a point of the world lies."""
     return y + c["dip"][0] * x + c["dip"][1] * z + c["grid"].sample(c["lay"], x, z)
+
+
+def stands(c: dict, x, y, z) -> np.ndarray:
+    """How tall the wall is that the bed at each point belongs to: `walls`."""
+    return np.interp((height(c, x, y, z) - c["low"]) / BIN - .5, np.arange(len(c["hard"])), walls(c["hard"]))
 
 
 def rock(c: dict, x, y, z) -> tuple[np.ndarray, np.ndarray]:

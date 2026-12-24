@@ -49,13 +49,13 @@ const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'],
 /** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
 const LEAF: Record<string, [string, [number, number, number], number, number]> = { mild: ['privet', [0.056, 0.1055, 0.0296], 0.034, 2], warm: ['orange jasmine', [0.0353, 0.1081, 0.0303], 0.036, 2], hard: ['yew', [0.0296, 0.0802, 0.0232], 0.022, 3] };
 type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
-export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** metres of each, by the map and by custom */ told: number; made: number }
+export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** each run of what one can't see over or hardly, and how high it is */ screens: [number[][], number][]; /** metres of each, by the map and by custom */ told: number; made: number }
 
 interface Side { x: number; z: number; ex: number; ez: number; who: number }
 
 /** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there; `bare`: streets without a kerb. */
 export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad, bare: Way[]): Fronts {
-  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' ? undefined : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
+  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' || plot.old ? undefined : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' && !plot.old ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
   const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
 
   // ---- how each is built, along points a step apart
@@ -105,8 +105,10 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       for (const s of [1, -1]) quad([w[0] * s, 0, w[1] * s], [[-1, low - 0.05], [-1, up + 0.02], [1, up + 0.02], [1, low - 0.05]].map(([e, y]) => { const c = at(i, 0.03 * s, y); return [c[0] + u[0] * 0.03 * (e + 1), c[1], c[2] + u[1] * 0.03 * (e + 1)]; }), DRY, METAL, col, 0);
     }
   };
+  const screens: Fronts['screens'] = [];
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
+    if (style !== 'open') screens.push([p, up]);
     const pick = (l: string[]): string => l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
     if (style === 'both' && LANES[cc]) wall(p, 0.4, 0.13, STONE, tone(pick(BLOCKS)), 10, true);
     else if (style === 'both' && lanes) wall(p, 0.5, 0.2, PLASTER, tone(pick(RENDER)), 0, true);
@@ -182,11 +184,12 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     const trade = new Filed<[number, number]>(32), stand = new Filed<[number, number]>(8);
     for (const q of plot.map.place ?? []) if (q.kind === 1) trade.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
     for (const q of plot.map.infrastructure ?? []) if (q.kind === 1) stand.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
+    const within = (p: ArrayLike<number>, x: number, z: number): boolean => { let odd = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if (p[i + 1] > z !== p[j + 1] > z && x < ((p[j] - p[i]) * (z - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) odd = !odd; return odd; };
     const busy = (p: ArrayLike<number>): boolean => {
       let x = 0, z = 0, near = 0;
       const n = p.length / 2;
       for (let i = 0; i < p.length; i += 2) { x += p[i] / n; z += p[i + 1] / n; }
-      for (const [a, b] of trade.near(x, z, 32)) { const d = Math.hypot(a - x, b - z); if (d < (lanes ? 6 : 9)) return true; if (d < 32) near++; }
+      for (const [a, b] of trade.near(x, z, 32)) { const d = Math.hypot(a - x, b - z); if (d < (lanes ? 6 : 9) || (lanes && within(p, a, b))) return true; if (d < 32) near++; }
       return near > (lanes ? 9 : 3);
     };
     for (const s of plot.map.building ?? []) {
@@ -223,7 +226,9 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
           const t = k / m, at = (e: number): number => P[o + e] * (1 - t) + P[q + e] * t, u = at(2), v = at(3), c = Math.hypot(u, v) || 1, w = at(4) + 0.24, x = at(0) + (u / c) * w, z = at(1) + (v / c) * w;
           if (P[o + 7] > 0.5 || P[o + 4] < 0.6 || Math.max(Math.abs(x), Math.abs(z)) > REACH) { l.push({ x, z, u: u / c, v: v / c, who: -2, far: 0 }); continue; }
           const [who, far] = ray(x, z, u / c, v / c, 19);
-          l.push({ x, z, u: u / c, v: v / c, who, far });
+          let over = false; // (from an island in the road one looks at the houses beyond it)
+          for (let s = 1; s < far && !over; s += 1.5) over = field.read(x + (u / c) * s, z + (v / c) * s) < -0.3;
+          l.push({ x, z, u: u / c, v: v / c, who: over ? -2 : who, far: over ? 0 : far });
         }
       }
       lined.push(l);
@@ -287,5 +292,5 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       }
     }
   }
-  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), ...out };
+  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), screens, ...out };
 }

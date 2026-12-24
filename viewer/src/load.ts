@@ -112,6 +112,10 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** flags on their poles (photocopy/flags.py) */
+  flags?: import('./flags').FlagRow[];
+  /** the houses past the near mile, as blocks (afield.ts) */
+  afield?: string;
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
   /** the moving water of fountains (photocopy/fountains.py) */
@@ -145,6 +149,8 @@ export interface WorldDoc {
   /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
   bays?: [number, number, number, 1 | -1][];
   ocean: { level: number } | null;
+  /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
+  armour?: number[];
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
   streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** a private one */ v?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
@@ -240,7 +246,11 @@ export class Source {
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {
-    return createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    if (!packed[name]?.endsWith('#half')) return im;
+    const large = await createImageBitmap(im, { resizeWidth: im.width * 2, resizeHeight: im.height * 2, resizeQuality: 'medium' }); // (whoever asks counts on its full size: draft/shelf.ts)
+    im.close();
+    return large;
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {

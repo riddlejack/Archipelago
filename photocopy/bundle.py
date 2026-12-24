@@ -8,11 +8,12 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
+import cv2
 import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -47,6 +48,16 @@ class Writer:
         return f.name
 
 
+WALLS = .9  # of the light of the sky that a wall of rock takes from the ground at its foot, how much it throws back there
+
+
+def _walled(w: World, r: int) -> np.ndarray | None:
+    """How much light the walls of a gorge throw on its floor, as a share of the open sky's: the sun reaches them higher up. None where no ground lies so deep."""
+    g = w.grids[r]
+    deep = 1 - surface.sky_view(w.ground[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.zeros(1)
+    return WALLS * np.maximum(deep - .25, 0) if deep.max() > .45 else None
+
+
 def _colour(w: World, W: Writer, r: int) -> str:
     c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1:
@@ -55,6 +66,11 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = surface.sharper(c, w.data["aerial_round"], w.grids[r].cell)
     if r < 2:
         c = surface.earthly(c, w.data["classes"][r])
+    if r < 2 and (seen := w.data.get("rock_seen")) is not None and (walls := _walled(w, r)) is not None:  # what falls there has the colour of the rock
+        dye = np.asarray(seen, np.float32) / max(float(np.dot(seen, (.2126, .7152, .0722))), 1e-3)
+        floor_ = np.hypot(*np.gradient(w.ground[r], w.grids[r].cell)) < .6  # not the walls themselves, which have that colour already
+        walls, n = cv2.GaussianBlur((walls * floor_).astype(np.float32), (0, 0), 1), c.shape[0] // walls.shape[0]
+        c = c * (1 + np.kron(walls, np.ones((n, n), np.float32))[..., None] * (np.clip(dye, .4, 1.8) - 1) * .7).astype(np.float32)
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 
@@ -121,7 +137,6 @@ def srgb8(lin: np.ndarray) -> np.ndarray:
 
 def _marks(w: World, n: int = 4096) -> np.ndarray:
     """Painted lines on the near ring as seen from afar: red channel white paint, green channel yellow."""
-    import cv2
     g = Grid(w.grids[0].half, n, w.grids[0].cx, w.grids[0].cz)
     white, yellow = np.zeros((n, n), np.uint8), np.zeros((n, n), np.uint8)
     F = 16  # sub-pixel bits for cv2
@@ -267,12 +282,12 @@ def _houses(W: Writer, m: dict) -> dict:
     np.maximum.at(hi, b, P)
     step = np.maximum((hi - lo).max(1) / 65535, 0.002)
     q = np.round((P - lo[b]) / step[b, None]).astype(np.uint16)
-    return dict(vertices=len(P), triangles=len(m["index"]), count=count, walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
+    return dict(vertices=len(P), triangles=len(m["index"]), count=len(m["spans"]), walls=len(m["rows"]), lo=P.min(0).tolist(), hi=P.max(0).tolist(),
                 position=W.bin("b_pos", q.T), origin=W.bin("b_org", np.column_stack([lo, step]).astype(np.float32)), normal=W.bin("b_nor", np.round(m["normal"] * 127).astype(np.int8)),
                 uv=W.bin("b_uv", np.round(m["uv"] * 100).clip(0, 65535).astype(np.uint16).T), kind=W.bin("b_kind", m["kind"]), index=W.bin("b_idx", m["index"].astype(np.uint32)),
                 building=W.bin("b_id", b.astype(np.uint16)), row=W.bin("b_row", m["row"].astype(np.uint32)), rows=W.bin("b_rows", _near(m["rows"], (2, 3, 4, 14, 15))),
                 facts=W.bin("b_facts", m["facts"]), stride=m["facts"].shape[1], spans=W.bin("b_spans", _near(np.array([[s[1], s[2], *s[3:]] for s in m["spans"]]))),
-                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
+                shops=m.get("shops") or [], shop_row=m.get("shop_row", 0), **(dict(flanks=W.bin("b_flanks", m["flanks"].astype(np.uint16))) if len(m["facts"]) > len(m["spans"]) else {}), **(dict(items=W.bin("b_items", m["items"])) if len(m.get("items", ())) else {}))
 
 
 def lends(w: World, photos: list) -> None:
@@ -309,6 +324,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     for r, g in enumerate(w.grids):
         c, k = w.data["colours"][r], w.data["classes"][r]
         sky = surface.sky_view(w.top[r], g.cell, 80 if r == 0 else 40 * g.cell) if r < 2 else np.ones((g.n, g.n))
+        if (walls := _walled(w, r)) is not None:
+            sky = np.minimum(sky + walls, 1)
         rings.append(dict(half=g.half, cx=round(g.cx, 3), cz=round(g.cz, 3), cell=g.cell, height=W.u16(f"height{r}", w.data.get("under", {}).get(r, w.ground[r]), g.cell / 100 if r else 0),
                           colour=_colour(w, W, r), classes=dict(file=W.bin(f"class{r}", k), n=k.shape[0]),
                           sky=W.image(f"sky{r}", (np.clip(sky, 0, 1) * 255).astype(np.uint8), 80) if r < 2 else None))
@@ -363,6 +380,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if wm:
         doc["water"] = wm
         calm.lay(w, doc)
+    if held := armour.pack(w):
+        doc["armour"] = held
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
@@ -382,6 +401,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
+    if up := [*flags.flown(w), *things.flags(w)]:
+        doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
     if w.data.get("fountains"):
         doc["fountains"] = w.data["fountains"]
     doc["photos"] = photos or []

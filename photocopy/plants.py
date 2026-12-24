@@ -237,7 +237,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
-        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None,
                         name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 
@@ -385,7 +385,8 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     edge = None
     if pools and kind != "desert" and abs(lat) < 68:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
-        walled = w.data.get("held")  # a river held level through a town stands against walls, and nothing roots at their feet
+        # a river held level through a town stands against walls, and nothing roots at their feet; nor do cattails stand in a tide
+        walled = w.data.get("held") or (w.data.get("tidal") and not fresh)
         edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
@@ -430,6 +431,7 @@ def ground(w) -> tuple[np.ndarray, int]:
         n = int(((out > 0) & (out >= ndimage.maximum_filter(out, 3))).sum())
     cut = [(f.geom, 1) for f in w.data.get("near", {}).get("land_use", []) + w.data.get("near", {}).get("land", [])
            if (f.props.get("class") or f.props.get("subtype")) in MOWN_USE and f.geom.geom_type in ("Polygon", "MultiPolygon")]
+    cut += [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] == "grass"]  # and a lawn that somebody told of
     if cut:
         out[(rasterize(cut, g) > 0) & (out < 60)] = 254
     foot = [(p.buffer(.7), 1) for p, _, near in w.data.get("footprints", []) if near]
@@ -441,6 +443,8 @@ def ground(w) -> tuple[np.ndarray, int]:
         town = ndimage.uniform_filter(built.astype(np.float32), max(3, round(90 / g.cell))) > .14
         out[town & (ndimage.distance_transform_edt(~built) * g.cell < 22) & (out < 60)] = 254
         out[built] = 255
+    if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel")]:
+        out[(rasterize(trodden, g) > 0) & (out < 60)] = 255  # somebody has seen it bare
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n
@@ -558,7 +562,17 @@ def bared(w) -> None:
     near = np.arange(n) * g.n // n
     cover = .4
     fade = on * np.clip((300 - np.hypot(*g.centres())[np.ix_(near, near)]) / 160, 0, 1)
-    dry = np.clip((c[..., 0] / np.maximum(c[..., 1], 1e-3) - .92) / .15, 0, 1)  # green ground is turf, and no soil shows
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
+    # Where the picture is fine enough to part a bush from the soil beside it, the bush is taken out whole: ours stand elsewhere, and would leave a green
+    # stain on bare earth. What soil shows within a few paces is laid in its place; where hardly any does it is a green place, and stays one.
+    soil, wide = np.clip((red - 1.0) / .12, 0, 1).astype(np.float32), 3 * n / (2 * g.half)
+    share = ndimage.gaussian_filter(soil, wide)
+    parted = fade * np.clip((share - .15) / .2, 0, 1)
+    gone = (1 - soil) * parted
+    for i in range(3):
+        c[..., i] += gone * (ndimage.gaussian_filter(c[..., i] * soil, wide) / np.maximum(share, 1e-3) - c[..., i])
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
+    dry = np.clip((red - .92) / .15, 0, 1) * (1 - .7 * parted * np.clip((1 - share) / .25, 0, 1))  # green ground is turf, and no soil shows
     for i, bush in enumerate((.52, .60, .68)):
         c[..., i] *= 1 + fade * dry * ((1 - cover * bush) / (1 - cover) - 1)
 

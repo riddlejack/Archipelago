@@ -1,6 +1,6 @@
 # What stands in the shop windows
 
-`viewer/public/goods/` holds one picture for each kind of shop (bakery, bar, books, butcher, chemist, clothes, electric, fabrics, florist,
+`viewer/public/goods/` holds one picture for each kind of shop (bakery, bar, books, butcher, chemist, clothes, electric, fabrics, fish, florist,
 general, grocer, hardware, jewels, luggage, shoes, toys), 50 to 200 KB each. A world loads only those it has shops for. On each picture are
 
 - the **front row**: what stands right behind the pane, 2.4 m of it. Low things (up to 0.6 m) and tall ones (up to 1.2 m) are apart,
@@ -35,6 +35,7 @@ python library/make/goods/pack.py /tmp/shots viewer/public/goods
 | `food.py`, `dress.py`, `house.py`, `fine.py` | the panels, one function each |
 | `garden.py` | flowers petal by petal, pots and wrapped bunches; the flower shop |
 | `meat.py`, `play.py` | steaks, hams and cheese; bears, trains and boats; the butcher's and the toy shop |
+| `fish.py` | whole fish drawn from their outline and their markings, fillets, shellfish, crushed ice; the fishmonger's |
 | `again.py` | the second front rows |
 | `stage.py` | the camera (looking straight on, everything at its true size), the lamps, and depth |
 | `pack.py` | how the sheet is laid out |

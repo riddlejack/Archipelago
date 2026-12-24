@@ -108,7 +108,8 @@ def lay(w) -> dict:
     if (k == ASPHALT).any() and (ndimage.binary_dilation(k == ASPHALT, iterations=6) & (k == GRAVEL)).sum() > 200:  # (the page knows such a place by the road beside it)
         laid["verge"] = ["road-grit", "road-grit", 0., 0.]
     if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
-        laid["bank"] = ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]
+        rounded = out[GRAVEL][0] == "river-stones" and earth not in ("red-earth", "dark-grit")
+        laid["bank"] = [earth, "river-stones", .22, .35] if rounded else ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]
     return laid
 
 

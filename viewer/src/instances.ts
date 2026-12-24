@@ -2,14 +2,16 @@
 // Beside them: the glow round every lamp, the wires, and what lies flat in the road.
 import * as THREE from 'three/webgpu';
 import {
-  Fn, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, renderGroup, select, sin,
+  Fn, If, abs, atan, attribute, cameraPosition, cameraWorldMatrix, clamp, cos, cross, dFdx, dFdy, dot, exp2, float, floor, fract, int, ivec2, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, select, sin,
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { adds, solid } from './casters';
 import { lampLight, lampShape, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
 import { GLOW, type Prop } from './props';
+import type { Floor } from './floor';
 import type { Sky } from './sky';
+import { pitSoil } from './tree-pits';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -183,9 +185,13 @@ export function wires(list: Wire[], g: Glow): THREE.Mesh {
   const a = attribute('wireA', 'vec4') as N, b = attribute('wireB', 'vec4') as N, t = positionGeometry.x as N;
   const q = mix(a.xyz, b.xyz, t).sub(vec3(0, a.w.mul(4).mul(t).mul(oneMinus(t)), 0)).toVar();
   const run = b.xyz.sub(a.xyz).add(vec3(0, a.w.mul(-4).mul(oneMinus(t.mul(2))), 0)), to = cameraPosition.sub(q), d = length(to), px = d.mul(g.pixel), thick = max(b.w, px.mul(0.5)), w = thick.add(px.mul(0.6));
-  m.positionNode = q.add(normalize(cross(run, to).add(vec3(1e-5, 0, 0))).mul(w).mul(positionGeometry.y));
+  const over = normalize(cross(run, to).add(vec3(1e-5, 0, 0))).toVar();
+  m.positionNode = q.add(over.mul(w).mul(positionGeometry.y));
   const lit = g.sky.key.mul(0.005).add(g.sky.clear(vec3(0.01, 1, 0.01)).mul(0.012)), off = abs(varying(positionGeometry.y)).mul(varying(w));
-  m.colorNode = vec4(lit, clamp(varying(thick).sub(off).div(varying(px)).add(0.5), 0, 1).mul(varying(b.w.div(thick).mul(smoothstep(320, 200, d)))));
+  // close by it is round, light on top, and a thick one is a bundle: strands wound about each other
+  const near = smoothstep(1.5, 5, varying(thick).div(varying(px))), up = varying(over.y).mul(varying(positionGeometry.y)), long = varying(t.mul(length(b.xyz.sub(a.xyz)))),
+    strand = abs(fract(varying(positionGeometry.y).mul(1.4).add(long.mul(1.7))).sub(0.5)).mul(2), round = up.mul(0.5).add(0.5).pow(2).mul(3.2).add(0.35).mul(mix(float(1), strand.mul(0.9).add(0.45), smoothstep(0.012, 0.018, varying(b.w))));
+  m.colorNode = vec4(lit.mul(mix(float(1), round, near)), clamp(varying(thick).sub(off).div(varying(px)).add(0.5), 0, 1).mul(varying(b.w.div(thick).mul(smoothstep(320, 200, d)))));
   const mesh = still(geo, m);
   mesh.renderOrder = 5;
   return mesh;
@@ -215,7 +221,7 @@ function casting(p: N, cc: string): N {
 }
 
 /** What lies flat in the street: covers, drains, and the squares that trees stand in. */
-export function plates(list: Plate[], cc: string): THREE.Mesh {
+export function plates(list: Plate[], cc: string, lying: Floor | null = null): THREE.Mesh {
   const geo = quad(list.length, { at: [list.flatMap((h) => [h.x, h.y, h.z, h.yaw]), 4], lie: [list.flatMap((h) => [h.nx, h.nz, h.kind, h.seed]), 4] });
   geo.setIndex([0, 2, 1, 0, 3, 2]); // face up
   const m = new THREE.MeshStandardNodeMaterial({ alphaTest: 0.5 }), grille = STUDS.has(cc) ? [0.46, 0.29] : [0.25, 0.25], oblong = OBLONG.has(cc), filled = FILLED.has(cc);
@@ -231,23 +237,38 @@ export function plates(list: Plate[], cc: string): THREE.Mesh {
   const slotAt = (q: N): N => smoothstep(0.30, 0.22, abs(fract(q.x.div(0.046)).sub(0.5))).mul(step(abs(q.x), grille[0] - 0.045)).mul(step(abs(q.y), grille[1] - 0.045)).mul(step(0.014, abs(abs(q.y).sub(grille[1] > 0.27 ? 0.085 : 0))));
   const close = smoothstep(16, 5, length(cameraPosition.sub(varying(w)))) as N, high = (q: N): N => mix(casting(q, cc), oneMinus(slotAt(q)), grate), e = 0.0022, up = high(p) as N;
   const lean = vec2(high(p.add(vec2(e, 0))).sub(high(p.sub(vec2(e, 0)))), high(p.add(vec2(0, e))).sub(high(p.sub(vec2(0, e))))).div(e * 2).mul(0.0035).mul(close).mul(oneMinus(pit)).mul(max(lid, grate)), c1 = varying(cs), s1 = varying(sn);
-  m.normalNode = transformNormalToView(normalize(varying(n).sub(vec3(c1, 0, s1.negate()).mul(lean.x)).sub(vec3(s1, 0, c1).mul(lean.y))));
+  // (worked out with the colour, which has the earth of a tree's square at hand)
+  const pLean = property('vec2', 'plateLean') as N, pRough = property('float', 'plateRough') as N, pShade = property('vec3', 'plateShade') as N;
+  m.normalNode = transformNormalToView(normalize(varying(n).sub(vec3(c1, 0, s1.negate()).mul(lean.x)).sub(vec3(s1, 0, c1).mul(lean.y)).add(vec3(pLean.x, 0, pLean.y))));
   const rust = texture(noiseTexture(), p.div(0.7).add(seed.mul(11))) as N, worn = mix(vec3(0.085, 0.080, 0.074), vec3(0.075, 0.052, 0.036), smoothstep(0.45, 0.75, rust.r).mul(0.7)), low = vec3(0.026, 0.023, 0.020).add(rust.g.mul(0.02));
   const poured = vec3(0.20, 0.19, 0.17).mul(rust.b.mul(0.4).add(0.75)), cover = mix(filled ? mix(poured, low, step(0.302, r)) : low, worn, up);
   const slot = slotAt(p);
-  // trodden soil with last year's leaves in it, edged with stone; or rings of iron bars with soil between them and round the trunk
-  const hx = mix(float(0.64), float(1.05), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), hy = mix(float(0.64), float(0.62), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), edge = max(abs(p.x).sub(hx), abs(p.y).sub(hy)).negate(), fine = texture(noiseTexture(), p.div(0.9).add(seed.mul(7))), wide = texture(noiseTexture(), p.div(3.1).add(seed.mul(3)));
-  const soil = mix(vec3(0.050, 0.037, 0.025), vec3(0.115, 0.088, 0.060), fine.g.mul(0.6).add(wide.r.mul(0.4))).add(vec3(0.10, 0.070, 0.028).mul(smoothstep(0.72, 0.80, fine.b))).mul(mix(float(1), float(0.55), smoothstep(0.45, 0.15, r)));
+  // trodden soil with leaves on it, edged with stone; or rings of iron bars with soil between them and round the trunk
+  const hx = mix(float(0.64), float(1.05), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), hy = mix(float(0.64), float(0.62), pit.mul(oneMinus(step(0.5, abs(kind.sub(3)))))), edge = max(abs(p.x).sub(hx), abs(p.y).sub(hy)).negate(), fine = texture(noiseTexture(), p.div(0.9).add(seed.mul(7)));
   const setts = vec3(0.24, 0.235, 0.22).mul(fine.r.mul(0.5).add(0.7)).mul(mix(float(0.35), float(1), smoothstep(0.0, 0.012, min(edge, abs(edge.sub(0.095)))))), kerbed = step(edge, 0.095);
   const bars = step(0.42, fract(r.div(0.062))).mul(step(0.25, r)), spokes = step(abs(fract(atan(p.y, p.x).div(6.2832).mul(8)).sub(0.5)), float(0.035).div(r.max(0.1))).mul(step(0.23, r)), rimmed = max(step(edge, 0.05), step(abs(r.sub(0.24)), 0.018)), metal = clamp(max(max(bars, spokes), rimmed), 0, 1);
-  const square = mix(mix(soil, setts, kerbed), mix(soil.mul(0.45), vec3(0.060, 0.056, 0.052), metal), iron);
   // round it the tar that was cut to set it, filled again in a ring or a square, black at first
-  const luck = fract(seed.mul(7.31)) as N, far = select(fract(seed.mul(23.7)).lessThan(0.4), max(abs(p.x), abs(p.y)).add(0.03), r) as N;
-  const ring = step(far, luck.mul(0.24).add(0.32).add(rust.g.sub(0.5).mul(0.02))), tar = mix(vec3(0.030), vec3(0.085, 0.083, 0.080), fract(seed.mul(3.7))).mul(texture(noiseTexture(), p.div(0.11)).b.mul(0.5).add(0.75)) as N;
-  const shade = vec4(mix(mix(mix(tar, cover, lid), mix(worn, vec3(0.003), slot), grate).mul(seed.mul(0.4).add(0.8)), square, pit), select(grate.greaterThan(0.5), float(1), max(lid, ring))) as N;
-  m.colorNode = shade;
-  m.emissiveNode = shade.rgb.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
-  m.roughnessNode = mix(mix(float(0.88), float(0.42), up.mul(max(lid, grate))), mix(float(0.95), float(0.6), metal.mul(iron)), pit);
+  // (one in three stands in the road's own tar, and has only a seam of dirt round it; what was broken out by hand is no circle)
+  const luck = fract(seed.mul(7.31)) as N, sawn = step(fract(seed.mul(23.7)), 0.3) as N, spread = smoothstep(0.33, 1, luck).mul(0.26).add(0.335) as N;
+  const far = mix(r.add(texture(noiseTexture(), p.div(1.7).add(seed.mul(5))).g.sub(0.5).mul(0.22).mul(smoothstep(0.35, 0.5, spread))), /* its corners never sharp */ abs(vec2(p.x, p.y.mul(luck.mul(0.5).add(0.85)))).pow(6).dot(vec2(1)).pow(1 / 6).add(0.03), sawn) as N;
+  const ring = step(far, spread.add(rust.g.sub(0.5).mul(0.03))), rimmed_ = smoothstep(0.02, 0.004, spread.sub(far)).mul(0.6).add(smoothstep(0.375, 0.345, r).mul(0.5)).min(0.8), tar = mix(float(1), float(0.45), rimmed_).mul(mix(vec3(0.062), vec3(0.135, 0.132, 0.125), sqrt(fract(seed.mul(3.7)))).mul(texture(noiseTexture(), p.div(0.05)).b.mul(0.5).add(0.75)).mul(rust.b.mul(0.5).add(0.75))) as N;
+  m.colorNode = Fn(() => {
+    pLean.assign(vec2(0));
+    const earth = oneMinus(mix(kerbed, metal, iron)).toVar(); // out here, since the metal of the grate is asked for once more below
+    pRough.assign(mix(float(0.88), float(0.42), up.mul(max(lid, grate))));
+    const col = mix(mix(tar, cover, lid), mix(worn, vec3(0.003), slot), grate).mul(seed.mul(0.4).add(0.8)).toVar();
+    const w = positionWorld.toVar(), gx = dFdx(w).xz.toVar(), gy = dFdy(w).xz.toVar();
+    If(pit.greaterThan(0.5), () => {
+      const s = pitSoil(lying, p, w.xz, gx, gy, normalize(w.sub(cameraPosition)), seed);
+      col.assign(mix(mix(setts, vec3(0.060, 0.056, 0.052), iron), s.col.mul(mix(float(1), float(0.45), iron)), earth));
+      pLean.assign(s.lean.mul(earth).mul(mix(float(1), float(0.4), iron)));
+      pRough.assign(mix(mix(float(0.95), float(0.6), iron), s.rough, earth));
+    });
+    pShade.assign(col);
+    return vec4(col, select(grate.greaterThan(0.5), float(1), max(lid, ring)));
+  })();
+  m.emissiveNode = pShade.mul(lampLight(positionWorld).add(thrownLight(positionWorld, vec3(0, 1, 0), float(0))));
+  m.roughnessNode = pRough;
   m.metalnessNode = mix(up.mul(0.5).mul(max(lid, grate)), metal.mul(iron).mul(0.35), pit);
   const mesh = still(geo, m);
   mesh.receiveShadow = true;

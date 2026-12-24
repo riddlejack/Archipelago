@@ -5,7 +5,7 @@
   "within": 200,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.8853, -87.62068], "bearing": 18, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.8853, -87.62068], "bearing": 18, "when": "2025-09-10T11:00"},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Aqua_(skyscraper)", "for": "height, 82 floors, slabs that reach out as far as 3.7 m"},
     {"url": "https://www.flickr.com/search/?text=aqua%20tower%20chicago&license=1%2C2%2C4%2C5%2C9%2C10", "for": "how the slabs swell and where the glass lies bare"},

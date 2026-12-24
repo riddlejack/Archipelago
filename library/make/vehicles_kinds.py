@@ -417,8 +417,10 @@ def emblem(k, y, r, form="disc", rear=False, mat="chrome"):
     elif form == "hex":
         out = poly([(np.cos(t) * r, np.sin(t) * r * .9) for t in np.arange(6) * np.pi / 3], .003); parts = [(out - out.offset(-r * .24, RND, quality=12), .007)]
     else:
-        parts = [(CS.circle(r, 24), .003), (CS.circle(r, 24) - CS.circle(r * .78, 20), .007)]
-    return [(c.extrude(h + .012).translate((0, 0, -.012)).rotate((-lean, 0, 0)).rotate((0, 180 if rear else 0, 0)).translate((0, y, s * z)), mat, True, NEAR) for c, h in parts]
+        # dark enamel in a bright ring with a bar across: a whole disc of chrome mirrors the sky, and shines like a lamp
+        inner = CS.circle(r * .8, 20)
+        parts = [(inner, .003, "gloss"), (CS.circle(r, 24) - inner, .007), (CS.square((r * 1.7, r * .26), True) ^ inner, .005)]
+    return [(c.extrude(h + .012).translate((0, 0, -.012)).rotate((-lean, 0, 0)).rotate((0, 180 if rear else 0, 0)).translate((0, y, s * z)), m[0] if m else mat, True, NEAR) for c, h, *m in parts]
 
 
 STROKES = dict(E="lbmt", F="lmt", H="lrm", I="l", L="lb", T="ct", U="lrb", N="lrt", O="lrtb", C="ltb")

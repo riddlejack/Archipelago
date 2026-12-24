@@ -1,6 +1,7 @@
 // Life on the street: works out where cars stand and drive and where people walk, and has them drawn. What happens depends
 // on the time it is given and nothing else, so that a still or a film comes out the same twice.
 import * as THREE from 'three/webgpu';
+import { atOnce, breath, inSpells } from './breath';
 import { Cars, type CarAt, type CarKind } from './cars';
 import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
@@ -153,8 +154,11 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(doc, roads, terrain, plan, (x, z) => water?.near0?.wet(x, z) ?? false, steps);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false);
+    await breath();
+    await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
+    await breath();
     s.decks = roads.decks;
     s.roads = roads;
     const pick = picker(doc), rails = doc.trams?.tracks.length ? ((walls = wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z))), new Trams(doc, sky, roads, (x, z, by) => s.footing(x, z, by), walls, [...doc.photos.map((p): [number, number] => [p.pose.position[0], p.pose.position[2]]), ...(doc.stands ?? []).map(([x, z]): [number, number] => [x, z]), [0, 0]])) : null, room = parking(roads, terrain, pick).filter((p) => !rails?.fouls(p.x, p.z, p.wid)), hired = stations(doc, roads, room), slots = room.filter((p) => !hired.gone.has(p)), rows = new Rows(cc, roads, terrain, plan), bikes = rows.taken(slots);
@@ -170,6 +174,7 @@ export class Street {
     const off = kept(doc), first = arrival(doc);
     s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
     s.start();
+    await breath();
     if (rails) {
       s.group.add((s.trams = rails).group);
       s.track();
@@ -179,6 +184,7 @@ export class Street {
     const bays = parked(doc.bays ?? [], pick, byHour([0.1, 0.1, 0.1, 0.1, 0.1, 0.12, 0.2, 0.4, 0.6, 0.7, 0.72, 0.72, 0.72, 0.72, 0.7, 0.66, 0.6, 0.5, 0.42, 0.35, 0.28, 0.2, 0.15, 0.12], hour));
     if (s.traffic.cars.length || slots.length || bays.length || doc.elevated) walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z));
     overhead();
+    await breath();
     if (s.traffic.cars.length || slots.length || bays.length) {
       const cars = (s.cars = await Cars.load(sky, doc, (walls ??= wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)))));
       s.group.add(cars.group);
@@ -198,7 +204,9 @@ export class Street {
         s.settle(c);
         standing.push(c);
       }
+      await breath();
       cars.setParked(standing);
+      await breath();
       s.parked = standing;
       await cars.ready([...standing, ...s.traffic.cars as { kind: CarKind; seed: number }[]]);
       if (kerbside) s.notes.push({ part: 'parked cars', how: 'invented', source: 'Photocopy', detail: `${kerbside} in the bays each street has room for, as the country parks, clear of junctions, crossings, hydrants and stops` });
@@ -207,6 +215,7 @@ export class Street {
     if (doc.boats) s.group.add((s.boats = new Boats(doc.boats, water, hour)).group);
     const kit = s.traffic.riders.length || s.boats?.list.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
     if (kit && worn.some((w) => /vestment|bishop|choir/.test(w))) await loadRobes();
+    await breath();
     if (kit) {
       s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
       s.people.ground = (x, z) => s.ground(x, z, false);
@@ -218,6 +227,7 @@ export class Street {
     if (kit && s.walkers.list.length + s.walkers.standing.length) {
       s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${s.walkers.list.reduce((n, w) => n + w.size, 0) + s.walkers.standing.length} on pavements and paths, as many as the hour and what is round them suggest` });
     }
+    await breath();
     const trunks: [number, number][] = [], low: [number, number, number][] = [], ring = doc.rings[0];
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) {
       const [x, , z, h, crown] = trees.data.subarray(i, i + 5);
@@ -232,9 +242,12 @@ export class Street {
       setSheen(all);
     };
     throw_();
+    await breath();
     if (doc.screens?.length) s.told = () => { throw_(); s.lit = -1; s.lamps(); };
-    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1 }, sky, roads, walks, plan, trunks, slots, rows, bikes, hired.list)), n = f.count;
+    const f = (s.furniture = new Furniture(doc, { height: (x, z) => s.ground(x, z, true), classAt: (x, z) => terrain.classAt(x, z), lift: (x, z) => s.lift(x, z), under: (x, z) => (roads.decks.height(x, z) ?? -1e9) - terrain.height(x, z) > 1.1, lying: terrain.lying }, sky, roads, walks, plan)), n = f.count;
+    await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
+    await breath();
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...steps], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
@@ -248,9 +261,11 @@ export class Street {
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
     }
+    await breath();
     const crush = doc.folk?.crush ?? [], bid = doc.folk?.throngs ?? [];
     if ((bid.length || crush.some((c) => c.stand > 0)) && s.people && s.site) {
-      s.throng = new Throng(bid, s.people, s.site, hour, sky.sun, crush, walks.walks);
+      s.throng = new Throng(bid, s.people, s.site, sky.sun);
+      await inSpells(s.throng.gather(hour, crush, walks.walks));
       s.among();
       s.group.add(s.throng.group);
       if (s.throng.bidden) s.notes.push({ part: 'a full square', how: 'invented', source: 'Photocopy', detail: `${s.throng.bidden} people find room for ${bid.map((q) => q.name).join(', ')}; the chairs, the barriers and who stands where are made up` });
@@ -332,7 +347,14 @@ export class Street {
 
   /** Step the street up to a time. The same time finds the same street, whatever was asked for before: it begins at nought in
    *  the first minutes, and later on, for a page left alone and come back to, at the last full minute. */
-  private reach(time: number): void {
+  private reach(time: number): void { atOnce(this.going(time)); }
+  /** The same for a frame to come, in spells (breath.ts). */
+  *steps(camera: THREE.PerspectiveCamera, time: number): Generator<void, void> {
+    if (!this.cars && !this.people && !this.trams) return;
+    this.hush(camera.position);
+    yield* this.going(time);
+  }
+  private *going(time: number): Generator<void, void> {
     const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
     if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (this.again || time === this.at || Math.abs(time - this.at) > 1))) {
       if (this.k || this.stale) this.start();
@@ -356,6 +378,7 @@ export class Street {
         this.traffic.step(t);
         if (this.trams) { this.trams.step(t, this.traffic.cars, this.traffic.riders, this.traffic.feet, this.eye); this.track(); }
       }
+      yield;
     }
   }
   /** Where the visitor is who has got on a cable car (trams.ts), at a time that may not have been drawn yet. */
@@ -424,7 +447,7 @@ export class Street {
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
   awnings: Trimmings['awnings'] = () => {};
-  /** No car is drawn nearer the eye than this. */
+  /** No car's middle is drawn nearer the eye than this, and a lorry's not till all of it is as far off. */
   private readonly berth = 5;
   /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
    *  somebody only named has its street as it is, but for the lane they would be run over in. */
@@ -453,10 +476,11 @@ export class Street {
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
     this.hush(e);
+    this.glance(camera);
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth)), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         this.between(c, o, a);
         o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
         this.settle(o, aloft(c), c.y);
@@ -555,6 +579,13 @@ export class Street {
     else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
   }
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
+  /** Tell those on foot who is looked at: a little wider and further than they are drawn (crowd). */
+  private glance(camera: THREE.PerspectiveCamera): void {
+    const M = camera.matrixWorld.elements, fx = -M[8], fz = -M[10], n = Math.hypot(fx, fz), t = Math.tan((camera.fov * Math.PI) / 360), wide = Math.atan(t * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(M[9]))) + 0.35;
+    this.walkers.glance = Street.every ? null : { x: camera.position.x, z: camera.position.z, fx: fx / (n || 1), fz: fz / (n || 1), cos: wide > 1.5 || n < 0.5 ? -2 : Math.cos(wide), reach: FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / t) + 30 };
+  }
+  private static readonly every = /[?&](hold|still|walkers=all)\b/.test(location.search);
+
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
@@ -677,9 +708,9 @@ export class Street {
   }
   /** In a crowd people make room for whoever looks on among them, as for anybody else who stands there. */
   private elbow(out: PersonAt[], from: number, walking: number, e: THREE.Vector3): void {
-    // whoever stood within 2.4 m stands between 1.5 and 2.4 m off, so that nobody ends up in another; whoever sits keeps their chair
+    // whoever stood within 3.4 m stands between 2.2 and 3.4 m off, so that nobody ends up in another; whoever sits keeps their chair
     for (let i = from; i < out.length; i++) {
-      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz), sits = /^sit/.test(o.act ?? ''), ROOM = sits ? 0.8 : 2.4, NEAREST = sits ? 0.8 : 1.5;
+      const o = out[i], dx = o.x - e.x, dz = o.z - e.z, d = Math.hypot(dx, dz), sits = /^sit/.test(o.act ?? ''), ROOM = sits ? 0.8 : 3.4, NEAREST = sits ? 0.8 : 2.2;
       if (d >= ROOM || e.y < o.y - 0.3 || e.y > o.y + 2.6) continue;
       const k = (NEAREST + d * (1 - NEAREST / ROOM) - d) * smooth(2.6, 2.0, e.y - o.y), a = hash(o.seed, 99) * 6.283, ux = d > 0.05 ? dx / d : Math.sin(a), uz = d > 0.05 ? dz / d : Math.cos(a);
       this.aside({ o, free: true, up: i >= walking && this.high[i - walking], x: o.x, z: o.z, mx: ux * k, mz: uz * k }, NEAREST);

@@ -9,7 +9,8 @@ import { mulberry, noiseTexture } from './noise';
 import { FOREST, GRASS, MOWN, SCRUB, SOIL } from './plant-ground';
 import type { PlantGround } from './plant-ground';
 import { ROWS, thin, type Shared } from './plant-sward';
-import { GREEN, STRAW, withered, type TuftSheet } from './plant-tuft';
+import { GREEN, STRAW, withered } from './grass-colour';
+import { type TuftSheet } from './plant-tuft';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -99,7 +100,7 @@ function skin(S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
     P.y.addAssign(ground.groundNode(at.xz.add(F.xz)).y.sub(at.y.add(F.y)).clamp(-0.4, 0.4).mul(smoothstep(0.07, -0.1, f.y)).mul(oneMinus(down)));
     vNor.assign(normalize(X.mul(n.x).add(Y.mul(n.y)).add(Z.mul(n.z))));
     // green and withered leaves in such shares that together they are the colour that was seen here (as in plant-tuft.ts)
-    const seen = max(ground.colourNode(at.xz.sub(Z.xz.mul(1.6))), vec3(0.004)).toVar(), alive = vec3(...(GREEN as [number, number, number])), straw = vec3(...(STRAW as [number, number, number])).mul(0.85);
+    const seen = max(ground.colourNode(at.xz.sub(Z.xz.mul(1.6))), vec3(0.004)).toVar(), alive = vec3(...GREEN), straw = vec3(...STRAW).mul(0.85);
     const dry = withered(seen, alive).mul(0.75).add(0.16).toVar(), dead = smoothstep(-0.05, 0.05, dry.sub(fract(what.z.mul(7.3).add(own)))), tone = mix(float(0.75), float(1.2), fract(what.z.mul(13.7).add(own))).toVar();
     const green = alive.mul(clamp(dot(seen, vec3(0.3, 0.6, 0.1)).div(0.11), 0.7, 1.35)).mul(tone).toVar();
     const leaf = mix(green, straw.mul(tone), dead).mul(mix(float(0.55), float(1.05), smoothstep(0, 0.5, what.y)));

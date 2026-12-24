@@ -9,7 +9,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import facades, surface, water
+from . import barges, facades, surface, water
 
 TOP, FOOT = 1.25, -1.7  # metres over the sea: the made ground, and the bed under the wall
 PIECE = 24.0
@@ -27,6 +27,11 @@ def stand(w) -> None:
     """A big house whose mapped outline runs out over the water stands on made ground there, with the quay round it, and not in the water up to
     its sills. Huts and boathouses do stand over it, on their own legs."""
     waters = {r: [f for f in w.data[r].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 2000 and f.props.get("subtype") != "human_made"] for r in ("near", "mid")}
+    for r in waters:  # what is long, narrow and in the river is a barge, whatever the map calls it
+        for f in w.data[r].get("building", []):
+            if f.geom.geom_type == "Polygon" and 60 < f.geom.area < 900 and not (f.props.get("num_floors") or 0) > 2 and f.props.get("class") not in ("pier", "bridge_structure", "boathouse", "ferry_terminal") and barges.is_one(f.geom):
+                if any(q.geom.intersection(f.geom).area > .85 * f.geom.area for q in waters[r] if q.geom.intersects(f.geom)):
+                    f.props.update({"class": "houseboat", "afloat": True, "venue": barges.told({**f.props, "name": f.name})})
     houses = {f.props.get("id") or id(f): f.geom for r in ("near", "mid") for f in w.data[r].get("building", [])
               if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area >= 150 and f.props.get("class") not in ("boathouse", "houseboat", "hut", "cabin", "static_caravan", "bridge_structure")}
     if not houses:
@@ -50,6 +55,8 @@ def stand(w) -> None:
         lab, n = ndimage.label(surface.rasterize([(deck, 1)], g, all_touched=True) > 0) if g.cell > 4 else ndimage.label(surface.rasterize([(deck, 1)], g) > 0)
         if not n:
             continue
+        if g is w.grids[0]:
+            w.data["decked"] = lab > 0  # the walls round it are found with the town's others (embank.py)
         water_ = surface.rasterize([(f.geom, 1) for f in waters[r]], g) > 0
         for k, box in enumerate(ndimage.find_objects(lab)):
             q = max(3, int(16 / g.cell))

@@ -1,6 +1,8 @@
 """The kits behind the website's drafts: where one is made, and which one a spot is given."""
 import json
 
+import numpy as np
+
 from photocopy import kits, library
 
 
@@ -61,3 +63,65 @@ def test_a_kit_gets_the_library_of_today(tmp_path):
     assert kit["trees"]["library"][0]["sprays"] == library.assets()["washingtonia-robusta"]["sprays"]
     assert kit["paving"]["skins"]["list"][0]["sizes"][0]["metres"] < 99
     assert asked["lib"] == kits.stamp(tmp_path) != "old"
+
+
+def test_a_city_drives_as_the_city_whose_ward_it_is_named_after():
+    from photocopy import traffic_tables
+    said = lambda cc, rc: dict(bodies=dict(traffic_tables.traffic(cc, rc).bodies), busy=1)
+    london = dict(id="gb-london", kind="city", cc="GB", rc="GB-ENG", doc=dict(traffic=said("GB", "GB-ENG")))
+    kits._drive(london)
+    assert london["doc"]["traffic"]["busy"] == 1.9 and london["doc"]["traffic"]["bodies"]["bus"] > said("GB", "GB-ENG")["bodies"]["bus"]
+    village = dict(london, kind="country", doc=dict(traffic=said("GB", "GB-ENG")))
+    kits._drive(village)
+    assert village["doc"]["traffic"]["busy"] == 1
+
+
+def test_old_towns_come_before_the_country_round_them():
+    table = dict(step=90, north=90, west=-180, rows=[[0, 4], [0, 4]])
+    doc = dict(kits=[dict(id="in-delhi"), dict(id="in-jaipur")], old=[[1, 26.92, 75.82, 3.2]], cells=table, city=table)
+    assert kits.find(doc, 26.93, 75.83, "city")["id"] == "in-jaipur"
+    assert kits.find(doc, 26.93, 75.83)["id"] == "in-delhi"  # what grows there is the country's
+    assert kits.find(doc, 27.2, 75.83, "city")["id"] == "in-delhi"
+
+
+def test_an_old_town_has_its_houses_and_a_kit():
+    from photocopy import facades, oldtowns, vernacular
+    made = {q[0] for q in kits.places()} | {q[0] for q in kits.old_towns()}
+    for q in oldtowns.TOWNS:
+        assert q.kit in made and all(km > 0 for *_, km in q.spots), q.kit
+        if q.name:
+            la, lo, _ = q.spots[0]
+            home = vernacular.local(dict(cc=q.kit[:2].upper()), la, lo)
+            assert home.name == q.name and all(n in facades.FAMILIES for n, _ in (*home.low, *home.high)), q.kit
+        else:
+            assert q.kit in {p[0] for p in kits.places()} or q.kit in ("tz-zanzibar", "it-burano"), q.kit
+
+
+def test_halves_are_made_once_and_only_of_large_pictures(tmp_path):
+    from PIL import Image
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    rng = np.random.default_rng(1)
+    Image.fromarray(rng.integers(0, 255, (512, 256, 3), np.uint8)).save(lib / "stone_a.webp", quality=95)
+    Image.new("RGB", (64, 64)).save(lib / "brush_b.webp")
+    assert kits.halves(tmp_path) == {"whole": ["brush_b.webp"]}
+    small = tmp_path / "half" / "stone_a.webp"
+    assert Image.open(small).size == (128, 256)
+    made = small.stat().st_mtime_ns
+    (lib / "brush_b.webp").unlink()
+    assert kits.halves(tmp_path) == {"whole": []} and small.stat().st_mtime_ns == made
+    (lib / "stone_a.webp").unlink()
+    kits.halves(tmp_path)
+    assert not small.exists()
+
+
+def test_pines_and_spruces_stand_in_gardens_and_not_in_a_pavement():
+    lib = [{"look": "pine", "latin": "Pinus sylvestris"}, {"look": "lime", "latin": "Tilia cordata"}, {"look": "pine", "latin": "Pinus thunbergii"}]
+    kinds = [dict(kind=64 + i, where=w, share=s) for i, w, s in ((0, "street", .2), (1, "street", .7), (2, "street", .1), (0, "garden", 1.0))]
+    kit = {"trees": {"library": lib, "kinds": kinds}}
+    kits._pits(kit)
+    assert [(k["kind"], k["where"]) for k in kit["trees"]["kinds"]] == [(65, "street"), (66, "street"), (64, "garden")]
+    # where nothing else is planted they stay
+    only = {"trees": {"library": lib, "kinds": [dict(kind=64, where="street", share=1.0)]}}
+    kits._pits(only)
+    assert len(only["trees"]["kinds"]) == 1

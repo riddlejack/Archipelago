@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import carparks, carriage, embank, garden, lanes as strips, markings, road_tables, squares, surface
+from . import carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -63,7 +63,7 @@ UK = Habit(((SLABS, 3), (TAR, 1)), ((.245, .228, .198), (.195, .192, .184), (.21
 SOUTH = Habit(((STONE, 2), (TAR, 2), (SMALL, 1)), ((.27, .26, .25), WARM), (.40, .39, .37), wide=.8, foot=((STONE, 3), (SETTS, 1)), shared=.45, ramps=.7, mat=WHITE_MAT)
 CENTRE = Habit(((SMALL, 3), (SETTS, 1), (TAR, 1)), ((.30, .295, .28), (.27, .265, .26)), (.33, .325, .31), foot=((SETTS, 3), (STONE, 1), (SMALL, 1)), shared=.25, mat=WHITE_MAT)
 EAST = Habit(((SMALL, 2), (TAR, 2), (BLOCKS, 1)), ((.29, .28, .27), GREY), (.34, .335, .32), wide=1.1, ramps=.7, mat=GREY_MAT)
-SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.31, .27, .15)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
+SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.29, .265, .215)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
 GULF = Habit(((BLOCKS, 1),), ((.40, .35, .28), (.33, .22, .17)), (.48, .47, .44), BLACK, 1.0, .75, high=.16, ramps=.7, mat=YELLOW_MAT)
 AFRICA = Habit(((BLOCKS, 2), (CONCRETE, 1)), (WARM, (.30, .27, .24), RED), (.42, .41, .39), BLACK, 1.0, .45, wide=.9, high=.16, ramps=.25)
 SE_ASIA = Habit(((SMALL, 2), (BLOCKS, 2), (CONCRETE, 1)), ((.31, .29, .27), RED, (.30, .28, .22)), (.42, .41, .39), BLACK, 1.0, .5, wide=.9, high=.15, ramps=.5, mat=YELLOW_MAT)
@@ -713,6 +713,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             plan.rows[count] = (out * t).sum(1)  # how far a course that lies askew gets along the street in a metre of its own
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * a[:, None], (at + out * b[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
+            w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
 
@@ -767,7 +768,7 @@ def _paths(w) -> None:
         if np.quantile(lean, .8) > .14:
             out.append((s, max(surface.width_of(s) / 2, .7) + .3))
     if out:
-        _grade(w, out, 1.3)
+        _grade(w, out, 1.3, most=2.8, slopes=True)
     if flights:
         _smooth(w, [s.geom.buffer(reach + BESIDE) for s, reach in flights])
         _grade(w, flights, 1.3, beside=BESIDE)
@@ -782,11 +783,11 @@ def _smooth(w, shapes: list) -> None:
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q, 1) for q in shapes], fine["grid"]).astype(np.float32), 1.5))
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0) -> None:
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
-    `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's."""
+    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's."""
     at, up, broad = [], [], []
     for s, reach, *by in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
@@ -800,6 +801,9 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         else:
             y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
             brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
+            if slopes:  # (a wall ends after a step; a hillside goes on)
+                near, far = (np.abs(w.height(*(p + side * o).T) - w.height(*(p - side * o).T)) for o in (1, 3))
+                brink &= far < 2.2 * near
             if brink.all():
                 continue
             if brink.any():
@@ -1025,8 +1029,11 @@ def lay(w) -> None:
     """Work both out: w.data gets `kerbs`, `kerb_runs`, `paint` and the rounded `corners` that are road and not pavement."""
     w.data.pop("corners", None)
     plan = Plan(w)
+    before = w.ground[0].copy()
     level(w, plan)
+    ledge.lay(w, before)
     sections(w, plan)
+    w.data.pop("setts", None)
     w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w, plan)
@@ -1057,7 +1064,7 @@ def lay(w) -> None:
     squares.lay(w, plan.houses, trodden, tint, h.high)
     w.data["laid"] += [(g.buffer(-.75), surface.PAVING) for g, _ in trodden]  # the ground's own cells are too coarse for its edge
     w.data["walks"] = [g for g, _ in trodden]
-    w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "grass")]
+    w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass")]
     w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
     mine = {id(s) for s, _ in unkerbed(w, plan)} | {*stones(w, plan)}
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)

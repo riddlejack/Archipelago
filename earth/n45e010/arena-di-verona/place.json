@@ -1,0 +1,19 @@
+{
+  "photocopy": 1,
+  "name": "Arena di Verona",
+  "at": [45.438988, 10.994403],
+  "within": 160,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "view": {"at": [45.438319, 10.993452], "bearing": 45, "when": "2026-06-10T18:00"},
+  "sources": [
+    {"url": "https://www.openstreetmap.org/copyright", "for": "both ovals, fitted to the map's outlines within 30 cm, and how they are turned"},
+    {"url": "https://en.wikipedia.org/wiki/Verona_Arena", "for": "152 by 123 m with the lost outer ring, 72 bays, four of them standing to 31 m"},
+    {"url": "https://www.flickr.com/search/?text=arena%20di%20verona&license=4%2C5%2C9%2C10", "for": "openly licensed photos: how much stands, the orders, the colour of the stone"}
+  ],
+  "touches": [
+    {"thing": "Arena di Verona", "at": "45.438988,10.994403", "turn": 54.0, "instead": true, "why": "two storeys of 72 arches in pink and white limestone, every row of seats in use; of the outer ring only four bays are left, the Ala, three storeys high", "parts": [
+      {"is": "amphitheatre", "of": "stone", "stones": 0.9, "size": [152.4, 124.3], "arena": [75.7, 44.4], "bays": 72, "storeys": [10.6, 9.6, 8.6], "attic": 0, "arch": [3.6, 6.6], "rings": [6.8, 17, 28], "front": [196, 20], "ends": ["cut", "cut"], "inner": 19.6, "seats": 1, "gates": true, "colour": "#d3b9a6", "core": "#b9a08c", "ruin": 0.25}
+    ]}
+  ]
+}

@@ -88,7 +88,7 @@ export interface FinishSpec {
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
   /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
-  hollow?: { over(p: N, n: N, noise: N, cut?: N): N; warm: N } | null;
+  hollow?: { over(p: N, n: N, noise: N, cut?: N): N; warm: N; sky: N; ground: N } | null;
   /** The lamps nearest to the eye, for the shadows they throw: how many there are, where each stands in the world, and in `tone` its light, with w above nought for one that doesn't count. */
   lamps?: { many: N; at(i: N): N; tone(i: N): N } | null;
 }
@@ -191,6 +191,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const uOpened = uniform(0);
   const uPhase = uniform(0);
   const uGather = uniform(new Vector2(1, 1));
+  const uFull = uniform(new Vector2(1, 1));
   const uWide = uniform(new Vector2(1, 1));
 
   const u = {
@@ -240,7 +241,17 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     return q;
   };
 
-  const nearQ = material('near', vec4(metres(screenUV), 0, 0, 1));
+  // A smaller window's pixels lie between those of the frame. Whichever of them was nearest was a matter of rounding, a different one
+  // from row to row: the ground came out tilted along whole rows, and shade lay over a pavement in bars. One over the distance runs
+  // straight across anything flat, so between four of them it is exact; over an edge, where they part, one is as good as another.
+  const between = Fn(() => {
+    const p: N = screenUV.mul(uFull).sub(0.5).toVar(), i: N = (p.add(0.001) as N).floor().toVar(), f: N = (p.sub(i).clamp(0, 1) as N).toVar();
+    const one = (x: number, y: number): N => metres(i.add(vec2(x + 0.5, y + 0.5)).div(uFull)).toVar(), a: N = one(0, 0), b: N = one(1, 0), c: N = one(0, 1), d: N = one(1, 1);
+    const least: N = min(min(a, b), min(c, d)), most: N = max(max(a, b), max(c, d));
+    const even: N = float(1).div(mix(mix(float(1).div(a), float(1).div(b), f.x), mix(float(1).div(c), float(1).div(d), f.x), f.y));
+    return vec4(most.sub(least).greaterThan(least.mul(0.05)).select(a, even), 0, 0, 1);
+  });
+  const nearQ = material('near', (between as N)());
 
   // ---- the gather
   const gather = Fn(() => {
@@ -269,7 +280,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const reach: N = u.size.mul(uGather.y).mul(perPx).clamp(u.lo, u.hi).toVar();
       const reachPx: N = min(reach.div(perPx), u.size.mul(uGather.y).mul(2)).toVar();
       const noise: N = fract(interleavedGradientNoise(screenCoordinate.xy).add(uPhase)).toVar();
-      const noise2: N = fract(interleavedGradientNoise(screenCoordinate.xy.add(vec2(31, 71))).add(uPhase.mul(3))).toVar();
+      // (its x and y change places: only moved aside, it would be the first noise plus a constant)
+      const noise2: N = fract(interleavedGradientNoise(screenCoordinate.yx.add(vec2(31, 71))).add(uPhase.mul(3))).toVar();
 
       const seen: N = float(0).toVar();
       const light: N = vec3(0).toVar();
@@ -346,8 +358,9 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
               const Q: N = P.add(nrm.mul(perPx.mul(1.5).add(0.01))).add(v.mul(s.mul(s).mul(3.4))).toVar(), zq: N = max(Q.z.negate(), 1e-3);
               const q: N = vec2(Q.x.div(zq).mul(uProj.x).sub(uProj.z).mul(0.5).add(0.5), float(0.5).sub(Q.y.div(zq).mul(uProj.y).sub(uProj.w).mul(0.5)));
               const under: N = zq.sub(nearAt(q));
+              // (nothing is known of what lies beyond the picture's edge: asked there, its last row threw bars of shade over the ground)
               // (what is met farther along may be a car, metres thick; the further off it stands, the softer its shadow)
-              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
+              found.assign(max(found, under.greaterThan(perPx.mul(2).add(0.015)).and(under.lessThan(s.mul(s).mul(3.7).add(0.3))).and(abs(q.x.sub(0.5)).max(abs(q.y.sub(0.5))).lessThan(0.499)).select(float(1).sub(s.mul(s).mul(0.7)), float(0))));
             });
             cut.assign(found.mul(most));
           });
@@ -453,6 +466,8 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     for (const t of [nearT, gatherA, gatherB]) t.setSize(w, h);
     for (const t of [wideA, wideB]) t.setSize(ww, wh);
     uGather.value.set(w, h);
+    const from = depthNode.value?.image as { width?: number; height?: number } | undefined;
+    uFull.value.set(from?.width || size.x, from?.height || size.y); // (the frame may be drawn smaller than the window)
     uWide.value.set(ww, wh);
 
     state = RendererUtils.resetRendererState(renderer, state as never);
@@ -496,17 +511,27 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           }
           const g: N = sum.div(w).toVar();
           const lum: N = max(dot(was, LUMA), 1e-4).toVar();
+          // the light a white thing would send back that has all the sky and none of the sun; by night, when that is next to nothing, twice what the eye is set for
+          const ambient: N = max(exp2(u.middle).mul(2), spec.hollow ? dot(spec.hollow.sky.add(spec.hollow.ground), LUMA).mul(0.5) : float(0));
           // the surface's own colour, near enough: its hue at a middling reflectance
           const own: N = min(was.div(lum), vec3(2.5)).mul(0.32);
           const back: N = min(own.mul(g.rgb), was.mul(0.7).add(0.004));
           // occlusion keeps a coloured surface's colour: light between two reds is red
           // (a cloud of spray writes no depth: the cracks of the rock behind it are no darker for being looked for through it,
           // and as spray is far brighter than wet rock, the rock's share of the light is less again than its share of the pixel)
-          const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows);
+          const shows: N = pow(c.a.clamp(0, 1), 2.5), left: N = mix(float(1), g.a, shows).toVar();
+          // and a white one its light: what falls into the folds of a plaster cornice goes to and fro there and most of it comes out again, where a dark one
+          // swallows it (Jimenez et al., the same paper: their fit to many bounces). How white it is, is told by how bright it stands in the shade; in the sun it is not asked
+          const pale: N = lum.div(ambient).min(0.8).mul(float(1).sub(smoothstep(u.sunLum.mul(0.35), u.sunLum, lum))).mul(0.85).toVar();
+          const again: N = left.mul(left.mul(pale.mul(2.0404).sub(0.3324)).add(pale.mul(-4.7951).add(0.6417))).add(pale.mul(2.7552).add(0.6903)).mul(left);
+          left.assign(max(left, again.min(1)));
           const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
           // (a place that has lost half its sky has most of its light from walls and ground already)
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
-          c.rgb.assign(was.mul(kept).add(back.mul(shows)));
+          // a corner is never brighter than the open wall beside it, unless what stands before it sends more than that wall has: red rock glowed along every edge
+          const hid: N = left.oneMinus().toVar(), sent: N = g.rgb.div(hid.max(0.6)).toVar(), sunny: N = smoothstep(1.6, 4, dot(sent, LUMA).div(lum));
+          const most: N = mix(was, max(was, own.mul(sent)), sunny).mul(hid.mul(0.6).oneMinus());
+          c.rgb.assign(min(was.mul(kept).add(back.mul(shows)), most));
           // an eye that opened for a street in the shade holds back what stands in the sun beside it, as a phone does, or red brick there goes pink
           const over: N = u.middle.sub(uOpened).sub(w4.a).toVar();
           const stops: N = over.mul(u.local.div(uOpened.add(1))).clamp(-0.2, 0.7).add(over.add(1).min(0).mul(0.25).max(-0.8).mul(smoothstep(0.5, 2, uOpened)));

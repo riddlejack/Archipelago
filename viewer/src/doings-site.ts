@@ -23,8 +23,8 @@ const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far
 };
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
 export const kept = (doc: WorldDoc): Clear => before(doc.photos.map(({ pose: p }) => ({ x: p.position[0], z: p.position[2], yaw: p.yaw, half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 })), 15);
-/** With no photo, whoever comes is set down at the best of the place's own views (show.ts): nobody stands right before it, though people may well walk by. */
-export const arrival = (doc: WorldDoc): Clear => before(doc.photos.length ? [] : (doc.views ?? []).slice(0, 1).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 })), ELBOW);
+/** With no photo, whoever comes is set down at one of the place's own views (show.ts): nobody stands right before it, though people may well walk by. */
+export const arrival = (doc: WorldDoc): Clear => before(doc.photos.length ? [] : (doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.8 })), ELBOW);
 
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);

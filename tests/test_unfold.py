@@ -1,5 +1,6 @@
 """The photo stood up in the place: the network is played by the truth, with its scale taken away."""
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -475,3 +476,30 @@ def test_a_bush_cut_out_with_the_gate_it_stands_at_is_still_a_bush_and_says_how_
     rose = B[:, 0] > 1.5
     assert rose.any() and (B[:, 0] < -1.5).any() and B[:, 2].max() > .9
     assert B[rose, 4].min() > .2 and np.abs(B[~rose, 4]).max() < .1
+
+
+def test_a_thistle_head_with_nothing_under_it_goes_and_a_sign_on_its_hooks_stays():
+    from photocopy import unfold
+    survey, q, alpha = np.full((100, 200), 1 / 40, np.float32), np.full((100, 200), 1 / 40, np.float32), np.zeros((200, 400), np.uint8)
+    survey[:30] = 0  # sky
+    survey[85:] = 1 / 6
+    taken = np.zeros((100, 200), bool)
+    for x, y in ((30, 50), (80, 50), (130, 78), (170, 10)):  # adrift, hung from a beam, on the bank close by, against the sky
+        alpha[2 * y:2 * y + 16, 2 * x:2 * x + 16], q[y:y + 8, x:x + 8] = 255, 1 / 5
+    taken[44:47, 70:100] = True
+    got = unfold._adrift(q, alpha, survey, taken)
+    assert not got[100:116, 60:76].any()
+    assert got[100:116, 160:176].all() and got[156:172, 260:276].all() and got[20:36, 340:356].all()
+
+
+def test_a_young_wood_has_second_stems_and_brush_at_its_feet():
+    rng = np.random.default_rng(8)
+    n = 400
+    trees = np.column_stack([rng.uniform(-150, 150, n), np.zeros(n), rng.uniform(-500, -200, n), rng.uniform(4, 10, n), rng.uniform(1, 2, n), np.zeros((n, 6)), np.arange(n) % 2]).astype(np.float32)
+    grid = SimpleNamespace(n=400, rc=lambda x, z: (np.asarray(z) + 500, np.asarray(x) + 200), contains=lambda x, z: np.ones(len(x), bool))
+    wet = np.zeros((400, 400), np.uint8)
+    wet[:, 300:] = 1  # a river east of x = 100
+    world = SimpleNamespace(data=dict(water_wet=[wet]), grids=[grid], height=lambda x, z, what="top": np.zeros(np.shape(x)))
+    more = U.thicket(dict(camera=SimpleNamespace(x=0, z=0)), world, trees, ["picea-glauca", "populus-angustifolia"])
+    assert 150 < len(more) < 350 and (more[:, 11] == 1).all()  # leaf trees only
+    assert more[:, 0].max() < 101 and more[:, 3].max() < 9

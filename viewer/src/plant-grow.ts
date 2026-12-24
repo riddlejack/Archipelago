@@ -49,21 +49,21 @@ function sapling(seed: number, leaf: C3): Plant {
 }
 
 /** What has fallen, a square pace of it: dead leaves in patches, twigs lying across each other, now and then a longer branch. */
-function litter(seed: number): Plant {
+function litter(seed: number, dry = false): Plant {
   const r = mulberry(seed), g = new Plant(), lie = (d: number) => { const a = r() * 6.283, q = Math.sqrt(r()) * d; return new V(Math.cos(a) * q, 0, Math.sin(a) * q); };
-  for (let i = 0; i < 10; i++) {
-    const at = lie(0.55), a = r() * 6.283, l = 0.30 + r() * 0.22, ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0.01, Math.cos(a) * l * 0.5);
+  for (let i = 0; i < (dry ? 12 : 10); i++) { // (under brush of dry country it is finer, and bleached)
+    const at = lie(0.55), a = r() * 6.283, l = (0.30 + r() * 0.22) * (dry ? 0.75 : 1), ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0.01, Math.cos(a) * l * 0.5);
     at.y = 0.012 + i * 0.002;
     g.group(0.2 + r() * 0.8, at);
-    g.card(at, ax, w, LITTER, UP, scale([.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
+    g.card(at, ax, w, LITTER, UP, scale(dry ? [.125, .108, .086] : [.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
   }
-  for (let i = 0; i < 16; i++) {
-    const at = lie(0.6), a = r() * 6.283, l = i < 2 ? 0.5 + r() * 0.5 : 0.12 + r() * 0.3, th = i < 2 ? 0.009 : 0.003 + r() * 0.003, e = at.clone().add(new V(Math.cos(a) * l, 0, Math.sin(a) * l)), c = scale([.105, .082, .060], 0.6 + r() * 0.9);
+  for (let i = 0; i < (dry ? 6 : 16); i++) {
+    const at = lie(0.6), a = r() * 6.283, l = i < 2 ? 0.5 + r() * 0.5 : 0.12 + r() * 0.3, th = i < 2 ? 0.009 : 0.003 + r() * 0.003, e = at.clone().add(new V(Math.cos(a) * l, 0, Math.sin(a) * l)), c = scale(dry ? [.150, .134, .112] : [.105, .082, .060], 0.6 + r() * 0.9);
     at.y = th * 0.6; e.y = th * 0.6 + r() * 0.05;
-    const p = bend(r, at, e, 4, 0.05);
+    const p = bend(r, at, e, dry ? 2 : 4, 0.05);
     g.group(i < 2 ? 0.02 : r() * 0.6, at);
-    g.tube(p, th, th * 0.5, 4, c, -0.9);
-    if (l > 0.25) for (let k = 0; k < 2; k++) { const s = p[1 + k], b = a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5); g.tube([s, s.clone().add(new V(Math.cos(b) * l * 0.35, 0.015, Math.sin(b) * l * 0.35))], th * 0.6, th * 0.25, 3, c, -0.9); }
+    g.tube(p, th, th * 0.5, dry ? 3 : 4, c, -0.9);
+    if (l > 0.25 && !dry) for (let k = 0; k < 2; k++) { const s = p[1 + k], b = a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5); g.tube([s, s.clone().add(new V(Math.cos(b) * l * 0.35, 0.015, Math.sin(b) * l * 0.35))], th * 0.6, th * 0.25, 3, c, -0.9); }
   }
   return g;
 }
@@ -366,6 +366,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'stems') return ways(2, (s) => stems(s, leaf), 0.4);
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
+  if (form === 'duff') return ways(3, (s) => litter(s, true), 0.7);
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));

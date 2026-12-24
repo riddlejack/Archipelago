@@ -160,3 +160,16 @@ def test_smooth_beds_and_rough_ones_are_told_apart():
     at = lambda y: got["of"][round((y - got["foot"]) / got["step"])]
     assert at(7) > .9 and at(-3) < .6
     assert strata.rough([dict(rgb=np.full((H, W, 3), .3) * np.exp(rng.normal(0, .1, (H, W, 1))), px=px, top=12.)]) is None  # all alike: nothing to tell
+
+
+def test_a_hollow_between_beds_has_a_hard_lip_and_a_soft_floor():
+    from photocopy import strata
+    step = strata.LEDGE
+    y = np.arange(64)[:, None] * step
+    soft = -.6 * np.exp(-((y - 4) / .5) ** 2) * np.ones((1, 40))  # as photographs measure it: as round above as below
+    a = strata.undercut(strata.brinks(soft))
+    fall, rise = -np.diff(a, axis=0).min() / step, np.diff(a, axis=0).max() / step
+    assert fall > 1.8 * np.abs(np.diff(soft, axis=0)).max() / step  # in under the lip at once
+    assert rise <= .75 + 1e-6 and a.min() > -.65  # out again gently, and no deeper than it was
+    pieces = strata.broken(a, True)
+    assert np.ptp(np.argmin(pieces, axis=0)) >= 1 and abs(pieces.mean() - a.mean()) < .05  # its edge runs on in pieces, in the same place

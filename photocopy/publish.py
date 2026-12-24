@@ -3,6 +3,8 @@
     python -m photocopy publish n35w006/chefchaouen n37w123     a place, or all in a cell; and those near by that its touches reach
     python -m photocopy publish --all                           every place there is
     python -m photocopy publish --all --dry-run                 only say what would be built, and why
+    python -m photocopy publish --only n35w006/chefchaouen      that one alone, for machines that share the work between them
+    python -m photocopy publish --join FOLDER...                lay together what several machines built
     python -m photocopy publish --host r2                       hand over what lies in the folder already
 
     site-out/worlds/<id>/<key>/     a finished world, as `make` writes it, without what only its builder needs; picture.jpg in it
@@ -20,7 +22,6 @@ Nothing leaves the machine unless a host is named with --host, and its keys are 
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import math
@@ -38,7 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, atlas, earth, geo
+from . import __version__, atlas, earth, geo, squeeze
 
 ID = re.compile(r"[ns]\d\d[ew]\d\d\d/[a-z0-9]+(-[a-z0-9]+){0,9}")
 CELL = re.compile(r"[ns]\d\d[ew]\d\d\d")
@@ -66,7 +67,7 @@ def places(home: Path) -> dict[str, dict]:
     for f in sorted(home.glob("*/*/place.json")):
         i = f"{f.parent.parent.name}/{f.parent.name}"
         try:
-            out[i] = earth.kept(f.read_bytes(), f"earth/{i}/place.json")
+            out[i] = earth.listed(f.read_bytes(), f"earth/{i}/place.json")
         except (earth.Refused, OSError):  # as earth.index has it: from an older or a newer Photocopy than this
             print(f"{i}: cannot be read; left as it is", file=sys.stderr)
     return out
@@ -171,7 +172,7 @@ def ground(world: Path, doc: dict, x: float, z: float) -> float | None:
     i, j = math.floor((z - r["cz"] + r["half"]) / r["cell"]), math.floor((x - r["cx"] + r["half"]) / r["cell"])
     if not (0 <= i < n and 0 <= j < n):
         return None
-    b = np.frombuffer(gzip.decompress((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
+    b = np.frombuffer(squeeze.unpack((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
     row = ((b[i * n:i * n + j + 1] << 8) + b[n * n + i * n:n * n + i * n + j + 1]).sum() & 65535
     return float(h["min"] + row * (h["max"] - h["min"]) / 65535)
 
@@ -184,7 +185,7 @@ def _stood(world: Path, doc: dict, q: dict):
     x, z = (float(k) for k in geo.Frame(doc["anchor"]["lat"], doc["anchor"]["lon"]).xz(*v.get("at", q["at"])))
     y = ground(world, doc, x, z)
     if y is not None:
-        doc["views"] = [dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y + EYE, 2), yaw=float(v.get("bearing", 0)), pitch=3.0), *(doc.get("views") or [])]
+        doc["views"] = [dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y + v.get("up", EYE), 2), yaw=float(v.get("bearing", 0)), pitch=float(v.get("tilt", 3))), *(doc.get("views") or [])]
 
 
 def make(q: dict, home: Path, out: Path, patience: float = PATIENCE):
@@ -291,13 +292,13 @@ def pairs(review: Path, out: Path, every: dict[str, dict], home: Path) -> str | 
 
 
 def publish(names: list[str], out: Path, home: Path | None = None, all_: bool = False, jobs: int = 1, dry: bool = False, draw=picture, soft: bool = False, review: Path | None = None,
-            minutes: float = math.inf, say=print) -> dict[str, str]:
+            minutes: float = math.inf, say=print, only: bool = False) -> dict[str, str]:
     """Bring the folder up to date for these places. Returns what went wrong, by place: one that fails keeps the world it had, and never stops the rest."""
     home, began = home or earth.HOME, time.monotonic()
     every, L = places(home), listed(_read(out / LISTS[0]), str(out / LISTS[0]))
     known, made_by, lost = {q["id"]: q for q in L}, code(), gone(L, home)
     shown = homes(every)
-    todo = {i: key(every[i], home, made_by) for i in dict.fromkeys(shown[i] for i in asked(names, every, known, all_))}
+    todo = {i: key(every[i], home, made_by) for i in dict.fromkeys(shown[i] for i in asked(names, every, known, all_) if not only or i in names)}
     have = {i for i, k in todo.items() if i in known and known[i]["key"] == k and (out / known[i]["path"] / "world.json").is_file()}
     for i in sorted(lost):
         say(f"{i}: its place is gone, so its world goes too")
@@ -361,6 +362,31 @@ def publish(names: list[str], out: Path, home: Path | None = None, all_: bool = 
     keep()
     _write(out / LISTS[2], lines(earth.index(home)))
     return wrong
+
+
+def join(parts: list[Path], out: Path, home: Path | None = None, say=print):
+    """Lay together the folders that several machines made, each of other places. Of a world that two of them have, the newer one counts."""
+    home = home or earth.HOME
+    here = [out, *parts] if (out / LISTS[0]).is_file() else parts
+    known, there = {}, {}
+    for d in here:
+        rows, round_ = listed(_read(d / LISTS[0]), str(d / LISTS[0])), globe(_read(d / LISTS[1]))
+        for q in rows:
+            i = q["id"]
+            if not (d / q["path"] / "world.json").is_file() or i in known and known[i]["built"] >= q["built"]:
+                continue
+            if d != out:
+                shutil.rmtree(out / "worlds" / i, ignore_errors=True)
+                shutil.copytree(d / q["path"], out / q["path"])
+                if (d / "earth" / i).is_dir():
+                    shutil.copytree(d / "earth" / i, out / "earth" / i, dirs_exist_ok=True)
+            known[i], there[i] = {k: v for k, v in q.items() if k != "was"}, round_[i]
+        if d != out and (d / FILES).is_dir():  # named by what is in them, so one that is there is the same
+            shutil.copytree(d / FILES, out / FILES, dirs_exist_ok=True)
+    _write(out / LISTS[1], json.dumps(dict(atlas=1, title=None, worlds=[there[i] for i in sorted(there)]), ensure_ascii=False))
+    _write(out / LISTS[0], lines([known[i] for i in sorted(known)]))
+    _write(out / LISTS[2], lines(earth.index(home)))
+    say(f"{len(known)} worlds in {out}, {sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) / 1e6:.0f} MB")
 
 
 # ------------------------------------------------------------------------------------------------ hosts
@@ -504,6 +530,8 @@ def register(sub):
     q = sub.add_parser("publish", help="build the finished worlds of the shared world's places into one folder for a web host")
     q.add_argument("what", nargs="*", metavar="CELL_OR_ID", help="places that have changed: n35w006/chefchaouen, or all in a cell, n35w006. Those near by that they reach are looked at too")
     q.add_argument("--all", action="store_true", help="every place in earth/")
+    q.add_argument("--only", action="store_true", help="those named and none near by")
+    q.add_argument("--join", type=Path, nargs="+", metavar="FOLDER", help="lay together what other machines built, into --out")
     q.add_argument("--out", type=Path, default=Path("site-out"))
     q.add_argument("--jobs", type=int, default=1, help="how many to build at once; each takes 2 cores and up to 6 GB")
     q.add_argument("--dry-run", action="store_true", help="only say what would be done")
@@ -517,10 +545,12 @@ def register(sub):
 
 
 def run(a):
-    if not a.what and not a.all and not a.site and a.host == "folder":
+    if not a.what and not a.all and not a.site and not a.join and a.host == "folder":
         sys.exit("which places? Name them or their cells, or say --all")
     try:
-        wrong = publish(a.what, a.out, None, a.all, a.jobs, a.dry_run, None if a.no_pictures else picture, a.soft, a.review, a.minutes) if a.what or a.all else {}
+        if a.join:
+            join(a.join, a.out)
+        wrong = publish(a.what, a.out, None, a.all, a.jobs, a.dry_run, None if a.no_pictures else picture, a.soft, a.review, a.minutes, only=a.only) if a.what or a.all else {}
         if a.dry_run:
             return
         if a.site:
