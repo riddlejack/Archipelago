@@ -68,10 +68,10 @@ export function wildflower(b: Bloom, seed: number): Grown {
         const f = spot(i, n, R * (b.closed ? 0.85 : 0.6)), L = Math.min(0.26, Math.max(0.10, H * 0.27)) * (0.72 + r() * 0.5), top = f.clone().multiplyScalar(b.closed ? 1.15 : 1.6).setY(H * (0.62 + 0.38 * Math.sqrt(r()))), way = top.clone().sub(f).normalize().add(new V(0, 0.4, 0)).normalize(), base = top.clone().addScaledVector(way, -L);
         const last = 0.005 + (i / n) * 0.42; // a spire goes as a whole, or its flowers would hang in the air
         stem(f, base, 0.0032, GREEN, last * 0.96);
-        const gone = Math.min(1.1, Math.max(-0.25, (b.late ?? 0.4) * 1.45 - 0.25 + gauss(r) * 0.18)), own = scale(mixed(tint(hue), [.42, .38, .56], 0.18), 1.12), ax = way.clone(), some = Math.min(1, Math.max(0, 1 - gone)), all = mixed(POD, own, 0.15 + 0.75 * some);
+        const gone = Math.min(1.1, Math.max(-0.25, (b.late ?? 0.4) * 1.45 - 0.25 + gauss(r) * 0.30)), own = scale(mixed(tint(hue), [.42, .38, .56], 0.18), 1.12), ax = way.clone(), some = Math.min(1, Math.max(0, 1 - gone)), all = mixed(POD, own, 0.15 + 0.75 * some);
         stem(base, base.clone().addScaledVector(ax, L * 0.97), 0.0022, mixed(GREEN, hue, 0.25), last * 0.96, 0);
         if (some > 0.4) crossed(base, ax.clone().multiplyScalar(L), L * 0.155, SPIRE, scale(mixed(own, [.40, .35, .50], 0.66), 0.70 + r() * 0.34, (r() - 0.5) * 0.10), 2, last * 0.98, undefined, 0.75);
-        else crossed(base, ax.clone().multiplyScalar(L), L * 0.17, LUPINE, scale(mixed(all, BUD, 0.35 * some), 0.46), 2, last * 0.98, scale(all, 0.5), 0.6); // what is behind them, and all there is of them from far away
+        else crossed(base, ax.clone().multiplyScalar(L), L * 0.17, LUPINE, scale(mixed(all, BUD, 0.35 * some), 0.80), 2, last * 0.98, scale(all, 0.85), 0.7); // what is behind them, and all there is of them from far away
         const x = new V(1, 0, 0.01).cross(ax).normalize(), z = ax.clone().cross(x), rings = Math.max(6, Math.round(L / 0.020));
         for (let q = 0; q < rings; q++) {
           const t = q / (rings - 1), u = t - gone, pod = u < 0, open = pod ? 0 : Math.min(1, Math.max(0, (0.92 - u) * 2.4)), m = pod ? 4 : 6, at = base.clone().addScaledVector(ax, L * (0.02 + 0.95 * t ** 0.92));
@@ -156,18 +156,25 @@ export function wildflower(b: Bloom, seed: number): Grown {
       break;
     }
     case 'aster': { // a bushy plant, many-headed
-      const flatTop = S < 0.026 && hue[2] < 0.1, n = flatTop ? 72 : 34, R = flatTop ? Math.min(0.17, H * 0.3) : H * 0.42, m = 9, dome = flatTop ? 0.12 : 0.34, main = Array.from({ length: m }, (_, i) => { const e = spot(i, m, R * 0.72); e.y = H * (0.66 - (Math.hypot(e.x, e.z) / R) ** 2 * 0.2) * (0.86 + r() * 0.14); return stem(new V(e.x * 0.12, -0.01, e.z * 0.12), e, flatTop ? 0.0034 : 0.0024, flatTop ? [.095, .070, .042] : [.085, .098, .045], 0.05 + (i / m) * 0.6, 0.05); });
+      const flatTop = S < 0.026 && hue[2] < 0.1, n = flatTop ? 72 : 34, R = flatTop ? Math.min(0.17, H * 0.3) : H * 0.42, m = flatTop ? 6 : 9, dome = flatTop ? 0.12 : 0.34, main = Array.from({ length: m }, (_, i) => { const e = spot(i, m, R * 0.72); e.y = H * ((flatTop ? 0.86 : 0.66) - (Math.hypot(e.x, e.z) / R) ** 2 * 0.2) * (0.86 + r() * 0.14); return stem(new V(e.x * 0.12, -0.01, e.z * 0.12), e, flatTop ? 0.0034 : 0.0024, flatTop ? [.095, .070, .042] : [.085, .098, .045], 0.05 + (i / m) * 0.6, 0.05); });
       for (let i = 0; i < n; i++) {
-        const e = spot(i, n, R); e.y = H * (0.98 - (Math.hypot(e.x, e.z) / R) ** 2 * dome) * (flatTop ? 0.93 + r() * 0.07 : 0.86 + r() * 0.14);
-        const p = main.reduce((a, c) => (Math.hypot(c[4].x - e.x, c[4].z - e.z) < Math.hypot(a[4].x - e.x, a[4].z - e.z) ? c : a)), q0 = along(p, 0.55 + r() * 0.44), up = new V(e.x * 1.6, H * 0.8, e.z * 1.6).add(dirOn(r).multiplyScalar(H * 0.4)).normalize(), x = new V(1, 0, 0.01).cross(up).normalize(), z = up.clone().cross(x), k = S * 0.62 * (0.85 + r() * 0.3), c = tint(hue, 0.14);
+        const e = spot(i, n, R);
+        if (flatTop) { const q = main[i % m][4], a = i * GOLDEN, w = Math.sqrt(((i / m) | 0) + 0.5) / Math.sqrt(n / m) * R * 0.62; e.set(q.x + Math.cos(a) * w, 0, q.z + Math.sin(a) * w); } // (its heads sit close together at the top of each stem, and no long wire holds one up by itself)
+        e.y = H * (0.98 - (Math.hypot(e.x, e.z) / R) ** 2 * dome) * (flatTop ? 0.93 + r() * 0.07 : 0.86 + r() * 0.14);
+        const p = flatTop ? main[i % m] : main.reduce((a, c) => (Math.hypot(c[4].x - e.x, c[4].z - e.z) < Math.hypot(a[4].x - e.x, a[4].z - e.z) ? c : a)), q0 = along(p, flatTop ? 0.78 + r() * 0.20 : 0.55 + r() * 0.44), up = new V(e.x * 1.6, H * 0.8, e.z * 1.6).add(dirOn(r).multiplyScalar(H * 0.4)).normalize(), x = new V(1, 0, 0.01).cross(up).normalize(), z = up.clone().cross(x), k = S * 0.62 * (0.85 + r() * 0.3), c = tint(hue, 0.14), age = r();
         stem(q0, e, 0.0011, [.085, .098, .045], 0.05 + (i / n) * 0.7, 0.05);
         g.group((i / n) * 0.4, e);
+        if (age < 0.17 || age > 0.84) { // one in six is still in bud, and as many are over and gone brown
+          const bud = age < 0.17, l = k * (bud ? 0.55 : 0.75), own: C3 = bud ? mixed(hue, [.10, .13, .04], 0.55) : mixed(hue, [.17, .115, .065], 0.86);
+          for (const w of [x, z]) g.card(e.clone().addScaledVector(up, -l * 0.7), up.clone().multiplyScalar(l * 1.4), w.clone().multiplyScalar(l * 0.55), HEADS, up.clone().addScaledVector(w, 0.4).normalize(), scale(own, 0.8), 0.9, own, 1);
+          continue;
+        }
         g.card(e.clone().addScaledVector(x, -k), x.clone().multiplyScalar(2 * k), z.clone().multiplyScalar(k), DAISY, up, c, 0.95, c, 1);
         g.card(e.clone().addScaledVector(x, -k * 0.27).addScaledVector(up, k * 0.12), x.clone().multiplyScalar(k * 0.54), z.clone().multiplyScalar(k * 0.27), HEADS, up, scale(b.eye[0] > 0.02 ? b.eye : [.5, .3, .02], 0.9), 0.95, undefined, 1);
       }
-      if (flatTop) for (let i = 0; i < 96; i++) { // ragwort is leafy all the way up: ragged leaves as long as a hand, cut to the rib, smaller toward the heads
+      if (flatTop) for (let i = 0; i < 120; i++) { // ragwort is leafy all the way up: ragged leaves as long as a hand, cut to the rib, smaller toward the heads
         const t = 0.04 + ((i * 0.618) % 1) * 0.9, l = Math.min(0.16, H * 0.24) * (1.1 - 0.62 * t) * (0.8 + r() * 0.4);
-        leaf(along(main[i % m], t), i * GOLDEN, l, l * 0.24, 0.75 - 0.3 * t, 0.45, tint([.050, .088, .030]), 0.03 + r() * 0.9, FROND);
+        leaf(along(main[i % m], t), i * GOLDEN, l, l * 0.24, 0.75 - 0.3 * t, 0.45, tint([.050, .088, .030]), 0.02 + r() * 0.7, FROND);
       } else for (let i = 0; i < 110; i++) leaf(along(main[i % m], 0.10 + r() * 0.87), i * GOLDEN, Math.min(0.10, H * 0.13) * (0.7 + r() * 0.5), 0.0085, 0.6, 0.2, tint(GREEN), 0.1 + r() * 0.8);
       break;
     }
