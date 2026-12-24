@@ -20,7 +20,7 @@ export interface HewDoc {
 }
 
 /** metres from the eye within which a square is at most so wide */
-const RINGS: readonly [number, number][] = [[45, 0.3], [130, 0.65], [220, 1.3], [360, 2.6]];
+const RINGS: readonly [number, number][] = [[24, 0.15], [45, 0.3], [130, 0.65], [220, 1.3], [360, 2.6]];
 /** and past those, out to where a ledge is still a few pixels of an outline; a mesh coarser than that keeps its own squares */
 const AFAR: readonly [number, number] = [950, 1.1], COARSE = 2.4;
 const CUTS = 8;
