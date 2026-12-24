@@ -119,7 +119,7 @@ def test_how_much_moss_is_read_off_the_green_seen_from_above():
     rock, moss = np.array([.107, .101, .085]), np.array([.059, .077, .016])
     def seen(share):
         c = np.broadcast_to(rock * (1 - share) + moss * share, (64, 64, 3)).copy()
-        w = SimpleNamespace(grids=[SimpleNamespace(n=64, cell=8.)], data=dict(cliff=[np.ones((64, 64), bool)], colours=[c], classes=[np.full((64, 64), surface.GRASS)]))
+        w = SimpleNamespace(frame=SimpleNamespace(lat=63.5, lon=-19.5), when=datetime(2025, 7, 15), grids=[SimpleNamespace(n=64, cell=8.)], data=dict(cliff=[np.ones((64, 64), bool)], colours=[c], classes=[np.full((64, 64), surface.GRASS)]))
         cliffs._mountain(w, 0)
         return w.data["rock_grown"]
     assert seen(0) == 0 and .55 < seen(.75) < .9 and seen(1) > .95 and seen(.3) < .2
@@ -159,6 +159,26 @@ def test_no_sheet_of_rock_lies_on_level_ground():
     N = np.repeat([[0, 1.0, 0], [1.0, 0, 0]], 4, 0)
     at, _, _, _, Q = cliffs._tucked(w, (np.vstack([flat, wall]), N, np.zeros((8, 3)), np.zeros((8, 2)), np.arange(8).reshape(2, 4)))
     assert len(Q) == 1 and np.allclose(at, wall)
+
+
+def test_moss_on_a_wall_is_told_from_midsummer(monkeypatch):
+    """In September the grass on a wall has turned and the moss beside it has not: the visit's own picture is measured against one of July."""
+    from photocopy import cliffs, surface
+    from photocopy.sources import imagery
+    leaf = lambda green: np.tile(np.array([.10, .10 * green, .06], np.float32), (64, 64, 1))
+    asked = []
+
+    def seen(month, wet=.6, then=1.5):
+        monkeypatch.setattr(imagery, "reflectance", lambda frame, grid, m, year: asked.append(m) or (leaf(then), []))
+        w = SimpleNamespace(frame=SimpleNamespace(lat=63.5, lon=-19.5), when=datetime(2025, month, 6), grids=[SimpleNamespace(n=64, cell=8., half=256.)], ground=[np.zeros((64, 64), np.float32)],
+                            fact=lambda q: SimpleNamespace(value=wet), data=dict(cliff=[np.ones((64, 64), bool)], colours=[leaf(1.06)], sats=[leaf(1.2)], covers=[None], classes=[np.full((64, 64), surface.GRASS)]))
+        cliffs._mountain(w, 0)
+        return w.data["rock_grown"]
+    summer = seen(7)
+    assert not asked and summer < .15          # as it is seen in July, so it is
+    assert seen(9) > .6 and asked == [7]       # the wall was greener in July by as much as moss makes it
+    assert seen(9, then=1.2) == summer         # and one that was as bare then is bare
+    assert seen(9, wet=.1) == summer and asked == [7, 7]  # in a desert nothing is asked
 
 
 def test_the_ground_follows_a_wall_out_to_its_brink():
