@@ -1062,6 +1062,7 @@ def floors(w) -> None:
     from .earth import No
     g, low, up, pits = w.grids[0], None, None, []
     treads, crests = np.full((g.n, g.n), 1e4, np.float32), np.full((g.n, g.n), -1e4, np.float32)  # the lowest step in each cell, and the highest
+    slabs = np.full((g.n, g.n), -1e4, np.float32)  # the broad top that one sees in the middle of each cell
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -1101,6 +1102,9 @@ def floors(w) -> None:
             for y, at in _heights(under(cut(flat & slim & (n[:, 1] > 0))), g, fine=2):
                 at &= np.abs(w.ground[0] - y) < 1.8
                 treads[at], crests[at] = np.minimum(treads[at], y), np.maximum(crests[at], y)
+            for y, at in _heights(under(cut(flat & ~slim & (n[:, 1] > 0))), g, fine=2):
+                at &= np.abs(w.ground[0] - y) < 1.8
+                slabs[at] = np.maximum(slabs[at], y)
             for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
@@ -1128,6 +1132,18 @@ def floors(w) -> None:
         low[steps] = np.where(low[steps] > -1e3, np.minimum(low[steps], foot[steps] - .04), foot[steps] - .04)
         if up is not None:
             up[steps] = np.where(up[steps] > -1e3, np.minimum(up[steps], foot[steps] - .04), -1e4)
+        # So too where slabs lie on each other as steps, each broader than the one it carries: of these no tread is a face of its own, and
+        # the edge of the next one up hides from a cell what it stands on
+        open_ = slabs > -1e3
+        low[open_] = np.maximum(low[open_], slabs[open_] - .12)
+        if up is not None:
+            up[open_] = np.minimum(up[open_], slabs[open_] - .06)
+        broad = np.where(low > -1e3, low + .12, 1e4)
+        below = ndimage.minimum_filter(broad, 3)
+        stack = (broad < 1e3) & (broad - below > .08) & (broad - below < .5)
+        low[stack] = np.minimum(low[stack], below[stack] - .04)
+        if up is not None:
+            up[stack] = np.minimum(up[stack], low[stack])
     if up is not None:
         if (wet := (w.data.get("wet") or {}).get(0)) is not None:
             up[wet] = -1e4
