@@ -104,7 +104,7 @@ def test_stories_are_told_where_they_happened():
 @pytest.mark.parametrize("sure,least,most", [(dict(earth=.5, gravel=.5), .95, 1), (dict(paved=1), 0, 0), (dict(paved=.5, stones=.5), .25, .75)])
 def test_undescribed_streets_get_what_is_usual(sure, least, most):
     w = world()
-    roads = [street(f"S{i}", (i % 20) * 50 - 500, **{}) for i in range(200)] + [street("told", 3, road_surface=[dict(value="gravel", between=None)])]
+    roads = [street(f"S{i}", (i % 20) * 50 - 500, **{}) for i in range(200)] + [street("told", 3, road_surface=[dict(value="gravel", between=None)]), street("brick", 3, road_surface=[dict(value="bricks", between=None)])]
     for i, f in enumerate(roads):
         f.geom = shapely.affinity.translate(f.geom, 0, (i // 20) * 100 - 500)
     w.data["near"] = dict(segment=roads)
@@ -112,7 +112,8 @@ def test_undescribed_streets_get_what_is_usual(sure, least, most):
     dossier.unsaid(w)
     got = [bool({r["value"] for r in f.props.get("road_surface") or []} - {"paved"}) for f in roads[:200]]
     assert least <= np.mean(got) <= most
-    assert roads[-1].props["road_surface"][0] == dict(value="gravel", between=None)
+    assert roads[-2].props["road_surface"][0] == dict(value="gravel", between=None)
+    assert roads[-1].props["road_surface"][0] == dict(value="bricks", between=None)  # which only a touch tells of
 
 
 def test_roofs_from_above():
