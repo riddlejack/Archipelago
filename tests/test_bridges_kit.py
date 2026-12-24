@@ -427,13 +427,15 @@ def test_brooklyns_roads_end_against_steel():
     assert laid == [False, True]
 
 
-def test_tower_bridges_high_walks_are_a_close_lattice():
+def test_tower_bridges_high_walks_have_one_cross_to_a_bay():
+    """Counted on photographs from the river: thirty-two panels along the foot of each side, and over every one of them one wide cross."""
     b = bridge(L=326.0, half=9.0, piers=[125.0, 213.0], **facts("tower bridge"))
     M = built(b, greats.tower_bridge)
     ends = np.array([[*m[:3], *m[4:7]] for m in M.members], float)
     h0, h1 = ends[:, 1] - 70, ends[:, 4] - 70
-    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 3)
-    assert leaning.sum() > 4 * 2 * 50  # four sides, two ways, more than fifty of each
+    leaning = (np.minimum(h0, h1) > 30.4) & (np.maximum(h0, h1) < 34.3) & (np.abs(h1 - h0) > 2.7)
+    assert leaning.sum() / (4 * 2) == 40  # four sides, two ways (this one spans 77 m, the real one 61)
+
 
 
 def test_openings_cut_in_a_gable_let_light_through():

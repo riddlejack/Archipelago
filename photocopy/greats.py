@@ -1784,38 +1784,39 @@ def tower_bridge(M, b, where, rng):
             v = side * (W * .82 - inner * 3.7)
             c = b.at(s, v)
             at_ = lambda i, h: (float(c[i][0]), lvl + h, float(c[i][1]))
-            with _painted(M, "#6fa3bb"):
+            with _painted(M, "#6c9ab4"):
                 for i in range(0, k, 2):
-                    M.bar(at_(i, 34.35), at_(i + 2, 34.35), .55, .55, K.BOX)
-                    M.bar(at_(i, 30.45), at_(i + 2, 30.45), .50, .34, K.BOX)
-                    M.bar(at_(i, 29.25), at_(i + 2, 29.25), .30, 2.10, K.BAR)
-                    M.bar(at_(i, 28.15), at_(i + 2, 28.15), .62, .36, K.BOX)
+                    M.bar(at_(i, 34.20), at_(i + 2, 34.20), .55, .88, K.BOX)
+                    M.bar(at_(i, 33.68), at_(i + 2, 33.68), .36, .20, K.BAR)
+                    M.bar(at_(i, 30.78), at_(i + 2, 30.78), .50, .26, K.BOX)
+                    M.bar(at_(i, 29.70), at_(i + 2, 29.70), .30, 1.95, K.BAR)
+                    M.bar(at_(i, 28.42), at_(i + 2, 28.42), .62, .66, K.BOX)
             length = q - p
-            n = 2 * round(length / 1.30 / 2)
+            n = 4 * round(length / 1.85 / 4)  # thirty-two bays, counted on a photograph from the river
             f = lambda u, h: tuple(np.array(at_(0, h)) * (1 - u / n) + np.array(at_(k, h)) * (u / n))  # u: bays along
-            lo, hi, over = 30.55, 34.15, 1.75  # flat bars from flange to flange, each leaning over a bay and three quarters, crossing twice on the way
+            lo, hi, over = 30.9, 33.7, .94  # flat bars that cross once to a bay in the open, and once more behind the panels below, as one sees from inside
             with _painted(M, WHITE):
-                for i in range(-1, n):
-                    for a0, a1 in ((i, i + over), (i + over, i)):
-                        u0, u1 = max(0.0, min(n, a0)), max(0.0, min(n, a1))
-                        if abs(u1 - u0) > .1:
-                            g = lambda u: lo + (hi - lo) * (u - a0) / (a1 - a0)
-                            M.bar(f(u0, g(u0)), f(u1, g(u1)), .09, .20, K.BAR)
-            if True:  # along its foot, bay by bay, a white panel with a leaf cast in it, between ribs
+                for i in range(n):
+                    for u0, u1 in ((i + .5 - over / 2, i + .5 + over / 2), (i + .5 + over / 2, i + .5 - over / 2)):
+                        M.bar(f(u0, lo), f(u1, hi), .09, .24, K.BAR)
+            if True:  # along its foot, bay by bay, a white panel with a leaf cast in it, between broad posts
                 w_ = lambda u, h, z: np.array(f(u, h)) + np.array([at.n[0], 0, at.n[1]]) * (z * side * (-1 if inner else 1))
-                with _painted(M, "#cfd4d2"):
+                with _painted(M, "#d2d3cd"):
                     for i in range(n):
-                        M.bar(w_(i + .22, 29.33, .17), w_(i + .78, 29.33, .17), .05, .86, K.BAR)
-                with _painted(M, "#8fb4c4"):
+                        M.bar(w_(i + .20, 29.72, .17), w_(i + .80, 29.72, .17), .05, 1.12, K.BAR)
+                with _painted(M, "#a9b4b6"):  # a half round of leaves standing on the panel's foot, simplified
                     for i in range(n):
-                        M.bar(w_(i + .38, 29.30, .20), w_(i + .62, 29.30, .20), .05, .30, K.BAR)
-                        M.bar(w_(i + .5, 28.94, .20), w_(i + .5, 29.70, .20), .05, .12, K.BAR)
-                with _painted(M, "#7fb0c6"):
+                        for u_, h0, h1, w_ide in ((.5, 29.25, 29.98, .26), (.40, 29.25, 29.80, .20), (.60, 29.25, 29.80, .20), (.31, 29.25, 29.52, .16), (.69, 29.25, 29.52, .16)):
+                            M.bar(w_(i + u_, h0, .20), w_(i + u_, h1, .20), .05, w_ide, K.BAR)
+                with _painted(M, "#7fa9c0"):
                     for i in range(n + 1):
-                        M.bar(w_(i, 28.3, .18), w_(i, 30.3, .18), .14, .16, K.BAR)
+                        M.bar(w_(i, 28.75, .18), w_(i, 30.72, .18), .16, .30, K.BAR)
+                    for i in range(n):  # a rim round each panel
+                        for h in (29.10, 30.34):
+                            M.bar(w_(i + .14, h, .19), w_(i + .86, h, .19), .08, .12, K.BAR)
                 for u in () if inner else (n * .25, n * .75):  # two stout posts with a shield
                     along = (at.d[0], 0, at.d[1])
-                    for paint, h0, h1, thick, wide in (("#6fa3bb", 28.0, 35.0, .74, 1.55), ("#7fb0c6", 35.0, 35.25, .92, 1.80), (WHITE, 31.0, 34.1, .82, 1.05), ("#9c3a34", 31.7, 33.4, .87, .34), ("#9c3a34", 32.4, 32.8, .87, .62)):
+                    for paint, h0, h1, thick, wide in (("#6c9ab4", 28.0, 35.0, .74, 2.75), ("#7fa9c0", 35.0, 35.25, .92, 3.0), ("#d2d3cd", 31.0, 34.3, .82, 1.75), ("#d2d3cd", 29.2, 30.3, .82, 1.45), ("#9c3a34", 31.8, 33.5, .87, .34), ("#9c3a34", 32.5, 32.9, .87, .62)):
                         with _painted(M, paint):
                             M.bar(w_(u, h0, 0), w_(u, h1, 0), wide, thick, K.BAR, up=along)
         v0, v1 = side * (W * .82), side * (W * .82 - 3.7)
@@ -1835,9 +1836,9 @@ def tower_bridge(M, b, where, rng):
                 _union_flag(M, staff, 35.0)
         # the arms of the City in the middle: a carved white panel between two blue posts, a gold crown on its peak
         mid = b.at((p + q) / 2, v0)
-        X = lambda along, h, z: (float(mid[0]) + at.d[0] * along + at.n[0] * side * z, lvl + h, float(mid[1]) + at.d[1] * along + at.n[1] * side * z)
+        X = lambda along, h, z: (float(mid[0]) + at.d[0] * 1.35 * along + at.n[0] * side * z, lvl + h, float(mid[1]) + at.d[1] * 1.35 * along + at.n[1] * side * z)  # more than three bays wide
         face = (at.n[0] * side, 0, at.n[1] * side)
-        with _painted(M, "#6fa3bb"):
+        with _painted(M, "#6c9ab4"):
             for e in (1, -1):
                 M.bar(X(e * 1.95, 28.0, .1), X(e * 1.95, 36.5, .1), .62, .80, K.BAR)
                 M.bar(X(e * 1.95, 36.5, .1), X(e * 1.95, 36.8, .1), .86, 1.02, K.BAR)
@@ -1849,9 +1850,9 @@ def tower_bridge(M, b, where, rng):
                 quad(M, [X(a_, h, .42) for a_, h in t], face, ACCENT)
                 quad(M, [X(a_, h, -.30) for a_, h in t], tuple(-c for c in face), ACCENT)
         blob = lambda a_, h, r_, z=.42: M.bar(X(a_, h, z - .1), X(a_, h, z + .13), 2 * r_, sort=K.ROD)
-        with _painted(M, "#a08a55"):
+        with _painted(M, "#a9803f"):
             for (a0, h0), (a1, h1) in zip(ogee[2:], ogee[3:]):  # a gilt moulding along its head
-                M.bar(X(a0, h0, .4), X(a1, h1, .4), .20, .20, K.BAR)
+                M.bar(X(a0, h0, .4), X(a1, h1, .4), .24, .30, K.BAR)
         with _painted(M, "#b7b1a2"):  # two dragons hold the shield, wings up: from below a tangle of light and shade
             for e in (1, -1):
                 for a_, h, r_ in ((.95, 31.5, .26), (1.05, 32.0, .30), (1.0, 32.6, .28), (.86, 33.1, .20), (.72, 33.45, .15), (1.32, 33.0, .16), (1.40, 33.5, .13), (1.25, 31.1, .16), (.72, 31.0, .15), (.45, 30.75, .13)):
