@@ -640,7 +640,7 @@ def leaf(M, c, y, h, way, up=.35):
         on = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
         out = np.cross(side, on)
         out /= max(np.linalg.norm(out), 1e-9)
-        P.append([path[i] + side * w * h, path[i] + out * w * h * .7, path[i] - side * w * h, path[i] - out * w * h * .7])
+        P.append([path[i] + side * w * h, path[i] + out * w * h * .75, path[i] - side * w * h])  # three-sided
     P = np.array(P)
     P = np.concatenate([P, P[:, :1]], 1)
     mid = np.array(path)[:, None]
@@ -973,10 +973,10 @@ def rose(W: Wall, x, y, r, deep=.9, petals=12, glass=GLASS, fine=True):
     holes = [foils(x, y, r * .15, 6, 0, 2)]
     ray = lambda a, r0, r1, w0, w1: shapely.Polygon([(x + r0 * math.cos(a) - w0 * math.sin(a), y + r0 * math.sin(a) + w0 * math.cos(a)), (x + r0 * math.cos(a) + w0 * math.sin(a), y + r0 * math.sin(a) - w0 * math.cos(a)),
                                                      (x + r1 * math.cos(a) + w1 * math.sin(a), y + r1 * math.sin(a) - w1 * math.cos(a)), (x + r1 * math.cos(a) - w1 * math.sin(a), y + r1 * math.sin(a) + w1 * math.cos(a))])
-    for n, r0, r1, off in ((petals, .20, .50, 0.0), (petals * 2, .58, .84, .5)):
+    for n, r0, r1, off in ((petals, .19, .52, 0.0), (petals * 2, .575, .855, .5)):
         for i in range(n):
             a = (i + off) * 2 * math.pi / n
-            w0, w1 = r * r0 * math.sin(math.pi / n) - r * .016, r * r1 * math.sin(math.pi / n) - r * .02
+            w0, w1 = r * r0 * math.sin(math.pi / n) - r * .012, r * r1 * math.sin(math.pi / n) - r * .014
             holes.append(ray(a, r * r0, r * r1, w0, w1).union(shapely.Point(x + r * r1 * math.cos(a), y + r * r1 * math.sin(a)).buffer(w1, quad_segs=3)))
     for i in range(petals * 2):
         a = i * math.pi / petals
@@ -1267,10 +1267,23 @@ def front(M, S: Scheme, fine: bool) -> None:
         p, q = ((0, s * wide), (S.deep, s * wide)) if s > 0 else ((S.deep, s * wide), (0, s * wide))
         _bayed(M, S, p, q, S.low, t3, 1, tw * .3, t2, t3 - 3, 2, .8, fine=fine, rail_=False)
         A = Wall(M, S, p, q)
+        stand = max(y0, top)  # where the towers' own piers begin: these carry them, or they would hang in the air
         for x in (1.0, A.L - 1.0):
-            A.box(x - 1, x + 1, S.low, t3, 0, 1.6, BLANK, top=1.0)
+            A.box(x - 1, x + 1, S.low, t2, 0, 1.9, BLANK, top=.6)
+            A.box(x - 1, x + 1, t2 - .6, stand + .1, 0, 1.3, BLANK, top=.3)
+        for y, h in ((t1, .6), (t2 - .3, .7), (t3, .8)):
+            A.ledge(y, h, 1.0)
+        if fine:
+            blind(A, 2.2, A.L - 2.2, t1 + .1, t2 - 1.1, 0, 1.3, .24)
+            blind(A, 2.2, A.L - 2.2, t1 * .12, t1 * .34, 0, 1.6, .2)
+        if kind == "tier":  # the open gallery goes round the towers
+            arcade(A, t3 + .1, stand - .5, 1.5, z=.55, x0=2.0, x1=A.L - 2.0, wall=False, bar=.13)
+            A.ledge(stand, .7, 1.2)
+            rail(A, stand, 1.4, z=.9, step=1.0 if fine else 3)
     B = Wall(M, S, (S.deep, wide), (S.deep, -wide))
     B.flat(shapely.box(0, S.steps[0][1], B.L, t3), 0, BLANK)
+    for x in (.95, B.L - .95) if S.towers else ():  # and behind, down to the aisles' roofs
+        B.box(x - .95, x + .95, S.steps[0][1] - 1, max(y0, top) + .1, 0, .95, BLANK, top=.1)
     if S.towers and max(y0, top) > t3 + .1:  # the towers' own stumps, behind the gallery
         for t in S.towers:
             M.box(S.w(t.u + .8, t.v), S.e, (t.a / 2 - .8, t.b / 2), S.y + t3, S.y + max(y0, top), BLANK)
@@ -1300,14 +1313,14 @@ def arms(M, S: Scheme, fine: bool) -> None:
             continue
         W = Wall(M, S, *(((u - w, l), (u + w, l)) if s > 0 else ((u + w, -l), (u - w, -l))))
         c = W.L / 2
-        r = min(W.L * .385, eave * .22, 6.6)
+        r = min(W.L * .405, eave * .235, 6.8)
         cy = eave - r * 1.12 - .4
         ph = min(eave * .30, 11)
         cl0, cl1 = cy - r * 1.18 - eave * .14, cy - r * 1.22
         holes = [lancet(c, W.L * .44, -.7, ph, 9), shapely.Point(c, cy).buffer(r * 1.17, quad_segs=12), shapely.box(1.6, cl0, W.L - 1.6, cl1)]
         W.plate(shapely.box(0, S.low, W.L, eave).difference(shapely.union_all(holes)), 0, -.9, BLANK)
         portal(W, c, W.L * .44, ph, 2.2, W.L * .40, fine, 11 if s > 0 else 17, side=True)
-        rose(W, c, cy, r, fine=fine, petals=12)
+        rose(W, c, cy, r, fine=fine, petals=16 if r > 4.5 and fine else 12)
         W.flat(shapely.box(1.6, cl0, W.L - 1.6, cl1), -.88, GLASS)
         arcade(W, cl0, cl1, (W.L - 3.2) / 8, z=-.3, x0=1.6, x1=W.L - 1.6, wall=False)
         W.ledge(cl0 - .1, .4, .5)
@@ -1315,21 +1328,20 @@ def arms(M, S: Scheme, fine: bool) -> None:
         rail(W, eave, 1.3, z=.4, step=1.0 if fine else 3)
         G = Wall(M, S, *(((u - w, l - .9), (u + w, l - .9)) if s > 0 else ((u + w, -l + .9), (u - w, -l + .9))))
         g = shapely.Polygon([(-.3, eave), (G.L + .3, eave), (G.L / 2, ridge + 1.2)])
-        eye = (ridge - eave) * .17
-        G.plate(g.difference(shapely.Point(G.L / 2, eave + (ridge - eave) * .36).buffer(eye, quad_segs=6)), 0, -.7, BLANK)
-        G.flat(shapely.Point(G.L / 2, eave + (ridge - eave) * .36).buffer(eye, quad_segs=6), -.6, GLASS)
-        G.plate(shapely.Point(G.L / 2, eave + (ridge - eave) * .36).buffer(eye, quad_segs=6).difference(foils(G.L / 2, eave + (ridge - eave) * .36, eye * .9, 6, 0, 3)), -.2, -.55, TRIM)
+        eye, ey = (ridge - eave) * .19, eave + (ridge - eave) * .37
+        G.plate(g.difference(shapely.Point(G.L / 2, ey).buffer(eye * 1.17, quad_segs=6)), 0, -.7, BLANK)
+        rose(G, G.L / 2, ey, eye, deep=.66, petals=6, fine=fine)
         G.plate(g.difference(shapely.Polygon([(.5, eave), (G.L - .5, eave), (G.L / 2, ridge)])), .3, 0, TRIM)
         if fine:
             for k in np.linspace(.06, .92, 9):
                 for q in (-1, 1):
                     leaf(M, G.P(G.L / 2 + q * (G.L / 2 + .3) * (1 - k), 0, 0)[::2], S.y + eave + (ridge + 1.2 - eave) * k, .75, G.d * q)
         flower(M, G.P(G.L / 2, 0, -.2)[::2], S.y + ridge + 1, 2.6)
-        for x in (.9, W.L - .9):
+        for x in (.1, W.L - .1):  # they stand at the corners, clear of the rose
             for y0, y1, z in ((S.low, eave * .45, 2.4), (eave * .45, eave * .8, 1.9), (eave * .8, eave + .6, 1.4)):
-                W.box(x - 1.1, x + 1.1, y0, y1, -.4, z, BLANK, top=.9)
+                W.box(x - 1, x + 1, y0, y1, -1.2, z, BLANK, top=.9)
                 if fine:
-                    blind(W, x - .95, x + .95, max(y0, 0) + 1.6, y1 - 1.5, z, .95, .1)
+                    blind(W, x - .86, x + .86, max(y0, 0) + 1.6, y1 - 1.5, z, .95, .1)
             pinnacle(M, S, u + (x - c) * (1 if s > 0 else -1), s * (l + .3), 2.0, eave + .4, (ridge - eave) * .95, leaves=5 if fine else 0)
         # the sides, over the aisles and beyond them
         n = max(1, round((l - h) / 6.2))
@@ -1349,6 +1361,8 @@ def fleche(M, S: Scheme, fine: bool) -> None:
     if not S.fleche:
         return
     u, top, r = S.fleche
+    if not S.helm:  # from the roof to the cross it is some six times as high as it is broad with its gables; what the map draws is its core
+        r = min(max(r, (top - S.ridge) / 12.8), S.half * .8)
     y0 = S.helm - 2.6 * r if S.helm else S.ridge - 3.5
     H = top - y0
     lead = (K.METAL, S.style.get("fleche", S.style.get("lead", "#6f7577")), 0)
