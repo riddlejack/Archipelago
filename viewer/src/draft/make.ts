@@ -164,11 +164,17 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   };
   // What greets a visitor is shops, people and cars 15 to 60 metres off in the middle of the picture, with houses on both sides, in the sun; and what sends them away is
   // a blank wall near by and empty paving. A lane without shops never comes before a street that has them. (The weights choose what blind judges chose in twelve towns.)
+  // (and a crown right where the street goes on hides what one came to see)
+  const crowns = (v: { x: number; z: number; yaw: number }): number => {
+    const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), cut = new Uint8Array(20);
+    for (const [x, z, , r] of trunks) { const dx = x - v.x, dz = z - v.z, f = dx * ux + dz * uz, e = -dx * uz + dz * ux; if (f > 13 && f < 60 && r > 1) for (let k = Math.max(0, Math.ceil(((e - r) / f / 0.19) * 10 + 9.5)); k < 20 && k <= ((e + r) / f / 0.19) * 10 + 9.5; k++) cut[k] = 1; }
+    return cut.reduce((n, q) => n + q, 0) / 20;
+  };
   const shopping = held.some((q) => sight(q.v).street > 0.15);
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
     return 4 * Math.min(0.4, s.built) + 5 * Math.min(0.35, s.shops) - 5 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55))
-      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 2.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0);
+      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 2.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35);
   };
   const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
