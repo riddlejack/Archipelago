@@ -3,6 +3,7 @@
 // A design has four levels. Every point of it says what it is made of (MAT) and how much of the sky it sees, so all vehicles
 // share one shader and none has a picture of its own. Only the left half of a body is kept.
 import * as THREE from 'three/webgpu';
+import { between } from './breath';
 import { packed } from './load';
 import { BOARDS } from './vehicle-names';
 import { bytes, json } from './ask';
@@ -42,23 +43,26 @@ export class Kit {
   }
 
   /** `other` puts what a car has one of on the other side: it is driven on the left. */
-  get(name: string, other = false): Promise<Model> {
+  get(name: string, other = false, easy = false): Promise<Model> {
     let m = this.got.get(name);
-    if (!m) this.got.set(name, (m = this.read(name, other)));
+    if (!m) this.got.set(name, (m = this.read(name, other, easy)));
     return m;
   }
 
-  private async read(name: string, other: boolean): Promise<Model> {
+  /** `easy`: nobody waits for it yet, so a frame goes by after each of its shapes */
+  private async read(name: string, other: boolean, easy: boolean): Promise<Model> {
     let b = await bytes(packed[`${this.base}${name}.bin`] ?? `${this.base}${name}.bin`);
     // some servers unpack it on the way
     if (new Uint8Array(b, 0, 2)[0] === 0x1f && new Uint8Array(b, 0, 2)[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const n = new DataView(b).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Design & { blocks: Block[]; unit: number };
-    const levels = [0, 1, 2, 3].map((lod) => {
+    const levels: Mould[] = [];
+    for (const lod of [0, 1, 2, 3]) {
       const own = info.blocks.filter((k) => k.lod === lod), out = mould(own.reduce((s, k) => s + k.verts * (k.half ? 2 : 1), 0));
       let v = 0;
       for (const k of own) for (const side of k.half ? [1, -1] : [other ? -1 : 1]) { this.lay(b, 4 + n, k, info.unit, side, out, v); v += k.verts; }
-      return out;
-    });
+      levels.push(out);
+      if (easy) await between(function* () { yield; }());
+    }
     const board = Object.keys(BOARDS).indexOf(name) + 1; // it may bear a firm's name: which of the places for one is told in the last number of its paint
     if (board) for (const m of levels) for (let i = 0; i < m.part.length; i += 4) if (m.part[i] === MAT.paint || m.part[i] === MAT.box || m.part[i] === MAT.white) m.part[i + 3] = board;
     return { name, info, levels: levels as Model['levels'] };
@@ -84,12 +88,12 @@ export class Kit {
 
 /** A three.js shape as part of a mould: `uv` keeps its own, for a picture, and `second` takes the next one along. */
 export function add(m: Mould, g: THREE.BufferGeometry, mat: number, ao = 0.7, uv = false, second = false): Mould {
-  const P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, n0 = m.at.length / 3, n = P.count, out = mould(n0 + n);
-  out.at.set(m.at); out.nor.set(m.nor); out.part.set(m.part); out.solid = m.solid; out.clear = m.clear;
-  for (let i = 0; i < n; i++) {
-    out.at.set([P.getX(i), P.getY(i), P.getZ(i)], (n0 + i) * 3);
-    out.nor.set([N.getX(i) * 32767, N.getY(i) * 32767, N.getZ(i) * 32767, ao * 32767], (n0 + i) * 4);
-    out.part.set([mat, uv ? U.getX(i) * 255 : 0, uv ? U.getY(i) * 255 : 0, second ? 255 : 0], (n0 + i) * 4);
+  const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv?.array, n0 = m.at.length / 3, n = P.length / 3, out = mould(n0 + n), { at, nor, part } = out;
+  at.set(m.at); nor.set(m.nor); part.set(m.part); out.solid = m.solid; out.clear = m.clear;
+  at.set(P, n0 * 3);
+  for (let i = 0, a = n0 * 4; i < n; i++, a += 4) {
+    nor[a] = N[i * 3] * 32767; nor[a + 1] = N[i * 3 + 1] * 32767; nor[a + 2] = N[i * 3 + 2] * 32767; nor[a + 3] = ao * 32767;
+    part[a] = mat; part[a + 1] = uv ? U[i * 2] * 255 : 0; part[a + 2] = uv ? U[i * 2 + 1] * 255 : 0; part[a + 3] = second ? 255 : 0;
   }
   const I = g.index;
   for (let i = 0; i < (I ? I.count : n); i++) out.solid.push(n0 + (I ? I.getX(i) : i));

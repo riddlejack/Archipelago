@@ -528,11 +528,20 @@ def painted(M, a, b, y0, y1, bays=1):
     M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], n, SHEET, [(0.0, PAINTED), (10.0 * bays, PAINTED), (10.0 * bays, PAINTED + 10), (0.0, PAINTED + 10)])
 
 
-def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
-    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them."""
+MARBLE = 652  # and over the beams the white marble of a palace's terraces: a step's face from foot to nosing, then this and two for a wall in blocks, and three for what is carved
+
+
+def marble(M, pts, n, how=2):
+    """Marble as the page paints it: 0 the face of a step, 2 a wall in blocks with the rain's gray runs down it, 3 a slab carved with dragons and clouds, whose corners come left, right, right, left from its foot."""
+    L = math.dist(pts[0], pts[1])
+    M.face(pts, n, SHEET, [(u, MARBLE + (float(up) if how == 0 else how + .2)) for u, up in ((0.0, 0), (L, 0), (L, 1), (0.0, 1))][:len(pts)])
+
+
+def dougong(M, a, b, y0, y1, reach=.9, step=1.25, fall=.42):
+    """The rows of brackets that carry the eaves there: in each cluster three arms one over the other, each reaching farther out and wider than the one below, blue by turns with green, and dark between them. `fall`: how far the eave over them comes down with each metre outward, for nothing may stand through it."""
     l = math.dist(a, b)
     d = np.array([b[0] - a[0], b[1] - a[1]]) / l
-    n, many, h = out(d), max(2, round(l / step)), (y1 - y0) / 3
+    n, many = out(d), max(2, round(l / step))
 
     def pane_(pts, m, tone):
         M.face(pts, m, SHEET, [(tone + .01 * (k in (1, 2)), PAINTED + 5 + .01 * (k > 1)) for k in range(len(pts))])
@@ -549,7 +558,9 @@ def dougong(M, a, b, y0, y1, reach=.9, step=1.25):
     for i in range(many):
         one, other = (1.5, 11.5) if i % 2 else (11.5, 1.5)  # (a spot of the sheet that is all blue, and one all green)
         for k in range(3):
-            far, low = reach * (k + 1) / 3, y0 + h * k
+            far = reach * (k + 1) / 3
+            h = max(y1 - .14 - fall * (far + .1) - y0, .2) / (k + 1)
+            low = y0 + h * k
             block((i + .5) * each, .075, 0, far + .10, low, low + .62 * h, one)
             block((i + .5) * each, each * (.24, .33, .41)[k], far - .13, far, low + .34 * h, low + h, other)
 
@@ -923,8 +934,8 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
                     M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)
 
 
-def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12):
-    """A parapet with gaps. The wall stands `proud` of the path on a small corbel."""
+def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6, fine=True, proud=0.12, forked=False):
+    """A parapet with gaps. The wall stands `proud` of the path on a small corbel. `forked`: each tooth split like a swallow's tail, as Milan's builders made them, at home and in Moscow."""
     moulding(M, path, [(0, y - 0.35), (proud, y - 0.1), (proud, y + h * 0.45), (proud - thick, y + h * 0.45), (proud - thick, y - 0.05)], closed, kind)
     p = np.asarray(path, float)
     for i in range(len(p) if closed else len(p) - 1):
@@ -937,7 +948,20 @@ def battlements(M, path, y, h=1.3, thick=0.5, closed=True, kind=BLANK, step=1.6,
         w = L / (2 * k + 1) if L < 40 or fine else 1.2
         for s in range(k + 1):
             u = (2 * s + 0.5) * w
-            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+            if not forked:
+                M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h, kind)
+                continue
+            M.box(at(a, d, u, proud - thick / 2), d, (w / 2, thick / 2), y + h * 0.4, y + h * .72, kind)
+            for e in (-1, 1):  # two horns, highest at the outer edges, with a notch between them
+                x0, x1 = (u - w / 2, u) if e < 0 else (u, u + w / 2)
+                P = lambda x, k, v: (*(q := at(a, d, x, k))[:1], v, q[1])
+                lo, mid = y + h * .70, y + h * .74
+                ha, hb = (y + h, mid) if e < 0 else (mid, y + h)
+                for k, far in ((proud, 1), (proud - thick, -1)):
+                    pane(M, [P(x0, k, lo), P(x1, k, lo), P(x1, k, hb), P(x0, k, ha)], kind, P(u, k - far, lo))
+                pane(M, [P(x0, proud, ha), P(x1, proud, hb), P(x1, proud - thick, hb), P(x0, proud - thick, ha)], kind, P(u, proud - thick / 2, y - 50))
+                side = u + e * w / 2
+                pane(M, [P(side, proud, lo), P(side, proud, y + h), P(side, proud - thick, y + h), P(side, proud - thick, lo)], kind, P(u, proud - thick / 2, lo))
 
 
 def pinnacle(M, c, d, w, y, h, kind=BLANK):

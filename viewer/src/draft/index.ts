@@ -6,14 +6,27 @@
 import Maker from './maker?worker';
 import type { Coming } from '../load';
 import type { Made, Step } from './make';
-import type { Ask, Word } from './maker';
+import type { Ask, Ready, Word } from './maker';
 import { lent } from './shelf';
 
 export type { Step };
 export interface Options { /** where kits/ and lib/ lie */ data: string; /** the library's pictures in half their size, a quarter of the bytes: for phones and slow lines */ half?: boolean; name?: string; stories?: Ask['stories']; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; /** all of it but its first views, a second or more before the draft: files that make a world with `more` to come (load.ts). They are among those of the draft later on. */ onStands?: (files: Record<string, string>) => void; signal?: AbortSignal }
 
+/** A maker that has started and asked what every draft asks first, before anybody has chosen a place. */
+let spare: { w: Worker; since: number } | null = null;
+/** THE FIRST SECOND AND A HALF OF A DRAFT, done while somebody still types: the maker and its hands start, and ask which release of the map there is, how each of its
+ *  files begins and which kits there are, all of it one question after another over the whole line, and the same for every place. `at`: a place somebody looks
+ *  at, whose parts of those files' tables are looked up as well. Half a megabyte in all, and nothing of the place itself. Switch: ?ready=off. */
+export function ready(data: string, at: { lat: number; lon: number } | null = null): void {
+  if (new URLSearchParams(location.search).get('ready') === 'off') return;
+  if (spare && performance.now() - spare.since > 1.8e6) { spare.w.terminate(); spare = null; } // (a tab that was left open: there may be a newer map)
+  if (!spare) { const w = new Maker(); spare = { w, since: performance.now() }; w.onerror = () => { if (spare?.w === w) spare = null; w.terminate(); }; }
+  spare.w.postMessage({ ready: new URL(data.replace(/\/?$/, '/'), location.href).href, at } satisfies Ready);
+}
+
 export async function draft(lat: number, lon: number, o: Options): Promise<Record<string, string>> {
-  const data = new URL(o.data.replace(/\/?$/, '/'), location.href).href, w = new Maker();
+  const data = new URL(o.data.replace(/\/?$/, '/'), location.href).href, w = spare?.w ?? new Maker();
+  spare = null;
   /** the library's files that are named in a text, and where they lie */
   const shared = (text: string, lib: string, whole: string[] | null): Record<string, string> => { const full = whole && new Set(whole); return Object.fromEntries([...text.matchAll(/"([\w-]+(?:\.[\w-]+)*\.(?:gzb|webp))"/g)].map(([, n]) => [n, lent(data, n, lib, full)])); };
   const out: Record<string, string> = {}, put = (n: string, b: BlobPart, type = '') => { out[n] = URL.createObjectURL(new Blob([b], { type })); };

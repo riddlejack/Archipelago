@@ -71,8 +71,8 @@ export interface Goods {
 }
 
 async function opened(src: Source, name: string): Promise<Uint8Array | null> {
-  const image = await src.bitmap(`goods/${name}.webp`).catch(() => null);
-  return image && aside('goodsPixels', { image }, [image]);
+  const image = await src.sealed(`goods/${name}.webp`).catch(() => null);
+  return image && aside('goodsPixels', { image });
 }
 /** Open the pictures of all there is to sell before it is known who sells what. */
 export function goodsAhead(): void { const src = new Source(''); for (const k of Object.keys(GOODS)) for (const name of [k, `${k}-2`]) before(`goods ${name}`, () => opened(src, name)); }
