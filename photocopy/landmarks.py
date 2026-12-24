@@ -495,6 +495,13 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
     orth = bool(ORTHODOX.search(name))
     f = F
     L = Look("church")
+    if where == "pueblo":
+        if big and not PLAIN.search(name) and re.search(r"cathedral|basilica", name + str(p.get("class")), re.I):  # the bishop brought masons from France
+            f = replace(F, walls=("#c9ac7c", "#c2a272"), trim=("#d3bd93",), roof=("#5c5a52",), roof_skin=fa.SEAM)
+            return Look("church", tower="twin", cap="flat", slim=1.0, stem=1.0, pitch=.7, arch=2, rose=True, aisles=True, bells=2, glass=.24), f
+        f = replace(F, walls=("#b98f68", "#ad8059", "#c49c74", "#b98a62", "#c9a27c"), skin=fa.STUCCO, trim=("#e9e2d2",), roof=("#a8957c", "#9c8b74"), roof_skin=fa.FELT, sash=("#5b4030",), accent=("#4f8a94",), cornice=(0, .1), eaves=0)
+        plain = bool(PLAIN.search(name))
+        return Look("church", cap="mud", tower="" if plain or area < 170 else "twin" if u < .6 else "front", cote=not plain, cross="latin"), f
     if ARMENIAN.search(name) and (where == "caucasus" or re.search(r"armen", name, re.I)) or where == "caucasus" and not orth and not PLAIN.search(name) and cc in ("GE", "AM", ""):
         f = replace(F, walls=("#c9a877", "#c2a27e", "#cdb48a", "#b98d68"), trim=("#d6c096", "#cdb48a"), roof=("#7d7f80", "#8a7f70", "#6f7577"), roof_skin=fa.SEAM if big else fa.SLATE, accent=("#c79a35",) if p.get("class") == "cathedral" and big else ("#7d7f80", "#8a7f70"), cornice=(.35, .5), eaves=.25)
         return Look("church", tower=None, dome="cone", pitch=.72, tall=1.0, glass=.16, high=.42, arcade=True, plinth=True, cross="latin", sheet=True, lantern=False, cote=False), f
@@ -522,7 +529,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         return Look("church", cap="broach", slim=3.1, stem=1.0, tower="front", pitch=1.3, arch=2 if u < .6 else 3, white=wood, sheet=not wood, high=.5, glass=.3, tall=.85, stone=False, cock=not wood, clock=not wood), f
     if where == "italy" and (area > 4000 or p.get("facade_material") in ("stone", "marble", "travertine", "limestone")):
         # the walls of the great ones have kept their warm crust, the columns before them stand in the rain and are pale
-        f = replace(F, walls=("#bda58b", "#c0a98f", "#b9a187") if area > 4000 else ("#d0c0ac", "#d3c4b1", "#cbbba6"), skin=fa.ASHLAR, trim=("#dcd4c5", "#d8cfbf"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#92948f", "#9b9b94"), cornice=(.4, .6), eaves=.4)
+        f = replace(F, walls=("#c8b59d", "#cbb8a1", "#c4b198") if area > 4000 else ("#d0c0ac", "#d3c4b1", "#cbbba6"), skin=fa.ASHLAR, trim=("#dad0be", "#d7ccb9"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c3c4be", "#c9c9c2"), cornice=(.4, .6), eaves=.4)
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome="dome" if big else "", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where == "italy":
         f = replace(F, walls=("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e") if u < .7 else ("#a86a4c", "#b0785a"), skin=fa.STUCCO if u < .7 else fa.BRICK, trim=("#e6dcc6", "#e0d3b8"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
@@ -552,6 +559,14 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
     return Look("church", cap="broach" if u < .6 else "pyramid", slim=2.2 if u < .6 else .9, stem=.9, tower="front", pitch=.8, arch=3 if u < .4 else 2, tall=.9, old=False, glass=.3), f
 
 
+def lift(jobs) -> None:
+    """The figures the map puts on the roof of a square's arm stand on its rail: below, one sees all of them, not heads over a parapet."""
+    top = {(round(x, 2), round(z, 2)): (y := j.ground + (j.height or 0)) + float(np.clip(.045 * (y - j.ground), .9, 1.9)) for j in jobs if j.tags.get("arm") for x, z in j.tags.get("saints") or ()}
+    for j in jobs if top else ():
+        if j.tags.get("company") and (up := top.get((round(j.poly.centroid.x, 2), round(j.poly.centroid.y, 2)))):
+            j.tags = {**j.tags, "lift": float(np.clip(up - j.ground - (j.tags.get("min_height") or 0), 0, 5))}
+
+
 # ------------------------------------------------------------------------------------------------ building it
 
 def build(j, M, rng):
@@ -559,7 +574,7 @@ def build(j, M, rng):
     l = j.tags.get("look")
     if l is None:
         return None
-    from . import churches, classical, forecourt, towers
+    from . import churches, classical, forecourt, pueblo, towers
     if l.what == "filling station":
         return forecourt.filling_station(j, M, l, rng)
     if l.what == "triumphal arch":
@@ -584,6 +599,8 @@ def build(j, M, rng):
     if l.what == "church":
         if l.grand and j.tags.get("parts") and j.laser is None:
             return classical.raise_palace(j, M, l, rng)
+        if l.cap == "mud":
+            return pueblo.raise_mission(j, M, l, rng)
         return churches.raise_church(j, M, l, rng)
     if l.what in ("palace", "castle", "colonnade"):
         return classical.raise_palace(j, M, l, rng) if l.what != "castle" else towers.castle(j, M, l, rng)

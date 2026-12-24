@@ -6,6 +6,8 @@ one kind. What no wall with windows can be is told in w.data["sheer"] and stood 
 
     a slope as high as a house (the Shard's faces), a spire, a dome, and a pile of round slices, which becomes one smooth skin (London's
     City Hall, the Gherkin).
+
+The great Gothic cathedrals go to gothic.py whole.
 """
 
 from __future__ import annotations
@@ -16,7 +18,7 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import facades, landmarks
+from . import facades, gothic, landmarks
 from . import ornament as o
 from . import platforms as station
 from . import ships
@@ -162,6 +164,11 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
         if (at := stages.get(i)) is not None:
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
+            continue
+        if sub and (scheme := gothic.find(w, p, poly, sub, p.get("stands"))):
+            sheer.append(dict(is_="cathedral", scheme=scheme, near=near))
+            out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": scheme.y, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, gothic.core(scheme), near))
+            n += 1
             continue
         platforms = tracks_between(p, sub)
         if i in marks and not platforms and not (marks[i].get("what") in ("palace", "hall") and _all_glass(sub) and worth(p, sub)) and not (marks[i].get("what") == "palace" and number(p.get("height")) > 70 and p.get("subtype") not in ("civic", "religious", "education") and p.get("class") not in ("civic", "public", "government")):
@@ -422,6 +429,10 @@ def stand(w, out: K.Kit) -> int:
     for s in w.data.get("sheer") or []:
         if s["is_"] == "ship":
             out.join(ships.raise_ship(s))
+            made += 1
+            continue
+        if s["is_"] == "cathedral":
+            out.join(gothic.raise_(s["scheme"], s["near"]))
             made += 1
             continue
         if s["is_"] == "pontoon":
