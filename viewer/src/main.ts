@@ -14,7 +14,6 @@ const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLE
 async function world(path: string, back: string | null): Promise<void> {
   if (q.has('early')) { // opened while its draft is still being made (stage.ts)
     App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
-    void Stage.of(q)?.heading().then((at) => App.begin(q).then(() => App.towards(at), () => undefined));
     const stage = Stage.of(q)!, told = await Promise.race([stage.told(), stage.coming().then((c) => { App.ahead(c); return stage.told(); })]);
     if (typeof told === 'string') path = told; else hand(told);
   }

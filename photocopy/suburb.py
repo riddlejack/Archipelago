@@ -340,7 +340,7 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
     """From every garage to the kerb: (outline, whether it is tar, where it meets the house, the way out from there, how broad, how far to the kerb)."""
     cars = [s for s in ways if s.props.get("class") in surface.CARRIAGE]
     road, _ = edge(cars, w.data["bulbs"])
-    rim = road.buffer(.16)
+    rim = road.buffer(.1)  # a little under the kerb, whose bends are drawn finer than this: or the ground shows between them
     streets = [s for s in streets if s.props["class"] != "secondary"]  # nobody backs out into those
     if not streets:
         return []
@@ -583,7 +583,7 @@ def raise_(w, k: np.ndarray) -> None:
     d, i = tree.query(at, k=min(9, len(at)), distance_upper_bound=6)
     g = np.where(np.isfinite(d), np.exp(-(np.where(np.isfinite(d), d, 0) / 2.5) ** 2), 0)
     foot = (np.append(foot, 0)[i] * g).sum(1) / g.sum(1)
-    broad = _broad(w, at, out)
+    broad, top = _broad(w, at, out), k[stand, 5].astype(float)
     aprons = [q[0] for q in w.data.get("drives") or []] + [shapely.LineString([p + d * .3, p - d * 5]).buffer(wide / 2 + .15, cap_style="flat") for p, d, wide in w.data.get("stepped") or []]
 
     def lifted(x, z, now, first: float, reach: float = 3.5):
@@ -598,12 +598,13 @@ def raise_(w, k: np.ndarray) -> None:
         far, base = (broad[j] * g).sum(1), (foot[j] * g).sum(1)
         t = np.clip(1 - (off - far) / reach, 0, 1)
         t = np.where(off < first, 0, t * t * (3 - 2 * t)) * ok
-        high = w._high
-        if aprons:  # the apron climbs from the gutter to the sidewalk
+        lip = np.minimum((top[j] * g).sum(1) - .012, w._high)  # beside a drive, where the kerb comes down, the earth does too
+        high = lip + (w._high - lip) * np.clip((off - .3) / 1.2, 0, 1)
+        if aprons:  # the apron climbs from the gutter to the sidewalk, and the earth stays under the lip of the kerb
             on = np.flatnonzero((t > 0) & (off < far))
             hit = np.unique(shapely.STRtree(shapely.points(x[on], z[on])).query(shapely.union_all(aprons), predicate="intersects")) if len(on) else on
-            up = np.full(len(x), high)
-            up[on[hit]] = high * np.clip((off[on[hit]] + .1) / np.maximum(far[on[hit]] - .8, .8), .12, 1)
+            up = high.copy()
+            up[on[hit]] = w._high * np.clip((off[on[hit]] - .3) / np.maximum(far[on[hit]] - 1.1, .7), 0, 1)
             high = up
         return now + t * (base + high + ACROSS * np.maximum(off, 0) - now)
 
@@ -636,6 +637,9 @@ def draw_in(w, by: float = .2) -> None:
     out = k[i[m], 2:4]
     off = ((P[m, :2] - k[i[m], :2]) * out).sum(1)
     P[m, :2] -= out * np.maximum(off + by, 0)[:, None].astype(P.dtype)
+    T = road[1]
+    a, b = P[T[:, 1], :2] - P[T[:, 0], :2], P[T[:, 2], :2] - P[T[:, 0], :2]
+    w.data["carriage"] = (P, T[a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0] < 0], *road[2:])  # slivers at the kerb that this turned over
 
 
 def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
@@ -650,11 +654,12 @@ def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
 
 
 def kept_clear(w) -> list[tuple]:
-    """Lines no trunk stands on, and how far from each its bark may be: the sidewalks beyond the grass, and the drives. The strip between is where they stand."""
+    """Lines no trunk stands on, how far from each its bark may be, and that no bush hangs over them: the sidewalks beyond the grass, the drives, and the circles at dead ends. The strip between is where they stand."""
     if not any(s.props.get("lawn") is not None for s in w.data["near"].get("segment", [])):
         return []
-    return [(s.geom, WALK / 2 + .3) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
-        [(shapely.LineString([start, start + d * run]), wide / 2 + .3) for _, _, start, d, wide, run in w.data.get("drives") or []]
+    return [(s.geom, WALK / 2 + .3, True) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
+        [(shapely.LineString([start, start + d * run]), wide / 2 + .3, True) for _, _, start, d, wide, run in w.data.get("drives") or []] + \
+        [(b.centroid.buffer(.05).exterior, math.sqrt(b.area / math.pi) + .5, True) for b in w.data.get("bulbs") or []]
 
 
 def _by(w, x, z, far) -> np.ndarray:

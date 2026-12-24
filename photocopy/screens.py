@@ -67,16 +67,20 @@ def _bends(sides, open_to, rng, share: float, lowest: float, highest: float) -> 
             wide = [q if q < 9.5 else float(rng.uniform(6, min(q - 3.5, 15))) for q in (l - taken.get(i, [0, 0])[0], r - taken.get(k, [0, 0])[1])]
             if min(wide) < 4:
                 continue
-            past = .965 * math.tan(abs(turn) / 2)  # their faces meet to a finger's width, out before the corner
-            whole, y, before = sum(wide) + 2 * past, lowest + rng.uniform(.1, .8), len(made)
+            # their faces meet to a finger's width, out before the corner, wherever that is cut off or has a step in it
+            ends = np.linalg.solve(np.column_stack([d, -e]), (b + m * .965) - (a + n * .965))
+            past = (float(ends[0]) - l, -float(ends[1]))
+            if not (0 < past[0] < 3 and 0 < past[1] < 3):
+                continue
+            whole, y, before = sum(wide) + sum(past), lowest + rng.uniform(.1, .8), len(made)
             while highest - y > 4:
                 fits = [q for q in range(4) if 4 <= whole / SHAPES[q] <= highest - y]
                 s = int(rng.choice(fits)) if fits else _fit(whole, highest - y)
                 high, seed = whole / SHAPES[s] if fits else highest - y, int(rng.integers(0, 9999))
                 if whole / high > 6:
                     break
-                half = (wide[0] + past) / whole
-                for at, way, w, part in ((a + d * (l - (wide[0] - past) / 2) + n * .75, d, wide[0] + past, (0.0, half)), (b + e * ((wide[1] - past) / 2) + m * .75, e, wide[1] + past, (half, 1.0))):
+                half = (wide[0] + past[0]) / whole
+                for at, way, w, part in ((a + d * (l - (wide[0] - past[0]) / 2) + n * .75, d, wide[0] + past[0], (0.0, half)), (b + e * ((wide[1] - past[1]) / 2) + m * .75, e, wide[1] + past[1], (half, 1.0))):
                     made.append([*map(float, (at[0], y + high / 2, at[1], way[0], way[1], w, high)), s, LIT, seed, *part])
                 y += high + rng.uniform(.3, .8)
             if len(made) > before:
