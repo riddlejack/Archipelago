@@ -1324,7 +1324,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
         elif sub and (scan is None or not scan.measured.any()) and any(g.area > 1.5 for _, g in sub):
-            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **({"castle": True} if p.get("castle") else {})}
+            own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town") if p.get(k)}}
             sub = _body(poly, sub)
             clock = lambda q, g: {"what": "civic tower"} if landmarks.civic(p) and landmarks.stately(q, g) else {}
             out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]

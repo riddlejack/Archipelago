@@ -80,7 +80,7 @@ def mark(w, raw) -> int:
     return n
 
 
-ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atiale?|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)
+ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atia(?:le?|ux)|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)
 
 
 def cloisters(w, raw) -> int:
@@ -92,12 +92,13 @@ def cloisters(w, raw) -> int:
         return 0
     G = np.array([raw[i][1] for i in near], object)
     a, b = shapely.STRtree(G).query(G, predicate="dwithin", distance=1.5)
+    called = lambda k: ABBEY.search(str((raw[near[k]][0].get("names") or {}).get("primary") or raw[near[k]][0].get("name") or ""))
     own = [k for k, i in enumerate(near) if i not in church and not raw[i][0].get("castle") and G[k].area > 70 and raw[i][0].get("class") in (None, "religious", "church", "monastery", "abbey", "museum") and raw[i][0].get("subtype") in (None, "religious")
-           and (raw[i][0].get("subtype") is None or not (raw[i][0].get("names") or {}).get("primary"))]
+           and (raw[i][0].get("subtype") is None or not (raw[i][0].get("names") or {}).get("primary") or called(k))]
     n = 0
     for i in church:
-        ward = set()
-        todo = [near.index(i)]
+        ward = {k for k in own if called(k) and G[k].distance(raw[i][1]) < 20}  # (the abbot's lodging across a court, by its name)
+        todo = [near.index(i), *ward]
         while todo:
             for k in b[a == todo.pop()]:
                 if (k := int(k)) in own and k not in ward and G[k].distance(raw[i][1]) < 45:
@@ -108,6 +109,8 @@ def cloisters(w, raw) -> int:
         coat = {"facade_material": "stone", "facade_color": gothic.stone(w, c.x, c.y), "roof_material": "slate", "roof_color": "#5f666c"} | coat
         for k in ward:
             p, *rest = raw[near[k]]
+            if sum(q.area for _, q in p.get("parts") or [] if q.area < .9 * G[k].area) < .5 * G[k].area:  # (a stair or a chimney, and no more)
+                p = {a_: v for a_, v in p.items() if a_ != "parts"}
             p = {**p, "castle": True, "range": True, "class": None, "subtype": None}
             p = _clad(p, coat)
             if p["facade_material"] == "stone" and coat["facade_color"] in {q[1] for q in gothic.STONES}:

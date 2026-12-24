@@ -142,3 +142,14 @@ def test_no_panels_within_a_towns_wall():
     w.data["near"]["infrastructure"] = [Feature(shapely.box(0, 0, 150, 150).exterior, {"class": "city_wall"})]
     raw = [({"id": "in"}, shapely.box(50, 50, 60, 60), True), ({"id": "out"}, shapely.box(200, 50, 210, 60), True)]
     assert castles.old_town(w, raw) == 1 and raw[0][0]["old_town"] and "old_town" not in raw[1][0]
+
+
+def test_a_range_with_one_stair_drawn_stays_whole():
+    hall, stair = shapely.box(31, -10, 60, 10), shapely.box(40, 0, 44, 4)
+    raw = [({"id": "church", "class": "church", "subtype": "religious", "names": {"primary": "Église abbatiale"}}, shapely.box(0, -12, 30, 12), True),
+           ({"id": "hall", "parts": [({}, hall), ({"height": 21.0}, stair)]}, hall, True),
+           ({"id": "lodging", "names": {"primary": "Logis abbatiaux"}}, shapely.box(0, 20, 30, 30), True), ({"id": "house"}, shapely.box(0, -40, 30, -28), True)]
+    w = _world("x")
+    w.frame = SimpleNamespace(latlon=lambda x, z: (48.636, -1.511))
+    assert castles.cloisters(w, raw) == 2
+    assert raw[1][0]["range"] and "parts" not in raw[1][0] and raw[2][0]["range"] and "range" not in raw[3][0]
