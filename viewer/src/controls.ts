@@ -279,15 +279,18 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
-      const by = this.pos.y - EYE, sp = Math.hypot(this.vel.x, this.vel.z), ahead = 0.9 / (sp || 1);
-      // nobody walks off a cliff, a quay or a bridge; who points at the ground below is taken there through the air
-      if (sp > 0.05 && this.floor(this.pos.x, this.pos.z, by) - this.floor(this.pos.x + this.vel.x * ahead, this.pos.z + this.vel.z * ahead, by) > 1.6) {
-        this.vel.set(0, 0, 0);
+      const by = this.pos.y - EYE, here = this.floor(this.pos.x, this.pos.z, by), v = this.vel;
+      const brink = (x: number, z: number): boolean => [0.25, 0.9].some((d) => { const k = d / Math.hypot(x, z); return here - this.floor(this.pos.x + x * k, this.pos.z + z * k, by) > 1.6; });
+      // nobody walks off a cliff, a quay or a bridge, but along it; who points at the ground below is taken there through the air
+      if (Math.hypot(v.x, v.z) > 0.05 && brink(v.x, v.z)) {
         const to = this.walkTo;
         if (to) return void this.fly({ position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], yaw: this.yaw, pitch: this.pitch, roll: 0, vfov: this.fov }, 'walk');
+        const along = [30, -30, 60, -60].map((d) => { const c = Math.cos(d * D), n = Math.sin(d * D); return [(v.x * c - v.z * n) * c, (v.x * n + v.z * c) * c]; }).find(([x, z]) => !brink(x, z)) ?? [0, 0];
+        v.set(along[0], 0, along[1]);
       }
-      this.pos.x += this.vel.x * dt;
-      this.pos.z += this.vel.z * dt;
+      if (here - this.floor(this.pos.x + v.x * dt, this.pos.z + v.z * dt, by) > 1.6) v.set(0, 0, 0);
+      this.pos.x += v.x * dt;
+      this.pos.z += v.z * dt;
       if (this.perch && Math.hypot(this.pos.x - this.perch.x, this.pos.z - this.perch.z) > 3) this.perch = null;
       const g = Math.max(this.floor(this.pos.x, this.pos.z, by) + EYE, this.perch?.y ?? -Infinity);
       this.pos.y += (g - this.pos.y) * (1 - Math.exp(-dt * (this.pos.y < g ? 20 : 5)));
