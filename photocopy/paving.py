@@ -1285,7 +1285,10 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
     ramps_ = _slips(w, left)
-    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_)
+    beside, seen_ = [q for q in w.data.pop("manners", None) or [] if q[3] != TAR], [q["geom"] for q in w.data.get("grounds") or []]
+    like = {i: q for i, g in enumerate(left) if i not in ramps_ and not any(t.intersects(g) for t in seen_) and (q := squares.goes_on(g, beside)) is not None}
+    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_, like=like)
+    w.data.pop("manners", None)
     join(w, left)
     if w.data.get("squares"):
         w.note("squares and yards", "inferred", "Overture Maps, WorldCover", f"{len(w.data['open'])} with an outline on the map, {len(left)} traced from the ground; the stone is what such places are laid with there unless the map says, its courses set to the longest front")
@@ -1324,6 +1327,7 @@ def lay(w) -> None:
     suburb.raise_(w, w.data["kerbs"])
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
     w.data.pop("squares", None)
+    w.data.pop("manners", None)
     squares.lay(w, plan.houses, found, tint, h.high)
     join(w, [g for g, _ in found])
     w.data["laid"] += [(g, surface.PAVING) for g, _ in found]
