@@ -50,7 +50,9 @@ const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'],
 /** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
 const LEAF: Record<string, [string, [number, number, number], number, number]> = { mild: ['privet', [0.056, 0.1055, 0.0296], 0.034, 2], warm: ['orange jasmine', [0.0353, 0.1081, 0.0303], 0.036, 2], hard: ['yew', [0.0296, 0.0802, 0.0232], 0.022, 3] };
 type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
-export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** each run of what one can't see over or hardly, and how high it is */ screens: [number[][], number][]; /** metres of each, by the map and by custom */ told: number; made: number }
+/** A run of what one can't see over or hardly: its points, how high it is, how much of a picture it may fill (little, if that is not said) and which wall it is part of. */
+export type Screen = [p: number[][], high: number, may?: number, whose?: string];
+export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; screens: Screen[]; /** metres of each, by the map and by custom */ told: number; made: number }
 
 interface Side { x: number; z: number; ex: number; ez: number; who: number }
 
@@ -137,7 +139,8 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   };
   const steps = (a: number[], b: number[], step = 1.2): number[][] => { const n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / step)); return Array.from({ length: n + 1 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n]); };
 
-  // ---- the ones that the map has
+  // ---- the ones that the map has (and nobody lays a wall of brick where the houses are of stone: Edinburgh, Bath)
+  const homes_ = plot.kit.houses.filter((k) => k.use !== 'shed' && k.use !== 'tower'), bricks = homes_.filter((k) => k.facts[3] === 16).length > 0.25 * homes_.length;
   const mapped = new Uint8Array(N * N), cell = (x: number, z: number): number => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return i < 0 || j < 0 || i >= N || j >= N ? -1 : j * N + i; };
   for (const s of plot.map.infrastructure ?? []) {
     const w = String(s.props.class ?? '');
@@ -145,7 +148,7 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
     const high = Math.min(3, Math.max(0.4, Number(s.props.height) || (w === 'hedge' ? 1.3 : w === 'fence' ? 1.6 : 1.15)));
     for (const r of s.p) {
       let run: number[][] = [];
-      const done = (): void => { if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'GB' || cc === 'NL' || cc === 'AU' ? 'brick' : (HAS[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1])?.front.some(([q, n]) => q === 'plaster' && (!!HAS[cc] || n > 35)) ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
+      const done = (): void => { if (run.length > 1) { build(w === 'hedge' ? 'hedge' : w === 'fence' ? 'boards' : cc === 'NL' || cc === 'AU' || (cc === 'GB' && bricks) ? 'brick' : cc === 'GB' ? 'stone' : (HAS[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1])?.front.some(([q, n]) => q === 'plaster' && (!!HAS[cc] || n > 35)) ? 'plaster' : 'stone', run, high, s.id, false); out.told += run.length * 1.2; } run = []; };
       for (let i = 0; i + 3 < r.length; i += 2) for (const q of steps([r[i], r[i + 1]], [r[i + 2], r[i + 3]]).slice(i ? 1 : 0)) {
         // (and in a city none a step or two before a house: that is where its shop opens on the pavement)
         const before = plot.living === 'city' && w !== 'retaining_wall' && [0, 1, 2, 3, 4, 5, 6, 7].some((k) => solid(q[0] + 3.4 * Math.cos((k * Math.PI) / 4), q[1] + 3.4 * Math.sin((k * Math.PI) / 4)));

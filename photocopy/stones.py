@@ -93,6 +93,9 @@ MOSS = ((.044, .062, .013), (.098, .082, .021))  # wet, and dried on top, in lin
 SUMMER = ((.040, .066, .012), (.078, .088, .020))  # once it has grown, and grass and herbs with it
 
 
+SHEER = ("granite", "gneiss")  # without beds: their great walls have no ledge every few metres for green to hold on to
+
+
 def mossy(w) -> tuple:
     """What grows on a wall is brown when the cold ends, and green from early summer until the cold comes back."""
     now = climate.months(w.frame.lat, w.frame.lon, w.origin_elevation)["warm"][w.when.month - 1]
@@ -135,7 +138,7 @@ def lend(w, doc: dict, out) -> int:
     if (much := grown(w)) > .05:
         moss, little = library.lend_surfaces("growth", ["moss"], out)
         doc["materials"]["list"] += moss["list"]
-        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=mossy(w))
+        doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=mossy(w), sheer=int(kind in SHEER))
         size += little
         w.note("moss on the rock", "inferred", w.fact("climate.wet").source, f"it rains or snows on {w.fact('climate.wet').value:.0%} of days here; which ledges it sits on is drawn")
     w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))

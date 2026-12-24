@@ -333,8 +333,27 @@ def test_a_short_town_wall_is_plain_and_a_long_one_is_not():
     assert high["0"] < 5 < high["100"] == high["101"]
 
 
+def test_only_the_outermost_wall_of_a_town_has_teeth():
+    from photocopy import landmarks
+    ring = shapely.box(-150, -150, 150, 150).exterior
+    piece = lambda k, g, c="city_wall": NS(props={"class": c, "id": k}, geom=g, name=None)
+    sides = [piece("outer", shapely.LineString([a, b])) for a, b in zip(ring.coords, ring.coords[1:])]
+    grid = NS(contains=lambda x, z, m: True, cx=0, cz=0, half=512)
+    w = NS(place={}, grids=[grid], data={"near": {"infrastructure": [*sides, piece("inner", shapely.LineString([(-150, 0), (60, 10)])), piece("tower", shapely.Point(150, 0).buffer(4), "watchtower")]}})
+    T = landmarks.things(w, [])
+    assert {t.props.get("battlements") for t in T if t.props.get("wall_of") == "inner"} == {False}
+    assert {t.props.get("battlements") for t in T if t.props.get("wall_of") == "outer"} == {None}
+    assert [t.props["height"] for t in T if t.what == "castle tower"] == [9.5]
+
+
 def test_a_town_s_wall_is_of_stones_as_they_came():
     from photocopy import landmarks
     skin = lambda what, where: landmarks.look(what, {}, where, 400, 3, "FR", 48.6)[1].skin
     assert skin("city wall", "france") == skin("castle tower", "france") == fa.RUBBLE != skin("bell tower", "france")
     assert skin("city wall", "arid") != fa.RUBBLE  # there it is of clay
+
+
+def test_a_roof_over_nothing_is_no_error():
+    from photocopy import roofs
+    assert roofs.facets(shapely.Polygon(), [(1, 0, 3), (-1, 0, 3)]) == []
+    assert roofs._one(shapely.box(0, 0, 0, 5), shapely.box(0, 0, 0, 5)) is None

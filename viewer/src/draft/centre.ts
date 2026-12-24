@@ -2,16 +2,23 @@
 // three apart: then a street of eight metres scrapes along one row of houses and leaves a yard before the other, and there seems to be room for a single lane.
 // Here such streets are moved over, each of them sideways, gently, and a crossing with both of the streets that meet there.
 import { type Shape, type Plot, roadClass } from './plot';
-import { CARRIAGE, Houses, Line } from './roads-net';
+import { CARRIAGE, Houses, Line, inHouse } from './roads-net';
 
 /** How far a street is moved at most, how much room on either side is enough, and how far one looks for a wall. */
 const MOST = 2.6, ROOM = 5.6, LOOK = 14, REACH = 520;
+
+/** Room a street needs to either side of its middle for something to drive there, how far it steps aside for it, and over what length. */
+const PASS = 2.4, STEP = 4, EASE = 11;
 
 export function centre(plot: Plot): number {
   const roads = (plot.map.segment ?? []).filter((s) => s.kind === 2 && s.props.subtype === 'road'), told = (s: Shape): string => `${String(s.props.road_flags ?? '')}${String(s.props.level_rules ?? '')}`;
   const drive = roads.filter((s) => CARRIAGE.has(roadClass(s)) && !/motorway|trunk/.test(roadClass(s)) && !/is_bridge|is_tunnel|"value":-?[1-9]/.test(told(s)) && s.p.some((p) => { for (let i = 0; i < p.length; i += 2) if (Math.max(Math.abs(p[i]), Math.abs(p[i + 1])) < REACH) return true; return false; }));
   if (!drive.length || !(plot.map.building ?? []).length) return 0;
   const houses = new Houses(plot.map.building ?? [], plot.reach);
+  return shift(roads, drive, houses) + aside(roads, drive, houses);
+}
+
+function shift(roads: Shape[], drive: Shape[], houses: Houses): number {
   interface Spot { x: number; z: number; a: number; b: number; by: number }
   interface One { p: Float64Array; sign: number; key: string }
   const all: One[] = [], first = new Map<string, [number, number]>(), rooms = new Map<string, Spot[]>();
@@ -77,4 +84,58 @@ export function centre(plot: Plot): number {
     }
   }
   return moved;
+}
+
+/** A single house that stands out into a street, or across its line, as in many an old town: the street goes round it, or it would end there for all who drive. */
+function aside(roads: Shape[], drive: Shape[], houses: Houses): number {
+  const at = (x: number, z: number): string => `${Math.round(x * 5)},${Math.round(z * 5)}`, moved = new Map<string, [number, number]>(), bent = new Map<Float64Array, Float64Array>();
+  const clear = (x: number, z: number): boolean => houses.wall(x, z, PASS) >= PASS && !inHouse(houses, x, z);
+  for (const s of drive) for (const p of s.p) {
+    if (p.length < 4) continue;
+    const line = new Line(p), n = Math.floor(line.length / 2), off = new Float32Array(n + 1);
+    if (n < 6) continue;
+    const spot = (i: number): number[] => { const d = (i / n) * line.length; return [...line.at(d), ...line.way(d)]; };
+    let some = false;
+    for (let i = 1; i < n; i++) {
+      const tight = (k: number): boolean => { const [x, z] = spot(k); return Math.max(Math.abs(x), Math.abs(z)) < REACH && houses.wall(x, z, PASS) < PASS; };
+      if (!tight(i)) continue;
+      let j = i;
+      while (j + 1 < n && tight(j + 1)) j++;
+      // to the side where less will do; where neither is free the street stays
+      let best: number[] | null = null, least = STEP + 0.1;
+      for (const side of [1, -1]) {
+        const o: number[] = [];
+        for (let k = i; k <= j; k++) { const [x, z, u, v] = spot(k); let q = 0; while (q <= STEP && !clear(x - v * q * side, z + u * q * side)) q += 0.4; o.push(q * side); }
+        const most = Math.max(...o.map(Math.abs));
+        if (most < least) { least = most; best = o; }
+      }
+      if (best) { best.forEach((o, k) => { off[i + k] = o; }); some = true; }
+      i = j;
+    }
+    if (!some) continue;
+    const reach = Math.ceil((EASE * n) / line.length), by = (f: number): number => {
+      let a = 0;
+      for (let k = Math.max(0, Math.floor(f) - reach); k <= Math.min(n, Math.ceil(f) + reach); k++) if (off[k]) { const g = Math.min(1, 1.15 * (0.5 + 0.5 * Math.cos((Math.PI * Math.min(reach, Math.abs(k - f))) / reach))) * off[k]; if (Math.abs(g) > Math.abs(a)) a = g; }
+      return a * Math.min(1, (Math.min(f, n - f) * line.length) / n / 7); // (its ends stay where the next street meets it)
+    };
+    const to: number[] = [];
+    let run = 0, k = 1;
+    for (let i = 0; i < p.length; i += 2) {
+      if (i) {
+        const next = run + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+        for (; (k / n) * line.length < next - 0.6 && k < n; k++) if ((k / n) * line.length > run + 0.6) { const o = by(k); if (o || by(k - 1) || by(k + 1)) { const [x, z, u, v] = spot(k); to.push(x - v * o, z + u * o); } }
+        run = next;
+      }
+      const o = by((run / line.length) * n), [u, v] = line.way(run);
+      to.push(p[i] - v * o, p[i + 1] + u * o);
+      if (o) moved.set(at(p[i], p[i + 1]), [-v * o, u * o]);
+    }
+    bent.set(p, Float64Array.from(to));
+  }
+  for (const s of roads) s.p.forEach((p, k) => {
+    const to = bent.get(p);
+    if (to) s.p[k] = to;
+    else for (let i = 0; i < p.length; i += 2) { const m = moved.get(at(p[i], p[i + 1])); if (m) { p[i] += m[0]; p[i + 1] += m[1]; } }
+  });
+  return bent.size;
 }

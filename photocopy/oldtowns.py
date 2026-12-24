@@ -55,6 +55,15 @@ HOUSES = (
     # --- Britain
     F("bath stone terrace", "#d3b984 #cbb07a #dcc594 #c2a873 #d6be8c", skin=ASHLAR, trim="#dcc594 #d3b984", sash="#f2efe7", accent="#141416 #1d2a3a #17261f #4f1a1a", fh=3.3, gh=3.6, bay=2.1, ww=1.0, wh=1.95, sill=.6, panes=(3, 4), surround=FRAME, reveal=.16, band=.5, base=.4, cornice=(.35, .4), pitched=.9, pitch=.75,
       eaves=.08, chimney=.95, thick=.09, shops=.35, sides=.3, roof="#4b4e54 #55575b #5d5f66", roof_skin=SLATE),
+    # --- Scotland builds in the stone below it: gray and honey sandstone in the east, red and blond in the west, granite in the northeast
+    F("craigleith tenement", "#9d9384 #8b8478 #a99c86 #7c756b #b3a68e #948b7c #857c6d", skin=ASHLAR, trim="#b3a68e #a0968a", sash="#f2efe7 #f2efe7 #3a3f3c", accent="#1d2a3a #17261f #4f1a1a #141416 #35608a", fh=3.2, gh=3.7, bay=2.4, ww=1.0, wh=1.85, sill=.65, panes=(2, 2), surround=FRAME, reveal=.18, band=.3, cornice=(.3, .3),
+      pitched=1, pitch=.9, eaves=.08, knee=.2, projecting=.15, chimney=.98, gable=.25, thick=.09, shops=.75, sides=.35, stain=.45, roof="#4b4e54 #55575b #43464b", roof_skin=SLATE),
+    F("new town terrace", "#a2988a #b1a48c #968d7f #bbae95 #a99f90", skin=ASHLAR, trim="#b6a98f #a79c8b", sash="#f2efe7", accent="#141416 #1d2a3a #17261f #4f1a1a", fh=3.6, gh=3.9, bay=2.5, ww=1.05, wh=2.15, sill=.5, panes=(3, 4), surround=FRAME, reveal=.18, band=.6, base=.5, cornice=(.4, .5), pitched=.9, pitch=.6,
+      eaves=.08, chimney=.95, thick=.09, shops=.4, sides=.3, stain=.35, roof="#4b4e54 #55575b #5d5f66", roof_skin=SLATE),
+    F("glasgow tenement", "#a4614a #96533f #b4745a #b8a582 #c4b28e #ab9877", skin=ASHLAR, trim="#b8a582 #a4614a", sash="#f2efe7 #3a3f3c", accent="#1d2a3a #17261f #4f1a1a", fh=3.5, gh=3.8, bay=2.5, ww=1.1, wh=2.0, sill=.65, panes=(1, 2), surround=FRAME, reveal=.18, band=.4, cornice=(.35, .4), pitched=.85, pitch=.7, eaves=.1,
+      projecting=.5, chimney=.95, thick=.09, shops=.6, sides=.3, stain=.35, roof="#4b4e54 #55575b", roof_skin=SLATE),
+    F("granite terrace", "#9b9d9c #8b8e90 #a8a9a6 #7f8285 #b1b0aa", skin=ASHLAR, trim="#b1b0aa #a8a9a6", sash="#f2efe7", accent="#1d2a3a #17261f #4f1a1a", fh=3.2, gh=3.5, bay=2.6, ww=1.05, wh=1.85, sill=.65, panes=(1, 2), surround=FRAME, reveal=.18, band=.2, cornice=(.25, .25), pitched=1, pitch=.8, eaves=.1, knee=.2,
+      chimney=.95, gable=.1, thick=.09, shops=.5, sides=.3, roof="#4b4e54 #55575b", roof_skin=SLATE),
     # --- the harbours of the north
     F("hanse house", "#c98048 #d9ab48 #b5442f #93a588 #e6dcc6 #8d949a #cf9a80 #e0cc94 #a83f34 #c0ad8c #d08a3a", skin=STUCCO, trim="#efe6d2 #e0d2b4", sash="#efeadd #4a3a2c", accent="#4a3a2c #2f4a3a #5b231d", fh=3.0, gh=3.7, bay=1.75, ww=.95, wh=1.75, sill=.65, panes=(2, 3), surround=FRAME, reveal=.12, band=.5, base=.3, cornice=(.2, .3),
       pitched=1, pitch=1.25, eaves=.1, gable=.95, shops=.6, stoop=.3, sides=.2, roof="#8a4f3c #7d4634 #94594a #6f4238", roof_skin=TILE),
@@ -168,6 +177,9 @@ TOWNS = (
     O("ir-isfahan", ((32.6570, 51.6780, 9.0), (29.6100, 52.5400, 7.0), (33.9850, 51.4400, 4.0)), "city", "Isfahan and Shiraz", "buff brick house 5; arid earth 2", "buff brick house 5; painted concrete 1", 8.0, 6),
     # --- Britain
     O("gb-bath", ((51.3830, -2.3600, 4.0), (51.7520, -1.2570, 1.4)), "city", "Bath and Oxford", "bath stone terrace 1", "bath stone terrace 1", 6.0, 5),
+    O("gb-old-edinburgh", ((55.9490, -3.1920, 1.5), (55.9545, -3.2080, 1.3), (55.9390, -3.2000, 1.6), (55.9400, -3.1800, 1.2), (56.1200, -3.9400, .8)), "city", "Edinburgh and Stirling", "craigleith tenement 5; new town terrace 3", "craigleith tenement 5; new town terrace 4", 7.0, 6),
+    O("gb-glasgow", ((55.8620, -4.2600, 5.0),), "city", "Glasgow", "glasgow tenement 6; harled house 1", "glasgow tenement 8; modern infill 1", 7.0, 6, True),
+    O("gb-aberdeen", ((57.1470, -2.1000, 4.0),), "city", "Aberdeen", "granite terrace 7; harled house 1", "granite terrace 8", 7.0, 5),
     O("gb-york", ((53.9590, -1.0820, 1.8), (53.1910, -2.8910, 1.2), (52.2020, .1190, 1.2)), "town", "the walled towns of England", "village villa 4; half timbered 2; harled house 1", "village villa 5; half timbered 2.5; harled house 1", 6.0),
     # --- the north
     O("pl-gdansk", ((54.3490, 18.6530, 1.3), (53.8670, 10.6860, 1.3), (54.3150, 13.0900, 1.0), (53.0100, 18.6050, 1.0), (51.1100, 17.0320, .7), (56.9480, 24.1070, .7)), "city", "the towns of the Hanse", "hanse house 1", "hanse house 1", 6.5, 5),
