@@ -1070,6 +1070,9 @@ def _above(j, M, blocks, main, rng):
                     reach = max(0, min(t.max(), -t.min()) - (.55 if b.kind == roofs.GABLE else width * .45 + .2))
                 thin = f.skin in (fa.DECK, fa.CLAPBOARD, fa.SEAM) or j.poly.area < 45
             ends = [c + way * s * reach for s in ((-1, 1) if rng.random() < (0.4 if b.poly.area > 60 else .15) else (rng.choice((-1, 1)) * (rng.uniform(.2, .7) if thin else 1),))] if b.kind != FLAT else [r[int(rng.integers(len(r)))] * 0.88 + c * 0.12]
+            if b.kind != FLAT and not bells and reach > 6 and j.height > 6 and (j.where == "britain" or f.dormers) and f.skin in (fa.BRICK, fa.STUCCO, fa.ASHLAR, fa.RUBBLE):
+                k = 1 + max(1, round(2 * reach / 10))  # every pair of rooms had its fires: a stack at each gable and one for every ten metres between them
+                ends = [c + way * t for t in np.linspace(-reach, reach, k)]
             for e in ends:
                 if not shapely.contains_xy(b.poly, *e):
                     continue
@@ -1088,6 +1091,47 @@ def _above(j, M, blocks, main, rng):
         for b in main:
             if b.kind == roofs.MANSARD:
                 _dormers(j, M, b, rng)
+    if f.dormers and j.near:
+        for b in main:
+            if b.kind not in (FLAT, roofs.MANSARD):
+                _gabled(j, M, b, main)
+
+
+def _gabled(j, M, b, main):
+    """Small gabled windows that stand in a steep roof, over the wall's own: a barracks, a hall of the crown, a railway's hotel."""
+    f = j.family
+    r = rings(b.poly)[0]
+    for i in range(len(r)):
+        p, q = r[i], r[(i + 1) % len(r)]
+        L = math.hypot(*(q - p))
+        if L < 5:
+            continue
+        d = (q - p) / L
+        n = np.array([-d[1], d[0]])  # outward
+        mid = (p + q) / 2
+        rise = float(b.top(*(mid - n * 1.4)) - b.top(*(mid - n * .4)))
+        if not .55 < rise < 3 or any(o is not b and shapely.contains_xy(o.poly, *(mid + n * .4)) for o in main):
+            continue
+        k = int(max(1, (L - 3.0) // f.dormers + 1))
+        w, h, peak = .66, min(1.55, rise * 1.9), .62
+        for c in range(k):
+            m = p + d * (L / 2 + (c - (k - 1) / 2) * f.dormers) - n * .45
+            y = float(b.top(*m))
+            if b.top(*(m - n * (h / rise + .3))) < y + h or not shapely.contains_xy(b.poly, *(m - n * ((h + peak) / rise))):
+                continue  # too near the ridge or a hip
+            a, e = m - d * w, m + d * w
+            A, B = a - n * (h / rise + .3), e - n * (h / rise + .3)
+            G = Grid(y + .06, y + .06, h - .06, 1, y + h)
+            M.upright(a, e, y - .2, y + h, y + h, WALL, wall_row(M, a, d, 2 * w, G, 1, FRONT))
+            M.upright(A, a, y - .2, y + h, y + h, PITCHED)
+            M.upright(e, B, y - .2, y + h, y + h, PITCHED)
+            top, far = m + n * .12, m - n * ((h + peak) / rise + .1)
+            M.face([(a[0], y + h, a[1]), (e[0], y + h, e[1]), (m[0], y + h + peak, m[1])], (n[0], 0.0, n[1]), TRIM)
+            for s in (-1, 1):
+                lo, hi = m + d * s * (w + .12) + n * .12, far + d * s * (w + .12)
+                y0 = y + h - .11
+                t = [(top[0], y + h + peak, top[1]), (lo[0], y0, lo[1]), (hi[0], y0, hi[1]), (far[0], y + h + peak, far[1])]
+                M.face(t if s > 0 else t[::-1], (float(d[0] * s) * .68, .73, float(d[1] * s) * .68), PITCHED)
 
 
 def _dormers(j, M, b, rng):
@@ -1542,6 +1586,7 @@ def raise_all(w, log) -> None:
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     castles.mark(w, found)
+    castles.railway(w, found)
     castles.cloisters(w, found)
     castles.on_walls(w, found)
     castles.old_town(w, found)
