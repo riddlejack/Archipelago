@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, abs, attribute, clamp, cos, dot, float, floor, fract, int, ivec2, length, max, mix, normalize, oneMinus, positionWorld, property, renderGroup, select, sign, sin,
-  smoothstep, step, texture, textureLoad, time, cross, dFdx, dFdy, transformNormalToView, uniform, varyingProperty, vec2, vec3, vec4,
+  smoothstep, step, texture, textureLoad, time, cross, dFdx, dFdy, transformNormalToView, uniform, uniformArray, varyingProperty, vec2, vec3, vec4,
 } from './nodes';
 import type { PlantsDoc } from './load';
 import { aside } from './aside';
@@ -26,7 +26,9 @@ type N = any;
 
 export const ROWS = 17;
 
-export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: Turf; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null; /** and whether it came up as lava: grey stones without a crystal to be seen, in slabs */ molten: boolean; /** how much of all that falls from the trees lies there now, 0 to 1 */ lying: N; /** and how much of that is brown by now, over what always is */ stale: N }
+/** how many first views have the tall grass before them trodden down */
+export const FRONTS = 3;
+export interface Shared { eye: N; /** where people stand to look, x and z, and which way */ front: N; px: N; gust: (xz: N) => N; ground: Turf; sky: Sky; table: THREE.DataTexture; /** the usual colour of the country's rock, where that is known */ rock: readonly number[] | null; /** and whether it came up as lava: grey stones without a crystal to be seen, in slabs */ molten: boolean; /** how much of all that falls from the trees lies there now, 0 to 1 */ lying: N; /** and how much of that is brown by now, over what always is */ stale: N }
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
@@ -320,5 +322,5 @@ export const shared = (ground: PlantGround, sky: Sky, d: PlantsDoc, rock: readon
     const w = sky.wind.mul(time.mul(0.8));
     return texture(noiseTexture(), xz.sub(w).div(62)).level(0).r.mul(0.75).add(texture(noiseTexture(), xz.sub(w.mul(1.35)).div(19)).level(0).g.mul(0.35)).sub(0.12);
   };
-  return { eye, px, gust, ground, sky, table: swardTable(d), rock, molten, lying: uniform(d.fallen?.much ?? 1), stale: uniform(0) };
+  return { front: uniformArray(Array.from({ length: FRONTS }, () => new THREE.Vector4(1e6, 1e6, 0, 0)), 'vec4'), eye, px, gust, ground, sky, table: swardTable(d), rock, molten, lying: uniform(d.fallen?.much ?? 1), stale: uniform(0) };
 };

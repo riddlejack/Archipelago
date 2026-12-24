@@ -777,15 +777,16 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             v = 1.5 * seen + 1.0 * math.exp(-(max((up - 41) / 18, (23 - up) / 11, 0)) ** 2) - .3 * math.hypot(x, z) / reach
             v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
-            v -= 1.5 * float(np.clip((wide - WIDE) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
+            v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
             v -= .3 * float(np.hypot(*front) + front @ to)  # Cologne from behind its choir was as good as from before its doors
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:  # and where the map says that one looks from there
                 v += .6
-            yaw = math.degrees(math.atan2(to[0], -to[1])) % 360
-            some.append((v, x, z, yaw, (up + max(down, -12)) / 2, q))
+            ends = float(turn.min()), float(turn.max())
+            yaw = math.degrees(math.atan2(to[0], -to[1])) + (min(sum(ends) / 2, 14) if ends[1] > 36 and sum(ends) > 0 else max(sum(ends) / 2, -14) if ends[0] < -36 and sum(ends) < 0 else 0)  # (no tower cut off at the edge of the picture)
+            some.append((v, x, z, yaw % 360, (up + max(down, -12)) / 2, q))
             size[x, z] = up - down, wide
         if some:
             v, *spot = _pick(w, some)

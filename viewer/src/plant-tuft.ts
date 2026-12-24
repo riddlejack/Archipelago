@@ -11,7 +11,7 @@ import { mulberry, noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { GRAVEL, MOWN } from './plant-ground';
 import { worn } from './floor';
-import { pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
+import { FRONTS, pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
 import { GREEN, GREY, STRAW, withered } from './grass-colour';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -124,6 +124,11 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const seeded = step(r.w, B.y.mul(mix(float(1.2), float(5), n2.r)).min(0.8)).toVar();
     const high = A.x.mul(1.3).mul(mix(mix(float(0.55), float(1.3), n1.g), float(1), even)).mul(mix(mix(float(0.7), float(0.34), A.w), mix(float(1.3), float(1.65), A.w), mix(r.x, h.x.mul(h.x), A.w.mul(0.85)))).mul(mix(float(1), float(0.55), young)).mul(lush.mul(0.45).add(1)).toVar();
     high.assign(mix(high, A.x.mul(1.05).mul(bare.mul(-0.3).add(1)), mown));
+    // where people come to look, tall grass is trodden down before them: shin high for five metres, knee high for twelve
+    for (let i = 0; i < FRONTS; i++) {
+      const v = S.front.element(i), to = root2.sub(v.xy), far = length(to).toVar(), within = smoothstep(0.62, 0.80, dot(to, v.zw).div(far.max(0.1))).max(smoothstep(2.5, 1.5, far));
+      high.assign(mix(high, high.min(mix(float(0.24), float(0.52), smoothstep(4, 9, far)).mul(r.x.mul(0.5).add(0.75))), within.mul(smoothstep(16, 11, far)).mul(smoothstep(0.42, 0.62, A.x))));
+    }
     const wide = D.z.mul(mix(high.div(D.y).clamp(0.3, 1.7), float(1.4), mown)).mul(ring.stretch).toVar();
 
     // how much of the sward stands here: as many as close it, and none once they are too low to be made out
