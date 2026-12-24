@@ -11,7 +11,7 @@ export interface Seat { x: number; y: number; z: number; yaw: number }
 type XZ = [number, number];
 
 /** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
-const ELBOW = 9;
+const ELBOW = 15;
 type Clear = (x: number, z: number, r?: number) => boolean;
 /** The first `far` metres before each of these eyes, and the spot itself. */
 const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far: number): Clear => {
