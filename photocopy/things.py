@@ -1153,6 +1153,7 @@ def floors(w) -> None:
         low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
         low[at] = y
     if low is not None:
+        w.data["floored"] = low > -1e3  # `apron` leaves it as it is
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
