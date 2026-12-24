@@ -116,7 +116,7 @@ function living(buildings: Shape[], cc: string): Living {
  *  wall may fill the picture. */
 function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot: Plot, screens: Roads['screens'], busy: CrushDoc[], sun: { alt: number; az: number }, paved: (x: number, z: number) => boolean): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
   const { walls, sight } = framing(plot, screens, sun, paved), posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
-  const held = views.map((v) => {
+  const stand = (v: (typeof views)[0]) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
     // how much of the picture trunks take, and low crowns one stands in
     const shut = (s: number): number => trunks.reduce((sum, [x, z, w, r, h]) => {
@@ -137,7 +137,9 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
     return { v: at(best), least, on: (s: number) => (drowned(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
-  });
+  };
+  // (with a wall at one's shoulder one turns a little to the other side)
+  const held = views.map((v) => { let q = stand(v); if (q.least > 0.12) for (const turn of [-7, 7, -13, 13]) { const p = stand({ ...v, yaw: +((v.yaw + turn + 360) % 360).toFixed(1) }); if (p.least + Math.abs(turn) * 0.01 < q.least - 0.04) q = p; } return q; });
   // (and where people throng there is more to see than in an empty street)
   const life = (v: { x: number; z: number }): number => Math.max(0, ...busy.map((c) => {
     const [a, b, e = a, f = b] = c.at, dx = e - a, dz = f - b, t = Math.max(0, Math.min(1, ((v.x - a) * dx + (v.z - b) * dz) / (dx * dx + dz * dz || 1)));

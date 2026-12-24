@@ -148,8 +148,8 @@ export function raise(M: Mesh, h: House): boolean {
       if (g.floors < 1 && (dress & 7) !== 5) dress &= ~7;
       if (low) dress &= ~8;
       if (k.front[2] >= 32 && g.floors >= 3 && g.floors <= 7 && e.L > 4.5) dress += 32 * (1 + (n >> 1));
-      const deep = GALLERIES[k.family] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : 0;
-      if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, roll(h.seed, 61) < 0.55); }
+      const deep = GALLERIES[k.family] && !h.hung && !e.wet && g.floors > 0 && g.floors < 5 && e.L > 3 && g.first - g.ground > 2.4 ? (e.room > 1.4 ? Math.min(GALLERIES[k.family][0], e.room - 0.5) : GALLERIES[k.family][1] && e.gap > 4.5 && e.face === FRONT ? 1 : 0) : 0; // (over a narrow walk it hangs from the wall, with no posts in the street)
+      if (deep > 0.9) { dress &= 24; gallery(M, e, g, deep, GALLERIES[k.family][1], h.far < 1 && Math.hypot(h.x, h.z) < 170, deep > 1 && roll(h.seed, 61) < 0.55, deep > 1); }
       else if (close && k.front[3] >= 1 && g.floors >= 1 && e.L > 4.2 && g.first - g.ground > 2.2 && e.room > 2.5) mask = bays(M, e, g, n, way, wallTop);
     } else if (street && !garaged) dress = 0;
     const lift = peak ? peak[1] - wallTop : 0;
@@ -356,7 +356,7 @@ function lean(M: Mesh, h: House, top: number): number {
 
 /** Balconies as wide as the front on every floor, one over another: how deep, and whether they are cast iron on posts that stand at the kerb, or masonry. */
 const GALLERIES: Record<string, [number, boolean]> = { 'creole townhouse': [1.9, true], 'khmer row house': [1.5, false] };
-function gallery(M: Mesh, e: Edge, g: Grid, deep: number, iron: boolean, close: boolean, over: boolean): void {
+function gallery(M: Mesh, e: Edge, g: Grid, deep: number, iron: boolean, close: boolean, over: boolean, posted: boolean): void {
   const nx = -e.dz, nz = e.dx, L = e.L, at = (u: number, o: number): Pt => [e.x + e.dx * u + nx * o, e.z + e.dz * u + nz * o], posts = Math.max(1, Math.round(L / (iron ? 2.7 : 3.6))), kind = iron ? IRON : TRIM, thick = iron ? 0.12 : 0.2, eave = g.first + g.floors * g.storey - 0.35;
   const [mx, mz] = at(L / 2, deep / 2), lines: [Pt, Pt][] = [[at(0.03, deep - 0.05), at(L - 0.03, deep - 0.05)], [at(0.05, 0), at(0.05, deep - 0.05)], [at(L - 0.05, deep - 0.05), at(L - 0.05, 0)]];
   for (let f = 0; f < g.floors; f++) {
@@ -375,10 +375,12 @@ function gallery(M: Mesh, e: Edge, g: Grid, deep: number, iron: boolean, close: 
         if (close && up) { M.box(cx, cz, ux, uz, l / 2, 0.014, up - 0.42, up - 0.39, kind); for (let i = 0; i < m; i++) { slant(i * s, up - 0.4, (i + 1) * s, up - 0.05); slant(i * s, up - 0.05, (i + 1) * s, up - 0.4); } }
       } else for (let i = 0, m = Math.max(1, Math.round(l / 0.24)), s = l / m; i < m; i++) { const [x, z] = p((i + 0.5) * s); M.box(x, z, ux, uz, 0.05, 0.05, y, y + 0.88, kind); }
     }
-    if (up) for (let i = 0; i <= posts; i++) { const [x, z] = at(Math.min(L - 0.08, Math.max(0.08, (L * i) / posts)), deep - 0.08); M.box(x, z, e.dx, e.dz, iron ? 0.035 : 0.11, iron ? 0.035 : 0.11, y, up, kind); }
+    if (up && posted) for (let i = 0; i <= posts; i++) { const [x, z] = at(Math.min(L - 0.08, Math.max(0.08, (L * i) / posts)), deep - 0.08); M.box(x, z, e.dx, e.dz, iron ? 0.035 : 0.11, iron ? 0.035 : 0.11, y, up, kind); }
   }
   if (over && g.floors) M.box(mx, mz, e.dx, e.dz, L / 2 + 0.05, deep / 2 + 0.08, eave, eave + 0.1, iron ? SHEET : TRIM, iron ? SHEET : TRIM, true);
-  for (let i = 0; i <= posts; i++) { const [x, z] = at(Math.min(L - 0.08, Math.max(0.08, (L * i) / posts)), deep - 0.08); M.box(x, z, e.dx, e.dz, iron ? 0.045 : 0.14, iron ? 0.045 : 0.14, Math.min(e.ga, e.gb) - 0.2, g.first - thick, kind); }
+  // without posts it lies on brackets
+  if (!posted) for (let i = 0; i <= posts; i++) { const [x, z] = at(Math.min(L - 0.08, Math.max(0.08, (L * i) / posts)), deep * 0.45); for (let f = 0; f < g.floors; f++) M.box(x, z, nx, nz, deep * 0.43, 0.025, g.first + f * g.storey - thick - 0.14, g.first + f * g.storey - thick, kind); }
+  else for (let i = 0; i <= posts; i++) { const [x, z] = at(Math.min(L - 0.08, Math.max(0.08, (L * i) / posts)), deep - 0.08); M.box(x, z, e.dx, e.dz, iron ? 0.045 : 0.14, iron ? 0.045 : 0.14, Math.min(e.ga, e.gb) - 0.2, g.first - thick, kind); }
 }
 /** Bay windows up a front. Returns which window bays they cover, a bit each. */
 function bays(M: Mesh, e: Edge, g: Grid, n: number, door: number, top: number): number {
