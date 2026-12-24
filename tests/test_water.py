@@ -335,3 +335,11 @@ def test_a_pool_does_not_flood_the_banks_of_a_lower_canal():
     at = lambda x, z: m[int(z + 64), int(x + 64)]
     assert at(0, 30) and not at(0, 0) and not at(0, -50) and not at(-20, 0)
     assert not water._neighbours(dict(canal, level=-.36), [pond], g).any()  # as good as level: one water
+
+
+def test_a_small_pond_is_not_the_colour_of_its_bushes():
+    clear, bushes = np.array(water.CLEAR["lake"]), np.array([.033, .004, .003])  # as the satellite had the pond before the Sagrada Familia
+    pond = water._believed(bushes, clear, .7, 9)
+    assert pond[1] > pond[0] and pond[2] > .6 * pond[1]
+    pink = np.array([.20, .11, .12])  # a salt lake that is so
+    assert np.allclose(water._believed(pink, clear, 1, 200), pink)
