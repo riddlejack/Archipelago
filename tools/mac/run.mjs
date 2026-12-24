@@ -428,22 +428,23 @@ async function fell(since) {
   return { reports, system };
 }
 
-/** Only whether it opens and goes on being drawn, for twenty seconds. */
+/** Only whether it opens and goes on being drawn, for twenty seconds. "opened": the page is ready to draw; "there": the cover is off and a visitor sees the place. */
 async function opens(world, engine, query) {
   const since = Date.now(), t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
-  let opened = null;
+  let opened = null, there = null;
   try {
-    while (sec(t0) < 150) {
+    while (sec(t0) < 240) {
       const c = await card(page);
       if (c?.lost) break;
       if (opened === null && await within(60, page.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show)))) opened = sec(t0);
-      if (opened !== null && sec(t0) > opened + 20) break;
+      if (opened !== null && there === null && await within(60, page.evaluate(() => { const c = document.getElementById('cover'); return !c || 'gone' in c.dataset; }))) there = sec(t0);
+      if (there !== null && sec(t0) > there + 20) break;
       await new Promise((ok) => setTimeout(ok, 500));
     }
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
-    return { opened, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
+    return { opened, there, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
