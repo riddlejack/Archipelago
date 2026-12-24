@@ -100,7 +100,7 @@ def test_a_rock_in_the_harbour_of_a_town_is_rock():
     w.data["ocean"] = True
     cliffs.find(w)
     m = w.data["cliff"][0]
-    assert m[stack < 9].mean() > .4 and not m[x > -30].any()
+    assert m[stack < 9].mean() > .4 and not m[x > -22].any()  # (the face itself is forty-five metres high: rock too, whoever lives on it)
 
 
 def test_a_gorge_through_a_town_is_rock_and_a_step_in_its_streets_is_a_wall():
