@@ -354,7 +354,7 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
   const at = mix(spots, streaks, full).add(fine).add(steep.mul(1.5)).sub(gully.mul(0.8)).add(0.36).clamp(0.05, 0.95).toVar();
   const soft = smoothstep(1, 24, foot).mul(0.15).add(0.03), grows = smoothstep(soft.negate(), soft, share.sub(at)).toVar();
   // both keep the light the cell had, and together its hue
-  const rock = vec3(1.07, 1.0, 0.93).mul(max(light, full.mul(0.12))), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
+  const rock = vec3(1.07, 1.0, 0.93).mul(max(light, full.mul(0.085))), dry = smoothstep(0.86, 1.0, seen.r.div(seen.g.max(1e-3))), grass = mix(seen, seen.mul(mix(vec3(0.91, 1.06, 0.68), vec3(0.88, 0.95, 0.98), dry)), 0.7).mul(0.74); // (withered heath is brown, and not a yellower green)
   return mix(seen, mix(mix(seen, rock, 0.75).mul(1.06), grass, grows), smoothstep(0.02, 0.2, share).mul(smoothstep(1.0, 0.9, share.mul(0.9))).mul(on));
 }
 
@@ -364,16 +364,16 @@ export function turf(p: N, seen: N, steep: N, stands: N, gully: N, foot: N, on: 
  *  `where` says how far all this holds, `was` is the cell as it was seen, `among` 1 where it was taken for open ground among woods and 0 for wood, `gully` and `foot` as in `patches`. Gives how much of the pixel is open,
  *  how much of that still has its snow, the open ground's colour and the wood's. */
 export function glades(p: N, seen: N, was: N, among: N, gully: N, foot: N, where: N, down: (size: number, by: number) => N, snow: SnowDoc | null): { opens: N; snow: N; ground: N; wood: N } {
-  const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), on = where.mul(smoothstep(0.34, 0.24, light)).toVar(), // (what is lighter is snow already)
+  const light = seen.dot(vec3(0.3, 0.6, 0.1)).max(1e-3).toVar(), on = where.mul(smoothstep(0.24, 0.17, light)).toVar(), // (what is lighter is snow already)
      green = was.g.div(max(was.r, 0.002)).toVar();
   // (leaves are lighter than needles, and greener: a closed beechwood is no wood with holes. And a green pasture is darker than dry grass and stones, and no less open)
-  const closed = smoothstep(1.3, 1.6, green).mul(0.014).add(0.023).min(light).toVar(), lush = smoothstep(1.1, 1.3, green).mul(among).toVar(), full = mix(float(0.18), max(light, 0.07), lush).toVar();
+  const closed = smoothstep(1.3, 1.6, green).mul(0.010).add(0.016).min(light).toVar(), lush = smoothstep(1.1, 1.3, green).mul(among).toVar(), full = mix(float(0.127), max(light, 0.05), lush).toVar();
   const share = light.sub(closed).div(full.sub(closed).max(0.01)).clamp(0, 1).toVar();
   const n = (size: number, by: number) => (texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.55, -0.6))).div(size).add(by)) as N);
   const kind = n(390, 0.71).toVar(), at = n(730, 0.23).r.sub(0.5).mul(0.4).add(down(170, 0.57).g.sub(0.5).mul(0.7)).add(down(47, 0.11).b.sub(0.5).mul(0.3)).sub(gully).toVar();
   // (evened out, so that a tenth of the wood is open where a tenth should be; and a wood thins out toward its edge)
   const even = smoothstep(-0.4, 0.4, at).clamp(0.01, 0.98), soft = smoothstep(4, 60, foot).mul(0.2).add(0.11), opens = smoothstep(soft.negate(), soft, share.sub(even)).mul(smoothstep(0, 0.05, share)).toVar();
-  const ground = mix(mix(vec3(0.70, 0.76, 0.46), vec3(0.93, 0.93, 0.87), smoothstep(0.35, 0.65, kind.g)).mul(kind.b.mul(0.5).add(0.75)).mul(0.18), seen, lush);
+  const ground = mix(mix(vec3(0.70, 0.76, 0.46), vec3(0.93, 0.93, 0.87), smoothstep(0.35, 0.65, kind.g)).mul(kind.b.mul(0.5).add(0.75)).mul(0.127), seen, lush);
   const lies = snow ? smoothstep(snow.low, snow.low + 700, p.y).mul(smoothstep(0.1, 0.35, gully.add(kind.r.sub(0.5).mul(0.5)))) : float(0);
   const wood = mix(seen, was.mul(vec3(0.9, 1.05, 0.9)), among).toVar();
   return { opens: mix(among, opens, on), snow: lies.mul(on), ground: mix(seen, ground, on), wood: mix(seen, wood.mul(closed.div(wood.dot(vec3(0.3, 0.6, 0.1)).max(1e-3))), on) };

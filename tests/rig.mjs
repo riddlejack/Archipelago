@@ -1,0 +1,51 @@
+// Does looking about leave one where a view stands, and does setting off bring one to dry ground (viewer/src/controls.ts)?
+// On a made-up shore: a river west of x = 0 with its bed 3 m down, a quay at 1 m, and a drop of 12 m east of x = 60.
+//   node tests/rig.mjs          (after npm ci in viewer/)
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const viewer = fileURLToPath(new URL('../viewer/', import.meta.url));
+const out = `${mkdtempSync(`${tmpdir()}/rig-`)}/rig.mjs`;
+const { build } = createRequire(`${viewer}package.json`)('esbuild');
+writeFileSync(out, (await build({
+  stdin: { contents: "export { Rig } from './src/controls'; export { PerspectiveCamera, Vector3 } from 'three/webgpu';", resolveDir: viewer, loader: 'ts' },
+  plugins: [{ name: 'no photo', setup: (b) => { b.onLoad({ filter: /src.photo\.ts$/ }, () => ({ contents: 'export const slide = () => {};' })); } }],
+  bundle: true, write: false, format: 'esm', target: 'esnext', platform: 'node', banner: { js: 'globalThis.self ??= globalThis;' },
+})).outputFiles[0].text);
+const heard = {}, listen = (k, f) => { (heard[k] ??= []).push(f); };
+globalThis.addEventListener = listen;
+const el = { style: {}, clientHeight: 800, addEventListener: listen, setPointerCapture() {} };
+const { Rig, PerspectiveCamera, Vector3 } = await import(pathToFileURL(out));
+
+const ground = (x) => (x < 0 ? -3 : x > 60 ? -11 : 1);
+const land = { height: ground, rings: [], hit: () => null };
+const rig = new Rig(new PerspectiveCamera(50, 1.6, 0.1, 1000), el, land);
+rig.depth = (x, _z, y) => (x < 0 ? 0 - y : 0);
+const send = (k, e) => heard[k].forEach((f) => f({ pointerId: 1, button: 0, target: {}, preventDefault() {}, ...e }));
+const run = (s) => { for (let i = 0; i < s * 60; i++) rig.update(1 / 60); };
+const stand = (x, y, over = {}) => rig.set({ position: [x, y, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40, ...over }, 'stand');
+const drag = () => { send('pointerdown', { clientX: 400, clientY: 300 }); for (let i = 1; i <= 20; i++) { send('pointermove', { clientX: 400 - i * 15, clientY: 300 }); run(0.02); } send('pointerup', { clientX: 100, clientY: 300 }); run(3); };
+const press = (code, s) => { send('keydown', { code }); run(s); send('keyup', { code }); run(1); };
+
+for (const [what, x, y] of [['over the river', -20, 4], ['under a high wall', 80, 6], ['from high up', 30, 70], ['on the quay', 30, 2.65], ['from a raised eye', 30, 5]]) {
+  stand(x, y); drag();
+  assert.deepEqual([rig.pos.x, rig.pos.y], [x, y], `${what}: looking about leaves the eye where it was`);
+  assert.ok(rig.yaw > 5, `${what}: and the head turns (${rig.yaw})`);
+  assert.ok(Math.abs(rig.fov - 40) < 0.01, `${what}: and the lens stays`);
+}
+stand(-20, 4); drag(); press('KeyD', 4);
+assert.ok(rig.pos.x > 0 && Math.abs(rig.pos.y - 2.65) < 0.1 && rig.mode === 'walk', `from over the river one sets off on the quay: ${rig.pos.toArray()}`);
+stand(30, 5); drag(); press('KeyW', 3);
+assert.ok(Math.abs(rig.pos.y - 2.65) < 0.1 && rig.mode === 'walk', `from a raised eye one sinks to the ground on setting off: ${rig.pos.y}`);
+stand(30, 70); drag(); press('KeyW', 2);
+assert.equal(rig.mode, 'air', 'from high up one flies on');
+stand(3, 2.65, { yaw: -90 }); press('KeyW', 5);
+assert.ok(rig.pos.x > -1 && rig.pos.y > 2, `nobody walks into the river: ${rig.pos.toArray()}`);
+stand(20, 2.65); rig.walk(new Vector3(-30, -3, 0)); run(8);
+assert.ok(rig.pos.x > 0 && rig.pos.y > 2, `and whoever points at it comes to its bank: ${rig.pos.toArray()}`);
+stand(30, 2.65); rig.setMode('air'); rig.focus.set(-15, -3, 0); rig.comeDown(rig.focus); run(8);
+assert.ok(rig.pos.x > 0 && Math.abs(rig.pos.y - 2.65) < 0.1, `out of the air one lands on dry ground: ${rig.pos.toArray()}`);
+console.log('looking about and setting off: all right');

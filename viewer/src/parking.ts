@@ -1,6 +1,6 @@
 // Where cars stand along the streets: in the bays each street's section has for them, bumper to bumper as the country parks, and
 // clear of whatever the law and good sense keep clear.
-import { ASPHALT, Cells, STAND, along, hash, type At, type Ground, type Road, type Roads, type Strip } from './roads';
+import { ASPHALT, COBBLE, Cells, STAND, along, hash, type At, type Ground, type Road, type Roads, type Strip } from './roads';
 import { BIG, PLAIN, SIZE, TWO } from './vehicles';
 
 export interface Slot {
@@ -85,7 +85,7 @@ export function parking(roads: Roads, ground: Ground, pick: Pick): Slot[] {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       for (const [u, v] of [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (ok) {
         const a = x + fx * u * (len / 2 - 0.3) - fz * v * (wid / 2 - 0.2), b = z + fz * u * (len / 2 - 0.3) + fx * v * (wid / 2 - 0.2);
-        if (roads.built.solid(a, b) || (how !== 'half' && ground.classAt(a, b) !== ASPHALT)) ok = false;
+        if (roads.built.solid(a, b) || (how !== 'half' && ![ASPHALT, COBBLE].includes(ground.classAt(a, b)))) ok = false;
       }
       if (ok && Math.abs(ground.height(x, z) - roads.level(r, m)) > 1.2) ok = false; // the street runs along the top of a wall, and this is the foot of it
       if (ok) track.near(x, z, 6, (t) => {

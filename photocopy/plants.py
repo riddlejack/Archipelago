@@ -12,7 +12,7 @@ import shapely
 from scipy import ndimage
 from shapely import box
 
-from . import embank, floor as underfoot, flora, garden, library, suburb, surface, trees, water
+from . import embank, floor as underfoot, flora, garden, geysers, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -139,6 +139,8 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     r = max(1, round(2.5 / g.cell))
     disk = np.hypot(*np.mgrid[-r:r + 1, -r:r + 1]) <= r
     stones &= ndimage.binary_opening(stones | both, disk) & quick & (d < 160) & (over < 3)  # not a path
+    if (crust := geysers.bare(w, kk.shape[0])) is not None:
+        stones &= ~crust
     turf = ~(both | (kk == GRAVEL))
     shape, m = kk.shape, 1 / g.cell
     in_ = d + 8 * over
@@ -468,6 +470,10 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[built] = 255
     if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel")]:
         out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
+    if (crust := geysers.bare(w, out.shape[0])) is not None:
+        out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
+    if w.data.get("springs"):
+        out[geysers.steamed(w, g)] = 255
     if walks := w.data.get("walks"):  # laid brick by brick, finer than the ground's classes know
         out[rasterize([(q.buffer(.15), 1) for q in walks], g) > 0] = 255
     return out, n

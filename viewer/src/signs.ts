@@ -9,6 +9,8 @@ export const WIDE = 640, TALL = 80, HELD = 256, REACH = 10;
 const PAD = 12, SIZE = 52;
 /** names that are worked out aside at a time */
 const AWAY = 8;
+/** milliseconds without a frame that asks for names, after which they go on without one */
+const APART = 40;
 
 interface Face { font: string; caps: boolean; space: number }
 /** Ways of lettering a shop. Every list ends in a family each system has; scripts a font lacks come from whatever has them. */
@@ -101,14 +103,20 @@ export class Lettering {
     return !!w;
   }
 
-  /** The same, but its distances are worked out aside (aside.ts), and it is there some frames later. */
+  /** The same, but its distances are worked out aside (aside.ts), and it is there some frames later. Where frames are far apart,
+   *  as while a place opens, each name that comes back sends the next: the page has nothing to do between them. */
   send(): boolean {
+    this.sent = performance.now();
+    return this.away();
+  }
+  private sent = 0;
+  private away(): boolean {
     const w = this.coming.size < AWAY ? this.write() : null;
     if (!w) return false;
     this.coming.add(w.shop);
     void aside('letterEdges', { words: [{ rgba: w.rgba, x: 0, y: 0, w: w.wide, h: TALL }], side: w.wide, high: TALL, reach: REACH }, [w.rgba.buffer as ArrayBuffer])
       .then((d) => this.keep(w, d), () => { this.slots[w.layer].stamp = -1; }) // (it is asked for again when what is near has changed)
-      .finally(() => this.coming.delete(w.shop));
+      .finally(() => { this.coming.delete(w.shop); if (performance.now() - this.sent > APART) this.away(); });
     return true;
   }
   private readonly coming = new Set<number>();
