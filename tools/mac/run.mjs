@@ -358,7 +358,8 @@ async function tell({ name, query }, what, engine, r) {
 }
 
 const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(ask.drafts ?? [])].filter((_, i) => i % parts === part - 1);
-for (const place of mine) {
+for (const its of mine) for (const query of its.queries ?? [its.query]) {
+  const place = { ...its, query };
   if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
   if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
   if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', r); }

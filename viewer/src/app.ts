@@ -47,6 +47,7 @@ import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Governor } from './govern';
+import { layerByLayer } from './layers';
 import { Scars } from './scar';
 import { Sticks } from './sticks';
 import type { KeptSunShadow } from './kept-shadow';
@@ -133,6 +134,7 @@ export class App {
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
+    layerByLayer(this.renderer);
     slim(this.renderer);
     sparing(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));

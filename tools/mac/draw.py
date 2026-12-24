@@ -8,7 +8,7 @@ The code is that of the branch you are on, as it was last pushed. REQUEST.json:
     {"worlds": [{"name": "times-square",                        small letters, digits and hyphens
                  "make": ["--at=40.758,-73.9855", "--when", "2025-07-03T16:30", "--no-others"],     as for `photocopy make`
                  "views": ["view=1", "at=1,2,3,90,0,48"],       as for `photocopy still`: they come back as times-square-1.jpg, -2.jpg
-                 "query": "&probe=off",                         switches of the viewer, if any
+                 "query": "&probe=off",                         switches of the viewer, if any; or "queries": ["", "&probe=off"], timed one after the other
                  "time": true,                                  also say how long a frame takes, standing and riding
                  "parts": true,                                 and without each kind of thing in turn, and finer and coarser
                  "whose": true,                                 and whose work the page does in a frame, by function (Chrome)
