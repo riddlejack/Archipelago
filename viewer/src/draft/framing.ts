@@ -34,18 +34,35 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
   }
   for (const [n, [p, h, may = 0.07, whose = `wall ${n}`]] of screens.entries()) for (let i = 1; i < p.length; i++) put([p[i - 1][0], p[i - 1][1], p[i][0], p[i][1], h, whose, may, 0]);
 
-  const cover = (v: Stand): Map<string, [share: number, may: number, front: number, close: number, touch: number]> => {
+  /** The columns of the picture that a wall can be in, one or two more to either side: each is then looked at closely. (Every wall for every column was half of what
+   *  choosing the first views took, and that is most of a draft's last second.) */
+  const span = new Int32Array(2), across = (f: Face, v: Stand, ux: number, uz: number, to: number): boolean => {
+    const ax = f[0] - v.x, az = f[1] - v.z, bx = f[2] - v.x, bz = f[3] - v.z, a = ax * ux + az * uz, b = bx * ux + bz * uz;
+    if ((a < 0.2 && b < 0.2) || (a > to + 1 && b > to + 1)) return false;
+    if (a < 0.01 || b < 0.01) { span[0] = 0; span[1] = COLS - 1; return true; }
+    const p = (az * ux - ax * uz) / a, q = (bz * ux - bx * uz) / b, col = COLS / 2 / WIDE;
+    span[0] = Math.max(0, Math.floor((Math.min(p, q) + WIDE) * col) - 2); span[1] = Math.min(COLS - 1, Math.ceil((Math.max(p, q) + WIDE) * col) + 1);
+    return span[0] <= span[1];
+  };
+  type Cover = Map<string, [share: number, may: number, front: number, close: number, touch: number]>;
+  // (each spot is asked about several times over)
+  const covers = new Map<string, Cover>(), sights = new Map<string, Sight>(), name = (v: Stand): string => `${v.x} ${v.z} ${v.yaw} ${v.pitch}`;
+  const cover = (v: Stand): Cover => { const k = name(v); let c = covers.get(k); if (!c) covers.set(k, (c = covered(v))); return c; };
+  const covered = (v: Stand): Cover => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), tilt = (v.pitch * Math.PI) / 180, sum = new Map<string, [number, number, number, number, number]>(), eye = plot.ground(v.x, v.z) + 1.62;
-    const near = [...faces.near(v.x + ux * 38, v.z + uz * 38, 46)];
-    for (let k = 0; k < COLS; k++) {
-      const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t; // (one step along this is one metre deep into the picture)
-      const met: [number, Face][] = [];
-      for (const f of near) {
-        const ex = f[2] - f[0], ez = f[3] - f[1], det = dx * ez - dz * ex;
+    const cols: [number, Face][][] = Array.from({ length: COLS }, () => []);
+    for (const f of faces.near(v.x + ux * 38, v.z + uz * 38, 46)) {
+      if (!across(f, v, ux, uz, 85)) continue;
+      const ex = f[2] - f[0], ez = f[3] - f[1];
+      for (let k = span[0]; k <= span[1]; k++) {
+        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t, det = dx * ez - dz * ex; // (one step along this is one metre deep into the picture)
         if (Math.abs(det) < 1e-9) continue;
         const u = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det, w = ((f[0] - v.x) * dz - (f[1] - v.z) * dx) / det;
-        if (u > 0.25 && u < 85 && w >= 0 && w <= 1) met.push([u, f]);
+        if (u > 0.25 && u < 85 && w >= 0 && w <= 1) cols[k].push([u, f]);
       }
+    }
+    for (const [k, met] of cols.entries()) {
+      const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t;
       // from near to far: each covers what is still open above the one before it
       let low = -HALF;
       for (const [u, f] of met.sort((p, q) => p[0] - q[0]).slice(0, 5)) {
@@ -61,6 +78,21 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
       }
     }
     return sum;
+  };
+  /** The wall each column ends at within `most` metres, and how far off. */
+  const ends = (v: Stand, ux: number, uz: number, near: Iterable<Face>, most: number): { to: Float64Array; at: (Face | null)[] } => {
+    const to = new Float64Array(COLS).fill(most), at: (Face | null)[] = Array(COLS).fill(null);
+    for (const f of near) {
+      if (!across(f, v, ux, uz, most)) continue;
+      const ex = f[2] - f[0], ez = f[3] - f[1];
+      for (let k = span[0]; k <= span[1]; k++) {
+        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t, det = dx * ez - dz * ex;
+        if (Math.abs(det) < 1e-9) continue;
+        const u = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det, w = ((f[0] - v.x) * dz - (f[1] - v.z) * dx) / det;
+        if (u > 0.25 && u < to[k] && w >= 0 && w <= 1) { to[k] = u; at[k] = f; }
+      }
+    }
+    return { to, at };
   };
   // where the sun is, and whether a house stands between it and a spot `up` metres over the ground
   let sx = 0, sz = 0, rise = 1;
@@ -88,13 +120,11 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
     // how well another hour would light it: the share of its walls, each column of the picture at half its house's height, and of its ground that the sun falls on,
     // and less for a sun one looks into, which leaves the sky white and every front before it gray
     light: (v, other) => {
-      const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), near = [...faces.near(v.x + ux * 38, v.z + uz * 38, 46)].filter((f) => f[4] > 2.4);
+      const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a), wall = ends(v, ux, uz, faces.near(v.x + ux * 38, v.z + uz * 38, 46).filter((f) => f[4] > 2.4), 85);
       shine(other);
       let on = 0, all = 0, ground = 0, n = 0;
       for (let k = 0; k < COLS; k += 2) {
-        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t;
-        let to = 85, at: Face | null = null;
-        for (const f of near) { const ex = f[2] - f[0], ez = f[3] - f[1], det = dx * ez - dz * ex; if (Math.abs(det) < 1e-9) continue; const u = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det, w = ((f[0] - v.x) * dz - (f[1] - v.z) * dx) / det; if (u > 0.25 && u < to && w >= 0 && w <= 1) { to = u; at = f; } }
+        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t, to = wall.to[k], at = wall.at[k];
         if (!at) continue;
         const big = Math.min(1, at[4] / to / HALF);
         all += big;
@@ -116,6 +146,8 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
       return bad + Math.max(0, sheds - 0.14); // (nor one shed beside another)
     },
     sight: (v) => {
+      const had = sights.get(name(v));
+      if (had) return had;
       let built = 0, shops = 0, shade = 0, bare = 0, n = 0;
       for (const [share, may, front] of cover(v).values()) if (may > 0.07) { built += Math.min(0.1, share); shops += Math.min(0.12, front); }
       const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
@@ -127,22 +159,17 @@ export function framing(plot: Plot, screens: Screen[], sun: { alt: number; az: n
       }
       // which house each column of the picture ends at
       let street = 0, blank = 0;
-      const near = [...faces.near(v.x + ux * 32, v.z + uz * 32, 48)].filter((f) => f[4] > 2.4);
+      const wall = ends(v, ux, uz, faces.near(v.x + ux * 32, v.z + uz * 32, 48).filter((f) => f[4] > 2.4), 60);
       for (let k = 0; k < COLS; k++) {
-        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t;
-        let to = 60, at: Face | null = null;
-        for (const f of near) {
-          const ex = f[2] - f[0], ez = f[3] - f[1], det = dx * ez - dz * ex;
-          if (Math.abs(det) < 1e-9) continue;
-          const u = ((f[0] - v.x) * ez - (f[1] - v.z) * ex) / det, w = ((f[0] - v.x) * dz - (f[1] - v.z) * dx) / det;
-          if (u > 0.25 && u < to && w >= 0 && w <= 1) { to = u; at = f; }
-        }
+        const t = (((k + 0.5) / COLS) * 2 - 1) * WIDE, dx = ux - uz * t, dz = uz + ux * t, to = wall.to[k], at = wall.at[k];
         if (!at) continue;
         // (and one that stands square to the eye a little farther off, right where one looks: a barn's end in the middle of a street)
         if (to >= 15 && to < 34 && at[7] < 0.3 && Math.abs(t) < 0.6 * WIDE) { const ex = at[2] - at[0], ez = at[3] - at[1], c = Math.abs(ez * dx - ex * dz) / ((Math.hypot(ex, ez) || 1) * Math.hypot(dx, dz)); if (c > 0.7) blank += (0.8 * (1 - at[7])) / COLS; }
         if (to < 15) blank += (1 - at[7]) / COLS; else if (k >= COLS / 4 && k < (COLS * 3) / 4) street += at[7] / (COLS / 2);
       }
-      return { shade: shade / n, built, shops, bare: bare / n, street, blank };
+      const got = { shade: shade / n, built, shops, bare: bare / n, street, blank };
+      sights.set(name(v), got);
+      return got;
     },
   };
 }

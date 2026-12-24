@@ -81,6 +81,7 @@ export interface TowardSun { az: number; km: number[]; low: number[]; mid: numbe
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
 export interface WorldDoc {
   id: string; title: string | null; place: Record<string, string>;
+  /** a draft whose first views are still being chosen: they, the hour and who is about come in `Source.rest` */ more?: boolean;
   /** where a river has cut its bank (photocopy/scar.py): x, z and the bare earth's height at each point of an edge, in centimetres */
   scars?: number[][] | null;
   anchor: { lat: number; lon: number; elevation: number; precise: boolean };
@@ -207,6 +208,9 @@ export class Source {
   total = 0;
   onProgress: (f: number) => void = () => {};
   constructor(readonly base: string) {}
+
+  /** the whole of a world's papers, where they came without its first views (`more`) */
+  rest?: Promise<WorldDoc>;
 
   /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
   private kept: Record<string, string> = {};
