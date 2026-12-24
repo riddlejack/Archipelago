@@ -561,6 +561,22 @@
    "size": 269632,
    "source": "https://polyhaven.com/a/pine_bark",
    "licence": "CC0-1.0"
+  },
+  "paperbark": {
+   "name": "paperbark (drawn)",
+   "metres": [
+    1.0,
+    2.0
+   ],
+   "depth": 0.012,
+   "colour": [
+    0.5,
+    0.42,
+    0.33
+   ],
+   "size": 161492,
+   "source": "photocopy",
+   "licence": "CC0-1.0"
   }
  }
 }

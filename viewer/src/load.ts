@@ -244,7 +244,11 @@ export class Source {
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {
-    return createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    if (!packed[name]?.endsWith('#half')) return im;
+    const large = await createImageBitmap(im, { resizeWidth: im.width * 2, resizeHeight: im.height * 2, resizeQuality: 'medium' }); // (whoever asks counts on its full size: draft/shelf.ts)
+    im.close();
+    return large;
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {

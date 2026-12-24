@@ -237,7 +237,7 @@ def _bushes(got: list, z: dict, season: int, cold: float) -> list[dict]:
         bare = leaf == flora.TWIG and q.form in ("shrub", "broadshrub")
         own = None if bare else library.twigs(q.latin, q.form)
         form = "twigs" if bare else library.brush()[own]["body"] if own else q.form
-        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 46), SETTLED if q.known.get("fed") else None,
+        out.append(bush(form, _calm(leaf), q.h, many[q], q.wide, bloom, q.known.get("wet"), q.known.get("slope", 54), SETTLED if q.known.get("fed") else None,
                         name=q.name, latin=q.latin, **(dict(brush=own) if own else {})))
     return out
 

@@ -938,7 +938,7 @@ def floors(w) -> None:
             low = np.full((g.n, g.n), -1e4, np.float32) if low is None else low
             near_by = level & (area > .05) & (np.abs(A[:, 1] - w.height(A[:, 0], A[:, 2])) < 4)
             tops = list(_heights(cut(near_by & (n[:, 1] > 0)) + _copings(M, w), g, True))
-            for y, at in _heights(cut(flat), g):
+            for y, at in _heights([(p, math.floor(y * 20 + .02) / 20) for p, y in cut(flat)], g, fine=2):  # never above the floor itself: rounded up, the ground came through it in rags
                 near = at & (np.abs(w.ground[0] - y) < 1.8)  # a roof or a deck over it is no floor
                 if not near.any():
                     continue
@@ -1053,12 +1053,12 @@ def _copings(M, w) -> list[tuple]:
     return out
 
 
-def _heights(shapes: list[tuple], g, whole: bool = False):
-    """The cells under flat pieces, by height: (height, which cells)."""
+def _heights(shapes: list[tuple], g, whole: bool = False, fine: int = 1):
+    """The cells under flat pieces, by height to so many decimals: (height, which cells)."""
     from . import surface
     by: dict[float, list] = {}
     for p, y in shapes:
-        by.setdefault(round(y, 1), []).append((p, 1))
+        by.setdefault(round(y, fine), []).append((p, 1))
     for y, q in by.items():
         yield y, surface.rasterize(q, g, all_touched=whole) > 0
 
