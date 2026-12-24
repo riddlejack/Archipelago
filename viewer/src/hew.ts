@@ -295,7 +295,7 @@ export class Blocks {
       const l = Math.hypot(q[3], q[4], q[5]) || 1, m = [q[3] / l, q[4] / l, q[5] / l], much = this.made ? 0 : 1;
       let best = 0, by = this.axes[0];
       for (const a of this.axes) { const d = a[0] * m[0] + a[1] * m[1] + a[2] * m[2]; if (Math.abs(d) > Math.abs(best)) { best = d; by = a; } }
-      const pull = 1.6 * smooth(0.72, 0.92, Math.abs(best)) * Math.sign(best), r = [0, 1, 2].map((e) => m[e] + (by[e] * pull + 0.24 * (chaos(id % 65521, 40 + e) - 0.5)) * much), k = Math.hypot(r[0], r[1], r[2]);
+      const pull = 1.6 * smooth(0.72, 0.92, Math.abs(best)) * Math.sign(best), r = [0, 1, 2].map((e) => m[e] + (by[e] * pull + (this.level ? 0.12 : 0.24) * (chaos(id % 65521, 40 + e) - 0.5)) * much), k = Math.hypot(r[0], r[1], r[2]);
       for (let e = 0; e < 3; e++) q[3 + e] = r[e] / k;
       q[7] = 1;
     }
