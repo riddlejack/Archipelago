@@ -139,7 +139,7 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     const q = L ? field.ways[field.who] : undefined;
     if (L < 4) { if (!L || field.ways[field.who]?.cls !== 'service') delete all[id]; continue; } // (one that no car could come to is none)
     const u = dice(id, 'drive');
-    let kind = g.lane ? TAR : stone![0][0], v = u;
+    let kind = g.lane ? (g.paved ? SLABS : TAR) : stone![0][0], v = u;
     if (!g.lane) for (const [s, n] of stone!) { v -= n; if (v < 0) { kind = s; break; } }
     const ex = g.x + g.nx * L, ez = g.z + g.nz * L, kerb = round(ex, ez).filter((o) => Math.hypot(P[o] - ex, P[o + 1] - ez) < w + 2.4), walk = kerb.length ? Math.max(...kerb.map((o) => P[o + 4])) : 0;
     for (const o of kerb) { const off = Math.abs((P[o] - ex) * tx + (P[o + 1] - ez) * tz); P[o + 5] = Math.min(P[o + 5], 0.02 + (P[o + 10] - 0.02) * Math.min(1, Math.max(0, (off - w) / 1.1))); }
@@ -147,7 +147,7 @@ export function drives(plot: Plot, all: Yards, field: Field, k: Kerbs, sq: { at:
     const to = walk > 0.5 ? L - walk + 0.05 : L - (kerb.length ? 0.14 : -0.1), tone = 0.8 + 0.3 * dice(id, 'tone'), tint = kind === TAR ? [0.128 * tone, 0.126 * tone, 0.124 * tone] : kind === BLOCKS ? (u * 7 % 1 < 0.5 ? [0.24 * tone, 0.17 * tone, 0.14 * tone] : [0.26 * tone, 0.245 * tone, 0.225 * tone]) : [0.36 * tone, 0.345 * tone, 0.32 * tone];
     if (to < 2) continue;
     // where the street's own ground begins the town has poured the mouth of it in concrete, whatever the rest is
-    const mouth = kind !== CONCRETE && kerb.length && /^(US|CA|AU|NZ)$/.test(plot.kit.cc) ? Math.max(to * 0.5, to - 2.3) : to, lay = (from: number, till: number, of: number, [r, g_, b_]: number[]): void => {
+    const mouth = kind !== CONCRETE && !g.paved && kerb.length && /^(US|CA|AU|NZ)$/.test(plot.kit.cc) ? Math.max(to * 0.5, to - 2.3) : to, lay = (from: number, till: number, of: number, [r, g_, b_]: number[]): void => {
       // (fine enough to follow the ground where it comes down to the road: a broad slab would let it through in shards)
       const m = Math.max(2, Math.round((2 * w) / 0.6)), n = Math.max(2, Math.round((till - from) / 0.6)), first = sq.at.length / 9;
       for (let i = 0; i <= n; i++) {
