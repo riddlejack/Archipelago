@@ -1626,6 +1626,18 @@ def _once_each(raw: list) -> list:
     return [r for r in raw if not within(r[1]) and not beside(r)]
 
 
+def _level(raw: list, gh, houses: int) -> tuple[list, np.ndarray, int]:
+    """Leaves out the canopies that would stand over a hump of rock: a roof on posts is put up on level ground, and there it is level in the map alone.
+    `gh`: the ground under each corner of each outline, one after another; `houses`: how many of `raw` are houses, which come first."""
+    ends = np.cumsum([len(r[3]) for r in raw])
+    out = {i for i, r in enumerate(raw) if r[0].get("what") == "canopy" and r[2]
+           and np.ptp(np.quantile(gh[ends[i] - len(r[3]):ends[i]], (.06, .94))) > max(1.3, .17 * math.sqrt(r[1].area))}
+    if not out:
+        return raw, gh, houses
+    return ([r for i, r in enumerate(raw) if i not in out], np.concatenate([gh[ends[i] - len(r[3]):ends[i]] for i, r in enumerate(raw) if i not in out] or [np.zeros(0)]),
+            houses - sum(i < houses for i in out))
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1686,6 +1698,7 @@ def raise_all(w, log) -> None:
         raw.append(({**t.props, **{k: told_[k] for k in ("height", "battlements") if k in told_}, "id": key, "what": t.what, "thing": True}, t.poly, True, np.asarray(t.poly.exterior.coords)[:-1]))
     at = np.vstack([r[3] for r in raw] + [np.zeros((0, 2))]) if raw else np.zeros((0, 2))
     gh, o = w.height(at[:, 0], at[:, 1]) if len(at) else [], 0
+    raw, gh, houses = _level(raw, gh, houses)
     # a street keeps a character: neighbours share most of the draw that picks their family
     hood = np.random.default_rng(int(abs(lat * 1000) + abs(lon * 1000)) % 2**31).random((64, 64))
     jobs, keys = [], []
@@ -1743,8 +1756,6 @@ def raise_all(w, log) -> None:
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
-        if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
-            continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
