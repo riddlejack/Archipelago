@@ -113,6 +113,8 @@ export interface WorldDoc {
   };
   /** lit boards on the fronts of a bright square (photocopy/screens.py) */
   screens?: import('./screens').Board[];
+  /** which of them stand before whoever arrives, no house between */
+  screens_first?: number[];
   /** flags on their poles (photocopy/flags.py) */
   flags?: import('./flags').FlagRow[];
   /** the houses past the near mile, as blocks (afield.ts) */
