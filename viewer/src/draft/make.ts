@@ -289,6 +289,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     return out > 1;
   };
   for (let t = ms; t >= noon; t -= 6e5) if (!dark(t)) { ms = t; break; }
+  // (and one goes to a waterfall when the sun is on it: one that looks east is a dark wall with the sun over it all afternoon)
+  const main = wet.doc.water?.falls?.each.filter((f) => Math.hypot(f.foot[0], f.foot[2]) < 480 && (f.name || f.high > 25)).sort((a, b) => b.high - a.high)[0], lit = (t: number): number => { const { alt, az } = sun(lat, lon, t), D = Math.PI / 180; return Math.cos(alt * D) * (Math.sin(az * D) * main!.way[0] - Math.cos(az * D) * main!.way[1]) - Math.abs(alt - aim) / 120; };
+  if (main && lit(ms) < 0.2) for (let t = noon - 6 * 3.6e6, most = lit(ms) + 0.2; t < noon + 6 * 3.6e6; t += 6e5) if (sun(lat, lon, t).alt > 14 && lit(t) > most && !dark(t)) { most = lit(t); ms = t; }
   plot.sun = sun(lat, lon, ms);
   const walls = embankAfield(plot, wet.far, REACH - 40);
   // (the ground past the near square needs no streets, and is made meanwhile)
