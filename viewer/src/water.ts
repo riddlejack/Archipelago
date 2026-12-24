@@ -289,9 +289,9 @@ export class Water {
       mesh.receiveShadow = all.receiveShadow;
       mesh.frustumCulled = false;
       this.meshes.push(of);
-      // spots all over it, three to five metres apart, to ask whether it lies under dry land
-      const spots: number[] = [], n = out < 50 ? 16 : 1, a0 = ((key % 16) + 0.5) * (Math.PI / 8);
-      if (out < 230) for (let r = n > 1 ? 0 : 43; r < out + 3; r += n > 1 ? 3 : 5) for (let a = 0, m = Math.ceil((r * Math.PI * 2 * (n / 16)) / (n > 1 ? 3 : 5)) + 2; a < m; a++) {
+      // spots all over it, three to five metres apart, to ask whether it lies under dry land: the middle one, which is round, all the way round
+      const spots: number[] = [], n = key ? 1 : 16, end = key ? out : box.max.x, a0 = ((key % 16) + 0.5) * (Math.PI / 8);
+      if (out < 230) for (let r = n > 1 ? 0 : 43; r < end + 3; r += n > 1 ? 3 : 5) for (let a = 0, m = Math.ceil((r * Math.PI * 2 * (n / 16)) / (n > 1 ? 3 : 5)) + 2; a < m; a++) {
         const w = a0 + ((a / (m - 1)) * 2 - 1) * (Math.PI * (n / 16) + 2 / Math.max(r, 2));
         spots.push(Math.cos(w) * r, Math.sin(w) * r);
       }
