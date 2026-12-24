@@ -31,6 +31,23 @@ def test_past_the_edge_of_the_laser_the_canopy_map_is_asked():
     assert (out[22:38, 22:38] == surface.FOREST).all() and (out[62:78, 82:98] == surface.FOREST).all() and (out[100:] == surface.SCRUB).all()
 
 
+def test_grey_rock_is_no_wood():
+    sat = np.zeros((64, 64, 3), np.float32)
+    sat[:32], sat[32:48], sat[48:] = (.14, .14, .12), (.03, .05, .03), (.12, .10, .06)  # rock, a wood, and one in autumn
+    grey = build._grey(sat, 32.)
+    assert grey[2:28].all() and not grey[36:].any()
+
+
+def test_the_last_snow_lies_in_the_hollows():
+    z, x = np.mgrid[:80, :80] * 8.
+    slab = z * 1.1  # an open slab at 48 degrees, with one gully down it
+    cut = slab - 14 * np.exp(-(((x - 320) / 20) ** 2))
+    gy, gx = np.gradient(cut, 8.)
+    keeps = build._hollows(cut.astype(np.float32), np.hypot(gx, gy), 8.)
+    assert keeps[20:60, 40].all() and not keeps[20:60, 5:25].any()
+    assert build._hollows(np.zeros((40, 40), np.float32), np.zeros((40, 40)), 8.).all()
+
+
 def test_between_the_towers_of_a_town_there_is_no_wood():
     from shapely.geometry import LineString, box
 
