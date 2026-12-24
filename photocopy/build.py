@@ -6,6 +6,7 @@ import gzip
 import json
 import math
 import pickle
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -1174,6 +1175,22 @@ def _standing(w: World):
 LUMP = 2.5  # metres that the ground under a house stands over all the ground round it, before it is the house
 
 
+HEAPED = re.compile(r"pyramid|pir[aá]mide|\bmounds?\b|mont[ií]culo|tumul|\bbarrow\b|ziggurat|zigurat|stupa|dagoba|\bkofun\b|古墳|金字塔|\bfort(ress|aleza|ezza|eresse)?\b|festung|bastion|castillo|castle|citadel|ciudadela|\bruin|templo mayor|huaca|هرم", re.I)
+
+
+def _raised(w: World) -> list:
+    """The buildings whose ground a survey may have got wrong. Not those that are ground themselves, a pyramid, a burial mound or a fort, nor what stands among ruins."""
+    old = [f.geom for k in ("land_use", "land", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") in ("archaeological_site", "ruins", "archaeological", "fort", "castle") and f.geom.area > 0]
+    old = shapely.unary_union(old) if old else None
+    out = []
+    for f in w.data["near"].get("building", []):
+        t = dict(f.props.get("source_tags") or [])
+        if HEAPED.search(f.name or "") or f.props.get("class") in ("ruins", "fort", "castle", "bunker", "stupa") or t.get("historic") in ("archaeological_site", "ruins", "fort", "castle", "tomb", "pyramid") or old is not None and old.contains(f.geom.centroid):
+            continue
+        out += [q for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"]
+    return out
+
+
 def _under(g: Grid, h: np.ndarray, shapes: list) -> tuple[np.ndarray, int]:
     """The ground without the great buildings that a survey took for hills. A laser's program tells roof from ground by its edges, and a dome,
     a spire or a shell has none that it knows: there was a hill 23 m high in the Sagrada Familia, and one of 14 m came out of the Sydney Opera House."""
@@ -1400,7 +1417,7 @@ def build(w: World, log=None) -> World:
     w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
-    w.ground[0], lumps = _under(w.grids[0], w.ground[0], [q for f in w.data["near"].get("building", []) for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"])
+    w.ground[0], lumps = _under(w.grids[0], w.ground[0], _raised(w))
     if lumps:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)

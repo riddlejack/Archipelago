@@ -1409,6 +1409,16 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
 CLEAR = dict(sea=(.006, .022, .040), lake=(.012, .034, .034), river=(.0075, .0135, .0118))  # a river carries leaves' yellow, which takes the blue
 
 
+def _believed(seen: np.ndarray, clear: np.ndarray, trust: float, wide: float) -> np.ndarray:
+    """The colour of a water from the one the satellite saw, `wide` metres from the bank at the most. Its pixels are ten metres broad and blur into the next:
+    in a pond less than twenty from bank to bank they are half bushes and roofs. One in Barcelona was nine times as red as green, and lay there purple.
+    So the narrower it is the less they count, and no more than silt can do: of what it throws back in red, most in green too and a third in blue."""
+    clean = float(np.clip((wide - 6) / 14, 0, 1))
+    can = np.maximum(seen, np.array([1, .85, .35]) * seen[0])
+    seen, trust = seen * clean + can * (1 - clean), trust * (.15 + .85 * clean)
+    return clear * (1 - trust) + seen * trust
+
+
 def _wind(w) -> tuple[float, float]:
     a = w.data.get("weather") or {}
     return float(a.get("wind_speed_10m") or 3.5), float(a.get("wind_direction_10m") or 240)
@@ -1709,6 +1719,7 @@ def pack(w, out) -> dict | None:
             if colour is None:
                 wide = ndimage.distance_transform_edt(m) * g.cell
                 # (between towers much of a river lies in their shadow, so its own colour is a brighter one than most of its pixels)
+                broad = float(wide.max())
                 colour = _seen(w, r, wide > min(14, wide.max() * .6), sl, 55 if muddy else 35)
             # laid a little under its banks; the ground itself cuts the shoreline
             t = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
@@ -1726,7 +1737,7 @@ def pack(w, out) -> dict | None:
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud = np.clip((colour[0] - .03) / .04, 0, 1)
             trust = max(mud, .9 if muddy else .2 if runs else .7)  # held behind a lock it has a colour one knows it by
-            colour = clear * (1 - trust) + colour * trust
+            colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
             takes = [round(v + .11, 4) for v in takes]

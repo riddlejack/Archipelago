@@ -39,7 +39,12 @@ def test_where_people_have_drawn_every_house_a_guess_needs_a_reason():
 
 def test_where_nobody_has_drawn_houses_the_program_is_believed():
     w = town(house("a", 0, -50, 12), house("b", -200, 160, 5, height=14.), house("wet", 230, -25, 30), drawn=5)
-    assert doubt.clear(w) == 1 and left(w) == {"a", "b"}  # but no house stands in a pool
+    assert not doubt.clear(w) and left(w) == {"a", "b", "wet"}
+
+
+def test_houses_on_piles_stand_though_only_the_program_saw_them():
+    w = town(*[house(f"villa {i}", 205 + 5 * i, -25, 4) for i in range(10)], drawn=0)
+    assert not doubt.clear(w) and len(left(w)) == 10
 
 
 def test_what_people_drew_is_never_taken_away():

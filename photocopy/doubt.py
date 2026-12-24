@@ -50,8 +50,8 @@ def false(some: list, water: list, land: list, points: list) -> np.ndarray:
     area = shapely.area(G[seen])
     for i, k in enumerate(seen):
         tall = _tall(some[k].props)
-        out[k] = wet[i] or known[i] and bool(
-            held[i] > 1 or open_[i] or tall is None and area[i] > 25  # something else stands there; it is a garden; nobody measured a roof
+        out[k] = known[i] and bool(  # (water villas and fishermen's houses on piles are often known to no one but the program)
+            wet[i] or held[i] > 1 or open_[i] or tall is None and area[i] > 25  # something else stands there; it is a garden; nobody measured a roof
             or tall is not None and tall > 4 and tall > 1.6 * area[i] ** .5)  # as high as a tree, and no broader
     return out
 

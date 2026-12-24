@@ -325,3 +325,11 @@ def test_a_bend_is_deep_under_its_outer_bank():
     straight = np.abs(x - 80) < 20
     d = np.where(straight, 20 - np.abs(x - 80), 0)
     assert np.allclose(water._bends(straight, d, np.full(m.shape, 40.0), np.zeros(m.shape), np.ones(m.shape), c)[60:140], 1, atol=.05)
+
+
+def test_a_small_pond_is_not_the_colour_of_its_bushes():
+    clear, bushes = np.array(water.CLEAR["lake"]), np.array([.033, .004, .003])  # as the satellite had the pond before the Sagrada Familia
+    pond = water._believed(bushes, clear, .7, 9)
+    assert pond[1] > pond[0] and pond[2] > .6 * pond[1]
+    pink = np.array([.20, .11, .12])  # a salt lake that is so
+    assert np.allclose(water._believed(pink, clear, 1, 200), pink)
