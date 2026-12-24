@@ -380,6 +380,12 @@ def lay(w) -> None:
         if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > .09:
             k["good"][a:b] = False
     k["good"] &= ~_crag(w, g, k, survey)
+    _closed(k)
+    if (rock := w.data.get("foreshore")) is not None:  # nor does anybody wall up the back of a rock
+        behind = np.max([g.sample(rock.astype(np.float32), *(k["p"] + k["up"] * q).T) for q in (1.5, 3, 4.5, 6)], 0) > .5
+        for a, b in zip(k["at"], k["at"][1:]):
+            behind[a:b] = ndimage.median_filter(behind[a:b].astype(np.uint8), 9, mode="nearest") > 0
+        k["good"] &= ~behind
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -409,6 +415,7 @@ def lay(w) -> None:
     way = shapely.contains_xy(way, *k["p"].T) if way is not None else np.zeros(len(k["p"]), bool)
     for a, b in zip(k["at"], k["at"][1:]):
         cuts = sorted({*range(a, b - 1, int(PIECE * 2)), *(np.flatnonzero(way[a + 1:b] != way[a:b - 1]) + a + 1).tolist(), b - 1})
+        cuts = [a, *(c for q, c in zip([a, *cuts[1:-1]], cuts[1:-1]) if c - q > 2 and b - 1 - c > 2), b - 1]  # (no scrap so short that it is left out, a hole in the wall)
         for i, j in zip(cuts, cuts[1:]):
             j += 1
             if j - i < 3 or not k["good"][i:j].mean() > .6:
@@ -417,8 +424,46 @@ def lay(w) -> None:
             n = np.searchsorted(np.arange(j - i) * .5, [q.project(shapely.Point(c)) for c in q.coords]).clip(0, j - i - 1) + i
             w.data["embanked"].append((np.asarray(q.coords)[:, :2], k["top"][n], k["foot"][n], bool(k["under"][i:j].mean() > .5), bool(way[i:j].mean() > .5)))
             total += q.length
+    _met(w.data["embanked"])
     if w.data["embanked"]:
         w.note("quays and retaining walls", "surveyed" if fine else "inferred", "", f"{total:,.0f} m of wall, " + ("where the survey has the ground step up inside the town; their stone is the country's usual" if fine else "along the river's mapped banks inside the town, as high as the streets behind"))
+
+
+def _closed(k: dict, most: float = 9.0) -> None:
+    """A river's wall in a town goes on where the survey lost it for a few metres, behind a landing, a barge or a tree: as high there as on either side."""
+    for a, b in zip(k["at"], k["at"][1:]):
+        lab, n = ndimage.label(~k["good"][a:b])
+        for i in range(1, n + 1):
+            q = np.flatnonzero(lab == i) + a
+            if q[0] == a or q[-1] == b - 1 or not k["under"][q[0] - 1] or not k["under"][q[-1] + 1]:
+                continue
+            i0, i1 = q[0] - 1, q[-1] + 1
+            if np.linalg.norm(np.diff(k["p"][i0:i1 + 1], axis=0), axis=1).sum() > most or abs(k["top"][i0] - k["top"][i1]) > .8:
+                continue
+            for name in ("top", "foot"):
+                k[name][q] = np.interp(q, (i0, i1), (k[name][i0], k[name][i1]))
+            k["good"][q] = k["under"][q] = True
+
+
+def _met(runs: list, most: float = 3.0) -> None:
+    """Two runs of one wall that end a step short of each other, alike in height, meet: the survey lost it there for a moment, behind a tree or a mast."""
+    ends = [(q, e) for q in range(len(runs)) for e in (0, -1)]
+    P = np.array([runs[q][0][e] for q, e in ends]).reshape(-1, 2)
+    if len(P) < 2:
+        return
+    far = np.hypot(*(P[:, None] - P[None]).transpose(2, 0, 1))
+    far[np.arange(len(P)), np.arange(len(P))] = np.inf
+    done = set()
+    for a, b in sorted(((a, int(far[a].argmin())) for a in range(len(P))), key=lambda t: far[t]):
+        if a in done or b in done or not .3 < far[a, b] < most:
+            continue
+        (q, e), (r, f) = ends[a], ends[b]
+        if q == r or runs[q][3] != runs[r][3] or abs(runs[q][1][e] - runs[r][1][f]) > .6:
+            continue
+        line, top, foot, *more = runs[q]
+        on = (lambda v, u: np.concatenate([v, [u]])) if e else (lambda v, u: np.concatenate([[u], v]))
+        runs[q] = (on(line, runs[r][0][f]), on(top, runs[r][1][f]), on(foot, runs[r][2][f]), *more)
+        done |= {a, b}
 
 
 def afar(w) -> None:

@@ -321,7 +321,7 @@ def test_the_table_of_crowded_places_is_sound():
     from photocopy import crush
     assert len(crush.KNOWN) > 150 and len({k[5] + str(k[0]) for k in crush.KNOWN}) == len(crush.KNOWN)
     for at, r, flow, stand, clock, name, _ in crush.KNOWN:
-        assert clock in crush.CLOCKS and 10 <= r <= 250 and 1000 <= flow <= 10000 and 0 < stand <= 1.2 and name
+        assert clock in crush.CLOCKS and 10 <= r <= 250 and crush.LEAST * 3600 * crush.SPEED < flow <= 10000 and 0 < stand <= 1.2 and name
         assert all(-90 < lat < 90 and -180 < lon < 180 for lat, lon in at)
         # a square looks full with far fewer than one thinks: only these three are packed from end to end
         assert name in ("Times Square", "Shibuya crossing", "Dotonbori") or r < 60 or stand <= .2, name

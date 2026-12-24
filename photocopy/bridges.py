@@ -295,6 +295,9 @@ def _ribbon(poly, axis):
     return s, p, out, half
 
 
+FLOAT = .55  # how high a floating dock lies over the water, metres
+
+
 def find(w) -> None:
     """w.data["bridges"], as yet without heights."""
     outlines, extra, lines = _sources(w)
@@ -540,6 +543,8 @@ def lay(w) -> None:
     for i, b in enumerate(B):
         for e in (0, 1):
             Y[i, e] = b.y[-e] if b.more.get("seen") else landing(b, e)[0] if (i, e) not in free else float(b.low[0 if e == 0 else -1])
+            if "on" in b.more and b.more["on"][-e] and not b.more.get("seen"):  # a gangway comes down to a float, not to the bed of the river
+                Y[i, e] = max(Y[i, e], b.more["water"] + FLOAT)
     for i, b in enumerate(B):  # no road runs down to the water: an end that seems to was never measured, and lies about as high as the other
         if b.length > 200 and not b.more.get("seen"):
             Y[i] = np.maximum(Y[i], Y[i].max() - .025 * b.length)
