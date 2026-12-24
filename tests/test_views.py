@@ -195,7 +195,7 @@ def test_one_stands_on_a_high_footbridge(world):
     """The castle is looked at from the bridge over the gorge, not from the gorge's floor under it."""
     from types import SimpleNamespace as Bridge
     deck = lambda up: lambda s: np.full(len(s), float(world.height(40, 30)[0]) + up)
-    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
+    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, y=np.zeros(2), low=np.zeros(2), at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
     had = world.data.get("bridges")
     try:
         world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]

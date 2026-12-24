@@ -1456,6 +1456,19 @@ def _under(deck, poly) -> float:
     return float(np.min(deck.deck(shapely.line_locate_point(shapely.LineString(deck.c), shapely.points(at)))))
 
 
+def _on_a_hump(w, p, poly) -> bool:
+    """Whether a small open roof covers ground nobody could stand on: no survey from the air sees what lies under it, and guesses a heap of rock. Then it is better left out."""
+    if p.get("class") not in ("roof", "carport") or not 6 < poly.area < 150 or p.get("thing"):
+        return False
+    g, (a, b, c, d) = w.grids[0], poly.bounds
+    x, z = (v.ravel() for v in np.meshgrid(np.linspace(a, c, 9), np.linspace(b, d, 9)))
+    on = shapely.contains_xy(poly.buffer(.5), x, z)
+    if on.sum() < 5 or not g.contains(x, z, 1).all():
+        return False
+    y = g.sample(w.ground[0], x[on], z[on])
+    return bool(np.percentile(y, 95) - np.percentile(y, 5) > max(1.6, .28 * math.sqrt(poly.area)))
+
+
 def _too_high(height, area) -> bool:
     """Whether a small shelter was given the height of the tall building it stands at the foot of."""
     return bool(height) and area < 400 and height > 6 + .3 * math.sqrt(area)
@@ -1624,6 +1637,7 @@ def raise_all(w, log) -> None:
             continue
         xy = np.asarray(poly.exterior.coords)[:-1]
         raw.append((p, shapely.Polygon(poly.exterior.coords, [h for h in poly.interiors if shapely.Polygon(h).area > 6]), near, xy))
+    raw = [q for q in raw if not (q[2] and _on_a_hump(w, *q[:2]))]
     raw = [(vernacular.works(p, poly.area, w.place.get("cc") or ""), poly, near, xy) for p, poly, near, xy in raw]
     raw = _once_each(raw)
     scan = w.data["scans"][0]

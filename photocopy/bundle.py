@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, screens, squeeze, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, geysers, lanes, library, life, paving, plants, relief, scar, screens, squeeze, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -421,6 +421,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
     if w.data.get("fountains"):
         doc["fountains"] = w.data["fountains"]
+    if up := geysers.pack(w):
+        doc["springs"] = up
     doc["photos"] = photos or []
     lends(w, doc["photos"])
     doc["folk"] = folk.describe(w)

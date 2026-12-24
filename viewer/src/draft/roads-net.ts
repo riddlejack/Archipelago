@@ -353,11 +353,12 @@ export function section(r: Road, t: TrafficLook, town: boolean, trade = 0): Stri
     const shoulder = wide < 5.8 ? 0 : BUSY.has(c) ? Math.min(1.5, 0.2 + Math.max(0, wide - 6.6) / 2) : 0.22;
     if (shoulder) for (const side of [left, right]) put(side, shoulder, 'edge');
   } else if (c in PARKS && luck(1) < Math.max(PARKS[c], Math.min(0.95, 0.24 * trade))) {
+    // (a second row only where two cars still get by each other between them, but in the quietest streets)
     let u = luck(2), kind: string | null = STANDS[Object.keys(t.park)[0]] ?? null;
     for (const [k, v] of Object.entries(t.park)) { u -= v; if (u < 0) { kind = STANDS[k] ?? null; break; } }
     (luck(3) < 0.5 ? [left, right] : [right, left]).forEach((side, i) => {
       const k = i === 0 || kind === 'park' || kind === 'half' ? kind : 'park';
-      if (k) for (const q of new Set([k, 'park'])) { const slim = q === 'park' || q === 'half'; if (room - DEEP[q] >= (slim ? need : way ? 3.6 : 5.8) && (slim || wide >= (way ? 10 : 13))) { put(side, DEEP[q], q); break; } }
+      if (k) for (const q of new Set([k, 'park'])) { const slim = q === 'park' || q === 'half'; if (room - DEEP[q] >= (slim ? (i && !way && (trade > 0.5 || luck(6) < 0.6) ? Math.max(need, 4.3) : need) : way ? 3.6 : 5.8) && (slim || wide >= (way ? 10 : 13))) { put(side, DEEP[q], q); break; } }
     });
   }
   const lane = (t.cycle.lane ?? 0) + (t.cycle.track ?? 0) * 0.5;
