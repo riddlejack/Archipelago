@@ -20,6 +20,8 @@ import { beside as edging, drives, laid as slabs, strips } from './yards';
 
 const HALF = 512, N = 2048;
 const POINTS: Record<string, string> = { street_lamp: 'lamp', bench: 'bench', traffic_signals: 'signal', fire_hydrant: 'hydrant', waste_basket: 'bin', bollard: 'bollard', bus_stop: 'stop', post_box: 'post', power_pole: 'pole', utility_pole: 'pole', power_tower: 'pylon', communication_tower: 'mast', lighthouse: 'lighthouse', flagpole: 'flag', picnic_table: 'bench', bicycle_parking: 'racks' };
+/** Where a home street has a white line at most, and no kerb. */
+const NARROW = /^(JP|KR|TW)$/;
 const words = (s: Shape): Record<string, string> => told<Record<string, string>>(s.props, 'source_tags') ?? {};
 
 export type Roads = Part & { /** what it adds to the files when it is told the ground's classes */ rest: (classes: Uint8Array) => Files; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; named: { name: string | null; p: number[] }[] };
@@ -38,7 +40,7 @@ export async function roads(plot: Plot): Promise<Roads> {
   slim(all);
   const drive = all.filter((r) => !r.rail && CARRIAGE.has(r.cls) && !r.deep), loose = (r: Road): boolean => ![0, 7].includes(madeOf(r)) ? false : true;
   for (const r of drive) {
-    r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && r.w >= 4.6 && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
+    r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && r.w >= (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? 6.2 : 4.6) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
     r.x = section(r, traffic, r.kerbed || !r.country);
   }
@@ -128,7 +130,7 @@ export async function roads(plot: Plot): Promise<Roads> {
       });
     }
   }
-  const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw); });
+  const bridges = decks(over, plot, field, (draw) => { climbs = stairs(all, plot, houses, draw, HALF); walls = hold(held, cc, draw); plots = fronts(plot, K, first, field, inside, draw, low.filter((q) => !q.kerbed && !loose(q.roads[0].r))); });
   const gardens = plots as Fronts | null;
   if (gardens?.rows.length) files['garden.gzb'] = gardens.rows;
   Object.assign(files, bridges.files); Object.assign(doc, bridges.doc);

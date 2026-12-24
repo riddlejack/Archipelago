@@ -57,8 +57,8 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   const flat = vec4(max(n.x, 0), max(n.z, 0), max(n.x.negate(), 0), max(n.z.negate(), 0)).add(max(n.y.negate(), 0).mul(0.5)).toVar(), w = flat.mul(flat).toVar();
   const under = dot(map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), held.y.mul(PLAN).div(SIZE))).level(0), w).div(dot(w, vec4(1)).max(1e-3));
   const up = floorKey.mul(under).mul(oneMinus(n.y).clamp(0, 2)).mul(oneMinus(above.div(length(vec2(above, 12)))));
-  // one wall's paint does not stain the next: part of what it throws has been to the pavement and other walls first
-  const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.35);
+  // one wall's paint does not stain the next: most of what it throws has been to the pavement and other walls first, and half of any wall is glass, trim and grime
+  const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.6);
   // the finish takes its share off all that lies between houses, for the sky they hide (hollow.ts). This light comes from those very houses, so it is given that much more beforehand
   const kept = mix(float(1), openSky(p, n, above).mul(0.75).add(0.25), hollowed);
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two

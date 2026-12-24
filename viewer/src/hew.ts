@@ -247,6 +247,15 @@ function cutUp(x: number, size: number, salt: number): number {
 const seam = (d: number, wide: number) => (d > 3 * wide ? 0 : Math.exp(-((d / wide) ** 2)));
 const name = (i: number, j: number, k: number) => ((i & 65535) * 65536 + (j & 65535)) * 65536 + (k & 65535);
 
+/** Which way the sides of its blocks look, along the beds, up them, and out of them; and how large a block is that way. */
+export function layOut(lie?: readonly number[], level?: readonly number[]): { axes: (readonly number[])[]; size: readonly [number, number, number] } {
+  const b: readonly number[] = level ? [level[0], 1, level[1]] : lie ?? [0.36, 0.42, 0.833], h = level ? 0 : Math.hypot(b[0], b[2]), a = h ? [-b[2] / h, 0, b[0] / h] : [0.83, 0, 0.56];
+  return { axes: [a, h ? [b[1] * a[2], b[2] * a[0] - b[0] * a[2], -b[1] * a[0]] : [-a[2], 0, a[0]], b], size: level ? [20, 20, 8] : lie ? [13, 17, 4.6] : [15, 19, 8.5] };
+}
+
+/** Whether a rock comes away in blocks that way, its beds standing on end or there being none, and not in level courses. */
+export const loose = (doc: HewDoc): boolean => !!doc.lie || Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0) < 0.1;
+
 /** Rock breaks along planes. A survey knows a wall by a point every metre or two, and what is drawn between them flows like wax; but such a wall is made of blocks,
  *  parted by its beds and by two sets of joints across them, and each of them ends in one flat face. So all that was measured of a block is taken together for one
  *  plane, turned toward the rock's own planes where it nearly lies in one, and every corner is moved onto the plane of its block. photocopy/blocks.py lays out the
@@ -258,9 +267,7 @@ export class Blocks {
   private readonly sum = new Map<number, number[]>();
   /** `level`: how its beds dip, where they lie nearly flat. Then a block is a piece of a bed with an upright face, and the next bed's stands a step before or behind it. */
   constructor(lie?: readonly number[], private readonly level?: readonly number[], private readonly made = false) {
-    const b: readonly number[] = level ? [level[0], 1, level[1]] : lie ?? [0.36, 0.42, 0.833], h = level ? 0 : Math.hypot(b[0], b[2]), a = h ? [-b[2] / h, 0, b[0] / h] : [0.83, 0, 0.56];
-    this.axes = [a, h ? [b[1] * a[2], b[2] * a[0] - b[0] * a[2], -b[1] * a[0]] : [-a[2], 0, a[0]], b];
-    this.size = level ? [20, 20, 8] : lie ? [13, 17, 4.6] : [15, 19, 8.5];
+    ({ axes: this.axes, size: this.size } = layOut(lie, level));
   }
 
   /** The block that a place is in, metres to its nearest side, and the one across that. `part`: of blocks so much smaller. */
@@ -288,7 +295,7 @@ export class Blocks {
       const l = Math.hypot(q[3], q[4], q[5]) || 1, m = [q[3] / l, q[4] / l, q[5] / l], much = this.made ? 0 : 1;
       let best = 0, by = this.axes[0];
       for (const a of this.axes) { const d = a[0] * m[0] + a[1] * m[1] + a[2] * m[2]; if (Math.abs(d) > Math.abs(best)) { best = d; by = a; } }
-      const pull = 1.6 * smooth(0.72, 0.92, Math.abs(best)) * Math.sign(best), r = [0, 1, 2].map((e) => m[e] + (by[e] * pull + 0.24 * (chaos(id % 65521, 40 + e) - 0.5)) * much), k = Math.hypot(r[0], r[1], r[2]);
+      const pull = 1.6 * smooth(0.72, 0.92, Math.abs(best)) * Math.sign(best), r = [0, 1, 2].map((e) => m[e] + (by[e] * pull + (this.level ? 0.12 : 0.24) * (chaos(id % 65521, 40 + e) - 0.5)) * much), k = Math.hypot(r[0], r[1], r[2]);
       for (let e = 0; e < 3; e++) q[3 + e] = r[e] / k;
       q[7] = 1;
     }
@@ -335,9 +342,8 @@ export class Hew {
   /** `free` is how far out a wall may stand at a place, `changed` is told of every tile that gets another mesh, and `ledges` are
    *  those that photographs show. */
   constructor(doc: HewDoc, private readonly free: (x: number, y: number, z: number) => number, private readonly changed: (from: THREE.BufferGeometry, to: THREE.BufferGeometry) => void, private readonly ledges: ReturnType<typeof shown> | null = null) {
-    const broken = !doc.lie && Math.max(doc.bedded, COURSES[doc.kind ?? ''] ?? 0) < 0.1;
-    this.blocks = doc.lie || broken ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
-    this.ends = !!doc.lie || broken;
+    this.blocks = loose(doc) ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
+    this.ends = loose(doc);
     this.most = doc.blocks && this.ends ? [0.45, 0.6] : [2, 2.6];
     this.carve = carver(doc, this.blocks, this.ends);
   }
