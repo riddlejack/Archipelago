@@ -55,6 +55,25 @@ export function castPlainly(renderer: THREE.WebGPURenderer): void {
   };
 }
 
+/** Everything in here stays where it is. three.js works out anew each frame where each thing of a scene stands, moved or not, and the houses of
+ *  a city are four thousand pieces for their shadows alone (Times Square: a twelfth of the page's part of a frame). Here it is done again only
+ *  when the whole is moved, or something is added or taken away. */
+export function stands<G extends THREE.Object3D>(group: G): G {
+  const was = new THREE.Matrix4(), now = new THREE.Matrix4();
+  let n = -1;
+  group.updateMatrixWorld = function () {
+    // (three.js always asks by force: the scene above has a place too, and that is set anew each time)
+    if (this.matrixAutoUpdate) this.updateMatrix();
+    now.copy(this.matrix);
+    if (this.parent) now.premultiply(this.parent.matrixWorld);
+    if (n === this.children.length && now.equals(was)) return;
+    n = this.children.length;
+    was.copy(now);
+    THREE.Object3D.prototype.updateMatrixWorld.call(this, true);
+  };
+  return group;
+}
+
 const bare = new WeakSet<object>();
 /** Nobody looks at this target's colour: it is neither fetched nor kept. three cannot do without one. */
 export function onlyDepth<T extends THREE.RenderTarget>(t: T): T {

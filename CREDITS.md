@@ -174,7 +174,7 @@ required and gladly given; `haven("...")` in the code names each. The clothes ha
 
 ## Writing on Mughal arches (`viewer/src/writing.ts`)
 
-The outlines of its letters are those of [Amiri](https://github.com/aliftype/amiri) Bold, Copyright the Amiri Project Authors, under the
+The outlines of its letters are those of [Amiri](https://github.com/aliftype/amiri), Copyright the Amiri Project Authors, under the
 [SIL Open Font License 1.1](https://openfontlicense.org), set and stretched by `library/make/writing.py`. The words are the first verses of the thirty-sixth chapter of the Quran.
 
 ## Flags (`viewer/public/flags/`)
@@ -205,6 +205,7 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | People to the square kilometre | Meta and CIESIN, Columbia University, High Resolution Settlement Layer; source imagery © 2016 DigitalGlobe | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-hrsl/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
+| Where the world's towns are | GeoNames, places with over 15,000 people, packed small in `photocopy/sources/towns.xz` | [CC BY 4.0](https://www.geonames.org/) |
 | Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
