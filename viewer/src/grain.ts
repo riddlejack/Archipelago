@@ -101,6 +101,8 @@ export class Grain {
   readonly eye = uniform(new Vector3(0, -1e6, 0));
   /** how much of its cracks and blocks a bed has: photographed walls have smooth beds beside rough ones (stone.ts `rough`) */
   beds: ((p: N) => N) | null = null;
+  /** How far water has rubbed the wall smooth at a point (cliffs.ts), if it has anywhere. */
+  worn: ((p: N) => N) | null = null;
   /** metres within which all rock in view is drawn again so finely that its relief is true (near-face.ts) */
   readonly reach = uniform(REACH);
   /** how much of the true relief there is at `p` */
@@ -261,6 +263,7 @@ export class Grain {
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
     // the speckle of its crystals is bold on fresh rock and all but gone where years of rain and lichen have closed it: some paces of the one beside some of the other
+    const rubbed = this.worn && !at.loose ? this.worn(at.p).toVar() : null;
     const calm = this.veins && !at.loose ? smoothstep(0.38, 0.60, texture(noiseTexture(), at.p.zx.add(at.p.yy.mul(vec2(0.43, -0.29))).div(6.1)).level(1).b).mul(0.65).add(0.32).toVar() : null;
     let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
     const aside = float(0).toVar(), dressed = vec3(face).toVar();
@@ -340,6 +343,13 @@ export class Grain {
             const b = S.broad(this.which(s, at), to, level);
             col.assign(col.div(max(b.tint, 0.05)));
             slope.subAssign(b.slope.mul(over).mul(cut));
+          });
+          // (a wall that water has hollowed turns so often that hardly two paces of it are dressed from one side: each brought the stain, the tilt and the shade of its own corner of the square, and lay there as a chip of another rock)
+          if (rubbed && i < last) If(rubbed.greaterThan(0.01), () => {
+            const b = S.broad(this.which(s, at), to, float(5));
+            col.assign(mix(col, col.div(max(b.tint, 0.05)), rubbed));
+            slope.subAssign(b.slope.mul(over).mul(rubbed));
+            op.assign(mix(op, 1, rubbed.mul(i > 1 ? 0.3 : 0.75)));
           });
           if (spot.p2 && i > 1 && i < last) If(odd.greaterThan(0.5), () => { col.assign(col.div(max(S.broad(this.which(s, at), to, float(5)).tint, 0.05))); });
           if (spot.p2 && i === 1) { slope.mulAssign(odd.oneMinus()); op.assign(mix(op, 1, odd)); }
