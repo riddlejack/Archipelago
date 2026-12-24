@@ -119,6 +119,8 @@ export function bricked(w: Wall, bay: number, floor: number): boolean {
 export function shutBy(doc: WorldDoc): number {
   const cc = (doc.place.cc ?? '').toUpperCase(), month = Number(doc.time.utc.slice(5, 7)), lat = Number(doc.place.lat), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
   const summer = lat < 0 ? month < 4 || month > 10 : month > 4 && month < 10, south = 'ES IT GR PT MT CY HR AL ME TN MA DZ LB TR'.includes(cc) || (cc === 'FR' && lat < 45);
+  // where English is spoken they are nailed to the wall for show, but in New Orleans, where the French hung them
+  if ('US CA GB IE AU NZ ZA'.includes(cc) && cc && !(Math.abs(doc.anchor.lat - 29.95) < 0.15 && Math.abs(doc.anchor.lon + 90.05) < 0.15)) return -0.3;
   const share = !cc || !south ? 0.24 : summer ? 0.56 : 0.4;
   return hour >= 21 || hour < 7 ? share + (south ? 0.25 : 0.15) : share;
 }
