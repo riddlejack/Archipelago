@@ -112,6 +112,7 @@ export class Trees {
   /** 1 for a moving picture. More for a still, which may take its time: that many times the leaves, and trees stay trees further off */
   patience = 1;
   data!: Float32Array; // x y z h  crown(-mirrored) slot seed spin  r g b crowd
+  private held!: Uint8Array; // per tree: 1 of those that hold on in a wall of rock, not on the ground
   private facing!: Float32Array; // per tree: its species' spray count, its size, how far it stays a tree
   private tiles!: Float32Array; // per square of ground: first tree, end, middle, radius
   private bounds!: Float32Array; // and from where to where it reaches: x, z, x, z, and its highest top
@@ -225,6 +226,7 @@ export class Trees {
     for (let q = 0; q * 6 < T.length; q++) {
       let most = 0, up = 0;
       for (let i = T[q * 6]; i < T[q * 6 + 1]; i++) {
+        if (this.held[i]) continue;
         const k = i * 12, x = d[k], z = d[k + 2], a = Math.min(0.5, d[k + 3] * 0.012), y = Math.min(height(x - a, z - a), height(x + a, z - a), height(x - a, z + a), height(x + a, z + a)), by = y - d[k + 1];
         if (!Number.isFinite(by)) continue;
         d[k + 1] = y; most = Math.max(most, Math.abs(by)); up = Math.max(up, by);
@@ -236,7 +238,7 @@ export class Trees {
 
   private async plant(ask: FieldAsk): Promise<void> {
     const got = await aside('treeField', ask), rows = Math.ceil(got.n / PER);
-    this.count = got.n; this.data = got.data; this.facing = got.facing; this.present = got.present; this.tiles = got.tiles; this.bounds = got.bounds;
+    this.count = got.n; this.data = got.data; this.held = got.held; this.facing = got.facing; this.present = got.present; this.tiles = got.tiles; this.bounds = got.bounds;
     this.tex = new THREE.DataTexture(this.data, PER * 3, rows, THREE.RGBAFormat, THREE.FloatType);
     this.tex.needsUpdate = true;
 
