@@ -23,7 +23,7 @@ function colour(v: unknown): number[] | null {
   if (!/^[0-9a-f]{6}$/.test(hex)) return null;
   const c = linear(hex), grey = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2], hi = Math.max(...c), pure = (hi - Math.min(...c)) / Math.max(hi, 1e-3), slate = pure < 0.5 && c[2] >= c[1] && c[1] >= c[0] ? 0.3 : 1; // (a grey that leans to blue is what people pick from a list for stone and concrete in the shade)
   const [r, g, b] = c.map((q) => Math.min(0.8, Math.max(0.012, grey + (q - grey) * slate * (1 - 0.55 * pure ** 1.5))) * (1 - 0.25 * pure)), low = 0.13 * Math.max(r, g, b);
-  if (g > r && g > b) return [Math.max(r, 0.52 * g), g * 0.92, Math.max(b, 0.38 * g)]; // (a green house is sage, olive or pistachio, never a lawn)
+  if (g > r && g > b) return [Math.max(r, 0.74 * g), g * 0.92, Math.max(b, 0.56 * g)]; // (a green house is sage, olive or pistachio, never a lawn)
   return [Math.max(r, low), Math.max(g, low, 0.36 * b), Math.max(b, low * 0.6)]; // (no paint for walls is as pure as a word for a colour, blue least of all)
 }
 
