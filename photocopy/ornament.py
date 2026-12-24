@@ -518,6 +518,16 @@ def arc(w, y0, y1, arch, n=8):
     return [(-h, y0), (h, y0), (h, y1), (-h, y1)]
 
 
+PAINTED = 1000  # where across a sheet's measure the page paints beams instead (facade.ts)
+
+
+def painted(M, a, b, y0, y1, bays=1):
+    """The painted beam under the eaves of a palace in China and round it, seen from the side to the right of a to b: in each bay a long panel between two short ones, blue by turns with green, all of it rimmed with gold."""
+    (dx, dz), l = (b[0] - a[0], b[1] - a[1]), math.hypot(b[0] - a[0], b[1] - a[1])
+    n = (-dz / l, 0.0, dx / l)
+    M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], n, SHEET, [(0.0, PAINTED), (10.0 * bays, PAINTED), (10.0 * bays, PAINTED + 10), (0.0, PAINTED + 10)])
+
+
 def opening(M, a, d, u, w, y0, y1, arch=2, kind=HOLE, frame=0.18, proud=0.10, o=0.0, fine=True, sill=True, slats=0, hollow=False):
     """A dark opening in a wall with a moulding round it, centred u along from a. It is laid on the wall, not cut in it: the
     frame stands out and the opening is a pane just clear of the wall, which from a few metres reads as depth. `hollow`: a round-headed

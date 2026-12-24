@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, drywall, embank, fences, gates, gothic, megaliths, mosques, paifang, quays, stairs, surface
+from . import arches, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -339,6 +339,8 @@ def things(w, raw) -> list[Thing]:
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
     runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
     rim = shapely.concave_hull(shapely.union_all(walls), ratio=.3) if walls else None
+    palace = [r[1] for r in raw if r[0].get("eastern")] if (getattr(w, "place", None) or {}).get("cc") in ("CN", "TW", "KR", "VN") else []
+    palace = shapely.union_all(palace) if len(palace) > 5 else None
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
@@ -408,6 +410,8 @@ def things(w, raw) -> list[Thing]:
         shape = c.buffer(r, quad_segs=4) if spot or f.geom.geom_type != "Polygon" else f.geom
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
+        if what == "statue" and low < 1 and not f.name and palace is not None and palace.distance(c) < 45:  # nobody's bronze likeness stands before the Hall of Supreme Harmony
+            props = {**props, "tags": {**t, "statue": "lion"}, "direction": 180.0 if props.get("direction") is None else props["direction"]}
         out.append(Thing(what, shape, props))
     _spouts(w, out)
     for q in out:  # a row of them along one roof was carved from one stone
@@ -415,7 +419,6 @@ def things(w, raw) -> list[Thing]:
             q.props["company"] = len(host["saints"])
     out += [Thing("paifang", shape, props) for shape, props in paifang.find(w, raw)]
     out += [Thing("torii", shape, props) for shape, props in gates.find(w, raw)]
-    out += [Thing("megalith", shape, props) for shape, props in megaliths.find(w)]
     out += [Thing("steps", shape, props) for shape, props in stairs.things(w)]
     out += [Thing("sea wall", shape, {**props, "sea": -w.origin_elevation}) for shape, props in quays.things(w)]
     out += [Thing("terrace wall", shape, {**props, "earth": drywall.earth(w, props["line"])}) for shape, props in drywall.things(w)]
@@ -523,7 +526,6 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "canopy": replace(fa.FAMILIES["shed"], trim=("#8b857a", "#7b756b", "#978f82") if where in ("italy", "iberia", "greece", "balkans", "france", "levant") else ("#dcdcd8", "#c9cbc8", "#e6e4de")),  # (old concrete there, not white plastic)
          "filling station": replace(fa.FAMILIES["shed"], trim=("#eceae4", "#e4e3de"), accent=(forecourt.brand(p.get("fuel"), seed)[0],)), "platform": replace(F, trim=("#d3c9b5", "#c4bcab")),
          "embankment": embank.stone(where, F, p) if not p.get("stone") else replace(embank.stone(where, F), walls=(p["stone"],), **(dict(skin=fa.ASHLAR, trim=(p["stone"],)) if p.get("dressed") else dict(skin=fa.RUBBLE))),
-         "megalith": replace(F, walls=("#8f8b80", "#99958a", "#86837a"), skin=fa.STUCCO, trim=("#8f8b80",)),
          "sea wall": replace(F, walls=("#b3aea2",), skin=fa.CONCRETE, trim=("#c4bfb3",)),
          "terrace wall": replace(F, walls=("#8f8778", "#857c6c", "#988f7a"), skin=fa.DRYSTONE, trim=("#8a8578", "#7d786c"), accent=(p.get("earth") or "#6f6a50",)),
          "garden wall": fences.look(p, where, F),
@@ -656,8 +658,6 @@ def build(j, M, rng):
         return paifang.raise_gate(j, M, l, rng)
     if l.what == "torii":
         return gates.raise_torii(j, M, l, rng)
-    if l.what == "megalith":
-        return megaliths.raise_stones(j, M, l, rng)
     if l.what == "steps":
         return stairs.flight(j, M, l, rng)
     if l.what == "embankment":

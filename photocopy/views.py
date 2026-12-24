@@ -26,6 +26,8 @@ def _open(w, x: np.ndarray, z: np.ndarray, by: float = 3) -> np.ndarray:
     ok = top - y < .5
     for dx, dz in ((by, 0), (-by, 0), (0, by), (0, -by)):
         ok &= (np.abs(w.height(x + dx, z + dz) - y) < 1.4) & (w.height(x + dx, z + dz, "top") - y < 2.2)
+    for q in [f.geom for f in (w.data.get("near") or {}).get("infrastructure", []) if f.props.get("class") == "fountain"]:  # nor in a fountain, whose jets would cross the lens
+        ok &= ~(shapely.distance(q, shapely.points(x, z)) < (3 if q.geom_type.endswith("Polygon") else 6))
     wet = w.data.get("wet", {}).get(0)
     return ok & (w.grids[0].sample(wet.astype(np.float32), x, z) < .01) if wet is not None else ok
 
@@ -768,12 +770,28 @@ def _home(w) -> list[tuple]:
     return [(4.6, *best[1:])] if best else []
 
 
+def _isles(f) -> tuple[float, float]:
+    """How well islands stand about a boat, and which way: the best picture of all it could turn to."""
+    d, best = f.skyline_distance(), (-9.0, 0.0)
+    for az in f.az[::3]:
+        off = (f.az - az + 180) % 360 - 180
+        o = np.argsort(off)
+        o = o[np.abs(off[o]) < 36]
+        sky = np.maximum(f.skyline[o], 0)
+        steps = int((np.abs(np.diff(np.log(np.maximum(d[o], 20)))) > .35).sum())  # one behind the other
+        top = float(sky[np.abs(off[o]) < 26].max())
+        good = min(float(sky.std()) / 3, 1) + .07 * min(steps, 12) + .8 * math.exp(-((top - 13) / 6) ** 2) - .2 * max(float(sky.mean()) - 7, 0)
+        best = max(best, (good, float(az)))
+    return best
+
+
 def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
     """The mountain that somebody asked for, from where one stands to see it (overlook.py): in the middle, its top in the upper third."""
     if not (m := w.data.get("overlook")):
         return []
-    if m.get("bay"):  # the boat lies where the islands stand best about it
-        return [(7.0, x, z, m["bearing"], 3.0, None, "Among the islands") for x, z, _ in sorted(stood, key=lambda q: (float(w.height(q[0], q[1])[0]) + w.origin_elevation > .5, math.hypot(*q[:2])))[:1]]
+    if m.get("bay"):  # the boat lies where the islands stand best about it: many behind one another, one or two of them tall
+        best = max(((*_isles(f), x, z) for x, z, f in stood if float(w.height(x, z)[0]) + w.origin_elevation < .5), default=(0, m["bearing"], 0.0, 0.0))
+        return [(7.0, *best[2:], best[1], 6.0, None, "Among the islands")]
     (tx, tz, top), best = m["top"], None
     top -= w.origin_elevation
     for x, z, f in stood:

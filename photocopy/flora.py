@@ -272,6 +272,15 @@ def at(lat: float, lon: float) -> Place:
     return Place(region, km, tuple(homes), lat, lon, natives.lands(round(lat, 2), round(lon, 2)))
 
 
+def dry_side(p: Place, bare: float) -> Place:
+    """A river's green land in a desert ends at a line that a man can stand across, and the map of ecoregions knows it to a few kilometres. Where nearly all the ground that
+    is not built on lies bare, it is the desert's: Giza's plateau, above the fields of the Nile."""
+    homes = [(n, w) for n, w in p.homes if floras()[n].kind == "desert" and floras()[n].high != n]
+    if p.region.biome != 9 or bare < .8 or not homes:
+        return p
+    return replace(p, homes=tuple((floras()[n].high, (1.0, 1.0, 0, 1)) for n, _ in homes[:1]))
+
+
 def zones(p: Place, elev: float) -> dict[str, float]:
     """How much each flora has to say at this height, strongest first: up a mountain the one above the trees takes over."""
     out: dict[str, float] = {}

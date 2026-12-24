@@ -5,6 +5,7 @@ import { Fn, If, clamp, dot, float, length, max, min, normalize, mix, oneMinus, 
 import type { Ring } from './load';
 import type { Sky } from './sky';
 import { aside, later } from './aside';
+import { MOST } from './lamp-sums';
 import type { Pane } from './spill';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -72,7 +73,7 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   // after dark the lit boards across the way, strongest as high as they hang
   If(boardKey.greaterThan(0), () => {
     const c = map.sample(vec2(held.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), held.y.mul(PLAN).add(PLAN).div(SIZE))).level(0), from = c.gb.mul(255).sub(128).div(127).toVar(), off = c.a.mul(64).sub(above).div(28);
-    sum.addAssign(vec3(1, 0.96, 0.97).mul(max(dot(n.xz, from), 0).mul(length(from)).mul(4).mul(boardKey).div(off.mul(off).add(1)).mul(inside)));
+    sum.addAssign(vec3(1, 0.96, 0.97).mul(max(dot(n.xz, from), 0).mul(length(from)).mul(16).mul(boardKey).div(off.mul(off).add(1)).mul(inside)));
   });
   return sum;
 })();
@@ -85,7 +86,7 @@ export const overStreet = (at0: N, n0: N): N => (Fn as N)(() => {
 
 /** Light from lamps falling at p, which is `above` metres over the ground. Multiply by the colour of what it falls on. */
 export function lampLight(p: N, above: N | null = null): N {
-  const l = map.sample(lampAt(p.x, p.z)).level(0).rgb, e = l.mul(l).mul(power);
+  const l = map.sample(lampAt(p.x, p.z)).level(0).rgb, e = l.mul(l).mul(power).mul(MOST / 2);
   if (!above) return e;
   // over the lamps it is dark
   const over = max(above.sub(4.5), 0).div(2.4);
@@ -108,7 +109,7 @@ export const lampShape = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   const at = (x: number, z: number): N => { const l = map.sample(lampAt(p.x.add(x), p.z.add(z))).level(0).rgb; return dot(l, l); };
   const lamp = vec3(0).toVar();
   If(power.greaterThan(0), () => {
-    const e = at(0, 0).add(1e-4).toVar(), aside = vec2(at(0.9, 0).sub(at(-0.9, 0)), at(0, 0.9).sub(at(0, -0.9))).div(e.mul(1.8)).mul(2.2).toVar();
+    const e = at(0, 0).add(3e-5).toVar(), aside = vec2(at(0.9, 0).sub(at(-0.9, 0)), at(0, 0.9).sub(at(0, -0.9))).div(e.mul(1.8)).mul(2.2).toVar();
     aside.mulAssign(min(float(1), float(1.8).div(length(aside).max(1e-3))));
     const to = normalize(vec3(aside.x, 1, aside.y)).toVar(), front = clamp(dot(n, to).add(0.18).div(1.18), 0, 1).div(to.y);
     lamp.assign(lampLight(p, above).mul(front.mul(0.92).add(oneMinus(n.y).mul(0.10)).add(0.12)));

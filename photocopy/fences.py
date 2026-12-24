@@ -322,12 +322,18 @@ LID = dict(brick=(.04, .07), plaster=(.04, .06), white=(0, 0), concrete=(0, 0), 
 
 def things(w):
     """(outline, tags) of each piece of wall, for landmarks.py: they are raised with the houses and wear what houses wear."""
-    from . import embank
+    from . import embank, necropolis
+    rock = [g for g in w.data.get("grounds") or [] if g["laid"] == "rock"]
     for q in plan(w):
         if q["sort"] not in WALLS:
             continue
         cut_ = embank.dressed_as(w, shapely.LineString(q["line"])) if q["sort"] in ("drystone", "stone") else {}
-        q["sort"] = "stone" if cut_ else q["sort"]
+        if not cut_ and w.data.get("tombs") and q["sort"] in ("drystone", "stone"):
+            cut_ = {"stone": necropolis.STONE, "dressed": True}  # new walls round old tombs, of sawn blocks from the same quarries
+        elif not cut_ and q["sort"] in ("drystone", "stone") and (on := [g for g in rock if shapely.LineString(q["line"]).intersects(g["geom"])]):
+            cut_ = {"stone": on[0].get("colour") or necropolis.STONE, "dressed": True}  # on a famous rock the walls are footings of old buildings and edges of terraces, squared and knee-high
+            q["top"] = np.minimum(q["top"], np.asarray(q["foot"]) + .75)
+        q["sort"] = "stone" if cut_.get("dressed") else q["sort"]
         n = max(1, round((len(q["line"]) - 1) / 20))
         cut = np.linspace(0, len(q["line"]) - 1, n + 1).round().astype(int)
         for a, b in zip(cut, cut[1:]):
@@ -343,6 +349,7 @@ def look(p: dict, where: str, F):
     from . import facades as fa
     from .spans import STONES
     stone = STONES.get(where, ("#a19a8c", "#958e80")) if where != "low" else ("#a39a8a",)  # (the bridges of the low countries are of brick)
+    stone = (p["stone"],) if p.get("stone") else stone  # what is quarried there is what a wall is of
     pale = ("#a8a297", "#b0aa9e")
     sort, one = p.get("sort", "stone"), lambda c: (c[p.get("seed", 0) % len(c)],)
     if p.get("dressed"):  # beside a monument's own paving: of the same stone, and as smooth
