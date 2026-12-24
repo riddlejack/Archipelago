@@ -104,10 +104,10 @@ def test_an_outline_of_stone_alone_is_a_terrace_in_steps_with_stairs():
     from photocopy import facades as fa
     from photocopy.buildings import Job, build_one
     b = lambda h, r: ({"height": h, "facade_material": "stone"}, shapely.box(-r, -r, r, r))
-    parts = [b(3.0, 50), b(6.0, 45), b(9.0, 40), ({"height": 3.0, "facade_material": "stone", "roof_shape": "skillion"}, shapely.box(-4, 50, 4, 58))]
+    parts = [b(3.0, 50), b(6.0, 45), b(6.0, 12), b(9.0, 40), ({"height": 3.0, "facade_material": "stone", "roof_shape": "skillion"}, shapely.box(-4, 50, 4, 58))]
     g = shapely.box(-50, -50, 50, 58)
     q = eastern.drawn(g, parts)
-    assert [h for h, _ in q["steps"]] == [3.0, 6.0, 9.0] and not q["great"]
+    assert [h for h, _ in q["steps"]] == [3.0, 6.0, 6.0, 9.0] and not q["great"]
     p = {"id": "t", "height": 9.0, "eastern": {**eastern._coat("CN", True, ""), **q}}
     kin, f = landmarks.look("temple", p, "china", g.area, 7, "CN", 39.9)
     P = build_one(Job(g, 0.0, 0.0, 9.0, 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0]

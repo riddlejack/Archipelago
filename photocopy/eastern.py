@@ -74,7 +74,7 @@ def drawn(g, parts) -> dict:
     roofs = [(tall(q), float(q.get("min_height") or 0), b) for q, b in parts if q.get("roof_shape") not in (None, "flat") and not hard(q) and b.area > .02 * g.area and tall(q) > 3]
     bodies = [(tall(q), b) for q, b in parts if q.get("facade_material") not in ("stone", "marble", "concrete") and not q.get("min_height") and b.area > .12 * g.area]
     if not roofs and not bodies:
-        steps = sorted((h, b) for h, b in stone if b.area > 60)
+        steps = sorted(((h, b) for h, b in stone if b.area > 60), key=lambda q: q[0])
         ramps = [(tall(q), b) for q, b in parts if hard(q) and q.get("roof_shape") == "skillion" and b.area > 4]  # (stairs, and the carved slab between two of them)
         return {"steps": steps, "ramps": ramps, "great": False, "height": max((h for h, _ in steps), default=1.0)}
     stand = max((h for h, b in stone if b.area > .3 * g.area), default=0.0)
