@@ -238,3 +238,16 @@ def test_a_board_takes_only_characters_it_can_write():
     for bad in ("", "SALE", "祈年殿" * 3, 7):
         with pytest.raises(No):
             heaven._known(bad)
+
+
+def test_a_path_takes_the_colour_told_for_its_stones():
+    from photocopy import touches
+    way = Feature(shapely.LineString([(0, 0), (30, 0)]), {"subtype": "road", "class": "footway"})
+    w = SimpleNamespace(data={"near": {"segment": [way]}})
+    touches._at, was = (lambda w, at: (10.0, 1.0)), touches._at
+    try:
+        touches._road(w, "1,1", {"surface": "stones", "colour": "#bfab8a"})
+    finally:
+        touches._at = was
+    (one,) = w.data["grounds"]
+    assert one["laid"] == "stone" and one["colour"] == "#bfab8a" and one["geom"].contains(shapely.Point(15, .5))
