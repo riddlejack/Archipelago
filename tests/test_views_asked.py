@@ -50,3 +50,27 @@ def test_a_relief_on_a_great_arch_is_part_of_the_arch(square):
     assert views._thing(square, 380)[0][-1] == "Nereid"
     near["building"] = [feature(None, shapely.box(-11, 0, 11, 20), "Arch")]
     assert views._thing(square, 380) == []
+
+
+def _rim(square, far_wall):
+    """A plain cut 120 m deep by a river 80 m wide, 60 m off to the north; without its far wall the water runs on as a sea."""
+    square.grids.append(raster.Grid(8000, 1600))
+    square.data["wet"], square.ground = {}, []
+    for r, g in enumerate(square.grids):
+        _, Z = g.centres()
+        square.data["wet"][r] = (Z < -60) & ((Z > -140) | (not far_wall))
+        square.ground.append(np.where((Z < -20) & ((Z > -180) | (not far_wall)), -120, 0).astype(np.float32))
+    square.top = square.ground
+    square.data["near"] = {"water": [feature("river", shapely.box(-400, -140, 400, -60), "Colorado River")]}
+    at = 0.0, -18.0
+    return [(*at, views._score(square, *at)[2])]
+
+
+def test_from_the_rim_of_a_gorge_one_looks_down_at_its_river(square):
+    [(v, _, _, yaw, up, _, name, down)] = views._gorges(square, _rim(square, True), 380)
+    assert name == "Colorado River far below" and down and v > 3
+    assert min(yaw, 360 - yaw) < 50 and up <= -9
+
+
+def test_from_a_cliff_by_the_sea_one_looks_out(square):
+    assert views._gorges(square, _rim(square, False), 380) == []

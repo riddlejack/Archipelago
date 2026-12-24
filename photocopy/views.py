@@ -370,7 +370,8 @@ def _gorges(w, stood: list[tuple], reach: float) -> list[tuple]:
     best, masks = None, w.data.get("wet") or {}
     rivers = [q for q in w.data["near"].get("water", []) if q.name and q.geom.geom_type != "Point"]
     for x, z, f in stood:
-        deep = (f.elev > f.best) & (f.elev < -9) & (f.d * np.tan(np.radians(f.elev)) < -60) & (f.d < 2500)
+        under = f.d * np.tan(np.radians(f.elev))  # metres over the eye, or below it
+        deep = (f.elev > f.best) & (f.elev < -9) & (under < -60) & (f.d < 2500)
         if deep.sum() < 40:
             continue
         i, j = np.nonzero(deep)
@@ -382,8 +383,8 @@ def _gorges(w, stood: list[tuple], reach: float) -> list[tuple]:
         i, j = i[wet], j[wet]
         if len(i) < 25:
             continue
-        rise = np.where((f.elev > f.best) & (f.d < 6000), f.elev, -90)
-        walled = np.array([rise[a, b:].max() - f.elev[a, b] for a, b in zip(i, j)]) > 9  # the sea under a cliff has nothing beyond it
+        rise = np.where((f.elev > f.best) & (f.d < 6000), under, -1e9)
+        walled = np.array([rise[a, b:].max() - under[a, b] for a, b in zip(i, j)]) > 40  # the sea under a cliff has nothing beyond it
         size = np.maximum(f.elev[i, j] - np.maximum(f.best[i, j], -60), 0) * walled  # degrees up that each piece takes, one ray wide
         rays = np.bincount(i, size, len(f.az)) * STEP
         n = int(round(WIDE / STEP)) | 1
@@ -395,7 +396,8 @@ def _gorges(w, stood: list[tuple], reach: float) -> list[tuple]:
             low = float(np.average(f.elev[i, j][mine], weights=size[mine]))
             t = shapely.Point(np.average(X[wet][mine], weights=size[mine]), np.average(Z[wet][mine], weights=size[mine]))
             name = min(((q.geom.distance(t), q.name) for q in rivers), default=(1e9, ""))
-            best = v, x, z, float(f.az[k]), max(low + 6, -18.0), None, f"{name[1]} far below" if name[0] < 400 else "The river far below", True
+            turn = float(np.average((f.az[i][mine] - f.az[k] + 180) % 360 - 180, weights=size[mine]))
+            best = v, x, z, (float(f.az[k]) + turn) % 360, max(low + 6, -18.0), None, f"{name[1]} far below" if name[0] < 400 else "The river far below", True
     return [best] if best else []
 
 
