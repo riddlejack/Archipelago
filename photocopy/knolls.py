@@ -134,7 +134,7 @@ def paint(w, r: int, c: np.ndarray, k: np.ndarray) -> np.ndarray:
 HEATH, BENT, SEDGE, TURF = (.50, 1.06, .52), (1.18, 1.03, .50), (.80, 1.10, .42), (1.0, .82, .44)
 
 
-def heath(c: np.ndarray, soft: np.ndarray, h: np.ndarray, cell: float, seed: int, stone=None) -> np.ndarray:
+def heath(c: np.ndarray, soft: np.ndarray, h: np.ndarray, cell: float, seed: int, stone=None, hard=None) -> np.ndarray:
     """Colours `c` of a hillside, seen in ten metre squares that mix all its plants to one green, told apart again. `h` is its ground, `soft` where turf or low brush grows on it. Which
     plant holds a spot follows from how the ground lies there: the shape is measured, the outline of each patch invented."""
     if soft.mean() < .005:
@@ -160,7 +160,10 @@ def heath(c: np.ndarray, soft: np.ndarray, h: np.ndarray, cell: float, seed: int
         bare = ramp(.6 * back + .9 * steep + .9 * patches(2, ((.9, 24), (.7, 8), (.4, 3))), .09, .3)
         out += (np.asarray(stone, np.float32) * (1 + .12 * other.clip(-2, 2))[..., None] - out) * bare[..., None]
     out *= (light[soft].mean() / max(float((out @ lum)[soft].mean()), 1e-4)) ** .6
-    return np.where(soft[..., None], out, c).astype(np.float32)
+    # (a hillside goes over into a garden or the grass under trees within some steps, and not at a line)
+    ease = np.clip((ndimage.distance_transform_edt(soft) * cell + 3 * grain.clip(-1.2, 1.2)) / 12, 0, 1)
+    ease = np.maximum(ease * ease * (3 - 2 * ease), 0 if hard is None else hard)
+    return np.where(soft[..., None], c + (out - c) * ease[..., None], c).astype(np.float32)
 
 
 def _seed(w) -> int:
@@ -186,7 +189,8 @@ def sheet(w, a: dict, c: np.ndarray, k: np.ndarray) -> np.ndarray:
     k = ragged(k, g.cell, _seed(w) + 50)
     soft = np.isin(k, SOFT) & ~kept(w, r, g, g.n) & _wild(w, r, g, g.n)
     rock = _stone(w, c, (k == surface.ROCK) & was)
-    c = heath(c, soft, a["ground"], g.cell, _seed(w) + 60, rock)
+    by_rock = np.clip(ndimage.gaussian_filter((k == surface.ROCK).astype(np.float32), 5 / g.cell) * 4, 0, 1)
+    c = heath(c, soft, a["ground"], g.cell, _seed(w) + 60, rock, by_rock)
     sea = (w.data.get("sea") or {}).get("wide")
     if sea is not None and sea.shape == soft.shape and sea.any() and not sea.all():  # spray and ice keep the last metres over the water bare
         off = ndimage.distance_transform_edt(~sea) * g.cell + 1.6 * noise(sea.shape, g.cell, ((1, 14), (.7, 5)), _seed(w) + 70)

@@ -466,7 +466,8 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       open.mulAssign(mix(float(1), face.open, on.mul(0.8)));
     }
     if (afar) {
-      const bare = smoothstep(0.86, 0.66, n.y).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
+      // (a steep bank under grass is no wall: no cleft runs through it, or it is a black hole in a green hill)
+      const sod = smoothstep(1.15, 1.4, seen.g.div(max(seen.r, 0.004))).mul(smoothstep(0.42, 0.55, n.y)), bare = smoothstep(0.86, 0.66, n.y).mul(afar.massive ? sod.oneMinus() : 1).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
       const far = afar.read(p, n, nt.w.mul(255).sub(128).div(2), dx, dy, bare, on);
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));
@@ -520,7 +521,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     const grassy = same(float(1)).add(same(float(10)).mul(0.7)).add(same(float(13)).mul(0.4)).min(1).mul(smoothstep(18, 60, dist)).toVar();
     If(grassy.greaterThan(0.01), () => {
       const a = texture(noiseTexture(), p.xz.div(7.7)).rgb, b = texture(noiseTexture(), p.xz.div(31).add(0.3)).rgb, c = texture(noiseTexture(), p.xz.div(1.9).add(0.6)).g;
-      col.mulAssign(a.r.sub(0.5).mul(0.5).add(c.sub(0.5).mul(0.6)).add(b.g.sub(0.5).mul(0.4)).mul(grassy).add(1).max(0.4));
+      // (a square of two metres laid over a whole hillside is a woven cloth: from far off its place is taken by one that lies askew and is told apart in patches)
+      const wide = smoothstep(110, 320, dist).toVar(), d = texture(noiseTexture(), vec2(p.x.mul(0.81).add(p.z.mul(0.59)), p.z.mul(0.81).sub(p.x.mul(0.59))).div(11.9).add(b.xy.mul(0.35))).g;
+      col.mulAssign(mix(a.r, d, wide.mul(0.6)).sub(0.5).mul(0.5).add(mix(c, d, wide).sub(0.5).mul(0.6)).add(b.g.sub(0.5).mul(0.4)).mul(grassy).add(1).max(0.4));
       col.mulAssign(mix(vec3(1), vec3(1.16, 1.02, 0.86), b.r.sub(0.45).mul(2.4).clamp(-0.6, 1).mul(grassy).mul(fresh).mul(0.7)));
     });
     // a steep pasture is all steps a foot or two high, trodden level by sheep or slipped so of itself, and between them it is mossy or worn
