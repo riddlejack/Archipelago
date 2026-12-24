@@ -43,7 +43,7 @@ export function stacked(name: string): string[] {
   const s = shown(name);
   if (!EASTERN.test(s)) return [];
   // of a name in parts the first that is written so, without the branch behind it
-  const part = s.length > 9 ? s.split(/[\s・･]+/).find((q) => EASTERN.test(q) && q.length > 1) ?? s : s, all = [...part.replace(/\s+/g, '')];
+  const part = s.length > 9 ? s.split(/\s+/).find((q) => EASTERN.test(q) && q.length > 1) ?? s : s, all = [...part.replace(/\s+/g, '')];
   return all.length <= 12 ? all : [];
 }
 

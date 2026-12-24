@@ -53,6 +53,8 @@ const TRADE = ['restaurant food diner bistro pizza sushi noodle burger steak eat
 const BOARDS = 15, CLAPS = 17, ASHLAR = 19;
 const FASCIA = ['6b1f1a 1f2a24 2a211b 8a4a1c 18181a', 'e3d7bd 3b2a20 2f4a44 d8c4a4 7a4a30', '17261f 1a1a1d 3a1c18 22303f', '1f5a34 a5261d d9a21b 1d4a7a', '141416 e6e3dc 2b2b2d 8a7a68', 'caa9a4 2a2a2c e6e0d4 5a7a7a', '1d3a6a 1f5a4a a5261d e6e3dc', '22303f 7a5a2c 2f4a3a 4a2030 c9b48c', '1a1a1d 3a2c1e 22303f'].map((s) => s.split(' '));
 const PLAIN = 'd8d4c8 b9b6ae 8d9194 55585a 2b2b2d 6a4a36 e6e3dc 7d8f99 2f4a55 7a2f28'.split(' ');
+/** who else puts up a sign, from upstairs */
+const UPSTAIRS = /dent|clinic|school|tutor|language|accountant|real_estate|travel|insurance|photo|yoga|karaoke|dance|music|optometr|chiro|acupunct|agency/;
 const trade = (word: string): number => TRADE.findIndex((w) => w.some((q) => word.includes(q)));
 
 // ------------------------------------------------------------------------------------------------------------ the outlines
@@ -675,27 +677,29 @@ function faces(h: House, who: number, plan: Floorplan, near: Cells<Line>, square
   if (h.far < 2) for (const e of E) if (e.face === SIDE && e.gap >= 7 && e.L > 7 && e.beside < -1e8) e.face = BACK;
 }
 
+interface Shop { n: string | null; k: number; c: string; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops */ up?: string[] }
 /** Shops: those the map names, at the front nearest to where it puts them, and others where the kit's houses have them. */
-function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k: number; c: string; t?: string }[] {
-  interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; seed: number }
-  const cells = new Cells<Front>(16), fronts: Front[] = [], out: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string }[] = [], names = new Set<string>();
+function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
+  interface Front { h: House; e: Edge; have: { u: number; name: string; kind: number; t?: string }[]; up: string[]; seed: number }
+  const cells = new Cells<Front>(16), fronts: Front[] = [], out: Shop[] = [], names = new Set<string>();
   made.forEach((h, i) => {
     if (h.far > 1 || h.hung || h.open || h.use === 'church' || h.use === 'mosque' || h.use === 'temple' || h.use === 'civic' || h.use === 'shed' || owner[i].from > 0.5) return;
     h.edges.forEach((e, j) => {
       if (e.face !== FRONT || e.wet || e.beside > h.ground + 3 || e.L < 2.8) return;
-      const f: Front = { h, e, have: [], seed: (owner[i].seed + j * 977) | 0 };
+      const f: Front = { h, e, have: [], up: [], seed: (owner[i].seed + j * 977) | 0 };
       fronts.push(f);
       for (let u = 4; u < e.L + 8; u += 8) cells.add(e.x + e.dx * Math.min(u, e.L), e.z + e.dz * Math.min(u, e.L), f);
     });
   });
   const places = (plot.map.place ?? []).map((s) => ({ s, conf: n0(s.props.confidence), name: String(s.props['@name'] ?? ''), t: String(s.props.basic_category ?? s.props.category ?? '').toLowerCase() })).map((p) => ({ ...p, kind: trade(p.t) }))
-    .filter((p) => p.kind >= 0 && p.name && p.name.length < 60 && p.conf > 0.55 && (p.s.props.operating_status ?? 'open') === 'open').sort((a, b) => b.conf - a.conf);
+    .filter((p) => (p.kind >= 0 || UPSTAIRS.test(p.t)) && p.name && p.name.length < 60 && p.conf > 0.55 && (p.s.props.operating_status ?? 'open') === 'open').sort((a, b) => b.conf - a.conf);
   for (const p of places) {
     const [x, z] = p.s.p[0], low = p.name.toLowerCase();
     if (Math.hypot(x, z) > NEAR || names.has(low)) continue;
     let best = 22, f = null as Front | null, at = 0;
     cells.near(x, z, 24, (q) => { const { e } = q, u = Math.min(e.L, Math.max(0, (x - e.x) * e.dx + (z - e.z) * e.dz)), d = Math.hypot(x - e.x - e.dx * u, z - e.z - e.dz * u); if (d < best) { best = d; f = q; at = u; } });
-    if (!f || f.have.length >= Math.max(1, Math.min(30, Math.floor(f.e.L / 4.2)))) continue;
+    if (!f) continue;
+    if (p.kind < 0 || f.have.length >= Math.max(1, Math.min(30, Math.floor(f.e.L / 4.2)))) { if (f.up.length < 12) { names.add(low); f.up.push(p.name); } continue; }
     names.add(low);
     f.have.push({ u: at, name: p.name, kind: p.kind, t: p.t });
   }
@@ -716,7 +720,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): { n: string | null; k:
     e.shops = units; e.shop = out.length; h.facts[11] = 1;
     slot.forEach((s, q) => {
       const name = s?.name || null, kind = s?.kind ?? f.have[0].kind, pot = name ? FASCIA[kind] : PLAIN;
-      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(s?.t ? { t: s.t } : {}) });
+      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(s?.t ? { t: s.t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }
   return out;
