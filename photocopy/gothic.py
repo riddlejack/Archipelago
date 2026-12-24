@@ -27,12 +27,12 @@ WHOLE = 5.1  # a stone that is all one piece (bridges.py)
 LEAST = 28.5  # metres to the ridge: a church lower than that is no cathedral of theirs
 
 # What the map cannot say. lat, lon; `front` its west front: "tier" storeys and a gallery with two flat towers (Paris), "gable" gables over the portals
-# and open towers (Reims, Amiens), "spire" two spires (Chartres, Cologne); `rose` its radius in metres; `kings` the row of kings over the portals
+# and open towers (Reims, Amiens), "spire" two spires (Chartres, Cologne), `royal` all three doors close together between the towers; `rose` its radius in metres; `kings` the row of kings over the portals
 FAMOUS = [
     dict(name="Notre-Dame de Paris", at=(48.8530, 2.3499), front="tier", rose=4.8, kings=0, stone="#cfc6b1", trim="#d6cebb", lead="#83898d", fleche="#6d7274"),
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
-    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", rose=6.0, kings=0, stone="#c3b594", trim="#cdbf9f", lead="#8d9e93"),
+    dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", royal=True, rose=6.0, kings=0, stone="#bcb4a3", trim="#c6beae", lead="#8d9e93"),
     dict(name="Cologne", at=(50.9413, 6.9583), front="spire", rose=0, kings=-1, stone="#7f776a", trim="#8b8274", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
@@ -44,7 +44,7 @@ FAMOUS = [
 
 
 # Any other cathedral of these countries whose parts read as one of theirs, with two towers to the west, a transept and a steep roof: what its stone is like
-KIN = {"FR": ("#cdc1a6", "#d6cbb2"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
+KIN = {"FR": ("#c9bfa9", "#d2c9b5"), "BE": ("#c6bba3", "#d0c6af"), "GB": ("#c8bca2", "#d2c7ae")}
 STONES = [((47.2, -5.2, 49.8, -1.0), "#aca08a", "#b7ab95")]  # where they had another stone to build with. (south, west, north, east): the granite of Brittany and the Cotentin
 
 
@@ -1152,7 +1152,7 @@ def tower(M, S, t: Tower, y0, fine):
     if S.old and t.top > y0:
         _old_belfry(M, S, t, y0, t.top, fine)
     elif t.top - y0 > 9:
-        k = max(1, round((t.top - y0) / (2.1 * max(t.a, t.b) * (1.4 if flat else 1))))
+        k = max(1, round((t.top - y0) / (2.1 * max(t.a, t.b) * (1.4 if flat else .8 if S.style.get("royal") else 1))))
         for i in range(k):
             _belfry(M, S, t, y0 + (t.top - y0) * i / k, y0 + (t.top - y0) * (i + 1) / k, fine, flat)
     elif t.top > y0:
@@ -1231,11 +1231,16 @@ def front(M, S: Scheme, fine: bool) -> None:
     xs = (tw / 2, W2 / 2, W2 - tw / 2)
     pw = (min(tw * .66, 9), min(mid * .74, 11.5), min(tw * .66, 9))
     ph = (t1 * .80, t1 * .90, t1 * .80)
+    doors, lights = xs, []
+    if royal := bool(st.get("royal")):  # three doors and three tall lights over them, side by side in the middle; the feet of the towers are plain
+        g = mid / 3
+        doors, pw, ph = (W2 / 2 - g, W2 / 2, W2 / 2 + g), (g * .70, g * .84, g * .70), (t1 * .50, t1 * .62, t1 * .50)
+        lights = [(x, g * (.56 if i == 1 else .46), t1 * .76, t2 + (.9 if i == 1 else 0)) for i, x in enumerate(doors)]
     r = min(st.get("rose") or 0, mid * .42)
     cy = t2 + (t3 - t2) * .52
     # the wall, open for doors, rose and lights
-    holes = [lancet(x, w, -.7, h, 9) for x, w, h in zip(xs, pw, ph)]
-    side = []
+    holes = [lancet(x, w, -.7, h, 9) for x, w, h in zip(doors, pw, ph)]
+    side = [(x, tw * .22, t1 * .42, t1 * .84) for x in (xs[0], xs[2])] if royal else []
     for x in (xs[0], xs[2]):
         y0, y1 = t2 + (t3 - t2) * .12, t2 + (t3 - t2) * .86
         w = tw * .30
@@ -1245,12 +1250,12 @@ def front(M, S: Scheme, fine: bool) -> None:
     else:
         big = (W2 / 2, mid * .62, t2 + 1.5, t3 - 2)
         holes.append(lancet(*big))
-    holes += [lancet(*q) for q in side]
+    holes += [lancet(*q) for q in side + lights]
     wall = shapely.box(0, S.low, W2, t3)
     for x0, x1 in ((0, tw), (tw, W2 - tw), (W2 - tw, W2)):
         W.plate(wall.intersection(shapely.box(x0, -1, x1, t3)).difference(shapely.union_all(holes)), 0, -.9, BLANK)
-    for i, (x, w, h) in enumerate(zip(xs, pw, ph)):
-        portal(W, x, w, h, 3.2 if fine else 1.5, (t1 - h) + w * (.95 if kind != "tier" else 0) if kind != "tier" else 0, fine, i * 3)
+    for i, (x, w, h) in enumerate(zip(doors, pw, ph)):
+        portal(W, x, w, h, 1.8 if royal else 3.2 if fine else 1.5, (t1 - h) + w * .95 if kind != "tier" and not royal else 0, fine, i * 3)
     if r:
         rose(W, W2 / 2, cy, r, fine=fine)
         if kind != "tier":
@@ -1259,6 +1264,8 @@ def front(M, S: Scheme, fine: bool) -> None:
         window(W, *big, many=6, deep=.9)
     for q in side:
         window(W, *q, many=2, deep=.9)
+    for q in lights:
+        window(W, *q, many=1, deep=.9)
     if kind == "tier":
         for x in (xs[0], xs[2]):  # a blind arch takes the two lights together, with a round eye between their heads
             y1 = t2 + (t3 - t2) * .97
@@ -1277,9 +1284,10 @@ def front(M, S: Scheme, fine: bool) -> None:
         rail(S_, up + .5, 1.4, z=.6, step=1.0 if fine else 3)
         y0 = up + .5
     else:
-        W.ledge(t1, .6, .7)
-        blind(W, .3, W2 - .3, t1 + .1, t2 - .7, 0, 1.0 if fine else 2.4, .22)
-        W.ledge(t2, .6, .8)
+        for x0, x1 in ((0, tw), (W2 - tw, W2)) if royal else ((0, W2),):
+            W.ledge(t1, .6, .7, x0, x1)
+            blind(W, x0 + .3, x1 - .3, t1 + .1, t2 - .7, 0, 1.0 if fine else 2.4, .22)
+        W.ledge(t2 + 1.4 if royal else t2, .6, .8)
         W.ledge(t3, .8, 1.0)
         y0 = t3
         if fine and tw > 13:  # a front as great as Cologne's leaves no wall plain
