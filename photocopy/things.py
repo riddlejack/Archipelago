@@ -1587,6 +1587,19 @@ def solid(w, over: float = .5) -> list:
     return [q for top, q in feet if top > over]
 
 
+def mistaken(w, trees: np.ndarray) -> np.ndarray:
+    """Which of the trees the laser found are no trees but a thing told in parts, a gate tower or a tall statue: as tall as that part of it, and
+    their foot, which is only the middle of what the laser met, less than a crown's half away from it."""
+    out = np.zeros(len(trees), bool)
+    solid(w)
+    if tall := [(top, q) for top, q in w.data["feet"] if top > 3 and max(q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]) < 5]:  # (beside a wall a real tree may be as tall as it)
+        near = np.clip(trees[:, 4] * .6, .5, 1.5)
+        i, j = shapely.STRtree([q for _, q in tall]).query(shapely.points(trees[:, 0], trees[:, 2]), predicate="dwithin", distance=near)
+        tops = np.array([top for top, _ in tall])
+        out[i[np.abs(trees[i, 3] - tops[j]) < .25 * tops[j]]] = True
+    return out
+
+
 def instead(w) -> list[str]:
     """The keys of the houses that a thing stands in the place of: those it covers half of, or that it stands in the middle of."""
     return [k for hull, at, part in grounds(w) if not part for (p, *_), k in zip(w.data.get("footprints") or [], w.data.get("footprint_keys") or [])
