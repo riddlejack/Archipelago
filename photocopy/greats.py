@@ -572,7 +572,8 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
         return [(x, c + e * v) for x, v in q + [(-x, v) for x, v in q[::-1]]]
 
     def bulge(q, lo, hi, c):
-        """The rough blocks of a shaft stand out from the faces they are set in, course by course, some more and some less, and slope away to their joints: a wall of them has a ragged outline."""
+        """The rough blocks of a shaft stand out from the faces they are set in, course by course, some more and some less, and slope away to their joints: a wall of them has a ragged outline.
+        They slope gently: at 45 degrees the end of every block was a pale strip in the sun and its foot a black slot."""
         for (a0, v0), (a1, v1) in zip(q, q[1:] + q[:1]):
             wide = math.hypot(a1 - a0, v1 - v0)
             if wide < .8 * f or abs(a1 - a0) > abs(v1 - v0) and any(abs(abs(v0) - m) < .3 for m in (mid, mid + bay)):  # (not the cheeks of an opening)
@@ -590,7 +591,7 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                 ends = sorted(q for q in butts(k, each, face, p(0, 0, 0)[[0, 2]], right, .14, wide - .14, True))
                 for i_, (x0, x1) in enumerate(zip([0, *ends], [*ends, wide])):  # each stone by itself, its edges knocked off unevenly
                     lot = lambda s: float(part_of(math.sin(k * 12.9898 + i_ * 78.233 + s * 37.719 + a0 * 3.1 + v0 * 1.7) * 43758.5453))
-                    out, in_ = .022 + .045 * lot(0), [.022 + .055 * lot(s) for s in range(1, 9)]
+                    out, in_ = .010 + .030 * lot(0), [.05 + .11 * lot(s) for s in range(1, 9)]
                     ring_ = [(x0, y), (x1, y), (x1, z), (x0, z)]
                     front = [(x0 + in_[0], y + in_[1] * .7), (x1 - in_[2], y + in_[3] * .7), (x1 - in_[4], z - in_[5]), (x0 + in_[6], z - in_[7])]
                     if x1 - x0 < .2:
@@ -598,7 +599,7 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                     quad(M, [p(x, h, out) for x, h in front], (face[0], 0, face[1]), BLANK)
                     for n_, (turn, lift) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
                         m2 = (n_ + 1) % 4
-                        quad(M, [p(*ring_[n_], 0), p(*ring_[m2], 0), p(*front[m2], out), p(*front[n_], out)], (face[0] + turn * right[0], lift, face[1] + turn * right[1]), BLANK)
+                        quad(M, [p(*ring_[n_], 0), p(*ring_[m2], 0), p(*front[m2], out), p(*front[n_], out)], (face[0] + turn * right[0] * .25, lift * .25, face[1] + turn * right[1] * .25), BLANK)
 
     def whole(g, tie):
         """All three with the wall that ties them, as one outline; the notch at either end stays open."""
