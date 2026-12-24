@@ -340,7 +340,7 @@ export class Show {
     if (a.photo.current !== d) {
       if (!cut) await this.animate(0.3, (k) => { a.photo.fade.value = (1 - k) * a.photo.fade.value; });
       if (this.run !== id) return;
-      await a.photo.use(d, a.renderer, a.scene, (c) => a.prepare(c), (x, z) => a.terrain.height(x, z));
+      await a.lay(d);
       await a.under(d);
     }
     const then = this.then(d);
@@ -538,7 +538,7 @@ export class Show {
   /** `cover` is lifted once the first frame behind it is drawn. */
   async intro(cover: () => void, first: PhotoDoc | null): Promise<void> {
     const { doc } = this.app, hash = this.fromLink();
-    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.photo.use(first, this.app.renderer, this.app.scene, (c) => this.app.prepare(c), (x, z) => this.app.terrain.height(x, z)); await this.app.whole(); cover(); this.ui.show(true); return; }
+    if (hash) { this.rig.set(hash, 'air'); if (first) await this.app.lay(first); await this.app.whole(); cover(); this.ui.show(true); return; }
     if (!first) {
       const l = doc.look ?? 0, y = (l * Math.PI) / 180, g = this.app.terrain.height(0, 0);
       const far = 900, x = -Math.sin(y) * far, z = Math.cos(y) * far;
