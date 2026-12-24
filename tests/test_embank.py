@@ -281,3 +281,14 @@ def test_the_strips_along_a_told_quay_are_known_before_the_streets_are_laid():
     from photocopy import build
     order = inspect.getsource(build)
     assert order.index("things.hems(w)") < order.index("paving.lay(w)") < order.index("things.floors(w)")
+
+
+def test_a_path_over_a_dock_is_no_walk_beside_the_river():
+    w = quay(2.0)
+    g, wet = w.grids[0], w.data["wet"][0]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(26, -60), (26, 60)]), {"id": "p", "class": "footway", "subtype": "road"})]
+    level = w.data["water_level"][0]
+    assert embank._berges(w, g, wet, level).sum() > 100  # at the foot of the quay
+    x, z = g.centres()
+    w.data["docked"] = (x > 20) & (x < 32) & (abs(z) < 80)
+    assert embank._berges(w, g, wet, level) is None  # it lies on the roof of what stands there
