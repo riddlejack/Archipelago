@@ -70,16 +70,16 @@ def _guts(u: np.ndarray, y: np.ndarray, size: float, salt: int) -> np.ndarray:
     for k in (i - 1, i, i + 1):
         r = lambda n: chaos(k * 5 + n, salt)
         d = u - (k + .15 + .7 * r(1)) * size
-        wide = size * (.04 + .05 * r(2))
+        wide = size * (.055 + .06 * r(2))
         # (one side stands steeper than the other: it opened along a joint, and the weather has eaten into the other lip)
         d = np.where((d > 0) == (r(3) > .5), d * 1.9, d) / wide
-        run = 6 * size * (.35 + r(4))
-        up = (y / run + r(5)) % 1.3
-        best = np.maximum(best, np.where(r(6) < .72, np.clip(1 - np.abs(d), 0, 1) ** .8 * (.45 + .55 * r(7)) * np.clip(np.minimum(up, 1.05 - up) * 5, 0, 1), 0))
+        run = size * (2 + 5 * r(4))
+        up = (y / run + r(5)) % 1.12
+        best = np.maximum(best, np.where(r(6) < .85, np.clip(1 - np.abs(d), 0, 1) ** .8 * (.45 + .55 * r(7)) * np.clip(np.minimum(up, 1.03 - up) * 6, 0, 1), 0))
     return best
 
 
-GUTS = ((33.0, 4.8), (12.0, 1.8))  # metres between two of them along the wall, and how deep the deepest goes
+GUTS = ((25.0, 4.8), (10.0, 1.8))  # metres between two of them along the wall, and how deep the deepest goes
 
 
 def gutted(tiles: list, tall, room=None) -> list:
@@ -89,20 +89,19 @@ def gutted(tiles: list, tall, room=None) -> list:
         return tiles
     P, N = (np.vstack([q[k] for q in tiles]).astype(float) for k in (0, 1))
     first = np.cumsum([0] + [len(q[0]) for q in tiles])
-    much = np.interp(tall(P[:, 0], P[:, 2]), (7, 22), (0, 1)) * np.interp(np.abs(N[:, 1]), [.5, .85], [1, 0]) * (1 if room is None else np.clip(room(P[:, 0], P[:, 2]), 0, 1))
+    much = np.interp(tall(P[:, 0], P[:, 2]), (7, 22), (0, 1)) * np.interp(np.abs(N[:, 1]), [.7, .92], [1, 0]) * (1 if room is None else np.clip(room(P[:, 0], P[:, 2]), 0, 1))
     much = much * np.interp(_from_rim(tiles, P, first, 5.), [.5, 5], [0, 1])
     if not (much > 0).any():
         return tiles
     D = _looks(P, N, 9.)
-    D[:, 1] = 0
-    D /= np.maximum(np.linalg.norm(D, axis=1, keepdims=True), 1e-6)
+    flat = D / np.maximum(np.hypot(D[:, 0], D[:, 2])[:, None], 1e-6)
     move, all_ = np.zeros(len(P)), np.zeros(len(P))
-    for n, a in enumerate(AXES):
-        w = np.clip(np.abs(-D[:, 2] * a[0] + D[:, 0] * a[1]) - .55, 0, 1) ** 2
+    for n, a in enumerate(AXES):  # (nearly all by the line that runs most along the wall: between two of them each cleft would be half as deep)
+        w = np.clip(np.abs(-flat[:, 2] * a[0] + flat[:, 0] * a[1]) - .55, 0, 1) ** 9
         u, m = P[:, 0] * a[0] + P[:, 2] * a[1], w > 0
         move[m] -= w[m] * np.maximum.reduce([deep * _guts(u[m], P[m, 1], size, 70 + 13 * n + k) for k, (size, deep) in enumerate(GUTS)])
         all_ += w
-    move = _shared(P, move / np.maximum(all_, 1e-6) * much, np.minimum)
+    move = _shared(P, move / np.maximum(all_, 1e-12) * much, np.minimum)
     out = _moved(tiles, P, N, first, D, move, np.abs(move))
     dark = np.interp(-move, [.2, 2.2], [1, .3])  # it sees little of the sky in there
     for q, i, j in zip(out, first, first[1:]):
