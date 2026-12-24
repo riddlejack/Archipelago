@@ -39,6 +39,7 @@ import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { nearLamps } from './glint';
 import { sparing } from './lets';
+import { plainMips } from './mips';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -133,6 +134,7 @@ export class App {
     sendOnce(this.renderer);
     slim(this.renderer);
     sparing(this.renderer);
+    plainMips(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
