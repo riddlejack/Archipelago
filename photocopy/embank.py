@@ -380,6 +380,7 @@ def lay(w) -> None:
         if b - a < 12 or np.median(k["top"][a:b] - k["foot"][a:b]) > 14 or np.median(np.abs(np.diff(ndimage.gaussian_filter1d(k["top"][a:b], 2)))) > .09:
             k["good"][a:b] = False
     k["good"] &= ~_crag(w, g, k, survey)
+    _closed(k)
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -421,6 +422,22 @@ def lay(w) -> None:
     _met(w.data["embanked"])
     if w.data["embanked"]:
         w.note("quays and retaining walls", "surveyed" if fine else "inferred", "", f"{total:,.0f} m of wall, " + ("where the survey has the ground step up inside the town; their stone is the country's usual" if fine else "along the river's mapped banks inside the town, as high as the streets behind"))
+
+
+def _closed(k: dict, most: float = 9.0) -> None:
+    """A river's wall in a town goes on where the survey lost it for a few metres, behind a landing, a barge or a tree: as high there as on either side."""
+    for a, b in zip(k["at"], k["at"][1:]):
+        lab, n = ndimage.label(~k["good"][a:b])
+        for i in range(1, n + 1):
+            q = np.flatnonzero(lab == i) + a
+            if q[0] == a or q[-1] == b - 1 or not k["under"][q[0] - 1] or not k["under"][q[-1] + 1]:
+                continue
+            i0, i1 = q[0] - 1, q[-1] + 1
+            if np.linalg.norm(np.diff(k["p"][i0:i1 + 1], axis=0), axis=1).sum() > most or abs(k["top"][i0] - k["top"][i1]) > .8:
+                continue
+            for name in ("top", "foot"):
+                k[name][q] = np.interp(q, (i0, i1), (k[name][i0], k[name][i1]))
+            k["good"][q] = k["under"][q] = True
 
 
 def _met(runs: list, most: float = 3.0) -> None:
