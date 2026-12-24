@@ -45,6 +45,8 @@ export class Show {
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
+    this.rig.depth = (x, z, y) => { const w = app.water?.near0; return w?.wet(x, z) ? (w.top(x, z) ?? y) - y : 0; };
+    this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z);
     let warned = -1e9;
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say('That\u2019s the edge. Press F to fly', 3200); } };
     this.rig.still = calm;
@@ -398,9 +400,8 @@ export class Show {
       void this.rig.fly({ position: [x, Math.max(p.position[1], this.app.terrain.height(x, z)) + up, z], yaw: p.yaw, pitch: -24, roll: 0, vfov: 48 }, 'air', 2);
     } else {
       this.leave();
-      const f = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
-      if (this.rig.mode === 'air') void this.rig.fly({ position: [f.x, this.app.terrain.height(f.x, f.z) + 1.65, f.z], yaw: this.rig.yaw, pitch: 0, roll: 0, vfov: 60 }, 'walk', 2);
-      else this.rig.setMode('walk');
+      if (this.rig.mode === 'air') this.rig.comeDown(this.rig.focus);
+      else this.rig.setOff(true);
     }
   }
 
