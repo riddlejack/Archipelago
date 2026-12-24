@@ -1,7 +1,7 @@
 // THE DRAFT'S HOUSES: every outline of the map gets the house of the kit that suits it best, stood on its own ground, turned to its
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
-import { boardOf, keeping, trade } from './trade-words';
+import { boardOf, keeping, tenants, trade } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { BUSTLE } from './crowds';
 import { WALLED } from './fronts';
@@ -789,6 +789,7 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       slot[free] = s;
     }
     e.shops = units; e.shop = out.length; h.facts[11] = 1;
+    if (plot.living === 'city') f.up.push(...tenants(plot.kit.cc, units, Math.round((h.eave - h.ground) / 3.4) - 1, f.up.length, (k) => roll(f.seed, 400 + k)));
     let last = '';
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them
