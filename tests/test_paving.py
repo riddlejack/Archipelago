@@ -222,3 +222,22 @@ def test_no_slab_climbs_a_wall_that_holds_up_a_bank():
     yard = shapely.box(1, -5, 9, 5)
     parts = [g for g, _ in squares.apart([(yard, 0)], paving.ledges(w))]
     assert len(parts) == 2 and all(abs(g.distance(shapely.LineString(line)) - .4) < 1e-6 for g in parts)
+
+
+def test_a_path_across_a_steep_hillside_stands_on_a_wall():
+    path = road([(-80, -60), (-20, -60)], "pedestrian")
+    w = town("IT", [path])
+    w.data["near"]["building"] = [f for f in w.data["near"]["building"] if f.geom.centroid.x > 0 or f.geom.centroid.y > 0]
+    x, z = np.broadcast_arrays(*w.grids[0].centres())
+    w.ground[0] = np.where(z < -30, (-60 - z) * 1.0, -30).astype(np.float32)
+    paving.lay(w)
+    walls = w.data["embanked"]
+    assert sum(shapely.LineString(q[0]).length for q in walls) > 45
+    for line, top, foot, under, _, broad, _ in walls:
+        t = line[-1] - line[0]
+        assert t[0] > 0 and np.hypot(*t) > 3
+        assert (line[:, 1] > -60).all() and (top - foot > .9).all() and not under and broad <= 2.8  # on the side that looks down
+        assert abs(top).max() < .5
+    out = float(np.median(np.concatenate([q[0][:, 1] for q in walls])))
+    low, high = w.height(np.full(1, -50.), np.full(1, out + 1.2)), w.height(np.full(1, -50.), np.full(1, -60.))
+    assert high - low > 1.2 and abs(high) < .3

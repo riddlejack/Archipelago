@@ -114,6 +114,8 @@ export interface WorldDoc {
   screens?: import('./screens').Board[];
   /** flags on their poles (photocopy/flags.py) */
   flags?: import('./flags').FlagRow[];
+  /** the houses past the near mile, as blocks (afield.ts) */
+  afield?: string;
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
   /** the moving water of fountains (photocopy/fountains.py) */
@@ -244,7 +246,11 @@ export class Source {
   }
 
   async bitmap(name: string): Promise<ImageBitmap> {
-    return createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
+    if (!packed[name]?.endsWith('#half')) return im;
+    const large = await createImageBitmap(im, { resizeWidth: im.width * 2, resizeHeight: im.height * 2, resizeQuality: 'medium' }); // (whoever asks counts on its full size: draft/shelf.ts)
+    im.close();
+    return large;
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {

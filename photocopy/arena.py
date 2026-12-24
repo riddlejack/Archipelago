@@ -397,7 +397,9 @@ class Arena:
                     t = np.array([-inn[1], inn[0]])
                     w, d = r * 1.42, r * 1.45
                     self.block([tuple(c - t * w - inn * d), tuple(c + t * w - inn * d), tuple(c + t * w + inn * .3), tuple(c - t * w + inn * .3)], y0, base)
-                o.column(M, tuple(c), base, y1 - e, r, ORDERS[min(i, 2)], d=(-inn[1], inn[0]), start=g, sweep=math.pi, fine=False)
+                o.column(M, tuple(c), base, y1 - e, r, ORDERS[min(i, 2)], d=(-inn[1], inn[0]), sides=16 if i else 28, start=g, sweep=math.pi, fine=False)
+                if not i and r > .3:  # whoever walks up to it stands beside its foot: a round of stone on a square one, worn by hands
+                    o.lathe(M, tuple(c), [(r * u, base + r * v) for u, v in ((1.28, .30), (1.36, .40), (1.38, .52), (1.34, .64), (1.22, .73), (1.13, .80), (1.06, .98), (1.0, 1.25))], 14, TRIM, g, math.pi, .9)
                 if i:
                     self.capital(c, inn, y1 - e, r, i == 1)
             self.wear(self.stone)

@@ -154,9 +154,9 @@ class RingMesh {
   }
 
   /** Let the ground down where something else lies over it, as it is drawn only: `height` still says where it was. */
-  sink(under: (x: number, z: number) => boolean, deep: number): void {
+  *sink(under: (x: number, z: number) => boolean, deep: number): Generator<void, void> {
     const { cx, cz, half, cell } = this.ring, n = this.ring.height.n, h = new Float32Array(this.h);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell)) h[j * n + i] -= deep;
+    for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) if (under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell)) h[j * n + i] -= deep;
     this.heightTex.image.data = h;
     this.heightTex.needsUpdate = true;
   }
@@ -651,8 +651,8 @@ export class Terrain {
   }
 
   /** Let the near ground down under a road that lies over it (paving.ts). */
-  sink(under: (x: number, z: number) => boolean, deep: number): void {
-    for (const r of [this.close, this.rings[0]]) r?.sink(under, deep);
+  *sink(under: (x: number, z: number) => boolean, deep: number): Generator<void, void> {
+    for (const r of [this.close, this.rings[0]]) if (r) yield* r.sink(under, deep);
   }
 
   /** Is this spot of the near ring a given material? */

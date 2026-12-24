@@ -621,6 +621,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
     door = -1
     if street and n:
         mine = sorted((u - along, r) for e, u, r in j.shops if e == k and -0.5 <= u - along <= L + 0.5)
+        if mine and j.floor is not None and 0 <= k < len(j.edges if j.edges is not None else ()) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > .9:
+            mine = []  # a shop has its floor at the street, not up on a stone base
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
         elif f.gh > 4.3 and j.height > 18 or f.wall == fa.CURTAIN or tall:
@@ -912,7 +914,8 @@ def _above(j, M, blocks, main, rng):
     d = (math.cos(ang), math.sin(ang))
     if not j.tags.get("deck"):  # (trains run there: platforms.py)
         rooftops.furnish(j, M, blocks, main, np.random.default_rng(j.seed + 2))
-    if rng.random() < f.chimney:
+    bells = j.tags.get("bells")  # Venice's own chimneys
+    if bells or rng.random() < f.chimney:
         for b in sorted(main, key=lambda q: -q.poly.area)[:1]:
             r = np.asarray(b.poly.exterior.coords)[:-1, :2]
             c = np.array([b.poly.centroid.x, b.poly.centroid.y])
@@ -929,6 +932,9 @@ def _above(j, M, blocks, main, rng):
                 if not shapely.contains_xy(b.poly, *e):
                     continue
                 y = float(b.top(*e))
+                if bells:
+                    palazzi.chimney(M, e, y, (-way[1], way[0]) if b.kind != FLAT else (d[1], -d[0]), rng)
+                    continue
                 w = (.3, .3) if thin else (0.55, 0.34) if b.kind != FLAT else (0.95, 0.36)
                 up = .85 if thin else 1.15
                 way_ = (-way[1], way[0]) if b.kind != FLAT else (d[1], -d[0])
@@ -1215,6 +1221,16 @@ def _laser(w, poly, mean, height, near, tall=False):
     return (X[ok].astype(np.float64), Z[ok].astype(np.float64), y[ok].astype(np.float64), g.cell), med
 
 
+PARAPET = .85  # over a flat roof, with its coping
+
+
+def _under(deck, poly) -> float:
+    """How high the lowest bit of a bridge's deck lies over a house: a ramp comes down on one end of what stands beneath it."""
+    q = shapely.segmentize(poly.exterior, 3.0).intersection(deck.outline.buffer(.5))
+    at = shapely.get_coordinates(q) if not q.is_empty else np.array([[poly.centroid.x, poly.centroid.y]])
+    return float(np.min(deck.deck(shapely.line_locate_point(shapely.LineString(deck.c), shapely.points(at)))))
+
+
 def _too_high(height, area) -> bool:
     """Whether a small shelter was given the height of the tall building it stands at the foot of."""
     return bool(height) and area < 400 and height > 6 + .3 * math.sqrt(area)
@@ -1425,7 +1441,7 @@ def raise_all(w, log) -> None:
             if clear > 7 and height > .55 * clear:
                 laser, height = None, float(np.clip(.25 * clear, 3.5, 14))
             elif 2.8 < clear <= 7 and over.outline.intersection(poly).area > .4 * poly.area and not what:  # a room under the arches of a viaduct: a glazed front up to the deck, no house with steps
-                laser, height = None, max(clear - .7, 2.4)
+                laser, height = None, max(_under(over, poly) - mean - .7 - PARAPET, 2.4)
                 p = {**p, "facade_material": "glass", "roof_shape": "flat", "roof_height": None, "num_floors": 1}
         slender = (height or 0) > (1.5 if apart else 2.2) * math.sqrt(poly.area)  # towers stand among others
         if slender and not what and p.get("class") not in SLENDER and not p.get("num_floors") and not p.get("part"):
@@ -1467,8 +1483,8 @@ def raise_all(w, log) -> None:
             if not home or known.roofs:
                 fam = vernacular.roofed(fam, known, guess or seen or 8, w.place.get("cc") or "", np.random.default_rng(seed + 11))
             fam = known.painted(fam, "flats" if poly.area > 420 else "house", seed)
-            read = said.get(key) or {}
-            fam = fronts.told(said.get(key), fam, where, (guess or seen or 8) >= 13.5, year)
+            read = said.get(key) or told_of.kin(said.get(p.get("kin") or ""))  # (what is told of a tower goes for every part the map draws of it)
+            fam = fronts.told(read or None, fam, where, (guess or seen or 8) >= 13.5, year)
             fam = told_of.dressed(read, fam)
             if read.get("told") and read.get("height"):
                 laser = None  # flown in another year, over another roof
@@ -1502,7 +1518,7 @@ def raise_all(w, log) -> None:
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
             if stilts := carpentry.afloat(w, poly, fam, base, mean, g, shore, others, np.random.default_rng(seed + 6)):
                 mean = stilts[0]
-        if said_ := (said.get(key) or {}).get("told"):
+        if said_ := (said.get(key) or told_of.kin(said.get(p.get("kin") or ""))).get("told"):
             p = {**p, "told": said_}
         jobs.append(Job(poly, base, mean, float(guess), p.get("min_height") or 0, p.get("num_floors"), p.get("roof_shape"), fam, seed, near, p, p.get("roof_height"),
                         p.get("roof_orientation") != "across", laser, where=where, relief=_relief(w, poly) if near and laser is None and not what and stilts is None and g.max() - g.min() > 2.2 else None, south=lat < 0))
@@ -1580,6 +1596,7 @@ def raise_all(w, log) -> None:
     stands = [i for i, j in enumerate(jobs) if not j.tags.get("bridge") and not keys[i].startswith(("terrace wall/", "garden wall/"))]  # a bridge has air under it, and is in w.data["bridges"]; a terrace wall is ground
     w.data["footprints"] = [(jobs[i].plan["stands"] if jobs[i].plan else jobs[i].poly, jobs[i].height, jobs[i].near) for i in stands] + [(poly, p.get("height") or 8.0, near) for p, poly, near in under]
     w.data["footprint_keys"] = [keys[i] for i in stands] + [p["id"] for p, _, _ in under]
+    w.data["footprint_kin"] = {keys[i]: k for i in stands if (k := jobs[i].tags.get("kin"))}  # which building each part of a tower belongs to
     w.data["footprint_laser"] = {keys[i] for i in stands if jobs[i].laser is not None}  # their roofs were measured: no photo knows better
 
 
