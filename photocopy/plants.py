@@ -603,6 +603,8 @@ def bared(w) -> None:
 def grow(w) -> None:
     """Work out what stands here and say on the receipt how much of it is known."""
     w.data["plants"] = p = describe(w)
+    if w.data.get("domes"):  # nothing roots on a bare dome
+        p["sward"][surface.ROCK] = [0.0] * len(p["sward"][surface.ROCK])
     p["year"] = year(w, p)
     p["low"], n = ground(w)
     p["garden"] = garden.plant(w)

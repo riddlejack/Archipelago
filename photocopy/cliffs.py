@@ -607,6 +607,7 @@ class Rock:
         self.dip = (dip * math.cos(a), dip * math.sin(a))
         a = rng.uniform(0, np.pi)
         self.turn = math.cos(a), math.sin(a)
+        self.whole = False  # one smooth skin from the crest to the foot, as a desert's bare dome has: what is loose has long gone, and no frost breaks more off
         self.lie = None  # which way the top of a bed looks, where somebody has seen them stand on end
         thick = np.exp(rng.normal(.15, .75, 400)).clip(.25, 6)
         n = np.searchsorted(np.cumsum(thick), PILE)
@@ -726,6 +727,8 @@ class Rock:
             beds = np.clip(.45 * th, .1, 2.1) * (ledge - .5) - groove * .3
         # great buttresses, then blocks, then rubble
         big = self.n[0](X / 23, y / 70, Z / 23) * .6 + self.n[1](X / 11, y / 34, Z / 11) * .4
+        if self.whole:
+            return (big * 1.6 + 1.15) * size + real, np.zeros(len(x)), i
         # joints wander, and most of them are shut
         jog = .5 * self.n[1](x / 6, y / 6, z / 6)
         o1, e1 = _blocks((X + jog * 2) / (6.5 + 3 * B), y / (10 + 9 * B), (Z - jog * 2) / (5 + 3 * B), self.seed)
@@ -1523,7 +1526,7 @@ def skin(w, log=None) -> None:
     b = _bedded(w)
     seed = int(abs(w.frame.lat * 1e4) * 7 + abs(w.frame.lon * 1e4) * 13) % 100003
     rock = w.data["rock"] = Rock(seed, b)
-    rock.stone = w.data.get("stone")
+    rock.stone, rock.whole = w.data.get("stone"), bool(w.data.get("domes")) and b < .5
     if w.data.get("column"):
         rock.dip = w.data["column"]["dip"]
     if known := w.fact("rock"):
@@ -1629,13 +1632,15 @@ def skin(w, log=None) -> None:
         return got
     with ThreadPoolExecutor(4) as ex:
         tiles = [q for q in ex.map(one, zip(jobs, v)) if q is not None]
-    if rock.stone is None:  # (what was photographed breaks as it does there)
+    if rock.stone is None and not rock.whole:  # (what was photographed breaks as it does there)
         was, tiles = tiles, blocks.set_out(tiles, rock.lie, None if rock.lie or rock.courses < .1 else rock.dip, _room(w))
         if pile := w.data.get("column"):
             tiles = facets.cut(tiles, *(lambda x, y, z, of=of: of(pile, x, y, z) for of in (column.stands, column.over_foot)))
         else:  # (that wall's joints are its corners)
             tiles = facets.gutted(tiles, lambda x, z: _stands(w, x, z), _room(w))
         _give_way(w, was, tiles)
+        w.data["blocks"] = True
+    elif rock.whole:  # (nor is it to be cut in blocks near by)
         w.data["blocks"] = True
     if w.data.get("bigwalls"):
         tiles = [(bigwall.tuck(w, at).astype(at.dtype), *rest) for at, *rest in tiles]
@@ -1868,5 +1873,5 @@ def pack(w, out) -> dict | None:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
-    return dict(bedded=round(rock.bedded, 2), **(dict(blocks=True) if w.data.get("blocks") else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
+    return dict(bedded=round(rock.bedded, 2), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
                 weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
