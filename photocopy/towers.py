@@ -617,7 +617,9 @@ def mosque(j, M, look, rng):
     c, r0 = middle(j)
     ang, L, W = roofs.principal(j.poly)
     d = (math.cos(ang), math.sin(ang))
-    from . import churches
+    from . import churches, mosques
+    if look.tower == "pencil" and mosques.fits(j):
+        return mosques.raise_mosque(j, M, look, rng)
     front = street(j)
     if parts and j.laser is None:
         T = ms.from_parts(j, parts, j.height)

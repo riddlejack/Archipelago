@@ -193,7 +193,7 @@ def _patch(x: np.ndarray, z: np.ndarray, name: str) -> np.ndarray:
     return out
 
 
-LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
+LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender")  # the outlines of low plants (flora_plants.py) that twigs can be put on; the rest are drawn as what they are
 
 
 @functools.lru_cache(1)

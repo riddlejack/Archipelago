@@ -329,6 +329,29 @@ def raw(w) -> np.ndarray | None:
     return m if m.any() else None
 
 
+def _sunward(w, torn: np.ndarray, air: np.ndarray) -> np.ndarray:
+    """How much brighter than level ground each side of that bank lay in the picture from the air, by the way it faces. A morning's flight has the
+    east side of a river blazing and the west side dull, and the sun of this world comes from elsewhere. 1 wherever nothing can be told."""
+    f, one = ndimage.gaussian_filter(w.ground[0], .7 / w.grids[0].cell), np.ones(torn.shape, np.float32)
+    gz, gx = np.gradient(f, w.grids[0].cell)
+    u = 1 / np.sqrt(1 + gx ** 2 + gz ** 2)
+    if torn.sum() < 400:
+        return one
+    A = np.stack([np.ones(torn.sum()), -(gx * u)[torn], -(gz * u)[torn]], 1)
+    whole, y = A, (air @ np.array([.3, .6, .1]))[torn]
+    if min(A[:, 1].std(), A[:, 2].std()) < .15:  # it all faces one way
+        return one
+    for _ in range(3):  # brush and the odd shadow do not get a say
+        q, *_ = np.linalg.lstsq(A, y, rcond=None)
+        off = y - A @ q
+        keep = np.abs(off) < 2 * max(off.std(), 1e-4)
+        A, y = A[keep], y[keep]
+    if q[0] < .01 or (y - A @ q).var() > .6 * y.var():
+        return one
+    one[torn] = np.clip(whole @ q / q[0], .5, 1.8)
+    return one
+
+
 def pale(w, c: np.ndarray) -> np.ndarray:
     """The colours of the near ring with that bank as pale as the picture from the air has it. The satellite saw it in one square with the river
     and the plain; the plain says what light the finer picture was taken in."""
@@ -343,6 +366,7 @@ def pale(w, c: np.ndarray) -> np.ndarray:
         return c
     s, soft = 25 * n / (2 * g.half), ndimage.gaussian_filter(up(torn).astype(np.float32), 1.5)[..., None]
     far = lambda v: np.stack([ndimage.gaussian_filter(v[..., b] * plain, s, truncate=3) for b in range(3)], -1)
+    a = a / up(_sunward(w, torn, a[::n // g.n, ::n // g.n]))[..., None]
     want = np.clip(a * np.clip((far(c) + 1e-6) / (far(a) + 1e-6), .2, 3), .012, .6)
     lum = np.array([.3, .6, .1], np.float32)
     # bare earth has one hue along a bank: what its lit part shows. Shade, and brush leaning over it, would run down the face in green stripes
@@ -351,6 +375,9 @@ def pale(w, c: np.ndarray) -> np.ndarray:
     if lit.sum() > 50:
         want = (want @ lum)[..., None] * (.85 * np.median(of[lit], 0) + .15 * of).astype(np.float32)
     want *= np.clip(np.maximum(want @ lum, .8 * (c @ lum)) / np.maximum(want @ lum, 1e-4), 1, 2.5)[..., None]  # (its own shade is not its colour)
+    # such a picture burns out where it is brightest, and no loam or silt, however dry, gives back more than a third of the light
+    full = want @ lum
+    want *= (np.where(full > .2, .2 + (full - .2) * .36, full) / np.maximum(full, 1e-4))[..., None]
     return (c + (want - c) * soft).astype(np.float32)
 
 

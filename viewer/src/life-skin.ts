@@ -66,9 +66,11 @@ export class Herd {
 
   clear(): void { this.count = 0; }
   /** Copy one animal's sixteen numbers in. */
-  put(from: Float32Array, k: number): void {
+  /** `grown`: the share of its size it is drawn at, for a small one that has just come near enough to be told. */
+  put(from: Float32Array, k: number, grown = 1): void {
     if (this.count >= this.most) return;
     for (let a = 0; a < 4; a++) { const out = this.at[a].array as Float32Array; for (let c = 0; c < 4; c++) out[this.count * 4 + c] = from[k + a * 4 + c]; }
+    if (grown < 1) { const size = this.plan === 'beast' ? 4 : 11; (this.at[size >> 2].array as Float32Array)[this.count * 4 + (size & 3)] *= grown; }
     this.count++;
   }
   done(): void {
@@ -223,10 +225,10 @@ function birdSkin(tex: THREE.DataTexture, clock: N, pixel: N, sky: Sky): THREE.M
     const e1 = vec2(cos(th), sin(th)).mul(B.x).toVar(), e2 = vec2(cos(B.z.sub(th)), sin(B.z.sub(th))).mul(B.y).toVar(), e3 = vec2(cos(p3), sin(p3)).mul(a3).toVar(), quarter = (q: N) => vec2(q.y.negate(), q.x);
     const go = quarter(e1).sub(quarter(e2)).add(quarter(e3).mul(3)).mul(B.w).toVar(), pull = e1.add(e2).add(e3.mul(9)).mul(B.w).mul(B.w).negate().toVar();
     const pace = max(length(go), 0.001).toVar(), way = go.div(pace).toVar(), beside = vec2(way.y.negate(), way.x).toVar();
-    // each keeps its own loose place in the flock
-    const nu = abs(B.w).mul(4.3).add(0.08).toVar(), wide = min(pace.mul(0.22), 3.2).mul(flies).toVar(), q1 = clock.mul(nu).add(seed.mul(37)).toVar(), wob = sin(q1).mul(wide).toVar();
+    // each keeps its own loose place in the flock; a large bird on broad wings swings about less and never tips up on one
+    const heavy = smoothstep(0.45, 0.8, S).toVar(), nu = abs(B.w).mul(mix(4.3, 1.5, heavy)).add(0.08).toVar(), wide = min(pace.mul(0.22), 3.2).mul(flies).toVar(), q1 = clock.mul(nu).add(seed.mul(37)).toVar(), wob = sin(q1).mul(wide).toVar();
     const still = vec2(cos(B.z), sin(B.z)), head = normalize(mix(way.mul(pace).add(beside.mul(cos(q1).mul(wide).mul(nu))), still, stands)).toVar();
-    const lateral = dot(beside, pull).sub(sin(q1).mul(wide).mul(nu).mul(nu)), roll = clamp(atan(lateral.div(9.8)), -1.05, 1.05).mul(flies).toVar();
+    const lateral = dot(beside, pull).sub(sin(q1).mul(wide).mul(nu).mul(nu)), most = mix(1.05, 0.55, heavy), roll = clamp(atan(lateral.div(9.8)), most.negate(), most).mul(flies).toVar();
     const at = A.xz.add(mix(e1.add(e2).add(e3), vec2(0), stands)).add(beside.mul(C.y.add(wob)).mul(oneMinus(stands))).toVar();
 
     // wingbeats come in bouts, more or fewer by kind

@@ -1,6 +1,6 @@
 // The rock of a place as photographs show it (photocopy/strata.py): a picture whose rows keep their height, laid along every wall.
 import * as THREE from 'three/webgpu';
-import { If, abs, atan, cos, dFdx, dFdy, dot, float, floor, fract, int, length, max, min, mix, mod, oneMinus, sin, smoothstep, texture, uniformArray, vec2, vec3 } from './nodes';
+import { If, abs, atan, cos, dFdx, dFdy, dot, float, floor, fract, int, length, max, min, mix, mod, oneMinus, sin, smoothstep, texture, uniformArray, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -19,6 +19,8 @@ export interface StoneDoc {
   /** walls that were photographed, each in a picture of its own (photocopy/panels.py), all in one; `who` says which two show each point */
   walls?: WallsDoc;
   /** how far its beds stand out, centimetres over 128, coarsely: of the stone and then of each wall (hew.ts) */
+  /** how rough its beds are beside each other, metre by metre of height: `of` from `foot` up in steps of `step` metres */
+  rough?: { foot: number; step: number; of: number[] };
   ledges?: { bin: string; size: [number, number][]; /** metres to a pixel of it (0.25 in older worlds) */ px?: number };
 }
 
@@ -64,6 +66,18 @@ export const sharp = (px: N, square: N): { px: N; on: N } => ({ px: px.div(max(s
 export const BROAD = 10;
 const broader = (px: N, foot: N): N => mix(float(BROAD), float(1), smoothstep(0.12, 0.7, foot.div(px))).toVar();
 const footOf = (gx: N, gy: N): N => max(length(gx), length(gy)).max(1e-5).toVar();
+
+/** How rough the bed at a point is beside the rest of the wall, 1 being usual; null where nothing was measured. */
+export function roughness(S: StoneDoc): ((p: N) => N) | null {
+  const R = S.rough;
+  if (!R?.of.length) return null;
+  const n = R.of.length, all = uniformArray(Array.from({ length: Math.ceil(n / 4) }, (_, i) => new THREE.Vector4(...[0, 1, 2, 3].map((k) => R.of[Math.min(i * 4 + k, n - 1)]) as [number, number, number, number])), 'vec4') as N;
+  const get = (i: N): N => dot(all.element(i.div(4)), vec4(i.mod(4).equal(0), i.mod(4).equal(1), i.mod(4).equal(2), i.mod(4).equal(3)));
+  return (p) => {
+    const h = p.y.sub(R.foot).div(R.step).clamp(0, n - 1.001).toVar(), i = int(floor(h)).toVar();
+    return mix(get(i), get(i.add(1)), smoothstep(0.2, 0.8, fract(h)));
+  };
+}
 
 /** What `readStone` gives, for walls that were photographed: `who` is the two pictures that show a point (255: the stone of the place), `much` how much of the second. */
 export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture[], p: N, way: N, who: N, much: N, n: N): Seen {

@@ -355,7 +355,7 @@ def scales(sp: dict, rng) -> Mesh:
             line.append(q.copy())
             d = unit(d + rng.normal(0, .06, 3) * [1, 1, .6])
             q = q + d * L / steps
-        thick = np.linspace(w, w * .55, steps + 1)
+        thick = np.linspace(w, w * k.get("blunt", .55), steps + 1)
         if k.get("rough"):  # scales that stand off the shoot like awls: its edge is a saw's, not a wire's
             m = max(6, int(L * 60))
             t = np.sort(np.concatenate([np.linspace(0, 1, m + 1), (np.arange(m) + .82) / m]))
@@ -386,14 +386,14 @@ def scales(sp: dict, rng) -> Mesh:
 def bell(k: dict, colour, throat, rng) -> Mesh:
     """A trumpet all of one skin: a narrow neck that swells and leans over, a mouth, and lobes joined at their feet that roll back and ruffle. Its neck is at 0, its mouth to x; `size` is 1."""
     n, m = k["petals"], k["petals"] * 6
-    tube, mouth, flare = k["tube"], k["mouth"], k.get("cup", .75)
+    tube, mouth, flare, neck = k["tube"], k["mouth"], k.get("cup", .75), k.get("neck", .22)
     t = np.array([0, .12, .3, .5, .7, .86, 1.0, 1.14, 1.32, 1.52, 1.68])
     a = np.arange(m + 1) * 2 * math.pi / m
     wave, lean, rim = rng.uniform(0, 6.28, 3), rng.uniform(.10, .22), rng.normal(0, .08, n)
     V, uv, tint = [], [], []
     for q in t:
         lobe = np.abs(np.cos(a * n / 2)) ** .38  # 1 along the middle of a lobe, 0 between two
-        r = mouth * np.interp(q, [0, .12, .3, .5, .7, .86, 1], [.22, .27, .55, .82, .96, .95, 1.0])
+        r = mouth * np.interp(q, [0, .12, .3, .5, .7, .86, 1], [neck, neck * 1.25, .55 + (neck - .22) * .8, .82, .96, .95, 1.0])
         x = tube * (min(q, 1) - 1) * np.ones(m + 1)
         r = r * np.ones(m + 1) * (1 + .05 * np.cos(2 * a))  # a little flat, as these are
         if q > 1:
@@ -610,6 +610,11 @@ def _spray(sp: dict, rng, closer: float = 1) -> Spray:
             for j in range(reach, n, step):
                 put(path[j], dirs[min(j + step // 2, n - 1)], .95, .85)
         for k in range(S.get("end", 1)):
+            if k and S.get("rosette"):  # they ring the bud and spread to the light, as an oak's
+                x = unit(np.cross(d, [0, 0, 1]))
+                b, a = k * 2.39996 + rng.normal(0, .25), S["rosette"] * rng.uniform(.8, 1.75)
+                put(path[-1], d * math.cos(a) + (x * math.cos(b) + np.cross(x, d) * (math.sin(b) * .6 + .1)) * math.sin(a), 1.0, 1.12)
+                continue
             put(path[-1], unit(d + rng.normal(0, .45 if k else .05, 3)), 1.0, 1.12)
         wood.append((np.array(path), np.linspace(w, w * .45, n + 1)))
         return np.array(path), dirs
