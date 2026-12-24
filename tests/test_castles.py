@@ -248,3 +248,11 @@ def test_a_hill_of_towers_that_nobody_calls_a_castle_is_one():
     # a town with towers is thick with houses, and stays a town
     town = towers + [house(100 + k, None, box(10 + 13 * (k % 7), 5 + 12 * (k // 7), 11), **{"class": "house"}) for k in range(42)]
     assert castles.mark(w, town) == 0
+
+
+def test_a_tower_drawn_stage_by_stage_keeps_its_stages():
+    """The Kremlin's towers stood there as tall brick boxes, though the map has every tent and gable of them."""
+    box = lambda r: shapely.box(-r, -r, r, r)
+    told = [({"height": 11.0, "roof_shape": "flat"}, box(5)), ({"height": 15.0, "min_height": 11.5}, box(3.2)), ({"height": 26.5, "min_height": 16.0}, box(2.2)), ({"height": 30.5, "min_height": 26.5, "roof_shape": "pyramidal"}, box(1.9))]
+    assert buildings._drawn({}, box(5), told)
+    assert not buildings._drawn({}, box(5), told[:2]) and not buildings._drawn({}, box(5), None)

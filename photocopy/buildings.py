@@ -1460,13 +1460,20 @@ def _winged(w, p: dict, poly, sub) -> bool:
     return float(np.ptp(h)) > 6
 
 
+def _drawn(p: dict, poly, sub) -> bool:
+    """A tower that somebody has drawn stage by stage, as each of the Kremlin's is: a square body, narrower ones on it, steep green tents with a star. The one shape we have for a castle's tower knows none of that."""
+    levels = {round(float(q["height"])) for q, g in sub or [] if q.get("height") and g.area > 3}
+    return len(levels) >= 4 and max(levels) > 1.4 * min(levels) and any(q.get("roof_shape") not in (None, "flat") for q, _ in sub) and sum(g.area for q, g in sub if not q.get("min_height")) > .5 * poly.area
+
+
 def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
     """Buildings the map draws in parts, taken apart. Landmarks stay whole, and so does all that the laser has measured."""
     from . import landmarks
     out, scan = [], w.data["scans"][0]
     for i, (p, poly, near) in enumerate(raw):
         sub = p.get("parts")
-        if i in marks:
+        drawn = i in marks and marks[i].get("what") == "castle tower" and _drawn(p, poly, sub)
+        if i in marks and not drawn:
             sub = _body(poly, sub) if sub and marks[i].get("what") == "church" else sub
             p = {**p, **marks[i], **({"parts": sub} if sub else {})}
             for k in ("facade_color", "facade_material", "roof_color", "roof_material"):  # its largest coloured part speaks for it
@@ -1478,7 +1485,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
                 feet = {id(g): float(v) for (_, g), v in zip(c, y)}
                 p["parts"] = [({**q, "ground": feet.get(id(g))}, g) for q, g in sub]
             out.append((p, poly, near))
-        elif sub and (scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
+        elif sub and (drawn or scan is None or not scan.measured.any() or _winged(w, p, poly, sub)) and any(g.area > 1.5 for _, g in sub):
             own = {"class": p.get("class"), "subtype": p.get("subtype"), "names": p.get("names"), "name": p.get("name"), "part": True, **{k: True for k in ("castle", "range", "old_town", "railway") if p.get(k)}}
             sub = _one_roof(_body(poly, sub))
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
