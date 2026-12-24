@@ -1,0 +1,8 @@
+{"photocopy_hedge":1,"licence":"CC0-1.0","assets":{"buxus-sempervirens":{"name":"box","latin":"Buxus sempervirens","across":0.15,"size":81162,"cover":[0.521,0.518],"for":["Buxus *","Lonicera *","Ilex crenata"]},
+"crataegus-monogyna":{"name":"hawthorn","latin":"Crataegus monogyna","across":0.24,"size":75734,"cover":[0.502,0.534],"for":["Crataegus *","Acer *","Carpinus *","Fagus *"]},
+"cupressus-sempervirens":{"name":"Italian cypress","latin":"Cupressus sempervirens","across":0.15,"size":100706,"cover":[0.471,0.424],"for":["Cupressus *","Thuja *","Juniperus *","Chamaecyparis *","* leylandii"]},
+"hibiscus-x-rosa-sinensis":{"name":"Chinese hibiscus","latin":"Hibiscus x rosa-sinensis","across":0.36,"size":59042,"cover":[0.358,0.476],"for":["Hibiscus *","Ribes alpinum"]},
+"ligustrum-ovalifolium":{"name":"privet","latin":"Ligustrum ovalifolium","across":0.23,"size":72210,"cover":[0.457,0.531],"for":["Ligustrum *","Ribes *"]},
+"nerium-oleander":{"name":"oleander","latin":"Nerium oleander","across":0.42,"size":78054,"cover":[0.465,0.455],"for":["Nerium *","Salix *","Podocarpus *","Olea *"]},
+"prunus-laurocerasus":{"name":"cherry laurel","latin":"Prunus laurocerasus","across":0.46,"size":61790,"cover":[0.423,0.476],"for":["Prunus *","Laurus *","Ixora *","Photinia *","Ficus *"]},
+"taxus-baccata":{"name":"yew","latin":"Taxus baccata","across":0.15,"size":103784,"cover":[0.433,0.487],"for":["Taxus *","Tsuga *","Abies *","Podocarpus *"]}}}

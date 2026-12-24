@@ -62,9 +62,13 @@ interface Seen { col: N; tilt: N; open: N; px: N; square: N }
 export const sharp = (px: N, square: N): { px: N; on: N } => ({ px: px.div(max(square, 0.2)), on: smoothstep(0.35, 0.65, square) });
 
 /** Walked up to, a picture taken from far off is a smear: its pixels lie spread over many of ours, and hold back the true stone at just the sizes an eye looks at. So the nearer, the
- *  less of it is believed: from here on only what is `BROAD` of its pixels wide, and all that is finer is the rock's own. */
+ *  less of it is believed: from here on only what is `BROAD` of its pixels wide, and all that is finer is the rock's own. But beds lie level and run on, so it is smeared along them
+ *  alone: across them it stays as sharp as it was taken, or a stack of cream, orange and grey beds comes out one brown. */
 export const BROAD = 10;
 const broader = (px: N, foot: N): N => mix(float(BROAD), float(1), smoothstep(0.12, 0.7, foot.div(px))).toVar();
+/** The finest that is left of it so, in its pixels: what the rock's own stone must not say again. (From some steps off, the beds it still tells apart are what one sees, and a crumple as
+ *  large as they are would hide them.) */
+const finest = (wide: N, px: N, foot: N): N => mix(wide, wide.sqrt(), smoothstep(0.08, 0.22, foot.div(px))).toVar();
 const footOf = (gx: N, gy: N): N => max(length(gx), length(gy)).max(1e-5).toVar();
 
 /** How rough the bed at a point is beside the rest of the wall, 1 being usual; null where nothing was measured. */
@@ -92,12 +96,12 @@ export function readWalls(S: StoneDoc, seen: THREE.Texture[], own: THREE.Texture
     const r = mod(up.abs().div(q.w), b.w.mul(2)).toVar(), y = min(r, b.w.mul(2).sub(r)).clamp(0.5, b.w.sub(0.5));
     const at = vec2(b.x.add(x).div(w), b.y.add(y).div(h)).toVar();
     const wide = broader(q.w, foot), more = max(q.w.mul(wide).div(foot), 1).toVar();
-    const by = [gx, gy].map((g) => vec2(dot(g.xz, q.xy).div(q.w.mul(w)), g.y.negate().div(q.w.mul(h))).mul(more).toVar());
+    const by = [gx, gy].map((g) => vec2(dot(g.xz, q.xy).div(q.w.mul(w)).mul(more), g.y.negate().div(q.w.mul(h))).toVar());
     const c = texture(own[0], at).grad(by[0], by[1]).rgb, k = texture(own[1], at).grad(by[0], by[1]).rgb.toVar();
     col.addAssign(c.mul(share));
     tilt.addAssign(vec3(q.x, 0, q.y).mul(k.x.sub(0.502)).add(vec3(0, k.y.sub(0.502), 0)).mul(share.mul(2)));
     open.addAssign(k.z.mul(share));
-    px.addAssign(q.w.mul(wide).mul(share));
+    px.addAssign(q.w.mul(finest(wide, q.w, foot)).mul(share));
     square.addAssign(abs(n.z.mul(q.x).sub(n.x.mul(q.y))).mul(share));
   };
   const place = who.y.greaterThan(254).toVar(), one = who.x.lessThan(254).toVar(), t = much.clamp(0, 1).toVar();
@@ -122,7 +126,7 @@ export function readStone(S: StoneDoc, seen: THREE.Texture[], p: N, way: N, n: N
   const two = [0, 1].map((i) => {
     const m = mod(k.add(i), WAYS).toVar(), a = m.mul(Math.PI / WAYS), T = vec2(cos(a), sin(a)).toVar();
     const at = vec2(dot(p.xz, T).add(slide.element(int(m))).div(S.wide), float(S.top).sub(p.y).div(S.high)).toVar();
-    const by = [gx, gy].map((q) => vec2(dot(q.xz, T).div(S.wide), q.y.negate().div(S.high)).mul(more).toVar());
+    const by = [gx, gy].map((q) => vec2(dot(q.xz, T).div(S.wide).mul(more), q.y.negate().div(S.high)).toVar());
     const c = texture(seen[0], at).grad(by[0], by[1]).rgb, r = texture(seen[1], at).grad(by[0], by[1]).rgb.toVar();
     return { c, tilt: vec3(T.x, 0, T.y).mul(r.x.sub(0.502)).add(vec3(0, r.y.sub(0.502), 0)).mul(2), open: r.z };
   });
@@ -130,7 +134,7 @@ export function readStone(S: StoneDoc, seen: THREE.Texture[], p: N, way: N, n: N
     col: mix(two[0].c, two[1].c, t).div(vec3(...S.mean)).toVar(),
     tilt: mix(two[0].tilt, two[1].tilt, t).toVar(),
     open: mix(two[0].open, two[1].open, t).toVar(),
-    px: wide.mul(S.px),
+    px: finest(wide, float(S.px), foot).mul(S.px),
     square: length(n.xz).toVar(),
   };
 }

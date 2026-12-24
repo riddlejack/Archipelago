@@ -93,5 +93,7 @@ def test_a_scar_on_a_bluff_lies_bare_as_the_photo_has_it():
     K = w.data["classes"][0][::2, ::2]
     seen = (z < -146) & (z > -165)
     assert (K == surface.SOIL)[seen & (np.abs(x) < 9)].mean() > .8 and not (K == surface.SOIL)[seen & (np.abs(x) > 16)].any()
+    on = flats.bared(w, "old", np.array([[0., 0, z] for z in range(-162, -148, 2)] + [[40., 0, -152], [900., 0, 0]]))
+    assert on[:7].sum() > 4 and not on[7:].any()  # and no tree stands on it
     flats.undo(w, "old" + flats.BLUFF)
     assert not (w.data["classes"][0] == surface.SOIL).any()

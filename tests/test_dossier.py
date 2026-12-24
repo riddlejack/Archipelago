@@ -195,3 +195,14 @@ def test_a_flower_pointed_at_in_a_photo_stands_where_the_photo_has_it():
     q, x, z, tall = got[0]
     px, _ = c.project(np.array([[x, .1 + tall, z]]))
     assert q.latin == "Carduus nutans" and abs(np.hypot(x - 3, z + 2) - 1.8) < .01 and np.allclose(px[0], [.51 * 1600, .69 * 1200], atol=.5)
+
+
+def test_what_stands_further_off_is_told_by_its_foot():
+    from photocopy.camera import Camera
+    c = Camera(1600, 1200, x=3.0, y=6.0, z=-2.0, yaw=250.0, pitch=-4.0, f=1270.0)
+    said = [dict(plant="log jam", foot=[.3, .55], height=1.8), dict(plant="driftwood", foot=[.3, .1]), dict(plant="driftwood", foot=[.3, 2])]
+    got, wrong = touches.in_front(said, "mine", c, lambda x, z: -.5 + .001 * np.asarray(x))
+    assert len(got) == 1 and "horizon" in wrong[0] and len(wrong) == 2
+    q, x, z, tall = got[0]
+    px, _ = c.project(np.array([[x, -.5 + .001 * x, z]]))
+    assert q.form == "jam" and tall == 1.8 and np.allclose(px[0], [.3 * 1600, .55 * 1200], atol=1.5)

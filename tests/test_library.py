@@ -141,7 +141,7 @@ def test_every_shrub_is_whole_and_small():
     here = library.HOME / "brush"
     assert {f.name for f in here.iterdir()} == {"brush.json"} | {f"{k}.webp" for k in library.brush()}
     for k, a in library.brush().items():
-        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote"), k
+        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender"), k
         im = Image.open(here / f"{k}.webp")
         n = im.height // 2
         assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 130_000, k
@@ -163,6 +163,15 @@ def test_shrubs_travel_with_the_world(tmp_path):
     assert sorted(f.name for f in tmp_path.iterdir()) == ["brush_pistacia-lentiscus.webp", "brush_rosa-canina.webp"]
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
     assert rows["rosa-canina"]["bloom"]["share"] > 0 and "bloom" not in rows["pistacia-lentiscus"]
+
+
+def test_every_hedge_a_gardener_plants_has_a_face(tmp_path):
+    from photocopy import garden
+    worn = {k[1]: library.face(k[1]) for row in garden.HEDGES.values() for k in row}
+    assert all(worn.values()) and worn["Buxus sempervirens"] == "buxus-sempervirens" and worn["Hibiscus × rosa-sinensis"] == "hibiscus-x-rosa-sinensis"
+    assert library.face("Nobody knowsii") is None
+    rows, size = library.lend_faces(list(worn.values()), tmp_path)
+    assert size == sum(f.stat().st_size for f in tmp_path.iterdir()) and all((tmp_path / r["file"]).is_file() and .1 < r["across"] < .5 for r in rows.values())
 
 
 def test_no_tree_stands_above_what_its_kind_grows_to():

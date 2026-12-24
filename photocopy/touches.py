@@ -234,7 +234,7 @@ def green(w) -> None:
         for i, _ in zip(*shapely.STRtree(held_by).query(shapely.points(T[:, 0], T[:, 2]), predicate="dwithin", distance=reach)):
             keep[i] = False
     for t in w.data.get("touches") or []:
-        if not ("plant" in t or "clear" in t) or "top" in t:
+        if not ("plant" in t or "clear" in t) or "top" in t or "foot" in t:
             continue
         try:
             x, z = _at(w, t["at"])
@@ -270,15 +270,33 @@ def green(w) -> None:
 
 def in_front(touches: list[dict], ident: str, camera, height) -> tuple[list[tuple], list[str]]:
     """The flowers and bushes somebody pointed at in one photo, each with its x, z and height, and what could not be understood. Their roots may
-    lie below the frame: the line of sight to the top says where they stand, and the ground under it how tall they are."""
+    lie below the frame: the line of sight to the top says where they stand, and the ground under it how tall they are. Of what stands further off
+    the photo shows the `foot`, and that line of sight ends on the ground."""
     from . import flora
     out, wrong = [], []
     for t in touches:
-        if "plant" not in t or "top" not in t or t.get("photo") not in (None, ident):
+        if "plant" not in t or not ("top" in t or "foot" in t) or t.get("photo") not in (None, ident):
             continue
         q = flora.by_name(str(t["plant"]))
         if q is None:
             wrong.append(f"no flower or bush {t['plant']!r} in the floras")
+            continue
+        if "foot" in t:
+            try:
+                u, v = (float(e) for e in t["foot"])
+                if not (0 <= u <= 1 and 0 <= v <= 1):
+                    raise ValueError
+            except (TypeError, ValueError):
+                wrong.append(f"the \"foot\" of a plant in a photo is [across, down] from 0 to 1: {json.dumps(t)[:80]}")
+                continue
+            d = camera.rays(np.array([[u * camera.width, v * camera.height]]))[0]
+            along = np.geomspace(.5, 1500, 3000)[:, None] * d / np.hypot(d[0], d[2]) + camera.position
+            under = np.flatnonzero(along[:, 1] < np.ravel(height(along[:, 0], along[:, 2])))
+            if not len(under):
+                wrong.append(f"no ground where that {q.name} is said to stand: its \"foot\" lies above the horizon")
+                continue
+            x, _, z = along[under[0]]
+            out.append((q, float(x), float(z), float(np.clip(t.get("height", np.mean(q.h)), .05, 1.25 * q.h[1]))))
             continue
         try:
             (u, v), away = (float(e) for e in t["top"]), float(t["away"])
