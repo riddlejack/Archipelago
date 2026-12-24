@@ -221,6 +221,8 @@ export class Grain {
         if (at.p2 && round) If(finer.greaterThan(0.5), () => {
           If(abs(dot(flat, round)).greaterThan(abs(turn)), () => { turned.assign(round); });
           fit.assign(smoothstep(0.55, SQUARE, abs(dot(flat, turned))));
+          // (hard rock comes away in pieces a chair or a table wide, and the sides of the hole are no chips but faces of the rock: laid on from the wall they were smooth brown dents)
+          if (this.turns) If(abs(dot(flat, turned)).lessThan(0.62), () => { own(); fit.assign(1); });
         }).Else(own);
         else own();
       });
@@ -234,8 +236,8 @@ export class Grain {
       const level = min(log2(max(known.mul(2.5).div(s.metres / 1024), 1)), 10).toVar();
       for (const q of sides) If(q.w.greaterThan(0.02), () => {
         const uv = q.uv.div(s.metres).toVar(), gx = along(q, dx).div(s.metres).toVar(), gy = along(q, dy).div(s.metres).toVar(), bay = this.bays(q.uv, s.metres, i > 1);
-        // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left
-        if (i === 0) { const soft = max(show[1].mul(s.metres / 40).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
+        // two sets of cracks, one of them larger than life, are a net: beside the true ones only its broad shape is left (Hard rock breaks in flat steps at every size, whose edges stay sharp: blurred they were chalk lines)
+        if (i === 0) { const soft = max(show[1].mul(s.metres / (this.turns ? 200 : 40)).div(foot), 1).toVar(); gx.mulAssign(soft); gy.mulAssign(soft); }
         if (i > 1 && !this.turns) this.joined(bay, s, uv, foot.div(s.metres));
         // seen from so far that its cracks are a few pixels long, only what runs along the beds is made out: hand-long scratches at every slant are crumpled paper
         if (i === 2 && !this.turns) { const long = smoothstep(s.metres / 420, s.metres / 150, foot).mul(4).add(1).toVar(); gx.mulAssign(vec2(long, 1)); gy.mulAssign(vec2(long, 1)); }
@@ -264,7 +266,9 @@ export class Grain {
         });
       });
       // once its own pixels are palms wide it is a blur, and only a hint of it stays under what is finer
-      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
+      // (in hard rock its steps have sharp edges, and those are lines of chalk as soon as a few pixels lie between two of its own. Where the wall was scanned its great steps are the scan's, and these go sooner)
+      const least = select(known.greaterThan(0), float(0.05), float(0.3)), near = select(known.greaterThan(0), float(2.6), float(1));
+      const w = show[i].mul(i === 0 ? 0.8 : i === 1 ? even.min(1) : 1).mul(i > 0 && i < last ? (this.turns && i === 1 ? mix(least, float(1), smoothstep(s.metres / 2600, s.metres / 800, foot.div(near))) : smoothstep(s.metres / 9000, s.metres / 2400, foot).mul(0.7).add(0.3)) : 1).mul(was ? mix(float(1), was.held ?? float(1), finer) : i < last ? mix(float(1), fit, show[i + 1]).mul(i === 1 ? even : mix(even.mul(0.35).add(0.65), smoothstep(0.5, 1.15, even).mul(0.55).add(0.45), smoothstep(s.metres / 420, s.metres / 150, foot))) : 1).toVar(); // (a smooth bed has few great cracks, but close by one sees that it broke in the same facets; from some steps off it is a quiet band between rough ones)
       // a scan's cracks are dark in its colour as well as deep in its relief: here only the relief darkens them
       const deep = smoothstep(0.36, 0.14, o).mul(i < last ? 0.4 : 0.25);
       tint.mulAssign(mix(vec3(1), mix(c, max(c, 0.85), deep), w));

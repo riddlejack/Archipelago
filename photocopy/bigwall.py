@@ -490,6 +490,8 @@ def pack(w, out) -> list | None:
         px = full.shape[1] * cell / size[0]
         fit = lambda a: cv2.resize(a.astype(np.float32), size, interpolation=cv2.INTER_AREA)[::-1]
         off = fit(off)
+        if one["smooth"] > 2 * cell:  # known by the metres only: what is finer in its shape is how its numbers were rounded, and the sun drew that as rows of knitting
+            off = cv2.GaussianBlur(off, (0, 0), min(one["smooth"] / 5, 1.5) / px)
         gy, gx = np.gradient(off, px)
         gy = -gy  # rows run down
         # to each side of a line that bends, the wall is a little further round than its picture

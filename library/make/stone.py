@@ -350,9 +350,9 @@ plain = lambda r: None
 
 kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "monzonit", "quartz diorit", "syenit", "plutonic", "intrusive", "diorit", "batholith", "leucogranit", "aplit", "pegmatit", "gabbro"], (.36, .33, .29), .88, dict(
     # (whole for tens of metres, and what comes off it comes in shells: few steps, long joints)
-    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 3.2, .26, .06, (84, 90, 5, 38), .010, .22), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
+    wall=(rock(scan, "marble_cliff_05", grey=.9), 1, lambda r: (quiet(r, .5, .5), sheets(r, 5.5, .10), facets(r, 4.6, .26, .06, (84, 90, 5, 38), .010, .14), lichen(r, .22, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .5, .6))),
     other=(rock(scan, "marble_cliff_04", grey=.9), None, lambda r: (quiet(r, .4, .45), sheets(r, 7, .12), facets(r, 4.2, .28, .06, (80, 88, 4, -40), .010, .22), lichen(r, .26, .5, .6), grime(r, .10, (.03, .12, .4)), streaks(r, .45, .6))),
-    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .5, .4), facets(r, 1.0, .05, .07, (84, 90, 5, 40), .0022, .3), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .4))),
+    block=(rock(scan, "rock_face_03", grey=.9), 1, lambda r: (quiet(r, .5, .4), facets(r, 1.0, .04, .05, (84, 90, 5, 40), .0022, .16), lichen(r, .035, .5, .35), grime(r, .12), crystals(r, True, .4))),
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
