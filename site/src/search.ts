@@ -8,6 +8,7 @@
  *
  * Street addresses are not in the files: `address` asks a free public service, so call it on Enter only.
  */
+import { json } from "../../viewer/src/ask";
 
 export interface Place {
   name: string;
@@ -270,10 +271,8 @@ export class Search {
     await Promise.all([this.manifest(), this.page("top.json")]);
   }
 
-  private async json(path: string): Promise<unknown> {
-    const r = await fetch(this.base + path);
-    if (!r.ok) throw new Error(`${path}: ${r.status}`);
-    return r.json();
+  private json(path: string): Promise<unknown> {
+    return json(this.base + path);
   }
 
   private manifest(): Promise<Manifest | null> {

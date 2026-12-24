@@ -20,6 +20,7 @@ import { dice, overland, survey, told, turn, type Files, type Kit, type Living, 
 import { roads } from './roads';
 import { skyline, towers } from './towers';
 import { trams } from './trams';
+import { json } from '../ask';
 import { trees } from './trees';
 import { bare, doorsteps } from './bare';
 import { below, hidden, vista } from './vistas';
@@ -42,7 +43,6 @@ const REACH = 1800;
 const AFIELD = 4090;
 const NEAR = ['water', 'land', 'land_use', 'land_cover', 'infrastructure'], FAR = ['water', 'land', 'land_use', 'land_cover'];
 
-const json = async <T>(url: string): Promise<T> => { const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`); return r.json() as Promise<T>; };
 let index: Promise<KitIndex> | null = null;
 
 /** So many at a time. */
@@ -58,11 +58,7 @@ function find(all: KitIndex, c: Table, lat: number, lon: number, lived = true): 
   for (let i = 0; i < line.length; i += 2) { j -= line[i + 1]; if (j < 0) return kits[line[i]]; }
   return kits[line[line.length - 2]];
 }
-async function open(data: string, row: KitRow): Promise<Kit> {
-  const r = await fetch(`${data}kits/${row.id}.json`);
-  if (!r.ok) throw new Error(`${row.id}: ${r.status}`);
-  return r.json() as Promise<Kit>;
-}
+const open = (data: string, row: KitRow): Promise<Kit> => json<Kit>(`${data}kits/${row.id}.json`);
 /** For phones and slow lines: whether the pictures are to come in half their size. */
 let halves = false;
 const wholes = async (): Promise<Set<string> | null> => { const w = halves ? (await index!).whole : null; return w ? new Set(w) : null; };
@@ -255,7 +251,7 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocal
 export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** has a part done beside the rest */ lend: Lend; /** told as soon as it is known */ kit?: (c: Common) => void }, step: (s: Step) => void): Promise<Made> {
   halves = !!o.half;
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
-  const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`)).then((all) => find(all, all.cells, lat, lon, false));
+  const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`).catch((e) => { index = null; throw e; })).then((all) => find(all, all.cells, lat, lon, false));
   const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: n.part ?? n.town }); return n; });
   let maps = 0;
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 8 }); return v; });

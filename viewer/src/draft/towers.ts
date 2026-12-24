@@ -2,6 +2,7 @@
 // beforehand, nine bytes each in a file to a square degree; here those that rise over what is near are set out as plain blocks.
 import { Frame } from './frame';
 import type { Shape } from './plot';
+import { bytes, json } from '../ask';
 
 const FAR = 11000, MOST = 1800, BYTES = 9, USES = ['', 'residential', 'commercial', 'industrial', 'civic'];
 const name = (lat: number, lon: number): string => `${lat < 0 ? 'S' : 'N'}${String(Math.abs(lat)).padStart(2, '0')}${lon < 0 ? 'W' : 'E'}${String(Math.abs(lon)).padStart(3, '0')}`;
@@ -11,13 +12,13 @@ export interface Tower { x: number; z: number; wide: number; deep: number; high:
 
 /** The towers between `reach` and some eleven kilometres, those that stand highest over the horizon first. None where the site has no such files. */
 export async function towers(data: string, frame: Frame, reach: number): Promise<Tower[]> {
-  index ??= fetch(`${data}tall/index.json`).then((r) => (r.ok ? (r.json() as Promise<Record<string, number>>) : {})).catch(() => ({}));
+  index ??= json<Record<string, number>>(`${data}tall/index.json`).catch(() => ({}));
   const all = await index, names = new Map<string, [number, number]>(), out: Tower[] = [];
   for (const a of [-FAR, 0, FAR]) for (const b of [-FAR, 0, FAR]) { const [lat, lon] = frame.spot(a, b), p = Math.floor(lat), q = Math.floor(((lon + 540) % 360) - 180); if (all[name(p, q)]) names.set(name(p, q), [p, q]); }
   await Promise.all([...names].map(async ([n, [p, q]]) => {
-    const r = await fetch(`${data}tall/${n}.bin`);
-    if (!r.ok) return;
-    const v = new DataView(await r.arrayBuffer());
+    const r = await bytes(`${data}tall/${n}.bin`).catch(() => null);
+    if (!r) return;
+    const v = new DataView(r);
     for (let o = 0; o + BYTES <= v.byteLength; o += BYTES) {
       const [x, z] = frame.plan(p + (v.getUint16(o + 2, true) + 0.5) / 65536, q + (v.getUint16(o, true) + 0.5) / 65536), d = Math.hypot(x, z), high = v.getUint16(o + 6, true) / 10;
       if (d < reach + 60 || d > FAR || high < d * 0.009) continue;

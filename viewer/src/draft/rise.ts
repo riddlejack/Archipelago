@@ -3,6 +3,7 @@
 // several sizes, so that a page can ask for the few hundred kilobytes it needs. photocopy/rise.py wrote down which square lies where.
 import type { Frame } from './frame';
 import type { Shape } from './plot';
+import { bytes, json } from '../ask';
 import { piece } from './pmtiles';
 import { fill } from './roads-field';
 import { utm } from './sat';
@@ -17,13 +18,13 @@ interface Level { across: number; at: number[]; size: number[] }
 
 /** The squares that touch a box of a zone's grid. */
 async function squares(data: string, epsg: number, [x0, x1, y0, y1]: number[]): Promise<Square[]> {
-  index ??= fetch(`${data}tall/rise/index.json`).then((r) => (r.ok ? (r.json() as Promise<Record<string, number>>) : {})).catch(() => ({}));
+  index ??= json<Record<string, number>>(`${data}tall/rise/index.json`).catch(() => ({}));
   const all = await index, out: Square[] = [];
   for (const k of new Set([Math.floor(y0 / TALL), Math.floor(y1 / TALL)])) {
     if (!all[`${epsg}_${k}`]) continue;
-    const r = await fetch(`${data}tall/rise/${epsg}_${k}.bin`);
-    if (!r.ok) continue;
-    const v = new DataView(await r.arrayBuffer());
+    const r = await bytes(`${data}tall/rise/${epsg}_${k}.bin`).catch(() => null);
+    if (!r) continue;
+    const v = new DataView(r);
     for (let o = 0; o + ROW <= v.byteLength; o += ROW) {
       const x = v.getInt32(o, true), y = v.getInt32(o + 4, true);
       if (x >= x1 || x + SIDE <= x0 || y - SIDE >= y1 || y <= y0) continue;
