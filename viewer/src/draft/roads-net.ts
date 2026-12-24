@@ -328,7 +328,7 @@ export function crossovers(drive: Road[]): Yards {
     for (let i = 1; i < l.n; i++) streets.put({ r, l }, Math.min(l.x[i - 1], l.x[i]) - 1, Math.min(l.z[i - 1], l.z[i]) - 1, Math.max(l.x[i - 1], l.x[i]) + 1, Math.max(l.z[i - 1], l.z[i]) + 1);
   }
   for (const r of drive) {
-    if (r.cls !== 'service' || r.name || r.w > 5 || r.up || r.deep || r.sub === 'parking_aisle') continue;
+    if (r.kerbed || !(r.cls === 'service' ? r.w <= 5 : r.cls === 'living_street' && r.w <= 7) || r.up || r.deep || r.sub === 'parking_aisle') continue;
     const l = new Line(r.p), cut = [0, l.length];
     for (const end of [0, 1]) {
       const [x, z] = l.at(end * l.length), q = streets.at(x, z).find((v) => v.l.near(x, z).d < 0.8);
@@ -337,7 +337,7 @@ export function crossovers(drive: Road[]): Yards {
       // (not where it comes in aslant, winds, or meets another lane before it is out)
       if (n < 0.96 * far || Math.abs(nx * ux + nz * uz) > 0.5 || r.joins.some((j) => { const d = end ? l.length - j.at : j.at; return d > 0.5 && d < far + 1 && (ends.get(j.id) ?? 0) > 1; })) continue;
       cut[end] = s;
-      out[`over/${r.seed}/${Math.round(x)}/${Math.round(z)}`] = { x: tx, z: tz, nx, nz, half: r.w / 2 - 0.35, a: 0, b: 0, lane: true };
+      out[`over/${r.seed}/${Math.round(x)}/${Math.round(z)}`] = { x: tx, z: tz, nx, nz, half: r.w / 2 - 0.35, a: 0, b: 0, lane: true, paved: r.cls === 'living_street' || !!r.name };
     }
     if (cut[0] === 0 && cut[1] === l.length) continue;
     if (cut[1] - cut[0] < 3) { for (const end of [0, 1]) { const [x, z] = l.at(end * l.length); delete out[`over/${r.seed}/${Math.round(x)}/${Math.round(z)}`]; } continue; }
