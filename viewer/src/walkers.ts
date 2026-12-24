@@ -301,7 +301,7 @@ export class Walkers {
       along(w, Math.max(0, Math.min(w.len, k.s + k.dir * 1.2)), this.p);
       // those who come toward it each at a distance of their own, and where there are many without a halt, or they would stand there in a row; whoever goes by from side to side only keeps off
       const u = this.fresh.x - k.x, v = this.fresh.z - k.z, own = w.c === 'steps' ? STAIRS : (u * this.p.dx + v * this.p.dz) * k.dir > 0.6 * Math.hypot(u, v) ? hash(k.id, 57) * 45 : 0;
-      if (this.pass(this.p.x, this.p.z, 0, own) && !this.pass(k.x, k.z, 0, own)) { if ((!w.crush || w.axis) && this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
+      if (this.pass(k.x + this.p.dx * k.dir * 1.2, k.z + this.p.dz * k.dir * 1.2, 0, own) && !this.pass(k.x, k.z, 0, own)) { if ((!w.crush || w.axis) && this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
     let lat = this.own(k);
