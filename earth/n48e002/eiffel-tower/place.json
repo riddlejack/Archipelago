@@ -2,10 +2,10 @@
   "photocopy": 1,
   "name": "Eiffel Tower",
   "at": [48.858264, 2.294498],
-  "within": 420,
+  "within": 560,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [48.856, 2.2979], "bearing": 315, "when": "2026-05-20T17:00"},
+  "view": {"at": [48.8551, 2.29955], "bearing": 314, "when": "2026-05-20T17:00"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned, how large its floors are"},
     {"url": "https://en.wikipedia.org/wiki/Eiffel_Tower", "for": "heights and history"},

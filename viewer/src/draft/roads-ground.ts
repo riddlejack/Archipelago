@@ -89,8 +89,9 @@ function noise(over: number, seed: number): Float32Array {
   return out;
 }
 
-/** The class of every half metre a road lies on, 255 where none does. */
-export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: (q: Way) => boolean, half: number, n: number): Uint8Array {
+/** The class of every half metre a road lies on, 255 where none does. `drawn`: streets without a kerb in a town, whose tar is a mesh with a clean edge:
+ * the ground's own tar stays a foot inside it, or its steps of half a metre show along the paving. */
+export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: (q: Way) => boolean, drawn: Set<Road>, half: number, n: number): Uint8Array {
   const of = new Uint8Array(n * n).fill(255), cell = (2 * half) / n, edge = noise(3, 11), wild = noise(5, 29);
   // along a line, so far each way; `wear`: how much its edge crumbles; `when`: only where that says so
   const stroke = (p: number[], hw: number, cls: number, wear: number, when: ((o: number, k: number) => boolean) | null = null): void => {
@@ -119,15 +120,15 @@ export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: 
   for (const r of ground) if (r.rail && r.cls !== 'tram' && r.cls !== 'subway' && r.cls !== 'monorail') stroke(r.p, 1.7, GRAVEL, 0.3);
   const order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + r.w / 100 : 1);
   for (const r of ground.filter((q) => !q.rail).sort((a, b) => order(a) - order(b))) {
-    const m = madeOf(r);
-    stroke(r.p, Math.max(r.w / 2, 0.45), m, m === PAVING || m === COBBLE ? 0.06 : 0.3);
+    const m = madeOf(r), clean = m === ASPHALT && drawn.has(r);
+    stroke(r.p, Math.max(r.w / 2 - (clean ? 0.35 : 0), 0.45), m, clean ? 0 : m === PAVING || m === COBBLE || (m === ASPHALT && !r.country) ? 0.06 : 0.3);
     if (r.country && (m === GRAVEL || m === SOIL) && r.cls !== 'path' && r.w < 6 && r.w > 2.4) stroke(r.p, 0.42, 255, 0.2, (_, k) => wild[k] > -0.1); // grass between the wheels
   }
   // the rounded corners of the tar
   for (let o = 0; o < n * n; o++) if (sheet[o] < 0 && of[o] !== ASPHALT && of[o] !== COBBLE) {
     const i = o % n, j = (o - i) / n;
-    field.read((i + 0.5) * cell - half, (j + 0.5) * cell - half);
-    if (field.who >= 0 && tars(field.ways[field.who])) of[o] = ASPHALT;
+    const deep = field.read((i + 0.5) * cell - half, (j + 0.5) * cell - half), q = field.who >= 0 ? field.ways[field.who] : null;
+    if (q && tars(q) && (deep < -0.35 || q.kerbed || !q.town)) of[o] = ASPHALT;
   }
   return of;
 }

@@ -31,6 +31,8 @@ export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number }[] => 
 };
 /** Nobody stands right before any of them, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), ELBOW);
+/** The middle of the place's own views: a post there cuts the first picture in two. */
+export const ahead = (doc: WorldDoc): Clear => before((doc.views ?? []).map((v) => ({ x: v.x, z: v.z, yaw: v.yaw, half: 0.36 })), 11);
 
 export class Site {
   private readonly taken = new Cells<{ x: number; z: number; r: number }>(8);

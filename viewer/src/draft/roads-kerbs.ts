@@ -5,7 +5,9 @@ import { BIG, Files, LOOSE, Line, WALK, lengthOf, type Habit, type Houses, type 
 import { within, type Plot, type Shape } from './plot';
 
 export const CONCRETE = 0, SLABS = 1, SMALL = 2, SETTS = 3, TAR = 4, BLOCKS = 5, STONE = 6;
-const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: SETTS, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
+/** What color a stone is laid in: small ones are dyed red as easily as grey, but nobody dyes a poured slab. */
+export const dyed = (stone: number, t: number[]): number[] => (stone !== CONCRETE || t[0] < 1.45 * t[2] ? t : t.map((c) => 0.7 * ((t[0] + t[1] + t[2]) / 3 + 0.09) + 0.3 * c - 0.012));
+export const LAID: Record<string, number> = { paving_stones: BLOCKS, sett: SETTS, cobblestone: SETTS, unhewn_cobblestone: SETTS, 'cobblestone:flattened': SETTS, pebblestone: SETTS, concrete_plates: CONCRETE, concrete: CONCRETE, 'concrete:plates': CONCRETE, bricks: BLOCKS, brick: BLOCKS, stone: STONE, marble: STONE, granite: STONE, tiles: STONE };
 const SMALL_STONES = new Set('IT VA SM CZ SK PL AT DE HU LU BE DK SE LV LT EE PT'.split(' '));
 const STEP = 1.1;
 
@@ -78,7 +80,8 @@ export function kerbs(lines: number[][], field: Field, houses: Houses, h: Habit,
         count.set(whose[i], (count.get(whose[i]) ?? 0) + 1);
       }
       const u = field.ways[[...count].sort((p, q) => q[1] - p[1])[0][0]].seed, painted = h.kerb2 !== null && (u * 7.3) % 1 < h.painted;
-      out.runs.push([first, b - a, pick(h.walk, (u * 3.7) % 1), ...h.tint[Math.floor(u * 97) % h.tint.length], ...h.kerb, ...(painted ? h.kerb2! : h.kerb), painted ? h.band : 0, +u.toFixed(3)]);
+      const stone = pick(h.walk, (u * 3.7) % 1);
+      out.runs.push([first, b - a, stone, ...dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]), ...h.kerb, ...(painted ? h.kerb2! : h.kerb), painted ? h.band : 0, +u.toFixed(3)]);
     }
   }
 }
@@ -106,11 +109,15 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
     const free: [number, number][] = [], m = Math.max(2, Math.ceil(L / 0.35));
     let from = -1;
     for (let i = 0; i <= m; i++) { const s = (L * i) / m, [x, z] = q.line.at(s), ok = Math.max(Math.abs(x), Math.abs(z)) < half - 6 && !taken(x, z); if (ok && from < 0) from = s; if ((!ok || i === m) && from >= 0) { if (s - from >= 5) free.push([from, s]); from = -1; } }
+    // (tar from wall to wall is laid along all of a lane or, where walls stand by less than half of it, not at all: the rest would have no edge)
+    const stood = stone === TAR && free.length > 1 ? free.map(([s0, s1]) => { let c = 0, w = 0; for (let i = 0; i < 9; i++) { const s = s0 + ((s1 - s0) * (i + 0.5)) / 9, [x, z] = q.line.at(s), [dx, dz] = q.line.way(s); c += houses.count(x, z, 40); if (Math.min(houses.room(x, z, dz, -dx, q.half + 2.2), houses.room(x, z, -dz, dx, q.half + 2.2)) < Infinity) w++; } return [s1 - s0, c >= 22 && w >= 4]; }) as [number, boolean][] : null;
+    const all = stood ? stood.reduce((a, [l, ok]) => a + (ok ? l : -l), 0) > 0 : false;
+    if (stood && !all) return;
     for (const [s0, s1] of free) {
       const n = Math.max(5, Math.round((s1 - s0) / 1.4) + 1), step = (s1 - s0) / (n - 1), at = Array.from({ length: n }, (_, i) => q.line.at(s0 + i * step));
       let close = 0;
       for (const [x, z] of at) close += Math.max(houses.count(x, z, 40), q.cls === 'pedestrian' && houses.wall(x, z, 14) < 14 ? 3 : 0); // (a quay has houses on one side only, and great ones)
-      if (close / n < 2.5) continue;
+      if (close / n < 2.5 && !all) continue;
       const way = at.map((_, i) => { // softened round bends
         let dx = 0, dz = 0;
         for (let d = -3; d <= 3; d++) { const a = at[Math.min(n - 1, Math.max(0, i + d - 1))], b = at[Math.min(n - 1, Math.max(0, i + d + 1))], g = Math.exp((-d * d) / 2.9); dx += (b[0] - a[0]) * g; dz += (b[1] - a[1]) * g; }
@@ -123,8 +130,8 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
         sides.push(wide.map((v, i) => Math.min(v, flat[i] + 0.1) + (wall[i] ? 0.2 : 0)));
         walls.push(wall);
       }
-      if (stone === TAR && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
-      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : h.tint[Math.floor(u * 97) % h.tint.length];
+      if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
+      const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;

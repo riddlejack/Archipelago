@@ -391,6 +391,10 @@ def lay(w) -> None:
     if walk is not None:  # the wall between a riverside walk and the water is as high as the walk, not as the street behind it
         low = k["under"] & (g.sample(ndimage.binary_dilation(walk).astype(np.float32), *(k["p"] + k["up"] * 1.2).T) > .4)
         k["top"] = np.where(low, np.minimum(k["top"], g.sample(level, *k["p"].T) + 1.35), k["top"])
+    for a, b in zip(k["at"], k["at"][1:]):  # a quay runs level past a rock or a hut that the survey has behind it
+        if k["under"][a:b].mean() > .6 and b - a > 20:
+            usual = ndimage.median_filter(k["top"][a:b], min(61, (b - a) | 1), mode="nearest")
+            k["top"][a:b] = ndimage.gaussian_filter1d(np.where(k["top"][a:b] > usual + .35, usual, k["top"][a:b]), 1.5, mode="nearest")
     # a cliff has no even top: a wall built to hold up a street has; but beside a ramp or a stair its top slopes, and there are no cliffs on a city's river
     even = .35 if city else .09
     k["good"] = (k["top"] - k["foot"] > LEAST) & (k["top"] - np.where(k["under"], g.sample(level, *k["p"].T), k["foot"]) > .6)
@@ -542,6 +546,29 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
     reach = np.where(v > 0, np.maximum(k["back"][i], over + 1.1), k["out"][i]) + .3
     inside = (np.abs(v) < reach) & k["good"][i]
     return np.where(inside, np.where(v > over, k["top"][i], k["foot"][i]), now), inside
+
+
+def again(w) -> None:
+    """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
+    there. It is taken away again, but where a way goes through."""
+    from scipy.spatial import cKDTree
+    k, g = w.data.get("ledges"), w.grids[0]
+    if not k or not k["good"].any():
+        return
+    v, band = _signed(k["lines"], g, 2.2)
+    if not band.any():
+        return
+    walls = shapely.STRtree([shapely.LineString(q) for q in k["lines"]])
+    ways = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    hit = np.unique(walls.query([f.geom for f in ways], predicate="crosses")[0]) if ways else []
+    if len(hit):
+        band &= surface.rasterize([(ways[i].geom.buffer(surface.width_of(ways[i]) / 2 + 1.5), 1) for i in hit], g) == 0
+    band &= (v < 1.3) & (v > -2)
+    x, z = g.centres()
+    far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    G = w.ground[0].copy()
+    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    w.ground[0] = G
 
 
 def sharp(w) -> None:
@@ -848,7 +875,7 @@ def raise_wall(j, M, look, rng):
         _arcade(M, ln, y1, y0)
     elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
         _fenders(j, M, ln, y1, float(np.max(y0)))
-    elif j.family.skin == fa.RUBBLE:
+    elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)
     if j.tags.get("kept") and not j.tags["rail"]:
         _railing(M, ln, y1 + rail)

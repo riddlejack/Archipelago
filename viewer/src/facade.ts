@@ -7,14 +7,14 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid, stands } from './casters';
-import { madeOf } from './houses-seen';
+import { madeOf, type Stretch } from './houses-seen';
 import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
 import { hollowed, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
-import { SHOP_HIGH, lotNode, shutBy } from './openings';
+import { SHOP_HIGH, SHUT, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
 import { Surfaces } from './materials';
 import { cityLight, cityShare, paneShare } from './probe';
@@ -131,8 +131,10 @@ export class Buildings {
       if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
       else {
         const parts = finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)));
-        for (const part of parts) near.add(caster(part, mat, FOR_LIVE));
-        madeOf(m, parts.map((part) => ({ start: part.drawRange.start, count: part.drawRange.count, box: part.boundingBox! })));
+        const c = caster(g, mat, FOR_LIVE);
+        near.add(c);
+        madeOf(m, parts);
+        madeOf(c, parts);
       }
       out.near.push({ group: near, ball: g.boundingSphere });
       out.casters.add(near);
@@ -155,7 +157,7 @@ function caster(g: THREE.BufferGeometry, mat: THREE.Material, layer: number): TH
 
 /** A square of houses, cut into finer ones: a small house goes whole into the one it stands in, a great one is divided by its triangles.
  *  They are stretches of the square's own list of corners, which is put in their order, so they take no room on the graphics card. */
-function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spans: Float32Array[]): THREE.BufferGeometry[] {
+function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spans: Float32Array[]): Stretch[] {
   const cells = new Map<number, { runs: Uint32Array[]; loose: number[]; box: THREE.Box3 }>(), v = new THREE.Vector3();
   const cell = (x: number, z: number) => {
     const key = Math.floor(x / FINE) * 4096 + Math.floor(z / FINE);
@@ -175,27 +177,15 @@ function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spa
       for (const q of [a, b, d]) c.box.expandByPoint(v.set(P[q], P[q + 1], P[q + 2]));
     }
   }
-  const all = g.index!, ix = all.array as Uint32Array;
+  const ix = g.index!.array as Uint32Array;
   let k = 0;
   return [...cells.values()].map(({ runs, loose, box }) => {
-    const part = new THREE.BufferGeometry(), from = k;
+    const from = k;
     for (const r of runs) { ix.set(r, k); k += r.length; }
     ix.set(loose, k);
     k += loose.length;
-    for (const [q, a] of Object.entries(g.attributes)) part.setAttribute(q, a);
-    part.setIndex(all);
-    part.setDrawRange(from, k - from);
-    part.boundingBox = box;
-    part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    return part;
+    return { start: from, count: k - from, box };
   });
-}
-
-/** How many shops stand shut behind a roller by day: few in the north, many where they close at noon or where whole streets were poor; and how many of the rollers somebody has written on. */
-function rollers(doc: WorldDoc): [number, number, number] {
-  const cc = (doc.place.cc ?? '').toUpperCase(), year = Number(doc.time.utc.slice(0, 4)), hour = (Number(doc.time.utc.slice(11, 13)) + Number(doc.time.utc.slice(14, 16)) / 60 + doc.time.offset_h + 24) % 24;
-  const share = 'ES IT GR PT MT CY FR TN MA DZ EG LB TR'.includes(cc) ? 0.12 : 'IN PK BD LK NP TH VN KH LA ID PH MY BR AR MX CO PE EC BO NG KE GH'.includes(cc) ? 0.2 : cc === 'US' ? (year < 2002 ? 0.36 : 0.09) : 0.05;
-  return [cc && (hour < 10 || hour >= 20) ? Math.min(0.7, share + 0.25) : share, cc === 'US' && year > 1972 && year < 2002 ? 0.75 : 'JP SG CH KR AE QA CN'.includes(cc) ? 0.04 : 0.3, shutBy(doc)];
 }
 
 function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: Layers, sky: Sky, lent: Surfaces | null, [rollers, tags, shutAt]: [number, number, number], store: Goods | null): THREE.MeshStandardNodeMaterial {
@@ -863,7 +853,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const tone2 = h1(pr.mul(31)), sheetC = mix(mix(vec3(0.62, 0.60, 0.55), mix(vec3(0.55, 0.08, 0.05), vec3(0.62, 0.44, 0.06), step(0.6, tone2)), step(0.35, tone2)), vec3(0.06, 0.07, 0.10), max(step(abs(pv.div(big1).sub(0.17)), 0.06).mul(step(abs(pu.div(big1)), 0.17)), step(0.5, fract(pv.mul(17))).mul(step(pv, 0)).mul(step(abs(pu.div(big1)), h1(floor(pv.mul(17)).add(pr.mul(9))).mul(0.12).add(0.05))).mul(0.6)));
             const hours = cover(sx.sub(mid), float(0.60), float(0.80), du).mul(cover(yg, float(1.35), float(1.62), dv)).mul(oneMinus(lobby)), stuck = max(sheet1, hours).mul(g2).toVar();
             // a few are shut behind a roller by day, more by night
-            const nap = h1(sr.add(9)), shut = max(step(1 - rollers, nap), step(0.72, nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
+            const nap = lotNode(si.add(SHUT), float(0), rowId), shut = max(step(1 - rollers, nap), step(0.72, nap).mul(step(0.5, dark))).mul(oneMinus(lobby)).toVar(), roll = span.mul(shut).toVar(), rib2 = fract(yg.div(0.085));
             // one to every arm's reach of roller, where writers come by
             const reachT = w_.sub(0.4).div(max(floor(w_.sub(0.4).div(1.9)), 1)).toVar(), nth = floor(sx.sub(0.2).div(reachT)).toVar(), st = h2(nth.add(5), sr.mul(131)).toVar();
             const tagC = vec2(sx.sub(0.2).sub(nth.add(h1(st.add(57)).mul(0.2).add(0.4)).mul(reachT)), yg.sub(h1(st.add(59)).mul(0.45).add(1.1))).toVar(), sizeT = h1(st.add(53)).toVar(), piece = step(0.72, sizeT), tagged = step(1 - tags, h1(st.add(61)));
