@@ -3,7 +3,7 @@
 import numpy as np
 import shapely
 
-from photocopy import views
+from photocopy import build, views
 
 
 def test_views_are_open_dry_and_apart(world):
@@ -107,5 +107,21 @@ def test_a_view_that_people_chose_goes_first(world):
         assert V[0]["name"] != "Test Meadow" and V[-1]["name"] == "Test Meadow"
         world.data["places"] = [dict(here, view=dict(when="2026-06-01T17:00"))]  # an hour alone is no view
         assert views.find(world)[0]["name"] != "Test Meadow"
+    finally:
+        del world.data["places"]
+
+
+def test_the_finest_ground_lies_between_who_looks_and_the_place():
+    assert build._lean(512, None) == (0, 0) and np.allclose(build._lean(512, 90), (256, 0))
+    x, z = build._lean(512, 314, (370, 352))  # the Eiffel Tower from the lawns, half a kilometre off
+    assert max(abs(x), abs(z)) <= 256 and max(abs(370 - x), abs(352 - z)) < 300
+
+
+def test_a_skyline_is_looked_at_from_across_the_water(world):
+    la, lo = world.frame.lat, world.frame.lon
+    far = [float(k) for k in world.frame.latlon(1300.0, 0.0)]
+    try:
+        world.data["places"] = [dict(name="Test Skyline", at=[la, lo], within=1400, view=dict(at=far, bearing=270))]
+        assert views.find(world)[0]["name"] == "Test Skyline"
     finally:
         del world.data["places"]
