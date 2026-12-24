@@ -31,6 +31,7 @@ import { blind } from './person-look';
 import { Rain } from './rain';
 import { Street } from './street';
 import { Fountains } from './fountains';
+import { Flags } from './flags';
 import { Sails } from './sails';
 import { Screens } from './screens';
 import { Trimmings } from './trimmings';
@@ -78,6 +79,7 @@ export class App {
   screens!: Screens;
   fountains!: Fountains;
   sails!: Sails;
+  flags!: Flags;
   rooftops!: Rooftops;
   photo!: PhotoLayer;
   sticks = new Sticks();
@@ -168,6 +170,7 @@ export class App {
     if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z));
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     this.screens = new Screens(doc, this.sky);
+    this.flags = new Flags(doc.flags ?? [], this.sky);
     void this.screens.here.then(() => this.street.told());
     this.fountains = new Fountains(doc, this.sky);
     this.sails = new Sails(doc, this.sky, (x, z) => this.terrain.height(x, z), this.water.broad);
@@ -177,7 +180,7 @@ export class App {
       this.scars = Scars.load(doc.scars, this.terrain, this.plants.ground, lying);
       this.plants.brink.taken = (x, z) => this.scars.holds(x, z);
     }
-    this.scene.add(this.sticks.group, this.scars.group, this.trimmings.group, this.screens.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
+    this.scene.add(this.sticks.group, this.scars.group, this.trimmings.group, this.screens.group, this.flags.group, this.fountains.group, this.sails.group, this.rooftops.group, this.terrain.group, this.paving.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.plants.group, this.water.group, this.street.group, this.rocks.group, this.life.group);
     this.sky.shade.over(this.terrain);
     this.sky.groundColour.value.copy(this.terrain.mean);
     landAbout.value.copy(this.terrain.mean);
@@ -217,7 +220,7 @@ export class App {
     this.resize();
     this.light();
     if (when) { const w = await asked; if (w) await this.date(then, w); else console.warn(`no weather is known for ${when}`); }
-    if (this.q.has('hold') || this.q.has('still')) await this.screens.here; // a script waits for what the lit boards show
+    if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens.here, this.flags.here]); // a script waits for what the lit boards show
     this.ready = true;
   }
 
@@ -762,6 +765,7 @@ export class App {
     this.screens.update(this.clock, this.eye);
     this.fountains.update(this.camera, this.clock);
     this.sails.update(this.camera, this.clock);
+    this.flags.update(this.clock);
     this.rooftops.update(this.camera);
     this.photo.update(this.camera);
     if (this.hollow) { this.hollow.whole = this.posing || this.q.has('hold'); this.sky.light(this.hollow); this.hollow.aim(this.camera, this.finish.sun.value); }
