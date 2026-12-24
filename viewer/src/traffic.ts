@@ -29,7 +29,7 @@ interface Eye { x: number; z: number; dx: number; dz: number }
 /** That many seconds. */
 const ARRIVE = 5;
 /** On a great avenue a car eight meters off fills a quarter of the picture: its lanes right beside whoever arrives, as far ahead as `NEAR`, stay empty for so many seconds. */
-const WARY = 80, NEAR = 16;
+const WARY = 160, NEAR = 16;
 /** and how many metres of a small street before them nobody drives in then */
 const LOOK = 75;
 

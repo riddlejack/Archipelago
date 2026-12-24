@@ -288,6 +288,11 @@ export class Walkers {
           if (k.cross) k.cross.on++;
         }
       } else if (past < 0 && d < k.stand && d > -0.6) {
+        // nobody comes over the road and steps up onto the pavement right before whoever has just arrived
+        if (this.fresh && !k.cross && !k.wade) {
+          along(w, Math.max(0, Math.min(w.len, far)), this.p);
+          if (this.pass(this.p.x, this.p.z) && !this.pass(k.x, k.z)) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
+        }
         // the far half of a wide road is crossed in the same go
         if (k.cross || (k.wade &&= this.ground.classAt(k.x, k.z) === ASPHALT) || this.may(o.cross, o.s1 - o.s0, time, k)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;
       }
