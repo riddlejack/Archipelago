@@ -801,6 +801,7 @@ export class App {
     this.plants.high = height;
     this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
     this.rocks.update(camera, true); // (and a stone laid down half way through is the ghost of one)
+    await this.cliffs.ready(camera.position); // (the ledges are cut aside, and a picture taken before they were there was of another mountain)
     try {
       if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) await this.shaders.whole(() => this.draw()); // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {
