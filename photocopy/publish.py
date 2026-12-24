@@ -22,7 +22,6 @@ Nothing leaves the machine unless a host is named with --host, and its keys are 
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import math
@@ -40,7 +39,7 @@ from pathlib import Path
 
 import numpy as np
 
-from . import __version__, atlas, earth, geo
+from . import __version__, atlas, earth, geo, squeeze
 
 ID = re.compile(r"[ns]\d\d[ew]\d\d\d/[a-z0-9]+(-[a-z0-9]+){0,9}")
 CELL = re.compile(r"[ns]\d\d[ew]\d\d\d")
@@ -173,7 +172,7 @@ def ground(world: Path, doc: dict, x: float, z: float) -> float | None:
     i, j = math.floor((z - r["cz"] + r["half"]) / r["cell"]), math.floor((x - r["cx"] + r["half"]) / r["cell"])
     if not (0 <= i < n and 0 <= j < n):
         return None
-    b = np.frombuffer(gzip.decompress((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
+    b = np.frombuffer(squeeze.unpack((world / h["file"]).read_bytes()), np.uint8).astype(np.int64)
     row = ((b[i * n:i * n + j + 1] << 8) + b[n * n + i * n:n * n + i * n + j + 1]).sum() & 65535
     return float(h["min"] + row * (h["max"] - h["min"]) / 65535)
 
