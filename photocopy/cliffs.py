@@ -1570,7 +1570,7 @@ def pack(w, out) -> dict | None:
     if not tiles:
         return None
     rock = w.data["rock"]
-    meta, pos, nor, quad, way, who = [], [], [], [], [], []
+    meta, pos, nor, quad, way, who, wears = [], [], [], [], [], [], []
     for at, N, C, A, Q in tiles:
         lo, hi = at.min(0), at.max(0)
         step = float(max((hi - lo).max(), .01)) / 65535
@@ -1586,11 +1586,12 @@ def pack(w, out) -> dict | None:
             one, two, much = panels.who(rock.stone.get("panels"), at[o, 0], at[o, 2], nx, nz)
             way.append(np.rint(np.column_stack([nx, nz, A[o, 1], much]) * 127).astype(np.int8))
             who.append(np.column_stack([one, two]))
+            wears.append(np.where(much < .5, one, two))
         quad.append(np.diff(rank[Q].ravel(), prepend=0).astype(np.int32))
     P, I = np.vstack(pos), np.concatenate(quad)
     split = lambda a: np.concatenate([(a >> 8).astype(np.uint8).T.ravel(), (a & 255).astype(np.uint8).T.ravel()])
     _cache.clear()
-    stone = strata.pack(w, out) if rock.stone is not None else None
+    stone = strata.pack(w, out, (np.vstack([at[_order(len(at), Q)] for at, _, _, _, Q in tiles]), np.concatenate(wears))) if rock.stone is not None else None
     if stone:
         stone["way"] = out.bin("c_way", np.vstack(way).T)
         if "walls" in stone:
