@@ -750,6 +750,8 @@ def fill(w) -> None:
                     e = q["poly"].boundary.segmentize(25)
                     xy = np.vstack([np.asarray(l.coords)[:, :2] for l in getattr(e, "geoms", [e])])
                     q["level"] = float(np.percentile(w.height(xy[:, 0], xy[:, 1]) + geo.drop((xy**2).sum(1)), 12))
+            elif q["level"] is not None and r < 2 and _basin(q):  # it was laid level, and on a slope the coarse survey knows nothing of it
+                q["level"] = float(np.median(h))
             elif q["level"] is not None and r < 2 and fall_ok(h, m.sum() * g.cell**2 > .7 * q["poly"].area):
                 q["level"] = float(np.median(h))  # the finer survey knows better
             if q["runs"]:

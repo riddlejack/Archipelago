@@ -54,6 +54,7 @@ def plan(j, cc: str = "", name: str = "") -> Plan:
     rim, wide = float(np.clip(r * 0.16, 0.45, 0.9)), float(np.clip(r * 0.07, 0.16, 0.45))
     old = cc in OLD
     if n := j.tags.get("spouts"):  # one jet of many, out of a pool or a pavement
+        g = max(g, j.tags.get("pool") or g)
         high = float(j.tags.get("height") or np.clip(1.2 + .07 * n, 1.4, 4))
         return Plan("spout", c, .5, g + .04, .05, g, jets=[[*(c[0], g + .05, c[1]), 0, _up(min(high, 40)), 0, .05, g]])
     if not round_:

@@ -303,11 +303,16 @@ def _spouts(w, found: list[Thing]) -> None:
     c = shapely.centroid([t.poly for t in some])
     pools = [f.geom for f in w.data["near"].get("water", []) if f.geom.area > 12]
     wet = set(shapely.STRtree(pools).query(c, predicate="intersects")[0].tolist()) if pools else set()
-    tree = shapely.STRtree(c)
+    tree, level, under = shapely.STRtree(c), (w.data.get("water_level") or [None])[0], (w.data.get("wet") or {}).get(0)
+    level = None if under is None else level
     for i, t in enumerate(some):
         n = len(tree.query(c[i], predicate="dwithin", distance=14))
         if n > 2 or i in wet:
             t.poly, t.props["spouts"] = t.poly.centroid.buffer(.5, quad_segs=3), n
+            if level is not None:  # it leaves the water, not the bed under it
+                r, k = (int(v) for v in np.clip(np.rint(np.ravel(w.grids[0].rc(c[i].x, c[i].y))), 0, w.grids[0].n - 1))
+                if under[r, k]:
+                    t.props["pool"] = float(level[r, k])
 
 
 def things(w, raw) -> list[Thing]:
