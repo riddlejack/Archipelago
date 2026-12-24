@@ -800,7 +800,7 @@ out.assign(vec3(e.at, 1));
       const day = sky.key.mul(sunny).mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).toVar();
       // a wave with the light behind it glows
       const through = K.sea ? max(lift, 0).mul(pow(clamp(dot(V, sky.sunDir.negate()), 0, 1), 3)).mul(0.5) : float(0);
-      const body = mix(K.back.mul(mix(vec3(1), vec3(0.75, 0.95, 2.0), deepens)), vec3(0.085, 0.19, 0.205).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
+      const body = mix(K.back.mul(mix(vec3(1), vec3(0.65, 0.92, 2.4), deepens)), vec3(0.085, 0.19, 0.205).mul(mix(vec3(1), vec3(1.25, 0.86, 0.86), K.runs)), milk.mul(0.8)).mul(day).mul(oneMinus(T)).mul(through.mul(vec3(1, 3, 2.4)).add(1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
