@@ -340,6 +340,19 @@ def _built(w) -> bool:
     return folk.where(w).town > .55
 
 
+def dressed(w, k: np.ndarray) -> np.ndarray:
+    """In the middle of a town nothing beside a river is bare rock: where the ground comes down to the water steeper than any pavement, between a pier and a quay, it is walled there too."""
+    g, wet = w.grids[0], (w.data.get("wet") or {}).get(0)
+    if wet is None or not wet.any() or not _built(w) or (level := _flood(w, g)) is None:
+        return k
+    G = ndimage.maximum_filter(w.ground[0], 3)  # (a face stands between a high cell and one in the water)
+    bank = (ndimage.distance_transform_edt(~wet) * g.cell < 16) & (G > level + .6)
+    if (rock := w.data.get("foreshore")) is not None:
+        bank &= ~rock
+    n = k.shape[0] // g.n
+    return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
+
+
 def lay(w) -> None:
     """Carry the ground level up to every wall, and list the walls in w.data["embanked"]: (line, height of the top, of the foot, whether
     water lies at the foot), the heights one to each point of the line."""
