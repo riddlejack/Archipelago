@@ -418,9 +418,10 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
         col.assign(mix(col, vec3(1.32, 0.98, 0.66).mul(col.dot(vec3(0.3, 0.6, 0.1)).mul(1.7).clamp(0.05, 0.13)), on.mul(0.85)));
       });
     }
-    // gravel is stone, whatever little grows in it that the picture from the air has mixed with it
+    // gravel is stone, whatever little grows in it that the picture from the air has mixed with it: green in it goes grey,
+    // while the warm rubble of a sandstone or an ochre limestone keeps its rock's own hue
     const stones = step(abs(here.sub(7)), 0.5).toVar();
-    col.assign(mix(col, vec3(1.01, 1, 0.985).mul(col.dot(vec3(0.3, 0.6, 0.1))), stones.mul(near).mul(0.7)));
+    col.assign(mix(col, vec3(1.01, 1, 0.985).mul(col.dot(vec3(0.3, 0.6, 0.1))), stones.mul(near).mul(smoothstep(1.20, 1.07, col.r.div(max(col.g, 0.004)))).mul(0.7)));
     // and past the last one drawn by itself they are still told apart, as light and dark no broader than a pixel or two. The eye looks
     // along the ground, so a pixel is long and narrow: as wide as it is narrow is how fine they are, and three looks go down its length
     const told = stones.mul(smoothstep(16, 45, dist)).mul(smoothstep(900, 350, dist)).toVar();

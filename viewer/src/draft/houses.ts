@@ -310,9 +310,13 @@ function paints(kit: Kit): { weight: number; pick: (u: number) => number[] | nul
   const own = kit.houses.filter((k) => PAINTED.has(k.facts[3]) && k.use !== 'tower').map((k) => [0, 1, 2].map((q) => Math.sqrt(k.facts[q]))), h = kit.hues;
   if (!h?.pot.length || own.length < 5) return { weight: 0, pick: () => null };
   const mid = [0, 1, 2].map((q) => own.reduce((a, c) => a + c[q], 0) / own.length), off = (c: number[]): number => Math.hypot(...c.map((v, q) => v - mid[q])), spread = own.reduce((a, c) => a + off(c), 0) / own.length;
-  // (what is common somewhere in the country need not be so here)
-  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !h.wide || off(q.c) < 2.4 * spread), all = pot.reduce((a, q) => a + q.w, 0);
-  return { weight: all ? h.weight * Math.min(1, Math.max(0, (spread - 0.06) / 0.07)) : 0, pick: (u) => { let left = u * all; for (const q of pot) if ((left -= q.w) <= 0) return q.c.map((v) => v * v); return pot[pot.length - 1].c.map((v) => v * v); } };
+  // where they build in brick, there or not far off, a wall that people called brown or dark red is one, and no paint
+  const bricks = kit.houses.filter((k) => k.facts[3] === BRICK).length > 0.2 * kit.houses.length, north = /^(FR|BE|LU|NL|DE|DK|PL|CZ)$/.test(kit.cc), clay = ([r, g, b]: number[]): boolean => (bricks || north) && r > g && g > b && b * b < 0.62 * r * r && 0.3 * r * r + 0.6 * g * g + 0.1 * b * b < (north ? 0.37 : 0.3);
+  // (in Japan and Korea a wall that somebody called blue is a grayish tile: full blues and greens are a shop's there, not a house's)
+  const loud = ([r, g, b]: number[]): boolean => /^(JP|KR)$/.test(kit.cc) && Math.max(g, b) > r + 0.07;
+  // (what is common somewhere in the country need not be so here; and in a street of brick the odd bright front is what people wrote down)
+  const pot = h.pot.map(([c, w]) => ({ c: [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255), w })).filter((q) => !clay(q.c) && !loud(q.c) && (!h.wide || off(q.c) < 2.4 * spread)), all = pot.reduce((a, q) => a + q.w, 0);
+  return { weight: all ? h.weight * (h.wide && bricks ? 0.4 : 1) * Math.min(1, Math.max(0, (spread - 0.06) / 0.07)) : 0, pick: (u) => { let left = u * all; for (const q of pot) if ((left -= q.w) <= 0) return q.c.map((v) => v * v); return pot[pot.length - 1].c.map((v) => v * v); } };
 }
 /** What towers are faced with, by how high they are: glass above all where they are highest, stone and brick among the lower ones; and each lot its own. */
 const GLAZED = /glass|curtain/, tallest = (family: string, h: number, seed: number): number => {
@@ -432,7 +436,7 @@ export async function houses(plot: Plot): Promise<Part> {
       // whole floors, between what such a house has and what its neighbours have
       const small = Math.min(1, l.area / (c.where < 2 && party > 0.2 ? 28 : 60)), near = c.high * (0.55 + 0.45 * small), aim = c.sure ? kh * (1 - 0.65 * c.sure) + near * 0.65 * c.sure : kh, jog = (roll(l.seed, 9) - 0.5) * 3.2;
       eave = holy ? Math.min(6.5, 2.6 + Math.sqrt(l.area) * 0.12) : k.use === 'church' ? Math.min(kh, 5 + Math.sqrt(l.area) * 0.42) : k.use === 'civic' || k.use === 'shed' ? Math.min(kh, 3 + Math.sqrt(l.area) * 0.35) : gh + Math.max(0, Math.round((aim + jog * (c.sure ? 0.6 : 0.2) - gh - 0.35) / k.storey)) * k.storey + 0.35;
-      if (l.area < 150 && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
+      if (l.area < (plot.living === 'suburb' ? 32 : 150) && c.where < 2 && roll(l.seed, 17) < (l.area < 70 ? 0.38 : 0.16)) eave = Math.min(eave, roll(l.seed, 18) < 0.6 ? 3.4 : 6.6); // what fills up the yards
       if (l.area < 30 && party < 0.2) eave = Math.min(eave, 2.6 + roll(l.seed, 10));
       eave = Math.min(eave, 2.2 * Math.sqrt(l.area) + 2);
     }

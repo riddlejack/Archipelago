@@ -7,7 +7,7 @@ import { ARM_OUT, BONE, FORE, HIP_X, UPPER, shoulder } from './person-rig';
 import { ARM_SPREAD, Part, SETS, Set, every, grid, grids, lerp, mesh, one, smooth, wristSkin, type At, type Point } from './person-form';
 import { HAIR_NAMES, doneCombing } from './person-hair';
 import { HEAD_TEXELS, type Kit } from './person-kit';
-import { BOTTOM_NAMES, DRAPE_NAMES, TOP_NAMES, doneHanging, LEG_ROWS } from './person-cloth';
+import { BOTTOM_NAMES, DRAPE_NAMES, TOP_NAMES, doneHanging, isLaid, LEG_ROWS } from './person-cloth';
 import { doneVeiling } from './person-veil';
 import { HAT_NAMES, PROPS, SHOES, SHOE_KINDS } from './person-gear';
 
@@ -103,6 +103,8 @@ function lighter({ part, cols, rows }: { part: Part; cols: number; rows: number 
   if (part === Part.TOP) return { cols: every(1, cols), rows: some(10, 3) };
   if (part === Part.SLEEVE) return { cols: every(1, cols), rows: some(6, 3) };
   if (part === Part.COLLAR || part === Part.HAIR || part === Part.STRAP) return { cols: every(1, cols), rows: every(1, rows) };
+  // (the hem, and the row behind it that is turned in)
+  if (part === Part.DRAPE && rows > 40 || part === Part.SKIRT && cols > 60) return { cols: every(2, cols), rows: [...every(2, rows).slice(0, -1), rows - 1, rows] };
   // the inner side of a leg begins five rows below the outer
   if (part === Part.PANTS && rows === LEG_ROWS) return { cols: every(2, cols), rows: [0, 2, 4, ...every(2, rows - 5).map((r) => r + 5)] };
   return { cols: every(2, cols), rows: every(2, rows) };
@@ -115,6 +117,9 @@ export class Shapes {
   /** Between near and middle, from 6 m on, where a head is fifty pixels or fewer: a third of the near one's triangles, on its own points. Heads, hands and feet have lists of their
    *  own (tools/people_second.py), tops and sleeves are whole round the arm hole, locks of hair have fewer bends, and there are no bristles or lashes. */
   readonly close: THREE.BufferGeometry;
+  /** Whether anybody here may wear a robe that is laid on them as cloth; and those robes for the near and for the next ones, on many more points than anything else, for only those who wear them. */
+  readonly robed: boolean;
+  readonly robes: THREE.BufferGeometry[];
   private readonly data: Float32Array;
   private readonly count: number[] = new Array(SETS).fill(0);
   private readonly first: number[];
@@ -138,7 +143,8 @@ export class Shapes {
    *  each there must be room for in any weather. */
   constructor(private readonly kit: Kit, wanted: Partial<Record<Set, Iterable<number>>> = {}, most: Partial<Record<Set, number>> = {}, ms = 70) {
     addKit(kit);
-    this.first = grids.map((g) => { const v = this.count[g.set]; this.count[g.set] += (g.cols + 1) * (g.rows + 1); return v; });
+    this.robed = [Set.DRAPE, Set.BOTTOM].some((s) => [...wanted[s] ?? []].some((m) => isLaid(s, m)));
+    this.first = grids.map((g) => { const v = this.count[g.set]; if (this.robed || !g.apart) this.count[g.set] += (g.cols + 1) * (g.rows + 1); return v; });
     const lists: number[][] = [];
     let total = 0;
     for (let s = 0; s < SETS; s++) {
@@ -157,6 +163,7 @@ export class Shapes {
     this.texture.needsUpdate = true;
     this.levels = [0, 1, 2].map((l) => this.level(l));
     this.close = this.level(0, PEOPLE_FULL ? 1 : 2);
+    this.robes = this.robed ? [this.level(0, 0, true), this.level(0, 2, true)] : [];
     this.stale = false;
     doneHanging(); doneCombing(); doneVeiling();
   }
@@ -234,6 +241,7 @@ export class Shapes {
   /** Works out one shape of one grid. Which way round its faces go is found from the shape itself: its normals should leave its middle. */
   private make(gi: number, m: number, slot: number): void {
     const g = grids[gi], nc = g.cols + 1, nr = g.rows + 1, P = new Float32Array(nc * nr * 3), N = new Float32Array(nc * nr * 3), own = new Uint8Array(nc * nr), closed = g.part !== Part.PANTS, D = this.data, at = slot < 0 ? -1 : (this.base[g.set] + (slot * this.count[g.set] + this.first[gi]) * TEXELS) * 4;
+    if (g.apart && !this.robed) return;
     let turned = false;
     for (let pass = 0; pass < 2; pass++) {
       for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) {
@@ -297,7 +305,7 @@ export class Shapes {
     let volume = 0;
     if (g.mesh) return false;
     if (g.part === Part.STRAP) for (let r = 4; r < nr - 4; r++) { pt(0, r, e1).add(pt(1, r, nn)).sub(pt(2, r, nn)).sub(pt(3, r, nn)); for (const c of [0, 1]) volume += e1.dot(nn.fromArray(N, (r * nc + c) * 3)) * 100; }
-    else if (own[nc * (nr >> 1) + 1] && g.part === Part.DRAPE) {
+    else if (own[nc * (nr >> 1) + 1] && (g.part === Part.DRAPE || g.apart)) {
       // a sheet says itself which way it faces: see whether its columns and rows agree
       for (let r = 1; r < nr - 1; r++) for (let c = 1; c < nc - 1; c++) { const k = (r * nc + c) * 3; pt(c + 1, r, e1).sub(pt(c - 1, r, nn)); pt(c, r + 1, e2).sub(pt(c, r - 1, nn)); volume += e2.cross(e1).dot(nn.fromArray(N, k)); }
     } else {
@@ -324,12 +332,13 @@ export class Shapes {
     return volume < 0;
   }
 
-  private level(level: number, sparse: 0 | 1 | 2 = 0): THREE.BufferGeometry {
+  private level(level: number, sparse: 0 | 1 | 2 = 0, apart = false): THREE.BufferGeometry {
     const at: number[] = [], index: number[] = [], last: number[] = [];
     // heads are not among the shapes but have a texture of their own (person-kit.ts): `at` says where in it, and whether skin, eye, lash, glasses or beard
     const { index: heads, eye, lash, glass, bristle, half } = this.kit, used = new Map<number, number>();
-    for (const i of heads[sparse > 1 ? 3 : level]) { if (sparse && i % half >= bristle) continue; let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
+    if (!apart) for (const i of heads[sparse > 1 ? 3 : level]) { if (sparse && i % half >= bristle) continue; let v = used.get(i); if (v === undefined) { used.set(i, (v = used.size)); const k = i % half; at.push(i * HEAD_TEXELS, k < eye ? 0 : k < lash ? 1 : k < glass ? 2 : k < bristle ? 3 : 4, Set.HEAD, k < eye ? Part.HEAD : Part.EYE); } index.push(v); }
     grids.forEach((g, gi) => {
+      if (g.apart ? !this.robed : apart) return;
       if (g.mesh) {
         const l = sparse > 1 ? g.mesh[2] ?? g.mesh[0] : level < 2 ? g.mesh[level] : undefined;
         if (!l) return;
@@ -338,7 +347,7 @@ export class Shapes {
         return;
       }
       const step = sparse && g.part !== Part.TOP && g.part !== Part.SLEEVE && g.part !== Part.COLLAR ? 2 : 1;
-      const L = level === 1 ? g.mid : level === 2 ? g.far : !g.near ? undefined : sparse > 1 ? lighter(g) : { cols: every(step, g.cols), rows: every(step, g.rows) };
+      const L = level === 1 ? g.mid : level === 2 ? g.far : !g.near && !apart ? undefined : sparse > 1 ? lighter(g) : { cols: every(step, g.cols), rows: every(step, g.rows) };
       if (!L) return;
       const v0 = at.length / 4, nc = L.cols.length;
       for (const r of L.rows) for (const c of L.cols) at.push(this.base[g.set] + (this.first[gi] + r * (g.cols + 1) + c) * TEXELS, this.count[g.set] * TEXELS, g.set, g.part);

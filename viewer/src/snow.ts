@@ -5,6 +5,7 @@
 //
 // A material says what it is by `userData.snow`: 'open' (land), 'paved', 'road', 'twigs', or false for what no snow stays on (people, water,
 // glass, screens). Nothing said is 'things': roofs, cars, walls, rocks.
+// `userData.flat`: lies in a street like the cover of a drain, and is not seen once it is under snow.
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, float, floor, fract, int, ivec2, length, max, mix, normalView, normalWorld, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, sin, smoothstep, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
@@ -74,6 +75,9 @@ function lay(m: THREE.MeshStandardNodeMaterial, kind: Lies): N {
   const steps = smoothstep(0.42, 0.62, n2.g.mul(0.6).add(n1.r.mul(0.4))), trod = kind === 'road' ? float(0.62).sub(c.mul(0.42)).add(wheels.mul(0.45)).add(steps.mul(0.12)) : kind === 'paved' ? steps.mul(0.44).mul(oneMinus(c.mul(0.45))).add(n1.g.mul(0.12)) : float(0);
   const white = mix(WHITE, SLUSH, trod.mul(n2.b.mul(0.5).add(0.6)).clamp(0, 1)).mul(n2.r.sub(0.5).mul(0.06).add(1)).toVar();
   if (foot) white.mulAssign(oneMinus(foot.z.mul(n1.g.mul(0.16))));
+  // what is laid over something else, as paint on a road, is gone under it: the snow is on what lies below
+  if (m.transparent) diffuseColor.a.mulAssign(oneMinus(k));
+  if (m.userData.flat) (k.greaterThan(0.5) as N).discard();
   diffuseColor.rgb.assign(mix(diffuseColor.rgb, white, k));
   metalness.assign(metalness.mul(oneMinus(k)));
   diffuseContribution.assign(diffuseColor.rgb.mul(oneMinus(metalness)));

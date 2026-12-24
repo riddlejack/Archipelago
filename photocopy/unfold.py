@@ -610,14 +610,15 @@ def gone(u: dict, trees: np.ndarray, surveyed: bool, old: bool = False) -> np.nd
         out[near] |= (inside.sum(1) >= 3) & (through.sum(1) > 0.6 * inside.sum(1))
         out[near] |= (inside[:, :3].sum(1) >= 1) & (inside.sum(1) >= 6) & (through[:, :3] == inside[:, :3]).all(1)  # nothing where its stem should be
         # one whose boughs would reach in from beside the lens, where the photo sees past them
-        beside = np.flatnonzero(away[near] < np.minimum(T[:, 4] * 1.5 + 1, 9))
+        close = away[near] < np.minimum(T[:, 4] * 1.5 + 1, 9)
+        beside = np.flatnonzero(close | (old & (away[near] < np.minimum(T[:, 4] * 2.2 + 3, 12))))
         if len(beside):
             t = T[beside]
             P = np.stack([t[:, None, 0] + 1.35 * ball[:, 0] * t[:, None, 4], t[:, None, 1] + ball[:, 1] * t[:, None, 3], t[:, None, 2] + 1.35 * ball[:, 2] * t[:, None, 4]], -1)
             reach, over = (v.reshape(P.shape[:2]).sum(1) for v in seen_through(u, P.reshape(-1, 3)))
             out[near[beside]] |= (over >= 1) & (over > 0.6 * reach)
             if old:  # nobody sets a tripod up inside a thicket
-                out[near[beside]] = True
+                out[near[close]] = True
         # a tall one a few steps off fills the frame with a short length of itself, and every point above falls outside: look all the way up it
         tall = np.flatnonzero(away[near] < (60 if old else 25))
         if len(tall):
@@ -771,11 +772,11 @@ def _before(u: dict, T: np.ndarray) -> np.ndarray:
     return on.reshape(-1, 8).all(1) & (T[:, 3] > 6)
 
 
-def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0) -> np.ndarray:
+def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0, share: np.ndarray | None = None) -> np.ndarray:
     """The trees an old photo shows where none stand now: rows like those of `trees`, each the twin of one that still grows near by, and as
-    tall as the photo leaves room for."""
+    tall as the photo leaves room for. Those that still grow had this `share` of their height then, and among them no twin overtops the wood."""
     from . import surface
-    c = u["camera"]
+    c, grown = u["camera"], share
     none = trees[:0]
     if u.get("wet") is None or len(trees) < 50:
         return none
@@ -823,6 +824,12 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     share, lost = as_they_were(u, new, np.zeros(len(new), bool))
     new[:, 4] *= slim(share, new[:, 3], new[:, 4])
     new[:, 3] *= share
+    if grown is not None and len(new):
+        was = trees[:, 3] * grown
+        near, n = cKDTree(trees[:, [0, 2]]).query(new[:, [0, 2]], 40)
+        top = np.quantile(was[n], .92, axis=1) * rng.uniform(.7, 1.1, len(new))
+        k = np.where(near[:, 9] < 400, np.minimum(1, top / new[:, 3]), 1)  # (with no wood about it, nobody knows)
+        new[:, 3:5] *= k[:, None]
     return new[~lost & (new[:, 3] > 2)]
 
 

@@ -2,7 +2,7 @@
 import { ACTS, Pose, type Act } from '../src/person-acts';
 
 const out: Record<string, unknown> = {};
-for (const name of ['sitFold', 'sitKnees'] as Act[]) {
+for (const name of ['sitLap', 'sitRest'] as Act[]) {
   const p = new Pose(false);
   ACTS[name].make(p, 0);
   out[name] = { q: p.q.map((q) => [q.x, q.y, q.z, q.w]), p: p.p.map((v) => [v.x, v.y, v.z]), j: p.j.map((v) => [v.x, v.y, v.z]) };
