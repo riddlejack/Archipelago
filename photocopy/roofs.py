@@ -237,7 +237,7 @@ def measured(poly, x, z, y, cell: float, floor: float) -> list[Block]:
                 c = b.centroid
                 W, kind = [(0, 0, max(floor + 2.2, float(np.min([a * c.x + d * c.y + k for a, d, k in W]))))], FLAT
             blocks.append(Block(b.simplify(0.05), W, kind))
-    blocks = _whole(_hipped(blocks, x, z, y), x, z, y)
+    blocks = _whole(_hipped(_crested(blocks, x, z, y), x, z, y), x, z, y)
     return blocks + _standing(blocks, x, z, y, u, v, ang, cell)
 
 
@@ -245,6 +245,19 @@ def _one(a, b):
     """The outline of two that lie side by side, or None if they make no single one."""
     both = a.buffer(.06, join_style="mitre").union(b.buffer(.06, join_style="mitre")).buffer(-.06, join_style="mitre")
     return both.simplify(.08) if both.geom_type == "Polygon" and not both.is_empty and not both.interiors else None
+
+
+def _again(planes, x, z, y):
+    """The slopes of a roof laid anew through all that the laser saw of it, each still as steep as it was: old timbers give by a hand from end to end,
+    but nobody's roof is in steps for that."""
+    P = np.array(planes, float)
+    for _ in range(3):
+        at = P[:, :1] * x + P[:, 1:2] * z + P[:, 2:]
+        which = at.argmin(0)
+        for i in range(len(P)):
+            if (k := which == i).sum() > 4:
+                P[i, 2] += float(np.median(y[k] - at[i, k]))
+    return [tuple(map(float, p)) for p in P]
 
 
 def _hipped(blocks: list[Block], x, z, y) -> list[Block]:
@@ -265,15 +278,40 @@ def _hipped(blocks: list[Block], x, z, y) -> list[Block]:
                 for q in b.planes:  # (a slope that both have is one)
                     if all(math.hypot(q[0] - p[0], q[1] - p[1]) > .12 for p in planes):
                         planes.append(q)
-                c = Block(a.poly, planes, HIP if len(planes) > 2 else GABLE if len(planes) > 1 else SHED)
+                kind = HIP if len(planes) > 2 else GABLE if len(planes) > 1 else SHED
+                same = len(planes) == max(len(a.planes), len(b.planes))  # nothing but one roof's own slopes, a hand higher here than there
+                c = Block(a.poly, _again(planes, x[m | n], z[m | n], y[m | n]) if same else planes, kind)
                 worse = [_cost(y[k] - c.top(x[k], z[k])) - _cost(y[k] - own.top(x[k], z[k])) for own, k in ((a, m), (b, n))]
-                if max(worse) < .07 and (best is None or sum(worse) < best[0]) and (whole := _one(a.poly, b.poly)) is not None:
-                    best = (sum(worse), a, b, Block(whole, planes, c.kind), m | n)
+                if max(worse) < (.16 if same else .07) and (best is None or sum(worse) < best[0]) and (whole := _one(a.poly, b.poly)) is not None:
+                    best = (sum(worse), a, b, Block(whole, c.planes, c.kind), m | n)
         if best is None:
             return blocks
         _, a, b, c, m = best
         blocks = [q for q in blocks if q is not a and q is not b] + [c]
         seen[id(c)] = m
+
+
+def _crested(blocks: list[Block], x, z, y) -> list[Block]:
+    """Two slopes that lean on each other, with a narrow strip left between them where the laser saw a worn ridge: one roof, with one ridge."""
+    blocks = list(blocks)
+    for s in sorted(blocks, key=lambda b: b.poly.area):
+        c = np.asarray(s.poly.minimum_rotated_rectangle.exterior.coords)[:3]
+        if s.kind not in (FLAT, SHED) or min(np.hypot(*np.diff(c, axis=0).T)) > 3.5:
+            continue
+        by = [b for b in blocks if b is not s and b.kind == SHED and b.poly.area > s.poly.area and b.poly.buffer(.15).intersection(s.poly.exterior).length > .7 * max(np.hypot(*np.diff(c, axis=0).T))]
+        for a, b in ((a, b) for i, a in enumerate(by) for b in by[i + 1:]):
+            p, q = a.planes[0], b.planes[0]
+            if p[0] * q[0] + p[1] * q[1] > -.8 * math.hypot(*p[:2]) * math.hypot(*q[:2]):
+                continue  # they don't face away from each other
+            m = [shapely.contains_xy(k.poly, x, z) for k in (a, s, b)]
+            if min(k.sum() for k in m) < 6 or (half := _one(a.poly, s.poly)) is None or (whole := _one(half, b.poly)) is None:
+                continue
+            every = m[0] | m[1] | m[2]
+            roof = Block(whole, _again([p, q], x[every], z[every], y[every]), GABLE)
+            if all(_cost(y[k] - roof.top(x[k], z[k])) < _cost(y[k] - own.top(x[k], z[k])) + more for own, k, more in zip((a, s, b), m, (.12, .3, .12))):
+                blocks = [k for k in blocks if k is not a and k is not b and k is not s] + [roof]
+                break
+    return blocks
 
 
 def _whole(blocks: list[Block], x, z, y) -> list[Block]:
