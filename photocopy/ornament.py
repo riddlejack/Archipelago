@@ -1059,7 +1059,7 @@ def drum(M, c, r, y0, y1, windows=8, fine=True, columns=False, arch=2, start=0.0
         d = (math.sin(a), -math.cos(a))
         rr = r * (math.cos(math.pi / sides) if sides and sides == windows else math.cos(math.pi / n) if not sides else math.cos(math.pi / n))
         p = (c[0] + math.cos(a) * rr, c[1] + math.sin(a) * rr)
-        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
+        opening(M, p, d, 0, t, y0 + h * 0.18, y0 + h * 0.18 + min(h * 0.66, t * 3.2), arch, GLASS, frame=t * 0.16 + 0.04, fine=fine, proud=0.12, o=0.02)
         if columns:
             for e in (-0.5,) if r < 8 else (-0.62, -0.38):
                 b = a + e * TAU / windows
