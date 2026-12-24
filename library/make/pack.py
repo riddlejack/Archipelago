@@ -327,7 +327,7 @@ def clad(sp: dict) -> dict:
     """What its trunk wears: a bark, its colours, and where another colour takes over higher up (`upper`, a height below nought where its edge is level and sharp)."""
     lin = lambda h: [round(float(v), 4) for v in leaves.linear(h)]
     up = sp.get("upper")
-    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch", "broad") if k in sp} | (dict(fruit=True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"] * (-1 if up.get("level") else 1)]) if up else {})
+    return dict(bark=[lin(sp["bark"][0]), lin(sp["bark"][1])], scan=scan(sp), flute=sp.get("flute", .03)) | {k: sp[k] for k in ("slim", "stretch", "broad") if k in sp} | (dict(fruit="truss" if sp["flower"].get("many", 1) > 1 else True) if sp.get("flower", {}).get("ball") else {}) | (dict(upper=[*lin(up["colour"]), up["above"] * (-1 if up.get("level") else 1)]) if up else {})
 
 
 def reshape(ident: str, sp: dict) -> dict:
