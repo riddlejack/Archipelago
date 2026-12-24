@@ -11,6 +11,7 @@ import { Frame } from './frame';
 import { COBBLE, EARTHEN, LAWNS, PAVING, bared, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
+import { centre } from './centre';
 import { infill } from './infill';
 import { embank, embankAfield } from './quays';
 import type { Lend } from './helper';
@@ -275,6 +276,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   Object.assign(files, wet.files); mark('water');
   step({ part: 'water', done: 1, say: wet.line });
   step({ part: 'roads', done: 0.1 });
+  centre(plot); // (before anything is laid beside a street)
   const unseen = infill(plot);
   plot.yards = yards(plot);
   plot.shore = wet.shore;

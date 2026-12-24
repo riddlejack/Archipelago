@@ -41,7 +41,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   }
   // (and what lies far from every street, squares the map has no outline of: as they are paved there)
   const open = made.length, foot = habit.foot.filter((q) => q[0] !== TAR), OPEN = 260;
-  way.push(way[0] ?? 0); made.push([foot.length ? pick(foot, 0.5) : BLOCKS, ...habit.tint[0] as [number, number, number]]);
+  way.push(way[0] ?? 0); made.push(habit.rough ? plain(0, habit, true) : [foot.length ? pick(foot, 0.5) : BLOCKS, ...habit.tint[0] as [number, number, number]]);
   // (all of an old town's open ground lies one way, or its courses would break along a jagged line where one street's part meets the next one's)
   if (habit.one) {
     let u = 0, v = 0;
