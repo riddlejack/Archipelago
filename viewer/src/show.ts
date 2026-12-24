@@ -45,6 +45,8 @@ export class Show {
     this.ms = app.now?.ms ?? this.taken;
     this.rig = new Rig(app.camera, app.renderer.domElement, app.terrain);
     this.rig.floor = (x, z, by) => app.street.footing(x, z, by);
+    this.rig.depth = (x, z, y) => app.water?.deep(x, z, y) ?? 0;
+    this.rig.room = (x, z) => !app.street.plan?.solid(x, z) && !this.ride.wood(x, z);
     let warned = -1e9;
     this.rig.onEdge = () => { const t = performance.now(); if (t - warned > 9000) { warned = t; this.ui.say('That\u2019s the edge. Press F to fly', 3200); } };
     this.rig.still = calm;
@@ -325,7 +327,7 @@ export class Show {
     const id = this.run, a = this.app, was = a.photo.fade.value;
     this.ui.current(null, v);
     if (was && !this.stick) void this.animate(0.6, (k) => { if (this.run === id) a.photo.fade.value = was * (1 - k); });
-    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 }, 'walk', seconds);
+    await this.rig.fly({ position: [v.x, Math.max(v.y, a.street.footing(v.x, v.z, a.terrain.height(v.x, v.z)) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: v.lens ?? 48 }, 'walk', seconds);
     if (this.run !== id) return false;
     this.ui.say(v.name);
     return true;
@@ -398,19 +400,27 @@ export class Show {
       void this.rig.fly({ position: [x, Math.max(p.position[1], this.app.terrain.height(x, z)) + up, z], yaw: p.yaw, pitch: -24, roll: 0, vfov: 48 }, 'air', 2);
     } else {
       this.leave();
-      const f = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
-      if (this.rig.mode === 'air') void this.rig.fly({ position: [f.x, this.app.terrain.height(f.x, f.z) + 1.65, f.z], yaw: this.rig.yaw, pitch: 0, roll: 0, vfov: 60 }, 'walk', 2);
-      else this.rig.setMode('walk');
+      if (this.rig.mode === 'air') this.rig.comeDown(this.rig.focus);
+      else this.rig.setOff(true);
     }
   }
 
   private mounting = false;
+  /** a ride was asked for in flight */
+  private awaited = false;
   /** Get on a bicycle, or whatever two wheels most people ride here, on the nearest street. */
   async mountUp(led = false): Promise<void> {
-    if (this.rig.flying || this.ride.on) return;
+    if (this.ride.on || this.awaited) return;
+    if (this.rig.flying) { // a place begins with a long flight, and whoever asks for a ride meanwhile gets it on landing
+      this.awaited = true;
+      this.ui.say('You ride as soon as you land');
+      for (let i = 0; i < 100 && this.rig.flying; i++) await new Promise((r) => setTimeout(r, 200));
+      this.awaited = false;
+      if (this.rig.flying || this.ride.on) return;
+    }
     this.leave();
     const id = this.run, from = this.rig.pose();
-    if (!(await this.ride.start()) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
+    if (!(await this.ride.start(undefined, led)) || this.run !== id) { this.ride.stop(); return this.ui.say('There is no room to ride here'); }
     this.ride.led = led;
     // where no photo holds the hour, the day goes by as one rides
     if (!this.chosen && !this.app.doc.photos.length) this.pass(true);
@@ -476,7 +486,7 @@ export class Show {
   private riding(code: string): boolean {
     const r = this.ride;
     if (code === 'KeyV') r.own = !r.own;
-    else if (code === 'KeyG') { r.led = !r.led; this.ui.say(r.led ? 'Hands off. Steer to take over' : 'Yours to steer'); }
+    else if (code === 'KeyG') { r.led = !r.led && r.leads; this.ui.say(r.led ? 'Hands off. Steer to take over' : r.leads ? 'Yours to steer' : 'No way on from here'); }
     else if (code === 'KeyB') this.sound.bell();
     else return code === 'Space';
     return true;

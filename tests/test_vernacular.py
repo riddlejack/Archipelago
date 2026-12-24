@@ -21,7 +21,7 @@ def test_every_region_names_houses_that_exist():
 
 @pytest.mark.parametrize("cc, lat, lon, name", [
     ("NO", 67.93, 13.09, "the coast of northern Norway"), ("NO", 59.91, 10.75, "Oslo and Trondheim"), ("NO", 61.0, 9.0, None), ("IT", 44.107, 9.727, "the Ligurian coast"), ("IT", 45.485, 12.417, "Burano"), ("IT", 45.434, 12.339, "Venice"),
-    ("IT", 41.89, 12.49, None), ("IT", 40.85, 14.27, "the towns of Italy's south"), ("RU", 69.35, 88.20, "the towns of the Russian north"), ("RU", 43.115, 131.88, "the Russian Far East"), ("RO", 44.43, 26.10, "the towns of Romania"),
+    ("IT", 41.89, 12.49, "Rome"), ("IT", 45.47, 9.19, None), ("DE", 50.113, 8.682, "the German cities built anew"), ("DE", 49.89, 10.89, "the half timbered towns of Germany"), ("IT", 40.85, 14.27, "the towns of Italy's south"), ("RU", 69.35, 88.20, "the towns of the Russian north"), ("RU", 43.115, 131.88, "the Russian Far East"), ("RO", 44.43, 26.10, "the towns of Romania"),
     ("MX", 32.53, -117.04, "the dry north of Mexico"), ("MX", 17.06, -96.72, "the colonial towns of Mexico and Central America"), ("AR", -54.8, -68.3, "Patagonia"), ("AR", -34.6, -58.38, "the towns of the Plate"), ("CL", -27.15, -109.43, "Easter Island"),
     ("CA", 63.75, -68.52, "the Canadian Arctic"), ("CA", 60.72, -135.06, "the Yukon and the Northwest Territories"), ("AQ", -77.85, 166.67, "Antarctica"), ("FR", 45.76, 4.84, "the towns of France"), ("GB", 50.83, -1.70, "the brick and thatch of the south"), ("GB", 51.507, -.128, "central London"), ("GB", 51.545, -.115, "inner London"), ("GB", 51.4968, -.1545, "the stucco squares of London"), ("GB", 51.28, 1.08, "the Weald and the east"), ("GB", 51.93, -1.72, "the Cotswolds"), ("AT", 47.562, 13.649, "the Salzkammergut"),
     ("GE", 41.69, 44.807, "old Tbilisi"), ("MV", 4.1755, 73.509, "Male"), ("MV", 4.25, 73.4, "the atolls"), ("US", 29.93, -90.09, "New Orleans"), ("JP", 35.0, 135.77, "old Kyoto"), ("JP", 36.555, 136.644, "the snowy coast of Japan"), ("JP", 35.68, 139.7, None), ("AE", 25.08, 55.14, "the Gulf"),
@@ -344,3 +344,14 @@ def test_a_church_drawn_twice_is_not_as_high_as_its_spire():
     assert B._body(whole, parts[:1]) == parts[:1]  # nothing to tell it by
     block = [({"height": 20}, whole), ({"height": 19}, tower)]
     assert B._body(whole, block) == block
+
+
+def test_an_old_wharf_is_one_tall_block_of_brick():
+    long = shapely.box(0, 0, 40, 16)
+    p = {"id": "a", "class": "apartments", "names": {"primary": "Anchor Brewhouse"}}
+    q = v.works(p, long.area, "GB")
+    assert q["works"] and 5 <= q["num_floors"] <= 7
+    assert len(v.plots([(q, long, True, np.asarray(long.exterior.coords)[:-1])], v.local({"cc": "GB"}, 51.504, -.075), {})) == 1
+    assert v.of_works("GB").skin == v.of_works("US").skin == fa.BRICK
+    for other, area, cc in (({"names": {"primary": "Village Stores"}}, 640, "GB"), ({"names": {"primary": "Wharf Cottage"}}, 90, "GB"), ({"names": {"primary": "Canary Wharf Tower"}, "height": 235}, 3000, "GB"), ({"names": {"primary": "Old Brewery"}}, 640, "MA")):
+        assert "works" not in v.works({"id": "b", **other}, area, cc)

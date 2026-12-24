@@ -60,19 +60,30 @@ def mark(w, raw) -> int:
         if known := any(s is q for q in sure):  # Edinburgh's has a barracks, a hospital and a governor's house that touch nothing: the map has them down as sights
             first += [int(k) for k in tree.query(s, predicate="dwithin", distance=.75 * FAR) if free[k] and k not in done and raw[near[k]][0].get("subtype") in WINGS]
         ward, todo = set(first), list(first)
+        # in the thick of a town whatever leans on it is the neighbours' unless the map says otherwise: Vernazza's fishermen had a castle of twelve houses
+        crowd = len(tree.query(s, predicate="dwithin", distance=100)) >= 40
+        own = lambda k: not crowd or raw[near[k]][0].get("class") in FREE[1:] or _called(raw[near[k]][0].get("name") or "", w.place.get("cc") or "") or _towered(raw[near[k]][0], G[k])
+        if crowd and any(own(k) for k in first):
+            first = [k for k in first if own(k)]
+            ward, todo = set(first), list(first)
         while todo:
             for k in next_[todo.pop()]:
-                if int(k) not in ward and free[k] and G[k].distance(s) < FAR:
+                if int(k) not in ward and free[k] and own(k) and G[k].distance(s) < FAR:
                     ward.add(int(k))
                     todo.append(int(k))
         # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
         if len(ward) > 60 or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
+        if known and len(ward) > 3:  # nobody has a town house inside a fortress: what stands among its ranges and is called nothing else is the garrison's
+            court = shapely.concave_hull(shapely.union_all([G[k] for k in ward]), ratio=.5)
+            ward |= {int(k) for k in tree.query(court, predicate="intersects") if free[k] and k not in done and G[k].area > 60 and raw[near[k]][0].get("name") is None and court.contains(G[k].centroid)}
         done |= ward
         coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
         for k in ward:
             p, *rest = raw[near[k]]
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
+            if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
+                p["height"] = round(6 * math.sqrt(G[k].area), 1)
             if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
                 p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
             if p.get("parts"):
@@ -146,6 +157,25 @@ def buttresses(M, p, d, L: float, n: int, foot: float, top: float) -> None:
             M.face([(a, y, b) for (a, b), y in ((A[0], y1), (A[1], y1), (B[0], y1 + deep * 1.1), (B[1], y1 + deep * 1.1))], (out[0] * .74, .67, out[1] * .74), BLANK)
 
 
+RAILWAY = re.compile(r"ch[âa]teau (frontenac|laurier|lake louise)|banff springs|\bempress\b|\bfort garry\b|\bbessborough\b|hotel macdonald|\bplace viger\b|ch[âa]teau montebello|\bdigby pines\b", re.I)
+
+
+def railway(w, raw) -> int:
+    """Canada's railways built their hotels as castles on the Loire: brick over a stone foot, steep roofs of green copper, gabled windows in them, turrets."""
+    if w.place.get("cc") != "CA":
+        return 0
+    near = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and RAILWAY.search(f.name or "") and f.props.get("basic_category") in ("hotel", "accommodation", "lodging", "resort", "historic_site", "landmark", None)]
+    n = 0
+    for i, (p, g, close, *rest) in enumerate(raw):
+        if close and g.area > 700 and p.get("class") not in ("church", "parking", "garage") and (RAILWAY.search(p.get("name") or "") or p.get("name") is None and any(g.distance(q) < 1 for q in near)):
+            own = {k: v for k, v in p.items() if k not in ("facade_color", "facade_material", "roof_color", "roof_material", "castle")}
+            if own.get("parts"):
+                own["parts"] = [({**{k: v for k, v in q.items() if k not in ("facade_color", "facade_material", "roof_color", "roof_material")}, "railway": True}, b) for q, b in own["parts"]]
+            raw[i] = ({**own, "railway": True}, g, close, *rest)
+            n += 1
+    return n
+
+
 def on_walls(w, raw) -> int:
     """The towers in a town's wall look along it: they stand 2 or 3 m above it, and not as high as a tower that stands alone."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
@@ -154,19 +184,19 @@ def on_walls(w, raw) -> int:
         return 0
     tree, forts, n = shapely.STRtree(walls), shapely.STRtree(strong), 0
     for i, (p, g, near, *rest) in enumerate(raw):
-        if not near or p.get("height") or p.get("num_floors") or p.get("parts") or not 12 < g.area < 500 or not len(tree.query(g, predicate="dwithin", distance=1.5)):
+        if not near or p.get("height") or p.get("num_floors") or any(q.get("height") for q, _ in p.get("parts") or ()) or not 12 < g.area < 500 or not len(tree.query(g, predicate="dwithin", distance=1.5)):
             continue
         same = any(strong[k].intersection(g).area > .5 * g.area for k in forts.query(g, predicate="intersects"))
         if same or p.get("class") is None and p.get("subtype") is None and TOWER.search(p.get("name") or ""):
-            raw[i] = ({**p, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
+            raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts")}, "rampart": True, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
             n += 1
     return n
 
 
 def old_town(w, raw) -> int:
-    """Within a town's wall nobody may put panels on a roof."""
+    """Within a town's wall nobody may put panels on a roof, or build in another way than the neighbours."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "city_wall"]
-    if sum(q.length for q in walls) < 400:
+    if not 400 < sum(q.length for q in walls) < 9000:  # (a wall as long as Xi'an's has a city of today within it)
         return 0
     rim, n = shapely.concave_hull(shapely.union_all(walls), ratio=.3).buffer(5), 0
     for i, (p, g, near, *rest) in enumerate(raw):
@@ -176,10 +206,58 @@ def old_town(w, raw) -> int:
     return n
 
 
+DROP, REACH, STEP = 4.0, 34.0, 3.0  # metres: how far the ground has to fall in eight for an edge, how far from the houses it is looked for, and between two posts
+
+
+def enceinte(w, raw) -> list:
+    """A castle on a crag is closed all round: one wall along the edge of the rock, its top a walk that steps down with the ground, a turret where it turns.
+
+    The map has a piece of it here and there, or none. The edge is where the survey's ground falls away. Gives back (line, heights along it, turrets); on level
+    ground nothing, since there it may as well have had a moat, or a village at its door."""
+    ward = [g for p, g, near, *_ in raw if near and p.get("castle") and not p.get("guns")]
+    if len(ward) < 4:
+        return []
+    out, G = [], shapely.union_all([g.buffer(24) for g in ward])
+    for blob in getattr(G, "geoms", [G]):
+        own = [g for g in ward if g.intersects(blob)]
+        hull = shapely.concave_hull(shapely.union_all(own), ratio=.45).buffer(9).buffer(-5)
+        if len(own) < 4 or hull.geom_type != "Polygon" or hull.area < 5000 or not bool(w.grids[0].contains(hull.centroid.x, hull.centroid.y, 40)):
+            continue
+        ring = shapely.geometry.polygon.orient(shapely.Polygon(hull.exterior), 1.0).exterior
+        n = max(24, int(ring.length / STEP))
+        p = np.array([ring.interpolate(k / n, normalized=True).coords[0] for k in range(n)])
+        t = np.roll(p, -2, 0) - np.roll(p, 2, 0)
+        t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+        o = np.column_stack([t[:, 1], -t[:, 0]])
+        d = np.arange(0, REACH + 9)
+        h = w.height((p[:, :1] + o[:, :1] * d).ravel(), (p[:, 1:] + o[:, 1:] * d).ravel()).reshape(n, -1)
+        fall = h[:, :-8] - h[:, 8:]
+        edge = fall > DROP
+        if edge.any(1).mean() < .5:  # no crag
+            continue
+        at = np.where(edge.any(1), edge.argmax(1), 0).astype(float)
+        for _ in range(3):  # a wall runs straight past a notch in the rock and never out over the drop
+            at = np.minimum(at, np.median([np.roll(at, k) for k in range(-3, 4)], 0) + 1)
+        at = np.mean([np.roll(at, k) for k in range(-2, 3)], 0)
+        q = shapely.Polygon(p + o * at[:, None]).buffer(0)
+        q = max(getattr(q, "geoms", [q]), key=lambda g: g.area).simplify(1.6)
+        xy = np.asarray(q.exterior.coords)[:-1]
+        turn = lambda i: math.degrees(abs((math.atan2(*(xy[(i + 1) % len(xy)] - xy[i])[::-1]) - math.atan2(*(xy[i] - xy[i - 1])[::-1]) + math.pi) % math.tau - math.pi))
+        posts, last = [], None
+        for i in range(len(xy)):
+            if turn(i) > 38 and (last is None or np.hypot(*(xy[i] - last)) > 26):
+                posts.append(xy[i])
+                last = xy[i]
+        out.append((q.exterior, posts))
+    return out
+
+
 def asked(w) -> list:
     """The outlines of the castle whose own place was given, or nothing."""
     here, near, cc = shapely.Point(0, 0), w.data["near"], w.place.get("cc") or ""
     walls = [f for f in near.get("building", []) if f.geom.area > 25 and f.props.get("class") in FREE and f.props.get("subtype") in SORTS and f.geom.distance(here) < 130]
+    if any(f.geom.distance(here) < 2 and f.geom.area > 150 and f.props.get("class") not in (*FREE, "church", "cathedral", "mosque", "monastery") for f in near.get("building", [])):  # the Château Frontenac is a hotel, whatever it is called
+        return []
     named = any(f.geom.distance(here) < 30 and (f.props.get("class") == "castle" or _called(f.name or "", cc)) for f in walls)
     named = named or any(f.geom.distance(here) < 60 and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", cc) for f in near.get("place", []))
     return walls if named and sum(f.geom.area for f in walls) > 400 else []

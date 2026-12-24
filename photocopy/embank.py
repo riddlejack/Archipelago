@@ -785,6 +785,39 @@ def standing(w) -> list[np.ndarray]:
     return [np.asarray(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1] + list(w.data.get("faced") or [])
 
 
+def brinks(w, streets: list[tuple], wide: float = 5.0, most: float = 2.0) -> list:
+    """What lies between a street for walking and the wall or the railing that keeps people from falling off it belongs to the street: it is as level, and is paved. A survey has it
+    as a ridge of spoil with a railing on it. `streets` are (its line, metres from its middle to its side); gives the outlines of those strips."""
+    g, y = w.grids[0], w.ground[0]
+    held = [shapely.LineString(ln).buffer(.4) for ln in standing(w)]
+    held += [f.geom.buffer(.3) for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("guard_rail", "handrail", "fence", "wall", "retaining_wall") and f.geom.geom_type == "LineString"]
+    lines = [q.buffer(reach, cap_style="flat") for q, reach in streets]
+    if not held or not lines:
+        return []
+    way, edge = (surface.rasterize([(q, 1) for q in shapes], g, all_touched=True) > 0 for shapes in (lines, held))
+    n = round(wide / 2 / g.cell)
+    room = np.pad(way | edge, n)
+    near = ndimage.distance_transform_edt(ndimage.distance_transform_edt(~room) <= n) > n  # (closed by a disk: what is no wider than `wide` between the two)
+    strip = near[n:-n, n:-n] & ~way & (ndimage.distance_transform_edt(~edge) * g.cell < wide)
+    strip &= surface.rasterize([(f.geom.buffer(.5), 1) for f in w.data["near"].get("building", [])], g) == 0
+    far, (i, j) = ndimage.distance_transform_edt(~way, return_indices=True)
+    on = way.astype(np.float32)  # (the street's own height, without what lies beside it)
+    more = (ndimage.gaussian_filter(y * on, 1 / g.cell) / np.maximum(ndimage.gaussian_filter(on, 1 / g.cell), 1e-3))[i, j] - y
+    strip &= (far * g.cell < wide) & (np.abs(more) < most)
+    strip = ndimage.binary_opening(strip | way, iterations=max(1, round(.8 / g.cell))) & strip
+    if not strip.any():
+        return []
+    w.ground[0] = (y + more * strip).astype(y.dtype)
+    if fine := w.data.get("close"):
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(strip.astype(np.float32), *fine["grid"].centres()), 0, 1))
+    from rasterio.features import shapes
+    from rasterio.transform import Affine
+    at = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
+    out = [q for q in (shapely.geometry.shape(q) for q, v in shapes(strip.astype(np.uint8), mask=strip, transform=at) if v) if q.area > 2]
+    w.note("strips between a street and its wall", "inferred", "", f"{sum(q.area for q in out):,.0f} m² laid level with the street")
+    return out
+
+
 def below(w):
     """The cells at the foot of walls, or None where there are none."""
     k, g = w.data.get("ledges"), w.grids[0]

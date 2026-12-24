@@ -22,7 +22,9 @@ const M = await import(out);
 const doc = JSON.parse(readFileSync(join(dir, 'world.json'))), bin = (f) => { const z = readFileSync(join(dir, f)), way = M.wayOf(z), b = gunzipSync(z), raw = b.buffer.slice(b.byteOffset, b.byteOffset + b.length); return way ? M.unturn({ raw, way }) : raw; };
 const here = new Date(new Date(doc.time.utc).getTime() + doc.time.offset_h * 3.6e6), hour = args[2] !== undefined ? +args[2] : here.getUTCHours() + here.getUTCMinutes() / 60;
 const ring = doc.rings[0], n = ring.classes.n, cls = new Uint8Array(bin(ring.classes.file));
-const ground = { height: () => 0, classAt: (x, z) => { const i = Math.floor(((x - ring.cx + ring.half) / (2 * ring.half)) * n), j = Math.floor(((z - ring.cz + ring.half) / (2 * ring.half)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -1 : cls[j * n + i]; } };
+const hd = ring.height, hn = hd.n, hb = new Uint8Array(bin(hd.file)), high = new Uint16Array(hn * hn);
+for (let i = 0, v = 0; i < hn * hn; i++) { if (i % hn === 0) v = 0; high[i] = v = (v + (hb[i] << 8) + hb[hn * hn + i]) & 65535; } // (each row is told in steps)
+const ground = { height: (x, z) => { const k = (v) => Math.min(hn - 1.001, Math.max(0, ((v + ring.half) / (2 * ring.half)) * hn - 0.5)), u = k(x - ring.cx), v = k(z - ring.cz), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = (p, r) => high[r * hn + p]; return hd.min + (((q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b) / 65535) * (hd.max - hd.min); }, classAt: (x, z) => { const i = Math.floor(((x - ring.cx + ring.half) / (2 * ring.half)) * n), j = Math.floor(((z - ring.cz + ring.half) / (2 * ring.half)) * n); return i < 0 || j < 0 || i >= n || j >= n ? -1 : cls[j * n + i]; } };
 let b = null;
 if (doc.buildings) {
   const B = doc.buildings, nor = new Int8Array(bin(B.normal)), nk = new Int8Array(B.vertices * 4);
@@ -45,6 +47,11 @@ const T = new M.Traffic(roads, plan, hour, pick, { weekend: [0, 6].includes(here
 const km = (l) => (l.reduce((a, b) => a + b.len, 0) / 1000).toFixed(1), many = (l) => { const m = {}; for (const k of l) m[k] = (m[k] ?? 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${k}`).join(', ') || 'none'; };
 console.log(`${roads.roads.length} roads (${roads.roads.filter((r) => r.told).length} with their section told), ${roads.nodes.length} junctions (${many(roads.nodes.filter((q) => q.arms.length > 2 && !q.signal).map((q) => q.rule))}), ${roads.signals.length} sets of lights, ${km(roads.lanes)} km of lanes (${km(roads.lanes.filter((l) => l.driven))} driven; ${many(roads.lanes.map((l) => (l.pocket ? 'pockets' : l.shared === 1 ? 'shared' : l.shared ? 'by turns' : l.use)))}), ${roads.turns.length} turns, ${roads.crosses.length} crossings`);
 console.log(`hour ${hour.toFixed(1)}: ${T.cars.length} cars, ${T.riders.length} on two wheels, ${W.list.reduce((a, b) => a + b.size, 0)} walkers in ${W.list.length} parties on ${km(walks.walks)} km, ${W.standing.length} standing; ${slots.length} parked in ${full.length} places (${many(slots.map((s) => s.how))}); walks made: ${many(walks.walks.filter((w) => ['pavement', 'shoulder', 'gutter', 'jay'].includes(w.c)).map((w) => w.c))}`);
+
+for (const [i, v] of (doc.views ?? []).slice(0, 3).entries()) { // what stands and goes 10 to 60 m before each of the first views, in the picture
+  const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), seen = (q) => { const dx = q.x - v.x, dz = q.z - v.z, d = dx * ux + dz * uz; return d > 8 && d < 60 && Math.abs(dx * -uz + dz * ux) < 0.8 * d; };
+  console.log(`view ${i + 1}: driving ${many(T.cars.filter(seen).map((c) => c.kind))}; riding ${many(T.riders.filter(seen).map((c) => c.kind ?? 'rider'))}; parked ${many(slots.filter(seen).map((c) => c.kind ?? c.how))}; ${W.list.filter((q) => seen(q.lead ?? q)).reduce((n, q) => n + q.size, 0)} walking, ${W.standing.filter(seen).length} standing`);
+}
 
 { // where cabs are common, no five or so cars stand together without one
   const near = [...T.cars].sort((a, b) => a.x ** 2 + a.z ** 2 - b.x ** 2 - b.z ** 2), cabs = near.filter((c) => c.kind === 'taxi').length, k = Math.ceil(near.length / Math.max(cabs, 1)); let none = 0;

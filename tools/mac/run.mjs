@@ -4,8 +4,9 @@
 //   "size": "1920x1080", "samples": 24, "browsers": ["chrome", "webkit"]}. Only times are taken in WebKit, the engine of Safari.
 // "stops": in every stop of the page while it opens, which of its parts was at work, in any engine (that takes time itself, so not for timing).
 // "cold" (a draft): every visit as if it were the first. macOS and Chrome both keep the shaders they have made, and a second visit gains by the first;
-// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "work": the longest batches of work the card had.
+// on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street ("size": "1920x1080x24"). "hunt": {"view": 1, "spots": [[0.5, 0.3]]}: what covers that spot of the picture (0 to 1 from its left top). "work": the longest batches of work the card had.
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
+// "say": ["a.trimmings.letters.waiting"] with "opens" gives back what these come to twenty seconds after the place showed; `a` is window.photocopy.
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -496,6 +497,7 @@ async function fell(since) {
 
 /** Only whether it opens and goes on being drawn, for twenty seconds. "opened": the page is ready to draw; "there": the cover is off and a visitor sees the place. */
 async function opens(world, engine, query) {
+  const say = world.say ?? [];
   const since = Date.now(), t0 = performance.now(), { browser, page, trouble } = await open(`${home}/?world=/worlds/${world.name}/&join=off${query}`, true, LAPTOP, engine);
   let opened = null, there = null;
   try {
@@ -511,7 +513,8 @@ async function opens(world, engine, query) {
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
     const made = await within(20, page.evaluate(() => window.photocopy?.shaders?.made)).catch(() => null);
-    return { opened, there, made, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
+    const said = say.length ? await within(30, page.evaluate((all) => all.map((what) => { try { return new Function('a', `return ${what}`)(window.photocopy); } catch (e) { return String(e); } }), say)).catch((e) => String(e)) : undefined;
+    return { opened, there, said, made, card: c, work, failed: c?.lost ? 'the card was lost' : opened === null ? 'it did not open' : there === null ? 'the cover never came off' : undefined, trouble, fell: c?.lost || opened === null ? await fell(since) : undefined };
   } catch (e) { return { opened, failed: String(e).slice(0, 300), trouble }; } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
@@ -563,6 +566,36 @@ async function visit(place, engine) {
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    // what a visitor sees who goes down to a view: NAME-look-1.jpg and so on
+    for (const [i, n] of (place.looks ?? []).entries()) {
+      const url = await within(300, frame.evaluate(async ([n, size]) => {
+        const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);
+        if (!v) return null;
+        a.resize(w, h);
+        a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
+        return (await a.still(w, h, samples || 24)).toDataURL('image/jpeg', 0.93);
+      }, [n, place.size ?? '1920x1080x24'])).catch((e) => { trouble.push(`look ${n}: ${String(e).slice(0, 200)}`); return null; });
+      if (url) await writeFile(join(out, `${place.name}-look-${i + 1}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
+    }
+    // which thing it is that covers a spot of the picture: each is left out in turn, and named where the spot changes
+    if (place.hunt) {
+      const found = await within(400, frame.evaluate(async ({ view = 1, spots }) => {
+        const a = window.photocopy, v = a.doc.views[view - 1], W = 480, H = 270, all = [];
+        a.resize(W, H);
+        a.pose({ position: [v.x, Math.max(v.y, a.terrain.height(v.x, v.z) + 1.6), v.z], yaw: v.yaw, pitch: v.pitch, roll: 0, vfov: 48 });
+        const owners = new Map(Object.entries(a).flatMap(([k, x]) => (x?.group?.isObject3D ? [[x.group, k]] : [])));
+        const look = async () => { const g = (await a.still(W, H, 1)).getContext('2d'); return spots.map(([x, y]) => { const d = g.getImageData(Math.round(x * W) - 2, Math.round(y * H) - 2, 5, 5).data; let r = 0; for (let i = 0; i < d.length; i += 4) r += d[i] + 2 * d[i + 1] + 3 * d[i + 2]; return r / 25; }); };
+        const base = await look(), again = await look(), said = [`base ${base.map(Math.round)} again ${again.map(Math.round)}`];
+        const name = (o) => { let own = '', q = o; for (; q && !own; q = q.parent) own = owners.get(q) ?? ''; return `${own}/${o.name || o.parent?.name || o.type}/${o.material?.name || o.material?.type || ''}/${o.geometry?.instanceCount ?? o.count ?? ''}/${Object.keys(o.geometry?.attributes ?? {}).join('+')}`; };
+        const hidden = async (list) => { const base = await look(), was = list.map((o) => o.visible); list.forEach((o) => { o.visible = false; }); const now = await look(); list.forEach((o, i) => { o.visible = was[i]; }); return now.map((q, i) => Math.abs(q - base[i])); };
+        a.scene.traverse((o) => { if (o.isMesh && o.visible) all.push(o); });
+        // halves of halves, until it stands alone
+        const down = async (list, i, depth) => { if (!list.length) return; const d = (await hidden(list))[i]; if (d < 30) return; if (list.length === 1) { said.push(`spot ${i}: ${name(list[0])} changes ${Math.round(d)}`); return; } const m = list.length >> 1; await down(list.slice(0, m), i, depth + 1); await down(list.slice(m), i, depth + 1); };
+        for (let i = 0; i < spots.length; i++) await down(all, i, 0);
+        return said;
+      }, place.hunt)).catch((e) => [String(e).slice(0, 300)]);
+      trouble.push(...found); log(`${place.name}: ${found.join('; ')}`);
+    }
     const work = place.work ? await within(20, frame.evaluate(() => window.__card?.long)).catch(() => null) : undefined;
     if (place.brief) return { opened, there, stops, pipes, work, steps, trouble };
     return { opened, there, stops, pipes, work, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries, card: !!place.card }))), steps, trouble };

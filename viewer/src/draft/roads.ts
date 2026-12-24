@@ -115,12 +115,15 @@ export async function roads(plot: Plot): Promise<Roads> {
   // one that crosses a square is part of it
   const lost = new Set(low.filter((q) => { if (!stoneOf.has(q) || done.has(q)) return false; let n = 0; const L = q.line.length; for (let i = 0; i < 12; i++) if (onSquare(...q.line.at((L * (i + 0.5)) / 12))) n++; return n >= 5; }));
   const said = firm.filter((q) => q.kerbed && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v)));
-  setts(said, H, HALF, K);
+  // A lane nobody could pave from wall to wall is a drive, and tarred as one.
+  const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), tars = low.filter(tarry), met = new Filed<Way>(16);
+  for (const q of tars) if (q.kerbed) for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); met.put(q, x - 12, z - 12, x + 12, z + 12); }
+  setts(said, H, HALF, K, (x, z, dx, dz) => met.at(x, z).reduce((most, q) => { const n = q.line.near(x, z), [ux, uz] = q.line.way(n.s); return Math.abs(ux * dx + uz * dz) < 0.75 ? Math.max(most, q.half - n.d) : most; }, 0));
   joints(K, houses);
   const drive_ = drives(plot, plot.yards ?? {}, field, K, sq, HALF, H.high, inside);
 
-  // ---- the tar, and what is painted on it. A lane nobody could pave from wall to wall is a drive, and tarred as one.
-  const bare = new Set(said), tarry = (q: Way): boolean => !bare.has(q) && !loose(q.roads[0].r) && !(stoneOf.has(q) && (done.has(q) || lost.has(q) || [COBBLE, PAVING].includes(madeOf(q.roads[0].r)))), tars = low.filter(tarry), decked = [...tars, ...high];
+  // ---- the tar, and what is painted on it
+  const decked = [...tars, ...high];
   const points = (plot.map.infrastructure ?? []).filter((s) => s.kind === 1 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < HALF - 3), lights = points.filter((s) => s.props.class === 'traffic_signals' || words(s).crossing === 'traffic_signals').map((s): [number, number] => [s.p[0][0], s.p[0][1]]);
   const main = new Filed<Way>(16), marked = decked.filter((q) => !['service', 'unknown', 'living_street'].includes(q.cls));
   for (const q of marked) if (q.cls !== 'motorway') for (let s = 0; s <= q.line.length; s += 6) { const [x, z] = q.line.at(s); main.put(q, x - 7, z - 7, x + 7, z + 7); }

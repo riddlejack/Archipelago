@@ -18,6 +18,7 @@ people's work on one place together. What a file does to the look of a place is 
 
 from __future__ import annotations
 
+import difflib
 import json
 import math
 import os
@@ -97,7 +98,8 @@ def number(low: float, high: float, whole: bool = False):
 def among(*words):
     def f(v):
         if not isinstance(v, (str, bool)) or v not in words:
-            raise No("is one of: " + ", ".join(map(str, words)))
+            near = difflib.get_close_matches(v[:60], [q for q in words if isinstance(q, str)], 3) if isinstance(v, str) and len(words) > 16 else []  # only our own words are said, never the sender's
+            raise No((f"is none of ours; the nearest: {', '.join(near)}. It " if near else "") + "is one of: " + (_short(list(words)) if len(words) > 16 and any("." in str(q) for q in words) else ", ".join(map(str, words))))
         return v
     return f
 
@@ -264,7 +266,7 @@ def grammar() -> dict[str, tuple[dict, dict]]:
     entrance = lambda v: sided(number(0, 60, True))(v) if isinstance(v, dict) else among(*touches.SIDES)(v)
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": sided(metres(.8, 12)), "window": sided(several(metres(.2, 8), metres(.2, 8), metres(0, 4))),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak", "bow"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
-             "reveal": metres(.02, .6), "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "battlements": yes, "frieze": metres(0, 4),
+             "reveal": metres(.02, .6), "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "courses": lambda v: [number(2, 60, True)(k) for k in v] if isinstance(v, list) and 0 < len(v) < 5 else number(2, 60, True)(None), "battlements": yes, "frieze": metres(0, 4),
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": sided(among(True, False, "black", "rust", "trim")), "landing": sided(number(0, 60, True)), "entrance": entrance, "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
@@ -305,13 +307,13 @@ def _says(rule) -> str:
 def _short(names: list[str]) -> str:
     """house.wall, flats.wall as house|flats.wall"""
     rows: dict = {}
-    for n in names:
+    for n in [q for q in names if "." in q]:
         first, _, last = n.rpartition(".")
         rows.setdefault(last, []).append(first)
     out: dict = {}
     for last, first in rows.items():
         out.setdefault(tuple(first), []).append(last)
-    return ", ".join(f"{'|'.join(k)}.{'|'.join(v)}" for k, v in out.items())
+    return ", ".join([*(f"{'|'.join(k)}.{'|'.join(v)}" for k, v in out.items()), *(q for q in names if "." not in q)])
 
 
 def words(of: str) -> str:

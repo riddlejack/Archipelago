@@ -8,7 +8,9 @@ export interface Ground { height(x: number, z: number): number; classAt(x: numbe
 /** Is there a building over this spot? How built up is it around here, 0 to 1? How much shopfront? */
 export interface Built { solid(x: number, z: number): boolean; density(x: number, z: number): number; shops(x: number, z: number): number }
 
-export const ASPHALT = 3, PAVING = 4;
+export const ASPHALT = 3, PAVING = 4, COBBLE = 12;
+/** Laid in stone, large or small: what people walk on, and in an old town what the carriageway is laid in as well. */
+export const stony = (c: number): boolean => c === PAVING || c === COBBLE;
 export const CARRIAGE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'unknown']);
 /** What lies across a road, from left to right of the way its line runs: photocopy/lanes.py says what each use is. */
 export type Strip = [from: number, to: number, use: StripUse, way: -1 | 0 | 1];
@@ -65,7 +67,7 @@ export interface Road {
   /** its section; `told` where the world gives it, and the paint keeps to it */ strips: Strip[]; told: boolean;
   cycles: [Lane | null, Lane | null]; pockets: [Lane | null, Lane | null];
   /** how high it lies, step by step of its line */ y: Float32Array;
-  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** its wires lie under the ground */ buried: boolean; /** a drive to every house along it */ lawns: boolean; /** how full its kerb is by day for the shops along it */ trade: number; /** kinds that may not go along it */ barred: string[];
+  town: boolean; /** through open country, no town near */ open: boolean; /** nobody's but the people's at its end */ private: boolean; /** cars and riders on a hundred metres of it by day, 0 where nobody knows */ known: number; /** its wires lie under the ground */ buried: boolean; /** a drive to every house along it */ lawns: boolean; /** how full its kerb is by day for the shops along it */ trade: number; /** kinds that may not go along it */ barred: string[];
 }
 /** Where people cross a road. */
 export interface Cross { id: number; road: Road; s: number; node: Node | null; arm: Arm | null; /** walkers on it, waiting at it, cars holding it */ on: number; want: number; cars: number; patience: number; /** worked out from the streets, not drawn on the map */ made: boolean; /** nobody's crossing: where people run over between the cars, and cars owe them nothing until they are on it */ jay?: boolean; /** over the middle of a junction, between its arms: from here to there */ inner?: [x0: number, z0: number, x1: number, z1: number] }
@@ -371,7 +373,7 @@ export class Roads {
       }
       const m = along(line, line.len / 2, at0), town = Math.max(this.built.density(m.x, m.z), this.built.density(line.x[0], line.z[0]), this.built.density(line.x[line.n - 1], line.z[line.n - 1])) >= 0.02;
       const road: Road = { id: this.roads.length, c: e.c, w, drawn: e.w, walls, name: e.n, a: na.node.id, b: nb.node.id, line, lanes: [[], []], oneway: e.o, bays: [false, false], rank: RANK[e.c] ?? 0, deck: e.up,
-        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), lawns: e.src.some((i) => !!src[i].g), trade: Math.max(0, ...e.src.map((i) => src[i].s ?? 0)), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
+        src: e.src, strips: e.x ?? [], told: !!e.x, cycles: [null, null], pockets: [null, null], y: levels(e.p, e.y, line.n), town, open: e.src.every((i) => !!src[i].f), private: e.src.every((i) => !!src[i].v), buried: e.src.some((i) => !!src[i].u), lawns: e.src.some((i) => !!src[i].g), trade: Math.max(0, ...e.src.map((i) => src[i].s ?? 0)), known: Math.max(0, ...e.src.map((i) => src[i].k ?? 0)), barred: e.up ? this.decks.barred(m.x, m.z) : [] };
       this.roads.push(road);
       for (let s = 0; s <= line.len; s += 3) { along(line, s, at0); this.find.add(at0.x, at0.z, { road, s, x: at0.x, z: at0.z }); }
       for (const end of [0, 1] as const) {
@@ -566,9 +568,29 @@ export class Roads {
    *  two of those in a row could each fill up with cars that wait for the other. */
   private byTurns(): void {
     const close = this.roads.filter((r) => r.lanes[0][0]?.shared === 2), turns = new Set<Road>(), dead = (r: Road): boolean => [r.a, r.b].some((n) => this.nodes[n].arms.length === 1);
-    for (const r of [...close].sort((p, q) => +dead(q) - +dead(p) || p.id - q.id)) {
-      if (![r.a, r.b].some((n) => this.nodes[n].arms.some((a) => a.road !== r && turns.has(a.road)))) { turns.add(r); continue; }
-      this.close(r.lanes[hash(r.id, 7) < 0.5 ? 0 : 1][0]);
+    // (one way all along a street, whatever pieces it is in: if every piece had a way of its own nobody could drive through, and the whole quarter would be dead)
+    const list = [...close].sort((p, q) => +dead(q) - +dead(p) || p.id - q.id), done = new Set<Road>(), among = new Set(close), goes = new Map<Road, Lane>();
+    const on = (r: Road, n: number): Road | null => {
+      const own = this.nodes[n].arms.find((a) => a.road === r);
+      let best: Road | null = null, least = -0.75;
+      if (own) for (const a of this.nodes[n].arms) if (a.road !== r) { const d = a.dx * own.dx + a.dz * own.dz - (r.name && a.road.name === r.name ? 0.4 : 0); if (d < least) { least = d; best = a.road; } }
+      return best;
+    };
+    for (const first of list) for (const wait = [first]; wait.length;) {
+      const r = wait.pop()!;
+      if (done.has(r)) continue;
+      done.add(r);
+      const next = [r.a, r.b].map((n) => on(r, n));
+      const free = ![r.a, r.b].some((n) => this.nodes[n].arms.some((a) => a.road !== r && turns.has(a.road)));
+      {
+        let keep: Lane | undefined;
+        [r.a, r.b].forEach((n, e) => { const l = next[e] && goes.get(next[e]!); if (!keep && l) keep = [r.lanes[0][0], r.lanes[1][0]].find((q) => q && (q.node === this.nodes[n]) !== (l.node === this.nodes[n])); });
+        keep ??= r.lanes[hash(r.name ? [...r.name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7) : r.id, 7) < 0.5 ? 1 : 0][0];
+        goes.set(r, keep);
+        if (free) turns.add(r); // (by turns, though the street as a whole goes one way)
+        else this.close(r.lanes[keep.dir ? 0 : 1][0]);
+      }
+      for (const q of next) if (q && among.has(q) && !done.has(q)) wait.push(q);
     }
   }
   /** Take a lane out of the traffic. */

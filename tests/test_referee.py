@@ -5,6 +5,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 import pytest
 from PIL import Image
 from test_earth import PATH, good
@@ -434,3 +435,15 @@ def test_every_spot_that_is_touched_gets_a_view(world):
     views, unseen, _ = referee.stands(world, [*touches, {"thing": "Far away", "at": at(900, 0), "why": "x", "parts": tower}])
     assert unseen == [3] and {k for v in views for k in v["of"]} == {0, 1, 2} and len(views) <= referee.VIEWS
     assert all(len(v["at"]) == 6 for v in views)
+
+
+def test_facts_of_houses_are_judged_where_houses_stand(world, monkeypatch):
+    from photocopy import review
+    monkeypatch.setitem(world.data, "stands", [])  # the best views of a town may all look at its church
+    told = [{"fact": "house.wall_colour", "value": "yellow", "why": "x"}]
+    views, unseen, dim = referee.stands(world, told)
+    assert 1 <= len(views) <= 3 and not unseen and not dim
+    spots = [v["at"][:3:2] for v in views]
+    assert all(np.hypot(a[0] - b[0], a[1] - b[1]) > 40 for i, a in enumerate(spots) for b in spots[:i])
+    assert all(sum(s for k, s in review.seen(world, v["at"][0], v["at"][2], v["at"][1], v["at"][3], step=2.0).items() if k.startswith("house.")) > .02 for v in views)
+    assert [referee.line(v) for v in views] == [referee.line(v) for v in referee.stands(world, told)[0]]

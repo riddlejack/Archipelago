@@ -113,3 +113,18 @@ def test_a_bay_of_islands_is_seen_from_a_boat_among_them():
     at = overlook.among(g, h, wet)
     assert at and 1200 < at[1] < 2700 and abs(at[2] - 180) < 40
     assert overlook.among(g, np.where(z < -1500, 4, -5).astype(np.float32), ~np.broadcast_to(z < -1500, h.shape)) is None
+
+
+def test_the_boat_lies_on_the_water_and_not_on_an_island():
+    """Ha Long: the only dry spots within reach were in the wood on top of one, and one of them won."""
+    w = SimpleNamespace(data=dict(overlook=dict(bay=True, bearing=176.0)), origin_elevation=0.0, height=lambda x, z, what="ground": np.array([60.0 if z > 300 else -4.0]))
+    az = np.arange(0, 360, 3.0)
+
+    def fan(way, high):  # a wall of one height all round, but for four islands one behind the other
+        sky, d = np.full(120, 1.0), np.full(120, 9000.0)
+        for k, (h, far) in enumerate(((high, 400), (5, 2500), (8, 900), (3, 5000))):
+            on = views._between(az, way - 24 + 15 * k) < 6
+            sky[on], d[on] = h, far
+        return SimpleNamespace(az=az, skyline=sky, skyline_distance=lambda: d)
+    (v, x, z, yaw, _, _, name), = views._mountain(w, [(10.0, 310.0, fan(90, 13)), (120.0, 260.0, fan(200, 40)), (0.0, 80.0, fan(200, 13))], 380)
+    assert (x, z, name) == (0.0, 80.0, "Among the islands") and views._between(yaw, 200) < 12

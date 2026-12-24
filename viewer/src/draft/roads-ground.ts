@@ -119,7 +119,7 @@ export function surface(roads: Road[], field: Field, sheet: Float32Array, tars: 
   for (const r of ground) if (r.country && !r.rail && CARRIAGE.has(r.cls) && madeOf(r) === ASPHALT) stroke(r.p, r.w / 2 + 0.35, SOIL, 0.3, (_, k) => wild[k] > -0.2);
   for (const r of ground) if (r.rail && r.cls !== 'tram' && r.cls !== 'subway' && r.cls !== 'monorail') stroke(r.p, 1.7, GRAVEL, 0.3);
   // (the greater street runs on where a lesser one comes into it: no lane's setts reach to the middle of a high street)
-  const GREAT = ['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway'], order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + Math.max(0, GREAT.indexOf(r.cls)) / 5 + r.w / 500 : 1);
+  const GREAT = ['service', 'living_street', 'unclassified', 'residential', 'tertiary', 'secondary', 'primary', 'trunk', 'motorway'], order = (r: Road) => (CARRIAGE.has(r.cls) ? 2 + Math.max(0, GREAT.indexOf(r.cls)) / 5 + r.w / 500 + (madeOf(r) === ASPHALT ? 0.1 : 0) : 1); // (nor the setts of a lane into a street as great that is tarred)
   for (const r of ground.filter((q) => !q.rail).sort((a, b) => order(a) - order(b))) {
     const m = madeOf(r), clean = m === ASPHALT && drawn.has(r);
     stroke(r.p, Math.max(r.w / 2 - (clean ? 0.35 : 0), 0.45), m, clean ? 0 : m === PAVING || m === COBBLE || (m === ASPHALT && !r.country) ? 0.06 : 0.3);

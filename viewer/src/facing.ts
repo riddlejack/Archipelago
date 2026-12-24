@@ -15,10 +15,13 @@ export interface Face { tint: N; /** slope along the wall and up it */ slope: N;
  *  patch of masonry comes twice: the wall of a town showed the same thirty stones every two metres. (Not dressed stone, whose joints were set out by rule.) */
 const BEDS: Record<string, number[]> = {
   'rubble-coursed': [0.065, 0.118, 0.199, 0.257, 0.332, 0.38, 0.452, 0.538, 0.602, 0.655, 0.732, 0.785, 0.856, 0.938],
-  'rubble-dry': [0.07, 0.118, 0.199, 0.236, 0.388, 0.555, 0.631, 0.671, 0.812, 0.935],
   'stone-golden': [0.111, 0.203, 0.333, 0.435, 0.555, 0.643, 0.759, 0.896],
   'stone-sandstone': [0.14, 0.305, 0.429, 0.579, 0.715, 0.869],
 };
+
+/** Stones laid as they came, with no course to slide: such a wall is of patches some three metres wide, each from another part of the picture. Where two
+ *  meet, the stone that stands farther out covers the other, so that the seam runs along the joints. */
+const PATCHED = ['rubble', 'dry-stone', 'rubble-dry'];
 
 /** `at`: metres along the wall and down it. `sun`: toward it, along the wall, up it and out of it. */
 export function face(S: Surfaces, k: Skin, at: N, sun: N): Face {
@@ -33,6 +36,17 @@ export function face(S: Surfaces, k: Skin, at: N, sun: N): Face {
       uv.x.addAssign(fract(sin(course.mul(78.233)).mul(437.58)));
     });
   }
+  const wild = PATCHED.map((id) => S.at(id)).filter((i) => i >= 0);
+  if (wild.length) If(wild.map((i) => layer.equal(i)).reduce((a: N, b: N) => a.or(b)), () => {
+    const wide = vec2(3.7, 2.9), any1 = (c: N): N => fract(sin(vec2(dot(c, vec2(12.99, 78.23)), dot(c, vec2(39.35, 11.14)))).mul(4375.85)), aside = (row: N): N => fract(row.mul(0.618)).mul(7);
+    const g = vec2(at.x.add(sin(at.y.mul(2.1)).mul(0.24)).add(sin(at.y.mul(5.3)).mul(0.09)), at.y.add(sin(at.x.mul(1.7)).mul(0.21)).add(sin(at.x.mul(4.7)).mul(0.08))).div(wide).toVar();
+    const row = floor(g.y).toVar(), x = g.x.add(aside(row)).toVar(), col = floor(x).toVar(), l = x.sub(col).toVar(), v = g.y.sub(row).toVar();
+    const ex = min(l, l.oneMinus()).mul(wide.x).toVar(), ey = min(v, v.oneMinus()).mul(wide.y).toVar(), next = row.add(select(v.lessThan(0.5), float(-1), float(1))).toVar();
+    const own = uv.add(any1(vec2(col, row))).toVar(), other = uv.add(any1(select(ex.lessThan(ey), vec2(col.add(select(l.lessThan(0.5), float(-1), float(1))), row), vec2(floor(g.x.add(aside(next))), next)))).toVar();
+    const near = min(ex, ey).toVar(), out = (q: N): N => texture(S.relief, q).depth(layer).grad(dx.div(m), dy.div(m)).z;
+    If(near.lessThan(0.3), () => { own.assign(select(out(other).sub(out(own)).greaterThan(near.mul(2.6)), other, own)); });
+    uv.assign(own);
+  });
   rough.assign(fract(k.layer).div(0.9));
   If(foot.lessThan(m.mul(0.6)), () => {
     const c = texture(S.colour, uv).depth(layer).grad(dx.div(m), dy.div(m)).rgb.toVar(), r = texture(S.relief, uv).depth(layer).grad(dx.div(m), dy.div(m)).toVar();

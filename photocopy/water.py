@@ -17,7 +17,7 @@ import shapely
 from scipy import ndimage
 from scipy.special import ndtri
 
-from . import channel, falls, folk, fountains, geo, surface, things
+from . import channel, falls, folk, fountains, geo, geysers, surface, things
 from .raster import Grid, closed
 
 RUNS = ("river", "stream", "canal")
@@ -233,7 +233,11 @@ def _held(w, r: int, runs: np.ndarray) -> tuple[np.ndarray, float]:
             low = np.percentile(h, 25) if len(h) > 12 else level
             if abs(low - level) < .25:
                 out |= lab == i
-    return out, level
+    # Below a fall the same river stands lower, and has its own level: Niagara is held by a dam above, and runs free in its gorge.
+    k = max(1, int(24 / g.cell))
+    low = ndimage.uniform_filter(np.where(out, np.clip(scan.ground - w.origin_elevation - level, -12, 12), 0).astype(np.float32), k)
+    own = ndimage.uniform_filter(out.astype(np.float32), k)
+    return out & (np.abs(low) < 5 * own), level
 
 
 def _slack(Y: np.ndarray, size: np.ndarray, at: np.ndarray, sure: list) -> float | None:
@@ -303,7 +307,8 @@ def _bodies(w):
                     continue
                 if named:  # an arm of a lake up in the hills is a "bay" too, and lies in the lake's own outline
                     continue
-            if s == "physical" or f.geom.area < 12 or c in ("swimming_pool", "pool") and f.geom.area < 12:
+            hot = geysers.hot(f)
+            if s == "physical" or f.geom.area < (4 if hot else 12) or c in ("swimming_pool", "pool") and f.geom.area < 12:
                 continue
             if houses is not None and pools(f) and len(houses.query(f.geom.representative_point(), predicate="within")):
                 continue  # up on a roof, or indoors: at street level it would flood the block
@@ -315,8 +320,9 @@ def _bodies(w):
                 continue  # somebody has said where its edges run
             geom = f.geom.intersection(box).buffer(0)
             for p in getattr(geom, "geoms", [geom]):
-                if p.geom_type == "Polygon" and p.area > 12:
-                    out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"]))
+                if p.geom_type == "Polygon" and p.area > (4 if hot else 12):
+                    out.append(dict(poly=p, kind=s or "lake", cls=c, name=f.name, id=f.props["id"], hot=hot))
+    out += [dict(poly=q["poly"], kind="spring", cls="hot_spring", name=q["name"], id=q["id"], hot=True) for q in (w.data.get("springs") or {}).get("pools", []) if q.get("made")]
     out += [dict(poly=p, kind="human_made", cls="basin", name=None, id=f"told/{p.centroid.x:.1f}/{p.centroid.y:.1f}") for p in pools_ if p.geom_type == "Polygon" and p.area > 4]
     lines = [f.geom for scope in ("near", "mid") for f in w.data[scope].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")]
     return _joined(out, lines), ocean
@@ -820,7 +826,7 @@ def fill(w) -> None:
             low = (G < L + .06) & (G > L - 1.5) & scan.measured & ~air & ~_streets(w, g)
             if ocean is not None and ocean != "far":  # what lies lower on that side is the sea
                 low &= surface.rasterize([(ocean, 1)], g) == 0
-            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q)])  # a pool has a rim, and what lies lower round it is dry
+            basin = np.isin(lab, [i + 1 for i, q in enumerate(out) if _basin(q) or q.get("hot")])  # a pool has a rim, and what lies lower round it is dry; so does a hot spring, whose water lays down its own
             reach = ndimage.binary_dilation(wet & ~basin, iterations=max(1, int(28 / g.cell))) | wet
             more = ndimage.binary_propagation(wet & ~dry, mask=(wet & ~dry) | (low & reach))
             lev, fx, fz = np.where(more, L, lev), np.where(more, _spread(fx, wet), fx), np.where(more, _spread(fz, wet), fz)
@@ -936,6 +942,8 @@ def fill(w) -> None:
             deep = np.where(both & _spread(still.astype(np.uint8), wet).astype(bool), np.maximum(deep, 1.6), deep)
         if r == 0 and w.data.get("pools"):  # a pool that somebody told has walls, not a shore: its floor lies as deep right by them
             deep = np.where(both & (surface.rasterize([(q, 1) for q in w.data["pools"]], g, all_touched=True) > 0), np.maximum(deep, .45), deep)
+        if r < 2:
+            deep = geysers.funnel(w, g, both, deep)
         w.data["wet_far"][r] = (np.where(both, d, 0).astype(np.float32), np.where(both, deep, 0).astype(np.float32))
         if bars is not None:  # a flat of stones lies hardly above the water, and rises from it unevenly
             low = _spread(lev, both) + .03 + np.minimum(dl, 14) * .03 + .05 * _rough(g, bars.shape).clip(-1, 2)
@@ -953,6 +961,7 @@ def fill(w) -> None:
         w.ground[3] = np.where(seas[3], np.minimum(w.ground[3], sea_y - _curve(g) - 25), w.ground[3]).astype(np.float32)
         w.data["wet"][3] = seas[3]
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
+    geysers.level(w)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         if any(f["ring"] == 0 for f in over):
@@ -989,7 +998,7 @@ def _frozen(w) -> None:
         if s is None or s.shape[0] != m.shape[0]:
             return .8 if hard < -14 else None
         v = np.median(s[m], 0)
-        return float(np.clip((v.min() - .06) / .24, .25, .97)) if v.min() > .15 and np.ptp(v) < .12 else None
+        return float(np.clip((v.min() - .042) / .17, .25, .97)) if v.min() > .105 and np.ptp(v) < .085 else None
 
     names = []
     for r in (0, 1, 2):
@@ -1346,7 +1355,7 @@ def _sandy(w, r: int, sea: np.ndarray) -> np.ndarray:
         green = np.where(sea, s[..., 1], 0)
         inner, far = off > 14, off > min(250, off.max() * .7)  # a ten-metre pixel at the edge is half land
         if inner.any():
-            pale = np.clip((green - np.median(green[far]) - .03) / .05, 0, 1)
+            pale = np.clip((green - np.median(green[far]) - .021) / .035, 0, 1)
             k = np.maximum(k, ndimage.gaussian_filter(_spread(np.where(inner, pale, 0), inner), 12 / g.cell))
     return np.clip(k, 0, 1)
 
@@ -1425,10 +1434,29 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     return [round(float(v), 4) for v in R], [round(float(v), 4) for v in a + 6 * b]
 
 
-def ocean(seen: np.ndarray, estuary: bool = False) -> tuple[list, list]:
+# Coasts where a great tide runs over a flat, soft shore and never lets the water clear: latitude, longitude, how far it goes (km), and the spring tide (m).
+STIRRED = ((48.66, -1.6, 45, 13), (51.45, -2.95, 75, 12), (52.93, .3, 40, 6.5), (54.1, -2.95, 45, 9), (53.4, -3.2, 35, 8.5), (54.9, -3.45, 45, 8), (53.62, .05, 40, 6.4), (51.5, .75, 55, 5.6),
+           (51.4, 3.7, 50, 4.8), (53.3, 5.2, 70, 2.4), (53.6, 7.4, 75, 2.8), (54.2, 8.7, 75, 3.4), (55.2, 8.55, 45, 2.), (49.45, .15, 30, 7.5), (50.22, 1.55, 18, 9.5), (45.55, -1.0, 40, 4.6), (45.95, -1.15, 35, 5.5),
+           (45.3, -64.6, 110, 13), (45.75, -64.6, 60, 13), (61.1, -150.4, 110, 9), (37.4, 126.4, 90, 8.5), (35.9, 126.5, 80, 6.5), (34.8, 126.2, 50, 4), (21.6, 72.4, 110, 9), (22.7, 69.9, 90, 5.5), (21.8, 88.6, 130, 4.5),
+           (30.4, 121.4, 110, 6), (31.4, 121.8, 90, 3.5), (34., 120.6, 110, 4.5), (38.7, 118., 110, 3), (22.3, 113.7, 35, 2.2), (15.8, 95.3, 110, 5.5), (16.6, 97.2, 90, 6), (9.7, 106.6, 90, 3.6), (20.4, 106.6, 60, 3.2),
+           (-12.3, 131., 90, 7), (-17.3, 123.6, 80, 10), (0., -49.8, 230, 5), (-2.4, -44.2, 80, 6.5), (-34.6, -57.9, 130, 1.2), (-51.6, -69., 60, 10), (11.8, -15.7, 90, 4.5), (28.9, 48.6, 90, 3.5), (37.65, -122.2, 28, 2.1), (38.05, -122.35, 22, 2.))
+
+
+def stirred(w) -> float:
+    """The spring tide, in metres, where it keeps silt afloat the whole year round; else 0."""
+    ew = 111.2 * math.cos(math.radians(w.frame.lat))
+    return max((high for lat, lon, far, high in STIRRED if math.hypot((lat - w.frame.lat) * 111.2, (lon - w.frame.lon) * ew) < far), default=0.)
+
+
+def ocean(seen: np.ndarray, estuary: bool = False, tide: float = 0) -> tuple[list, list]:
     """The same for the open sea, whose own light is fainter than the haze and glint over it. Of the waters the sea can be,
     from clear blue through green to silty, take the one whose colour, not whose brightness, was seen. Where rivers and tides
-    stir the bottom up nobody sees far into it, and clear green is no answer."""
+    stir the bottom up nobody sees far into it, and clear green is no answer. Over silt, with a great `tide` twice a day, it is grey-green to beige."""
+    if tide and not estuary:
+        t, s = min(tide / 8, 1), np.clip(np.asarray(seen, float) - SKIN, .004, .3)
+        usual = np.array([.032, .054, .040]) * (1 - t) + np.array([.078, .087, .063]) * t
+        s = np.clip(s / s.mean() * usual.mean(), .8 * usual, 1.2 * usual)
+        return [round(float(v), 4) for v in .7 * usual + .3 * s], [round(float(v) * (.4 + .6 * t), 4) for v in (1.5, 1.2, 1.7)]
     C, S, G = np.meshgrid(np.geomspace(.08, 12, 26), np.geomspace(12, 40, 22) if estuary else np.r_[0, np.geomspace(.05, 30, 22)], np.linspace(-.008, .09, 50), indexing="ij")
     a = PURE + np.stack([.012 * C ** .65 + .004 * S, .012 * C ** .65 + .019 * S, .042 * C ** .65 + .048 * S], -1)
     if estuary:  # brown with leaves and grit
@@ -1449,13 +1477,15 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
     v = s[part][m]
     near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
     if near is not None:
-        # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky
+        # Water lets no infrared back but what its mud throws, two thirds of the red it throws; the rest is the sun and the sky
         # mirrored on it, as bright in every colour.
         red, dark = v[:, 0], near[1][part][m]
-        less = v - np.clip(red - (red - dark) / .55, 0, None)[:, None]
-        # Nor is it water that is as bright in infrared as in red (the muddiest river is little over half so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
-        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .012) & (less[:, 1:].min(1) < .002))]
-    v = v[v.max(1) < .3]  # not cloud, not glint
+        less = v - np.clip(np.clip(red - (red - dark) / .36, 0, np.minimum(.8 * red, .05))[:, None] - SKIN, 0, None)  # (the plain sky in it is taken off later: `optics`)
+        # Nor is it water that is as bright in infrared as in red (the muddiest river is five sixths so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
+        # Best is where there was least of it to take off: half a river's bends may shine, and the others show what it is (Horseshoe Bend).
+        calm = dark <= np.percentile(dark, 50)
+        v = np.maximum(less, .001)[calm & (dark < np.maximum(.12, red)) & ~((less[:, 0] > .0085) & (less[:, 1:].min(1) < .0014))]
+    v = v[v.max(1) < .21]  # not cloud, not glint
     return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 
 
@@ -1476,14 +1506,14 @@ def _stones(seen: np.ndarray, wide: float) -> float:
     """How surely what the satellite saw of a river no more than a few of its pixels broad is not water at all, but pale stones under a foot of it and
     the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
     red, green, blue = np.maximum(seen, 1e-3)
-    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
+    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .021) / .028, 0, 1))
 
 
 def _flour(seen: np.ndarray) -> float:
     """How surely a lake is milky with rock that a glacier ground to flour: bright in green and blue and hardly at all in red. Nothing else on land looks so
     to a satellite, so where it does it is believed outright, and the lake lies turquoise under its peaks (Moraine Lake)."""
     red, green, blue = np.maximum(seen, 1e-3)
-    return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .045) / .03, 0, 1))
+    return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .032) / .021, 0, 1))
 
 
 def _wind(w) -> tuple[float, float]:
@@ -1810,7 +1840,7 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
+            mud, stones = np.clip((colour[0] - .021) / .028, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
             trust = max(mud, .9 if muddy else .2 + .5 * np.clip((broad - 40) / 60, 0, 1) if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
             flour = 0. if runs else _flour(colour)
             trust += (1 - trust) * flour
@@ -1822,10 +1852,14 @@ def pack(w, out) -> dict | None:
             if muddy:  # behind a lock or a dam mud hangs in it: a white disc is lost from sight about a metre down
                 takes = [round(max(v, .9 * v / min(takes)), 4) for v in takes]
         area, still = sum(q["poly"].area for q in qs), 1.0
+        if qs[0].get("hot"):  # clear to the bottom, and it wells up smooth
+            back, takes, still = geysers.BACK, geysers.TAKES, .5
         if all(q["id"].startswith("told/") and q["poly"].buffer(-10).is_empty for q in qs):  # a canal or tank in a garden, too narrow for any satellite: grey-green, its floor just to be seen where one looks steeply in, and out of the wind between its kerbs
             back, takes, still = [.108, .122, .086], [3.6, 3.2, 4.1], .02
         meta.append(dict(name=max(qs, key=lambda q: q["poly"].area)["name"], kind="river" if runs else qs[0]["kind"], level=None if level is None else round(level, 2), area=round(area),
                          back=back, takes=takes, fetch=round(min(math.sqrt(area) / 1000, 12) * (1 if runs else _air(w, qs[0]["poly"])) * still, 4)))
+        if qs[0].get("hot"):
+            meta[-1]["hot"] = True
         if qs[0].get("ice") is not None:
             meta[-1]["ice"] = round(qs[0]["ice"], 2)
         for r, sl, m in mine:
@@ -1853,14 +1887,16 @@ def pack(w, out) -> dict | None:
     if pos:
         doc.update(position=out.bin("w_pos", np.vstack(pos).astype(np.float32)), index=out.bin("w_idx", np.vstack(idx).astype(np.uint32)), body=out.bin("w_body", np.concatenate(who)))
     if w.data.get("ocean"):
-        c = None
+        c, tide = None, stirred(w)
         for r in (1, 2):
             if seas[r] is not None and seas[r].any():
                 far = ndimage.distance_transform_edt(seas[r]) * w.grids[r].cell
                 c = _seen(w, r, far > min(400, far.max() * .5))
                 if c is not None:
                     break
-        back, takes = ocean(c, w.data.get("tidal_share", 0) > .4) if c is not None else optics(CLEAR["sea"])
+        back, takes = ocean(c, w.data.get("tidal_share", 0) > .4, tide) if c is not None else optics(CLEAR["sea"])
+        if c is not None and tide:
+            w.note("the sea's colour", "inferred", "", f"grey-green with silt: a tide of about {tide:g} m runs over a flat, soft shore here, and stirs it up twice a day")
         doc["sea"] = dict(level=round(-w.origin_elevation, 2), back=back, takes=takes, **_open_sea(w))
         doc["sea"]["surf"] = waves(w, doc["sea"], out)
         if w.data.get("sea_ice") is not None:

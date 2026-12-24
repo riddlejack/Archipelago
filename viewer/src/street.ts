@@ -8,7 +8,7 @@ import { loadKit } from './person-kit';
 import { loadRobes } from './person-figure';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { ASPHALT, Cells, PAVING, Roads, along, hash, type At } from './roads';
+import { ASPHALT, Cells, PAVING, Roads, along, hash, stony, type At } from './roads';
 import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
@@ -41,6 +41,7 @@ import { boardPanes, shopPanes } from './spill';
 import { Site, arrival, company, eyes, kept } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
+import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
@@ -161,7 +162,7 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false, lift);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift);
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
@@ -311,7 +312,7 @@ export class Street {
     return d !== null && d < by + 0.9 && d > g - 0.3 ? d : g;
   }
   isRoad(c: number): boolean { return c === ASPHALT; }
-  isPaved(c: number): boolean { return c === PAVING; }
+  isPaved(c: number): boolean { return stony(c); }
 
   /** Something to ride, with somebody of that place on it. */
   async mount(kind: Car['kind']): Promise<Mount | null> {

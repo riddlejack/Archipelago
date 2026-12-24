@@ -35,10 +35,10 @@ def _coat(cc: str, emperor: bool, name: str) -> dict:
     """What a house of that rank wears: walls, posts and doors, the stone it stands on, tiles."""
     if cc in ("CN", "TW", "HK", "MO"):
         if emperor:  # yellow glaze was the emperor's
-            return dict(walls=("#8f3d2e", "#8a3a2c", "#944233"), posts="#8a2f22", stone="#d5d0c4", roof=("#d09a32", "#c8922c", "#d4a03c"))
+            return dict(walls=("#8f3d2e", "#8a3a2c", "#944233"), posts="#8a2f22", stone="#d5d0c4", roof=("#d09a32", "#c8922c", "#d4a03c"), painted=True)
         return dict(walls=("#94503c", "#b9ab90", "#a8553f"), posts="#7d3024", stone="#b5afa1", roof=("#5b5e5e", "#54585a", "#626562"))
     if cc in ("KR", "KP"):
-        return dict(walls=("#c4ab82", "#bfa67e", "#c9b28c"), posts="#7c3a2a", stone="#bab4a6", roof=("#47494b", "#4e5051", "#434648"))
+        return dict(walls=("#c4ab82", "#bfa67e", "#c9b28c"), posts="#7c3a2a", stone="#bab4a6", roof=("#47494b", "#4e5051", "#434648"), painted=True)
     if cc == "VN":
         return dict(walls=("#d2ad62", "#cda75c", "#d7b671"), posts="#7f2e22", stone="#b7ae9b", roof=("#a35a34", "#c4902f", "#995330"))
     if re.search(r"神社|神宮|八幡|稲荷|天満", name):
@@ -124,6 +124,18 @@ def halls(cc: str, raw) -> dict[int, dict]:
     return out
 
 
+def court(w):
+    """The ground between the halls of a palace, or None: paved for five hundred years with gray bricks, in China and round it."""
+    cc = w.place.get("cc") or ""
+    if cc not in ("CN", "TW", "KR", "VN"):
+        return None
+    if "eastern_court" not in w.data:
+        raw = outlines(w.data["near"], w.data["near"].get("building", [])) if w.data.get("near") else []
+        own = [raw[i][1] for i in halls(cc, raw)]
+        w.data["eastern_court"] = shapely.union_all([shapely.convex_hull(q) for q in shapely.get_parts(shapely.union_all([g.buffer(40) for g in own]))]) if len(own) > 5 else None
+    return w.data["eastern_court"]
+
+
 def keeps(w, raw) -> dict[int, dict]:
     """A Japanese castle: its keep, and the turrets, gates and long houses on the walls round it."""
     if (w.place.get("cc") or "") != "JP":
@@ -135,7 +147,7 @@ def keeps(w, raw) -> dict[int, dict]:
         name = p.get("name") or ""
         if not KEEP.search(name) or p.get("class") not in FREE | {"castle"} or p.get("subtype") not in (None, "civic", "entertainment") or not 90 < g.area < 3500:
             continue
-        coat = dict(walls=("#e8e4d9", "#e4dfd3"), posts="#2f2b28" if (boards := bool(BLACK.search(name))) else "#4b392b", stone="#a29a8a", roof=("#6d9a86", "#65917e") if COPPER.search(name) else ("#565b5e", "#5d6265"))
+        coat = dict(walls=("#f1efe9", "#edeae3"), posts="#2f2b28" if (boards := bool(BLACK.search(name))) else "#4b392b", stone="#a29a8a", roof=("#6d9a86", "#65917e") if COPPER.search(name) else ("#565b5e", "#5d6265") if boards else ("#7e8384", "#858a8a"))  # (a white castle has white plaster in the joints of its tiles too)
         for k in near:
             q, b = raw[k][0], raw[k][1]
             if k != i and k not in out and b.distance(g) < WARD and q.get("class") in FREE | {"castle"} and (TURRET.search(q.get("name") or "") or not q.get("name") and b.distance(g) < 80 and b.area < 1200):

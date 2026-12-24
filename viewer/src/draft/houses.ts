@@ -563,7 +563,9 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   const chief = new Map<string, number>(), chosen = new Map<string, KitHouse>(), bulk = (l: Lot): number => l.area * Math.max(l.told - l.from, 3), shore = plot.shore;
   const hues = new Map<string, unknown>(); // the colour one part has, for those of which nothing is said
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
-  const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.main || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
+  // (a palace, a convent or a school of the old kind is large, but its wings round the courts are no deeper than a house, and tiled like one)
+  const winged = (l: Lot): boolean => (!!plot.old || !/^(US|CA|AU|NZ|JP|KR|CN|TW|SG|HK)$/.test(kit.cc)) && (2 * l.area) / l.around < (plot.old && l.told < 14 && flats < 0.3 ? 48 : 17); // (and where a whole block is drawn as one house, it is still a block of tiles)
+  const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.main || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && ((l.area > 1500 && !winged(l)) || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
   const heads = new Map<number, number>();
   all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
   /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
@@ -585,7 +587,7 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
   const drowned = (x: number, z: number): number | null => { const i = Math.floor(x) + 512, j = Math.floor(z) + 512; return shore && i >= 0 && j >= 0 && i < 1024 && j < 1024 && shore.wet[j * 1024 + i] ? shore.level[j * 1024 + i] : null; };
   // a kit tells a mansard by how steep it is: nobody carries that slope up to a point. Where the map names another shape, it is an ordinary roof
   // (in the towns of hot lands what is broad and low is a shop or a hall of concrete under a flat roof: a gable of sheet iron over all its width would make a barn of it)
-  const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
+  const hot = plot.living === 'city' && Math.abs(plot.frame.lat) < 31, barnish = (l: Lot, k: KitHouse): boolean => { const s = l.around / 2; return hot && !(plot.old && flats < 0.3) && k.pitch < 0.55 && l.told < 11 && !/^(church|temple|mosque|civic|shed)$/.test(k.use) && (s - Math.sqrt(Math.max(0, s * s - 4 * l.area))) / 2 > 12; };
   const tame = (k: KitHouse, told: RoofShape | null): KitHouse => (k.roof === 'hipped' && k.pitch > 1.25 ? ((told && told !== 'mansard') || !/haussmann|french|nordic|german|mansion|prewar/.test(k.family) ? { ...k, pitch: 0.75 } : { ...k, roof: 'mansard' }) : k);
   all.forEach((l, i) => {
     const c = round[i], { edges, party } = plans[i], flatly = flatness(l, c);
@@ -630,6 +632,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
       if (r) for (const q of [4, 5, 6, 7, 28, 50, 62, 63, 64, 65, 66, 67]) f[q] = r.facts[q];
       else { f[28] = 0; if (roof === 'flat') { f[4] = 0.2; f[5] = 0.195; f[6] = 0.185; f[7] = 14; f[62] = 0; f[50] = 6; } }
     }
+    // (sheet metal, green with paint or age, lies on slopes and domes: on a flat roof lie felt, gravel and concrete)
+    if (roof === 'flat' && f[7] === 22) { const v = 0.17 + 0.2 * roll(l.seed, 58); f[4] = v; f[5] = v * 0.975; f[6] = v * 0.93; f[7] = 14; f[62] = 0; }
     // no two of a street are painted out of one pot
     const kin = same.get(`${k.family}/${k.facts[3]}/${k.facts[56]}`)!, other = kin[Math.floor(roll(l.seed, 12) * kin.length)], infill = [0, 1, 2].every((q) => Math.abs(f[44 + q] - f[q]) < 1e-4), tone = 0.93 + 0.14 * roll(l.seed, 13), warm = 0.03 * (roll(l.seed, 14) - 0.5) * 2;
     if (roll(l.seed, 11) < 0.55) for (const q of [0, 1, 2]) f[q] = other.facts[q];
@@ -645,6 +649,8 @@ export async function houses(plot: Plot): Promise<Part & { /** where the houses 
     const painted = colour(l.s.props.facade_color ?? (l.part ? hues.get(l.group) : undefined)), roofed = colour(l.s.props.roof_color);
     // (no clay is fired blue or white: that wall was painted, and brick by brick no paint differs)
     if (painted && f[3] === BRICK && !(painted[0] > painted[1] && painted[1] > painted[2] && painted[2] < painted[0] * 0.62)) f[3] = RENDER;
+    // (a great church the map calls red is of brick: nobody paints one crimson)
+    if (painted && /^(church|civic)$/.test(k.use) && f[3] !== BOARDS && f[3] !== CLAPS && painted[0] > 2 * painted[1] && painted[0] > 2 * painted[2]) { f[3] = BRICK; const v = 0.85 + 0.3 * roll(l.seed, 59); painted[0] = 0.225 * v; painted[1] = 0.1 * v; painted[2] = 0.068 * v; }
     // a monsoon writes on painted walls: black runs under every sill and parapet, worse from house to house as the last coat is longer ago
     if (damp && (f[3] === RENDER || f[3] === 19)) f[48] = Math.max(f[48], 0.22 + 0.58 * roll(l.seed, 41) ** 1.6);
     // the lime plaster in the pack is a very old wall's: most are nearly flat, and only here and there one is as lumpy as that

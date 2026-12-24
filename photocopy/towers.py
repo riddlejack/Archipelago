@@ -463,7 +463,7 @@ def castle(j, M, look, rng):
                     if not s.party and s.L > 3 and s.eave - s.low > 3:
                         ms.windows(M, s, s.low + 0.5, s.eave - 0.2, max(1, round(s.L / 5)), 0.9, 1.5, 1.6, 2)
         return max(m.peak for m in T), False, False
-    if A < 150:
+    if A < 150 or j.tags.get("rampart"):  # (a bastion is one broad tower, whatever its outline)
         keep(j, M, j.poly, j.base - 0.4, g + max(H, 8), look)
         return g + max(H, 8) + 1.4, False, True
     H = float(np.clip(H * 0.8 if mapped(j) else 7 + 0.05 * math.sqrt(A), 5, 16))
@@ -567,6 +567,37 @@ def city_wall(j, M, look, rng):
     for i, n in ((0, 0), (-1, -1)):
         M.upright(*((L[i], R[i]) if i else (R[i], L[i])), j.base - 0.6, y, y, BLANK)
     return y + 1.2, False, True
+
+
+def ward_wall(j, M, look, rng):
+    """A length of the wall round a castle on a crag: a face that leans back as it rises, its foot on the rock, a parapet with a gun's gap here and there."""
+    ln, y, foot = j.tags["line"], j.tags["top"], j.tags["foot"]
+    m = o.mitre(ln)
+    face, back = ln + m * .7, ln - m * .7
+    lean = face + m * (np.maximum(y - foot, 0) * .06)[:, None]
+    mid = ln.mean(0)
+    for i in range(len(ln) - 1):
+        a, b = i, i + 1
+        o.pane(M, [(lean[a][0], foot[a], lean[a][1]), (lean[b][0], foot[b], lean[b][1]), (face[b][0], y, face[b][1]), (face[a][0], y, face[a][1])], BLANK, (mid[0] - m[a][0] * 40, y, mid[1] - m[a][1] * 40))
+        M.upright(back[b], back[a], min(foot[a], foot[b]), y, y, BLANK)
+        M.level([tuple(face[a]), tuple(face[b]), tuple(back[b]), tuple(back[a])], y, TRIM)
+    for a, b, k in ((back[0], face[0], 0), (face[-1], back[-1], -1)):
+        M.upright(a, b, foot[k], y, y, BLANK)
+    o.moulding(M, face, [(0, y - .28), (.14, y - .14), (.14, y), (0, y + .02)], False, TRIM)
+    o.battlements(M, face, y, h=1.25, thick=.5, closed=False, step=2.9, proud=.05)
+    return y + 1.3, False, True
+
+
+def ward_turret(j, M, look, rng):
+    """A sentry's box of stone where the wall turns: round, out over the corner on rings of corbels, with a stone cap and a slit each way."""
+    (c, r), y = middle(j), j.tags["top"]
+    o.lathe(M, c, [(.25, y - 2.6), (.7, y - 1.9), (.7, y - 1.7), (1.05, y - 1.2), (1.05, y - 1.0), (r, y - .5), (r, y + 2.1)], 14, BLANK)
+    o.lathe(M, c, [(r, y + 2.1), (r + .16, y + 2.2), (r + .16, y + 2.36), (r * .86, y + 3.0), (r * .5, y + 3.5), (.12, y + 3.8), (.2, y + 4.0), (.0, y + 4.25)], 14, TRIM)
+    for k in range(5):
+        a = math.tau * k / 5 + .3
+        d = (-math.sin(a), math.cos(a))
+        M.box((c[0] + math.cos(a) * r, c[1] + math.sin(a) * r), d, (.09, .05), y + .7, y + 1.5, GLASS)
+    return y + 4.2, False, True
 
 
 def lookout(j, M, H, r):
@@ -846,24 +877,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
-    if hall and hall.get("steps"):  # a terrace of marble in steps, a rail along each
-        for h, b in hall["steps"]:
-            for q in getattr(b, "geoms", [b]):
-                P = ms.corners(q.simplify(.1))
-                o.slab(M, P, y0, g + h, TRIM)
-                if near and q.area > 300:
-                    o.balustrade(M, np.array(P) - o.mitre(P, True) * .35, g + h, h=1.2, closed=True, fine=False, every=2.4, budget=1500)
-        for h, b in hall["ramps"]:  # up from the court to the step whose edge they touch
-            P = ms.corners(shapely.minimum_rotated_rectangle(b))
-            at = [q for k, q in hall["steps"] if k >= h - .6]
-            up = sorted(range(4), key=lambda i: min((q.distance(shapely.Point(P[i])) for q in at), default=0))[:2]
-            if len(P) != 4 or (up[0] - up[1]) % 4 == 2:
-                continue
-            y = [g + (h if i in up else max((k for k, q in hall["steps"] if q.distance(shapely.Point(P[i])) < .8 and k < h - .6), default=0)) for i in range(4)]
-            o.pane(M, [(P[i][0], y[i] + .02, P[i][1]) for i in range(4)], TRIM, (b.centroid.x, g - 50, b.centroid.y))
-            for i in range(4):
-                k = (i + 1) % 4
-                M.upright(P[i], P[k], y0, y[i], y[k], TRIM)
+    if hall and hall.get("steps"):
+        from . import terrace
+        terrace.build(M, hall, g, y0, near)
         return g + hall["height"], False, False
     if hall and hall.get("stand") is not None:
         lift, own = hall["stand"], {k: v for k, v in hall.items() if k not in ("stand", "foot", "over")}
@@ -938,6 +954,10 @@ def temple(j, M, look, rng):
                 else:
                     o.opening(M, ia, dd, il * (e + 0.5) / k, min(1.7, il / k * 0.7), g + 0.6, g + eave * 0.78, 0, TIMBER, frame=0.1)
         M.ledge(o.at(a, dd, 0, -0.5), o.at(a, dd, l, -0.5), g + eave - 0.35, g + eave, 0.1, kind=ACCENT, ends=False)
+        if hall and hall.get("painted"):
+            deep = min(.17 * eave, 1.5)
+            for low, high, clear in ((deep, .56 * deep, -.36), (.48 * deep, .0, -.32)):  # two beams, one over the other, and the upper stands out
+                o.painted(M, o.at(a, dd, 0, clear), o.at(a, dd, l, clear), g + eave - low, g + eave - high, k)
     if look.tower == "chedi":  # Siam: two or three steep gables, one out of the other
         rise = W / 2 * 1.15
         y = g + eave
@@ -957,6 +977,10 @@ def temple(j, M, look, rng):
         sweep_roof(M, q, y, min(1.7, .12 * W), W * 0.17, 0.62, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * 0.17]
         o.slab(M, q2, y + W * 0.05, y + W * 0.26, BLANK)
+        for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
+            l = math.dist(a, b)
+            dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
+            o.painted(M, o.at(a, dd, 0, .06), o.at(a, dd, l, .06), y + W * .24 - min(.05 * W, 1.5), y + W * .24 - .05, max(1, round(l / 3.2)))
         q, y = q2, y + W * 0.24
     pitch = look.pitch
     if hall and H:  # as steep as it takes to come to the height that is known
@@ -1082,6 +1106,13 @@ def canopy(j, M, look, rng):
         if A > 160 and j.near:
             _ceiling(M, p.buffer(-.35), g + H - t)
         post, top = TRIM, g + H
+    if A < 200 and g - j.base > .5:  # on a slope people first level the ground: a floor of stone on a wall, never posts of unequal length
+        floor = p.buffer(.35, join_style="mitre")
+        r = ms.corners(floor)
+        for k in range(len(r)):
+            M.upright(r[k], r[(k + 1) % len(r)], j.base - .5, g + .06, g + .06, BLANK)
+        for v in roofs.triangles(floor):
+            M.level([tuple(x) for x in v], g + .06, BLANK)
     inn = p.buffer(-min(0.5, 0.08 * math.sqrt(A)))
     if not inn.is_empty and inn.geom_type == "Polygon":
         w = 0.07 if A < 45 else 0.13 if A < 160 else 0.2

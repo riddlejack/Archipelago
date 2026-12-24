@@ -59,22 +59,33 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
 /** Nobody opens on an empty street: where the first views look along one in a town, a dozen people are on its pavements between ten and sixty metres off, and
  *  cars or whatever is driven there stand along its kerbs. What the shops say already is left alone where it says more. */
 export function greeting(views: readonly { x: number; z: number; yaw: number }[], streets: WorldDoc['streets'], busy: CrushDoc[], plot: Plot, known: Crowds | undefined): void {
-  if (plot.living !== 'city' || !known) return;
+  if (plot.living === 'country' || !known) return;
   const bustle = BUSTLE.test(plot.kit.cc), least = bustle ? 0.42 : 0.24;
   for (const [nth, v] of views.slice(0, 3).entries()) {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180), want = nth ? least * 0.6 : least;
-    let best = 12, got: { s: WorldDoc['streets'][number]; a: [number, number]; b: [number, number]; c: number } | null = null;
-    for (const s of streets) if (/^(residential|unclassified|living_street|pedestrian|tertiary|secondary|primary|trunk)$/.test(s.c)) {
-      let a: [number, number] | null = null, b: [number, number] | null = null, L = 0;
-      for (let i = 0; i + 5 < s.p.length; i += 3) { // (x, up, z)
-        const x0 = s.p[i], z0 = s.p[i + 2], x1 = s.p[i + 3], z1 = s.p[i + 5], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(l / 4));
-        for (let k = 0; k <= n; k++) { const x = x0 + ((x1 - x0) * k) / n, z = z0 + ((z1 - z0) * k) / n, f = (x - v.x) * ux + (z - v.z) * uz, e = Math.abs((x - v.x) * uz - (z - v.z) * ux); if (f > 6 && f < 64 && e < 5 + 0.22 * f) { a ??= [x, z]; b = [x, z]; L += l / (n + 1); } }
+    // (the map cuts a street in pieces at every corner: those of one name are one street)
+    interface Run { of: WorldDoc['streets'][number][]; a: [number, number]; b: [number, number]; near: number; far: number; long: number }
+    const runs = new Map<string, Run>();
+    for (const [k, s] of streets.entries()) if (/^(residential|unclassified|living_street|pedestrian|tertiary|secondary|primary|trunk)$/.test(s.c)) for (let i = 0; i + 5 < s.p.length; i += 3) { // (x, up, z)
+      const x0 = s.p[i], z0 = s.p[i + 2], x1 = s.p[i + 3], z1 = s.p[i + 5], l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(l / 4)), key = s.n ?? `street ${k}`;
+      for (let e = 0; e <= n; e++) {
+        const x = x0 + ((x1 - x0) * e) / n, z = z0 + ((z1 - z0) * e) / n, f = (x - v.x) * ux + (z - v.z) * uz;
+        if (f < 6 || f > 64 || Math.abs((x - v.x) * uz - (z - v.z) * ux) > 5 + 0.22 * f) continue;
+        const r = runs.get(key) ?? { of: [], a: [x, z], b: [x, z], near: Infinity, far: -Infinity, long: 0 };
+        if (f < r.near) { r.near = f; r.a = [x, z]; }
+        if (f > r.far) { r.far = f; r.b = [x, z]; }
+        r.long += l / (n + 1);
+        if (!r.of.includes(s)) r.of.push(s);
+        runs.set(key, r);
       }
-      if (a && b && L > best) { best = L; got = { s, a, b, c: L }; }
     }
-    if (!got) continue;
-    const { s, a, b } = got, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
-    if (!s.f && s.c !== 'pedestrian') s.s = Math.max(s.s ?? 0, bustle ? 0.85 : 0.65);
+    const got = [...runs.values()].sort((p, q) => q.long - p.long)[0];
+    if (!got || got.long < 10 || (plot.living !== 'city' && !plot.old && !got.of.some((q) => (q.s ?? 0) > 0.2) && !busy.some((c) => Math.hypot(c.at[0] - v.x - ux * 30, c.at[1] - v.z - uz * 30) < 60))) continue; // (among gardens the street may be empty)
+    const { a, b } = got, s = got.of[0], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    for (const q of got.of) if (!q.f && q.c !== 'pedestrian') q.s = Math.max(q.s ?? 0, bustle ? 0.85 : 0.65);
+    // and somebody drives there, however small a street the map takes it for
+    // (a street that changes its name half way down is still the street before one)
+    for (const q of [...runs.values()].filter((r) => r === got || r.long > 12).flatMap((r) => r.of)) if (!q.f && !/^(pedestrian|living_street)$/.test(q.c)) q.k = Math.max(q.k ?? 0, (bustle ? 14 : 11) * (nth ? 0.7 : 1));
     let there = 0;
     for (const c of busy) { const [x, z, X = x, Z = z] = c.at, dx = X - x, dz = Z - z, t = Math.max(0, Math.min(1, ((mx - x) * dx + (mz - z) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(mx - x - dx * t, mz - z - dz * t) < c.r + 4) { c.walk = Math.max(c.walk, want); there++; } }
     if (!there) busy.push({ name: s.n ?? 'the street', at: [...a, ...b].map((q) => +q.toFixed(1)), r: 9, walk: want, stand: bustle ? 0.03 : 0.012, hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) });
