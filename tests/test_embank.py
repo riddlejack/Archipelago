@@ -40,6 +40,18 @@ def test_a_smeared_quay_becomes_a_wall_with_level_ground_behind_it(slope):
         assert w.height(np.full(40, s * 26.), z).max() < -4.5
 
 
+def test_a_house_built_out_over_the_water_has_the_wall_round_it():
+    w, house = quay(2.0), shapely.box(12, -20, 36, 20)
+    w.data["near"]["building"].append(Feature(house, {"id": "cafe", "class": "commercial"}))
+    deck = shapely.contains_xy(house.buffer(2.4, join_style="mitre"), *w.grids[0].centres())
+    w.ground[0][deck], w.data["decked"] = 0, deck  # as quays.stand leaves it; the survey has the river bed there
+    w.data["wet"][0] &= ~deck
+    embank.lay(w)
+    front = shapely.LineString([(9.6, -15), (9.6, 15)])
+    got = shapely.union_all([shapely.LineString(line).buffer(1.5) for line, *_ in w.data["embanked"]])
+    assert front.intersection(got).length > 25
+
+
 def test_open_country_has_no_walls():
     w = quay(3.0)
     w.data["near"]["building"] = w.data["near"]["building"][:2]
