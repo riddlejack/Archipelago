@@ -190,10 +190,9 @@ function roads(plot: Plot, k: Uint8Array, n: number, half: number): void {
   for (const s of plot.map.segment ?? []) {
     const w = String(s.props.class ?? '');
     if (s.kind !== 2 || !['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(w)) continue;
-    const big = ['motorway', 'trunk', 'primary'].includes(w);
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
-      for (let t = 0; t < d; t += c * 0.8) { const a = Math.floor((p[i] + (dx * t) / d + half) / c), b = Math.floor((p[i + 1] + (dz * t) / d + half) / c); if (a >= 0 && b >= 0 && a < n && b < n && (big || dice(a, b) < 0.75) && k[b * n + a] !== BED) k[b * n + a] = ASPHALT; }
+      for (let t = 0; t < d; t += c * 0.8) { const a = Math.floor((p[i] + (dx * t) / d + half) / c), b = Math.floor((p[i + 1] + (dz * t) / d + half) / c); if (a >= 0 && b >= 0 && a < n && b < n && k[b * n + a] !== BED) k[b * n + a] = ASPHALT; }
     }
   }
 }
@@ -223,7 +222,8 @@ function colour(k: Uint8Array, n: number, cell: number, half: number, s: Seen | 
     for (let v = 0; v < 16; v++) {
       const L = lots[v];
       if (L[3].length < 12) { light[v] = 0; continue; }
-      const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? 0.35 : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
+      // (what is built on is seen by its own colour near by; from a mile off a cell of it is street, kerb, car and shade together, as the satellite sees it)
+      const mid = L.map((a) => a.sort((p, q) => p - q)[a.length >> 1]), trust = BUILT.has(v) ? (cell < 4 ? 0.35 : 0.75) : v === SAND ? 0.95 : 0.85, base = kit[v] && !BUILT.has(v) ? kit[v] : ALBEDO[v];
       if (v === ROCK) stony(mid, base);
       if (v === SOIL && kit.trodden) stony(mid, kit.trodden, 0.7);
       light[v] = mid[3];

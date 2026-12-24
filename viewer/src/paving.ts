@@ -6,6 +6,7 @@ import {
   Discard, Fn, abs, attribute, cameraPosition, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, normalize, oneMinus, positionWorld, property, select, sign, sin, smoothstep, step, texture, uniformArray,
   transformNormalToView, vec2, vec3, vec4,
 } from './nodes';
+import { breath, inSpells } from './breath';
 import { glints, sheen } from './glint';
 import { lampLight, thrownLight } from './lamplight';
 import { noiseTexture } from './noise';
@@ -47,16 +48,19 @@ class Tiles {
     if (!t) this.m.set(k, (t = { v: Object.fromEntries(this.names.map(([n]) => [n, []])), index: [], n: 0 }));
     return t;
   }
-  meshes(mat: THREE.Material): THREE.Mesh[] {
-    return [...this.m.values()].map((t) => {
+  *meshes(mat: THREE.Material): Generator<void, THREE.Mesh[]> {
+    const all: THREE.Mesh[] = [];
+    for (const t of this.m.values()) {
       const g = new THREE.BufferGeometry();
       for (const [n, size] of this.names) g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(t.v[n]), size));
       g.setIndex(t.index);
       const m = new THREE.Mesh(g, mat);
       m.receiveShadow = true;
       m.matrixAutoUpdate = false;
-      return m;
-    });
+      all.push(m);
+      yield;
+    }
+    return all;
   }
 }
 
@@ -77,14 +81,15 @@ export class Paving {
     const [kerbs, paint, road, index, S, square, tri] = await Promise.all([src.bin(d.kerbs), src.bin(d.paint), c && src.bin(c.at), c && src.bin(c.index), d.skins && Surfaces.load(src, d.skins.list, d.skins.steep), d.squares && src.bin(d.squares.at), d.squares && src.bin(d.squares.index)]);
     p.up = new Uint8Array(p.n * p.n);
     if (c && S) {
-      const r = layRoad(new Float32Array(road!), new Uint32Array(index!), c, terrain, doc.roads!, S, layers);
+      const r = await inSpells(layRoad(new Float32Array(road!), new Uint32Array(index!), c, terrain, doc.roads!, S, layers));
       p.group.add(...r.meshes);
       p.road = r.bed;
     }
     const stone = stoneMaterial(layers, S ?? null, d.laid ?? []);
-    if (d.points) p.lay(new Float32Array(kerbs), d.runs, terrain, stone, d.mats ?? []);
-    if (square && tri) p.open(new Float32Array(square), new Uint32Array(tri), terrain, stone);
-    if (S) terrain.sink((x, z) => p.under(x, z), 0.14);
+    if (d.points) await inSpells(p.lay(new Float32Array(kerbs), d.runs, terrain, stone, d.mats ?? []));
+    if (square && tri) await inSpells(p.open(new Float32Array(square), new Uint32Array(tri), terrain, stone));
+    if (S) await inSpells(terrain.sink((x, z) => p.under(x, z), 0.14));
+    await breath();
     if (d.strips && S) p.group.add(...layPaint(new Float32Array(paint), (x, z) => p.road?.height(x, z) ?? terrain.height(x, z) + 0.004, S));
     return p;
   }
@@ -105,7 +110,7 @@ export class Paving {
     return i < 0 || j < 0 || i >= this.n || j >= this.n ? 0 : this.up[j * this.n + i] / 500;
   }
 
-  private lay(P: Float32Array, runs: number[][], ground: Ground, stone: THREE.Material, mats: number[][]): void {
+  private *lay(P: Float32Array, runs: number[][], ground: Ground, stone: THREE.Material, mats: number[][]): Generator<void, void> {
     const tiles = new Tiles(STONES);
     const up = this.up!, { cx, cz, half } = this.ring, cells = this.n / (half * 2);
     const mark = (x: number, z: number, h: number): void => {
@@ -119,6 +124,7 @@ export class Paving {
       for (let i = first; i < first + count && flat; i++) flat = P[i * POINT + 10] < 0.05;
       const own = flat ? -1 : seed + 2 * bare; // no kerb at all, or one the tar runs right up to
       for (let i = first; i < first + count - 1; i++) {
+        if (!(i & 15)) yield;
         const o = i * POINT, q = o + POINT, t = tiles.at(P[o], P[o + 1]), base = t.n, let_ = P[o + 10] - P[o + 5] > 0.01 || P[q + 10] - P[q + 5] > 0.01 ? 1 : 0;
         const more = Math.max(1, Math.ceil(Math.max(P[o + 4], P[q + 4]) / (flat ? 0.9 : 1.8))) + let_, row = 8 + more + 1;
         // the slabs lie one way from this row to the next
@@ -161,7 +167,8 @@ export class Paving {
         for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
       }
     }
-    const meshes = tiles.meshes(stone);
+    yield;
+    const meshes = yield* tiles.meshes(stone);
     this.group.add(...meshes);
     if (!mats.length) return;
     const near = new Set<string>(), key = (x: number, z: number): string => `${Math.round(x / 4)},${Math.round(z / 4)}`;
@@ -171,9 +178,10 @@ export class Paving {
   }
 
   /** Squares and terraces, from edge to edge. A point: x, z, how high, along the courses, across them, what it is laid with, its colour. */
-  private open(P: Float32Array, index: Uint32Array, ground: Ground, stone: THREE.Material): void {
+  private *open(P: Float32Array, index: Uint32Array, ground: Ground, stone: THREE.Material): Generator<void, void> {
     const tiles = new Tiles(STONES), had = new Map<string, number>(), { cx, cz, half } = this.ring, cells = this.n / (half * 2), up = this.up!, C = 9;
     for (let i = 0; i < index.length; i += 3) {
+      if (!(i & 63)) yield;
       const t = tiles.at(P[index[i] * C], P[index[i] * C + 1]), [a, b, c] = [0, 1, 2].map((k) => {
         const o = index[i + k] * C, x = P[o], z = P[o + 1], key = `${index[i + k]} ${Math.floor(P[index[i] * C] / TILE)},${Math.floor(P[index[i] * C + 1] / TILE)}`;
         let n = had.get(key);
@@ -191,7 +199,7 @@ export class Paving {
         if (col >= 0 && row >= 0 && col < this.n && row < this.n) up[row * this.n + col] = Math.max(up[row * this.n + col], Math.round(at(2) * 500));
       }
     }
-    this.group.add(...tiles.meshes(stone));
+    this.group.add(...(yield* tiles.meshes(stone)));
   }
 
   /** Is the ground covered here, and all round, by a road or by paving? */

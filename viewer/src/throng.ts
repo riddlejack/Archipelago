@@ -211,10 +211,10 @@ export class Throng {
   here = 0; size = 0;
   private readonly all: Held[] = [];
   private readonly mid: Crowd;
-  private readonly far: Part; private readonly last: Part;
+  private far!: Part; private last!: Part;
   /** What throws the crowd's shadows: its plainest figures, for each of the sun's maps those who stand where it is used. The third map is kept from frame to frame
    *  (kept-shadow.ts), so that one is chosen anew only when the eye has gone some way or turned. In the fourth nobody is broader than a pixel. */
-  private readonly casts: Part[] = [];
+  private casts: Part[] = [];
   private readonly maps: SunMaps | null;
   private readonly stood = { at: new THREE.Vector3(1e9, 0, 0), way: new THREE.Vector3(), shape: -1 };
   /** goes up when others throw shadows into the third map */
@@ -241,12 +241,17 @@ export class Throng {
   /** how many of them are here for something, and how many only stand about */
   bidden = 0; loose = 0;
 
-  constructor(docs: ThrongDoc[], private readonly people: People, private readonly site: Site, hour: number, private readonly sun?: THREE.Light & { shadow?: unknown }, crush: CrushDoc[] = [], walks: Walk[] = []) {
+  constructor(private readonly docs: ThrongDoc[], private readonly people: People, private readonly site: Site, private readonly sun?: THREE.Light & { shadow?: unknown }) {
     this.seats = docs.length > 0;
     this.leaflets = this.seats ? new Leaflets(people) : null;
     if (this.leaflets) this.group.add(this.leaflets.mesh);
     this.maps = sun?.shadow instanceof SunMaps ? sun.shadow : null;
     this.mid = people.crowd(MIDS);
+  }
+
+  /** Dress them and find each a place; it can be put down at every `yield` (breath.ts). */
+  *gather(hour: number, crush: CrushDoc[] = [], walks: Walk[] = []): Generator<void, void> {
+    const { docs, people } = this;
     for (let i = 0, k = 0; i < FACES; k++) {
       const seed = 90001 + k * 37;
       // nobody comes to this in bathing things
@@ -255,6 +260,7 @@ export class Throng {
       const child = hash(k, 7) < 0.10;
       // a bag across the chest, for a third of them: one comes for hours
       this.face({ seed, child, strap: !child && i % 3 === 0 });
+      yield;
     }
     for (const wear of stageWear(docs)) {
       this.cast.set(wear, this.faces.length);
@@ -277,10 +283,12 @@ export class Throng {
     });
     [this.far, this.last] = parts;
     this.casts = parts.slice(2);
-    for (const d of docs) this.lay(d);
+    yield;
+    for (const d of docs) { this.lay(d); yield; }
     this.bidden = this.size;
     if (crush.some((c) => c.stand > 0)) this.mill(crush, walks);
     this.loose = this.size - this.bidden;
+    yield;
     this.hour(hour);
   }
 

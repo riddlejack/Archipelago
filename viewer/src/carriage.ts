@@ -30,13 +30,14 @@ const crown = (d: number): number => Math.min(CROWN, d * 0.03 - 0.034);
 
 export interface Road { meshes: THREE.Mesh[]; bed: Bed }
 
-export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Ground, look: RoadLook, S: Surfaces, layers: Layers): Road {
+export function* layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Ground, look: RoadLook, S: Surfaces, layers: Layers): Generator<void, Road> {
   const n = d.points, tiles = new Map<string, number[]>();
   const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), at = new Float32Array(n * 4), of = new Float32Array(n * 4), who = new Float32Array(n * 4);
   const slope = (x: number, z: number, ax: number, az: number): number => (ground.height(x + ax, z + az) - ground.height(x - ax, z - az)) / 2;
   // a paver rides over the lumps of a few hands' breadth that the ground has; by the kerb the two must meet
   const lie = (x: number, z: number, much: number): number => { const h = ground.height(x, z); return much ? h + ((ground.height(x + 0.8, z) + ground.height(x - 0.8, z) + ground.height(x, z + 0.8) + ground.height(x, z - 0.8)) / 4 - h) * 0.75 * much : h; };
   for (let i = 0; i < n; i++) {
+    if (!(i & 511)) yield;
     const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], wild = !own && !r[3],
       // by a kerb the tar dips into the channel. With none it lies on the ground as a slab, and chips lie heaped against it, or the ground's own lumps would come up through both
       up = use === USE.verge ? (edge > 0 ? 0.03 : 0) : wild ? Math.min(CROWN, edge * 0.03) + 0.045 : crown(own ? edge + 0.3 : edge);
@@ -57,6 +58,7 @@ export function layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, gro
   }
   const mat = roadMaterial(look, S, layers), meshes: THREE.Mesh[] = [];
   for (const t of tiles.values()) {
+    yield;
     // each square has its own points, so that the card is sent no more than is seen
     const map = new Map<number, number>(), idx = t.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, (k = map.size)); return k; }), g = new THREE.BufferGeometry();
     for (const [name, from, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['kind', of, 4], ['who', who, 4]] as const) {
