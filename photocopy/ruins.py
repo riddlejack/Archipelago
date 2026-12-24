@@ -11,7 +11,7 @@ import re
 import numpy as np
 import shapely
 
-from . import greatwall, necropolis
+from . import greatwall, necropolis, teocalli
 
 FALLEN = {"ruins", "archaeological_site", "ruin"}
 SITES = {"historic_site", "archaeological_site", "ruin", "ruins", "monument"}  # what those who list places call one
@@ -93,7 +93,7 @@ def fell(w) -> int:
     near = w.data["near"]
     cc = (getattr(w, "place", None) or {}).get("cc") or ""
     greatwall.take(w)
-    gone = necropolis.take(w, cc, fallen(near, cc))  # (the tombs of Egypt are no houses, with a roof or without)
+    gone = teocalli.take(w, cc, necropolis.take(w, cc, fallen(near, cc)))  # (the tombs of Egypt are no houses, with a roof or without, nor are Mexico's pyramids)
     if not gone:
         return 0
     ids = {id(f) for f in gone}
