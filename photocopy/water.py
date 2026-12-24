@@ -553,6 +553,13 @@ def _basin(g, f, wet, lev, runs, fx, fz, G, air, curve):
     now &= size[lab] > 60
     gone, more = pool & ~now, now & ~wet
     lev, fx, fz = (np.where(more, _spread(q, pool), q) for q in (lev, fx, fz))
+    # the water comes down to where the pool lies now: a hand above it, and the ground behind shows through as a ruled line
+    under = now & (along < .55 * f["wide"] + 2) & (np.abs(out) < 9)
+    if under.any():
+        y = float(np.median((lev + curve)[under])) - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2)
+        last = f["verts"][:, 7] > .9999
+        f["verts"][last, 1] = np.minimum(f["verts"][last, 1], y - .3)
+        f["foot"][1] = round(min(f["foot"][1], y), 2)
     # what is left standing beside the part dug for it leans back from the water, and does not stand up out of it in blades
     dug = now & (G > level + 1.2)
     if dug.any():

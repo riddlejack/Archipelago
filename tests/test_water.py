@@ -294,7 +294,9 @@ def test_a_pool_is_level_and_reaches_in_under_its_fall():
     wet = (np.hypot(x, z - 24) < 19) | (np.abs(x) < 5) & (z > 30)
     ground = np.where(z < 0, 50.0, np.where(wet, 9.0, 11.0)).astype(np.float32)
     lev = np.where(wet, 10 + .02 * np.maximum(30 - z, 0), 0).astype(np.float32)
-    f = dict(foot=[0.0, 10.0, 0.0], way=[0.0, 1.0], wide=16.0, high=40.0)
+    sheet = np.zeros((4, 8), np.float32)
+    sheet[:, 1], sheet[:, 7] = [50, 10.6, 50, 10.4], [0, 1, 0, 1]
+    f = dict(foot=[0.0, 10.5, 0.0], way=[0.0, 1.0], wide=16.0, high=40.0, verts=sheet)
     zero = np.zeros_like(lev)
     now, level, *_ = water._basin(g, f, wet, lev, wet.copy(), zero, zero, ground, np.zeros_like(wet), np.zeros_like(lev))
     under = (np.abs(x) < 7) & (z > 0) & (z < 8)
@@ -302,3 +304,5 @@ def test_a_pool_is_level_and_reaches_in_under_its_fall():
     near = now & (np.hypot(x, z) < 20)
     assert np.ptp(level[near]) < .25
     assert not now[z < -5].any()  # and not up the cliff
+    at = float(np.median(level[near]))
+    assert (sheet[1::2, 1] < at).all() and (sheet[::2, 1] == 50).all() and abs(f["foot"][1] - at) < .1  # the water comes down into it
