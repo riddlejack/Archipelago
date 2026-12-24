@@ -9,7 +9,8 @@ type Kind = Kit['trees']['kinds'][number];
 const MOST = 210_000;
 
 export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
-  const { kit, frame } = plot, by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0);
+  // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
+  const { kit, frame } = plot, polar = kit.biome === 11, by = (w: Kind['where']) => kit.trees.kinds.filter((k) => k.where === w && k.share > 0 && !(polar && w !== 'wood' && k.r > 0.3));
   const wood = by('wood'), street = by('street').length ? by('street') : wood, garden = by('garden').length ? by('garden') : street, scrub = by('scrub').length ? by('scrub') : wood;
   if (!kit.trees.kinds.length) return { files: {}, doc: {}, count: 0, trunks: [] };
   const T: { x: number; z: number; k: Kind; h: number; r: number; s: number; d: number; c: number }[] = [];
@@ -77,7 +78,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     // (as many streets as the satellite sees leaves along)
     let leaves = 0, seen = 0;
     if (s0 && plot.living !== 'country') for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) { const n = Math.ceil(Math.hypot(p[i + 2] - p[i], p[i + 3] - p[i + 1]) / 14); for (let q = 0; q < n; q++, seen++) leaves += crowns(s0, p[i] + ((p[i + 2] - p[i]) * (q + 0.5)) / n, p[i + 1] + ((p[i + 3] - p[i + 1]) * (q + 0.5)) / n); }
-    if (luck > (seen ? Math.min(0.95, Math.max(0.03, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
+    if (luck * (polar ? 5 : 1) > (seen ? Math.min(0.95, Math.max(0.03, (leaves / seen - 0.06) * 4)) : shy * (c === 'residential' ? 1.2 : 1.35))) continue;
     from(Math.floor(dice(s.id) * 1e9), 3);
     const k = pick(street, 0, 0, 300);
     for (const p of s.p) if (!told(p)) for (let i = 0; i + 3 < p.length; i += 2) {

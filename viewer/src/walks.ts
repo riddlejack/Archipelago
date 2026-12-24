@@ -197,6 +197,7 @@ export class Walks {
     yield;
     this.squares(ground, roads);
     yield;
+    this.views(doc);
     for (const c of doc.folk?.crush ?? []) if (c.scramble) this.scramble(c, c.scramble, ground, roads);
     for (const w of this.walks) this.throng(w, doc.folk?.crush ?? []);
     for (const w of this.walks) { yield; this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
@@ -441,6 +442,20 @@ export class Walks {
       });
       const own = far > 180 ? (sight ? 7 + 32 * town : 3 + 11 * town) : 2.6 * (0.12 + town * 0.7 + town * town * 0.6);
       for (const w of all) if (FOOT.has(w.c) || w.c === 'pavement') w.busy = Math.max(w.busy, own);
+    }
+  }
+
+  /** Where people stop to look and take pictures, others are on their way there or back: on the path round a harbour more than in most of its streets. */
+  private views(doc: WorldDoc): void {
+    const f = doc.folk, stops = (f?.spots ?? []).filter((s) => (s.do === 'photo' || s.do === 'look') && s.at && s.n > 0.8).map((s) => ({ x: s.at![0], z: s.at![1], n: s.n }));
+    if (!f || !stops.length) return;
+    const at = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const w of this.walks) {
+      if (w.deck || !(FOOT.has(w.c) || w.c === 'pavement')) continue;
+      let n = 0;
+      along(w, w.len / 2, at);
+      for (const s of stops) n += s.n * Math.max(0, 1 - Math.hypot(s.x - at.x, s.z - at.z) / 130);
+      w.busy = Math.max(w.busy, Math.min(7, 0.9 * n) / Math.max(1, f.street));
     }
   }
 

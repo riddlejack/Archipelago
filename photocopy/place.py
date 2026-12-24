@@ -150,7 +150,7 @@ def rehearse(f: Path, into: Path, soft: bool = False, photos: Path | None = None
     job = referee.look(signed(f.read_bytes(), "somebody"), path, now, now, home=before)
     if job["state"] != "draw":
         raise earth.Refused(job["why"])
-    drawn = referee.draw(job, before, into, soft, photos=photos, say=say)
+    drawn = referee.draw(job, before, into, soft, photos=photos, say=say, **(dict(size=(960, 540), samples=4) if soft else {}))  # as large as a sheet shows them; without a graphics card twice as fast
     n, sheets = len(drawn["views"]), []
     for old in into.glob("views-*.jpg"):
         old.unlink()
@@ -169,10 +169,13 @@ def summary(d: dict, out: Path) -> str:
     return "\n".join(L)
 
 
+WAIT = 200  # seconds that `try` stays with whoever asked. Of what our own trial agents spent, seven parts of ten were for silences over five minutes
+
+
 def tried(a, out: Path) -> None:
     """Have the file tried by a program of its own, and follow that for as long as whoever asked can wait. Asked again, it goes on from there."""
     from . import look
-    log, pid = out / "try.txt", out / "try.pid"
+    log, pid, of = out / "try.txt", out / "try.pid", out / "try.of"
     mark = hashlib.sha256(a.file.read_bytes() + look.code().encode() + bytes([a.soft])).hexdigest()
     if a.stop:
         if look.at_work(pid):
@@ -187,17 +190,22 @@ def tried(a, out: Path) -> None:
         return
     out.mkdir(parents=True, exist_ok=True)
     done = lambda: (out / "tried").is_file() and (out / "tried").read_text() == mark
+    if look.at_work(pid) and of.is_file() and of.read_text() != mark and "with it" in log.read_text(encoding="utf-8"):
+        os.killpg(int(pid.read_text()), signal.SIGTERM)  # it is at an older state of the file; the world without the file is there and stays
+        while look.at_work(pid):
+            time.sleep(.2)
     if not done() and not look.at_work(pid):
+        of.write_text(mark)
         with open(log, "w") as f:
             more = [*(["--soft"] if a.soft else []), *(["--photos", str(a.photos.resolve())] if a.photos else [])]
             p = subprocess.Popen([sys.executable, "-m", "photocopy", "place", "try", str(a.file.resolve()), "--out", str(out.resolve()), "--at-it", *more], stdout=f, stderr=subprocess.STDOUT, start_new_session=True, cwd=Path(__file__).resolve().parent.parent)
         pid.write_text(str(p.pid))
-    until = time.monotonic() + a.wait
+    until = time.monotonic() + min(a.wait, WAIT)
     while look.at_work(pid) and time.monotonic() < until:
         time.sleep(1)
     said = [line for line in log.read_text(encoding="utf-8").splitlines() if not line.startswith(("  left out, for", "[", "Use "))]
     if look.at_work(pid):
-        return print(f"still at it: {said[-1] if said else 'getting ready'}. It goes on by itself: do something else, then run the same line again")
+        return print(f"still at it: {said[-1] if said else 'getting ready'}. It goes on by itself. Run the same line again, once and alone, until it is done: it never stays longer than {WAIT} seconds, because an agent that is silent for five minutes pays for all it has read once more")
     print("\n".join(said if done() else said[-12:]))
     if not done():
         sys.exit(1)
@@ -278,7 +286,7 @@ def register(sub, spot):
     q = s.add_parser("try", help="build and draw the place without it and with it, from where the review will look")
     q.add_argument("file", type=Path)
     q.add_argument("--out", type=Path, help="default: worlds/try-NAME")
-    q.add_argument("--wait", type=float, default=240, metavar="SECONDS", help="how long to stay with it; it goes on by itself after that, and the same line again finds it (default 240)")
+    q.add_argument("--wait", type=float, default=WAIT, metavar="SECONDS", help=f"how long to stay with it, {WAIT} at most; it goes on by itself after that, and the same line again finds it")
     q.add_argument("--stop", action="store_true", help="end the one that is at it, with its browser")
     q.add_argument("--at-it", action="store_true", help=argparse.SUPPRESS)
     q.add_argument("--soft", action="store_true", help="draw without a graphics card, in minutes instead of seconds")

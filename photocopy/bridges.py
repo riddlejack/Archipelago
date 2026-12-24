@@ -511,8 +511,8 @@ def lay(w) -> None:
         if on.any():
             b.more["on"] = on
         b.ends = ((i, 0) not in free, (i, 1) not in free)
-        if b.name and b.more.get("rest") and any(o.name == b.name and o.length > b.length and not o.more.get("rest") for o in B):
-            b.more["leads"] = True  # a long way up to a great bridge is not another one
+        if b.name and (b.more.get("rest") or not on.any()) and any(o.name and (o.name == b.name or _known(o.name) == _known(b.name) is not None) and o.length > b.length and not o.more.get("rest") for o in B):
+            b.more["leads"] = True  # a long way up to a great bridge is not another one, whatever the map calls it (Brooklyn Bridge Promenade)
         b.kind, b.more = _kind(b, where, b.more)
         b.more.pop("leads", None)
     for (i, _), (o, _) in list(free.items()) * 3:  # what leads up to a great bridge wears its paint
@@ -1082,6 +1082,11 @@ def _camber(b) -> float:
     if b.kind == "boardwalk":
         return 0.0
     return min(.008 * b.length, 1.4 if b.kind != "suspension" else 4)
+
+
+def _known(name: str) -> int | None:
+    """Which bridge of FAMOUS goes by this name."""
+    return next((i for i, (rx, _, _) in enumerate(FAMOUS) if re.search(rx, name.lower())), None)
 
 
 def _kind(b, where, had) -> tuple[str, dict]:

@@ -112,7 +112,8 @@ PLACES = """
 18.9220,72.8345 85 2500 .18 sights|the Gateway of India
 31.6200,74.8765 100 2800 .12 sights|the Golden Temple
 26.9239,75.8267 80 2400 .025 sights|the Hawa Mahal
-27.1713,78.0422>27.1738,78.0422 17 3000 .14 sights|the Taj Mahal
+27.1713,78.0422>27.1744,78.0422 17 3000 .18 sights|the Taj Mahal
+27.17502,78.04219 47 1000 .055 sights|the platform of the Taj Mahal
 13.41245,103.86236>13.41245,103.86527 10 1500 .12 sights|the causeway of Angkor Wat
 30.3223,35.4517 21 1000 .13 sights|the Treasury at Petra
 22.5600,88.3520 110 4800 .032 market|New Market
@@ -149,7 +150,7 @@ PLACES = """
 41.9058,12.4822 60 3400 .12 sights|the Spanish Steps
 41.8992,12.4768 45 2500 .2 sights|the Pantheon
 41.8990,12.4731 100 2000 .03 sights|Piazza Navona
-41.8905,12.4915 100 2400 .046 sights|the Colosseum
+41.8905,12.4915 100 1100 .046 sights|the Colosseum
 41.9060,12.4785>41.8985,12.4810 26 4500 .01 shops|Via del Corso
 41.9022,12.4568 120 1500 .018 sights|St Peter's Square
 43.7731,11.2555 60 3000 .089 sights|the cathedral of Florence

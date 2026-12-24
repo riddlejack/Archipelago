@@ -53,6 +53,10 @@ def plan(j, cc: str = "", name: str = "") -> Plan:
     round_ = ms.compact(shapely.convex_hull(j.poly)) > 0.83  # many a basin's edge goes in and out
     rim, wide = float(np.clip(r * 0.16, 0.45, 0.9)), float(np.clip(r * 0.07, 0.16, 0.45))
     old = cc in OLD
+    if n := j.tags.get("spouts"):  # one jet of many, out of a pool or a pavement
+        g = max(g, j.tags.get("pool") or g)
+        high = float(j.tags.get("height") or np.clip(1.2 + .07 * n, 1.4, 4))
+        return Plan("spout", c, .5, g + .04, .05, g, jets=[[*(c[0], g + .05, c[1]), 0, _up(min(high, 40)), 0, .05, g]])
     if not round_:
         style = "long"
     elif r < 1.3:
@@ -131,6 +135,9 @@ def raise_fountain(j, M, look, rng):
         o.moulding(M, q, [(0, j.base - 0.3), (0, g + h * 0.6), (w * 0.4, g + h * 0.8), (w * 0.4, rim), (-w, rim), (-w, g + h * 0.6)], True)
         M.level([tuple(v) for v in q], p.pool - 0.02, GLASS)
         return rim, False, False
+    if p.style == "spout":
+        o.lathe(M, c, [(.09, j.base - .1), (.09, rim), (0, rim)], 8, IRON)
+        return rim, False, False
     n, h = o.sides_for(r, j.near), rim - g
     if p.style == "plaza":
         edge = [(r, j.base - 0.3), (r, rim - 0.04), (r - 0.04, rim), (r - w, rim), (r - w, g + h * 0.4)]
@@ -176,7 +183,9 @@ def water(jobs) -> list[dict]:
             continue
         p = _of(j)
         d = dict(at=[round(p.c[0], 2), round(j.ground, 2), round(p.c[1], 2)], r=round(p.r, 2), jets=[[round(float(v), 3) for v in q] for q in p.jets], veils=[[round(float(v), 2) for v in q] for q in p.veils])
-        if p.style == "long":
+        if p.style == "spout":
+            d["pools"] = []
+        elif p.style == "long":
             d["pools"] = [dict(y=round(p.pool, 2), line=[[round(float(a), 2), round(float(b), 2)] for a, b in ms.corners(shapely.convex_hull(j.poly).buffer(-p.wide * 0.8).simplify(0.1))])]
         else:
             d["pools"] = [dict(y=round(p.pool, 2), r=round(p.r - p.wide, 2))] + [dict(y=round(Y + 0.01, 2), r=round(R * 0.9, 2)) for R, Y in (p.bowls[:1] if p.style == "roman" else p.bowls)]

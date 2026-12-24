@@ -88,6 +88,10 @@ What photos taught, and what is easy to get wrong:
 * An oak's last leaves ring the bud and spread to the light (`rosette`, how far they lean out). Thrown forward they look like a fanned deck of cards.
 * A twig is thin and dull. Red or orange wood as bright as in a close photo turns a whole gum or magnolia brown from thirty metres.
 * A stone pine is known by the bare limbs that fan out of its fork: `spokes` (how many, how steep, how far out they stay bare).
+  All from one point and all alike they are the ribs of an umbrella, and the tree a lollipop. A fourth number, over how much of the trunk's top they
+  leave it, sets them off one by one, some low and some steep, none straight; `lean` and few, tight tufts (`gather`) do the rest.
+* A clipped tree is an entry of its own (`Cupressus sempervirens clipped`): blunt, and as wide at the shoulder as at the hip. No rule plants it; a place file
+  names it, as the garden of the Taj Mahal does.
 * A leaf is not paper. Its ribs leave the midrib at a slant and bend toward the tip (`rise`), the blade stands up a little between them (`pleat`: .007 is a
   leaf, .032 is corrugated iron), its edge goes up and down (`wave`), and it shines (`gloss`). On beech, hornbeam and elm the leaves lie in two flat rows (`ranks`).
 * A trunk doesn't widen like a skirt. It goes over into separate roots, and a kapok's stand out as plates (the whole part of `flute`, in tenths).
