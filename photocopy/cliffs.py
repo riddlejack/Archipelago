@@ -480,7 +480,7 @@ def find(w) -> None:
             fit = size * g.cell**2 > (60 if r == 0 else 160)
             if r == 0 and np.median(w.data["native"][0]) <= 1.2:  # a slab that leans well back is all there in a survey as fine as this, and lies better as ground
                 # (unless it is known how its beds lie: then it breaks into blocks along them, however it leans, and a map of heights has them all smoothed)
-                fit &= np.bincount(lab.ravel(), s.ravel()) > (1.12 if beds else 1.45) * np.maximum(size, 1)
+                fit &= np.bincount(lab.ravel(), s.ravel()) > (.95 if beds else 1.45) * np.maximum(size, 1)
             if scanned.any():  # what goes on below a scanned wall is no small rock of its own
                 fit[np.unique(lab[ndimage.binary_dilation(scanned, iterations=2)])] = True
                 fit[0] = False

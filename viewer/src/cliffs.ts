@@ -237,6 +237,12 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       pR.assign(mix(pR, 0.97, on));
       pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
     }
+    if (sun && gk) {
+      // The sun that only brushes along a wall leaves no small bump black: it is dimmed by a third at most, and the great corners throw the shade. (Each block's face turned its own way tore
+      // the light on the Grand Canyon's walls to rags.)
+      const along = dot(gk, sun).toVar(), lacks = along.mul(0.66).sub(dot(looks, sun)).max(0).mul(smoothstep(0, 0.06, along)).mul(smoothstep(0.55, 0.25, along)).mul(smoothstep(25, 120, dist));
+      looks.assign(normalize(looks.add(vec3(sun).mul(lacks))));
+    }
     pN.assign(looks);
     pA.assign(hollow.mul(lies));
     pS.assign(1);
