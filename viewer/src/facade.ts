@@ -273,10 +273,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, rec(12).x)).toVar();
         If(washed.greaterThan(0.01), () => {
           const slow1 = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(9.5))).rgb.toVar(), quick1 = texture(noiseTexture(), vec2(u.div(3.1).add(seed.mul(11)), p.y.div(2.3))).rgb.toVar();
-          const again = smoothstep(0.70, 0.73, slow1.b.mul(0.7).add(quick1.r.mul(0.3))), bare = smoothstep(0.81, 0.83, slow1.b.mul(0.45).add(quick1.r.mul(0.55)).add(smoothstep(4, 0, y).mul(0.11))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
+          const again = smoothstep(0.70, 0.73, slow1.b.mul(0.7).add(quick1.r.mul(0.3))), weak = max(smoothstep(3.4, 0.2, y), max(smoothstep(1.2, 0.1, min(u, select(kind.lessThan(0.5), rowAt(rowId, 0).y.sub(u), float(99)))).mul(0.62), smoothstep(1.3, 0.1, f8.y.sub(p.y)).mul(0.5))) /* it comes off where water gets in: at the foot, down a corner, under the eaves */, spared = step(h1(seed.add(dot(n.xz, vec2(3.1, 7.7)))), 0.62) /* and two walls of three are sound */, bare = smoothstep(0.81, 0.83, slow1.b.mul(0.45).add(quick1.r.mul(0.55)).sub(0.075).add(weak.mul(mix(float(0.19), float(0.09), spared)))).toVar(), gray2 = dot(col, vec3(0.30, 0.59, 0.11));
           col.mulAssign(mix(float(1), slow1.r.sub(0.53).mul(0.55).add(quick1.b.sub(0.5).mul(0.10)).add(1).clamp(0.78, 1.15), washed));
           col.assign(mix(col, mix(col, vec3(gray2), 0.16).mul(1.09), again.mul(washed).mul(0.8)));
-          col.assign(mix(col, vec3(0.36, 0.33, 0.29).mul(quick1.r.mul(0.5).add(0.75)), bare.mul(washed).mul(0.85)));
+          col.assign(mix(col, mix(vec3(0.36, 0.33, 0.29), vec3(0.42, 0.35, 0.26), h1(seed.add(97))).mul(quick1.r.mul(0.5).add(0.75)), bare.mul(washed).mul(0.85)));
         });
         rough.assign(q.rough);
         // plaster is flat: what tells its years is stain and worn paint, not dents. Old lime plaster (the only one 2.2 m wide, and 14 mm deep in the pack) may be told to be flatter still
