@@ -1145,6 +1145,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
             tuft = n[1](x / 3.4, y / 9, z / 3.4) + .5 * n[2](x / 1.2, y / 4, z / 1.2) + .35 * n[0](x / 17, y * 0, z / 17)
             grows = grows * np.clip(tuft * 3 - .1, 0, 1)
             bare = np.maximum(bare, .55)
+        if look["lush"] is not None:  # and where the slopes about it are bare, a ledge is
+            grows = grows * np.interp(look["land_grid"].sample(look["lush"], x, z), [.03, .25], [0, 1])
         bare = bare * (1 - grows)
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
@@ -1169,6 +1171,21 @@ def _turf(c: np.ndarray, green: np.ndarray, cell: float) -> np.ndarray:
     """The colour of what grows within some metres of each cell, and how much of the ground there it covers."""
     much = ndimage.gaussian_filter(green.astype(np.float32), 6 / cell)
     return np.dstack([ndimage.gaussian_filter(c[..., k] * green, 6 / cell).astype(np.float32) / np.maximum(much, 1e-3) for k in range(3)] + [much])
+
+
+def _lush(w, r: int) -> np.ndarray | None:
+    """How green the satellite saw the open land about each cell of a ring, 0 to 1: its walls and the water left out, for those say nothing of what grows here."""
+    sat, g = w.data["sats"][r], w.grids[r]
+    if sat is None:
+        return None
+    seen, k = surface.greenness(sat, g.cell), w.data["classes"][r]
+    if seen.shape != w.ground[r].shape:
+        return None
+    k = k[:: k.shape[0] // seen.shape[0], :: k.shape[0] // seen.shape[0]]
+    gy, gx = np.gradient(w.ground[r], g.cell)
+    land = (np.interp(np.hypot(gx, gy), [.6, .9], [1, .01]) * np.where(k == surface.BED, .001, 1)).astype(np.float32)
+    s = 60 / g.cell
+    return (ndimage.gaussian_filter(seen * land, s) / np.maximum(ndimage.gaussian_filter(land, s), 1e-6)).astype(np.float32)
 
 
 def _seen_green(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
@@ -1317,7 +1334,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
-        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell),
+        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell), lush=_lush(w, q),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     jobs = []
     g0 = w.grids[0]

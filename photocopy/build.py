@@ -15,7 +15,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 import shapely
-from scipy import ndimage
+from scipy import ndimage, special
 
 from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
@@ -492,6 +492,7 @@ def _classes(w: World):
             k[wood & (slope > .95)], k[wood & (slope > 1.7)] = surface.SCRUB, surface.ROCK
             if sat is not None:  # and no wood is grey: far off its crowns would be drawn in the colour of the rock that was seen there
                 k[wood & (slope > .45) & _grey(sat, g.cell)] = surface.ROCK
+                k[(wood | (k == surface.GRASS)) & (slope > .25) & _red(sat, g.cell)] = surface.SOIL  # nor is a meadow brick red
         if r == 0 and w.data.get("terraces") is not None:
             walls, land = (np.kron(q, np.ones((2, 2), bool)) for q in w.data["terraces"])
             k[land & (k == surface.ROCK)] = surface.SCRUB
@@ -535,6 +536,7 @@ def _classes(w: World):
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
+            k = _tufts(w, k, slope)
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
                 k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL
@@ -604,6 +606,30 @@ def _grey(sat: np.ndarray, cell: float) -> np.ndarray:
     """Where the satellite saw pale rock with no more than a little green between."""
     r, g, b = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(3))
     return (g < 1.06 * r) & (b > .72 * r) & (g > .06)
+
+
+def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
+    """A slope too steep for a meadow is not bare for that: where the map of land cover has it grown over and the satellite saw no plain rock, bushes and grass hold on in
+    patches between the outcrops, the fewer the steeper it is."""
+    cov, sat, face = w.data["covers"][0], w.data["sats"][0], (w.data.get("cliff") or {}).get(0)
+    if cov is None or sat is None:
+        return k
+    g, up = w.grids[0], lambda q: np.kron(q, np.ones((2, 2), q.dtype))
+    r, green = (ndimage.gaussian_filter(sat[..., i], 5 / g.cell) for i in (0, 1))
+    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32)) * np.interp(slope, [.6, 1.0, 1.9], [.8, .5, .05])
+    rng = np.random.default_rng(int(abs(w.frame.lat * 1e4)))
+    lay = sum(a * (q := ndimage.zoom(rng.standard_normal((int(2 * g.half / m) + 4,) * 2), k.shape[0] / (int(2 * g.half / m) + 4), order=3, grid_mode=True, mode="nearest"))[:k.shape[0], :k.shape[0]] / q.std()
+              for a, m in ((.75, 9), (.66, 3.2)))
+    grows = (.5 + .5 * special.erf(lay / 2 ** .5) < share) & (k == surface.ROCK)
+    if face is not None:
+        grows &= ~up(face)
+    return np.where(grows, np.where(up(cov == 30) & (lay < -1.1), surface.GRASS, surface.SCRUB), k).astype(k.dtype)
+
+
+def _red(sat: np.ndarray, cell: float) -> np.ndarray:
+    """Where the satellite saw red earth and sandstone, as bright as no wood is in autumn and redder than straw."""
+    r, g = (ndimage.gaussian_filter(sat[..., i], max(8 / cell, .5)) for i in range(2))
+    return (r > 1.28 * g) & (g > .12)
 
 
 def _flown(scan) -> np.ndarray:

@@ -62,3 +62,21 @@ def test_between_the_towers_of_a_town_there_is_no_wood():
     assert not at(m, -200, 200), "but a square's trees are"
     assert at(build._downtown(w, g, np.full_like(h, 40), town), -200, 200), "no street tree is forty metres tall"
     assert not build._downtown(w, g, h, town * 0).any(), "and out of town nothing changes"
+
+
+def test_a_red_slope_is_no_meadow():
+    sat = np.zeros((64, 64, 3), np.float32)
+    sat[:20], sat[20:42], sat[42:] = (.34, .25, .18), (.12, .07, .04), (.24, .20, .11)  # sandstone, maples in autumn, and straw
+    red = build._red(sat, 32.)
+    assert red[2:18].all() and not red[24:].any()
+
+
+def test_bushes_hold_on_to_a_steep_slope_the_fewer_the_steeper():
+    g = Bag(cell=1.0, half=64.0, n=128)
+    sat = np.zeros((128, 128, 3), np.float32) + (.10, .10, .07)
+    sat[:, 64:] = (.20, .16, .12)
+    cov, k = np.full((128, 128), 20, np.uint8), np.full((256, 256), surface.ROCK, np.uint8)
+    w = Bag(grids=[g], frame=Bag(lat=44.1), data={"covers": [cov], "sats": [sat]})
+    share = lambda slope: (build._tufts(w, k, np.full((256, 256), slope, np.float32)) == surface.SCRUB).mean(0)
+    easy, steep = share(.8), share(1.5)
+    assert .45 < easy[:100].mean() < .8 and easy[:100].mean() > 1.8 * steep[:100].mean() > 0 and easy[150:].max() == 0
