@@ -37,7 +37,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   const read = (uv: N, m: number, s = 0): N => texture(noiseTexture(), uv.div(m).add(s)).grad(gx.div(m), gy.div(m)), at = (m: number, s = 0): N => read(uv, m, s);
   const field = at(83), mid = at(17, 0.31), low = at(3.1, 0.67), fine = at(0.43, 0.13);
   // (its edge is frayed as finely as a pixel can show: tufts, not scraps cut out with scissors)
-  const fray = at(0.087, 0.41).r.sub(0.5).mul(0.22).toVar(), small = (l: N, f: N) => l.sub(0.5).mul(0.22).add(f.sub(0.5).mul(0.16)).add(fray);
+  const fray = at(0.087, 0.41).r.sub(0.5).mul(0.22).toVar(), ragged = 0.22 + 0.33 * Math.min(1, Math.max(0, (d.much - 0.3) / 0.4)) * (1 - (d.sheer ?? 0)), small = (l: N, f: N) => l.sub(0.5).mul(ragged).add(f.sub(0.5).mul(0.16)).add(fray);
   // (close by, the net of the true relief lies over a step in long strips that each lean a little their own way: moss that asked every strip hung there
   // like the teeth of a comb. There the wall as a whole decides, and noise in place of its small steps)
   // (only on those steps: elsewhere the stone's own bumps and cracks say where its edge runs, which without them was a blot punched full of holes)
@@ -70,14 +70,15 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (dry grass stands in pale tussocks between low dark scrub, in patches of a metre to five)
   const which = lies_ ? smoothstep(0.43, 0.57, mid.b.mul(0.3).add(low.g.mul(0.42)).add(tuft.mul(0.28))) : dry;
   const brown = smoothstep(0.53, 0.63, mid.b.mul(0.45).add(low.b.mul(0.30)).add(tuft.mul(0.25)).add(dry.mul(0.06))).mul(0.25 * wide).add(smoothstep(0.60, 0.67, low.b.mul(0.7).add(mid.b.mul(0.3))).mul(0.6 * (1 - wide))).toVar();
-  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), which).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
+  const colour = mix(vec3(...d.colours[0]), vec3(...d.colours[1]), which).mul(vec3(1 + 0.08 * wide * (1 - (d.sheer ?? 0)), 1 + 0.08 * wide * (1 - (d.sheer ?? 0)), 1 - 0.2 * wide * (1 - (d.sheer ?? 0)))).mul(low.g.mul(0.24).add(0.88)).mul(at(9.7, 0.53).b.mul(0.36).add(0.82)).mul(fine.b.mul(0.3).add(0.85)).mul(mix(vec3(1), vec3(1.24, 0.80, 1.05), brown)).mul(hangs.mul(9 * wide).add(1).clamp(0.45, 1.3)).mul(smoothstep(0.32, 0.54, tuft).sub(0.8).mul(thick).mul(0.35 * wide).add(1)).toVar(), grad = vec3(0).toVar(), lies = float(1).toVar();
   const cushion = d.painted ? 0 : wide * (1 - sheer), sunk = float(1).toVar(), domed = vec3(0).toVar();
   If(on.greaterThan(0.01), () => {
     // Where it is thickest it stands in cushions a foot to a pace wide, each a dome that sags over the next and leaves a black hollow under its lip. (As a skin, however well coloured, it was felt drawn over the rock.)
     if (cushion > 0) {
-      const swells = smoothstep(0.34, 0.14, foot).mul(thick).mul(smoothstep(0.35, 0.75, on)).mul(cushion).toVar();
+      const swells = smoothstep(0.5, 0.2, foot).mul(mix(thick, thick.mul(0.5).add(0.5), smoothstep(0.02, 0.08, foot))).mul(smoothstep(0.35, 0.75, on)).mul(cushion).toVar();
       If(swells.greaterThan(0.02), () => {
-        const size = vec2(1.45, 0.72), q = uv.add(vec2(low.b.sub(0.5).mul(1.1), low.r.sub(0.5).mul(1.6))).div(size).toVar(), c0 = floor(q.sub(0.5)).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar(), off1 = vec2(0).toVar();
+        // (from the river such a cushion is a few pixels, and its hollow is lost among them: there they are read three at a time, as the great swells they stand in)
+        const size = vec2(1.45, 0.72).mul(select(foot.mul(low.r.add(0.5)).greaterThan(0.045), float(2.9), float(1))), q = uv.add(vec2(low.b.sub(0.5).mul(1.1), low.r.sub(0.5).mul(1.6))).div(size).toVar(), c0 = floor(q.sub(0.5)).toVar(), d1 = float(9).toVar(), d2 = float(9).toVar(), off1 = vec2(0).toVar();
         for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
           const c = c0.add(vec2(i, j)), k = mod(c, 289), h = fract(sin(vec3(dot(k, vec2(12.99, 78.23)), dot(k, vec2(39.35, 11.14)), dot(k, vec2(73.16, 52.24)))).mul(43758.55)).toVar(), to = q.sub(c.add(0.5).add(h.xy.sub(0.5).mul(0.62))).toVar();
           const dist = length(to).sub(h.z.mul(0.13)).toVar(), first = dist.lessThan(d1).toVar();
