@@ -17,6 +17,9 @@ function plain(u: number, h: Habit, paved = false): Laid {
   return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : dyed(kind, h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length]) as [number, number, number])];
 }
 
+/** Ground that is not laid: soil, grass, woods, sand, rock, gravel, a field, scrub. */
+const SOFT = new Set([0, 1, 2, 5, 6, 7, 8, 10]);
+
 /** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. `bare`: the streets without any; `luck`: a number for the quarter a spot lies in, for what lies side by side was mostly laid alike. */
 export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
@@ -163,7 +166,11 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
   }
   // under all that an old town has no slabs of concrete, which would show in every gap
-  if (habit.one) for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE;
+  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE; }
+  // (what is left of a paved square outside the edge that was cut is ground like that beside it: it lay there as a rim of torn stones)
+  else for (let o = 6 * n; o < n * (n - 6); o++) if (of[o] === PAVING && !solid[o] && !walk[o] && !own[o] && all[o] < 0.58) {
+    for (let d = 1, q: number | undefined; d < 6 && q === undefined; d++) { q = [o - d, o + d, o - d * n, o + d * n].find((e) => SOFT.has(of[e])); if (q !== undefined) of[o] = of[q]; }
+  }
   return laid;
 }
 
