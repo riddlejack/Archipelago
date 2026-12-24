@@ -673,10 +673,10 @@ def _afloat(u: dict):
     return lambda px: seen[tuple(np.clip(px[:, ::-1] * k, 0, (seen.shape[0] - 1, seen.shape[1] - 1)).astype(int).T)]
 
 
-def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 2500.0, image: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 2500.0, image: np.ndarray | None = None, alone: bool = False) -> tuple[np.ndarray, np.ndarray]:
     """How tall the trees of today stood in an old photo, as a share of what they have now, and which were not there at all. Where the photo shows
     the river, a road or bare ground behind the top of one, it was no taller than that; a wood hides most of its own trees, and those go by
-    the ones around them that can be told."""
+    the ones around them that can be told, unless each is asked for `alone`."""
     c = u["camera"]
     share, lost = np.ones(len(trees), np.float32), lost.copy()
     if u.get("sure") is None or u.get("wet") is None or not len(trees):
@@ -700,6 +700,10 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         # (flat ground is as far off as the survey has it, to a few hundredths; the rest is a network's guess)
         past = (inside & (river | (at < np.where(u["sure"][y, x], 1 / 1.08, 1 / 1.6)))).reshape(-1, 24)
         inside = inside.reshape(-1, 24)
+        # where the river shows through a trunk there is none, nor anything over it, though the top would stand before the dark woods across
+        gap = (inside & river.reshape(-1, 24)) & (up > .2)
+        gap[:, 1:] &= gap[:, :-1]
+        past |= inside & np.maximum.accumulate(gap, 1)
         plain |= (inside & river.reshape(-1, 24)).any(1)  # nothing tells so sharply as the river behind it
         bare &= inside[:, :8].all(1) & (river | u["wet"][y, x]).reshape(-1, 24)[:, :8].all(1)  # open water where it would stand
         # everything from here up is seen past; a near one goes on out of the top of the frame, and what holds just below its edge holds above
@@ -712,7 +716,9 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
     told = known & (top < .97)
     fair = _before(u, T)  # with the river behind all of it a tree is seen whole, tall or low; deeper in the wood only one that overtops the rest shows
     # what is told of some goes for the stand they are of
-    if told.any():
+    if alone:
+        top = np.where(told & plain, top, 1)
+    elif told.any():
         from scipy.spatial import cKDTree
         near, n = cKDTree(T[told][:, [0, 2]]).query(T[:, [0, 2]], min(40, int(told.sum())), distance_upper_bound=300)
         near, n = near.reshape(len(T), -1), n.reshape(len(T), -1)
@@ -734,9 +740,9 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
             guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .8 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
         # One that is told but has no river behind it was only no taller than what is seen over it, and that may be a hill: the wood says how tall.
         top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .3) * np.where(told, 1.15, 1)))
-        if fair.sum() > 30:  # and those about them were of the same ages: many young, a few as tall as the tallest
+        if fair.sum() > 30:  # and those about them were of the same ages, a few as tall as the tallest
             near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 30)
-            most = np.quantile((top * T[:, 3])[fair][n], .9, axis=1) * (.3 + .8 * np.random.default_rng(3).random(len(T)) ** 1.5)
+            most = np.quantile((top * T[:, 3])[fair][n], .9, axis=1) * (.45 + .6 * np.random.default_rng(3).random(len(T)))
             top = np.where(plain & told | (near[:, 9] > 400), top, np.minimum(top, most / np.maximum(T[:, 3], 1)))
     share[far] = np.clip(top, 0, 1)
     if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
@@ -790,7 +796,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     tall = trees[trees[:, 3] > 5]
     if len(tall) < 50:
         return none
-    step = float(np.clip((.5 + .15 * np.median(tall[:, 3]) * .7) * 1.9, 3, 9))
+    step = float(np.clip((.5 + .15 * np.median(tall[:, 3]) * .7) * 2.4, 3.5, 9))
     g = np.arange(-reach, reach, step)
     x, z = (v.ravel() for v in np.meshgrid(g, g))
     x, z = c.x + x + rng.uniform(-.4, .4, len(x)) * step, c.z + z + rng.uniform(-.4, .4, len(z)) * step
@@ -804,6 +810,8 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     m = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= -h * .05) & (px[:, 1] < h * 1.05)
     x, y, z = x[m], y[m], z[m]
     old, there = cKDTree(tall[:, [0, 2]]), cKDTree(trees[:, [0, 2]])
+    if share is not None and (still := trees[:, 3] * share > .45 * np.median(tall[:, 3])).sum() > 50:  # (what was brush then makes no wood)
+        there = cKDTree(trees[still][:, [0, 2]])
     near, n = old.query(np.column_stack([x, z]), 60)
     pick = n[np.arange(len(x)), rng.integers(0, 60, len(x))]
     ok = (near[:, 0] < 400) & (there.query(np.column_stack([x, z]))[0] > step * .8)
@@ -826,19 +834,20 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
         thick[inside] &= ~np.isin(kinds[::by, ::by][i, j], (surface.BED, surface.ASPHALT, surface.PAVING, surface.ROCK, surface.SAND))
         wide &= ~inside
     new = new[thick]
-    share, lost = as_they_were(u, new, np.zeros(len(new), bool))
-    new[:, 4] *= slim(share, new[:, 3], new[:, 4])
-    new[:, 3] *= share
-    if grown is not None and len(new):
+    if share is not None and len(new):  # as tall as the wood it is in, as far as anybody can tell from those that still stand
         was = trees[:, 3] * grown
         near, n = cKDTree(trees[:, [0, 2]]).query(new[:, [0, 2]], 40)
-        top = np.quantile(was[n], .92, axis=1) * (.3 + .8 * rng.random(len(new)) ** 1.5)  # (more young ones than old)
+        top = np.quantile(was[n], .92, axis=1) * (.5 + .55 * rng.random(len(new)))
         k = np.where(near[:, 9] < 400, np.minimum(1, top / new[:, 3]), 1)  # (with no wood about it, nobody knows)
-        new[:, 3:5] *= k[:, None]
+        new[:, 4] *= slim(k, new[:, 3], new[:, 4])
+        new[:, 3] *= k
+    share, lost = as_they_were(u, new, np.zeros(len(new), bool), alone=grown is not None)
+    new[:, 4] *= slim(share, new[:, 3], new[:, 4])
+    new[:, 3] *= share
     # a young wood comes up in thickets, with bare gravel between them
     k = rng.uniform(0, 1 / 14, (24, 2)) * rng.choice([-1, 1], (24, 2))
     patch = np.cos(new[:, [0, 2]] @ k.T + rng.uniform(0, 2 * np.pi, 24)).mean(1) * 24 ** .5  # about .7 either way
-    low = np.clip((9 - new[:, 3]) / 5, 0, 1)
+    low = np.clip((6 - new[:, 3]) / 3, 0, 1)
     return new[~lost & (new[:, 3] > 2) & (patch + rng.normal(0, .3, len(new)) > -.45 - 3 * (1 - low))]
 
 
