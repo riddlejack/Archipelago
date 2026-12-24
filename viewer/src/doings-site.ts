@@ -13,21 +13,21 @@ type XZ = [number, number];
 /** How far somebody arriving sees before the first face: nearer than this a stranger fills the window. */
 const ELBOW = 15;
 type Clear = (x: number, z: number, r?: number) => boolean;
-/** The first `far` metres before each of these eyes, and the spot itself. */
-const before = (eyes: { x: number; z: number; yaw: number; half: number }[], far: number): Clear => {
+/** The first `far` metres before each of these eyes (or as many as it says itself), and the spot. */
+const before = (eyes: { x: number; z: number; yaw: number; half: number; clear?: number }[], far: number): Clear => {
   const all = eyes.map((e) => ({ ...e, dx: Math.sin((e.yaw * Math.PI) / 180), dz: -Math.cos((e.yaw * Math.PI) / 180) }));
   return (x, z, r = 0) => all.some((e) => {
     const u = x - e.x, v = z - e.z, d = Math.hypot(u, v);
-    return d < 1.2 + r || (d < far + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
+    return d < 1.2 + r || (d < (e.clear ?? far) + r && Math.acos(Math.min(1, (u * e.dx + v * e.dz) / d)) < e.half + r / d);
   });
 };
 /** What is kept clear for the photos: the first metres of what each one looks at, and the very spot it was taken from. */
 export const kept = (doc: WorldDoc): Clear => before(doc.photos.map(({ pose: p }) => ({ x: p.position[0], z: p.position[2], yaw: p.yaw, half: Math.atan(Math.tan((p.vfov * Math.PI) / 360) * 1.6) + 0.06 })), 15);
 /** Where whoever comes may be set down: at the spot a link names (show.ts), and where there is no photo at the place itself or one of its own views. */
-export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number }[] => {
+export const eyes = (doc: WorldDoc): { x: number; z: number; yaw: number; clear?: number }[] => {
   const v = new URLSearchParams(globalThis.location?.hash?.slice(1) ?? '').get('v')?.split(',').map(Number), link = v && v.length > 5 && v.every(Number.isFinite) ? [{ x: v[0], z: v[2], yaw: v[3] }] : [];
   if (doc.photos.length) return link;
-  return [...link, ...(doc.views ?? []).map(({ x, z, yaw }) => ({ x, z, yaw })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw }]))];
+  return [...link, ...(doc.views ?? []).map(({ x, z, yaw, clear }) => ({ x, z, yaw, clear })), ...(doc.stands ?? []).flatMap(([x, z, , yaw]) => (yaw === null ? [] : [{ x, z, yaw }]))];
 };
 /** Nobody stands right before any of them, though people may well walk by. */
 export const arrival = (doc: WorldDoc): Clear => before(eyes(doc).map((e) => ({ ...e, half: 0.8 })), ELBOW);
