@@ -117,3 +117,40 @@ export function boardOf(cc: string, r: (k: number) => number): { name: string; k
   const got = have.find((q) => (left -= q.n) <= 0) ?? have[have.length - 1], of = got.w.split('|');
   return { name: of[Math.floor(r(2) * of.length) % of.length], kind: got.kind, t: got.t };
 }
+
+/** Who is upstairs in a street of shops, by language: a dentist, evening classes, a lodge. Each has a board of its own there. */
+const UPSTAIRS: Record<string, string> = {
+  in: 'Dental Clinic|Coaching Classes|Computer Classes|Lodge|Photo Studio|Advocate & Notary|Tax Consultants|Travels|Gym|Eye Clinic|Spoken English|Boarding & Lodging|Pathology Lab|Tours & Travels',
+  hi: 'दंत चिकित्सालय|कोचिंग क्लासेस|लॉज|फोटो स्टूडियो|कंप्यूटर क्लासेस|ट्रेवल्स|जिम|नेत्रालय',
+  bn: 'ডেন্টাল ক্লিনিক|কোচিং সেন্টার|আবাসিক হোটেল|কম্পিউটার ট্রেনিং|ফটো স্টুডিও|ট্রাভেলস|আইনজীবী',
+  ur: 'ڈینٹل کلینک|کوچنگ سنٹر|ہوٹل|کمپیوٹر کالج|فوٹو سٹوڈیو|ٹریول ایجنسی|لاء چیمبر|لیبارٹری',
+  ar: 'عيادة أسنان|محامي|فندق|مختبر تحاليل|مدرسة لغات|وكالة أسفار|محاسب|استوديو تصوير',
+  vi: 'Nha Khoa|Ngoại Ngữ|Tin Học|Nhà Nghỉ|Khách Sạn|Văn Phòng Luật|Yoga|Ảnh Viện|Spa',
+  id: 'Klinik Gigi|Kursus Bahasa Inggris|Notaris|Losmen|Foto Studio|Bimbingan Belajar|Travel|Pijat Refleksi',
+  ms: 'Klinik Gigi|Pusat Tuisyen|Peguam|Hotel Bajet|Klinik|Pusat Komputer|Refleksologi|Akauntan',
+  tl: 'Dental Clinic|Review Center|Law Office|Lodging House|Notary Public|Photo Studio|Computer Shop|Travel & Tours|Fitness Gym',
+  km: 'គ្លីនិកធ្មេញ|សាលាភាសា|ផ្ទះសំណាក់|មេធាវី|ថតរូប',
+  af: 'Dental Clinic|Computer College|Guest House|Advocates|Photo Studio|Cyber Café|Medical Laboratory|Driving School|Insurance|Lodge',
+  sw: 'Kliniki ya Meno|Chuo cha Kompyuta|Nyumba ya Wageni|Wakili|Studio ya Picha|Bima|Maabara',
+  am: 'የጥርስ ክሊኒክ|ሆቴል|ጠበቃ|ኮምፒውተር ትምህርት|ፎቶ ስቱዲዮ|ክሊኒክ',
+  mx: 'Dentista|Abogados|Hotel|Clases de Inglés|Computación|Contador Público|Fotografía|Gimnasio|Laboratorio Clínico|Notaría',
+  tr: 'Diş Kliniği|Avukat|Otel|Dil Kursu|Fotoğraf Stüdyosu|Muhasebe|Sürücü Kursu|Güzellik Merkezi|Sigorta',
+  ja: '歯科|英会話|学習塾|法律事務所|不動産|整体|麻雀|カラオケ|囲碁|ヨガ|税理士事務所|居酒屋',
+  ko: '치과|영어학원|노래방|당구장|한의원|부동산|PC방|피부과|태권도|법무사|수학학원|요가',
+  zh: '牙科|培训中心|宾馆|律师事务所|网吧|台球|健身|足浴|摄影|棋牌|旅行社|美容',
+  tw: '牙醫|補習班|旅社|律師事務所|網咖|健身|足浴|攝影|美容|診所|會計師|英文',
+};
+/** countries where whoever is upstairs has a board out, and how full those floors are (trimmings-lay.ts hangs them: TOWERS, BOARDED) */
+const OUT: Record<string, number> = { JP: 1.1, KR: 1.6, CN: 0.7, TW: 1.5, HK: 1.7, MO: 1.4, IN: 0.75, PK: 0.8, BD: 1, NP: 0.9, LK: 0.5, EG: 0.6, VN: 0.6, PH: 0.7, ID: 0.35, MY: 0.8, KH: 0.4, NG: 0.5, GH: 0.4, KE: 0.7, ET: 0.7, TZ: 0.4, UG: 0.6, MX: 0.35, PE: 0.6, EC: 0.4, BO: 0.5, CO: 0.45, GT: 0.4, PY: 0.3, DO: 0.3, TR: 0.5, IQ: 0.6, JO: 0.6 };
+
+/** Boards for those upstairs in a front of `units` shops under `floors` floors, beside the `known` ones the map has. */
+export function tenants(cc: string, units: number, floors: number, known: number, r: (k: number) => number): string[] {
+  const tongues = (SPOKEN[cc] ?? '').split(' ').filter((q) => UPSTAIRS[q]), full = OUT[cc] ?? 0;
+  if (!tongues.length || !full || floors < 1) return [];
+  const many = Math.min(8, Math.floor(units * Math.min(floors, 3) * 0.55 * full * (0.3 + 1.2 * r(0)) + r(1))) - known, out: string[] = [];
+  for (let i = 0; i < many; i++) {
+    const all = UPSTAIRS[tongues[1] && r(20 + i) < 0.33 ? tongues[1] : tongues[0]].split('|'), it = all[Math.floor(r(2 + i) * all.length) % all.length];
+    if (!out.includes(it)) out.push(it);
+  }
+  return out;
+}
