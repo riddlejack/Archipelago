@@ -57,8 +57,8 @@ def along(line, wide, step: float) -> tuple[np.ndarray, np.ndarray, np.ndarray, 
     return c(t), t, np.column_stack([d[:, 1], -d[:, 0]]), w
 
 
-def build(M, p: dict) -> tuple[float, float]:
-    """Into the kit, in the axes of the thing; and the spot a `turn` goes round."""
+def walls(p: dict) -> list[tuple[np.ndarray, ...]]:
+    """Its one or two walls, in the axes of the thing: rows of points from the floor up, which way each looks, how much light comes down to it, and how far along and up it lies."""
     H, y0, waves, lean, seed = float(p["tall"]), float(p.get("foot", 0)), float(p.get("waves", 1)), float(p.get("lean", .03)), int(p.get("which", 0))
     c, s, n, wide = along(p["line"], p["wide"], .7)
     far, y = s[-1], [0.0]
@@ -66,7 +66,7 @@ def build(M, p: dict) -> tuple[float, float]:
         y.append(y[-1] + min(.45 + max(y[-1] - 6, 0) * .05, 1.9))
     y = np.array(y) * H / y[-1]
     S, Y = np.meshgrid(s, y)
-    stuff, tone, size = M.wear[BLANK]
+    out = []
     for side, name in ((1, "left"), (-1, "right")):
         if p.get("side", "both") not in ("both", name):
             continue
@@ -91,14 +91,22 @@ def build(M, p: dict) -> tuple[float, float]:
         # down there only a strip of sky is seen, the narrower the deeper: what light a hollow gets is laid into its stone (the page knows only shade that comes from near by)
         deep = np.maximum(H - Y, .5)
         light = np.clip(.30 + .80 * np.arctan(np.maximum(half, .3) * 2.2 / deep) / (math.pi / 2) + .45 * q, 0, 1) * np.clip(.86 + .22 * (scoop - .7), .7, 1.05)
-        U = np.stack([S, Y], 2)
+        out.append((P, N, light, np.stack([S, Y], 2)))
+    return out
+
+
+def build(M, p: dict) -> tuple[float, float]:
+    """Into the kit, in the axes of the thing; and the spot a `turn` goes round."""
+    stuff, tone, size = M.wear[BLANK]
+    for P, N, light, U in walls(p):
         flip = float((np.cross(P[1, :-1] - P[0, :-1], P[0, 1:] - P[0, :-1]) * N[0, :-1]).sum()) < 0
         turn = slice(None, None, -1) if flip else slice(None)
         since = len(M.C)
         M.wear = {BLANK: (stuff, tone, size), TRIM: (stuff, tone, size)}
         o.sheet(M, P[:, turn], N[:, turn], BLANK, U[:, turn])
         M.C[since:] = [_shade(tone, round(float(v) * 24) / 24) for v in light[:, turn].ravel()]
-    m = c[len(c) // 2]
+    m = along(p["line"], p["wide"], .7)[0]
+    m = m[len(m) // 2]
     return float(m[0]), float(m[1])
 
 

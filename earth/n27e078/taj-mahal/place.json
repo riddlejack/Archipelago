@@ -214,10 +214,10 @@
     {"clear": "trees", "at": "27.174359,78.042082", "within": 17, "why": "between the canal and the walks stand only clipped cypresses; the tall trees keep back"},
     {"clear": "trees", "at": "27.174359,78.042304", "within": 17, "why": "between the canal and the walks stand only clipped cypresses; the tall trees keep back"},
     {"thing": "Canal fountains of the Taj Mahal", "at": "27.173656,78.042193", "instead": true, "why": "weathered stone spouts knee high in one row down the canal, not basins one over another", "parts": [
-      {"is": "round", "of": "stone", "colour": "#a89c88", "line": [[0.105, 0.42], [0.075, 0.5], [0.11, 0.66], [0.055, 0.86]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
-      {"is": "round", "of": "stone", "colour": "#8d7565", "line": [[0.055, 0.85], [0.07, 0.92], [0.014, 1.02]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
-      {"is": "round", "of": "stone", "colour": "#a89c88", "line": [[0.105, 0.42], [0.075, 0.5], [0.11, 0.66], [0.055, 0.86]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}},
-      {"is": "round", "of": "stone", "colour": "#8d7565", "line": [[0.055, 0.85], [0.07, 0.92], [0.014, 1.02]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}}
+      {"is": "round", "of": "stone", "colour": "#a89c88", "line": [[0.07, 0.42], [0.05, 0.5], [0.074, 0.66], [0.037, 0.86]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
+      {"is": "round", "of": "stone", "colour": "#8d7565", "line": [[0.037, 0.85], [0.047, 0.92], [0.01, 1.02]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
+      {"is": "round", "of": "stone", "colour": "#a89c88", "line": [[0.07, 0.42], [0.05, 0.5], [0.074, 0.66], [0.037, 0.86]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}},
+      {"is": "round", "of": "stone", "colour": "#8d7565", "line": [[0.037, 0.85], [0.047, 0.92], [0.01, 1.02]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}}
     ]},
     {"thing": "Canal rims of the Taj Mahal", "at": "27.172754,78.042334", "why": "low rims of red sandstone", "parts": [
       {"of": "marble", "colour": "#98584a", "stones": 0.9, "is": "prism", "line": [[-17.5, -184.0], [-16.75, -184.0], [-16.75, -63.5], [-17.5, -63.5]], "foot": -0.5, "tall": 0.56},
