@@ -3,7 +3,7 @@
 // (photocopy/column.py). And rock is cut up alike at every size, so the walls of the library's stone, drawn many times larger, are the cracks and
 // corners of a mountainside: always as large as fills a few hundred pixels.
 import * as THREE from 'three/webgpu';
-import { If, abs, atan, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
+import { If, abs, asin, atan, cos, dot, exp, exp2, float, floor, fract, int, length, log2, max, min, mix, normalize, pow, select, sin, smoothstep, step, texture, vec2, vec3, vec4 } from './nodes';
 import type { Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
@@ -62,21 +62,25 @@ export class Afar {
 
   /** Long joints that run through a whole wall, for `read`: of planes across `across`, about `size` metres apart, each as `wide` or half or twice that and `deep` as
    *  a hollow is dark, which `open` is multiplied by. Gives a number for the slab the point is in, 0 to 1. */
-  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number) => N {
+  private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number }) => N {
     const bend = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510)).rg.sub(0.5).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
-    return (across, along, size, wide, deep, salt) => {
-      const x = dot(p, vec3(across)).add(bend.x.mul(size * 0.55)).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
+    return (across, along, size, wide, deep, salt, { by, lip, much = 0.66 } = {}) => {
+      const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60))).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
       const cuts = smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))); // (one that lies along the face is no line on it, but a smear)
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
-      const holds = step(0.34, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
+      const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
       const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).toVar(), seen = max(foot.mul(0.75), gape).toVar();
       const dark = exp(min(lo, hi).mul(size).div(seen).pow(2).negate()).mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
       open.mulAssign(dark.oneMinus());
       tint.mulAssign(dark.mul(0.75).oneMinus()); // (no sun gets down there either)
+      if (lip) { // it lies at the bottom of a notch, one side of which has the sun and the other has not
+        const far = min(lo, hi).mul(size).toVar(), broad = max(gape.mul(3.5), foot.mul(1.5)).toVar();
+        lip.subAssign(vec3(across).mul(select(hi.lessThan(lo), float(1), float(-1))).mul(exp(far.div(broad).pow(2).negate())).mul(gape.mul(3.5).div(broad)).mul(holds).mul(cuts).mul(w).mul(0.9));
+      }
       return chaos(at.mul(7.7).add(salt));
     };
   }
@@ -174,12 +178,20 @@ export class Afar {
         const w = on.mul(face).mul(smoothstep(0.12, 0.4, foot)).toVar();
         If(w.greaterThan(0.01), () => {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 5.2, float(0.95), 1.3).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 4.0, float(0.9), 7.9).toVar();
+          // one or two clefts from the shoulder to the foot
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 460, 9, float(1), 5.3, { lip: grad, much: 0.8 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 4.2, float(0.95), 1.3, { lip: grad }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 3.6, float(0.9), 7.9, { lip: grad }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
-          const three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 26, 0.9, broken.mul(0.55).add(0.12).mul(big), 4.1).toVar();
+          // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
+          const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
           grad.addAssign(vec3(one.sub(0.5), three.sub(0.5).mul(0.5).mul(broken).mul(big), two.sub(0.5)).mul(0.34).mul(w));
           tint.mulAssign(one.mul(0.55).add(two.mul(0.45)).sub(0.5).mul(0.42).mul(w).add(1));
+          // it breaks along planes. A survey from the air rounds them off into folds: here each piece has one flat face again, and meets the next at an edge
+          const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453)), own = chaos(slab.mul(9.7).add(floor(dot(p, vec3(0.30, 0.93, -0.20)).div(70).add(slab)).mul(3.3))).toVar(), SIDE = 0.42;
+          const lies = (a: N, by: N) => floor(a.div(SIDE).add(by)).add(0.5).sub(by).mul(SIDE), turn = lies(atan(n.z, n.x), own).toVar(), rise = lies(asin(n.y.clamp(-0.99, 0.99)), fract(own.mul(7.3))).toVar();
+          const face_ = vec3(cos(turn).mul(cos(rise)), sin(rise), sin(turn).mul(cos(rise)));
+          grad.addAssign(n.sub(face_).mul(smoothstep(0.93, 0.8, n.y)).mul(0.85).mul(w));
         });
       }
       // what runs along its own normal turns nothing, and what has turned a lot is not turned as much again

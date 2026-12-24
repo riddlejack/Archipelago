@@ -67,6 +67,27 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     // the small ones are thinner than a pixel a little further off
     const near = w.mul(smoothstep(0.14, 0.07, foot)).toVar();
     If(near.greaterThan(0.01), () => lay(4, near));
+    // Such rock also comes off in shells, some of them as thick as a hand and some as a chair is high, that break along the joints: what is left of each lies in
+    // steps with square corners, and where one has gone the stone is fresher.
+    const lid = square[2].greaterThan(max(square[0], square[1])).toVar(), end = square[0].greaterThan(square[1]).toVar();
+    const first = select(lid, across[0], select(end, across[1], across[0])).toVar(), second = select(lid, across[1], across[2]).toVar();
+    const X = dot(p, first).add(stray.x.mul(1.3)).toVar(), Y = dot(p, second).add(stray.y.mul(1.3)).toVar(), wideX = 4.3, wideY = 3.1;
+    const row = cutUp(X, wideX, int(71)), next = row.which.sub(select(row.at.equal(row.which), int(1), int(0))).toVar();
+    const piece = (i: N) => cutUp(Y, wideY, i.mul(int(5)).add(int(73)));
+    /** how many shells have gone from a piece: more of them in one stretch than in the next */
+    const gone = (i: N, j: N) => floor(texture(noiseTexture(), vec2(float(i).mul(wideX), float(j).mul(wideY)).div(41)).level(1).b.sub(0.5).mul(3.4).add(chaos(i.mul(int(17)).add(int(5)), j).mul(1.1)).add(0.9).clamp(0, 2.9));
+    const mine = piece(row.at), beside = piece(next), here = gone(row.at, mine.at).toVar();
+    const step = (there: N, d: N, side: N, way: N, salt: N) => {
+      const high = there.sub(here).toVar(), thick = chaos(salt, int(79)).mul(0.34).add(0.12).mul(min(abs(high), 1.5)).toVar(), up = high.greaterThan(0).toVar(); // the piece here stands above the next
+      const soft = max(thick.mul(0.3), foot.mul(1.1)).toVar(), some = min(thick.div(soft), 1).mul(w).toVar(), face = exp(d.div(soft).pow(2).negate()).mul(some).toVar();
+      // the edge above turns out over the drop; below it lies a dark seam, and light is kept out as far as the step is high
+      lean.addAssign(way.mul(side).mul(face).mul(select(up, float(-1.1), float(0.6))));
+      open.mulAssign(select(high.lessThan(0), exp(d.div(thick.mul(1.3).add(0.01)).negate()).mul(0.8).mul(some).oneMinus(), float(1)));
+      tint.mulAssign(select(up, face.mul(0.12).add(1), exp(d.div(thick.mul(0.35).add(0.01)).pow(2).negate()).mul(some).mul(0.6).oneMinus()));
+    };
+    step(gone(next, beside.at), row.d, row.side, first, row.which);
+    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d, mine.side, second, mine.which.add(row.at.mul(int(13))));
+    tint.mulAssign(here.sub(0.8).mul(0.11).mul(w).add(1));
     lean.subAssign(n.mul(dot(lean, n)));
   });
   return { tint, lean, open };
