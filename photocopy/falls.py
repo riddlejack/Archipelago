@@ -161,6 +161,8 @@ def _great(w) -> list[dict]:
                 l2, n2 = ndimage.label(q)
                 small = np.flatnonzero(np.r_[False, ndimage.sum_labels(q, l2, np.arange(1, n2 + 1)) * g.cell ** 2 < 900])
                 above = np.where(np.isin(l2, small) & (l2 > 0), not big, above)
+            if not above.any() or not (m & ~above).any():  # rapids among boulders, with no brink between two waters
+                continue
             t = Affine(g.cell, 0, g.cx - g.half + at[1].start * g.cell, 0, g.cell, g.cz - g.half + at[0].start * g.cell)
             area = lambda v: shapely.union_all([shapely.geometry.shape(q) for q, _ in features.shapes(v.astype(np.uint8), mask=v, transform=t)])
             line = shapely.line_merge(area(above).boundary.intersection(area(m & ~above).buffer(.1 * g.cell)))

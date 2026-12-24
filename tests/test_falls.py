@@ -179,3 +179,13 @@ def test_a_horseshoe_is_followed_along_its_brink():
     for a, b in zip(got, got[1:]):  # each piece takes up where the last left off
         p, q = (f["verts"].reshape(-1, 8)[f["verts"].reshape(-1, 8)[:, 7] == 0] for f in (a, b))
         assert np.hypot(*(p[0, [0, 2]] - q[-1, [0, 2]])) < 14 and abs(p[0, 3] - q[-1, 3]) < 4
+
+
+def test_rapids_among_boulders_are_no_great_fall():
+    w = Place()
+    w.data["near"]["water"].append(Feature(shapely.box(-14, -120, 14, 124), id="r", subtype="river", **{"class": "river"}))
+    for i, g in enumerate(w.grids):
+        x, z = np.broadcast_arrays(*g.centres())
+        w.ground[i] = (12 * (np.sin(x / 2.6) * np.sin(z / 2.6) > .3) * (np.abs(z) < 60)).astype(np.float32)
+    falls.plunge(w)
+    assert not w.data["great"]
