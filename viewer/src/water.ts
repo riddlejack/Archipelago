@@ -719,6 +719,7 @@ out.assign(vec3(e.at, 1));
               const p = at(233, 0.5).mul(0.45).add(at(89, 1.7).mul(0.33)).add(at(37, 2.6).mul(0.22)).sub(0.5).mul(2.6).add(0.5);
               web.assign(smoothstep(-0.32, 0.5, p.sub(oneMinus(webs))).mul(0.88));
             });
+            foamy.mulAssign(smoothstep(-0.5, 3, shore).mul(0.5).add(0.5)); // (thinner where it meets the rock)
             const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).max(web).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
             milk.assign(max(milk, max(max(foamy.mul(foamy).mul(0.6), webs.mul(0.6)), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)

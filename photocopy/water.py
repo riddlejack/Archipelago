@@ -798,9 +798,6 @@ def fill(w) -> None:
         for sl, c, L, u, v in _pieces(lr, clear + curve, above if above is None else above + curve, g):  # a scrap of river with no fall to follow is left as ground
             lev[sl][c], fx[sl][c], fz[sl][c] = (L - curve[sl])[c], u[c], v[c]
             wet[sl] |= c
-        if r == 0:  # nor does a puddle of one stay behind among the rocks, cut off from it and metres higher
-            few = _puddles(wet | runs, g.cell) & runs
-            wet, runs = wet & ~few, runs & ~few
         if still.shape != wet.shape:
             still = np.zeros_like(wet)
         if (still := still & runs).any():
@@ -878,6 +875,9 @@ def fill(w) -> None:
         if not (wet | sea).any():
             levels[r], wets[r], flows[r], seas[r] = lev, wet, (fx, fz), sea
             continue
+        if r == 0:  # no puddle of a river stays behind among the rocks, cut off from it and metres higher
+            few = _puddles(wet | sea, g.cell) & runs
+            wet, runs = wet & ~few, runs & ~few
         both = wet | sea
         # cells are square and shores are not: a line drawn evenly through them, and what lies on the wrong side of it changes sides
         out_, line = _line(both, 2 if g.cell < 1 else 1.2) if not (r == 0 and sea.any()) else (None, None)
