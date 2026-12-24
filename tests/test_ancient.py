@@ -316,7 +316,10 @@ def _maya():
 def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the_square():
     from photocopy import teocalli
     w, old = _maya()
-    assert teocalli.take(w, "GT", old) == []
+    palace = Feature(shapely.box(0, 70, 60, 110).difference(shapely.box(10, 80, 50, 111)), {"id": "palace", "names": {"primary": "Palacio"}})
+    w.data["near"]["building"].append(palace)
+    assert teocalli.take(w, "GT", old) == [palace]  # its walls stand, and it has no roof
+    w.data["near"]["building"].remove(palace)
     assert [f.props["id"] for f in w.data["near"]["building"]] == ["church", "h"] and "stepped pyramids" in w.said
     assert [q["kind"] for q in w.data["tombs"]] == ["teocalli", "stage"] and necropolis.dug(w) == []
     parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
