@@ -147,8 +147,8 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
     top = np.where(before.all(0), 0, h - np.argmin(before[::-1], 0))
     behind = (px[:, 1] >= top[px[:, 0]]) & (top[px[:, 0]] > .7 * h)
     # but between them it is seen down to the bank they stand on: where no gap shows any lower, the ground begins (further up a wood hides it all)
-    foot = ndimage.gaussian_filter1d(ndimage.maximum_filter1d(np.where(top > .7 * h, top, 0), round(.1 * S)).astype(float), .02 * S, mode="nearest")
-    shore = np.where((foot > .9 * h) & (foot < h - 3), foot + 1, np.inf)[px[:, 0]]
+    foot = ndimage.gaussian_filter1d(ndimage.percentile_filter(np.where(top > .7 * h, top, 0), 85, round(.1 * S)).astype(float), .01 * S, mode="nearest")
+    shore = np.where((foot > .9 * h) & (foot < h - 3), foot - 1, np.inf)[px[:, 0]]
     wet[i, j] = shows & beside[i, j]
     dry[i, j] = now[i, j] & (~shows & open_ & ~behind | (px[:, 1] > shore))
     # an islet of today's that the photo has water over is gone whole, however small

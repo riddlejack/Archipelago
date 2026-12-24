@@ -772,11 +772,11 @@ def _before(u: dict, T: np.ndarray) -> np.ndarray:
     return on.reshape(-1, 8).all(1) & (T[:, 3] > 6)
 
 
-def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0) -> np.ndarray:
+def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: float = 2500.0, share: np.ndarray | None = None) -> np.ndarray:
     """The trees an old photo shows where none stand now: rows like those of `trees`, each the twin of one that still grows near by, and as
-    tall as the photo leaves room for."""
+    tall as the photo leaves room for. Those that still grow had this `share` of their height then, and among them no twin overtops the wood."""
     from . import surface
-    c = u["camera"]
+    c, grown = u["camera"], share
     none = trees[:0]
     if u.get("wet") is None or len(trees) < 50:
         return none
@@ -824,6 +824,12 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     share, lost = as_they_were(u, new, np.zeros(len(new), bool))
     new[:, 4] *= slim(share, new[:, 3], new[:, 4])
     new[:, 3] *= share
+    if grown is not None and len(new):
+        was = trees[:, 3] * grown
+        near, n = cKDTree(trees[:, [0, 2]]).query(new[:, [0, 2]], 40)
+        top = np.quantile(was[n], .92, axis=1) * rng.uniform(.7, 1.1, len(new))
+        k = np.where(near[:, 9] < 400, np.minimum(1, top / new[:, 3]), 1)  # (with no wood about it, nobody knows)
+        new[:, 3:5] *= k[:, None]
     return new[~lost & (new[:, 3] > 2)]
 
 
