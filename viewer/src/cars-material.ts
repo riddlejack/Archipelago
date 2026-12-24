@@ -117,7 +117,8 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(step(0.6, abs(f.nor.x))).mul(max(step(0.30, bright), is('box'))).mul(step(fract(B.w.mul(83.1)), 0.72));
     return k.rows.element(int(Object.keys(MAT).length * 2 - 1).add(max(i, int(1)))).mul(side);
   })()) as N, whose = varying(floor(fract(B.w.mul(311.7)).mul(NAMES.n))) as N;
-  const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2))) as N;
+  // (four things in one, for a graphics card hands over sixteen at most from a corner to a pixel, and with snow about a car needs them all)
+  const some = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)))) as N, dusty = some.xy, flake = some.z, ribbed = some.w;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
   m.colorNode = Fn(() => {
