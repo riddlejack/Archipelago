@@ -841,7 +841,7 @@ def _name(w, yaw, water, f, held: float = 0) -> str:
         up = math.degrees(math.atan2(p["y"] - y, d))
         off = _between(to, yaw)
         if off < 24 and 200 < d < 40000 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
-            s = off / 24 + d / 30000 - up / 15
+            s = off / 24 + d / 30000 - up / 15 - 2 * (p.get("known", 0) >= FAMED)  # (Mont Blanc, not the Petite Bosse on its shoulder)
             if best is None or s < best[0]:
                 best = (s, p["name"])
     way = COMPASS[int(round(yaw / 45)) % 8]
