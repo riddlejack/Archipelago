@@ -149,6 +149,21 @@ def test_tar_stops_at_a_brick_street():
     assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))
 
 
+def test_bricks_end_in_a_band_of_concrete_where_side_walks_are_poured():
+    for cc, some in (("US", True), ("IT", False)):
+        w = town(cc, [road([(-45, -80), (-45, 0)])])
+        w.data["near"]["segment"][0].props["road_surface"] = [{"value": "paving_stones", "between": None}]
+        paving.lay(w)
+        flat = [(r, q) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05]
+        band = [q for r, q in flat if r[2] == paving.CONCRETE and r[1] == 2]
+        assert bool(band) == some
+        if some:  # it lies where the street opens, and the bricks begin behind it
+            q = band[0]
+            assert abs(abs(q[1, 0] - q[0, 0]) - paving.BAND) < .05 and (q[:, 4] > 5).all()
+            ring = lambda q: shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0)
+            assert all(ring(q).intersection(ring(o)).area < .05 for r, o in flat if o is not q and r[2] != paving.CONCRETE)
+
+
 def test_studs_lie_in_the_gaps_of_an_open_british_road():
     long = [road([(-110, 100), (110, 100)], "primary")]
     for cc, some in (("GB", True), ("FR", False)):

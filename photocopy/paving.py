@@ -177,6 +177,7 @@ def _seed(s) -> float:
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
 LOW = .2  # the coping that holds a bed, hardly higher than the kerb it goes on from
+BAND = .45  # metres of concrete that a brick street ends in
 ACROSS = 9.0  # instead of an angle: the courses run square to the way
 
 
@@ -616,6 +617,12 @@ def _less(line, area):
         return shapely.union_all([g.difference(area.buffer(0)) for g in getattr(line, "geoms", [line]) if "LineString" in g.geom_type])
 
 
+def _clear(at, way, far: float, area) -> float:
+    """How far one gets from a point before the area ends."""
+    ray = shapely.LineString([at, at + way * far]).intersection(area)
+    return next((g.length for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at)) < .01), 0.0)
+
+
 def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     """Those streets, written as `kerbs` writes a pavement; but for what lies in an open square (`open_`), which is laid whole."""
     h, pick = habit(w), unkerbed(w, plan)
@@ -675,6 +682,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     # a carriageway between kerbs that is paved with stones, from under one kerb to under the other and round its corners
     knots = shapely.STRtree([shapely.Point(k) for k in plan.knots]) if plan.knots and setts else None
     alike: dict = {}
+    bands = []
     for s in setts:
         alike.setdefault((told[id(s)], round(surface.width_of(s), 1)), []).append(s)
     tuck = .04 if not h.poured or len(h.walk) > 1 or h.walk[0][0] != CONCRETE else -.29  # under the kerb, or just under the poured channel's lip
@@ -719,20 +727,38 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 near &= shapely.distance(shapely.points(at), shapely.points([*plan.knots])[knots.nearest(shapely.points(at))]) < 26
                 for side, d in ((a, -1), (b, 1)):
                     for i in range(n):  # (and elsewhere the kerb draws back a little beside a drive)
-                        ray = shapely.LineString([at[i], at[i] + out[i] * d * (half + 7)]).intersection(inner)
-                        first = next((g for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at[i])) < .01), None)
-                        if first is not None and half < first.length < half + (6.9 if near[i] else 1.2):
-                            side[i] = first.length
+                        free = _clear(at[i], out[i] * d, half + 7, inner)
+                        if half < free < half + (6.9 if near[i] else 1.2):
+                            side[i] = free
                     for i, j in ((0, 1), (n - 1, n - 2)):  # the last lies along the very edge of what it opens into
                         side[i] = max(side[i], side[j])
                     side[:] = np.minimum(side, ndimage.grey_opening(side, 3, mode="nearest") + .3)
-            P.append(np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)]))
+            row = np.column_stack([at - out * a[:, None], out, a + b, np.full(n, .02 + k % 4 * .003), np.linspace(0, piece.length, n), np.zeros(n)])
+            for tip, by in ((0, 1), (n - 1, n - 2)) if tuck < 0 else ():
+                # bricks are held at their end by a band poured across the street
+                if any(q.geom.distance(shapely.Point(at[tip])) < surface.width_of(q) / 2 + 1 for q in others):
+                    f = min(.6, BAND / (piece.length / (n - 1)))
+                    ends = np.stack([row[tip], row[tip] + (row[by] - row[tip]) * f])
+                    ends[:, 2:4] /= np.hypot(*ends[:, 2:4].T)[:, None]
+                    # it goes from gutter to gutter; along the very edge of the other street a kerb that bends away is met far off, or never
+                    mid, o = np.stack([at[tip], at[tip] + (at[by] - at[tip]) * f]), ends[:, 2:4]
+                    reach = np.array([[_clear(mid[i], o[i] * d, half + 9, inner) for i in (0, 1)] for d in (-1, 1)])
+                    if (reach[:, 1] > half - 1).all():
+                        reach[:, 0] = np.clip(reach[:, 0], reach[:, 1] - .3, reach[:, 1] + .5)
+                        ends[:, :2], ends[:, 4] = mid - o * reach[0][:, None], reach.sum(0)
+                    row[tip] = ends[1]
+                    bands.append((ends if tip == 0 else ends[::-1], u))
+            P.append(row)
             runs.append([count, n, laid[0], *laid[1], *h.kerb, *h.kerb, 0.0, round(u, 3)])
             plan.rows[count] = (out * t).sum(1)  # how far a course that lies askew gets along the street in a metre of its own
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * a[:, None], (at + out * b[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
             w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
+    for ends, u in bands:
+        P.append(ends)
+        runs.append([count, 2, CONCRETE, *h.kerb, *h.kerb, *h.kerb, 0.0, round(u, 3)])
+        count += 2
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
 
 
