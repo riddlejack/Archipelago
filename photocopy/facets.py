@@ -70,7 +70,7 @@ def _guts(u: np.ndarray, y: np.ndarray, size: float, salt: int) -> np.ndarray:
     for k in (i - 1, i, i + 1):
         r = lambda n: chaos(k * 5 + n, salt)
         d = u - (k + .15 + .7 * r(1)) * size
-        wide = size * (.035 + .045 * r(2))
+        wide = size * (.04 + .05 * r(2))
         # (one side stands steeper than the other: it opened along a joint, and the weather has eaten into the other lip)
         d = np.where((d > 0) == (r(3) > .5), d * 1.9, d) / wide
         run = 6 * size * (.35 + r(4))
@@ -79,11 +79,11 @@ def _guts(u: np.ndarray, y: np.ndarray, size: float, salt: int) -> np.ndarray:
     return best
 
 
-GUTS = ((33.0, 3.6), (12.0, 1.3))  # metres between two of them along the wall, and how deep the deepest goes
+GUTS = ((33.0, 4.8), (12.0, 1.8))  # metres between two of them along the wall, and how deep the deepest goes
 
 
 def gutted(tiles: list, tall, room=None) -> list:
-    """The same tiles with upright clefts in them, 1 to 4 metres deep, as a survey from the air bridges over. `tall`: at x and z, how high the wall there stands, metres; `room`: how much
+    """The same tiles with upright clefts in them, 1 to 5 metres deep, as a survey from the air bridges over. `tall`: at x and z, how high the wall there stands, metres; `room`: how much
     of its relief it has room for."""
     if not tiles:
         return tiles
@@ -104,7 +104,7 @@ def gutted(tiles: list, tall, room=None) -> list:
         all_ += w
     move = _shared(P, move / np.maximum(all_, 1e-6) * much, np.minimum)
     out = _moved(tiles, P, N, first, D, move, np.abs(move))
-    dark = np.interp(-move, [.2, 2.5], [1, .42])  # it sees little of the sky in there
+    dark = np.interp(-move, [.2, 2.2], [1, .3])  # it sees little of the sky in there
     for q, i, j in zip(out, first, first[1:]):
         q[3][:, 0] = q[3][:, 0] * dark[i:j]
     return out

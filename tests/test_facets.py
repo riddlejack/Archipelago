@@ -52,7 +52,7 @@ def test_upright_clefts_are_few_deep_and_dark_and_leave_the_rim():
     t = (P, N, C, np.ones((len(P), 2), np.float32), Q)
     (new, n, _, sky, _), = facets.gutted([t], lambda x, z: np.full(x.shape, 60.0))
     d = -new[:, 2].reshape(60, -1)
-    assert d.min() > -1e-3 and 1.5 < d.max() < 4  # only into the rock, as deep as a survey misses
+    assert d.min() > -1e-3 and 1.5 < d.max() < 5  # only into the rock, as deep as a survey misses
     assert (d > .3).mean() < .35  # most of the wall is as it was
     assert max(np.abs(d[0]).max(), np.abs(d[:, 0]).max()) < .2
     assert sky[:, 0][d.ravel() > 2].max() < .6 and t[3].min() == 1  # and what it was given is left alone

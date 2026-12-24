@@ -254,7 +254,7 @@ export class Afar {
           // and a few run through bed after bed, from the brink to the foot (close by cracks.ts has them, finer)
           const set = this.joints(p, n, foot, w.mul(smoothstep(0.3, 0.8, foot)).mul(mass.mul(-0.85).add(1)), open, tint), up = new THREE.Vector3(0, 1, 0);
           const by = chaos(course.at.mul(3.7)).sub(0.5).mul(0.045).toVar(); // (and jog a little at each)
-          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by }).toVar();
+          const one = set(new THREE.Vector3(0.83, 0, 0.56), up, 72, 1.3, float(0.95), 2.3, { by, much: 0.3 }).toVar(), two = set(new THREE.Vector3(-0.56, 0, 0.83), up, 95, 1.1, float(0.9), 8.9, { by, much: 0.3 }).toVar();
           grad.addAssign(vec3(one.sub(0.5), 0, two.sub(0.5)).mul(0.5).mul(w).mul(calm));
           tint.mulAssign(one.add(two).sub(1).mul(0.16).mul(w).add(1));
           this.steps(p, n, s, foot, w.mul(old.oneMinus()), mass, grad, open, tint);
