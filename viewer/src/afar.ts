@@ -65,19 +65,19 @@ export class Afar {
   private joints(p: N, n: N, foot: N, w: N, open: N, tint: N): (across: THREE.Vector3, along: THREE.Vector3, size: number, wide: number, deep: N, salt: number, on?: { by?: N; lip?: N; much?: number; sway?: number }) => N {
     // (beds break straight down from one to the next; what has none is bent every way)
     const bend = texture(noiseTexture(), this.massive ? p.xz.add(p.y.mul(vec2(0.5, -0.7))).div(510) : p.xz.div(900)).rg.sub(0.5).mul(this.massive ? 1 : 0.4).toVar(), rag = texture(noiseTexture(), p.xz.add(p.y).div(83)).g.add(0.35).toVar();
-    const torn = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(37)).b.sub(0.5).toVar();
     const chaos = (q: N) => fract(sin(q.mul(12.9898)).mul(43758.5453));
     return (across, along, size, wide, deep, salt, { by, lip, much = 0.66, sway = 0.6 } = {}) => {
       // it does not swing from side to side like a river, but goes straight on, and then straight on another way
       const crook = (step_: number, by: number) => { const r = dot(p, vec3(along)).add(dot(p, vec3(across)).mul(0.31)).div(step_).toVar(), k = floor(r), at = (k: N) => chaos(k.mul(4.7).add(salt + by)).sub(0.5); return mix(at(k), at(k.add(1)), fract(r)); };
       const x = dot(p, vec3(across)).add(bend.x.mul(Math.min(size * 0.55, 60) * (this.massive ? 0.35 * sway : 1))).add(this.massive ? crook(size * 0.42, 1.1).mul(size * 0.16 * sway).add(crook(size * 0.13, 2.9).mul(size * 0.055 * sway)) : 0).add(by ? by.mul(size) : 0).toVar(), u = x.div(size).toVar(), i = floor(u).toVar();
+      const torn = texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(Math.max(37, wide * 16))).b.sub(0.5).toVar(); // (a wide cleft narrows and widens slowly: every few metres, and its brink was a comb)
       const end = (i: N) => i.add(chaos(i.add(salt)).sub(0.5).mul(0.76)).toVar(), a = end(i), b = end(i.add(1));
       const at = i.add(step(b, u)).sub(step(u, a)).toVar(), lo = abs(u.sub(a)), hi = abs(u.sub(b)), which = i.add(step(hi, lo)).toVar();
       const cuts = (this.massive ? smoothstep(0.9, 0.7, abs(dot(n, vec3(across)))) : smoothstep(0.76, 0.56, abs(dot(n, vec3(across))))); // (one that lies along the face is no line on it, but a smear)
       // none runs on for ever, and not all of them are open
       const run = dot(p, vec3(along)).div(size * 3.1).add(chaos(which.mul(1.7).add(salt)).mul(7)).toVar(), part = floor(run), t = fract(run);
       const holds = step(1 - much, chaos(which.mul(3.3).add(part.mul(5.9)).add(salt))).mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.8, t)).toVar();
-      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.12, 2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
+      const gape = chaos(which.mul(9.1).add(salt)).mul(1.1).add(0.45).mul(wide).mul(rag).mul(this.massive ? torn.mul(2.6).add(1).mul(t.mul(t.oneMinus()).mul(4).sqrt()).clamp(0.35, 2.2) : 1).toVar(), seen = max(foot.mul(0.75), gape).toVar();
       // (it narrows to nothing at both ends, its brinks are torn, and on one side, always the same, what has fallen in lies up against the wall: evenly wide and dark it was a worm)
       const off = min(lo, hi).mul(size).toVar(), heap = this.massive ? select(hi.lessThan(lo), exp(off.div(seen.mul(1.3)).negate()).mul(0.55), exp(off.div(seen).pow(4).negate())) : exp(off.div(seen).pow(6).negate());
       const dark = heap.mul(gape.div(seen)).mul(holds).mul(deep).mul(w).mul(cuts).toVar();
@@ -157,7 +157,7 @@ export class Afar {
           if (this.massive) {
             // the finest marks one can see are as large on the screen everywhere, and a mountain of them is crumpled paper. It is whole slabs that hardly break,
             // and here and there a shattered stretch
-            const fine = w.mul(smoothstep(0.42, 0.68, this.shattered(p)).mul(0.6).add(0.2)).toVar(), far = w.mul(smoothstep(0.12, 0.5, foot)).mul(0.55).toVar();
+            const fine = w.mul(smoothstep(0.46, 0.72, this.shattered(p)).mul(0.6).add(0.08)).toVar(), far = w.mul(smoothstep(0.12, 0.5, foot)).mul(0.3).toVar();
             if (chance.on) {
               const its = k.add(step(dice(2), t)).toVar();
               lay_(its, fine);
@@ -207,9 +207,9 @@ export class Afar {
         If(w.greaterThan(0.01), () => {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, w, open, tint);
           // one or two clefts from the shoulder to the foot
-          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 460, 9, float(1), 5.3, { lip: grad, much: 0.85, sway: 0.25 });
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 105, 4.2, float(0.95), 1.3, { lip: grad }).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 150, 3.6, float(0.9), 7.9, { lip: grad }).toVar();
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 11, float(1), 5.3, { lip: grad, much: 0.9, sway: 0.3 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 6.5, float(1), 1.3, { lip: grad, much: 0.36 }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 7, float(1), 7.9, { lip: grad, much: 0.45, sway: 0.4 }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
           // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
           const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
