@@ -20,6 +20,8 @@ TOWERS = {"pyramidal", "onion", "cone", "dome"}
 COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
 FREE, SORTS = (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse"), (None, "civic", "entertainment", "military")  # what a wing of one is on the map
 WINGS = {"entertainment", "military"}
+LIMESTONE = "#ddd8cb"
+WHITE = {"#ffffff", "#fff", "white", LIMESTONE}
 FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
@@ -197,6 +199,9 @@ def _clad(p: dict, coat: dict) -> dict:
     for one in (walls, roof):
         if not any(p.get(k) for k in one):
             p |= {k: coat[k] for k in one if k in coat}
+    own, all_ = ((q.get("facade_color") or "").strip().lower() for q in (p, coat))
+    if (own == all_ or own in WHITE and all_ in WHITE) and not p.get("facade_material") and coat.get("facade_material"):  # (white like the rest of it, and nobody added that it is the same stone)
+        p["facade_material"] = coat["facade_material"]
     return p
 
 
@@ -207,6 +212,6 @@ def _capped(p: dict, g) -> dict:
         p["roof_shape"] = "pyramidal"
     if p.get("roof_color") and GREEN.fullmatch(p["roof_color"].strip()):
         p["roof_color"] = "#5d6b62"  # copper that has stood in the rain, and no paint
-    if p.get("facade_material") == "stone" and (p.get("facade_color") or "").strip().lower() in ("#ffffff", "#fff", "white"):
-        p["facade_color"] = "#ddd8cb"  # white limestone
+    if p.get("facade_material") == "stone" and (p.get("facade_color") or "").strip().lower() in WHITE:
+        p["facade_color"] = LIMESTONE
     return p

@@ -35,12 +35,12 @@ def _coat(cc: str, emperor: bool, name: str) -> dict:
     """What a house of that rank wears: walls, posts and doors, the stone it stands on, tiles."""
     if cc in ("CN", "TW", "HK", "MO"):
         if emperor:  # yellow glaze was the emperor's
-            return dict(walls=("#8f3d2e", "#8a3a2c", "#944233"), posts="#8a2f22", stone="#d5d0c4", roof=("#b9832b", "#b07b28", "#bd8a34"))
+            return dict(walls=("#8f3d2e", "#8a3a2c", "#944233"), posts="#8a2f22", stone="#d5d0c4", roof=("#d09a32", "#c8922c", "#d4a03c"))
         return dict(walls=("#94503c", "#b9ab90", "#a8553f"), posts="#7d3024", stone="#b5afa1", roof=("#5b5e5e", "#54585a", "#626562"))
     if cc in ("KR", "KP"):
         return dict(walls=("#c4ab82", "#bfa67e", "#c9b28c"), posts="#7c3a2a", stone="#bab4a6", roof=("#47494b", "#4e5051", "#434648"))
     if cc == "VN":
-        return dict(walls=("#d2ad62", "#cda75c", "#d7b671"), posts="#7f2e22", stone="#b7ae9b", roof=("#a35a34", "#b08236", "#995330"))
+        return dict(walls=("#d2ad62", "#cda75c", "#d7b671"), posts="#7f2e22", stone="#b7ae9b", roof=("#a35a34", "#c4902f", "#995330"))
     if re.search(r"神社|神宮|八幡|稲荷|天満", name):
         return dict(walls=("#e8e2d4", "#e4ddcd"), posts="#b1452c", stone="#a9a497", roof=("#5a4c3e", "#53483c", "#4c4f50"))
     return dict(walls=("#e6dfcf", "#ddd4c1", "#e9e3d6"), posts="#4b392b", stone="#a9a497", roof=("#4a4d4f", "#525557", "#45484b"))
@@ -154,4 +154,4 @@ def mark(w, raw) -> int:
 
 def family(f: fa.Family, p: dict) -> fa.Family:
     q = p["eastern"]
-    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roof_skin=fa.TILE, skin=fa.STUCCO, chimney=0.0, sash=(q["posts"],))
+    return replace(f, walls=q["walls"], trim=(q["stone"],), accent=(q["posts"],), roof=q["roof"], roofed=True, roof_skin=fa.TILE, skin=fa.STUCCO, chimney=0.0, sash=(q["posts"],))
