@@ -15,7 +15,7 @@ const SINCE: Record<string, string> = { FR: 'Depuis', BE: 'Depuis', IT: 'dal', E
 export const GHOSTS: [string, string][] = [['Furniture', 'Carpets & Bedding'], ['Coal & Ice', 'Delivered Daily'], ['Trunks & Bags', 'Manufacturers of'], ['Pianos', 'Sold on Easy Terms'], ['Paints & Oils', 'Wholesale'],
   ['Lofts to Let', 'Light on Three Sides'], ['Uniforms', 'Caps & Badges'], ['Hay & Feed', 'Horses Boarded'], ['Fine Hats', 'For Gentlemen'], ['Storage', 'Fireproof'], ['Buttons', 'Ribbons & Lace'], ['Rooms', 'By Day or Week']];
 
-export interface Aside { shop: number; text: string }
+export interface Aside { shop: number; text: string; /** the name of somebody upstairs, for a board of its own */ up?: boolean }
 
 /** One or two lines for some of the shops: `r(shop, k)` gives chances from 0 to 1, always the same. */
 export function asides(shops: readonly { k: number; n?: string | null }[], cc: string, year: number, r: (shop: number, k: number) => number): Aside[] {

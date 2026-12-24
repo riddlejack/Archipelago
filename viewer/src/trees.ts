@@ -519,8 +519,10 @@ export class Trees {
     const H = a.w, R = abs(b.x), low = this.at(int(b.y.add(0.5)).div(ROWS).mul(FACTS).add(3)).y.toVar(), base = H.mul(low).mul(0.85), half = H.sub(base).mul(0.5), q = this.eye.sub(vec3(a.x, a.y.add(base).add(half), a.z));
     const k = max(length(q.div(vec3(R, half, R))), 1e-3), gap = k.sub(1).mul(length(q)).div(k).add(max(q.y.negate().sub(half).add(H.mul(0.14).mul(smoothstep(0.08, 0.16, low))), 0).mul(3));
     const room = min(float(3.2), H.mul(0.34));
-    return smoothstep(room.mul(0.30), room, gap);
+    return smoothstep(room.mul(0.30), room, gap).mul(step(this.apart, gap));
   }
+  /** Metres from the eye within which a crown is left out. What the glass of a street mirrors is drawn from the eye's own place (probe.ts), and a tree right beside it would fill windows a hundred metres off. */
+  readonly apart = uniform(0).setGroup(renderGroup) as N;
   /** Numbers from 0 to 1, one for every pixel or so, that belong to the picture `st` and not to the screen: they hold still in the world. */
   private grain(st: N): N {
     const px = max(max(length(dFdx(st)), length(dFdy(st))), 1e-6), cell = floor(st.div(exp2(floor(log2(px)))));

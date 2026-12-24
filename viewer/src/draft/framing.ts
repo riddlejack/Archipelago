@@ -6,7 +6,7 @@ import { Files as Filed } from './roads-net';
 
 /** x, z of one end and the other, how high over the ground, whose it is, and how much of the picture it may fill before it is too much */
 type Face = [number, number, number, number, number, string, number];
-const DULL = /church|cathedral|chapel|mosque|temple|industrial|warehouse|shed|garage|hangar|parking|storage|utility|barn|service|factory|manufacture|supermarket|roof|carport|stadium/;
+const HOLY = /church|cathedral|chapel|mosque|temple|religious/, DULL = /religious|church|cathedral|chapel|mosque|temple|industrial|warehouse|shed|garage|hangar|parking|storage|utility|barn|service|factory|manufacture|supermarket|roof|carport|stadium/;
 const HALF = Math.tan((27.5 * Math.PI) / 180), WIDE = HALF * (16 / 9), COLS = 64;
 
 /** How badly the walls near by spoil a view: 0 where they don't, 1 where one of them is most of it. `screens`: the walls and hedges of gardens, each a line and its height. */
@@ -18,7 +18,7 @@ export function framing(plot: Plot, screens: [number[][], number][]): (v: Pick<V
     if (b.kind !== 3 || !r || Math.hypot(r[0], r[1]) > 480) continue;
     let a = 0;
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
-    const area = Math.abs(a) / 2, h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2 || 7, dull = DULL.test(`${String(b.props.class ?? '')} ${String(b.props.subtype ?? '')}`) || (area > 900 && h < 9);
+    const what = `${String(b.props.class ?? '')} ${String(b.props.subtype ?? '')}`, area = Math.abs(a) / 2, h = Number(b.props.height ?? 0) || Number(b.props.num_floors ?? 0) * 3.2 || (HOLY.test(what) ? Math.min(18, 5 + 0.4 * Math.sqrt(area)) : 7), dull = DULL.test(what) || (area > 900 && h < 9);
     for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
       const L = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]) || 1;
       // (a wall with shops in it is what one came for)
