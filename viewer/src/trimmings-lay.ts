@@ -3,7 +3,7 @@
 import { ASPHALT } from './roads';
 import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
-import { shown } from './signs';
+import { STACKED, shown, stacked } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
 import type { WorldDoc } from './load';
 
@@ -33,6 +33,8 @@ const SOME = set('GB IE US CA AU NZ LU DK SE NO FI PL CZ SK HU ES PT GR HR RS BA
 const SLABBED = set('IN PK BD NP LK MV');
 /** where a lantern by the front door is usual */
 const CARRIAGE = set('US CA GB IE FR BE LU NL DE AT CH LI DK SE NO FI IS IT ES PT MT CZ SK HU PL SI HR AU NZ ZA');
+/** where tall boards stand out from the walls over the shops, a tenant's name on each, its letters one under another */
+const TOWERS = set('JP KR CN TW HK MO');
 const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
@@ -763,8 +765,11 @@ export class Layout {
       }
       if (!it.n) continue;
       // a board that stands out over the pavement, for whoever comes along it
-      const letters = shown(it.n).length;
-      if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
+      const letters = shown(it.n).length, pile = TOWERS.has(this.cc) && w.floors > 0 && w.escape < 0 && !w.mask ? stacked(it.n).length : 0;
+      if (pile && r(12) < 0.8 && W > 1.9 && !this.hung.has(`${w.b}/${it.n}`)) {
+        this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`);
+        this.tower(shop, u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), pile, r);
+      } else if (r(12) < 0.45 && W > 2.4 && letters < 22 && [undefined, `${w.x0},${w.z0},${u}`].includes(this.hung.get(`${w.b}/${it.n}`))) {
         this.hung.set(`${w.b}/${it.n}`, `${w.x0},${w.z0},${u}`); // (one to a shop: round the corner its name stands over the window already)
         const v = u + (r(13) < 0.5 ? -1 : 1) * (W / 2 - 0.16), tallOne = (kind === 8 || kind === 2 || kind === 0) && r(14) < (letters > 13 ? 0.8 : 0.45) && w.floors > 0 && zone > 3, made = how === SIGN.painted || how === SIGN.halo ? SIGN.raised : how;
         if (this.free(v - 0.1, v + 0.1, 1.05) && !(w.escape >= 0 && tallOne)) {
@@ -781,5 +786,14 @@ export class Layout {
         this.put('leaves', v, y + 0.42, 0.06, 0.55, 0.9, 0.5, [0.04, 0.085, 0.025], 0, 60, { extra: pack([0.05, 0.10, 0.03]) });
       }
     }
+  }
+
+  /** A shop's tall board in East Asia: a lit box that stands out from the wall over the pavement, from the first floor up as far as its name goes. */
+  private tower(shop: number, u: number, letters: number, r: (k: number) => number): void {
+    const { w } = this, sx = 0.62 + r(16) * 0.3, y = w.first + 0.2 + r(15) * 0.5, room = w.first + w.floors * w.storey - 0.3 - y, sy = Math.min(room, letters * sx * 0.86 + 0.35, 7.5);
+    if (sy < 1.6 || !this.free(u - 0.1, u + 0.1, sx + 0.3)) return;
+    const [back, ink] = pick<[Rgb, Rgb]>([[[0.80, 0.79, 0.75], [0.36, 0.012, 0.012]], [[0.80, 0.79, 0.75], [0.015, 0.015, 0.02]], [[0.80, 0.79, 0.75], [0.012, 0.04, 0.22]], [[0.50, 0.015, 0.015], [0.85, 0.84, 0.80]], [[0.02, 0.02, 0.022], [0.80, 0.72, 0.45]], [[0.72, 0.44, 0.02], [0.10, 0.01, 0.01]], [[0.012, 0.10, 0.36], [0.85, 0.85, 0.83]], [[0.015, 0.20, 0.08], [0.85, 0.85, 0.80]]], r(19));
+    this.across('board', u, y, 0.2 + sx / 2, sx, sy, 0.22, [pack(back), pack(ink), SIGN.lit + SIGN.blade + SIGN.upright], 0, 170, { code: sx * 1.12, extra: shop + STACKED });
+    for (let k = 0, m = Math.max(2, Math.round(sy / 1.6)); k < m; k++) this.put('ledge', u, y + sy * (0.08 + (0.84 * k) / (m - 1)), 0, 0.05, 0.05, 0.24, IRON, SKIN.iron, 70);
   }
 }
