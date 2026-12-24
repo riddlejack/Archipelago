@@ -74,10 +74,11 @@ export function yards(plot: Plot): Yards {
 }
 
 /** What a quiet street has beside its kerb: a walk along it, a strip of grass and then the walk, or no walk. */
-export function beside(q: { seed: number; cls: string }, plot: Plot): 'walk' | 'strip' | 'none' {
+export function beside(q: { seed: number; cls: string; name: string | null }, plot: Plot): 'walk' | 'strip' | 'none' {
   const w = WALKS[plot.kit.cc];
   if (!w || plot.living === 'city' || !QUIET.has(q.cls)) return 'walk';
-  const u = luckOf(+q.seed.toFixed(4))(21);
+  // (all streets without a name have the same: each piece of one is a street of its own to the map, and the walk changed its place where two of them met)
+  const u = luckOf(q.name ? +q.seed.toFixed(4) : 0.5)(21);
   return u < w[0] || (u < w[0] + w[1] && plot.walked?.has(+q.seed.toFixed(4))) ? 'strip' : u < w[0] + w[1] ? 'none' : 'walk';
 }
 
