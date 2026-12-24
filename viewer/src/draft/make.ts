@@ -1,5 +1,6 @@
 // THE DRAFT, from a latitude and longitude to a whole world: what is fetched, in which order the parts are made, and the world.json that holds
 // them together. Runs in a worker (maker.ts) and gives back files, which index.ts turns into addresses for the page.
+import { lent } from './shelf';
 import { crowds, type Crowds } from './crowds';
 import type { WorldDoc } from '../load';
 import { measured, risen } from './rise';
@@ -24,11 +25,11 @@ import { yards } from './yards';
 
 export type PartName = 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water';
 export interface Step { part: PartName; done: number; say?: string; /** what the place is called, once that is known */ name?: string }
-export interface Made { files: Files; doc: WorldDoc; /** which state of the library it names files of */ lib: string; took: Record<string, number> }
+export interface Made { files: Files; doc: WorldDoc; /** which state of the library it names files of */ lib: string; /** the pictures that come whole; null: all of them */ whole: string[] | null; took: Record<string, number> }
 interface KitRow { id: string; at: [number, number]; cc: string; eco: number; biome: number; kind: string; month: number; tz?: string }
 interface Table { step: number; north: number; west: number; rows: number[][] }
 /** What grows there is told by one kit (`cells`), how people build and live by another, as thickly as they do on the spot itself. */
-interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it */ old?: [number, number, number, number][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
+interface KitIndex { kits: KitRow[]; /** old towns with a face of their own: kit, latitude, longitude, kilometres round it */ old?: [number, number, number, number][]; /** where there is always a crowd (photocopy/crush.py) */ crowds?: Crowds; /** which state of the library's files goes with them */ lib?: string; /** which of its pictures have no half (photocopy/kits.py `halves`) */ whole?: string[]; /** what colours walls have: photocopy/hues.py */ hues?: Record<string, [number, [string, number][]]>; cells: Table; city?: Table; suburb?: Table; country?: Table }
 
 /** How far out houses and streets are fetched whole, metres. */
 const REACH = 1800;
@@ -55,8 +56,11 @@ async function open(data: string, row: KitRow): Promise<Kit> {
   if (!r.ok) throw new Error(`${row.id}: ${r.status}`);
   return r.json() as Promise<Kit>;
 }
+/** For phones and slow lines: whether the pictures are to come in half their size. */
+let halves = false;
+const wholes = async (): Promise<Set<string> | null> => { const w = halves ? (await index!).whole : null; return w ? new Set(w) : null; };
 /** All the pictures and shapes a kit names will be wanted by the page: they may as well be on their way while the rest is made. */
-const send = (data: string, kit: unknown): void => { void index!.then(({ lib = '' }) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(`${data}lib/${n}?${lib}`, { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
+const send = (data: string, kit: unknown): void => { void Promise.all([index!, wholes()]).then(([{ lib = '' }, whole]) => few([...new Set(JSON.stringify(kit).match(/[\w-]+(?:\.[\w-]+)*\.(?:gzb|webp)(?=")/g))].map((n) => () => fetch(lent(data, n, lib, whole), { priority: 'low' }).then((q) => q.arrayBuffer()).catch(() => null)), 8)); };
 
 const VILLAS = /^(FR|BE|LU|NL|DE|AT|CH|DK|SE|NO|FI)$/;
 /** The share of the homes round the spot that stand wall to wall with another one. */
@@ -183,7 +187,8 @@ function meets(s: Shape, r: number): boolean {
 }
 const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 
-export async function make(lat: number, lon: number, o: { data: string; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
+export async function make(lat: number, lon: number, o: { data: string; /** the library's pictures in half their size */ half?: boolean; name?: string; stories?: { title: string; text: string; lat: number; lon: number }[]; /** a sum done beside the rest, and its answer as a picture */ aside: (a: Aside) => Promise<Blob>; /** the houses, put up beside the rest */ raise: typeof raise }, step: (s: Step) => void): Promise<Made> {
+  halves = !!o.half;
   const frame = new Frame(lat, lon), t0 = performance.now(), took: Record<string, number> = {}, mark = (w: string) => { took[w] = Math.round(performance.now() - t0); };
   const rows = (index ??= json<KitIndex>(`${o.data}kits/index.json`)).then((all) => find(all, all.cells, lat, lon, false));
   const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: n.part ?? n.town }); return n; });
@@ -193,8 +198,8 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData, rising = (thrifty ? Promise.resolve(null) : risen(o.data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; });
   const beyond = towers(o.data, frame, REACH).catch(() => []);
   const surveys = Promise.all([
-    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], 620, 14).catch(() => [])),
-    asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, 9)), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, 7).catch(() => [])),
+    roofs, asked(survey(frame, 'transportation', ['segment'], REACH, 14)), asked(survey(frame, 'base', NEAR, REACH, 13)), asked(survey(frame, 'places', ['place'], halves ? 300 : 620, 14).catch(() => [])),
+    asked(survey(frame, 'base', FAR, 4200, 12)), asked(survey(frame, 'base', FAR, 33000, [9, 8])), asked(survey(frame, 'base', ['land_cover', 'water'], 131000, [7, 6]).catch(() => [])),
   ]);
   const looking = rows.then(({ month }) => Promise.all([seen(frame, 4300, 860, month, 20, 2), seen(frame, 33000, 660, month, 160, 5)]).catch(() => [null, null])).then((s) => { mark('sat'); step({ part: 'colour', done: 1, say: s[0] ? `Sentinel-2, ${new Date(s[0].from[0]).toLocaleDateString('en-US', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}` : 'Colors of the region' }); return s; });
   const [{ kit, row, how }, H, [buildings, segments, base, places, mid, far, hor]] = await Promise.all([
@@ -307,7 +312,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
     credits: [{ name: 'Overture Maps Foundation, © OpenStreetMap contributors (ODbL)', url: 'https://docs.overturemaps.org/attribution/' }, { name: 'Mapterhorn terrain tiles, from open national elevation surveys', url: 'https://mapterhorn.com/attribution' }, { name: 'Contains modified Copernicus Sentinel-2 data', url: 'https://registry.opendata.aws/sentinel-2-l2a-cogs/' }, ...(many ? [{ name: 'Building heights: Google Open Buildings 2.5D Temporal Dataset (CC BY 4.0)', url: 'https://sites.research.google/gr/open-buildings/temporal/' }] : []), ...kit.credits.filter((c) => !/Overture|Mapterhorn|Copernicus Sentinel-2 data$/.test(c.name))],
   } as unknown as WorldDoc;
   mark('all');
-  return { files, doc, lib: (await index!).lib ?? '', took };
+  return { files, doc, lib: (await index!).lib ?? '', whole: halves ? (await index!).whole ?? null : null, took };
 }
 
 /** What the rock is, for wherever the ground stands bare: a wall has its cracks and its grain, near and miles off. No cliff is built of its own here. */

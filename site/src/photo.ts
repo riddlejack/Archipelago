@@ -5,7 +5,8 @@ import type { Pose } from '../../viewer/src/load';
 import { el } from './dom';
 import { where } from './world';
 
-export interface Shot { lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; url: string }
+/** `placed`: whether the picture says where it was taken; most of those out of a phone don't, because Android takes that out on the way to a page and iPhones ask first. */
+export interface Shot { placed: boolean; lat: number; lon: number; /** degrees from north, null where the camera had no compass */ bearing: number | null; /** what its short and long side take in, degrees */ fov: [number, number] | null; tall: boolean; /** when, UTC */ ms: number | null; /** what the clock there said, where the picture doesn't say how that clock stood to UTC: "2024-05-01T14:30" */ clock: string | null; url: string }
 
 type Tags = Map<number, number[] | string>;
 /** What is written into a JPEG, HEIC, AVIF, PNG, WebP or TIFF: the same block of tags, somewhere in its first or last stretch. */
@@ -57,31 +58,33 @@ const angle = (t: Tags, k: number, ref: number, minus: string): number | null =>
 };
 const parts = (s: unknown): number[] | null => { const m = typeof s === 'string' ? /^(\d{4}):(\d\d):(\d\d)(?: (\d\d):(\d\d)(?::(\d\d))?)?/.exec(s) : null; return m ? m.slice(1).map((v) => Number(v ?? 0)) : null; };
 
-/** What a photo says of itself; null where it doesn't say where it was taken. */
+/** What a photo says of itself; null where it is no picture at all. */
 export async function shot(file: File): Promise<Shot | null> {
-  const most = 12e6, [main, sub, gps] = tags(new DataView(await file.slice(0, most).arrayBuffer()));
-  if (!gps) return null;
+  if (!/^image\//.test(file.type) && !/\.(jpe?g|heic|heif|png|webp|avif|tiff?)$/i.test(file.name)) return null;
+  const none: Tags = new Map(), most = 12e6, [main = none, sub = none, gps = none] = tags(new DataView(await file.slice(0, most).arrayBuffer()));
   const lat = angle(gps, 2, 1, 'S'), lon = angle(gps, 4, 3, 'W');
-  if (lat === null || lon === null || (lat === 0 && lon === 0) || Math.abs(lat) > 85 || Math.abs(lon) > 180) return null;
+  const placed = lat !== null && lon !== null && !(lat === 0 && lon === 0) && Math.abs(lat) <= 85 && Math.abs(lon) <= 180;
   const day = parts(gps.get(29)), hour = gps.get(7), when = parts(sub.get(0x9003)) ?? parts(main.get(0x0132)), zone = /^([+-])(\d\d):(\d\d)/.exec(String(sub.get(0x9011) ?? sub.get(0x9010) ?? ''));
   let ms: number | null = null;
-  if (when) ms = Date.UTC(when[0], when[1] - 1, when[2], when[3], when[4], when[5] ?? 0) - (zone ? (zone[1] === '-' ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3])) : Math.round(lon / 15) * 60) * 60000;
+  if (when && (zone || placed)) ms = Date.UTC(when[0], when[1] - 1, when[2], when[3], when[4], when[5] ?? 0) - (zone ? (zone[1] === '-' ? -1 : 1) * (Number(zone[2]) * 60 + Number(zone[3])) : Math.round(lon! / 15) * 60) * 60000;
   if (!zone && day && Array.isArray(hour) && hour.length === 3 && hour.every(Number.isFinite)) ms = Date.UTC(day[0], day[1] - 1, day[2], hour[0], hour[1], hour[2]);
   const f35 = num(sub, 0xa405), f = f35 && f35 > 4 ? f35 : null, across = (mm: number) => (2 * Math.atan(mm / 2 / f!)) / D, turned = [5, 6, 7, 8].includes(num(main, 0x0112) ?? 1);
   const wide = num(sub, 0xa002) ?? 0, high = num(sub, 0xa003) ?? 0, bearing = num(gps, 17);
-  return { lat, lon, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(file) };
+  const clock = when && !zone && !(day && Array.isArray(hour)) ? new Date(Date.UTC(when[0], when[1] - 1, when[2], when[3], when[4])).toISOString().slice(0, 16) : null;
+  return { placed, lat: placed ? lat! : NaN, lon: placed ? lon! : NaN, clock, bearing: bearing === null ? null : ((bearing % 360) + 360) % 360, fov: f ? [across(24), across(36)] : null, tall: turned ? wide >= high : high > wide, ms, url: URL.createObjectURL(file) };
+}
+
+/** How much of the height of a window the photo takes in, in degrees: all of what it shows has to fit. */
+export function lens(s: Shot): number {
+  if (!s.fov) return 55;
+  const [short, long] = s.fov, up = s.tall ? long : short, side = s.tall ? short : long;
+  return Math.max(20, Math.min(80, Math.max(up, (2 * Math.atan(Math.tan((side / 2) * D) * (innerHeight / innerWidth))) / D)));
 }
 
 /** Where the camera stood and how it looked, in a place that was made around that spot. */
 export function stand(app: App, s: Shot): Pose {
-  let vfov = 55;
-  if (s.fov) {
-    const [short, long] = s.fov, up = s.tall ? long : short, side = s.tall ? short : long;
-    // all of what the photo shows has to fit into the window
-    vfov = Math.max(up, (2 * Math.atan(Math.tan((side / 2) * D) * (innerHeight / innerWidth))) / D);
-  }
   const { x, z } = where(app, s.lat, s.lon);
-  return { position: [x, app.terrain.height(x, z) + 1.6, z], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: Math.max(20, Math.min(80, vfov)) };
+  return { position: [x, app.terrain.height(x, z) + 1.6, z], yaw: s.bearing ?? app.doc.look ?? 0, pitch: 2, roll: 0, vfov: lens(s) };
 }
 
 /** The photo as a print in the corner, to hold beside the copy. A press makes it large, another small. */

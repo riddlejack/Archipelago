@@ -167,7 +167,7 @@ ground are ours, reckoned in the shader.
 
 ## Shop windows (`viewer/public/goods/`)
 
-Set up and photographed in [Blender](https://www.blender.org) by `library/make/goods/`. The labels, books, clothes, shoes, bags, jewels, bread, flowers, meat, toys and shelves are ours; about
+Set up and photographed in [Blender](https://www.blender.org) by `library/make/goods/`. The labels, books, clothes, shoes, bags, jewels, bread, flowers, meat, fish, toys and shelves are ours; about
 a hundred things among them (fruit, tools, vases, cameras, radios, potted plants) are models by [Poly Haven](https://polyhaven.com), all [CC0](https://polyhaven.com/license), credit not
 required and gladly given; `haven("...")` in the code names each. The clothes hang on the body described under People below. The lettering is set in open fonts from
 [Google Fonts](https://fonts.google.com), which are not shipped. Every maker and title is invented. The pictures are CC0.

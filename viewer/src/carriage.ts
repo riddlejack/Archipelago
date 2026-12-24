@@ -156,8 +156,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const lived = h1(seed.mul(3.7).add(0.13)).mul(0.9).add(0.65).toVar();
     // it was not all mixed and rolled alike, but in passes: what is round on the ground is seen flat, and would lie across the road as bands
     const strewn = noise(vec2(s.div(140).add(seed.mul(9)), t.div(9))).r.sub(0.5).toVar();
-    // and a few metres at a time it has worn, dried and drunk in dust by itself: that is what one sees of a road from across it
-    const spent = noise(vec2(s.div(17).add(seed.mul(5)), t.div(5.2))).toVar(), blot = spent.g.sub(0.5).mul(0.7).add(n3.g.sub(0.5).mul(0.5)).toVar();
+    // and it has worn, dried and drunk in dust by itself, in long bands: whatever wears a road goes along it. Across the way it would be clouds
+    const spent = noise(vec2(s.div(95).add(seed.mul(5)), t.div(5.2))).toVar(), blot = spent.g.sub(0.5).mul(0.95).add(n3.g.sub(0.5).mul(0.12)).toVar();
     col.mulAssign(strewn.mul(0.30).add(blot.mul(age.mul(0.42).add(0.12)).mul(lived)).add(1));
 
     // ---- what the traffic does: two tracks polished by the wheels, and between them what drips
@@ -208,16 +208,17 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const crack = (across: boolean, cell: number, share: N, thin: number, key: number, sealed: boolean): void => {
       const a = across ? s : t, b = across ? t : s, w = across ? ps : pt, c = a.div(cell).add(seed.mul(key)).toVar(), id = floor(c).toVar(), u = h2(id, seed.add(key)).toVar(), q = h2(id.add(0.4), seed.add(key)).toVar();
       // it wanders in long waves with small kinks on them; the noise's own finest waves alone would draw a saw
-      const ph = u.mul(37).add(q.mul(11)).toVar(), go = sin(b.div(2.9).add(ph)).mul(across ? 0.14 : 0.10).add(sin(b.div(1.13).add(ph.mul(2.3))).mul(0.045)).add(noise(vec2(b.div(3.2), id.mul(0.29))).r.sub(0.5).mul(sealed ? 0.10 : 0.16)).toVar();
-      const d = abs(fract(c).sub(0.5).mul(cell).sub(q.sub(0.5).mul(cell * 0.4)).sub(go)).toVar();
+      const ph = u.mul(37).add(q.mul(11)).toVar(), go = sin(b.div(2.9).add(ph)).mul(across ? 0.14 : 0.10).add(sin(b.div(1.13).add(ph.mul(2.3))).mul(0.045)).add(noise(vec2(b.div(sealed ? 9 : 3.2), id.mul(0.29))).r.sub(0.5).mul(sealed ? 0.22 : 0.16)).toVar();
+      const off = fract(c).sub(0.5).mul(cell).sub(q.sub(0.5).mul(cell * 0.4)).sub(go).toVar(), fork = smoothstep(0.35, 1, sin(b.div(across ? 1.3 : 3.7).add(ph.mul(1.7)))).mul(across ? 0.22 : 0.34);
+      const d = sealed ? min(abs(off), abs(off.sub(fork)).add(thin * 0.3)).toVar() : abs(off).toVar(); // (it forks, and the arm comes back)
       const upto = across ? smoothstep(-0.05, 0.05, q.mul(wide.mul(1.7)).sub(t.mul(select(u.mul(91).fract().greaterThan(0.5), 1, -1)).add(wide.mul(0.5)))) : smoothstep(0.42, 0.5, noise(vec2(s.div(310), id.mul(0.37).add(seed.mul(3)))).r) /* tens of metres without a break */;
-      const half = float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();
+      const half = sealed ? float(thin).mul(sin(b.div(0.37).add(ph)).mul(0.14).add(1)) : float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();
       col.assign(mix(col, sealed ? vec3(0.024, 0.024, 0.025) : col.mul(0.32), on.mul(0.92)));
-      if (sealed) { rough.assign(mix(rough, float(0.84), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
+      if (sealed) { rough.assign(mix(rough, float(0.5), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
     };
     const poured = float(look.sealed_cracks).mul(smoothstep(0.35, 0.75, age)).mul(step(0.25, h1(seed.add(0.21))).mul(0.8).add(0.2)).toVar(), open = float(look.cracked).mul(age).toVar();
-    crack(true, 9.7, poured.mul(0.9), 0.03, 3.1, true);
-    crack(false, 3.4, poured.mul(0.8), 0.027, 7.7, true);
+    crack(true, 9.7, poured.mul(0.9), 0.012, 3.1, true);
+    crack(false, 3.4, poured.mul(0.8), 0.011, 7.7, true);
     If(dist.lessThan(60), () => {
       crack(true, 6.1, open.mul(0.8), 0.0035, 1.7, false);
       crack(false, 2.3, open.mul(0.55), 0.0035, 9.1, false);
@@ -277,8 +278,9 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     wheels.assign(track); // (snow lies between them, and the plough heaps it along the kerb)
     heaped.assign(smoothstep(1.75, 0.75, edge.add(n3.b.sub(0.5).mul(0.9)).add(n1.g.sub(0.5).mul(0.3))).mul(town).mul(oneMinus(beside)));
     pC.assign(col);
-    // the wheels have worn the tops of the stones smooth: there it shines the most
-    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1)))).mul(mix(float(1), T.open.add(0.5), near)));
+    // the wheels have worn the tops of the stones smooth: there it shines the most. Between the tracks the tar stays dark, and
+    // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain
+    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).mul(track.mul(0.8).add(0.85)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(track.mul(1.1).add(oil.mul(0.4)).add(0.5))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
     return four(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
@@ -350,10 +352,11 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     const least_ = gone.mul(mix(float(0.92), float(0.66), lane)).add(0.10).toVar(), broad = smoothstep(least_.sub(soft), least_.add(soft), first.mul(0.9).add(0.14));
     // a line or a bar goes otherwise: whole for the most part, but the tops of the stones come through as specks, close together where wheels
     // or the plough have been over it and along its edges, and here and there a flake has come away whole
-    const speck = noise(p.xz.div(0.034)).b.mul(0.62).add(n0.mul(0.38)).sub(0.5).mul(1.5).add(0.5).add(T.height.mul(70).clamp(-0.14, 0.14).negate().mul(near)).toVar(), lip = smoothstep(0.05, 0, half0.sub(abs(at.y))).mul(0.10);
-    const thinned = gone.mul(smoothstep(0.25, 0.75, n9.g.mul(0.7).add(noise(vec2(at.x.div(0.9), at.y.div(0.23))).g.mul(0.3))).mul(1.15).add(0.32)).add(lip).toVar(), upTo = thinned.mul(0.66).add(0.14);
-    const flake = smoothstep(0.02, -0.02, n4.g.mul(0.8).add(n0.mul(0.2)).sub(0.13).sub(thinned.mul(0.22)));
-    const keep = mix(smoothstep(upTo.sub(soft), upTo.add(soft), speck).mul(oneMinus(flake)), broad, lane);
+    // (white noise at a stone to the texel: the smooth kind, asked for so finely, begins anew every few centimetres, which showed as a net)
+    const stone = max(length(dx), length(dy)).div(0.005).toVar(), speck = noise(p.xz.div(1.13)).a.mul(0.55).add(noise(p.xz.yx.div(1.97)).a.mul(0.45)).add(T.height.mul(70).clamp(-0.14, 0.14).negate().mul(near)).toVar(), lip = smoothstep(0.03, 0, half0.sub(abs(at.y))).mul(0.06);
+    const thinned = gone.mul(noise(p.xz.div(9.7)).g.mul(0.9).add(noise(vec2(at.x.div(1.9), at.y.div(0.61))).g.mul(0.5)).add(0.2)).add(lip).toVar(), upTo = thinned.mul(0.55).add(0.2), grain = mix(float(0.06), float(0.3), smoothstep(0.7, 4, stone)).toVar();
+    const flake = smoothstep(0.03, -0.03, noise(p.xz.div(1.7)).g.mul(0.72).add(speck.mul(0.28)).sub(0.17).sub(thinned.mul(0.27)));
+    const keep = mix(smoothstep(upTo.sub(grain), upTo.add(grain), speck).mul(oneMinus(flake)), broad, lane);
     const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
     void fine;
     const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));

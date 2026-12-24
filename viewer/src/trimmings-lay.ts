@@ -1,7 +1,7 @@
 // What hangs on each wall, and where: read from the same rows the facade shader draws windows from, chosen by the
 // building's family, the country and the seed. Nothing here knows how any of it is drawn.
 import { ASPHALT } from './roads';
-import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
+import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, LANES, HOUSE, LOBBY, SHOPS, SIDE, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
 import { GHOSTS, asides, type Aside } from './sign-words';
@@ -414,7 +414,7 @@ export class Layout {
     };
     const low = (a: number, b: number): number => Math.min(this.level(u - half, a), this.level(u + half, a), this.level(u - half, b), this.level(u + half, b)) - 0.12;
     const out = walk(u, deep, 0.29, 0), end = deep + (out.m - 1) * 0.29;
-    const room = (): boolean => { for (let o = 0.4; o <= end + 1.5; o += 0.5) { const [x, z] = this.at(u, o); if (this.ground.classAt(x, z) === ASPHALT) return false; } return this.free(u - half, u + half, end); };
+    const room = (): boolean => { if (LANES.has(this.cc) && f.type === 0) return false; for (let o = 0.4; o <= end + 1.5; o += 0.5) { const [x, z] = this.at(u, o); if (this.ground.classAt(x, z) === ASPHALT) return false; } return this.free(u - half, u + half, end); };
     if (!rich || room()) {
       const foot = low(0.1, deep);
       this.put('box', u, foot, 0, wide * 2, top - foot, deep, c, SKIN.stone, R);
@@ -482,7 +482,7 @@ export class Layout {
     let c0 = col, c1 = col;
     while (w.over ? c1 - c0 + 1 < w.over : (c1 - c0 + 1) * w.bw < 3) { if (!covered(c1 + 1)) c1++; else if (!covered(c0 - 1)) c0--; else break; }
     const past = Math.max(0.12, (w.bw - o.ww) / 2 - 0.2); // (it ends a hand past the frames of its windows, and stands clear of the next house)
-    let a = Math.max(c0 * w.bw + past, 0.42), b = Math.min((c1 + 1) * w.bw - past, w.L - 0.42);
+    let a = Math.max(c0 * w.bw + past, 0.6), b = Math.min((c1 + 1) * w.bw - past, w.L - 0.6);
     if (b - a > (w.over ? 7 : 4.6)) { const m = (a + b) / 2; const h = w.over ? 3.5 : 2.3; a = m - h; b = m + h; }
     if (b - a < 2 || !this.free(a, b, D)) return;
     const step = Math.max(0.06, o.sill - 0.34), u = (a + b) / 2, W = b - a, s = this.house(50), R = 150;
@@ -745,6 +745,7 @@ export class Layout {
         });
         if (lamps && !w.balcony) for (let j = 0, m = Math.max(2, Math.round(long / 1.7)); j < m; j++) {
           const v = mid + ((j + 0.5) / m - 0.5) * long;
+          if (Math.abs(Math.abs(v - u) - (W / 2 - 0.16)) < 0.6) continue; // (there a board may hang out over the pavement)
           this.put('swanNeck', v, y1 - 0.02, 0.02, 1, 1, 1, r(6) < 0.7 ? IRON : [0.02, 0.05, 0.035], SKIN.iron, 60);
           this.put('pool', v, y0 - 0.35, depth + 0.05, (long / m) * 1.5, tall + 0.6, 1, back, 0, 110, { extra: 1 });
         }

@@ -72,7 +72,7 @@ export class Earth extends Atlas {
   private lay(): void {
     const tall = this.h > this.w * 1.15;
     // on a phone it comes up below the last of the words, however many lines they take
-    const said = tall ? Math.max(0, ...[...document.querySelectorAll('.front .say')].map((e) => e.getBoundingClientRect().bottom)) : 0;
+    const said = tall ? Math.max(0, ...[...document.querySelectorAll('.front .say, .lying')].map((e) => e.getBoundingClientRect().bottom)) : 0;
     // (where the words end: `.ask` in style.css. The globe makes room for them, and rather runs off the page on its other side)
     const words = clamp(this.w * 0.034, 18, 56) + Math.min(520, this.w * 0.4);
     this.rest = tall ? [this.w * 0.12, said ? said + 12 + this.whole - this.h / 2 : this.h * 0.25] : [Math.max(this.w * 0.2, words + 26 + this.whole - this.w / 2), this.h * 0.285];
