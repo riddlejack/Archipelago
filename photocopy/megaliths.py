@@ -39,7 +39,7 @@ def _foot(g) -> tuple[np.ndarray, np.ndarray, float, float]:
 
 def find(w) -> list[tuple[object, dict]]:
     """[(outline, props)] of what was set up here; `stones` in the props are [x, z, ux, uz, half long, half broad, from, to] in metres over the ground."""
-    found = [(f, t) for f in w.data["near"].get("land", []) if f.props.get("class") == "stone" and (t := _tags(f)) and (t.get("historic") in SET_UP or t.get("archaeological_site") in SET_UP or t.get("megalith_type"))]
+    found = [(f, t) for f in (w.data.get("near") or {}).get("land", []) if f.props.get("class") == "stone" and (t := _tags(f)) and (t.get("historic") in SET_UP or t.get("archaeological_site") in SET_UP or t.get("megalith_type"))]
     areas = [f.geom for f, _ in found if f.geom.geom_type == "Polygon" and f.geom.area > .3]
     if areas:
         C = np.array([g.centroid.coords[0] for g in areas])
