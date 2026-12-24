@@ -1,6 +1,7 @@
 // THE DRAFT'S HOUSES: every outline of the map gets the house of the kit that suits it best, stood on its own ground, turned to its
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
+import { boardOf } from './trade-words';
 import { back, dice, roadClass, turn, within, type Kit, type KitHouse, type Part, type Plot, type Shape } from './plot';
 import { Mesh, ROW } from './houses-mesh';
 import { BACK, FRONT, SIDE, raise, roll, type Edge, type House, type RoofShape } from './houses-raise';
@@ -626,7 +627,7 @@ export async function houses(plot: Plot): Promise<Part> {
         ...(seen ? [{ part: 'building heights', how: 'surveyed' as const, source: 'Google Open Buildings 2.5D Temporal (CC BY 4.0), read off Sentinel-2 in 2023', detail: `${seen.toLocaleString('en')} of ${made.length.toLocaleString('en')} buildings, usually to within some three meters` }] : []),
         { part: 'building heights', how: 'inferred', source: 'neighbours, size and region', detail: `${(made.length - told - seen).toLocaleString('en')} of ${made.length.toLocaleString('en')} buildings` },
         ...(paint.weight ? [{ part: 'wall colours', how: 'inferred' as const, source: 'Overture Maps', detail: `as common as on the ${kit.hues!.of.toLocaleString('en')} houses ${kit.hues!.wide ? 'of the country' : 'of the region'} whose colour people wrote down` }] : []),
-        { part: 'facades', how: 'invented', source: '', detail: "windows, doors, balconies, roofs, colours and the shops without a name follow each building's type, height and region, not its real face" },
+        { part: 'facades', how: 'invented', source: '', detail: "windows, doors, balconies, roofs, colours, and the shops the map has no name for, which only have their trade over the door, follow each building's type, height and region, not its real face" },
       ],
     },
   };
@@ -718,9 +719,14 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
       slot[free] = s;
     }
     e.shops = units; e.shop = out.length; h.facts[11] = 1;
+    let last = '';
     slot.forEach((s, q) => {
-      const name = s?.name || null, kind = s?.kind ?? f.have[0].kind, pot = name ? FASCIA[kind] : PLAIN;
-      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(s?.t ? { t: s.t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
+      // whom the map does not name has the trade over the door, most of them
+      let word = !s?.name && roll(f.seed, 60 + q) < 0.7 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
+      if (word && word.name === last) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 103 + q * 7 + k));
+      const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.name ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.name ? s.t : word?.t, pot = name ? FASCIA[kind] : PLAIN;
+      last = name ?? '';
+      out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }
   return out;
