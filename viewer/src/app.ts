@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { landAbout } from './rock-light';
-import { castPlainly, dropColours, sendOnce } from './casters';
+import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
@@ -174,6 +174,7 @@ export class App {
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
+    steadyCasters(this.renderer);
     layerByLayer(this.renderer);
     this.follows = followers(this.renderer);
     (globalThis as { __card?: { meet?(a: App): void } }).__card?.meet?.(this); // (somebody who wants to know what keeps the page busy: tools/mac/run.mjs)
