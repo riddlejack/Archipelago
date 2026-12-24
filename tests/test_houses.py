@@ -150,3 +150,14 @@ def test_a_corner_house_has_its_door_where_it_is_told():
     for wrong in ("left", {"left": 1}, 3):
         with pytest.raises(Exception):
             said(wrong)
+
+
+def test_each_front_of_a_house_may_have_its_own_windows():
+    from photocopy import buildings, earth, masses
+    from photocopy import facades as fa
+    said = earth.grammar()["house"][1]
+    window = {"south": [2.05, 2.4, 0.75], "east": [1.3, 2.4, 0.75]}
+    assert said["window"](window) == window and said["window"]([1, 2, 1]) and said["bay"]({"south": 3.2, "east": 2.7})
+    f = houses.dressed(dict(told=dict(window=window, bay={"south": 3.2, "east": 2.7})), fa.FAMILIES["brick loft"])
+    assert (f.ww, f.wh, f.sill, f.bay) == (2.05, 2.4, 0.75, 3.2)  # the first named goes for the fronts nobody spoke of
+    assert buildings.faces(1, 0) == "south" and masses.own(1.3, 2.4, .75, 1) == -(26 + 512 * 48 + 262144 * 3 + 4194304)
