@@ -391,7 +391,7 @@ export class Trimmings {
       col.mulAssign(oneMinus(ink1.mul(back2).mul(0.75)));
       emit.addAssign(vec3(1, 0.84, 0.62).mul(mist.pow(2.6)).mul(oneMinus(ink1)).mul(back2).mul(0.75).mul(S));
       emit.addAssign(ink.mul(tube).mul(neon).mul(on.mul(1.7).add(0.10)).mul(S)).addAssign(ink.mul(mist.mul(mist)).mul(neon).mul(on).mul(0.22).mul(S));
-      emit.addAssign(ink.mul(ink1).mul(is(SIGN.raised)).mul(on).mul(0.35).mul(S));
+      emit.addAssign(ink.mul(ink1).mul(is(SIGN.raised)).mul(on).mul(0.35).mul(S).mul(smoothstep(0.3, 0.6, max(ink.x, ink.y, ink.z)))); // (black letters don't shine)
       const lamp = lampLight(p.add(n.mul(0.6)), above).add(thrownLight(p, n, above));
       pE.assign(emit.add(col.mul(lamp))); pN.assign(n); pR.assign(rough);
       return vec4(col, 1);
