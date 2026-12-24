@@ -102,7 +102,7 @@ export class Traffic {
     // out in the country it is the land's cars that count, not the street's trade: few where they are old, or where most ride something smaller
     const small = look.bodies_open.motorcycle + look.bodies_open.scooter || 0, far = Math.max(0.35, Math.min(1, (20 - (look.age ?? 12)) / 8, 1.1 - 1.5 * small));
     // the avenue that somebody chose to look along, in the thick of a town, is as full as such a one is on any photo of it
-    const thick = (l: Lane): number => { if (!opening || l.road.rank < 4 || l.road.deck || l.road.line.len < 60 || town(l) < 0.5) return 1; const p = along(l, l.len / 2, this.f); return 1 + 2.5 * Math.max(0, 1 - Math.hypot(p.x - opening.x - opening.dx * 40, p.z - opening.z - opening.dz * 40) / 170); };
+    const thick = (l: Lane): number => { if (!opening || l.road.rank < 4 || l.road.deck || l.road.line.len < 60 || town(l) < 0.5) return 1; const p = along(l, l.len / 2, this.f); return 1 + 4 * Math.max(0, 1 - Math.hypot(p.x - opening.x - opening.dx * 40, p.z - opening.z - opening.dz * 40) / 170); };
     const wish = lanes.map((l) => (l.use === 'cars' && l.driven ? (l.len / 100) * (flow(l.road) / 2.7) * (l.road.open ? far : 1) * (0.25 + 0.75 * town(l)) * thick(l) : 0)), h = byHour(look.by_hour[weekend ? 1 : 0], hour) * (look.busy ?? 1), total = wish.reduce((a, b) => a + b, 0) * h;
     // the emptiest road in the hills has somebody on it now and then
     const open = lanes.reduce((s, l) => s + (l.road.rank > 1 && l.use === 'cars' ? l.len : 0), 0), all = Math.max(total, Math.min(3, open / 700));
@@ -126,7 +126,7 @@ export class Traffic {
       const k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
-      if (z && s > z[0] - (l.road.rank > 3 ? 12 : 60) && s < z[1] + len) continue;
+      if (z && s > z[0] - (l.road.rank > 3 ? 4 : 60) && s < z[1] + len) continue;
       if (this.opening && (along(l, s, this.f), Math.hypot(this.f.x - this.opening.x, this.f.z - this.opening.z) < 7 + len / 2)) continue; // (none stands right before the eye)
       if ([...this.on[l.id], ...(two ? this.by[l.id] : [])].some((c) => Math.abs(c.s - s) < (c.len + len) / 2 + (two ? 1.5 : 5)) || (l.shared === 2 && this.meets(l))) continue;
       const c: Car = { id: i + salt, kind: k.kind, colour: k.colour, len, wid, seed: seed - 1, keen: 0.88 + hash(i + salt, 79) * 0.24, two, lane: l, turn: null, prev: [], plan: [], sure: 0, held: [], s, v: 0, brake: 0, came: 0, lat: 0, skew: 0,
@@ -169,7 +169,7 @@ export class Traffic {
       const o = this.opening, ex = o.x - o.dx * (o.r + 2), ez = o.z - o.dz * (o.r + 2);
       this.close(o, (p, great) => !great && Math.abs(p.dx * o.dx + p.dz * o.dz) < 0.7);
       // (a great avenue goes on as ever, but for the lane that somebody stands in or right beside)
-      this.close({ x: ex + o.dx * 8, z: ez + o.dz * 8, r: 9 }, (_p, great, path) => great && nearestOn(path, ex, ez).d < 5);
+      this.close({ x: ex + o.dx * 5, z: ez + o.dz * 5, r: 7 }, (_p, great, path) => great && nearestOn(path, ex, ez).d < 5);
       this.empty(o);
     }
     if (q) this.close(q);

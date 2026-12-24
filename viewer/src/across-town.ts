@@ -3,7 +3,7 @@
 // forty metres. So the ray goes on from the pane over a plan of the town that has every house's height and colour, until it meets one.
 //
 // The plan lies on the lamps' sheet (lamplight.ts), as walls have no free place to bind another picture.
-import { Break, Fn, If, Loop, abs, dot, float, floor, fract, length, max, mix, normalize, oneMinus, select, sin, smoothstep, step, vec2, vec3, vec4 } from './nodes';
+import { Break, Fn, If, Loop, abs, dot, float, length, max, mix, normalize, oneMinus, select, smoothstep, step, vec2, vec3, vec4 } from './nodes';
 import { TOWN, TOWN_HIGH, indoors, thrownKey, townAt, townFrame } from './lamplight';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -45,16 +45,14 @@ export const acrossTown = (at0: N, n0: N, above: N, ray0: N, heaven: (d: N) => N
     // which way that wall looks: down the slope of the plan there, and where that is flat, back along the ray
     const slope = vec2(heightAt(x.sub(e), z).sub(heightAt(x.add(e), z)), heightAt(x, z.sub(e)).sub(heightAt(x, z.add(e)))).toVar(), back = vec2(d.x, d.z).negate();
     const m = normalize(select(length(slope).greaterThan(4), slope, back).add(vec2(1e-4, 0))).toVar();
-    const deep = d.mul(2).toVar(), paint = townAt(x.add(deep.x), z.add(deep.z)).toVar(), c = paint.gba.mul(paint.gba).toVar();
-    // its windows, floor over floor, as far as they can still be told from there
-    const s = select(abs(m.x).greaterThan(abs(m.y)), z.div(max(abs(m.x), 0.3)), x.div(max(abs(m.y), 0.3))).toVar(), cell = vec2(s.div(3.1), y.div(3.6)).toVar(), at = fract(cell).sub(0.5).toVar();
-    const pane = smoothstep(0.34, 0.26, abs(at.x)).mul(smoothstep(0.36, 0.28, abs(at.y))).toVar(), lamp = step(0.62, fract(sin(dot(floor(cell), vec2(12.9898, 78.233))).mul(43758.5453)));
+    const deep = d.mul(2).toVar(), paint = townAt(x.add(deep.x), z.add(deep.z)).toVar(), c0 = paint.gba.mul(paint.gba).toVar(), c = mix(vec3(dot(c0, vec3(0.3, 0.6, 0.1))), c0, 0.6).toVar();
     const lit = max(dot(m, vec2(sun.x, sun.z)), 0).mul(smoothstep(4, 40, y).mul(0.65).add(0.35)), air = heaven(normalize(vec3(m.x, 0.55, m.y))).toVar();
     const wall = c.mul(thrownKey.mul(lit).mul(1 / Math.PI).add(air.mul(0.5))).toVar();
-    const glass = air.mul(0.20).add(c.mul(air).mul(0.05)).add(vec3(1, 0.72, 0.42).mul(indoors).mul(lamp).mul(0.5));
+    // (its windows one by one would come back as scribbles, for each pane here is a hair out of true: they count together)
+    const glass = air.mul(0.20).add(c.mul(air).mul(0.05)).add(vec3(1, 0.76, 0.50).mul(indoors).mul(0.14));
     // (down on the street itself there are no windows: asphalt and pavement under what sky they have)
     const road = step(heightAt(x, z), street.add(1)).toVar();
-    out.assign(vec4(mix(mix(wall, glass, pane.mul(mix(float(0.86), float(0.6), smoothstep(120, 420, b)))), air.mul(0.07), road), 1));
+    out.assign(vec4(mix(mix(wall, glass, 0.38), air.mul(0.07), road), 1));
   });
   return out;
 })();

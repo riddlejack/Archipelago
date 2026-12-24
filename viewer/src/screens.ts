@@ -49,7 +49,7 @@ function deal(boards: Board[], album: Album, first?: ViewDoc): number[] {
     const dx = o[0] - b[0], dz = o[2] - b[2], back = dz * b[3] - dx * b[4] < -1 && dx * o[4] - dz * o[3] < -1;
     if (at[i] > 0.3 && at[j] > 0.3 && i !== j) { // and least of all side by side there
       const turn = Math.abs(way[i][0] - way[j][0]), apart = Math.hypot(Math.min(turn, 2 * Math.PI - turn), way[i][1] - way[j][1]);
-      return [[j, (at[i] * at[j]) ** 2 * (4 / (0.04 + apart * apart) + 40)]];
+      return [[j, at[i] * at[j] * (4 / (0.02 + apart * apart) + (Math.min(at[i], at[j]) > 0.9 ? 60 : 8))]];
     }
     return back ? [] : far < 12 ? [[j, 2.5]] : far < 260 && b[7] !== BLADE ? [[j, (1 - far / 280) * big[j]]] : [];
   }));
