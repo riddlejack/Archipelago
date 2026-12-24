@@ -310,7 +310,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // York's plazas, some are ground down to the pale stones in them
     const row = floor(G.y.div(0.6)), turn_ = row.sub(floor(row.div(3)).mul(3)), sixty = step(abs(turn_.sub(1)), 0.5), cut = floor(G.x.sub(sixty.mul(0.3)).sub(step(1.5, turn_).mul(0.45)).div(mix(float(0.9), float(0.6), sixty)));
     const lot = fract(sin(vec2(row.mul(12.99).add(cut.mul(78.23)), row.mul(39.35).add(cut.mul(11.13)))).mul(43758.5453)).toVar(), plaza = step(tint.g, 0.14).toVar(), ground = step(0.85, lot.y).mul(plaza).toVar();
-    const chip = max(pebbles(p.xz, 0.013, 0.4), max(pebbles(p.xz, 0.0083, 1.13), max(pebbles(p.xz, 0.0105, 2.05), pebbles(p.xz, 0.019, 2.71)))), chips = mix(chip, float(0.36), smoothstep(0.0015, 0.008, max(fwidth(p.x), fwidth(p.z))));
+    const chip = max(pebbles(p.xz, 0.013, 0.4), max(pebbles(p.xz, 0.0083, 1.13), max(pebbles(p.xz, 0.0105, 2.05), pebbles(p.xz, 0.019, 2.71)))), chips = mix(chip, float(0.36), smoothstep(0.004, 0.02, max(fwidth(p.x), fwidth(p.z))));
     const batch = T.on ? lot.x.sub(0.5).mul(mix(float(0.24), float(0.52), plaza)).add(step(lot.y, 0.045).mul(0.2).mul(oneMinus(plaza))).add(1).mul(mix(float(1), chips.mul(1.15).add(0.88), ground)) : float(1);
     const ruled = T.on ? is(0) : float(1); // concrete is poured, and only ruled into squares
     // poured a few squares at a time, every pour its own grey, with a gap for the heat between one and the next
