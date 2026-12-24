@@ -631,6 +631,8 @@ def _classes(w: World):
         if r == 0 and scan is not None and scan.intensity is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = armour.paint(w, r, quays.pave(w, r, water.banks(w, r, k)))
+        if r == 0:
+            k = _scraps(w, k)
         if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
             k[np.kron(w.data["raw"], np.ones((2, 2), bool)) & (k == surface.GRAVEL)] = surface.SOIL
         if r == 0:
@@ -709,18 +711,13 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
     drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
     drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
-    free = (k == surface.PAVING) & up(cov == 50) & (surface.rasterize(drawn, fine) == 0) & up(far < 70)
+    free = (k == surface.PAVING) & up(cov == 50) & (told := surface.rasterize(drawn, fine) == 0) & up(far < 70)
+    w.data["untold"] = told & up(far < 70)
     rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
     lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
     if (bare := w.data.get("foreshore")) is not None:
         k = np.where(up(bare) & ~np.isin(k, (surface.BED, surface.SCRUB)), surface.ROCK, k).astype(k.dtype)
         lost &= ~up(bare)
-    # a scrap of floor on top of a rock, with no way to it, is the rock's own pale top
-    paved = np.isin(k, (surface.PAVING, surface.ASPHALT)) & ~lost
-    lab, n = ndimage.label(paved)
-    if n:
-        ours = np.bincount(lab.ravel(), (paved & ~free).ravel(), n + 1)
-        lost |= free & paved & ((np.bincount(lab.ravel(), minlength=n + 1) * fine.cell**2 < 150) & (ours * fine.cell**2 < 2))[lab]
     if lost.any():
         wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
         if wild.any():
@@ -731,6 +728,26 @@ def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
     if slips:
         k = np.where((k == surface.ASPHALT) & (surface.rasterize(slips, fine) > 0) & up(high < 14), surface.PAVING, k).astype(k.dtype)
     return k
+
+
+def _scraps(w: World, k: np.ndarray) -> np.ndarray:
+    """A scrap of floor on top of a rock by the sea, with no way to it, is the rock's own pale top."""
+    free = w.data.pop("untold", None)
+    if free is None:
+        return k
+    paved = np.isin(k, (surface.PAVING, surface.ASPHALT))
+    lab, n = ndimage.label(paved)
+    if not n:
+        return k
+    cell2, among = w.data["fine"].cell**2, k == surface.ROCK
+    size, ours = np.bincount(lab.ravel(), minlength=n + 1) * cell2, np.bincount(lab.ravel(), (paved & ~free).ravel(), n + 1) * cell2
+    small = (size < 150) & (ours < 2)
+    small[0] = False
+    rim = ndimage.binary_dilation(paved, iterations=2) & ~paved
+    near = ndimage.distance_transform_edt(~paved, return_distances=False, return_indices=True)
+    of = lab[near[0], near[1]][rim]
+    small &= np.bincount(of, among[rim], n + 1) > .35 * np.maximum(np.bincount(of, minlength=n + 1), 1)
+    return np.where(small[lab], surface.ROCK, k).astype(k.dtype)
 
 
 def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
