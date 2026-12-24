@@ -588,8 +588,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         stone_.assign(mix(stone_, stone_.mul(vec3(0.46, 0.47, 0.46)), max(up, smoothstep(0.62, 0.80, mid.g.mul(0.6).add(big.b.mul(0.4)))).mul(smoothstep(0.30, 0.62, small.r.mul(0.6).add(mid.b.mul(0.4)).add(ragged.mul(0.5)))).mul(0.46)));
         const gold = smoothstep(0.66, 0.74, mid.a.mul(0.5).add(small.a.mul(0.5)).add(up.mul(0.05))).mul(some).toVar();
         stone_.assign(mix(stone_, vec3(0.42, 0.27, 0.06), gold.mul(0.32)));
-        const pit = smoothstep(0.24, 0.12, all(5.3, 0.53).b).mul(smoothstep(0.45, 0.70, big.g)).mul(close).toVar(), pock = smoothstep(0.24, 0.10, grain_.r).mul(touch).toVar();
-        stone_.mulAssign(oneMinus(pit.mul(0.50))).mulAssign(oneMinus(pock.mul(0.35))).mulAssign(grain_.b.sub(0.5).mul(0.35).mul(touch).add(1));
+        const pit = smoothstep(0.27, 0.07, all(5.3, 0.53).b).mul(smoothstep(0.45, 0.70, big.g)).mul(close).toVar(), pock = smoothstep(0.24, 0.10, grain_.r).mul(touch).toVar();
+        stone_.mulAssign(oneMinus(pit.mul(0.40))).mulAssign(oneMinus(pock.mul(0.35))).mulAssign(grain_.b.sub(0.5).mul(0.35).mul(touch).add(1));
         col.assign(stone_);
         tilt.assign(vec2(mid.r.sub(0.5), mid.b.sub(0.5)).mul(0.9).mul(some).add(vec2(small.r.sub(0.5), small.b.sub(0.5)).mul(0.95).mul(close)).add(vec2(grain_.r.sub(0.5), grain_.b.sub(0.5)).mul(0.6).mul(touch)));
         ao.assign(oneMinus(pit.mul(0.45)).mul(mix(float(1), smoothstep(-0.2, 0.7, tall).mul(0.35).add(0.65), oneMinus(up))));

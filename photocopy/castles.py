@@ -47,7 +47,8 @@ def mark(w, raw) -> int:
     seeds = sure + [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
     seeds += [f.geom for k in ("land_use", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") == "castle"]
     seeds += [raw[i][1] for i in near if raw[i][0].get("class") == "castle"]
-    if not seeds:
+    hills = _hills(raw, near)
+    if not seeds and not hills:
         return 0
     G = np.array([raw[i][1] for i in near], object)
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
@@ -55,6 +56,11 @@ def mark(w, raw) -> int:
     free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
     paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type.endswith("Polygon")]
     done, n = set(), 0
+    for ward in hills:
+        done |= ward
+        n += _dress(w, raw, near, G, ward, paved, HILL.get(w.place.get("cc") or ""))
+        for k in ward:
+            _stand(w, raw, near[k])
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
         if known := any(s is q for q in sure):  # Edinburgh's has a barracks, a hospital and a governor's house that touch nothing: the map has them down as sights
@@ -78,24 +84,109 @@ def mark(w, raw) -> int:
             court = shapely.concave_hull(shapely.union_all([G[k] for k in ward]), ratio=.5)
             ward |= {int(k) for k in tree.query(court, predicate="intersects") if free[k] and k not in done and G[k].area > 60 and raw[near[k]][0].get("name") is None and court.contains(G[k].centroid)}
         done |= ward
-        coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
-        for k in ward:
-            p, *rest = raw[near[k]]
-            p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])
-            if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
-                p["height"] = round(6 * math.sqrt(G[k].area), 1)
-            if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
-                p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
-            if p.get("parts"):
-                p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
-            if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
-                p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
-                p.pop("roof_color", None)
-            raw[near[k]] = (p, *rest)
-            n += 1
+        n += _dress(w, raw, near, G, ward, paved)
     if n:
         w.note("castle", "mapped", "Overture places and buildings", f"{n} outlines wall to wall with the castle's name; their heights and roofs are the map's, their windows a castle's as a rule")
     return n
+
+
+def _dress(w, raw, near, G, ward: set, paved: list, plain: dict | None = None) -> int:
+    """Put the word on all outlines of one castle, and one coat of stone or plaster. `plain`: what it is when nobody has told."""
+    plain_top = w.place.get("cc") in PLAIN and not any(ROMANTIC.search(raw[near[k]][0].get("name") or "") for k in ward)
+    coat = {**(plain or {}), **_coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])}
+    if not coat.get("facade_color") and w.place.get("cc") in ("GB", "IE"):  # rain and coal smoke on gray and pink stone; the evening sun does the rest (Edinburgh's barracks stood there in butter yellow)
+        coat["facade_color"] = "#aaa297"
+    for k in ward:
+        p, *rest = raw[near[k]]
+        p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])
+        if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
+            p["height"] = round(6 * math.sqrt(G[k].area), 1)
+        if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
+            p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
+        if p.get("parts"):
+            p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
+        if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
+            p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
+            p.pop("roof_color", None)
+        if plain_top:
+            p["untoothed"] = True
+        raw[near[k]] = (p, *rest)
+    return len(ward)
+
+
+def _middle(poly) -> tuple[np.ndarray, float]:
+    """The line that a long thin outline runs along, and how broad it is."""
+    q = poly.exterior.segmentize(6.0)
+    c = shapely.get_coordinates(q)[:-1]
+    i, j = np.unravel_index(np.hypot(*(c[:, None] - c[None]).transpose(2, 0, 1)).argmax(), (len(c), len(c)))
+    i, j = min(i, j), max(i, j)
+    a, b = shapely.LineString(c[i:j + 1]), shapely.LineString(np.concatenate([c[j:], c[:i + 1]])[::-1])
+    n = max(int(a.length / 8), 1)
+    one = shapely.get_coordinates(shapely.line_interpolate_point(a, np.linspace(0, 1, n + 1), normalized=True))
+    other = shapely.get_coordinates(shapely.line_interpolate_point(b, b.project([shapely.Point(p) for p in one])))
+    return (one + other) / 2, 2 * poly.area / poly.exterior.length
+
+
+def curtains(w, raw: list) -> list:
+    """Walls between towers that the map holds for buildings: long, a few steps broad and without a word on what they are. The wall of the Kremlin stood there with three rows of sash windows, front doors and stoops."""
+    from .sources.overture import Feature
+    towers = [r[1] for r in raw if r[2] and TOWER.search(r[0].get("name") or "")]
+    if len(towers) < 3:
+        return raw
+    tree, out, things = shapely.STRtree(towers), [], w.data["near"].setdefault("infrastructure", [])
+    known, n = {f.props.get("id") for f in things}, 0
+    for r in raw:
+        p, poly, near = r[:3]
+        thin = near and poly.exterior.length > 60 and 2 * poly.area / poly.exterior.length < 6.5 and not poly.interiors
+        if not thin or p.get("name") or p.get("class") or p.get("subtype") or (p.get("height") or 6) > 20 or not len(tree.query(poly, predicate="dwithin", distance=4)):
+            out.append(r)
+            continue
+        line, broad = _middle(poly)
+        n += 1
+        if f"wall of {p['id']}" not in known:
+            own = {k: p[k] for k in ("facade_color", "facade_material") if p.get(k)}
+            things.append(Feature(shapely.LineString(line), {**own, "id": f"wall of {p['id']}", "class": "castle_wall", "height": p.get("height"), "thick": broad / 2}))
+    if n:
+        w.note("walls between towers", "mapped", "Overture buildings", f"{n} long thin outlines that run from tower to tower, as walls with teeth and no windows")
+    return out
+
+
+PLAIN = {"AT", "CH", "LI", "CZ", "DE", "HU", "SI", "SK"}  # where a castle has parapets, and teeth are a romantic's
+ROMANTIC = re.compile(r"neuschwanstein|hohenzollern|hohenschwangau|marienburg|lichtenstein|stolzenfels|hluboká|bojnice|smolenice", re.I)
+HILL = {"AT": {"facade_color": "#ded9cc", "facade_material": "plaster"}, "ES": {"facade_color": "#b98d69"}, "PT": {"facade_color": "#cdb998"}}  # Salzburg's is limed, the red earth of the Alhambra gave it its name
+
+
+def _hills(raw, near) -> list[set]:
+    """Whole hills of towers and ranges that nobody has called a castle: each house of the Hohensalzburg has a name of its own on the map (the granary, the armoury, the smith's tower) and stood
+    there as a street of town houses in pink and orange. Known by their towers, a few steps from one another and with much open ground between; a town with towers is thick with houses."""
+    named = [k for k, i in enumerate(near) if TOWER.search(raw[i][0].get("name") or "") and raw[i][1].area < 700]
+    if len(named) < 5:
+        return []
+    C = [raw[near[k]][1].centroid for k in named]
+    out = []
+    for q in shapely.get_parts(shapely.union_all(shapely.buffer(C, 65))):
+        own = [c for c in C if q.contains(c)]
+        whole = shapely.convex_hull(shapely.MultiPoint(own)).buffer(12)
+        inside = [k for k, i in enumerate(near) if whole.contains(raw[i][1].centroid)]
+        free = {k for k in inside if raw[near[k]][0].get("class") in FREE and raw[near[k]][0].get("subtype") in SORTS}
+        if len(own) >= 5 and len(inside) <= 120 and len(own) >= .15 * len(inside) and len(free) > .6 * len(inside) and sum(raw[near[k]][1].area for k in inside) < .42 * whole.area:
+            out.append(free)
+    return out
+
+
+def _stand(w, raw, i: int) -> None:
+    """How high a part of such a hill stands when nobody has said: the great hall over its wings, the towers over both, and what hangs on a steep side only as a wall."""
+    p, g, *rest = raw[i]
+    if p.get("height") or p.get("num_floors") or p.get("parts"):
+        return
+    side, y = math.sqrt(g.area), w.height(*shapely.get_coordinates(g).T)
+    if TOWER.search(p.get("name") or "") and g.area < 700:
+        high = min(max(15.0, 2.1 * side), 28.0)
+    elif float(np.ptp(y)) > 9:
+        high = 4.5
+    else:
+        high = 5.0 if side < 8 else 10.5 if side < 15 else 13.0 if side < 27 else 19.0
+    raw[i] = ({**p, "height": high}, g, *rest)
 
 
 ABBEY = re.compile(r"\babb(ey|aye|azia|adia|adía|atia(?:le?|ux)|tei)\b|\bmonast|\bpriory\b|\bprieur|\bkloster|\bstift\b|\bklasztor|\bconvento?\b|\bcertosa\b|\bchartreuse\b", re.I)

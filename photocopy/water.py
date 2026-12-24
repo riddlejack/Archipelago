@@ -801,6 +801,9 @@ def fill(w) -> None:
         if still.shape != wet.shape:
             still = np.zeros_like(wet)
         if (still := still & runs).any():
+            rest, k = ndimage.label(runs & ~still)  # a corner of it that the middle ring's cells passed over is the same water, not a brook of its own
+            beside = np.unique(rest[ndimage.binary_dilation(still, iterations=2)])
+            still |= np.isin(rest, [i for i in beside if i and (rest == i).sum() < .02 * still.sum()])
             wet |= still
             lev[still] = (stands - curve)[still]
             fx[still] = fz[still] = 0
@@ -972,6 +975,7 @@ def fill(w) -> None:
         w.data["wet"][3] = seas[3]
     w.data.update(water=out, ocean=ocean is not None, shore=None if ocean == "far" else ocean, water_level=levels, water_flow=flows, water_sea=seas, water_wet=wets)
     geysers.level(w)
+    falls.sill(w)
     if out or ocean is not None:
         w.note("water", "mapped", "Overture Maps", "outlines; levels follow the terrain")
         if any(f["ring"] == 0 for f in over):
@@ -1743,9 +1747,9 @@ def _puddles(wet: np.ndarray, cell: float) -> np.ndarray:
 def _ledges(u: np.ndarray, cell: float) -> np.ndarray:
     """White water over ledges, 0 to 1: broken lines across the way it runs, sharp upstream and trailing off below; a quarter to a third of it all."""
     n = ndimage.gaussian_filter(np.random.default_rng(11).normal(size=u.shape[:2]), 5 / cell)
-    n = _along(n, np.stack([-u[..., 1], u[..., 0]], -1), cell, 130.0)
+    n = _along(n, np.stack([-u[..., 1], u[..., 0]], -1), cell, 60.0)
     n = n / max(n[np.abs(u).sum(-1) > 0].std(), 1e-6)
-    return _along(np.clip((n - .45) / .6, 0, 1), u, cell, 30.0) ** .7
+    return _along(np.clip((n - .55) / .6, 0, 1), u, cell, 30.0) ** .7
 
 
 def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
@@ -1772,6 +1776,24 @@ def _neighbours(q: dict, bodies: list, g) -> np.ndarray:
     """Where water lies that stands a hand higher or lower than this one. It has a sheet of its own: this one, laid over it as well, would flood the banks between."""
     others = [o["poly"].difference(q["poly"]) for o in bodies if o is not q and o.get("level") is not None and .05 < abs(o["level"] - q["level"]) < .35 and o["poly"].distance(q["poly"]) < 30]
     return surface.rasterize([(p, 1) for p in others], g, all_touched=True) > 0
+
+
+def _rises(w, ex: float, ez: float) -> float:
+    """How steeply what stands past the water rises from it as seen from a spot, radians: a quarter of the ways across it look at something higher. The mirror (mirror.ts) has to reach so far up for ripples."""
+    wet, g, far = w.data["wet"].get(0), w.grids[0], w.grids[1]
+    if wet is None:
+        return 0.0
+    t, r = np.linspace(0, 2 * np.pi, 96, endpoint=False)[:, None], np.geomspace(6, 1500, 90)
+    x, z = ex + np.sin(t) * r, ez - np.cos(t) * r
+    near, there = g.contains(x, z, 2), far.contains(x, z, 2 * far.cell)
+    water = near & (g.sample(wet.astype(np.float32), x, z) > .5)
+    past = np.cumsum(water, 1) > 0
+    if past.any(1).mean() < .05:
+        return 0.0
+    top = np.where(near, g.sample(w.top[0], x, z), np.where(there, far.sample(w.top[1], x, z), -1e3))
+    foot = float(np.median(g.sample(_spread(w.data["water_level"][0], wet), x, z)[water]))
+    rise = np.where(past & ~water, np.arctan2(top - foot, r), 0).max(1)[past.any(1)]
+    return round(float(min(np.percentile(rise, 75), .55)), 2)
 
 
 def pack(w, out) -> dict | None:
@@ -1848,9 +1870,9 @@ def pack(w, out) -> dict | None:
                 continue
             if colour is None:
                 wide = ndimage.distance_transform_edt(m) * g.cell
-                # (between towers much of a river lies in their shadow, so its own colour is a brighter one than most of its pixels)
+                # (between towers most of a river lies in their shadow, and its own colour is that of the pixels in the sun)
                 broad = float(wide.max())
-                colour = _seen(w, r, wide > min(14, wide.max() * .6), sl, 55 if muddy else 35)
+                colour = _seen(w, r, wide > min(14, wide.max() * .6), sl, 85 if muddy else 35)
             # laid a little under its banks; the ground itself cuts the shoreline
             t = Affine(g.cell, 0, g.cx - g.half, 0, g.cell, g.cz - g.half)
             f = ndimage.binary_dilation(m, iterations=4 if r == 0 else 1)
@@ -1963,6 +1985,7 @@ def pack(w, out) -> dict | None:
                 off = ndimage.distance_transform_edt(whole) * g.cell
                 if off.max() > 10:
                     u += np.clip((off - 8) / 12, 0, 1)[..., None] * (np.stack([ndimage.gaussian_filter(q, 10 / g.cell) for q in e], -1) - u)
+                u *= np.clip(2 - ndimage.distance_transform_edt(~m) * g.cell / 12, 0, 1)[..., None]  # and not on into what stands still beside it
                 M[..., :2] = np.where((both | keep)[..., None], np.clip(128 + u * 31, 1, 255), 128)
                 # The first quarter says how far the bed is felt. A river leaves lying what stones it cannot roll, and those are about
                 # twelve times as large against its depth as it is steep (Shields): one that falls two metres in a kilometre slides by
@@ -1995,6 +2018,8 @@ def pack(w, out) -> dict | None:
             own, other = seas[r] is not None and seas[r].any(), wets[r] is not None and wets[r].any()
             maps[-1]["sea"] = out.bin(f"w_sea{r}", (_spread(seas[r], both) * 255).astype(np.uint8)) if own and other else int(own or not other)
     doc["maps"], doc["reach"] = maps, FAR
+    if w.data.get("held") and (v := (w.data.get("views") or [None])[0]) and "x" in v and (high := _rises(w, v["x"], v["z"])) > .1:
+        doc["over"] = high
     over = w.data.get("falls") or []
     if over:
         n, V, T = 0, [], []

@@ -41,6 +41,8 @@ export class Mirror {
   private readonly tan = new THREE.Vector2(1, 1);
   private frame = 0;
   private due = false;
+  /** how far above what still water would mirror it reaches, radians: a ripple's face leans back, and between towers finds a wall there and no sky */
+  over = 0.10;
   private readonly m = new THREE.Matrix4();
   private readonly plane = new THREE.Vector4();
 
@@ -78,8 +80,8 @@ export class Mirror {
       if (d.y > dip) continue;
       const e = Math.min(1.25, Math.max(-0.01, Math.asin(-d.y))), l = Math.hypot(d.x, d.z);
       if (l < 1e-3) continue;
-      for (const up of [e, e + 0.10]) all.push(new THREE.Vector3((d.x / l) * Math.cos(up), Math.sin(up), (d.z / l) * Math.cos(up)));
-      low = Math.min(low, e); high = Math.max(high, e + 0.10); x += d.x / l; z += d.z / l;
+      for (const up of [e, e + this.over]) all.push(new THREE.Vector3((d.x / l) * Math.cos(up), Math.sin(up), (d.z / l) * Math.cos(up)));
+      low = Math.min(low, e); high = Math.max(high, e + this.over); x += d.x / l; z += d.z / l;
     }
     const l = Math.hypot(x, z);
     if (all.length < 6 || l < 1e-3) return false;

@@ -491,7 +491,8 @@ export class Throng {
     for (const w of walks) if (w.crush) for (let s = 0; s <= w.len; s += 0.8) { along(w, s, a); ways.add(a.x, a.z, { x: a.x, z: a.z, r: Math.min(1.5, Math.max(0.5, w.half * 0.6)) }); }
     const noise = (x: number, z: number, m: number): number => { const u = x / m, v = z / m, i = Math.floor(u), j = Math.floor(v), s = (t: number): number => t * t * (3 - 2 * t), a = s(u - i), b = s(v - j), h = (p: number, q: number): number => hash(p * 7.3 + 5000, q * 3.1 + 900 + m); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
     const level = (x: number, z: number): boolean => { const y = site.terrain.height(x, z); return Math.abs(site.terrain.height(x + 1, z) - y) < 0.35 && Math.abs(site.terrain.height(x, z + 1) - y) < 0.35; };
-    const bare = crush.some((c) => c.bare), open = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return (site.stone(x, z) || ((c === SAND || c === GRAVEL || (c === BARE && bare)) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
+    const off = crush.flatMap((c) => c.off ?? []).map((q) => new Area(q));
+    const bare = crush.some((c) => c.bare), open = (x: number, z: number): boolean => { const c = site.terrain.classAt(x, z); return !off.some((q) => q.has(x, z)) && (site.stone(x, z) || ((c === SAND || c === GRAVEL || (c === BARE && bare)) && level(x, z))) && !site.plan.solid(x, z) && site.footing(x, z); }; // (or trodden sand, as before the Treasury at Petra)
     const maps = new Map<CrushDoc, { doc: ThrongDoc; map: Map<string, number[]>; n: number }>(), done = new Set<string>(), stood = new Cells<{ x: number; z: number }>(5);
     for (const c of crush) {
       const R = c.r + EDGE * 2, xs = [c.at[0], c.at[2] ?? c.at[0]], zs = [c.at[1], c.at[3] ?? c.at[1]];

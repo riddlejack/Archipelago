@@ -29,11 +29,12 @@ class Seen:
     far: float  # all that lies further off
     P: np.ndarray
     share: np.ndarray  # of each point
+    dull: float = 0.0  # how much of its breadth one plain house takes that is not what one came for
 
     @property
     def cost(self) -> float:
         """How much there is against it, 0 for a good picture."""
-        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0)
+        return 4 * max(self.near - .06, 0) + 2 * max(self.floor - .15, 0) + 1.2 * max(self.sky - .52, 0) + .8 * max(.35 - self.far, 0) + 2 * max(self.dull - .2, 0)
 
 
 class Look:
@@ -77,7 +78,22 @@ class Look:
             near = max(near, min(float((np.minimum(r / d / (tall * ASPECT), .5) * np.minimum(h / d / (2 * tall), 1)).sum()), .9))
         floor = float(s[~self.stands & self.bare & (self.d < 60)].sum()) + foot
         far = float(s[(self.d >= 60) | (self.d >= 26) & self.stands].sum())
-        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s)
+        return Seen(near, floor, 1 - float(s.sum()) - foot, far, self.P, s, self._dull(yaw, inside, pitch, lens))
+
+    def _dull(self, yaw: float, inside: np.ndarray, pitch: float, lens: float) -> float:
+        """The broadest house at 26 to 120 m that fills a third of the height and more and stands to one side: before Cologne's cathedral a gray office block took a third of the picture."""
+        first = np.full(len(inside), np.inf)
+        m = self.stands & (self.d >= 26) & (self.d < 120) & (self.hi > pitch) & (self.hi - self.lo > .22 * lens)
+        np.minimum.at(first, self.i[m], self.d[m])
+        off, most, run = np.abs((self.f.az - yaw + 180) % 360 - 180), 0, []
+        for k in [*np.flatnonzero(inside), -1]:
+            if k >= 0 and np.isfinite(first[k]) and (not run or abs(first[k] - first[run[-1]]) < .12 * first[k]):
+                run.append(k)
+                continue
+            if run and off[run].min() > 5:
+                most = max(most, len(run))
+            run = [k] if k >= 0 and np.isfinite(first[k]) else []
+        return most / max(int(inside.sum()), 1)
 
 
     def horn(self, yaw: float) -> float:

@@ -102,7 +102,7 @@ def _stair(w, poly, core, crest: float) -> list[dict]:
     down = np.arange(12, 76, 3.0)
     drop = w.height(*(c + n * (face + down)[:, None]).T)
     foot = float(down[int(np.argmax(drop < drop.min() + 1.5))])
-    rise = float(w.height(*(c + n * (face + 4)))) - float(drop.min())
+    rise = float(np.ravel(w.height(*(c + n * (face + 4))))[0]) - float(drop.min())
     if rise < 8:
         return []
     run = min(rise / 2 / .40, .36 * L)

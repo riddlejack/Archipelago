@@ -47,7 +47,7 @@ export interface Part { files: Files; doc: Partial<WorldDoc> }
 export const RINGS = [{ half: 512, n: 1024 }, { half: 4096, n: 1024 }, { half: 32768, n: 2048 }, { half: 131072, n: 1024 }] as const;
 
 /** The door of a garage: the middle of its foot, the way out of it, half its width; and how much of the wall is the garage's, to either side of that. */
-export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true }
+export interface Garage { x: number; z: number; nx: number; nz: number; half: number; a: number; b: number; /** no garage, but the end of a lane that comes over the pavement to the street */ lane?: true; /** where people walk as much as cars go, and slabs run on into it */ paved?: boolean }
 /** Whose garage it is: a house by its number on the map. */
 export type Yards = Record<string, Garage>;
 export type Living = 'city' | 'suburb' | 'country';
@@ -130,6 +130,20 @@ export function release(): Promise<string> {
 
 const open = new Map<string, PMTiles>();
 export const pm = (url: string): PMTiles => open.get(url) ?? (open.set(url, new PMTiles(url)), open.get(url)!);
+
+/** The five files of the map a draft reads. */
+const THEMES = ['buildings', 'transportation', 'base', 'places', 'divisions'];
+/** What a survey asks first of all, one question after another over the whole line: which release there is, and how each file begins. It is the same for every
+ *  place; with a spot, where its tiles lie in the files as well. A few hundred kilobytes. */
+export async function ready(frame?: Frame): Promise<void> {
+  const from = `${OVERTURE}${await release()}/`;
+  await Promise.all(THEMES.map(async (theme) => {
+    const file = pm(`${from}${theme}.pmtiles`), [, max] = await file.zooms();
+    if (!frame) return;
+    const [u, v] = merc(frame.lat, frame.lon);
+    await file.weigh([14, 13, 12].filter((z) => z <= max).map((z) => [z, Math.floor(u * 2 ** z), Math.floor(v * 2 ** z)]));
+  }));
+}
 
 /** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. `later`: what
  *  else is asked for comes first. */

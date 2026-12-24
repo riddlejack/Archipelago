@@ -696,6 +696,28 @@ export class Terrain {
     return this.rings[this.rings.length - 1].height(x, z);
   }
 
+  private readonly evens = new Map<number, boolean>();
+  /** Whether the ground surely differs by less than 35 cm within half a metre of a spot: known for squares of two metres, so that who asks for every
+   *  step of every pavement seldom needs the heights themselves. False says nothing. */
+  even(x: number, z: number): boolean {
+    const i = Math.floor(x / 2), j = Math.floor(z / 2), key = (i + 32768) * 65536 + j + 32768, was = this.evens.get(key);
+    if (was !== undefined) return was;
+    const x0 = i * 2 - 0.5, x1 = x0 + 3, z0 = j * 2 - 0.5, z1 = z0 + 3;
+    let even = false;
+    for (const { ring: r, h } of this.all) {
+      const in_ = r.half - r.cell;
+      if (x1 <= r.cx - in_ || x0 >= r.cx + in_ || z1 <= r.cz - in_ || z0 >= r.cz + in_) continue; // (none of it is this one's)
+      if (x0 <= r.cx - in_ || x1 >= r.cx + in_ || z0 <= r.cz - in_ || z1 >= r.cz + in_) break; // (some of it is, and some the next one's)
+      const n = r.height.n, at = (v: number, c: number) => Math.min(n - 2, Math.max(0, Math.floor((v - c + r.half) / r.cell - 0.5)));
+      let low = Infinity, high = -Infinity;
+      for (let b = at(z0, r.cz); b <= at(z1, r.cz) + 1; b++) for (let a = at(x0, r.cx); a <= at(x1, r.cx) + 1; a++) { const y = h[b * n + a]; low = Math.min(low, y); high = Math.max(high, y); }
+      even = high - low < 0.35;
+      break;
+    }
+    this.evens.set(key, even);
+    return even;
+  }
+
   /** The heights that `height` reads within so far of a spot, for sums done aside. */
   sheets(x: number, z: number, far: number): Sheet[] {
     const k = this.all.findIndex((r) => [-far, far].every((d) => r.holds(x + d, z + d)));
