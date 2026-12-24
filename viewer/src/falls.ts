@@ -104,11 +104,11 @@ export class Falls {
       much.assign(mix(much, max(much, lump.mul(1.2).add(0.35)), shut));
       much.assign(mix(min(much, float(-0.65)), much, smoothstep(0, 1, S.w.mul(mix(float(4.5), float(2.2), smoothstep(0, 0.6, down))).add(lump.mul(1.1).add(thread.mul(0.8)).add(rope.mul(0.8)).mul(mix(float(1), float(2.0), smoothstep(0, 0.5, down)))).add(0.1)))); // frayed at its sides, the strong ropes too
       // and thinner there, more in some places than in others, which fall with the water: no line runs down a side
-      much.subAssign(smoothstep(0.34, 0, S.w).mul(smoothstep(0.02, 0.4, down)).mul(noise(60, 0.61, u, when.mul(0.23)).mul(1.4).add(0.35)).mul(float(1.6)));
+      much.subAssign(smoothstep(0.28, 0, S.w).mul(smoothstep(0.02, 0.4, down)).mul(noise(60, 0.61, u, when.mul(0.23)).mul(1.4).add(0.35)).mul(float(1.6)));
       const body = smoothstep(-0.55, 1.15, much).mul(smoothstep(0, 0.12, S.w)).mul(fore.select(float(1), float(0.6))).toVar();
       body.assign(body.max(smoothstep(0.6, 0.1, t).mul(smoothstep(0, 0.12, S.w)).mul(0.98))); // whole where it bends over: no sky shows through a river
       const mist = fore.select(smoothstep(0.4, 3.6, t).mul(smoothstep(-1.2, 0.8, much)).mul(a.y.mul(0.6).add(0.4)).mul(0.10), float(0)).mul(smoothstep(0, 0.12, S.w)).toVar();
-      const front = smoothstep(0, 0.9, this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no S.w there
+      const front = smoothstep(0, mix(float(0.9), float(0.1), smoothstep(0.93, 0.98, down)), this.viewZ(screenUV).sub(zv)).max(this.mirrored), near = smoothstep(0.3, 2.5, zv); // it wraps whatever stands in it, and has no S.w there
       const there = front.mul(near).mul(smoothstep(0, 0.07, t)).mul(smoothstep(1.0, 0.997, down)).toVar();
       // from below, the water still running level toward the brink lies behind what bends over it, and is not seen through it
       const top = normalize(nor).mul(nor.y.sign()).toVar();

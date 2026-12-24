@@ -260,10 +260,14 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
             keep[i] = False
     if keep.sum() >= max(2, .4 * wet.sum()):
         wet = keep
+    # one strip that lands on a ledge must not run out over the pool by itself: it comes down no farther out than those beside it
+    most = ndimage.median_filter(path[:, -1, 0], 9, mode="nearest") + 1
     rows = int(np.clip(drop / (1.2 if ring == 0 else 4), 8, 44)) + 1
     V = np.zeros((cols, rows, 8), np.float32)
     for i in range(cols):
         q = path[i]
+        over = np.flatnonzero((q[:, 0] > most[i]) & (q[:, 1] < bottom + .12 * drop))
+        q = q[:max(3, over[0])] if len(over) else q
         d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(q[:, 0]), np.diff(q[:, 1])))])
         stop = max(2, int(np.argmax(q[:, 1] <= q[-1, 1] + .015 * (q[0, 1] - q[-1, 1]))) + 1)
         at = d[stop - 1] * np.linspace(0, 1, rows) ** 1.35  # closer where it bends over the brink
@@ -287,7 +291,7 @@ def _sheet(w, lip, foot, high, kind, ring, moved=False):
         out = (.14 * (c - c[wet].mean()))[:, None] * np.clip((V[:, :1, 1] - V[..., 1]) / max(drop, 1), 0, 1)
         V[..., 0] += n[0] * out
         V[..., 2] += n[1] * out
-    V[:, -1, 1] -= min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
+    V[:, -1, 1] = np.minimum(V[:, -1, 1], ndimage.median_filter(V[:, -1, 1], 9, mode="nearest")) - min(1.5, .05 * drop)  # and into the pool, wherever its surface lies
     # it frays toward its sides, and where a strip has no water
     side = ndimage.distance_transform_edt(np.pad(wet, 1))[1:-1] - 1
     V[..., 3] = c[:, None] + r.uniform(0, 50)

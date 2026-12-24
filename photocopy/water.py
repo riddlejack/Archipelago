@@ -537,7 +537,7 @@ def _basin(g, f, wet, lev, runs, fx, fz, G, air, curve):
     top = f["foot"][1] + .3 - (curve - geo.drop(f["foot"][0] ** 2 + f["foot"][2] ** 2))
     pool = wet & runs & (much > 0) & (np.abs(lev - top) < max(4, .08 * f["high"]))
     if pool.sum() * g.cell**2 < 60:
-        return wet, lev, runs, fx, fz
+        return wet, lev, runs, fx, fz, G
     lev = np.where(pool & (much > .5), np.minimum(lev, top), lev)
     shore = (ndimage.distance_transform_edt(pool) - ndimage.distance_transform_edt(~pool)) * g.cell + 2.2 * much * _rough(g, wet.shape)
     level = _spread(lev, pool)
@@ -553,7 +553,13 @@ def _basin(g, f, wet, lev, runs, fx, fz, G, air, curve):
     now &= size[lab] > 60
     gone, more = pool & ~now, now & ~wet
     lev, fx, fz = (np.where(more, _spread(q, pool), q) for q in (lev, fx, fz))
-    return (wet & ~gone) | more, lev, (runs & ~gone) | more, fx, fz
+    # what is left standing beside the part dug for it leans back from the water, and does not stand up out of it in blades
+    dug = now & (G > level + 1.2)
+    if dug.any():
+        by, (i, j) = ndimage.distance_transform_edt(~now, return_indices=True)
+        lean = ndimage.binary_dilation(dug, iterations=int(9 / g.cell)) & ~now & (out > -.5)
+        G = np.where(lean, np.minimum(G, level[i, j] + .3 + 1.3 * by * g.cell + .5 * _rough(g, wet.shape).clip(-1, 1)), G).astype(np.float32)
+    return (wet & ~gone) | more, lev, (runs & ~gone) | more, fx, fz, G
 
 
 def _line(wet: np.ndarray, soft: float) -> tuple[np.ndarray, np.ndarray]:
@@ -770,7 +776,7 @@ def fill(w) -> None:
                 lev[sl] = np.where(wet[sl] & (lev[sl] > high - .5 * f["high"]) & (near < 45), np.minimum(lev[sl], high + .06 + .035 * near), lev[sl])
         if r == 0 and scan is None:
             for f in over:
-                wet, lev, runs, fx, fz = _basin(g, f, wet, lev, runs, fx, fz, G, air, curve)
+                wet, lev, runs, fx, fz, G = _basin(g, f, wet, lev, runs, fx, fz, G, air, curve)
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":
