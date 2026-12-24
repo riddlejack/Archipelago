@@ -420,6 +420,17 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const lintel = cover(fu, x0.sub(0.14), x1.add(0.14), du).mul(cover(fv, v1.sub(crown(fu)), v1.add(0.24).sub(crown(fu).mul(0.6)), dv)).mul(hooded);
         const shelf = cover(fu, x0.sub(0.12), x1.add(0.12), du).mul(cover(fv, v0.sub(0.12), v0, dv)).mul(max(step(0.5, sur), bareSill));
         const outer = max(ring, max(lintel, shelf)).mul(inGrid).mul(keep).toVar();
+        // over a plain arched opening in brick, two rings of bricks on edge: level courses can't carry themselves across a gap
+        const hoop = bareSill.mul(step(0.5, arch)).mul(step(arch, 2.5)).mul(oneMinus(vaulted.mul(step(7.5, mod(said, 16))))).mul(inGrid).mul(keep).toVar();
+        If(hoop.greaterThan(0.5), () => {
+          const half = ww.mul(0.5), dx = fu.sub(x0.add(x1).mul(0.5)).toVar(), dy = fv.sub(v1.sub(half)).toVar(), turned = step(1.5, arch);
+          const over2 = mix(fv.sub(v1.sub(crown(fu))), length(vec2(dx, dy)).sub(half), turned).toVar(), row2 = floor(over2.div(0.115)).toVar();
+          const way = mix(dx.sub(dx.mul(over2).div(ww).mul(0.5)), dx.atan(dy.max(1e-3)).mul(half.add(0.12)), turned).div(0.075).add(row2.mul(0.5)).toVar(), fine = smoothstep(0.045, 0.015, max(du, dv));
+          const there = cover(over2, float(0), float(0.23), dv).mul(max(turned.mul(step(0, dy)), cover(fu, x0.sub(0.03), x1.add(0.03), du).mul(oneMinus(turned))));
+          const joint = max(line(fract(way).sub(0.5).abs().sub(0.5).mul(0.075), 0.005, du), line(fract(over2.div(0.115)).sub(0.5).abs().sub(0.5).mul(0.115), 0.005, dv)).mul(fine);
+          const fired = wall.mul(mix(float(0.92), h1(floor(way).add(row2.mul(17)).add(iu.mul(31)).add(iv.mul(7))).mul(0.42).add(0.70), fine)).mul(mix(float(0.88), float(1.06), grime));
+          col.assign(mix(col, mix(fired, mix(wall, vec3(0.36, 0.33, 0.29), 0.5), joint.mul(0.75)), there));
+        });
         const lines = cover(fv, float(0), float(0.2), dv).mul(step(0, cv)).mul(step(cv, floors.add(0.1))).mul(f7.y).mul(step(f7.y, 1.5)).mul(oneMinus(own)).mul(step(1.5, face));
         // the upper floors of an Alpine house boarded in dark wood: a band of 2 or more says from which floor up
         const boards = step(1.5, f7.y).mul(step(first.add(storey.mul(f7.y.sub(2))).sub(0.25), p.y)).toVar();
@@ -634,26 +645,28 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         emit.mulAssign(oneMinus(bars));
 
         // --- the way in
-        const dw = min(mix(float(0.52), float(0.78), step(3.5, type).add(step(2.5, type)).min(1)), bw.mul(0.42)), dc = fu.sub(bw.mul(0.5)).toVar(), dh = min(mix(float(2.15), float(3.0), step(2.5, type)), first.sub(ground).sub(lift).sub(0.35)).toVar();
+        // a warehouse or a block of offices is entered by two broad leaves of glass in iron, not by a front door with a letter box
+        const works = step(3.55, storey).mul(step(4.5, floors)).mul(step(abs(f0.w.sub(19.5)), 3.6)).mul(oneMinus(church)).toVar();
+        const dw = min(mix(mix(float(0.52), float(0.78), step(3.5, type).add(step(2.5, type)).min(1)), float(1.08), works), bw.mul(0.42)), dc = fu.sub(bw.mul(0.5)).toVar(), dh = min(mix(mix(float(2.15), float(3.0), step(2.5, type)), float(2.5), works), first.sub(ground).sub(lift).sub(0.35)).toVar();
         const dq = dc.add(V.x.div(V.z).mul(0.22)).toVar(), dy = yg.sub(lift).add(V.y.div(V.z).mul(0.22)).toVar();
         const hole = cover(dc, dw.negate(), dw, du).mul(cover(yg.sub(lift), float(-0.02), dh.add(0.42), dv)).mul(isDoor).toVar(), about = cover(dc, dw.negate().sub(0.16), dw.add(0.16), du).mul(cover(yg.sub(lift), float(-0.02), dh.add(0.62), dv)).mul(isDoor);
         const slab = cover(dq, dw.negate(), dw, du).mul(cover(dy, float(-0.05), dh, dv)).toVar(), transom = cover(dq, dw.negate().add(0.04), dw.sub(0.04), du).mul(cover(dy, dh.add(0.07), dh.add(0.38), dv));
         // the leaf, or two where the way in is broad: panels set in a frame, some glazed above, some of boards; a knob, a flap for letters, a plate where boots knock
         const pairD = step(0.62, dw), leafD = dw.mul(oneMinus(pairD.mul(0.5))).toVar(), lx = mix(dq, abs(dq).sub(leafD), pairD).toVar(), yD = dy.div(dh).mul(2.15).toVar(), fineD = smoothstep(0.03, 0.006, du).toVar();
-        const how1 = h1(seed.mul(1.7).add(43)).toVar(), glazedD = step(0.62, how1).mul(oneMinus(church)).toVar(), boardD = step(abs(f0.w.sub(24)), 0.5).mul(step(how1, 0.62)).toVar();
+        const how1 = h1(seed.mul(1.7).add(43)).toVar(), glazedD = max(step(0.62, how1).mul(oneMinus(church)), works).toVar(), boardD = step(abs(f0.w.sub(24)), 0.5).mul(step(how1, 0.62)).toVar(), tallG = mix(float(0.49), float(0.86), works), midG = mix(float(1.51), float(1.16), works);
         const upper1 = step(0.935, yD), upper2 = step(1.605, yD), cyD = mix(mix(float(0.535), float(1.285), upper1), float(1.83), upper2), hhD = mix(mix(float(0.315), float(0.265), upper1), float(0.17), upper2);
         const inD = leafD.sub(0.11), ccD = inD.add(0.045).mul(0.5), sxD = abs(lx).sub(ccD).toVar(), pxD = abs(sxD).sub(inD.sub(0.045).mul(0.5)).toVar(), syD = yD.sub(cyD).toVar(), pyD = abs(syD).sub(hhD).toVar(), sdD = max(pxD, pyD).toVar();
-        const paneX = abs(lx).sub(inD), paneY = abs(yD.sub(1.51)).sub(0.49), sdG = max(paneX, paneY).toVar(), glassD = glazedD.mul(step(sdG, 0)).mul(step(0.012, abs(yD.sub(1.51)))).toVar();
-        const lowD = mix(float(1), step(yD, 0.935), glazedD).mul(oneMinus(boardD)), sideD = step(pyD, pxD), bandD = (a: number, b: number): N => step(a, sdD).mul(step(sdD, b)), slopeD = bandD(-0.075, -0.045).mul(0.55).sub(bandD(-0.014, 0).mul(1.3)).mul(lowD).toVar();
+        const paneX = abs(lx).sub(inD), paneY = abs(yD.sub(midG)).sub(tallG), sdG = max(paneX, paneY).toVar(), glassD = glazedD.mul(step(sdG, 0)).mul(step(0.012, abs(yD.sub(mix(float(1.51), float(1.02), works))))).toVar();
+        const lowD = mix(float(1), step(yD, 0.935), glazedD).mul(oneMinus(boardD)).mul(oneMinus(works)), sideD = step(pyD, pxD), bandD = (a: number, b: number): N => step(a, sdD).mul(step(sdD, b)), slopeD = bandD(-0.075, -0.045).mul(0.55).sub(bandD(-0.014, 0).mul(1.3)).mul(lowD).toVar();
         const frameG = glazedD.mul(step(-0.016, abs(sdG).negate())).toVar(), grain2 = texture(noiseTexture(), vec2(lx.div(0.07).add(seed.mul(31)), yD.div(2.6))).r, boardX = abs(fract(dq.div(0.125)).sub(0.5)).toVar();
-        const seamD = max(pairD.mul(step(abs(dq), 0.004)), boardD.mul(step(0.47, boardX))).mul(slab), paintD = accent.mul(grain2.mul(0.30).add(0.72)).mul(oneMinus(smoothstep(0.5, 0.0, yD).mul(0.28))).mul(oneMinus(bandD(-0.045, -0.014).mul(lowD).mul(0.35))).mul(oneMinus(seamD.mul(0.8))).mul(oneMinus(frameG.mul(0.3)));
-        const knobX = lx.sub(mix(leafD.sub(0.075).mul(select(h1(seed.add(47)).lessThan(0.5), float(-1), float(1))), leafD.sub(0.075).negate(), pairD)), knobR = length(vec2(knobX, yD.sub(1.02))).toVar(), knob = step(knobR, 0.03).mul(fineD).toVar(), flap = step(abs(lx), 0.125).mul(step(abs(yD.sub(0.935)), 0.022)).mul(step(h1(seed.add(53)), 0.4)).mul(fineD);
+        const seamD = max(pairD.mul(step(abs(dq), 0.004)), boardD.mul(step(0.47, boardX))).mul(slab), paintD = mix(accent, sash.mul(0.8), works).mul(grain2.mul(0.30).add(0.72)).mul(oneMinus(smoothstep(0.5, 0.0, yD).mul(0.28))).mul(oneMinus(bandD(-0.045, -0.014).mul(lowD).mul(0.35))).mul(oneMinus(seamD.mul(0.8))).mul(oneMinus(frameG.mul(0.3)));
+        const knobX = lx.sub(mix(leafD.sub(0.075).mul(select(h1(seed.add(47)).lessThan(0.5), float(-1), float(1))), leafD.sub(0.075).negate(), pairD)), knobR = length(vec2(knobX, yD.sub(1.02))).toVar(), knob = step(knobR, 0.03).mul(fineD).toVar(), flap = step(abs(lx), 0.125).mul(step(abs(yD.sub(0.935)), 0.022)).mul(step(h1(seed.add(53)), 0.4)).mul(oneMinus(works)).mul(fineD);
         const boot = step(yD, 0.20).mul(step(0.03, yD)).mul(step(abs(lx), leafD.sub(0.03))).mul(step(h1(seed.add(59)), 0.35)).mul(oneMinus(boardD)).toVar(), brass = mix(vec3(0.42, 0.30, 0.12), vec3(0.34, 0.34, 0.33), step(0.55, h1(seed.add(61))));
         const metalD = max(max(knob, flap), boot).mul(slab).toVar(), panesD = max(glassD.mul(slab), transom).toVar(), glossD = skin2.mul(fres.max(vec3(0.045))), dimD = vec3(0.022, 0.021, 0.020).add(vec3(1, 0.62, 0.3).mul(lamps).mul(0.02));
         // the frame of the way in: a stone or a board with a fillet at its inner edge, a roll at its outer, joints, and its own shade on the wall
         const topF = yg.sub(lift).sub(dh.add(0.42)), overF = step(abs(dc).sub(dw), topF).toVar(), eF = max(abs(dc).sub(dw), topF).toVar(), dirF = mix(T.mul(sign(dc)), vec3(0, 1, 0), overF), bandF = (a: number, b: number): N => step(a, eF).mul(step(eF, b));
         const worn = texture(noiseTexture(), vec2(dc.div(0.55).add(seed.mul(23)), p.y.div(0.9))).r, jointF = mix(line(fract(yg.sub(lift).div(0.62)).sub(0.5).mul(0.62), 0.006, dv), line(abs(dc).sub(dw.mul(0.42)), 0.006, du), overF).mul(step(1.5, sur)).mul(fineD);
-        const frameC = trimC.mul(worn.mul(0.34).add(0.80)).mul(oneMinus(smoothstep(0.45, 0.0, yg.sub(lift)).mul(0.30))).mul(oneMinus(jointF.mul(0.4))).mul(oneMinus(bandF(0.030, 0.038).mul(0.35).mul(fineD)));
+        const frameC = mix(trimC, vec3(0.27, 0.26, 0.24), works.mul(step(sur, 0.5))).mul(worn.mul(0.34).add(0.80)).mul(oneMinus(smoothstep(0.45, 0.0, yg.sub(lift)).mul(0.30))).mul(oneMinus(jointF.mul(0.4))).mul(oneMinus(bandF(0.030, 0.038).mul(0.35).mul(fineD)));
         col.assign(mix(col, frameC, about.mul(oneMinus(hole))));
         col.assign(mix(col, mix(frameC.mul(0.45), paintD, slab), hole));
         col.assign(mix(col, brass.mul(mix(float(1), float(0.62), boot)), hole.mul(metalD)));
