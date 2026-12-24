@@ -24,6 +24,7 @@ STRIP = {"US": 2.0, "CA": 1.8, "AU": 2.4, "NZ": 1.6}  # of grass, where no map t
 STREET = 8.6  # from kerb to kerb: two lanes and room for a car that calls
 BACK = 6.0  # a house no nearer to the kerb than this has a garden before it
 ROW = .82  # and where fronts fill more of the street than this it is a row in a town
+TALL, ALONE = 14.0, .62  # metres: what is higher is no house; and the share of what stands along it that must be houses with air round them
 CLOSE = {**dict.fromkeys(LANDS, 4.0)}  # houses on a hectare along a street from which on it is a town's, however green it looks from space
 CLOSE_ELSEWHERE = 9.0
 KERB = 3  # what a kerb's points say of what ends them (paving.kerbs): grass, as high as the kerb is
@@ -115,24 +116,29 @@ def find(w) -> None:
         return
     ways, (homes, whose) = _ways(w), _homes(w)
     for f in whose:
-        f.props.pop("garage", None)
+        f.props.pop("garage", None), f.props.pop("home", None)
     streets = [s for s in ways if s.props.get("class") in CLASSES and not s.props.get("country")]
     _wires(w, streets)
     if not streets or not homes:
         return
     tree, fronts = shapely.STRtree(homes), np.asarray(homes, object)
     _named(ways, streets)
+    # houses that stand each by itself, and are houses
+    a, b = tree.query(fronts, predicate="dwithin", distance=.5)
+    alone = np.bincount(a[a != b], minlength=len(fronts)) == 0
+    alone &= np.array([q.area < 700 and (f.props.get("height") or 0) < TALL and (f.props.get("num_floors") or 0) < 4 for q, f in zip(homes, whose)])
     walks = [s for s in ways if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk"]
     paths = shapely.STRtree([s.geom for s in walks]) if walks else None
     seen = []
     for s in streets:
         half = surface.width_of(s) / 2
         at, out = _sides(s.geom, half)
-        got = []
+        got, own = [], []
         for side in (-1, 1):
             o = out * side
             rays = shapely.linestrings(np.stack([at + o * .5, at + o * 45], 1))
             a, b = tree.query(rays, predicate="intersects")
+            own += list(np.unique(b))
             d = np.full(len(at), np.inf)
             np.minimum.at(d, a, shapely.distance(shapely.points(at[a]), shapely.intersection(rays[a], fronts[b])))
             hit = np.isfinite(d)
@@ -146,14 +152,17 @@ def find(w) -> None:
                     np.minimum.at(e, a, shapely.distance(shapely.points(at[a]), shapely.intersection(rays[a], np.asarray(paths.geometries, object)[b])))
                     off = np.where(np.isfinite(e), e, np.nan)
             got.append((back, float((d < half + 14).mean()), np.isfinite(off).mean(), float(np.nanmedian(off)) if np.isfinite(off).any() else None))
-        seen.append((s, got))
+        seen.append((s, got, own))
     # a street that runs on from one piece to the next is judged as one
     whole = defaultdict(list)
-    for s, got in seen:
-        whole[s.name or id(s)].append((s.geom.length, got))
+    for s, got, own in seen:
+        whole[s.name or id(s)].append((s.geom.length, got, own))
     lawned = []
-    for s, got in seen:
-        same = whole[s.name or id(s)]
+    for s, got, _ in seen:
+        own = np.unique(np.concatenate([np.asarray(q[2], int) for q in whole[s.name or id(s)]]))
+        if not len(own) or alone[own].mean() < ALONE:
+            continue
+        same = [q[:2] for q in whole[s.name or id(s)]]
         n = sum(q[0] for q in same)
         back = min((np.average([min(g[i][0], 45) for _, g in same], weights=[q[0] for q in same]) for i in (0, 1)))
         full = max(sum(l * g[i][1] for l, g in same) / n for i in (0, 1))
@@ -352,6 +361,9 @@ def _drives(w, streets: list, ways: list, homes: list, whose: list) -> list:
             todo.append((k, h, streets[int(i[0])]))
     behind = _alleys(ways)
     todo = [q for q in todo if not _backs(q[1], q[2], behind)]
+    for k, _, s in todo:  # whoever has a firm on the map in such a house has no shop window
+        if s.props["class"] == "residential" and whose[k].props.get("subtype") in (None, "residential", "outbuilding"):
+            whose[k].props["home"] = True
     said, lost = w.data.get("tract") or {}, set()  # what is known of the garages of a subdivision (tract.py)
     known = [lanes_ is not None and len(lanes_.query(h, predicate="dwithin", distance=7)) > 0 for _, h, _ in todo]
     if todo and np.mean(known) > .3:  # a map that has them has them all
@@ -455,14 +467,22 @@ def walks(w, plan) -> list[tuple]:
         return []
     zone = shapely.union_all([*(s.geom.buffer(surface.width_of(s) / 2 + 11) for s in streets), *(b.buffer(9) for b in w.data.get("bulbs") or [])])
     other = [s.geom.buffer(surface.width_of(s) / 2 + 5, cap_style="flat") for s in plan.kerbed if not s.props.get("lawn")]
-    zone = zone.difference(shapely.union_all(other)) if other else zone
-    lines = [s.geom.intersection(zone) for s in w.data["near"].get("segment", []) if s.props.get("class") == "footway" and s.props.get("subclass") in ("sidewalk", "crosswalk") and not surface.raised(s) and s.geom.intersects(zone)]
+    foot = [s.geom for s in w.data["near"].get("segment", []) if s.props.get("class") == "footway" and s.props.get("subclass") in ("sidewalk", "crosswalk") and not surface.raised(s) and s.geom.intersects(zone)]
+    if other:
+        other = shapely.union_all(other)
+        edge_ = zone.intersection(other)
+        zone = zone.difference(other)
+        # (one that comes to a street with its sidewalk at the kerb goes on up to that; one that runs along there is that)
+        last = [q for g in foot for q in getattr(g.intersection(edge_), "geoms", [g.intersection(edge_)]) if q.geom_type == "LineString" and .1 < q.length < 5.6 and q.distance(zone) < .1]
+        lines = [g.intersection(zone) for g in foot if g.intersects(zone)] + last
+    else:
+        lines = [g.intersection(zone) for g in foot]
     if not lines:
         paved = []
     else:
         paved = shapely.union_all([q.buffer(WALK / 2, cap_style="square", join_style="round") for q in lines if q.length > .4]).buffer(.4).buffer(-.4)
         paved = [q for q in getattr(paved, "geoms", [paved]) if q.geom_type == "Polygon" and q.area > 1]
-        paved = _stretches(paved, lines)
+        paved, w.data["walk_lines"] = _stretches(paved, lines)
     drives = w.data.get("drives") or []
     held = shapely.STRtree(paved) if paved else None
     out = [(q, CONCRETE) for q in paved]
@@ -481,22 +501,20 @@ def walks(w, plan) -> list[tuple]:
     return out
 
 
-def _stretches(paved: list, lines: list) -> list:
-    """Sidewalks cut where they turn, so that the slabs of each stretch lie along it."""
+def _stretches(paved: list, lines: list) -> tuple[list, list]:
+    """Sidewalks cut where they turn, so that the slabs of each stretch lie along it; and the lines down the middle of them."""
     runs = shapely.line_merge(shapely.union_all([q for g in lines for q in getattr(g, "geoms", [g]) if q.geom_type == "LineString"]))
     straight = []
     for q in getattr(runs, "geoms", [runs]):
-        c = shapely.get_coordinates(q.simplify(.25))[:, :2]
+        c = shapely.get_coordinates(q.simplify(.1))[:, :2]
         d = np.diff(c, axis=0)
-        yaw, first = np.unwrap(np.arctan2(d[:, 1], d[:, 0])), 0
-        for i in range(1, len(d) + 1):
-            if i == len(d) or abs(yaw[i] - yaw[first]) > .09:
-                straight.append(shapely.LineString(c[first:i + 1]))
-                first = i
+        turn = np.abs(np.angle(np.exp(1j * np.diff(np.arctan2(d[:, 1], d[:, 0]))))) > .2
+        at = [0, *(np.flatnonzero(turn) + 1), len(d)]
+        straight += [shapely.LineString(c[i:j + 1]) for i, j in zip(at[:-1], at[1:])]
     straight.sort(key=lambda q: -q.length)
     strips = [q.buffer(WALK / 2 + .02, cap_style="flat") for q in straight if q.length > .6]
     if not strips:
-        return paved
+        return paved, []
     tree, held = shapely.STRtree(strips), shapely.STRtree(paved)
     out, rest = [], []
     for i, q in enumerate(strips):
@@ -516,7 +534,7 @@ def _stretches(paved: list, lines: list) -> list:
             out[k] = shapely.union(out[k], q)
         else:
             out.append(q)
-    return out
+    return out, straight
 
 
 def _steps(w, k: np.ndarray) -> list:
@@ -601,9 +619,23 @@ def raise_(w, k: np.ndarray) -> None:
         before = w.height(a.ravel(), b.ravel())
     w.ground[0][near] += (lifted(x[near], z[near], full, .75) - full).astype(w.ground[0].dtype)
     if fine:
-        after = lifted(a.ravel(), b.ravel(), before, .27)
+        after = lifted(a.ravel(), b.ravel(), before, .13)
         fine["lawn"] = (after - w.height(a.ravel(), b.ravel())).reshape(a.shape).astype(np.float32)
     del w._high
+
+
+def draw_in(w, by: float = .2) -> None:
+    """The tar ends under the gutter and not at the kerb, where the ground begins to climb and would lift its edge."""
+    k, road = w.data["kerbs"], w.data.get("carriage")
+    if road is None or not len(k) or not (k[:, 7] == KERB).any():
+        return
+    P = road[0]
+    d, i = spatial.cKDTree(k[:, :2]).query(P[:, :2], distance_upper_bound=1.2)
+    m = np.flatnonzero(np.isfinite(d))
+    m = m[k[i[m], 7] == KERB]
+    out = k[i[m], 2:4]
+    off = ((P[m, :2] - k[i[m], :2]) * out).sum(1)
+    P[m, :2] -= out * np.maximum(off + by, 0)[:, None].astype(P.dtype)
 
 
 def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
@@ -623,6 +655,34 @@ def kept_clear(w) -> list[tuple]:
         return []
     return [(s.geom, WALK / 2 + .3) for s in w.data["near"]["segment"] if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk" and s.geom.length > 2] + \
         [(shapely.LineString([start, start + d * run]), wide / 2 + .3) for _, _, start, d, wide, run in w.data.get("drives") or []]
+
+
+def _by(w, x, z, far) -> np.ndarray:
+    """Is that near such a street? `far`: how near, for a street."""
+    some = [s for s in w.data["near"].get("segment", []) if s.props.get("lawn") is not None and s.geom.length > 1]
+    out = np.zeros(len(x), bool)
+    if some and len(x):
+        out[shapely.STRtree([s.geom.buffer(far(s), cap_style="flat") for s in some]).query(shapely.points(np.asarray(x, float), np.asarray(z, float)), predicate="within")[0]] = True
+    return out
+
+
+def mown(w, x, z) -> np.ndarray:
+    """Front gardens, where no saplings and scrub come up under the trees."""
+    return _by(w, x, z, lambda s: surface.width_of(s) / 2 + 24)
+
+
+def strips(w) -> list:
+    """The grass between kerb and sidewalk, road and all."""
+    return [s.geom.buffer(surface.width_of(s) / 2 + max(min(s.props["lawn"]), 1) + .3, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("lawn") is not None and s.geom.length > 1]
+
+
+def in_strips(w, T: np.ndarray) -> np.ndarray:
+    """A town plants trees in its strips and no bushes: what the laser saw low there is a young one on its thin stem."""
+    low = (T[:, 2] < 4.2) & (T[:, 5] == 0)
+    low[low] = _by(w, T[low, 0], T[low, 1], lambda s: surface.width_of(s) / 2 + max(min(s.props["lawn"]), 1))
+    T = np.array(T)
+    T[low, 2], T[low, 3] = 4.3 + .25 * T[low, 2], np.minimum(T[low, 3], 1.1)
+    return T
 
 
 def told(w) -> dict | None:
