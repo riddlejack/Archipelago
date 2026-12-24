@@ -196,6 +196,7 @@ export class Grain {
    *  nothing was), `sun` is toward the sun: the shade of its own cracks comes back in `lit`. */
   lay(at: Spot, dx: N, dy: N, foot: N, known: N, sun: N | null): Laid & { lit: N } {
     const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), lit = float(1).toVar(), S = this.set;
+    const spot = at;
     const show = this.shows(foot).map((q) => q.toVar()), pick = (q: Side[]) => (chance.on ? one(q) : q);
     const even = this.beds && at.photo && !at.loose ? this.beds(at.p).toVar() : this.turns && !at.loose && !at.ground ? this.whole(at.p) : float(1);
     let p = at.p, face = at.g ?? at.n, ledge: N = float(0), stands = at.b ?? face;
@@ -278,7 +279,9 @@ export class Grain {
             const level = max(log2(max(foot.div(s.metres / 1024), 1)), 0.5);
             const at = select(bay.t.lessThan(0.5), bay.a, bay.b).toVar(), over = at.zw;
             const shade = S.shadow(this.which(s, at), uv.mul(over).add(at.xy), vec3(L.xy.mul(at.zw), L.z), level, float(s.metres));
-            lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot))));
+            // (close by the great steps are true ones, near-face.ts: with a shade drawn on them besides, a small picture had black windows in its wall that a large one had not)
+            const drawn = i < last && spot.p2 ? this.near(spot.p).mul(0.85).oneMinus() : float(1);
+            lit.mulAssign(mix(float(1), shade, show[i].mul(smoothstep(s.metres / 260, s.metres / 420, foot)).mul(drawn)));
           });
         });
       });
