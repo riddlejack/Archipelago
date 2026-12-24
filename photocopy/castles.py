@@ -79,6 +79,8 @@ def mark(w, raw) -> int:
             ward |= {int(k) for k in tree.query(court, predicate="intersects") if free[k] and k not in done and G[k].area > 60 and raw[near[k]][0].get("name") is None and court.contains(G[k].centroid)}
         done |= ward
         coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
+        if not coat.get("facade_color") and w.place.get("cc") in ("GB", "IE"):  # rain and coal smoke on gray and pink stone; the evening sun does the rest (Edinburgh's barracks stood there in butter yellow)
+            coat["facade_color"] = "#aaa297"
         for k in ward:
             p, *rest = raw[near[k]]
             p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])

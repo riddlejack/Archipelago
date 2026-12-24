@@ -33,7 +33,7 @@ FAMOUS = [
     dict(name="Reims", at=(49.2537, 4.0340), front="gable", rose=6.0, kings=1, stone="#cfc2a6", trim="#d8ccb2", lead="#7d8488"),
     dict(name="Amiens", alike=False, at=(49.8947, 2.3022), front="gable", rose=5.5, kings=0, stone="#cfc4ab", trim="#d8cdb5", lead="#777e84"),
     dict(name="Chartres", alike=False, at=(48.4478, 1.4878), front="spire", royal=True, rose=6.0, kings=0, stone="#bcb4a3", trim="#c6beae", lead="#8d9e93"),
-    dict(name="Cologne", at=(50.9413, 6.9583), front="spire", rose=0, kings=-1, stone="#5b554d", trim="#8d877b", lead="#6b7478"),
+    dict(name="Cologne", at=(50.9413, 6.9583), front="spire", single=True, rose=0, kings=-1, stone="#403c36", trim="#6d675d", lead="#6b7478"),
     dict(name="Rouen", alike=False, at=(49.4402, 1.0950), front="gable", rose=5.0, kings=-1, stone="#cbbf a6".replace(" ", ""), trim="#d3c8b0", lead="#777e84"),
     dict(name="Westminster Abbey", at=(51.4994, -0.1275), front="gable", rose=0, kings=-1, stone="#c4bca9", trim="#cfc8b6", lead="#7c8488", tops=68.6),
     dict(name="York Minster", at=(53.9624, -1.0819), front="gable", rose=0, kings=-1, stone="#cdbf9e", trim="#d6caac", lead="#7c8488", tops=60.0),
@@ -1114,8 +1114,9 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
         W = Wall(M, S, p, q)
         w = W.L * (.23 if flat else .25)
         g = shapely.box(0, y0, W.L, y1)
-        lit = [(W.L * (.5 - .155), w), (W.L * (.5 + .155), w)]
-        top = y1 - h * .12
+        one = bool(S.style.get("single"))  # one great window to a side, under a gable as high as the storey lets it
+        lit = [(W.L / 2, W.L * .31)] if one else [(W.L * (.5 - .155), w), (W.L * (.5 + .155), w)]
+        top = y1 - h * (.19 if one else .12)
         for x, ww in lit:
             g = g.difference(lancet(x, ww, y0 + h * .07, top, 9))
         W.plate(g, 0, -1.3, BLANK)
@@ -1126,15 +1127,18 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
                 W.plate(A.difference(B).intersection(shapely.box(x - ww, y0 + h * .07, x + ww, y1)), -.28 * (k + 1), -.28 * (k + 2), TRIM)
             W.plate(rib(L, .3).intersection(shapely.box(x - ww, top - ww * 1.1, x + ww, y1)), .22, 0, TRIM)
             W.flat(L, -1.95, SHEET)
+            if one:
+                W.plate(tracery(x, ww, y0 + h * .07, top, 2, .3), -.75, -1.15, TRIM)
+                gablet(W, x, ww * .66, top - ww * .62, min(ww * 1.75, y1 - top + ww * .5), .2, .75, 5 if fine else 0)
             with wearing(M, TIMBER=(K.SLATE, "#5d5f60", .5)):
                 for yy in np.arange(y0 + h * .09, top - ww * .5, 1.15 if fine else 3.0):
                     quad(M, [W.P(x - ww / 2, yy + .8, -1.7), W.P(x + ww / 2, yy + .8, -1.7), W.P(x + ww / 2, yy, -.95), W.P(x - ww / 2, yy, -.95)], (W.n[0], .8, W.n[1]), TIMBER)
-            if fine:
+            if fine and not one:
                 o.lathe(M, W.P(x, 0, -.8)[::2], [(.16, S.y + y0 + h * .07), (.16, S.y + top - ww * .9)], 8, TRIM)
         if fine and not flat and W.L > 13:
             for x0, x1 in ((2.1, W.L / 2 - .7), (W.L / 2 + .7, W.L - 2.1)):
                 clad(W, x0, x1, y0 + h * .04, y1 - 1.3, [(x - ww / 2 - .4, x + ww / 2 + .4, y0 + h * .05, top + .5) for x, ww in lit], 0, .95)
-        for x in ((0.0, 1.9), (W.L - 1.9, W.L), (W.L / 2 - .5, W.L / 2 + .5)):  # the corner piers, and one between the lights
+        for x in ((0.0, 1.9), (W.L - 1.9, W.L), *(() if one else ((W.L / 2 - .5, W.L / 2 + .5),))):  # the corner piers, and one between the lights
             W.box(x[0], x[1], y0, y1 - .8, 0, .9 if x[1] - x[0] > 1.5 else .55, BLANK, top=.6)
             if fine:
                 for yy in np.arange(y0 + 2.2, y1 - 2, 2.3):
@@ -1325,6 +1329,8 @@ def front(M, S: Scheme, fine: bool) -> None:
         G = Wall(M, S, (S.deep * .55, -mid / 2), (S.deep * .55, mid / 2))
         G.plate(shapely.Polygon([(0, t3 - 1), (G.L, t3 - 1), (G.L, S.eave), (G.L / 2, S.ridge + 1), (0, S.eave)]) if S.eave > t3 - 1 else shapely.Polygon([(0, t3 - 1), (G.L, t3 - 1), (G.L / 2, S.ridge + 1)]), 0, -.6, BLANK)
         flower(M, G.P(G.L / 2, 0, -.3)[::2], S.y + S.ridge + .9, 2.4)
+        if st.get("single"):  # and before it stands a steep gable of tracery, flush with the front
+            gablet(W, W2 / 2, mid * .46, t3 + .2, mid * 1.45, -.5, .1, 9 if fine else 0)
     # four piers climb the front from the ground to the towers
     for x in (1.0, tw, W2 - tw, W2 - 1.0):
         w = 1.0 if x in (1.0, W2 - 1.0) else 1.15
