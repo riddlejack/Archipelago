@@ -70,6 +70,29 @@ def test_casting_keeps_the_trees_and_holds_only_a_few_kinds():
     assert abs(sum(seen.values()) - 1) < .5 and "Tilia x europaea" in seen
 
 
+@pytest.mark.parametrize("lat, lon, cut", [(48.86, 2.29, True), (37.779, -122.418, True), (40.72, -73.99, False)])
+def test_low_planes_are_pollards_where_squares_are_kept_so(lat, lon, cut):
+    rng = np.random.default_rng(2)
+    T = np.column_stack([rng.uniform(-200, 200, (2000, 2)), rng.choice([7., 18.], 2000)])
+    out, held, _ = library.cast(T, np.full(2000, trees.PLANE), flora.at(lat, lon), np.full(2000, 40.), np.zeros(2000), np.ones(2000), rng)
+    q = held.index("platanus-hispanica-pollard") if "platanus-hispanica-pollard" in held else -2
+    assert ((out[T[:, 2] < 9] == q).mean() > .5) == cut and not (out[T[:, 2] > 9] == q).any()
+
+
+def test_a_juniper_three_metres_high_is_one_from_the_library():
+    out, held, _ = library.cast(np.array([[5., 5, 3], [9, 5, 1]]), np.full(2, trees.JUNIPER), flora.at(36.0591, -112.1093), np.full(2, 2000.), np.zeros(2), np.zeros(2), np.random.default_rng(1))
+    assert held == ["juniperus-osteosperma"] and list(out) == [0, -1]
+
+
+@pytest.mark.parametrize("lat, lon, town, least, most", [(43.8, -110.55, 0, .03, .15), (43.8, -110.55, 1, 0, 0), (47.56, 13.65, 0, 0, 0)])
+def test_dead_conifers_stand_in_the_rockies(lat, lon, town, least, most):
+    rng = np.random.default_rng(2)
+    T = np.column_stack([rng.uniform(-400, 400, (3000, 2)), rng.uniform(8, 25, 3000)])
+    out, held, _ = library.cast(T, np.full(3000, trees.SPRUCE), flora.at(lat, lon), np.full(3000, 2100.), np.zeros(3000), np.full(3000, float(town)), rng)
+    share = (out == held.index("pinus-contorta-snag")).mean() if "pinus-contorta-snag" in held else 0
+    assert least <= share <= most
+
+
 def test_an_entry_can_be_taken_elsewhere(tmp_path):
     n = library.glb("quercus-robur", tmp_path / "oak.glb", sprays=500, leaves=20_000)
     raw = (tmp_path / "oak.glb").read_bytes()
@@ -141,7 +164,7 @@ def test_every_shrub_is_whole_and_small():
     here = library.HOME / "brush"
     assert {f.name for f in here.iterdir()} == {"brush.json"} | {f"{k}.webp" for k in library.brush()}
     for k, a in library.brush().items():
-        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote"), k
+        assert a["body"] in ("shrub", "broadshrub", "sclero", "great", "sage", "rabbitbrush", "dwarf", "saltbush", "cushion", "creosote", "protea", "gorse", "broom", "krummholz", "lavender", "fern", "bracken"), k
         im = Image.open(here / f"{k}.webp")
         n = im.height // 2
         assert im.mode == "RGBA" and im.width == n * (3 if "bloom" in a else 2) and a["size"] == (here / f"{k}.webp").stat().st_size < 130_000, k
@@ -153,7 +176,7 @@ def test_every_shrub_is_whole_and_small():
 
 @pytest.mark.parametrize("latin, form, ident", [("Corylus avellana", "broadshrub", "corylus-avellana"), ("Rosa rugosa", "shrub", "rosa-canina"), ("Rhododendron simsii", "shrub", "rhododendron-kaempferi"),
                                                 ("Rhododendron maximum", "broadshrub", "rhododendron-ponticum"), ("Musa balbisiana", "broad", "musa-acuminata"), ("Rhus glabra", "broad", "rhus-typhina"),
-                                                ("Artemisia tridentata", "sage", "artemisia-tridentata"), ("Artemisia filifolia", "rabbitbrush", "ericameria-nauseosa"), ("Salix phylicifolia", "shrub", "salix-boothii"), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
+                                                ("Artemisia tridentata", "sage", "artemisia-tridentata"), ("Artemisia filifolia", "rabbitbrush", "ericameria-nauseosa"), ("Salix phylicifolia", "shrub", "salix-boothii"), ("Juniperus sabina", "krummholz", "juniperus-communis"), ("Juniperus phoenicea", "sclero", "juniperus-phoenicea"), ("Dryopteris affinis", "fern", "dryopteris-filix-mas"), ("Rubus fruticosus", "twigs", None), ("Nobody knowsii", "shrub", None)])
 def test_a_shrub_wears_its_own_twigs_or_its_kins(latin, form, ident):
     assert library.twigs(latin, form) == ident
 
@@ -163,6 +186,15 @@ def test_shrubs_travel_with_the_world(tmp_path):
     assert sorted(f.name for f in tmp_path.iterdir()) == ["brush_pistacia-lentiscus.webp", "brush_rosa-canina.webp"]
     assert size == sum(f.stat().st_size for f in tmp_path.iterdir())
     assert rows["rosa-canina"]["bloom"]["share"] > 0 and "bloom" not in rows["pistacia-lentiscus"]
+
+
+def test_every_hedge_a_gardener_plants_has_a_face(tmp_path):
+    from photocopy import garden
+    worn = {k[1]: library.face(k[1]) for row in garden.HEDGES.values() for k in row}
+    assert all(worn.values()) and worn["Buxus sempervirens"] == "buxus-sempervirens" and worn["Hibiscus × rosa-sinensis"] == "hibiscus-x-rosa-sinensis"
+    assert library.face("Nobody knowsii") is None
+    rows, size = library.lend_faces(list(worn.values()), tmp_path)
+    assert size == sum(f.stat().st_size for f in tmp_path.iterdir()) and all((tmp_path / r["file"]).is_file() and .1 < r["across"] < .5 for r in rows.values())
 
 
 def test_no_tree_stands_above_what_its_kind_grows_to():

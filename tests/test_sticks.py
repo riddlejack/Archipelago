@@ -216,6 +216,22 @@ def test_a_chip_of_wood_beside_a_log_goes_with_it():
     assert not left[:, :500].any() and left[315, 615]
 
 
+def test_a_shaving_of_a_beam_goes_and_the_sign_under_it_stays():
+    a, of = np.zeros((1500, 2000), np.uint8), np.zeros((750, 1000), bool)
+    a[400:470, 100:1900] = 255  # the beam
+    of[200:231, 50:950] = True  # and what the log took of it: its lower edge was left
+    a[470:560, 600:616] = a[470:560, 700:716] = a[540:560, 600:716] = 255  # what hangs from it
+    left = sticks.without(a, of)
+    assert not left[:470, :590].any() and not left[:, 726:].any() and left[485:555, 604:612].all() and left[545:555, 620:700].all()
+
+
+def test_thin_rails_go_silver_before_the_posts_they_are_nailed_to():
+    brown = lambda n: np.tile(np.float32([.12, .08, .05]), (12, n, 1)) * (1 + .1 * np.sin(np.arange(n))[None, :, None])
+    out = [dict(r=[r] * 4, long=200) for r in (.15, .14, .035, .04)]
+    post, _, rail, _ = (np.median(v[2:-2], (0, 1)) for v in sticks._of_one_wood([brown(200).astype(np.float32) for _ in out], out))
+    assert rail.mean() > 1.5 * post.mean() and rail[0] / rail[2] < .75 * post[0] / post[2]
+
+
 def test_a_brace_lies_on_the_side_of_the_rails_the_photo_has_it():
     r = lambda v: np.full(8, float(v))
     rails = [(sticks.Stick(np.array([100., y]), np.array([500., y]), r(8)), np.array([.1, .1])) for y in (120., 200., 280.)]
@@ -231,3 +247,19 @@ def test_a_brace_lies_on_the_side_of_the_rails_the_photo_has_it():
         got = sticks._braced([*rails, brace], im, 800.)
         assert all((n == m).all() for (_, n), (_, m) in zip(got[:3], rails))
         assert (got[3][1].mean() > .101) == first and (got[3][1].mean() < .099) == (not first)
+
+
+def test_brush_in_a_row_is_no_log():
+    """A dark tuft of grass at a river's edge once lay in the picture as a green pole."""
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    alpha = np.zeros((600, 900), np.uint8)
+    for x in (200, 400, 600):
+        cv2.line(alpha, (x, 180), (x, 470), 255, 26)
+    q = (cv2.resize(alpha, (450, 300), interpolation=cv2.INTER_NEAREST) > 0) * np.float32(1 / 8)
+    u = dict(near=q, camera=c.scaled(450), flat=q > 0)
+    stood = lambda colour: sticks.stand(u, world, np.where(alpha[..., None] > 0, colour, (150, 180, 220)).astype(np.uint8), alpha)
+    assert len(stood((125, 108, 90))[0]) == 3
+    assert stood((104, 108, 80)) is None

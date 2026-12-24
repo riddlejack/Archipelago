@@ -71,11 +71,17 @@ def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
 
 
 def paint(w, r: int, c: np.ndarray, k: np.ndarray) -> np.ndarray:
-    """It is the cliff's own rock: as pale or dark as the ground was seen there, but half way to the hue of the bare rock about, not of the bushes in it."""
+    """It is the cliff's own rock, in the hue of the bare rock about and not of the bushes in it. Under a wall the picture from the air shows the
+    wall's shade, so rubble is never much darker than its rock: only by the gaps between its blocks."""
     m, bare = w.data.get("talus", {}).get(r), k == surface.ROCK
     if m is None or not m.any() or bare.sum() < 200:
         return c
     m, lum = m & (k == surface.GRAVEL), np.array([.3, .6, .1], np.float32)
-    rock = np.median(c[bare], 0)
-    c[m] = c[m] * .35 + (c[m] @ lum)[:, None] * (rock / (rock @ lum)) * .65
+    stone = (w.data.get("stone") or {}).get("mean")  # known from photos of the wall; or else what was seen of it out of the shade
+    lit = c[bare]
+    rock = np.asarray(stone, np.float32) * 1.15 if stone is not None else np.median(lit[(l := lit @ lum) >= np.median(l)], 0)
+    L = rock @ lum
+    seen = np.maximum(c[m] @ lum, .02)
+    light = np.clip(seen ** .3 * (.9 * L) ** .7, .7 * L, None)[:, None]
+    c[m] = c[m] * (light / seen[:, None]) * .15 + light * (rock / L) * .85
     return c

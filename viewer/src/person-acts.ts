@@ -234,6 +234,15 @@ const SEATS = {
     seated(p, u, { hips: [0, -0.16], chest: [0, -0.06], head: [0.12 * sin(u, 1, 0.1) + 0.05 * sin(u, 2, 0.3), 0.04], still: 0.3 });
     p.lap(L, 0.74, 0.22, 0.012); p.lap(R, 0.52, 0.55, 0.012);
   }),
+  /** the same in a robe: a finger's breadth higher, for the cloth under them. Two ways, for a robe is laid on somebody who sits just so. */
+  sitLap: act(20, 16, (p, u) => {
+    seated(p, u, { hips: [0, -0.14], chest: [0.02, -0.03], head: [0.10 * sin(u, 1, 0.4) + 0.06 * sin(u, 2, 0.1), 0.05], still: 0.3 });
+    p.lap(L, 0.64, 0.34, 0.034); p.lap(R, 0.75, 0.26, 0.034);
+  }),
+  sitRest: act(20, 17, (p, u) => {
+    seated(p, u, { hips: [0, -0.16], chest: [0, -0.06], head: [0.12 * sin(u, 1, 0.1) + 0.05 * sin(u, 2, 0.3), 0.04], still: 0.3 });
+    p.lap(L, 0.76, 0.22, 0.034); p.lap(R, 0.60, 0.48, 0.034);
+  }),
   sitTalkL: act(40, 11, talkSeat(1)),
   sitTalkR: act(40, 12, talkSeat(-1)),
   sitCross: act(20, 13, (p, u) => {
