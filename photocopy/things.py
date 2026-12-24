@@ -1448,8 +1448,7 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [{**p, "stands": [*spot, turn]} if p["is"] == "amphitheatre" else p for p in parts]  # (its clamp holes lie on the joints, and those are the page's)
-            out.join(moved(make(told, _away(w, x, z)), turn, spot))
+            out.join(moved(make(parts, _away(w, x, z)), turn, spot))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
                 w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")
