@@ -194,10 +194,10 @@ function trodden(kit: Kit): NonNullable<Kit['doc']['plants']> {
   return kit.kind === 'city' ? { ...p, bushes: tame(p.bushes, 0.25), flowers: tame(p.flowers, 0.6), sward: p.sward.map((r, k) => (k === 0 || k === 7 ? [r[0], r[1] * (EARTHEN.test(kit.cc) ? 0.06 : 0.2), ...r.slice(2)] : r)) } : p;
 }
 /** The animals of the land round it, but for what never comes between houses: no deer grazes on a city's square. */
-function tamed(kit: Kit, how: Living): Kit['doc']['life'] {
+function tamed(kit: Kit, how: Living, built: number): Kit['doc']['life'] {
   const l = kit.doc.life as { species: { name: string; plan: string; size: number }[] };
   // (by the spot itself too: the pastures of a region end where its towns begin)
-  const kind = how === 'country' ? kit.kind : how;
+  const kind = how !== 'country' ? how : built > 0.06 && kit.kind !== 'city' ? 'suburb' : kit.kind;
   if (kind !== 'city' && kind !== 'suburb') return kit.doc.life;
   const least = kind === 'city' ? 0.6 : 1.25;
   return { ...l, species: l.species.filter((s) => s.plan !== 'beast' || s.size < least || (kit.cc === 'IN' && /^zebu/.test(s.name))) } as Kit['doc']['life'];
@@ -386,7 +386,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     weather: { temperature_2m: T, cloud_cover: Math.min(100, fair.low + fair.mid + fair.high * 0.5), relative_humidity_2m: fair.rh, dew_point_2m: T - fair.base / 125, cloud_cover_low: fair.low, cloud_cover_mid: fair.mid, cloud_cover_high: fair.high, precipitation: 0, snowfall: 0, snow_depth: 0, wind_speed_10m: air?.wind ?? 3, wind_direction_10m: 250, cloud_base: fair.base, mixed_layer: fair.base },
     air: null, toward_sun: null, kp: null, rings: land.rings, reliefs: [], ...own, cliffs, column: land.column ? { beds: 'column.gzb', ...land.column.doc } : null, snow: null, close: null,
     ...(kit.doc.plants ? { plants: { ...trodden(kit), low: { file: 'low.gzb', n: 1024 }, ...(way.hedges ? { garden: way.hedges } : {}), feed: undefined, shown: undefined } } : {}),
-    ...(kit.doc.life ? { life: tamed(kit, how) } : {}),
+    ...(kit.doc.life ? { life: tamed(kit, how, land.built) } : {}),
     streets: [], things: [], labels: [], photos: [], ocean: null,
     ...wet.doc, ...way.doc, ...built.doc, ...green.doc, ...(yon ? { afield: 'afield.gzb' } : {}), views, stands: views.map((v) => [v.x, v.z, v.y, v.yaw]), ...(rail ? { trams: rail.doc } : {}),
     stories: (o.stories ?? []).flatMap(({ title, text, lat: a, lon: b }) => { const [x, z] = frame.plan(a, b); return Math.max(Math.abs(x), Math.abs(z)) < 520 ? [{ title, text, x: +x.toFixed(1), y: +plot.ground(x, z).toFixed(1), z: +z.toFixed(1) }] : []; }),
