@@ -197,6 +197,9 @@ export class Plants {
   /** how much sooner than usual plants thin, so that a thicket costs no more than a meadow */
   private readonly strain = uniform(1).setGroup(renderGroup);
 
+  /** Where people stand to look: nothing tall grows before them. */
+  seen(doc: WorldDoc): void { this.stands = doc.stands ?? []; }
+
   static async load(src: Source, doc: WorldDoc, sky: Sky, terrain: Terrain, layers: Layers, water: Water): Promise<Plants> {
     const p = new Plants(), d = doc.plants;
     p.doc = d ?? null; p.src = src; p.sky = sky; p.terrain = terrain; p.latitude = doc.anchor.lat; p.elevation = doc.anchor.elevation;
@@ -216,7 +219,7 @@ export class Plants {
     p.shown = d.shown ?? [];
     p.tops = (d.ceiling ?? []).map((o) => ({ ...o, on: Uint8Array.from(atob(o.tops), (c) => c.charCodeAt(0)) }));
     p.dry = (d.straw ?? 0) > 0.6;
-    p.stands = doc.stands ?? [];
+    p.seen(doc);
     p.shared = shared(p.ground, sky, d, usualRock(doc), molten(doc));
     const tufts = await TuftSheet.load(src, d.tufts ?? []);
     const fell = d.fallen ? new Uint8Array(await src.bin(d.fallen.file)) : null;

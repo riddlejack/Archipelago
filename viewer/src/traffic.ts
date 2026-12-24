@@ -2,7 +2,7 @@
 // whole near ring drives, wherever the camera is, so that what happens depends on the time alone.
 import { Cells, along, hash, lampsAt, type At, type Built, type Cross, type Lane, type Path, type Roads, type Signal, type Turn, nearestOn, shores } from './roads';
 import { BIG, PEDAL, PLAIN, SIZE, TWO } from './vehicles';
-import type { Pick } from './parking';
+import { alike, type Pick } from './parking';
 
 export const DT = 0.1;
 /** how many a lane of each kind of road carries at the busiest hour, for a hundred metres and about */
@@ -115,6 +115,7 @@ export class Traffic {
     this.fill(lanes, total * (1 - two) - over > room ? crowd(theirs, lanes.map((l) => { const p = along(l, l.len / 2, this.f); return Math.hypot(p.x, p.z); }), room / Math.max(k, 1e-6)) : theirs, Math.round(room), pick, false);
     this.fill(lanes, wish.map((v, i) => (great[i] ? v : 0)), Math.round(Math.min(most * 0.9, over)), pick, false, 250000);
     this.hail();
+    if (two) { const w = lanes.map((l) => (l.ridden && l.road.known ? (l.len / 100) * lent(l.road) : 0)); this.fill(lanes, w, Math.round(Math.min(most / 3, w.reduce((a, b) => a + b, 0) * Math.min(1, h * 1.5) * two)), pick, true, 750000); }
     // on two wheels they keep to small streets and to their own strips more than cars do
     if (two) this.fill(lanes, lanes.map((l) => (l.ridden ? (l.len / 100) * (0.25 + 0.75 * town(l)) * (l.use === 'cycle' ? 6 : 1.5 + flow(l.road) * (l.road.cycles[l.dir] ? 0.05 : 0.35)) : 0)), Math.round(Math.min(most, all * two, (most * two) / Math.max(0.05, 1 - two))), pick, true);
   }
@@ -125,7 +126,14 @@ export class Traffic {
     if (!n || !sum.length || !sum[sum.length - 1]) return;
     for (let i = 0, tries = 0, seed = 1000 + salt; i < n && tries < n * 8; tries++) {
       const at = hash(tries + salt, 77) * sum[sum.length - 1], l = lanes[sum.findIndex((v) => v >= at)], s = 4 + hash(tries + salt, 78) * Math.max(0.1, l.len - 9);
-      const k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town), [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
+      let k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      // (a queue of three gray saloons is seen nowhere: of the cars about it none has both its shape and its paint, and few have the paint)
+      if (!two) {
+        along(l, s, this.f);
+        const about = this.cars.filter((c) => Math.hypot(c.x - this.f.x, c.z - this.f.z) < 32), same = (): boolean => about.some((c) => alike(c.colour, k.colour) && (c.kind === k.kind || Math.hypot(c.x - this.f.x, c.z - this.f.z) < 14));
+        for (let j = 0; j < 5 && !k.kind.includes('taxi') && same(); j++) k = pick(seed++, (q) => TWO.has(q) === two && this.may(q, l), !l.road.town);
+      }
+      const [len, wid] = SIZE[k.kind] ?? SIZE.sedan;
       if (TWO.has(k.kind) !== two || !this.may(k.kind, l)) continue;
       const z = this.shut.get(l);
       if (z && s > z[0] - (l.road.rank > 3 ? 4 : 60) && s < z[1] + len) continue;

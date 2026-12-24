@@ -465,6 +465,8 @@ def _drive(kit: dict) -> None:
         return
     said = [json.loads(json.dumps(asdict(traffic_tables.traffic(kit["cc"], kit["rc"], town)))) for town in (None, name)]
     kit["doc"]["traffic"].update({k: v for k, v in said[1].items() if v != said[0].get(k)})
+    # (a kit stands for a whole countryside too: a town out there has neither the city's black cabs nor its few motorbikes)
+    kit["beyond"] = {k: said[0][k] for k, v in said[1].items() if v != said[0].get(k)}
 
 
 # the only conifers that cities plant in holes in their pavements
@@ -478,6 +480,40 @@ def _pits(kit: dict) -> None:
     needles = [k for k in kinds if k["where"] == "street" and tree(k).get("look") in ("pine", "spruce") and tree(k).get("latin") not in PAVED]
     if sum(k["share"] for k in kinds if k["where"] == "street" and k not in needles) > .2:
         kit["trees"]["kinds"] = [k for k in kinds if k not in needles]
+
+
+def _counted(kit: dict, lib: Path) -> bool:
+    """Along the streets of a city whose trees somebody has counted (flora_towns.py) stand those. A kit's own few hundred trees are often a park's, or the wood's
+    at the edge of the town: Meknes had its pavements full of holm oaks."""
+    from . import flora, library
+    said = flora.city(*kit["at"]) if "at" in kit and kit.get("kind") in ("city", "town") else None
+    kinds, own = kit["trees"]["kinds"], kit["trees"]["library"]
+    if not said or not own:
+        return False
+    want: dict[str, float] = {}
+    for t in said:
+        got = library.stand_in(t.latin)
+        if got and not (t.look in ("pine", "spruce", "cypress") and t.latin not in PAVED):
+            want[got[0]] = want.get(got[0], 0) + t.share
+    want = dict(sorted(want.items(), key=lambda q: -q[1])[:8])
+    whole = sum(want.values())
+    if len(want) < 3:
+        return False
+    now = {own[k["kind"] - 64]["id"]: k["share"] for k in kinds if k["where"] == "street" and 64 <= k["kind"] < 64 + len(own)}
+    if sum(min(now.get(i, 0), v / whole) for i, v in want.items()) > .5:
+        return False
+    rest = [k for k in kinds if k["where"] != "street"]
+    keep = [i for i in dict.fromkeys([own[k["kind"] - 64]["id"] if 64 <= k["kind"] < 64 + len(own) else None for k in rest]) if i]
+    ids = list(dict.fromkeys(keep + list(want)))
+    for k in rest:
+        if 64 <= k["kind"] < 64 + len(own):
+            k["kind"] = 64 + ids.index(own[k["kind"] - 64]["id"])
+    hue = next((k["colour"] for k in kinds if k["where"] == "street"), [72, 86, 50])
+    for i, v in want.items():
+        a = library.assets()[i]
+        rest.append(dict(kind=64 + ids.index(i), where="street", share=round(v / whole, 4), h=[round(a["h"] * .45, 1), round(a["h"] * .7, 1)], r=round(a["r"] / a["h"], 3), colour=hue))
+    kit["trees"] = dict(kit["trees"], kinds=rest, library=library.lend(ids, lib)[0])
+    return True
 
 
 def renew(kit: dict, lib: Path) -> None:
@@ -507,6 +543,7 @@ def renew(kit: dict, lib: Path) -> None:
     go(kit)
     _drive(kit)
     _pits(kit)
+    _counted(kit, lib)
     if "at" in kit:
         kit["line"] = _line(*kit["at"])
     for f in named({k: kit[k] for k in ("doc", "paving", "trees")}):
@@ -923,6 +960,7 @@ def bake(lat: float, lon: float, kind: str = "town", month: int | None = None, o
         kit = harvest(Built(tmp, w.data), name, kind)
         kit["receipt"].insert(0, dict(part="kit", how="inferred", source="", detail=f"from a made-up town built at {lat:.2f}, {lon:.2f} by the same rules as every real one; what is said of here is said of there"))
         if out:
+            _counted(kit, Path(tmp))
             save(kit, Path(tmp), Path(out))
     return kit
 

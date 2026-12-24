@@ -12,6 +12,8 @@ import { Source, type WorldDoc } from './load';
 import { noiseTexture } from './noise';
 import { Current } from './current';
 import { Falls, type FallsDoc } from './falls';
+import { Weave } from './falls-weave';
+import { Springs } from './springs';
 import { metres } from './photo';
 import type { Sky } from './sky';
 import { Squares } from './squares';
@@ -34,7 +36,7 @@ const APART = new URLSearchParams(location.search).get('copies') === 'all', TAKE
 const MW = 512, MH = 160, SWELLS = 6, G = 9.81;
 
 export interface WaterDoc {
-  bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number; /** frozen over, and the share of the ice under snow */ ice?: number }[];
+  bodies: { name: string | null; kind: string; level: number | null; area: number; back: number[]; takes: number[]; fetch: number; hot?: boolean; /** frozen over, and the share of the ice under snow */ ice?: number }[];
   wind: number;
   position?: string; index?: string; body?: string;
   sea?: { level: number; back: number[]; takes: number[]; fetch: number; toward: number; swell: number; period?: number; surf?: (Surf | null)[] | null; ice?: number };
@@ -45,7 +47,7 @@ export interface WaterDoc {
 }
 
 interface Surf { file: string; n: number; waves: number; fine: number; deep: number }
-interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N; ice?: N; swell?: number }
+interface Kind { sea: boolean; back: N; takes: N; fetch: N; runs: N; /** 1 where it is a hot spring, whose floor is bare white silica */ hot?: N; ice?: N; swell?: number }
 
 export class Water {
   readonly group = new THREE.Group();
@@ -70,6 +72,7 @@ export class Water {
   private readonly seen = { view: new THREE.Frustum(), clip: new THREE.Matrix4(), box: new THREE.Box3(), at: new THREE.Vector3() };
   private seaMesh: THREE.Mesh | null = null;
   private falls: Falls | null = null;
+  private springs: Springs | null = null;
   /** where water lands from a height, the nearest few: the pool runs outward from there, and heaves, and carries foam */
   private feet: { at: number[]; high: number; wide: number; hard: number }[] = [];
   private current: Current | null = null;
@@ -136,6 +139,22 @@ export class Water {
     }
     return y ?? (sea ? sea.level - (x * x + z * z) * FALL : null);
   }
+  private readonly wide = new Map<number, number | null>();
+  /** The same out in the middle of broad water, whose triangles are too large for `top` to find a corner near by: as high as its nearest corner. */
+  private brim(x: number, z: number): number | null {
+    const near = this.top(x, z), P = this.mesh, key = Math.floor(x / 16) * 8192 + Math.floor(z / 16);
+    if (near !== null || !P) return near;
+    let y = this.wide.get(key);
+    if (y === undefined) {
+      let best = 500 * 500;
+      y = null;
+      for (let i = 0; i < P.length; i += 3) { const d = (P[i] - x) ** 2 + (P[i + 2] - z) ** 2; if (d < best) { best = d; y = P[i + 1]; } }
+      this.wide.set(key, y);
+    }
+    return y;
+  }
+  /** How much water stands over a height `y` in the near ring; 0 where it is dry. */
+  deep(x: number, z: number, y: number): number { return this.near0?.wet(x, z) ? Math.max(0, (this.brim(x, z) ?? y) - y) : 0; }
   /** A half-float picture read between its pixels; `u` and `v` run 0 to 1. */
   private static read(t: THREE.DataTexture, u: number, v: number, c: number): number {
     const n = t.image.width as number, d = t.image.data as unknown as Uint16Array, H = THREE.DataUtils.fromHalfFloat, x = (u - Math.floor(u)) * n - 0.5, y = (v - Math.floor(v)) * n - 0.5, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
@@ -182,6 +201,7 @@ export class Water {
 
   static async load(src: Source, doc: WorldDoc, sky: Sky, renderer: THREE.WebGPURenderer): Promise<Water> {
     const w = new Water(doc, sky, renderer), d = doc.water as WaterDoc | undefined;
+    if (doc.springs) { w.springs = new Springs(doc.springs, sky, (at) => w.away(at), await Weave.load(new Source(''))); w.group.add(w.springs.group); }
     if (!d?.maps) return w;
     const maps = await Promise.all(d.maps.map(async (m) => {
       if (!m) return null;
@@ -202,7 +222,7 @@ export class Water {
       for (let v = 0; v < n; v++) {
         const q = d.bodies[who[v]];
         back.set([...q.back, q.ice ?? q.fetch], v * 4);
-        takes.set([...q.takes, q.level === null ? 1 : 0], v * 4);
+        takes.set([...q.takes, q.hot ? -1 : q.level === null ? 1 : 0], v * 4);
       }
       for (let v = 0, k = Math.max(1, Math.floor(n / 1500)); v < n; v += k) if (d.bodies[who[v]].area > 4000) w.shores.push(P[v * 3], P[v * 3 + 2], P[v * 3 + 1]);
       w.cut(P, new Uint32Array(i), (v) => d.bodies[who[v]].area > 4000);
@@ -221,7 +241,7 @@ export class Water {
         if (!idx.count) continue;
         const part = ice ? g.clone() : g;
         part.setIndex(idx);
-        w.lay(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: B.w, ice: ice ? A.w : undefined });
+        w.lay(part, { sea: false, back: A.xyz, takes: B.xyz, fetch: A.w, runs: max(B.w, 0), hot: max(B.w.negate(), 0), ice: ice ? A.w : undefined });
       }
     }
     if (d.sea) {
@@ -636,7 +656,7 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 1.5).div(0.12 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 2).div(0.04 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -655,7 +675,7 @@ out.assign(vec3(e.at, 1));
         slope.addAssign(rings);
         rough.addAssign(ringed);
         // no river is so flat that what it mirrors keeps straight sides
-        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)));
+        slope.addAssign(texture(noiseTexture(), P.xz.div(13).add(this.clock.mul(0.011))).rg.sub(0.5).add(texture(noiseTexture(), P.xz.div(5.3).sub(this.clock.mul(0.021))).gr.sub(0.5).mul(0.7)).mul(0.12).mul(K.runs).mul(smoothstep(0.5, 5, shore)).mul(smoothstep(0.15, 0.06, min(length(gx), length(gy))))); // (from a canyon's rim its tiles would show as a grid)
         // still water takes what the wind gives it over its own length; a stream lies low between its banks, and a river
         // broad enough for boats feels half of it over the walls and roofs, and their wash
         const open = smoothstep(9, 42, shore).toVar(), F = max(K.fetch, 0.0001), blow = clamp(F.mul(3), 0, 1).sqrt().mul(mix(float(1), open.mul(0.5).add(0.15).mul(mix(float(1), lanes, 0.25)), K.runs)).mul(smoothstep(0.2, 9, shore).mul(0.75).add(0.25)).mul(gust).toVar();
@@ -690,9 +710,9 @@ out.assign(vec3(e.at, 1));
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
             const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.8, 1, foamy.add(rafts.mul(0.5))).toVar();
-            const w = foamy.mul(0.6).add(rafts.mul(0.8).mul(smoothstep(0, 0.3, foamy))).add(hot.mul(0.3)).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
+            const w = foamy.mul(foamy).mul(0.62).add(rafts.mul(1.1).mul(smoothstep(0, 0.35, foamy))).add(hot.mul(0.38)).clamp(0, 1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, foamy.mul(0.8)));
+            milk.assign(max(milk, max(foamy.mul(foamy).mul(0.6), pound.mul(0.62)))); // (full of fine air for some way: without that a white fall stands on black water)
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));
@@ -792,9 +812,10 @@ out.assign(vec3(e.at, 1));
         bed.assign(mix(bed, sum.div(n), lost));
       });
       // what is wet is darker than it was dry, and under a lake or a river everything soon wears a coat of algae and silt
-      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)));
+      const silt = K.hot ? oneMinus(K.hot) : float(1); // (not in water that scalds)
+      bed.mulAssign(K.sea ? mix(float(1), 0.8, smoothstep(0, 0.4, deep)) : mix(vec3(1), mix(vec3(0.68, 0.62, 0.53), vec3(0.5), smoothstep(0, 0.6, deep)), silt));
       // so a pale boulder does not shine up out of deep water
-      if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8)));
+      if (!K.sea) bed.assign(mix(bed, min(bed, sky.key.mul(max(sky.sunDir.y, 0)).add(sky.clear(vec3(0.01, 1, 0)).mul(2.2)).div(Math.PI).mul(vec3(0.060, 0.056, 0.036))), smoothstep(0.25, 1.4, deep).mul(0.8).mul(silt)));
       // light gathered by the ripples plays on a shallow bed
       const near = oneMinus(smoothstep(35, 110, dist)).toVar(), cg = { x: dFdx(P.xz).toVar(), y: dFdy(P.xz).toVar() };
       If(near.greaterThan(0).and(deep.lessThan(7)), () => {
@@ -867,14 +888,15 @@ out.assign(vec3(e.at, 1));
       const H = normalize(V.add(sky.sunDir)), s2 = rough.mul(0.5).add(0.00006).toVar(), at = vec2(H.x, H.z).div(max(H.y, 0.05)).negate().sub(slope).toVar();
       const bell = (v: N) => exp(dot(at, at).div(v.mul(-2))).div(v.mul(Math.PI * 2));
       // Water has more steep little faces than a bell curve gives it (Cox and Munk found so at sea, and a current's boils and seams throw up more): few, so
-      // near by they are single sparks that come and go, and far off a silver sheen well outside the sun's own path.
+      // near by they are single sparks that come and go, and far off a silver sheen well outside the sun's own path. (From the rim of a canyon a pixel holds
+      // a square foot of river and many faces: drawn as sparks there they lay on it like stars.)
       const steep = s2.mul(brisk.mul(2.5).add(3.5)).add(brisk.mul(0.031)).add(0.004).toVar(), a1 = length(gx).toVar(), a2 = length(gy).toVar(), size = exp2(floor(log2(mix(min(a1, a2), max(a1, a2), 0.5).max(0.03)).add(1))), cell = floor(P.xz.div(size)).toVar();
       const luck = fract(sin(dot(cell, vec2(12.9898, 78.233)).mod(6.2831853)).mul(43758.5453).add(this.clock.mul(1.7)));
-      const veil = smoothstep(0.35, 0.8, sky.cover), all = bell(steep).mul(brisk.mul(0.4).add(0.2)).mul(oneMinus(veil.mul(0.4))).toVar(), // (through thin cloud the sun is a broad pale patch, and gives a sheen and hardly a spark)
+      const leans = length(vec2(H.x, H.z)).div(max(H.y, 0.05)), veil = smoothstep(0.35, 0.8, sky.cover), all = bell(steep).mul(smoothstep(0.8, 0.35, leans)) /* (no ripple is so steep that it flashes at whoever has the sun behind him) */.mul(brisk.mul(0.4).add(0.2)).mul(oneMinus(veil.mul(0.4))).toVar(), // (through thin cloud the sun is a broad pale patch, and gives a sheen and hardly a spark)
         gleam = pow(max(H.y, 0.3), 4).mul(max(V.y, 0.03)).div(max(float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98)), 0.02)).mul(10).toVar();
       // a few whole points as bright as the sun makes them, crowded along the lines where the current wells up, and between them a bloom of those too small and quick to tell apart
       const odds = all.mul(mix(float(1), stir.mul(stir), 0.7)).mul(2).div(gleam).min(0.85), spark = select(luck.lessThan(odds), gleam, float(0));
-      const facing = bell(s2).add(mix(all.mul(mix(float(1), stir, 0.35)), spark, brisk.mul(0.9).mul(smoothstep(3.5, 0.6, a2.max(a1)).mul(0.75).add(0.25)).mul(oneMinus(veil.mul(0.75)))));
+      const facing = bell(s2).add(mix(all.mul(mix(float(1), stir, 0.35)), spark, brisk.mul(0.9).mul(smoothstep(0.7, 0.12, a2.max(a1)).mul(0.75).add(0.25)).mul(oneMinus(veil.mul(0.75)))));
       const fh = float(0.02).add(pow(oneMinus(clamp(dot(H, V), 0, 1)), 5).mul(0.98));
       // unless a hill, or what the mirror shows just there, stands before the sun
       const clear = oneMinus(max(this.landAt(sky.sunDir, 0), hit.z.mul(smoothstep(0.94, 0.99, dot(R, sky.sunDir)))));
@@ -903,6 +925,12 @@ out.assign(vec3(e.at, 1));
   /** `plain` draws it as a flat colour, for a camera that only wants to know what is where. */
   update(camera: THREE.PerspectiveCamera, plain = false): void {
     if (this.falls) { this.falls.group.visible = !plain; this.falls.update(this.hold ?? performance.now() / 1000); this.falls.phase.value = this.phase.value; }
+    if (this.springs) {
+      const air = this.sky.outside;
+      this.springs.group.visible = !plain;
+      if (!plain) this.springs.update(camera.position, this.hold ?? performance.now() / 1000, air.warm, air.damp);
+      this.springs.phase.value = this.phase.value;
+    }
     if (!this.meshes.length) return;
     if (this.wedges.length && !plain) {
       const { view, clip, box, at } = this.seen;
@@ -956,8 +984,10 @@ out.assign(vec3(e.at, 1));
   /** The mirror's picture, just before the frame's own. */
   reflect(scene: THREE.Scene, height: number, sky: THREE.Object3D[], way: unknown): void {
     this.falls?.mirror(true);
+    if (this.springs) this.springs.group.visible = false; // (its depth is the frame's own, which the mirror hasn't got)
     this.glass.draw(scene, [...this.meshes.map((m) => m.mesh), ...sky], height, this.haze, way);
     this.falls?.mirror(false);
+    if (this.springs) this.springs.group.visible = true;
   }
   private readonly haze = new THREE.Color(0, 0, 0);
 

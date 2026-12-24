@@ -38,9 +38,10 @@ import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, paneGlow, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, company, eyes, kept } from './doings-site';
+import { Site, arrival, company, eyes, kept, passing } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
+import { scalding } from './springs';
 import { stoops } from './stoops';
 import { outIn, type Weather } from './folk';
 
@@ -161,7 +162,7 @@ export class Street {
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
-    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), walks = new Walks(plan, (x, z) => water?.near0?.wet(x, z) ?? false, lift);
+    const plan = (s.plan = new Plan(doc.rings[0], buildings, doc.decks)), roads = new Roads(doc, plan), steps = stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift);
     await breath();
     await inSpells(walks.find(doc, roads, terrain, steps));
     roads.lay();
@@ -182,7 +183,7 @@ export class Street {
     s.quiet = s.quiets[0] ?? null; // where it opens
     s.eyes = eyes(doc);
     const off = kept(doc);
-    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, company(doc), doc.folk?.crush ? 11000 : undefined); };
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, company(doc), doc.folk?.crush ? 11000 : undefined, passing(doc)); };
     s.start();
     await breath();
     if (rails) {
@@ -260,7 +261,7 @@ export class Street {
     await inSpells(f.place(trunks, slots, rows, bikes, hired.list));
     s.group.add(f.group);
     await breath();
-    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05);
+    s.trams?.hang(f.glow, (x, z) => plan.solid(x, z), (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
     if (s.people) {
       s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...(doc.inTheWay ?? [])], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
       s.among();
@@ -386,7 +387,7 @@ export class Street {
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
-    this.walkers.fresh = !this.rider && this.eyes.some((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
+    this.walkers.fresh = (!this.rider && this.eyes.find((v) => Math.hypot(v.x - x, v.z - z) < 1.5)) || null;
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();

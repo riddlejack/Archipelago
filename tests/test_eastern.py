@@ -112,8 +112,17 @@ def test_an_outline_of_stone_alone_is_a_terrace_in_steps_with_stairs():
     kin, f = landmarks.look("temple", p, "china", g.area, 7, "CN", 39.9)
     P = build_one(Job(g, 0.0, 0.0, 9.0, 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0]
     assert 9 < P[:, 1].max() < 11
-    foot = P[(P[:, 2] > 57) & (np.abs(P[:, 0]) < 4.1)]
-    assert len(foot) and foot[:, 1].max() < .1  # the stairs come down to the court
+    foot = P[(P[:, 2] > 55.5) & (np.abs(P[:, 0]) < 4.1)]
+    assert len(foot) and foot[:, 1].min() < .01  # the stairs come down to the court
+
+
+def test_a_stair_over_three_steps_is_three_flights_with_landings():
+    from photocopy import terrace
+    steps = [(3.0, shapely.box(-50, -50, 50, 50)), (6.0, shapely.box(-45, -45, 45, 41)), (9.0, shapely.box(-40, -40, 40, 33))]
+    f = terrace.flights(shapely.box(-4.5, 32, 4.5, 63), steps, 9.0)
+    assert [(low, high) for *_, low, high in f] == [(0, 3.0), (3.0, 6.0), (6.0, 9.0)]
+    for (foot, head, half, _, _), z in zip(f, (50, 41, 33)):
+        assert half == 4.5 and abs(head[1] - z) < .5 and 5.5 < foot[1] - head[1] < 6.5 and abs(foot[0]) < 1e-6
 
 
 def test_a_great_hall_by_itself_in_its_cloister_is_one_too():
@@ -122,3 +131,27 @@ def test_a_great_hall_by_itself_in_its_cloister_is_one_too():
            ({"name": "東大寺学園幼稚園", "class": "kindergarten", "subtype": "education"}, shapely.box(200, 0, 240, 30), True)]
     got = eastern.halls("JP", raw)
     assert list(got) == [0] and got[0]["great"] and got[0]["height"] == 48.7
+
+
+def test_the_ground_of_a_palace_is_laid_with_gray_bricks():
+    """The Forbidden City: its courts came out in the red paving stones of a new Chinese street."""
+    from types import SimpleNamespace as NS
+
+    from photocopy import paving
+    raw = _court(["太和殿", "中和殿", "保和殿", "太和门", "乾清宫", "交泰殿"], 45.0)
+    near = {"building": [NS(props={k: v for k, v in p.items() if k != "name"}, geom=g, name=p.get("name")) for p, g, *_ in raw]}
+    w = NS(place={"cc": "CN"}, data={"near": near}, note=lambda *a: None)
+    c = raw[2][1].centroid
+    pick, tint, _ = paving._stone(w)
+    assert pick(c.buffer(5)) == paving.BLOCKS and tint(paving.BLOCKS, c.x, c.y) == paving.OLD_BRICK
+    assert tint(paving.BLOCKS, c.x + 3000, c.y) != paving.OLD_BRICK
+    w.place, w.data = {"cc": "FR"}, {"near": near}
+    assert eastern.court(w) is None
+
+
+def test_the_walls_of_a_japanese_castle_go_on_from_turret_to_turret():
+    w = _world("JP")
+    raw = [({"id": "k", "name": "姫路城", "height": 46.4}, shapely.box(-16, -12, 16, 12), True)]
+    raw += [({"id": f"t{i}", "name": f"{c}の渡櫓"}, shapely.box(60 + 75 * i, 0, 90 + 75 * i, 6), True) for i, c in enumerate("イロハニホ")]
+    raw += [({"id": "s", "name": "ヘの渡櫓"}, shapely.box(60, 900, 90, 906), True), ({"id": "h"}, shapely.box(400, 30, 412, 42), True)]
+    assert eastern.mark(w, raw) == 6 and "eastern" not in raw[-1][0] and "eastern" not in raw[-2][0]

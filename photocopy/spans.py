@@ -335,13 +335,50 @@ def _curve(b, u0, u1, thick, flat=None):
     return m + x, y, crown - rise, R
 
 
+def _braced(M, b, u0, u1, tops) -> int:
+    """Arches between two tall piers of masonry, below the one that carries the deck: a pier more than some three spans high would buckle, so the old
+    builders held each to the next half way up (Morlaix, Chaumont, the Pont du Gard). The rows run level from bank to bank: `tops` is how high each
+    of them reaches. Returns how many there are here."""
+    from .greats import quad
+    h, low, made = (u1 - u0) / 2, max(float(b.ground(u0)), float(b.ground(u1))), 0
+    s = u0 + h - h * np.cos(np.linspace(0, math.pi, 17))
+    up, ring = h * np.sin(np.linspace(0, math.pi, 17)), .5 + .03 * h
+    for top in tops:
+        y = top - h - ring - .5  # where it springs
+        if y < low:  # the bank is there
+            continue
+        made += 1
+        for side in (1, -1):
+            v = lambda q, more=0.0: side * (b.wide(q) - .12 + more)
+            stand(M, b, s, v, y + up, np.full(17, top), BLANK, side)
+            n = b.at(u0 + h, side) - b.at(u0 + h)
+            for i in range(16):
+                (a, c), out = (i, i + 1), ring / h
+                pts = [(s[a], y + up[a]), (s[c], y + up[c]), (s[c] + (s[c] - u0 - h) * out, y + up[c] * (1 + out)), (s[a] + (s[a] - u0 - h) * out, y + up[a] * (1 + out))]
+                quad(M, [(lambda p, g: (p[0], g, p[1]))(b.at(q, v(q, .06)), g) for q, g in pts], (n[0], 0, n[1]), TRIM)
+        l, r = b.at(s, -b.wide(s) + .06), b.at(s, b.wide(s) - .06)
+        d = b.at(u1) - b.at(u0)
+        d = d / max(np.hypot(*d), 1e-6)
+        P = np.stack([np.column_stack([q[:, 0], y + up, q[:, 1]]) for q in (l, r)], 1)
+        N = np.repeat(np.column_stack([-(s - u0 - h) / h * d[0], -up / h, -(s - u0 - h) / h * d[1]])[:, None], 2, 1)
+        o.sheet(M, P, N, BLANK)
+        a, c = (0, -1)
+        quad(M, [(l[a][0], top, l[a][1]), (r[a][0], top, r[a][1]), (r[c][0], top, r[c][1]), (l[c][0], top, l[c][1])], (0, 1, 0), TRIM)
+    return made
+
+
 def arch(M, b, where, rng):
     """Masonry: barrels springing from piers, a ring of cut stones, a cornice and a parapet."""
     s0, s1 = _abutments(b)
-    usual = b.more.get("span") or float(np.clip(5.2 * np.median((b.y - b.low)[(b.s > s0) & (b.s < s1)]), 9, 32))
+    drop = np.median((b.y - b.low)[(b.s > s0) & (b.s < s1)])
+    usual = b.more.get("span") or float(np.clip(5.2 * drop, 9, 32))
+    if "aqueduct" in str(b.tags.get("bridge", b.tags.get("class", ""))) and where in ("iberia", "italy", "france", "greece", "levant", "balkans"):
+        usual = min(usual, max(5.0, .22 * drop))  # Rome's stand close, on slender piers: Segovia's 5 m apart and 28 high
     spans, pier = _spans(b, s0, s1, usual)
     lip = .34
     _banks(M, b, s0, s1, lip)
+    level, bottom, wide = min(_curve(b, u0, u1, depth(b))[2] for u0, u1 in spans), float(b.low.min()), float(np.median([z - a for a, z in spans]))
+    rows = min(3, int((level - bottom) / (2.3 * wide))) if len(spans) > 1 else 0
     for i, (u0, u1) in enumerate(spans):
         s, y, spring, R = _curve(b, u0, u1, depth(b))
         c = np.array([(u0 + u1) / 2, y.max() - R])
@@ -371,6 +408,7 @@ def arch(M, b, where, rng):
         for q, flip in ((u0, True), (u1, False)):
             l, r = b.at(q, -b.wide(q)), b.at(q, b.wide(q))
             M.upright(*((r, l) if flip else (l, r)), _bed(b, q), spring, spring, BLANK)
+        _braced(M, b, u0, u1, [bottom + (level - bottom) * (k + 1) / (rows + 1) + .33 * wide + 1 for k in range(rows)])
         if i:
             m = (spans[i - 1][1] + u0) / 2
             _pier(M, b, m, pier, spring, lip, rng)
@@ -1184,7 +1222,7 @@ def raise_all(w) -> None:
         (greats.MAKE.get(b.more.get("build")) or MAKE[b.kind])(M, b, where, rng)
         meets.clear(M, b)
         out.join(M)
-    from . import elevated, fences, harbour, skyline, things
+    from . import elevated, fences, greatwall, harbour, necropolis, skyline, standing, things
     elevated.stand(w, out)
     skyline.stand(w, out)
     harbour.moor(w)
@@ -1192,6 +1230,9 @@ def raise_all(w) -> None:
     fences.stand(w, out)
     if stood := things.stand(w, out):
         w.note("things told in parts", "surveyed", "whoever looked", ", ".join(dict.fromkeys(stood)))
+    necropolis.stand(w, out)
+    standing.stand(w, out)
+    greatwall.stand(w, out)
     w.data["spans"] = K.pack(out)
     if w.data["spans"] and any(s in (K.ROCK, K.STONE, K.RUBBLE) for s in np.unique(w.data["spans"].get("stuff", ()))):
         w.data["quarry"] = list(QUARRY.get("indiana" if (w.place.get("region") or w.place.get("state")) in LIMESTONE else where, ("cornish-granite", "granite-ashlar")))

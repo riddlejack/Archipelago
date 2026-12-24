@@ -20,7 +20,7 @@ const REACH = 250;
 /** metres the eye may go before everybody is gone through again, and faster than which nobody goes */
 const SLACK = 12, FAST = 10;
 /** What share of those who do this go on with it in the rain; of all else a tenth. Who goes away does so where nobody sees it (`rain`). */
-const STAY: Partial<Record<Doing, number>> = { guard: 1, stall: 0.8, market: 0.6, queue: 0.75, wait: 0.6, cafe: 0, look: 0.35, talk: 0.25, stroll: 0.35, promenade: 0.25, photo: 0.3, football: 0.4, jog: 0.5, hike: 0.5, climb: 0.3, cycle: 0.4, ride: 0.6, fish: 0.6, surf: 1, pray: 0.6, camp: 0.3, farm: 0.6, herd: 1, ski: 1, skate: 0.5, dig: 0.5, bench: 0.04, sit: 0.04, play: 0.05, picnic: 0, sunbathe: 0, swim: 0.15, wade: 0.05, perform: 0.1 };
+const STAY: Partial<Record<Doing, number>> = { steps: 0.12, guard: 1, stall: 0.8, market: 0.6, queue: 0.75, wait: 0.6, cafe: 0, look: 0.35, talk: 0.25, stroll: 0.35, promenade: 0.25, photo: 0.3, football: 0.4, jog: 0.5, hike: 0.5, climb: 0.3, cycle: 0.4, ride: 0.6, fish: 0.6, surf: 1, pray: 0.6, camp: 0.3, farm: 0.6, herd: 1, ski: 1, skate: 0.5, dig: 0.5, bench: 0.04, sit: 0.04, play: 0.05, picnic: 0, sunbathe: 0, swim: 0.15, wade: 0.05, perform: 0.1 };
 
 export interface Kept { party: Party; /** the spot they are of, and they are there once more than so many of its people are */ of: Crew; nth: number; here: boolean; /** out at this hour if it is dry; away when it rains, and whether they are now */ due: boolean; /** how much rain it takes to send them in: they go if this is no less than their spot's `stay` */ nerve: number; gone: boolean; /** there only while it rains */ dry?: boolean; /** how far off they are, less how far they spread */ d: number; /** a luck of their own, for who is drawn of a crowd too large for it */ luck: number; /** how high the ground is where they stay */ y: number; /** seconds before which they cannot have come into reach */ until: number }
 
@@ -55,7 +55,7 @@ export class Doings {
     this.now = hour;
     this.ctx = { site, people, things: this.things, folk, cc, sun };
     // whoever needs a particular place comes first, and those who go about step round them
-    const rank = (d: string): number => (/^(bench|guard|photo)$/.test(d) ? 0 : /^(football|basketball|tennis|market)$/.test(d) ? 1 : /^(stroll|play|swim|wade|paddle|surf|hike|jog|cycle|ride|promenade|climb|row|ski|skate)$/.test(d) ? 3 : 2);
+    const rank = (d: string): number => (/^(bench|guard|photo|steps)$/.test(d) ? 0 : /^(football|basketball|tennis|market)$/.test(d) ? 1 : /^(stroll|play|swim|wade|paddle|surf|hike|jog|cycle|ride|promenade|climb|row|ski|skate)$/.test(d) ? 3 : 2);
     folk.spots.map((spot, i) => ({ spot, i })).sort((a, b) => rank(a.spot.do) - rank(b.spot.do) || a.i - b.i).forEach(({ spot, i }) => {
       const table = folk.hours[spot.hours] ?? folk.hours.street;
       if (!table) return;
@@ -135,7 +135,7 @@ export class Doings {
   private watched(k: Kept, camera: THREE.PerspectiveCamera, time: number): boolean {
     const p = k.party, e = camera.position, zoom = Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360), d = Math.hypot(p.x - e.x, p.z - e.z) - p.r;
     if (d > REACH * zoom || (d > 60 * zoom && hash(Math.floor(time), k.nth * 977) < 0.12)) return false;
-    this.ball.center.set(p.x, this.site.height(p.x, p.z), p.z); this.ball.radius = p.r + 3;
+    this.ball.center.set(p.x, p.y ?? this.site.height(p.x, p.z), p.z); this.ball.radius = p.r + 3;
     return d < 4 || this.frustum.intersectsSphere(this.ball);
   }
 
@@ -185,7 +185,7 @@ export class Doings {
       const d = Math.sqrt(q) - p.r;
       // out of view and too far off for a shadow to reach in
       if (d > 40) {
-        if (p.find || k.y !== k.y) k.y = this.site.height(p.x, p.z);
+        if (p.find || k.y !== k.y) k.y = p.y ?? this.site.height(p.x, p.z);
         this.ball.center.set(p.x, k.y, p.z); this.ball.radius = p.r + 3;
         if (!this.frustum.intersectsSphere(this.ball)) continue;
       }

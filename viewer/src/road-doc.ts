@@ -14,7 +14,7 @@ export interface RoadLook {
   crossing: [string, number, number, number]; crossing_share: number; stop_line_width: number; give_way: string; arrows_share: number; words: string[];
   parking_marks: string; kerb_paint: [string, string, number][];
   tar: RGB; tar_new: RGB; chip: number; smooth: number; patched: number; sealed_cracks: number; cracked: number; concrete: number; seams: boolean;
-  shoulder_open: string; shoulder_width: number; soil: RGB;
+  shoulder_open: string; shoulder_width: number; soil: RGB; unpaved_share?: number;
   posts: RoadPost[]; rail: string; chevron: [string, string];
   poles: { material: string; height: number; arms: number; notes: string }; wires: number; wires_at: string;
   signs: {

@@ -18,7 +18,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             as on the platform of a tomb (lay a patch of stone there too, so that they know it for pavement)
     round   a turned thing: `line` [[radius, height], ...] from the bottom up, round `at` [x, z]; `sweep` for a part of the round, `lobes` and `deep` for flutes
     dome    `wide` across and `tall`, on `at` [x, y, z]; "shape": round, pointed or onion
-    column  `wide` at the foot, `tall`, with a base and a capital: "order" doric or corinthian
+    column  `wide` at the foot, `tall`, with a base and a capital: "order" doric, ionic or corinthian
     roof    over `size` [across, deep] at `at`, `tall` to the ridge, which runs across; `hip` 0 (gables) to 1 (a pyramid or a full hip), `eave` how far it hangs over;
             `sag` 0 to 1 hollows its slopes and `lift` turns its corners up by so many metres, as on a temple or a Chinese gate
     loft    a skin drawn over `rings` [[height, across, deep, x, z], ...] from the bottom up, each round, square or a `plan` [[x, z], ...] of its own from -1 to 1: a
@@ -62,8 +62,16 @@ the colours of the glass and of the bands. Stone towers of the twenties have pie
     statue  a robed figure `tall` high on a low block, the middle of its foot on `at` [x, y, z], one of the library's: `which`;
             or "shows": "lion", "dog" or "rider", on a plinth of its own. It looks to the front, `turn` turns it
     ground  makes no stone but shapes the land: inside the outline `line` it lies `foot` above the ground at `at`, by `soft` metres of slope at its edge.
-            `only` "up" or "down" leaves alone what is higher or lower already, `wild` makes it uneven by so many metres, as natural rock is. For a terrace,
+            `only` "up" or "down" leaves alone what is higher or lower already, `wild` makes its edge wander by so many metres, as natural rock does, `rough` raises
+            ledges and hollows of so many metres on it, "within": true keeps it inside the first `ground` of the same thing. For a terrace,
             a court cut into a hill, a gorge the survey was too coarse to see. Cliffs, roads and water follow the shaped ground
+
+    teocalli  a stepped temple pyramid of Mexico or Guatemala: `size` [across, deep] at its foot, `tall` to the platform, `top` [across, deep] of that, so many `tiers`, each with
+            `panels` sunk in its longest face; `stairs` {"sides": ["front", ...], "wide", "rail", "out", "heads"}; `ruined` {"back": .8} for a side nobody rebuilt: teocalli.py
+    theatre   a Greek or Roman one: `inner` radius of its floor, `rows` of seats of `rise` and `deep`, `sweep` in degrees, `wedges` [below, above] the `walk`th row, `wall` round the back, `ruined`: theatre.py
+    altar, roundhall   the round marble terraces and round halls of Beijing, with their stairs, balustrades and glazed roofs one over another: heaven.py
+    stones  the standing stones that the map has there, one by one: `heights` [[x, z, tall], ...] says of the one at that spot how high it is, or
+            [x, z, tall, uprights, thick] of so many that carry lintels so thick, their tops at `tall`. It makes no stone the map does not have: standing.py
 
 Whole kinds of building that stand in many places have words of their own:
 
@@ -72,11 +80,24 @@ Whole kinds of building that stand in many places have words of their own:
     podium, gallery, prasat, stair, naga    platform, vaulted gallery, lotus tower, steep stair and snake railing of the Khmer: khmer.py
     slot    the two walls of a cleft that water has smoothed, along the way `line` [[x, z], ...] through it, `wide` at its floor (one number, or one for each point) and `tall`:
             slot.py. `waves` how deep its hollows are (1), `lean` how far it closes towards the sky, `side` left or right for one wall alone; cut the land wider with `ground`
+    pyramid  of cut stone in level courses as it stands today: `size` [across, deep] at its foot, `tall` as it was built, `now` how high it still is, `course` [the lowest's height,
+            the others']. `casing` where its smooth outside still holds: [{"from": metres up, "to": metres up, "colour": .., "proud": how far before the steps, "torn": how ragged}].
+            `gash` a hole in one side, `rubble` 0 to 1 the bank of fallen blocks round its foot, `rough` 1, `steps` 6 for one built in stages. pyramid.py
+    sphinx   a lion with a king's head, lying down, `tall` to the crown and 3.9 times as long, looking to the front; `worn` 1 as the wind has left Giza's (0 for one of an avenue),
+            `head` and `clad` the colours of its head and of the small stones round its lower half. sphinx.py
+    mastaba  a tomb of the Nile: a bench of rough stone `size` [across, deep] and `tall`, its sides leaning in, its top worn. The map's own in Egypt become these by themselves. necropolis.py
+    peristyle  a Greek temple of the Doric order, standing or in ruins: `size` [across, deep] of its floor, `columns` [in front, along a side], how `wide` one is at its foot and how `tall`
+            with its capital; `steps` [how many, height, depth]. What stands is told for front, right, back and left, from left to right: "stands": {"left": "WWW6300WW"} (W whole, 6 six tenths,
+            0 gone), "load": {"left": "33210003"} what lies over each gap (1 the beam, 2 and the frieze, 3 and the cornice), "gable": {"front": [0.2, 0.1]} how much of it holds from
+            either end. `worn` 1, `new` how many stones are new and white, `which` another throw of the dice. hellas.py
+    colonnade  one row of such columns `from` [x, z] `to` [x, z] on `foot`, its front to the right of that way, with `stands` and `load`
+    oldwall  a wall of long squared blocks `from` [x, z] `to` [x, z], `thick`, its top come down in steps: `tops` [height, ...] from end to end, `course` the height of a block
+    caryatid  a long-robed woman of stone, `tall`, who carries a roof on her head, as on the Erechtheion's porch; `knee` left or right is the one she bends: hellas.py
     truss, girder, arch    the open ironwork of towers, masts, piers and station halls: shafts, flat webs and rings with fans in them: ironwork.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
 cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat), "lit" (glass or paper with lamps behind it: its own colour by day, and it shines after sunset) and "soil" (dug earth or bark in a bed; its colour
-is that of the earth).
+is that of the earth). A `skin` or a `slot` of "cliff" is no built thing: it joins the cliffs there, and has their stone, blocks and beds (livingrock.py).
 """
 
 from __future__ import annotations
@@ -94,25 +115,32 @@ import shapely
 from scipy import ndimage
 
 from . import arena
+from . import hellas
+from . import standing
 from . import ironwork
 from . import khmer
+from . import pyramid
 from . import slot
+from . import sphinx
+from . import heaven, teocalli, theatre
 from . import kit as K
+from . import livingrock
 from . import mughal
+from . import necropolis
 from . import ornament as o
 from . import paifang
 from . import towers
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL, "lit": K.LIT}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL, "lit": K.LIT, "cliff": K.ROCK}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0, K.LICHEN: .55}
 UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K.LIT)
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
-BARE = ("ground", "car", "bulbs")  # parts of no stuff, that make no stone
+BARE = ("ground", "car", "bulbs", "stones")  # parts of no stuff, that make no stone
 PARKED, STRUNG = 1400, 24_000  # cars and lamps on strings to a world, as told by its things
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since; endless where it is only listed
 SHOWS = {"faces": 6}  # what a screen may show: the shape of board in screens.ts that shows it
@@ -260,7 +288,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "prism": ({"line": plan, "tall": tall}, {"foot": up, "top": number(0, 3), "walked": among(True, False)}),
         "round": ({"line": line(several(number(0, WIDE), up), 2, 60)}, {"at": at2, "sweep": number(5, 360), "lobes": number(3, 96, True), "deep": number(0, .5)}),
         "dome": ({"wide": size(), "tall": tall}, {"at": at3, "shape": among("round", "pointed", "onion")}),
-        "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "corinthian")}),
+        "column": ({"wide": size(12), "tall": tall}, {"at": at3, "order": among("doric", "ionic", "corinthian")}),
         "roof": ({"size": several(size(), size()), "tall": tall}, {"at": at3, "hip": number(0, 1), "eave": number(0, 6), "sag": number(0, 1), "lift": number(0, 6)}),
         "loft": ({"rings": rings}, {"plan": form}),
         "skin": ({"grid": grid}, {"closed": yes, "smooth": number(1, 8, True), "thick": number(.01, 5)}),
@@ -279,11 +307,17 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "saying": ({"says": among(*SAYINGS), "tall": size(6), "at": at3}, {}),
         "bar": ({"from": at3, "to": at3, "wide": size(30)}, {"deep": size(30), "sort": among(*SORTS)}),
         "amphitheatre": arena.words(number, several, among, colour, size),
-        "ground": ({"line": plan, "foot": number(-120, 160)}, {"soft": number(0, 80), "wild": number(0, 30), "only": among("up", "down")}),
+        "ground": ({"line": plan, "foot": number(-120, 160)}, {"soft": number(0, 80), "wild": number(0, 30), "rough": number(0, 3), "within": among(True, False), "only": among("up", "down")}),
         **mughal.words(number, several, among, colour, size),
         **khmer.words(number, several, among, colour, size, plan),
         **ironwork.words(number, several, among, colour, size),
         **slot.words(number, several, among, colour, size),
+        **pyramid.words(number, several, among, colour, size),
+        **sphinx.words(number, several, among, colour, size),
+        **hellas.words(number, several, among, colour, size),
+        **teocalli.words(number, several, among, colour, size), **theatre.words(number, several, among, colour, size), **heaven.words(number, several, among, colour, size),
+        **standing.words(number, several, among, colour, size),
+        **necropolis.words(number, several, among, colour, size),
         "statue": ({"tall": size(60)}, {"at": at3, "which": number(0, 99, True), "shows": among("saint", "lion", "dog", "rider")}),
         "letters": ({"says": says, "tall": size(30)}, {"at": at3, "wide": size(5), "deep": size(5), "down": yes}),
     }
@@ -388,7 +422,8 @@ def check(parts) -> list[dict]:
 
 def most(parts: list[dict]) -> int:
     """The triangles a thing may come to: a whole building told in one word may have more."""
-    return arena.MOST if any(p["is"] == "amphitheatre" for p in parts) else PIECES
+    whole = {p["is"] for p in parts}
+    return arena.MOST if "amphitheatre" in whole else heaven.MOST if "roundhall" in whole else PIECES
 
 
 def measured(parts: list[dict]) -> tuple[int, tuple | None, float]:
@@ -537,8 +572,8 @@ def _loft(M, p: dict) -> None:
             M.level([(q[0], q[2]) for q in P[i]], float(R[i, 0]), BLANK, up=over)
 
 
-def _sheet(M, p: dict) -> None:
-    """A smooth sheet through a grid of points. Its normals are the curve's own, and run on over the seam and over a tip."""
+def sheet(p: dict) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """A smooth sheet through a grid of points, those normals, and how far along and across it each point lies. The normals are the curve's own, and run on over the seam and over a tip."""
     from scipy.interpolate import CubicSpline
     G, k, closed = np.array(p["grid"], float), int(p.get("smooth", 4)), bool(p.get("closed"))
     if closed:
@@ -558,7 +593,12 @@ def _sheet(M, p: dict) -> None:
             N[i] = q / max(np.linalg.norm(q), 1e-9)
     far = np.linalg.norm(np.diff(P, axis=1), axis=2).sum(1).argmax()
     U = np.stack(np.broadcast_arrays(np.concatenate([[0], np.linalg.norm(np.diff(P[far], axis=0), axis=1).cumsum()])[None], np.concatenate([[0], np.linalg.norm(np.diff(P.mean(1), axis=0), axis=1).cumsum()])[:, None]), 2)
-    if closed:
+    return P, N, U
+
+
+def _sheet(M, p: dict) -> None:
+    P, N, U = sheet(p)
+    if p.get("closed"):
         if float((N * (P - P.mean(1, keepdims=True))).sum()) < 0:
             P, N, U = P[:, ::-1], -N[:, ::-1], U[:, ::-1]
         o.sheet(M, P, N, BLANK, U)
@@ -863,6 +903,20 @@ def _part(p: dict, plain: bool = False) -> K.Kit:
         own = khmer.build(M, p)
     elif s == "slot":
         own = slot.build(M, p)
+    elif s == "pyramid":
+        own = pyramid.build(M, p)
+    elif s == "sphinx":
+        own = sphinx.build(M, p)
+    elif s in ("altar", "roundhall"):
+        own = (heaven.altar if s == "altar" else heaven.hall)(M, p)
+    elif s == "theatre":
+        own = theatre.build(M, p)
+    elif s == "teocalli":
+        own = teocalli.build(M, p)
+    elif s == "mastaba":
+        own = necropolis.build(M, p)
+    elif s in ("peristyle", "colonnade", "oldwall", "caryatid"):
+        own = hellas.build(M, p)
     elif s in ironwork.WORDS:
         own = ironwork.build(M, p)
     elif s == "screen":  # its dark back; screens.ts puts the light on it (`screens`)
@@ -1046,13 +1100,15 @@ def lands(w) -> None:
     from .earth import No
     g, shaped = w.grids[0], []
     for i, t in enumerate(said(w)):
+        first = None
         for p in t["parts"] if isinstance(t.get("parts"), list) else []:
             try:
                 if p["is"] == "ground" and check([p, {"is": "block", "of": "stone", "colour": "#888888", "size": [1, 1, 1]}]):
                     x, z = _spot(w, t)
                     if g.contains(x, z, 0):
                         line = shapely.Polygon([(x + a, z + b) for a, b in (_turned(*q, float(t.get("turn", 0))) for q in p["line"])])
-                        _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i)
+                        _level(w, g, line, _base(w, x, z) + float(p["foot"]), float(p.get("soft", 3)), float(p.get("wild", 0)), p.get("only"), i, rough=float(p.get("rough", 0)), within=first if p.get("within") else None)
+                        first = first or line
                         if float(p.get("soft", 3)) <= 1 and not p.get("wild"):
                             w.data.setdefault("cut", []).append(line)  # no edge of nature's: the rock beside it was cut too
                         shaped.append(str(t["thing"]))
@@ -1437,7 +1493,7 @@ def treads(w, n: int = 2048) -> np.ndarray | None:
     return np.round(over * 500).astype(np.uint8)
 
 
-def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None = None, seed: int = 0) -> None:
+def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None = None, seed: int = 0, r: int = 0, rough: float = 0, within=None) -> None:
     """The land brought to one height inside an outline, and led back to its own within `soft` metres round it: a garden, a terrace, or a gorge
     that the survey is too coarse to know. Its edge wanders by up to `wild` metres, as rock does; `only` up fills and never digs, down the reverse."""
     from . import surface
@@ -1451,9 +1507,19 @@ def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None 
         away = away + np.clip(sway * wild * .5, -wild, wild)
     k = np.clip(1 - away / max(soft, g.cell), 0, 1)
     k = k * k * (3 - 2 * k)
-    h = w.ground[0]
+    if within is not None:
+        k = k * (surface.rasterize([(within, 1)], g) > 0)
+    h = w.ground[r]
+    if rough:  # bare limestone: humps, and shelves that break off along their beds
+        rng, lay = np.random.default_rng(seed + 29), 0
+        for size, much in ((17, .5), (6, .3), (2.4, .2)):
+            n = ndimage.gaussian_filter(rng.standard_normal(h.shape), max(size / g.cell / 2.4, .5))
+            lay = lay + much * n / max(float(n.std()), 1e-9)
+        step = lay * 2.2
+        shelf = np.clip((step - np.floor(step)) * 3 - 1, 0, 1)
+        y = y + rough * np.clip(.35 * lay + .65 * (np.floor(step) + shelf * shelf * (3 - 2 * shelf)) / 2.2, -1.6, 1.6) * .5
     new = h * (1 - k) + y * k
-    w.ground[0] = (np.maximum(h, new) if only == "up" else np.minimum(h, new) if only == "down" else new).astype(h.dtype)
+    w.ground[r] = (np.maximum(h, new) if only == "up" else np.minimum(h, new) if only == "down" else new).astype(h.dtype)
 
 
 def docks(w) -> None:
@@ -1819,7 +1885,7 @@ def stand(w, out: K.Kit) -> list[str]:
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
             turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
-            told = [p for p in parts if not _grown(w, x, z, p)]
+            told = [p for p in parts if not _grown(w, x, z, p) and not (w.data.get("livingrock") and livingrock.its(p))]
             M = moved(make(told, _away(w, x, z)), turn, spot) if told else K.Kit()
             out.join(M)
             if w.grids[0].contains(x, z, 0):

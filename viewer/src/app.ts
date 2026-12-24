@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { landAbout } from './rock-light';
+import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
@@ -168,6 +169,16 @@ export class App {
     const doc = (this.doc = await this.src.json<WorldDoc>('world.json'));
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     this.src.ahead(files(doc));
+    // (a draft hands itself over while its first views are still being chosen: what follows here down to the plants asks for none of them, nor for the hour
+    // or who is about, and `later` is there before anything that does)
+    const more = !!doc.more, later = !more ? Promise.resolve() : this.src.rest!.then((all) => {
+      const was = doc as unknown as Record<string, unknown>;
+      for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v;
+      delete doc.more;
+      document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
+      this.src.ahead(files(doc));
+    });
+    later.catch(() => undefined); // (whoever awaits it below hears of it)
     const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? Weather.load(doc, this.src, then).catch(() => null) : null;
     const column = this.q.get('afar') === 'off' ? null : doc.column ?? null, lands = Terrain.survey(this.src, doc, column);
     if (doc.folk || doc.streets) void (lands.near ?? lands.rings[0]).then(posesAhead, () => undefined);
@@ -188,6 +199,7 @@ export class App {
     sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);
     this.parcels = inParcels((this.renderer.backend as unknown as { device?: unknown }).device);
     plainMips(this.renderer);
+    tellCopies(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
@@ -226,6 +238,8 @@ export class App {
     await breath();
     this.plants = await Plants.load(this.src, doc, this.sky, this.terrain, layers, this.water);
     this.terrain.shadeFor(this.sky.sun.shadow);
+    await later;
+    this.plants.seen(doc);
     await breath();
     this.rocks = Rocks.load(doc, this.plants, layers, grain, moss);
     await breath();
@@ -759,7 +773,9 @@ export class App {
     // moss and wet lava are dark in the best of light, and a camera held close to them that took them for shade would wash them out: the eye opens no further than
     // light is missing: the sun's, where it does not reach what is in view, what cloud keeps back, and what walls and hollows keep off. (Under trees it is the leaves that take it; and after sunset nobody can tell.)
     const missing = this.sky.shaded - sun * this.sky.sunShare - lost + 0.3 + 3 * wood + 3 * (1 - THREE.MathUtils.smoothstep(this.sky.sunDir.value.y, 0.02, 0.2));
-    this.wide = 2 ** (Math.min(3.4, missing, Math.max(-0.35, -0.5 * over, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, -0.6 * over)) * dark);
+    // a square full of lit boards is seen by them, as in any photo of one: they stay as light as paper, and the sky and the street go deeper
+    const boards = 1.15 * THREE.MathUtils.smoothstep(this.screens.glare(this.camera), 0.01, 0.07);
+    this.wide = 2 ** (Math.min(3.4, missing, Math.max(-0.35, -0.5 * over, Math.min(2.4 + wood, -fill - 0.5), -0.85 * over - 0.5 + 0.6 * (1 - this.beside))) * (1 - dark) + Math.min(0, Math.max(-1.6, Math.min(0, -0.6 * over) - boards)) * dark);
   }
 
   /** A picture to keep, at any size: every pixel drawn in full `samples` times over, each time a part of a pixel aside, and the
@@ -784,6 +800,7 @@ export class App {
     this.plants.patience = 2.5;
     this.plants.high = height;
     this.plants.update(camera, true); // all at once: what comes up between one frame and the next is a smear
+    this.rocks.update(camera, true); // (and a stone laid down half way through is the ghost of one)
     try {
       if ((renderer.backend as unknown as { isWebGPUBackend?: boolean }).isWebGPUBackend) await this.shaders.whole(() => this.draw()); // (all at once, a first frame can keep the card so long that it is taken away)
       for (let n = 0; n < samples; n++) {

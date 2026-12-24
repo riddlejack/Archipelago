@@ -12,12 +12,21 @@ const cover = document.getElementById('cover')!, bar = cover.querySelector<HTMLE
 
 /** One world, from the photo on the glass to the place behind it. */
 async function world(path: string, back: string | null): Promise<void> {
+  let rest: Promise<WorldDoc> | undefined;
   if (q.has('early')) { // opened while its draft is still being made (stage.ts)
     App.begin(q).catch(() => undefined); // (whoever awaits it below hears of it)
-    const stage = Stage.of(q)!, told = await Promise.race([stage.told(), stage.coming().then((c) => { App.ahead(c); return stage.told(); })]);
+    const stage = Stage.of(q)!;
+    void stage.coming().then((c) => App.ahead(c));
+    const told = await Promise.race([stage.told(), stage.standing()]);
     if (typeof told === 'string') path = told; else hand(told);
+    // (perhaps without its first views, which come a second or more later)
+    if (typeof told !== 'string') {
+      rest = stage.told().then((all) => { hand(all as Record<string, string>); return app.src.json<WorldDoc>('world.json'); });
+      rest.catch(() => undefined);
+    }
   }
   const app = new App(path.endsWith('/') ? path : `${path}/`);
+  app.src.rest = rest;
   (window as unknown as { photocopy: App }).photocopy = app;
   if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {
     if (q.has('joined')) return Stage.of(q)?.failed(`the graphics card was lost: ${why}`);

@@ -54,7 +54,7 @@ export interface CliffsDoc extends HewDoc {
 export interface Skin { nk: N; paint: N; way: N | null; who: N | null; gk: N; at: N; bk: N; now: N; p2?: N; n2?: N; s2?: N }
 
 /** What of it the cutting asks (hew.ts), without the lists that only a mesh is made from. */
-const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole });
+const plain = ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight }: CliffsDoc): HewDoc => ({ bedded, kind, pile, dip, lie, weak, blocks, layers, whole, tight });
 
 export class Cliffs {
   readonly group = new THREE.Group();
@@ -101,7 +101,7 @@ export class Cliffs {
     let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
     if (grain && made.length) {
       const [broad, falls] = await Promise.all([grain.broad(), doc.water?.falls ? src.bin(doc.water.falls.verts) : null, noiseReady()]), { data, width: side } = noiseTexture().image;
-      made = await aside('bulge', { tiles: made, broad, falls, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
+      made = await aside('bulge', { tiles: made, broad, falls, tight: d.tight, noise: { data: data as unknown as Uint16Array, side } }, made.flatMap((t) => [t.xyz, t.nk, t.rgba, t.wk, t.ok, t.gk, t.idx].flatMap((a) => (a ? [a.buffer as ArrayBuffer] : []))));
     }
     for (const { xyz, nk, rgba, wk, ok, gk, idx, big, bk } of made) {
       const g = new THREE.BufferGeometry();

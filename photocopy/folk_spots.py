@@ -19,8 +19,8 @@ import shapely.ops
 from scipy import ndimage
 
 from . import folk_tables as T
-from . import crush, gatherings, surface
-from .surface import ASPHALT, BED, FIELD, PITCH, SAND, SNOW
+from . import crush, gatherings, geysers, surface, things
+from .surface import ASPHALT, BED, FIELD, PITCH, ROCK, SAND, SNOW
 
 MOST = 250  # spots a world may carry
 CORNERS = 24
@@ -49,6 +49,8 @@ class Ground:
         self.map = w.data.get("near") or {}
         k = w.data["classes"][0]
         self.k = k = k[::2, ::2] if k.shape[0] == 2 * n else k
+        if (crust := geysers.bare(w, n)) is not None:  # (sinter is laid as sand is, but it is no beach)
+            self.k = k = np.where(crust & (k == SAND), ROCK, k)
         # houses: as they were built, or as the map draws them
         foot = [(q, 1) for q, _, near in w.data.get("footprints", []) if near] or [(f.geom, 1) for f in self.map.get("building", []) if f.props.get("class") not in ("roof", "carport") and f.props.get("subtype") != "roof"]
         self.houses = [q for q, _ in foot]
@@ -96,6 +98,8 @@ class Ground:
         self.open = self.reach & ~self.road & ~self.trunk & ~self.bar & (self.slope < .42) & (~self.wet | self.ice)
         x, z = g.centres()
         self.open &= g.contains(x, z, RIM)
+        if w.data.get("springs"):
+            self.open &= ~geysers.scalding(w, x, z)
         self.x, self.z = x, z
         self.wall, (self.wi, self.wj) = ndimage.distance_transform_edt(~self.built, return_indices=True) if self.built.any() else (np.full((n, n), 999.), np.zeros((2, n, n), int))
         self.off = ndimage.distance_transform_edt(self.open)  # room to every side
@@ -239,7 +243,7 @@ class Spots:
             at = [q for q in np.round(np.array(at, float), 2).tolist() if k.get("road") or self.land.ok(q[0], q[1])]
             if not at:
                 return
-            n = n if do in ("perform", "talk") else min(n, len(at))  # a ring gathers round whoever performs, and a company round each point where some talk
+            n = n if do in ("perform", "talk", "steps") else min(n, len(at) * (3 if k.get("road") else 1))  # a ring gathers round whoever performs, and a company round each point where some talk
         elif k.get("area") and do not in ("swim", "wade", "paddle", "surf") and self.land.share(shapely.Polygon(np.reshape(k["area"], (-1, 2)))) < .4:
             return  # built over, walled off or on a cliff
         s = dict(do=do, n=round(float(min(n, 1200)), 2 if n < 3 else 1 if n < 20 else 0), hours=clock)
@@ -300,8 +304,9 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.thick = float(np.interp(p.full, [0, .3, .6, 1], [.15, 1.2, 4, 11])) * float(np.interp(p.close, [0, .3, 1, 4], [.55, .8, 1, 1.7])) * (1.5 if p.part in ("south-asia", "east-asia", "africa", "south-east-asia") else 1)
     p.foreign = next((k["id"] for k in kin if k["id"].startswith("visitor") and k["look"] in ("west", "isles", "nordic", "slav")), None)
     p.locals_away = p.crowd
+    p.clock = clock
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, treads, stalls, fields, slopes, camps, herds):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -1202,6 +1207,17 @@ def sights(L, S, p, a, P):
             if len(line) > 5:
                 queued += 1
                 S.put("queue", len(line) * .7 * p.out, "sights", 1.2, at=line, name=f.name)
+    # whoever has come to see a geyser waits for it in a ring, as near as the ropes let them
+    if (v := geysers.main(L.w)) and v["high"] >= 8:
+        n, far, at = 46 * (.15 + p.strangers) * p.out * p.sights * (1.3 if p.rest else 1), float(np.clip(1.1 * v["high"], 14, 80)), []
+        for i in range(90):
+            a = i * 2.39996 + p.rng.normal(0, .05)
+            x, z = v["x"] + math.sin(a) * (far + abs(p.rng.normal(0, 1.6))), v["z"] - math.cos(a) * (far + abs(p.rng.normal(0, 1.6)))
+            if L.ok(x, z) and all(math.hypot(x - q[0], z - q[1]) > .7 for q in at):
+                at.append((x, z, _yaw(v["x"] - x, v["z"] - z) + p.rng.normal(0, .12)))
+        k = len(at) // 3
+        S.put("photo", min(n * .3, k), "sights", 2, at=at[:k], name=v["name"])
+        S.put("look", min(n * .7, len(at) - k), "sights", 2, at=at[k:], name=v["name"])
     # where the land itself is the sight: the best views near a road or path
     if p.town < .3 and L.way.any():
         away = ndimage.distance_transform_edt(~L.way) * L.g.cell
@@ -1234,11 +1250,61 @@ def in_the_road(L, S, p, a, P):
             e = half * ((i * .618 + .3) % 1 * 2 - 1) / (math.hypot(u, v) or 1)  # now on this side, now on that
             at.append((c.x - v * e, c.y + u * e, yaw + p.rng.normal(0, .12)))
         at = [at[i] for i in p.rng.permutation(len(at))]
-        k = len(at) // 2
-        S.put("photo", min(n * .42, k * 2), "sights", 3, at=at[:k], name=name, road=True)
-        S.put("look", min(n * .34, k * 2), "sights", 3, at=at[k:], name=name, road=True)
-        S.put("promenade", n * .24, "sights", 3, line=way(shapely.ops.substring(f.geom, s0, s1)), name=name)
+        # most have come with somebody and talk; no row of cameras side by side
+        i, j = len(at) // 4, len(at) * 5 // 8
+        S.put("photo", min(n * .16, i * 2), "sights", 3, at=at[:i], name=name, road=True)
+        S.put("look", min(n * .28, (j - i) * 3), "sights", 3, at=at[i:j], name=name, road=True)
+        S.put("talk", min(n * .34, (len(at) - j) * 3), "sights", 3, at=at[j:], name=name, road=True)
+        S.put("promenade", n * .22, "sights", 3, line=way(shapely.ops.substring(f.geom, s0, s1)), name=name)
         L.w.note("people in the road", "invented", "Photocopy", f"{name}: people stand in the middle of the street to take its picture, so no car is driven there; who they are is made up")
+
+
+def flights(w) -> list[dict]:
+    """The broad steps told in parts (things.py): a row of blocks each a little higher and farther back than the one before. Where the front of the
+    lowest is, x and z; how high its top lies; the way down, radians; how wide they are, how many, and how much each climbs and goes back."""
+    out = []
+    for t in things.said(w):
+        try:
+            x0, z0 = things._spot(w, t)
+            for p in things.check(t["parts"]):
+                n, step = int((p.get("times") or {}).get("n", 1)), (p.get("times") or {}).get("step", (0, 0, 0))
+                if p["is"] != "block" or n < 4 or len(step) != 3:
+                    continue
+                sx, up, sz = (float(v) for v in step)
+                run = math.hypot(sx, sz)
+                if up < 0:  # told from the top down
+                    sx, up, sz = -sx, -up, -sz
+                if not (.08 <= up <= .45 and .24 <= run <= 1.2):
+                    continue
+                a, size, at = math.radians(float(p.get("turn", 0))), [float(v) for v in p["size"]], [float(v) for v in p["at"]]
+                at = at if len(at) == 3 else [at[0], 0., at[1]]
+                if float(p["times"]["step"][1]) < 0:
+                    at = [at[i] + (n - 1) * float(step[i]) for i in range(3)]
+                back = np.array([sx, sz]) / run
+                # how far a tread reaches across and along the way up, its own turn included
+                c, d = abs(math.cos(a) * back[1] - math.sin(a) * back[0]), abs(math.sin(a) * back[1] + math.cos(a) * back[0])
+                wide, deep = size[0] * c + size[2] * d, size[0] * d + size[2] * c
+                if wide < 3 or (n - 1) * up < .5:
+                    continue
+                turn = float(t.get("turn", 0))
+                lip = np.array([at[0], at[2]]) - back * deep / 2
+                (x, z), (u, v) = (np.ravel(np.column_stack(things._turned(np.array([q[0]]), np.array([q[1]]), turn))) for q in (lip, -back))
+                out.append(dict(x=x0 + float(x), z=z0 + float(z), y=things._base(w, x0, z0) + at[1] + size[1], yaw=_yaw(float(u), float(v)), wide=wide, n=n, up=up, run=run, name=t["thing"]))
+        except (things.No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+    return out
+
+
+def treads(L, S, p, a, P):
+    """People sit on broad steps, up the sides more than in the middle, wherever there are steps and something to look at."""
+    for f in flights(L.w):
+        busy = crush.round_the(L.w, f["x"], f["z"])
+        if busy:  # they keep the hours of the crowd about them
+            p.clock[f"steps, {busy}"] = np.array(crush.CLOCKS[busy])
+        # people to a metre of tread when it is fullest: sixty to a hundred on the 350 metres of the red steps in Times Square, as whoever compared them with photos asked; the rest is judged
+        n = f["wide"] * f["n"] * p.sit * (.26 if busy else .10 * min(.05 + .5 * p.full + .6 * p.strangers, 1)) * (1.15 if p.rest else 1)
+        S.put("steps", min(n, 160), f"steps, {busy}" if busy else "leisure", 3, at=[(f["x"], f["z"], f["yaw"])], road=True, name=f["name"],
+              flight=[round(f[k], 3) for k in ("y", "wide", "n", "up", "run")])
 
 
 def _queue(L, p, q) -> list:

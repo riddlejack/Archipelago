@@ -18,6 +18,8 @@ export interface HewDoc {
   whole?: boolean;
   /** each bed's top, and how hard it is (0 to 1) */
   layers?: number[][];
+  /** the middle of clefts whose width was told, x and z in turn: there the rock's big forms stand out little (`room` in bulge.ts) */
+  tight?: number[];
 }
 
 /** what is known of each corner of a wall besides which way it looks now, in the order in which it is handed on */
@@ -358,7 +360,7 @@ export class Hew {
   private readonly ledges: ReturnType<typeof shown> | null;
 
   constructor({ doc, falls, seen }: Wall) {
-    this.free = spare(falls);
+    this.free = spare(falls, doc.tight);
     this.ledges = seen ? shown(seen.stone, seen.ledges) : null;
     this.blocks = loose(doc) ? new Blocks(doc.lie, undefined, doc.blocks) : new Blocks(undefined, doc.dip, doc.blocks);
     this.ends = loose(doc);

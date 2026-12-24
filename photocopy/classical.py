@@ -164,7 +164,7 @@ def wall(M, j, s: Side, y1: float, q: Order, look, front: bool, near=True, axes=
     if q.base and base > low + 2:  # the ground storey
         h = base - low
         if L > 2.4:
-            ms.windows(M, s, low, base - 0.3, n, min(w * 1.05, W * 0.45), h * 0.56, h * 0.2, look.arch if front else 0)
+            ms.windows(M, s, low, base, n, min(w * 1.05, W * 0.45), h * 0.56, h * 0.2, look.arch if front else 0)  # right up to the next: between two of them the wall behind showed as a dark crack
         if near:
             for k in range(1, max(2, int(h / 0.62))):  # its courses
                 yy = low + k * h / max(2, int(h / 0.62))
@@ -640,6 +640,10 @@ def finish(M, j, C, y1: float, q: Order, look, front_, near=True, rail=True, sta
         if q.base:
             yb = g + q.base
             o.moulding(M, p, [(0, yb - 0.35), (0.16, yb - 0.25), (0.22, yb - 0.05), (0.22, yb), (0, yb + 0.06)], closed)
+    elif low < g + 1 and q.base:  # the plain sides keep the band over the ground storey
+        for s in joined(C):
+            if s.L > .3:
+                M.ledge(s.a, o.at(s.a, s.d, s.L), g + q.base - .3, g + q.base, .16, ends=False)
     if low < cy - 1.5 and y1 > cy - 0.5:
         wings = M.__dict__.get("wings", ()) if look.grand and front_ else ()
         ends = M.__dict__.get("ends", ()) if look.grand else ()

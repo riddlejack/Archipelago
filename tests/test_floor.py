@@ -36,6 +36,10 @@ def test_stones_by_a_river_are_a_rivers_stones():
     assert floor.stones(k, 1.0, False)[0] == "gravel"
     k[:, 110:130] = surface.BED
     assert floor.stones(k, 1.0, False)[0] == "river-stones"
+    fell = k == surface.GRAVEL
+    assert floor.stones(k, 1.0, False, fell)[0] == "gravel"  # under a cliff they are broken, not rolled
+    fell[:, 98:] = False
+    assert floor.stones(k, 1.0, False, fell)[0] == "river-stones"
 
 
 def test_a_roads_shoulder_is_crushed_fine(tmp_path):

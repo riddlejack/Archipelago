@@ -7,8 +7,11 @@ import { distances } from './edge-sums';
 /** a line of writing: pixels wide and tall, how many are held at a time, and how many pixels round an edge are measured */
 export const WIDE = 640, TALL = 80, HELD = 256, REACH = 10;
 const PAD = 12, SIZE = 52;
-/** names that are worked out aside at a time */
-const AWAY = 8;
+/** loads of names that are worked out aside at a time; a load is one name, or one for each LONG milliseconds between frames, up to MANY:
+ *  a page that is busy without a pause hands its workers something only between two frames */
+const AWAY = 8, LONG = 100, MANY = 12;
+/** milliseconds without a frame that asks for names, after which they go on without one */
+const APART = 40;
 
 interface Face { font: string; caps: boolean; space: number }
 /** Ways of lettering a shop. Every list ends in a family each system has; scripts a font lacks come from whatever has them. */
@@ -101,14 +104,25 @@ export class Lettering {
     return !!w;
   }
 
-  /** The same, but its distances are worked out aside (aside.ts), and it is there some frames later. */
-  send(): boolean {
-    const w = this.coming.size < AWAY ? this.write() : null;
-    if (!w) return false;
-    this.coming.add(w.shop);
-    void aside('letterEdges', { words: [{ rgba: w.rgba, x: 0, y: 0, w: w.wide, h: TALL }], side: w.wide, high: TALL, reach: REACH }, [w.rgba.buffer as ArrayBuffer])
-      .then((d) => this.keep(w, d), () => { this.slots[w.layer].stamp = -1; }) // (it is asked for again when what is near has changed)
-      .finally(() => this.coming.delete(w.shop));
+  /** The same, but its distances are worked out aside (aside.ts), and it is there some frames later. Where frames are far apart,
+   *  as while a place opens, each name that comes back sends the next: the page has nothing to do between them. */
+  send(gap = 0): boolean {
+    this.sent = performance.now();
+    this.load = Math.max(1, Math.min(MANY, Math.floor(gap / LONG)));
+    return this.away();
+  }
+  private sent = 0;
+  private load = 1;
+  private loads = 0;
+  private away(): boolean {
+    const all: Written[] = [];
+    while (this.loads < AWAY && all.length < this.load) { const w = this.write(); if (!w) break; all.push(w); this.coming.add(w.shop); }
+    if (!all.length) return false;
+    this.loads++;
+    const side = Math.max(...all.map((w) => w.wide)); // (one under another on a sheet)
+    void aside('letterEdges', { words: all.map((w, i) => ({ rgba: w.rgba, x: 0, y: i * TALL, w: w.wide, h: TALL })), side, high: TALL * all.length, reach: REACH }, all.map((w) => w.rgba.buffer as ArrayBuffer))
+      .then((d) => all.forEach((w, i) => this.keep(w, d.subarray(i * TALL * side), side)), () => { for (const w of all) this.slots[w.layer].stamp = -1; }) // (they are asked for again when what is near has changed)
+      .finally(() => { this.loads--; for (const w of all) this.coming.delete(w.shop); if (performance.now() - this.sent > APART) this.away(); });
     return true;
   }
   private readonly coming = new Set<number>();
@@ -131,11 +145,11 @@ export class Lettering {
     return { shop, layer: k, wide: used, long, rgba: this.g.getImageData(0, 0, used, TALL).data };
   }
 
-  /** How far each spot is from the rim of a letter, into a layer of the texture. */
-  private keep({ shop, layer, wide, long }: Written, d: Uint8Array): void {
+  /** How far each spot is from the rim of a letter, into a layer of the texture. `side`: how long the rows of `d` are. */
+  private keep({ shop, layer, wide, long }: Written, d: Uint8Array, side = wide): void {
     const out = this.texture.image.data as Uint8Array, at = layer * WIDE * TALL;
     out.fill(0, at, at + WIDE * TALL);
-    for (let y = 0; y < TALL; y++) out.set(d.subarray((TALL - 1 - y) * wide, (TALL - y) * wide), at + y * WIDE);
+    for (let y = 0; y < TALL; y++) out.set(d.subarray((TALL - 1 - y) * side, (TALL - 1 - y) * side + wide), at + y * WIDE);
     this.texture.addLayerUpdate(layer);
     this.texture.needsUpdate = true;
     this.slots[layer] = { shop, used: wide / WIDE, long, stamp: this.stamp };
