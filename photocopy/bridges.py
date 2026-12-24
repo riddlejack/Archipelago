@@ -76,6 +76,7 @@ FAMOUS: list[tuple[str, str, dict]] = [
     (r"25 de abril", "PT", dict(kind="suspension", tower=120, main=1013, side=483, paint="#b0412c")),
     (r"ponte vecchio", "IT", dict(kind="arch", spans=3)),
     (r"ponte di rialto", "IT", dict(kind="arch", build="rialto", stone="#d2cdc2")),
+    (r"puente nuevo", "ES", dict(kind="arch", build="ronda", stone="#b4a68b")),  # Ronda's: the only one of that name over a gorge (ronda.settle)
     (r"stari most", "BA", dict(kind="arch", spans=1, rail="parapet", stone="#c9bfa9")),
     (r"sydney harbour bridge", "AU", dict(kind="through", spans=1, high=.2, paint="#7f868a")),
     (r"15 temmuz|boğaziçi|bosphorus|fatih sultan", "TR", dict(kind="suspension", tower=105, main=1080, side=231, paint="#a9aeb0")),
@@ -636,9 +637,10 @@ def lay(w) -> None:
     _beside(B)
     _once(B)
     _grounded(w, B)
-    from . import bascule, galata, greats, meets, rialto
+    from . import bascule, galata, greats, meets, rialto, ronda
     bascule.settle(w, B)
     rialto.settle(w, B)
+    ronda.settle(w, B)
     for b in B:
         if b.more.get("build") == "galata":
             galata.profile(b)
