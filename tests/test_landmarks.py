@@ -1,0 +1,22 @@
+"""Landmarks known by their shape where the map has no word for them."""
+
+import numpy as np
+import shapely
+
+from photocopy import landmarks
+
+
+
+def test_a_belfry_over_a_market_hall_is_no_office_tower():
+    from photocopy import facades as fa
+    from photocopy.buildings import Job, build_one
+    tower, stone = shapely.box(-7, -7, 7, 7), {"height": 83.0, "facade_material": "stone"}
+    hall = {"name": "Stadshallen", "class": None, "subtype": None, "height": 13.6}
+    assert landmarks.clocked(hall, stone, tower, "BE") and landmarks.clocked({**hall, "name": None}, stone, tower, "BE")
+    assert not landmarks.clocked({**hall, "name": None}, {"height": 83.0}, tower, "BE")
+    assert not landmarks.clocked(hall, {**stone, "facade_material": "glass"}, tower, "BE") and not landmarks.clocked({**hall, "name": "The Mall"}, stone, tower, "US")
+    kin, f = landmarks.look("civic tower", {**hall, **stone}, "low", 196, 7, "BE", 51.2)
+    P = np.asarray(build_one(Job(tower, 0., 0., 83., 0, None, None, fa.settle(f, 7), 7, True, {**hall, **stone, "what": "civic tower", "look": kin}))[0], float)
+    assert 82 < P[:, 1].max() < 86
+    wide = lambda y: np.abs(P[(P[:, 1] > y) & (P[:, 1] < y + 6)][:, [0, 2]]).max()
+    assert wide(70) < .75 * wide(10), "eight-sided and slender at the top"

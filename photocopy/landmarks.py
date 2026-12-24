@@ -133,6 +133,17 @@ def stately(p: dict, poly) -> bool:
     return A > .72 * box and b < 1.7 * a
 
 
+HALLS = re.compile(r"\w*hall(e|es|en|s)?\b|loggia|broletto|weigh ?house|\bwaag\b|rådhus|radnice|ratusz|raekoda|\bpalazzo (pubblico|vecchio|comunale)", re.I)
+
+
+def clocked(p: dict, q: dict, g, cc: str = "") -> bool:
+    """Whether the part q with the outline g is the clock tower of the building p: of a town hall, or of a market hall whose use nobody wrote down. Bruges' belfry was an office tower for want of the word."""
+    if not stately(q, g):
+        return False
+    old = cc not in NEW and p.get("class") in (None, "commercial", "retail", "museum") and p.get("subtype") in (None, "commercial", "entertainment") and "glass" not in (q.get("facade_material"), p.get("facade_material"))
+    return civic(p) or old and (bool(HALLS.search(p.get("name") or "")) or q.get("facade_material") in ("stone", "brick", "sandstone", "limestone")) and (p.get("height") or 0) < .5 * (q.get("height") or 0)
+
+
 def civic(p: dict) -> bool:
     return p.get("subtype") in ("civic", "education") or p.get("class") in ("government", "townhall", "public", "civic", "courthouse", "university")
 
@@ -589,6 +600,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
             base = replace(base, walls=("#8a4a38", "#9b5743", "#7d4637"), skin=fa.BRICK, trim=("#d3cbb9", "#c9c0ac"))
         else:
             base = replace(base, skin=fa.ASHLAR if where != "italy" else fa.BRICK, walls=base.walls if where != "italy" else ("#a8714f", "#b07a58", "#9c6a4c"))
+        if where == "low" or cc == "BE" or cc == "FR" and lat > 49.8:  # the belfries of the cloth towns, of yellow brick and pale stone
+            return Look(what, clock=True, tower="belfry"), replace(base, walls=("#b39a72", "#a98f68", "#ba9f76") if p.get("height", 0) > 60 else base.walls, accent=("#7fa592", "#86aa98", "#6f9a88"))
         return Look(what, clock=True), replace(base, accent=("#7fa592", "#86aa98", "#6f9a88"))
     if what == "mosque":
         white = where in ("greece", "balkans", "se_asia", "tropics", "s_asia")
