@@ -1943,6 +1943,13 @@ def paint(w, out) -> str | None:
     return out.bin("c_col", np.vstack(col).T)
 
 
+def shown(tiles) -> list | None:
+    """The usual colour of the bare faces as they are drawn, linear: stone that has weathered in one country looks alike, whether it still hangs or has long lain below."""
+    N, C = np.vstack([q[1] for q in tiles]), np.vstack([q[2] for q in tiles])
+    bare = (N[:, 1] < .6) & (C[:, 1] < C[:, 0] * 1.03 + .004)  # not what grows on it
+    return [round(float(v), 3) for v in np.median(C[bare], axis=0)] if bare.sum() > 400 else None
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `cliffs`: tiles of points packed to sixteen bits, each with its normal and colour, and quads."""
     tiles = w.data.get("cliffs")
@@ -1977,4 +1984,4 @@ def pack(w, out) -> dict | None:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
     tight = [round(float(v), 1) for line in w.data.get("clefts") or [] for v in np.vstack([line[::2], line[-1:]]).ravel()]
     return dict(bedded=round(rock.bedded, 2), **(dict(tight=tight) if tight else {}), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
-                weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
+                weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), **(dict(shown=c) if (c := shown(tiles)) else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

@@ -197,3 +197,12 @@ def test_the_ground_follows_a_wall_out_to_its_brink():
     on = (np.abs(z) < 30)
     assert np.all(w.ground[0][on & (x > -4) & (x < -2)] > 20) and np.allclose(w.ground[0][on & (x > 3)], ground[on & (x > 3)])
     assert np.all(w.data["classes"][0][on & (x > -2) & (x < -1.2)] == surface.GRASS)
+
+
+def test_loose_stone_takes_the_colour_of_the_bare_wall_and_not_of_what_grows_on_it():
+    from photocopy import cliffs
+    up, out = [0., 1., 0.], [1., 0., 0.]
+    N = np.array([out] * 500 + [up] * 900 + [out] * 300)
+    C = np.array([[.3, .24, .16]] * 500 + [[.6, .6, .6]] * 900 + [[.05, .12, .03]] * 300)
+    assert cliffs.shown([(None, N, C, None, None)]) == [.3, .24, .16]
+    assert cliffs.shown([(None, N[500:], C[500:], None, None)]) is None
