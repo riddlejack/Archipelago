@@ -1,7 +1,7 @@
 // Where the steps up to house doors stand, for whoever walks past. trimmings-lay.ts builds them; this says how much room they
 // take, in circles: change its `steps` and look here too.
 import { ASPHALT, type Ground } from './roads';
-import { FRONT, GARAGE, HOUSE, doorway, readFacts, readWall } from './openings';
+import { FRONT, GARAGE, HOUSE, LANES, doorway, readFacts, readWall } from './openings';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
 
@@ -17,8 +17,8 @@ export function stoops(doc: WorldDoc, b: Buildings | null, ground: Ground & { he
     const u = (w.door + 0.5) * w.bw, top = w.ground + w.lift, rise = top - ground.height(...at(u, 0.35)), wide = doorway(w).dw + 0.4;
     if (rise < 0.4) continue; // a step, which anybody takes
     const rich = rise > 0.7, run = (rich ? 1 : 0.42) + (Math.ceil(rise / 0.182) - 1) * 0.29;
-    let road = false;
-    if (rich) for (let d = 0.4; d <= run + 1.5; d += 0.5) if (ground.classAt(...at(u, d)) === ASPHALT) road = true;
+    let road = rich && LANES.has((doc.place.cc ?? '').toUpperCase()) && w.f.type === 0;
+    if (rich && !road) for (let d = 0.4; d <= run + 1.5; d += 0.5) if (ground.classAt(...at(u, d)) === ASPHALT) road = true;
     if (!road) { for (let d = wide * 0.6; d < run + 0.2; d += wide * 0.9) out.push([...at(u, d), wide]); continue; }
     // no room straight out: down along the wall, whichever way has more of it
     const way = w.L - u >= u ? 1 : -1, long = wide + (Math.ceil(rise / 0.182) - 1) * 0.28;

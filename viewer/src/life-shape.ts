@@ -253,9 +253,9 @@ const FORMS: Record<string, Beast> = {
     hind: { joint: 4, ankle: 6, at: [[0, .22, .08, .05], [-.02, .20, .08, .05], [-.05, .18, .08, .045], [-.09, .16, .08, .04], [-.14, .14, .08, .04], [-.20, .12, .09, .035], [-.27, .10, .10, .03], [-.35, .08, .11, .03], [-.44, .06, .11, .03], [-.54, .05, .06, .03]] },
     stance: [.40, .10], foreAt: .76, hindAt: .04, tail: { len: .12, r: .04, tip: .02, a: 180, droop: 0 }, stride: 0, graze: 0 },
   // on flat feet like a man, thick all through, a hump of muscle over the shoulders and the head hung low
-  bear: { ...DOG, len: 1.50, top: [[0, .66], [.04, .80], [.12, .885], [.26, .92], [.45, .90], [.62, .935], [.76, 1.0], [.86, .975], [.94, .89], [1, .74]], low: [[0, .56], [.05, .48], [.14, .43], [.28, .40], [.5, .385], [.70, .385], [.84, .41], [.93, .48], [1, .60]],
-    wide: [[0, .10], [.05, .17], [.15, .225], [.3, .24], [.5, .25], [.66, .245], [.8, .22], [.92, .17], [1, .09]], neck: { f: .88, y: .74, len: .32, a: [2, 10], deep: [.235, .160], wide: [.185, .135], ruff: .05 }, head: { len: .47, jaw: .162, nose: .055, wide: .160, a: -20, snub: 1, crown: 1.05 }, sole: 1,
-    ear: { len: .11, wide: .062, out: 50, up: 46 }, fore: bulk(.74, 1.75, 1.15), hind: bulk(.76, 1.75, 1.35, 1), stance: [.145, .15], foreAt: .79, hindAt: .15, tail: { len: .06, r: .04, tip: .02, a: -120, droop: 0 }, stride: .56, graze: .9 },
+  bear: { ...DOG, len: 1.58, top: [[0, .62], [.04, .79], [.12, .895], [.26, .925], [.45, .90], [.60, .925], [.74, 1.0], [.84, .985], [.93, .90], [1, .74]], low: [[0, .52], [.05, .43], [.14, .375], [.28, .345], [.5, .325], [.70, .325], [.84, .35], [.93, .43], [1, .56]],
+    wide: [[0, .11], [.05, .19], [.15, .25], [.3, .265], [.5, .275], [.66, .265], [.8, .24], [.92, .19], [1, .10]], neck: { f: .87, y: .71, len: .34, a: [-4, 0], deep: [.265, .185], wide: [.205, .160], ruff: .06 }, head: { len: .56, jaw: .182, nose: .044, wide: .178, a: -22, snub: 1, crown: 1.08 }, sole: 1,
+    ear: { len: .085, wide: .058, out: 54, up: 42 }, fore: bulk(.72, 2.15, 1.22), hind: bulk(.74, 2.1, 1.45, 1), stance: [.150, .155], foreAt: .79, hindAt: .15, tail: { len: .05, r: .04, tip: .02, a: -120, droop: 0 }, stride: .56, graze: .9 },
   // raccoons and coatis: high behind, low before, a ringed brush of a tail
   raccoon: { ...DOG, len: 1.72, top: swell(DOG.top, (t) => .13 * Math.exp(-(((t - .28) / .26) ** 2)) - .03), low: swell(DOG.low, -.17), wide: DOG.wide.map(([t, v]) => [t, v * 1.75]), neck: { f: .89, y: .74, len: .26, a: [14, 24], deep: [.20, .165], wide: [.16, .15], ruff: .05 },
     head: { len: .50, jaw: .165, nose: .035, wide: .185, a: -16, snub: 1 }, ear: { len: .15, wide: .080, out: 46, up: 48 }, fore: bulk(.70, 1.15, .95), hind: bulk(.76, 1.2, 1.35, 1), stance: [.11, .13], sole: 1, tail: { len: 1.0, r: .085, tip: .100, a: -152, droop: -30, brush: 1 }, stride: .60, graze: .95 },
@@ -409,7 +409,7 @@ export function growBeast(form: string, dress: Dress, horns: string | undefined,
 
   // eyes stand a little proud of the brow and catch the light
   if (net.eye) for (const s of [-1, 1]) {
-    const c = h.snub ? headAt(h.len * .53, h.jaw * .30) : headAt(h.len * .31, h.jaw * .34 * crown), r = h.len * (h.snub ? .068 : .042), z = s * h.wide * (h.snub ? .82 : .86);
+    const c = h.snub ? headAt(h.len * .53, h.jaw * .30) : headAt(h.len * .31, h.jaw * .34 * crown), r = h.len * (form === 'bear' ? .034 : h.snub ? .068 : .042), z = s * h.wide * (h.snub ? .82 : .86);
     f.tube([-1, -.5, .2, .75, 1].map((k) => new V(c[0], c[1], z + s * r * k * .8)), (t) => r * Math.sqrt(Math.max(.0004, 1 - (t * 2 - 1) ** 2)), 7, EYE, s);
   }
 

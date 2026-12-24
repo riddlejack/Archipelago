@@ -474,9 +474,6 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         if image is not None and len(low := stipple.grown(up, w, T, image)):
             gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], low])
             print(f"  {len(low)} bushes on open ground, each where the photo has it")
-        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~lost], gone[ident]["stood"]]) if image is not None else T[~lost])) and image is not None:
-            gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], edge])
-            print(f"  {len(edge)} trees on the near bank, as tall as their line across the water")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
@@ -495,6 +492,11 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             if more is not None:
                 q["stood"] = told[len(T):]
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
+    if old and image is not None and len(T):
+        q = gone[ident]
+        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]))):  # (their kind is told by their outline, so after the needles)
+            q["stood"] = np.concatenate([q["stood"], edge])
+            print(f"  {len(edge)} trees and bushes on the near bank, as tall as their line across the water")
     if len(T):
         more, room, wrong = touches.trees_in(w.data.get("touches") or [], ident, up["camera"], lambda x, z: w.height(x, z, "ground"), T, w.data.setdefault("library", []))
         for line in wrong:
@@ -517,6 +519,8 @@ def _ask_others(w, a) -> None:
     from .net import Unavailable
     if a.no_others:
         return
+    if not a.others:
+        print("  asking photos on Wikimedia Commons what color things are here; a minute or two, and --no-others leaves it out", flush=True)
     try:
         if witness.gather(w, a.others) < 3:
             print("  too few photos by others here to check the colours by")

@@ -193,6 +193,22 @@ function slab(p: number[], ux: number, uz: number, from: number, to: number): nu
   }
   return p;
 }
+/** The kinds of houses an old town is known by, those that make up its streets, and how high the highest of each is. */
+function own(kit: Kit): Map<string, number> {
+  const K = kit.houses.filter((k) => (k.where === 'centre' || k.where === 'street') && k.use !== 'tower' && k.use !== 'church' && k.use !== 'civic'), sum = new Map<string, number>(), top = new Map<string, number>();
+  let whole = 0;
+  for (const k of K) { sum.set(k.family, (sum.get(k.family) ?? 0) + k.share); whole += k.share; }
+  for (const k of K) if (sum.get(k.family)! > 0.15 * whole) top.set(k.family, Math.max(top.get(k.family) ?? 0, bodyOf(k)));
+  return top;
+}
+/** Old towns are low, and most heights in them were guessed from space, where a narrow court between tall eaves looks like a roof. A height far over
+ *  what is built there is not believed, unless somebody counted the floors: such a house is as high as those round it. */
+function lowered(all: Lot[], plot: Plot): void {
+  const most = Math.max(0, ...own(plot.kit).values());
+  if (!most) return;
+  for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 900) l.told = 0;
+}
+
 /** Floors of one step of a hillside house: one where they build low, more where houses are towers. */
 function high(plot: Plot): number {
   const f = plot.kit.houses.filter((k) => k.use === 'house' && k.where !== 'country' && k.where !== 'edge').map((k) => k.floors).sort((a, b) => a - b);
@@ -278,6 +294,7 @@ function chooser(plot: Plot) {
   const TALL = 12, kin = (k: KitHouse, i: number): string => `${k.family}/${k.where}/${wall[i] > TALL}`, sort = (k: KitHouse, i: number): string => `${k.where}/${wall[i] > TALL}`;
   K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
+  const known = plot.old ? own(plot.kit) : null;
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
@@ -291,10 +308,14 @@ function chooser(plot: Plot) {
       let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       if (guess && !(high && u === 'tower')) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
+      // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
+      if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
+      if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
       if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
       if (high && u === 'tower') s -= 3;
+      // (a great hall in the thick of a town is a market or a department store: works are out where there is room)
       else if (want && any.has(want)) { if (u !== want) s += want === 'church' || want === 'shed' || want === 'civic' ? 6 : u === 'church' || u === 'civic' || u === 'shed' ? 6 : 1; }
-      else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += l.area > 1500 || (l.area < 26 && c.where > 1) ? 0.6 : 3; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
+      else if (u === 'church' || u === 'civic') s += 9; else if (u === 'shed') s += (l.area > 1500 && c.where > 0) || (l.area < 26 && c.where > 1) ? 0.6 : 3.4; else if (u === 'tower') s += (h || guess) > 30 ? 0 : 8;
       if (want === 'house' && u === 'flats' && l.area < 260) s += 1.5;
       if (l.use === 'temple' && want === 'house' && k.roof === 'flat') s += 9;
       if (flat ? k.roof !== 'flat' : pitched && k.roof === 'flat') s += 0.7; else if (l.roof && k.roof === l.roof) s -= 0.5;
@@ -316,6 +337,12 @@ const TERRACES: [RegExp, number][] = [
 function terraced(plot: Plot): number {
   const cc = plot.kit.cc, { lat, lon } = plot.frame;
   if (plot.living === 'country') return 0;
+  if (plot.old) { // (its own kit says it better than its country: Lijiang is all tiles, in a land of flat roofs)
+    const known = own(plot.kit);
+    let flat = 0, all = 0;
+    for (const k of plot.kit.houses) if (known.has(k.family)) { all += k.share; if (k.roof === 'flat') flat += k.share; }
+    return all && flat < 0.3 * all ? 0 : TERRACES.find(([c]) => c.test(cc))?.[1] ?? 0;
+  }
   // (the rainy coast of Kerala and Goa is tiled, and so are the hills)
   if (cc === 'IN' && ((lat < 16 && lon < 76.7) || lat > 30.9 || lon > 91)) return 0.35;
   return TERRACES.find(([c]) => c.test(cc))?.[1] ?? 0;
@@ -379,6 +406,7 @@ function roads(plot: Plot): Cells<Line> {
 export async function houses(plot: Plot): Promise<Part> {
   const all = terraces(lots(plot), plot), kit = plot.kit;
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
+  if (plot.old) lowered(all, plot);
   const round = company(all), choose = chooser(plot), steps = high(plot);
   // ---- who stands against whom
   const fine = new Floorplan(NEAR + 60, 0.5), coarse = new Floorplan(plot.reach + 100, 1.25), groups = new Map<string, number>(), tops: number[] = [0];
@@ -413,9 +441,17 @@ export async function houses(plot: Plot): Promise<Part> {
   const hues = new Map<string, unknown>(); // the colour one part has, for those of which nothing is said
   all.forEach((l, i) => { if (l.part) { if (l.s.props.facade_color && !hues.has(l.group)) hues.set(l.group, l.s.props.facade_color); const was = chief.get(l.group); if (was === undefined || bulk(l) > bulk(all[was])) chief.set(l.group, i); } });
   const flats = terraced(plot), flatness = (l: Lot, c: Company): boolean => { const known = l.told || (l.floors ? l.floors * 3.2 + 0.6 : 0); return l.open || l.roof === 'flat' || (!l.roof && l.use !== 'church' && l.use !== 'temple' && (l.area > 1500 || (known || c.high * c.sure) > 27)) || (l.from > 1 && !l.roof) || (!l.roof && l.use !== 'church' && l.use !== 'temple' && roll(l.seed, 33) < flats); };
+  const heads = new Map<number, number>();
+  all.forEach((l, i) => { if (l.told > 45 && l.told > (all[heads.get(l.who)!]?.told ?? 0)) heads.set(l.who, i); });
+  /** The tower that a lot leans on, of glass or concrete; not one of a few old houses round it. */
+  const towering = (l: Lot, i: number): number => { for (const e of plans[i].edges) { const t = heads.get(e.beside); if (t !== undefined && all[t].told > 2.2 * l.told && all[t].area > 0.12 * l.area) return t; } return -1; };
   const pick = (l: Lot, i: number, flatly: boolean): KitHouse => {
     const lead = l.part ? chief.get(l.group)! : i;
-    if (!l.part) return choose(l, round[i], flatly, plans[i].party);
+    if (!l.part) {
+      // (broad and low at a tower's foot: its podium, built with it and like it)
+      const t = l.told < 32 && l.area > 500 && l.far < 2 ? towering(l, i) : -1;
+      return t < 0 ? choose(l, round[i], flatly, plans[i].party) : choose(all[t], round[t], true, plans[t].party);
+    }
     let k = chosen.get(l.group);
     if (!k) chosen.set(l.group, (k = choose(all[lead], round[lead], flatness(all[lead], round[lead]), plans[lead].party)));
     return k;
@@ -480,8 +516,8 @@ export async function houses(plot: Plot): Promise<Part> {
     for (const q of [0, 1, 2]) f[q] = painted ? painted[q] : Math.min(0.85, f[q] * tone * (1 + warm * (1 - q)));
     // (whole blocks of flats are seldom painted as brightly as a house is: the higher, the paler)
     if (!painted && PAINTED.has(f[3]) && eave > 12) { const calm = 1 - 0.6 * Math.min(1, (eave - 12) / 6), grey = 0.25 * f[0] + 0.62 * f[1] + 0.13 * f[2]; for (const q of [0, 1, 2]) f[q] = grey * [1.06, 1, 0.9][q] * (1 - calm) + f[q] * calm; }
-    // (boards painted pale show no grain, and raw ones are never white)
-    if (f[3] === BOARDS && Math.min(f[0], f[1]) > 0.38) f[3] = CLAPS;
+    // (boards painted pale, or in ochre, show no grain, and raw ones are neither)
+    if (f[3] === BOARDS && (Math.min(f[0], f[1]) > 0.38 || (f[1] > 0.22 && f[2] < 0.45 * f[1]))) f[3] = CLAPS;
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;
     for (const q of [0, 1, 2]) f[4 + q] = roofed ? (roofed[q] * 0.5 + mean * 0.5) * 0.7 : f[4 + q] * old;

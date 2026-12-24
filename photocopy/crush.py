@@ -221,6 +221,12 @@ def _table() -> list[tuple]:
 KNOWN = _table()
 
 
+def said() -> dict:
+    """All of them on a usual fine day, for drafts made in a browser: name, where, metres round it, walking, standing, clock, and a crossing where all go at once."""
+    return dict(clocks=CLOCKS, places=[[name, [v for q in at for v in q], r, round(min(flow, 11000) / 3600 / SPEED, 2), stand, clock, *([list(SCRAMBLE[name])] if name in SCRAMBLE else [])]
+                                       for at, r, flow, stand, clock, name, _ in KNOWN])
+
+
 def _far(a, b=(0., 0.), c=None) -> float:
     """How far a point is from a place, which may be a street from b to c."""
     a, b = np.asarray(a, float), np.asarray(b, float)
@@ -245,6 +251,12 @@ def day(p, a, clock: str) -> float:
     k *= float(np.clip(p.crowd, .3, 1.6)) * (.35 + .65 * float(ease(p, a).max()))
     k *= float(np.interp(a.wet, [0, .3, 2, 6, 15], [1, .85, .65, .45, .3]))
     return k * float(np.interp(a.wind, [0, 10, 15, 20], [1, 1, .7, .3]))
+
+
+def sights(w, reach: float = 150) -> list[tuple]:
+    """The great sights near by, each as the ends of its crowd and how far round it people behave as at a sight: nobody fishes in a temple's pond."""
+    here = lambda q: tuple(float(v) for v in w.frame.xz(*q))
+    return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
 
 
 def find(w, p, a) -> list[dict]:

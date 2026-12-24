@@ -713,6 +713,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
             plan.rows[count] = (out * t).sum(1)  # how far a course that lies askew gets along the street in a metre of its own
             plan.brick.append(shapely.Polygon(np.concatenate([at - out * a[:, None], (at + out * b[:, None])[::-1]])).buffer(0))
             w.data["laid"].append((plan.brick[-1], surface.ASPHALT))
+            w.data.setdefault("setts", []).append(plan.brick[-1])
             count += n
     return (np.concatenate(P).astype(np.float32) if P else np.zeros((0, 8), np.float32)), runs
 
@@ -767,7 +768,7 @@ def _paths(w) -> None:
         if np.quantile(lean, .8) > .14:
             out.append((s, max(surface.width_of(s) / 2, .7) + .3))
     if out:
-        _grade(w, out, 1.3)
+        _grade(w, out, 1.3, most=2.8, slopes=True)
     if flights:
         _smooth(w, [s.geom.buffer(reach + BESIDE) for s, reach in flights])
         _grade(w, flights, 1.3, beside=BESIDE)
@@ -782,11 +783,11 @@ def _smooth(w, shapes: list) -> None:
         fine["more"] = fine["more"] * (1 - ndimage.gaussian_filter(surface.rasterize([(q, 1) for q in shapes], fine["grid"]).astype(np.float32), 1.5))
 
 
-def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0) -> None:
+def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: float = .15, most: float = 1.6, beside: float = 0, slopes: bool = False) -> None:
     """Streets climb along their length and hardly at all across it, whatever a survey makes of the foot of the walls.
     Each with how far from its middle it is level, and maybe a line beside it that has its height; `soft` metres further out the ground is its own again. `long`: how far a
     rise is drawn out, in steps of 1.5 m; `own`: how much of what the survey has across it stays; `most`: metres dug or filled;
-    `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's."""
+    `slopes`: whether they may run across a hillside as steep as a wall; `beside`: how far off a wall may stand whose foot is levelled as well, where they have no `soft` as broad as a street's."""
     at, up, broad = [], [], []
     for s, reach, *by in streets:
         n = max(3, round(s.geom.length / 1.5) + 1)
@@ -800,6 +801,9 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
         else:
             y = np.array([w.height(*(p + side * o).T) for o in (-1, 0, 1)])
             brink, y = np.ptp(y, axis=0) > 1.8, np.median(y, axis=0)  # drawn along the top of a wall by a map that is a step off: the street above or the quay below?
+            if slopes:  # (a wall ends after a step; a hillside goes on)
+                near, far = (np.abs(w.height(*(p + side * o).T) - w.height(*(p - side * o).T)) for o in (1, 3))
+                brink &= far < 2.2 * near
             if brink.all():
                 continue
             if brink.any():
@@ -1027,6 +1031,7 @@ def lay(w) -> None:
     plan = Plan(w)
     level(w, plan)
     sections(w, plan)
+    w.data.pop("setts", None)
     w.data["laid"] = []  # ground that is paved now, whatever the picture from space made of it
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w, plan)

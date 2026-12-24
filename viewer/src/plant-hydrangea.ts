@@ -3,32 +3,12 @@
 // edge is bumpy, it turns from light to shade, and no two parts of it are of quite one colour.
 import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
-import { GOLDEN, Plant, UP, V, dirOn, mixed, petal, scale, type C3, type R } from './plant-body';
-import { Airy, gauss, limbs, wooden, type Grown, type Tuft } from './plant-bush';
-import { FLORETS, MOPHEAD, OVATE } from './plant-sheet';
+import { FADED, head } from './plant-blossom';
+import { GOLDEN, Plant, UP, V, dirOn, gauss, mixed, petal, scale, type C3, type R } from './plant-body';
+import { Airy, limbs, wooden, type Grown, type Tuft } from './plant-bush';
+import { OVATE } from './plant-sheet';
 
-const FADED: C3 = [.72, .67, .55], YOUNG: C3 = [.46, .54, .26];
-
-/** One head, `rad` metres from its middle to its edge, facing `dir`. */
-function head(g: Plant, at: THREE.Vector3, dir: THREE.Vector3, rad: number, hue: C3, sky: number, rank: number, r: R): void {
-  const c = petal(hue), x = new V(1, 0, 0).cross(dir).normalize(), z = dir.clone().cross(x), spin = r() * 6.283, d = new V();
-  // its inside, seen between the clusters, and all of it from far off
-  for (const [see, y] of [[x.clone().multiplyScalar(Math.cos(spin)).addScaledVector(z, Math.sin(spin)), dir.clone()], [x.clone().multiplyScalar(-Math.sin(spin)).addScaledVector(z, Math.cos(spin)), dir.clone()], [dir.clone(), x.clone()]]) {
-    const k = rad * 0.92, w = y.clone().cross(see).multiplyScalar(k);
-    g.group(rank * 0.2, at);
-    g.card(at.clone().addScaledVector(y, -k), y.clone().multiplyScalar(2 * k), w, MOPHEAD, d.copy(dir).add(UP).normalize().clone(), scale(c, 0.66), 0.35 + 0.5 * sky, scale(c, 0.92), 0.7);
-  }
-  const n = 15;
-  for (let i = 0; i < n; i++) {
-    const v = 1 - (i + 0.35) * (1.42 / n), s = Math.sqrt(1 - v * v), a = i * GOLDEN + spin;
-    d.set(0, 0, 0).addScaledVector(dir, v).addScaledVector(x, s * Math.cos(a)).addScaledVector(z, s * Math.sin(a)).normalize();
-    const face = d.clone().add(dirOn(r).multiplyScalar(0.22)).normalize(), mid = at.clone().addScaledVector(d, rad * (0.80 + r() * 0.16)), up = dirOn(r).cross(face).normalize(), half = rad * (0.60 + r() * 0.12), side = up.clone().cross(face).multiplyScalar(half);
-    // the middle of a head opens last and fades last
-    const tone = mixed(c, scale(petal(FADED), 1.02), Math.max(0, gauss(r) * 0.22 + 0.10 * s));
-    g.group(rank * (0.35 + 0.65 * ((i * 0.618) % 1)), at);
-    g.card(mid.addScaledVector(up, -half), up.multiplyScalar(2 * half), side, FLORETS, face, scale(tone, 0.86 + r() * 0.24, (r() - 0.5) * 0.08), (0.42 + 0.58 * sky) * (0.72 + 0.28 * d.y), undefined, 1);
-  }
-}
+const YOUNG: C3 = [.46, .54, .26];
 
 /** One leaf, from `foot` along `way`, arching over. */
 function blade(g: Plant, foot: THREE.Vector3, way: THREE.Vector3, len: number, c: C3, sky: number, rank: number, r: R): void {
@@ -61,7 +41,7 @@ export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, 
     }
     if (!blooms) return;
     const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
-    head(g, t.p.clone().addScaledVector(t.way, big * 0.95), t.way.clone().addScaledVector(UP, 0.35).normalize(), big, hue, sky, 0.05 + r() * 0.80, r);
+    head(g, t.p.clone().addScaledVector(t.way, big * 0.95), t.way.clone().addScaledVector(UP, 0.35).normalize(), big, petal(hue), sky, 0.05 + r() * 0.80, r);
   });
   // its lowest leaves hang to the ground all round: from below on a slope they are what is seen
   const low = Math.round(26 + rad * 34);

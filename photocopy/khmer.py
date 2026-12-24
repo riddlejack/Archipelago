@@ -356,12 +356,12 @@ def _prasat(M, p: dict) -> tuple[float, float]:
                 _rubble(M, x, z, y1, r * .95, stone, rng)
             break
         nxt = spans[i + 1]
-        up = (nxt[1] - nxt[0]) * (.86 if i else .74)
+        up = (nxt[1] - nxt[0]) * (.94 if i else .78)
         for k in range(4):
             c, s = math.cos(k * math.pi / 2), math.sin(k * math.pi / 2)
             for (a, b), big in (((1.0, 0), 1.45), ((.93, .47), 1.0), ((.93, -.47), 1.0), ((.80, .66), .95), ((.80, -.66), .95), ((.70, .76), .95), ((.97, .24), .8), ((.97, -.24), .8)):
-                a, b = a * r * 1.0, b * r * 1.0
-                _leaf(M, x + a * c - b * s, z + a * s + b * c, math.atan2(a * s + b * c, a * c - b * s) if abs(b) > .1 else k * math.pi / 2, y1, up * (1 if big > 1.2 else .86) * rng.uniform(.8, 1.08), .17 * r * big, stone)
+                a, b = a * r * 1.06, b * r * 1.06  # on the very edge of the cornice: they give the tower its jagged outline
+                _leaf(M, x + a * c - b * s, z + a * s + b * c, math.atan2(a * s + b * c, a * c - b * s) if abs(b) > .1 else k * math.pi / 2, y1, up * (1 if big > 1.2 else .86) * rng.uniform(.8, 1.08), .19 * r * big, stone)
     if left >= 1:
         r, y0, h = wide(1.0) * 1.12, y + H * .88, H * .12
         _wear(M, stone)
@@ -374,7 +374,7 @@ def _leaf(M, x: float, z: float, way: float, y: float, tall: float, wide: float,
     c, s = math.cos(way), math.sin(way)
     P = lambda out, side, up: (x + c * out - s * side, y + up, z + s * out + c * side)
     w, t = wide / 2, wide * .30
-    front = [P(t, -w, 0), P(t, w, 0), P(t * .9, w * 1.02, .42 * tall), P(-t * .4, 0, tall), P(t * .9, -w * 1.02, .42 * tall)]
+    front = [P(t, -w, 0), P(t, w, 0), P(t * .9, w * 1.02, .42 * tall), P(-.16 * tall, 0, tall), P(t * .9, -w * 1.02, .42 * tall)]
     back = P(-t, 0, .4 * tall)
     o.pane(M, front, BLANK, back)
     for a, b in ((0, 4), (4, 3), (3, 2), (2, 1)):

@@ -32,7 +32,7 @@ from . import almanac
 
 FORMAT = 1
 HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent.parent / "earth")
-BYTES, TOUCHES, SOURCES, HANDS = 160_000, 400, 24, 40  # the most a file may hold
+BYTES, TOUCHES, SOURCES, HANDS = 200_000, 400, 24, 40  # the most a file may hold
 HEAVY = 280_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
 TERMS = "CC0-1.0"
@@ -366,9 +366,9 @@ def read(raw: bytes, path: str | None = None) -> dict:
     hold("by", hands)
 
     def view(v):
-        if not isinstance(v, dict) or any(k not in ("at", "bearing", "when") for k in v):
-            raise No("may have: at, bearing, when")
-        for k, f in (("at", pair), ("bearing", number(0, 360)), ("when", moment)):
+        if not isinstance(v, dict) or any(k not in ("at", "bearing", "tilt", "up", "when") for k in v):
+            raise No("may have: at, bearing, tilt, up, when")
+        for k, f in (("at", pair), ("bearing", number(0, 360)), ("tilt", number(-60, 45)), ("up", number(0, 150)), ("when", moment)):
             if k in v:
                 try:
                     f(v[k])
@@ -404,7 +404,7 @@ def read(raw: bytes, path: str | None = None) -> dict:
             touch(t)
             if "parts" in t:
                 from . import things
-                heavy += things.measured(t["parts"])[0]
+                heavy += things.measured(t["parts"])[0] if most < math.inf else 0
                 if heavy > most:
                     raise No(f"with it, the things of this place come to more than {HEAVY:,} triangles")
                 called = set(re.findall(r"[A-Z0-9]+", str(q.get("name", "")).upper()))
@@ -442,7 +442,12 @@ ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "
 
 def write(q: dict) -> str:
     """The file as it is kept: the same words always in the same order, a touch a line, so that two people's lines seldom meet."""
-    say = lambda v: json.dumps(v, ensure_ascii=False)
+    out = _said(q, None)
+    return out if len(out.encode()) <= BYTES else _said(q, (",", ":"))  # a file that may just go in must not come back too large
+
+
+def _said(q: dict, apart: tuple | None) -> str:
+    say = lambda v: json.dumps(v, ensure_ascii=False, separators=apart)
 
     def line(t):  # a part of a thing a line as well
         if "parts" not in t:
@@ -530,6 +535,17 @@ def kept(raw: bytes, path: str | None = None) -> dict:
         KEPT.reset(was)
 
 
+def listed(raw: bytes, path: str | None = None) -> dict:
+    """A place that was let in once, for a list of them all: every word is read, but its things are not put together to weigh them, which takes a third of a
+    second each and minutes for the whole Earth. Whatever draws a place reads it with `kept`, what somebody sends goes through `better`."""
+    from .things import KEPT
+    was = KEPT.set(math.inf)
+    try:
+        return read(raw, path)
+    finally:
+        KEPT.reset(was)
+
+
 def better(raw: bytes, path: str | None = None, now=None) -> dict:
     """What somebody sends in, by the limits of today. If the place as merged (`now`, or a call that fetches it) is itself over them by now, whoever
     improves it has the room it takes up, and no more."""
@@ -609,7 +625,7 @@ def index(home: Path | None = None) -> list[dict]:
     out = []
     for p in sorted((home or HOME).glob("*/*/place.json")):
         try:
-            q = kept(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
+            q = listed(p.read_bytes(), f"earth/{p.parent.parent.name}/{p.parent.name}/place.json")
         except Refused:
             continue
         out.append(dict(id=f"{p.parent.parent.name}/{p.parent.name}", name=q["name"], at=q["at"], within=q["within"], by=q["by"], touches=len(q["touches"]), things=[t["thing"] for t in q["touches"] if "thing" in t],

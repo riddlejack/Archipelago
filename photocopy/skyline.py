@@ -18,7 +18,7 @@ import numpy as np
 import shapely
 
 from . import kit as K
-from . import facades, gothic, landmarks
+from . import barges, facades, gothic, landmarks
 from . import ornament as o
 from . import platforms as station
 from . import ships
@@ -76,7 +76,7 @@ def _wet_round(w, poly) -> float:
 
 def _stages(w, found) -> dict[int, float]:
     """Which buildings are landing stages, by place in the list, and how high the water stands there: what floats by itself, and the halls and gangways that reach from it to the quay."""
-    got = {i: at for i, (p, poly, near) in enumerate(found) if near and not ships.afloat(p, poly) and (at := _pontoon(w, p, poly)) is not None}
+    got = {i: at for i, (p, poly, near) in enumerate(found) if (near or p.get("afloat")) and not ships.afloat(p, poly) and (at := _pontoon(w, p, poly)) is not None}
     fresh = [i for i in got if found[i][0].get("class") != "houseboat"]
     if not fresh:
         return got
@@ -96,7 +96,7 @@ def _pontoon(w, p: dict, poly) -> float | None:
     wet, boat = (w.data.get("wet") or {}).get(0), p.get("class") == "houseboat"
     if wet is None or not 20 < poly.area < 4000 or not boat and (p.get("num_floors") or p.get("class") not in (None, "pier", "ferry_terminal", "transportation") or p.get("name") or (p.get("names") or {}).get("primary") or poly.area < 50):
         return None
-    if _wet_round(w, poly) < .7:
+    if _wet_round(w, poly) < .7 and not p.get("afloat"):
         return None
     return ships.water_at(w, poly)
 
@@ -162,6 +162,10 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 2.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, ships.core(p, poly), near))
             continue
         if (at := stages.get(i)) is not None:
+            if p.get("class") == "houseboat" and barges.is_one(poly):
+                sheer.append(dict(is_="barge", g=poly, at=at, seed=sum(map(ord, p["id"])), venue=bool(p.get("venue")), bank=barges.quay(w, poly) if near else None, fine=near and math.hypot(poly.centroid.x, poly.centroid.y) < 600))
+                out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": .8, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-.8), near))
+                continue
             sheer.append(dict(is_="pontoon", g=poly, at=at, boat=p.get("class") == "houseboat", seed=sum(map(ord, p["id"]))))
             out.append(({**{k: v for k, v in p.items() if k != "parts"}, "part": True, "stands": at, "whole": 3.0, "height": 1.5, "num_floors": None, "roof_height": None, "roof_shape": "flat"}, poly.buffer(-1.6), near))
             continue
@@ -437,6 +441,10 @@ def stand(w, out: K.Kit) -> int:
             continue
         if s["is_"] == "cathedral":
             out.join(gothic.raise_(s["scheme"], s["near"]))
+            made += 1
+            continue
+        if s["is_"] == "barge":
+            out.join(barges.raise_(s))
             made += 1
             continue
         if s["is_"] == "pontoon":

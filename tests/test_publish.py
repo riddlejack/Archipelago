@@ -302,3 +302,26 @@ def test_the_key_follows_the_program(tmp_path):
     assert publish.code(tmp_path) == was
     (tmp_path / "a.py").write_text("2")
     assert publish.code(tmp_path) != was
+
+
+def test_only_the_one_that_is_named(lab):
+    put(lab.home, NEXT, name="Next door")
+    assert lab.go(BLUE) == {} and len(lab.built) == 2  # its touches may reach the place beside it
+    shutil.rmtree(lab.out)
+    assert lab.go(BLUE, only=True) == {} and len(lab.built) == 1 and set(lab.list()) == {BLUE}
+
+
+def test_what_several_machines_built_is_laid_together(lab, tmp_path):
+    put(lab.home, NEXT, name="Next door")
+    one, two, whole = tmp_path / "one", tmp_path / "two", tmp_path / "whole"
+    for to, i in ((one, BLUE), (two, NEXT)):
+        assert publish.publish([i], to, lab.home, only=True, draw=lambda w, soft: b"\xff\xd8", say=lambda *_: None) == {}
+        (to / publish.FILES).mkdir(exist_ok=True)
+        (to / publish.FILES / f"{to.name}.webp").write_bytes(b"x")
+    publish.join([one, two], whole, lab.home, say=lambda *_: None)
+    rows = {q["id"]: q for q in json.loads((whole / "worlds/index.json").read_text())}
+    assert set(rows) == {BLUE, NEXT} and all((whole / q["path"] / "world.json").is_file() for q in rows.values())
+    assert {w["id"] for w in json.loads((whole / "atlas.json").read_text())["worlds"]} == {BLUE, NEXT}
+    assert {f.name for f in (whole / publish.FILES).iterdir()} == {"one.webp", "two.webp"}
+    publish.join([two], whole, lab.home, say=lambda *_: None)  # again, over what is there
+    assert {q["id"] for q in json.loads((whole / "worlds/index.json").read_text())} == {BLUE, NEXT}
