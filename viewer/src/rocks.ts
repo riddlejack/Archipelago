@@ -259,6 +259,11 @@ export class Rocks {
     for (let i = 0; i < 12; i++) { const r = 9 + 9 * (i % 3), a = i * 2.094 / 4 + i * 1.57, c = this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (c === PAVING || c === ASPHALT) n++; }
     return n > 1;
   }
+  /** Is this a road's shoulder, which its builders cleared and graders still scrape? */
+  private wayside(x: number, z: number): boolean {
+    for (let i = 0; i < 12; i++) { const r = 1.5 * (1 + (i % 3)), a = i * 1.832; if (this.ground.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r) === ASPHALT) return true; }
+    return false;
+  }
   /** Does the rock come up, or the ground break off, within a stone's roll of here? */
   private craggy(x: number, z: number): boolean {
     for (let i = 0; i < 12; i++) { const r = 12 + 14 * (i % 3), a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r; if (this.ground.classAt(u, v) === ROCK || this.ground.slope(u, v) > 0.6) return true; }
@@ -284,7 +289,7 @@ export class Rocks {
       // a block as big as a car stands where the ground is broken; out on level brush or meadow there is next to never one
       const lone = tier === 2 && c !== ROCK && slope < 0.18 && !this.craggy(x, z) ? 0.04 : 1;
       const show = own * lone * (0.10 + 1.3 * smooth(0.46, 0.72, d)) * 0.42;
-      if (show > much) { much = show; deep = 0.33; }
+      if (show > much && !(c !== ROCK && this.wayside(x, z))) { much = show; deep = 0.33; }
     }
     if (river && much < 0.3) {
       // floods sort a river's stones: cobbles all over the bars in streaks, thinning up the bank and out into the current,

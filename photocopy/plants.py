@@ -167,7 +167,15 @@ def shores(w, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     # stones first, then scattered seedlings with the grit between them, and turf only at the very back
     green = (_step(.58, 1.02, F + .16 * up(_noise(shape, [int(5 * m), 2], 35))) * .7)[..., None]
     s = s * (1 - green) + np.array([.100, .112, .052]) * np.clip(grit, .8, 1.25)[..., None] * green
+    # before it closes, each of this year's tufts stands by itself among the stones, more of them with every step up the bar
+    likely = _step(.38, 1.0, F + .12 * up(_noise(shape, [int(7 * m), int(2 * m)], 36))) ** 1.6 * .5
+    tuft = np.clip(1.5 * ndimage.gaussian_filter((np.random.default_rng(37).random(k.shape) < likely).astype(np.float32), .5), 0, .85)[..., None]
+    s = s * (1 - tuft) + np.array([.086, .118, .036]) * np.clip(grit, .7, 1.4)[..., None] * tuft
     c = c * (1 - bar[..., None]) + s * bar[..., None]
+    # and they run on over the bare strip that is left between the stones and the turf
+    hem = np.clip(up(ndimage.uniform_filter(ndimage.binary_dilation(stones, disk, iterations=2).astype(np.float32), 2 * r + 1)) - bar, 0, 1) * np.isin(k, (SOIL, GRASS, SCRUB, GRAVEL))
+    hem = (hem * np.clip(1.5 * ndimage.gaussian_filter((np.random.default_rng(38).random(k.shape) < .42).astype(np.float32), .6), 0, .85))[..., None]
+    c = c * (1 - hem) + np.array([.086, .118, .036]) * np.clip(grit, .7, 1.4)[..., None] * hem
     # and the grass behind it, wherever the river waters it, is brighter than ten-metre pixels can say
     lum = c @ np.array([.3, .6, .1])
     # (as far as it was seen green, and with the blue it was seen to have: late in a dry summer such grass is more olive than lawn)
@@ -323,7 +331,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
     if shares["town"] > .25:  # between houses grass is cut unless the map says meadow
         T[GRASS] = [.11, 1.0, 8.0, .12, .70, .02, .10, 0]
     for q in (GRASS, SCRUB, SOIL, FOREST, ROCK, GRAVEL):
-        T[q][6] = float(np.clip(T[q][6] * (.35 + 1.5 * straw), 0, .95))
+        T[q][6] = float(np.clip(T[q][6] * (.35 + (2.1 if q == GRAVEL else 1.5) * straw), 0, .95))  # (stones hold no water: what stands in them dries first)
     # crops: green and short in spring, tall and ripe in high summer, stubble after
     if abs(lat) > 20:
         T[FIELD][0] = float(np.interp(season, [1, 3, 5, 7, 8, 9, 12], [.06, .10, .40, .75, .55, .14, .06]))
@@ -333,7 +341,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
             T[q][0] *= .6
             T[q][5] *= .4
     # felted leaves and old growth: how much of a dry country's green is grey
-    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK) else 0] for q, v in T.items()}
+    T = {q: v + [turf["grey"] if q in (GRASS, SCRUB, SOIL, ROCK, GRAVEL) else 0] for q, v in T.items()}
     if turf["fresh"]:  # and in the wet tropics new leaves come all year
         for q in (GRASS, SCRUB):
             T[q].append(turf["fresh"])
