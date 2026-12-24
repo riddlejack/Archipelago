@@ -163,7 +163,7 @@
    "wide": 0.86,
    "pictures": 4,
    "seeded": 2,
-   "cover": 0.07,
+   "cover": 0.065,
    "of": "Poly Haven, grass_medium_01",
    "by": [
     "Rob Tuytel",
@@ -173,7 +173,7 @@
     "colour": "savanna.webp",
     "facts": "savanna.n.webp"
    },
-   "bytes": 319672
+   "bytes": 303460
   },
   {
    "id": "sedge",
