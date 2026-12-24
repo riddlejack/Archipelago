@@ -13,6 +13,7 @@ SHELVES = 3.0  # metres over the water: today's ground up to here behind a shore
 
 
 ISLET = 400.0  # square metres
+SMOOTH = 6.0  # metres: a shore bends no sharper than about this
 MOST, LEAST = 1.35, 150.0  # nothing may stand this much nearer than the ground; and the fewest square metres that are news
 
 
@@ -164,7 +165,17 @@ def read(w, u: dict, image: np.ndarray) -> dict | None:
             joins[np.unique(lab[ndimage.binary_dilation(of, iterations=4)])] = True
             m[:] = ((size > LEAST) & joins & (np.arange(n + 1) > 0))[lab]
     wet |= islets
-    return dict(seen=seen, grid=g, wet=wet, dry=dry, much=float((wet | dry).sum() * g.cell**2))
+    moved = wet | dry
+    much = float(moved.sum() * g.cell**2)
+    if moved.any():  # bushes that hang over the water cut teeth into the shore, all pointing away from the lens: a river draws no such line
+        soft = lambda m, by: ndimage.gaussian_filter(m.astype(np.float32), by / g.cell, mode="nearest") > .5
+        ran = (now | wet) & ~dry
+        # (today's survey has its own, where the laser missed the edge between two sweeps)
+        broad = ndimage.binary_dilation(ndimage.distance_transform_edt(now) * g.cell > 2.2 * SMOOTH, iterations=round(3 * SMOOTH / g.cell))
+        by = ndimage.distance_transform_edt(~moved) * g.cell < 1.5 * SMOOTH
+        ran = np.where(by, soft(ran, SMOOTH), np.where(broad, soft(ran, .5 * SMOOTH), ran))
+        wet, dry = ran & ~now, now & ~ran
+    return dict(seen=seen, grid=g, wet=wet, dry=dry, much=much)
 
 
 def then(w, g, wet: np.ndarray, level: np.ndarray, ground: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray] | None:

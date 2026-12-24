@@ -13,8 +13,8 @@ RUN = """
 import { createRequire } from 'node:module';
 const [,, viewer, dir] = process.argv, { buildSync } = createRequire(viewer + '/x.js')('esbuild');
 globalThis.self = globalThis; globalThis.location = new URL('http://x/');
-buildSync({ stdin: { contents: "export { EACH, afield, crossings } from './draft/afield';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
-const { EACH, afield, crossings } = await import(dir + '/b.mjs');
+buildSync({ stdin: { contents: "export { EACH, afield, crossings } from './draft/afield'; export { doorsteps } from './draft/bare';", resolveDir: viewer + '/src', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', outfile: dir + '/b.mjs' });
+const { EACH, afield, crossings, doorsteps } = await import(dir + '/b.mjs');
 // level ground with a river 80 m wide and 6 m deep that runs north to south
 const ground = (x) => Math.abs(x) < 40 ? -6 : 0, frame = { corner: [0, 0] };
 const road = (z, flags) => ({ kind: 2, p: [[-90, z, 90, z]], props: { subtype: 'road', class: 'primary', ...(flags && { road_flags: JSON.stringify([{ values: ['is_bridge'], between: flags }]) }) } });
@@ -25,7 +25,10 @@ const S = 64, facts = new Float32Array(20 * S), near = new Float32Array(20 * 8);
 for (let i = 0; i < 20; i++) { facts.set([0.4, 0.2, 0.1, 0, 0.1, 0.1, 0.1], i * S); facts[i * S + 32] = 0; facts[i * S + 33] = 6 + i * 0.2; near.set([0, 0, 0, 0, 0, 12, 10, 12], i * 8); }
 const house = (id, x, p) => ({ id, kind: 3, p: [p.map((v, k) => v + (k % 2 ? 0 : x))], props: {} }), box = [0, 0, 10, 0, 10, 10, 0, 10], ell = [0, 0, 30, 0, 30, 10, 10, 10, 10, 30, 0, 30];
 const town = (seen, tall = []) => cut(afield({ ground, frame, map: {} }, seen, facts, S, near, tall, 1800, 4090) ?? []);
-console.log(JSON.stringify({ bridge: spans(800, [0.2, 0.8]), none: spans(800), close: spans(100, [0.2, 0.8]),
+// a house of 10 m between a street at 5 m and a park at 1 m: the survey's guess runs straight from the one to the other, from a step before the wall
+const n = 64, h = new Float32Array(n * n).map((_, o) => { const x = o % n; return x < 26 ? 5 : x > 41 ? 1 : 5 - (4 * (x - 26)) / 15; });
+doorsteps({ h, n, half: 32, cell: 1 }, [{ kind: 3, p: [[-4, -20, 8, -20, 8, 20, -4, 20]], props: {} }]);
+console.log(JSON.stringify({ walk: Array.from(h.slice(32 * n + 20, 32 * n + 30)), park: h[32 * n + 45], bridge: spans(800, [0.2, 0.8]), none: spans(800), close: spans(100, [0.2, 0.8]),
   box: town([house(1, 2000, box)]), ell: town([house(2, 2000, ell)]), outside: town([house(3, 100, box), house(4, 5000, box)]), tower: town([house(5, 2000, box)], [{ x: 2005, z: 5, r: 20 }]) }));
 """
 
@@ -66,3 +69,8 @@ def test_a_crooked_outline_becomes_several(got):
 
 def test_what_is_told_elsewhere_is_left_out(got):
     assert got["outside"] == [] == got["tower"]
+
+
+def test_a_pavement_does_not_tip_toward_the_door(got):
+    assert all(4.4 < y <= 5.01 for y in got["walk"][:8]), "level up to the wall, where the survey only guessed"
+    assert got["park"] == 1

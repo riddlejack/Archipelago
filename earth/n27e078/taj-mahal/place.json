@@ -5,7 +5,7 @@
   "within": 480,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [27.173313, 78.042193], "bearing": 0, "when": "2026-02-18T09:00"},
+  "view": {"at": [27.173313, 78.042193], "bearing": 0, "tilt": 8, "when": "2026-02-18T09:00"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "the outlines of tomb, plinth, mosque, gate and towers, and the canals"},
     {"url": "https://en.wikipedia.org/wiki/Taj_Mahal", "for": "plinth of 95 m, minarets of 43 m, dome and drum, which parts are marble and which sandstone"},

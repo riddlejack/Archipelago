@@ -49,7 +49,8 @@ function material(): THREE.MeshStandardNodeMaterial {
   const foot = mix(float(0.55), float(1), smoothstep(-1, 9, high)) as N; // (little of the sky reaches down into a street)
   m.colorNode = mix(mix(varying(wall.xyz).mul(foot), vec3(0.035, 0.04, 0.046), glass), varying(top.xyz), on);
   const room = fract(sin(floor(c).dot(vec2(12.9898, 78.233)).add(own.mul(91.7))).mul(43758.5453)) as N;
-  m.emissiveNode = vec3(1, 0.74, 0.44).mul(glass).mul(mix(float(0.3), step(0.7, room), seen)).mul(indoors);
+  // (behind a lit window are cloth and walls, not a lamp: as bright as the rooms of facade.ts come out from across a street, some much dimmer)
+  m.emissiveNode = vec3(1, 0.74, 0.44).mul(glass).mul(mix(float(0.075), step(0.7, room).mul(fract(room.mul(37)).pow(2).mul(0.55).add(0.07)), seen)).mul(indoors);
   return m;
 }
 

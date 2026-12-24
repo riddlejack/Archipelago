@@ -118,7 +118,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     if (!wheel) {
       // the picture on a plate
       If(kind.x.greaterThan(0.5), () => {
-        const sign = step(2.5, kind.x), n = kind.w.mul(SHEET.pairs), which = select(kind.y.lessThan(mix(float(k.sheet.userData.cut[0]), float(k.sheet.userData.cut[1]), step(1.5, kind.x))), floor(n), floor(fract(n).mul(SHEET.pairs))), pair = which.mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
+        const sign = step(2.5, kind.x), n = kind.w.mul(SHEET.pairs), which = select(kind.y.lessThan(mix(float(k.sheet.userData.cut[0]), float(k.sheet.userData.cut[1]), step(1.5, kind.x))), floor(n), floor(n).lessThan(k.sheet.userData.split).select(floor(fract(n).mul(k.sheet.userData.split)), float(k.sheet.userData.split).add(floor(fract(n).mul(SHEET.pairs - k.sheet.userData.split))))), pair = which.mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
         const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), SHEET.foot + 2)), sign).div(vec2(SHEET.w, SHEET.h));
         const px = texture(k.sheet, at).level(clamp(L.mul(0.62).log2(), 0, 6)).rgb;
         col.assign(px);

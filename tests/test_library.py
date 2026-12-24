@@ -1,6 +1,7 @@
 """The library of finished trees: whole, small enough, and planted where they belong."""
 
 import gzip
+import hashlib
 import json
 import struct
 import subprocess
@@ -9,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import requests
 
 from photocopy import flora, library, trees
 
@@ -276,3 +278,78 @@ def test_a_limb_leaves_the_trunk_as_one_skin():
     way = p * [1, 0, 1] / np.linalg.norm(p * [1, 0, 1], axis=2, keepdims=True)
     skin = np.abs(np.hypot(p[..., 0], p[..., 2]) - 2 + lean * (p[..., 1] - 3)) < .015
     assert skin.sum() > 40 and ((n * (way + [0, lean, 0])).sum(2)[skin] > .7 * np.hypot(1, lean)).all()
+
+
+def test_in_the_exports_too_a_limb_leaves_the_trunk_as_one_skin():
+    from photocopy import grove
+    def tube(line, thick, along, side):
+        n = len(line)
+        return dict(line=line, thick=np.full(n, thick), along=np.tile(along, (n, 1)), side=np.tile(side, (n, 1)), run=np.linspace(0, np.linalg.norm(line[-1] - line[0]), n), turns=1.)
+    y, x = np.linspace(0, 6, 30)[:, None], np.linspace(0, 2, 21)[:, None]
+    S = dict(flute=0, foot=.5, tubes=[tube(y * [0, 1, 0], .5, [0, 1., 0], [1., 0, 0]), tube(x * [1, 0, 0] + [0, 3, 0], .2, [1., 0, 0], [0, 1., 0])])
+    for sides, met in ((40, True), (6, False)):  # near by, and not where nobody can see it
+        P, N, U, T = grove._tubes(S, 5, sides, 1, 2.0)
+        assert len(P) == len(N) == len(U) and T.max() < len(P) and np.allclose(np.linalg.norm(N, axis=1), 1, atol=1e-3)
+        limb = np.arange(len(P)) >= 30 * (sides + 1)
+        skin = limb & (np.abs(np.hypot(P[:, 0], P[:, 2]) - .5) < .02)
+        assert (skin.sum() > 15 and (P[skin] * N[skin] * [1, 0, 1]).sum(1).min() > .4) == met
+
+
+@pytest.fixture
+def away(tmp_path, monkeypatch):
+    """The library with its oak kept somewhere else, and what is asked for there."""
+    from photocopy import net
+    index = json.loads((library.HOME / "index.json").read_text(encoding="utf-8"))
+    there = {f.name: f.read_bytes() for f in library.files("quercus-robur").values()}
+    index["away"], index["assets"]["quercus-robur"]["sums"] = "https://trees.example/", {k: hashlib.sha256(there[f.name]).hexdigest() for k, f in library.files("quercus-robur").items()}
+    home = tmp_path / "library"
+    home.mkdir()
+    for f in library.HOME.iterdir():
+        if f.name not in there and f.name != "index.json":
+            (home / f.name).symlink_to(f)
+    (home / "index.json").write_text(json.dumps(index), encoding="utf-8")
+    asked = []
+
+    class Session:
+        def get(self, url, **_):
+            asked.append(url)
+            raw = there.get(url.split("/")[-1].split("?")[0])
+            r = requests.Response()
+            r.status_code, r._content = (200, raw) if raw else (404, b"")
+            return r
+    monkeypatch.setattr(library, "HOME", home), monkeypatch.setattr(net, "CACHE", tmp_path / "cache"), monkeypatch.setattr(net, "session", Session)
+    for f in (library._index, library.stand_in):
+        f.cache_clear()
+    yield there, asked
+    monkeypatch.undo()
+    for f in (library._index, library.stand_in):
+        f.cache_clear()
+
+
+def _an_oakwood():
+    n, place = 300, flora.at(51.2, .3)
+    rng = np.random.default_rng(1)
+    T = np.column_stack([rng.uniform(-90, 90, (n, 2)), np.full(n, 18.0)])
+    return library.cast(T, np.full(n, trees.NAMES.index("oak")), place, np.zeros(n), np.zeros(n), np.zeros(n), rng)
+
+
+def test_a_tree_kept_elsewhere_is_fetched_once(away):
+    there, asked = away
+    _, held, _ = _an_oakwood()
+    assert "quercus-robur" in held and len(asked) == 3
+    assert library.read("quercus-robur")["cards"] and len(asked) == 3
+    assert {f.read_bytes() for f in library.files("quercus-robur").values()} == set(there.values())
+
+
+@pytest.mark.parametrize("fault", ["gone", "tampered"])
+def test_a_tree_that_cannot_be_had_goes_as_its_kin(away, fault):
+    there, _ = away
+    for k in list(there):
+        if fault == "gone":
+            del there[k]
+        else:
+            there[k] = b"something else"
+    out, held, _ = _an_oakwood()
+    assert held and "quercus-robur" not in held and (out >= 0).all()
+    got = library.to_hand("Quercus petraea")
+    assert got is None or got[0] != "quercus-robur"

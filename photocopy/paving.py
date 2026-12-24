@@ -58,12 +58,12 @@ class Habit:
 NONE, YELLOW_MAT, BUFF_MAT, WHITE_MAT, GREY_MAT, RED_MAT = range(6)
 GREY, PALE, WARM, RED = (.27, .265, .255), (.33, .32, .30), (.30, .265, .22), (.30, .15, .11)
 BLACK, YOLK = (.05, .05, .05), (.62, .40, .05)
-US = Habit(((CONCRETE, 1),), foot=((SLABS, 3), (BLOCKS, 1), (CONCRETE, 1)), slab=(.21, .205, .195), tint=((.265, .258, .24), (.225, .22, .205), (.245, .235, .215)), kerb=(.25, .245, .235), high=.14, wide=1.15, middle=YELLOW, double=True, zebra=.6, corners=True, mat=YELLOW_MAT)
+US = Habit(((CONCRETE, 1),), foot=((SLABS, 3), (BLOCKS, 1), (CONCRETE, 1)), slab=(.21, .205, .195), tint=((.33, .32, .298), (.282, .275, .257), (.306, .294, .269)), kerb=(.30, .294, .282), high=.14, wide=1.15, middle=YELLOW, double=True, zebra=.6, corners=True, mat=YELLOW_MAT)
 UK = Habit(((SLABS, 3), (TAR, 1)), ((.245, .228, .198), (.195, .192, .184), (.215, .208, .195)), (.30, .29, .28), high=.11, zebra=.6, edge=.35, foot=((STONE, 3), (SMALL, 1), (BLOCKS, 1)), mat=BUFF_MAT)
 SOUTH = Habit(((STONE, 2), (TAR, 2), (SMALL, 1)), ((.27, .26, .25), WARM), (.40, .39, .37), wide=.8, foot=((STONE, 3), (SETTS, 1)), shared=.45, ramps=.7, mat=WHITE_MAT)
 CENTRE = Habit(((SMALL, 3), (SETTS, 1), (TAR, 1)), ((.30, .295, .28), (.27, .265, .26)), (.33, .325, .31), foot=((SETTS, 3), (STONE, 1), (SMALL, 1)), shared=.25, mat=WHITE_MAT)
 EAST = Habit(((SMALL, 2), (TAR, 2), (BLOCKS, 1)), ((.29, .28, .27), GREY), (.34, .335, .32), wide=1.1, ramps=.7, mat=GREY_MAT)
-SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.31, .27, .15)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
+SOUTH_ASIA = Habit(((BLOCKS, 3), (CONCRETE, 1)), ((.30, .28, .25), RED, (.29, .265, .215)), (.42, .41, .38), BLACK, .9, .7, wide=.75, high=.17, ramps=.15)
 GULF = Habit(((BLOCKS, 1),), ((.40, .35, .28), (.33, .22, .17)), (.48, .47, .44), BLACK, 1.0, .75, high=.16, ramps=.7, mat=YELLOW_MAT)
 AFRICA = Habit(((BLOCKS, 2), (CONCRETE, 1)), (WARM, (.30, .27, .24), RED), (.42, .41, .39), BLACK, 1.0, .45, wide=.9, high=.16, ramps=.25)
 SE_ASIA = Habit(((SMALL, 2), (BLOCKS, 2), (CONCRETE, 1)), ((.31, .29, .27), RED, (.30, .28, .22)), (.42, .41, .39), BLACK, 1.0, .5, wide=.9, high=.15, ramps=.5, mat=YELLOW_MAT)
@@ -93,12 +93,26 @@ STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US
 
 
 # and a part of a country that lays its own pavements: New York's concrete is darkened with lampblack in the busy streets and grey with age in the others
-PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .198, .193), poured=False)}
+PART = {"US-NY": replace(US, tint=((.262, .256, .245), (.214, .211, .207), (.286, .279, .264), (.238, .234, .226)), slab=(.115, .115, .12), kerb=(.236, .233, .227), poured=False)}
+
+
+# the middles of towns that keep to a stone of their own: latitude, longitude, kilometres round it
+YORK = replace(UK, walk=((STONE, 6), (SLABS, 1)), tint=((.222, .207, .177), (.186, .176, .156), (.24, .224, .193)), kerb=(.27, .265, .26), foot=((STONE, 4), (SETTS, 1)))
+MIDDLE = (
+    (51.5115, -.1330, 2.6, YORK), (51.5140, -.0880, 1.5, YORK), (51.4960, -.1650, 2.2, YORK),  # London: sawn York stone in three widths, laid in courses across the pavement, the kerb of granite
+    (51.3830, -2.3610, 1.0, replace(YORK, tint=((.215, .195, .165), (.185, .172, .152), (.235, .212, .176)))),  # Bath: Pennant stone
+    (55.9530, -3.1960, 1.6, replace(YORK, tint=((.215, .208, .19), (.18, .176, .165), (.24, .225, .195)))),  # Edinburgh: Caithness flags and Hailes stone
+    (51.7530, -1.2550, 1.2, YORK), (52.2050, .1180, 1.0, YORK), (53.9590, -1.0810, 1.0, YORK), (53.3440, -6.2620, 1.2, YORK),  # Oxford, Cambridge, York, Dublin
+)
 
 
 def habit(w) -> Habit:
+    at = getattr(w, "frame", None)
+    for la, lo, km, h in MIDDLE if at is not None else ():
+        if math.hypot(la - at.lat, (lo - at.lon) * math.cos(math.radians(at.lat))) * 111.2 < km:
+            return h
     if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
-        return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
+        return replace(PART["US-NY"], tint=tuple(tuple(v * .58 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
 
 
@@ -162,7 +176,7 @@ def _seed(s) -> float:
 
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
-LOW = .42  # a wall that holds a bed
+LOW = .2  # the coping that holds a bed, hardly higher than the kerb it goes on from
 ACROSS = 9.0  # instead of an angle: the courses run square to the way
 
 
@@ -617,6 +631,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
     if road.geom_type == "GeometryCollection":  # areas that only just meet leave a stray line among them, and nothing can be cut by such a mixture
         road = shapely.union_all([g for g in road.geoms if g.geom_type in ("Polygon", "MultiPolygon")])
     P, runs, count = [], [], first
+    plan.walled = set()  # those that were laid so; the rest get tar of their own breadth, as any street
     for k, (s, laid) in enumerate(pick):
         line = _less(s.geom.intersection(plan.box), road)
         for piece in getattr(line, "geoms", [line]):
@@ -642,7 +657,7 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 wide = np.where(wall, hit, np.median(hit[wall]) if wall.mean() > .15 else half + .3)
                 sides.append(np.minimum(wide, ndimage.grey_opening(wide, 5, mode="nearest") + .1) + np.where(wall, .2, 0))
                 walls.append(wall)
-            if laid == TAR and (walls[0] | walls[1]).mean() < .4:  # a drive or a yard, better left to the ground
+            if laid == TAR and (walls[0] | walls[1]).mean() < .4:  # a drive or a yard
                 continue
             e = np.flatnonzero(np.diff(np.concatenate([[0], good.astype(int), [0]])))
             u = _seed(s)
@@ -656,14 +671,17 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 ring = np.concatenate([at[q] - out[q] * sides[0][q, None], (at[q] + out[q] * sides[1][q, None])[::-1]])
                 w.data["laid"].append((shapely.Polygon(ring).buffer(0), surface.ASPHALT if laid == TAR else surface.PAVING))
                 count += b - a
+                plan.walled.add(id(s))
     # a carriageway between kerbs that is paved with stones, from under one kerb to under the other and round its corners
     knots = shapely.STRtree([shapely.Point(k) for k in plan.knots]) if plan.knots and setts else None
     alike: dict = {}
     for s in setts:
         alike.setdefault((told[id(s)], round(surface.width_of(s), 1)), []).append(s)
+    tuck = .04 if not h.poured or len(h.walk) > 1 or h.walk[0][0] != CONCRETE else -.29  # under the kerb, or just under the poured channel's lip
+    inner = plan.asphalt.buffer(tuck) if setts and getattr(plan, "asphalt", None) is not None else None
     whole = [(q, wide, laid, by[0]) for (laid, wide), by in alike.items() for g in [shapely.line_merge(shapely.union_all([shapely.force_2d(s.geom) for s in by]))] for q in getattr(g, "geoms", [g])]
     for k, (way, wide, laid, s) in enumerate(whole):
-        half, u = wide / 2 + .04, _seed(s)
+        half, u = wide / 2 + (tuck if s in plan.kerbed else .04), _seed(s)
         # another street runs across the stones, unless it ends beside them and none goes on over there: then its tar stops
         others = [q for q in plan.main if id(q) not in told and q.geom.distance(way) < 1]
         tips = [[shapely.Point(q.geom.coords[k][:2]) for k in (0, -1)] for q in others]
@@ -695,16 +713,16 @@ def lanes(w, plan: Plan, first: int = 0, open_=None) -> tuple[np.ndarray, list]:
                 out = out * (1 - k_) + v * k_
                 out /= np.hypot(*out.T)[:, None]
             a, b = np.full(n, half), np.full(n, half)  # to the left and to the right
-            if knots is not None and getattr(plan, "asphalt", None) is not None:
+            if knots is not None and inner is not None:
                 # where it opens into a street that crosses, from kerb to kerb round both corners
                 near = np.minimum(np.arange(n), np.arange(n)[::-1]) * piece.length / (n - 1) < 12
                 near &= shapely.distance(shapely.points(at), shapely.points([*plan.knots])[knots.nearest(shapely.points(at))]) < 26
                 for side, d in ((a, -1), (b, 1)):
-                    for i in np.flatnonzero(near):
-                        ray = shapely.LineString([at[i], at[i] + out[i] * d * (half + 7)]).intersection(plan.asphalt)
+                    for i in range(n):  # (and elsewhere the kerb draws back a little beside a drive)
+                        ray = shapely.LineString([at[i], at[i] + out[i] * d * (half + 7)]).intersection(inner)
                         first = next((g for g in getattr(ray, "geoms", [ray]) if g.distance(shapely.Point(at[i])) < .01), None)
-                        if first is not None and half < first.length < half + 6.9:
-                            side[i] = first.length + (.04 if not h.poured or len(h.walk) > 1 or h.walk[0][0] != CONCRETE else -.29)  # up to the poured channel, or under the kerb
+                        if first is not None and half < first.length < half + (6.9 if near[i] else 1.2):
+                            side[i] = first.length
                     for i, j in ((0, 1), (n - 1, n - 2)):  # the last lies along the very edge of what it opens into
                         side[i] = max(side[i], side[j])
                     side[:] = np.minimum(side, ndimage.grey_opening(side, 3, mode="nearest") + .3)
@@ -1066,7 +1084,7 @@ def lay(w) -> None:
     w.data["walks"] = [g for g, _ in trodden]
     w.data["laid"] += [(q["geom"], surface.LAID_WITH[q["laid"]]) for q in w.data.get("grounds") or [] if q["laid"] in ("gravel", "dirt", "sand", "grass")]
     w.data["paved"] = [plan.asphalt, *w.data["open"], *strips_, *(g for g, _ in trodden)]  # all that is covered already
-    mine = {id(s) for s, _ in unkerbed(w, plan)} | {*stones(w, plan)}
+    mine = {id(s) for s, laid in unkerbed(w, plan) if laid != TAR or id(s) in getattr(plan, "walled", ())} | {*stones(w, plan)}
     streets, decks = carriage.ways(w, plan, mine), carriage.over(w)
     w.data["paint"] = markings.lay(w, plan, streets, decks)  # before the tar, which is worn most where cars stop
     parks, broad = carparks.lay(w, plan, [*w.data["open"], *w.data["walks"], *strips_])

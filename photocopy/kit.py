@@ -19,7 +19,7 @@ from .buildings import ACCENT, BLANK, BRICKS, GILT, GLASS, IRON, LEVEL, PITCHED,
 from .facades import linear
 
 # what a face is made of, as the shader counts them
-ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL, MARBLE, INLAY, JALI, CARVED, LICHEN = range(23)
+ROCK, STONE, CONCRETE, PLATE, SLATE, METAL, GOLD, PANE, WOOD, BRICK, RUBBLE, PLASTER, TILE, GLAZING, STOREYS, PRECAST, MIRROR, STEEL, MARBLE, INLAY, JALI, CARVED, LICHEN, SOIL = range(24)
 # sorts of members. BOX: riveted plates on all sides. LACED: two solid sides, the others flat bars crossing. OPEN: all four sides laced. ROLLED: an I or a channel. PLANK: a board. ROD: round and smooth. PIERCED: a panel of quatrefoils. HEWN: cut from stone or timber, so no rivets and no rust
 BOX, LACED, OPEN, ROLLED, BAR, ROPE, CABLE, RAIL, NET, FENCE, PLANK, ROD, PIERCED, HEWN = range(14)
 ROUND, FLAT = (ROPE, CABLE, ROD), (RAIL, NET, FENCE)

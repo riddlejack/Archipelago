@@ -108,6 +108,30 @@ def test_what_is_of_the_wall_s_own_stone_says_so():
     assert (U[:20, 0] == buildings.OWN).all() and (np.abs(U[20:, 0] - buildings.OWN) > 50).all()
 
 
+def test_a_museum_that_somebody_knows_for_an_adobe_house_is_one():
+    found = [({"id": i}, shapely.box(0, 0, 9, 9), True) for i in "abcd"]
+    marks = {0: dict(what="palace"), 1: dict(what="church"), 2: dict(what="church")}
+    said = {"a": {"told": {"family": "adobe"}}, "b": {"told": {"wall": "#aabbcc"}}, "d": {"told": {"as": "castle"}}}
+    assert houses.held(found, marks, said) == {1: dict(what="church"), 2: dict(what="church"), 3: dict(what="castle")}
+    assert marks[0] == dict(what="palace")
+
+
+def test_a_landmark_takes_the_colours_told_of_it_and_keeps_its_make():
+    f = replace(fa.FAMILIES["tenement"], fh=9.0)
+    g = houses.painted({"told": {"wall": "#aabbcc", "floor": 3.0}}, f)
+    assert g.fh == 9.0 and g.walls != f.walls
+    assert houses.painted({"told": {"height": 12}}, f) is f and houses.painted(None, f) is f
+
+
+def test_a_spot_beside_a_house_means_the_house_and_not_the_fountain():
+    w = W()
+    w.frame = NS(xz=lambda lat, lon: (lat, lon))
+    w.data["footprint_keys"].append("fountain/20.0/10.0")
+    w.data["footprints"].append((shapely.box(19, 9, 21, 11), 1.0, True))
+    assert houses.find(w, "18.5,10.0") == "075137a2-bb"
+    assert houses.find(w, "20.0,10.0") == "fountain/20.0/10.0"
+
+
 def test_what_is_told_of_a_whole_tower_goes_for_its_parts():
     from photocopy import houses
     t = {"area": 1e9, "height": 80.0, "told": {"height": 80.0, "wall": "#b3a896", "piers": [.7, .65, 1]}}

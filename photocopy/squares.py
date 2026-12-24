@@ -14,8 +14,16 @@ from . import embank, surface
 
 CELL = 2.0  # how far apart the points are: the ground is not flat
 MOST = 160_000  # square metres of it at most, the nearest first
+PINHOLE = 6.0  # square metres
 GREEN = ("grass", "garden", "park", "flowerbed", "fountain", "water", "pond", "swimming_pool", "playground", "pitch", "wood", "forest", "scrub", "shrub", "basin", "reflecting_pool")
 OPEN = ("plaza", "pedestrian", "marketplace", "square", "courtyard", "forecourt")
+
+
+def whole(q):
+    """A square without the pinholes the map cut in it for a booth or a pole: nothing gets built on so little, and bare ground would
+    show there. What does stand on it is taken out afterwards."""
+    parts = [g for g in getattr(q, "geoms", [q]) if g.geom_type == "Polygon"]
+    return shapely.union_all([shapely.Polygon(g.exterior, [r for r in g.interiors if shapely.Polygon(r).area >= PINHOLE]) for g in parts])
 
 
 def find(w, plan, kinds: dict, pick) -> list[tuple]:
@@ -26,7 +34,7 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
         c, said = f.props.get("class") or f.props.get("subtype"), f.props.get("surface") or ""
         if c not in OPEN or f.geom.geom_type not in ("Polygon", "MultiPolygon") or said in ("asphalt", "gravel", "grass", "dirt", "sand", "wood", "compacted", "fine_gravel", "unpaved", "ground"):
             continue
-        q = shapely.make_valid(f.geom)
+        q = whole(shapely.make_valid(f.geom))
         out.append((q, kinds[said] if said in kinds else pick(q)))
     out.sort(key=lambda t: t[0].area)  # the smaller lies on the greater
     if not out:
@@ -59,9 +67,9 @@ def find(w, plan, kinds: dict, pick) -> list[tuple]:
 def apart(some: list, taken: list) -> list:
     """Outlines, each without what lies under `taken` or under one before it: two stones cannot lie in one place."""
     out = []
-    whole = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
-    some = [(whole(g), laid) for g, laid in some]
-    held = np.asarray([whole(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
+    valid = lambda g: g if g.is_valid else g.buffer(0)  # a strip along a tight bend crosses itself
+    some = [(valid(g), laid) for g, laid in some]
+    held = np.asarray([valid(g) for g in taken if not g.is_empty] + [g for g, _ in some], object)
     tree, first = shapely.STRtree(held), len(held) - len(some)
     for i, (g, laid) in enumerate(some):
         hit = [k for k in tree.query(g, predicate="intersects") if k < first + i] if not g.is_empty else []
@@ -119,15 +127,22 @@ def heading(poly, fronts) -> tuple[float, float]:
 
 def lay(w, houses: list, found: list, tint, high: float) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
-    its colour), and triangles. `high`: the kerb, which a square beside a street is level with."""
+    its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground."""
     kerb = w.data["kerbs"]
     kerb = spatial.cKDTree(kerb[kerb[:, 10] > .05, :2]) if (kerb[:, 10] > .05).any() else None
     houses = np.asarray(houses, object)
     fronts = (shapely.STRtree(houses) if len(houses) else None, houses)
     walls = embank.cut(w) if found else None
+    beside = [*houses, *(g for g, _ in found), *(w.data.get("open") or []), *(w.data.get("walks") or []), *([walls] if walls is not None else [])]
+    for first, count, *_ in w.data.get("kerb_runs") or []:
+        k = w.data["kerbs"][int(first):int(first + count)].astype(float)
+        high_ = k[:, 10] > .05
+        beside += [shapely.polygons(np.stack([a[:2], b[:2], b[:2] + b[2:4] * b[4], a[:2] + a[2:4] * a[4]])) for a, b, on in zip(k[:-1], k[1:], high_[:-1] & high_[1:]) if on]
+    beside = np.asarray(beside, object)
+    held = shapely.STRtree(beside) if len(beside) else None
     old = w.data.get("squares")
     P, I, n = ([old[0]], [old[1]], len(old[0])) if old else ([], [], 0)
-    for g, laid in found:
+    for mine, (g, laid) in enumerate(found, len(houses)):
         way, off = heading(g, fronts)
         if walls is not None and walls.intersects(g):
             g = shapely.make_valid(g.difference(walls))
@@ -154,6 +169,10 @@ def lay(w, houses: list, found: list, tint, high: float) -> None:
         p = p / 500
         co, si = math.cos(way), math.sin(way)
         near = np.clip((14 - kerb.query(p)[0]) / 8, 0, 1) if kerb is not None else np.zeros(len(p))
+        rim = np.flatnonzero((near > 0) & (shapely.distance(shapely.boundary(g), shapely.points(p)) < .01))
+        if len(rim):
+            a, b = held.query(shapely.points(p[rim]), predicate="dwithin", distance=.35)
+            near[np.setdiff1d(rim, rim[a[b != mine]])] = 0
         P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), p @ [co, si], p @ [-si, co] - off, np.full(len(p), laid), np.tile(tint(laid, *g.centroid.coords[0]), (len(p), 1))]).astype(np.float32))
         I.append(which.ravel().astype(np.uint32) + n)
         n += len(p)

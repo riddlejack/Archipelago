@@ -105,6 +105,13 @@ What photos taught, and what is easy to get wrong:
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
 
+### Trees kept elsewhere
+
+A pack is about 0.6 MB, so the common trees come with Photocopy and the rare ones need not. Made with `ELSEWHERE=FOLDER`, a tree has only its line in
+`index.json`, with the SHA-256 of each of its files (`sums`), and its files go to that folder. Put them where `away` in `index.json` says, any address that
+serves files (`PHOTOCOPY_LIBRARY` names another one). `make` then fetches such a tree the first time a place grows it, checks it against its sums, and keeps
+it with the other downloads. Without a network its nearest kin stands in for it, and `make` says so. No tree is kept elsewhere yet.
+
 ## Clipped hedges
 
 What one sees of a hedge under the shears is the ends of its shoots, hundreds of them, with the dark of the inside between the leaves. So

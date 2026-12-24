@@ -215,3 +215,20 @@ def test_the_higher_end_of_a_sloping_walk_does_not_lift_the_ground_through_the_l
     things.floors(w)
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
     assert 5.05 < at(0) < 5.15 and 5.25 < at(20) < 5.35
+
+
+def test_the_ground_does_not_stand_up_to_a_window_sill_over_a_walk(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.height = lambda x, z: np.array([5.0])
+    x = g.cell * (np.arange(g.n) - g.n / 2 + .5)
+    w.ground[0] = np.repeat(np.interp(x, [6, 11], [5, 9])[None], g.n, 0).astype(np.float32)  # the laser smears a wall over the walk at its foot
+    walk = {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 40], "at": [0, .1, 0]}
+    sill = {**walk, "size": [.75, .3, 40], "at": [9.5, 2.2, 0]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [walk, sill]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
+    assert max(at(q) for q in np.arange(-9.5, 9.6)) < 5.2
