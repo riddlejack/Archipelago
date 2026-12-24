@@ -232,7 +232,7 @@ def pits(r: Rock, each, big, deep, rows):
     row = step(.15, 1.1, s.noise(rows * 9, rows * .5, 1, 9) + .5 * s.noise(rows * 14, rows * 3, 1))
     t = np.clip(1 - d[..., 0] / np.maximum(size * row, 1e-6), 0, 1)
     r.lay(-deep * size / big * t ** .6)
-    r.dye(r.col * c(.62, .55, .5), step(.1, .6, t) * .8)
+    r.dye(r.col * c(.46, .41, .38), step(.1, .6, t) * .8)
 
 
 def crust(r: Rock, share, thick, big):
@@ -242,7 +242,7 @@ def crust(r: Rock, share, thick, big):
     on = step(at - .14, at + .16, n)  # (it crumbles away: cut sharp, it was paint coming off)
     edge = np.clip(1 - np.abs(n - at) / .25, 0, 1) * on  # where it lifts before it breaks
     r.lay(thick * on + .5 * thick * edge)
-    r.dye(c(1.04, 1.03, 1.01) * (1 - on[..., None]) + c(.90, .91, .93) * on[..., None], np.ones_like(on))
+    r.dye(c(1.08, 1.03, .95) * (1 - on[..., None]) + c(.85, .88, .93) * on[..., None], np.ones_like(on))
 
 
 def clasts(r: Rock, each, big, share):
@@ -307,9 +307,9 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
 ), True)
 
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
-    wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .9, .5), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
-    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .9, .5), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
-    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14), pits(r, .016, .0055, .006, .10), crust(r, .34, .005, .6))),
+    wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .6, .45), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
+    other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .6, .45), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
+    block=(rock(scan, "rock_2", grey=.3), 1.2, lambda r: (quiet(r, 1, .45), beds(r, .21, .055, spread=.8, slot=.06, fine=.16, tint=.09), pits(r, .06, .022, .014, .14), pits(r, .016, .006, .010, .10), crust(r, .34, .005, .6))),
     skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: quiet(r, 1, .4)),
 ))
 
