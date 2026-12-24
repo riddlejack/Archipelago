@@ -217,39 +217,53 @@ def _path(P, n):
     return np.stack([np.interp(np.linspace(0, s[-1], n), s, P[:, i]) for i in range(2)], -1)
 
 
-TEETH = [.52, .80, .72, .95, .82, 1.0, .86, .93]  # the edge of one lobe of a leaf, from the eye between it and the one below up to the next
+TEETH = [.60, .84, .76, .97, .86, 1.0, .90, .88]  # the edge of one lobe of a leaf, from the eye between it and the one below up to the next
 
 
 def _leaf(M, at, foot, head, out, wide, lobes, cols, teeth=True):
-    """One acanthus leaf: up along the bell and clear of it, out, and rolled over at the tip; its edge cut into lobes and those into teeth, a vein to each."""
+    """One acanthus leaf, solid: up along the bell, out, and rolled over at the tip, with the stone left standing under it; its edge cut into lobes and
+    those into teeth, a vein to each."""
     bell = lambda y: np.interp(y, [0, .9, 1.7, 2.1], [1.0, 1.03, 1.12, 1.3])
-    up = np.linspace(foot, head - .17, 24)
+    roll = .13 * (head - foot)
+    up = np.linspace(foot, head - roll, 24)
     t = (up - foot) / (head - foot)
-    line = np.stack([bell(up) + .05 + .09 * t + out * np.clip((t - .30) / .70, 0, 1) ** 2 * .75, up], -1)
-    c, a = line[-1] + (.17, .02), np.linspace(np.pi * .93, -np.pi * .36, 14)
-    line = np.concatenate([line, np.stack([c[0] + .17 * np.cos(a), c[1] + .17 * np.sin(a)], -1)])
-    each = np.array(TEETH) if teeth else np.array([.62, 1.0, .92])
+    line = np.stack([bell(up) + .07 + .08 * t + out * np.clip((t - .42) / .58, 0, 1) ** 2 * .9, up], -1)
+    a = np.linspace(np.pi * .90, -np.pi * .22, 12)
+    line = np.concatenate([line, line[-1] + (roll, 0) + np.stack([roll * np.cos(a), roll * np.sin(a)], -1)])
+    each = np.array(TEETH) if teeth else np.array([.74, 1.0, .92])
     rows = lobes * len(each) + 1
-    edge = np.append(np.tile(each, lobes), .5)
+    edge = np.append(np.tile(each, lobes), .8)
     C = _path(line, rows)
     T = np.gradient(C, axis=0)
     N = np.stack([T[:, 1], -T[:, 0]], -1) / np.linalg.norm(T, axis=1, keepdims=True)  # away from the bell
     v, u = np.linspace(0, 1, rows)[:, None], np.linspace(-1, 1, cols)[None]
     inlobe = (np.arange(rows) % len(each) / len(each))[:, None]
-    half = wide * np.interp(v, [0, .12, .45, .75, .92, 1], [.80, .98, 1.10, .90, .52, .16]) * edge[:, None]
-    # a stout rib up the middle; to each lobe a groove that runs out and up; the sides bend outward, away from the stone behind them
+    half = wide * np.interp(v, [0, .12, .45, .75, .90, 1], [.84, 1.0, 1.10, 1.0, .80, .60]) * edge[:, None]
+    # a stout rib up the middle; to each lobe a groove that runs out and up; the sides lie back against the bell, and under the roll they droop
     fold = np.cos(2 * np.pi * (inlobe - .5 + (1 - np.abs(u)) * .5)) * np.minimum(np.abs(u) * 2, 1)
-    lift = .15 * np.exp(-(u / .22) ** 2) + .085 * fold * (1 - .5 * v ** 3) + .07 * u ** 2 * np.sin(np.pi * np.clip(v * 1.15, 0, 1))
+    lift = .10 * np.exp(-(u / .20) ** 2) + .060 * fold * (1 - .4 * v ** 3) - .05 * u ** 4 * (1 - v)
     G = np.empty((rows, cols, 3))
     G[..., 0] = half * u
-    G[..., 1] = C[:, 1:] + N[:, 1:] * lift + .05 * wide * np.abs(u) * (inlobe > 0)  # the teeth point up
+    G[..., 1] = C[:, 1:] + N[:, 1:] * lift + .05 * wide * np.abs(u) * (inlobe > 0) - .10 * wide * u ** 2 * v ** 2  # the teeth point up
     G[..., 2] = C[:, :1] + N[:, :1] * lift
-    M.add(spun(G, at), soot=np.clip(-fold, 0, 1) * .75 + .20 * (np.abs(np.abs(u) - .33) < .05) if teeth else None)
-    k = int(rows * .35)
-    back = G[k:, :: 2 if cols > 5 else 1].copy()
-    back[..., 1] -= N[k:, 1:] * .07
-    back[..., 2] -= N[k:, :1] * .07
-    M.add(spun(back, at), flip=True)
+    M.add(spun(G, at), soot=np.clip(-fold, 0, 1) * .55 + .15 * (np.abs(np.abs(u) - .33) < .05) if teeth else None)
+    # its underside runs slantwise from the bell to the end of the roll, and its edges are as thick as the stone between
+    k = int(rows * .42)
+    s = np.linspace(0, 1, rows - k)[:, None]
+    low = np.array([bell(C[k, 1]), C[k, 1] - .04])
+    under = low + (C[-1] - low) * s + np.array([-.05, .07]) * np.sin(np.pi * s)
+    B = G[k:, :: 2 if cols > 5 else 1].copy()
+    w, q = u[:, :: 2 if cols > 5 else 1], fold[k:, :: 2 if cols > 5 else 1]
+    B[..., 0] *= 1 - .22 * np.sin(np.pi * s)
+    rib = (.07 * (w == 0) - .07 * q * (np.abs(w) < 1)) * np.sin(np.pi * s) ** .5 if teeth else 0
+    B[..., 1], B[..., 2] = under[:, 1:] - .10 * wide * w ** 2 * v[k:] ** 2 - rib, under[:, :1] + rib * .6
+    M.add(spun(B, at), flip=True)
+    for e, flip in ((0, True), (-1, False)):
+        M.add(spun(np.stack([G[k:, e], B[:, e]], 1), at), flip=flip)
+    for e, flip in ((0, True), (-1, False)):  # below, the edge goes straight back into the bell
+        Q = G[: k + 1, e].copy()
+        Q[:, 2] = bell(Q[:, 1]) - .06
+        M.add(spun(np.stack([G[: k + 1, e], Q], 1), at), flip=flip)
 
 
 def _scroll(M, turn, stalk, eye, r0, r1, turns, width, thick, steps, across=False, side=1):
@@ -297,9 +311,12 @@ def capital(fine: bool):
     turned([(1.02 + .075 * np.cos(q), .06 + .075 * np.sin(q)) for q in b])
     lobes, cols = (4, 7) if fine else (2, 3)
     for i in range(8):
-        _leaf(M, i * np.pi / 4, .08, 1.04, .36, .42, lobes, cols, fine)
+        _leaf(M, i * np.pi / 4, .08, 1.00, .30, .42, lobes, cols, fine)
     for i in range(8):
-        _leaf(M, (i + .5) * np.pi / 4, .45, 1.66, .44, .35, lobes, cols, fine)
+        _leaf(M, (i + .5) * np.pi / 4, .50, 1.66, .38, .40, lobes, cols, fine)
+    for i in range(4):  # the sheaths the scrolls grow from
+        for e in (-1, 1):
+            _leaf(M, (i + .5) * np.pi / 2 + e * .36, 1.18, 2.04, .26, .27, lobes // 2, cols - 2 if fine else cols, fine)
     for i in range(4):
         _scroll(M, (i + .5) * np.pi / 2, [(1.05, 1.15), (1.14, 1.6), (1.36, 1.96), (1.66, 2.12)], np.array([1.84, 1.83]), .30, .07, 1.7, .135, .075, 20 if fine else 8)
         for e in (-1, 1):
@@ -317,7 +334,7 @@ def capital(fine: bool):
     lay = lambda y, o: np.stack([edge[:, 0] + away[:, 0] * o, np.full(len(edge), y), edge[:, 2] + away[:, 1] * o], -1)
     for low, high in (((2.14, -.16), (2.16, -.10)), ((2.16, -.10), (2.29, -.04)), ((2.29, -.04), (2.29, .03)), ((2.29, .03), (2.36, .07)), ((2.36, .07), (TALL, .07))) if fine else (((2.14, -.12), (2.30, .02)), ((2.30, .02), (TALL, .07))):
         M.add([lay(*low), lay(*high)], round_=True)
-    for y, o, flip in ((2.14, -.16, True), (TALL, .07, False)):
+    for y, o, flip in ((2.14, -.16 if fine else -.12, True), (TALL, .07, False)):
         p = np.concatenate([[(0, y, 0)], lay(y, o)])
         k = np.arange(len(edge))
         t = np.stack([0 * k, 1 + k, 1 + (k + 1) % len(edge)], 1)
@@ -337,10 +354,11 @@ def flat_capital(fine: bool):
     b = np.linspace(-np.pi / 2, np.pi / 2, 6 if fine else 3)
     shell([(1.01 + .075 * np.cos(q), .01 + .075 * np.cos(q), .06 + .075 * np.sin(q)) for q in b])
     for s in (-1, 1):
-        _leaf(M, (0., np.array([s * .49, 0, -.97])), .08, 1.04, .36, .46, lobes, cols, fine)
-        _leaf(M, (s * np.pi / 2, np.array([0, 0, -.44])), .08, 1.04, .30, .42, lobes, cols, fine)
+        _leaf(M, (0., np.array([s * .49, 0, -.97])), .08, 1.00, .30, .46, lobes, cols, fine)
+        _leaf(M, (s * np.pi / 2, np.array([0, 0, -.44])), .08, 1.00, .28, .42, lobes, cols, fine)
         corner = (s * np.pi / 4, np.array([s * -.02, 0, -.84]))
-        _leaf(M, corner, .45, 1.66, .46, .36, lobes, cols, fine)
+        _leaf(M, corner, .50, 1.66, .38, .40, lobes, cols, fine)
+        _leaf(M, (s * (np.pi / 4 - .36), corner[1]), 1.18, 2.04, .26, .27, lobes // 2, cols - 2 if fine else cols, fine)
         _scroll(M, corner, [(1.05, 1.15), (1.14, 1.6), (1.36, 1.96), (1.66, 2.12)], np.array([1.84, 1.83]), .30, .07, 1.7, .135, .075, 20 if fine else 8)
         _scroll(M, (0., np.array([0, 0, -.98])), [(.52, 1.2), (.47, 1.65), (.38, 1.98)], np.array([.25, 1.87]), .19, .05, 1.35, .09, .05, 11 if fine else 6, across=1.36, side=s)
     _leaf(M, (0., np.array([0, 0, -.97])), .45, 1.66, .44, .36, lobes, cols, fine)
@@ -355,7 +373,7 @@ def flat_capital(fine: bool):
     lay = lambda y, o: np.stack([edge[:, 0] + away[:, 0] * o, np.full(len(edge), y), edge[:, 1] + away[:, 1] * o], -1)
     for low, high in (((2.14, -.16), (2.16, -.10)), ((2.16, -.10), (2.29, -.04)), ((2.29, -.04), (2.29, .03)), ((2.29, .03), (2.36, .07)), ((2.36, .07), (TALL, .07))) if fine else (((2.14, -.12), (2.30, .02)), ((2.30, .02), (TALL, .07))):
         M.add([lay(*low), lay(*high)])
-    for y, o, flip in ((2.14, -.16, True), (TALL, .07, False)):
+    for y, o, flip in ((2.14, -.16 if fine else -.12, True), (TALL, .07, False)):
         p = np.concatenate([[(0, y, -1.1)], lay(y, o)])
         k = np.arange(len(edge) - 1)
         t = np.stack([0 * k, 1 + k, 2 + k], 1)
@@ -737,12 +755,12 @@ def dial(P):
         hip, neck = (s * .420, .190, .085), (s * .352, .425, .085)
         body = blend(limb(P, hip, (s * .385, .310, .090), .060, .048), limb(P, (s * .385, .310, .090), neck, .052, .038), .03)
         body = blend(body, limb(P, (s * .300, .405, .095), (s * .410, .400, .095), .025, .025), .02)
-        folds = .010 * ridge(x * 46 * s + y * 58)
+        folds = .009 * ridge(x * 62 * s + y * 40)
         for foot, knee, r in (((s * .665, .095, .115), (s * .560, .240, .140), .044), ((s * .540, .090, .170), (s * .480, .250, .185), .040)):
             body = blend(body, limb(P, hip, knee, .056, r), .03)
             body = blend(body, limb(P, knee, foot, r, .024), .015)
             body = np.minimum(body, limb(P, foot, np.array(foot) + (s * .035, -.012, .012), .020, .012))
-        body = blend(body, limb(P, (s * .520, .200, .135), (s * .600, .110, .125), .056, .066), .03) - folds
+        body = blend(body, limb(P, (s * .470, .195, .100), (s * .560, .105, .085), .050, .056), .02) - folds
         for a, e, h in (((s * .305, .400, .100), (s * .222, .425, .125), (s * .170, .535, .110)), ((s * .405, .395, .100), (s * .480, .335, .150), (s * .520, .275, .195))):
             body = np.minimum(body, blend(limb(P, a, e, .025, .020), limb(P, e, h, .020, .013), .01))
         body = blend(body, limb(P, neck, (s * .360, .470, .092), .021, .019), .01)
@@ -750,13 +768,13 @@ def dial(P):
         body = np.minimum(body, egg(P, (s * .362, .518, .088), (.040, .040, .040)) - .005 * np.cos(x * 210) * np.cos(y * 170))
         d = np.minimum(d, body)
         # wings half folded: they come out of its back at the shoulder, droop behind it and run into the scroll, so that ring, angel and scroll are one heap of stone
-        d = blend(d, wing(P, (s * .385, .425, .030), (s * .680, .395, .000), .17), .012)
-        d = blend(d, wing(P, (s * .350, .440, .005), (s * .520, .545, -.030), .12, 2), .012)
+        d = blend(d, wing(P, (s * .385, .420, .020), (s * .720, .500, -.010), .19), .006)
+        d = blend(d, wing(P, (s * .350, .440, .000), (s * .530, .600, -.035), .13, 2), .006)
         # cloth that has slipped off its lap, and cloud under it, where else one would see through
-        d = blend(d, limb(P, (s * .330, .170, .030), (s * .640, .130, .020), .085, .060) - .012 * ridge(x * 40 * s + y * 30), .02)
+        d = blend(d, limb(P, (s * .330, .150, .010), (s * .640, .105, .000), .070, .045) - .016 * ridge(x * 40 * s + y * 30), .01)
         d = blend(d, limb(P, (s * .300, .330, .010), (s * .420, .270, .010), .060, .070), .03)
     # the crest: a scrolled shield with the crossed keys behind it and the crown on top, garlands hanging to the ring
-    d = np.minimum(d, keys(P, (0, .70, .035), .36))
+    d = np.minimum(d, keys(P, (0, .72, .035), .50))
     d = np.minimum(d, slab(P, (0, .655, 0), (.12, .030, .062), soft=.01))
     e = np.hypot(x / .085, (y - .715) / .070)
     d = np.minimum(d, np.maximum((e - 1) * .07, np.abs(z - .02) - .055))
@@ -837,8 +855,9 @@ def carve(shape, lo, hi, h, reach=1.0, near=NEAR, far=FAR):
     G = np.stack(np.gradient(D, h), -1)
     air = 0  # how much of the day reaches a point: what lies free of stone a little way out, near and further off
     free = (D > 0).astype(np.float32)
-    for r, w in ((.018, .55), (.045, .45)):
+    for r, w in ((.014, .40), (.036, .35), (.090, .25)):
         air = air + w * np.clip(ndimage.gaussian_filter(free, r * reach / h) * 1.9 - .10, 0, 1)
+    air = np.clip((air - .42) / .42, 0, 1)  # an even face has all of it; a fold is dark
     out = []
     for most in (near, far):
         p, f = fast_simplification.simplify(v.astype(np.float32), t.astype(np.int32), target_count=most, agg=4 if reach == 1 or most == near else 6)
@@ -887,7 +906,7 @@ def main():
             for fine in (True, False):
                 p, n, t, soot = (capital if i == "c" else flat_capital)(fine)
                 solid = p[t] if solid is None else solid
-                cut_.append((p, n, np.clip((daylight(p, n, solid) - .13) / .62, 0, 1) ** 1.35 * (1 - soot), t))  # soot lies wherever the rain does not get
+                cut_.append((p, n, np.clip((daylight(p, n, solid) - .04) / .52, 0, 1) * (1 - .8 * soot), t))  # soot lies wherever the rain does not get
         for size, (p, n, a, f) in zip("nf", cut_ if i in "cq" else scrollwork() if i == "v" else carve(*job)):
             got |= {f"{size}{i}p": np.round(p * 20000 * scale).astype(np.int16), f"{size}{i}n": np.round(n * 127).astype(np.int8), f"{size}{i}a": np.round(a * 255).astype(np.uint8), f"{size}{i}t": f.astype(np.uint16)}
             print(i, size, len(p), len(f))

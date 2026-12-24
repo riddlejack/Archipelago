@@ -936,14 +936,14 @@ def cupola(j, M, A, m, look, front):
         pr = o.dome_profile(r * 0.985, y1, rise, 12 if big and first else 6, rr if lamp else 0)
         o.lathe(M, c, pr, max(12, n), skin)
         if near and look.ribs and big and first:  # stone ribs, the seams of the lead, and three rows of round windows under hoods
-            o.great_ribs(M, c, pr, 16, r * 0.045, r * 0.03, kind=skin)  # clad in the roof's own metal
+            o.great_ribs(M, c, pr, 16, r * 0.054, r * 0.04, kind=skin)  # clad in the roof's own metal
             for k in (-1, 0, 1):
                 o.ribs(M, c, pr, 16, 0.07, skin, start=(0.5 + k * 0.2) * o.TAU / 16, proud=0.07)
             Y, R = [p[1] for p in pr], [p[0] for p in pr]
             for t, s in ((0.30, 1.0), (0.62, 0.86), (0.86, 0.6)):
                 y, w = y1 + t * rise, r * 0.12 * s
                 for i in range(16):
-                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45)
+                    o.eye(M, c, (i + 0.5) * o.TAU / 16, float(np.interp(y + w, Y, R)), y, w, w * 0.45, kind=skin, low=0.66)
         elif near and look.ribs and r > 2:
             o.ribs(M, c, pr, 8, r * 0.042 + 0.05, skin, proud=0.05 + r * 0.022)
         great = bool(lamp and not room and big and first)  # its lantern has a ball of its own

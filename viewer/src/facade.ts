@@ -964,7 +964,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // the blocks of a column hardly tell apart across a square; what is carved is of one piece, dark where rain never washes it
         const great1 = step(c.y, -0.01).mul(ofWall).toVar(); // but the wall's own blocks do, and in a great old front they come from many quarries
         col.mulAssign(mix(vec3(1), pow(max(q.tint, vec3(0.02)), vec3(great1.mul(-0.40).add(1))), mix(mix(float(0.42), float(0.9), smoothstep(70, 8, dist)).mul(oneMinus(carved.mul(0.75))).mul(oneMinus(ofWall.mul(0.45))), float(0.72), great1)));
-        col.mulAssign(mix(vec3(1), mix(vec3(0.42, 0.39, 0.35), vec3(1.03), smoothstep(0.12, 0.72, day1)), carved));
+        col.mulAssign(mix(vec3(1), mix(vec3(0.25, 0.23, 0.205), vec3(1.04), smoothstep(0.02, 0.62, day1)), carved));
         // its mouldings likewise: what looks down is black, what looks up is washed, and the upright faces are streaked
         const run1 = texture(noiseTexture(), vec2(dot(p, mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX)).div(0.9), p.y.div(19))).g, crust = max(smoothstep(0.15, 0.8, n.y.negate()).mul(0.8), smoothstep(0.50, 0.85, run1).mul(oneMinus(top1)).mul(0.24)).mul(great1.add(whole.mul(0.5)).min(1)).mul(oneMinus(carved)).toVar();
         col.mulAssign(mix(vec3(1), vec3(0.46, 0.42, 0.38), crust)).mulAssign(smoothstep(0.4, 0.95, n.y).mul(0.10).mul(great1).add(1));
@@ -1012,9 +1012,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         });
         If(through.greaterThan(0.5), () => {
           const C1 = at1.add(go1.xy.mul(t2)).toVar();
-          If(tall.lessThan(0.5), () => { // a window: panes in a wooden frame, nothing to see behind
-            const fr = max(line(min(C1.x, w1.sub(C1.x)), 0.10, du), max(line(min(C1.y, h0.sub(C1.y)), 0.10, dv), max(line(C1.x.sub(w1.mul(0.5)), 0.05, du), line(abs(C1.y.sub(h0.mul(0.5))), 0.035, dv)))).toVar(), up1 = float(1).sub(go1.z.clamp(0, 1)).pow(4).mul(0.5).add(0.05);
-            col.assign(mix(vec3(0.018, 0.021, 0.025).add(vec3(0.16, 0.20, 0.26).mul(up1)), vec3(0.17, 0.145, 0.115), fr)); rough.assign(mix(float(0.12), float(0.7), fr));
+          If(tall.lessThan(0.5), () => { // a window: panes in a wooden frame, nothing to see behind; one wider than high, under a palace's roof or between its floors, has no glass at all
+            const bare1 = step(h0.add(0.01), w1).toVar();
+            const fr = max(line(min(C1.x, w1.sub(C1.x)), 0.10, du), max(line(min(C1.y, h0.sub(C1.y)), 0.10, dv), max(line(C1.x.sub(w1.mul(0.5)), 0.05, du), line(abs(C1.y.sub(h0.mul(0.5))), 0.035, dv)))).mul(oneMinus(bare1)).toVar(), up1 = float(1).sub(go1.z.clamp(0, 1)).pow(4).mul(0.5).add(0.05).mul(oneMinus(bare1));
+            col.assign(mix(vec3(0.018, 0.021, 0.025).add(vec3(0.16, 0.20, 0.26).mul(up1)), vec3(0.17, 0.145, 0.115), fr)); rough.assign(mix(mix(float(0.12), float(0.95), bare1), float(0.7), fr));
             N0.assign(n); sunny.assign(lit2(vec3(C1, thick)).mul(fr.mul(0.7).add(0.3))); ao.assign(0.5);
           }).Else(() => { // a porch: a paved floor the day lies on for a few steps, a wall at the back with great doors in it
             const lo = vec2(w1.negate(), 0), hi = vec2(w1.mul(2), h0.mul(1.18)), deep1 = min(w1.mul(2.2), 10).add(3).toVar(), t3 = min(leave(C1, lo, hi), deep1.div(go1.z)).toVar(), Q = C1.add(go1.xy.mul(t3)).toVar(), zQ = thick.add(go1.z.mul(t3)).toVar();
