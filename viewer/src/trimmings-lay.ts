@@ -162,7 +162,7 @@ export class Layout {
         if (!under && i < 24 && (w.mask >> i) & 1) continue;
         if (!kept(w, i, k) || balconied(w, i, k)) continue;
         const o = windowAt(w, i, k, usual), top = y0 + o.sill + o.wh, u = o.u, y = y0 + o.sill, there = taken(k, i), span = o.ww + 0.24;
-        if ((f.surround || !shed) && !(back0 > 0.02 && !under)) {
+        if ((f.surround || !shed) && !(back0 > 0.02 && (!under || f.skin === 16))) { // (piers of brick come down to the pavement, and the sill lies behind them)
           const deep = !f.surround ? 0.05 : hoods ? 0.13 : 0.10;
           if (o.sill > 0.2) this.put('ledge', u, y - (f.surround ? 0.12 : 0.055), 0, span, f.surround ? 0.12 : 0.055, deep, trim, stone, front ? 105 : 62);
         }
