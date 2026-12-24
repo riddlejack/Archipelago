@@ -26,6 +26,8 @@ def _open(w, x: np.ndarray, z: np.ndarray, by: float = 3) -> np.ndarray:
     ok = top - y < .5
     for dx, dz in ((by, 0), (-by, 0), (0, by), (0, -by)):
         ok &= (np.abs(w.height(x + dx, z + dz) - y) < 1.4) & (w.height(x + dx, z + dz, "top") - y < 2.2)
+    for q in [f.geom for f in (w.data.get("near") or {}).get("infrastructure", []) if f.props.get("class") == "fountain"]:  # nor in a fountain, whose jets would cross the lens
+        ok &= ~(shapely.distance(q, shapely.points(x, z)) < (3 if q.geom_type.endswith("Polygon") else 6))
     wet = w.data.get("wet", {}).get(0)
     return ok & (w.grids[0].sample(wet.astype(np.float32), x, z) < .01) if wet is not None else ok
 

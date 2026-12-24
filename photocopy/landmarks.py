@@ -339,6 +339,8 @@ def things(w, raw) -> list[Thing]:
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
     runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
     rim = shapely.concave_hull(shapely.union_all(walls), ratio=.3) if walls else None
+    palace = [r[1] for r in raw if r[0].get("eastern")] if w.place.get("cc") in ("CN", "TW", "KR", "VN") else []
+    palace = shapely.union_all(palace) if len(palace) > 5 else None
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
@@ -408,6 +410,8 @@ def things(w, raw) -> list[Thing]:
         shape = c.buffer(r, quad_segs=4) if spot or f.geom.geom_type != "Polygon" else f.geom
         if shape.area < 0.5:
             shape = c.buffer(r, quad_segs=3)
+        if what == "statue" and low < 1 and not f.name and palace is not None and palace.distance(c) < 45:  # nobody's bronze likeness stands before the Hall of Supreme Harmony
+            props = {**props, "tags": {**t, "statue": "lion"}, "direction": 180.0 if props.get("direction") is None else props["direction"]}
         out.append(Thing(what, shape, props))
     _spouts(w, out)
     for q in out:  # a row of them along one roof was carved from one stone
