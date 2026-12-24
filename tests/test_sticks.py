@@ -285,3 +285,24 @@ def test_a_fence_that_leaves_the_photo_goes_on_beside_it_as_far_as_the_road():
     assert -31 < ends[:, 0].min() < -22 and np.abs(ends[:, 2] + 10).max() < 5
     assert {round(float(np.mean([s["a"][1], s["b"][1]])) - 3, 1) for s in level} <= {.3, .4, .5, .7, .8, .9, 1.1, 1.2, 1.3}
     assert not sticks._runs_on([log((-4, 3.8, -10), (-9, 3.8, -10), .05)] + posts[:1], c, world)  # it ends within the photo: it ends
+
+
+def test_a_strap_is_as_thin_as_somebody_said_and_takes_nothing_from_the_sign_it_holds():
+    log = lambda a, b, r, **more: dict(a=list(a), b=list(b), r=[r] * 5, **more)
+    post, beam = log((0, 0, 0), (0, 5, 0), .15), log((0, 5, 0), (4, 5, 0), .1, stands=False)
+    strap, bar = log((2, 4.4, 0), (2, 5, 0), .0125, stands=False), log((1.7, 4.0, 0), (2.4, 4.0, 0), .04, stands=False)
+    assert sticks._built([post, beam, strap, bar]) == [True, True, False, False]  # (what somebody pointed at is kept all the same)
+
+
+def test_what_is_nailed_to_a_beam_overhead_is_as_far_off_as_the_beam():
+    from types import SimpleNamespace
+    from photocopy.camera import Camera
+    c = Camera(900, 600, y=1.7, f=700.0)
+    world = SimpleNamespace(height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))))
+    at = lambda *p: (lambda q: [float(q[0]) / 900, float(q[1]) / 600])(np.ravel(c.project(np.array([p]))[0]))
+    logs, _ = sticks.pointed([dict(logs=[[at(0, 4.2, -12), at(0, 4.7, -12), .03]], photo="here")], "here")
+    s, near = sticks._told(logs[0], c, world, 900, 600)
+    beam = sticks.Stick(np.array(at(-3, 4.5, -12)) * [900, 600], np.array(at(3, 4.5, -12)) * [900, 600], np.full(9, 8, np.float32))
+    held = sticks._held(s, [(beam, np.array([1 / 12, 1 / 12]))])
+    r = s.r * np.interp(np.linspace(0, 1, 9), [0, 1], held / near) / 700 * 12
+    assert abs(r.mean() - .015) < .001

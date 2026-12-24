@@ -5,7 +5,7 @@ frame cuts ends in the air. But a pole is the simplest thing there is. Two ends,
 all of it, and the rest of it, behind and past the edge of the photo, follows."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import cv2
 import numpy as np
@@ -411,7 +411,9 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
     lone = [] if flat is None or not flat.any() else _seen(_laddered([p for s in _again(mask, find(mask), image) for p in _parted(image, mask, s)]), q, flat, k)
     before = cv2.resize((q > 0).astype(np.float32), (W, H), interpolation=cv2.INTER_NEAREST) > 0
     found = _strapped(_braced(_crossed(_nailed(lone, mask), image, k * c.f), image, k * c.f), image) if lone else []
-    told = [(s, held if t["foot"] == [t["a"]] and (held := _held(s, found)) is not None else near) for (s, near), t in zip(told, said or [])]
+    for i, ((s, near), t) in enumerate(zip(told, said or [])):
+        if t["foot"] == [t["a"]] and (held := _held(s, found)) is not None:  # as far off as what it is nailed to, and so many pixels thick
+            told[i] = replace(s, r=(s.r * np.interp(np.linspace(0, 1, len(s.r)), [0, 1], held / near)).astype(np.float32)), held
     for s, near in [f for f in found if not any(_same(f[0], t[0]) for t in told)] + told:
         by_hand = any(s is t[0] for t in told)
         line = np.array([near[1] - near[0], near[0]])
@@ -450,6 +452,7 @@ def stand(u: dict, world, image: np.ndarray, alpha: np.ndarray, shown: dict | No
         yy, xx = np.nonzero(over)
         al = np.clip((((np.column_stack([xx, yy]) + 0.5) - ends[0]) @ (ends[1] - ends[0])) / ((ends[1] - ends[0]) ** 2).sum(), 0, 1)
         same = np.ones(len(yy), bool) if by_hand else np.abs(q[yy, xx] / np.polyval(line, al) - 1) < (0.12 if s.r.mean() > 2.5 * k else 0.3)  # (the distances of a thin one are half those of what is behind it)
+        same &= by_hand is False or rad.mean() > .02  # a strap takes the place of nothing the photo shows
         places.append((yy[same], xx[same]))
         out[-1]["leaves"] = [-1 if e[0] < EDGE * W else int(e[0] > (1 - EDGE) * W) for e in (s.a, s.b)]
     whole = [a or b for a, b in zip(_built(out), [s.pop("told") for s in out])]
@@ -879,6 +882,8 @@ def _built(sticks: list[dict], post: float = 0.045, by: float = 0.7) -> list[boo
     P = [np.linspace(s["a"], s["b"], 40) for s in sticks]
     for i in range(n):
         for j in range(i):
+            if min(np.mean(sticks[i]["r"]), np.mean(sticks[j]["r"])) < .02:  # by a strap things hang, and a sign is no part of the gate
+                continue
             if np.linalg.norm(P[i][:, None] - P[j][None], axis=-1).min() < by:
                 group = [group[j] if g == group[i] else g for g in group]
     stout = {g for g, s in zip(group, sticks) if np.mean(s["r"]) >= post and s.get("stands", True)}
