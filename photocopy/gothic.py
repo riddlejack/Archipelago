@@ -525,6 +525,16 @@ def blind(W: Wall, x0, x1, y0, y1, z=0.0, step=1.1, proud=.13):
         W.plate(shapely.box(x0 + s * i, y0, x0 + s * (i + k), y1).difference(shapely.union_all([cusped(x0 + s * (i + j + .5), s * .37, y0 + .25, y1 - .2) for j in range(k)])), z + proud, z, TRIM)
 
 
+def clad(W: Wall, x0, x1, y0, y1, taken, z=0.0, step=1.0, proud=.2) -> None:
+    """Blind panels on all of a wall that nothing else has: `taken` are boxes (x0, x1, y0, y1), and a new row begins wherever one of them does."""
+    cuts = sorted({y0, y1, *(y for q in taken if q[0] < x1 and q[1] > x0 for y in q[2:] if y0 < y < y1)})
+    for lo, hi in zip(cuts, cuts[1:]):
+        left = shapely.box(x0, 0, x1, 1).difference(shapely.union_all([shapely.box(q[0], -1, q[1], 2) for q in taken if q[2] < hi - .01 and q[3] > lo + .01]))
+        for g in getattr(left, "geoms", [left]):
+            if not g.is_empty:
+                blind(W, g.bounds[0], g.bounds[2], lo + .15, hi - .15, z, step, proud)
+
+
 def window(W: Wall, x, w, y0, y1, many=2, deep=.75, hood=True, gable=0.0, glass=GLASS):
     """What fills an opening cut in a wall: glass far back, tracery before it, a splayed jamb of rolls, a hood on the wall."""
     g = lancet(x, w, y0, y1)
@@ -1115,6 +1125,9 @@ def _belfry(M, S, t: Tower, y0, y1, fine, flat):
                     quad(M, [W.P(x - ww / 2, yy + .8, -1.7), W.P(x + ww / 2, yy + .8, -1.7), W.P(x + ww / 2, yy, -.95), W.P(x - ww / 2, yy, -.95)], (W.n[0], .8, W.n[1]), TIMBER)
             if fine:
                 o.lathe(M, W.P(x, 0, -.8)[::2], [(.16, S.y + y0 + h * .07), (.16, S.y + top - ww * .9)], 8, TRIM)
+        if fine and not flat and W.L > 13:
+            for x0, x1 in ((2.1, W.L / 2 - .7), (W.L / 2 + .7, W.L - 2.1)):
+                clad(W, x0, x1, y0 + h * .04, y1 - 1.3, [(x - ww / 2 - .4, x + ww / 2 + .4, y0 + h * .05, top + .5) for x, ww in lit], 0, .95)
         for x in ((0.0, 1.9), (W.L - 1.9, W.L), (W.L / 2 - .5, W.L / 2 + .5)):  # the corner piers, and one between the lights
             W.box(x[0], x[1], y0, y1 - .8, 0, .9 if x[1] - x[0] > 1.5 else .55, BLANK, top=.6)
             if fine:
@@ -1164,7 +1177,11 @@ def tower(M, S, t: Tower, y0, fine):
             g = shapely.box(0, t.top, W.L, t.top + drum)
             L = lancet(W.L / 2, W.L * .56, t.top + 1, t.top + drum - 1.2)
             W.plate(g.difference(L), 0, -.8, BLANK)
-            W.flat(L, -1.2, SHEET)
+            if fine and W.L > 6:  # tracery with nothing but air behind it
+                W.plate(tracery(W.L / 2, W.L * .56, t.top + 1, t.top + drum - 1.2, 2), -.3, -.7, TRIM)
+                Wall(M, S, q, p).flat(g.difference(L), .8, BLANK)  # and the inside of the far wall
+            else:
+                W.flat(L, -1.2, SHEET)
             gablet(W, W.L / 2, W.L * .5, t.top + drum - 1.2, W.L * 1.05, 0, .35, 4 if fine else 0)
         up = t.top + drum
         apex = (*S.w(t.u, t.v), 0)
@@ -1265,6 +1282,11 @@ def front(M, S: Scheme, fine: bool) -> None:
         W.ledge(t2, .6, .8)
         W.ledge(t3, .8, 1.0)
         y0 = t3
+        if fine and tw > 13:  # a front as great as Cologne's leaves no wall plain
+            taken = [(x - w / 2 - .4, x + w / 2 + .4, a - .5, b + .5) for x, w, a, b in side]
+            for x0, x1 in ((2.2, tw - 1.3), (W2 - tw + 1.3, W2 - 2.2)):
+                clad(W, x0, x1, t2 + .5, t3 - .9, taken, 0, .95)
+                clad(W, x0, x1, t1 * .14, t1 - .8, [(x - w * .62, x + w * .62, -1, h + .5) for x, w, h in zip(xs, pw, ph)] + [(x - w * .62 * max(0, 1 - k / 4), x + w * .62 * max(0, 1 - k / 4), h + (t1 - h) * k / 4, h + (t1 - h) * (k + 1) / 4) for x, w, h in zip(xs, pw, ph) for k in range(4)], 0, .95)
         if st.get("kings", 0) > 0:
             arcade(W, t3 + .1, t3 + 5.6, 1.75, z=.7, back=1.2, figures=4.3 if fine else 0)
             for x in np.arange(.9, W2, 1.75) if fine else ():

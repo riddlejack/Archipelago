@@ -11,7 +11,7 @@ import shapely
 
 from . import kit as K
 from . import ornament as o
-from .gothic import BLANK, GILT, GLASS, LEVEL, SHEET, TIMBER, TRIM, Scheme, Wall, _box, _flyer, _slope, blind, cusped, gablet, lancet, pinnacle, quad, rib, saint, window, wearing
+from .gothic import BLANK, GILT, GLASS, LEVEL, SHEET, TIMBER, TRIM, Scheme, Wall, _box, _flyer, _slope, blind, clad, cusped, gablet, lancet, pinnacle, quad, rib, saint, window, wearing
 
 NAVE, INNER, OUTER, WIDE = 9.6, 18.9, 27.5, 30.5  # half breadths: of the nave, with the inner aisles, with the outer ones, with the buttresses
 LOW, MIDDLE, HIGH, PEAK = 27.5, 35.5, 46.5, 56.5  # the walls of outer aisles, inner aisles and nave; the front's top
@@ -284,13 +284,8 @@ def _front(M, S, fine) -> None:
         taken += [(x - w / 2 - .35, x + w / 2 + .35, a - .5, b) for x, w, a, b, _ in points] + [(x - w * .7, x + w * .7, b - w * .5, b + w * .75) for x, w, a, b, _ in points]
         for x0, x1 in ((-26.6, -23.2), (-23.2, -20.3), (-17.6, -14.2), (-14.2, -10.9), (-8.4, -5.6), (-5.6, 0), (0, 5.6), (5.6, 8.4), (10.9, 14.2), (14.2, 17.6), (20.3, 23.2), (23.2, 26.6)):
             roof = min(top(x0), top(x1)) - 1.3
-            cuts = sorted({2.4, 11.6, 21.0, roof, *(y for q in taken if q[0] < x1 and q[1] > x0 for y in q[2:] if 2.4 < y < roof)})
-            for y0, y1 in zip(cuts, cuts[1:]):
-                here = [q for q in taken if q[2] < y1 - .01 and q[3] > y0 + .01]
-                left = shapely.box(x0, 0, x1, 1).difference(shapely.union_all([shapely.box(q[0], -1, q[1], 2) for q in here]))
-                for g in getattr(left, "geoms", [left]):
-                    if not g.is_empty:
-                        _panels(W, m + g.bounds[0], m + g.bounds[2], y0 + .15, y1 - .15)
+            for y0, y1 in ((2.4, 11.6), (11.6, 21.0), (21.0, roof)):
+                clad(W, m + x0, m + x1, y0, y1, [(m + q[0], m + q[1], *q[2:]) for q in taken], 0, .82, .24)
     for y in (12.0 - .2, 20.7):
         W.ledge(y, .55, .45, z=0.0)
     W.box(0, W.L, S.low, 1.6, 0, .4, TRIM, top=.15)
