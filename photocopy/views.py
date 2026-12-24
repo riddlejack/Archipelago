@@ -1020,6 +1020,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
         if w.look is not None:
             v -= .9 * float(np.clip((_between(yaw, w.look) - 20) / 60, 0, 1))
         rows.append((float(v), x, z, yaw % 360, 0.0, 12.0, street or ""))
+    fronts = w.data["fronts"] = {}  # what is seen whole from there: its top, how many degrees high and wide it is
     own, tops = _home(w) if w.data.get("asked") else [], {}  # (where the top is of the thing one stands before, and how many degrees high and wide it is)
     home = own[0][-1] if own else None
     hung = _springs(w, reach) + [(*r[:-1], r[-1] or "The waterfall") for r in _falls(w, reach, stood)] + _bridges(w, stood, reach) + greatwall.views(w, reach) + megaliths.views(w, reach) + necropolis.views(w, reach)  # (the heights know neither a sheet of water, a geyser nor a deck: to them such a picture is all sky)
@@ -1056,6 +1057,7 @@ def _found(w, reach: float, many: int) -> list[dict]:
             one = frame.forward(w, one)
             if (x, z) in tops:
                 one = frame.whole(one, *tops[x, z])
+                fronts[one["x"], one["z"]] = tops[x, z]
         if any(math.hypot(one["x"] - o["x"], one["z"] - o["z"]) < 25 for o in out):
             continue
         out.append(dict(one, score=round(one["score"] - .6 * min(against, 2), 3)))
