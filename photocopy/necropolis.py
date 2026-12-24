@@ -293,7 +293,7 @@ def views(w, reach: float) -> list[tuple]:
                 if sun[0] > 0:  # with the sun behind one's shoulder
                     v += .4 * math.cos(math.radians(az - sun[1]))
                 if stairs is not None:  # a pyramid with stairs is looked at from where they come down
-                    v += 1.1 * max(-float(to @ stairs), 0)
+                    v += 1.8 * max(-float(to @ stairs), 0)
                 some.append((v, float(x), float(z), math.degrees(math.atan2(to[0], -to[1])) % 360, up / 2 + 1, to))
         for v, x, z, yaw, up, to in sorted(some, key=lambda r: -r[0])[:16]:  # what lies between is looked at only from the likeliest
             side = np.array([-to[1], to[0]]) * half * .7
