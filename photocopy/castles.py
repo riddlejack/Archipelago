@@ -153,6 +153,19 @@ def on_walls(w, raw) -> int:
     return n
 
 
+def old_town(w, raw) -> int:
+    """Within a town's wall nobody may put panels on a roof."""
+    walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "city_wall"]
+    if sum(q.length for q in walls) < 400:
+        return 0
+    rim, n = shapely.concave_hull(shapely.union_all(walls), ratio=.3).buffer(5), 0
+    for i, (p, g, near, *rest) in enumerate(raw):
+        if near and rim.contains(g.centroid):
+            raw[i] = ({**p, "old_town": True}, g, near, *rest)
+            n += 1
+    return n
+
+
 def asked(w) -> list:
     """The outlines of the castle whose own place was given, or nothing."""
     here, near, cc = shapely.Point(0, 0), w.data["near"], w.place.get("cc") or ""

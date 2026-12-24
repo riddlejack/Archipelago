@@ -135,3 +135,10 @@ def test_a_tower_in_the_town_wall_stands_little_higher_than_the_wall():
            ({"id": "told", "name": "Tour du Roi", "height": 21.0}, shapely.Point(100, 0).buffer(5), True), ({"id": "off", "name": "Tour Eiffel"}, shapely.Point(100, 90).buffer(5), True)]
     assert castles.on_walls(w, raw) == 2
     assert [r[0].get("height") for r in raw] == [9.5, 9.5, None, 21.0, None]
+
+
+def test_no_panels_within_a_towns_wall():
+    w = _world("Old town", "attraction")
+    w.data["near"]["infrastructure"] = [Feature(shapely.box(0, 0, 150, 150).exterior, {"class": "city_wall"})]
+    raw = [({"id": "in"}, shapely.box(50, 50, 60, 60), True), ({"id": "out"}, shapely.box(200, 50, 210, 60), True)]
+    assert castles.old_town(w, raw) == 1 and raw[0][0]["old_town"] and "old_town" not in raw[1][0]

@@ -1529,6 +1529,7 @@ def raise_all(w, log) -> None:
     castles.mark(w, found)
     castles.cloisters(w, found)
     castles.on_walls(w, found)
+    castles.old_town(w, found)
     eastern.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
