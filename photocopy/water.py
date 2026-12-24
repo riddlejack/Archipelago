@@ -1211,6 +1211,16 @@ def turfed(w, k: np.ndarray) -> np.ndarray:
     return k
 
 
+def _walled(w, g, both: np.ndarray) -> np.ndarray:
+    """The ground whose nearest water ends at a quay wall (embank.py): no river lays its stones there."""
+    lines = [shapely.LineString(np.asarray(q[0])[:, :2]).buffer(max(3, 1.5 * g.cell)) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if not lines or not both.any():
+        return np.zeros_like(both)
+    quay = surface.rasterize([(q, 1) for q in lines], g) > 0
+    i, j = ndimage.distance_transform_edt(~both, return_distances=False, return_indices=True)
+    return quay[i, j]
+
+
 def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     """What running water and the sea leave beside them: bare bars and shingle where the photograph from above shows no green."""
     if r > 1 or w.data["water_wet"][r] is None or _open_water(w, r) is None:
@@ -1229,6 +1239,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     s = np.stack([ndimage.gaussian_filter(see[..., b], 1.5 / g.cell) for b in range(3)], -1)
     green = (s[..., 1] - s[..., 0]) / np.maximum(s[..., 1] + s[..., 0], 1e-3)
     lum = s.mean(-1)
+    quick &= ~_walled(w, g, both)
     near = (dist > 0) & (dist < 90) & (over < 1.7) & quick
     if near.sum() < 20:
         return k
