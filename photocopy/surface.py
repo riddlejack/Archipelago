@@ -231,6 +231,22 @@ def pieces(seg, known) -> list[tuple]:
     return out
 
 
+def _built(seg, cc: str | None) -> float:
+    """How wide a road is by the map's word, or else as this country lays them out."""
+    p, c = seg.props, seg.props["class"]
+    if cc not in WIDE_LANDS or c not in WIDE or p.get("open") or any(r.get("value") for r in p.get("width_rules") or []):
+        return width_of(seg)
+    return min(WIDE[c], 9.5) if one_way(seg) else WIDE[c]
+
+
+def fit_decks(segments, cc: str | None) -> None:
+    """A road goes over its bridge as wide as it comes to it, or its lanes and lines jump there."""
+    for s in segments:
+        if s.props.get("subtype") == "road" and s.props.get("class") in CARRIAGE and raised(s):
+            s.props.pop("fits", None)
+            s.props["fits"] = round(float(_built(s, cc)), 2)
+
+
 def fit_roads(segments, buildings, cc: str | None) -> None:
     """Settle how wide each road is, once for everything that asks: as mapped, else as this country builds them, and never
     wider than the houses on either side leave room for."""
@@ -240,12 +256,10 @@ def fit_roads(segments, buildings, cc: str | None) -> None:
     rails = shapely.union_all([s.geom for s in segments if s.props.get("subtype") == "rail" and s.props.get("class") == "tram" and not raised(s)])
     for s in roads:
         p, c = s.props, s.props["class"]
-        p.pop("fits", None)
+        if not raised(s):  # (a deck was given its road before)
+            p.pop("fits", None)
         p.pop("tracks", None)
-        wide = width_of(s)
-        told = any(r.get("value") for r in p.get("width_rules") or [])
-        if not told and not p.get("open") and cc in WIDE_LANDS and c in WIDE and not raised(s):
-            wide = min(WIDE[c], 9.5) if one_way(s) else WIDE[c]
+        wide = width_of(s) if raised(s) else _built(s, cc)
         if tree is not None and not raised(s):
             at = shapely.points([s.geom.interpolate(d).coords[0][:2] for d in np.arange(min(6, s.geom.length / 2), s.geom.length, 9)])
             i, d = tree.query_nearest(at, max_distance=20, return_distance=True, all_matches=False)
