@@ -4,7 +4,7 @@
 // taken from the houses near by that are as large. A crooked outline becomes several blocks. ../afield.ts draws them.
 import { dice, roadClass, told, turn, type Plot, type Shape } from './plot';
 
-/** numbers to a block: x, the ground at its lowest corner, z, half its length, half its depth, its eaves over that ground, the ridge over the eaves, the way its length lies (two), and wall and roof colour as six numbers */
+/** numbers to a block: x, the ground at its lowest corner, z, half its length, half its depth, its eaves over that ground, the ridge over the eaves, the way its length lies (two), and wall and roof colour as six numbers, and a number of its own (less than nought: no windows) */
 export const EACH = 16;
 /** no smaller than a shed, square metres; and no more blocks than this, the largest first */
 const LEAST = 30, MOST = 60000;
@@ -154,9 +154,9 @@ export function crossings(plot: Plot, from: number, to: number): number[] {
     for (let i = 0; i < n; i++) {
       const f = (i + 0.5) / n, x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, y = a.y + (b.y - a.y) * f + 0.4, e = Math.max(Math.abs(x), Math.abs(z));
       if (e < from || e > to) continue;
-      out.push(x, y - 0.3, z, d / n / 2 + 0.3, w / 2, 0.3, 0, ux, uz, 0.2, 0.19, 0.175, ...(rail ? [0.13, 0.12, 0.105] : [0.1, 0.1, 0.1]), 0.5);
+      out.push(x, y - 0.3, z, d / n / 2 + 0.3, w / 2, 0.3, 0, ux, uz, 0.2, 0.19, 0.175, ...(rail ? [0.13, 0.12, 0.105] : [0.1, 0.1, 0.1]), -1);
       const low = plot.ground(x, z);
-      if (y - low > 3.5 && d / n > 12) out.push(x, low, z, 1.1, w * 0.36, y - low - 1.6, 0, ux, uz, 0.2, 0.19, 0.175, 0.2, 0.19, 0.175, 0.5);
+      if (y - low > 3.5 && d / n > 12) out.push(x, low, z, 1.1, w * 0.36, y - low - 1.6, 0, ux, uz, 0.2, 0.19, 0.175, 0.2, 0.19, 0.175, -1);
     }
   }
   return out;

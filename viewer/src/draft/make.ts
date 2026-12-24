@@ -9,7 +9,7 @@ import { Frame } from './frame';
 import { EARTHEN, LAWNS, ground, join, type Aside } from './ground';
 import { heights } from './heights';
 import { infill } from './infill';
-import { embank } from './quays';
+import { embank, embankAfield } from './quays';
 import type { raise } from './helper';
 import { dice, overland, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape } from './plot';
 import { roads } from './roads';
@@ -193,6 +193,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   plot.yards = yards(plot);
   plot.shore = wet.shore;
   embank(plot);
+  const walls = embankAfield(plot, wet.far, REACH - 40);
   const way = await roads(plot);
   Object.assign(files, way.files); mark('roads');
   step({ part: 'roads', done: 1, say: laidWith(kit) });
@@ -212,7 +213,7 @@ export async function make(lat: number, lon: number, o: { data: string; name?: s
   Object.assign(files, built.files); mark('houses');
   step({ part: 'houses', done: 1, say: wallsOf(kit, map.building.length) });
   const facts = built.files['b_facts.gzb'] as Float32Array | undefined, B = built.doc.buildings, blocks = facts && B ? afield(plot, await outer, facts, B.stride, built.files['b_spans.gzb'] as Float32Array, skies.map((t) => ({ x: (t.p[0][0] + t.p[0][4]) / 2, z: (t.p[0][1] + t.p[0][5]) / 2, r: Math.hypot(t.p[0][0] - t.p[0][4], t.p[0][1] - t.p[0][5]) / 2 + 4 })), REACH, AFIELD) : null;
-  const spans = crossings(plot, 512, REACH), yon = blocks || spans.length ? Float32Array.from([...(blocks ?? []), ...spans]) : null;
+  const spans = crossings(plot, 512, REACH), yon = blocks || spans.length || walls.length ? Float32Array.from([...(blocks ?? []), ...spans, ...walls]) : null;
   if (yon) files['afield.gzb'] = yon;
   mark('afield');
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;

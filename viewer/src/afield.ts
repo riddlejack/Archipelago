@@ -45,7 +45,7 @@ function material(): THREE.MeshStandardNodeMaterial {
 
   // windows by the bay and the floor while they can be told apart, and after that the share of the wall they take
   const run = varying(select(abs(n.x).greaterThan(0.5), p.z.mul(size.y), p.x.mul(size.x))) as N, high = varying(up) as N, on = varying(roof) as N, own = varying(at.w) as N, c = vec2(run.div(3.1), high.sub(0.6).div(3.3)) as N;
-  const f = fract(c).sub(0.5) as N, seen = smoothstep(0.75, 0.3, fwidth(c.x).max(fwidth(c.y))) as N, pane = step(abs(f.x), 0.2).mul(step(abs(f.y), 0.27)).mul(step(1.5, varying(size.z.sub(up)))) as N, glass = mix(float(0.21), pane, seen).mul(on.oneMinus()).mul(step(2.2, varying(size.z))) as N; // (what is lower than a storey is a bridge)
+  const f = fract(c).sub(0.5) as N, seen = smoothstep(0.75, 0.3, fwidth(c.x).max(fwidth(c.y))) as N, pane = step(abs(f.x), 0.2).mul(step(abs(f.y), 0.27)).mul(step(1.5, varying(size.z.sub(up)))) as N, glass = mix(float(0.21), pane, seen).mul(on.oneMinus()).mul(step(2.2, varying(size.z))).mul(step(0, at.w)) as N; // (what is lower than a storey is a bridge)
   const foot = mix(float(0.55), float(1), smoothstep(-1, 9, high)) as N; // (little of the sky reaches down into a street)
   m.colorNode = mix(mix(varying(wall.xyz).mul(foot), vec3(0.035, 0.04, 0.046), glass), varying(top.xyz), on);
   const room = fract(sin(floor(c).dot(vec2(12.9898, 78.233)).add(own.mul(91.7))).mul(43758.5453)) as N;

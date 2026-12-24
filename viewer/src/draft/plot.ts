@@ -67,6 +67,8 @@ export interface Plot {
   lands: Land[];
   /** the water of the near square: its banks, which cells lie under it and how high it stands there; and where the ground behind a quay is firm */
   shore: Shore | null;
+  /** the middle square's cells that are paved behind a river's wall */
+  quayed?: Uint8Array;
   /** metres of the sea's level in this frame, at the spot */
   sea: number;
   /** by layer: building, building_part, segment, water, land, land_use, land_cover, infrastructure, place */
