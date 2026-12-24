@@ -461,7 +461,7 @@ def test_tower_bridges_hangers_land_behind_the_parapet():
     m = np.array([[*q[:3], *q[4:7], q[3], q[8]] for q in M.members], float)
     v = m[:, 0] * -.8 + m[:, 2] * .6
     high, up = np.abs(m[:, 4] - m[:, 1]), np.hypot(m[:, 0] - m[:, 3], m[:, 2] - m[:, 5]) < .01
-    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - .15) < .01)
+    rods = (m[:, 7] == kit.ROD) & up & (high > 3) & (np.abs(m[:, 6] - greats.HANGER) < .01)
     assert rods.sum() > 30 and np.abs(v[rods]).max() < 8.7  # the parapet stands at 9
     assert m[rods][:, [1, 4]].min() >= 70  # and none hangs down over the edge
 
