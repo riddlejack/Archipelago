@@ -114,6 +114,17 @@ def test_beds_that_stand_on_end():
     assert np.allclose(np.hypot(np.hypot(x, y), z), way)
 
 
+def test_how_much_moss_is_read_off_the_green_seen_from_above():
+    from photocopy import cliffs, surface
+    rock, moss = np.array([.107, .101, .085]), np.array([.059, .077, .016])
+    def seen(share):
+        c = np.broadcast_to(rock * (1 - share) + moss * share, (64, 64, 3)).copy()
+        w = SimpleNamespace(grids=[SimpleNamespace(n=64, cell=8.)], data=dict(cliff=[np.ones((64, 64), bool)], colours=[c], classes=[np.full((64, 64), surface.GRASS)]))
+        cliffs._mountain(w, 0)
+        return w.data["rock_grown"]
+    assert seen(0) == 0 and .55 < seen(.75) < .9 and seen(1) > .95 and seen(.3) < .2
+
+
 def test_moss_is_brown_in_spring_and_green_in_summer():
     def at(month):
         return stones.mossy(SimpleNamespace(frame=SimpleNamespace(lat=63.53, lon=-19.51), origin_elevation=20., when=datetime(2025, month, 15)))

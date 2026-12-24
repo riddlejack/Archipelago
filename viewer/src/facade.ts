@@ -453,9 +453,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // half columns between the bays of a grand front
         const pil = classical.mul(oneMinus(own)).mul(step(1.5, face)).mul(step(1.5, bays)).toVar(), pu = min(fu, bw.sub(fu)).toVar(), shaft = cover(pu, float(-1), float(0.36), du).mul(pil).toVar();
         // (a side or a back is painted plainer, and as solid: no boards show through)
-        col.assign(mix(col, mix(mix(mix(wall, trimC, 0.7), trimC, step(1.5, face)), vec3(0.235, 0.225, 0.21), bareSill.mul(shelf)).mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.97)));
+        col.assign(mix(col, mix(mix(mix(wall, trimC, 0.7), trimC, step(1.5, face)), vec3(0.235, 0.225, 0.21), bareSill.mul(shelf)).mul(mix(float(0.88), float(1.04), grime)), max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.97).max(bareSill.mul(shelf).mul(oneMinus(win)).mul(inGrid).mul(keep))));
         ao.assign(mix(ao, float(1), bareSill.mul(shelf).mul(oneMinus(win))));
-        N0.assign(mix(N0, n, max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.9))); // dressed smooth, whatever the wall is laid in
+        N0.assign(mix(N0, n, max(outer.sub(win).max(0).mul(oneMinus(shed)), max(lines, shaft)).mul(0.9).max(bareSill.mul(shelf).mul(oneMinus(win)).mul(inGrid).mul(keep)))); // dressed smooth, whatever the wall is laid in
         const bulge = select(fu.lessThan(bw.mul(0.5)), fu, fu.sub(bw)).div(0.36).clamp(-1, 1);
         N0.assign(normalize(mix(N0, n.add(T.mul(bulge.mul(0.9))), shaft)));
         // shutters folded back against the wall
