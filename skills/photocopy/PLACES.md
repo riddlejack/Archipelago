@@ -17,14 +17,14 @@ Nothing here needs you to read Photocopy's code or to write a script. If you are
 
     python -m photocopy place plan FILE                    # a map of the houses, numbered, and a list: spot, height, what each is built as now
 
-It takes `--at LAT,LON` and `--within METRES` for another part of the place.
+It takes `--at LAT,LON` and `--within METRES` for another part of the place. `python -m photocopy place spot FILE LAT,LON` says how high the ground lies at a point and which way it falls, and gives the corners of the house that stands there in metres, ready for a `thing`. Both work while your file is still empty.
 
 **3. Look.**
 
     python -m photocopy place look FILE                    # what is new since you last looked, without it above and with it below
     python -m photocopy place look FILE --of "castle"      # one thing: alone from four sides, beside its photos, and in its street
 
-This is a sketch, made in half a minute in one picture: right in shape, size, place and colour, without fine materials, glass or people. Do nearly all your correcting here. It also says where a thing stands against the laser survey, and whether the map's own building still pokes through it. A tower or a steeple that the map has as a part of its own comes through as well, until your thing says `instead`. For a finished picture from anywhere, `python -m photocopy still worlds/try-NAME/after --view at=X,Y,Z,TURN,TILT,ANGLE --out one.jpg --soft` takes the numbers that `look` prints for its views.
+This is a sketch, made in half a minute in one picture: right in shape, size, place and colour, without fine materials, glass or people. Do nearly all your correcting here. It also says where a thing stands against the laser survey, and whether the map's own building still pokes through it. A tower or a steeple that the map has as a part of its own comes through as well, until your thing says `instead`. `--from LAT,LON,BEARING` looks from a spot of your own, such as where a photo was taken. For a finished picture from anywhere, `python -m photocopy still worlds/try-NAME/after --view at=X,Y,Z,TURN,TILT,ANGLE --out one.jpg --soft` takes the numbers that `look` prints for its views.
 
 **4. Try**, once, when the sketch looks right:
 

@@ -13,6 +13,7 @@ import math
 import re
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -191,10 +192,11 @@ CLOSE = re.compile(r"interior|inside|innen|intérieur|altar|organ|nave|choir|cry
 
 
 YEARS = range(2006, 2018)
+WORDS = ("castle", "tower", "square", "view", "river")
 
 
 @functools.lru_cache(maxsize=64)
-def _of_year(place: str, year: int) -> tuple:
+def _of_year(place: str, year: int | str) -> tuple:
     """The open photos of a town that carry a year's number: asked for once, for all its landmarks."""
     from .sources import flickr
     try:
@@ -203,11 +205,16 @@ def _of_year(place: str, year: int) -> tuple:
         return ()
 
 
-def round_town(w, known: set, most: int = 12) -> list:
+def round_town(w, known: set, most: int = 20) -> list:
     """What came in while the landmarks were looked for and is of none of them: the streets, for the colours and what stands in them."""
     from .sources import flickr
     place = _tag(w)
-    pool = [p for y in YEARS for p in _of_year(place, y) if p.page not in known and not CLOSE.search(p.title)] if place and _of_year.cache_info().currsize else []
+    last = words(str(w.place.get("locality") or w.place.get("village") or w.place.get("localadmin") or ""))[-1:]
+    tags_ = list(dict.fromkeys([place, *(t for t in last if len(t) > 5)]))
+    if place and _of_year.cache_info().currsize:
+        with ThreadPoolExecutor(4) as ex:  # the last word of a long name is a tag of its own ("krumlov")
+            list(ex.map(lambda q: _of_year(*q), [(t, y) for t in tags_ for y in (*YEARS, *WORDS)]))
+    pool = [p for t in tags_ for y in (*YEARS, *WORDS) for p in _of_year(t, y) if p.page not in known and not CLOSE.search(p.title)] if place and _of_year.cache_info().currsize else []
     out, by = [], {}
     for p in pool:
         if len(out) < most and by.get(p.by, 0) < 5:
