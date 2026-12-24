@@ -1,6 +1,7 @@
 # Draws and times worlds on Macs with a real graphics card, which GitHub lends to public repositories for nothing.
 # Ask with tools/mac/draw.py. What is asked for: tools/mac/run.mjs, and "make", the words after `photocopy make` that build the world.
 name: Draw
+run-name: Draw ${{ inputs.number }}
 
 on:
   workflow_dispatch:
@@ -11,6 +12,9 @@ on:
       macs:
         description: How many Macs, as a list ([1] or [1,2])
         default: "[1]"
+      number:
+        description: What tools/mac/draw.py finds the run by
+        default: by hand
   push: # GitHub lets a workflow be started by hand only once it has run
     branches: [claude/project-thread-kx74wj]
     paths: [.github/workflows/draw.yml]
@@ -105,7 +109,7 @@ jobs:
               bad = sum(map(bool, ex.map(bake, json.loads(os.environ["REQUEST"])["drafts"])))
           sys.exit(bad or subprocess.run([sys.executable, "-m", "photocopy.kits", "index", "--out", "site/dist/data"]).returncode)
           EOF
-          python -m photocopy.rise --out site/dist/data/tall || true
+          python -m photocopy.rise --out site/dist/data || true
       - uses: actions/upload-artifact@v4
         with: { name: site, path: site/dist, retention-days: 1, compression-level: 1 }
 

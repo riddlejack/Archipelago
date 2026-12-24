@@ -38,6 +38,10 @@ const server = createServer(async (q, r) => {
 await new Promise((ok) => server.once('listening', ok));
 const home = `http://127.0.0.1:${server.address().port}`, said = [], sec = (t) => Number(((performance.now() - t) / 1000).toFixed(1));
 
+const T0 = performance.now(), log = (...w) => console.log(`${sec(T0)} s`, ...w);
+/** Whatever a page does, nobody waits for it for ever. */
+const within = (s, p) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error(`no answer in ${s} seconds`)), s * 1000); })]).finally(() => clearTimeout(t)); };
+
 /** A page of its own for each world: a browser never gives back all of the memory a world took. */
 async function open(url, seen, view, engine = 'chrome') {
   const browser = engine === 'webkit' ? await pw.webkit.launch({ headless: !seen }) : await pw.chromium.launch({ channel: process.env.CHROME ? undefined : 'chrome', executablePath: process.env.CHROME, headless: !seen, args: [...(seen ? [] : ['--headless=new']), '--hide-scrollbars', '--mute-audio', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)] });
@@ -52,7 +56,7 @@ async function open(url, seen, view, engine = 'chrome') {
 
 async function draw(world) {
   const { name, views } = world, got = views.map(() => null), t0 = performance.now(), marks = [];
-  const done = new Promise((ok) => { came = (i, b) => { got[i] = b; marks.push(sec(t0)); if (got.every(Boolean)) ok(); }; });
+  const done = new Promise((ok) => { came = (i, b) => { got[i] = b; marks.push(sec(t0)); log(`${name}: ${views[i]}`); if (got.every(Boolean)) ok(); }; });
   const q = views.map((v) => `&view=${encodeURIComponent(v)}`).join('');
   const { browser, page, trouble } = await open(`${home}/?world=/worlds/${name}/&still=${size}x${samples}${world.query ?? ''}${q}`, false, { viewport: { width: w, height: h } });
   let opened = null;
@@ -60,7 +64,7 @@ async function draw(world) {
   const died = new Promise((ok) => page.once('crash', ok)), late = new Promise((ok) => setTimeout(ok, 120000 + views.length * 240000).unref());
   await Promise.race([done, died, late]);
   await Promise.race([ready, died, late]);
-  await browser.close();
+  await within(20, browser.close()).catch(() => {});
   for (const [i, b] of got.entries()) {
     if (b?.[0] === 0xff) await writeFile(join(out, views.length > 1 ? `${name}-${i + 1}.jpg` : `${name}.jpg`), b);
     else trouble.push(`${views[i]}: ${b ? b.toString().slice(0, 300) : 'no picture'}`);
@@ -72,18 +76,31 @@ async function draw(world) {
 async function clock() {
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), a = window.photocopy, s = a.show, faults = [], device = a.renderer.backend.device, canvas = a.renderer.domElement;
   const until = async (f, n) => { for (const t = performance.now(); performance.now() - t < n * 1000; await sleep(100)) if (f()) return; throw new Error('not in time'); };
-  await sleep(6000); // what comes in late has come
+  // what comes in late (shaders, pictures, plants) is no part of a frame: wait until frames are alike
+  const settle = async (most) => {
+    const from = performance.now();
+    for (let calm = 0; calm < 3 && performance.now() - from < most * 1000;) {
+      const g = [];
+      let was = performance.now();
+      while (g.length < 20 && performance.now() - from < most * 1000) { await new Promise((r) => requestAnimationFrame(r)); const t = performance.now(); g.push(t - was); was = t; }
+      g.sort((x, y) => x - y);
+      calm = g.at(-1) < Math.max(60, g[g.length >> 1] * 2.2) ? calm + 1 : 0;
+    }
+    return (performance.now() - from) / 1000;
+  };
+  const settled = await settle(60);
   a.halt();
   const meter = a.meter;
   a.meter = async () => undefined;
   const time = async (n) => {
-    let flying = null, own = 0, t0 = 0;
+    let flying = null, own = 0, t0 = 0, triangles = 0, draws = 0;
     const each = [];
     for (let k = -10; k < n; k++) {
       if (k === 0) t0 = performance.now();
       const t = performance.now();
       s.update(1 / 60); a.draw();
       if (k >= 0) own += performance.now() - t;
+      ({ triangles, drawCalls: draws } = a.renderer.info.render);
       const done = device ? device.queue.onSubmittedWorkDone() : Promise.resolve(); // two frames under way at once, as on a screen
       if (flying) await flying;
       flying = done;
@@ -92,7 +109,7 @@ async function clock() {
     }
     await flying;
     each.sort((x, y) => x - y);
-    return { ms: (performance.now() - t0) / n, page: own / n, slow: each[Math.floor(n * 0.95)], triangles: a.renderer.info.render.triangles, draws: a.renderer.info.render.drawCalls, drawn: `${canvas.width}x${canvas.height}` };
+    return { ms: (performance.now() - t0) / n, page: own / n, slow: each[Math.floor(n * 0.95)], triangles, draws, drawn: `${canvas.width}x${canvas.height}` };
   };
   const still = await time(90);
   let ride, seen;
@@ -101,7 +118,7 @@ async function clock() {
     let up = false;
     s.mountUp(true).then(() => (up = true), (e) => faults.push(`ride: ${e}`));
     await until(() => up || s.ride?.on, 40);
-    await sleep(5000);
+    await settle(25);
     a.halt(); ride = await time(150);
     a.meter = meter; a.run();
     await sleep(3000);
@@ -112,7 +129,7 @@ async function clock() {
     gaps.sort((x, y) => x - y);
     seen = { fps: (1000 * gaps.length) / sum, slow: gaps[Math.floor(gaps.length * 0.95)], worst: gaps.at(-1), ratio: a.ratio, drawn: `${canvas.width}x${canvas.height}` };
   } catch (e) { faults.push(String(e)); }
-  return { webgpu: !!device, still, ride, seen, faults };
+  return { webgpu: !!device, settled, still, ride, seen, faults };
 }
 
 const LAPTOP = { viewport: { width: 1440, height: 810 }, deviceScaleFactor: 2 }; // a MacBook's window, drawn as finely as one is
@@ -122,36 +139,39 @@ async function time(world, engine) {
   try {
     await page.waitForFunction(() => window.photocopy?.ready && window.photocopy.show, null, { timeout: 180000 });
     const opened = sec(t0);
-    return { opened, ...(await page.evaluate(clock)), trouble };
+    log(`${world.name} in ${engine}: open after ${opened} s`);
+    return { opened, ...(await within(240, page.evaluate(clock))), trouble };
   } catch (e) {
-    return { failed: String(e).slice(0, 300), says: await page.evaluate(() => document.getElementById('status')?.textContent).catch(() => null), trouble };
-  } finally { await browser.close(); }
+    return { failed: String(e).slice(0, 300), says: await within(20, page.evaluate(() => document.getElementById('status')?.textContent)).catch(() => null), trouble };
+  } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
 /** A rough draft as a visitor of the site gets it: the address opened, the place made in the browser, and then somebody stands in it. */
 async function visit(place, engine) {
-  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}`, true, LAPTOP, engine);
+  const t0 = performance.now(), steps = [], { browser, page, trouble } = await open(`${home}/site/?at=${place.at}&name=${encodeURIComponent(place.name)}${place.query ?? ''}`, true, LAPTOP, engine);
   page.on('console', (m) => { if (/draft made|ms from/i.test(m.text())) steps.push(m.text().slice(0, 900)); });
-  const inside = async () => { for (const f of page.frames()) if (await f.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show)).catch(() => false)) return f; return null; };
+  const inside = async () => { for (const f of page.frames()) if (await within(20, f.evaluate(() => !!(window.photocopy?.ready && window.photocopy.show))).catch(() => false)) return f; return null; };
   try {
     let frame = null, opened = null;
     for (;;) {
       frame ??= await inside();
       if (frame && opened === null) opened = sec(t0);
-      if (await page.evaluate(() => document.body.dataset.at === 'there').catch(() => false)) break;
-      if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' ')).catch(() => '')).slice(0, 400)}`);
+      if (await within(20, page.evaluate(() => document.body.dataset.at === 'there')).catch(() => false)) break;
+      if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await within(20, page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).catch(() => '')).slice(0, 400)}`);
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    const there = sec(t0), shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
-    if (shot) await writeFile(join(out, `${place.name}-${engine}.jpg`), shot);
-    return { opened, there, ...(await frame.evaluate(clock)), steps, trouble };
+    const there = sec(t0);
+    log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
+    const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
+    if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    return { opened, there, ...(await within(240, frame.evaluate(clock))), steps, trouble };
   } catch (e) {
     return { failed: String(e).slice(0, 700), steps, trouble };
-  } finally { await browser.close(); }
+  } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
-async function tell(name, what, engine, r) {
-  said.push({ name, what, engine, ...r });
+async function tell({ name, query }, what, engine, r) {
+  said.push({ name, query, what, engine, ...r });
   console.log(`TOLD ${JSON.stringify(said.at(-1), (_, v) => (typeof v === 'number' ? Number(v.toFixed(2)) : v))}`);
   if (r.failed || r.missing) process.exitCode = 1;
   await writeFile(join(out, `times-${part}.json`), JSON.stringify(said, null, 1));
@@ -159,10 +179,10 @@ async function tell(name, what, engine, r) {
 
 const engines = ask.browsers ?? ['chrome'], mine = [...(ask.worlds ?? []), ...(ask.drafts ?? [])].filter((_, i) => i % parts === part - 1);
 for (const place of mine) {
-  if (place.at) { for (const e of engines) await tell(place.name, 'visit', e, await visit(place, e)); continue; }
-  if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place.name, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
-  if (place.views?.length) { const r = await draw(place); await tell(place.name, 'draw', 'chrome', { ...r, missing: place.views.length - r.pictures.length || undefined }); }
-  if (place.time) for (const e of engines) await tell(place.name, 'time', e, await time(place, e));
+  if (place.at) { for (const e of engines) await tell(place, 'visit', e, await visit(place, e)); continue; }
+  if (!(await stat(join(all, place.name, 'world.json')).catch(() => null))) { await tell(place, 'build', null, { failed: 'it was not built: see the job of its name' }); continue; }
+  if (place.views?.length) { const r = await draw(place); await tell(place, 'draw', 'chrome', { ...r, missing: place.views.length - r.pictures.length || undefined }); }
+  if (place.time) for (const e of engines) await tell(place, 'time', e, await time(place, e));
 }
 server.close();
 process.exit();
