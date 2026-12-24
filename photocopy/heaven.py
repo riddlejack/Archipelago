@@ -17,7 +17,7 @@ import numpy as np
 from . import kit as K
 
 RED, GREEN, BLUE, TEAL, LEAF, INK = "#8c3324", "#3f6a55", "#33508c", "#5f9a98", "#b8923e", "#1c1714"
-DEEP, JADE, GILT, PALE = "#233a78", "#22594a", "#b3883a", "#a9b5a0"  # the blue and the green of painted beams, the gold on them, and the pale lines between
+DEEP, JADE, GILT, PALE, LEAF_GOLD = "#2b4685", "#2a6b5b", "#a98446", "#a9b5a0", "#b89a5c"  # the blue and the green of painted beams, the gold on them, and the pale lines between
 TAU = 2 * math.pi
 SOILED = -1.32e4  # by it, less how far a spot lies under its ledge, the page knows marble that was never washed (bridges.ts)
 MOST = 205_000  # triangles: a whole hall on its three terraces, in two words
@@ -195,7 +195,8 @@ def altar(M, p: dict) -> tuple[float, float]:
                 foot, head, base = o * (r + tread * steps + .25), o * (r + .05), np.asarray(R.at, float)
                 up = np.cross(a, head - foot + [0, h, 0])
                 long = float(math.hypot(tread * steps + .2, h))
-                for x0, x1, lift, of, size in ((-half, half, .10, K.CARVED, slope * .5), (-half - .02, -half + .16, .17, stuff, 5.0), (half - .16, half + .02, .17, stuff, 5.0)):
+                _relief(R, base + foot, base + head + [0, h, 0], a, up if up[1] > 0 else -up, half - .15, stuff, tone, k + 3 * round(t * 2), fine=math.cos(t) > .9)
+                for x0, x1, lift, of, size in ((-half, half, .03, stuff, 5.0), (-half - .02, -half + .16, .17, stuff, 5.0), (half - .16, half + .02, .17, stuff, 5.0)):
                     q = [base + foot + a * x0 + [0, lift, 0], base + foot + a * x1 + [0, lift, 0], base + head + a * x1 + [0, h + lift, 0], base + head + a * x0 + [0, h + lift, 0]]
                     R.face(q, [(x0, 0), (x1, 0), (x1, long), (x0, long)], of, tone, size, up if up[1] > 0 else -up)
                     for x, to in ((x0, -a), (x1, a)):  # its edges
@@ -221,6 +222,60 @@ def altar(M, p: dict) -> tuple[float, float]:
                 _rail(R, q0 + [0, h + .05, 0], q1 + [0, .12, 0], stuff, tone, fine=math.cos(t) > -.25)
         R.at = (R.at[0], R.at[1] + h, R.at[2])
     return at[0], at[2]
+
+
+def _relief(R: _Round, foot, head, across, up, half, stuff, tone, which: int, fine=True) -> None:
+    """The slab in the middle of a flight: a dragon that coils up through clouds, cut four fingers deep into one block of marble. On each flight another."""
+    rng, long = np.random.default_rng(71 + which), float(np.linalg.norm(head - foot))
+    up = up / np.linalg.norm(up)
+    m = 30 if fine else 9
+    n = max(12, min(96, round(m * long / (2 * half))))
+    X, Y = np.meshgrid(np.linspace(-half, half, m), np.linspace(.08, long - .08, n))
+    H = np.zeros_like(X)
+    # its spine, from the tail below to the head above
+    q = np.linspace(0, 1, 90)
+    turns, start = rng.uniform(1.2, 1.5), rng.uniform(0, TAU)
+    sx, sy = half * .56 * np.sin(q * turns * TAU + start) * (1 - .35 * q), long * (.10 + .72 * q)
+    fat = half * np.interp(q, (0, .15, .6, .86, .9, 1), (.03, .12, .17, .13, .22, .16))
+    d = np.hypot(X[..., None] - sx, Y[..., None] - sy) / fat
+    near = d.min(-1)
+    body = np.sqrt(np.clip(1 - near ** 2, 0, 1)) * .075
+    for at in (.24, .40, .60, .76):  # legs with their claws spread
+        i = int(at * 89)
+        for s_, bend in ((1, .5), (-1, .9)):
+            a = math.atan2(sy[min(i + 2, 89)] - sy[i], sx[min(i + 2, 89)] - sx[i]) + s_ * 1.3
+            ex, ey = sx[i] + math.cos(a) * half * .42, sy[i] + math.sin(a) * half * .30 - .04 * bend
+            for u in np.linspace(0, 1, 9):
+                w = half * (.075 - .03 * u + (.05 if u > .9 else 0))
+                body = np.maximum(body, .05 * np.sqrt(np.clip(1 - ((X - sx[i] - (ex - sx[i]) * u) ** 2 + (Y - sy[i] - (ey - sy[i]) * u) ** 2) / w ** 2, 0, 1)))
+    # clouds in what is left, each a curl of its own size, turned its own way; and waves along the foot
+    spots = []
+    for _ in range(900):
+        x, y, w = rng.uniform(-half, half), rng.uniform(.1, long - .1), half * rng.uniform(.16, .30)
+        if all(math.hypot(x - a, y - b) > .86 * (w + c) for a, b, c in spots) and np.hypot(x - sx, y - sy).min() > w * .7 + half * .12:
+            spots.append((x, y, w))
+            turn, way = rng.uniform(0, TAU), rng.choice((-1, 1))
+            dx, dy = X - x, Y - y
+            far, ang = np.hypot(dx, dy * 1.15) / w, np.arctan2(dy, dx) * way
+            H = np.maximum(H, np.clip(1.15 - far, 0, .5) * (.055 + .05 * np.sin(far * 8.5 - ang + turn)))
+    H = np.maximum(H, np.where(Y < .10 * long, .03 + .022 * np.sin(np.hypot((X * 5.2 / half) % 2 - 1, Y / half * 2.5 - .1) * 11), 0))
+    H = np.where(body > .012, body + .012, H * np.clip((near - 1.05) * 3, 0, 1))
+    H *= np.clip(np.minimum(half - abs(X), np.minimum(Y - .06, long - .06 - Y)) / .05, 0, 1)
+    way = (head - foot) / long
+    P = foot + across * X[..., None] + way * Y[..., None] + up * (H[..., None] + .035)
+    N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))
+    N *= np.sign((N @ up).mean()) / np.linalg.norm(N, axis=2, keepdims=True)
+    dirt = [f"#{round(int(tone[1:3], 16) * k):02x}{round(int(tone[3:5], 16) * k):02x}{round(int(tone[5:7], 16) * k * .97):02x}" for k in np.linspace(.58, 1.0, 12)]  # its hollows are black with dust
+    C = np.clip(H / .055 * 11, 0, 11).astype(int)
+    M, first = R.M, len(R.M.P)
+    M.P += [tuple(map(float, v)) for v in P.reshape(-1, 3)]; M.N += [tuple(map(float, v)) for v in N.reshape(-1, 3)]; M.U += [(float(x), float(y)) for x, y in zip(X.ravel(), Y.ravel())]
+    many = m * n
+    M.S += [stuff] * many; M.C += [dirt[c] for c in C.ravel()]; M.G += [5.0] * many; M.F += [M.water] * many; M.K += [R.kind] * many; M.R += [0] * many
+    for i in range(n - 1):
+        for j in range(m - 1):
+            a, b, c, e = (first + i * m + j, first + i * m + j + 1, first + (i + 1) * m + j + 1, first + (i + 1) * m + j)
+            flip = float(np.cross(P[i, j + 1] - P[i, j], P[i + 1, j] - P[i, j]) @ up) < 0
+            M.T += [(a, c, b), (a, e, c)] if flip else [(a, b, c), (a, c, e)]
 
 
 def hall(M, p: dict) -> tuple[float, float]:
@@ -268,39 +323,42 @@ def hall(M, p: dict) -> tuple[float, float]:
         beam = min(low + (1.75 if not i else 1.75), under - (.55 if not i else 1.15))
         R.turned([(drum, low), (drum, under + .85)], 72, K.PLASTER, "#35584d", 5.0)
         _painted(R, drum, low, beam, n, two=not i)
-        # brackets: in each cluster three arms one over the other, each reaching farther out and wider than the one below, a block at every end that carries the next; between two clusters it is dark
-        m = n * (8 if i < 2 else 6)
+        # brackets: every cluster starts from one block and spreads like an open hand, three arms one over the other, each reaching farther out and wider than the one below. Between two of them
+        # it is dark, with a red board at the foot; and the higher under the eave, the less light comes in
+        m = n * (7 if i < 2 else 6)
         rise = under - beam
         reach = min((eave - drum) * .52, 1.7)
         pitch = TAU * drum / m
-        R.turned([(drum + .02, beam), (drum + .02, under + .5)], 72, K.PLASTER, "#17211f", 5.0)
+        shade = lambda tone, k: "#" + "".join(f"{round(int(tone[c:c + 2], 16) * k):02x}" for c in (1, 3, 5))
+        R.turned([(drum + .02, beam), (drum + .02, beam + rise * .30)], 72, K.PLASTER, "#4a1d17", 5.0)
+        R.turned([(drum + .02, beam + rise * .30), (drum + .02, under + .5)], 72, K.PLASTER, "#0f0e0e", 5.0)
         R.turned([(drum + .10, beam - .10), (drum + .30, beam - .08), (drum + .30, beam), (drum + .05, beam + .01)], 72, K.PLASTER, "#23483c", 5.0)  # the plank they stand on
         for k in range(m):
             t = TAU * (k + .5) / m
-            one, other = ("#1f4a3d", "#22386b") if k % 2 else ("#22386b", "#1f4a3d")
-            R.box(drum + .20, t, beam, .30, .30, rise * .16, K.PLASTER, other, skip="in under", over=.05)
+            one, other = ("#28604f", "#2c4688") if k % 2 else ("#2c4688", "#28604f")
+            R.box(drum + .20, t, beam, .30, .26, rise * .16, K.PLASTER, other, skip="in under", over=.05)
             for s in range(3):
-                y, out, high = beam + rise * (.16 + .28 * s), drum + reach * (s + .75) / 3, rise * .28
-                far, wide = out / drum * pitch, (.62, .80, .92)[s]
-                if math.cos(t) < -.25:  # (round the back, where few come, with less)
-                    R.box(out, t, y + high * .05, .14, far * wide * .8, high * .80, K.PLASTER, other, skip="in top", over=.03)
+                y, out, high, dim = beam + rise * (.16 + .28 * s), drum + reach * (s + .75) / 3, rise * .28, (.92, .66, .42)[s]
+                far, wide = out / drum * pitch, (.36, .60, .84)[s]
+                if math.cos(t) < -.05:  # (round the back, where few come, with less)
+                    R.box(out, t, y + high * .05, .14, far * wide * .9, high * .80, K.PLASTER, shade(other, dim), skip="in top", over=.03)
                     continue
-                R.box((drum + out) / 2 + .08, t, y, out - drum + .20, .11, high * .58, K.PLASTER, one, skip="in top")  # the arm that reaches out, and its painted beak
-                R.box(out + .20, t, y + .01, .02, .075, high * .46, K.PLASTER, "#7f8672", skip="in side top under")
-                R.box(out, t, y + high * .05, .11, far * wide * .74, high * .50, K.PLASTER, other, skip="in top")  # the arm along the wall
-                R.box(out + .058, t, y + high * .05, .012, far * wide * .74, high * .10, K.PLASTER, "#7f8672", skip="in side top under")
-                for x in (-.40, 0, .40):
-                    R.box(out, t + x * wide * pitch / drum, y + high * .56, .17, .17, high * .44, K.PLASTER, one, skip="in top", over=.03)
+                R.box((drum + out) / 2 + .08, t, y, out - drum + .20, .11, high * .58, K.PLASTER, shade(one, dim), skip="in top")  # the arm that reaches out
+                R.box(out, t, y + high * .05, .11, far * wide * .70, high * .30, K.PLASTER, shade(other, dim), skip="in top")  # the arm along the wall, a boat: narrow below
+                R.box(out, t, y + high * .35, .11, far * wide * .92, high * .22, K.PLASTER, shade(other, dim), skip="in top")
+                R.box(out + .058, t, y + high * .35, .012, far * wide * .92, high * .07, K.PLASTER, shade("#8f9478", dim), skip="in side top under")  # a pale line drawn round each
+                for x in (-.42, 0, .42):
+                    R.box(out, t + x * wide * pitch / drum, y + high * .60, .17, .16, high * .40, K.PLASTER, shade(one, dim * .9), skip="in top", over=.03)
         # rafters in two rows, green, their ends red and gold
         m = round(TAU * eave / .42)
         for k in range(m):
             t = TAU * k / m
             c = lip - .02
-            R.box(eave - .46, t, c - .10, .74, .15, .13, K.PLASTER, GREEN, skip="in top out")
+            R.box(eave - .46, t, c - .10, .74, .15, .13, K.PLASTER, "#2f5344", skip="in top out")
             R.box(eave - .10, t, c - .10, .03, .16, .14, K.PLASTER, "#a5392a", skip="in top side under")
-        R.turned([(eave - .12, lip - .005), (drum + reach * .9, under + .42)][::-1], 72, K.PLASTER, "#6d2a20", 5.0)
+        R.turned([(eave - .12, lip - .005), (drum + reach * .9, under + .42)][::-1], 72, K.PLASTER, "#43190f", 5.0)
         for s, t in zip(np.linspace(0, TAU, 73), np.linspace(0, TAU, 73)[1:]):  # boards over the rafters, seen from below
-            R.face([R.spot(eave - .02, s, lip + .045), R.spot(eave - .02, t, lip + .045), R.spot(drum, t, under + .62), R.spot(drum, s, under + .62)], [(0, 0), (1, 0), (1, 1), (0, 1)], K.PLASTER, "#6d2a20", 5.0, (0, -1, 0))
+            R.face([R.spot(eave - .02, s, lip + .045), R.spot(eave - .02, t, lip + .045), R.spot(drum, t, under + .62), R.spot(drum, s, under + .62)], [(0, 0), (1, 0), (1, 1), (0, 1)], K.PLASTER, "#43190f", 5.0, (0, -1, 0))
         # the roof hangs in a curve, flat at the eave and steep above
         q = np.linspace(0, 1, 13)
         bend = 1.75 if i == len(roofs) - 1 else 1.35
@@ -399,15 +457,23 @@ def _painted(R: _Round, r, y0, y1, n, two):
                 put(s * w * .355, .05, .95, .05, .125, PALE); put(s * w * .305, .10, .90, w * .075, .125, GILT); put(s * w * .305, .14, .86, w * .066, .13, one)
                 put(s * w * .305, .32, .68, w * .035, .14, GILT); put(s * w * .305, .42, .58, w * .015, .145, "#8c3324"); put(s * w * .262, .05, .95, .05, .125, PALE)
             put(0, .12, .88, w * .47, .125, GILT); put(0, .16, .84, w * .455, .13, PALE); put(0, .19, .81, w * .445, .135, one)
-            # in the long field two dragons after a pearl, in leaf gold: from the court only that they coil is seen
-            for s in (-1, 1):
-                for k in range(9) if math.cos(t) > -.3 else ():
-                    x, y = .030 + .021 * k, .50 + .17 * math.sin(k * 1.35 + (0 if s > 0 else .9)) * min(1, .4 + k * .2)
-                    fat = (.13, .17, .15, .13, .12, .11, .09, .07, .05)[k]
-                    put(s * w * x, y - fat, y + fat, w * .017, .145, GILT)
-                    if k in (2, 5, 7):
-                        put(s * w * (x + .006), y - fat - .10, y + fat + .09, w * .007, .142, "#93702c")
-            put(0, .42, .58, w * .018, .15, "#a5392a")
+            # in the long field two dragons after a pearl, in leaf gold: a body that coils and thins towards the tail, a head, four legs
+            if math.cos(t) > -.05:
+                for s in (-1, 1):
+                    q = np.linspace(0, 1, 15)
+                    x, y = w * (.030 + .180 * q), h * (.50 + .105 * np.sin(q * 11.5 + (0 if s > 0 else 1.1)) * np.minimum(1, .45 + 2 * q) * (1 - .35 * q))
+                    fat = h * np.interp(q, (0, .07, .14, .3, .7, 1), (.04, .085, .045, .05, .036, .008))
+                    dx, dy = np.gradient(x), np.gradient(y)
+                    l = np.hypot(dx, dy)
+                    nx, ny = -dy / l * fat, dx / l * fat
+                    at = lambda u, v: R.spot(r + .145, t + s * u / r, a + v)
+                    look = (math.sin(t), 0, math.cos(t))
+                    for k in range(14):
+                        R.face([at(x[k] - nx[k], y[k] - ny[k]), at(x[k + 1] - nx[k + 1], y[k + 1] - ny[k + 1]), at(x[k + 1] + nx[k + 1], y[k + 1] + ny[k + 1]), at(x[k] + nx[k], y[k] + ny[k])], [(0, 0), (.1, 0), (.1, .1), (0, .1)], K.PLASTER, LEAF_GOLD, 5.0, look)
+                    for k, up in ((4, 1), (6, -1), (10, 1), (12, -1)):
+                        u, v = x[k], y[k] + up * fat[k] * .7
+                        R.face([at(u - .035 * h, v), at(u + .035 * h, v), at(u + .13 * h, v + up * .115 * h), at(u + .05 * h, v + up * .125 * h)], [(0, 0), (.1, 0), (.1, .1), (0, .1)], K.PLASTER, LEAF_GOLD, 5.0, look)
+                put(0, .46, .54, .08 * h, .15, "#a5392a")
             for k in range(14) if math.cos(t) > -.3 else ():  # and along the lower edge a row of beads
                 put(w * .82 * ((k + .5) / 14 - .5), .0, .035, w * .025, .12, PALE)
             q = t + each / 2
