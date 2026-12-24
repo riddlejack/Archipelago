@@ -95,7 +95,7 @@ export class Water {
   hold: number | null = null;
 
   /** The near ring's map, for whatever needs to know where water is without a shader. */
-  get near0(): { wet(x: number, z: number): boolean; speed(x: number, z: number): number } | null {
+  get near0(): { wet(x: number, z: number): boolean; speed(x: number, z: number): number; top(x: number, z: number): number | null } | null {
     const m = this.maps[0];
     if (!m) return null;
     const { n, px } = m;
@@ -104,6 +104,7 @@ export class Water {
       return i < 0 || j < 0 || i >= n || j >= n ? -1 : (j * n + i) * 4;
     };
     return {
+      top: (x, z) => this.top(x, z),
       wet: (x, z) => { const k = at(x, z); return k >= 0 && px[k + 2] > 1; },
       // the edge itself is always slow: what counts is how fast the water runs a few steps out
       speed: (x, z) => {

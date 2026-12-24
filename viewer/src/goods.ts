@@ -63,10 +63,10 @@ export function sells(shop: Shop, nth: number): string {
 
 export interface Goods {
   /** two layers for each kind there is: its front row, its outline in alpha; and its wall, alpha 1 at the front of the shelves and 0 half a metre behind.
-   *  After them a second front row for each kind of which there are two shops or more. */
+   *  After them a second front row for each kind. */
   sheet: THREE.DataArrayTexture;
-  /** the layer of its shelves, counted from 1, 0 for none; how high its racks are, below zero where it shows figures; and the layer of what stands in its window, from 1 too */
-  of(shop: Shop, nth: number): [number, number, number];
+  /** the layer of its shelves, counted from 1, 0 for none; how high its racks are, below zero where it shows figures; and the layer of what stands in its window, from 1 too, and of what takes turns with it along a wide one */
+  of(shop: Shop, nth: number): [number, number, number, number];
 }
 
 /** For the shops that are there; nothing if none of them sells goods. */
@@ -81,7 +81,7 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
     seen[k] = (seen[k] ?? -1) + 1;
     return seen[k] % 2;
   });
-  const again = kinds.filter((k) => seen[k] > 0), one = GOODS_W * GOODS_H * 4, layers = kinds.length * 2 + again.length;
+  const again = kinds.filter((k) => seen[k] >= 0), one = GOODS_W * GOODS_H * 4, layers = kinds.length * 2 + again.length;
   const data = new Uint8Array(one * layers), t = new THREE.DataArrayTexture(data, GOODS_W, GOODS_H, layers);
   t.wrapS = THREE.RepeatWrapping;
   t.wrapT = THREE.ClampToEdgeWrapping;
@@ -101,9 +101,10 @@ export function goodsFor(shops: Shop[], year: number): Goods | null {
     sheet: t,
     of(_, nth) {
       const k = what[nth], g = GOODS[k];
-      if (!g) return [0, 0, 0];
+      if (!g) return [0, 0, 0, 0];
       const i = kinds.indexOf(k) * 2;
-      return [i + 2, g.full ? -g.rack : g.rack, turn[nth] < 0 ? 0 : turn[nth] ? kinds.length * 2 + again.indexOf(k) + 1 : i + 1];
+      const row = [i + 1, kinds.length * 2 + again.indexOf(k) + 1], t = turn[nth];
+      return [i + 2, g.full ? -g.rack : g.rack, t < 0 ? 0 : row[t], t < 0 ? 0 : row[1 - t]];
     },
   };
 }

@@ -12,6 +12,7 @@ import { chance, dice } from './pick';
 import { GRAVEL, MOWN } from './plant-ground';
 import { worn } from './floor';
 import { pack, patches, placed, scatter, share, thin, watered, hash2, type Ring, type Shared } from './plant-sward';
+import { GREEN, GREY, STRAW, withered } from './grass-colour';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -86,15 +87,6 @@ export function tuftShape(ring: typeof TUFTS[number]): THREE.BufferGeometry {
 
 /** The pictures hold their scans' own green, on the mean. The ground has that already, as it was seen here: taken twice it is a green no grass has. */
 export const EVEN = [1.007, 0.916, 2.10] as const;
-/** Leaves alive, and withered: what the satellite sees of dry grass is some of both. */
-export const GREEN = [0.085, 0.125, 0.038], STRAW = [0.36, 0.27, 0.14];
-
-/** the same where leaves are felted or waxed against the drought */
-const GREY = [0.112, 0.126, 0.066];
-
-/** How much of the grass is dead where the ground is seen to be of this colour, and its live leaves are `leaf`. */
-export const withered = (c: N, leaf: N): N => { const q = c.r.div(max(c.g, 1e-3)); return clamp(q.mul(leaf.g).sub(leaf.r).div(max(float(STRAW[0]).sub(leaf.r).sub(q.mul(float(STRAW[1]).sub(leaf.g))), 0.02)), 0.02, 0.96); };
-
 export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftSheet): THREE.MeshStandardNodeMaterial {
   const m = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide }), { ground, sky } = S;
   m.userData.snow = 'twigs';
@@ -164,14 +156,14 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     base.assign(mix(base, vec3(0.90, 1.06, 0.62).mul(min(lum, 0.13)).mul(1.15), C.z.mul(smoothstep(0.38, 0.62, mix(n1.b, h.x, 0.45))).mul(oneMinus(lush)).mul(oneMinus(B.z)).mul(0.7)));
     base.mulAssign(mix(vec3(1), patches(n2, fine), mown));
     const wild = smoothstep(0.24, 0.45, A.x).mul(oneMinus(B.z)).toVar(), stand = n1.b.mul(0.55).add(n2.b.mul(0.45)).toVar(); // tall grass is many kinds, each in stands of its own: some still green, some red
-    const alive = mix(vec3(...(GREEN as [number, number, number])), vec3(...(GREY as [number, number, number])), C.z.mul(1.2).min(1)).toVar();
+    const alive = mix(vec3(...GREEN), vec3(...GREY), C.z.mul(1.2).min(1)).toVar();
     const dry = max(withered(base, alive), B.z).mul(oneMinus(lush.mul(0.6))).mul(oneMinus(smoothstep(0.50, 0.64, stand).mul(wild).mul(0.55))).toVar();
     const some = clamp(dry.add(mix(r.w, h.y, A.w.mul(0.6)).sub(0.5).mul(0.55).mul(smoothstep(0, 0.3, dry)).mul(smoothstep(1, 0.7, dry))), 0.02, 0.97).toVar();
-    const ratio = vec3(...(STRAW as [number, number, number])).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
+    const ratio = vec3(...STRAW).div(alive).toVar(), leaf = base.div(mix(vec3(1), ratio, dry)).toVar();
     const tone = mix(float(0.74), float(1.28), r.x).mul(mix(float(0.84), float(1.18), h.x));
     vGreen.assign(leaf.mul(tone));
     // (part of the red seen from above was the earth's: withered grass is straw wherever it grows)
-    const straw = mix(leaf.mul(ratio), vec3(...(STRAW as [number, number, number])).mul(0.8), dry.mul(0.6)).mul(mix(vec3(1), vec3(0.86, 0.62, 0.46), smoothstep(0.47, 0.34, stand).mul(wild).mul(0.75))).toVar();
+    const straw = mix(leaf.mul(ratio), vec3(...STRAW).mul(0.8), dry.mul(0.6)).mul(mix(vec3(1), vec3(0.86, 0.62, 0.46), smoothstep(0.47, 0.34, stand).mul(wild).mul(0.75))).toVar();
     vStraw.assign(vec4(straw.mul(tone), some));
     // tall grasses of hot country redden as they ripen, one stand before the next
     const rust = smoothstep(0.30, 0.48, A.x).mul(smoothstep(0.36, 0.66, mix(n2.g, h.y, 0.6)));

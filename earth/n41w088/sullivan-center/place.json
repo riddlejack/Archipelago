@@ -5,7 +5,7 @@
   "within": 90,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.88205, -87.62802], "bearing": 132, "when": "2025-09-20T15:30"},
+  "view": {"at": [41.88205, -87.62802], "bearing": 132, "when": "2025-09-10T15:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, its outline, how it is turned and how high it is"},
     {"url": "https://www.flickr.com/photos/52901652873", "for": "looked at, not copied: how its windows, columns and iron base are laid out"}
