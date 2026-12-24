@@ -467,7 +467,9 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     }
     if (afar) {
       // (a steep bank under grass is no wall: no cleft runs through it, or it is a black hole in a green hill)
-      const sod = smoothstep(1.15, 1.4, seen.g.div(max(seen.r, 0.004))).mul(smoothstep(0.42, 0.55, n.y)), bare = smoothstep(0.86, 0.66, n.y).mul(afar.massive ? sod.oneMinus() : 1).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
+      // (nor through a knob of a few paces on a slope: a wall is steep over a hundred metres and more)
+      const sod = smoothstep(1.15, 1.4, seen.g.div(max(seen.r, 0.004))).mul(smoothstep(0.42, 0.55, n.y)), wall = smoothstep(0.38, 0.58, length(texture(normal, lies).level(Math.log2(130 / g.ring.cell)).rg.sub(0.5)).mul(2));
+      const bare = smoothstep(0.86, 0.66, n.y).mul(afar.massive ? sod.oneMinus().mul(wall) : 1).toVar(), on = smoothstep(0.96, 0.86, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.25), float(1))).mul(smoothstep(60, 220, dist));
       const far = afar.read(p, n, nt.w.mul(255).sub(128).mul(afar.reach / 127), dx, dy, bare, on);
       col.mulAssign(far.tint);
       up.assign(normalize(up.sub(far.grad)));

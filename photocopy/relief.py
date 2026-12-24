@@ -160,6 +160,47 @@ def drained(h: np.ndarray, d: np.ndarray, cell: float) -> np.ndarray:
     return np.clip(h - full, 0, d).astype(np.float32)
 
 
+def run_on(h: np.ndarray, d: np.ndarray, cell: float, long: float = 220.0) -> np.ndarray:
+    """`d`, what is cut out of the ground `h`, with every cleft carried on down the fall line below its lowest end, shallower and shallower, as far as the wall is steep: what comes down a cleft
+    goes on down the wall and has worn that too. Without this a cleft was a pit in the middle of a wall, and with its pits taken out there was none."""
+    from scipy.spatial import cKDTree
+    lab, n = ndimage.label(d > 1.5, np.ones((3, 3)))
+    if not n:
+        return d
+    low, soft = h - d, ndimage.gaussian_filter(h, 14 / cell)
+    gz, gx = np.gradient(soft, cell)
+    deep, tall = ndimage.maximum(d, lab, np.arange(1, n + 1)), ndimage.maximum(h, lab, np.arange(1, n + 1)) - ndimage.minimum(h, lab, np.arange(1, n + 1))
+    at, much = [], []
+    for k in np.flatnonzero((deep > 4) & (tall > 40)):
+        p = np.array(ndimage.minimum_position(low, lab, k + 1), float)
+        r, c = p.round().astype(int)
+        most, way = .85 * float(d[max(r - 2, 0):r + 3, max(c - 2, 0):c + 3].max()), None
+        for t in np.arange(0, long, cell * .7):
+            r, c = p.round().astype(int)
+            if not (2 < r < h.shape[0] - 3 and 2 < c < h.shape[1] - 3):
+                break
+            v = np.array([-gz[r, c], -gx[r, c]])
+            fall = float(np.hypot(*v))
+            if fall < .45:
+                break
+            way = v / fall if way is None else way * .6 + v / fall * .4  # (it does not turn at once)
+            way /= max(float(np.hypot(*way)), 1e-6)
+            at.append(p.copy()), much.append(most * (1 - t / long))
+            p = p + way * .7
+    if not at:
+        return d
+    box = np.zeros(h.shape, bool)
+    at = np.asarray(at)
+    i = at.round().astype(int)
+    box[i[:, 0], i[:, 1]] = True
+    broad = max(7.0 / cell, 1.4)
+    r, c = np.nonzero(ndimage.binary_dilation(box, iterations=int(broad) + 1))
+    far, k = cKDTree(at).query(np.stack([r, c], 1))
+    out = d.copy()
+    out[r, c] = np.maximum(out[r, c], np.asarray(much)[k] * np.clip(1 - (far / broad) ** 2, 0, 1))
+    return out.astype(np.float32)
+
+
 def cleave(w) -> None:
     kind = w.fact("rock")
     if w.data.get("column") or not kind or kind.value not in HARD:
@@ -169,7 +210,8 @@ def cleave(w) -> None:
         a = w.data.get(key)
         if a is None or (native := float(np.median(a["native"]))) > 6:
             continue
-        d = drained(a["ground"], clefts(a["ground"], a["grid"].cell, native), a["grid"].cell)
+        d = clefts(a["ground"], a["grid"].cell, native)
+        d = drained(a["ground"], run_on(a["ground"], d, a["grid"].cell), a["grid"].cell)
         a["ground"] = a["ground"] - d
         cut = max(cut, float((d > 2).sum()) * a["grid"].cell**2 / 1e4)
     if cut:
