@@ -931,15 +931,17 @@ export class Trees {
     const e = camera.getWorldPosition(new THREE.Vector3()), dir = camera.getWorldDirection(new THREE.Vector3());
     this.eye.value.copy(e);
     this.pick(e, dir, camera, force);
-    const step_ = Math.max(1.5, Math.min(6, this.reach[0] * 0.12));
-    if (!force && this.last.distanceTo(e) < step_ && this.lastDir.dot(dir) > 0.985 && this.turnDir.dot(dir) > 0.985 && Math.abs(this.lastFov - camera.fov) < 1 && this.shape === (this.maps?.shape ?? -1)) return;
+    // (from high up a few metres change nothing: at a hundred over the ground, as far as ten)
+    const step_ = Math.max(1.5, Math.min(6, this.reach[0] * 0.12), this.height ? Math.min(40, (e.y - this.height(e.x, e.z)) * 0.1) : 0), gone = this.last.distanceTo(e), still = Math.max(6, step_);
+    if (!force && gone < step_ && (gone > step_ * 0.3 || this.land.move <= still * 1.3) && this.lastDir.dot(dir) > 0.985 && this.turnDir.dot(dir) > 0.985 && Math.abs(this.lastFov - camera.fov) < 1 && this.shape === (this.maps?.shape ?? -1)) return;
     this.shape = this.maps?.shape ?? -1;
     if (force || this.turnDir.dot(dir) <= 0.985 || Math.abs(this.lastFov - camera.fov) >= 1) { this.turns++; this.turnDir.copy(dir); }
     this.last.copy(e);
     this.lastDir.copy(dir);
     this.lastFov = camera.fov;
     this.chosen++;
-    if (this.height) this.land.look(camera, this.height, 0.24);
+    const move = Horizon.ahead(gone, still);
+    if (this.height && (force || move === still || !this.land.holds(camera, move))) { this.land.move = move; this.land.look(camera, this.height, 0.24); }
     const d = this.data, f = this.facing, also = camera.userData.also as Also | undefined;
     const zoom = Math.min(4, Math.tan((25 * Math.PI) / 180) / Math.tan((camera.fov * Math.PI) / 360));
     // what lies outside the view is left out, except that what is near enough to throw a shadow into it still does

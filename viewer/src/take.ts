@@ -390,6 +390,7 @@ const sun = s.sun, light = sun.color.toArray().map((v: number) => v * sun.intens
     const a = this.app, d = a.doc.photos[0], look = await (await fetch('take/ask')).json() as { eye?: V3 };
     const p = d?.pose.position ?? look.eye ?? [0, a.terrain.height(0, 0) + 1.7, 0];
     aim(a.camera, { position: p, yaw: d?.pose.yaw ?? a.doc.look ?? 0, pitch: 0, roll: 0, vfov: 50 });
+    await a.cliffs.ready(a.camera.position, true);
     a.prepare(a.camera); // the sky and its light; a photo's own colours stay out of it, and nothing is drawn, for none of that is wanted
     const at: V3 = look.eye ?? p;
     await this.gather(at);

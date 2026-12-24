@@ -526,7 +526,7 @@ export class App {
   /** Stand exactly where a photo was taken. `fill` crops the photo to the window; otherwise all of it shows. */
   async stand(d: PhotoDoc, fill = false): Promise<void> {
     // the photo sticks to what stands still, so nothing that wanders may be there while it is measured
-    await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); this.life.group.visible = false; this.street.empty(true); }, (x, z) => this.terrain.height(x, z));
+    await this.lay(d, () => { this.life.group.visible = false; this.street.empty(true); });
     this.life.group.visible = true;
     this.street.empty(false);
     await this.under(d);
@@ -622,8 +622,16 @@ export class App {
   /** Draw what is in view now with nothing missing, its shaders made side by side. */
   async whole(): Promise<void> {
     if (unseen()) await this.shaders.sparing(() => this.frame());
+    const rock = this.cliffs.ready(this.camera.position); // (cut aside while the shaders are made)
     await this.shaders.whole(() => this.draw());
+    if (await rock) await this.shaders.whole(() => this.draw());
     this.open = true;
+  }
+
+  /** Lay a photo onto the world. `more`: what is to be done just before the world is measured from where it was taken. */
+  async lay(d: PhotoDoc, more?: () => void): Promise<void> {
+    await this.cliffs.ready(new THREE.Vector3(...d.pose.position), true);
+    try { await this.photo.use(d, this.renderer, this.scene, (c) => { this.prepare(c); more?.(); }, (x, z) => this.terrain.height(x, z)); } finally { this.cliffs.hew?.let(); }
   }
 
   prepare(c: THREE.PerspectiveCamera): void {
