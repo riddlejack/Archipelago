@@ -1,8 +1,8 @@
 // Wild flowers, each with the leaves it is known by. Grown in metres, a small stand or one clump at a time.
 import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
-import { GOLDEN, Plant, UP, V, bend, dirOn, mixed, petal, scale, type C3 } from './plant-body';
-import { gauss, type Grown } from './plant-bush';
+import { GOLDEN, Plant, UP, V, bend, dirOn, gauss, mixed, petal, scale, type C3 } from './plant-body';
+import { type Grown } from './plant-bush';
 import type { Bloom } from './plant-grow';
 import { ARROW, BRACTS, CORYMB, DAISY, FROND, HEADS, HEATH, LANCE, LUPINE, PALMATE, PANICLE, PEA, PEAS, PETALS, RACEME, SOLID, SPIRE, TREFOIL, WOOL, onSheet } from './plant-sheet';
 

@@ -475,3 +475,17 @@ def test_a_bush_cut_out_with_the_gate_it_stands_at_is_still_a_bush_and_says_how_
     rose = B[:, 0] > 1.5
     assert rose.any() and (B[:, 0] < -1.5).any() and B[:, 2].max() > .9
     assert B[rose, 4].min() > .2 and np.abs(B[~rose, 4]).max() < .1
+
+
+def test_a_thistle_head_with_nothing_under_it_goes_and_a_sign_on_its_hooks_stays():
+    from photocopy import unfold
+    survey, q, alpha = np.full((100, 200), 1 / 40, np.float32), np.full((100, 200), 1 / 40, np.float32), np.zeros((200, 400), np.uint8)
+    survey[:30] = 0  # sky
+    survey[85:] = 1 / 6
+    taken = np.zeros((100, 200), bool)
+    for x, y in ((30, 50), (80, 50), (130, 78), (170, 10)):  # adrift, hung from a beam, on the bank close by, against the sky
+        alpha[2 * y:2 * y + 16, 2 * x:2 * x + 16], q[y:y + 8, x:x + 8] = 255, 1 / 5
+    taken[44:47, 70:100] = True
+    got = unfold._adrift(q, alpha, survey, taken)
+    assert not got[100:116, 60:76].any()
+    assert got[100:116, 160:176].all() and got[156:172, 260:276].all() and got[20:36, 340:356].all()

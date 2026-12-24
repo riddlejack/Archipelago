@@ -730,18 +730,18 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         trust = np.clip(sum_ / 3, 0, 1)
         whole = float(np.median(top[told & plain])) if (told & plain).sum() > 30 else 1.0  # too far from those, the woods as a whole
         guess = whole + (round_ - whole) * trust
-        fair &= plain & (top > .2)  # (lower than that it had not come up yet)
+        fair &= plain & (top * T[:, 3] > 4.5)  # (lower than that was brush along the water, which says nothing of a wood)
         if fair.sum() > 30:
             near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 60 if fair.sum() >= 60 else 30)
             k = np.exp(-(near / 260) ** 2) + 1e-3
-            v = top[fair][n]  # how tall a wood looks is up to its taller ones: four in five stand no higher
+            v = top[fair][n]  # how tall a wood looks is up to its taller ones: nine in ten stand no higher
             order = np.argsort(v, 1)
             v, k = np.take_along_axis(v, order, 1), np.take_along_axis(k, order, 1)
-            guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .8 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
+            guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .9 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
         # One that is told but has no river behind it was only no taller than what is seen over it, and that may be a hill: the wood says how tall.
         top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .3) * np.where(told, 1.15, 1)))
         if fair.sum() > 30:  # and those about them were of the same ages, a few as tall as the tallest
-            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 30)
+            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], min(100, int(fair.sum())))  # (many, for the youngest of a wood stand next to the water, and those are the ones told)
             most = np.quantile((top * T[:, 3])[fair][n], .9, axis=1) * (.45 + .6 * np.random.default_rng(3).random(len(T)))
             top = np.where(plain & told | (near[:, 9] > 400), top, np.minimum(top, most / np.maximum(T[:, 3], 1)))
     share[far] = np.clip(top, 0, 1)
@@ -761,7 +761,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         # streaks by themselves on it are a clump of young ones.
         wide = np.where(on, cv2.GaussianBlur(pic, (0, 0), w / 28)[y, x], 1)
         young = (3 + 3 * luck) / np.maximum(T[:, 3], 1)
-        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1)))
+        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1) * np.clip(.4 + (wide - .45) * 2, 0, 1)))  # (the looser a wood, the younger)
         share[far] = np.minimum(share[far], 1)
     none = share < .22
     none[far] |= bare
@@ -1302,6 +1302,27 @@ def lone(q: np.ndarray, alpha: np.ndarray, taken: np.ndarray | None = None) -> n
     return q
 
 
+def _adrift(q: np.ndarray, alpha: np.ndarray, survey: np.ndarray, taken: np.ndarray | None = None, share: float = .6) -> np.ndarray:
+    """What was cut out, less every small thing with nothing under it: the head of a thistle whose stalk was too thin to see, over a river far behind.
+    The ground at a thing's foot is as far off as the thing. What a log holds stays, a sign on its hooks, and so does what has the sky behind it."""
+    h, w = q.shape
+    on = cv2.resize((alpha > 40).astype(np.uint8), (w, h), interpolation=cv2.INTER_AREA) > 0
+    n, tag, stat, _ = cv2.connectedComponentsWithStats(on.astype(np.uint8), connectivity=8)
+    held = np.zeros_like(on) if taken is None else ndimage.binary_dilation(taken, iterations=5)
+    for i in range(1, n):
+        x, y, wide, tall, _ = stat[i]
+        if max(wide, tall) > .06 * w or min(x, y) < 3 or x + wide > w - 3 or y + tall > h - 3:
+            continue
+        box = np.s_[y - 3:y + tall + 3, x - 3:x + wide + 3]
+        own = tag[box] == i
+        v, under = q[box][own], survey[y + tall:y + tall + 3, x:x + wide]
+        if (v > 0).any() and not (held[box] & own).any() and (under > 0).all() and np.median(under) < share * np.median(v[v > 0]):
+            where = np.zeros_like(on)
+            where[box] = ndimage.binary_dilation(own) & ((tag[box] == 0) | own)
+            alpha = np.where(cv2.resize(where.astype(np.uint8), alpha.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0, 0, alpha).astype(np.uint8)
+    return alpha
+
+
 def _grown(q: np.ndarray, stands: np.ndarray, by: int = 3) -> tuple[np.ndarray, np.ndarray]:
     """What stands, carried on a little past its edge at the distance it has there, for the cut to fall in."""
     q, on = q.copy(), stands.copy()
@@ -1359,6 +1380,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
             known = known | round_
             a = sticks.without(a, round_)
         q = lone(q, a, round_)
+        a = _adrift(q, a, u["survey"], round_)
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
         a = _browsed(a, u, q, world, image, by=round_)

@@ -5,7 +5,7 @@
   "within": 120,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.87823, -87.62928], "bearing": 205, "when": "2025-09-20T11:00"},
+  "view": {"at": [41.87823, -87.62928], "bearing": 205, "when": "2025-09-10T11:00"},
   "sources": [
     {"url": "https://commons.wikimedia.org/wiki/Category:Monadnock_Building", "for": "its shape and colours"},
     {"url": "https://en.wikipedia.org/wiki/Monadnock_Building", "for": "height, floors, the two halves and their years"},

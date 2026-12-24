@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from scipy import ndimage
 
-from . import bigwall, blocks, column, folk, panels, relief, stones, strata, surface, upright
+from . import bigwall, blocks, column, facades, folk, panels, relief, stones, strata, surface, upright
 from .raster import Grid, closed, fill
 
 STEEP = (.85, 1.35)  # a slope is a face from here (40 degrees) and wholly one from here (53)
@@ -704,6 +704,8 @@ class Rock:
 
 def _bedded(w) -> float:
     """Whether the rock lies in flat beds: told by the mountainsides where there are any, or else by flat ground behind the brink."""
+    if (told := w.fact("rock.beds")) and told.how == "told":
+        return float(told.value)
     if "layered" not in w.data:
         column.find(w)
     if w.data["layered"] is not None:
@@ -736,6 +738,9 @@ def _tint(w, r: int, bedded: float) -> np.ndarray:
     are broad enough to be asked themselves."""
     w.data.pop("rock_grown", None)
     w.data.pop("rock_greens", None)
+    if told := w.fact("rock.colour"):  # somebody has stood before it
+        w.data["rock_seen"] = np.clip(facades.linear(told.value), .04, .62)
+        return w.data["rock_seen"]
     broad = {q: _mountain(w, q) for q in ((r, 1 - r) if r in (0, 1) else (0, 1))}
     for q in (r, 1 - r):
         if broad[q] is not None:

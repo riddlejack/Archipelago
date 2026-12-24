@@ -32,6 +32,8 @@ strongest word on houses is which kinds stand here, by their names in facades.FA
 
     {"fact": "house.family", "value": {"newari house": 0.9, "painted concrete": 0.1}, "why": "brick and carved wood in every photo"}
     {"fact": "beds", "value": [76, 315]}         how the rock's layers stand where they were folded: degrees from level, and the bearing they go down to
+    {"fact": "rock.colour", "value": "#9a7060"}  the cliffs' own colour in plain daylight, where the pictures from above show only dust and shade
+    {"fact": "rock.beds", "value": 0.3}          from 0, one mass, to 1, plain layers
     {"fact": "house.plot", "value": 4.5}          metres of street to a house, where the map draws a whole row as one outline
 
 "why" is kept for whoever comes after. What could not be understood is said back in words and does no harm.
@@ -54,8 +56,8 @@ STORY = 300  # letters
 ROAD = {**{k: k for k in ("paved", "gravel")}, "stones": "paving_stones", "bricks": "bricks", "concrete": "concrete_plates", "asphalt": "paved", "earth": "dirt", "unpaved": "unpaved"}
 PARKING = {"parallel": "park", "angled": "angled", "square": "square", "none": None}  # how cars stand at a kerb, and what lanes.py calls it
 SIDES = {"north": (0, -1), "east": (1, 0), "south": (0, 1), "west": (-1, 0)}
-LAMPS = ("acorn", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
-GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "grass")  # as mappers call them
+LAMPS = ("acorn", "twin", "saucer", "crook", "column", "candelabrum", "slim")  # what stands along footpaths and in parks (viewer/src/props.ts)
+GROUND = ("bricks", "herringbone", "stone", "sett", "concrete", "asphalt", "gravel", "dirt", "sand", "grass", "water")  # as mappers call them; "water" is a pool or a canal with built edges, in the place of what the map draws there
 
 
 def read(folder: Path) -> tuple[list[dict], list[str]]:
@@ -120,13 +122,14 @@ def stories(w) -> list[dict]:
 def correct(w) -> None:
     """Before anything is built: facts and roads."""
     w.data.pop("grounds", None)
+    w.data.pop("pools", None)
     w.data.pop("lamps", None)
     told = dict(w.data.get("told") or {})  # what the command itself said
     for t in sorted(w.data.get("touches") or [], key=lambda t: ("block" in t) + 2 * ("road" in t and "within" in t)):  # what is said of one block goes before what is said of the whole street, and of a stretch of it before both
         if name := t.get("fact"):
             v = t.get("value")
             choices, given = _known(name), list(v) if isinstance(v, dict) else [v]
-            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds", "walk.blocks", "walk.bond", "walk.lamps"):
+            if name not in w.data["dossier"] and choices is None and name not in ("house.plot", "beds", "rock.colour", "walk.blocks", "walk.bond", "walk.lamps"):
                 _complain(w, f"no fact is called {name!r}")
             elif choices and (odd := [k for k in given if k not in choices]):
                 _complain(w, f"{name}: not {', '.join(map(str, odd))}; it is one of {', '.join(choices)}")
@@ -137,7 +140,10 @@ def correct(w) -> None:
         elif "patch" in t:
             x, z = _at(w, t["patch"])
             p = shapely.make_valid(shapely.Polygon([(x + float(a), z + float(b)) for a, b in t["line"]]))
-            w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
+            if t["laid"] == "water":
+                w.data.setdefault("pools", []).append(p)
+            else:
+                w.data.setdefault("grounds", []).append(dict(geom=p, laid=t["laid"], colour=t.get("colour")))
         elif "lamps" in t:
             x, z = _at(w, t["lamps"])
             how = {k: t[k] for k in ("sort", "colour", "letters") if k in t}
