@@ -53,6 +53,7 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `spans.py` | the deck of a bridge, and what carries one of any of fifteen kinds (`MAKE`), from a boardwalk to a cable-stayed bridge |
 | `greats.py` | long suspension bridges part by part (towers of six styles, trusses, cables, stays, piers) and Tower Bridge; `layout` says what runs where on a deck that is known |
 | `bascule.py` | bridges that open: a table of Chicago's (`KNOWN`), and one builder for them and any other: two leaves, trusses or girders, houses on the corners, gates; what must be known before the deck is laid is in `settle` |
+| `galata.py` | the Galata Bridge in Istanbul: a straight wide deck, the floor of restaurants beneath it, the leaves that open, four towers |
 | `boats.py` | the ways boats keep to on a town's river (middle of the mapped water, wide enough, under the bridges) and which kinds ply there, by country |
 | `kit.py` | what bridges are put together from: solid parts, each corner knowing its material, and members (bars, laced girders, ropes, railings) kept as two ends and a size |
 | `corners.py` | where a photo among houses was taken: the photo set upright by its plumb lines, then house corners, roof lines, the run of the walls and far-and-near held against the map from every spot round the given one. `solve.py` asks it when no far skyline settles things |

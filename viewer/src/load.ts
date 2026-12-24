@@ -127,7 +127,7 @@ export interface WorldDoc {
   /** where snow lies in patches, if it does */
   snow?: import('./afar').SnowDoc | null;
   /** the building materials its houses are laid in (facing.ts); which is whose stands in the buildings' facts */
-  facing?: { steep: number; list: import('./materials').Surface[] };
+  facing?: { steep: number; foot?: string; list: import('./materials').Surface[] };
   reliefs?: import('./relief').ReliefDoc[];
   plants?: PlantsDoc;
   /** by kind of ground: the square on most of it, the one in patches between, the share of the second, how much of its colour is its own (photocopy/floor.py) */

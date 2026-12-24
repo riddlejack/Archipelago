@@ -39,6 +39,8 @@ export class Surfaces {
   relief!: THREE.DataArrayTexture;
   /** once its pictures are in */
   there: Promise<void> = Promise.resolve();
+  /** which of them the feet of houses on a slope are built of */
+  footing?: string;
   readonly metres: number[] = [];
   readonly depth: number[] = [];
   readonly level: number[] = [];
