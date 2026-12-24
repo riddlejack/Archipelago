@@ -23,7 +23,7 @@ def words(number, several, among, colour, size) -> dict:
     yes = among(True, False)
     return {
         "iwan": ({"from": at2, "to": at2, "tall": size(120), "arch": several(size(60), size(110))},
-                 {"foot": number(-30, 850), "deep": size(40), "rise": number(.3, 2), "sill": number(0, 80), "thick": size(60), "band": number(0, 6), "trim": colour, "parapet": number(0, 8), "inlay": yes, "windows": yes, "open": yes}),
+                 {"foot": number(-30, 850), "deep": size(40), "rise": number(.3, 2), "sill": number(0, 80), "thick": size(60), "band": number(0, 6), "trim": colour, "parapet": number(0, 8), "inlay": yes, "windows": yes, "open": yes, "flowers": size(4)}),
         "chattri": ({"wide": size(40), "tall": size(60)}, {"at": at3, "sides": number(4, 12, True), "dome": colour, "finial": number(0, 12), "eave": colour, "open": yes}),
         "cupola": ({"wide": size(120), "tall": size(120)}, {"at": at3, "finial": number(0, 30), "drum": number(0, 60), "inlay": yes}),
     }
@@ -215,6 +215,25 @@ def _iwan(M, p: dict) -> tuple[float, float]:
             pts = [W.put(mid + c[0] * k * .985, y, -c[1] * deep * k * .985) for k, y in rows[1:]]
             for u, v in zip(pts, pts[1:]):
                 M.bar(u, v, .16, .16, K.BOX, BLANK)
+    if (t := float(p.get("flowers", 0))) and sill < .5:  # along its foot a course of panels with flowers cut in low relief, outside and in the niche
+        low, high = .10 * t, .92 * t
+        def course(F, l, gaps):
+            face = shapely.box(.03, 0, l - .03, t).difference(shapely.union_all([shapely.box(u, -1, v, t + 1) for u, v in gaps]))
+            for g in shapely.get_parts(face):
+                if g.geom_type != "Polygon" or g.bounds[2] - g.bounds[0] < .25:
+                    continue
+                u0, _, u1, _ = g.bounds
+                many = max(round((u1 - u0) / (1.25 * t)), 1)
+                field = shapely.union_all([shapely.box(u0 + (u1 - u0) * i / many + .07 * t, low, u0 + (u1 - u0) * (i + 1) / many - .07 * t, high) for i in range(many)])
+                F.plate(g.difference(field), .24, trim, .0)
+                F.plate(field, .19, (K.CARVED, trim[1], .42 * t))
+        course(W, L, [(mid - half - rope, mid + half + rope)])
+        for i, (c, d) in enumerate(zip(plan, plan[1:])):
+            q0, q1 = (W.put(mid + q[0], 0, -q[1] * deep) for q in (c, d))
+            F = Wall(M, (q0[0], q0[2]), (q1[0], q1[2]), foot, 1.0)
+            F.n = -F.n if float(F.n @ (np.array([centre[0], centre[2]]) - F.a)) < 0 else F.n
+            l, wide = F.long, min(.42 * F.long, 3.4) if w > 8 else 0
+            course(F, l, [(l / 2 - .72 * wide, l / 2 + .72 * wide)] if wide and 0 < i < 4 or i == 2 and open_ else [])
     if not p.get("windows", True):
         return tuple((np.asarray(a, float) + b) / 2)
     faces = [(plan[1], plan[2]), (plan[2], plan[3]), (plan[3], plan[4])]
