@@ -59,9 +59,13 @@ export class PlantGround {
   /** the middle brightness of each class of open ground, as it was seen from above */
   private readonly usual = new Float32Array(16);
 
+  /** in a town gravel is what people have spread on squares and walks, also beside a moat or a canal (photocopy/floor.py) */
+  private readonly spread: boolean;
+
   constructor(readonly terrain: Terrain, doc: WorldDoc, colour: ImageBitmap, readonly low: Uint8Array | null, private readonly fed: Uint8Array | null, private readonly map: { wet(x: number, z: number): boolean; speed(x: number, z: number): number; top(x: number, z: number): number | null } | null) {
     const r = (this.ring = terrain.rings[0]), { cx, cz, half } = r.ring;
     this.half = half;
+    this.spread = (doc.floor as Record<string, unknown[]> | undefined)?.[GRAVEL]?.[0] === 'walk-grit';
     this.cell = (half * 2) / M;
     this.x0 = cx - half;
     this.z0 = cz - half;
@@ -137,6 +141,7 @@ export class PlantGround {
     const c = this.classAt(x, z);
     if ((c !== GRAVEL && c !== BED) || this.nearWater(x, z) > 90 || this.runs(x, z) <= 0.12) return false;
     if (c === BED) return true;
+    if (this.spread) return false;
     let more = 0;
     for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, k = this.classAt(u, v); if (k === 3 || k === 4) return false; if (k === GRAVEL || k === BED || this.nearWater(u, v) <= 0) more++; }
     if (more < 3) return false;
