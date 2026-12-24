@@ -838,9 +838,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       col.assign(base.mul(tone).mul(mix(vec3(1), s.tint, amt)));
       // the cornice of an old house is pressed iron: soot in its folds, and rust where the paint has let go
       const iron1 = topped.mul(tr).mul(step(0.155, rec(12).x)).toVar(), at1 = vec2(p.x.add(p.z), p.y).toVar();
-      const gone1 = texture(noiseTexture(), at1.div(vec2(1.9, 0.55)).add(seed.mul(3))).r.mul(0.45).add(texture(noiseTexture(), at1.div(vec2(0.31, 0.13)).add(seed)).g.mul(0.55)), wet1 = texture(noiseTexture(), at1.div(vec2(1.3, 6)).add(seed.mul(7))).b;
+      const gone1 = texture(noiseTexture(), at1.div(vec2(2.3, 1.7)).add(seed.mul(3))).r.mul(0.6).add(texture(noiseTexture(), at1.div(vec2(0.37, 1.1)).add(seed)).g.mul(0.4)), wet1 = texture(noiseTexture(), at1.div(vec2(1.3, 6)).add(seed.mul(7))).b;
       col.mulAssign(mix(vec3(1), mix(vec3(0.62, 0.58, 0.54), vec3(1.08, 1.04, 1.0), smoothstep(0.25, 0.75, wet1)), iron1));
-      col.assign(mix(col, mix(vec3(0.050, 0.024, 0.013), vec3(0.13, 0.062, 0.026), smoothstep(0.68, 0.80, gone1)), smoothstep(0.60, 0.74, gone1).mul(iron1).mul(0.42)));
+      col.assign(mix(col, mix(vec3(0.050, 0.024, 0.013), vec3(0.13, 0.062, 0.026), smoothstep(0.68, 0.80, gone1)), smoothstep(0.62, 0.86, gone1).mul(iron1).mul(wet1.mul(-0.6).add(0.75).clamp(0, 1)).mul(0.30)));
       // a pitched roof ages in its own way: rows of tiles from different kilns, soot washed down the fall, lichen on the damp side
       const round = vec3(0).toVar(); // the lie of round tiles: across the fall, down it, and how plainly it is seen
       If(pitched.greaterThan(0.5), () => {

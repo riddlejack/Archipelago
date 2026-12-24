@@ -57,6 +57,9 @@ def aedicule(M, a, d, u, w, y0, h, form=1, proud=0.35, rail=False, fine=True, po
             M.box(z, d, (q * 1.6, q * 1.6), y0 + h + t * 0.1, y0 + h + t * 0.4, under=True)
         elif fine:
             M.ledge(o.at(a, d, c - t * 0.75), o.at(a, d, c + t * 0.75), y0 + h - t * 0.1, y0 + h + t * 0.4, proud * 0.95)
+            M.ledge(o.at(a, d, c + s * t * 0.18), o.at(a, d, c + s * t * 0.5), y0 - t * 0.6, y0 + h - t * 0.1, proud * 0.95) if s > 0 else M.ledge(o.at(a, d, c - t * 0.5), o.at(a, d, c - t * 0.18), y0 - t * 0.6, y0 + h - t * 0.1, proud * 0.95)  # a frame in two steps
+            if not rail:  # and its sill on a block at either end
+                M.ledge(o.at(a, d, c - t * 0.4), o.at(a, d, c + t * 0.4), y0 - t * 2.4, y0 - t * 1.1, proud * 0.7)
     A, C = o.at(a, d, u - w / 2 - t * 1.6), o.at(a, d, u + w / 2 + t * 1.6)
     k = t * 1.1
     o.moulding(M, [A, C], [(proud * 0.75, y0 + h + t * 0.4), (proud * 0.8, y0 + h + t * 0.4 + k * 0.6), (proud * 1.5, y0 + h + t * 0.4 + k * 0.75), (proud * 1.5, y0 + h + t * 0.4 + k), (0, y0 + h + t * 0.4 + k)])
@@ -88,7 +91,7 @@ def aedicule(M, a, d, u, w, y0, h, form=1, proud=0.35, rail=False, fine=True, po
                 o.moulding(M, [p, r_], [(0, z - t * 2.9), (e * 0.22, z - t * 2.8), (e * 0.30, z - t * 2.5), (e * 0.22, z - t * 2.2), (e * 0.36, z - t * 1.7), (e * 0.72, z - t * 1.3), (e * 0.80, z - t * 0.95), (0, z - t * 0.9)])
         r = [o.at(a, d, u - l + 0.1, 0.05), o.at(a, d, u - l + 0.1, e - 0.18), o.at(a, d, u + l - 0.1, e - 0.18), o.at(a, d, u + l - 0.1, 0.05)]
         with of_wall(M, False):  # what the rain washes is as pale as the columns
-            o.balustrade(M, r, z, h=min(1.25, h * 0.2 + 0.4), fine=fine, every=2.6)
+            o.balustrade(M, r, z, h=min(1.25, h * 0.2 + 0.4), fine=fine, every=2.6, near_=fine)
     else:
         M.ledge(A, C, y0 - t * 1.1, y0 - t * 0.5, q)
 
@@ -443,7 +446,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
             aedicule(M, a, d, u, w * 1.05, y, h, form, proud, rail=balcony and rail(), posts=posts)
 
     def ledge_rail(w, y):  # a short rail before a window, on its sill
-        o.balustrade(M, [o.at(a, d, u - w, 0.45), o.at(a, d, u + w, 0.45)], y - 0.1, h=1.15, fine=True, every=9)
+        o.balustrade(M, [o.at(a, d, u - w, 0.45), o.at(a, d, u + w, 0.45)], y - 0.1, h=1.15, fine=True, every=9, near_=True)
         o.moulding(M, [o.at(a, d, u - w * 1.12), o.at(a, d, u + w * 1.12)], [(0, y - 0.75), (0.3, y - 0.6), (0.36, y - 0.4), (0.7, y - 0.3), (0.7, y - 0.1), (0, y - 0.1)])
 
     def portal(w, h):  # small columns by the door, carrying a ledge
@@ -523,7 +526,7 @@ def grand_bay(M, a, d, u, b, kind, low, base, Ho, r, near, seed):
                 M.ledge(o.at(a, d, u - W * 0.05), o.at(a, d, u + W * 0.05), low + h - 0.05, low + h + W * 0.17, 0.62)
                 if not way["through"]:
                     k = len(M.P)
-                    o.balustrade(M, [o.at(a, d, u - W / 2, -0.5), o.at(a, d, u + W / 2, -0.5)], foot, h=1.2, fine=True, every=9)
+                    o.balustrade(M, [o.at(a, d, u - W / 2, -0.5), o.at(a, d, u + W / 2, -0.5)], foot, h=1.2, fine=True, every=9, near_=True)
                     M.bores[-1][-1][1:] = [len(M.P)]
 
 

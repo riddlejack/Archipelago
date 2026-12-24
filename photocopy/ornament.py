@@ -843,8 +843,9 @@ def statue(M, c, y, h, yaw=0.0, seed=0, fine=True):
     carved(M, f"{size}{seed % 6}", c, y + b - 0.004 * h, f, (s * swap, s * (1.0, 0.96, 1.03, 0.98, 1.01)[seed % 5], s))
 
 
-def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=True, budget=400):
-    """A stone rail on little columns. Only as many of those as the budget allows: past it, a panelled parapet."""
+def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=True, budget=400, near_=False):
+    """A stone rail on little columns. Only as many of those as the budget allows: past it, a panelled parapet. `near_`: one may
+    stand before it, so they are turned, not cut square."""
     p = np.asarray(path, float)
     n = len(p) if closed else len(p) - 1
     L = [math.hypot(*(p[(i + 1) % len(p)] - p[i])) for i in range(n)]
@@ -867,6 +868,10 @@ def balustrade(M, path, y, h=1.05, closed=False, fine=True, every=4.0, posts=Tru
             m = max(1, round(L[i] / each))
             for s in range(m):
                 c = at(a, d, (s + 0.5) * L[i] / m)
+                if near_ and afford(M, "turned balusters", 1, 230):  # turned on a lathe: a foot, a belly low down, a neck, a cap
+                    b, u = 0.29 * each, h * 0.66
+                    lathe(M, c, [(b * .8, y + h * .18), (b * .8, y + h * .18 + u * .08), (b * .5, y + h * .18 + u * .13), (b * .98, y + h * .18 + u * .30), (b * .9, y + h * .18 + u * .42), (b * .42, y + h * .18 + u * .72), (b * .46, y + h * .18 + u * .84), (b * .8, y + h * .18 + u * .9), (b * .8, y + h * .84)], 8, crease=0.9)
+                    continue
                 q = square(c, d, 0.18 * each)
                 for e in range(4):
                     M.upright(q[e], q[(e + 1) % 4], y + h * 0.18, y + h * 0.84, y + h * 0.84, TRIM)
