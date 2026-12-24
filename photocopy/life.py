@@ -319,7 +319,7 @@ SPECIES = [
     beast("guanaco", "llama", 1.12, "LA", "steppe alpine desert", lat=(6, 56), needs="open", group=(5, 9), rank=1.5,
           coat="#b07c4c", belly="#eee6d6", rump="#c9a57c", neck="#b58554", face="#6d6058", leg="#d9bf98", muzzle="#4d443e", mane="#b58554", tail="#a87646", horn="#444444"),
     beast("grey kangaroo", "kangaroo", 1.35, "AU", "temperate mediterranean desert steppe tropic heath", needs="open|farm|wood", group=(4, 8), rank=1.5,
-          coat="#8a7763", belly="#c4b8a4", rump="#857260", neck="#8d7a66", face="#7d6b59", leg="#75624f", muzzle="#33291f", mane="#8a7763", tail="#5a4a3c", horn="#444444"),
+          coat="#8c8174", belly="#cdc3b3", rump="#867b6f", neck="#908578", face="#807568", leg="#786b5d", muzzle="#33291f", mane="#8c8174", tail="#564a3f", horn="#444444"),
     beast("wallaby", "kangaroo", .85, "AU", "temperate tropic mediterranean", needs="wood|open", group=(2, 5), rank=.9,
           coat="#7a5f4a", belly="#b99a75", rump="#705743", neck="#8d5f3f", face="#4f4037", leg="#4a3a30", muzzle="#221c19", mane="#7a5f4a", tail="#40342b", horn="#444444"),
 

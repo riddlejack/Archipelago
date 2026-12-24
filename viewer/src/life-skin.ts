@@ -338,8 +338,8 @@ function dress(place: N, v: ReturnType<typeof varyings>, fur: boolean, sky?: Sky
   const kind = floor(v.occ.div(2).add(0.01)), occ = v.occ.sub(kind.mul(2)), P = v.pos.xyz, noise = (q: N) => texture(noiseTexture(), q);
   const eye = step(-2.5, v.mark.x).mul(step(v.mark.x, -1.5)), hornlike = step(v.mark.x, -2.5), wet = step(v.mark.x, -4.5);
   // a feather is one sheet: from below it shows its under side
-  // locks of hair, lying back and down; far off the picture's own small copies smooth them away
-  const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).add(P.z.mul(1.6))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
+  // locks of hair, lying back and down (counted from the spine outward on both sides: counted straight across, they ran in rings on one flank); far off the picture's own small copies smooth them away
+  const lie = vec2(P.x.mul(0.8).add(P.y.mul(0.35)), P.y.sub(P.x.mul(0.3)).sub(abs(P.z).mul(0.7))).toVar(), pile = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5))).b.toVar(), pile2 = noise(lie.mul(fur ? vec2(2.4, 7) : vec2(5, 5)).add(0.37)).b.toVar();
   const n0 = normalize(v.nor.add(vec3(pile.sub(0.5), pile2.sub(0.5), pile.sub(pile2)).mul(fur ? oneMinus(max(eye, hornlike)).mul(0.62).mul(v.hair) : 0.18))), sheet = float(fur ? 0 : 1).mul(step(199, v.mark.x)), side = sign(dot(n0, cameraPosition.sub(positionWorld))), n1 = n0.mul(mix(float(1), side, sheet));
   // a fleece parts into locks, thick as two fingers, that hang from the back; x: how deep in a parting, y: which lock, z: where there is wool
   const lean = property('vec2', 'lockLean'); // from the middle of its lock
