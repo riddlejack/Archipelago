@@ -4,6 +4,7 @@ import { ASPHALT } from './roads';
 import { SHOP_HIGH, bricked, BACK, FRONT, GARAGE, HOUSE, LOBBY, SHOPS, balconied, doorway, kept, lot, opening, readFacts, readWall, shutBy, shutLeaves, windowAt, type Facts, type Wall } from './openings';
 import { CUT, TILE } from './trimmings-shapes';
 import { shown } from './signs';
+import { asides, type Aside } from './sign-words';
 import type { WorldDoc } from './load';
 
 export const PARTS = ['box', 'ledge', 'moulding', 'arch', 'peak', 'bracket', 'post', 'pole', 'windowUnit', 'fanUnit', 'awning', 'dish', 'lantern', 'swanNeck', 'leaves', 'sheet', 'board', 'pool'] as const;
@@ -42,7 +43,11 @@ const FACE_OF = [[2, 4, 5, 1, 0], [2, 4, 5, 6], [5, 1, 4], [1, 0, 1], [3, 6, 0, 
 const MADE_OF = [[SIGN.raised, SIGN.painted, SIGN.lit], [SIGN.painted, SIGN.raised], [SIGN.neon, SIGN.raised, SIGN.painted], [SIGN.lit, SIGN.lit, SIGN.painted], [SIGN.halo, SIGN.raised, SIGN.raised], [SIGN.painted, SIGN.lit, SIGN.raised], [SIGN.lit, SIGN.raised], [SIGN.painted, SIGN.raised], [SIGN.halo, SIGN.raised]];
 export const faceOf = (kind: number, shop: number): number => pick(FACE_OF[kind] ?? FACE_OF[7], lot(shop, 1, 5));
 
+/** The small words on the signs of a world; the i-th is lettered after the last of the shops' names. */
+export const asidesOf = (doc: WorldDoc): Aside[] => asides(doc.buildings?.shops ?? [], (doc.place.cc ?? '').toUpperCase(), doc.era ?? new Date(doc.time.utc).getUTCFullYear(), (i, k) => lot(i, k, 11));
+
 export class Layout {
+  private readonly small = new Map<number, number[]>();
   private readonly cc: string;
   private readonly shut: number;
   private readonly rails: number[];
@@ -56,6 +61,7 @@ export class Layout {
 
   constructor(private readonly doc: WorldDoc, private readonly rows: Float32Array, private readonly F: Float32Array, private readonly stride: number, private readonly ground: Place, private readonly solid: (x: number, z: number) => boolean) {
     this.cc = (doc.place.cc ?? '').toUpperCase();
+    asidesOf(doc).forEach((a, i) => this.small.set(a.shop, [...(this.small.get(a.shop) ?? []), (doc.buildings?.shops.length ?? 0) + i]));
     this.shut = shutBy(doc);
     this.rails = [CUT.bars, CUT.solid, (doc.era ?? 2000) < 2000 ? CUT.bars : CUT.glass, CUT.bars, CUT.solid];
     const n = doc.buildings!.shop_row;
@@ -704,6 +710,12 @@ export class Layout {
       if (it.n && !again) {
         const mid = u + ((along - 1) * W) / 2, long = wide + (along - 1) * W;
         this.put('board', mid, y0, 0, Math.max(1, long), tall, depth, [pack(back), pack(ink), how], 0, 150, { code: Math.min(tall * 0.94, 0.72), extra: shop });
+        // at its ends, in smaller letters, what else it has to say, where the name leaves room for it
+        const free = (long - Math.min(long, shown(it.n).length * Math.min(tall * 0.94, 0.72) * 0.62)) / 2 - 0.5;
+        if (free > 1.3 && how !== SIGN.neon) (this.small.get(shop) ?? []).slice(0, 2).forEach((id, j) => {
+          const panel = Math.min(free, 1.9), high = Math.min(tall * 0.42, 0.34);
+          this.put('board', mid + (j ? 1 : -1) * (long / 2 - 0.22 - panel / 2), y0 + (tall - high) / 2, 0, panel, high, depth + 0.012, [pack(back), pack(ink), how === SIGN.lit ? SIGN.lit : SIGN.raised], 0, 60, { code: high * 0.72, extra: id });
+        });
         if (lamps && !w.balcony) for (let j = 0, m = Math.max(2, Math.round(long / 1.7)); j < m; j++) {
           const v = mid + ((j + 0.5) / m - 0.5) * long;
           this.put('swanNeck', v, y1 - 0.02, 0.02, 1, 1, 1, r(6) < 0.7 ? IRON : [0.02, 0.05, 0.035], SKIN.iron, 60);

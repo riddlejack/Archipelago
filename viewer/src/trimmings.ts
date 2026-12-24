@@ -9,7 +9,7 @@ import {
 } from './nodes';
 import { adds, solid } from './casters';
 import * as S from './trimmings-shapes';
-import { EACH, Layout, PARTS, SIGN, SKIN, faceOf, type Part, type Place } from './trimmings-lay';
+import { EACH, Layout, PARTS, SIGN, SKIN, asidesOf, faceOf, type Part, type Place } from './trimmings-lay';
 import { Lettering, REACH, TALL, WIDE, shown } from './signs';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
@@ -68,7 +68,9 @@ export class Trimmings {
       s.walls.push(r);
     }
     const shops = doc.buildings.shops;
-    this.letters = new Lettering(shops.map((s) => (s.n ? shown(s.n) : null)), Uint8Array.from(shops, (s, i) => faceOf(s.k, i)));
+    // (after the names come the small words beside them, trimmings-lay.ts)
+    const small = asidesOf(doc);
+    this.letters = new Lettering([...shops.map((s) => (s.n ? shown(s.n) : null)), ...small.map((a) => a.text)], Uint8Array.from([...shops.map((s, i) => faceOf(s.k, i)), ...small.map((a) => faceOf(shops[a.shop].k, a.shop))]));
 
     this.notes.push({ part: 'balconies, fire escapes, awnings and signs', how: 'invented', source: 'Photocopy', detail: 'hung where such buildings have them; the names on the signs are the map\'s, their boards and lettering are not' });
 
