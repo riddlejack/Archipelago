@@ -113,6 +113,8 @@ export class Furniture {
     yield;
     this.signs.lay();
     yield;
+    // who comes to look at something doesn't stop behind a lamppost: what the map does not have stays out of the middle of the first view
+    if (doc.views?.[0] && !doc.photos?.length) { const v = doc.views[0], a = v.yaw * Math.PI / 180; for (let d = 1.5; d < 17; d += 1) this.take(v.x + Math.sin(a) * d, v.z - Math.cos(a) * d, 0.3 + d * 0.24); }
     this.poles();
     yield;
     this.fill();

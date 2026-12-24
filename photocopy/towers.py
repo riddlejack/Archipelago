@@ -190,12 +190,17 @@ OF = [("d", re.compile(r"\bdogs?\b|\bhund\b|\bchien\b|\bperro\b|\bcane\b|greyfri
                            r"\bpope\b|\bpapst\b|\bpapa\b|dante|socrates|plato|aristot|homer|caesar|cesare|august(?:us|o)|confucius|孔子|joan of arc|jeanne", re.I))]
 
 
+def known(p: dict) -> str:
+    """All that the map says of whom a statue shows."""
+    t = p.get("tags") or {}
+    return " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+
+
 def of_whom(p: dict) -> str:
     """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
-    t = p.get("tags") or {}
-    said = " ".join(str(v) for v in (p.get("name"), *(t.get(k) for k in ("name", "name:en", "statue", "subject", "artwork_subject", "description", "memorial:type"))) if v)
+    t, said = p.get("tags") or {}, known(p)
     if not said:
-        return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
+        return "robed" if p.get("marble") or t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
     return next((k for k, r in OF if r.search(said)), "m")
 
 
@@ -361,7 +366,7 @@ def keep(j, M, poly, y0, y1, look, cap=None):
         r = math.sqrt(poly.area / math.pi)
         n = o.sides_for(r, near)
         o.lathe(M, c, [(r * 1.1, y0), (r, g + min(3.0, (y1 - g) * 0.3)), (r * 0.98, y1)], n, BLANK)
-        P = np.array(o.ngon(c, r * 0.98, max(8, n // 2)))
+        P = np.array(o.ngon(c, r * 0.98, n if near else max(8, n // 2)))
     else:
         for i in range(len(P)):
             M.upright(P[i], P[(i + 1) % len(P)], y0, y1, y1, BLANK)
@@ -369,6 +374,8 @@ def keep(j, M, poly, y0, y1, look, cap=None):
     if cap == "cone":
         r = side / math.sqrt(math.pi)
         o.lathe(M, c, [(r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, y1 + r * 2.3)], o.sides_for(r, near), PITCHED, crease=0.5)
+    elif j.tags.get("battlements") == "brackets" and near:
+        brackets(M, P, y1, closed=True)
     else:
         o.battlements(M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
     if near:
@@ -547,6 +554,24 @@ def _measured_castle(j, M, look, rng):
     return max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks) + 1.2, True, True
 
 
+def brackets(M, path, y, high=1.75, out=.5, step=.95, closed=False):
+    """What walls got once there were cannon and scaling ladders, after 1350: a solid parapet that stands out on a row of stone brackets, with holes between them to look down through."""
+    p = np.asarray(path, float)
+    for i in range(len(p) if closed else len(p) - 1):
+        a, b = p[i], p[(i + 1) % len(p)]
+        L = math.hypot(*(b - a))
+        if L < .7:
+            continue
+        d = (b - a) / L
+        n = max(1, round(L / step))
+        for k in range(n):
+            u = (k + .5) * L / n
+            for h0, h1, far in ((-1.05, -.7, .36), (-.7, -.35, .7), (-.35, .0, 1.0)):
+                M.box(o.at(a, d, u, out * far / 2), d, (.17, out * far / 2), y + h0, y + h1, BLANK, under=True)
+    o.moulding(M, path, [(0, y - .02), (out, y), (out, y + high), (out - .42, y + high), (out - .42, y - .02)], closed, BLANK)
+    o.moulding(M, path, [(out, y + high - .02), (out + .07, y + high), (out + .07, y + high + .14), (out - .49, y + high + .14), (out - .49, y + high)], closed, TRIM)
+
+
 def city_wall(j, M, look, rng):
     """A length of town wall: two faces, a walk between them, battlements on both sides. One that is no higher than a garden's is plain."""
     ln, g = j.tags.get("line"), j.ground
@@ -556,11 +581,14 @@ def city_wall(j, M, look, rng):
     t = 0.9 if H > 5 else 0.4
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
-    y = g + H
+    y = j.tags.get("top") or g + H
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
-        if j.tags.get("battlements", H > 5):
+        if j.tags.get("battlements") == "brackets":
+            if s != j.tags.get("inner"):
+                brackets(M, side, y)
+        elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)
@@ -924,7 +952,8 @@ def temple(j, M, look, rng):
         return g + h, j.laser is not None, False
     if hall and not eastern.oblong(j.poly):  # a gallery round a court
         h = min(H or 7, 10)
-        return max(ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0) for q in _arms(j.poly, ang)), False, False
+        return max(temple(replace(j, poly=q, height=h, edges=None, tags={**j.tags, "height": h, "eastern": {**hall, "great": False, "height": h}}), M, look, rng)[0] if eastern.oblong(q) else ordinary(replace(j, poly=q), M, rng, height=.68 * h, rise=.32 * h, shape="gabled", min_height=0)
+                   for q in _arms(j.poly, ang)), False, False
     # a hall: walls set back behind posts, one or two sweeping roofs
     two = hall["great"] if hall else A > 330
     eave = min(hall["eave"], .7 * (H or 99)) if hall and hall.get("eave") else float(np.clip((.13 * W + 3.4) if hall else (H or 0) * 0.45 if H else 0.22 * W + 2.4, 2.8, 9))

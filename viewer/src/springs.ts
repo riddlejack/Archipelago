@@ -134,8 +134,8 @@ export class Springs {
       const all = cut(C, E);
       If(all.y.lessThanEqual(all.x), () => { Discard(); });
       const v0 = sqrt(H.mul(2 * G)).toVar(), s = b.y.toVar(), shot = b.w.toVar(), t = this.clock, sun = local(sky.sunDir).toVar(), seed = fract(a.x.mul(0.137).add(a.z.mul(0.291))).toVar();
-      // how broad the shaft is: a pipe's jet opens a little as it climbs, and one shot out of a pool is a cone
-      const broad = (y: N) => mix(b.x.add(H.mul(y.mul(0.06).add(0.018))), H.mul(oneMinus(y).mul(0.115).add(0.03)).add(b.x.mul(0.3)), shot);
+      // how broad the shaft is: a pipe's jet opens as it climbs and thins out again toward its top, and one shot out of a pool is a cone
+      const broad = (y: N) => mix(b.x.add(H.mul(y.mul(float(1.3).sub(y)).mul(0.115).add(0.014))), H.mul(oneMinus(y).mul(0.08).add(0.035)).add(b.x.mul(0.25)), shot);
       const drawn = min(wind.z, 9).mul(0.75).toVar(), hang = v0.div(G).toVar(); // how far a second takes the falling drops, and how long up takes
       // ---- the water, in the slim part of the box where it is
       const reach = drawn.mul(hang).add(H.mul(0.16)).add(b.x).toVar(), side = H.mul(0.17).add(b.x.mul(1.5)).add(0.2);
@@ -144,7 +144,7 @@ export class Springs {
       const flat = length(r.xz).max(0.05).toVar(), mids = dot(o.xz, r.xz).negate().div(flat.mul(flat)).toVar(), y0 = o.y.add(r.y.mul(mids)).div(H).clamp(-0.08, 0.98).toVar(), R0 = broad(y0).toVar();
       y0.assign(o.y.add(r.y.mul(mids.sub(R0.mul(0.5).div(flat)))).div(H).clamp(-0.08, 0.98));
       // (they climb at one speed on that sheet: drawn out by the true one, five times as great at the foot as near the top, clots came out as organ pipes)
-      const pace = v0.mul(0.62).toVar(), age0 = y0.mul(H).div(pace).toVar(), tall0 = float(6).div(pace).toVar(), bent = texture3D(bubbles, fract(vec3(o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).mul(0.16), y0.mul(H).mul(0.13).sub(t.mul(0.8)), seed))).level(0).toVar();
+      const pace = v0.mul(0.62).toVar(), age0 = y0.mul(H).div(pace).toVar(), tall0 = mix(float(6), float(9), shot).div(pace).toVar(), bent = texture3D(bubbles, fract(vec3(o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).mul(0.16), y0.mul(H).mul(0.13).sub(t.mul(0.8)), seed))).level(0).toVar();
       const u0 = o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).div(R0).mul(broad(float(0.4))).add(seed.mul(97)).add(bent.a.sub(0.5).mul(0.45)).toVar(), old = y0.mul(0.9).add(2.2).toVar(), left0 = t.sub(age0).toVar();
       const wa = this.weave.at(u0, left0, old, 0.55, tall0.mul(0.8)).toVar(), wb = this.weave.at(u0.mul(1.05).add(5.3), left0.mul(1.13).add(0.9), old, 0.22, tall0.mul(0.9)).toVar(), wc = this.weave.at(u0.add(2.7), left0.mul(1.3).add(2.3), old, 0.085, tall0).toVar();
       const lump = wa.x.sub(0.62).mul(0.5).add(wb.x.sub(0.62).mul(0.6)).add(wc.x.sub(0.62).mul(0.45)).toVar(), relief = wa.z.sub(0.5).mul(0.6).add(wb.z.sub(0.5).mul(0.8)).add(wc.z.sub(0.5).mul(0.6)).toVar(), leans = wa.w.add(wb.w).add(wc.w.mul(0.6)).toVar();
@@ -153,12 +153,15 @@ export class Springs {
         const step = jet.y.sub(jet.x).div(FINE).toVar();
         Loop({ start: int(0), end: int(FINE), type: 'int' }, ({ i }: N) => {
           const d = jet.x.add(step.mul(float(i).add(turn.fract()))).toVar(), p = o.add(r.mul(d)).toVar(), y = p.y.div(H).clamp(0, 1.2).toVar(), slow = sqrt(oneMinus(y).max(0)).toVar();
-          // going up: it left so long ago
-          const ago = hang.mul(oneMinus(slow)).toVar(), left = s.sub(ago), R = broad(y).toVar(), u = vec2(p.x.sub(drawn.mul(0.10).mul(ago)), p.z).div(R).toVar(), off = length(u).toVar();
+          // going up: it left so long ago (and a geyser throws in bursts, now broad, now slim, which climb one after the other)
+          const ago = hang.mul(oneMinus(slow)).toVar(), left = s.sub(ago), R = broad(y).mul(mix(texture3D(bubbles, fract(vec3(seed, t.sub(ago).mul(0.29), 0.37))).level(0).a.mul(1.5).add(0.25).clamp(0.55, 1.35), float(1), shot)).toVar(), u = vec2(p.x.sub(drawn.mul(0.10).mul(ago)), p.z).div(R).toVar(), off = length(u).toVar();
+          // no cone but a few thick jets thrown each its own way, with air between them, farther apart the higher they are
+          const way = u.div(off.max(0.05)).mul(smoothstep(0, 0.35, off)).mul(0.21).toVar(), jets = texture3D(bubbles, fract(vec3(way.x.add(seed), t.sub(ago).mul(0.11), way.y.add(0.5)))).level(0).a.toVar();
+          off.divAssign(mix(float(1), smoothstep(0.3, 0.66, jets).mul(1.2).add(0.25), smoothstep(0, 0.3, y).mul(mix(float(0.7), float(1), shot))));
           const n = texture3D(bubbles, fract(vec3(u.x.mul(0.10).add(seed), t.sub(ago).mul(0.34), u.y.mul(0.10)))).level(0).toVar(), f = texture3D(bubbles, fract(vec3(u.x.mul(0.21), t.sub(ago).mul(0.95).add(seed), u.y.mul(0.21)))).level(0).toVar(), e = texture3D(bubbles, fract(vec3(u.x.mul(0.42), t.sub(ago).mul(2.3), u.y.mul(0.42).add(seed)))).level(0).toVar();
           const goes = smoothstep(-0.1, 0.15, left).mul(oneMinus(smoothstep(b.z.sub(0.2), b.z.add(0.25), left))).toVar();
           // each shot gets as far as it was thrown, the middle ones farthest
-          const top = float(1.03).sub(off.mul(off).mul(mix(float(0.16), float(0.34), shot))).sub(n.a.sub(0.32).max(0).mul(1.1)).sub(f.g.mul(0.16)).sub(e.g.mul(0.1)).toVar();
+          const top = float(1.03).sub(off.mul(off).mul(mix(float(0.42), float(0.34), shot))).sub(n.a.sub(0.32).max(0).mul(mix(float(1.5), float(1.1), shot))).sub(f.g.mul(0.16)).sub(e.g.mul(0.1)).toVar();
           const body = smoothstep(1.12, 0.78, off.add(f.a.sub(0.5).mul(0.9).add(n.r.sub(0.5).mul(0.5)).add(e.a.sub(0.5).mul(1.5)).mul(smoothstep(0.1, 0.85, off).mul(0.75).add(0.25)))).mul(smoothstep(0, 0.1, top.sub(y))).mul(goes)
             .mul(smoothstep(0, 0.035, p.y.div(H).add(0.012).sub(off.mul(off).mul(f.a.sub(0.5).mul(0.22).add(e.a.sub(0.5).mul(0.14)).add(0.06))))).toVar(); // (it wells up out of the pool in lumps: its foot is no ruled line)
           // coming down again, drawn out by the wind: small drops far, big ones hardly

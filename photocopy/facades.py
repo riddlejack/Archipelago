@@ -401,6 +401,12 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         # its great halls have few and tall floors, with windows two by two; its towers a slit here and there
         return FAMILIES["castle tower" if height > 1.9 * math.sqrt(area) and area < 260 else "castle hall" if height > 15 and area > 150 else "castle"]
     if where == "italy" and m in (None, "plaster", "stucco", "brick", "stone") and (home is None or home.name != "Venice") and TOWN_PALACE.match(p.get("name") or (p.get("names") or {}).get("primary") or "") and 6 < height < STEEPLE and area > 150:
+        if home is not None and home.name.startswith("Florence") and m in (None, "stone"):
+            # the great ones there are of brown sandstone in blocks, windows round-headed under a cornice as deep as a balcony; the lesser of straw-colored plaster
+            if m or area > 550:
+                return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#bda67d", "#b39b72", "#c6b088"), trim=("#b5a07a", "#aa956e"), arch=2, surround=FRAME, eaves=1.3)
+            f = FAMILIES["florentine stucco"]
+            return replace(FAMILIES["palazzo"], walls=f.walls, trim=f.trim, accent=f.accent, eaves=1.2, cornice=(0, 0), brackets=False)
         return replace(FAMILIES["palazzo"], skin=ASHLAR, walls=("#cfc0a2", "#c9b896", "#d3c7b0")) if m == "stone" else FAMILIES["palazzo"]
     if c in HOLY or s == "religious" and c not in ("mosque", "temple", "synagogue", "shrine", "presbytery") and where not in ("s_asia", "arid"):
         return FAMILIES["church"]
@@ -529,8 +535,9 @@ PLAIN = "#d8d4c8 #b9b6ae #8d9194 #55585a #2b2b2d #6a4a36 #e6e3dc #7d8f99 #2f4a55
 
 def shop_kind(category: str | None) -> int | None:
     c = (category or "").lower()
+    own = c.split("_")  # (a short word has to be one of its words: every public plaza, fountain and toilet was a pub with its name over the door)
     for k, words in SHOP_WORDS.items():
-        if any(w in c for w in words.split()):
+        if any(w in own or len(w) > 3 and w in c for w in words.split()):
             return k
     return None
 

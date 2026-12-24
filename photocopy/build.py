@@ -159,7 +159,7 @@ def _peaks(w: World, feats) -> list[dict]:
         gx, gz = np.meshgrid(x + t * r, z + t * r)
         y = w.height(gx.ravel(), gz.ravel())
         i = int(y.argmax())
-        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation")))
+        out.append(dict(name=f.name, x=float(gx.ravel()[i]), y=float(y[i]), z=float(gz.ravel()[i]), elevation=f.props.get("elevation"), known=len((f.props.get("names") or {}).get("common") or [])))  # in how many languages it has a name
     return out
 
 
@@ -239,7 +239,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         dry = False
     horns = summits.missing(tops, [(g, d.height, d.native) for g, d in zip(w.grids[1:3], dems[1:3])])
     for d, g in (*zip(dems, w.grids), (sheet, wide), (hills, far_off)):
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
     if horns:
         w.data["horns"] = [(q.x, q.z, q.reach) for q in horns]
         named = [f"{q.name or 'a summit'} (+{q.lift:.0f} m)" for q in sorted(horns, key=lambda q: math.hypot(q.x, q.z))]
@@ -362,7 +362,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     w.data["ahead"] = relief.seat(far_off, hills, None, e0)
     def finer(fr, g):
         d = dem.ground(fr, g, cc, own)
-        d.height = summits.fluted(summits.put_back(d.height, d.native, g, horns), d.native, g, dry)
+        d.height = summits.worn(d.height, d.native, g, horns, dry)
         return d
     relief.crisp(w, lambda g: seen(finer, g))
 
@@ -1740,6 +1740,7 @@ def build(w: World, log=None) -> World:
         for r in w.data.get("talus", {}):  # and what fell off them is the same stone
             w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
+    cliffs.crumbs(w)
     coast.tideline(w)
     aboard()
     B.raise_all(w, log)

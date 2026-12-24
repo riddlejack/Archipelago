@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, castles, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
+from . import arches, castles, communes, drywall, embank, fences, gates, gothic, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -186,6 +186,9 @@ def know(w, raw) -> dict[int, dict]:
         if p.get("eastern"):  # (eastern.py)
             out[i] = dict(what="temple")
             continue
+        if communes.one(p, poly.area, cc, w.frame.lat, w.frame.lon):
+            out[i] = dict(what="commune", at=(w.frame.lat, w.frame.lon))
+            continue
         if stately(p, poly) and (p.get("class") in ("townhall", "clock_tower") or STANDS.search(p.get("name") or "") or halls and len(halls[1].query(poly, predicate="dwithin", distance=1.5))):
             out[i] = dict(what="civic tower")
             continue
@@ -306,6 +309,29 @@ class Thing:
     props: dict
 
 
+def _one_line(w, out) -> None:
+    """The wall of a stronghold is one ring with one top line: what the map draws a few steps behind it holds up a walk or a garden and has no parapet, and along the
+    ring the top keeps its level over rock and beach."""
+    ring = [t for t in out if t.what == "city wall" and t.props.get("battlements") == "brackets"]
+    if not ring:
+        return
+    mid = np.array([np.asarray(shapely.LineString(t.props["line"]).interpolate(.5, normalized=True).coords[0]) for t in ring])
+    heart, tree = mid.mean(0), shapely.STRtree([shapely.LineString(t.props["line"]) for t in ring])
+    outer = np.ones(len(ring), bool)
+    for i, t in enumerate(ring):
+        d = t.props["line"][-1] - t.props["line"][0]
+        n = np.array([-d[1], d[0]]) / max(np.hypot(*d), .1)
+        n = n if (mid[i] - heart) @ n > 0 else -n
+        ahead = shapely.LineString([mid[i] + n * 1.5, mid[i] + n * 16])
+        if any(k != i for k in tree.query(ahead, predicate="intersects")):
+            outer[i] = False
+            t.props |= dict(height=3.4, battlements=False)
+    y = np.asarray(w.height(*mid.T))
+    for i in np.flatnonzero(outer):
+        by = outer & (np.hypot(*(mid - mid[i]).T) < 55)
+        ring[i].props["top"] = float(max(np.median(y[by]) + 9.0, y[i] + 5.5))
+
+
 def _ring(w, raw, walls) -> list[Thing]:
     """The wall round a castle on a crag, in lengths that are each level along the top, but where the map already has it."""
     out = []
@@ -314,6 +340,8 @@ def _ring(w, raw, walls) -> list[Thing]:
     ways = [s.geom.buffer(surface.width_of(s) / 2 + 1.0, cap_style="flat") for s in w.data["near"].get("segment", []) if s.props.get("class") in (*surface.CARRIAGE, "pedestrian", "footway") and not surface.raised(s)]
     ways = shapely.STRtree(ways) if ways else None
     for ring, posts in castles.enceinte(w, raw):
+        # (where the map knows most of it, only the gaps are filled; a stump here and there disappears in the new one)
+        known = had if had is not None and had.intersection(ring).length > .4 * ring.length else None
         c = shapely.Polygon(ring).centroid
         stone = {"stone": own} if (own := gothic.local(w, c.x, c.y)) else {}
         n, name = max(8, round(ring.length / 14)), f"ward/{c.x:.0f}/{c.y:.0f}"
@@ -322,7 +350,7 @@ def _ring(w, raw, walls) -> list[Thing]:
             for tree in (houses, ways):
                 if tree is not None and len(k := tree.query(s, predicate="intersects")):
                     s = s.difference(shapely.union_all(tree.geometries[k]))
-            s = s.difference(had) if had is not None else s
+            s = s.difference(known) if known is not None else s
             for q in getattr(s, "geoms", [s]):
                 if q.geom_type != "LineString" or q.length < 1.2:
                     continue
@@ -374,6 +402,7 @@ def things(w, raw) -> list[Thing]:
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
     runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
     rim = shapely.concave_hull(shapely.union_all(walls), ratio=.3) if walls else None
+    small = castles.stronghold(w, walls)  # a stronghold that held out in the Hundred Years' War, and was given the parapet of its day
     palace = [r[1] for r in raw if r[0].get("eastern")] if (getattr(w, "place", None) or {}).get("cc") in ("CN", "TW", "KR", "VN") else []
     palace = shapely.union_all(palace) if len(palace) > 5 else None
     for f in w.data["near"].get("infrastructure", []):
@@ -415,6 +444,8 @@ def things(w, raw) -> list[Thing]:
                 props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
                 if high > 5 and (c := f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else c).within(rim) and rim.boundary.distance(c) > 14:
                     props |= dict(height=(high := 5.0), battlements=False)  # terraces and walks within the town: teeth stand on its outermost wall alone
+            if high > 5 and props.get("battlements") is not False and small:
+                props["battlements"] = "brackets"
             props["wall_of"] = p.get("id")
             for l in getattr(f.geom, "geoms", [f.geom]):
                 ln = l if l.geom_type == "LineString" else None if l.geom_type != "Polygon" else l.exterior
@@ -429,7 +460,11 @@ def things(w, raw) -> list[Thing]:
                     k = max(1, round(q.length / 24))  # pieces short enough to follow the ground
                     for i in range(k):
                         s = shapely.ops.substring(q, i * q.length / k, (i + 1) * q.length / k)
-                        out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": np.asarray(s.coords)[:, :2]}))
+                        xy = np.asarray(s.coords)[:, :2]
+                        way = xy[-1] - xy[0]
+                        side = s.interpolate(.5, normalized=True)
+                        town = rim is not None and rim.contains(shapely.Point(side.x - way[1] / max(np.hypot(*way), .1) * 4, side.y + way[0] / max(np.hypot(*way), .1) * 4))
+                        out.append(Thing(what, s.buffer(0.9 if (high or 7) > 5 else 0.4, cap_style="square"), {**props, "line": xy, "inner": 1 if town else -1}))
             continue
         if what == "statue" and low > 1 and tree is not None and len(on := tree.query(c, predicate="intersects")):  # up on a roof: on its parapet, not over the edge of it
             host, inset = raw[on[0]], .16 * max((high or low + 3) - low, 1.0) + .3
@@ -448,7 +483,14 @@ def things(w, raw) -> list[Thing]:
         if what == "statue" and low < 1 and not f.name and palace is not None and palace.distance(c) < 45:  # nobody's bronze likeness stands before the Hall of Supreme Harmony
             props = {**props, "tags": {**t, "statue": "lion"}, "direction": 180.0 if props.get("direction") is None else props["direction"]}
         out.append(Thing(what, shape, props))
+    from . import towers
+    pools = shapely.unary_union([q.poly for q in out if q.what == "fountain" and q.poly.area > 6])
+    marble = ((getattr(w, "place", None) or {}).get("cc") or "") in ("IT", "VA", "GR", "SM")
+    for q in out:  # nobody in a coat of bronze stands in a basin, nor nameless on a square of Italy: those are gods and saints, of marble
+        if q.what == "statue" and not towers.known(q.props) and (marble or not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid)):
+            q.props["marble"] = True
     _spouts(w, out)
+    _one_line(w, out)
     out += _ring(w, raw, walls)
     for q in out:  # a row of them along one roof was carved from one stone
         if host := q.props.pop("host", None):
@@ -508,6 +550,8 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
     if what == "bridge":
         from . import spans
         return Look(what), spans.family(p["bridge"], where, F)
+    if what == "commune":
+        return Look(what), communes.family(*p["at"], p)
     if what == "church":
         l, f = _church(name, p, where, area, r, pick, F, cc, lat)
         if p.get("class") == "chapel" or CHAPEL.match(p.get("name") or ""):  # the Sistine Chapel has no bell tower: at most a small bell hangs over the gable
@@ -577,12 +621,12 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
          "torii": replace(F, walls=("#b5402a", "#bb4a2e"), skin=fa.STUCCO, trim=("#e9e4d6",)) if p.get("red") else replace(F, walls=("#a5a298", "#98958c", "#b0aca0"), skin=fa.STUCCO, trim=("#ddd6c2",)) if seed % 5 < 3 else
          replace(F, walls=("#7a6249", "#8a735a"), skin=fa.STUCCO, trim=("#ddd6c2",)),
          "paifang": replace(F, walls=("#a62a1e", "#9c2a20", "#b03324"), skin=fa.STUCCO, trim=("#cfcac0", "#c4bfb4"), accent=("#1f6f78", "#22607a", "#2a7a5e"), roof=("#2c7a55", "#2f8060", "#c08a2c") if seed % 3 else ("#c08a2c",), roof_skin=fa.TILE),
-         "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd",)) if p.get("company", 0) > 2 else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
+         "statue": replace(F, walls=("#c9c1b0",), skin=fa.ASHLAR, trim=("#d6cebd", "#cfc6b2", "#dcd5c6")) if p.get("company", 0) > 2 or p.get("marble") else replace(F, walls=("#b9b2a2", "#a59d90", "#c4bcab", "#8f8a82"), skin=fa.ASHLAR, trim=("#cfc6b2", "#d8d0be", "#5f7a6a") if where in ("italy", "iberia", "france", "greece") else ("#5f7a6a", "#4a5a50", "#3d372c", "#4b4335")), "fountain": replace(F, trim=("#cdc4b2", "#bdb5a5", "#d8d0be")), "observation": replace(F, skin=fa.CONCRETE)}.get(what)
     if f is None:  # bell towers, minarets, town walls, castle towers
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)
         if what in ("city wall", "castle tower", "ward wall", "ward turret") and f.skin == fa.ASHLAR and where not in ("arid", "caucasus"):  # what goes round a town was built by the mile, of stones as they came
-            f = replace(f, skin=fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
+            f = replace(f, skin=fa.ASHLAR if p.get("battlements") == "brackets" else fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
         return replace(l, what=what), f
     sail = where in ("greece", "iberia", "balkans")
     return Look(what, tower="round", arch=2, cross="latin" if what == "obelisk" and where == "italy" else "none", portico=sail), f
@@ -688,6 +732,8 @@ def build(j, M, rng):
     from . import churches, classical, forecourt, pueblo, towers
     if l.what == "filling station":
         return forecourt.filling_station(j, M, l, rng)
+    if l.what == "commune":
+        return communes.raise_one(j, M, l, rng)
     if l.what == "triumphal arch":
         return arches.raise_arch(j, M, l, rng)
     if l.what == "paifang":

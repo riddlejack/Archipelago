@@ -226,15 +226,25 @@ export function walled(M: Mesh, e: Edge, line: readonly Pt[], from: number, u0: 
 // ------------------------------------------------------------------------------------------------------------ covered walks
 
 /** Towns whose houses stand over their pavements: a box of the world, how many of the houses with shops do, how deep the walk is and whether it has arches. The
- *  five-foot ways of the Straits, the qilou of Taiwan and the south of China, the porticoes of Bologna, the Lauben of Bern. */
+ *  five-foot ways of the Straits, the qilou of Taiwan and the south of China, the porticoes of Bologna, the Lauben of Bern, the portales round the squares of
+ *  Mexico and Peru, and the shaded sidewalks of Arizona. */
 const WALKS: [cc: string, south: number, north: number, west: number, east: number, share: number, deep: number, arched: boolean][] = [
   ['TW', 21, 26, 119, 123, 0.9, 2.9, false], ['MY', 0, 8, 99, 120, 0.88, 1.9, false], ['SG', 1, 2, 103, 105, 0.8, 1.9, false], ['ID', 3.5, 3.7, 98.6, 98.75, 0.6, 1.9, false], ['TH', 7.6, 8.2, 98.2, 98.6, 0.6, 1.9, true],
   ['CN', 18, 25.2, 106, 119, 0.6, 2.7, false], ['MO', 22, 23, 113, 114, 0.6, 2.2, false], ['HK', 22, 23, 113, 115, 0.3, 2.4, false],
   ['IT', 44.485, 44.505, 11.325, 11.36, 0.92, 3, true], ['IT', 45.4, 45.415, 11.87, 11.885, 0.7, 2.8, true], ['IT', 45.06, 45.076, 7.675, 7.695, 0.45, 3.2, true], ['CH', 46.946, 46.95, 7.438, 7.462, 0.95, 2.8, true], ['CH', 46.9465, 46.949, 7.449, 7.46, 0.95, 2.8, true],
+  ['US', 33.411, 33.419, -111.845, -111.818, 0.8, 2.7, false], ['US', 33.3, 33.307, -111.846, -111.836, 0.7, 2.7, false], ['US', 33.489, 33.497, -111.93, -111.918, 0.6, 2.4, false], ['US', 35.6845, 35.69, -105.942, -105.932, 0.55, 2.4, false],
+  ['MX', 17.0595, 17.0625, -96.7265, -96.7235, 0.8, 3, true], ['MX', 19.0415, 19.045, -98.2, -98.196, 0.8, 3, true], ['MX', 19.7005, 19.704, -101.196, -101.19, 0.8, 3, true],
+  ['PE', -13.518, -13.5155, -71.9797, -71.9765, 0.9, 3, true], ['PE', -16.4, -16.3972, -71.538, -71.5353, 0.9, 3.2, true],
 ];
-export function walks(cc: string, lat: number, lon: number): { share: number; deep: number; arched: boolean } | null {
-  const w = WALKS.find((q) => q[0] === cc && lat > q[1] && lat < q[2] && lon > q[3] && lon < q[4]);
-  return w ? { share: w[5], deep: w[6], arched: w[7] } : null;
+type Walk = { share: number; deep: number; arched: boolean };
+/** By where a house stands (metres east and south of the spot): some towns have them round one square only. */
+export function walks(cc: string, lat: number, lon: number): (x: number, z: number) => Walk | null {
+  const w = WALKS.filter((q) => q[0] === cc && lat > q[1] - 0.02 && lat < q[2] + 0.02 && lon > q[3] - 0.03 && lon < q[4] + 0.03);
+  return (x, z) => {
+    if (!w.length) return null;
+    const a = lat - z / 111320, o = lon + x / (111320 * Math.cos((lat * Math.PI) / 180)), q = w.find((r) => a > r[1] && a < r[2] && o > r[3] && o < r[4]);
+    return q ? { share: q[5], deep: q[6], arched: q[7] } : null;
+  };
 }
 /** The walk under a house, along one front: `beam` is the underside of what carries the wall over it. The house's wall there stands `deep` metres back; its piers
  *  stand in the line of the front, one to a shop. */
