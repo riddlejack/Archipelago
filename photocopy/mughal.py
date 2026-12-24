@@ -24,7 +24,7 @@ def words(number, several, among, colour, size) -> dict:
     return {
         "iwan": ({"from": at2, "to": at2, "tall": size(120), "arch": several(size(60), size(110))},
                  {"foot": number(-30, 850), "deep": size(40), "rise": number(.3, 2), "sill": number(0, 80), "thick": size(60), "band": number(0, 6), "trim": colour, "parapet": number(0, 8), "inlay": yes, "windows": yes, "open": yes, "flowers": size(4)}),
-        "chattri": ({"wide": size(40), "tall": size(60)}, {"at": at3, "sides": number(4, 12, True), "dome": colour, "finial": number(0, 12), "eave": colour, "open": yes}),
+        "chattri": ({"wide": size(40), "tall": size(60)}, {"at": at3, "sides": number(4, 12, True), "dome": colour, "finial": number(0, 12), "eave": colour, "open": yes, "walls": yes}),
         "cupola": ({"wide": size(120), "tall": size(120)}, {"at": at3, "finial": number(0, 30), "drum": number(0, 60), "inlay": yes}),
     }
 
@@ -234,6 +234,7 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         if two:
             W.plate(r1.buffer(.45 * m0, join_style="mitre").intersection(rect(0, 0)).difference(r1), .12, trim, .0)
         e, inner = m0, r1
+    panel = shapely.box(mid - half - rope - .035 * w, 0, mid + half + rope + .035 * w, min(h + rope + .115 * w, top - m1 - band - .25)) if w > 8 and band else None  # the field over it is hardly wider than the arch
     ring = hole.buffer(rope, join_style="mitre", mitre_limit=2).intersection(shapely.box(0, sill, L, top)).difference(hole)
     low = springs + .12 * rise
     above, below = inner.intersection(shapely.box(0, low, L, H)), inner.intersection(shapely.box(0, 0, L, low))
@@ -241,6 +242,10 @@ def _iwan(M, p: dict) -> tuple[float, float]:
     W.plate(below.difference(solid), .0, margin if side - rope - band > .2 else body)
     if inlaid:
         edge = above.difference(solid)
+        if panel is not None:
+            W.plate(edge.difference(panel), .0, margin)
+            edge = edge.intersection(panel)
+            W.plate(panel.buffer(.09, join_style="mitre").difference(panel).intersection(above), .07, trim, .0)
         if w > 8:
             W.plate(edge, .0, margin)
             _vine(W, edge, mid, w)
@@ -410,19 +415,26 @@ def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool, high: float
 def _cupola(M, p: dict) -> tuple[float, float]:
     x, y, z = (float(v) for v in p.get("at", (0, 0, 0)))
     r, h, d, stone = float(p["wide"]) / 2, float(p["tall"]), float(p.get("drum", 0)), M.wear[BLANK]
-    n = 72 if r > 8 else 40 if r > 2.5 else 24 if r > 1 else 12
+    n = 72 if r > 8 else 32 if r > 2.5 else 20 if r > 1 else 12
     if 0 < d and r < 1.5:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
     elif d:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
-        if p.get("inlay", True) and r > 4:
+        if p.get("inlay", True) and r > 8 and d > 6:  # a great dome: the whole border in one, told in metres (the page draws it, and knows it as 4.9 m high), round a rope that stands out of the wall
+            tall = 4.9
+            look, first = (K.INLAY, stone[1], 5.0), len(M.F)
+            M.wear = {BLANK: look, TRIM: look}
+            o.lathe(M, (x, z), [(.93 * r + .04 + .24 * math.sin(math.pi * min(max((q - .76) / .60, 0), 1)), y + d - tall + q) for q in (0, .76, .86, .96, 1.06, 1.16, 1.26, 1.36, tall)], n, BLANK, sweep=o.TAU, crease=1.2)
+            M.F[first:] = [y + d - tall] * (len(M.F) - first)
+            M.wear = {BLANK: stone, TRIM: stone}
+        elif p.get("inlay", True) and r > 4:
             for lo, hi in ((max(.60, 1 - 3.5 / d), .965),):  # one band of tall petals under the dome, and under that the drum is plain
                 look, first = (K.INLAY, stone[1], 4 + min((hi - lo) * d / 2, .98)), len(M.F)
                 M.wear = {BLANK: look, TRIM: look}
                 o.lathe(M, (x, z), [(.93 * r + .04, y + lo * d), (.93 * r + .04, y + hi * d)], n, BLANK, sweep=o.TAU)
                 M.F[first:] = [y + lo * d] * (len(M.F) - first)  # from where the pattern counts its height
             M.wear = {BLANK: stone, TRIM: stone}
-        for k, w in ((.0, .05), (max(.58, 1 - 3.9 / d), .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
+        for k, w in ((.0, .05),) if r > 8 and d > 6 else ((.0, .05), (max(.58, 1 - 3.9 / d), .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
             o.lathe(M, (x, z), [(.93 * r, y + k * d), ((.93 + w) * r, y + k * d + .1 * w * r), ((.93 + w) * r, y + k * d + .5 * w * r), (.93 * r, y + k * d + .7 * w * r)], n, BLANK, sweep=o.TAU)
     o.lathe(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n, BLANK, sweep=o.TAU, crease=1.2)
     _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5, h)
@@ -450,8 +462,9 @@ def _chattri(M, p: dict) -> tuple[float, float]:
     fine = R > .9
     M.wear = {BLANK: stone, TRIM: stone}
     o.slab(M, ring(R * 1.06), y - .02 * H, y + .02 * H, BLANK)
-    corners = ring(R - shaft)
-    for cx, cz in corners:
+    walls = bool(p.get("walls"))  # eight walls with an arch cut in each, instead of posts
+    corners = ring(R * .95 if walls else R - shaft)
+    for cx, cz in () if walls else corners:
         o.lathe(M, (cx, cz), [(shaft * 1.35, y), (shaft * 1.35, y + .05 * H), (shaft, y + .06 * H), (shaft * .85, y + .26 * H), (shaft * 1.3, y + .285 * H), (shaft * 1.3, y + .30 * H)], 8 if R > 2.5 else 6, BLANK, sweep=o.TAU, crease=.5)
     for i in range(n):
         a, b = np.array(corners[i], float), np.array(corners[(i + 1) % n], float)
@@ -459,6 +472,14 @@ def _chattri(M, p: dict) -> tuple[float, float]:
         if float(W.n @ (W.a - (x, z))) < 0:
             W.n = -W.n
         l = W.long
+        if walls:
+            half, deep = .33 * l, .30
+            cut = _cusped(l / 2, half, .0, .335 * H, 7)
+            face = shapely.box(0, 0, l, room + .05 * H).difference(cut)
+            W.plate(face, 0, stone, -deep)
+            W.plate(shapely.box(.06 * l, 0, .94 * l, room).difference(shapely.box(.13 * l, -1, .87 * l, .365 * H)), .05, stone, .0)
+            W.plate(face, -deep, stone)
+            continue
         half = l / 2 - shaft * .9
         cut = _cusped(l / 2, half, 0, .385 * H) if fine else arched(l / 2, half, 0, .385 * H - .9 * half, .9 * half, 5)
         face = shapely.box(0, .20 * H, l, room + .02 * H).difference(cut)
@@ -466,8 +487,8 @@ def _chattri(M, p: dict) -> tuple[float, float]:
         W.plate(face, -shaft * .55, stone)
     # the sloping eave all round, thick enough to be seen from below, on its brackets
     M.wear = {BLANK: eave, TRIM: eave}
-    e0, e1, y0, y1 = ring(R * .98), ring(R * 1.42), y + .475 * H, y + .405 * H
-    t = .012 * H
+    e0, e1, y0, y1 = ring(R * .98), ring(R * (1.31 if walls else 1.42)), y + (.480 if walls else .475) * H, y + .405 * H
+    t = (.006 if walls else .012) * H
     for i in range(n):
         j = (i + 1) % n
         up = [(*e0[i], y0), (*e0[j], y0), (*e1[j], y1), (*e1[i], y1)]
@@ -476,12 +497,19 @@ def _chattri(M, p: dict) -> tuple[float, float]:
         o.pane(M, [(u, v - t, w) for u, v, w in q], BLANK, (x, y + 9 * H, z))
         o.pane(M, [q[3], q[2], (q[2][0], q[2][1] - t, q[2][2]), (q[3][0], q[3][1] - t, q[3][2])], BLANK, (x, y1, z))
         (cx, cz), (dx, dz) = corners[i], e1[i]
+        if walls:  # a row of small brackets close under it
+            for k in range(6):
+                q, u = np.array(corners[i], float), np.array(corners[j], float)
+                m = q + (u - q) * (k + .5) / 6
+                f = (m - (x, z)) / math.hypot(*(m - (x, z)))
+                M.bar((m[0], y + .385 * H, m[1]), (m[0] + f[0] * .19 * R, y + .425 * H, m[1] + f[1] * .19 * R), .16, .30, K.BOX, BLANK)
+            continue
         M.bar((cx, y + .31 * H, cz), (cx + (dx - cx) * .72, y + .43 * H, cz + (dz - cz) * .72), shaft * .7, shaft * 1.1, K.BOX, BLANK)
     M.wear = {BLANK: stone, TRIM: stone}
     M.level(ring(R * 1.0), room + y + .0, BLANK, up=False)
     o.slab(M, ring(R * .97), y + .46 * H, y + .53 * H, BLANK)
     M.wear = {BLANK: top, TRIM: top}
     rd = .93 * R
-    o.lathe(M, (x, z), bulb(rd, y + .53 * H, .47 * H, 13 if fine else 9), 28 if R > 2.5 else 22 if fine else 14, BLANK, sweep=o.TAU, crease=1.2)
+    o.lathe(M, (x, z), bulb(rd, y + .53 * H, .47 * H, 13 if fine else 9), 32 if R > 4 else 18 if fine else 12, BLANK, sweep=o.TAU, crease=1.2)
     _crown(M, (x, z), rd, y + H, float(p.get("finial", .16 * H)), top, fine, .47 * H)
     return x, z

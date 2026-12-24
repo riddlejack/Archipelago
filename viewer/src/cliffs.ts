@@ -226,7 +226,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     const col = paint.rgb.mul(paint.rgb).mul(far ? far.tint : vec3(1)).mul(S ? mix(vec3(1), real.col, real.on) : vec3(1)).mul(laid.tint).mul(mix(vec3(1), bed.rgb.mul(255 / 128), plain)).mul(parted ? parted.tint : float(1)).toVar();
     if (afar?.column && sun) { // a ledge gathers what falls from the wall above it, and brush roots in that
       const lies_ = smoothstep(0.62, 0.76, faces.y).mul(ledge.oneMinus()).toVar(), off = smoothstep(80, 200, dist).toVar();
-      const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.25)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
+      const fell = scree(sun, p, faces, cameraPosition, wideOf, lies_.mul(off).mul(0.8)), b = scrub(afar.climate, afar.brush, sun, p, faces, cameraPosition, wideOf, float(0), float(0.5), lies_.mul(off).mul(smoothstep(5200, 3000, dist)));
       col.mulAssign(fell.tint.mul(b.tint));
       col.assign(mix(col, vec3(...afar.brush.colour).mul(b.lit), b.on));
       looks.assign(normalize(mix(mix(looks, fell.n, fell.on), b.n, b.on)));
@@ -244,9 +244,9 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       pL.assign(mix(pL, pL.mul(0.5).add(0.5), on));
     }
     if (sun && gk) {
-      // The sun that only brushes along a wall leaves no small bump black: it is dimmed by a third at most, and the great corners throw the shade. (Each block's face turned its own way tore
+      // The sun that only brushes along a wall leaves no small bump black: it is dimmed by half at most, and the great corners throw the shade. (Each block's face turned its own way tore
       // the light on the Grand Canyon's walls to rags.)
-      const along = dot(gk, sun).toVar(), lacks = along.mul(0.66).sub(dot(looks, sun)).max(0).mul(smoothstep(0, 0.06, along)).mul(smoothstep(0.55, 0.25, along)).mul(smoothstep(25, 120, dist));
+      const along = dot(gk, sun).toVar(), lacks = along.mul(0.5).sub(dot(looks, sun)).max(0).mul(smoothstep(0, 0.06, along)).mul(smoothstep(0.55, 0.25, along)).mul(smoothstep(25, 120, dist));
       looks.assign(normalize(looks.add(vec3(sun).mul(lacks))));
     }
     pN.assign(looks);
