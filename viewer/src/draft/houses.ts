@@ -193,6 +193,18 @@ function slab(p: number[], ux: number, uz: number, from: number, to: number): nu
   }
   return p;
 }
+/** Old towns are low, and most heights in them were guessed from space, where a narrow court between tall eaves looks like a roof. A height far over
+ *  what is built there is not believed, unless somebody counted the floors: such a house is as high as those round it. */
+function lowered(all: Lot[], plot: Plot): void {
+  const K = plot.kit.houses.filter((k) => (k.where === 'centre' || k.where === 'street') && k.use !== 'tower' && k.use !== 'church' && k.use !== 'civic'), sum = new Map<string, number>(), top = new Map<string, number>();
+  let whole = 0;
+  for (const k of K) { sum.set(k.family, (sum.get(k.family) ?? 0) + k.share); whole += k.share; }
+  for (const k of K) if (sum.get(k.family)! > 0.2 * whole) top.set(k.family, Math.max(top.get(k.family) ?? 0, bodyOf(k)));
+  const most = Math.max(0, ...top.values());
+  if (!most) return;
+  for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 900) l.told = 0;
+}
+
 /** Floors of one step of a hillside house: one where they build low, more where houses are towers. */
 function high(plot: Plot): number {
   const f = plot.kit.houses.filter((k) => k.use === 'house' && k.where !== 'country' && k.where !== 'edge').map((k) => k.floors).sort((a, b) => a - b);
@@ -291,6 +303,7 @@ function chooser(plot: Plot) {
       let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       if (guess && !(high && u === 'tower')) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
+      if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
       if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
       if (high && u === 'tower') s -= 3;
       // (a great hall in the thick of a town is a market or a department store: works are out where there is room)
@@ -380,6 +393,7 @@ function roads(plot: Plot): Cells<Line> {
 export async function houses(plot: Plot): Promise<Part> {
   const all = terraces(lots(plot), plot), kit = plot.kit;
   if (!all.length || !kit.houses.length) return { files: {}, doc: {} };
+  if (plot.old) lowered(all, plot);
   const round = company(all), choose = chooser(plot), steps = high(plot);
   // ---- who stands against whom
   const fine = new Floorplan(NEAR + 60, 0.5), coarse = new Floorplan(plot.reach + 100, 1.25), groups = new Map<string, number>(), tops: number[] = [0];

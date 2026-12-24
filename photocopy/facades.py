@@ -253,7 +253,7 @@ MIX = {
     "arid": (("arid earth", 5), ("tropical concrete", 1)), "arid+": (("arid earth", 2), ("tropical concrete", 2), ("levant stone", 2), ("aegean block", 1)),
     "levant": (("levant stone", 5), ("aegean block", 1)), "levant+": (("levant stone", 5), ("aegean block", 2)),
     "japan": (("japan house", 7), ("tokyo pencil", 1)), "japan+": (("tokyo pencil", 4), ("mansion block", 4)),
-    "china": (("tropical concrete", 3), ("japan house", 1.5), ("tokyo pencil", 1.5)), "china+": (("mansion block", 4), ("tokyo pencil", 2), ("panel slab", 2)),
+    "china": (("tropical concrete", 3), ("chinese tiled house", 3)), "china+": (("chinese walk-up", 6), ("panel slab", 1), ("korean shop block", 1)),
     "se_asia": (("shophouse", 3), ("tropical concrete", 3)), "se_asia+": (("shophouse", 3), ("tropical concrete", 3), ("painted concrete", 2), ("tiled front", 1)),
     "s_asia": (("painted concrete", 5), ("tiled front", 1.5), ("tin roof house", 2)), "s_asia+": (("painted concrete", 5), ("tiled front", 2.5), ("modern infill", .2)),
     "tropics": (("tropical concrete", 4), ("tin roof house", 3), ("painted concrete", 1)), "tropics+": (("tropical concrete", 4), ("painted concrete", 2), ("tiled front", 1), ("modern infill", .4)),

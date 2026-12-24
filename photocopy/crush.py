@@ -218,6 +218,12 @@ def _table() -> list[tuple]:
 KNOWN = _table()
 
 
+def said() -> dict:
+    """All of them on a usual fine day, for drafts made in a browser: name, where, metres round it, walking, standing, clock, and a crossing where all go at once."""
+    return dict(clocks=CLOCKS, places=[[name, [v for q in at for v in q], r, round(min(flow, 11000) / 3600 / SPEED, 2), stand, clock, *([list(SCRAMBLE[name])] if name in SCRAMBLE else [])]
+                                       for at, r, flow, stand, clock, name, _ in KNOWN])
+
+
 def _far(a, b=(0., 0.), c=None) -> float:
     """How far a point is from a place, which may be a street from b to c."""
     a, b = np.asarray(a, float), np.asarray(b, float)

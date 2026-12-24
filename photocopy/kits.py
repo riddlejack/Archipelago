@@ -423,6 +423,8 @@ def harvest(world, name: str | None = None, kind: str | None = None) -> dict:
         kind = "wild" if len(held) < 4 else "city" if any(q["use"] == "tower" or q["floors"] > 4 for q in held if q["where"] == "centre") else "town" if close["centre"] + close["street"] > close["country"] else "country"
     said = _bare({k: doc.get(k) for k in KEEP}) | dict(column=None)
     if said.get("folk"):
+        said["folk"].pop("crush", None)
+        said["folk"].pop("throngs", None)
         said["folk"]["spots"] = []  # where they stand is the place's own
     eco = ecoregions.at(*at)[0]
     if kind == "suburb":
@@ -964,7 +966,7 @@ def index(out: Path) -> dict:
     """kits/index.json: every kit, and for each half degree of the Earth the number of the one that is most like it, in four tables (`FOR`). A row of
     cells runs from 180 W to 180 E, rows from the north pole down, each written as kit, how many cells, kit, how many cells and so on. `old`: circles round single old
     towns, which come before all of them: kit, latitude, longitude, kilometres."""
-    from . import folk, oldtowns
+    from . import crush, folk, oldtowns
     from .bundle import zone
     from .sources import ecoregions, natives
     held = []
@@ -1011,7 +1013,7 @@ def index(out: Path) -> dict:
     from scipy import ndimage
     row = {k["id"]: i for i, k in enumerate(held)}
     old = [[row[q.kit], *spot] for q in oldtowns.TOWNS if q.kit in row for spot in q.spots]
-    doc = dict(kits=held, old=old, lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
+    doc = dict(kits=held, old=old, crowds=crush.said(), lib=stamp(out), hues=json.loads(hues.FILE.read_text()))
     for t, q in tables.items():
         a = np.array(q)
         a = a[tuple(ndimage.distance_transform_edt(a < 0, return_distances=False, return_indices=True))]
@@ -1093,7 +1095,7 @@ def main(argv: list[str] | None = None) -> int:
                 renew(kit, a.out / "lib")
                 f.write_text(json.dumps(kit, separators=(",", ":"), ensure_ascii=False))
         f = a.out / "kits" / "index.json"
-        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), hues=json.loads(hues.FILE.read_text())), separators=(",", ":"), ensure_ascii=False))
+        f.write_text(json.dumps(json.loads(f.read_text()) | dict(lib=stamp(a.out), crowds=crush.said(), hues=json.loads(hues.FILE.read_text())), separators=(",", ":"), ensure_ascii=False))
         return 0
     if a.do == "harvest":
         kit = harvest(a.world, a.id)

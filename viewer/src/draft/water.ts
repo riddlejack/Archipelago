@@ -299,7 +299,7 @@ function evened(list: Body[], seaAt: number): void {
     const l = all.map((b) => [b.level, Math.sqrt(b.area)]).sort((a, b) => a[0] - b[0]);
     let left = l.reduce((s, q) => s + q[1], 0) * 0.35;
     const level = l.find((q) => (left -= q[1]) <= 0)![0];
-    for (const b of all) b.level = Math.abs(level - seaAt) < 1.8 ? seaAt : level;
+    for (const b of all) b.level = Math.abs(level - seaAt) < 1.8 ? +seaAt.toFixed(2) : level;
   }
 }
 
