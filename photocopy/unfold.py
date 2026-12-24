@@ -858,7 +858,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     return new[~lost & (new[:, 3] > 2) & (patch + rng.normal(0, .3, len(new)) > -.45 - 3 * (1 - low))]
 
 
-def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> np.ndarray:
+def along_the_edge(u: dict, world, trees: np.ndarray, image: np.ndarray | None = None, reach: float = 700.0) -> np.ndarray:
     """The trees whose tops stand before the river along the lower edge of an old photo, their feet below it: on the near bank, and as tall as the
     dark line they draw across the water. Rows like those of `trees`."""
     from scipy.spatial import cKDTree
@@ -910,13 +910,20 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
     aside = np.maximum(.15 * up, 1).astype(int)
     fall = (top[np.clip(q - aside, 0, W - 1)] + top[np.clip(q + aside, 0, W - 1)]) / 2 - top[q]
     spire = fall > .25 * up
+    # and a bank among the darkest things in the whole picture is one of firs and junipers, broad young ones too: leaves this near would show some light
+    black = np.zeros(len(x), bool)
+    if image is not None:
+        grey = cv2.resize(image if image.ndim == 2 else image.mean(-1).astype(np.uint8), (W, H), interpolation=cv2.INTER_AREA)
+        below = land & (np.arange(H)[:, None] > top)
+        tone = np.array([np.median(grey[:, a:b][m]) if (m := below[:, a:b]).sum() > 50 else 255 for a, b in ((k * W // 40, (k + 1) * W // 40) for k in range(40))])
+        black = tone[part] < np.percentile(grey, 12)
     needled = np.zeros(len(leafy), bool)
     if trees.shape[1] > 11 and (held := world.data.get("library")):
         from . import needles
         dark = needles.of(held)
         needled = (leafy[:, 11] >= 0) & dark[np.clip(leafy[:, 11], 0, len(held) - 1).astype(int)]
     out = []
-    for m, of_, wide in ((tree & spire, leafy[needled], .17), (tree & ~spire, leafy[~needled], .36), (brush, leafy[~needled], .6)):
+    for m, of_, wide in ((tree & spire, leafy[needled], .17), (tree & ~spire & black, leafy[needled], .3), (tree & ~spire & ~black, leafy[~needled], .36), (brush & black, leafy[needled], .5), (brush & ~black, leafy[~needled], .6)):
         if not m.any():
             continue
         of_ = of_ if len(of_) >= 10 else leafy
@@ -924,7 +931,7 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
         n = cKDTree(of_[:, [0, 2]]).query(at, min(30, len(of_)))[1]
         new = of_[n[np.arange(len(at)), rng.integers(0, n.shape[1], len(at))]].copy()
         new[:, 0], new[:, 1], new[:, 2] = x[m], y[m], z[m]
-        new[:, 3] = tall[m] if wide < .5 else np.minimum(tall[m], rng.uniform(.8, 2.8, len(at)))
+        new[:, 3] = tall[m] if wide < .45 else np.minimum(tall[m], rng.uniform(.8, 2.8, len(at)))
         new[:, 4] = new[:, 3] * wide * rng.uniform(.8, 1.25, len(at))
         out.append(new)
     return np.concatenate(out) if out else none

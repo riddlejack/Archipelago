@@ -494,7 +494,7 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
     if old and image is not None and len(T):
         q = gone[ident]
-        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]))):  # (their kind is told by their outline, so after the needles)
+        if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]), image)):  # (their kind is told by their outline, so after the needles)
             q["stood"] = np.concatenate([q["stood"], edge])
             print(f"  {len(edge)} trees and bushes on the near bank, as tall as their line across the water")
     if len(T):
