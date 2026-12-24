@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
+from . import apron, carparks, carriage, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -176,6 +176,7 @@ def _seed(s) -> float:
 
 
 BORDER = 1.6  # how broad a place's own edge along a kerb is
+SUNK = .12  # how far under the road's edge a kerb that ends is let into the ground: no end of one is to be seen
 LOW = .2  # the coping that holds a bed, hardly higher than the kerb it goes on from
 BAND = .45  # metres of concrete that a brick street ends in
 ACROSS = 9.0  # instead of an angle: the courses run square to the way
@@ -326,6 +327,16 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 wall[d < wide + .1] = 0
             lawn = good & grass[i] & ~walled  # the kerb alone, and what is mown begins behind it
             good &= (wide > .45) | walled | lawn
+            if walled.any() and not good.all():  # the coping runs on past a gap of a step or two, where the bed does
+                turn = -int(np.argmax(walled))
+                on, own_ = np.roll(good, turn), np.roll(walled, turn)
+                at_ = np.unwrap(np.roll(s, turn), period=ring.length)
+                gap, count_ = ndimage.label(~on)
+                for k_ in range(1, count_ + 1):
+                    g = np.flatnonzero(gap == k_)
+                    if g[-1] + 1 < n and own_[g[0] - 1] and own_[g[-1] + 1] and at_[g[-1] + 1] - at_[g[0] - 1] < 3.5:
+                        on[g] = own_[g] = True
+                good, walled = np.roll(on, -turn), np.roll(own_, -turn)
             wide[walled], wall[walled] = .3, 0
             wide[lawn], wall[lawn] = .2, suburb.KERB
             high = np.where(walled, LOW, h.high)
@@ -344,7 +355,8 @@ def kerbs(w, plan: Plan) -> tuple[np.ndarray, list]:
                 along -= along[0]
                 hi = high[q]
                 if not good.all():  # it runs out into the ground at its ends
-                    hi = hi * np.clip(np.minimum(along, along[::-1]) / 2 + .1, 0, 1)
+                    f = np.clip(np.minimum(along, along[-1] - along) / 2, 0, 1)
+                    hi = hi * f - SUNK * (1 - f)
                 P.append(np.column_stack([at[q], out[q], wide[q], hi, along, wall[q]]))
                 road = plan.roads[int(np.bincount(i[q]).argmax())]
                 u = _seed(road)
@@ -906,6 +918,9 @@ def level(w, plan: Plan) -> None:
     _grade(w, [(q, surface.width_of(q) / 2 + 3.2) for q in plan.kerbed] + [(q, surface.width_of(q) / 2 + 5) for q, _ in unkerbed(w, plan)])
 
 
+DROP = 1.2  # metres: more than this between one cell and the next, by a wall that is known, is that wall
+
+
 def _squares(w, far: float = 4.0, step: float = .45) -> None:
     """A square is laid by paviors, true to a line from one side to the other: the hand's breadth up and down a survey has in it is planters,
     people and its own error. It keeps the slope it lies on. Where the ground rises more than `step` metres within a pace or two there are steps,
@@ -918,28 +933,25 @@ def _squares(w, far: float = 4.0, step: float = .45) -> None:
         return
     n, s = 2 * round(1.5 / g.cell) + 1, far / g.cell
     slope = np.minimum(np.hypot(*np.gradient(ndimage.gaussian_filter(y, s), g.cell)), .12)
-    calm = np.clip((step + .2 - (ndimage.maximum_filter(y, n) - ndimage.minimum_filter(y, n) - n * g.cell * slope)) / .2, 0, 1) * on
-    sheets, _ = ndimage.label(calm > 0)
-    more, pad = np.zeros(y.shape), round(3 * s)
-    trust = np.zeros(y.shape, np.float32)
-    for i, box in enumerate(ndimage.find_objects(sheets), 1):
-        box = tuple(slice(max(0, q.start - pad), q.stop + pad) for q in box)
-        mine = calm[box] * (sheets[box] == i)
-        if mine.sum() < 12 / g.cell ** 2:
-            continue
-        blur = lambda q: ndimage.gaussian_filter(mine * q, s, mode="constant")
-        v, u = np.mgrid[:mine.shape[0], :mine.shape[1]] / s
-        h = y[box].astype(np.float64)
-        # the plane that fits best round every cell, so that a slope runs on to the edge of the square
-        k = np.maximum(blur(1.0), 1e-4)
-        mu, mv, mh = blur(u) / k, blur(v) / k, blur(h) / k
-        uu, vv, uv, uh, vh = blur(u * u) / k - mu * mu + .05, blur(v * v) / k - mv * mv + .05, blur(u * v) / k - mu * mv, blur(u * h) / k - mu * mh, blur(v * h) / k - mv * mh
-        det = np.maximum(uu * vv - uv * uv, 1e-4)
-        off = mh + ((vv * uh - uv * vh) * (u - mu) + (uu * vh - uv * uh) * (v - mv)) / det - h
-        t = ndimage.gaussian_filter(mine, .8 / g.cell) * mine * np.clip((step - np.abs(off)) / .15, 0, 1)
-        more[box] += off * t
-        trust[box] += t
-    w.ground[0] = (y + more).astype(y.dtype)
+    uneven = ndimage.maximum_filter(y, n) - ndimage.minimum_filter(y, n)
+    walls = [shapely.LineString(q[0]) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    held, by = (surface.rasterize([(q.buffer(b), 1) for q in walls], g) > 0 if walls else np.zeros_like(on) for b in (4.5, 6.5))
+    if (by & on).any():  # the walk along a quay is laid out to the wall that holds it, whatever the map leaves out: the drop there is no roughness of its own
+        beside = lambda q, r, c: ndimage.shift(q, (r, c), order=0, mode="nearest")
+        for _ in range(round(4 / g.cell)):
+            on = on | by & np.any([beside(on, *o) & (np.abs(beside(y, *o) - y) < step) for o in ((0, 1), (1, 0), (0, -1), (-1, 0))], axis=0)
+        high, low = np.zeros_like(y), np.zeros_like(y)
+        for r, c in np.ndindex(n, n):
+            d = beside(y, r - n // 2, c - n // 2) - y
+            d[np.abs(d) > DROP] = 0
+            high, low = np.maximum(high, d), np.minimum(low, d)
+        uneven = np.where(held, high - low, uneven)
+    calm = np.clip((step + .2 - (uneven - n * g.cell * slope)) / .2, 0, 1) * on
+    off = apron.lies(y, calm > .5, s, step)[0] - y
+    count = np.where(held, calm, 1.0)  # it ends at its wall, and does not fade out towards it
+    soft = ndimage.gaussian_filter(calm * count, .8 / g.cell) / np.maximum(ndimage.gaussian_filter(count, .8 / g.cell), 1e-3)
+    trust = (soft * calm * np.clip((step - np.abs(off)) / .15, 0, 1)).astype(np.float32)
+    w.ground[0] = (y + off * trust).astype(y.dtype)
     if fine := w.data.get("close"):  # nor do finer points add any
         fine["more"] = fine["more"] * (1 - np.clip(g.sample(trust, *fine["grid"].centres()), 0, 1))
 
@@ -1063,7 +1075,9 @@ def _grade(w, streets: list[tuple], soft: float = 2.5, long: float = 2.5, own: f
     level = np.clip((most * 2.5 - np.abs(more)) / 2, 0, 1)  # farther off than that it is another street, or the river
     w.ground[0][near] += (np.clip(more - keep, -most, most) * t * t * (3 - 2 * t) * level).astype(w.ground[0].dtype)
     # and on out to the walls that line it, where a survey takes steps, stalls and the foot of a front for a bank of earth
-    walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
+    from . import things
+    told = [hull for hull, _, part in things.grounds(w) if not part]  # (what a place tells stands on ground of its own: the base of a lost statue is no front to bring the street up to)
+    walls = [(q, 1) for f in w.data["near"].get("building", []) if not f.props.get("is_underground") and not any(hull.contains(f.geom.centroid) for hull in told) for q in (f.geom.buffer(2.6).difference(f.geom.buffer(-2)),) if not q.is_empty]
     if not walls or (soft < 2 and not beside):
         return
     foot = surface.rasterize(walls, g) > 0
@@ -1271,7 +1285,10 @@ def yards(w, k: np.ndarray, grid) -> np.ndarray:
     laid = [q for q in h.walk if q[0] != TAR] + [q for q in h.foot if q[0] == STONE] or [(CONCRETE, 1)]
     houses = [q for f in w.data["near"].get("building", []) if not f.props.get("is_underground") for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon" and q.area > 12]
     ramps_ = _slips(w, left)
-    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_)
+    beside, seen_ = [q for q in w.data.pop("manners", None) or [] if q[3] != TAR], [q["geom"] for q in w.data.get("grounds") or []]
+    like = {i: q for i, g in enumerate(left) if i not in ramps_ and not any(t.intersects(g) for t in seen_) and (q := squares.goes_on(g, beside)) is not None}
+    squares.lay(w, houses, [(g, CONCRETE if i in ramps_ else _pick(laid, (abs(g.centroid.x) * .0173 + abs(g.centroid.y) * .0237) % 1)) for i, g in enumerate(left)], tint, h.high, poured=ramps_, like=like)
+    w.data.pop("manners", None)
     join(w, left)
     if w.data.get("squares"):
         w.note("squares and yards", "inferred", "Overture Maps, WorldCover", f"{len(w.data['open'])} with an outline on the map, {len(left)} traced from the ground; the stone is what such places are laid with there unless the map says, its courses set to the longest front")
@@ -1310,6 +1327,7 @@ def lay(w) -> None:
     suburb.raise_(w, w.data["kerbs"])
     w.data["laid"] += [(g, surface.GRASS) for g in suburb.lawns(w, w.data["kerbs"], plan)]
     w.data.pop("squares", None)
+    w.data.pop("manners", None)
     squares.lay(w, plan.houses, found, tint, h.high)
     join(w, [g for g, _ in found])
     w.data["laid"] += [(g, surface.PAVING) for g, _ in found]

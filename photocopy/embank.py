@@ -736,8 +736,12 @@ def sharp(w) -> None:
     # the metre grid is level from here on either side; nearer the wall it is a ramp, which this makes a step
     up, down, over = 2.4, -1.5, .2
     inside = (v < up) & (v > down) & k["good"][i]
-    go = np.where(v > over, up, down) - v
-    want = np.where(inside, g.sample(G, x + k["up"][i, 0] * go, z + k["up"][i, 1] * go), now)
+    at = lambda to: g.sample(G, x + k["up"][i, 0] * (to - v), z + k["up"][i, 1] * (to - v))
+    level = at(np.where(v > over, up, down))
+    back = at(np.full(len(v), up + .7))  # (on a slant the ramp's last cell reaches a little further in, and a walk would sag along its whole quay)
+    sags = (v > over) & (v < up + .7) & (back - np.minimum(level, now) > .1) & (back < k["top"][i] + .3) & k["good"][i]
+    inside |= sags
+    want = np.where(sags, back, np.where(inside, level, now))
     edge, quiet = np.zeros((f.n, f.n), np.float32), np.zeros((f.n, f.n), bool)
     edge[band], quiet[band] = want - now, inside
     q["edge"], q["quiet"] = edge, quiet
@@ -807,10 +811,10 @@ def things(w):
         kept = under and not village and .9 < fall and not way and not canals
         yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {}),
-                                                                      **_dressed(w, ln)}
+                                                                      **dressed_as(w, ln)}
 
 
-def _dressed(w, ln) -> dict:
+def dressed_as(w, ln) -> dict:
     """Beside paving of cut stone whose colour somebody has told, a wall is of that stone and as smooth: the terrace of a monument is no field wall, however few houses stand near."""
     near = [(q["geom"].distance(ln), q["colour"]) for q in w.data.get("grounds") or [] if q.get("colour") and q["laid"] in ("stone", "paving_stones", "marble", "granite", "tiles")]
     far, colour = min(near, default=(99, None), key=lambda q: q[0])

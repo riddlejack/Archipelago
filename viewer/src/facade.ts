@@ -258,8 +258,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // years of it: cleaner where somebody pointed or mended the wall, in whole bricks; dull and uneven elsewhere
         const block1 = step(abs(f0.w.sub(19)), 0.5), old = smoothstep(0.10, 0.17, rec(12).x).mul(step(0.5, abs(f0.w.sub(18)))).mul(oneMinus(block1.mul(0.75))).mul(oneMinus(smoothstep(0.26, 0.5, dot(wall, vec3(0.21, 0.72, 0.07))).mul(0.62))).mul(oneMinus(sheet1)).toVar(), whole = vec2(floor(u.div(0.215)).mul(0.215), floor(p.y.div(0.075)).mul(0.075)).toVar(); // not on plaster, and hardly on pale brick, where every patch would show
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
-        const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
-        col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
+        // (a mason works from a scaffold: a stretch of a few windows by a floor or two, its edge a brick this way or that. By a cloud's outline it was lichen on a tower's wall)
+        const lift1 = floor(whole.y.add(where2.mul(0.5)).div(4.9)).toVar(), stretch1 = floor(whole.x.add(where2.mul(0.7)).div(6.3).add(h1(lift1.add(seed.mul(17))).mul(3))), high0 = smoothstep(26, 44, f8.y.sub(f8.x)).toVar();
+        const mended = step(h2(stretch1.add(seed.mul(29)), lift1.mul(1.7)), 0.17), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
+        col.mulAssign(mix(vec3(1), mix(vec3(0.90, 0.89, 0.88), vec3(1.07, 1.05, 1.03), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
         // old brick up close is never one red. A brick in fifty lay next to the fire and is dark, another was hardly baked; soot stays where no rain comes, under the eaves above all;
         // and a pale haze lies in clouds: salt that came out of the wall, or the last of a paint that somebody once gave the ground floor
         If(clay.mul(old).greaterThan(0.05), () => {
@@ -267,7 +269,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const fire1 = mix(float(0.97), mix(mix(float(1), float(0.62), step(one1, 0.018)), float(1.18), step(0.975, one1)), apart1);
           const black1 = texture(noiseTexture(), vec2(u.div(6.1).add(seed.mul(7)), p.y.div(38))).g.toVar(), high1 = f8.y.sub(p.y).toVar();
           const soot1 = max(smoothstep(float(0.8).add(black1.mul(4.5)), 0.0, high1), smoothstep(0.52, 0.80, black1.mul(0.55).add(where2.mul(0.45))).mul(0.85).mul(oneMinus(smoothstep(32, 60, f8.y.sub(f8.x)).mul(0.65))) /* (a tower is washed by every rain) */).toVar();
-          const once1 = step(h1(seed.add(61)), 0.45).mul(smoothstep(4.6, 3.4, y.add(where2.mul(2).sub(1)))).mul(smoothstep(0.48, 0.72, where1.mul(0.7).add(blot.mul(0.3)))).mul(0.55), salt1 = smoothstep(0.62, 0.80, where2.mul(0.6).add(blot.mul(0.4))).mul(0.30).toVar();
+          const once1 = step(h1(seed.add(61)), 0.45).mul(smoothstep(4.6, 3.4, y.add(where2.mul(2).sub(1)))).mul(smoothstep(0.48, 0.72, where1.mul(0.7).add(blot.mul(0.3)))).mul(0.55), salt1 = smoothstep(0.62, 0.80, where2.mul(0.6).add(blot.mul(0.4))).mul(0.30).mul(oneMinus(high0)).toVar();
           const share1 = max(once1, salt1).mul(oneMinus(soot1.mul(0.6))).toVar(), speck1 = texture(noiseTexture(), vec2(u.div(0.43).add(seed), p.y.div(0.31))).r;
           const crust1 = share1.mul(speck1.mul(0.5).add(0.6)).mul(mix(float(1), h1(one1.mul(971)).mul(0.5).add(0.75), apart1)).toVar(); // (a haze that wanders over the bricks, never spots on single ones)
           const by1 = clay.mul(old).toVar();
@@ -322,8 +324,8 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const type = f3.w, curtain = step(0.5, type).mul(step(type, 1.5)).toVar(), shed = step(1.5, type).mul(step(type, 2.5)).toVar(), church = step(2.5, type).mul(step(type, 3.5)).toVar(), classical = step(3.5, type).toVar();
         const sash = f3.rgb, accent = f4.rgb;
         // a landmark's wall brings its own windows, packed below zero where others keep their shops: width, height, foot, arch
-        const own = step(r2.w, -0.5).toVar(), pack = max(r2.w.negate(), 0).toVar();
-        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), own));
+        const told2 = step(r2.w, -0.5).toVar(), own = told2.mul(step(first.sub(ground), 0.01)).toVar() /* a house whose fronts differ has them too, and stays a house: it has a floor at the street */, pack = max(r2.w.negate(), 0).toVar();
+        f5.assign(mix(f5, vec4(mod(pack, 512).mul(0.05), mod(floor(pack.div(512)), 512).mul(0.05), mod(floor(pack.div(262144)), 16).mul(0.25), floor(pack.div(4194304))), told2));
         const yg = p.y.sub(ground).toVar(), under = step(p.y, first).mul(step(0.5, first.sub(ground))).toVar();
         const stoop = floor(mod(r2.y.div(8), 2)).toVar(), lift = stoop.mul(1.05).toVar();
 
@@ -529,7 +531,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // a broad opening of many small panes holds two sashes side by side, a post between them and a rail where the halves of each meet
         const paired = step(3.5, cols).mul(step(mod(cols, 2), 0.5)).mul(step(1.45, ww)).mul(oneMinus(curtain)).toVar();
         const twoUp = step(abs(cols.sub(2)).add(abs(rowsN.sub(2))), 0.5).mul(step(1.38, ww)).mul(step(3.55, storey)).mul(oneMinus(curtain)).toVar(); // and so do the tall windows of a warehouse: one pane over one, twice
-        bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.055), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
+        bar.assign(max(bar, max(paired, twoUp).mul(max(line(gx.sub(cols.mul(0.5)).mul(ww.div(cols)), mix(float(0.075), float(0.085), step(3.5, cols)), du), line(gy.sub(rowsN.mul(0.5)).mul(wh.div(rowsN)), mix(float(0.04), float(0.028), step(3.5, cols)), dv)))));
         const rim = oneMinus(cover(qx, x0.add(0.06), x1.sub(0.06), du).mul(cover(qy, v0.add(0.07), v1.sub(0.06).sub(crown(qx)), dv)));
         const frame = max(bar, rim).mul(mix(float(1), float(0.0), curtain)).mul(oneMinus(blank1)).toVar();
 
@@ -1114,6 +1116,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.assign(wall.mul(blocks1.x.mul(0.30).add(0.80)).mul(oneMinus(joint1.mul(0.4))).mul(oneMinus(soot1))); rough.assign(0.9); metal.assign(0); emit.assign(vec3(0));
         sunny.assign(smoothstep(-0.03, 0.03, mouth).mul(step(0.02, sun1.z)));
         ao.assign(mix(float(0.95), float(0.42), smoothstep(0, 1, Q.z.div(R1))).mul(mix(float(1), float(0.75), ball)));
+        // (a wide one stands in a wall that holds a slope up, and is filled in with that wall's rough stone, damp in the middle: plain, it was a sheet of gray card)
+        const rubble1 = step(2.3, w1).mul(oneMinus(floor1)).toVar(), row1 = floor(Q.y.div(0.26).add(texture(noiseTexture(), vec2(Q.x, Q.y).div(3.1)).b)).toVar(), along1 = Q.x.add(Q.z.mul(0.6)).div(0.44).add(row1.mul(0.37)).toVar();
+        const each1 = fract(sin(row1.mul(12.9898).add(floor(along1).mul(78.233))).mul(43758.5453)), rim1 = smoothstep(0.42, 0.5, abs(fract(along1).sub(0.5))).max(smoothstep(0.40, 0.5, abs(fract(Q.y.div(0.26).add(texture(noiseTexture(), vec2(Q.x, Q.y).div(3.1)).b)).sub(0.5))));
+        col.mulAssign(mix(float(1), each1.mul(0.5).add(0.6).mul(oneMinus(rim1.mul(0.45))).mul(blocks1.y.mul(0.5).add(0.62)), rubble1));
       }).ElseIf(kind.greaterThan(18.5), () => { // an opening with nothing in it: its own thickness, then a porch or a dark window behind (ornament.opening says how wide and high it is)
         const w1 = floor(wallA.x.div(20)).mul(0.25).max(0.25).toVar(), h0 = floor(wallA.y.div(32)).max(1).toVar(), at1 = vec2(mod(wallA.x, 20), mod(wallA.y, 32)).toVar(), tall = step(4.6, h0).toVar();
         const go1 = vec3(dot(view, T), view.y, dot(view, n).negate().max(0.03)).toVar(), sun1 = vec3(dot(sky.sunDir, T), sky.sunDir.y, dot(sky.sunDir, n)).toVar();

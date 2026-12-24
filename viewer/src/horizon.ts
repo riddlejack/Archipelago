@@ -32,13 +32,24 @@ export class Horizon {
   get eye(): { x: number; z: number } { return this; }
 
   /** `move`: how far the eye may go before the next look. */
-  constructor(private readonly move = MOVE) {}
+  constructor(public move = MOVE) {}
+
+  /** For an eye that is so many metres further on in each frame: how far a look is to hold good. In flight for the next few frames, else (and after a jump) `least`. */
+  static ahead(step: number, least: number): number { return step > least * 1.3 && step < 120 ? Math.min(80, step * 4) : least; }
+
+  /** Whether what was seen in the last look still holds for a camera there: it has not gone too far, nor turned by three degrees. */
+  holds(camera: THREE.PerspectiveCamera, move: number): boolean {
+    const e = camera.matrixWorld.elements, L = this.looked;
+    return move <= this.move * 1.5 && Math.hypot(e[12] - this.x, e[13] - this.y, e[14] - this.z) < this.move && Math.hypot(e[8] - L[0], e[9] - L[1], e[10] - L[2]) < 0.05 && Math.hypot(e[0] - L[3], e[1] - L[4], e[2] - L[5]) < 0.05 && Math.abs(camera.fov / L[6] - 1) < 0.02 && Math.abs(camera.aspect / L[7] - 1) < 0.01;
+  }
+  private looked = [9, 9, 9, 9, 9, 9, 1, 1];
 
   /** Look over the land from where `camera` is, as wide as it sees and `wider` radians more to each side. */
   look(camera: THREE.PerspectiveCamera, height: (x: number, z: number) => number, wider = 0): void {
     const e = camera.matrixWorld.elements, up = Math.tan((camera.fov * Math.PI) / 360), across = up * camera.aspect;
     this.x = e[12]; this.y = e[13]; this.z = e[14];
     this.yaw = Math.atan2(-e[8], -e[10]);
+    this.looked = [e[8], e[9], e[10], e[0], e[1], e[2], camera.fov, camera.aspect];
     this.half = 0;
     this.on = Math.abs(e[9]) < 0.75; // looking steeply up or down, every direction is in view
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
@@ -108,13 +119,16 @@ export class Horizon {
     const far = Math.hypot(Math.max(Math.abs(x0 - this.x), Math.abs(x1 - this.x)), Math.max(Math.abs(z0 - this.z), Math.abs(z1 - this.z))) + this.move;
     const up = top - this.y + this.move, slope = up / (up > 0 ? near : far) + SPARE;
     const s = Math.min(STEPS - 1, Math.ceil(Math.log(near / FROM) / Math.log(GROW)) - 1) * RAYS; // the last look nearer than all of it
+    const mid = turn(Math.atan2((x0 + x1) / 2 - this.x, (z0 + z1) / 2 - this.z) - this.yaw), per = (RAYS - 1) / (2 * this.half);
+    // (most of what is asked about is in view, and the ray through its middle says so)
+    const m = Math.floor((mid + this.half) * per);
+    if (m >= 0 && m < RAYS && this.high[s + m] <= slope) return false;
     let a0 = Infinity, a1 = -Infinity;
-    const mid = turn(Math.atan2((x0 + x1) / 2 - this.x, (z0 + z1) / 2 - this.z) - this.yaw);
     for (const x of [x0, x1]) for (const z of [z0, z1]) {
       const a = mid + turn(Math.atan2(x - this.x, z - this.z) - this.yaw - mid);
       a0 = Math.min(a0, a); a1 = Math.max(a1, a);
     }
-    const per = (RAYS - 1) / (2 * this.half), r0 = Math.max(0, Math.floor((a0 + this.half) * per)), r1 = Math.min(RAYS - 1, Math.ceil((a1 + this.half) * per));
+    const r0 = Math.max(0, Math.floor((a0 + this.half) * per)), r1 = Math.min(RAYS - 1, Math.ceil((a1 + this.half) * per));
     if (r0 > r1) return false;
     for (let r = r0; r <= r1; r++) if (this.high[s + r] <= slope) return false;
     return true;

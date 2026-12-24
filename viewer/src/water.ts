@@ -636,7 +636,7 @@ out.assign(vec3(e.at, 1));
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 1.5).div(float(0.12).mul(Math.min(f.high, 90)).add(9)).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(f.wide * 0.4 + 1.5).div(0.12 * Math.min(f.high, 90) + 9).clamp(0, 1)).mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)

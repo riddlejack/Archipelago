@@ -73,7 +73,7 @@ Whole kinds of building that stand in many places have words of their own:
     truss, girder, arch    the open ironwork of towers, masts, piers and station halls: shafts, flat webs and rings with fans in them: ironwork.py
 
 and stuffs: "marble" (slabs rubbed smooth, pale or red; `stones` a course's height, 2.5 more for joints laid in black), "inlay" (writing, vines or a
-cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat) and "soil" (dug earth or bark in a bed; its colour
+cresting let into it), "lattice" (a pierced marble screen) and "carved" (stone cut all over in low relief) "weathered" (cut stone black with lichen, as in wet heat), "lit" (glass or paper with lamps behind it: its own colour by day, and it shines after sunset) and "soil" (dug earth or bark in a bed; its colour
 is that of the earth).
 """
 
@@ -102,10 +102,10 @@ from . import towers
 from .buildings import BLANK, TRIM, triangles
 
 STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PLATE, "slate": K.SLATE, "metal": K.METAL, "gold": K.GOLD, "glass": K.PANE, "wood": K.WOOD, "brick": K.BRICK, "rubble": K.RUBBLE,
-         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
+         "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN, "soil": K.SOIL, "lit": K.LIT}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0, K.LICHEN: .55}
-UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL)
+UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER, K.SOIL, K.LIT)
 DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
@@ -1299,6 +1299,57 @@ def backs(w) -> None:
         if g.contains(x, z, 0) and wide[tuple(int(np.clip(v, 0, g.n - 1)) for v in np.rint(g.rc(x, z)))]:
             _base(w, x, z)
     w.ground[0] = new
+
+
+def faced(w) -> None:
+    """Where the survey saw a wall and a place tells the same one in parts, the told one stands: the survey's, a step off, came through its face as a
+    slab of concrete. Only what a told wall without openings hides from foot to top is taken out; what goes on past its ends stays."""
+    from .earth import No
+    runs = w.data.get("embanked")
+    if not runs:
+        return
+    g, told = w.grids[0], []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            y, turn = float((w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), w.height(x, z)[0])), float(t.get("turn", 0))
+            for p in (q for p in check(t["parts"]) for q in unfold(p)):
+                if p["is"] != "wall" or "times" in p or p.get("bend") or p.get("holes") or float(p["tall"]) < 1:
+                    continue
+                own = p.get("at", (0, 0, 0))
+                q = np.column_stack(_turned(*np.array([p["from"], p["to"]], float).T, float(p.get("turn", 0)), (own[0], own[-1])))
+                foot = y + float(p.get("foot", 0))
+                told.append((shapely.LineString(np.column_stack(_turned(*q.T, turn)) + (x, z)), foot, foot + float(p["tall"])))
+        except (No, KeyError, TypeError, ValueError):
+            continue  # `stand` says what is wrong with it
+    if not told:
+        return
+    tree, foots, tops = shapely.STRtree([q for q, *_ in told]), *(np.array(v) for v in list(zip(*told))[1:])
+    left = []
+    for q, top, foot, *rest in runs:
+        q, top, foot = (np.asarray(v, float) for v in (q, top, foot))
+        far = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]
+        if far[-1] < .5:
+            left.append((q, top, foot, *rest))
+            continue
+        s = np.unique(np.r_[far, np.linspace(0, far[-1], int(far[-1] / .5) + 2)])
+        at, y1, y0 = np.column_stack([np.interp(s, far, q[:, k]) for k in (0, 1)]), np.interp(s, far, top), np.interp(s, far, foot)
+        hidden = np.zeros(len(s), bool)
+        i, j = tree.query(shapely.points(at), predicate="dwithin", distance=1.6)
+        hidden[i[(tops[j] > y1[i] - .5) & (foots[j] < y0[i] + .3)]] = True
+        hidden = ndimage.binary_opening(np.pad(hidden, 4, mode="edge"), np.ones(9))[4:-4]  # (a wall that only crosses it hides nothing)
+        if not hidden.any():
+            left.append((q, top, foot, *rest))
+            continue
+        parts, n = ndimage.label(~hidden)
+        for k in range(1, n + 1):
+            e = np.flatnonzero(parts == k)
+            if s[e[-1]] - s[e[0]] > .6:
+                e = e[np.isin(s[e], far) | (e == e[0]) | (e == e[-1])]
+                left.append((at[e], y1[e], y0[e], *rest))
+    w.data["embanked"] = left
 
 
 def treads(w, n: int = 2048) -> np.ndarray | None:

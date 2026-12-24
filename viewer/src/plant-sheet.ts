@@ -739,14 +739,14 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     case TASSEL: // thin stems side by side, each ending in a small dome of slender florets that stand up close as the hairs of a brush: no two at one height, and daylight between them
-      for (let q = 0; q < 9; q++) {
-        const k = (q * 4) % 9, a = (k / 8 - 0.5) * 0.66 + (r() - 0.5) * 0.08, L = 168 + ((q * 0.618) % 1) * 60 + r() * 6, x0 = (k - 4) * 5, lit = 0.74 + ((q * 0.382) % 1) * 0.5;
+      for (let q = 0; q < 6; q++) {
+        const k = (q * 5) % 6, a = (k / 5 - 0.5) * 0.66 + (r() - 0.5) * 0.08, L = 168 + ((q * 0.618) % 1) * 54 + r() * 6, x0 = (k - 2.5) * 7, lit = 0.74 + ((q * 0.382) % 1) * 0.5;
         const [ex, ey] = twig(x0, 0, a, L - 20, 2.0, 122 * lit, 0);
         for (let t = 0.12; t < 0.9; t += 0.09) leaf(x0 + (ex - x0) * t, ey * t, a + (r() < 0.5 ? -1 : 1) * (0.45 + r() * 0.35), 13 + r() * 9, 1.2, lit * (84 + r() * 50), 0, 0.7, 1);
-        for (let n = 0; n < 5; n++) { const s = (n / 4 - 0.5) * 2, y0 = ey + 24 - Math.abs(s) * 5; g.strokeStyle = grey(96 * lit); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x0 + (ex - x0) * 0.88, ey * 0.86); g.quadraticCurveTo(ex + s * 7, y0 - 4, ex + s * 15, ey + s * s * 8); g.stroke(); }
-        over(ex, ey, 24, 0.55);
-        for (let n = 0; n < 24; n++) { // a dome: the outer ones lean away and stand lower, and those in front hide the feet of the rest
-          const s = (((n * 0.618) % 1) - 0.5) * 2, front = n / 23, px = ex + s * 15 + (r() - 0.5) * 2, py = ey + s * s * 8 + front * 9 - 2, l = 9 + r() * 5, b = a * 0.3 + s * 0.75 + (r() - 0.5) * 0.2, v = lit * (70 + front * 46 + r() * 50);
+        for (let n = 0; n < 5; n++) { const s = (n / 4 - 0.5) * 2, y0 = ey + 24 - Math.abs(s) * 5; g.strokeStyle = grey(96 * lit); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x0 + (ex - x0) * 0.88, ey * 0.86); g.quadraticCurveTo(ex + s * 11, y0 - 4, ex + s * 23, ey + s * s * 15); g.stroke(); }
+        over(ex, ey + 4, 32, 0.55);
+        for (let n = 0; n < 46; n++) { // a dome: the outer ones lean away and stand lower, and those in front hide the feet of the rest
+          const s = (((n * 0.618) % 1) - 0.5) * 2, front = n / 45, px = ex + s * 24 + (r() - 0.5) * 3, py = ey + s * s * 14 + front * 27 - 8, l = 9 + r() * 5, b = a * 0.3 + s * 0.75 + (r() - 0.5) * 0.2, v = lit * (70 + front * 46 + r() * 50);
           leaf(px, py, b, l, 1.9, v, 0, 0.4, 0.9);
           const fx = px + Math.sin(b) * l * 0.92, fy = Math.max(-250, py - Math.cos(b) * l * 0.92);
           g.strokeStyle = grey(Math.min(215, v * 1.35)); g.lineWidth = 1.2; for (const c of [-0.6, 0.6]) { g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx + Math.sin(b + c) * 3.2, Math.max(-252, fy - Math.cos(b + c) * 3.2)); g.stroke(); }

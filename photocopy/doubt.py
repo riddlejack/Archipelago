@@ -59,6 +59,7 @@ def false(some: list, water: list, land: list, points: list) -> np.ndarray:
 def clear(w) -> int:
     """Takes out of a world, before anything is built, what is no building. How many."""
     gone: dict[str, object] = {}
+    parted = {f.props.get("building_id") for k in ("mid", "near") for f in (w.data.get(k) or {}).get("building_part") or []}  # somebody drew its storeys: Neuschwanstein's square tower is one
     for scope in ("mid", "near"):
         d = w.data.get(scope) or {}
         some = d.get("building") or []
@@ -66,7 +67,7 @@ def clear(w) -> int:
         flat = lambda fs: [f.geom for f in fs if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 0 and f.geom.is_valid]
         no = false(some, flat(shapes("water")), flat(f for f in shapes("land_use", "land") if f.props.get("class") in OPEN),
                    [f.geom for f in shapes("infrastructure", "land") if f.geom.geom_type == "Point" and f.props.get("class") in THINGS])
-        gone |= {f.props["id"]: f for f, q in zip(some, no) if q}
+        gone |= {f.props["id"]: f for f, q in zip(some, no) if q and f.props["id"] not in parted}
     for scope in ("mid", "near"):  # (what one of them knows holds for both)
         if (w.data.get(scope) or {}).get("building"):
             w.data[scope]["building"] = [f for f in w.data[scope]["building"] if f.props["id"] not in gone]

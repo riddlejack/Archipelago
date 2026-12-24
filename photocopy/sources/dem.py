@@ -30,7 +30,7 @@ CREDIT = {
     "usgs13": ("USGS 3DEP 1/3 arc-second DEM (public domain)", "https://www.usgs.gov/3d-elevation-program"),
 }
 
-GDAL_ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif", GDAL_HTTP_MULTIRANGE="YES",
+GDAL_ENV = dict(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif,.tiff", GDAL_HTTP_MULTIRANGE="YES",
                 GDAL_HTTP_MERGE_CONSECUTIVE_RANGES="YES", GDAL_CACHEMAX=256 << 20, GDAL_HTTP_MAX_RETRY="3", GDAL_HTTP_RETRY_DELAY="1", GDAL_HTTP_TIMEOUT="60")
 
 
@@ -243,7 +243,16 @@ def ground(frame: Frame, grid: Grid, cc: str | None = None, own: list | None = N
             out = np.where(m, np.nan_to_num(a) * f + out * (1 - f), out)
             native, seen_top = np.where(m, step, native), seen_top & ~m
             used.append(name)
-    return Ground(out.astype(np.float32), native.astype(np.float32), seen_top, used)
+    return Ground(out.astype(np.float32), _by_land(out, native).astype(np.float32), seen_top, used)
+
+
+def _by_land(h: np.ndarray, native: np.ndarray) -> np.ndarray:
+    """How far apart the survey's points are, with the open sea counted as the land beside it. A laser's own survey ends at the shore, and the flat water beyond comes from a coarser one: on a coast
+    where more than half of what is in sight is sea, a survey with a point every metre was taken for one with a point every ten, and its terraces, steps and ledges for noise."""
+    flat = np.abs(h) < .5
+    if not .02 < flat.mean() < .98:
+        return native
+    return np.where(flat, np.minimum(native, np.median(native[~flat])), native)
 
 
 def bare(g: Ground, grid: Grid, canopy: np.ndarray | None, cover: np.ndarray | None) -> np.ndarray:

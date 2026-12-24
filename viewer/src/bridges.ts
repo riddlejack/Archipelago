@@ -9,14 +9,14 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, atan, attribute, cameraPosition, cameraProjectionMatrix, clamp, cos, cross, dFdx, dFdy, dot, float, floor, fract, fwidth, int, length, max, min, mix, mod, normalize, oneMinus, positionGeometry, positionWorld, property,
-  screenSize, select, sin, smoothstep, sqrt, step, texture, transformNormalToView, varying, vec2, vec3, vec4,
+  renderGroup, screenSize, select, sin, smoothstep, sqrt, step, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid } from './casters';
 import type { Source, WorldDoc } from './load';
 import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
-import { LINE, writing } from './writing';
+import { LINE, STRIPS, writing } from './writing';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
 import { FRONTS, front, frontTable } from './front';
@@ -50,6 +50,22 @@ const flower = Fn(([x0, y, which]: N[]): N => {
   return rise;
 });
 
+/** Walls carved with rows of blind arches, a course of plain sunk panels over every row: `x` and `y` in heights of an arch's panel, which is .62 wide; 1 is the face of the wall and 0 the ground of the arches. */
+const arcade = Fn(([x, y]: N[]): N => {
+  const a = abs(fract(x.div(0.62)).sub(0.5)).mul(0.62).toVar(), up = mod(y, 1.35).toVar(), soft = (d: N, w: number): N => smoothstep(-w, w, d);
+  const frame = soft(max(a.sub(0.255), max(float(0.055).sub(up), up.sub(0.945))), 0.010); // round the panel
+  const arch = select(up.lessThan(0.56), a.sub(0.195), length(vec2(a.add(0.117), up.sub(0.56))).sub(0.312)).toVar(), below = float(0.13).sub(up).toVar(), sunk = max(arch, below).toVar();
+  const panel = max(soft(sunk, 0.012).mul(0.55), smoothstep(0.020, 0.008, abs(sunk.sub(0.022))).mul(0.8)); // the arch is cut deeper, with a bead round it
+  const over = soft(max(a.sub(0.235), abs(up.sub(1.17)).sub(0.095)), 0.010).mul(0.6).add(0.4);
+  return select(up.lessThan(1), max(frame, panel), over);
+});
+
+/** Strands of a twisted rope, half round: `along` in its own widths, `over` 0 to 1 across. */
+const rope = Fn(([along, over]: N[]): N => {
+  const q = over.mul(2).sub(1).toVar();
+  return oneMinus(q.mul(q)).clamp(0, 1).sqrt().mul(abs(sin(along.mul(1.5).add(q.mul(0.42)).mul(Math.PI))).sqrt().mul(0.45).add(0.55));
+});
+
 // SHADOWS. The groups above are half a kilometre wide, for few draws. The sun's two near maps (sun-maps.ts) see 26 and 75 metres and
 // are drawn in every frame: with those groups each of them drew all of the Brooklyn Bridge and Manhattan's behind it, 740,000
 // triangles from wherever one stood. So what throws shadows into them is cut into squares of `CUT` metres, and only those in reach are drawn.
@@ -79,7 +95,7 @@ const off = (x: N, each: N | number): N => fract(x.div(each).add(0.5)).sub(0.5).
 const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
-const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23;
+const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22, SOIL = 23, LIT = 24;
 const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, BAR = 4, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
 
 /** metres to a square of what throws shadows into the near maps */
@@ -346,8 +362,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const dash = texture(noiseTexture(), vec2(u.div(14).add(row.mul(0.377)), row.mul(0.219))).r.mul(0.55).add(texture(noiseTexture(), vec2(u.div(7.3).add(row.mul(0.713)), row.mul(0.131))).r.mul(0.45)).toVar();
       const cut = (e: N): N => clamp(wide.sub(e).add(px.mul(0.5)).div(px), 0, 1), joint = max(cut(ey).mul(mix(float(1), smoothstep(0.44, 0.58, dash), afar)), cut(ex).mul(oneMinus(afar.mul(select(id2.greaterThan(0.45), float(0.05), float(0.5)))))).mul(seen).mul(near).mul(mix(float(1), smoothstep(0.30, 0.66, texture(noiseTexture(), vec2(u, v).div(2.7).add(0.41)).g).mul(0.75).add(0.35), oneMinus(max(rock, max(brick, rubble))).mul(smoothstep(0.03, 0.01, px)))).toVar();
       // every stone its own shade: some darker, some browner, some greyer
-      const dressed = oneMinus(max(rock, max(brick, rubble))).toVar(), each = id.sub(0.5).mul(mix(mix(mix(float(0.46), float(0.32), laid.mul(dressed)), float(0.12), sawn), mix(float(0.52), mix(float(0.78), float(0.66), sunny), afar), max(rock, max(brick, rubble)))).add(1).mul(oneMinus(smoothstep(0.80, 0.90, h1(id.mul(57.3))).mul(rock).mul(afar.mul(-0.04).add(0.16)))).add(smoothstep(0.88, 0.92, h1(id.mul(57.3))).mul(dressed).mul(laid).mul(sawn.mul(-0.16).add(0.20))).sub(1).mul(oneMinus(step(foot, -1.5e4).mul(flag(stuff, LICHEN)).mul(0.5))).add(1).toVar(); /* (travertine of one quarry: half as far apart) */ // and one rough block in seven black with age; among dressed ones a paler one now and then, put in later
+      const dressed = oneMinus(max(rock, max(brick, rubble))).toVar(), each = id.sub(0.5).mul(mix(mix(mix(float(0.46), float(0.32), laid.mul(dressed)), float(0.12), sawn), mix(float(0.52), mix(float(0.54), float(0.40), sunny), afar), max(rock, max(brick, rubble)))).add(1).mul(oneMinus(smoothstep(0.80, 0.90, h1(id.mul(57.3))).mul(rock).mul(afar.mul(-0.04).add(0.16)))).add(smoothstep(0.88, 0.92, h1(id.mul(57.3))).mul(dressed).mul(laid).mul(sawn.mul(-0.16).add(0.20))).sub(1).mul(oneMinus(step(foot, -1.5e4).mul(flag(stuff, LICHEN)).mul(0.5))).add(1).toVar(); /* (travertine of one quarry: half as far apart) */ // and one rough block in seven black with age; among dressed ones a paler one now and then, put in later
       col.mulAssign(mix(vec3(1), mix(mix(vec3(1.04, 1.0, 0.94), vec3(1.03, 1.0, 0.91), rock), vec3(0.98, 1.0, 1.015), id2).mul(each), seen.mul(0.85).mul(near.mul(0.5).add(0.5))));
+      col.mulAssign(rock.mul(laid).mul(smoothstep(0.045, 0.012, px)).mul(-0.15).add(1)); // broken faces hold shade and soot in their pits: close by they are darker than smooth ones of the same granite
       // rock faces bulge from a cut margin; dressed ones are flat with a soft arris
       const rim = mix(float(0.018), high.mul(0.30), max(rock, rubble)).toVar(), slopeX = smoothstep(rim, 0, ex).mul(select(dx.greaterThan(0), float(1), float(-1))), slopeY = smoothstep(rim, 0, ey).mul(select(dy.greaterThan(0), float(1), float(-1)));
       const swell = mix(float(0.36), float(0.46), rock).toVar();
@@ -357,9 +374,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       ao.mulAssign(oneMinus(smoothstep(0.05, 0.0, edge).mul(0.22).mul(lip)));
       // some stand prouder than the next: light catches along the top, and what hangs over at the foot, not all the way along, is dark
       const proud = smoothstep(0.35, 0.95, h1(id.mul(71.9))).mul(rock).mul(laid).toVar(), low = dy.add(high.mul(0.5)).toVar(), ragged = texture(noiseTexture(), vec2(u.div(17).add(row.mul(0.29)), row.mul(0.137))).r.toVar();
-      const deepest = smoothstep(0.49, 0.64, dash).mul(ragged.mul(1.1).add(0.45)).mul(0.30).toVar(), bulge = dy.div(high).add(ragged.sub(0.5).mul(0.6)).toVar(), fallen = high.sub(low).max(0).toVar(), under = oneMinus(fallen.div(max(deepest.mul(1.5), px.mul(1.4)))).clamp(0, 1).mul(smoothstep(0.02, 0.10, deepest)).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).mul(afar).mul(smoothstep(0.20, 0.65, h1(id.mul(33.1))).mul(1.1).add(0.30)).mul(smoothstep(0.02, 0.16, ex)).toVar(); // under some blocks deep and short, under others next to nothing
+      const deepest = smoothstep(0.49, 0.64, dash).mul(ragged.mul(1.1).add(0.45)).mul(0.38).toVar(), bulge = dy.div(high).add(ragged.sub(0.5).mul(0.6)).toVar(), fallen = high.sub(low).max(0).toVar(), under = oneMinus(fallen.div(max(deepest.mul(1.5), px.mul(1.4)))).clamp(0, 1).mul(smoothstep(0.02, 0.10, deepest)).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).mul(afar).mul(smoothstep(0.20, 0.65, h1(id.mul(33.1))).mul(1.1).add(0.30)).mul(smoothstep(0.02, 0.16, ex)).toVar(); // under some blocks deep and short, under others next to nothing
       const stained = texture(noiseTexture(), vec2(u.div(23), v.div(9.1))).r.sub(0.5).mul(0.75).add(own.sub(0.5).mul(0.05)).add(texture(noiseTexture(), vec2(u.div(5.1), v.div(7.3))).b.sub(0.5).mul(0.36)).toVar(); // whole stretches of a tower are darker, by where water runs and which quarry its courses came from
-      col.mulAssign(stained.mul(afar).mul(mix(float(0.45), float(0.95), rock)).add(1));
+      col.mulAssign(stained.mul(afar).mul(mix(float(0.45), float(0.62), rock)).add(1));
       // (and a tower that stands in tidal water is dark at its foot, up to where the spray goes: a third darker than above it, along no straight line)
       const wetted = above.add(texture(noiseTexture(), vec2(u.div(11), 0.31)).g.sub(0.5).mul(5)).toVar();
       col.mulAssign(mix(vec3(1), vec3(0.64, 0.66, 0.66), smoothstep(5.5, 2, wetted).mul(rock).mul(laid).mul(step(-4.4e4, foot))));
@@ -414,17 +431,20 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const under = foot.negate().sub(2e4).toVar(), below = select(under.lessThan(0), under.add(4.4), under).toVar() /* over a row of brackets: the next ledge up is a cornice */, near = smoothstep(0.02, 0.004, px).toVar(), some = smoothstep(0.09, 0.02, px).toVar();
         // (every tile of noise is some metres wide: a small one shows as a weave from across the street)
         const at = (a: number, b: number, c: number): N => texture(noiseTexture(), vec2(u.div(a).add(c), v.div(b).add(c * 1.7)));
+        // (a colour belongs to a block, not to the wall: nearly all of what a cloud of noise says of a block it says of the whole of it)
+        const hold = seen.mul(0.88).toVar(), bu = u.sub(dx.mul(hold)).toVar(), bv = v.sub(dy.mul(hold)).toVar(), gu = vec2(dFdx(u), dFdy(u)).toVar(), gv = vec2(dFdx(v), dFdy(v)).toVar();
+        const block = (a: number, b: number, c: number): N => texture(noiseTexture(), vec2(bu.div(a).add(c), bv.div(b).add(c * 1.7))).grad(vec2(gu.x.div(a), gv.x.div(b)), vec2(gu.y.div(a), gv.y.div(b)));
         const bay = at(37, 53, 0.1).r.toVar(), runs = at(13, 97, 0.3).b.toVar(), fine = at(5.7, 61, 0.7).b.toVar(), rag = at(4.7, 3.1, 0.2).b.sub(0.5).toVar();
         const reach = smoothstep(0.34, 0.72, runs.mul(0.55).add(bay.mul(0.45))).pow(1.5).mul(8).add(0.35).toVar();
         const crust = max(below.add(rag.mul(2.2)), 0).div(reach).negate().exp().mul(smoothstep(0.32, 0.62, bay.mul(0.65).add(runs.mul(0.35))).mul(0.8).add(0.2)).mul(fine.sub(0.5).mul(0.8).add(1)).clamp(0, 1).toVar();
         const washed = smoothstep(0.60, 0.80, fine).mul(crust).mul(smoothstep(0.5, 3, reach)).toVar();
-        col.mulAssign(mix(vec3(1.03, 1.02, 1.0), vec3(1.0, 0.96, 0.905), smoothstep(0.40, 0.70, at(11, 7.3, 0.55).r)));
+        col.mulAssign(mix(vec3(1.03, 1.02, 1.0), vec3(1.0, 0.96, 0.905), smoothstep(0.40, 0.70, block(11, 7.3, 0.55).r)));
         // No two stretches of it weathered alike: white where rain runs over it, ochre and brown where it is sheltered, black under the ledges. Whole patches of stones share a tone, each
         // has a little of its own, and where rain has eaten the edges the joints gape (up close a finger wide and ragged)
         const gaping = smoothstep(0.42, 0.66, at(8.3, 5.9, 0.77).g).mul(laid).toVar(), gape = oneMinus(smoothstep(float(0.012).add(rag.mul(0.02)), max(gaping.mul(mix(float(0.024), float(0.075), smoothstep(0.006, 0.02, px))).add(0.014).add(rag.mul(0.03)), px.mul(1.1)), min(ey, ex.add(id2.mul(0.05))))).mul(gaping).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).toVar();
-        const patch = at(21, 27, 0.47).r.sub(0.5).toVar(), warm = smoothstep(0.44, 0.66, at(15, 11.3, 0.91).g.mul(0.6).add(at(29, 41, 0.13).b.mul(0.4))).mul(0.85).toVar(), white = smoothstep(0.50, 0.70, at(17, 43, 0.29).r).mul(oneMinus(warm)).mul(smoothstep(0.2, 2.2, below)).toVar();
-        col.mulAssign(patch.mul(0.75).add(1)).mulAssign(at(13.1, 7.9, 0.66).b.sub(0.5).mul(0.55).add(1)).mulAssign(h1(id.mul(41.3)).sub(0.5).mul(0.20).mul(seen).add(1));
-        col.mulAssign(mix(vec3(1), vec3(1.0, 0.865, 0.685), warm)).assign(mix(col, vec3(col.dot(vec3(0.36, 0.40, 0.24))).mul(vec3(1.16, 1.15, 1.12)), white.mul(0.8)));
+        const patch = block(21, 27, 0.47).r.sub(0.5).toVar(), warm = smoothstep(0.44, 0.66, block(15, 11.3, 0.91).g.mul(0.6).add(block(29, 41, 0.13).b.mul(0.4)).add(id2.sub(0.5).mul(0.13))).mul(0.85).toVar(), white = smoothstep(0.50, 0.70, at(17, 43, 0.29).r).mul(oneMinus(warm)).mul(smoothstep(0.2, 2.2, below)).toVar();
+        col.mulAssign(patch.mul(0.62).add(1)).mulAssign(block(13.1, 7.9, 0.66).b.sub(0.5).mul(0.42).add(1)).mulAssign(h1(id.mul(41.3)).sub(0.5).mul(0.30).mul(seen).add(1));
+        col.mulAssign(mix(vec3(1), vec3(1.0, 0.865, 0.685), warm)).assign(mix(col, vec3(col.dot(vec3(0.36, 0.40, 0.24))).mul(vec3(1.16, 1.15, 1.12)), white.mul(0.55)));
         col.assign(mix(col, col.mul(vec3(0.42, 0.39, 0.36)), gape.mul(0.75)));
         col.assign(mix(col, col.mul(vec3(0.30, 0.295, 0.29)), crust.mul(0.78)));
         col.assign(mix(col, vec3(0.50, 0.48, 0.43), washed.mul(0.40)));
@@ -605,6 +625,8 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       ao.mulAssign(oneMinus(clamp(dy.div(storey * 0.25), 0, 1).mul(inX).mul(inY).mul(0.4).mul(oneMinus(far)))); // the shade under a lintel
     }).ElseIf(stuff.greaterThan(FRONTS - 0.5), () => { // windows laid out by hand
       if (table) front({ table, stuff, p, n, T, B, arc, foot, sun: sky.sunDir, flat, cloud, run }, { col, tilt, rough, metal, ao, glow, sunny });
+    }).ElseIf(stuff.equal(LIT), () => { // glass or paper with lamps behind it, brighter toward the middle of each piece
+      rough.assign(0.28); glow.assign(tone.mul(uniform(0).setGroup(renderGroup).onRenderUpdate(() => ((sky.lamplit.value as number) * 0.6) / sky.exposure)).mul(cloud.mul(0.5).add(0.75)));
     }).ElseIf(stuff.equal(MIRROR), () => { // steel polished until there is no seam to be seen
       metal.assign(1); rough.assign(0.02);
       if (shine) {
@@ -662,9 +684,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       If(kind.lessThan(1.5), () => {
         // The tops of the letters point away from the arch: up its right side the line is read upward, and down again on its left
         const tall = k.mul(2).toVar(), c = arc.toVar(), w = px.div(tall).toVar(), out = dFdx(c).mul(dFdx(along)).add(dFdy(c).mul(dFdy(along))).toVar(); // the band's height is one
-        const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), at = vec2(s.div(0.84 * LINE), c.sub(0.08).div(0.84)).toVar();
+        const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), far = s.div(0.84 * LINE).toVar(), up = c.sub(0.08).div(0.84).clamp(0.01, 0.99).toVar(), strip = mod(floor(far), STRIPS).toVar(); // (read from right to left, so the next strip lies to the left)
         const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
-        const cut = texture(letters, at).r.sub(mix(float(0.5), float(0.42), smoothstep(0.006, 0.03, w))).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
+        const cut = texture(letters, vec2(far, up.add(strip).div(STRIPS))).grad(vec2(dFdx(far), dFdx(up).div(STRIPS)), vec2(dFdy(far), dFdy(up).div(STRIPS))).r.sub(mix(float(0.5), float(0.42), smoothstep(0.006, 0.03, w))).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
         on.assign(max(frame, cut.mul(mix(float(1), float(2.1), smoothstep(0.008, 0.045, w))).min(1).mul(oneMinus(smoothstep(0.03, 0.09, w).mul(0.65))).add(smoothstep(0.03, 0.09, w).mul(0.30)).mul(body))); // (from afar, where strokes run together, an even grey)
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
@@ -730,14 +752,17 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const each = max(size, 0.15).toVar(), a = vec2(u, v).div(each).toVar(), cell = floor(a).toVar(), q = fract(a).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), id = h2(cell.x.mul(0.37), cell.y.mul(0.53)).toVar();
       const th = atan(q.y, q.x.mul(hand)).div(Math.PI * 2).toVar(), wave = abs(fract(r.mul(3.1).sub(th.mul(2))).sub(0.5)).toVar();
       const stem = smoothstep(0.30, 0.06, wave).mul(smoothstep(0.10, 0.2, r)).mul(smoothstep(0.62, 0.5, r)), leaves = smoothstep(0.10, 0.45, sin(atan(q.y, q.x).mul(11).add(r.mul(19).mul(hand)))).mul(smoothstep(0.26, 0.40, r)).mul(0.55), heart = smoothstep(0.24, 0.10, r.div(cos(atan(q.y, q.x).mul(id.greaterThan(0.5).select(float(5), float(3)))).mul(0.24).add(0.86))).mul(1.1);
-      const worn = texture(noiseTexture(), vec2(u, v).div(each.mul(3.7))).g.toVar(), high = max(max(stem, leaves), heart).mul(smoothstep(0.78, 0.35, worn).mul(0.6).add(0.4)).mul(each.mul(0.085)).toVar(), sees = smoothstep(each.mul(0.22), each.mul(0.05), px).toVar(), plant = step(foot, -2.5e4).toVar(), slope = vec2(0).toVar();
+      const worn = texture(noiseTexture(), vec2(u, v).div(each.mul(3.7))).g.toVar(), high = max(max(stem, leaves), heart).mul(smoothstep(0.78, 0.35, worn).mul(0.6).add(0.4)).mul(each.mul(0.085)).toVar(), sees = smoothstep(each.mul(0.22), each.mul(0.05), px).toVar(), plant = step(foot, -2.5e4).toVar(), slope = vec2(0).toVar(), told = float(0).toVar();
       If(plant.greaterThan(0.5), () => {
-        const y = foot.negate().sub(3e4).div(each).toVar(), which = h1(floor(dot(p, T).sub(arc).mul(2).add(0.5)).mul(0.173)).toVar(), x = arc.div(each).toVar();
+        // (or, under -3.5e4, rows of blind arches, and under -4.2e4 a rope as broad as `size`)
+        const kind = step(foot, -3.5e4).add(step(foot, -4.2e4)).toVar(), y = select(kind.greaterThan(1.5), foot.negate().sub(4.3e4), foot.negate().sub(kind.mul(1e4).add(3e4)).div(each)).toVar(), which = h1(floor(dot(p, T).sub(arc).mul(2).add(0.5)).mul(0.173)).toVar(), x = arc.div(each).toVar();
         // (its slope is measured by asking again a hair aside: the change from one dot of the screen to the next would show as steps)
-        const hair = max(px.div(each).mul(0.7), 0.0015).toVar(), rise = flower(x, y, which).toVar(), dx = flower(x.add(hair), y, which).sub(rise).div(hair).mul(0.030).toVar(), dy = flower(x, y.add(hair), which).sub(rise).div(hair).mul(0.030).toVar();
+        const hair = max(px.div(each).mul(0.7), 0.0015).toVar(), rise = float(0).toVar(), dx = float(0).toVar(), dy = float(0).toVar();
+        const cut = (form: (x: N, y: N) => N, deep: number): void => { rise.assign(form(x, y)); dx.assign(form(x.add(hair), y).sub(rise).div(hair).mul(deep)); dy.assign(form(x, y.add(hair)).sub(rise).div(hair).mul(deep)); };
+        If(kind.lessThan(0.5), () => cut((a, b) => flower(a, b, which), 0.030)).ElseIf(kind.lessThan(1.5), () => cut((a, b) => arcade(a, b), 0.030)).Else(() => cut((a, b) => rope(a, b), 0.22));
         const across = dFdx(arc).mul(dFdx(u)).add(dFdy(arc).mul(dFdy(u))).toVar(), over = dFdx(y).mul(dFdx(v)).add(dFdy(y).mul(dFdy(v))).toVar();
         slope.assign(vec2(dx.mul(select(across.lessThan(0), float(-1), float(1))), dy.mul(select(over.lessThan(0), float(-1), float(1)))));
-        high.assign(rise.mul(each).mul(0.030)); sees.assign(smoothstep(each.mul(0.05), each.mul(0.012), px));
+        high.assign(rise.mul(each).mul(0.030)); sees.assign(smoothstep(each.mul(mix(float(0.05), float(0.14), step(0.5, kind))), each.mul(mix(float(0.012), float(0.03), step(0.5, kind))), px)); told.assign(kind.min(1));
       });
 
       // how the relief slopes, along the face and up it, from its change over the pixel
@@ -745,7 +770,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const su = hx.mul(by).sub(hy.mul(bx)).div(safe), sv = hy.mul(ax).sub(hx.mul(ay)).div(safe);
       const lay = dot(p, T).toVar(), way = select(plant.greaterThan(0.5).and(ax.mul(dFdx(lay)).add(ay.mul(dFdy(lay))).lessThan(0)), float(-1), float(1)); // (a panel may be told from its far side)
       tilt.assign(clamp(mix(vec2(su, sv), slope, plant).mul(vec2(way, 1)).negate(), vec2(-1.1), vec2(1.1)).mul(sees));
-      const low = oneMinus(high.div(each.mul(mix(float(0.085), float(0.030), plant)))).clamp(0, 1).mul(mix(float(1), float(0.4), plant)).toVar(), dirt = mix(float(1), float(0.3), plant).toVar();
+      const low = oneMinus(high.div(each.mul(mix(float(0.085), float(0.030), plant)))).clamp(0, 1).mul(mix(float(1), mix(float(0.4), float(0.75), told), plant)).toVar(), dirt = mix(float(1), float(0.3), plant).toVar();
       ao.mulAssign(mix(float(0.80), oneMinus(low.mul(0.45)), sees)); col.mulAssign(mix(float(0.86), oneMinus(low.mul(0.34)), sees));
       col.mulAssign(cloud.sub(0.5).mul(0.24).mul(dirt).add(1)).mulAssign(oneMinus(smoothstep(0.45, 0.85, run).mul(0.30).mul(dirt))).mulAssign(blot.sub(0.5).mul(0.2).mul(dirt).add(1));
       const grain = texture(noiseTexture(), vec2(u, v).div(0.21)).r.sub(0.5).mul(dirt).mul(smoothstep(0.012, 0.002, px)).toVar(); col.mulAssign(grain.mul(0.3).add(1)); tilt.addAssign(vec2(grain, blot.sub(0.5)).mul(0.12));

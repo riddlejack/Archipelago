@@ -2,7 +2,7 @@
 // on it, squares and paved lanes, plain bridges, what stands along them, and good places to stand. The files are those of paving.ts,
 // carriage.ts and bridges.ts; the rules are the builder's (paving.py, lanes.py, carriage.py, markings.py, squares.py).
 import { EARTHEN } from './ground';
-import { hold, shelves } from './hold';
+import { hold, shelves, type Hold } from './hold';
 import { stairs } from './stairs';
 import type { WorldDoc } from '../load';
 import type { PavingDoc } from '../paving';
@@ -27,6 +27,12 @@ const words = (s: Shape): Record<string, string> => told<Record<string, string>>
 
 export type Roads = Part & { /** what it adds to the files when it is told the ground's classes */ rest: (classes: Uint8Array) => Files; surface: { half: number; n: number; of: Uint8Array }; /** the clipped hedges of front gardens */ hedges?: NonNullable<import('../load').PlantsDoc['garden']>; /** tram tracks in the open, and the streets by name */ rails: number[][]; /** the walls and hedges of gardens, each a line and its height */ screens: Fronts['screens']; named: { name: string | null; p: number[] }[] };
 
+/** The walls that hold a street on its slope, for whoever looks for a place to stand: a few steps at a time, for they rise and sink. */
+function tops(w: Hold, k: number): Fronts['screens'] {
+  const out: Fronts['screens'] = [];
+  for (let i = 0; i + 1 < w.p.length; i += 2) { const to = Math.min(i + 3, w.p.length); let up = 0; for (let j = i; j < to; j++) up = Math.max(up, w.up ? w.far[j] - w.road[j] + 0.35 : 0.8); out.push([w.p.slice(i, to), up, w.up ? 0.2 : 0.07, `hold ${k}`]); }
+  return out;
+}
 /** How this town does it, out of how its country does: a council lays most of its streets without cars in one stone, and does not change it at every corner.
  *  Where pavements are of concrete blocks a new promenade is too: setts are for the old towns there. */
 const townly = (h: Habit, plot: Plot): Habit => {
@@ -74,7 +80,9 @@ export async function roads(plot: Plot): Promise<Roads> {
   for (const r of drive) {
     r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
-    r.x = section(r, traffic, r.kerbed || !r.country, trade(r));
+    const shops_ = trade(r);
+    if (shops_ > 1.5) r.full = +Math.min(0.82, 0.5 + 0.05 * shops_).toFixed(2);
+    r.x = section(r, traffic, r.kerbed || !r.country, shops_);
   }
 
   // ---- ways, and the ground under them
@@ -198,7 +206,7 @@ export async function roads(plot: Plot): Promise<Roads> {
     paving.squares = { points: sq.at.length / 9, at: 'p_squares.gzb', index: 'p_squares_i.gzb' };
     return { 'p_kerbs.gzb': new Float32Array([...K.p, ...bands.p]), 'p_squares.gzb': new Float32Array(sq.at), 'p_squares_i.gzb': new Uint32Array(sq.index) };
   };
-  return { files, doc, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: gardens?.screens ?? [], named: drive };
+  return { files, doc, rest: fill_, surface: { half: HALF, n: N, of }, hedges: gardens?.hedges ? { ...gardens.hedges, file: 'garden.gzb' } : undefined, rails: all.filter((r) => r.rail && r.cls === 'tram' && !r.deep).map((r) => r.p), screens: [...(gardens?.screens ?? []), ...held.flatMap((w, k) => tops(w, k))], named: drive };
 }
 
 // ------------------------------------------------------------------------------------------------ for the traffic and whoever walks
@@ -223,7 +231,7 @@ function streets(all: Road[], plot: Plot, raised: Map<Road, (s: number) => numbe
       const n = i ? Math.max(1, Math.ceil((s - at[i - 1]) / 12)) : 1;
       for (let k = i ? 1 : n; k <= n; k++) { const v = i ? at[i - 1] + ((s - at[i - 1]) * k) / n : s, [x, z] = l.at(v); p.push(+x.toFixed(2), +(up ? up(v) : plot.ground(x, z)).toFixed(2), +z.toFixed(2)); }
     });
-    out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.x ? { x: r.x } : {}) });
+    out.push({ c: r.cls, w: r.w, n: r.name, p, ...(r.one ? { o: r.one } : {}), ...(up ? { b: 1 as const } : {}), ...(r.apart ? { f: 1 as const } : {}), ...(r.full ? { s: r.full } : {}), ...(r.x ? { x: r.x } : {}) });
   }
   return out;
 }

@@ -30,13 +30,13 @@ function layers(data: Uint8Array, side: number, n: number): THREE.DataArrayTextu
 }
 
 /** Which picture each board begins with, so that it meets its own likeness least on the boards one sees with it, now and in the turns to come. The great ones choose first; then each may think again. */
-function deal(boards: Board[], album: Album, first?: ViewDoc): number[] {
+function deal(boards: Board[], album: Album, first?: ViewDoc, before?: Set<Board>): number[] {
   const n = boards.length, starts = new Array<number>(n).fill(-1), WHEN = [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75], TIMES = WHEN.length, big = boards.map((b) => Math.min(1, 0.1 + (b[5] * b[6]) / 45));
   // how far each has come in its round at some moments, close together at first: they do not all turn over at once
   const gone = boards.map((b) => WHEN.map((t) => (b[8] || b[7] === BLADE ? 0 : Math.floor(t + b[9] / 10000))));
   // those that whoever arrives sees all at once must differ before anything else
-  const a = ((first?.yaw ?? 0) * Math.PI) / 180, at = boards.map(([x, , z, rx, rz, w, h]) => { // how large it stands there
-    if (!first) return 0;
+  const a = ((first?.yaw ?? 0) * Math.PI) / 180, at = boards.map(([x, , z, rx, rz, w, h], i) => { // how large it stands there
+    if (!first || (before && !before.has(boards[i]))) return 0;
     const dx = x - first.x, dz = z - first.z, d = Math.hypot(dx, dz);
     return d < 350 && dx * Math.sin(a) - dz * Math.cos(a) > 0.68 * d && dx * rz - dz * rx > 0 ? Math.min(3, (Math.sqrt(w * h) / d) * 14) : 0;
   });
@@ -86,6 +86,8 @@ export class Screens {
   private readonly screen = uniform(1).setGroup(renderGroup) as N;
   /** where whoever comes here first looks from */
   private first: ViewDoc | undefined;
+  /** and which of them stand before that eye */
+  private before: Set<Board> | undefined;
   /** settled once their pictures are up; until then they are dark */
   here: Promise<void> = Promise.resolve();
 
@@ -96,6 +98,7 @@ export class Screens {
     const boards = doc.screens;
     if (!boards?.length) return;
     this.first = doc.views?.[0];
+    if (doc.screens_first) this.before = new Set(doc.screens_first.map((i) => boards[i]));
     const there = new Date(Date.parse(doc.time.utc) + doc.time.offset_h * 3.6e6), cc = (doc.place?.cc ?? '').toUpperCase(), t = (doc.weather as Record<string, number> | null | undefined)?.temperature_2m, here = doc.place ?? {}, name = here.microhood ?? here.neighborhood ?? here.macrohood ?? here.locality ?? Object.values(here)[0] ?? '';
     const ads = boards.filter((b) => b[7] !== FACES), walls = boards.filter((b) => b[7] === FACES);
     if (ads.length) {
@@ -120,7 +123,7 @@ export class Screens {
     const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits, names = boards.map((b) => all.indexOf(b)); // their numbers in the world's own list
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4), part = new Float32Array(n * 2);
-    const starts = deal(boards, album, this.first);
+    const starts = deal(boards, album, this.first, this.before);
     boards.forEach((b, i) => {
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
       size.set([b[5], b[6], wall ? 0.04 : b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);

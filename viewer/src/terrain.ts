@@ -76,6 +76,8 @@ class RingMesh {
   private readonly shows: Float32Array[];
   /** the lowest and highest of each patch, by level */
   private readonly spans: Float32Array[];
+  /** how high the middle of each patch lies, by level, as far as anybody has asked */
+  private readonly middles: Float64Array[] = [];
   private readonly seen = new Patches(MAX_PATCHES);
   /** for the kept maps, and for the live ones (sun-maps.ts), which take less ground */
   private readonly shade = new Patches(MAX_CAST);
@@ -199,9 +201,10 @@ class RingMesh {
       let e = 0;
       if (level > 0 || reach < Infinity) {
         const dx = Math.max(x - eye.x, 0, eye.x - x - s), dz = Math.max(z - eye.z, 0, eye.z - z - s);
-        const dy = Math.max(0, eye.y - this.height(x + s / 2, z + s / 2) - s * 0.5);
-        const d = Math.hypot(dx, dz, dy), g = errors[level], w = Math.round(Math.sqrt(g.length));
-        e = g[Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s))];
+        const g = errors[level], w = Math.round(Math.sqrt(g.length)), k = Math.min(w - 1, Math.round((z - top) / s)) * w + Math.min(w - 1, Math.round((x - left) / s)), M = (this.middles[level] ??= new Float64Array(g.length).fill(NaN));
+        if (M[k] !== M[k]) M[k] = this.height(x + s / 2, z + s / 2);
+        const d = Math.hypot(dx, dz, Math.max(0, eye.y - M[k] - s * 0.5));
+        e = g[k];
         if (d > reach) return;
         if (level > 0 && (e > d * slip + least || s > d * 4)) {
           const h = s / 2;
@@ -385,6 +388,19 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
     // (its rim gives up its finer grain in patches, so that no line shows where the next ring takes over)
     const rim = g.index === 0 ? smoothstep(110, 10, float(half).sub(max(abs(p.x.sub(g.skin.cx)), abs(p.z.sub(g.skin.cz)))).add(texture(noiseTexture(), p.xz.div(61)).b.sub(0.5).mul(130))) : float(0);
     const seen = texture(colour, uv.add(astray)).bias(rim.mul(2.4)).rgb.toVar(); // the colour goes with its kind of ground, whichever way that has crept
+    if (afar?.column && g.ring.cell <= 8) {
+      // Red rock ends at pale rubble within a pace. In the colours it is a glow some metres wide, for what sees from above blurs the two; here each side takes its own as far as a ragged line.
+      // (`hue`: how red a colour is, whatever light it has)
+      const hue = (c: N): N => c.r.sub(c.b).div(c.r.add(c.g).add(c.b).max(0.01)), by = (v: N): N => (texture(colour, uv.add(astray).add(v.div(half * 2))) as N).level(0).rgb, d = 5;
+      If(dist.lessThan(2600), () => {
+        const lean = vec2(hue(by(vec2(d, 0))).sub(hue(by(vec2(-d, 0)))), hue(by(vec2(0, d))).sub(hue(by(vec2(0, -d))))).toVar(), much = length(lean).toVar();
+        If(much.greaterThan(0.05), () => {
+          const way = lean.div(much).mul(d * 1.3).toVar(), more = by(way).toVar(), less = by(way.negate()).toVar(), lo = hue(less).toVar(), wander = texture(noiseTexture(), p.xz.div(29)).g.sub(0.5).mul(0.9).add(texture(noiseTexture(), p.xz.div(5.3)).r.sub(0.5).mul(0.6));
+          const at = hue(seen).sub(lo).div(max(hue(more).sub(lo), 0.02)).add(wander).toVar(), soft = smoothstep(0.3, 3, length(dx).max(length(dy))).mul(0.4).add(0.06);
+          seen.assign(mix(seen, mix(less, more, smoothstep(float(0.5).sub(soft), float(0.5).add(soft), at)), smoothstep(0.05, 0.1, much)));
+        });
+      });
+    }
     const lain = vec4(seen, 1).toVar(), gully = float(0).toVar(); // as it was seen, with its snow
     // (what is laid, wooded or under water has no such patches)
     const open_ = (q: number) => step(abs(main.sub(q)), 0.5), wintry = open_(0).add(open_(1)).add(open_(6)).add(open_(7)).add(open_(9)).add(open_(10)).min(1).toVar();
@@ -475,12 +491,12 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(up.sub(far.grad)));
       open.mulAssign(far.open);
     }
-    if (afar && !afar.column) { // the green on a mountain wall has edges
-      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
-      col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, on));
-    }
     // which way the slope falls on the whole, over a hundred metres and more, and how far this spot lies in a hollow of it
     const whole = texture(normal, lies).level(Math.max(0, Math.log2(130 / g.ring.cell))).toVar(), sunk = texture(normal, lies).level(3).z.sub(nt.z).toVar(), down = g.index > 0 ? downhill(p.xz, vec3(whole.x.sub(0.5), 0, whole.y.sub(0.5))) : undefined;
+    if (afar && !afar.column) { // the green on a mountain wall has edges
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
+      col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(sunk), foot, on, down));
+    }
     // a snowy mountainside is lit by the snow across from it too: a fifth of what a slope faces is other white slopes, and that adds up to 1 / (1 - 0.82 / 5)
     const drifts = wild?.snow ? vec3(...wild.snow.white).mul(mix(float(1), float(1.2), smoothstep(0.97, 0.85, n.y))) : null;
     if (wild?.snow) {
@@ -658,8 +674,18 @@ export class Terrain {
   /** Another month's grass, for where it is seen from too far for tufts. */
   grown(sward: number[][]): void { this.lying?.grown(sward); }
 
+  private lies = new Float64Array(0);
+  private heights: ArrayLike<number>[] = [];
+
   height(x: number, z: number): number {
-    for (const r of this.all) if (r.holds(x, z)) return r.height(x, z);
+    // (asked some fifty thousand times in a frame while the eye flies, so the rings' own `holds` and `height` stand here once more, on one short list)
+    if (this.lies.length !== this.all.length * 7) { this.lies = Float64Array.from(this.all.flatMap(({ ring: r }) => [r.cx, r.cz, r.half - r.cell, r.half, r.cell, r.height.n, r.height.n - 1.001])); this.heights = this.all.map((r) => r.h); }
+    const L = this.lies;
+    for (let o = 0, k = 0; o < L.length; o += 7, k++) if (Math.abs(x - L[o]) < L[o + 2] && Math.abs(z - L[o + 1]) < L[o + 2]) {
+      const n = L[o + 5], most = L[o + 6], u = Math.min(most, Math.max(0, (x - L[o] + L[o + 3]) / L[o + 4] - 0.5)), v = Math.min(most, Math.max(0, (z - L[o + 1] + L[o + 3]) / L[o + 4] - 0.5));
+      const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, q = j * n + i, h = this.heights[k];
+      return (h[q] * (1 - a) + h[q + 1] * a) * (1 - b) + (h[q + n] * (1 - a) + h[q + n + 1] * a) * b;
+    }
     return this.rings[this.rings.length - 1].height(x, z);
   }
 
@@ -691,7 +717,8 @@ export class Terrain {
   update(camera: THREE.PerspectiveCamera, slip = 0.0009): void {
     const eye = camera.position, wide = this.wide;
     const turned = wide.quaternion.angleTo(camera.quaternion) > 0.05 || camera.fov > wide.fov - 12 || Math.abs(camera.aspect - wide.aspect) > 0.01;
-    if (this.last.distanceTo(eye) < MOVE && !turned && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
+    const step = this.last.distanceTo(eye), H = this.horizon;
+    if (step < MOVE && !turned && H.move === MOVE && slip === this.slip && this.shape === (this.maps?.shape ?? -1)) return;
     this.shape = this.maps?.shape ?? -1;
     this.slip = slip;
     this.last.copy(eye);
@@ -705,8 +732,13 @@ export class Terrain {
     wide.updateProjectionMatrix();
     wide.updateMatrixWorld();
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(wide.projectionMatrix, wide.matrixWorldInverse));
-    this.looks++;
-    if (this.hiding) this.horizon.look(wide, (x, z) => this.height(x, z));
+    // (what the land hides is looked over with room for the next frames where the eye flies, and once more when it has come to rest)
+    const move = Horizon.ahead(step, MOVE);
+    if (move === MOVE || !H.holds(wide, move)) {
+      H.move = move;
+      this.looks++;
+      if (this.hiding) H.look(wide, (x, z) => this.height(x, z));
+    }
     for (const r of this.all) r.select(eye, slip, this.view, this.horizon, this.maps);
   }
 

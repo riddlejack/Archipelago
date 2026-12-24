@@ -53,6 +53,20 @@ def test_a_waterfall_is_what_one_comes_for(world):
     assert abs((to - best["yaw"] + 180) % 360 - 180) < 3 and 8 < np.hypot(foot[0] - best["x"], foot[2] - best["z"]) < 60
 
 
+def test_a_great_fall_nobody_gets_to_the_foot_of_is_looked_at_from_the_rim():
+    from types import SimpleNamespace
+    # the foot lies in a gorge under water: only the rim, 300 m off and as high as the lip, is left to stand on; one more spot lies behind the fall
+    w = SimpleNamespace(data=dict(falls=[dict(foot=[0.0, -50.0, 0.0], top=0.0, high=50.0, wide=300.0, way=[0.0, 1.0], known=True, name="Test Falls")]), grids=[SimpleNamespace(contains=lambda *a: True)],
+                        height=lambda x, z, what="ground": np.full(np.shape(np.atleast_1d(x)), -50.0) + (what == "top") * 9.0)
+    fan = lambda x, z, seen=1: (x, z, SimpleNamespace(eye=np.array([x, 1.65, z]), sees=lambda P, by: np.full(len(P), bool(seen))))
+    rim, behind, hidden = fan(20.0, 300.0), fan(0.0, -300.0), fan(5.0, 250.0, 0)
+    (v, x, z, yaw, up, f, name), = views._falls(w, 380, [behind, hidden, rim])
+    assert (x, z, name) == (20.0, 300.0, "Test Falls") and abs(views._between(yaw, 0)) < 6 and -8 < up < 0 and v > 4
+    assert views._falls(w, 380, [behind, hidden]) == []
+    w.data["falls"][0].update(known=False, name=None)
+    assert views._falls(w, 380, [rim]) == []
+
+
 def test_a_great_bridge_is_what_one_comes_for(world):
     from photocopy.bridges import Bridge
     # nine hundred metres of it, hung forty metres over the valley, to one side of the best view
@@ -236,6 +250,33 @@ def test_a_lodge_and_its_cabins_are_no_village(world):
     assert lodge < .1 and town > .6
 
 
+def test_a_castle_in_a_wide_view_is_not_cut_off_at_its_edge():
+    from types import SimpleNamespace
+    # three hundred metres off, 30 degrees to the right and a hundred and fifty metres down
+    x, z = 300 * np.sin(np.radians(30)), -300 * np.cos(np.radians(30))
+    hall = SimpleNamespace(geom=shapely.Point(x, z).buffer(12), name="Test Hall", props={"height": 50.0})
+    w = SimpleNamespace(data={"near": {"building": [hall]}}, height=lambda x, z: np.array([-150.0]))
+    f = SimpleNamespace(sees=lambda P, by: np.ones(len(P), bool))
+    yaw, pitch = views._aim(w, 0, 0, 0, 350.0, -1.0, f)
+    foot = -np.degrees(np.arctan2(150, 300))
+    assert abs(views._between(yaw, 30) - 14) < .1 and abs(views._between(yaw, 350) - 26) < .1 and pitch - 25 < foot - 4 and pitch >= -16
+    f.sees = lambda P, by: np.zeros(len(P), bool)
+    assert views._aim(w, 0, 0, 0, 350.0, -1.0, f) == (350.0, -1.0)  # behind a hill
+
+
+def test_a_dead_city_is_looked_at_from_where_one_sees_how_it_lies():
+    from types import SimpleNamespace
+    az = np.arange(0, 360, views.STEP)
+    lines = [SimpleNamespace(geom=shapely.LineString([(x, z), (x + 6, z)]), props={"class": "wall", "source_tags": [("wall", "dry_stone"), ("ruins", "yes")]}) for x in range(-60, 60, 12) for z in range(-280, -190, 12)]
+    w = SimpleNamespace(data={"near": {"infrastructure": [*lines, SimpleNamespace(geom=shapely.LineString([(0, 0), (900, 0)]), props={"class": "wall"})]}}, height=lambda x, z: np.zeros(len(x)))
+    walls = views._ruined(w)
+    look = lambda z: views._city(SimpleNamespace(az=az, eye=np.array([0.0, 30, z]), sees=lambda P, by: np.ones(len(P), bool)), walls)
+    north, south = (int(views._between(az, k).argmin()) for k in (0, 180))
+    assert len(walls) == len(lines) and look(0.0)[north] == 1 and look(0.0)[south] == 0
+    assert look(-240.0).max() < .7  # in the midst of it one sees the next wall
+    assert views._ruined(SimpleNamespace(data={"near": {}})).shape == (0, 3)
+
+
 def test_a_bridge_over_the_water_is_seen_from_the_quay(world):
     from photocopy.bridges import Bridge
     wet = world.data["wet"][0]
@@ -259,9 +300,12 @@ def test_a_bridge_over_the_water_is_seen_from_the_quay(world):
 
 def test_out_on_open_water_one_looks_from_a_boat(world, monkeypatch):
     wet = world.data["wet"][0]
-    was = wet.copy()
+    was, had = wet.copy(), world.data.get("water_level")
     try:
         wet[:] = 1
+        world.data["water_level"] = [np.full(wet.shape, 500.0, np.float32)]  # a sea has no outline of its own among the lakes
+        assert {y for *_, y in views._afloat(world, 380)} == {500.0}
+        world.data["water_level"] = had
         boats = views._afloat(world, 380)
         monkeypatch.setattr(views, "_candidates", lambda w, reach: np.zeros((0, 2)))
         assert views._found(world, 380, 5)  # nobody can stand anywhere, and yet there is a first view
@@ -297,3 +341,24 @@ def test_a_chosen_spot_beside_a_bridge_is_on_it_and_one_over_water_in_a_boat(wor
         w.data["bridges"] = had
         if had is None:
             del w.data["bridges"]
+
+
+def test_a_castle_whose_own_place_was_given_is_looked_at_from_outside(world):
+    from photocopy.sources.overture import Feature
+    if not world.data["near"].get("building"):
+        return
+    before = world.data["near"]["building"]
+    spot = min((shapely.Point(x, z) for x in range(-24, 25, 8) for z in range(-24, 25, 8)), key=lambda p: -min(f.geom.distance(p) for f in before))
+    keep = Feature(spot.buffer(14, cap_style="square"), {"class": "castle", "height": 24.0, "names": {"primary": "Castle of the Test"}})
+    world.data["near"]["building"] = [*before, keep]
+    try:
+        castle = views._castle(world)
+        assert castle.name == "Castle of the Test"
+        assert castle(spot.x, spot.y + 20, None)[0] == 0  # from its own yard one sees a wall
+        V = views.find(world, many=3)
+    finally:
+        world.data["near"]["building"] = before
+    v = next(v for v in V if v["name"] == "Castle of the Test")
+    to = np.degrees(np.arctan2(spot.x - v["x"], v["z"] - spot.y))
+    assert abs((to - v["yaw"] + 180) % 360 - 180) < 32 and np.hypot(v["x"] - spot.x, v["z"] - spot.y) > 60
+    assert views._castle(world) is None  # nobody asked for one
