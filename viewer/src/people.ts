@@ -7,7 +7,7 @@ import { PEOPLE_FULL, HANDS, NAMES, Set as Kind, Shapes } from './person-body';
 import type { Kit } from './person-kit';
 import { LAYINGS } from './person-rig';
 import { ClearUmbrellas, TOP } from './brolly';
-import { LOOK_TEXELS, anyplace, opens, person, type Person, type Place, type Wish } from './person-dress';
+import { LOOK_TEXELS, anyplace, loudness, opens, otherwise, person, unlike, type Person, type Place, type Wish } from './person-dress';
 import { contactMaterial, personMaterial } from './person-look';
 import { BOTTOMS, TOPS } from './person-cloth';
 import type { AirDoc, Cover, SpotDoc, Style } from './folk';
@@ -74,6 +74,8 @@ const LIGHT = PEOPLE_FULL ? Infinity : 6, SECOND = PEOPLE_FULL ? 84 : 160;
 interface Level { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; t: Float32Array; m: Float32Array; at: THREE.InstancedBufferAttribute[]; n: number; cast: number }
 interface Known { who: Person; /** what was asked of them, by which they are dressed again when the weather is another */ seed: number; ask: Wish; row: number; arm: ArmStyle; idle: IdleStyle; walk: number; key: string; asked: Asked; stays?: boolean; /** as they are in the rain, and how hard it has to fall for that */ wet: boolean; opens: number;
   /** where they were in the last frame but this (p) and in this one */
+  /** seen to that nobody close by has the same colour on */
+  apart?: boolean;
   went?: { no: number; x: number; y: number; z: number; yaw: number; u: number; had: number; px: number; py: number; pz: number; pyaw: number; pu: number } }
 /** More people in their far shape than the street has, written by whoever asked for them (throng.ts). */
 export interface Crowd { a: Float32Array; b: Float32Array; c: Float32Array; draw(n: number): void }
@@ -89,6 +91,8 @@ const FLAT = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitLean|tailor
 const LOOKS = /^(sit|sitFold|sitLapW?|sitRestW?|sitTurnW?|sitKnees|sitCross|clasped|crossed|behind|hip|left|right|tailor|legsOut|lean)$/;
 /** whom an unchanging person turned out to be */
 const FOUND = Symbol('known');
+/** from how much colour on a top is noticed (of 255), and how many metres it is to be from the next like it */
+const LOUD = 60, APART = 30;
 type Marked = PersonAt & { [FOUND]?: Known };
 /** What decides, beside the seed, who somebody is: all that goes into the key they are known by. */
 const ASKED = ['female', 'child', 'look', 'free', 'kin', 'wear', 'cover', 'clan', 'nth', 'blood', 'age', 'kit', 'crash', 'strap', 'laid'] as const;
@@ -306,6 +310,21 @@ export class People {
     const wish = ask.look as IdleStyle, idle = this.then(IDLES.includes(wish) ? wish : ways[Math.floor(r2 * ways.length)]) as IdleStyle;
     return { arm: this.then(ARMS.includes(wish as ArmStyle) ? (wish as ArmStyle) : arm) as ArmStyle, idle, walk: who.old ? 0 : -1 };
   }
+  /** Whoever comes into the picture in a loud top that somebody near has on already wears another. Black, gray, navy and white may meet. */
+  private apart(k: Known, p: PersonAt): void {
+    k.apart = true;
+    if (k.stays || p.same || !k.who.chose || loudness(k.who) < LOUD) return;
+    const near: [who: Person, far: number][] = [];
+    for (const q of this.rows) if (q && q !== k && q.apart && q.went && loudness(q.who) >= LOUD) { const d = Math.hypot(q.went.x - p.x, q.went.z - p.z); if (d < APART) near.push([q.who, d]); }
+    let best = k.who, most = -1;
+    for (let n = 0; n < 9 && most < APART; n++) {
+      const who = n ? otherwise(k.who, n, k.seed) : k.who;
+      let clear = APART;
+      for (const [q, d] of near) if (d < clear && unlike(who, q) < 0.12) clear = d;
+      if (clear > most) { most = clear; best = who; }
+    }
+    if (best !== k.who) { k.who = best; this.enter(k); }
+  }
   /** What the card is to know of them. */
   private enter(k: Known): void {
     this.looks.set(k.who.row, k.row * LOOK_TEXELS * 4);
@@ -334,7 +353,7 @@ export class People {
     this.shapes.turn();
     this.place.air = c.air;
     this.change = null;
-    for (const k of this.rows) if (k) { k.who = c.who.get(k) ?? this.dress(k.seed, k.ask, this.place); Object.assign(k, this.manner(k.who, k.ask)); this.enter(k); }
+    for (const k of this.rows) if (k) { k.who = c.who.get(k) ?? this.dress(k.seed, k.ask, this.place); Object.assign(k, this.manner(k.who, k.ask)); k.apart = false; this.enter(k); }
     this.worn++;
   }
 
@@ -427,6 +446,7 @@ export class People {
   private readonly went = new Float64Array(5);
   /** By where they were in the last frame, or if that isn't known by how fast they go. */
   private step(p: PersonAt, k: Known, s: number, at: Float64Array): void {
+    if (!k.apart) this.apart(k, p);
     const { went } = this, w = (k.went ??= { no: -1, x: 0, y: 0, z: 0, yaw: 0, u: 0, had: -1, px: 0, py: 0, pz: 0, pyaw: 0, pu: 0 }), u = at[0] + at[2];
     if (w.no !== beat.no) { w.had = w.no; w.px = w.x; w.py = w.y; w.pz = w.z; w.pyaw = w.yaw; w.pu = w.u; w.no = beat.no; w.x = p.x; w.y = p.y; w.z = p.z; w.yaw = p.yaw; w.u = u; }
     went.fill(0);
