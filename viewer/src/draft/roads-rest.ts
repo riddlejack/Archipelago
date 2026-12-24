@@ -20,7 +20,7 @@ function plain(u: number, h: Habit): Laid {
 export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
   k.runs.forEach(([first, many, stone, r0, g0, b0, ...more], r) => {
-    made.push(stone === TAR ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit) : [stone, r0, g0, b0]);
+    made.push(stone === TAR || habit.rough ? plain(luck(k.p[first * POINT], k.p[first * POINT + 1]), habit) : [stone, r0, g0, b0]);
     let u = 0, v = 0;
     for (let i = first; i < first + many; i++) {
       const o = i * POINT, a = 4 * Math.atan2(k.p[o + 3], k.p[o + 2]);
