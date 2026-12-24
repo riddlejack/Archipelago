@@ -1423,10 +1423,11 @@ def skin(w, log=None) -> None:
         c = w.data["colours"][0]
         k = c.shape[0] // face[0].shape[0]
         m = np.kron(ndimage.binary_dilation(face[0], iterations=2), np.ones((k, k), bool)) & (w.data["classes"][0] == surface.ROCK)
-        own = np.clip(c[m].mean(1, keepdims=True) / max(float(np.median(c[m])), 1e-3), .75, 1.25)
-        c = c.copy()
-        c[m] = tint * own * .85
-        w.data["colours"][0] = c
+        if m.any():
+            own = np.clip(c[m].mean(1, keepdims=True) / max(float(np.median(c[m])), 1e-3), .75, 1.25)
+            c = c.copy()
+            c[m] = tint * own * .85
+            w.data["colours"][0] = c
 
     def one(q):
         (r, x0, z0, side, *_), v = q
