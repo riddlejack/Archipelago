@@ -554,7 +554,7 @@ def dougong(M, a, b, y0, y1, reach=.9, step=1.25, fall=.42):
             q = [P(s * half, low, k1), P(s * half, low, k0), P(s * half, high, k0), P(s * half, high, k1)]
             pane_(q if s > 0 else q[::-1], (d[0] * s, 0.0, d[1] * s), tone)
         pane_([P(-half, low, k0), P(half, low, k0), P(half, low, k1), P(-half, low, k1)], (0.0, -1.0, 0.0), tone)
-    pane_([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], (n[0], 0.0, n[1]), 1.5)
+    M.face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1])], (n[0], 0.0, n[1]), HOLE)  # (night between them: blue there too, they ran together into a painted board)
     each = l / many
     for i in range(many):
         one, other = (1.5, 11.5) if i % 2 else (11.5, 1.5)  # (a spot of the sheet that is all blue, and one all green)
