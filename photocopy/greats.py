@@ -1274,13 +1274,13 @@ def _shrine(M, at, f, l, v):
         with of(k):
             block(M, at, *sorted((x(z0), x(z1))), v + v0, v + v1, h0, h1, TRIM, **more)
     for h0, h1 in ((-1.4, -.62), (-.62, -.02), (-.02, .56)):
-        part(-.1, .74, -.55, .55, h0 + .006, h1)
+        part(-.1, .74, -.55, .55, h0 + .006, h1, top=False)  # (a joint is dark: no ledge of the stone beneath may show in it)
     part(-.1, .80, -.60, .60, .56, .64, foot=True)
     part(-.1, .77, -.575, .575, .64, .70)
     for e in (1, -1):  # the jamb goes back to the niche in three steps, a round shaft in the first
         for v0, v1, z1 in ((.40, .52, .62), (.33, .40, .50), (.27, .33, .36)):
             for h0, h1 in ((.70, 1.32), (1.32, 1.92), (1.92, 2.42)):
-                part(-.1, z1, *sorted((e * v0, e * v1)), h0 + .004, h1)
+                part(-.1, z1, *sorted((e * v0, e * v1)), h0 + .004, h1, top=False)
         c = at.aside(x(.62), v + e * .40).spot
         with of(1.04):
             o.lathe(M, c, [(.085, at.y + .70), (.085, at.y + .78), (.055, at.y + .84), (.055, at.y + 1.86), (.075, at.y + 1.89), (.055, at.y + 1.93), (.10, at.y + 2.06), (.10, at.y + 2.11)], 12, TRIM)
@@ -1326,7 +1326,33 @@ def _shrine(M, at, f, l, v):
         _bloom(M, at.aside(x(.62), v).spot, at.y + 3.88, .80, 72, 4)
 
 
-def _london_tower(M, b, s, W):
+def _over_the_river(M, at, f, l):
+    """What the arch has only on the side where the road opens: a row of small stone arches under the first band, and at either end a great
+    keeled casting painted turquoise. (Their place and size are off a photograph, their shape is simplified.)"""
+    x = lambda z: f * (l + z)
+    span = lambda z0, z1: sorted((x(z0), x(z1)))
+    with wearing(M, TRIM=(K.STONE, "#c4bba9", WHOLE)):
+        block(M, at, *span(-.05, .30), -5.55, 5.55, 11.02, 11.20, TRIM, foot=True)
+        block(M, at, *span(-.05, .16), -5.55, 5.55, 9.98, 10.10, TRIM, foot=True)
+        posts = np.linspace(-5.4, 5.4, 16)
+        for v in posts:
+            block(M, at, *span(-.05, .20), v - .09, v + .09, 10.10, 11.02, TRIM)
+            block(M, at, *span(-.05, .28), v - .13, v + .13, 10.74, 10.88, TRIM, foot=True)
+        for v in (posts[1:] + posts[:-1]) / 2:  # a boss in each
+            M.bar(at(x(-.02), v, 10.46), at(x(.13), v, 10.46), .30, sort=K.ROD, kind=TRIM)
+    rows = [(.42, .30, 8.05), (.60, .55, 8.35), (.80, .74, 8.60), (.74, .70, 8.72), (1.0, 1.0, 9.35), (1.0, 1.02, 10.25), (.80, .72, 10.72), (.96, .90, 10.80), (.96, .90, 11.0)]  # share of its width, how far out, height
+    for e in (1, -1):
+        c = e * 6.62
+        keel = lambda k, out: [(x(-.05), c - .68 * k), (x(.45 * out), c - .62 * k), (x(out), c), (x(.45 * out), c + .62 * k), (x(-.05), c + .68 * k)]
+        with _painted(M, "#7dbcc6"):
+            for (k0, z0, h0), (k1, z1, h1) in zip(rows, rows[1:]):
+                loft(M, at, keel(k0, z0), h0, keel(k1, z1), h1, ACCENT, top=ACCENT, foot=ACCENT)
+            for v in (-.42, -.14, .14, .42):  # a cresting over it, a drop beneath
+                M.bar(at(x(.28), c + v, 11.0), at(x(.28), c + v, 11.32), .15, sort=K.ROD)
+            M.bar(at(x(.18), c, 8.10), at(x(.18), c, 7.78), .24, sort=K.ROD)
+
+
+def _london_tower(M, b, s, W, river=0):
     """Granite below and Portland stone above, turrets at the corners, a steep slate roof with a gold crown."""
     at = Place(b, s)
     y = at.y
@@ -1375,6 +1401,8 @@ def _london_tower(M, b, s, W):
             _moulded_arch(M, at, f, l, rim)
             for e in (1, -1):
                 _shrine(M, at, f, l, e * 7.42)
+            if f == river:
+                _over_the_river(M, at, f, l)
         with wearing(M, TRIM=(K.STONE, "#a59c8d", .66)):
             for p0, p1 in zip([(6.6, -1.4), *rim], [*rim, (-6.6, -1.4)]):
                 m = -np.array([p0[0] + p1[0], p0[1] + p1[1] - 4]) / 2
@@ -1655,17 +1683,19 @@ def tower_bridge(M, b, where, rng):
         nose = lambda p, v: [(p * math.cos(t), e * (v + 7.6 * math.sin(t))) for e, way in ((1, turn), (-1, turn[::-1])) for t in way]
         with wearing(M, BLANK=stone, TRIM=pale):
             foot = water - at.y + 1.2 if water > -1e3 else low + 1
-            loft(M, at, nose(11.4, W + 11.8), low, nose(11.0, W + 11.4), foot, BLANK, top=TRIM)
+            loft(M, at, nose(10.95, W + 11.3), low, nose(10.8, W + 11.15), foot, BLANK, top=TRIM)
             loft(M, at, nose(10.65, W + 11.0), foot, nose(10.65, W + 11.0), -1.9, BLANK)
-            ledge(M, at, nose(10.65, W + 11.0), -2.0, -1.2, .35)
-            if water > -1e3:  # up and down the river its foot swells into a dome of courses, which parts the water and what floats on it
-                rise = min(4.6, -2.6 - foot)
+            for h in (-2.05, -1.62, -1.2):  # three thin mouldings
+                ledge(M, at, nose(10.65, W + 11.0), h - .16, h, .13)
+            if water > -1e3:  # up and down the river a cutwater stands before its foot, upright, with a sloping head
+                rise = min(5.0, -2.6 - foot)
                 for e, way in ((1, turn), (-1, turn[::-1])) if rise > 1 else ():
-                    swell = [[(10.6 * math.cos(t), e * (W + 11.0 + (7.5 + 3.3 * math.sqrt(1 - (i / 7) ** 2) * math.sin(t) ** 1.5) * math.sin(t))) for t in way] for i in range(8)]
+                    swell = [[(10.6 * math.cos(t), e * (W + 11.0 + (7.62 + 2.6 * min(1, (1 - i / 7) / .43) * math.sin(t) ** 1.5) * math.sin(t))) for t in way] for i in range(8)]
                     for i in range(7):
                         for q0, q1, p1, p0 in zip(swell[i], swell[i][1:], swell[i + 1][1:], swell[i + 1]):
                             m = np.add(q0, q1) / 2
                             n_ = at.d * m[0] / 10 + at.n * (m[1] - e * (W + 11)) / 8
+                            n_ = n_ * (3 if i < 4 else 1)
                             quad(M, [at(*q0, foot + rise * i / 7), at(*q1, foot + rise * i / 7), at(*p1, foot + rise * (i + 1) / 7), at(*p0, foot + rise * (i + 1) / 7)], (n_[0], .3, n_[1]), BLANK)
             loft(M, at, nose(10.65, W + 11.0), -1.2, nose(10.65, W + 11.0), lid, BLANK, top=LEVEL)
             for e in (1, -1):  # a parapet round each nose, and the drivers' cabins
@@ -1721,7 +1751,7 @@ def tower_bridge(M, b, where, rng):
             with wearing(M, TRIM=(K.STONE, "#b5ad9d", WHOLE)):  # its door case stands out from the wall and takes the place of a window
                 for x0, x1, h0, h1 in ((.33, .55, lid, 2.5), (1.45, 1.67, lid, 2.5), (.33, 1.67, 2.3, 2.5)):
                     block(M, hut, x0, x1, 1.7, 2.14, h0, h1, TRIM, foot=True)
-        _london_tower(M, b, q, W)
+        _london_tower(M, b, q, W, 1 if q == a else -1)
     ends = max(5.0, a - 93.0), min(L - 5, z + 93.0)
     for q in ends:
         _bank_gate(M, b, q, W)
@@ -1795,7 +1825,7 @@ def tower_bridge(M, b, where, rng):
                 M.bar(X(e * 1.95, 36.5, .1), X(e * 1.95, 36.8, .1), .86, 1.02, K.BAR)
                 M.bar(X(e * 1.95, 36.8, .1), X(e * 1.95, 37.3, .1), .56, .60, K.BAR)
             M.bar(X(-1.7, 29.0, .1), X(1.7, 29.0, .1), .7, 2.0, K.BAR)
-        ogee = [(-1.65, 30.0), (1.65, 30.0), (1.65, 34.6), (1.25, 35.35), (.62, 35.85), (.22, 36.5), (0, 37.0), (-.22, 36.5), (-.62, 35.85), (-1.25, 35.35), (-1.65, 34.6)]
+        ogee = [(-1.65, 30.0), (1.65, 30.0), (1.65, 34.7), (1.35, 35.2), (.80, 35.45), (.30, 35.75), (0, 36.0), (-.30, 35.75), (-.80, 35.45), (-1.35, 35.2), (-1.65, 34.7)]
         with _painted(M, "#d3cfc2"):
             for t in triangles(shapely.geometry.polygon.orient(shapely.Polygon(ogee), 1.0)):
                 quad(M, [X(a_, h, .42) for a_, h in t], face, ACCENT)
@@ -1813,19 +1843,20 @@ def tower_bridge(M, b, where, rng):
             M.bar(X(-1.3, 30.4, .47), X(1.3, 30.4, .47), .12, .34, K.BAR)
         with _painted(M, "#e2ded3"):
             M.bar(X(-.58, 32.2, .5), X(.58, 32.2, .5), .20, 1.9, K.BAR)
-        with _painted(M, "#9c2b25"):
-            M.bar(X(-.58, 32.25, .53), X(.58, 32.25, .53), .20, .30, K.BAR)
-            M.bar(X(-.14, 32.2, .53), X(.14, 32.2, .53), .20, 1.9, K.BAR)
+        with _painted(M, "#a8605a"):
+            M.bar(X(-.58, 32.25, .53), X(.58, 32.25, .53), .20, .20, K.BAR)
+            M.bar(X(-.09, 32.2, .53), X(.09, 32.2, .53), .20, 1.9, K.BAR)
         with _painted(M, "#8d8a80"):  # the helm over it
             blob(0, 33.6, .27)
             blob(0, 34.1, .20)
         with wearing(M, ACCENT=(K.METAL, "#b98f35", 0)):
-            M.bar(X(0, 36.8, .1), X(0, 39.4, .1), .16, sort=K.ROD)
-            M.bar(X(0, 36.9, .1), X(0, 37.6, .1), .72, sort=K.ROD)
-            M.bar(X(-.42, 38.7, .1), X(.42, 38.7, .1), .15, .17, K.BAR)
+            for h0, h1, r_ in ((35.8, 36.05, 1.30), (36.05, 36.5, 1.05), (36.5, 36.85, 1.25), (36.85, 37.15, .80), (37.15, 37.4, .42)):  # the crown: a rim, its cap, and an orb with a cross
+                M.bar(X(0, h0, .1), X(0, h1, .1), r_, sort=K.ROD)
+            M.bar(X(0, 37.4, .1), X(0, 38.7, .1), .16, sort=K.ROD)
+            M.bar(X(-.40, 38.15, .1), X(.40, 38.15, .1), .15, .17, K.BAR)
             for e in (1, -1):
                 for a_ in (.55, .95, 1.35):
-                    M.bar(X(e * a_, 35.4, .1), X(e * a_, 36.5 - a_ * .12, .1), .09, .09, K.BAR)
+                    M.bar(X(e * a_, 35.1, .1), X(e * a_, 36.1 - a_ * .12, .1), .09, .09, K.BAR)
     # chains
     for f, g, e in ((a - 6.4, ends[0], -1), (z + 6.4, ends[1], 1)):
         pin = f + (g - f) * .69
