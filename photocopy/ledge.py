@@ -16,6 +16,7 @@ from . import surface
 
 STEEP = .55  # metres down in one across the path, from which it needs a wall
 LEAST, MOST = 1.0, 9.0  # metres such a wall is high
+PAVED = {"paved", "concrete", "asphalt", "paving_stones", "sett", "cobblestone", "unhewn_cobblestone", "concrete_plates", "bricks", "stone"}
 SHORT = 6.0  # metres of it that are worth building
 
 
@@ -53,8 +54,13 @@ def lay(w, before: np.ndarray) -> None:
         see = lambda o: g.sample(before, *(p + a * o).T)
         lean = ndimage.gaussian_filter1d((see(half + 2) - see(-half - 2)) / (2 * half + 4), 2, mode="nearest")
         inside = g.contains(p[:, 0], p[:, 1], 14)
+        # a lane that is paved, between houses, has an edge of stone wherever the ground falls away beside it, though it may be level on its other side
+        lane = houses is not None and any(r.get("value") in PAVED for r in s.props.get("road_surface") or []) and len(houses.query(s.geom, predicate="dwithin", distance=25)) > 2
         for side in (1, -1):  # the way up
-            up, on = a * side, (lean * side > STEEP) & inside
+            up, on = a * side, lean * side > STEEP
+            if lane:
+                on |= ndimage.gaussian_filter1d(see(-half * side) - see(-(half + 2.5) * side), 1, mode="nearest") > STEEP * 2.5
+            on &= inside
             edge = p - up * half
             top = g.sample(h, *p.T)
             if n > 13:  # (no path goes over a knob and back within a dozen metres: that is the cliff beside it)

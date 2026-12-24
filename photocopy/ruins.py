@@ -106,6 +106,8 @@ def fell(w) -> int:
             f.props.update({"class": "wall", "height": f.props.get("height") or 1.5, "source_tags": [*_tags(f).items(), ("wall", "dry_stone")], "terrace": True})
             held += 1
     near.setdefault("infrastructure", []).extend(out)
+    if len(gone) >= 10:  # nobody has set street lamps along the lanes of a dead city
+        w.data["dark"] = [(float(p.centroid.x), float(p.centroid.y), math.sqrt(p.area / math.pi) + 25) for q in [shapely.union_all([f.geom.centroid.buffer(35) for f in gone])] for p in getattr(q, "geoms", [q])]
     area = math.ceil(sum(f.geom.area for f in gone))
     w.note("ruins", "mapped", "Overture buildings", f"{len(gone)} houses of an old site, {area:,} m² in all, stand as walls without roofs, and {held} walls hold up its terraces. Their lines are the map's; how high they still stand is guessed")
     return len(gone)

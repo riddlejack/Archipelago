@@ -222,6 +222,8 @@ def test_a_stone_in_a_river_trails_a_wake_and_winds_up_no_rings():
     t = water._wakes(stones, u, 1.0)
     assert t[:, :36].max() < .05 and t[50:70, 45:60].max() > .3  # below it, not above
     assert t[60, 55] < .5 * t[:, 55].max()  # a V: open in the middle
+    edge = water._wakes([(3, 4, 3.0), (118, 116, 3.0)], u, 1.0)  # one whose wake runs out of the picture (Niagara)
+    assert edge.shape == t.shape and edge[:12, 8:20].max() > .3
     n = np.random.default_rng(1).normal(size=(120, 120))
     a = water._along(n, u, 1.0)
     assert np.abs(np.diff(a, axis=1)).mean() < 1.05 * np.abs(np.diff(a, axis=0)).mean()

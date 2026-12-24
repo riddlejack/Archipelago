@@ -1160,6 +1160,22 @@ def floors(w) -> None:
     if low is not None:
         w.data["floored"] = low > -1e3  # `apron` leaves it as it is
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
+        _unpaved(w)
+
+
+def _unpaved(w) -> None:
+    """A square of the map's that lies where a thing brings a floor is under that floor: its slabs came through it as gray stains."""
+    if not w.data.get("squares"):
+        return
+    P, tri = w.data["squares"]
+    P, tri, g = np.array(P), np.asarray(tri).reshape(-1, 3), w.grids[0]
+    r, c = (np.rint(q).astype(int) for q in g.rc(P[:, 0], P[:, 1]))
+    inside = (r >= 0) & (c >= 0) & (r < g.n) & (c < g.n)
+    under = np.zeros(len(P), bool)
+    under[inside] = ndimage.binary_dilation(w.data["floored"], np.ones((3, 3)))[r[inside], c[inside]]  # (a wall's coping at its edge is of the floor too)
+    if under.any():
+        P[under, 2] = np.minimum(P[under, 2], w.height(*P[under, :2].T.astype(float)))  # (at the floor's edge a slab goes down under it)
+        w.data["squares"] = P, tri[~under[tri].all(1)].astype(w.data["squares"][1].dtype).reshape(-1, *np.shape(w.data["squares"][1])[1:])
 
 
 def _levels(w, houses: bool = True) -> dict:

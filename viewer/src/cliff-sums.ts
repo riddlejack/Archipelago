@@ -1,7 +1,7 @@
 // The tiles of the cliffs' mesh, taken apart and set out for the graphics card aside (aside.ts) for cliffs.ts.
 import type { ColumnDoc } from './afar';
 import { namer } from './bulge';
-import { layOf } from './ground-sums';
+import { layOf, reachOf } from './ground-sums';
 
 export interface CliffAsk {
   /** the files as they lie: every number of a kind in a column of its own (photocopy/bundle.py) */
@@ -69,12 +69,13 @@ export function faces(tiles: CliffTile[], column: ColumnDoc | null): Int8Array[]
     for (let e = 0; e < 3; e++) t[e] += sum[k * 3 + e];
     return of.set(k, id);
   }, new Map<number, number>()));
+  const step = column ? 127 / reachOf(column) : 0;
   return tiles.map((g, m) => {
     const { P, sum, uses } = sums[m], M = g.nk, out = new Int8Array(uses.length * 4);
     for (let k = 0; k < uses.length; k++) {
       const s = uses[k] < 4 ? rim[who[m].get(k)!] : [sum[k * 3], sum[k * 3 + 1], sum[k * 3 + 2]], o = k * 4, long = Math.hypot(s[0], s[1], s[2]); // not turned to the survey's side corner by corner, or it would swing right round between two of them
       for (let e = 0; e < 3; e++) out[o + e] = long ? Math.round((s[e] / long) * 127) : M[o + e];
-      if (column) out[o + 3] = Math.round(layOf(column, P[k * 3], P[k * 3 + 2]) * 2);
+      if (column) out[o + 3] = Math.round(layOf(column, P[k * 3], P[k * 3 + 2]) * step);
     }
     return out;
   });
