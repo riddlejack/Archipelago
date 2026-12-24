@@ -232,7 +232,7 @@ class Spots:
                 return
         at = k.pop("at", None)
         if at is not None:
-            at = [q for q in np.round(np.array(at, float), 2).tolist() if self.land.ok(q[0], q[1])]
+            at = [q for q in np.round(np.array(at, float), 2).tolist() if k.get("road") or self.land.ok(q[0], q[1])]
             if not at:
                 return
             n = n if do in ("perform", "talk") else min(n, len(at))  # a ring gathers round whoever performs, and a company round each point where some talk
@@ -297,7 +297,7 @@ def find(w, p, a, clock: dict, kin: list, land: Ground | None = None) -> list[di
     p.foreign = next((k["id"] for k in kin if k["id"].startswith("visitor") and k["look"] in ("west", "isles", "nordic", "slav")), None)
     p.locals_away = p.crowd
     P = places(L)
-    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, stalls, fields, slopes, camps, herds):
+    for f in (benches, waits, tables, worship, bathers, beaches, parks, grounds, squares, trails, runs, shores, harbours, sights, in_the_road, stalls, fields, slopes, camps, herds):
         tried(w, f.__name__, f, L, S, p, a, P)  # one odd outline on the map must not cost the rest
     p.throngs = tried(w, "gatherings", gatherings.find, w, L, p) or []
     return S.best()
@@ -1208,6 +1208,33 @@ def sights(L, S, p, a, P):
             yaw = math.radians(180 - v["yaw"])
             pair = [(q[0], q[1], yaw), (q[0] + 1.3, q[1] + .5, yaw + .15), (q[0] - 1.5, q[1] + .2, yaw - .2)]
             S.put("photo", min((.1 + (.2 + 1.2 * p.fame) * p.strangers) * p.out * p.sights, 2), "view", 1.5, at=[t for t in pair if L.ok(t[0], t[1])], name=v["name"])
+
+
+def in_the_road(L, S, p, a, P):
+    """Where the street itself is the spot everybody takes the picture from, they stand in the middle of it."""
+    for (ax, az), (bx, bz), yaw, most, name in crush.roads(L.w):
+        told = shapely.LineString([(ax, az), (bx, bz)])
+        near = [f for f in L.cars if f.geom.distance(told.centroid) < 9 and f.geom.intersection(told.buffer(12)).length > .6 * told.length]
+        if not near:
+            continue
+        f = min(near, key=lambda f: f.geom.distance(told.centroid))
+        s0, s1 = sorted(f.geom.project(shapely.Point(q)) for q in ((ax, az), (bx, bz)))
+        # what is left between the cars at its kerbs
+        half = float(np.clip(surface.width_of(f) / 2 - 2.5, 1.2, 3.2))
+        n = most * p.out * p.sights * (1.3 if p.rest else 1) * float(np.clip(p.crowd, .3, 1.3))
+        at = []
+        for i in range(int(min(most, (s1 - s0) / 2.6))):
+            s = s0 + (i + p.rng.uniform(.2, .8)) * 2.6
+            c, d = f.geom.interpolate(s), f.geom.interpolate(s + .5)
+            u, v = d.x - c.x, d.y - c.y
+            e = half * ((i * .618 + .3) % 1 * 2 - 1) / (math.hypot(u, v) or 1)  # now on this side, now on that
+            at.append((c.x - v * e, c.y + u * e, yaw + p.rng.normal(0, .12)))
+        at = [at[i] for i in p.rng.permutation(len(at))]
+        k = len(at) // 2
+        S.put("photo", min(n * .42, k * 2), "sights", 3, at=at[:k], name=name, road=True)
+        S.put("look", min(n * .34, k * 2), "sights", 3, at=at[k:], name=name, road=True)
+        S.put("promenade", n * .24, "sights", 3, line=way(shapely.ops.substring(f.geom, s0, s1)), name=name)
+        L.w.note("people in the road", "invented", "Photocopy", f"{name}: people stand in the middle of the street to take its picture, so no car is driven there; who they are is made up")
 
 
 def _queue(L, p, q) -> list:

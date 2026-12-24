@@ -3,6 +3,7 @@ import { DT, byHour, type Traffic } from './traffic';
 import { ASPHALT, Cells, along, hash, walkAt, walkTime, type At, type Cross, type Ground, type Roads } from './roads';
 import type { Walk, Walks } from './walks';
 import type { FolkDoc } from './folk';
+import type { Clear } from './doings-site';
 
 export interface Walker {
   id: number; /** how many go together */ size: number; walk: Walk; dir: 1 | -1; s: number; lat: number; keep: number; pace: number; v: number; came: number;
@@ -43,7 +44,7 @@ export class Walkers {
   private readonly much: Float32Array; private readonly full: number;
 
   /** `most`: how many people a world can have on foot. Where more would be about, those far from its middle are the ones left out. */
-  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, private readonly first: (x: number, z: number, r?: number) => boolean = () => false, most = 4200) {
+  constructor(readonly walks: Walks, readonly roads: Roads, private readonly traffic: Traffic, private readonly ground: Ground, hour: number, folk?: FolkDoc, kept: (x: number, z: number, r?: number) => boolean = () => false, private readonly first: Clear = () => false, most = 4200) {
     const all = walks.walks, sum: number[] = [], full = folk?.street ?? 1, h = byHour(folk?.hours.street ?? HOURS, hour) * full;
     this.on = all.map(() => []);
     this.full = full || 1;
@@ -203,7 +204,7 @@ export class Walkers {
   private bands: Cells<Band> | null = null;
   /** whoever looks on, while they stand or walk among them: nobody comes right up to a stranger's face */
   visitor: Band | null = null;
-  /** whoever looks on has not gone a step yet since they were set down at one of the place's own views: on a usual pavement nobody walks up and stands before it */
+  /** whoever looks on has not gone a step yet since they were set down at one of the place's own views: nobody walks up and stands before it */
   fresh = false;
   private things: Round | null = null;
   /** which metres of each walk have something standing on them or beside them */
@@ -294,9 +295,11 @@ export class Walkers {
       const d = k.dir > 0 ? a - k.s : k.s - b;
       if (d < 1 && d > -0.6 && ((a + b) / 2 - k.s) * k.dir > 0 && !k.cross) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
     }
-    if (this.fresh && (!w.crush || w.axis) && !k.cross && k.v > 0) {
+    if (this.fresh && !k.cross && k.v > 0) {
       along(w, Math.max(0, Math.min(w.len, k.s + k.dir * 1.2)), this.p);
-      if (this.first(this.p.x, this.p.z) && !this.first(k.x, k.z)) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
+      // each at a distance of their own, and where there are many without a halt, or they would stand there in a row
+      const own = hash(k.id, 57) * 45;
+      if (this.first(this.p.x, this.p.z, 0, own) && !this.first(k.x, k.z, 0, own)) { if ((!w.crush || w.axis) && this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
     let lat = this.own(k);
