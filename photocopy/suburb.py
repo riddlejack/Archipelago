@@ -611,6 +611,20 @@ def raise_(w, k: np.ndarray) -> None:
     del w._high
 
 
+def draw_in(w, by: float = .2) -> None:
+    """The tar ends under the gutter and not at the kerb, where the ground begins to climb and would lift its edge."""
+    k, road = w.data["kerbs"], w.data.get("carriage")
+    if road is None or not len(k) or not (k[:, 7] == KERB).any():
+        return
+    P = road[0]
+    d, i = spatial.cKDTree(k[:, :2]).query(P[:, :2], distance_upper_bound=1.2)
+    m = np.flatnonzero(np.isfinite(d))
+    m = m[k[i[m], 7] == KERB]
+    out = k[i[m], 2:4]
+    off = ((P[m, :2] - k[i[m], :2]) * out).sum(1)
+    P[m, :2] -= out * np.maximum(off + by, 0)[:, None].astype(P.dtype)
+
+
 def _broad(w, at: np.ndarray, out: np.ndarray) -> np.ndarray:
     """How far from the kerb the sidewalk's far edge is, for points along it."""
     lines = [s.geom for s in w.data["near"].get("segment", []) if s.props.get("class") == "footway" and s.props.get("subclass") == "sidewalk"]

@@ -1267,6 +1267,7 @@ def lay(w) -> None:
     if parks:
         plan.asphalt = shapely.union_all([plan.asphalt, *parks])
     carriage.lay(w, plan, [*streets, *broad], decks)
+    suburb.draw_in(w)
     if len(w.data["kerbs"]):
         w.note("kerbs and pavements", "inferred", "Overture Maps", f"{w.data['kerbs'][:, 6][np.r_[np.diff(w.data['kerbs'][:, 6]) < 0, True]].sum() / 1000:.1f} km along mapped streets; how broad and what they are laid with follows the country and the room between road and walls")
     if len(w.data["paint"]):
