@@ -26,6 +26,34 @@ function layers(data: Uint8Array, side: number, n: number): THREE.DataArrayTextu
   return map;
 }
 
+/** Which picture each board begins with, so that it meets its own likeness least on the boards one sees with it, now and in the turns to come. The great ones choose first; then each may think again. */
+function deal(boards: Board[], album: Album): number[] {
+  const n = boards.length, starts = new Array<number>(n).fill(-1), TIMES = 5, big = boards.map((b) => Math.min(1, 0.1 + (b[5] * b[6]) / 45)), order = boards.map((_, i) => i).sort((i, j) => boards[j][5] * boards[j][6] - boards[i][5] * boards[i][6] || i - j);
+  // how far each has come in its round, at five moments half a turn apart: they do not all turn over at once
+  const gone = boards.map((b) => Array.from({ length: TIMES }, (_, t) => (b[8] || b[7] === BLADE ? 0 : Math.floor(t / 2 + 0.25 + b[9] / 10000))));
+  const seen = boards.map((b, i) => boards.flatMap((o, j): [number, number][] => {
+    const far = i === j ? Infinity : Math.hypot(o[0] - b[0], o[1] - b[1], o[2] - b[2]) - (o[5] + b[5]) / 2;
+    // (back to back, no one ever sees the two together)
+    const dx = o[0] - b[0], dz = o[2] - b[2], back = dz * b[3] - dx * b[4] < -1 && dx * o[4] - dz * o[3] < -1;
+    return back ? [] : far < 12 ? [[j, 2.5]] : far < 260 && b[7] !== BLADE ? [[j, (1 - far / 280) * big[j]]] : [];
+  }));
+  for (let sweep = 0; sweep < 2; sweep++) for (const i of order) {
+    const shape = boards[i][7], many = album.many[shape], first = album.first[shape], met = new Float64Array(many), same = new Float64Array(album.count), kin = new Float64Array(128);
+    for (let t = 0; t < TIMES; t++) {
+      same.fill(0); kin.fill(0);
+      for (const [j, w] of seen[i]) if (starts[j] >= 0) {
+        const s = boards[j][7], l = album.first[s] + ((starts[j] + gone[j][t]) % album.many[s]);
+        same[l] += w; kin[album.of[l]] += w;
+      }
+      for (let c = 0; c < many; c++) { const l = first + ((c + gone[i][t]) % many); met[c] += (same[l] * 0.7 + kin[album.of[l]] * 0.3) * (t < 2 ? 3 : 1); }
+    }
+    let mine = 0;
+    for (let k = 0; k < many; k++) { const c = (k + i * 3) % many; if (k === 0 || met[c] < met[mine] - 1e-9) mine = c; }
+    starts[i] = mine;
+  }
+  return starts;
+}
+
 export class Screens {
   readonly group = new THREE.Group();
   private readonly time = uniform(0).setGroup(renderGroup) as N;
@@ -63,30 +91,12 @@ export class Screens {
     const pic = texture(layers(new Uint8Array([9, 10, 13, 255]), 1, 1)) as N, wall = album === portraits, names = boards.map((b) => all.indexOf(b)); // their numbers in the world's own list
 
     const g = new THREE.InstancedBufferGeometry(), box = new THREE.BoxGeometry(1, 1, 1), n = boards.length, at = new Float32Array(n * 4), size = new Float32Array(n * 4), show = new Float32Array(n * 4);
-    const starts: number[] = [], large = (b: Board): number => b[5] * b[6], order = boards.map((_, i) => i).sort((i, j) => large(boards[j]) - large(boards[i]) || i - j), dealt: number[] = []; // the great ones first: they are seen from everywhere
-    for (const i of order) {
-      const b = boards[i];
-      // each begins with the picture that will meet its own likeness least on the boards round it, now and in the turns to come
-      const many = album.many[b[7]], shows = (j: number, start: number, turn: number): number => { const s = boards[j][7]; return album.of[album.first[s] + (start + (s === BLADE ? 0 : turn)) % album.many[s]]; };
-      const round: number[] = [], beyond: [number, number][] = []; // those beside it, and those one sees in the same look
-      for (const j of dealt) {
-        const far = Math.hypot(boards[j][0] - b[0], boards[j][1] - b[1], boards[j][2] - b[2]) - (boards[j][5] + b[5]) / 2;
-        if (far < 12) round.push(j); else if (far < 300 && b[7] !== BLADE) beyond.push([j, 0.5 * (1 - far / 300) * Math.min(1, 0.15 + large(boards[j]) / 60)]);
-      }
-      let mine = 0, least = Infinity;
-      for (let c = 0; c < many; c++) {
-        const start = (c + i * 3) % many;
-        let met = 0;
-        for (const j of round) for (let t = 0; t < 12; t++) for (const late of [0, 1, -1]) if (shows(i, start, t + 1) === shows(j, starts[j], t + 1 + late)) met += (late ? 0.6 : 1) * (t ? 1 : 4); // (they do not all turn over at the same moment)
-        for (const [j, near] of beyond) for (let t = 0; t < 4; t++) if (shows(i, start, t + 1) === shows(j, starts[j], t + 1)) met += near * (t ? 1 : 4);
-        if (met < least) { least = met; mine = start; }
-      }
-      starts[i] = mine;
-      dealt.push(i);
+    const starts = deal(boards, album);
+    boards.forEach((b, i) => {
       at.set([b[0], b[1], b[2], Math.atan2(b[4], b[3])], i * 4);
       size.set([b[5], b[6], wall ? 0.04 : b[7] === BLADE ? 0.22 : b[8] ? 0.16 : 0.45, b[7]], i * 4);
-      show.set([album.first[b[7]] + mine / 64, many, b[8], b[9] / 10000], i * 4);
-    }
+      show.set([album.first[b[7]] + starts[i] / 64, album.many[b[7]], b[8], b[9] / 10000], i * 4);
+    });
     g.setAttribute('position', box.attributes.position); g.setAttribute('normal', box.attributes.normal); g.setIndex(box.index);
     g.setAttribute('at', new THREE.InstancedBufferAttribute(at, 4)); g.setAttribute('size', new THREE.InstancedBufferAttribute(size, 4)); g.setAttribute('show', new THREE.InstancedBufferAttribute(show, 4));
     g.instanceCount = n;
