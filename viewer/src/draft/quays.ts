@@ -203,8 +203,11 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
         quad([at(i, back, top[i] + lift[i] + 0.03), e[0], e[1], at(j, back, top[j] + lift[j] + 0.03)], foot, STONE, cap, 0);
         continue;
       }
-      const in_ = [i, j].map((k) => { const g = at(k, 2, 0); return at(k, 2, Math.min(top[k], plot.ground(g[0], g[2])) + 0.012); });
+      // else they end in a line of their own, a finger above whatever lies behind them: two sheets that run through each other meet in waves
+      const in_ = [i, j].map((k) => { const g = at(k, 1.5, 0), y = plot.ground(g[0], g[2]); return at(k, 1.5, Math.min(Math.max(top[k] + lift[k] + 0.03, y + 0.075), y + 0.16)); });
       quad([at(i, back, top[i] + lift[i] + 0.03), in_[0], in_[1], at(j, back, top[j] + lift[j] + 0.03)], foot, CONCRETE, cap, 0);
+      look = [w.n[i][0], 0, w.n[i][1]];
+      quad([in_[0], [in_[0][0], in_[0][1] - 0.3, in_[0][2]], [in_[1][0], in_[1][1] - 0.3, in_[1][2]], in_[1]], foot, CONCRETE, cap, 0);
     }
     for (const [i, k] of [[0, 1], [m - 1, m - 2]]) { const y = top[i] + lift[i] + (rail[i] && !over[i] ? 0.92 : 0); look = [w.p[i][0] - w.p[k][0], 0, w.p[i][1] - w.p[k][1]]; quad([at(i, -0.35, w.low[i] - 2.6), at(i, 0.55, w.low[i] - 2.6), at(i, 0.55, y), at(i, -0.35, y)], w.low[i], stuff, face, course); }
   }
