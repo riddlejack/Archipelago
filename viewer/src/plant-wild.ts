@@ -28,13 +28,18 @@ export function tussock(seed: number, leaf: C3, bloom: C3 | null, H: number): Gr
     g.group(0.25 + r() * 0.75, path[0]);
     g.strap(path, (t) => 0.0044 * (1 - t ** 3) + 0.0010, w, (t) => scale(c, k * (0.6 + 0.6 * t)), (t) => 0.3 + 0.7 * t);
   }
-  for (let i = 0; i < 16; i++) {
-    const a = i * GOLDEN + r(), q = Math.sqrt((i + 0.5) / 16), len = H * (1.02 + r() * 0.22), path = arch(flat(a), foot * q * 0.7, len, q * 0.42), c = scale(straw, 0.8 + r() * 0.4), wide = flat(a + 1.57 + (r() - 0.5));
+  for (let i = 0; i < 28; i++) {
+    const a = i * GOLDEN + r(), q = Math.sqrt((i + 0.5) / 28), len = H * (1.0 + r() * 0.26), path = arch(flat(a), foot * q * 0.7, len, q * 0.42), c = scale(straw, 0.8 + r() * 0.4), wide = flat(a + 1.57 + (r() - 0.5));
     g.group(0.10 + r() * 0.6, path[0]);
     g.strap(path.slice(0, 4), () => 0.0022, wide, () => scale(c, 0.8), () => -0.8);
     const e = path[3], b = path[2], ax = e.clone().sub(b).normalize().multiplyScalar(H * 0.30);
     g.group(0.05 + r() * 0.5, b);
-    g.card(e.clone().addScaledVector(ax, -0.72), ax, wide.clone().multiplyScalar(H * 0.10), PLUME, UP, c, 0.95, undefined, 0.8);
+    g.card(e.clone().addScaledVector(ax, -0.72), ax, wide.clone().multiplyScalar(H * 0.055), PLUME, UP, c, 0.95, undefined, 0.8);
+  }
+  for (let i = 0; i < 26; i++) { // last year's leaves hang round its foot, gone grey
+    const a = i * GOLDEN + r() * 0.6, len = H * (0.42 + r() * 0.34), d = flat(a), q = foot * (0.8 + r() * 0.5), path = [0, 0.4, 0.75, 1].map((t) => new V(d.x * (q + len * (0.75 * t)), Math.max(0.012, len * (0.62 * t - 0.72 * t * t)), d.z * (q + len * 0.75 * t))), k = 0.7 + r() * 0.5;
+    g.group(0.10 + r() * 0.8, path[0]);
+    g.strap(path, (t) => len * (0.14 + 0.30 * t - 0.10 * t * t), flat(a + 1.57 + (r() - 0.5) * 0.5), (t) => scale([.235, .205, .155], k * (0.55 + 0.45 * t)), (t) => 0.22 + 0.55 * t, TUFT);
   }
   return done(g, tops, scale(leaf, 0.85), r, H * 1.02);
 }
@@ -72,23 +77,23 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
     g.limb([neck, rib(0.35), rib(0.75)], [0.0036, 0.0026, 0.0014], 3, stalk, -0.6, SOLID);
     for (const t of [0, 0.4, 0.9]) tops.push({ p: rib(t), len: 0.16 });
     fronds.push({ neck, a, L });
-    const pairs = 8;
+    const pairs = 13; // (each a long narrow feather: as broad as a third of its length they were kites from five metres on)
     for (let j = 0; j < pairs; j++) for (const s of [-1, 1]) {
-      const t = 0.02 + (j / pairs) ** 0.88 * 0.90, at = rib(t), l = L * 0.62 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.10 + r() * 0.14, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
-      g.group((j / pairs) * 0.45 + i * 0.03, at);
+      const t = 0.02 + (j / pairs) ** 0.90 * 0.90, at = rib(t), l = L * 0.54 * (1 - t) ** 0.8 * (0.92 + r() * 0.16) + 0.02, fwd = 0.30 + t * 0.35, way = side.clone().multiplyScalar(s).addScaledVector(d, fwd).normalize(), droop = 0.16 + r() * 0.20, path = [0, 0.5, 1].map((u) => at.clone().addScaledVector(way, l * u).add(new V(0, l * (0.16 * u - (0.18 + droop) * u * u), 0))), wide = way.clone().cross(UP).addScaledVector(UP, (r() - 0.5) * 0.3).normalize();
+      g.group([0, 0.26, 0.12, 0.38][j % 4] + (j / pairs) * 0.08 + i * 0.025, at); // (as they go, every other pair goes first, and those that stay close up over the gap)
       const lit = 0.76 + 0.46 * r(), sky = Math.min(1, 0.16 + 0.95 * (at.y / H) ** 1.6) * (0.72 + 0.28 * r()); // the top of the stand takes the light, and what is under it is in the dark
-      g.strap(path, () => l * 0.27, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
+      g.strap(path, () => l * 0.135 + 0.006, wide, (u) => scale(c, lit * (0.74 + 0.36 * u)), (u) => sky * (0.6 + 0.4 * u), PINNA);
     }
     const e = rib(0.86), way = rib(1).sub(e).normalize();
     g.group(0.03 + i * 0.03, e);
-    g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.07), PINNA, UP, c, 0.95);
+    g.card(e, way.clone().multiplyScalar(L * 0.24), side.clone().multiplyScalar(L * 0.10), BRACKEN, UP, c, 0.95);
   }
   // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
   g.solid = true;
   for (const under of [false, true]) for (let i = 0; i < (under ? 11 : 20); i++) {
     const f = fronds[i % n], more = i >= n, a = more ? i * GOLDEN + r() : f.a, d = flat(a), side = flat(a + 1.57), low = under ? 0.55 : more ? 0.82 : 1, L = f.L * (under ? 1 : more ? 0.66 + r() * 0.24 : 1.0), foot = more || under ? f.neck.clone().add(new V(gauss(r) * 0.12, 0, gauss(r) * 0.12)).setY(f.neck.y * low) : f.neck, rise = (more ? 0.5 + r() * 0.5 : 0.45 + r() * 0.2);
     g.group(under ? -1 : -1.2, foot);
-    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.45).add(UP).normalize(), scale(leaf, under ? 0.42 + r() * 0.12 : 0.80 + r() * 0.42, (r() - 0.35) * 0.2), under ? 0.28 : 0.95, undefined, 0.7);
+    g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.45).add(UP).normalize(), scale(leaf, under ? 0.52 + r() * 0.14 : 0.80 + r() * 0.42, (r() - 0.35) * 0.2), under ? 0.46 : 0.95, undefined, 0.7);
   }
   g.group(-2, new V(0, 0.1 * H, 0));
   const w = 0.55 * H, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * w, 0, z * w, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));

@@ -28,7 +28,9 @@ KINDS = {
     "needles": ("forrest_ground_03", 1.30, .5, .018, .90, "a mat of pine needles", "pine conifer"),
     "moss-and-leaves": ("forest_leaves_02", 1.60, .55, .045, .92, "cushions of moss with leaves and twigs between", "moss wet boreal beech spruce"),
     "dark-mould": ("mud_forest", 1.50, .1, .022, .88, "black mould with few leaves and seedlings", "tropical rainforest wet"),
-    "loam": ("brown_mud_dry", 1.30, 0, .030, .95, "crumbled loam", "soil temperate"),
+    "loam": ("brown_mud_dry", 1.30, 0, .020, .95, "crumbled loam", "soil temperate"),
+    "steppe-earth": ("forrest_sand_01", 1.60, .2, .020, .95, "fine pale earth with dead needles, twigs and leaf crumbs in its hollows", "soil steppe sagebrush heath"),
+    "dust": ("dirt_floor", 1.70, .3, .010, .95, "fine dry earth trodden flat, with crumbs of leaf on it", "soil dry desert mediterranean savanna"),
     "dry-earth": ("dry_ground_rocks", 1.60, .3, .030, .95, "baked earth, finely cracked, with chips of stone", "soil dry steppe desert mediterranean"),
     "cracked-clay": ("mud_cracked_dry_03", 1.50, 0, .024, .92, "a dried pan, split into plates", "clay pan desert"),
     "red-earth": ("red_dirt_mud_01", 1.50, 0, .018, .94, "red earth and grit", "laterite tropical savanna australia"),
@@ -105,10 +107,11 @@ def even(a: np.ndarray, sigma: float, share: float) -> np.ndarray:
 USUAL = {
     "leaf-litter": (.150, .092, .052), "leaf-mould": (.142, .096, .058), "pale-leaves": (.17, .118, .063), "winter-leaves": (.122, .087, .061),
     "laurel-litter": (.082, .060, .034), "needles": (.165, .108, .066), "moss-and-leaves": (.115, .108, .042), "dark-mould": (.045, .032, .019),
-    "loam": (.150, .108, .068), "dry-earth": (.25, .185, .122), "cracked-clay": (.42, .32, .215), "red-earth": (.25, .115, .055),
+    "loam": (.150, .108, .068), "steppe-earth": (.225, .162, .108), "dust": (.30, .205, .125), "dry-earth": (.25, .185, .122), "cracked-clay": (.42, .32, .215), "red-earth": (.25, .115, .055),
     "dark-grit": (.085, .072, .054), "tilth": (.105, .069, .043), "turf": (.120, .135, .050), "thin-turf": (.110, .102, .045), "straw": (.27, .212, .132),
 }
-CALM = {"leaf-mould": .3, "leaf-litter": .25, "moss-and-leaves": .15}  # share of the difference in hue between leaf and leaf taken out
+CALM = {"leaf-mould": .3, "leaf-litter": .25, "moss-and-leaves": .15, "dry-earth": .6, "loam": .3}  # share of the difference in hue between leaf and leaf taken out
+SOFT = {"loam": .55, "dry-earth": .65}  # share of the difference between light and dark that is kept, where a scan of dug or rained-on ground is all black gaps and white chips
 
 
 def bake(cache: Path, ident: str) -> dict:
@@ -124,10 +127,11 @@ def bake(cache: Path, ident: str) -> dict:
     c /= c.mean((0, 1))
     grey = c @ np.array([.25, .65, .10], np.float32)
     c += (grey[..., None] - c) * CALM.get(ident, 0)
+    c *= (np.maximum(grey, .02) ** (SOFT.get(ident, 1) - 1))[..., None]
     c /= c.mean((0, 1))
     t = p["tilt"] * 2 - 1
     up = np.maximum(t[..., 2], .2)
-    along, rise = -t[..., 0] / up, -t[..., 1] / up  # along the picture and up it
+    along, rise = (-t[..., q] / up * SOFT.get(ident, 1) for q in (0, 1))  # along the picture and up it
     # as deep as makes the height's slopes those of the other picture
     h = even(p["height"], N / 7, .7)
     px = metres / N

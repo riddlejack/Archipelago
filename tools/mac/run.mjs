@@ -60,7 +60,7 @@ function witness() {
   let heard = performance.now();
   bell.port1.onmessage = () => {
     const t = performance.now(), ms = t - heard;
-    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__whose ? Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 20).sort((x, y) => y[2] - x[2]).slice(0, 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
+    if (ms > STOP && stops.length < 90) stops.push({ at: Math.round(heard), ms: Math.round(ms), who: window.__stops ? Object.entries(did).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 20).sort((x, y) => y[2] - x[2]).slice(0, 6).map((q) => q.join(' ')) : undefined, card: Object.entries(spent).map(([k, [n, ms]]) => [k, n, Math.round(ms)]).filter((q) => q[2] > 9).sort((x, y) => y[2] - x[2]).slice(0, 5).map((q) => q.join(' ')) });
     for (const k in spent) delete spent[k];
     for (const k in did) delete did[k];
     heard = t;
@@ -69,7 +69,7 @@ function witness() {
   bell.port2.postMessage(0);
   // And which part of the page itself was at work: for an engine that has no profiler to ask. The app says when it is there (App.meet), and then what each
   // of its parts does is timed, without what it has others do; parts that come later are found a moment after they do.
-  if (window.__whose) {
+  if (window.__stops) {
     const met = new WeakSet(), up = [];
     const time = (o, k, name) => {
       let calls = 0, took = 0;
@@ -118,6 +118,17 @@ function witness() {
     };
   };
   const kept = (what, n, it) => { w[what] += n; w.most = Math.max(w.most, w.textures + w.buffers); const f = it.destroy; it.destroy = function () { if (f) { w[what] -= n; n = 0; } return f?.call(this); }; };
+  // How long each pipeline was in the making. An engine that makes them one after the other hands them back so: then the time since the one before says what each took.
+  const code = new WeakMap(), pipes = (w.pipes = []), mod = D.createShaderModule;
+  D.createShaderModule = function (d) { const m = mod.call(this, d); code.set(m, d.code.length); return m; };
+  for (const k of ['createRenderPipelineAsync', 'createComputePipelineAsync']) {
+    const f = D[k];
+    if (f) D[k] = function (d) {
+      const asked = performance.now(), p = f.call(this, d);
+      p.then(() => pipes.push([d.label || k, Math.round(asked), Math.round(performance.now()), code.get(d.vertex?.module) ?? 0, code.get(d.fragment?.module ?? d.compute?.module) ?? 0]), () => {});
+      return p;
+    };
+  }
   wrap(D, 'createTexture', (d) => `${d.label ?? ''} ${JSON.stringify(d.size)} ${d.format} ${d.mipLevelCount ?? 1}`, (t, d) => kept('textures', room(d), t));
   wrap(D, 'createBuffer', (d) => (d.size > 1e6 ? `${d.label ?? ''} ${d.size}` : ''), (b, d) => kept('buffers', d.size, b));
   for (const k of ['createRenderPipeline', 'createRenderPipelineAsync', 'createComputePipeline', 'createComputePipelineAsync']) wrap(D, k, (d) => d.label ?? '');
@@ -170,7 +181,7 @@ async function open(url, seen, view, engine = 'chrome', busy = false) {
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 500)));
   page.on('console', (m) => { if (m.type() === 'error' || (m.type() === 'warning' && /WebGPU|GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 500)); });
   page.on('crash', () => trouble.push('the page died'));
-  if (busy) await page.addInitScript(() => { window.__whose = true; });
+  if (busy) await page.addInitScript(() => { window.__stops = true; });
   await page.addInitScript(witness);
   await page.goto(url, { waitUntil: 'commit' });
   return { browser, page, trouble };
@@ -416,18 +427,21 @@ async function visit(place, engine) {
       if (sec(t0) > 180) throw new Error(`not there after three minutes; the page says: ${(await within(20, page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '))).catch(() => '')).slice(0, 400)}`);
       await new Promise((ok) => setTimeout(ok, 200));
     }
-    const there = sec(t0), stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null);
+    const there = sec(t0), stops = await within(20, frame.evaluate(() => window.__card?.stops?.slice())).catch(() => null), pipes = place.stops ? await within(20, frame.evaluate(() => window.__card?.pipes?.slice())).catch(() => null) : undefined;
     const busy = await whose(browser, page, engine, place.whose);
     if (cdp) profile = busiest((await within(60, cdp.send('Profiler.stop'))).profile);
     await page.evaluate(() => { window.photocopyStage.asking = true; }); // the place next door is not begun meanwhile
     log(`${place.name} in ${engine}: open after ${opened} s, there after ${there} s`);
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
-    return { opened, there, stops, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
+    return { opened, there, stops, pipes, profile, busy, ...(await within(420, frame.evaluate(clock, { parts: !!place.parts, tries: place.tries }))), steps, trouble };
   } catch (e) {
-    const stops = [];
-    for (const f of page.frames()) stops.push(...(await within(20, f.evaluate(() => window.__card?.stops?.slice())).catch(() => null) ?? []));
-    return { failed: String(e).slice(0, 700), stops, steps, trouble };
+    const stops = [], pipes = [];
+    for (const f of page.frames()) {
+      const c = await within(20, f.evaluate(() => [window.__card?.stops?.slice(), window.__card?.pipes?.slice()])).catch(() => null);
+      stops.push(...(c?.[0] ?? [])); if (place.stops) pipes.push(...(c?.[1] ?? []));
+    }
+    return { failed: String(e).slice(0, 700), stops, pipes, steps, trouble };
   } finally { await within(20, browser.close()).catch(() => {}); }
 }
 
