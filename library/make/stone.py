@@ -319,11 +319,22 @@ kind("granite", "granite and its kin", ["granit", "granodiorit", "tonalit", "mon
     skin=(rock(scan, "dry_riverbed_rock", res="8k", cut=(SKIN, .345, .38), grey=.9), 1, crystals),
 ), True)
 
+def broken(r: Rock, shape):
+    """Soft limestone as it breaks by the sea: thin leaves and pits along its beds, what is left of its grey skin, and dirt in the hollows."""
+    dull(r)
+    quiet(r, shape, 1.3)
+    beds(r, .3, .03, spread=.8, slot=.05, fine=.12, tint=.09)
+    pits(r, .03, .008, .006, .16)
+    crust(r, .3, .004, .6)
+    grime(r, .22)
+
+
 kind("limestone", "soft pale limestone and marl", ["limestone", "calcarenit", "marl", "coquina", "grainstone", "packstone", "wackestone", "bioclastic", "carbonate", "travertin", "calcareous"], (.47, .33, .185), .93, dict(
     wall=(rock(flattened, "coastal_cliff_02", 5.4, (10.5, 1.2), res="8k", grey=.5), 1.7, lambda r: (quiet(r, .6, .45), beds(r, .9, .45, slot=.07, fine=.03, tint=.14))),
     other=(rock(flattened, "coastal_cliff_01", 6.5, (5, .8), res="8k", grey=.5), None, lambda r: (quiet(r, .6, .45), beds(r, 1.1, .45, slot=.07, fine=.03, tint=.14))),
-    # (it breaks in facets a hand to an arm across, with lumps and dry joints between: an even skin with thin lines in it was plaster)
-    block=(rock(scan, "rock_face_04", grey=.4), 1.1, lambda r: (dull(r), quiet(r, 1.8, 1.4), beds(r, .3, .03, spread=.8, slot=.05, fine=.12, tint=.09), pits(r, .03, .008, .006, .16), crust(r, .3, .004, .6), grime(r, .22))),
+    # (it flakes and breaks in facets a hand to an arm across, along its beds and up its joints: an even skin with thin lines in it was plaster)
+    block=(rock(scan, "rock_face_03", grey=.6), .9, lambda r: broken(r, 1.5)),
+    again=(rock(scan, "rock_face", grey=.5), None, lambda r: broken(r, 1.6)),
     skin=(rock(scan, "rock_2", res="8k", cut=(SKIN, .55, .55), grey=.3), 1, lambda r: (quiet(r, 1, .5), grime(r, .10, (.0015, .006)))),
 ))
 
@@ -339,6 +350,7 @@ kind("sandstone", "sandstone", ["sandstone", "arenit", "arkos", "quartzit", "gre
     wall=(rock(scan, "marble_cliff_03", grey=.3), 1.6, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
     other=(rock(scan, "marble_cliff_03", turn=2, grey=.3), None, lambda r: (quiet(r, .75, .8), beds(r, .9, .42, slot=.015, fine=.05, tint=.2, dark=.4))),
     block=(rock(scan, "cliff_side", grey=.3), 1, plain),
+    again=(rock(scan, "dark_rock_02", grey=.6), None, lambda r: (over(r, rock(scan, "cliff_side", turn=2, grey=.3), .25, .9), beds(r, .24, .02, spread=.8, slot=.03, fine=.10, tint=.12), grime(r, .12))),
     skin=(rock(scan, "sandstone_cracks", res="8k", cut=(SKIN, .3, .3), grey=.3), 1, lambda r: beds(r, .03, .002, slot=.0, fine=.12, tint=.14)),
 ))
 
@@ -393,16 +405,19 @@ kind("chalk", "chalk", ["chalk", "diatomit"], (.70, .68, .62), .97, dict(
 ))
 
 
+SECOND = dict(other="wall", again="block")  # a size may have two squares, laid by turns, so that nothing in it comes round in a row
+
+
 def grow(name: str, size: str) -> Rock:
     source, scale, touch = KINDS[name]["sizes"][size]
     got = source()
-    if scale is None:  # as wide as the first
-        first, by, _ = KINDS[name]["sizes"]["wall"]
+    if scale is None:  # as wide as the one it takes turns with
+        first, by, _ = KINDS[name]["sizes"][SECOND[size]]
         scale = first()[4]["metres"] * by / got[4]["metres"]
     r = Rock(got, scale, sum(map(ord, name + size)) * 7, source.name)
     r.shallow(r.metres * .02)
     touch(r)
-    if size in ("skin", "block"):
+    if size in ("skin", "block", "again"):
         nowhere(r, 1.2 if size == "skin" else 2.0)
     r.col = np.clip(r.col, .03, 3.9)
     return r
@@ -446,7 +461,7 @@ def bake(name: str):
     for size in k["sizes"]:
         r = grow(name, size)
         stains.append([])
-        z = sizes[0] if size == "other" else None
+        z = sizes[-1] if size in SECOND else None
         span = z and (-z["level"] * z["depth"], (1 - z["level"]) * z["depth"])
         colour, relief, depth, level = pack(r.s, r.h, r.col * c(*k["colour"]), k["colour"], r.tilt, plain=PLAIN, stain=stains[-1], span=span)
         files = dict(colour=f"{name}-{size}.webp", relief=f"{name}-{size}-relief.webp")

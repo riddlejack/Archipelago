@@ -118,15 +118,19 @@
      }
     },
     {
-     "metres": 2.2,
-     "of": "Poly Haven, rock_face_04",
-     "depth": 0.0709,
-     "level": 0.5175,
+     "metres": 2.43,
+     "of": "Poly Haven, rock_face_03, rock_face",
+     "depth": 0.0909,
+     "level": 0.6029,
      "files": {
       "colour": "limestone-block.webp",
       "relief": "limestone-block-relief.webp"
      },
-     "bytes": 916954
+     "bytes": 1710364,
+     "other": {
+      "colour": "limestone-again.webp",
+      "relief": "limestone-again-relief.webp"
+     }
     },
     {
      "metres": 0.32,
@@ -260,14 +264,18 @@
     },
     {
      "metres": 1.83,
-     "of": "Poly Haven, cliff_side",
+     "of": "Poly Haven, cliff_side, dark_rock_02",
      "depth": 0.0404,
      "level": 0.4335,
      "files": {
       "colour": "sandstone-block.webp",
       "relief": "sandstone-block-relief.webp"
      },
-     "bytes": 636226
+     "bytes": 1063292,
+     "other": {
+      "colour": "sandstone-again.webp",
+      "relief": "sandstone-again-relief.webp"
+     }
     },
     {
      "metres": 0.32,
