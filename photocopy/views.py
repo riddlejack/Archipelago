@@ -375,8 +375,8 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
     for f, c, h in zip(near, mid, tall):
         asked = f.geom.distance(Point(0, 0)) < 12
         grand = f.props.get("class") in SIGHTS
-        if asked and f.name and not grand and f.geom.area > 150 and any(f.geom.distance(p) < 12 for p in listed):  # the Potala is on the map as an outline with a name, and nothing more
-            grand, h = True, max(h, _above(w, f.geom))
+        if asked and f.name and f.geom.area > 150:  # the Potala is on the map as an outline with a name and nothing more, Notre-Dame as ten metres high
+            grand, h = grand or any(f.geom.distance(p) < 12 for p in listed), max(h, _above(w, f.geom))
         if not f.name or h < (18 if grand else 40) or np.hypot(*c) > 2.5 * reach:
             continue
         others = np.sort(tall[(np.hypot(*(mid - c).T) < 500) & (tall < h)])
