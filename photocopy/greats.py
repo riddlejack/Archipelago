@@ -1684,7 +1684,7 @@ def tower_bridge(M, b, where, rng):
         with wearing(M, BLANK=stone, TRIM=pale):
             foot = water - at.y + 1.2 if water > -1e3 else low + 1
             loft(M, at, nose(10.95, W + 11.3), low, nose(10.8, W + 11.15), foot, BLANK, top=TRIM)
-            loft(M, at, nose(10.65, W + 11.0), foot, nose(10.65, W + 11.0), -1.9, BLANK)
+            loft(M, at, nose(10.65, W + 11.0), foot, nose(10.65, W + 11.0), -1.2, BLANK)
             for h in (-2.05, -1.62, -1.2):  # three thin mouldings
                 ledge(M, at, nose(10.65, W + 11.0), h - .16, h, .13)
             if water > -1e3:  # up and down the river a cutwater stands before its foot, upright, with a sloping head

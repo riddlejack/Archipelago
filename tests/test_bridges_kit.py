@@ -262,6 +262,19 @@ def test_the_river_arch_has_its_castings_on_the_river_side_only():
         assert (across > 5).any() and (across < -5).any() and (np.abs(across) > 5.8).all()
 
 
+def test_tower_bridges_piers_have_no_slit():
+    """From the river's bed to the road, the pier's round nose is stone at every height."""
+    b = bridge(L=244.0, half=9.0, **facts("tower bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    greats.tower_bridge(M, b, "britain", np.random.default_rng(1))
+    at = greats.Place(b, .385 * 244.0)
+    T = np.array(M.P, float)[np.array(M.T)] - at(0, 0, 0)
+    across, along, up = T @ np.array([at.n[0], 0, at.n[1]]), T @ np.array([at.d[0], 0, at.d[1]]), T[:, :, 1]
+    nose = (across.min(1) > 9 + 15) & (np.abs(along).max(1) < 9)
+    for h in np.arange(-4.9, -.4, .1):
+        assert ((up[nose].min(1) <= h) & (up[nose].max(1) >= h)).any(), h
+
+
 def test_brooklyns_slots_have_ropes_in_them():
     """Every slot cut into the boards round a tower has a rope through it."""
     b = bridge(**facts("brooklyn bridge"))
