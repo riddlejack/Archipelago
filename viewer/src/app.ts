@@ -38,6 +38,7 @@ import { Trimmings } from './trimmings';
 import { Rooftops } from './rooftops';
 import { makeFinish, type Finish } from './finish';
 import { nearLamps } from './glint';
+import { sparing } from './lets';
 import { slim } from './slim';
 import { Horizon } from './horizon';
 import { Roofs } from './roofs';
@@ -45,6 +46,7 @@ import { SideBySide } from './side-by-side';
 import { Shutter } from './shutter';
 import { Snow } from './snow';
 import { Hollow } from './hollow';
+import { Governor } from './govern';
 import { Scars } from './scar';
 import { Sticks } from './sticks';
 import type { KeptSunShadow } from './kept-shadow';
@@ -108,6 +110,7 @@ export class App {
   private readonly was = { at: new THREE.Vector3(1e9, 0, 0), turn: new THREE.Quaternion(), marked: new WeakSet<object>(), frames: 0 };
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
+  private governor: Governor | null = null;
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -131,6 +134,7 @@ export class App {
     dropColours(this.renderer);
     sendOnce(this.renderer);
     slim(this.renderer);
+    sparing(this.renderer);
     onlySeen(this.renderer, (c) => (c === this.camera && this.terrain.hiding ? this.terrain.horizon : null));
     const kept = () => (this.sky.sun as { kept?: KeptSunShadow }).kept;
     this.shaders = new SideBySide(this.renderer, this.scene, () => { kept()?.forget(); this.hollow?.forget(); this.temporal?.reset(); }, () => { kept()?.stale(); this.hollow?.again(); });
@@ -393,6 +397,13 @@ export class App {
   }
 
   private govern(dt: number): void {
+    const lo = this.temporal ? 0.4 : 0.55, hi = Math.min(devicePixelRatio, 2), old = this.q.get('govern') === 'down', set = Number(this.q.get('pixels'));
+    if (set) { if (this.ratio !== set) { this.ratio = set; this.resize(); } return; }
+    if (!old) {
+      const g = (this.governor ??= new Governor(this.ratio, lo, hi));
+      if (g.frame(dt)) { this.ratio = g.ratio; this.resize(); }
+      return;
+    }
     const s = this.slow;
     if (dt > 0.25) return;
     s.t += dt; s.n++;
@@ -400,7 +411,6 @@ export class App {
     const ms = (s.t / s.n) * 1000;
     s.t = s.n = 0;
     if (s.wait > 0) s.wait--;
-    const lo = this.temporal ? 0.4 : 0.55, hi = Math.min(devicePixelRatio, 2);
     if (ms > 21 && this.ratio > lo) { s.top = this.ratio; this.ratio = Math.max(lo, this.ratio * Math.max(0.72, Math.sqrt(17 / ms))); s.wait = 14; this.resize(); }
     else if (ms < 17.6 && s.wait === 0 && this.ratio < Math.min(hi, s.top * 0.97)) { this.ratio = Math.min(hi, this.ratio * 1.08); s.wait = 3; this.resize(); }
   }
