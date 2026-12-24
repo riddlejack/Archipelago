@@ -54,7 +54,7 @@ class Blocks:
         h = 0 if level is not None else float(np.hypot(b[0], b[2]))
         a = np.array((-b[2] / h, 0, b[0] / h) if h else (.83, 0, .56))
         self.level, self.axes = level is not None, (a, np.cross(b, a) if h else np.array((-a[2], 0, a[0])), b)
-        self.size = (20, 20, 8) if self.level else (13, 17, 4.6) if lie is not None else (15, 19, 8.5)
+        self.size = (20, 20, 8) if self.level else (9, 40, 4.6) if lie is not None else (15, 19, 8.5)
 
     def at(self, p: np.ndarray):
         """The block each point is in, metres to its nearest side, the one across that, and the beds the two are of."""

@@ -1,6 +1,8 @@
 """The kits behind the website's drafts: where one is made, and which one a spot is given."""
 import json
 
+import numpy as np
+
 from photocopy import kits, library
 
 
@@ -93,3 +95,21 @@ def test_an_old_town_has_its_houses_and_a_kit():
             assert home.name == q.name and all(n in facades.FAMILIES for n, _ in (*home.low, *home.high)), q.kit
         else:
             assert q.kit in {p[0] for p in kits.places()} or q.kit in ("tz-zanzibar", "it-burano"), q.kit
+
+
+def test_halves_are_made_once_and_only_of_large_pictures(tmp_path):
+    from PIL import Image
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    rng = np.random.default_rng(1)
+    Image.fromarray(rng.integers(0, 255, (512, 256, 3), np.uint8)).save(lib / "stone_a.webp", quality=95)
+    Image.new("RGB", (64, 64)).save(lib / "brush_b.webp")
+    assert kits.halves(tmp_path) == {"whole": ["brush_b.webp"]}
+    small = tmp_path / "half" / "stone_a.webp"
+    assert Image.open(small).size == (128, 256)
+    made = small.stat().st_mtime_ns
+    (lib / "brush_b.webp").unlink()
+    assert kits.halves(tmp_path) == {"whole": []} and small.stat().st_mtime_ns == made
+    (lib / "stone_a.webp").unlink()
+    kits.halves(tmp_path)
+    assert not small.exists()
