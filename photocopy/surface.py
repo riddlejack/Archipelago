@@ -100,7 +100,7 @@ def patchy(w) -> dict | None:
     rock = np.mean(bare, 0) if bare else ALBEDO[ROCK]
     grey = float(rock @ np.array([.3, .6, .1]))
     rock = (rock / max(grey, 1e-3) * .5 + .5) * np.clip(grey, .07, .17)  # (never as dark as a shadow, nor as green as what grows about it)
-    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.36)
+    return dict(low=round(min(low) - 120, 1), bare=[round(float(v), 4) for v in rock], white=[round(float(v), 4) for v in ALBEDO[SNOW]], full=.25)
 
 
 def width_of(seg) -> float:
