@@ -1438,6 +1438,43 @@ def _squares(w: World):
         w.note("squares", "inferred", "Overture Maps", f"{done} squares and playing fields laid level: the survey here is too coarse to show them so")
 
 
+def _courts(w: World):
+    """A paved court between walls is laid level. A survey from the air sees little of its floor, and what it takes for floor at the foot of a tower is
+    half wall: Neuschwanstein's lower court lay there as a heap of gravel 8 m high."""
+    g, h = w.grids[0], w.ground[0]
+    if w.data["scans"][0] is not None or g.cell > 1.5:
+        return
+    paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type == "Polygon" and 150 < f.geom.area < 4000]
+    walls = [f.geom for f in w.data["near"].get("building", []) if f.geom.area > 60 and (f.props.get("height") or 9) > 5]
+    if not paved or not walls:
+        return
+    tree, done = shapely.STRtree(walls), 0
+    x, z = g.centres()
+    for q in paved:
+        near = tree.geometries[tree.query(q, predicate="dwithin", distance=4)]
+        if not len(near) or q.exterior.intersection(shapely.union_all(near).buffer(4)).length < .45 * q.exterior.length:
+            continue
+        a, b = (slice(max(int((lo - c + g.half) / g.cell) - 8, 0), int((hi - c + g.half) / g.cell) + 8) for lo, hi, c in ((q.bounds[0], q.bounds[2], g.cx), (q.bounds[1], q.bounds[3], g.cz)))
+        X, Z, y = x[b, a], z[b, a], h[b, a]
+        on = shapely.contains_xy(q, X, Z)
+        floor = on & ~shapely.contains_xy(shapely.union_all(near).buffer(2), X, Z)
+        if floor.sum() < 60 or np.ptp(np.percentile(y[floor], (5, 95))) < 1.5:
+            continue
+        A, keep = np.column_stack([X[floor] - q.centroid.x, Z[floor] - q.centroid.y, np.ones(floor.sum())]), np.ones(floor.sum(), bool)
+        for _ in range(12):  # the floor is what most of it agrees on
+            k = np.linalg.lstsq(A[keep], y[floor][keep], rcond=None)[0]
+            off = np.abs(A @ k - y[floor])
+            keep = off <= max(np.quantile(off, .6), .15)
+        k[:2] *= min(1, .1 / max(math.hypot(k[0], k[1]), 1e-6))
+        k[2] = np.median(y[floor][keep] - A[keep][:, :2] @ k[:2])
+        flat = k[0] * (X - q.centroid.x) + k[1] * (Z - q.centroid.y) + k[2]
+        t = np.clip(1 - ndimage.distance_transform_edt(~on) * g.cell / 4, 0, 1)
+        h[b, a] = (y * (1 - t) + (flat + np.clip(y - flat, -.15, .15)) * t).astype(h.dtype)
+        done += 1
+    if done:
+        w.note("courts", "inferred", "Overture Maps", f"{done} paved courts between walls laid level")
+
+
 def _houses_off(w: World):
     """A survey from orbit saw a town's roofs and not its streets, thirty metres at a time. What it saw on the average over a quarter is the ground
     and the houses spread out over it, and how much house there is the map and the pictures say: the rest is ground. Only where the quarter
@@ -1612,6 +1649,7 @@ def build(w: World, log=None) -> World:
     if lumps:
         w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
+    _courts(w)
     things.lands(w)
     shelf.cut(w)
     falls.plunge(w)

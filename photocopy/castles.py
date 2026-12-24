@@ -47,6 +47,7 @@ def mark(w, raw) -> int:
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
     next_ = [b[a == k] for k in range(len(near))]
     free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
+    paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type.endswith("Polygon")]
     done, n = set(), 0
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
@@ -68,6 +69,9 @@ def mark(w, raw) -> int:
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
             if p.get("parts"):
                 p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
+            if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
+                p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
+                p.pop("roof_color", None)
             raw[near[k]] = (p, *rest)
             n += 1
     if n:
