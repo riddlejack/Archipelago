@@ -31,7 +31,7 @@ export function door(url: string, at: number): (go: number) => string {
 
 /** A piece of a file. `later`: what else is asked for of the same store comes before it.
  *  A PIECE CAN COME SHORT, and nothing says so: the street plan and the draft ask for the same tiles at the same time, Chrome's own store then fetches only what
- *  it lacks, up to the next 4096 bytes, and now and then hands over that much and no more (seen in 11 of 24 openings of Soho; the draft ended there, with "Failed to
+ *  it lacks, up to the next 4096 bytes, and now and then hands over that much and no more (seen in 11 of 24 openings of Soho with the far files served from the same computer, in none of 24 over a real line; the draft ended there, with "Failed to
  *  fetch", for that is what a cut gzip is called). So its length is looked at, and a short one is fetched once more past that store. A file that is itself shorter
  *  than what was asked for comes short twice, and is taken as it is. */
 export async function piece(url: string, at: number, size: number, signal?: AbortSignal, later = false): Promise<ArrayBuffer> {
