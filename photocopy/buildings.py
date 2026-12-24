@@ -1884,7 +1884,7 @@ def raise_all(w, log) -> None:
             laser, height = None, 4.0  # what was measured is the tree over a hut
         if where == "cyclades" and not what and not laser and height and height > 7.5 and not p.get("num_floors"):
             height = 3.2 + (seed % 5) * .9  # nobody builds higher there: the drop to the ground below was taken for a wall
-        guess = height or ((p.get("num_floors") or 0) * 3.15 + 0.6 if p.get("num_floors") else None) or (p.get("likely") if not laser else None)
+        guess = height or ((p.get("num_floors") or 0) * 3.15 + 0.6 if p.get("num_floors") else None)
         seen = p.get("seen_height") if guess is None and not what else None  # measured from space, good to about a floor
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:

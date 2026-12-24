@@ -23,8 +23,6 @@ WINGS = {"entertainment", "military"}
 LIMESTONE = "#ddd8cb"
 WHITE = {"#ffffff", "#fff", "white", LIMESTONE}
 FAR = 200.0  # metres from the name
-CENTRAL = {"AT", "CH", "CZ", "DE", "HU", "SI", "SK"}  # their strongholds were made over for guns: plain parapets, roofs on the towers
-LIMED = {"AT", "CZ", "HU", "SI", "SK"}  # and whitewashed from end to end
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
 
@@ -33,19 +31,6 @@ GUNS = re.compile(r"^\s*(old |castillo |citadel )?(fort|fortress)\b", re.I)  # i
 
 def _called(name: str, cc: str) -> bool:
     return bool(NAME.search(name) or cc in ("DE", "AT", "CH", "IT", "LU") and BURG.match(name))
-
-
-def _fortified(w, cc: str) -> tuple[list, list]:
-    """The grounds that the map gives a castle's name, and the walls round about: Salzburg's fortress is no more than a point, a patch of ground and some walls."""
-    grounds = [f.geom for k in ("land_use", "land") for f in w.data["near"].get(k, []) if f.geom.geom_type.endswith("Polygon") and 1500 < f.geom.area < 2e5 and _called(f.name or "", cc)]
-    return grounds, [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
-
-
-def _likely(p: dict, g, most: float) -> float:
-    """How high a castle's building stands of which nobody told it: the great house over its wings, the towers over both."""
-    if g.area < 320 and TOWER.search(p.get("name") or ""):
-        return min(22.0, 5.5 * math.sqrt(g.area))
-    return 18.0 if g.area > .8 * most and most > 500 else 11.5 if g.area > 220 else 8.5 if g.area > 60 else 5.0
 
 
 def _towered(p: dict, g) -> bool:
@@ -64,11 +49,6 @@ def mark(w, raw) -> int:
     seeds += [raw[i][1] for i in near if raw[i][0].get("class") == "castle"]
     if not seeds:
         return 0
-    cc = w.place.get("cc") or ""
-    grounds, walls = _fortified(w, cc)
-    strong = lambda s: any(q.distance(s) < 5 for q in grounds) and sum(q.intersection(s.buffer(150)).length for q in walls) > 150
-    sure += [s for s in seeds if s.geom_type == "Point" and not any(s is q for q in sure) and strong(s)]
-    seeds = [*sure, *(s for s in seeds if not any(s is q for q in sure))]
     G = np.array([raw[i][1] for i in near], object)
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
     next_ = [b[a == k] for k in range(len(near))]
@@ -92,25 +72,15 @@ def mark(w, raw) -> int:
                     ward.add(int(k))
                     todo.append(int(k))
         # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
-        within = [q for q in grounds if q.distance(s) < 5] if known else []
-        for q in within:  # all that stands on ground called the fortress is the fortress's
-            ward |= {int(k) for k in tree.query(q, predicate="intersects") if free[k] and k not in done and q.contains(G[k].centroid)}
-        if len(ward) > (150 if within else 60) or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
+        if len(ward) > 60 or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
         if known and len(ward) > 3:  # nobody has a town house inside a fortress: what stands among its ranges and is called nothing else is the garrison's
             court = shapely.concave_hull(shapely.union_all([G[k] for k in ward]), ratio=.5)
             ward |= {int(k) for k in tree.query(court, predicate="intersects") if free[k] and k not in done and G[k].area > 60 and raw[near[k]][0].get("name") is None and court.contains(G[k].centroid)}
         done |= ward
         coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
-        if within and not coat.get("facade_color"):
-            coat |= {"facade_color": "#ddd6c6", "facade_material": "plaster"} if cc in LIMED else {"facade_color": ("#c4b89f", "#b9ae98", "#c9bea6")[int(abs(s.x + s.y)) % 3], "facade_material": "stone"}
-        most = max(G[k].area for k in ward)
         for k in ward:
             p, *rest = raw[near[k]]
-            if within:
-                p = {**p, "stone": coat["facade_color"]}
-                if not (p.get("height") or p.get("num_floors") or p.get("parts")):
-                    p["likely"] = _likely(p, G[k], most)
             p = _capped(_slated(_clad({**p, "castle": True}, coat)), G[k])
             if not p.get("parts") and (p.get("height") or 0) > max(25, 6 * math.sqrt(G[k].area)):  # that is how high it stands over the sea, not over its rock
                 p["height"] = round(6 * math.sqrt(G[k].area), 1)
