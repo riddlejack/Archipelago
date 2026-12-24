@@ -6,6 +6,7 @@
 // A material says what it is by `userData.snow`: 'open' (land), 'paved', 'road', 'twigs', or false for what no snow stays on (people, water,
 // glass, screens). Nothing said is 'things': roofs, cars, walls, rocks.
 // `userData.flat`: lies in a street like the cover of a drain, and is not seen once it is under snow.
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { Fn, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, dot, float, floor, fract, int, ivec2, length, max, mix, normalView, normalWorld, normalize, oneMinus, positionGeometry, positionWorld, property, renderGroup, sin, smoothstep, step, texture, textureLoad, uniform, varying, vec2, vec3, vec4 } from './nodes';
@@ -215,7 +216,7 @@ export class Snow {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     g.setAttribute('flake', new THREE.InstancedBufferAttribute(at, 4));
     g.instanceCount = n;
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide });
+    const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide }));
     const f = attribute('flake', 'vec4') as N, box = f.w, h = fract(sin(f.x.mul(91.7).add(f.y.mul(37.1))).mul(4375.8)).toVar(), corner = positionGeometry.xy;
     const vA = varying(float(0), 'vFlakeA') as N, vP = varying(vec3(0), 'vFlakeP') as N, vC = varying(vec2(0), 'vFlakeC') as N;
     m.vertexNode = Fn(() => {

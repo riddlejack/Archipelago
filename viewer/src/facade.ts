@@ -7,7 +7,7 @@ import {
   smoothstep, sqrt, step, texture, textureLoad, transformNormalToView, varying, vec2, vec3, vec4,
 } from './nodes';
 import { solid, stands } from './casters';
-import { madeOf } from './houses-seen';
+import { madeOf, type Stretch } from './houses-seen';
 import { FOR_KEPT, FOR_LIVE, type SunMaps } from './sun-maps';
 import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
@@ -131,8 +131,10 @@ export class Buildings {
       if (list.length < 2 && k < 9000 || Math.hypot(box.getCenter(new THREE.Vector3()).x, box.getCenter(new THREE.Vector3()).z) > 1200) near.add(caster(g, mat, FOR_LIVE));
       else {
         const parts = finer(g, P3, index, list.map((i) => S.subarray(i * T, i * T + T)));
-        for (const part of parts) near.add(caster(part, mat, FOR_LIVE));
-        madeOf(m, parts.map((part) => ({ start: part.drawRange.start, count: part.drawRange.count, box: part.boundingBox! })));
+        const c = caster(g, mat, FOR_LIVE);
+        near.add(c);
+        madeOf(m, parts);
+        madeOf(c, parts);
       }
       out.near.push({ group: near, ball: g.boundingSphere });
       out.casters.add(near);
@@ -155,7 +157,7 @@ function caster(g: THREE.BufferGeometry, mat: THREE.Material, layer: number): TH
 
 /** A square of houses, cut into finer ones: a small house goes whole into the one it stands in, a great one is divided by its triangles.
  *  They are stretches of the square's own list of corners, which is put in their order, so they take no room on the graphics card. */
-function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spans: Float32Array[]): THREE.BufferGeometry[] {
+function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spans: Float32Array[]): Stretch[] {
   const cells = new Map<number, { runs: Uint32Array[]; loose: number[]; box: THREE.Box3 }>(), v = new THREE.Vector3();
   const cell = (x: number, z: number) => {
     const key = Math.floor(x / FINE) * 4096 + Math.floor(z / FINE);
@@ -175,19 +177,14 @@ function finer(g: THREE.BufferGeometry, P: Float32Array, index: Uint32Array, spa
       for (const q of [a, b, d]) c.box.expandByPoint(v.set(P[q], P[q + 1], P[q + 2]));
     }
   }
-  const all = g.index!, ix = all.array as Uint32Array;
+  const ix = g.index!.array as Uint32Array;
   let k = 0;
   return [...cells.values()].map(({ runs, loose, box }) => {
-    const part = new THREE.BufferGeometry(), from = k;
+    const from = k;
     for (const r of runs) { ix.set(r, k); k += r.length; }
     ix.set(loose, k);
     k += loose.length;
-    for (const [q, a] of Object.entries(g.attributes)) part.setAttribute(q, a);
-    part.setIndex(all);
-    part.setDrawRange(from, k - from);
-    part.boundingBox = box;
-    part.boundingSphere = box.getBoundingSphere(new THREE.Sphere());
-    return part;
+    return { start: from, count: k - from, box };
   });
 }
 
