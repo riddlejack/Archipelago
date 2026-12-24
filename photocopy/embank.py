@@ -512,6 +512,29 @@ def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarra
     return np.where(inside, np.where(v > over, k["top"][i], k["foot"][i]), now), inside
 
 
+def again(w) -> None:
+    """Pavements and paths are laid level after the walls, and take the ground beside them along: past a wall's brink it would come down before its face, as slabs leaning
+    there. It is taken away again, but where a way goes through."""
+    from scipy.spatial import cKDTree
+    k, g = w.data.get("ledges"), w.grids[0]
+    if not k or not k["good"].any():
+        return
+    v, band = _signed(k["lines"], g, 2.2)
+    if not band.any():
+        return
+    walls = shapely.STRtree([shapely.LineString(q) for q in k["lines"]])
+    ways = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    hit = np.unique(walls.query([f.geom for f in ways], predicate="crosses")[0]) if ways else []
+    if len(hit):
+        band &= surface.rasterize([(ways[i].geom.buffer(surface.width_of(ways[i]) / 2 + 1.5), 1) for i in hit], g) == 0
+    band &= (v < 1.3) & (v > -2)
+    x, z = g.centres()
+    far, i = cKDTree(k["p"]).query(np.column_stack([x[band], z[band]]))
+    G = w.ground[0].copy()
+    G[band] = np.where(k["good"][i] & (far < 2.3), np.minimum(G[band], k["foot"][i] + .02), G[band])
+    w.ground[0] = G
+
+
 def sharp(w) -> None:
     """The same edge in the quarter-metre ground round the photographer, where it can be a real one."""
     q, k = w.data.get("close"), w.data.get("ledges")
