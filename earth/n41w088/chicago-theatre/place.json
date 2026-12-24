@@ -5,7 +5,7 @@
   "within": 150,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [41.88512, -87.62791], "bearing": 42, "when": "2025-09-10T15:30"},
+  "view": {"at": [41.88512, -87.62791], "bearing": 42, "when": "2025-09-10T13:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "where it stands, how it is turned, its outline and heights"},
     {"url": "https://commons.wikimedia.org/wiki/Category:Chicago_Theatre", "for": "its shape and colours"},

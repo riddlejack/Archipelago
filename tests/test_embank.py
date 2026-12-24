@@ -232,3 +232,29 @@ def test_the_ground_does_not_stand_up_to_a_window_sill_over_a_walk(monkeypatch):
     things.floors(w)
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
     assert max(at(q) for q in np.arange(-9.5, 9.6)) < 5.2
+
+
+def test_no_street_is_laid_over_the_edge_of_a_told_quay(monkeypatch):
+    from photocopy import paving, things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    x = g.cell * (np.arange(g.n) - g.n / 2 + .5)
+    w.ground[0] = np.repeat(np.interp(x, [9, 11], [0, 9])[None], g.n, 0).astype(np.float32)
+    walk = {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 60], "at": [0, .1, 0]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [walk]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.hems(w)
+    foot = shapely.union_all(w.data["hems"])
+    assert foot.contains(shapely.Point(11, 0)) and foot.contains(shapely.Point(8, 0))  # the wall, and what lies right before it
+    assert not foot.intersects(shapely.box(13, -30, 40, 30)) and not foot.intersects(shapely.box(-10, -20, 4, 20))  # neither the street above nor the rest of the walk
+    assert shapely.union_all(paving.ledges(w)).contains(shapely.Point(11, 0))  # and paving knows it
+    walk["size"][1] = 2
+    assert len(things.solid(w)) == 1  # what trees keep clear of is another list, which this one must not stand in for
+
+
+def test_the_strips_along_a_told_quay_are_known_before_the_streets_are_laid():
+    import inspect
+    from photocopy import build
+    order = inspect.getsource(build)
+    assert order.index("things.hems(w)") < order.index("paving.lay(w)") < order.index("things.floors(w)")

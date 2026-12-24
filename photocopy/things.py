@@ -1098,6 +1098,41 @@ def floors(w) -> None:
         w.ground[0] = np.where(low > -1e3, np.minimum(w.ground[0], low), w.ground[0]).astype(w.ground[0].dtype)
 
 
+def hems(w) -> None:
+    """Where a floor that a thing brings lies at the foot of a wall that holds up the street above it: the strip of it along the wall, and
+    the wall. No street or pavement is laid there, or it would hang down over the wall as a cloth does, for the map draws many a street too
+    broad. `paving` asks for it, so this comes before the streets are laid, and `floors` after."""
+    from .earth import No
+    g, by, w.data["hems"] = w.grids[0], {}, []
+    for t in said(w):
+        try:
+            x, z = _spot(w, t)
+            if not g.contains(x, z, 60):
+                continue
+            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, (w.data.get("things_base") or {}).get((round(x, 2), round(z, 2)), float(w.height(x, z)[0])), z))
+        except (No, KeyError, TypeError, ValueError):
+            continue
+        if not len(M.T):
+            continue
+        q = np.asarray(M.P, float)[np.asarray(M.T)]
+        n = np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0])
+        area, longest = np.linalg.norm(n, axis=1) / 2, np.linalg.norm(q - np.roll(q, 1, 1), axis=2).max(1)
+        for f in q[(np.abs(n[:, 1]) > 1.94 * area) & (area > 1.5) & (2 * area > longest)]:  # level, and not as slim as a sill
+            by.setdefault((round(x, 2), round(z, 2), round(float(f[:, 1].min()), 1)), []).append(shapely.Polygon(f[:, [0, 2]]).buffer(.01))
+    ground = w.ground[0]
+    for (*_, y), q in by.items():
+        if (floor := shapely.union_all(q)).area < 20:
+            continue
+        for part in getattr(floor, "geoms", [floor]):
+            in_ = shapely.get_coordinates(shapely.segmentize(part.buffer(-1.5).boundary, 2.))
+            if not len(in_) or abs(np.median(g.sample(ground, in_[:, 0], in_[:, 1])) - y) > 1.5:
+                continue  # a cellar's, or a storey's
+            at = shapely.get_coordinates(shapely.segmentize(part.buffer(3).boundary, 2.))
+            at = at[g.sample(ground, at[:, 0], at[:, 1]) > y + 2.5]
+            if len(at) > 2:
+                w.data["hems"].append(part.buffer(2.2, join_style="mitre").intersection(shapely.union_all(shapely.buffer(shapely.points(at), 5.5))))
+
+
 def _level(w, g, line, y: float, soft: float, wild: float = 0, only: str | None = None, seed: int = 0) -> None:
     """The land brought to one height inside an outline, and led back to its own within `soft` metres round it: a garden, a terrace, or a gorge
     that the survey is too coarse to know. Its edge wanders by up to `wild` metres, as rock does; `only` up fills and never digs, down the reverse."""

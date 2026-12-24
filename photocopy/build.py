@@ -1453,6 +1453,7 @@ def build(w: World, log=None) -> World:
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
+    things.hems(w)
     paving.lay(w)
     embank.sharp(w)
     water.stumps(w)
