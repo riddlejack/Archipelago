@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, clamp, dot, float, length, max, min, normalize, mix, oneMinus, renderGroup, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import type { Ring } from './load';
 import type { Sky } from './sky';
-import { spilt, type Pane } from './spill';
+import { aside, later } from './aside';
+import type { Pane } from './spill';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -14,6 +15,8 @@ const sheet = new Uint8Array(WIDE * SIZE * 4);
 const blank = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 blank.needsUpdate = true;
 const map = texture(blank) as N, frame = uniform(new THREE.Vector3(0, 0, 1e-9)).setGroup(renderGroup) as N, power = uniform(0).setGroup(renderGroup) as N;
+/** the lowest ground of the ring and how far it rises from there, metres */
+const ground = uniform(new THREE.Vector2(0, 1)).setGroup(renderGroup) as N;
 /** how strong a lamp is to an eye open as wide as this one */
 export const lampStrength = power;
 /** Lamps indoors, after dark: a surface emitting its own colour times this looks well lit, whatever the eye is open to. */
@@ -59,10 +62,14 @@ export const thrownLight = (at0: N, n0: N, above0: N): N => (Fn as N)(() => {
   const up = floorKey.mul(under).mul(oneMinus(n.y).clamp(0, 2)).mul(oneMinus(above.div(length(vec2(above, 12)))));
   // one wall's paint does not stain the next: most of what it throws has been to the pavement and other walls first, and half of any wall is glass, trim and grime
   const paint = b.rgb.mul(b.rgb).toVar(), thrown = mix(paint, vec3(dot(paint, vec3(0.2126, 0.7152, 0.0722))), 0.6);
-  // the finish takes its share off all that lies between houses, for the sky they hide (hollow.ts). This light comes from those very houses, so it is given that much more beforehand
-  const kept = mix(float(1), openSky(p, n, above).mul(0.75).add(0.25), hollowed);
   // half of it, as a wall sees it, and a third more for what goes to and fro between the two
-  return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI).div(kept);
+  return thrown.mul(thrownKey).mul(upright.add(level)).mul(smoothstep(0.012, 0.03, much)).add(up).mul(inside).mul((0.5 * 1.33) / Math.PI);
+})();
+
+/** How high p, a step before its face n, stands over the street, for whoever knows only where it is. */
+export const overStreet = (at0: N, n0: N): N => (Fn as N)(() => {
+  const p = vec3(at0).toVar(), n = vec3(n0).toVar(), uv = vec2(p.x.add(n.x.mul(1.2)).sub(frame.x), p.z.add(n.z.mul(1.2)).sub(frame.y)).mul(frame.z).clamp(0.5 / PLAN, 1 - 0.5 / PLAN);
+  return p.y.sub(map.sample(vec2(uv.x.mul(PLAN).add(SIZE + PLAN * 2).div(WIDE), uv.y.mul(PLAN).add(PLAN).div(SIZE))).level(0).r.mul(ground.y).add(ground.x)).max(0);
 })();
 
 /** Light from lamps falling at p, which is `above` metres over the ground. Multiply by the colour of what it falls on. */
@@ -132,45 +139,21 @@ export const setPanes = (list: Pane[]): void => { panes = list; spill = null; };
 
 export const paned = (): boolean => panes.length > 0;
 
-/** What the panes throw before them, once and for all. */
-function castPanes(x0: number, z0: number, cell: number): Float32Array {
-  const sum = new Float32Array(SIZE * SIZE * 3);
-  for (const p of panes) {
-    // as far as a fiftieth of its light still falls
-    const tall = p.high - p.low, R = Math.min(60, 3 + 2.2 * Math.sqrt(tall * p.wide)), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0];
-    const a = [p.x, p.z].map((v, k) => { const n = k ? nz : nx, t = k ? p.dz : p.dx, to = [v + Math.min(0, n * R) - Math.abs(t) * W, v + Math.max(0, n * R) + Math.abs(t) * W]; return [Math.max(0, Math.floor((to[0] - at[k]) / cell)), Math.min(SIZE - 1, Math.ceil((to[1] - at[k]) / cell))]; });
-    for (let j = a[1][0]; j <= a[1][1]; j++) for (let i = a[0][0]; i <= a[0][1]; i++) {
-      const ax = x0 + (i + 0.5) * cell - p.x, az = z0 + (j + 0.5) * cell - p.z, d = ax * nx + az * nz;
-      if (d <= 0 || d >= R) continue;
-      // (power and the sheet's own scale taken off again: what falls on white is as light as the share says)
-      const e = spilt(p, Math.max(d, 0.4), ax * p.dx + az * p.dz) * (1 - (d / R) ** 2) * (2 / 15), k = (j * SIZE + i) * 3;
-      for (let c = 0; c < 3; c++) sum[k + c] += e * p.tone[c];
-    }
-  }
-  return sum;
-}
+/** How many times the map was asked for: an answer that a later question has overtaken is not laid out. */
+let asked = 0;
 
-/** Work the map out for these lamps. */
+/** Work the map out for these lamps, aside (lamp-sums.ts). The first picture waits for it; when a lamp is hung up later the map follows some frames on. */
 export function castLamps(lights: Light[], ring: Ring): void {
-  const cell = (ring.half * 2) / SIZE, sum = (spill ??= castPanes(ring.cx - ring.half, ring.cz - ring.half, cell)).slice(), head = new Uint8Array(SIZE * SIZE), wide = Math.max(0.9, cell * 1.8), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
-  for (const l of lights) {
-    const h = Math.max(2.5, l.y - l.ground), R = Math.min(26, h * 3.4), i0 = Math.max(0, Math.floor((l.x - R - x0) / cell)), i1 = Math.min(SIZE - 1, Math.ceil((l.x + R - x0) / cell));
-    const j0 = Math.max(0, Math.floor((l.z - R - z0) / cell)), j1 = Math.min(SIZE - 1, Math.ceil((l.z + R - z0) / cell));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const d2 = (x0 + (i + 0.5) * cell - l.x) ** 2 + (z0 + (j + 0.5) * cell - l.z) ** 2, edge = 1 - d2 / (R * R);
-      if (edge <= 0) continue;
-      head[j * SIZE + i] = Math.max(head[j * SIZE + i], 255 * (1 - Math.sqrt(d2) / wide));
-      // a lamp straight above, so that its light lies in a pool, faded to nothing at the edge
-      const e = ((l.lumen * 81 * h) / (h * h + d2) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
-      for (let c = 0; c < 3; c++) sum[k + c] += e * l.tone[c];
-    }
-  }
-  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
-    const k = j * SIZE + i, o = (j * WIDE + i) * 4;
-    for (let c = 0; c < 3; c++) sheet[o + c] = Math.min(255, Math.sqrt(sum[k * 3 + c] / 2) * 255);
-    sheet[o + 3] = head[k];
-  }
-  hang(ring);
+  const own = ++asked, from = panes;
+  later(aside('lampsCast', {
+    size: SIZE, x0: ring.cx - ring.half, z0: ring.cz - ring.half, cell: (ring.half * 2) / SIZE, spill, panes: spill ? [] : panes,
+    lights: lights.map(({ x, y, z, ground, lumen, tone }) => ({ x, y, z, ground, lumen, tone })),
+  }).then((got) => {
+    if (from === panes) spill = got.spill;
+    if (own !== asked) return;
+    for (let j = 0; j < SIZE; j++) sheet.set(got.lamps.subarray(j * SIZE * 4, (j + 1) * SIZE * 4), j * WIDE * 4);
+    hang(ring);
+  }));
 }
 
 /** What hides the sky from every place in the streets: heights, and under them distances. */
@@ -182,12 +165,16 @@ export function openMap(high: Uint8Array, far: Uint8Array, ring: Ring): void {
   hang(ring);
 }
 
-/** Lay out what sunlit walls throw, two plans, one under the other, right of the lamps; and what pavements do, right of all. */
-export function thrownMap(a: Uint8Array, b: Uint8Array, floor: Uint8Array, ring: Ring): void {
+/** Lay out what sunlit walls throw, two plans, one under the other, right of the lamps; and what pavements do, right of all, with the height of the ground under it. */
+export function thrownMap(a: Uint8Array, b: Uint8Array, { lit: floor, base }: { lit: Uint8Array; base: Float32Array }, ring: Ring): void {
+  let low = Infinity, high = -Infinity;
+  for (const h of base) { if (h < low) low = h; if (h > high) high = h; }
+  ground.value.set(low, Math.max(high - low, 1));
   for (let j = 0; j < PLAN; j++) {
     sheet.set(a.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE) * 4);
     sheet.set(b.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), ((j + PLAN) * WIDE + SIZE) * 4);
     sheet.set(floor.subarray(j * PLAN * 4, (j + 1) * PLAN * 4), (j * WIDE + SIZE + PLAN * 2) * 4);
+    for (let i = 0; i < PLAN; i++) sheet[((j + PLAN) * WIDE + SIZE + PLAN * 2 + i) * 4] = Math.round(((base[j * PLAN + i] - low) / ground.value.y) * 255);
   }
   hang(ring);
 }

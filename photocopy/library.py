@@ -9,19 +9,22 @@ no kin either, the viewer grows it from its outline, as it did for all of them o
 from __future__ import annotations
 
 import functools
+import hashlib
 import json
+import os
 import re
 from fnmatch import fnmatchcase
 from pathlib import Path
 
 import numpy as np
+from scipy import ndimage
 
-from . import flora, trees
+from . import flora, net, trees
 
 HOME = Path(__file__).with_name("library")
 PARTS = dict(shape=".bin.gz", image=".webp", facts=".n.webp")
-MOST, LEAST = 12, .012  # species a world may hold, and the least share of what is in sight that earns one its place
-SAPLING = 4.0  # what is lower keeps the outline it has: a grown tree made that small would have leaves like a moss
+MOST, FEW, LEAST = 12, 3, .012  # grown trees a world may hold, bushes and young trees besides, and the least share of what is in sight that earns one its place
+SAPLING = 4.0  # what is lower isn't a grown tree made small, which would have leaves like a moss, but a bush or a tree in its first years (SMALL)
 
 
 # What people plant where nothing by that outline grows of itself: along streets above all (kerbside.py says which outline, by
@@ -43,6 +46,21 @@ PLANTED = dict(
     olive=[("Olea europaea", 1, 0, 60, WORLD)], eucalyptus=[("Eucalyptus globulus", 1, 0, 60, WORLD), ("Eucalyptus camaldulensis", 1, 0, 40, WORLD)], tropical=[("Terminalia catappa", 1, 0, 35, WORLD), ("Mangifera indica", .7, 0, 30, WORLD)],
     palm=[("Phoenix canariensis", .6, 25, 50, WORLD), ("Washingtonia robusta", .8, 22, 42, WORLD), ("Phoenix dactylifera", 1, 15, 36, (-20, 75)), ("Sabal palmetto", 1.5, 24, 34, (-98, -60)), ("Cocos nucifera", 1.2, 0, 22, WORLD), ("Roystonea regia", .8, 0, 27, WORLD)],
 )
+
+
+# What stands lower than that, by outline and place as above: bushes as tall as a man and more, and young trees. A species without an entry wears its kin's.
+EUROPE, AFRICA, AUSTRALIA = (-25, 60), (-20, 55), (110, 180)
+YOUNG = [("Tilia cordata sapling", 1, 0, 90, WORLD)]
+THORNS = [("Dichrostachys cinerea", 1, 0, 36, AFRICA), ("Vachellia farnesiana", 1, 0, 60, AMERICAS), ("Vachellia nilotica", 1, 0, 60, (60, 95)), ("Vachellia farnesiana", 1, 0, 60, (95, 180)), ("Pistacia lentiscus", 1, 28, 60, (-20, 45))]
+SMALL = {k: YOUNG for k in ("oak", "cottonwood", "aspen", "plane", "lime", "locust", "cherry", "ginkgo", "elm", "jacaranda", "fig", "orange", "tropical")} | dict(
+    willow=[("Salix cinerea", 1, 0, 90, EUROPE), ("Salix bebbiana", 1, 0, 90, AMERICAS), ("Salix udensis", 1, 0, 90, (60, 180))], olive=THORNS, dry=THORNS, umbrella=THORNS,
+    shrub=[("Corylus avellana", 1, 40, 66, EUROPE), ("Crataegus monogyna", .7, 40, 62, EUROPE), ("Salix caprea", .4, 44, 66, EUROPE), ("Salix phylicifolia", 1, 66, 90, EUROPE), ("Pistacia lentiscus", 1.5, 28, 44, (-20, 45)),
+           ("Corylus americana", 1, 33, 60, AMERICAS), ("Cornus sericea", .6, 38, 66, AMERICAS), ("Salix alaxensis", 1, 60, 90, AMERICAS), ("Corylus heterophylla", 1, 28, 60, (60, 150)), ("Salix udensis", 1, 58, 90, (60, 180)),
+           ("Dichrostachys cinerea", 1, 0, 30, AFRICA), ("Searsia lancea", .5, 16, 35, AFRICA), ("Ziziphus mauritiana", 1, 0, 30, INDIA), ("Leucaena leucocephala", 1, 0, 28, AMERICAS), ("Leucaena leucocephala", 1, 0, 25, (95, 180)),
+           ("Leptospermum laevigatum", 1, 25, 60, AUSTRALIA)])
+# And how small a tree of these outlines may still be: needles and fronds bear it.
+LEAST_TALL = dict(spruce=1.5, pine=1.5, juniper=1.2, cypress=1.5, palm=1.8, eucalyptus=2.0)
+BUSH = 4.5  # an entry lower than this is a bush or a young tree, and never stands in for a grown one
 
 
 # Where the planes of squares and avenues are cut back to their knuckles every winter: a box of latitudes and longitudes, and the share kept so of those
@@ -68,9 +86,9 @@ def dead(T: np.ndarray, kind: np.ndarray, town: np.ndarray, lat: float, lon: flo
     return fir & (T[:, 2] > 6) & (T[:, 2] < 32) & (town < .3) & (rng.random(len(T)) < share * np.clip(1 + 1.2 * _patch(T[:, 0], T[:, 1], DEAD), .1, 4))
 
 
-def planted(look: str, lat: float, lon: float) -> dict[str, float]:
-    """The species people plant of an outline at a place, in shares."""
-    rows = PLANTED.get(look, [])
+def planted(look: str, lat: float, lon: float, table: dict = PLANTED) -> dict[str, float]:
+    """The species people plant of an outline at a place, in shares; or with SMALL for a `table`, what stands low there."""
+    rows = table.get(look, [])
     here = [(n, s) for n, s, lo, hi, (west, east) in rows if lo <= abs(lat) < hi and west <= lon <= east] or [r[:2] for r in rows]
     out: dict[str, float] = {}
     for n, s in here:
@@ -79,23 +97,67 @@ def planted(look: str, lat: float, lon: float) -> dict[str, float]:
 
 
 @functools.lru_cache(1)
-def assets() -> dict[str, dict]:
+def _index() -> dict:
     f = HOME / "index.json"
-    return json.loads(f.read_text(encoding="utf-8"))["assets"] if f.is_file() else {}
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+
+def assets() -> dict[str, dict]:
+    return _index().get("assets", {})
 
 
 @functools.lru_cache(None)
-def stand_in(latin: str) -> tuple[str, bool] | None:
-    """The entry for a species by its Latin name, and whether it is the very species; None if nothing here is like it."""
+def stand_in(latin: str, lacking: frozenset = frozenset()) -> tuple[str, bool] | None:
+    """The entry for a species by its Latin name, and whether it is the very species; None if nothing here is like it. `lacking`: entries that can't be had."""
     for k, a in assets().items():
-        if a["latin"] == latin:
+        if a["latin"] == latin and k not in lacking:
             return k, True
-    kin = [(len(p.replace("*", "")), k) for k, a in assets().items() for p in a["for"] if fnmatchcase(latin, p)]
+    kin = [(len(p.replace("*", "")), k) for k, a in assets().items() if k not in lacking for p in a["for"] if fnmatchcase(latin, p)]
     return (max(kin)[1], False) if kin else None
 
 
+LARGE = 40_000  # bytes of a picture that is worth a small copy
+
+
+def halve(f: Path, to: Path) -> bool:
+    """A picture once more at half its size, a quarter of the bytes, for phones and slow lines. viewer/src/lean.ts draws it as large as the whole one."""
+    from PIL import Image
+    im = Image.open(f)
+    if im.width % 2 or im.height % 2 or im.mode not in ("RGB", "RGBA"):
+        return False
+    im.resize((im.width // 2, im.height // 2), Image.Resampling.BOX).save(to, "WEBP", quality=80, method=6, exact=True)
+    return True
+
+
 def files(ident: str) -> dict[str, Path]:
-    return {k: HOME / f"{ident}{end}" for k, end in PARTS.items()}
+    """An entry's files. One that doesn't come with Photocopy (it has `sums`) is fetched the first time a place wants it, and kept; net.Unavailable if it can't be."""
+    out, sums = {k: HOME / f"{ident}{end}" for k, end in PARTS.items()}, assets().get(ident, {}).get("sums")
+    if not sums or all(f.is_file() for f in out.values()):
+        return out
+    whole = lambda k: lambda raw: hashlib.sha256(raw).hexdigest() == sums[k]
+    urls = {k: (os.environ.get("PHOTOCOPY_LIBRARY") or _index().get("away", "")).rstrip("/") + f"/{f.name}?{sums[k][:12]}" for k, f in out.items()}
+    for k, url in urls.items():
+        if not url.startswith(("https://", "http://")):
+            raise net.Unavailable(f"nobody says where {ident} is kept")
+        if not whole(k)(net.get(url, keep=whole(k))):
+            raise net.Unavailable(f"what came for {ident} isn't what was made")
+    return {k: net.cache_path(url) for k, url in urls.items()}
+
+
+def to_hand(latin: str) -> tuple[str, bool] | None:
+    """The entry for a species, as `stand_in` says it, with its files here."""
+    lacking: frozenset = frozenset()
+    while (got := stand_in(latin, lacking)) and not _had(got[0]):
+        lacking |= {got[0]}
+    return got
+
+
+def _had(ident: str) -> bool:
+    try:
+        return bool(files(ident))
+    except net.Unavailable as e:
+        print(f"  {assets()[ident]['name']} goes as its nearest kin: {e}")
+        return False
 
 
 def belongs(lat: float, lon: float, elev: float = 0.0) -> list[dict]:
@@ -130,27 +192,29 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
                         here.setdefault(t.latin, [0, 0, 0])[q] += share
             if not here:
                 here = {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon).items()}
-            low = min([SAPLING, *(.45 * assets()[g[0]]["h"] for t in here if (g := stand_in(t)))])  # (a juniper is grown at three metres)
-            i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= low))[0]
-            if not len(i) or not here:
-                continue
-            S = np.array(list(here.values()))
-            r, c = river[i, None], town[i, None]
-            w = S[:, 0] * (1 - r) * (1 - c) + S[:, 1] * r * (1 - .5 * c) + S[:, 2] * c * (1 - .5 * r) + 1e-6 * S.max(1)
-            slim = np.log(np.maximum(T[i, 3], .1) / T[i, 2]) if T.shape[1] > 3 else None
-            for q, t in enumerate(here):
-                w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t))
-                got = stand_in(t)
-                if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
-                    fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
-                    w[:, q] *= fit / fit.mean()
-                if got:  # and the tallest are those that grow so tall: a sequoia stands over the firs
-                    up = np.log(T[i, 2] / assets()[got[0]]["h"])
-                    w[:, q] *= np.exp(-.5 * np.where(up > 0, up / .3, up / .9) ** 2) + 1e-4
-            c = np.cumsum(w, 1)
-            pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
-            for q, t in enumerate(here):
-                every[i[pick == q]] = number.setdefault(t, len(number))
+            low = min([SAPLING, LEAST_TALL.get(trees.NAMES[look], SAPLING), *(.45 * assets()[g[0]]["h"] for t in here if (g := stand_in(t)))])  # (a juniper is grown at three metres)
+            tall = T[:, 2] >= low
+            for these, here in ((tall, here), (~tall & (T[:, 2] > .9), {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon, SMALL).items()})):
+                i = np.nonzero((band == b) & (kind == look) & these)[0]
+                if not len(i) or not here:
+                    continue
+                S = np.array(list(here.values()))
+                r, c = river[i, None], town[i, None]
+                w = S[:, 0] * (1 - r) * (1 - c) + S[:, 1] * r * (1 - .5 * c) + S[:, 2] * c * (1 - .5 * r) + 1e-6 * S.max(1)
+                slim = np.log(np.maximum(T[i, 3], .1) / T[i, 2]) if T.shape[1] > 3 else None
+                for q, t in enumerate(here):
+                    w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t))
+                    got = stand_in(t)
+                    if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
+                        fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
+                        w[:, q] *= fit / fit.mean()
+                    if got:  # and the tallest are those that grow so tall: a sequoia stands over the firs
+                        up = np.log(T[i, 2] / assets()[got[0]]["h"])
+                        w[:, q] *= np.exp(-.5 * np.where(up > 0, up / .3, up / .9) ** 2) + 1e-4
+                c = np.cumsum(w, 1)
+                pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
+                for q, t in enumerate(here):
+                    every[i[pick == q]] = number.setdefault(t, len(number))
     if (q := number.get("Platanus x hispanica")) is not None and stand_in(POLLARD) and (low := (every == q) & pollarded(T, town, place.lat, place.lon)).any():
         every[low] = number.setdefault(POLLARD, len(number))
     if stand_in(DEAD) and (gone := dead(T, kind, town, place.lat, place.lon, rng) & (every >= 0)).any():
@@ -160,18 +224,26 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
     sight = 1 / (1 + (np.hypot(T[:, 0], T[:, 1]) / 150) ** 1.5)
     seen = np.bincount(every + 1, sight, len(names) + 1)[1:]
     tally = {names[q]: float(seen[q] / max(sight.sum(), 1e-9)) for q in np.argsort(-seen)}
-    much: dict[str, float] = {}
-    for latin, s in tally.items():
-        got = stand_in(latin)
-        if got:
-            much[got[0]] = much.get(got[0], 0) + s
-    held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST][:MOST]
+    lacking: frozenset = frozenset()
+    while True:
+        much: dict[str, float] = {}
+        for latin, s in tally.items():
+            got = stand_in(latin, lacking)
+            if got:
+                much[got[0]] = much.get(got[0], 0) + s
+        held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST]
+        low = [k for k in held if assets()[k]["h"] < BUSH][:FEW]
+        held = [k for k in held if assets()[k]["h"] >= BUSH][:MOST] + low
+        if not (gone := {k for k in held if not _had(k)}):
+            break
+        lacking |= gone
     for q, latin in enumerate(names):
-        got = stand_in(latin)
+        got = stand_in(latin, lacking) or stand_in(latin)
         if got and got[0] in held:
             out[every == q] = held.index(got[0])
         elif got:  # too few to fetch a file for: they go as the most like them of what is held already
-            like = [k for k in held if assets()[k]["look"] == assets()[got[0]]["look"]]
+            me = assets()[got[0]]
+            like = [k for k in held if (a := assets()[k])["look"] == me["look"] and (a["h"] < BUSH) == (me["h"] < BUSH)] or [k for k in held if me["h"] < BUSH and assets()[k]["h"] < BUSH]
             if like:
                 out[every == q] = held.index(like[0])
     return out, held, tally
@@ -226,6 +298,12 @@ LEAFY = ("shrub", "broadshrub", "sclero", "broad", "sage", "rabbitbrush", "dwarf
 STRICT = LEAFY[LEAFY.index("protea"):]  # and those of them that only their own twigs suit: a hakea is no protea because its leaves are like one's
 
 
+# Pictures so full of leaves that no light comes through between them. A bush in these is a heap of smeared cards near by, and the viewer's own sparser twigs
+# suit it better, so nobody wears them: at a threshold of alpha 110, their first cell fills 90 of every 100 pixels between the ends of its rows.
+CLOTTED = ("arctostaphylos-patula", "atriplex-confertifolia", "betula-nana", "calotropis-procera", "carissa-spinarum", "cistus-salviifolius", "clerodendrum-paniculatum", "cornus-sanguinea", "lantana-camara",
+           "salix-arctica", "scaevola-taccada", "symphoricarpos-occidentalis", "vaccinium-myrtillus", "viburnum-opulus", "ziziphus-nummularia")
+
+
 @functools.lru_cache(1)
 def brush() -> dict[str, dict]:
     """The shrubs: made by library/make/brush.py."""
@@ -239,7 +317,7 @@ def twigs(latin: str, form: str) -> str | None:
     if form not in LEAFY:
         return None
     kin = [(99 if a["latin"] == latin else len(p.replace("*", "")), k) for k, a in brush().items() if a["body"] == form or not {a["body"], form} & set(STRICT) for p in (a["latin"], *a["for"]) if fnmatchcase(latin, p)]
-    return max(kin)[1] if kin else None
+    return own if kin and (own := max(kin)[1]) not in CLOTTED else None
 
 
 def lend_twigs(held: list[str], out: Path) -> tuple[dict[str, dict], int]:
@@ -298,7 +376,7 @@ def lend(held: list[str], out: Path) -> tuple[list[dict], int]:
             size += len(raw)
             worn[scan] = dict(file=f"bark_{scan}.webp", metres=[round(m, 3) for m in b["metres"]], depth=b["depth"])
         tile = worn[scan] | dict(metres=[round(m * a.get(q, 1), 3) for m, q in zip(worn[scan]["metres"], ("broad", "stretch"))]) if scan else None
-        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "size", "cover", "kind", "scan", "stretch", "broad")}, **(dict(tile=tile) if scan else {}), files=named))
+        rows.append(dict(id=ident, **{k: a[k] for k in a if k not in ("for", "sums", "size", "cover", "kind", "scan", "stretch", "broad")}, **(dict(tile=tile) if scan else {}), files=named))
     return rows, size
 
 
@@ -453,11 +531,60 @@ def _palest(a: dict) -> np.ndarray:
     return np.max([a["bark"][0], a["upper"][:3] if "upper" in a else a["bark"][0], a["twig"]], 0)
 
 
+def _stain(small: np.ndarray, uv: np.ndarray) -> np.ndarray:
+    """The bark's colour there with all its grain smoothed out."""
+    h, w = small.shape[:2]
+    return np.column_stack([ndimage.map_coordinates(small[..., k], [uv[:, 1] % 1 * h - .5, uv[:, 0] % 1 * w - .5], order=1, mode="grid-wrap") for k in range(3)])
+
+
+def _off(bole: tuple, p: np.ndarray) -> tuple[np.ndarray, ...]:
+    """How far places are off the trunk's bark on the level (less than nothing: inside it), which way is out of it there, how stout it is, where on its bark
+    that is (up it, and round it), which way the bark faces (up, where a trunk narrows fast), and how far
+    a step out on the level takes one from it."""
+    line, S, W, r, run = bole
+    k = np.interp(p[:, 1], line[:, 1], np.arange(len(line)))
+    i = np.minimum(k.astype(int), len(line) - 2)
+    f = (k - i)[:, None]
+    out = p - line[i] * (1 - f) - line[i + 1] * f
+    q = np.arctan2((out * (W[i] * (1 - f) + W[i + 1] * f)).sum(1), (out * (S[i] * (1 - f) + S[i + 1] * f)).sum(1)) / (2 * np.pi) % 1 * (r.shape[1] - 1)
+    a = np.minimum(q.astype(int), r.shape[1] - 2)
+    g = q - a
+    stout = (r[i, a] * (1 - g) + r[i, a + 1] * g) * (1 - f[:, 0]) + (r[i + 1, a] * (1 - g) + r[i + 1, a + 1] * g) * f[:, 0]
+    out[:, 1] = 0
+    far = np.linalg.norm(out, axis=1)
+    out /= np.maximum(far, 1e-9)[:, None]
+    ring = lambda n: r[n, a] * (1 - g) + r[n, a + 1] * g
+    lean = lambda n: (ring(np.minimum(n + 1, len(line) - 1)) - ring(np.maximum(n - 1, 0))) / np.maximum(line[np.minimum(n + 1, len(line) - 1), 1] - line[np.maximum(n - 1, 0), 1], 1e-6)
+    axis = lambda n: (line[np.minimum(n + 1, len(line) - 1)] - line[np.maximum(n - 1, 0)]) / np.maximum(line[np.minimum(n + 1, len(line) - 1), 1] - line[np.maximum(n - 1, 0), 1], 1e-6)[:, None]
+    slope = lean(i) * (1 - f[:, 0]) + lean(i + 1) * f[:, 0] + ((axis(i) * (1 - f) + axis(i + 1) * f) * out).sum(1)
+    slope = np.clip(slope, -3, 3)[:, None]
+    square = 1 / np.sqrt(1 + slope**2)
+    return far - stout, out, stout, np.column_stack([np.interp(k, np.arange(len(run)), run), q / (r.shape[1] - 1) * 2 * np.pi]), (out - slope * [0, 1, 0]) * square, square
+
+
+def _fillet(bole: tuple, pos: np.ndarray, nor: np.ndarray, ring: np.ndarray, rad: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Where a limb comes out of the trunk its skin spreads until it lies on the trunk's: each point the more, the nearer it is to that bark. So the two meet
+    as one, with one light on both, and no edge between them. The same rule as `joined` in viewer/src/trees.ts. Also how near each point is (1: on the bark)."""
+    d, out, stout, _, _, square = (v.reshape(*pos.shape[:2], -1) for v in _off(bole, pos.reshape(-1, 3)))
+    d = d * square  # square to the bark, not on the level
+    k = np.minimum(.85 * rad[:, None, None], .5 * stout)
+    w = np.clip(1 - d / np.maximum(k, 1e-6), 0, 1)
+    p = pos + ring * k * (1 - np.sqrt(1 - w**2))
+    d2, out, _, _, face, square = (v.reshape(*pos.shape[:2], -1) for v in _off(bole, p.reshape(-1, 3)))
+    p = p + out * np.where(w > 0, (np.maximum(d, -k) - .012 * stout * w) / square - d2, 0)
+    n = nor * np.maximum(np.sqrt(1 - w**2), 1e-3) + face * w
+    return p, n / np.maximum(np.linalg.norm(n, axis=-1), 1e-9)[..., None], w[..., 0] ** 2
+
+
 def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dict, trunk: bool = True) -> dict:
     """Trunk (the first of them, if there is a `trunk`) and limbs as one mesh with bark laid round them. flute: how deep the trunk's folds are, as a share of its radius.
     tone: its colour at the `foot`, its colour `above` some height `y`, and that of its `twig`s, which branches `slim` metres thick (their radius) begin to have."""
-    P, N, T, F, R, at = [], [], [], [], [], 0
+    P, N, T, F, R, at, bole, tint, moved = [], [], [], [], [], 0, None, [], {}
     for j, (line, rad, way, _, side, run, stout) in enumerate(tubes):
+        joins = bole is not None and float(rad[0]) > .03 and bool((_off(bole, line)[0] < 1.6 * rad).any())
+        if joins:  # closer rings where it comes out of the trunk
+            s = np.linspace(0, len(line) - 1, 4 * (len(line) - 1) + 1)
+            line, way, side, rad, run = _curve(line, s), _curve(way, s), _curve(side, s), np.interp(s, np.arange(len(rad)), rad), np.interp(s, np.arange(len(run)), run)
         if j == 0 and trunk:  # the trunk, in closer rings
             s = np.linspace(0, len(line) - 1, 72)
             line, way, side = _curve(line, s), _curve(way, s), _curve(side, s)
@@ -492,10 +619,27 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
         nor = np.cross(du, dv)
         nor *= np.sign((nor * ring).sum(-1, keepdims=True))
         nor /= np.maximum(np.linalg.norm(nor, axis=-1), 1e-12)[..., None]
+        own = np.repeat(rad, sides + 1)
+        tint.append(np.ones((len(own), 3)))
+        if j == 0 and trunk:
+            bole, turns_, fine_ = (line, S, W, r, run), turns, fine
+        elif joins:
+            pos, nor, near = _fillet(bole, pos, nor, ring, rad)
+            off, _, stout_, on, *_ = _off(bole, pos.reshape(-1, 3))
+            own = own + (np.maximum(own, stout_) - own) * near.ravel()
+            if "stains" in tone and near.max() > .5 and stout not in moved:
+                # its bark is laid so that where it lies on the trunk's it is about as light, and what is left of the difference is tinted away: no stain ends at the join
+                w, u = near.ravel()[:, None], U.reshape(-1, 2)
+                seen = (off > -.05 * stout_) & (near.ravel() > .3)
+                want = _stain(tone["stains"], np.column_stack([on[:, 1] / (2 * np.pi) * turns_, -on[:, 0] / metres[1] / fine_]))
+                lay = lambda q: np.log(want[seen] / _stain(tone["stains"], u[seen] + q))
+                moved[stout] = min(((a / 8, b / 8) for a in range(8) for b in range(8)), key=lambda q: (np.maximum(lay(q), 0) ** 2 + .2 * lay(q) ** 2).mean()) if seen.any() else (0, 0)
+                tint[-1] = (want / _stain(tone["stains"], u + moved[stout])) ** w
+        U = U + np.array(moved.get(stout, (0, 0)))
         i, o = (x.ravel() for x in np.meshgrid(np.arange(sides), np.arange(len(line) - 1)))
         a = at + o * (sides + 1) + i
         F.append(np.column_stack([a, a + 1, a + sides + 1, a + 1, a + sides + 2, a + sides + 1]).reshape(-1, 3))
-        P.append(pos.reshape(-1, 3)); N.append(nor.reshape(-1, 3)); T.append(U.reshape(-1, 2)); R.append(np.repeat(rad, sides + 1))
+        P.append(pos.reshape(-1, 3)); N.append(nor.reshape(-1, 3)); T.append(U.reshape(-1, 2)); R.append(own)
         at += len(P[-1])
     F = np.vstack(F)
     P, N = np.vstack(P), np.vstack(N)
@@ -511,7 +655,7 @@ def _wood(tubes: list, metres: list[float], flute: float, foot: float, tone: dic
     slim = np.clip((tone["slim"] - np.concatenate(R)) / (tone["slim"] * .7), 0, 1)[:, None]
     limb = 1 - .36 * np.clip((.17 - np.concatenate(R)) / .11, 0, 1)[:, None] * (0 if tone["pale"] else 1)  # limbs are darker than the trunk, but where a kind's upper bark is known
     c = (tone["foot"] + (tone["above"] - tone["foot"]) * t) * limb
-    out["COLOR_0"] = (np.column_stack([c + (tone["twig"] - c) * slim, np.ones(len(P))]) * 255 + .5).astype(np.uint8)
+    out["COLOR_0"] = (np.column_stack([np.clip((c + (tone["twig"] - c) * slim) * np.vstack(tint), 0, 1), np.ones(len(P))]) * 255 + .5).astype(np.uint8)
     return out
 
 
@@ -668,6 +812,8 @@ def glb(ident: str, out: Path, which: int = 0, sprays: int | None = None, leaves
     most, up = _palest(a), a.get("upper", [*a["bark"][0], 1])
     tone = dict(foot=np.array(a["bark"][0]) / most, above=np.array(up[:3]) / most, y=up[3] * a["h"], pale="upper" in a, twig=np.array(a["twig"]) / most, slim=a.get("slim", .024))
     from PIL import Image
+    small = (np.asarray(colour.resize((48, max(8, 48 * colour.height // colour.width)), Image.Resampling.BOX), float) / 255) ** 2.2
+    tone["stains"] = ndimage.gaussian_filter(small, (1.5, 1.5, 0), mode="wrap") + 1e-3
     flute, foot = a.get("flute", .03), float(np.median(s["tubes"][0][1]))
     young = [t for t in s["tubes"][1:] if t[1].max() < YOUNG]  # these have not cracked yet: the same bark, all but smooth
     meshes.append((_wood([s["tubes"][0], *(t for t in s["tubes"][1:] if t[1].max() >= YOUNG)], metres, flute, foot, tone), skin))

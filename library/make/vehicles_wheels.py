@@ -24,7 +24,7 @@ WHEELS = {
     "w_cover": dict(rim=.63, n=9, w0=.036, w1=.062, hub=.010, tint="alloy", cover=True),
     "w_steel": dict(rim=.62, dish=.055, tint="steel"),
     "w_hub": dict(rim=.575, dish=.045, tint="alloy"),
-    "w_truck": dict(rim=.60, dish=-.09, tint="white", truck=True, wide=.80),
+    "w_truck": dict(rim=.60, dish=-.09, tint="white", truck=True),
 }
 
 

@@ -758,6 +758,9 @@ out.assign(vec3(e.at, 1));
       if (K.sea) straight.assign(min(straight, over.lessThan(1).select(over, 1e6)));
       const cover = smoothstep(0.0, K.sea ? 0.045 : 0.025, straight).toVar();
       slope.mulAssign(cover.mul(0.85).add(0.15));
+      // a canal between kerbs lies like glass, but where a breath of air touches it: patches a few metres long, of ripples as wide as a hand
+      const ruffled = K.sea ? float(0) : oneMinus(smoothstep(0.0006, 0.002, K.fetch)).mul(smoothstep(0.50, 0.60, texture(noiseTexture(), P.xz.div(vec2(11, 29)).add(this.clock.mul(0.004))).level(0).g)).toVar();
+      if (!K.sea) slope.addAssign(texture(noiseTexture(), P.xz.div(vec2(7.3, 3.1)).add(this.clock.mul(0.03))).rg.add(texture(noiseTexture(), P.xz.div(vec2(3.7, 1.9)).sub(this.clock.mul(0.05))).gr).sub(1).mul(0.055).mul(ruffled));
       const Nn = normalize(vec3(slope.x.negate(), 1, slope.y.negate())).toVar(), nView = cameraViewMatrix.mul(vec4(Nn.sub(vec3(0, 1, 0)), 0)).xy;
       const bent = screenUV.add(nView.mul(vec2(1, -1)).mul(clamp(straight, 0, 2.5)).mul(0.22).div(max(zW, 1).mul(0.6).add(0.6))).clamp(0.001, 0.999).toVar();
       // ripples too fine to draw each bend it their own way: the deeper a stone lies the more its outline is shaken, and at the waterline it is whole
@@ -804,7 +807,7 @@ out.assign(vec3(e.at, 1));
       const under = bed.mul(T).add(body).toVar();
 
       // ---- what it mirrors
-      const sigma = sqrt(rough.add(1e-5)).toVar(), face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
+      const sigma = sqrt(rough.add(K.sea ? float(1e-5) : mix(float(1e-7).add(ruffled.mul(3e-6)), float(1e-5), smoothstep(0.0006, 0.002, K.fetch)))).toVar() /* (a canal between kerbs lies like glass: no grain) */, face = dot(Nn, V), c = sqrt(face.mul(face).add(rough.mul(0.5).add(0.0001).min(0.0012))).min(1).toVar(); // a side turned away is hidden by one that is not
       const F = float(0.02).add(pow(oneMinus(c), exp(sigma.mul(-2.69)).mul(5)).mul(0.98).div(sigma.pow(1.5).mul(22.7).add(1))).toVar();
       // seen low, the faces turned to the eye are the ones that show, by as much as their slopes spread (Cox and Munk's weight)
       const flatV = length(V.xz).toVar(), tip = min(rough.mul(0.5).mul(flatV).div(max(V.y, 0.01)), sigma.mul(0.8)).toVar();
@@ -930,9 +933,17 @@ out.assign(vec3(e.at, 1));
     }
   }
 
+  /** from where it was last asked whether water is in view, and for how many frames that will do */
+  private readonly looked = { left: 0, e: new THREE.Vector3(1e9, 0, 0), x: 0, y: 0, z: 0, wide: 0 };
   /** Before anything chooses what to draw (mirror.ts). */
   plan(camera: THREE.PerspectiveCamera, ready: boolean, still: boolean, all = false): void {
-    const seen = this.inView(camera);
+    // a town has thousands of pieces, and what fills the picture is much the same a few frames on, unless one looks elsewhere
+    const at = this.looked, M = camera.matrixWorld.elements, e = camera.position;
+    if (still || at.left-- <= 0 || at.e.distanceToSquared(e) > 1 || M[8] * at.x + M[9] * at.y + M[10] * at.z < 0.9995 || at.wide !== camera.projectionMatrix.elements[0]) {
+      at.left = 3; at.e.copy(e); at.x = M[8]; at.y = M[9]; at.z = M[10]; at.wide = camera.projectionMatrix.elements[0];
+      this.inView(camera);
+    }
+    const seen = this.mirrored;
     this.glass.plan(camera, ready && this.meshes.length && (all || seen) ? this.lies ?? this.level(camera.position) : null, still);
   }
 

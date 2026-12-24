@@ -525,7 +525,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
           const pale: N = lum.div(ambient).min(0.8).mul(float(1).sub(smoothstep(u.sunLum.mul(0.35), u.sunLum, lum))).mul(0.85).toVar();
           const again: N = left.mul(left.mul(pale.mul(2.0404).sub(0.3324)).add(pale.mul(-4.7951).add(0.6417))).add(pale.mul(2.7552).add(0.6903)).mul(left);
           left.assign(max(left, again.min(1)));
-          const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.35)).toVar();
+          const kept: N = mix(vec3(left), sqrt(vec3(left)), min(was.div(lum).sub(1).max(0), vec3(1)).mul(0.12)).toVar(); // (a little: at a third, shaded brick was red lacquer)
           // (a place that has lost half its sky has most of its light from walls and ground already)
           if (spec.hollow) kept.mulAssign(pow(spec.hollow.warm, vec3(left.oneMinus().mul(1.7).clamp(0, 1.1))));
           // a corner is never brighter than the open wall beside it, unless what stands before it sends more than that wall has: red rock glowed along every edge

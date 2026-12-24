@@ -149,6 +149,33 @@ def test_tar_stops_at_a_brick_street():
     assert bricks.contains(shapely.Point(-45, 0).buffer(1.5))
 
 
+def test_bricks_end_in_a_band_of_concrete_where_side_walks_are_poured():
+    for cc, some in (("US", True), ("IT", False)):
+        w = town(cc, [road([(-45, -80), (-45, 0)])])
+        w.data["near"]["segment"][0].props["road_surface"] = [{"value": "paving_stones", "between": None}]
+        paving.lay(w)
+        flat = [(r, q) for r in w.data["kerb_runs"] if (q := rows(w, r))[:, 5].max() < .05]
+        band = [q for r, q in flat if r[2] == paving.CONCRETE and r[1] == 2]
+        assert bool(band) == some
+        if some:  # it lies where the street opens, and the bricks begin behind it
+            q = band[0]
+            assert abs(abs(q[1, 0] - q[0, 0]) - paving.BAND) < .05 and (q[:, 4] > 5).all()
+            ring = lambda q: shapely.Polygon(np.concatenate([q[:, :2], (q[:, :2] + q[:, 2:4] * q[:, 4:5])[::-1]])).buffer(0)
+            assert all(ring(q).intersection(ring(o)).area < .05 for r, o in flat if o is not q and r[2] != paving.CONCRETE)
+
+
+def test_a_road_somebody_calls_brick_is_red_or_as_told():
+    from photocopy import facades, touches
+    for how, want in (({}, paving.BRICK), ({"colour": "#b08a50"}, facades.linear("#b08a50"))):
+        for cls in ("residential", "pedestrian"):
+            w = town("US", [road([(-45, -80), (-45, 0)], cls)])
+            w.data["near"]["segment"][0].props["names"] = {"primary": "Palace Avenue"}
+            touches._road(w, "Palace Avenue", {"road": "Palace Avenue", "surface": "bricks", **how})
+            paving.lay(w)
+            flat = [r for r in w.data["kerb_runs"] if r[2] == paving.BLOCKS and rows(w, r)[:, 5].max() < .05]
+            assert flat and all(np.allclose(r[3:6], want, atol=.002) for r in flat), (cls, how)
+
+
 def test_studs_lie_in_the_gaps_of_an_open_british_road():
     long = [road([(-110, 100), (110, 100)], "primary")]
     for cc, some in (("GB", True), ("FR", False)):
@@ -241,3 +268,10 @@ def test_a_path_across_a_steep_hillside_stands_on_a_wall():
     out = float(np.median(np.concatenate([q[0][:, 1] for q in walls])))
     low, high = w.height(np.full(1, -50.), np.full(1, out + 1.2)), w.height(np.full(1, -50.), np.full(1, -60.))
     assert high - low > 1.2 and abs(high) < .3
+
+
+def test_old_london_is_paved_with_york_stone_and_its_suburbs_with_slabs():
+    at = lambda lat, lon: paving.habit(SimpleNamespace(place=dict(cc="GB"), frame=SimpleNamespace(lat=lat, lon=lon)))
+    assert at(51.5128, -.1235).walk[0][0] == paving.STONE
+    assert at(51.59, -.33) is paving.HABITS["GB"]
+    assert paving.habit(SimpleNamespace(place=dict(cc="GB"))) is paving.HABITS["GB"]

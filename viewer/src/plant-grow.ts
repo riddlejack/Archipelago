@@ -7,7 +7,7 @@ import { FLOWERS, wildflower } from './plant-bloom';
 import { great, type Great } from './plant-great';
 import { hydrangea } from './plant-hydrangea';
 import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
-import { BROAD, FROND, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
+import { BROAD, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
@@ -55,7 +55,7 @@ function litter(seed: number, dry = false): Plant {
     const at = lie(0.55), a = r() * 6.283, l = (0.30 + r() * 0.22) * (dry ? 0.75 : 1), ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0.01, Math.cos(a) * l * 0.5);
     at.y = 0.012 + i * 0.002;
     g.group(0.2 + r() * 0.8, at);
-    g.card(at, ax, w, LITTER, UP, scale(dry ? [.125, .108, .086] : [.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
+    g.card(at, ax, w, dry ? DUFF : LITTER, UP, scale(dry ? [.125, .108, .086] : [.098, .074, .046], 0.6 + r() * 0.8, (r() - 0.5) * 0.2), 1);
   }
   for (let i = 0; i < (dry ? 6 : 16); i++) {
     const at = lie(0.6), a = r() * 6.283, l = i < 2 ? 0.5 + r() * 0.5 : 0.12 + r() * 0.3, th = i < 2 ? 0.009 : 0.003 + r() * 0.003, e = at.clone().add(new V(Math.cos(a) * l, 0, Math.sin(a) * l)), c = scale(dry ? [.150, .134, .112] : [.105, .082, .060], 0.6 + r() * 0.9);
@@ -348,7 +348,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'fern') return ways(2, (s) => (own ? fern(s, leaf, own.doc.look as unknown as Fern, own.cells.slice(0, 2)) : fern(s, leaf)), 0.8);
   if (form === 'tussock') return [0.25, 0.75].map((t, i) => tussock(seed + i * 7, leaf, extra, at(t)));
   if (form === 'hummock') return [[0.2, 1.05], [0.75, 1.25]].map(([t, R], i) => hummock(seed + i * 7, leaf, extra, at(t), R));
-  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t), own?.cells.slice(0, 2)));
+  if (form === 'bracken') return [0.3, 0.7].map((t, i) => bracken(seed + i * 7, leaf, at(t)));
   if (form === 'rosette') return [[0.25, 0], [0.6, 1], [0.8, 0]].map(([t, thin], i) => rosette(seed + i * 7, leaf, i === 2 ? extra : null, at(t), thin));
   if (form === 'yucca') return [0.12, 0.5, 0.9].map((t, i) => yucca(seed + i * 7, leaf, extra, at(t)));
   if (form === 'pricklypear') return [0.2, 0.55, 0.9].map((t, i) => pricklypear(seed + i * 7, leaf, extra, at(t)));

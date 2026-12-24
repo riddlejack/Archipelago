@@ -31,11 +31,20 @@ function cutUp(x: N, size: number, salt: N): { at: N; d: N; which: N; side: N } 
   return { at: i.sub(select(lo.lessThan(0), int(1), int(0))).add(select(hi.lessThanEqual(0), int(1), int(0))).toVar(), d: min(abs(lo), abs(hi)).mul(size).toVar(), which: select(left, i, i.add(int(1))).toVar(), side: select(left, sign(lo), sign(hi).negate()).toVar() };
 }
 
+/** How far a joint strays to one side at `t` metres along it, -0.5 to 0.5: hard rock parts in straight runs of about `size` metres that meet at corners, and here and there
+ *  it jumps to the next plane beside it. Smooth noise would make it a furrow in clay. */
+function jag(t: N, size: number, salt: N): N {
+  const u = t.div(size).toVar(), end = (i: N) => float(i).add(chaos(i, salt).mul(0.76).sub(0.38)), at = (i: N) => chaos(i.add(int(907)), salt);
+  const j = int(floor(u)).toVar(), i = j.sub(select(u.lessThan(end(j)), int(1), int(0))).add(select(u.greaterThanEqual(end(j.add(int(1)))), int(1), int(0))).toVar();
+  const a = end(i).toVar(), t1 = u.sub(a).div(end(i.add(int(1))).sub(a)).toVar();
+  return mix(at(i), at(i.add(int(1))), t1).mul(0.72).add(chaos(i.add(int(433)), salt).mul(0.28)).sub(0.5);
+}
+
 /** The cracks at `p` on rock that looks toward `n`: what to multiply its colour by, how much its face turns, and how open it lies. `foot` is the metres of a pixel, `dx` and
  *  `dy` the steps to the next ones, `on` how much of it is wanted, `lie` which way its beds look where they stand on end. */
 export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly number[]): { tint: N; lean: N; open: N } {
   const tint = float(1).toVar(), lean = vec3(0).toVar(), open = float(1).toVar(), w = on.mul(smoothstep(0.4, 0.12, foot)).toVar();
-  const { axes, size } = layOut(lie);
+  const { axes, size } = layOut(lie), steep = !!lie && lie[1] ** 2 < 0.3; // (beds on end part along joints that run straight up a bared slab, as high as it stands)
   If(w.greaterThan(0.01), () => {
     const across = axes.map((v) => vec3(...(v as [number, number, number]))), square = across.map((v) => abs(dot(n, v)).toVar());
     // the noise lies flat on whichever side of a block the wall is there: on any other plane it is drawn out into hair
@@ -44,8 +53,12 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     const coarse = read(3.7, 0).toVar(), fine = read(0.53, 0.37).toVar(), broad = read(23, 0.71).toVar(), sway = wave(p.div(23)).mul(0.35).toVar();
     // no crack is a ruled line. Where the wall lies nearly in the plane of a crack, the same stray would move it many times as far
     const lies = square.map((q) => max(q.mul(q).oneMinus(), 0.09).sqrt().toVar());
-    const stray = texture(noiseTexture(), at.div(3.7)).level(3.2).rgb.sub(0.5).mul(0.34).add(fine.rgb.sub(0.5).mul(0.02)).toVar();
-    const [A, U, B] = across.map((v, e) => dot(p, v).add(sway.mul(e === 2 ? 1 : 2)).add([stray.x, stray.y, stray.z][e].mul(lies[e])).toVar());
+    const chip = coarse.rgb.sub(0.5).mul(0.05).add(fine.rgb.sub(0.5).mul(0.05)).toVar(), plain = across.map((v, e) => dot(p, v).add(sway.mul(e === 2 ? 1 : 2)).toVar());
+    const [A, U, B] = plain.map((q, e) => {
+      const which = cutUp(q, size[e], int(e * 57 + 7)).which, along = plain[e ? 0 : 1].add(plain[e === 2 ? 1 : 2].mul(0.77)); // (it runs along whichever of the two the wall has)
+      return q.add(jag(along, steep && !e ? 5.5 : 1.9, which.mul(int(13)).add(int(e * 101 + 19))).mul(steep && !e ? 0.5 : 0.62).add([chip.x, chip.y, chip.z][e]).mul(lies[e])).toVar();
+    });
+    const by = float(0).toVar(); // how near one of the great ones is
     const lay = (part: number, w: N) => {
       const small = part > 1, k = cutUp(B.mul(part), size[2], int(11)), i = cutUp(A.mul(part), size[0], k.at.mul(int(5)).add(int(1))), j = cutUp(U.mul(part), size[1], k.at.mul(int(5)).add(int(2)).add(i.at.mul(int(131))));
       // each block has weathered in its own way
@@ -54,9 +67,12 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
       [i, j, k].forEach((q, e) => {
         const its = chaos(q.which.mul(int(7)).add(int(e * 1009 + part)), e === 2 ? int(3) : k.at).toVar(), far = q.d.div(lies[e].mul(part)).toVar();
         // some stand open, more of them in one stretch of the wall than in the next, and none all the way
-        const holds = smoothstep(0, 0.12, its.sub(small ? 0.62 : 0.24).add(broad.r.sub(0.5).mul(0.9))).mul(smoothstep(0.26, 0.44, coarse.a.mul(0.35).add(broad.b.mul(0.65)).add(its.mul(0.12)))).mul(smoothstep(0.85, 0.65, square[e])).mul(w).toVar();
-        const gape = its.mul(its).mul(small ? 0.035 : 0.09).add(small ? 0.008 : 0.018).mul(fine.g.mul(1.3).add(0.35)).toVar(), wide = max(foot.mul(0.7), gape).toVar();
+        // (the small ones come in nests, along the great ones and where the rock is crushed, and there each ends at the next: one by one they were ticks of a pen)
+        const nest = small ? smoothstep(0.3, 0.8, by.add(smoothstep(0.56, 0.70, broad.r).mul(0.75))).toVar() : null;
+        const holds = (nest ? smoothstep(0, 0.2, nest) : smoothstep(0, 0.12, its.sub(0.24).add(broad.r.sub(0.5).mul(0.9))).mul(smoothstep(steep && !e ? 0.16 : 0.26, steep && !e ? 0.32 : 0.44, coarse.a.mul(0.35).add(broad.b.mul(0.65)).add(its.mul(0.12))))).mul(smoothstep(0.85, 0.65, square[e])).mul(w).toVar();
+        const gape = its.mul(its).mul(small ? 0.035 : 0.09).add(small ? 0.004 : 0.018).mul(fine.g.mul(1.3).add(0.35)).mul(nest ?? 1).add(small ? 1e-4 : 0).toVar(), wide = max(foot.mul(0.7), gape).toVar();
         const line = exp(far.div(wide).pow(2).negate()).mul(gape.div(wide)).mul(holds).toVar();
+        if (!small) by.assign(max(by, exp(far.negate()).mul(smoothstep(0.03, 0.08, gape)).mul(holds)));
         tint.mulAssign(line.mul(0.72).oneMinus());
         open.mulAssign(line.mul(0.93).oneMinus().mul(exp(far.div(gape.mul(3.2).add(0.03)).negate()).mul(holds).mul(0.32).oneMinus()));
         const lip = max(gape.mul(2.6), foot.mul(1.2)).toVar();
@@ -71,22 +87,25 @@ export function cracks(p: N, n: N, foot: N, dx: N, dy: N, on: N, lie?: readonly 
     // steps with square corners, and where one has gone the stone is fresher.
     const lid = square[2].greaterThan(max(square[0], square[1])).toVar(), end = square[0].greaterThan(square[1]).toVar();
     const first = select(lid, across[0], select(end, across[1], across[0])).toVar(), second = select(lid, across[1], across[2]).toVar();
-    const X = dot(p, first).add(stray.x.mul(1.3)).toVar(), Y = dot(p, second).add(stray.y.mul(1.3)).toVar(), wideX = 4.3, wideY = 3.1;
+    const wideX = 4.3, wideY = 3.1, X0 = dot(p, first).add(sway).toVar(), Y0 = dot(p, second).add(sway).toVar();
+    const long = steep ? select(lid, float(4.5), float(1)).toVar() : float(1); // a slab's pieces are as much taller than they are wide
+    const X = X0.add(jag(Y0.div(long), 1.5, cutUp(X0, wideX, int(71)).which.mul(int(11)).add(int(301)))).add(chip.x.mul(1.3)).toVar(), Y = Y0.add(jag(X0, 1.2, cutUp(X0, wideX, int(71)).which.mul(int(3)).add(int(507))).mul(0.8)).add(chip.y.mul(1.3)).div(long).toVar();
     const row = cutUp(X, wideX, int(71)), next = row.which.sub(select(row.at.equal(row.which), int(1), int(0))).toVar();
     const piece = (i: N) => cutUp(Y, wideY, i.mul(int(5)).add(int(73)));
     /** how many shells have gone from a piece: more of them in one stretch than in the next */
     const gone = (i: N, j: N) => floor(texture(noiseTexture(), vec2(float(i).mul(wideX), float(j).mul(wideY)).div(41)).level(1).b.sub(0.5).mul(3.4).add(chaos(i.mul(int(17)).add(int(5)), j).mul(1.1)).add(0.9).clamp(0, 2.9));
     const mine = piece(row.at), beside = piece(next), here = gone(row.at, mine.at).toVar();
-    const step = (there: N, d: N, side: N, way: N, salt: N) => {
-      const high = there.sub(here).toVar(), thick = chaos(salt, int(79)).mul(0.34).add(0.12).mul(min(abs(high), 1.5)).toVar(), up = high.greaterThan(0).toVar(); // the piece here stands above the next
-      const soft = max(thick.mul(0.3), foot.mul(1.1)).toVar(), some = min(thick.div(soft), 1).mul(w).toVar(), face = exp(d.div(soft).pow(2).negate()).mul(some).toVar();
+    const step = (there: N, d: N, side: N, way: N, salt: N, t: N) => {
+      const high = there.sub(here).toVar(), thick = chaos(salt, int(79)).mul(0.34).add(0.12).mul(min(abs(high), 1.5)).mul(jag(t, 3.3, salt.add(int(611))).mul(2.4).add(0.95).max(0.06)).toVar(), up = high.greaterThan(0).toVar(); // the piece here stands above the next
+      const soft = max(thick.mul(0.12), foot.mul(0.9)).toVar(), some = min(thick.div(soft), 1).mul(w).toVar(), face = exp(d.div(soft).pow(2).negate()).mul(some).toVar();
+      // (its height runs from nothing to twice as much along one edge)
       // the edge above turns out over the drop; below it lies a dark seam, and light is kept out as far as the step is high
       lean.addAssign(way.mul(side).mul(face).mul(select(up, float(-1.1), float(0.6))));
-      open.mulAssign(select(high.lessThan(0), exp(d.div(thick.mul(1.3).add(0.01)).negate()).mul(0.8).mul(some).oneMinus(), float(1)));
+      open.mulAssign(select(high.lessThan(0), exp(d.div(thick.mul(0.8).add(0.01)).negate()).mul(0.6).mul(some).oneMinus(), float(1)));
       tint.mulAssign(select(up, face.mul(0.12).add(1), exp(d.div(thick.mul(0.35).add(0.01)).pow(2).negate()).mul(some).mul(0.6).oneMinus()));
     };
-    step(gone(next, beside.at), row.d, row.side, first, row.which);
-    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d, mine.side, second, mine.which.add(row.at.mul(int(13))));
+    step(gone(next, beside.at), row.d, row.side, first, row.which, Y0);
+    step(gone(row.at, mine.which.sub(select(mine.at.equal(mine.which), int(1), int(0)))), mine.d.mul(long), mine.side, second, mine.which.add(row.at.mul(int(13))), X0);
     tint.mulAssign(here.sub(0.8).mul(0.11).mul(w).add(1));
     lean.subAssign(n.mul(dot(lean, n)));
   });
@@ -105,9 +124,9 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
     const at = flat(p).toVar(), ax = flat(dx).toVar(), ay = flat(dy).toVar(), read = (m: number, over: number) => texture(noiseTexture(), at.div(m).add(over)).grad(ax.div(m), ay.div(m));
     const fine = read(0.61, 0.37).toVar(), rag = read(4.3, 0.13).toVar(), broad = read(37, 0.71).toVar(), course = cutUp(up, 2.6, int(29)).at.toVar(), chip = cutUp(up.add(fine.b.mul(0.3)), 0.37, int(37)).at.toVar();
     const jog = chaos(course, int(31)).sub(0.5).mul(0.34).add(rag.r.sub(0.5).mul(0.16)).add(chaos(chip, int(59)).sub(0.5).mul(0.075)).add(fine.r.sub(0.5).mul(0.05)).add(read(0.13, 0.59).g.sub(0.5).mul(0.007)).toVar(); // (it breaks in steps and corners: noise alone made a stain with a furry edge)
-    // From near (a pixel under some 3 cm) a joint is no black line: most are narrow, they close for some metres, and lie half full of rubble, here more and there less
-    const near = smoothstep(0.045, 0.02, foot).toVar(), shut = mix(float(1), smoothstep(0.36, 0.56, read(11, 0.23).g).mul(0.8).add(0.2), near).toVar();
-    const deep = mix(float(1), smoothstep(0.36, 0.62, read(1.7, 0.47).b).mul(0.75).add(0.25).mul(smoothstep(0.3, 0.75, lit)), near).toVar();
+    // From near (a pixel under some 3 cm) a joint is no black line: most are narrow, they close for some metres, and lie half full of rubble, here more and there less. But it runs on: shut and black by turns it was a chain of ink blots
+    const near = smoothstep(0.045, 0.02, foot).toVar(), shut = mix(float(1), smoothstep(0.36, 0.56, read(11, 0.23).g).mul(0.6).add(0.4), near).toVar();
+    const deep = mix(float(1), smoothstep(0.36, 0.62, read(1.7, 0.47).b).mul(0.4).add(0.6).mul(smoothstep(0.3, 0.75, lit)), near).toVar();
     [axes[0], axes[1]].forEach((v, e) => {
       const across = vec3(...(v as [number, number, number])), square = abs(dot(wall, across)).toVar(), lies = max(square.mul(square).oneMinus(), 0.09).sqrt().toVar();
       const seen = smoothstep(0.74, 0.56, square).mul(w).toVar(), q = cutUp(dot(p, across).add(wave(vec3(p.x, float(3 + e), p.z).div(61)).mul(2.5)).add(jog.mul(lies)), e ? 17 : 13, int(41 + e));
@@ -119,7 +138,7 @@ export function clefts(p: N, n: N, foot: N, dx: N, dy: N, on: N, dip: readonly n
       // black in the middle; the one of its two sides that is turned to us shows for a hand's breadth, and from near one sees down it: only the inner third is black
       const out = far.div(wide).toVar(), turned = q.side.greaterThan(0);
       const side = mix(smoothstep(0.35, 0.95, out).mul(select(turned, float(0.45), float(0.14))), smoothstep(0.3, 1, out).mul(select(turned, float(0.72), float(0.34))), near).toVar();
-      tint.mulAssign(line.mul(side.negate().add(0.96)).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
+      tint.mulAssign(line.mul(side.negate().add(mix(float(0.96), float(0.84), near))).mul(deep).oneMinus().mul(bay.mul(0.15).mul(seen).add(1)));
       open.mulAssign(line.mul(deep).mul(mix(float(0.97), side.oneMinus().mul(0.97), near)).oneMinus().mul(exp(far.div(gape.mul(1.6).add(0.03)).negate()).mul(holds).mul(0.3).oneMinus()));
       const lip = max(gape.mul(2.2), foot.mul(1.2)).toVar();
       lean.addAssign(across.mul(bay.mul(0.22).mul(seen).sub(q.side.mul(exp(far.div(lip).pow(2).negate())).mul(holds).mul(gape.mul(2.2).div(lip)))));

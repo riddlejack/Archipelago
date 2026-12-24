@@ -76,7 +76,8 @@ export class PlantGround {
       const v = low ? low[k] : 0;
       f[k * 4] = ((Math.min(OUT, Math.max(-IN, this.water[k])) + IN) / (IN + OUT)) * 255;
       const i = k % M, j = (k - i) / M;
-      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(this.x0 + (i + 0.5) * this.cell, this.z0 + (j + 0.5) * this.cell) ? 0 : 255;
+      const x = this.x0 + (i + 0.5) * this.cell, z = this.z0 + (j + 0.5) * this.cell;
+      f[k * 4 + 1] = v === BUILT || v === DUG || this.beach(x, z) || (this.water[k] > -10 && this.water[k] < 2 && this.quay(x, z)) ? 0 : 255;
       f[k * 4 + 2] = v === CUT || (v === BUILT && low && trimmed(low, i, j, M)) ? 255 : 0;
       f[k * 4 + 3] = fed ? fed[k] : 0;
     }
@@ -116,14 +117,27 @@ export class PlantGround {
   /** As it is drawn: in quarter metres close to the photographer, where the lip of a bank may lie metres from where the ring has it. */
   height(x: number, z: number): number { const c = this.terrain.close; return (c?.holds(x, z) ? c : this.ring).height(x, z); }
   nearWater(x: number, z: number): number { const k = this.at(x, z); return k < 0 ? 1e6 : this.water[k]; }
-  /** Whether gravel here is a bar that a river has built, and not the shoulder of a road, which has one all along it, crushed fine, nor a path on the bank high over the water. */
+  /** Whether gravel here is a bar that a river has built, and not the shoulder of a road, which has one all along it, crushed fine, nor a path along the bank, which is a few steps wide. */
   bar(x: number, z: number): boolean {
     const c = this.classAt(x, z);
     if ((c !== GRAVEL && c !== BED) || this.nearWater(x, z) > 90 || this.runs(x, z) <= 0.12) return false;
     if (c === BED) return true;
-    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, k = this.classAt(x + Math.cos(a) * r, z + Math.sin(a) * r); if (k === 3 || k === 4) return false; }
+    let more = 0;
+    for (let i = 0; i < 8; i++) { const r = 2.5 + 3 * (i % 2), a = i * 0.785, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r, k = this.classAt(u, v); if (k === 3 || k === 4) return false; if (k === GRAVEL || k === BED || this.nearWater(u, v) <= 0) more++; }
+    if (more < 3) return false;
     const e = this.edge[this.at(x, z)];
     return this.height(x, z) < this.ring.height(this.x0 + ((e % M) + 0.5) * this.cell, this.z0 + (Math.floor(e / M) + 0.5) * this.cell) + 3.6;
+  }
+
+  /** Is this the foot of a town's quay: a slow river's bed with paving close over it? What lay there has been dredged, or built upon. A torrent keeps its stones, path or no path. */
+  quay(x: number, z: number): boolean {
+    if (this.classAt(x, z) !== BED) return false;
+    const y = this.height(x, z) + 0.3;
+    for (let i = 0, n = 0; i < 24; i++) { // round and outward by turns that never fall in line
+      const r = 1.5 + 0.6 * i, a = i * 2.4, u = x + Math.cos(a) * r, v = z + Math.sin(a) * r;
+      if (this.classAt(u, v) === PAVING && this.height(u, v) > y && ++n > 1) return this.runs(x, z) < 0.8;
+    }
+    return false;
   }
 
   /** Is there any ground here that a river's bar could be of? */

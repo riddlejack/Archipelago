@@ -16,9 +16,11 @@ type N = any;
 
 /** pictures of so many pixels, all layers counted, or of so great a width */
 const HALVED = 1e6, PACKED = 256;
+/** so many rows of eight blocks by eight are packed at a time, for a picture 1,024 pixels wide: a card that is kept from everybody else for seconds is taken away from the page */
+const AT_ONCE = 64;
 
 const PACK = /* wgsl */`
-struct Ask { level: u32, layer: u32, across: u32, srgb: u32 }
+struct Ask { level: u32, layer: u32, across: u32, srgb: u32, down: u32 }
 @group(0) @binding(0) var pic: texture_2d_array<f32>;
 @group(0) @binding(1) var<storage, read_write> into: array<vec4u>;
 @group(0) @binding(2) var<uniform> ask: Ask;
@@ -223,7 +225,8 @@ fn put1(s: One) {
   }
 }
 
-@compute @workgroup_size(8, 8) fn pack(@builtin(global_invocation_id) id: vec3u) {
+@compute @workgroup_size(8, 8) fn pack(@builtin(global_invocation_id) now: vec3u) {
+  let id = now + vec3u(0u, ask.down, 0u);
   let size = textureDimensions(pic, ask.level); let blocks = (size + 3u) / 4u;
   if (any(id.xy >= blocks)) { return; }
   var was: array<vec4f, 16>;
@@ -275,17 +278,23 @@ export function slim(renderer: THREE.WebGPURenderer): void {
     const wide = (m: number) => Math.ceil(Math.ceil(Math.max(1, from.width >> m) / 4) / 16) * 16, high = (m: number) => Math.ceil(Math.max(1, from.height >> m) / 4);
     const room = device.createBuffer({ size: wide(0) * high(0) * 16, usage: B.STORAGE | B.COPY_SRC }), asks: N[] = [], view = from.createView({ dimension: '2d-array' });
     for (let l = 0; l < layers; l++) {
-      const e = device.createCommandEncoder();
+      let e = device.createCommandEncoder(), load = 0;
       for (let m = 0; m < from.mipLevelCount; m++) {
-        const ask = device.createBuffer({ size: 16, usage: B.UNIFORM, mappedAtCreation: true });
-        new Uint32Array(ask.getMappedRange()).set([m, l, wide(m), srgb ? 1 : 0]);
-        ask.unmap();
-        asks.push(ask);
-        const p = e.beginComputePass();
-        p.setPipeline(pipe);
-        p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: room } }, { binding: 2, resource: { buffer: ask } }] }));
-        p.dispatchWorkgroups(Math.ceil(Math.max(1, from.width >> m) / 32), Math.ceil(Math.max(1, from.height >> m) / 32));
-        p.end();
+        const across = Math.ceil(Math.max(1, from.width >> m) / 32), rows = Math.ceil(Math.max(1, from.height >> m) / 32), most = Math.max(1, Math.floor((AT_ONCE * 32) / across));
+        for (let r = 0; r < rows; r += most) {
+          const now = Math.min(most, rows - r);
+          if (load && load + now * across > AT_ONCE * 32) { device.queue.submit([e.finish()]); e = device.createCommandEncoder(); load = 0; }
+          load += now * across;
+          const ask = device.createBuffer({ size: 32, usage: B.UNIFORM | B.COPY_DST, mappedAtCreation: true });
+          new Uint32Array(ask.getMappedRange()).set([m, l, wide(m), srgb ? 1 : 0, r * 8]);
+          ask.unmap();
+          asks.push(ask);
+          const p = e.beginComputePass();
+          p.setPipeline(pipe);
+          p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: view }, { binding: 1, resource: { buffer: room } }, { binding: 2, resource: { buffer: ask } }] }));
+          p.dispatchWorkgroups(across, now);
+          p.end();
+        }
         e.copyBufferToTexture({ buffer: room, bytesPerRow: wide(m) * 16, rowsPerImage: high(m) }, { texture: to, mipLevel: m, origin: [0, 0, l] }, [Math.ceil(Math.max(1, from.width >> m) / 4) * 4, high(m) * 4, 1]);
       }
       device.queue.submit([e.finish()]);

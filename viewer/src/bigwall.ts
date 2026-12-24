@@ -147,7 +147,7 @@ function rock(d: BigWallDoc, colour: THREE.Texture, turn: THREE.Texture, G: Grai
     const n = normalize(T.mul(q.x).add(vec3(0, q.y, 0)).add(F.mul(max(float(1).sub(dot(q, q)), 0.02).sqrt()))).toVar();
     const col = texture(colour, uv).rgb.toVar();
     if (far) {
-      const a = far.read(p, n, float(0), dx, dy, float(1), looks.z);
+      const a = far.read(p, n, float(0), dx, dy, float(1), looks.z, true, true); // (a cleft as wide as a room was seen by whoever scanned it: none is made up)
       n.assign(normalize(n.sub(a.grad)));
       t.b.mulAssign(a.open);
       col.mulAssign(a.tint);

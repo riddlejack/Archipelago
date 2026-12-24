@@ -35,6 +35,7 @@ HOME = Path(os.environ.get("PHOTOCOPY_EARTH") or Path(__file__).resolve().parent
 BYTES, TOUCHES, SOURCES, HANDS = 200_000, 400, 24, 40  # the most a file may hold
 HEAVY = 280_000  # and the most triangles all its things may come to
 FAR = 1500  # metres: the most a place may speak for
+HORIZON, TALL = 30_000, 60  # metres: how far off a landmark may be seen, and how high it stands to be one
 TERMS = "CC0-1.0"
 SLUG = re.compile(r"[a-z0-9]+(-[a-z0-9]+){0,9}")
 LOGIN = re.compile(r"[A-Za-z0-9](-?[A-Za-z0-9]){0,38}")
@@ -179,7 +180,7 @@ def facts() -> dict:
     from . import facades, touches
     out = {f"{home}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.HOMES for home in kinds}
     out |= {f"road.{road}.{t}": shares(*words) for t, (kinds, words) in almanac.TABLES.items() if kinds == almanac.ROADS for road in kinds}
-    out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:2]}
+    out |= {f"{home}.family": shares(*facades.FAMILIES) for home in almanac.HOMES[:3]}
     return out | {"walk.blocks": colour, "walk.bond": among("running", "herringbone"), "walk.lamps": among(*touches.LAMPS), "house.plot": number(2.5, 60), "beds": several(number(0, 90), number(0, 360)), "rock": among(*ROCKS), "rock.colour": colour, "rock.beds": number(0, 1)}
 
 
@@ -188,6 +189,19 @@ def species(v) -> str:
     if library.stand_in(text(v, 60)) is None:
         raise No("is no tree of the library: python -m photocopy library LAT,LON lists those that belong there")
     return v
+
+
+def grown(v):
+    """One tree of the library, or a mix: {"Ulmus pumila": 0.6, "Gleditsia triacanthos": 0.4}."""
+    if isinstance(v, dict):
+        if not 1 <= len(v) <= 8:
+            raise No("is one kind of tree, or a mix of up to 8 with their shares")
+        for k, s in v.items():
+            species(k), number(0, 1000)(s)
+        if sum(v.values()) <= 0:
+            raise No("has to add up to more than nothing")
+        return v
+    return species(v)
 
 
 def laid_in(v) -> str:
@@ -235,7 +249,7 @@ def initials(v) -> str:
 @lru_cache(1)
 def grammar() -> dict[str, tuple[dict, dict]]:
     """For each kind of touch: the words it must have, and those it may have."""
-    from . import facades, touches
+    from . import facades, houses, touches
     metres = lambda a, b: number(a, b)
 
     def parts(v):
@@ -247,21 +261,79 @@ def grammar() -> dict[str, tuple[dict, dict]]:
         return v
     house = {"family": among(*facades.FAMILIES), "height": metres(2, 450), "floor": metres(2, 8), "ground": metres(2, 10), "bay": metres(.8, 12), "window": several(metres(.2, 8), metres(.2, 8), metres(0, 4)),
              "heads": among("flat", "curved", "round"), "panes": several(number(1, 8, True), number(1, 8, True)), "hoods": among("plain", "frame", "lintel", "hood", "peak", "bow"), "wall": colour, "trim": colour, "sash": colour, "door": colour,
-             "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
-             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes}
+             "reveal": metres(.02, .6), "laid": laid_in, "roof": colour, "covered": covering, "cornice": several(metres(0, 2.5), metres(0, 4)), "top": colour, "brackets": yes, "pediment": among("arch"), "gable": among("plain", "step", "neck", "bell", "spout"), "piers": several(metres(.02, 3), metres(0, 2), number(1, 8, True)), "slabs": metres(0, 2), "whole": yes, "blind": number(0, 12, True), "blinds": number(0, 1), "stripes": yes, "belts": yes, "frieze": metres(0, 4),
+             "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500)}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500), "colour": colour}),
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
+        "grove": ({"grove": grown, "at": spot}, {"line": outline, "within": metres(2, 80), "count": number(1, 200, True), "height": several(metres(.5, 95), metres(.5, 95)), "keep": yes}),
         "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": lambda v: v if v == "part" else yes(v)}),
         "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
         # a crowd belongs to the day it came together, and is there when a world shows that day
         "gathering": ({"gathering": lambda v: text(v, 70), "at": spot, "on": day, "from": clock, "to": clock, "people": number(20, 500_000, True)}, {"toward": spot, "seated": number(0, 1), "front": among("smart", "formal", "vestment", "vestment smart", "vestment formal")}),
     }
+
+
+def _says(rule) -> str:
+    """What a word may be, in the words with which its own check turns something else away."""
+    def asked(v):
+        try:
+            rule(v)
+        except No as e:
+            return str(e)
+        except (TypeError, ValueError, AttributeError, KeyError, IndexError):
+            pass
+        return ""
+    say = asked(object())
+    if say.endswith("number"):
+        return re.sub(r"^has to lie", "whole," if "whole" in say else "", asked(10 ** 9)).strip() or "a number"
+    if m := re.fullmatch(r"is a list of (\d+)", say):
+        return f"[{m[1]} numbers] {re.sub('^has to lie ', 'the first ', asked([10 ** 9] * int(m[1])))}"
+    if say.startswith("is one of: True, False"):
+        return re.sub("^True, False", "true or false", say[11:])
+    return re.sub(r"^(is one of: |is |has to be )", "", say)
+
+
+def _short(names: list[str]) -> str:
+    """house.wall, flats.wall as house|flats.wall"""
+    rows: dict = {}
+    for n in names:
+        first, _, last = n.rpartition(".")
+        rows.setdefault(last, []).append(first)
+    out: dict = {}
+    for last, first in rows.items():
+        out.setdefault(tuple(first), []).append(last)
+    return ", ".join(f"{'|'.join(k)}.{'|'.join(v)}" for k, v in out.items())
+
+
+def words(of: str) -> str:
+    """Every word that a kind of touch, or a part of a thing, may have, and what each may be: made from the rules themselves."""
+    from . import things
+    said = lambda must, may, skip=(): [f"  {k}{'' if k in must else ' (if you like)'}: {_says(v)}" for k, v in {**must, **may}.items() if k not in skip]
+    if of == "fact":
+        rows: dict = {}
+        for name, rule in facts().items():
+            rows.setdefault(_says(rule), []).append(name)
+        return "\n".join(["one word, or a mix with shares such as {\"white\": 0.6, \"blue\": 0.4}", *(f"{_short(v)}: {k.replace('one of these, or a mix of them with their shares: ', '')}" for k, v in rows.items())])
+    if of == "thing":
+        return things.__doc__
+    if of == "house":  # each with what it means beside what it may be
+        from . import facing, houses
+        must, may = grammar()[of]
+        what = {**{k: _says(v) for k, v in {**must, **may}.items()}, "house": "from `place plan`", "laid": ", ".join(k for k in facing.kinds() if not k.startswith("roof-"))}
+        return "\n".join(["house (or houses, a list of spots, for many that are alike)", *(f"  {k}: {houses.WORDS.get(k, '')}{'; ' if k in houses.WORDS else ''}{v}" for k, v in what.items())])
+    if of in grammar():
+        return "\n".join([of, *said(*grammar()[of])])
+    anywhere, parts = things.words()
+    if of not in parts:
+        raise No(f"is one of: {', '.join([*grammar(), *parts])}")
+    told = re.search(rf"^    {of} .*?(?=^    [a-z]+ |^$)", things.__doc__, re.M | re.S)
+    return "\n".join([re.sub(r"\s+", " ", told[0]).strip() if told else of, *said(*parts[of]), "  and as for any part: of, colour, stones, turn, times"])
 
 
 def kind(t: dict) -> str | None:
@@ -437,7 +509,7 @@ def among_numbers(*few):
     return f
 
 
-ORDER = ("fact", "road", "patch", "house", "lamps", "plant", "clear", "thing", "gathering", "story")
+ORDER = ("fact", "road", "patch", "house", "lamps", "grove", "plant", "clear", "thing", "gathering", "story")
 
 
 def write(q: dict) -> str:
@@ -463,7 +535,7 @@ def _said(q: dict, apart: tuple | None) -> str:
 
 # ------------------------------------------------------------------------------------------------ two people, one place
 
-NEAR = {"house": 6, "road": 10, "patch": 2, "lamps": 2, "plant": 2, "clear": 3, "thing": 12, "gathering": 40, "story": 5}  # metres within which two touches mean the same thing
+NEAR = {"house": 6, "road": 10, "patch": 2, "lamps": 2, "grove": 8, "plant": 2, "clear": 3, "thing": 12, "gathering": 40, "story": 5}  # metres within which two touches mean the same thing
 
 
 def same(a: dict, b: dict) -> bool:
@@ -574,13 +646,21 @@ def better(raw: bytes, path: str | None = None, now=None) -> dict:
     raise said
 
 
+def _whereabouts(raw: bytes) -> tuple[float, float] | None:
+    """Where a place says it is, before anything else of it is read."""
+    m = re.search(rb'"at"\s*:\s*\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]', raw[:100_000])
+    return (float(m[1]), float(m[2])) if m else None
+
+
 def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> list[dict]:
     """The improved places that speak for a spot, or for anything within `reach` metres of it; the nearest last. Each knows its `id`."""
     out = []
     for c in _round(lat, lon, reach + FAR):
         for p in sorted((home or HOME).glob(f"{c}/*/place.json")):
             try:
-                q = kept(p.read_bytes())
+                if (at := _whereabouts(raw := p.read_bytes())) and apart(at, (lat, lon)) > reach + FAR:
+                    continue  # (to read a place through takes its time, and a large town has dozens)
+                q = kept(raw.replace(b'"by": []', b'"by": ["somebody"]', 1))  # one that is being written here and names nobody yet
             except (Refused, OSError) as e:  # merged by an older or a newer Photocopy than this
                 print(f"  left out, for this Photocopy cannot read it: {c}/{p.parent.name} ({e})"[:400], file=sys.stderr)
                 continue
@@ -590,16 +670,38 @@ def near(lat: float, lon: float, reach: float = 0, home: Path | None = None) -> 
     return [q for _, q in sorted(out, key=lambda v: -v[0])]
 
 
+def _seen_from(q: dict) -> dict[str, float]:
+    """How far off the things of a place are still seen for what they are, by the spot they stand on: a tower to ninety times its height."""
+    from .things import measured
+    tops: dict[str, float] = {}
+    for t in q["touches"]:
+        if "parts" in t and (b := measured(t["parts"])[1]):
+            tops[t["at"]] = max(tops.get(t["at"], 0), b[4])
+    return {k: min(90 * v, HORIZON) for k, v in tops.items() if v >= TALL}
+
+
 def laid(lat: float, lon: float, when: datetime | None = None, reach: float = 4096, home: Path | None = None) -> tuple[list[dict], list[dict]]:
     """Every touch the shared world has for a place built here, those that go before the others last; and the places they come from.
-    A fact holds for the whole of a world, so it is taken only from a place that the world's middle lies in."""
+    A fact holds for the whole of a world, so it is taken only from a place that the world's middle lies in. A great tower is laid over
+    every world that sees it (it says `_afar` there), for a town is known by it from many miles away."""
     out, used = [], []
-    for q in near(lat, lon, reach, home):
-        inside = apart(q["at"], (lat, lon)) < q["within"]
-        some = []
+    for q in near(lat, lon, max(reach, HORIZON), home):
+        away = apart(q["at"], (lat, lon))
+        inside, some = away < q["within"], []
+        if away >= reach + q["within"]:  # nothing of it is near, but it may stand on the horizon
+            seen = _seen_from(q) if away < HORIZON else {}
+            some = [{**t, "_afar": True} for t in q["touches"] if "thing" in t and seen.get(t["at"], 0) > away]
+            if some:
+                out += some
+                used.append(q)
+            continue
+        tall = _seen_from(q) if away + q["within"] > reach else {}
         for t in q["touches"]:
             k = kind(t)
             if k == "fact" and not inside or k == "gathering" and (when is None or t["on"] != f"{when:%Y-%m-%d}"):
+                continue
+            if "thing" in t and tall.get(t["at"], 0) > apart(t["at"], (lat, lon)) > reach:
+                some.append({**t, "_afar": True})
                 continue
             if any(apart(s, (lat, lon)) > reach for s in spots(t)) or k == "road" and not spots(t) and apart(q["at"], (lat, lon)) > reach:
                 continue

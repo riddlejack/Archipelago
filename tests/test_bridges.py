@@ -107,6 +107,13 @@ def test_the_viewer_gets_the_deck_and_the_street_on_it():
     assert np.isnan(bridges.deck_height(w, [0.0], [40.0])[0]) and bridges.deck_height(w, [0.0], [0.0])[0] > -.5
 
 
+def test_only_a_bridge_people_visit_is_marked_as_a_sight():
+    for name in ("Tower Bridge", "Golden Gate Bridge", "Karlův most", "Széchenyi lánchíd", "Ponte dell'Accademia", "Ponte Dom Luís I"):
+        assert bridges.SIGHTS.search(name.lower()), name
+    for name in ("Manhattan Bridge", "Water Tower Bridge", "George Washington Bridge", "Pont Mirabeau"):
+        assert not bridges.SIGHTS.search(name.lower()), name
+
+
 def test_a_street_forgotten_over_an_anchorage_is_still_on_the_bridge():
     flags = [dict(values=["is_bridge"], between=[.1, .4]), dict(values=["is_tunnel"], between=[.4, .5]), dict(values=["is_bridge"], between=[.5, .9])]
     near = dict(segment=[road([(0, 0), (400, 0)], "trunk", road_flags=flags)],
@@ -151,3 +158,61 @@ def test_a_passage_between_two_houses_clears_the_street_below():
     w.data["wet"], w.data["water_level"] = {0: np.zeros((400, 400), bool)}, None
     b, = laid(w)
     assert abs(b.y[0]) < .3 and "aloft" not in b.more  # a long one ramps up
+
+
+def test_a_long_way_up_to_a_great_bridge_is_not_another_one(monkeypatch):
+    """Brooklyn Bridge had a third tower: what the map draws beyond the bridge's outline is as long as its main span."""
+    monkeypatch.setattr(bridges, "FAMOUS", [("great bridge", "", {"kind": "suspension", "main": 60, "towers": "stone"})])
+    deck = Feature(shapely.box(-45, -8, 45, 8), {"subtype": "bridge", "class": "bridge", "source_tags": [("man_made", "bridge"), ("name", "Great Bridge")], "names": {"primary": "Great Bridge"}})
+    B = laid(valley([road([(-45, 0), (115, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"})], [deck]))
+    assert len(B) == 2 and sorted(b.kind for b in B) == ["arch", "suspension"]
+    assert max(B, key=lambda b: b.length).kind == "suspension"
+
+
+def test_a_deck_that_goes_in_under_a_house_does_not_climb_onto_its_roof():
+    s = np.arange(0, 290, bridges.STEP)
+    roof = 5 + np.clip((s - 268) / 4, 0, 1) ** 2 * 31
+    assert np.ptp(bridges._under_a_roof(roof)) < .5 and np.ptp(bridges._under_a_roof(roof[::-1])) < .5
+    ramp = 5 + s * .05
+    assert np.array_equal(bridges._under_a_roof(ramp), ramp)
+
+
+def test_a_room_under_a_ramp_ends_below_its_low_end():
+    from photocopy.buildings import _under
+    s = np.linspace(0, 80, 41)
+    b = bridges.Bridge(s=s, c=np.column_stack([s, 0 * s]), n=np.tile([0.0, 1.0], (41, 1)), half=np.full(41, 6.0), y=6 - s * .03, low=np.zeros(41), road=(-5, 5), name=None, tags={}, kind="beam", more={})
+    b.outline = shapely.box(0, -6, 80, 6)
+    assert abs(_under(b, shapely.box(20, -5, 50, 5)) - 4.5) < .02
+    assert abs(_under(b, shapely.box(20, -5, 50, 40)) - 4.5) < .02  # only what lies beneath it counts
+
+
+def test_nothing_stands_on_a_roof_that_a_deck_lies_over():
+    from photocopy.buildings import _above
+    assert _above(SimpleNamespace(tags={"beneath": True}), None, [], [], None) is None  # no tank, no chimney
+
+
+def test_a_promenade_called_after_a_great_bridge_is_none(monkeypatch):
+    """Brooklyn's third tower came back when the map called the way up to it "Brooklyn Bridge Promenade"."""
+    monkeypatch.setattr(bridges, "FAMOUS", [("great bridge", "", {"kind": "suspension", "main": 60, "towers": "stone"})])
+    w = valley([road([(-45, 0), (50, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"}),
+                     road([(-45, 60), (30, 60)], "secondary", road_flags=BRIDGE, names={"primary": "Great Bridge Promenade"})])
+    w.data["wet"][0] &= abs(w.grids[0].centres()[1]) < 30  # it stands on dry land
+    B = laid(w)
+    assert {b.name: b.kind == "suspension" for b in B} == {"Great Bridge": True, "Great Bridge Promenade": False}
+
+
+def test_great_towers_stand_where_the_laser_saw_them():
+    from photocopy.geo import Frame
+    for name, ((a, b), (c, d)) in bridges.STAND.items():
+        f = Frame((a + c) / 2, (b + d) / 2)
+        p, q = np.array(f.xz(a, b)), np.array(f.xz(c, d))
+        facts = next(x for _, _, x in bridges.FAMOUS if x.get("stand") == name)
+        assert abs(np.hypot(*(q - p)) - facts["main"]) < 4, name  # the published span
+        u = (q - p) / np.hypot(*(q - p))
+        for past, seen in ((300, True), (-20, False)):  # the whole bridge, and a piece of it that ends before the towers
+            line = np.array([p - past * u, q + past * u])
+            deck = SimpleNamespace(c=line, length=float(np.hypot(*(line[1] - line[0]))), more={"stand": name, "tower": facts["tower"]})
+            bridges._stand(SimpleNamespace(frame=f), deck)
+            assert ("legs" in deck.more) == seen
+            if seen:
+                assert np.allclose(deck.more["legs"][:2], (300, 300 + np.hypot(*(q - p))), atol=.1)

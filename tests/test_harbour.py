@@ -17,6 +17,10 @@ class Grid:
     def rc(self, x, z):
         return np.asarray(z) + 127.5, np.asarray(x) + 127.5
 
+    def sample(self, a, x, z):
+        r, c = (np.clip(np.round(v), 0, 255).astype(int) for v in self.rc(x, z))
+        return np.asarray(a)[r, c]
+
 
 def cove(open_sea: bool):
     """A basin 60 m wide with a town round it, or a straight shore."""
@@ -43,7 +47,7 @@ def test_boats_lie_in_shelter_and_keep_clear(monkeypatch):
         assert wet[int(round(float(r))), int(round(float(c)))]
     p = np.array([[b["at"][0], b["at"][2]] for b in got])
     d = np.hypot(*(p[:, None] - p[None]).transpose(2, 0, 1)) + np.eye(len(p)) * 99
-    assert d.min() > 5
+    assert d.min() > 2.4  # side by side, none inside another
     w, _ = cove(True)
     harbour.moor(w)
     assert not [b for b in w.data["boats"] if not b["ashore"]]
@@ -90,3 +94,22 @@ def test_boats_on_the_hard_stand_side_by_side_with_their_bows_to_the_water(monke
     assert d.min() > 1.9 and np.median(d.min(1)) < 3.2
     side = [b for b in got if abs(b["at"][0]) < 20 and b["at"][2] < -40]
     assert all(b["way"][1] > .9 for b in side)
+
+
+def test_a_mapped_pier_is_built_with_boats_on_both_sides(monkeypatch):
+    monkeypatch.setattr(harbour.facades, "region", lambda *a: "north")
+    monkeypatch.setattr(harbour.surface, "rasterize", lambda shapes, g: np.any([shapely.contains_xy(q, *g.centres()) for q, _ in shapes], axis=0).astype(int))
+    w, wet = cove(False)
+    line = shapely.LineString([(0, 10), (0, -45)])  # drawn from the water to the shore
+    w.data["near"]["infrastructure"] = [NS(geom=line, props={"class": "pier", "source_tags": [("man_made", "pier"), ("floating", "yes")]})]
+    harbour.moor(w)
+    (p,) = w.data["piers"]
+    assert p["floats"] and p["line"][0][1] < p["line"][-1][1] and .4 < p["high"] < .8  # told from the shore
+    at = [b for b in w.data["boats"] if "berth" in b]
+    assert len(at) > 8 and {b["at"][0] > 0 for b in at} == {True, False} and any(b["sort"] == "cutter" for b in at)
+    for b in at:
+        assert abs(b["at"][0]) - b["long"] / 2 > 1.2 and wet[int(round(b["at"][2] + 127.5)), int(round(b["at"][0] + 127.5))]
+        assert len(harbour.boat(b).T) < 2500
+    k = harbour.pier(p)
+    y = np.asarray(k.P)[:, 1]
+    assert y.max() < 1.8 and np.isfinite(np.asarray(k.P)).all()

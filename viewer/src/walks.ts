@@ -1,6 +1,6 @@
 // Where people walk: the footways the map has, and pavements beside the streets where it has none.
 import type { WorldDoc } from './load';
-import { crushAt, type CrushDoc } from './crush';
+import { BARE, crushAt, type CrushDoc } from './crush';
 import { ASPHALT, PAVING, along, beside, hash, lengthOf, nearestOn, pathOf, shores, weave, Cells, type At, type Built, type Cross, type Ground, type Path, type Road, type Roads } from './roads';
 
 export interface Walk extends Path {
@@ -104,7 +104,7 @@ export class Walks {
       ends.set(`${r.id}:0:${side}`, [q[0], q[1]]);
       ends.set(`${r.id}:1:${side}`, [q[q.length - 2], q[q.length - 1]]);
     };
-    const ends = new Map<string, [number, number]>(), at: At = { x: 0, z: 0, dx: 0, dz: 0 };
+    const ends = new Map<string, [number, number]>(), at: At = { x: 0, z: 0, dx: 0, dz: 0 }, trodden = (doc.folk?.crush ?? []).filter((c) => c.bare);
     for (const r of roads.roads) for (const side of [1, -1] as const) {
       if (!BESIDE.has(r.c)) continue;
       yield;
@@ -123,7 +123,7 @@ export class Walks {
         mapped.near(at.x, at.z, 5, (m) => { if (Math.hypot(m.x - at.x, m.z - at.z) < 5 && Math.abs(m.dx * at.dx + m.dz * at.dz) > 0.8) near = true; });
         if (near) has++;
         const c = ground.classAt(at.x, at.z);
-        if (c === PAVING || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
+        if (c === PAVING || (c === BARE && trodden.length && crushAt(trodden, at.x, at.z, 'walk')) || (r.deck && (roads.decks.walked(at.x, at.z) ?? roads.decks.paved(at.x, at.z))) || (c === ASPHALT && r.w < r.drawn)) paved++;
         // the strip between the halves of a divided road is nobody's pavement
         const o = roads.beside(at.x, at.z, 14);
         if (o && o.road !== r && o.d < o.road.w / 2 + 4 && o.s > 6 && o.s < o.road.line.len - 6) has++;
@@ -193,10 +193,11 @@ export class Walks {
       const o = w.over[e ? w.over.length - 1 : 0], c = this.corners[e ? w.b : w.a], b = (e ? w.len - o.s1 : o.s0) < 1 ? roads.beside(c.x, c.z, 14) : null;
       if (b && b.d < roads.kerb(b.road, b.side as 1 | -1) - 0.2) c.tar = true;
     }
-    this.bridges();
+    this.bridges(doc);
     yield;
     this.squares(ground, roads);
     yield;
+    this.views(doc);
     for (const c of doc.folk?.crush ?? []) if (c.scramble) this.scramble(c, c.scramble, ground, roads);
     for (const w of this.walks) this.throng(w, doc.folk?.crush ?? []);
     for (const w of this.walks) { yield; this.widen(w, ground, roads); if (w.c === 'living_street') this.mouth(w, roads); }
@@ -410,7 +411,9 @@ export class Walks {
   }
 
   /** Over water nothing stands round a way, but those who cross a bridge come from its ends; and a long one is worth the walk for itself. */
-  private bridges(): void {
+  private bridges(doc: WorldDoc): void {
+    // those people come to for the bridge's own sake (`sight`, from bridges.py), or that have a way of their own for them, as Brooklyn's boards
+    const sights = (doc.decks ?? []).filter((d) => d.sight || d.walk);
     const seen = new Set<Walk>();
     for (const w0 of this.walks) {
       if (!w0.deck || seen.has(w0)) continue;
@@ -426,8 +429,33 @@ export class Walks {
       const far = Math.hypot(x1 - x0, z1 - z0);
       // an end past the edge of what is built here says nothing: the town along the way does
       for (const w of all) for (const s of [0, 0.5, 1]) { const p = along(w, w.len * s, { x: 0, z: 0, dx: 0, dz: 0 }); town = Math.max(town, Math.min(1, this.built.density(p.x, p.z) / 0.35)); }
-      const own = far > 180 ? 7 + 32 * town : 2.6 * (0.12 + town * 0.7 + town * town * 0.6);
+      // its middle lies on one of them
+      const sight = sights.length > 0 && all.some((w) => {
+        const m = along(w, w.len / 2, { x: 0, z: 0, dx: 0, dz: 0 });
+        return sights.some(({ p }) => {
+          for (let i = 4; i < p.length; i += 4) {
+            const u = p[i] - p[i - 4], v = p[i + 2] - p[i - 2], t = Math.max(0, Math.min(1, ((m.x - p[i - 4]) * u + (m.z - p[i - 2]) * v) / (u * u + v * v || 1)));
+            if (Math.hypot(p[i - 4] + u * t - m.x, p[i - 2] + v * t - m.z) < p[i + 3] + 6) return true;
+          }
+          return false;
+        });
+      });
+      const own = far > 180 ? (sight ? 7 + 32 * town : 3 + 11 * town) : 2.6 * (0.12 + town * 0.7 + town * town * 0.6);
       for (const w of all) if (FOOT.has(w.c) || w.c === 'pavement') w.busy = Math.max(w.busy, own);
+    }
+  }
+
+  /** Where people stop to look and take pictures, others are on their way there or back: on the path round a harbour more than in most of its streets. */
+  private views(doc: WorldDoc): void {
+    const f = doc.folk, stops = (f?.spots ?? []).filter((s) => (s.do === 'photo' || s.do === 'look') && s.at && s.n > 0.8).map((s) => ({ x: s.at![0], z: s.at![1], n: s.n }));
+    if (!f || !stops.length) return;
+    const at = { x: 0, z: 0, dx: 0, dz: 0 };
+    for (const w of this.walks) {
+      if (w.deck || !(FOOT.has(w.c) || w.c === 'pavement')) continue;
+      let n = 0;
+      along(w, w.len / 2, at);
+      for (const s of stops) n += s.n * Math.max(0, 1 - Math.hypot(s.x - at.x, s.z - at.z) / 130);
+      w.busy = Math.max(w.busy, Math.min(7, 0.9 * n) / Math.max(1, f.street));
     }
   }
 

@@ -13,12 +13,15 @@ export interface Walker {
   /** how far it is out of its way round something */ round: number;
   /** which half of a step it moves in, and its luck when a crowd is too large to draw */ half: 0 | 1; luck: number;
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
+  /** how many tenths of a second its last step took, and how many of them have gone by since (Walkers.glance) */ long?: number; gone?: number;
   /** which way those who go together are strung out: it comes round after them, so that nobody is swung about at the end of a line */
   tail: number; otail: number;
 }
 export interface Stander { x: number; z: number; yaw: number; seed: number; luck: number; /** on a bridge, where there is one */ up: boolean }
 
 const HOURS = [0.12, 0.07, 0.04, 0.02, 0.02, 0.05, 0.15, 0.4, 0.7, 0.7, 0.7, 0.8, 1, 0.95, 0.85, 0.85, 0.9, 1, 1, 0.85, 0.7, 0.5, 0.35, 0.2];
+/** metres: everybody nearer than this takes every step */
+const EVERY = 60, FAINT = 110;
 /** what a walk's ways are cut by, worked out once for a world */
 type Cut = [from: number, to: number][];
 const CUTS = new WeakMap<Walks, { shut: Cut[]; deep: [Float32Array, Float32Array] }>();
@@ -200,6 +203,8 @@ export class Walkers {
   private bands: Cells<Band> | null = null;
   /** whoever looks on, while they stand or walk among them: nobody comes right up to a stranger's face */
   visitor: Band | null = null;
+  /** whoever looks on has not gone a step yet since they were set down at one of the place's own views: on a usual pavement nobody walks up and stands before it */
+  fresh = false;
   private things: Round | null = null;
   /** which metres of each walk have something standing on them or beside them */
   private readonly near: (Uint8Array | undefined)[] = [];
@@ -215,6 +220,33 @@ export class Walkers {
   }
   private readonly q: At = { x: 0, z: 0, dx: 0, dz: 0 };
 
+  /** Where somebody looks from, and which way (a flat arrow), how wide (the cosine of half of it), and how far off people are drawn at all; null: nobody
+   *  is spared a step.
+   *
+   *  Times Square has 5,860 people on foot and Soho 5,700, of whom a thousand at most are drawn, and their steps were half of what the page did in a
+   *  frame there (GitHub's Mac, 2026-12-24). So whoever is not looked at goes on in fewer, longer steps: those behind one's back or out of sight on the
+   *  side every fourth time, those further off than people are drawn every sixth. Those in view and past EVERY metres take every second, and past FAINT every third.
+   *  A long step is taken at once and shown over the whole of its time (`along`), so nobody halts and jumps. All else is as it was: the same ways, lights, kerbs and corners.
+   *  Everybody within EVERY metres takes every step. Pictures taken with `&hold` or `&still` do without this; so does `?walkers=all`. */
+  glance: { x: number; z: number; fx: number; fz: number; cos: number; reach: number } | null = null;
+  /** Whether these are the steps that were taken before the street is first seen (street.ts). */
+  warming = false;
+  /** seconds in the step that is being taken */
+  private dt = DT;
+  /** how many tenths of a second somebody's next step may take */
+  private spared(k: Walker): number {
+    const g = this.glance;
+    if (!g) return 1;
+    const dx = k.x - g.x, dz = k.z - g.z, q = dx * dx + dz * dz;
+    // before anybody looks nobody is shown between two steps, and all that counts is that they have come apart and stand where they would
+    if (this.warming) return q < EVERY * EVERY ? 2 : q > g.reach * g.reach || dx * g.fx + dz * g.fz < g.cos * Math.sqrt(q) ? 6 : 3;
+    if (q < EVERY * EVERY) return 1;
+    return q > g.reach * g.reach ? 6 : dx * g.fx + dz * g.fz < g.cos * Math.sqrt(q) ? 4 : q < FAINT * FAINT ? 2 : 3;
+  }
+
+  /** How far somebody is between the last two places it stood at, when `a` of this tenth of a second has gone by. */
+  static along(k: Walker, a: number): number { return k.long! > 1 ? (k.gone! + a) / k.long! : a; }
+
   /** A tenth of a second on, for one half of them: the other half goes a twentieth later, so that no one frame has all the work. */
   step(time: number, half: 0 | 1): void {
     if (!half && this.steps++ % 3 === 0) { this.traffic.feet = new Cells(12); for (const k of this.list) this.traffic.feet.add(k.x, k.z, k); }
@@ -226,14 +258,18 @@ export class Walkers {
     if (!half && this.things?.bands) { this.bands = new Cells(8); for (const b of this.things.bands(time)) this.bands.add(b.x, b.z, b); }
     for (let i = half; i < this.list.length; i += 2) {
       const k = this.list[i];
+      if (k.long! > 1 && ++k.gone! < k.long!) continue;
+      const long = this.spared(k);
+      this.dt = DT * (k.long = long === k.long ? long : 1 + ((i >> 1) % long)); // (or all of them would take their long step in the same frame)
+      k.gone = 0;
       k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail;
-      if (k.size > 1) k.tail += Math.max(-1.1 * DT, Math.min(1.1 * DT, Math.atan2(Math.sin(k.yaw - k.tail), Math.cos(k.yaw - k.tail))));
+      if (k.size > 1) k.tail += Math.max(-1.1 * this.dt, Math.min(1.1 * this.dt, Math.atan2(Math.sin(k.yaw - k.tail), Math.cos(k.yaw - k.tail))));
       this.one(k, time);
     }
   }
 
   private one(k: Walker, time: number): void {
-    const w = k.walk;
+    const w = k.walk, dt = this.dt;
     if (time < k.rest) { this.stay(k, time); return; }
     let want = (w.c === 'steps' ? k.pace * 0.55 : k.pace) * (this.hard > 0.2 ? (k.luck > 0.85 ? 1.45 : 1.08) : 1) * (w.crush ? 1 - 0.28 * Math.min(1, w.crush.n / 160) : 1);
     for (const o of w.over) {
@@ -257,6 +293,10 @@ export class Walkers {
     for (const [a, b] of this.shut[w.id]) {
       const d = k.dir > 0 ? a - k.s : k.s - b;
       if (d < 1 && d > -0.6 && ((a + b) / 2 - k.s) * k.dir > 0 && !k.cross) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
+    }
+    if (this.fresh && !w.crush && !k.cross && k.v > 0) {
+      along(w, Math.max(0, Math.min(w.len, k.s + k.dir * 1.2)), this.p);
+      if (this.first(this.p.x, this.p.z) && !this.first(k.x, k.z)) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; }
     }
     // keep off whoever is coming, and off the heels of whoever is slower
     let lat = this.own(k);
@@ -314,14 +354,14 @@ export class Walkers {
         quick = 1.1;
       }
     }
-    k.lat += Math.max(-quick * DT, Math.min(quick * DT, lat - k.lat));
-    k.v += Math.max(-2.5 * DT, Math.min(1.6 * DT, want - k.v));
+    k.lat += Math.max(-quick * dt, Math.min(quick * dt, lat - k.lat));
+    k.v += Math.max(-2.5 * dt, Math.min(1.6 * dt, want - k.v));
     if (k.v < 0.02) k.v = 0;
     if (!k.v) {
       // whoever waits to cross looks up the street or down it, or to whoever is beside them
       along(w, k.s, this.p);
       const to = Math.atan2(this.p.dx * k.dir, this.p.dz * k.dir) + (hash(k.id, 90) - 0.5) * (k.size > 1 ? 0.9 : hash(k.id, 91) < 0.35 ? 3 : 1.6), turn = Math.atan2(Math.sin(to - k.yaw), Math.cos(to - k.yaw));
-      if (!want && Math.abs(turn) > 0.05) k.yaw += Math.max(-0.9 * DT, Math.min(0.9 * DT, turn));
+      if (!want && Math.abs(turn) > 0.05) k.yaw += Math.max(-0.9 * dt, Math.min(0.9 * dt, turn));
       return;
     }
     // walk toward a point a stride ahead: corners round themselves off
@@ -330,9 +370,9 @@ export class Walkers {
     const over = k.dir > 0 ? k.s + 1.1 - w.len : 1.1 - k.s;
     if (over > 0) { along(w, k.dir > 0 ? w.len : 0, this.p); tx = this.p.x + this.p.dx * k.dir * over * 0.2; tz = this.p.z + this.p.dz * k.dir * over * 0.2; }
     tx -= this.p.dz * k.lat * k.dir; tz += this.p.dx * k.lat * k.dir;
-    const ex = tx - k.x, ez = tz - k.z, d = Math.hypot(ex, ez) || 1, go = k.v * DT;
+    const ex = tx - k.x, ez = tz - k.z, d = Math.hypot(ex, ez) || 1, go = k.v * dt;
     const yaw = Math.atan2(ex, ez), turn = Math.atan2(Math.sin(yaw - k.yaw), Math.cos(yaw - k.yaw));
-    if (d > 0.15) k.yaw += Math.max(-4 * DT, Math.min(4 * DT, turn));
+    if (d > 0.15) k.yaw += Math.max(-4 * dt, Math.min(4 * dt, turn));
     // whoever goes back turns on the spot first
     if (Math.abs(turn) > 1.4 && d > 0.15) { k.v = Math.min(k.v, 0.25); return; }
     k.x += (ex / d) * Math.min(go, d);
@@ -345,9 +385,10 @@ export class Walkers {
 
   /** Stopping at the end of one's way: true while it lasts. */
   private stay(k: Walker, time: number): boolean {
+    const dt = this.dt;
     if (!k.rest) k.rest = time + 2 + hash(k.id * 7 + k.turns++, 89) * 14;
-    k.v = Math.max(0, k.v - 2.5 * DT);
-    if (k.v) { const go = k.v * DT; k.x += Math.sin(k.yaw) * go; k.z += Math.cos(k.yaw) * go; k.came += go; k.s += k.dir * go; }
+    k.v = Math.max(0, k.v - 2.5 * dt);
+    if (k.v) { const go = k.v * dt; k.x += Math.sin(k.yaw) * go; k.z += Math.cos(k.yaw) * go; k.came += go; k.s += k.dir * go; }
     if (time < k.rest) return true;
     k.rest = 0;
     return false;

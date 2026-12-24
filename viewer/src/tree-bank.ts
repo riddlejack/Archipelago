@@ -3,7 +3,7 @@
 // one sheet of pictures all of a world's trees share: twigs from the library beside those drawn when the world opens.
 import * as THREE from 'three/webgpu';
 import type { Source } from './load';
-import { aside, later } from './aside';
+import { aside, before, later, once } from './aside';
 import { LRINGS, RINGS, type Species } from './tree-grow';
 import { BANK, PX, SIDE } from './tree-sums';
 
@@ -123,10 +123,15 @@ export function leafTable(sheet: Sheet): THREE.DataTexture {
   return t;
 }
 
+const barks = (docs: BankDoc[]): { files: string[]; N: number } => { const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))]; return { files, N: files.length > (matchMedia('(pointer: coarse)').matches ? 5 : 14) ? 512 : 1024 }; };
+async function bark(src: Source, file: string, N: number): Promise<Uint8Array> { const image = await src.bitmap(file); return aside('barkPixels', { image, N }, [image]); }
+/** Open them before the world is there. */
+export function barksAhead(src: Source, docs: BankDoc[]): void { const { files, N } = barks(docs); for (const f of files) before(`bark ${f} ${N}`, () => bark(src, f, N)); }
+
 /** The photographed barks this world's trees wear, a layer each: colour as a share of the usual one, and in the fourth channel how high each point stands. */
 export function openBarks(src: Source, docs: BankDoc[]): { texture: THREE.DataArrayTexture; layer: Map<string, number>; /** when it may be drawn with */ there: Promise<void> } {
-  const files = [...new Set(docs.flatMap((d) => (d.tile ? [d.tile.file] : [])))], N = files.length > (matchMedia('(pointer: coarse)').matches ? 5 : 14) ? 512 : 1024, data = new Uint8Array(N * N * 4 * Math.max(1, files.length)), layer = new Map(files.map((f, i) => [f, i]));
-  const there = Promise.all(files.map(async (f, i) => { const image = await src.bitmap(f); data.set(await aside('barkPixels', { image, N }, [image]), i * N * N * 4); })).then(() => { t.needsUpdate = true; });
+  const { files, N } = barks(docs), data = new Uint8Array(N * N * 4 * Math.max(1, files.length)), layer = new Map(files.map((f, i) => [f, i]));
+  const there = Promise.all(files.map(async (f, i) => data.set(await once(`bark ${f} ${N}`, () => bark(src, f, N)), i * N * N * 4))).then(() => { t.needsUpdate = true; });
   later(there);
   const t = new THREE.DataArrayTexture(data, N, N, Math.max(1, files.length));
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;

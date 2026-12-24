@@ -96,13 +96,84 @@ def arched(mid: float, half: float, foot: float, springs: float, rise: float, n:
     return shapely.Polygon([(mid - half, foot), (mid + half, foot), *((mid + x, springs + y) for x, y in q), *((mid - x, springs + y) for x, y in q[-2::-1])])
 
 
-def _screen(W: Wall, mid: float, foot: float, wide: float, tall: float, marble, s: float = 0.0, head: bool = True) -> None:
-    """A window filled with a stone lattice, in a frame."""
+STEM, FLOWER, OCHRE = "#26302a", "#7e2f22", "#a8803f"
+
+
+def _vine(W: Wall, field, mid: float, w: float) -> None:
+    """One vine drawn for the field over a great arch, the left half the right one's mirror: it winds into whatever room the arch leaves it, in ever smaller rounds, with a
+    red flower in the heart of each."""
+    half = field.intersection(shapely.box(mid, -99, mid + 99, 999)).buffer(-.022 * w)
+    half = max(shapely.get_parts(half), key=lambda g: g.area, default=None)
+    if half is None or half.is_empty:
+        return
+    x0, y0, x1, y1 = half.bounds
+    step = .02 * w
+    X, Y = (v.ravel() for v in np.meshgrid(np.arange(x0, x1, step), np.arange(y0, y1, step)))
+    P = shapely.points(X, Y)
+    inside = shapely.contains(half, P)
+    X, Y, room = X[inside], Y[inside], shapely.distance(half.exterior, P[inside])
+    rounds: list[tuple] = []
+    while len(rounds) < 21 and len(room):
+        i = int(np.argmax(np.minimum(room, .078 * w) + .002 * (Y - y0)))  # as large as there is room for, and from the top down
+        if room[i] < .017 * w:
+            break
+        rounds.append((X[i], Y[i], min(room[i], .078 * w) * .98))
+        room = np.minimum(room, np.hypot(X - X[i], Y - Y[i]) - rounds[-1][2])
+    plaster = lambda c: (K.PLASTER, c, 0)
+
+    def band(line, wide, colour, side) -> None:
+        """A ribbon along a line, thinner towards its end."""
+        q = np.array(line)
+        d = np.gradient(q, axis=0)
+        n = np.column_stack([-d[:, 1], d[:, 0]]) / np.maximum(np.hypot(*d.T), 1e-6)[:, None]
+        t = np.linspace(1, .55, len(q))[:, None] * wide / 2
+        W.wear(plaster(colour))
+        for (a, b), (c, e) in zip(zip(q + n * t, q - n * t), zip((q + n * t)[1:], (q - n * t)[1:])):
+            o.pane(W.M, [W.put(mid + side * (v[0] - mid), v[1], .012) for v in (a, b, e, c)], BLANK, W.put(mid, a[1], -1))
+
+    def shape(c, pts, colour, side, s=.016) -> None:
+        W.wear(plaster(colour))
+        o.pane(W.M, [W.put(mid + side * (c[0] + u - mid), c[1] + v, s) for u, v in pts], BLANK, W.put(mid, c[1], -1))
+
+    kite = lambda k: [(0, 0), *((q * math.cos(t), q * math.sin(t)) for t, q in ((.4 * math.pi * k - .628, .52), (.4 * math.pi * k, 1), (.4 * math.pi * k + .628, .52)))]
+    hand = []
+    for i, (x, y, r) in enumerate(rounds):
+        near = min(range(i), key=lambda j: math.hypot(x - rounds[j][0], y - rounds[j][1]) - rounds[j][2] - r, default=None)
+        way = 1 if near is None else -hand[near]
+        hand.append(way)
+        start = -math.pi / 2 if near is None else math.atan2(rounds[near][1] - y, rounds[near][0] - x)
+        big = r > .045 * w
+        t = np.linspace(0, 1, 15 if big else 10)
+        a, q = start + way * t * (1.12 if big else .95) * o.TAU, r * (1 - .70 * t ** 1.25)
+        P_ = np.column_stack([x + q * np.cos(a), y + q * np.sin(a)])
+        if near is not None:  # it leaves the older round's own stem, so that all is one plant
+            u = rounds[near]
+            P_ = np.vstack([[u[0] + (x - u[0]) * .80 * u[2] / math.hypot(x - u[0], y - u[1]), u[1] + (y - u[1]) * .80 * u[2] / math.hypot(x - u[0], y - u[1])], P_])
+        for side in (-1, 1):
+            band(P_, max(.075 * r, .0055 * w), STEM, side)
+            n_ = len(a)
+            for k, out, size, what in ((n_ - 1, 0, .24, 1), (n_ // 6, 1, .15, 1), (n_ // 3, -1, .15, 2), (n_ // 2, 1, .17, 1), (2 * n_ // 3, 1, .13, 2)) if big else ((n_ - 1, 0, .26, 1), (n_ // 3, 1, .19, 2)):
+                c = np.array([x + q[k] * math.cos(a[k]), y + q[k] * math.sin(a[k])]) + out * .20 * r * np.array([math.cos(a[k]), math.sin(a[k])]) * (1 if out > 0 or k > 2 else 0)
+                if out > 0 and not half.contains(shapely.Point(*c).buffer(size * r * .8)):
+                    continue
+                for petal in range(5):
+                    shape(tuple(c), [(size * r * u, size * r * v) for u, v in kite(petal)], FLOWER if what == 1 else OCHRE, side)
+            for k, out in ((n_ // 5 + 1, -1), (2 * n_ // 5, 1), (3 * n_ // 5, -1), (4 * n_ // 5, 1)) if big else ((n_ // 2, 1),):  # leaves, turned out from the stem and back along it
+                b, d = a[k] + way * .5 * math.pi - way * out * .8, .24 * r
+                c = (x + q[k] * math.cos(a[k]), y + q[k] * math.sin(a[k]))
+                u, v = np.array([math.cos(b), math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
+                shape(c, [tuple(m * d * u + g * d * v) for m, g in ((0, 0), (.45, .22), (1, 0), (.45, -.22))], STEM, side, .014)
+    e = field.buffer(-.010 * w)
+    W.plate(e.difference(e.buffer(-.008 * w)), .014, plaster(OCHRE))
+
+
+def _screen(W: Wall, mid: float, foot: float, wide: float, tall: float, marble, s: float = 0.0, head: bool = True, panes: bool = False) -> None:
+    """A window filled with a stone lattice, or with small square panes, in a frame."""
     half, rise = wide / 2, .8 * wide / 2 if head else 0
     hole = arched(mid, half, foot, foot + tall - rise, rise, 8) if head else shapely.box(mid - half, foot, mid + half, foot + tall)
     e = min(.16 * wide, .35)
     W.plate(hole.buffer(e, join_style="mitre", mitre_limit=1.5).difference(hole), s + .08, marble, s - .01)
-    W.plate(hole, s + .02, (K.JALI, marble[1], .2 if tall > 1.2 else .1))
+    W.plate(hole, s + .02, (K.JALI, marble[1], 2.5 + .27 if panes else .2 if tall > 1.2 else .1))
     for y in np.arange(foot + 1.3, foot + tall - .7 * rise - .3, 1.3):
         W.plate(shapely.box(mid - half, y - .05, mid + half, y + .05), s + .06, marble, s)
     many = max(round(wide / 1.3), 1)
@@ -146,10 +217,13 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         lines = .05 * band
         across = lambda e: (lambda x, y: (x - e) / band)
         ink = lambda up: (K.INLAY, white, (1.0 if up else 0.0) + min(band / 2, .98))
+        plain = .10 * H  # the writing begins over a plain foot
         if inlaid:
+            for x in (m0, L - m0 - band):
+                W.plate(shapely.box(x, 0, x + band, plain), .09, trim, .0)
             W.plate(shapely.box(m0, top - m1 - band, L - m0, top - m1), .02, ink(False), told=lambda x, y: (y - (top - m1 - band)) / band)
-            W.plate(shapely.box(m0, 0, m0 + band, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (x - m0) / band)
-            W.plate(shapely.box(L - m0 - band, 0, L - m0, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (L - m0 - x) / band)
+            W.plate(shapely.box(m0, plain, m0 + band, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (x - m0) / band)
+            W.plate(shapely.box(L - m0 - band, plain, L - m0, top - m1 - band), .02, ink(True), told=lambda x, y: 1 - (L - m0 - x) / band)
         else:
             W.plate(r1.difference(r2), .02, trim)
         W.plate(r2.difference(r2.buffer(-max(lines, .06), join_style="mitre")), .09, trim, .01)
@@ -166,8 +240,12 @@ def _iwan(M, p: dict) -> tuple[float, float]:
     solid = hole.union(ring)
     W.plate(below.difference(solid), .0, margin if side - rope - band > .2 else body)
     if inlaid:
-        W.plate(above.difference(solid), .0, (K.INLAY, white, 2 + min(max(.115 * w, .3), 1.9)), told=lambda x, y: x - mid)
         edge = above.difference(solid)
+        if w > 8:
+            W.plate(edge, .0, margin)
+            _vine(W, edge, mid, w)
+        else:
+            W.plate(edge, .0, (K.INLAY, white, 2 + min(max(.115 * w, .3), 1.9)), told=lambda x, y: x - mid)
         W.plate(edge.difference(edge.buffer(-min(.016 * w, .16), join_style="mitre")), .05, trim, .0)
     else:
         W.plate(above.difference(solid), .0, trim)
@@ -226,7 +304,10 @@ def _iwan(M, p: dict) -> tuple[float, float]:
                 many = max(round((u1 - u0) / (1.25 * t)), 1)
                 field = shapely.union_all([shapely.box(u0 + (u1 - u0) * i / many + .07 * t, low, u0 + (u1 - u0) * (i + 1) / many - .07 * t, high) for i in range(many)])
                 F.plate(g.difference(field), .24, trim, .0)
-                F.plate(field, .19, (K.CARVED, trim[1], .42 * t))
+                for one in shapely.get_parts(field):  # each panel tells where in it a corner lies: across from its middle, and up from its foot
+                    middle, since = (one.bounds[0] + one.bounds[2]) / 2, len(M.P)
+                    F.plate(one, .19, (K.CARVED, trim[1], high - low), told=lambda x, y: x - middle)
+                    M.F[since:] = [-3e4 - (q[1] - F.put(0, low, 0)[1]) for q in M.P[since:]]
         course(W, L, [(mid - half - rope, mid + half + rope)])
         for i, (c, d) in enumerate(zip(plan, plan[1:])):
             q0, q1 = (W.put(mid + q[0], 0, -q[1] * deep) for q in (c, d))
@@ -243,14 +324,32 @@ def _iwan(M, p: dict) -> tuple[float, float]:
         if float(F.n @ (np.array([centre[0], centre[2]]) - F.a)) < 0:
             F.n = -F.n
         m, l, room = F.long / 2, F.long, springs - sill
-        if w > 8:  # two rows of them, one over the other
-            for y, tall, wide in ((sill, .40 * room, min(.42 * l, 3.4)), (sill + .52 * room, .36 * room, min(.38 * l, 3.0))):
-                box = shapely.box(m - .72 * wide, y, m + .72 * wide, y + 1.16 * tall)
-                F.plate(shapely.box(.06 * l, y, .94 * l, y + 1.22 * tall).difference(box), .10, trim, .0)
-                if i == 1 and open_ and y == sill:
-                    continue
-                _screen(F, m, y + (.02 if y == sill else .12 * tall), wide, tall, trim, .02)
-            F.plate(shapely.box(0, sill + .495 * room - .15, l, sill + .495 * room + .15), .16, trim, .0)
+        if w > 8:  # in the back a door in a frame of writing and a window high over it; everything else is blind panels
+            belt = .455 * h
+            F.plate(shapely.box(0, belt - .15, l, belt + .15), .16, trim, .0)
+            bare = shapely.box(0, 0, 0, 0)
+            if i == 1:
+                wide = min(.245 * w, .5 * l)
+                bare = shapely.box(m - .98 * wide, sill, m + .98 * wide, .40 * h).union(shapely.box(m - .72 * wide, .47 * h, m + .72 * wide, .74 * h))
+                if not open_:
+                    _screen(F, m, sill + .02, wide, .265 * h, trim, .02, panes=True)
+                    e, high, thin = .90 * wide, .385 * h, .26 * wide  # a frame, a line of writing, a frame
+                    F.plate(shapely.box(m - e - .1, sill, m + e + .1, high + .1).difference(shapely.box(m - e, sill, m + e, high)), .12, trim, .0)
+                    if inlaid:
+                        F.plate(shapely.box(m - e, high - thin, m + e, high), .03, (K.INLAY, white, min(thin / 2, .98)), told=lambda x, y: (y - high + thin) / thin)
+                        for x0, x1, off in ((m - e, m - e + thin, lambda x, y: 1 - (x - m + e) / thin), (m + e - thin, m + e, lambda x, y: 1 - (m + e - x) / thin)):
+                            F.plate(shapely.box(x0, sill, x1, high - thin), .03, (K.INLAY, white, 1 + min(thin / 2, .98)), told=off)
+                _screen(F, m, .49 * h, wide, .215 * h, trim, .02, panes=True)
+            across = max(round(l / 1.5), 1)
+            for low, top_, many in ((max(1.8 / h, .11), .43, 3), (.48, min(.80, (springs - .1) / h), 2)):
+                for k in range(many):
+                    for j in range(across):
+                        x0, x1 = l * (j + .10) / across, l * (j + .90) / across
+                        y0, y1 = h * (low + (top_ - low) * (k + .06) / many), h * (low + (top_ - low) * (k + .94) / many)
+                        if shapely.box(x0, y0, x1, y1).intersects(bare):
+                            continue
+                        e = (x1 - x0) / 2
+                        F.plate(shapely.box(x0, y0, x1, y1).difference(arched((x0 + x1) / 2, .80 * e, y0 + .2 * e, y1 - .95 * e, .72 * e, 3)), .07, trim, .0)
         elif i == 1 and room > 2:
             _screen(F, m, sill + .30 * room, min(.42 * l, 1.5), min(.40 * room, 2.0), trim, .0, False)
             F.plate(shapely.box(0, sill + .2 * room - .06, l, sill + .2 * room + .06), .08, trim, .0)
@@ -260,26 +359,38 @@ def _iwan(M, p: dict) -> tuple[float, float]:
 # ------------------------------------------------------------------------------------------------ what stands on roofs
 
 def bulb(r: float, y: float, h: float, n: int = 22) -> list[tuple[float, float]]:
-    """The outline of a Mughal dome from its neck to its crown: `r` at its widest, a sixth of the way up."""
+    """The outline of a Mughal dome from its neck to its crown: `r` at its widest, a quarter of the way up."""
     from scipy.interpolate import PchipInterpolator
-    q = np.array([(0, .935), (.07, .977), (.17, 1.0), (.28, .990), (.40, .945), (.52, .868), (.64, .757), (.75, .612), (.84, .452), (.91, .300), (.96, .175), (1, .07)])
+    q = np.array([(0, .930), (.10, .978), (.23, 1.0), (.34, .990), (.45, .947), (.56, .870), (.67, .757), (.77, .612), (.855, .452), (.92, .300), (.965, .175), (1, .07)])
     k = np.linspace(0, 1, n)
     k = k + .10 * np.sin(math.pi * k) * k  # closer together where it closes in
     return [(r * float(v), y + h * float(t)) for t, v in zip(k, PchipInterpolator(*q.T)(k))]
 
 
-def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool) -> None:
-    """The turned-down lotus on a dome of radius r whose crown is at y, and the spike of balls over it."""
+def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool, high: float = 0) -> None:
+    """The lotus on a dome of radius r, `high` from neck to crown, whose crown is at y, and the spike of balls over it."""
     M.wear = {BLANK: stone, TRIM: stone}
-    if fine:  # its petals, each a little tongue lying down the dome
-        q = [(x, v) for x, v in bulb(r, 0, 1) if x < .36 * r]
-        n = 16
-        for i in range(n):
-            t = (i + .5) * o.TAU / n
-            for (r0, k0), (r1, k1), w0, w1 in (((.34, .905), (.24, .955), .02, .20), ((.24, .955), (.10, 1.004), .20, .10)):
-                up = lambda k: y - (1 - k) * 1.33 * r
-                e = lambda rr, k, s, w: (c[0] + (rr * math.cos(t) - s * w * math.sin(t) * .28) * r, up(k) + .015 * r, c[1] + (rr * math.sin(t) + s * w * math.cos(t) * .28) * r)
-                o.pane(M, [e(r0, k0, -1, w0), e(r0, k0, 1, w0), e(r1, k1, 1, w1), e(r1, k1, -1, w1)], BLANK, (c[0], y - r, c[1]))
+    if fine:  # a ribbed cap that turns up at its rim, where a ring of petals stands out over the dome
+        line = np.array(bulb(r, y - high, high, 40))[::-1]
+        over = lambda q: float(np.interp(q, line[:, 0], line[:, 1]))
+        ribs, turns = (28, 4) if r > 8 else (14, 2)
+        rows = [(.385, -.01), (.40, .030), (.375, .052), (.27, .068), (.15, .098), (.07, .15)] if r > 8 else [(.385, -.01), (.40, .045), (.27, .070), (.08, .14)]
+        a = np.arange(ribs * turns + 1) * o.TAU / (ribs * turns)
+        swell = np.abs(np.sin(a * ribs / 2)) if turns > 2 else np.arange(len(a)) % 2.0  # round ribs with a crease between two
+        P = np.array([[(c[0] + q * r * (1 + .02 * v) * math.cos(t), over(q * r) + (h + .012 * v * (q > .1)) * r, c[1] + q * r * (1 + .02 * v) * math.sin(t)) for t, v in zip(a, swell)] for q, h in rows])
+        du, dv = np.gradient(P, axis=1), np.gradient(P, axis=0)
+        N = np.cross(du, dv)
+        N /= np.maximum(np.linalg.norm(N, axis=2, keepdims=True), 1e-9)
+        out = np.dstack([np.cos(a) * np.ones(P.shape[:2]), np.full(P.shape[:2], .8), np.sin(a) * np.ones(P.shape[:2])])
+        N *= np.sign((N * out).sum(2))[..., None]
+        turn = np.cross(P[2, 0] - P[1, 0], P[2, 1] - P[1, 0])[1] < 0
+        o.sheet(M, P[:, ::-1] if turn else P, N[:, ::-1] if turn else N, BLANK)
+        for i in range(ribs):
+            t, w = i * o.TAU / ribs, .40 * r * math.pi / ribs * .92
+            at = lambda q, side, h: (c[0] + q * r * math.cos(t) - side * w * math.sin(t), over(min(q, .47) * r) + h * r, c[1] + q * r * math.sin(t) + side * w * math.cos(t))
+            for low, away in ((.034, y - r), (.018, y + 9 * r)):
+                o.pane(M, [at(.385, -1, low), at(.385, 1, low), at(.425, .8, low - .004), at(.452, 0, low), at(.425, -.8, low - .004)], BLANK, (c[0], away, c[1]))
+        y += .13 * r
     if tall <= 0:
         return
     look = (K.METAL, GOLD, 0)
@@ -287,6 +398,13 @@ def _crown(M, c, r: float, y: float, tall: float, stone, fine: bool) -> None:
     s = tall
     line = [(.11, 0), (.05, .05), (.115, .2), (.03, .34), (.09, .455), (.02, .57), (.052, .67), (.014, .74), (0, 1)] if r < 1 else [(.105, -.03), (.115, 0), (.05, .05), (.035, .10), (.085, .15), (.115, .21), (.085, .27), (.03, .31), (.03, .36), (.075, .41), (.09, .455), (.065, .50), (.022, .54), (.02, .60), (.05, .645), (.052, .68), (.016, .73), (.012, .90), (0, 1)]
     o.lathe(M, c, [(max(x * s * .8, .0), y + v * s) for x, v in line], 14 if r > 5 else 8 if r > 1 else 5, BLANK, sweep=o.TAU, crease=1.2)
+    if fine and s > 3:  # and near its tip a crescent, horns up
+        R, mid = .062 * s, y + .90 * s
+        a = np.radians(np.linspace(-205, 25, 13))
+        rim, hollow = np.c_[R * np.cos(a), R * np.sin(a)], np.c_[.80 * R * np.cos(a), .80 * R * np.sin(a) + .20 * R]
+        for i in range(12):
+            for face in (-1, 1):
+                o.pane(M, [(c[0] + u, mid + v, c[1] + face * .02 * R) for u, v in (rim[i], rim[i + 1], hollow[i + 1], hollow[i])], BLANK, (c[0], mid, c[1] + face * 1e3))
 
 
 def _cupola(M, p: dict) -> tuple[float, float]:
@@ -298,16 +416,16 @@ def _cupola(M, p: dict) -> tuple[float, float]:
     elif d:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
         if p.get("inlay", True) and r > 4:
-            for lo, hi in ((.06, .20), (.72, .97)):
+            for lo, hi in ((max(.60, 1 - 3.5 / d), .965),):  # one band of tall petals under the dome, and under that the drum is plain
                 look, first = (K.INLAY, stone[1], 4 + min((hi - lo) * d / 2, .98)), len(M.F)
                 M.wear = {BLANK: look, TRIM: look}
                 o.lathe(M, (x, z), [(.93 * r + .04, y + lo * d), (.93 * r + .04, y + hi * d)], n, BLANK, sweep=o.TAU)
                 M.F[first:] = [y + lo * d] * (len(M.F) - first)  # from where the pattern counts its height
             M.wear = {BLANK: stone, TRIM: stone}
-        for k, w in ((.0, .05), (.22, .025), (.70, .025), (.985, .055)):
+        for k, w in ((.0, .05), (max(.58, 1 - 3.9 / d), .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
             o.lathe(M, (x, z), [(.93 * r, y + k * d), ((.93 + w) * r, y + k * d + .1 * w * r), ((.93 + w) * r, y + k * d + .5 * w * r), (.93 * r, y + k * d + .7 * w * r)], n, BLANK, sweep=o.TAU)
     o.lathe(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n, BLANK, sweep=o.TAU, crease=1.2)
-    _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5)
+    _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5, h)
     return x, z
 
 
@@ -328,7 +446,7 @@ def _chattri(M, p: dict) -> tuple[float, float]:
     stone = M.wear[BLANK]
     top, eave = (stone[0], p.get("dome", stone[1]), stone[2]), (stone[0], p.get("eave", stone[1]), stone[2])
     ring = lambda r: o.ngon((x, z), r / math.cos(math.pi / n), n, math.pi / n)
-    post, room, shaft = .055 * R + .05, .40 * H, min(.10 * R, .28)
+    post, room, shaft = .055 * R + .05, .40 * H, min(.10 * R, .28) if R < 3 else .105 * R
     fine = R > .9
     M.wear = {BLANK: stone, TRIM: stone}
     o.slab(M, ring(R * 1.06), y - .02 * H, y + .02 * H, BLANK)
@@ -365,5 +483,5 @@ def _chattri(M, p: dict) -> tuple[float, float]:
     M.wear = {BLANK: top, TRIM: top}
     rd = .93 * R
     o.lathe(M, (x, z), bulb(rd, y + .53 * H, .47 * H, 13 if fine else 9), 28 if R > 2.5 else 22 if fine else 14, BLANK, sweep=o.TAU, crease=1.2)
-    _crown(M, (x, z), rd, y + H, float(p.get("finial", .16 * H)), top, fine)
+    _crown(M, (x, z), rd, y + H, float(p.get("finial", .16 * H)), top, fine, .47 * H)
     return x, z

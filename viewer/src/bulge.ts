@@ -9,6 +9,8 @@ import { DataUtils } from './three-sums';
 export const PATCH = 0.8;
 /** and how long a piece of a band is, of one with beds */
 export const PIECE = 0.9;
+/** How far the edges between a layered rock's pieces wander, up and along, as shares of a piece. */
+export const SWAY = [1.6, 1.4];
 
 /** The broadest step as numbers: its heights, 0 to 1, and how it is laid (see `sides` and `bays` in grain.ts, which this must follow). */
 export interface Broad { heights: Float32Array; /** those of the kind's other square */ other: Float32Array; side: number; metres: number; depth: number; turns: boolean; ways: number; lie?: readonly [number, number, number] }
@@ -100,7 +102,7 @@ function stands(b: Broad, { wave, billow, rag }: ReturnType<typeof greys>): (x: 
       const t = (1 - smooth(0, 0.09, d2 - d1)) * 0.5;
       return t > 0 ? patch(i1, j1) * (1 - t) + patch(i2, j2) * t : patch(i1, j1);
     }
-    const q = v / 0.83 + wave(u / 9, v / 5.2) * 5, i = Math.floor(q), f = q - i, shift = billow(u / 9, v / 5.2) * 3, r = (k: number) => u / PIECE + shift + k * 0.381966;
+    const q = v / 0.83 + wave(u / 9, v / 5.2) * SWAY[0], i = Math.floor(q), f = q - i, shift = billow(u / 9, v / 5.2) * SWAY[1], r = (k: number) => u / PIECE + shift + k * 0.381966;
     const X = r(i), j = Math.floor(X), g = X - j, up = Math.min(f, 1 - f) * 0.83, along = Math.min(g, 1 - g) * PIECE;
     const piece = (k: number, l: number) => { const [p] = chaos(k, l), two = l + (chaos(k, 7.5)[2] >= 0.5 ? 1 : 0); return (two & 1 ? h2 : h)(u + p, v + fract(k * 0.56984)); };
     const t = (1 - smooth(0, 0.05, Math.min(up, along))) * 0.5;

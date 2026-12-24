@@ -1,4 +1,5 @@
 // Reads a world bundle: one JSON and a few gzipped arrays.
+import { lean, whole } from './lean';
 import * as THREE from 'three/webgpu';
 import { aside } from './aside';
 import { heights } from './ground-sums';
@@ -106,7 +107,7 @@ export interface WorldDoc {
   close?: Pick<Ring, 'half' | 'cx' | 'cz' | 'cell' | 'height' | 'sky'> | null;
   buildings?: {
     vertices: number; triangles: number; count: number; walls: number; stride: number; position: string; origin: string; normal: string; uv: string; kind: string; index: string; building: string;
-    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string }[]; shop_row: number;
+    row: string; rows: string; facts: string; spans: string; shops: { n: string | null; k: number; c: string; /** what the map calls it */ t?: string; /** who has the floors over this wall's shops, told with the first of them */ up?: string[] }[]; shop_row: number;
     /** what stands on the roofs (photocopy/rooftops.py) */
     items?: string;
   };
@@ -161,7 +162,7 @@ export interface WorldDoc {
   /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
   elevated?: import('./trains').ElevatedDoc;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
-  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
+  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
   things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
@@ -176,6 +177,8 @@ export interface WorldDoc {
   photos: PhotoDoc[];
   /** files that lie elsewhere because other worlds have the same: name, and address from the world's folder or the site's root */
   files?: Record<string, string>;
+  /** of those, the pictures that lie beside themselves at half their size too, as NAME.half.webp (photocopy/publish.py) */
+  halves?: string[];
   receipt: { part: string; how: 'surveyed' | 'mapped' | 'inferred' | 'invented'; source: string; detail: string }[];
   credits: { name: string; url: string }[];
 }
@@ -183,6 +186,12 @@ export interface WorldDoc {
 /** Files packed inside a single-file export, by name; empty when the world is a folder. */
 export const packed: Record<string, string> = (globalThis as { __PHOTOCOPY__?: Record<string, string> }).__PHOTOCOPY__
   ?? (new URLSearchParams(location.search).has('joined') ? (parent as unknown as { photocopyStage?: { giving: Record<string, string> | null } }).photocopyStage?.giving : null) ?? {}; // (or handed to a frame by stage.ts)
+
+/** The files of a draft, for a frame that was opened before they were made. */
+/** What a draft's place has in common with its neighbours, known some seconds before the draft is there (draft/make.ts). */
+export interface Coming { files: Record<string, string>; facing: Skins; materials: Skins; trees: import('./tree-bank').BankDoc[]; city: boolean }
+interface Skins { list: import('./materials').Surface[]; steep?: number }
+export const hand = (files: Record<string, string>): void => { Object.assign(packed, files); };
 
 export class Source {
   done = 0;
@@ -193,8 +202,11 @@ export class Source {
   /** where files lie that several worlds share (`files` in world.json), by name: seen from the world's folder, or from the site's root */
   private kept: Record<string, string> = {};
 
+  /** the pictures to take at half their size (lean.ts) */
+  private small = new Set<string>();
+
   url(name: string): string {
-    const at = this.kept[name];
+    const own = this.kept[name], at = this.small.has(name) ? own.replace(/\.webp$/, '.half.webp') : own;
     return packed[name] ?? (at ? (at[0] === '/' ? at : this.base + at) : this.base + name);
   }
 
@@ -235,6 +247,8 @@ export class Source {
     const got = await r.json() as T;
     // (never from another site, whoever wrote the world)
     if (name === 'world.json') this.kept = Object.fromEntries(Object.entries((got as WorldDoc).files ?? {}).filter(([, at]) => typeof at === 'string' && /^(\/(?![\/\\])|\.\.?\/|\w)[\w./-]*$/.test(at)));
+    const { halves } = got as WorldDoc;
+    if (name === 'world.json' && Array.isArray(halves) && lean()) this.small = new Set(halves.filter((n) => this.kept[n]?.endsWith('.webp') && !packed[n]));
     return got;
   }
 
@@ -247,10 +261,7 @@ export class Source {
 
   async bitmap(name: string): Promise<ImageBitmap> {
     const im = await createImageBitmap(await this.take(name), { colorSpaceConversion: 'none' });
-    if (!packed[name]?.endsWith('#half')) return im;
-    const large = await createImageBitmap(im, { resizeWidth: im.width * 2, resizeHeight: im.height * 2, resizeQuality: 'medium' }); // (whoever asks counts on its full size: draft/shelf.ts)
-    im.close();
-    return large;
+    return packed[name]?.endsWith('#half') || this.small.has(name) ? whole(im) : im; // (`#half`: draft/shelf.ts)
   }
 
   async texture(name: string, srgb: boolean): Promise<THREE.Texture> {

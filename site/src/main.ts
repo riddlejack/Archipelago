@@ -246,6 +246,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.world = places.world(spot);
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
+    if (!me.world) stage.early();
     const files = me.world ? me.world.path : await making(me);
     if (gone()) return;
     along_(0.72);
@@ -305,6 +306,7 @@ async function making(me: Going): Promise<Record<string, string>> {
   state.textContent = 'Making a rough copy';
   return draft(me.spot.lat, me.spot.lon, {
     name: me.spot.name || undefined, stories: places.stories(me.spot), signal: me.stop.signal,
+    onKit: (c) => { if (now === me) stage.soon(c); },
     onStep: (s) => {
       if (now !== me) return;
       did.set(s.part, Math.max(did.get(s.part) ?? 0, s.done));

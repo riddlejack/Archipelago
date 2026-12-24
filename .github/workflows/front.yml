@@ -11,7 +11,7 @@ on:
         required: false
   push:
     branches: [claude/project-thread-vkfffv]
-    paths: [earth/front.json, .github/workflows/front.yml]
+    paths: [earth/front.json, .github/workflows/front.yml, photocopy/publish.py]
 
 permissions:
   contents: read
@@ -43,7 +43,7 @@ jobs:
     timeout-minutes: 75
     strategy:
       fail-fast: false
-      max-parallel: 6 # the tests of everybody else need machines too
+      max-parallel: 8 # of the twenty machines the account has at a time; the tests of everybody else need some too
       matrix:
         place: ${{ fromJSON(needs.which.outputs.places) }}
     steps:
@@ -55,6 +55,12 @@ jobs:
         env:
           PLACE: ${{ matrix.place }}
         run: echo "name=${PLACE//\//_}" >> "$GITHUB_OUTPUT"
+      # what a place was measured from doesn't change from one build to the next, and some of its servers take minutes for a picture
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/photocopy
+          key: front-${{ steps.name.outputs.name }}-${{ github.run_id }}
+          restore-keys: front-${{ steps.name.outputs.name }}-
       - env:
           PLACE: ${{ matrix.place }}
           CHROME: /usr/bin/google-chrome

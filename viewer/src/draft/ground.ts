@@ -43,17 +43,75 @@ export function warmth(lat: number, month: number, elevation: number): number {
   return year + swing * Math.cos(((month - peak) / 12) * 2 * Math.PI) - 0.0065 * Math.max(elevation, 0);
 }
 
-export interface Grounds { files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
+export interface Grounds { /** the rock's beds, for the near square's picture */ beds: Beds | null; files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
 
 /** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
 export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; corner: readonly [number, number]; beds: Beds | null; h: Float32Array } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
 export const work = (a: Aside): Uint8ClampedArray<ArrayBuffer> => (a.sum === 'colour' ? colour(a.k, a.n, a.cell, a.half, a.s, a.kit, a.ring, a.corner, a.beds, a.h) : sky(a.h, a.n, a.cell, a.roof, a.tall));
 
-export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null): Grounds & { asides: { name: string; ask: Aside }[] } {
+/** Where houses stand on the near square, a byte a metre, and how high they are on the whole. */
+export interface Roofs { on: Uint8Array<ArrayBuffer>; tall: number }
+export function housed(plot: Plot): Roofs {
+  const on = new Uint8Array(1024 * 1024);
+  for (const b of plot.map.building ?? []) if (b.props.is_underground !== true) fill(b.p, RINGS[0].half, 1024, (j, a, e) => { on.fill(1, j * 1024 + a, j * 1024 + e + 1); });
+  return { on, tall: tops(plot) };
+}
+const STREETS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
+/** All that the ground past the near square needs of the map besides its own layers. */
+export const outside = (plot: Plot): Plot['map'] => ({ segment: (plot.map.segment ?? []).filter((s) => s.kind === 2 && STREETS.has(String(s.props.class ?? ''))).map((s) => ({ ...s, props: { class: s.props.class } })) });
+
+/** A layer with as much of the map's words as the ground asks for. */
+export const bared = (layer: Shape[]): Shape[] => layer.filter((s) => s.kind === 3 && s.layer !== 'water').map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'surface'].filter((k) => s.props[k] !== undefined).map((k) => [k, s.props[k]])) }));
+
+/** Where people floor little of a town, each owner does it before the own door or doesn't: whose ground is paved, a square a metre. It ends along the
+ *  line between two houses, and a few steps out from the wall, never in a curve across the open. */
+function forecourts(plot: Plot, thick: Float32Array, sandy: boolean): Uint8Array {
+  const n = 1024, H = n / 2, who = new Uint16Array(n * n), off = new Float32Array(n * n).fill(1e6), dx = new Int16Array(n * n), dz = new Int16Array(n * n), out = [0], doors = new Uint8Array(n * n), [ex, ez] = plot.frame.corner;
+  for (const s of plot.map.place ?? []) if (s.p[0]) { const i = Math.floor(s.p[0][0]) + H, j = Math.floor(s.p[0][1]) + H; if (i > 2 && j > 2 && i < n - 3 && j < n - 3) for (let b = -3; b <= 3; b++) doors.fill(1, (j + b) * n + i - 3, (j + b) * n + i + 4); }
+  for (const s of plot.map.building ?? []) {
+    if (s.kind !== 3 || s.props.is_underground === true || out.length > 65000) continue;
+    let all = 0, sum = 0, shop = 0, x = 0, z = 0;
+    fill(s.p, H, n, (j, a, e) => { for (let o = j * n + a; o <= j * n + e; o++) { who[o] = out.length; off[o] = 0; all++; sum += thick[o]; shop += doors[o]; x += (o & 1023) - H; z += j - H; } });
+    if (!all) continue;
+    const t = sum / all, u = dice(Math.round(x / all - ex), Math.round(z / all - ez), 'yard');
+    out.push(sandy ? (shop ? 2.5 + 4 * u : u < (t - 0.3) * 1.6 ? 1.5 + 6 * u : 0) : t > 0.5 ? 42 : shop ? 7 + 5 * u : u < (t - 0.22) * 3.2 ? 3 + 9 * u : 0); // (how far out from the wall)
+  }
+  // each square's nearest house, handed on from square to square, down and up again
+  const ask = (o: number, q: number, a: number, b: number): void => { if (!who[q]) return; const x = dx[q] + a, z = dz[q] + b, d = x * x + z * z; if (d < off[o]) { off[o] = d; who[o] = who[q]; dx[o] = x; dz[o] = z; } };
+  for (let j = 1; j < n - 1; j++) { for (let i = 1, o = j * n + 1; i < n - 1; i++, o++) { ask(o, o - n, 0, 1); ask(o, o - n - 1, 1, 1); ask(o, o - n + 1, -1, 1); ask(o, o - 1, 1, 0); } for (let i = n - 2, o = j * n + i; i > 0; i--, o--) ask(o, o + 1, -1, 0); }
+  for (let j = n - 2; j > 0; j--) { for (let i = 1, o = j * n + 1; i < n - 1; i++, o++) { ask(o, o + n, 0, -1); ask(o, o + n - 1, 1, -1); ask(o, o + n + 1, -1, -1); ask(o, o - 1, 1, 0); } for (let i = n - 2, o = j * n + i; i > 0; i--, o--) ask(o, o + 1, -1, 0); }
+  const got = new Uint8Array(n * n);
+  for (let o = 0; o < got.length; o++) if (who[o] && off[o] <= out[who[o]] ** 2) got[o] = 1;
+  return got;
+}
+
+/** The ways from the pavement to the doors of shops, straight out from their walls, as squares of a metre. */
+function ways(plot: Plot): Uint8Array {
+  const n = 1024, H = n / 2, got = new Uint8Array(n * n), walls = new Map<number, number[][]>(), key = (x: number, z: number): number => (Math.floor(z / 16) + 64) * 256 + Math.floor(x / 16) + 64;
+  for (const b of plot.map.building ?? []) if (b.kind === 3 && b.p[0]) for (let r = b.p[0], i = 0, j = r.length - 2; i < r.length; j = i, i += 2) {
+    const L = Math.hypot(r[i] - r[j], r[i + 1] - r[j + 1]);
+    if (L < 2 || Math.max(Math.abs(r[i]), Math.abs(r[i + 1])) > H) continue;
+    for (let t = 0; t <= L + 15; t += 16) { const f = Math.min(1, t / L), q = key(r[j] + (r[i] - r[j]) * f, r[j + 1] + (r[i + 1] - r[j + 1]) * f), l = walls.get(q); if (l) l.push([r[j], r[j + 1], r[i], r[i + 1], L]); else walls.set(q, [[r[j], r[j + 1], r[i], r[i + 1], L]]); }
+  }
+  for (const s of plot.map.place ?? []) if (s.p[0]) {
+    const [x, z] = s.p[0];
+    let best = 9, at: number[] | null = null;
+    for (const a of [-16, 0, 16]) for (const b of [-16, 0, 16]) for (const [ax, az, bx, bz, L] of walls.get(key(x + a, z + b)) ?? []) {
+      const ux = (bx - ax) / L, uz = (bz - az) / L, t = Math.max(1, Math.min(L - 1, (x - ax) * ux + (z - az) * uz)), d = Math.hypot(ax + ux * t - x, az + uz * t - z);
+      if (d < best) { best = d; at = [ax + ux * t, az + uz * t, ux, uz]; }
+    }
+    if (!at) continue;
+    const [px, pz, ux, uz] = at; // (either side of the wall: under the house nothing asks)
+    fill([[[-1, -16], [1, -16], [1, 16], [-1, 16]].flatMap(([a, b]) => [px + ux * a * 1.2 - uz * b, pz + uz * a * 1.2 + ux * b])], H, n, (j, a, e) => { got.fill(1, j * n + a, j * n + e + 1); });
+  }
+  return got;
+}
+
+/** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). */
+export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number): Grounds & { asides: { name: string; ask: Aside }[] } {
   const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
   // where houses stand, how thick
-  const roof = new Uint8Array(1024 * 1024), H = RINGS[0].half;
-  for (const b of plot.map.building ?? []) if (b.props.is_underground !== true) fill(b.p, H, 1024, (j, a, e) => { roof.fill(1, j * 1024 + a, j * 1024 + e + 1); });
+  const roof = houses.on, H = RINGS[0].half;
   const thick = Float32Array.from(roof);
   blur(thick, 1024, 22);
   let built = 0;
@@ -68,7 +126,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   const mown = plot.living === 'suburb' ? 22 : !city && !dry && LAWNS.test(plot.kit.cc) ? 15 : 0, yard = mown ? distance((o) => roof[o] > 0, 1024, 1, mown + 2) : null;
   const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
 
-  for (let r = 0; r < 4; r++) {
+  for (let r = first; r < last; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 && !prairie ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
     const cover = new Uint8Array(n * n);
     for (const q of layers[r]) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
@@ -125,9 +183,37 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     if (w) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (w[Math.floor(j / f) * m + Math.floor(i / f)]) k[o] = BED;
     if (r === 0 && laid) for (let o = 0; o < k.length; o++) if (laid.of[o] !== 255 && k[o] !== BED) { k[o] = laid.of[o]; if (low[(o >> 12) * 1024 + ((o & 2047) >> 1)] === 254) low[(o >> 12) * 1024 + ((o & 2047) >> 1)] = 0; }
     if (r === 0 && city && laid) {
-      // nothing grows in the few steps between a street and the walls along it
-      const wall = distance((o) => roof[o] > 0, 1024, 1, 5), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, 5);
-      for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if ((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] && (wall[q] < 1.2 || (wall[q] < 4 && way[q] < 4 && !earthen))) { k[o] = PAVING; low[q] = 0; } }
+      // nothing grows in the few steps between a street and the walls along it (a wood the map has there is the crowns of a park over the way)
+      const far = earthen ? 42 : /^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc) ? 16 : 9, wall = distance((o) => roof[o] > 0, 1024, 1, far), way = distance((o) => { const c = laid.of[(o >> 10) * 4096 + (o & 1023) * 2]; return c === ASPHALT || c === PAVING || c === COBBLE; }, 1024, 1, far), paved = earthen && !plot.old ? forecourts(plot, thick, sandy && plot.kit.cc !== 'IN') : null;
+      if (paved) for (let o = 0; o < k.length; o++) if (!told[o] && laid.of[o] === 255 && (k[o] === PAVING || k[o] === SOIL || k[o] === GRASS || k[o] === SCRUB)) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (paved[q]) { k[o] = PAVING; low[q] = 0; } else if (k[o] === PAVING) k[o] = SOIL; }
+      for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && (!earthen || (paved ? paved[q] > 0 : thick[q] > 0.3))))) { k[o] = PAVING; low[q] = 0; } }
+      // Where streets are wide nobody paves the whole way from the kerb to the wall: past the walk lies a planted bed, and before the shops a second walk, with a way across to each door.
+      if (/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
+        const over = ways(plot);
+        for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 2.4 && e > 0.4 && d + e > 5.4 && !over[q]) k[o] = dry ? SOIL : GRASS; if (k[o] === GRASS) low[q] = 254; }
+      }
+      // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
+      const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };
+      const deep = distance((o) => !wood(o), 1024, 1, 4), broad = distance((o) => deep[o] > 2, 1024, 1, 5);
+      for (let o = 0; o < k.length; o++) if (k[o] === FOREST) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); if (broad[q] > 3.5 && way[q] < 9) { k[o] = PAVING; low[q] = 0; } }
+      // and where nobody sows lawns, what lies among shops and houses is walked, parked and swept on till it is bare and hard
+      if (earthen) for (let j = 0, o = 0; j < n; j++) for (let i = 0; i < n; i++, o++) if (k[o] === GRASS || k[o] === SCRUB || k[o] === FIELD) {
+        const q = (o >> 12) * 1024 + ((o & 2047) >> 1);
+        if (!told[o] && Math.min(wall[q], way[q]) < 40 && (!s || green(s, (i + 0.5) * cell - l.half, (j + 0.5) * cell - l.half) < 0.6)) { k[o] = SOIL; low[q] = 0; }
+      }
+    }
+    // a scrap of green between pavement and wall, smaller than a room, is nobody's garden: it is a hole in the paving
+    if (r === 0 && city) {
+      const seen = new Uint8Array(n * n), soft = (o: number): boolean => (k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o], heap: number[] = [];
+      for (let o = n + 1; o < n * (n - 1) - 1; o++) if (!seen[o] && soft(o)) {
+        heap.length = 0; heap.push(o); seen[o] = 1;
+        let rim = 0, hard = 0;
+        for (let i = 0; i < heap.length; i++) for (const q of [heap[i] - 1, heap[i] + 1, heap[i] - n, heap[i] + n]) {
+          if (q < 0 || q >= n * n || seen[q]) continue;
+          if (soft(q)) { seen[q] = 1; heap.push(q); } else { rim++; if (k[q] === PAVING || k[q] === COBBLE) hard++; }
+        }
+        if (heap.length < (earthen ? 260 : 140) && hard > (earthen ? 0.75 : 0.6) * rim) for (const q of heap) { k[q] = PAVING; low[(q >> 12) * 1024 + ((q & 2047) >> 1)] = 0; }
+      }
     }
     // nobody paves a bank: what lies too steep to walk on is earth, or the rock under it
     if (r === 0) for (let j = 1; j < 1023; j++) for (let i = 1; i < 1023; i++) {
@@ -141,22 +227,23 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     // (and so is what grass a metre beside a walk or a drive still has)
     if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
-    classes.push(k);
+    classes[r] = k;
     files[`class${r}.gzb`] = k;
   }
 
   // ---- colours, together, so that a kind of ground is the same colour in all the squares
-  const pile = beds(plot.frame, lands[1], sats[1]);
-  for (let r = 0; r < 4; r++) {
+  // (the rock's beds are found on the middle square; whoever draws the near one is told of them)
+  const pile = first <= 1 && last > 1 ? beds(plot.frame, lands[1], sats[1]) : null;
+  for (let r = first; r < last; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n;
     asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && earthen && r < 2 ? { ...kit.ground.colour, trodden: EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
     const { file, min, max } = packed(l.h, l.n);
     files[`height${r}.gzb`] = file;
-    if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: tops(plot) } });
-    rings.push({ half: l.half, cx: 0, cz: 0, cell: l.cell, height: { file: `height${r}.gzb`, min, max, n: l.n }, colour: `colour${r}.webp`, classes: { file: `class${r}.gzb`, n }, sky: r < 2 ? `sky${r}.webp` : null });
+    if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: houses.tall } });
+    rings[r] = { half: l.half, cx: 0, cz: 0, cell: l.cell, height: { file: `height${r}.gzb`, min, max, n: l.n }, colour: `colour${r}.webp`, classes: { file: `class${r}.gzb`, n }, sky: r < 2 ? `sky${r}.webp` : null };
   }
   const lines = pile && strip(pile, (i) => dice(Math.round(ex), Math.round(ez), i));
-  return { files, rings, classes, low, asides, built: built / roof.length, column: pile && lines ? { file: lines.bin, doc: lines.doc, tall: pile.tall, told: pile.told } : null };
+  return { files, rings, classes, low, asides, beds: pile, built: built / roof.length, column: pile && lines ? { file: lines.bin, doc: lines.doc, tall: pile.tall, told: pile.told } : null };
 }
 
 /** How high the houses round here stand, on the whole: for the shade in the streets. */
@@ -190,7 +277,7 @@ function roads(plot: Plot, k: Uint8Array, n: number, half: number): void {
   const c = (2 * half) / n;
   for (const s of plot.map.segment ?? []) {
     const w = String(s.props.class ?? '');
-    if (s.kind !== 2 || !['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(w)) continue;
+    if (s.kind !== 2 || !STREETS.has(w)) continue;
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = 0; t < d; t += c * 0.8) { const a = Math.floor((p[i] + (dx * t) / d + half) / c), b = Math.floor((p[i + 1] + (dz * t) / d + half) / c); if (a >= 0 && b >= 0 && a < n && b < n && k[b * n + a] !== BED) k[b * n + a] = ASPHALT; }

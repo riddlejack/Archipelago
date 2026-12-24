@@ -5,7 +5,10 @@ from __future__ import annotations
 import gzip
 import json
 import math
+import os
 import pickle
+import re
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -17,7 +20,7 @@ import numpy as np
 import shapely
 from scipy import ndimage, special
 
-from . import __version__, above, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, library, life, net, paving, plants, quays, relief, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
+from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliffs, close, coast, column, dossier, doubt, drywall, elevated, embank, falls, flora, fronts, garden, geo, infill, kerbside, knolls, library, life, net, paving, plants, quays, relief, rills, roads, shelf, ships, solid, spans, stairs, strata, surface, talus, things, touches, trees, upright, views, water
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -161,10 +164,16 @@ def _peaks(w: World, feats) -> list[dict]:
 
 
 def _picture_of(fr, grid: Grid, patience: float) -> np.ndarray | None:
-    try:
-        return imagery.naip(fr, grid, patience)
-    except net.Unavailable:
-        return None
+    # A world that is finished for everybody (publish.py) waits out the server's bad day: without this picture Lombard Street's red bricks were tar.
+    # The pieces that came are kept, so each round asks only for the rest
+    rounds = 5 if os.environ.get("PHOTOCOPY_THOROUGH") else 1
+    for left in reversed(range(rounds)):
+        try:
+            return imagery.naip(fr, grid, patience * (1 if rounds == 1 else 4))
+        except net.Unavailable as e:
+            if not left:
+                print(f"    | no aerial picture {2 * grid.half:.0f} m wide: {str(e)[:120]}", file=sys.stderr)
+    return None
 
 
 def gather(lat: float, lon: float, when: datetime, look: float | None = None, near: float = 512, mid: float = 4096, far: float = 32768, log=None,
@@ -316,6 +325,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         got = net.many(lambda j: overture.query(j[1], fr, j[2], idx), jobs, 6)
         w.data["near"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "near"}
         w.data["mid"] = {j[1]: g for j, g in zip(jobs, got) if j[0] == "mid"}
+        from . import skyline
+        w.data["giants"] = skyline.giants(w)
         for scope in ("near", "mid"):
             w.data[scope]["water"] = [f for f in w.data[scope]["water"] if water.seen(f)]
         w.credits["overture"] = overture.CREDIT
@@ -365,7 +376,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         try:
             q = w.data["sheet"]["grid"]
             # (where the land is steep or bare each bush, wash and ledge of a slope a mile off shows; the server takes its time over it)
-            aerial, slopes = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60)], 2)
+            aerial, slopes, round_ = net.many(lambda a: _picture_of(fr, *a), [(Grid(near, 2048, cx, cz), 20), (Grid(q.half, 3072, q.cx, q.cz), 60), (Grid(mid, 3072), 40)], 3)
             if slopes is not None:
                 w.data["aerial_sheet"] = np.round(slopes * 255).astype(np.uint8)
                 w.credits["naip"] = imagery.CREDIT["naip"]
@@ -373,7 +384,6 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             if aerial is not None:
                 w.credits["naip"] = imagery.CREDIT["naip"]
                 w.note("near ground detail", "surveyed", "NAIP aerial imagery", "0.6 m")
-            round_ = _picture_of(fr, Grid(mid, 3072), 40)
         except net.Unavailable:
             pass
     # a map draws a river between its banks; how much of that is stones at low water the infrared can tell, where no laser has. And
@@ -526,17 +536,20 @@ def _classes(w: World):
             k[np.kron(gone, np.ones((k.shape[0] // gone.shape[0],) * 2, bool))] = surface.ROCK
         if face is not None and r < 2:
             k = talus.lay(w, r, k, None if w.data["sats"][r] is None else surface.greenness(w.data["sats"][r], g.cell))
+        k = knolls.show(w, r, k)
         if r:  # nothing loose lies steeper than some forty degrees, whatever a map calls the whole mountainside
             k[(k == surface.GRAVEL) & (slope > .82)] = surface.ROCK
         wet = w.data.get("wet", {}).get(r)
         if wet is not None:
             k[np.kron(wet, np.ones((2, 2), bool)) if r == 0 else wet] = surface.BED
         if r == 0:
+            k = _rough_shore(w, k, slope)
             k[(k == surface.PAVING) & (slope > (1.1 if bank is not None else .5))] = surface.ROCK if bank is None else surface.SOIL  # nobody lays flagstones up a bank
             if walled := w.data.get("basins"):  # but a pool's floor and edge are laid, where a river has pebbles
                 k[(surface.rasterize([(p.buffer(1.2), 1) for p in walled], grid) > 0) & (k == surface.BED)] = surface.PAVING
             k = plants.openings(w, k)
-            k = _under_walls(w, _tufts(w, k, slope))
+            was, k = k, _under_walls(w, _tufts(w, k, slope))
+            w.data["tufted"] = ((k == surface.SCRUB) & (was != surface.SCRUB)).reshape(g.n, 2, g.n, 2).sum((1, 3)) > 1  # (plants.ground sets bushes there)
             if (torn := cliffs.raw(w)) is not None:
                 w.data["raw"] = torn
                 k[np.kron(torn, np.ones((2, 2), bool)) & np.isin(k, (surface.GRASS, surface.SCRUB, surface.FOREST, surface.FIELD, surface.ROCK))] = surface.SOIL
@@ -575,7 +588,7 @@ def _classes(w: World):
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
             c[m] = (c[m] * .3 + c[m].mean(1, keepdims=True) * .7) * .72
-        c = talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k)
+        c = knolls.paint(w, r, talus.paint(w, r, surface.bare_edges(c, k, grid.cell), k), k)
         for q in w.data.get("grounds") or [] if r == 0 else []:  # sand, earth or gravel that somebody told the colour of: from above it was half shade
             if q.get("colour") and q["laid"] in ("sand", "dirt", "gravel"):
                 m = surface.rasterize([(q["geom"], 1)], grid) > 0
@@ -617,14 +630,42 @@ def _tufts(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
         return k
     g, up = w.grids[0], lambda q: np.kron(q, np.ones((2, 2), q.dtype))
     r, green = (ndimage.gaussian_filter(sat[..., i], 5 / g.cell) for i in (0, 1))
-    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32).clip(np.where(np.isin(cov, (10, 20)) & ~_red(sat, g.cell), .3, 0))) * np.interp(slope, [.6, 1.0, 1.9], [.8, .5, .05])
+    share = up((np.interp(green / np.maximum(r, .004), [.86, .93, 1.0], [0, .6, 1]) * np.isin(cov, (10, 20, 30))).astype(np.float32).clip(np.where(np.isin(cov, (10, 20)) & ~_red(sat, g.cell), .3, 0))) * np.interp(slope, [.6, 1.0, 1.6, 2.6], [.8, .6, .35, .05])
     rng = np.random.default_rng(int(abs(w.frame.lat * 1e4)))
     lay = sum(a * (q := ndimage.zoom(rng.standard_normal((int(2 * g.half / m) + 4,) * 2), k.shape[0] / (int(2 * g.half / m) + 4), order=3, grid_mode=True, mode="nearest"))[:k.shape[0], :k.shape[0]] / q.std()
               for a, m in ((.75, 9), (.66, 3.2)))
-    grows = (.5 + .5 * special.erf(lay / 2 ** .5) < share) & (k == surface.ROCK)
+    grows = (.5 + .5 * special.erf(lay / 2 ** .5) < share) & ((k == surface.ROCK) | (k == surface.SOIL) & (slope > .5))
     if face is not None:
         grows &= ~up(face)
     return np.where(grows, np.where(up(cov == 30) & (lay < -1.1), surface.GRASS, surface.SCRUB), k).astype(k.dtype)
+
+
+def _rough_shore(w: World, k: np.ndarray, slope: np.ndarray) -> np.ndarray:
+    """The map of land cover has a harbour's whole shore as town, rocks and all. Paving that no map drew ends where the ground gets rough, and is not laid into the sea;
+    what lies there is what lies beside it. And the way down which boats are drawn is laid with stone, not tar."""
+    g, cov, sea = w.grids[0], w.data["covers"][0], w.data.get("sea", {}).get(0)
+    if cov is None or sea is None or not sea.any():
+        return k
+    up, fine = lambda q: np.kron(q, np.ones((2, 2), q.dtype)), w.data["fine"]
+    near = w.data["near"]
+    far, high = ndimage.distance_transform_edt(~sea) * g.cell, w.ground[0] + w.origin_elevation
+    roads = [q for q in near.get("segment", []) if q.props.get("subtype") == "road" and not surface.raised(q)]
+    drawn = [(q.geom.buffer(surface.width_of(q) / 2 + 1), 1) for q in roads] + [(q.geom.buffer(3), 1) for q in near.get("building", [])]
+    drawn += [(q.geom, 1) for key in ("land_use", "infrastructure") for q in near.get(key, []) if q.geom.geom_type.endswith("Polygon") and q.props.get("class") in ("pedestrian", "plaza", "pier", "quay", "marina", "dock")]
+    drawn += [(q, 1) for q, _ in w.data.get("laid") or []]
+    free = (k == surface.PAVING) & up(cov == 50) & (surface.rasterize(drawn, fine) == 0) & up(far < 70)
+    rough = ndimage.gaussian_filter(slope, 1.5 / fine.cell)
+    lost = free & ((rough > .4) | up((far < 9) & (high < 1.6)) & (rough > .12))
+    if lost.any():
+        wild = np.isin(k, (surface.ROCK, surface.SCRUB, surface.GRASS, surface.SOIL, surface.GRAVEL, surface.SAND))
+        if wild.any():
+            i, j = ndimage.distance_transform_edt(~wild, return_distances=False, return_indices=True)
+            k = np.where(lost, np.where(rough > .3, surface.ROCK if (k == surface.ROCK).mean() > .002 else k[i, j], k[i, j]), k).astype(k.dtype)
+    slips = [(q.geom.buffer(surface.width_of(q) / 2), 1) for q in roads if q.props.get("class") == "service" and q.geom.length < 160
+             and min(float(g.sample(far.astype(np.float32), *p[:2])) for p in (q.geom.coords[0], q.geom.coords[-1])) < 22]
+    if slips:
+        k = np.where((k == surface.ASPHALT) & (surface.rasterize(slips, fine) > 0) & up(high < 14), surface.PAVING, k).astype(k.dtype)
+    return k
 
 
 def _under_walls(w: World, k: np.ndarray) -> np.ndarray:
@@ -770,7 +811,7 @@ def _trees(w: World):
     def add(T, k):
         out.append(np.column_stack([T[:, :4], k, T[:, 4] if T.shape[1] > 4 else np.zeros(len(T))]).astype(np.float32))
 
-    planted = kerbside.planted(w.place.get("cc"), w.frame.lat, w.frame.lon, fl["town"])
+    planted = kerbside.planted(w.place.get("cc"), w.frame.lat, w.frame.lon, fl["town"], w.origin_elevation or 0)
     fl["town"] = (fl["town"] + planted) / 2  # squares and gardens have both what is planted and what comes by itself
     # ground that running water feeds: not far from it, less so for a stream than a river, and not far above it
     wets, shore = [], None  # shore: the low ground of the near ring that high water reaches, where willow scrub stands
@@ -1086,7 +1127,13 @@ def restand(w: World) -> None:
     w.data["lots"] = {k: p for k, p in lots.items() if told.get(k, {}).get("gone")}
     about = {"roof shapes and heights", "building heights", "building outlines", "churches, palaces, towers and other landmarks", "facades", "shop names", "fronts", "buildings taken away"}
     w.receipt = [r for r in w.receipt if r["part"] not in about]
+    stood = [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]
     B.raise_all(w, lambda _: None)
+    if stood != [(s["is_"], s["g"].bounds) for s in w.data.get("sheer") or [] if "g" in s]:  # spires, slanted tops and domes are drawn with the bridges: those of a house that is gone go with it
+        old = len(w.receipt)
+        spans.raise_all(w)
+        new = {r["part"] for r in w.receipt[old:]}
+        w.receipt = [r for i, r in enumerate(w.receipt) if i >= old or r["part"] not in new]
     painted, counted = sum("wall" in t for t in told.values()), sum("bay" in t for t in told.values())
     lower, gone = sum("height" in t for t in told.values()), len(w.data["lots"])
     if painted:
@@ -1118,6 +1165,9 @@ def _tops(w: World):
                 roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
                 flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
                 w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
+        from . import things
+        if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
+            w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
         if s is None and w.data.get("bridges"):
             x, z = g.centres()
             deck = bridges.deck_height(w, x, z)
@@ -1161,6 +1211,53 @@ def _standing(w: World):
         w.ground[0] = np.where(on & (np.abs(h - low) > .35), low, h).astype(np.float32)
 
 
+LUMP = 2.5  # metres that the ground under a house stands over all the ground round it, before it is the house
+
+
+HEAPED = re.compile(r"pyramid|pir[aá]mide|\bmounds?\b|mont[ií]culo|tumul|\bbarrow\b|ziggurat|zigurat|stupa|dagoba|\bkofun\b|古墳|金字塔|\bfort(ress|aleza|ezza|eresse)?\b|festung|bastion|castillo|castle|citadel|ciudadela|\bruin|templo mayor|huaca|هرم", re.I)
+
+
+def _raised(w: World) -> list:
+    """The buildings whose ground a survey may have got wrong. Not those that are ground themselves, a pyramid, a burial mound or a fort, nor what stands among ruins."""
+    old = [f.geom for k in ("land_use", "land", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") in ("archaeological_site", "ruins", "archaeological", "fort", "castle") and f.geom.area > 0]
+    old = shapely.unary_union(old) if old else None
+    out = []
+    for f in w.data["near"].get("building", []):
+        t = dict(f.props.get("source_tags") or [])
+        if HEAPED.search(f.name or "") or f.props.get("class") in ("ruins", "fort", "castle", "bunker", "stupa") or t.get("historic") in ("archaeological_site", "ruins", "fort", "castle", "tomb", "pyramid") or old is not None and old.contains(f.geom.centroid):
+            continue
+        out += [q for q in getattr(f.geom, "geoms", [f.geom]) if q.geom_type == "Polygon"]
+    return out
+
+
+def _under(g: Grid, h: np.ndarray, shapes: list) -> tuple[np.ndarray, int]:
+    """The ground without the great buildings that a survey took for hills. A laser's program tells roof from ground by its edges, and a dome,
+    a spire or a shell has none that it knows: there was a hill 23 m high in the Sagrada Familia, and one of 14 m came out of the Sydney Opera House."""
+    h, done = h.copy(), 0
+    for p in shapes:
+        if p.area < 120 or not p.is_valid:
+            continue
+        a, b, c, d = p.bounds
+        (r0, r1), (c0, c1) = ((int(np.clip(v, 0, g.n)) for v in q) for q in zip(g.rc(a - 45, b - 45), g.rc(c + 45, d + 45)))
+        s = np.s_[r0:r1, c0:c1]
+        if min(h[s].shape) < 8:
+            continue
+        x, z = (q[s] for q in g.centres())
+        inn = shapely.contains_xy(p, x, z)
+        off = ndimage.distance_transform_edt(~inn) * g.cell
+        near = (off > 0) & (off < 4)
+        if inn.sum() < 20 or near.sum() < 8 or np.percentile(h[s][inn], 98) - np.percentile(h[s][near], 95) < LUMP:
+            continue
+        for wide in (3, 6, 10, 15, 21, 28):  # it runs out past the walls, more or less far
+            low, rim = fill(np.where(off < wide, np.nan, h[s])), (off >= wide) & (off < wide + 3)
+            if not rim.any() or not (off >= wide + 6).any() or np.percentile((h[s] - fill(np.where(off < wide + 6, np.nan, h[s])))[rim], 98) < 1:
+                break
+        out = (off < wide) & (h[s] > low + .3)
+        h[s] = np.where(out, low, h[s])
+        done += 1
+    return h, done
+
+
 def _afloat(w: World):
     """Ships the map keeps among its buildings are no houses while the ground is made: the water goes on beneath them. Gives back what puts them back."""
     kept = {k: w.data[k]["building"] for k in ("near", "mid") if w.data[k].get("building")}
@@ -1179,13 +1276,24 @@ def _afloat(w: World):
 PAVED = ("pedestrian", "plaza", "marketplace", "pitch", "track", "stadium")
 
 
+def _smeared(g: Grid, h: np.ndarray) -> bool:
+    """Whether a survey is coarser than it says. One that was only drawn finer has no more in it: each time one looks half as closely there is
+    four times as much to see, as on any smooth sheet. Ground that was measured so finely has kerbs, steps and ditches (Sydney 5; London, Paris, Barcelona 2 to 2.7)."""
+    land = ndimage.binary_erosion(h > h.min() + 1.5, iterations=max(1, int(20 / g.cell)))
+    if land.mean() < .05:
+        return False
+    a, b, c = (ndimage.gaussian_filter(h.astype(np.float64), q / g.cell)[land] for q in (1.5, 3, 6))
+    fine, less = float(np.median(np.abs(a - b))), float(np.median(np.abs(b - c)))
+    return less > .002 and less > 3.4 * fine
+
+
 def _squares(w: World):
     """Squares and playing fields are laid flat. A survey with a point every ten metres or more smears whatever stands round one across
     it, so each becomes one plane, no steeper than the survey can be sure of."""
-    done = 0
+    done, smeared = 0, w.grids[0].cell <= 1.5 and w.data["scans"][0] is None and np.median(w.data["native"][0]) >= 3 and _smeared(w.grids[0], w.ground[0])
     for r, scope in ((0, "near"), (1, "mid")):
         g, h, nat = w.grids[r], w.ground[r], w.data["native"][r]
-        if np.median(nat) < 8 or w.data["scans"][r] is not None:
+        if w.data["scans"][r] is not None or not (np.median(nat) >= 8 or smeared):
             continue
         flat = [f.geom.buffer(2) for k in ("land_use", "land", "infrastructure") for f in w.data[scope].get(k, []) if f.props.get("class") in PAVED and f.geom.area > 0]
         if not flat:
@@ -1326,6 +1434,8 @@ def again(w: World, **as_seen) -> bool:
 def build(w: World, log=None) -> World:
     log = log or Log()
     fresh = pickle.dumps({k: v for k, v in w.__dict__.items() if k[0] != "_"}, 5) if not (w.data.get("strand") or w.data.get("channel")) else None
+    if n := doubt.clear(w):
+        log(f"outlines on the map that are no buildings: {n}")
     roads.settle(w, log)
     roads.ease(w)
     aboard = _afloat(w)
@@ -1346,6 +1456,9 @@ def build(w: World, log=None) -> World:
     w._fresh = fresh if w.data["sea"].get(0) is not None or (w.when.year < datetime.now().year - 15 and w.data["near"].get("water")) else None
     _stubs(w)
     _standing(w)
+    w.ground[0], lumps = _under(w.grids[0], w.ground[0], _raised(w))
+    if lumps:
+        w.note("ground under great buildings", "inferred", "", f"{lumps} that the survey took for hills: the ground there is that round about them")
     _squares(w)
     things.lands(w)
     shelf.cut(w)
@@ -1379,15 +1492,18 @@ def build(w: World, log=None) -> World:
     water.cut_banks(w)
     w._fences = None  # (they stand on ground that is only now what it will be)
     drywall.lay(w)
+    things.hems(w)
     paving.lay(w)
     embank.sharp(w)
     water.stumps(w)
     things.floors(w)
     _classes(w)
+    apron.even(w)
     log("ground painted")
     column.find(w, log)
     blocks.crags(w)
     relief.cleave(w)
+    rills.cut(w)
     relief.settle(w)
     w.data.pop("lay")
     if strata.lay(w):
@@ -1395,6 +1511,7 @@ def build(w: World, log=None) -> World:
         for r in w.data.get("talus", {}):  # and what fell off them is the same stone
             w.data["colours"][r] = talus.paint(w, r, w.data["colours"][r], w.data["classes"][r])
     cliffs.skin(w, log)
+    coast.tideline(w)
     aboard()
     B.raise_all(w, log)
     spans.raise_all(w)

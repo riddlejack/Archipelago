@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import re
+import shutil
 import struct
 
 import numpy as np
@@ -124,6 +125,19 @@ def test_one_html_file(bundle, tmp_path):
     (dist / "assets" / "late.js").write_text("")
     with pytest.raises(export.CannotExport, match="pieces"):
         export.html(bundle, tmp_path / "y.html", dist=dist)
+
+
+def test_robes_go_along_only_where_somebody_wears_them(bundle, dist, tmp_path):
+    (dist / "atlas" / "land.json").unlink()
+    (dist / "people").mkdir()
+    (dist / "people" / "robes.bin").write_bytes(b"cloth")
+    world = tmp_path / "mass"
+    shutil.copytree(bundle, world)
+    doc = json.loads((world / "world.json").read_text())
+    for wear, there in ((["formal"], False), (["vestment", "formal"], True)):
+        doc["folk"] = {"throngs": [{"stage": {"wear": wear}}]}
+        (world / "world.json").write_text(json.dumps(doc))
+        assert ('data-file="people/robes.bin"' in export.html(world, tmp_path / "x.html", dist=dist).read_text()) == there
 
 
 @pytest.fixture

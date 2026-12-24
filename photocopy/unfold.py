@@ -665,6 +665,47 @@ def slim(share: np.ndarray, tall: np.ndarray | None = None, wide: np.ndarray | N
     return np.where(share < .95, np.minimum(less, (.5 + .15 * tall * share) / np.maximum(wide, .1)), less)
 
 
+def glades(image: np.ndarray, size: tuple[int, int], river: np.ndarray | None = None) -> np.ndarray:
+    """Where a photo shows pale open ground among trees or along a river: gravel and dry grass are plainly lighter than any leaves about them, and
+    in one piece. A mask of `size` (height, width); the river itself, `river`, is left out."""
+    h, w = size
+    v = cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32)
+    v = cv2.GaussianBlur(np.log((v if v.ndim == 2 else v.mean(-1)) + 4), (0, 0), w / 1200)
+    wood = woods(image, size) > .6
+    if river is not None:
+        wet = cv2.dilate(cv2.resize(river.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST), np.ones((3, 3), np.uint8)) > 0
+        wood &= cv2.dilate(wet.astype(np.uint8), np.ones((9, 9), np.uint8)) == 0
+    soft = lambda m: cv2.GaussianBlur(m.astype(np.float32), (0, 0), w / 20)
+    many = soft(wood)
+    usual = soft(v * wood) / np.maximum(many, 1e-3)
+    apart = np.sqrt(np.maximum(soft(v * v * wood) / np.maximum(many, 1e-3) - usual ** 2, 1e-4))
+    pale = (v > usual + np.maximum(1.2 * apart, .3)) & (many > .03)
+    if river is not None:
+        pale &= ~wet
+    for how in (cv2.MORPH_CLOSE, cv2.MORPH_OPEN):
+        pale = cv2.morphologyEx(pale.astype(np.uint8), how, np.ones((3, 3), np.uint8))
+    _, lab, stats, _ = cv2.connectedComponentsWithStats(pale)
+    return (stats[:, 4] > w * w / 50000)[lab] & (lab > 0)
+
+
+def below_the_light(u: dict, trees: np.ndarray, open_: np.ndarray, reach: float = 2500.0) -> np.ndarray:
+    """What share of its height a tree or a bush may have where the photo shows open ground (`glades`) behind it: up to where that begins, and
+    none if it begins at the foot."""
+    c, share = u["camera"], np.ones(len(trees), np.float32)
+    if not len(trees):
+        return share
+    away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
+    at = np.flatnonzero((away > 60) & (away < reach))
+    up, (h, w) = np.linspace(.04, .96, 16), open_.shape
+    px, d = c.project((trees[at][:, None, :3] + np.array([[[0, 1, 0]]]) * (up[:, None] * trees[at][:, 3, None, None])).reshape(-1, 3))
+    x, y = np.clip(px, 0, (w - 1, h - 1)).astype(int).T
+    on = (d > 1) & (px[:, 0] >= 0) & (px[:, 0] < w) & (px[:, 1] >= 0) & (px[:, 1] < h) & (u["free"][y, x] * d < 1.35)  # (and nothing nearer hides it)
+    seen = (on & open_[y, x]).reshape(-1, len(up))
+    first = np.where(seen.any(1), up[seen.argmax(1)], 1)
+    share[at] = np.where(first < .25, 0, first)
+    return share
+
+
 def _afloat(u: dict):
     """Tells of places in the picture whether the photo has its river there (channel.py)."""
     if (seen := u.get("river")) is None:
@@ -763,7 +804,8 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         share[far] = np.minimum(share[far], 1)
         then = share[far] * T[:, 3]
         # by itself on open ground, and no taller than a man: that is scrub, and the photo has its own (stipple.py)
-        share[far] = np.where((wide < .45) & (then < 1.7), 0, share[far])
+        # (and from far off no sapling shows by itself: a dark speck there is found the same way)
+        share[far] = np.where((wide < .45) & ((then < 1.7) | (away[far] > 900) & (thick < .6)), 0, share[far])
         # A wood of one age has no giants in it: none a third taller than those about it
         if (wood := then > 2.5).sum() > 30:
             from scipy.spatial import cKDTree
@@ -806,7 +848,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     step = float(np.clip((.5 + .15 * np.median(tall[:, 3]) * .7) * 2.4, 3.5, 9))
     g = np.arange(-reach, reach, step)
     x, z = (v.ravel() for v in np.meshgrid(g, g))
-    x, z = c.x + x + rng.uniform(-.4, .4, len(x)) * step, c.z + z + rng.uniform(-.4, .4, len(z)) * step
+    x, z = c.x + x + rng.uniform(-.7, .7, len(x)) * step, c.z + z + rng.uniform(-.7, .7, len(z)) * step
     away = np.hypot(x - c.x, z - c.z)
     m = (away > 60) & (away < reach)
     x, z = x[m], z[m]
@@ -844,7 +886,7 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     if share is not None and len(new):  # as tall as the wood it is in, as far as anybody can tell from those that still stand
         was = trees[:, 3] * grown
         near, n = cKDTree(trees[:, [0, 2]]).query(new[:, [0, 2]], 40)
-        top = np.quantile(was[n], .92, axis=1) * (.5 + .55 * rng.random(len(new)))
+        top = np.quantile(was[n], .92, axis=1) * (.34 + .74 * rng.random(len(new)))  # (some three times as tall as others: a wood nobody planted)
         k = np.where(near[:, 9] < 400, np.minimum(1, top / new[:, 3]), 1)  # (with no wood about it, nobody knows)
         new[:, 4] *= slim(k, new[:, 3], new[:, 4])
         new[:, 3] *= k
@@ -893,7 +935,10 @@ def along_the_edge(u: dict, world, trees: np.ndarray, image: np.ndarray | None =
     on = (far > 40) & (far < reach) & (shore[:, 0] >= 0) & (shore[:, 0] < W)
     edge = np.zeros(40)
     np.maximum.at(edge, shore[on, 0].astype(int) * 40 // W, shore[on, 1])
-    dry = known & ~afloat & (px[:, 1] > np.maximum(edge[part], .9 * H)) & (edge[part] > 0)
+    from scipy import ndimage
+    ground, many = ndimage.label(~(np.asarray(wet) > 0))  # (a shoal out in the river is no bank)
+    bank = np.bincount(ground.ravel(), minlength=many + 1) * grid.cell ** 2 > 2000
+    dry = known & ~afloat & bank[ground[i, j]] & (px[:, 1] > np.maximum(edge[part], .9 * H)) & (edge[part] > 0)
     x, y, z, px, d, part = x[dry], y[dry], z[dry], px[dry], d[dry], part[dry]
     if not len(x):
         return none
@@ -935,6 +980,40 @@ def along_the_edge(u: dict, world, trees: np.ndarray, image: np.ndarray | None =
         new[:, 4] = new[:, 3] * wide * rng.uniform(.8, 1.25, len(at))
         out.append(new)
     return np.concatenate(out) if out else none
+
+
+def thicket(u: dict, world, trees: np.ndarray, held: list, most: int = 14000) -> np.ndarray:
+    """What makes a young wood ragged: most of its trees are two or three stems of unequal height that share a foot, and brush hides where they
+    root. `trees` as tall as they were then, nearest first for what is given back."""
+    from . import needles
+    c, rng = u["camera"], np.random.default_rng(37)
+    if trees.shape[1] < 12 or not len(held) or not len(trees):
+        return trees[:0]
+    away = np.hypot(trees[:, 0] - c.x, trees[:, 2] - c.z)
+    leafy = (trees[:, 11] >= 0) & ~needles.of(held)[np.clip(trees[:, 11], 0, len(held) - 1).astype(int)]
+    on = np.flatnonzero(leafy & (trees[:, 3] > 3) & (trees[:, 3] < 12) & (away > 60) & (away < 1000))
+    on = on[np.argsort(away[on])][:most // 2]
+    if len(on) < 30:
+        return trees[:0]
+    out = []
+    for share, tall, wide in ((.75, (.5, .88), (.8, 1.15)), (.8, (.16, .3), (1.6, 2.6))):
+        of = on[rng.random(len(on)) < share]
+        new, n = trees[of].copy(), len(of)
+        turn, off = rng.random(n) * 2 * np.pi, trees[of, 4] * rng.uniform(.45, 1.1, n)
+        new[:, 0] += np.cos(turn) * off
+        new[:, 2] += np.sin(turn) * off
+        new[:, 1] = np.asarray(world.height(new[:, 0], new[:, 2], "ground"))
+        k = rng.uniform(*tall, n)
+        new[:, 3] *= k
+        new[:, 4] *= k * rng.uniform(*wide, n)
+        new[:, 6:9] *= rng.uniform(.85, 1.15, (n, 1))
+        out.append(new)
+    new = np.concatenate(out)
+    wet, grid = (world.data.get("water_wet") or [None])[0], world.grids[0]
+    if wet is not None:
+        i, j = (np.clip(np.rint(v).astype(int), 0, grid.n - 1) for v in grid.rc(new[:, 0], new[:, 2]))
+        new = new[~((np.asarray(wet)[i, j] > 0) & grid.contains(new[:, 0], new[:, 2]))]
+    return new
 
 
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:

@@ -51,8 +51,8 @@ def cache_path(url: str, suffix: str = "") -> Path:
     return CACHE / h[:2] / (h + suffix)
 
 
-def kept(url: str) -> bool:
-    return cache_path(requests.Request("GET", url).prepare().url).is_file()
+def kept(url: str, params: dict | None = None) -> bool:
+    return cache_path(requests.Request("GET", url, params=params).prepare().url).is_file()
 
 
 def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: float = 60, tries: int = 3,
@@ -90,7 +90,8 @@ def get(url: str, *, params: dict | None = None, cache: bool = True, timeout: fl
             raise Unavailable(f"the network does not allow {url.split('/')[2]}") from e
         except (requests.RequestException, OSError) as e:
             last = e
-            time.sleep(1.5 * 2**attempt)
+            if attempt < tries - 1:
+                time.sleep(1.5 * 2**attempt)
     raise Unavailable(f"{url}: {last}")
 
 

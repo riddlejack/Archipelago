@@ -2,13 +2,14 @@
 import * as THREE from 'three/webgpu';
 import type { RoadLook } from './road-doc';
 import { mulberry } from './noise';
+import { drawNames } from './vehicle-names';
 
 /** `text` holds # for a figure and @ for a letter; sizes in metres. A front of null: that country asks for none. */
-export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean }
+export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean; /** what is given out now, in place of the older ones that many still wear, and the share of cars that have it */ later?: { style: PlateStyle; share: number } }
 interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
 
 /** Pairs of plates, four across, then a sign and a route number at `foot`. */
-export const SHEET = { w: 1024, h: 1024, pairs: 14, foot: 896 };
+export const SHEET = { w: 1024, h: 2048, pairs: 14, foot: 896, /** and from here down what stands on the sides of vans */ names: 1024 };
 const HUE: Record<string, string> = { white: '#e9ebea', yellow: '#f0bd14', gold: '#f2b62a', black: '#15171a', blue: '#1b3f94', red: '#a51e22', green: '#1c5a36', darkred: '#6d1418', orange: '#d8641c', turquoise: '#3fb7b0', lightblue: '#79b5dd', silver: '#c7cbce' };
 const hue = (n: string): string => HUE[n] ?? (/^#/.test(n) ? n : '#e9ebea');
 const TEXT: Record<string, string> = {
@@ -27,6 +28,10 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
   };
   const rear = face(look?.rear) ?? { w: 0.305, h: 0.152, ground: HUE.white, ink: HUE.black };
   if (rc === 'US-NY' && year > 1985 && year < 2001) return { front: { ...rear }, rear, text: '@#@ ###', head: 'NEW YORK', statue: true };
+  if (rc === 'US-NY' && year >= 2020 && year < 9999) { // white since June 2020, and nobody had to change
+    const f = { ...rear, ground: HUE.white, ink: '#14296b' }, old = { front: { ...rear }, rear, text: STATE[rc][0], head: 'NEW YORK', foot: 'EMPIRE STATE' };
+    return { ...old, later: { style: { front: f, rear: f, text: old.text, head: 'NEW YORK', foot: 'EXCELSIOR' }, share: Math.min(0.9, 0.1 + (year - 2020) * 0.08) } };
+  }
   return { front: face(look?.front), rear, text: st?.[0] ?? TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: st?.[1] ?? (us ? place : cc === 'JP' ? '### @' : undefined), foot: st?.[2] };
 }
 
@@ -41,13 +46,14 @@ function cut(g: OffscreenCanvasRenderingContext2D, s: PlateStyle, f: Face): { at
   return { at: 128 + sides / 2 + ((wide(a) - wide(b)) / 2) * by, k: by, a, b };
 }
 
-export function plateSheet(style: PlateStyle): THREE.DataTexture {
+export function plateSheet(style: PlateStyle, cc = '', tags = 0): THREE.DataTexture {
   const { w: W, h: H, pairs, foot } = SHEET, g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true })!, r = mulberry(5);
   g.fillStyle = '#0b0c0e';
   g.fillRect(0, 0, W, H);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  for (let i = 0; i < pairs * 2; i++) { const f = i % 2 ? style.rear : style.front; if (f) draw(g, (i % 4) * 256, Math.floor(i / 4) * 128, style, f, Math.floor(i / 2)); }
+  const split = style.later ? Math.round(pairs * (1 - style.later.share)) : pairs; // the older ones first: a left half of one kind goes with a right one of the same
+  for (let i = 0; i < pairs * 2; i++) { const own = i >> 1 < split ? style : style.later!.style, f = i % 2 ? own.rear : own.front; if (f) draw(g, (i % 4) * 256, Math.floor(i / 4) * 128, own, f, i >> 1); }
   const at = [style.front, style.rear].map((f) => { if (!f) return 1; g.font = font(style, f); return (cut(g, style, f)?.at ?? 256) / 256; });
   g.fillStyle = '#fff2c8';
   g.fillRect(0, foot, 256, 64);
@@ -63,6 +69,7 @@ export function plateSheet(style: PlateStyle): THREE.DataTexture {
   g.fillStyle = 'rgba(10,9,7,0.55)';
   for (let i = 0; i < 256; i += 4) g.fillRect(256 + i, foot, 1, 64);
   for (let i = 0; i < 64; i += 4) g.fillRect(256, foot + i, 256, 1);
+  drawNames(g, SHEET.names, cc, tags);
   const t = new THREE.DataTexture(new Uint8Array(g.getImageData(0, 0, W, H).data), W, H, THREE.RGBAFormat, THREE.UnsignedByteType);
   t.colorSpace = THREE.SRGBColorSpace;
   t.magFilter = THREE.LinearFilter;
@@ -70,6 +77,7 @@ export function plateSheet(style: PlateStyle): THREE.DataTexture {
   t.generateMipmaps = true;
   t.needsUpdate = true;
   t.userData.cut = at;
+  t.userData.split = split;
   return t;
 }
 
@@ -121,6 +129,7 @@ function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: Pla
     g.save();
     g.translate(x + parted.at, y + (tall ? (s.foot ? 68 : 76) : 68 + top / 2));
     g.scale(parted.k, 1);
+    g.font = font(s, f);
     g.textAlign = 'right'; g.fillText(fill(parted.a), 0, 0);
     g.textAlign = 'left'; g.fillText(fill(parted.b), 0, 0);
     g.restore();

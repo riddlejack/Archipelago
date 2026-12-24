@@ -9,7 +9,7 @@ import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
 import { Horizon, MOVE } from './horizon';
 import type { Relief } from './relief';
-import { patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
+import { downhill, glades, patches, scree, scrub, turf, type Afar, type ColumnDoc } from './afar';
 import { yonder } from './yonder';
 import type { Grain } from './grain';
 import { FOR_KEPT, FOR_LIVE, FOR_MIRROR, SunMaps } from './sun-maps';
@@ -22,6 +22,7 @@ import { aside } from './aside';
 import type { Turn, Yard } from './season-sums';
 import { solid } from './casters';
 import { Q, type Ground } from './ground-sums';
+import type { Sheet } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -153,10 +154,8 @@ class RingMesh {
     return (h[k] * (1 - a) + h[k + 1] * a) * (1 - b) + (h[k + n] * (1 - a) + h[k + n + 1] * a) * b;
   }
 
-  /** Let the ground down where something else lies over it, as it is drawn only: `height` still says where it was. */
-  *sink(under: (x: number, z: number) => boolean, deep: number): Generator<void, void> {
-    const { cx, cz, half, cell } = this.ring, n = this.ring.height.n, h = new Float32Array(this.h);
-    for (let j = 0; j < n; j++, yield) for (let i = 0; i < n; i++) if (under(cx - half + (i + 0.5) * cell, cz - half + (j + 0.5) * cell)) h[j * n + i] -= deep;
+  /** Show the ground at other heights, let down where something else lies over it: `height` still says where it was. */
+  sink(h: Float32Array): void {
     this.heightTex.image.data = h;
     this.heightTex.needsUpdate = true;
   }
@@ -443,7 +442,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       col.assign(mix(col, vec3(0.62, 0.62, 0.60), m.r.mul(worn).mul(0.85)));
       col.assign(mix(col, vec3(0.60, 0.36, 0.05), m.g.mul(worn).mul(0.85)));
     }
-    const up = n.toVar();
+    const up = n.toVar(), chute = float(0).toVar(), opens = float(0).toVar(), timber = same(float(2)).toVar();
     if (g.index > 0 && !(stone && grain)) { // (the photographed stone takes its place among sixteen textures)
       // the survey has a point every 8 to 30 metres; between them, steep ground is cut by gullies that run the way it falls
       const cut = smoothstep(0.97, 0.80, n.y).mul(select(same(float(2)).greaterThan(0.5), float(0.3), float(1))).mul(known.mul(-0.75).add(1)).toVar(); // woods hide most of it
@@ -451,6 +450,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       up.assign(normalize(n.sub(side.mul(c.x).add(normalize(cross(side, n)).mul(c.y)).mul(cut.mul(0.9)))));
       col.mulAssign(c.z.mul(cut).mul(0.8).add(1));
       gully.assign(c.z.mul(cut).negate());
+      chute.assign(c.z.negate().mul(smoothstep(0.97, 0.80, n.y)));
     }
     if (stone) {
       // a wall too far off to have a mesh of its own (cliffs.ts) is the same rock as those that have one
@@ -472,15 +472,29 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5)), on = smoothstep(150, 420, dist).mul(smoothstep(0.93, 0.82, n.y)).mul(same(float(2)).oneMinus()).mul(wintry);
       col.assign(turf(p, col, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, on));
     }
+    // which way the slope falls on the whole, over a hundred metres and more, and how far this spot lies in a hollow of it
+    const whole = texture(normal, lies).level(Math.max(0, Math.log2(130 / g.ring.cell))).toVar(), sunk = texture(normal, lies).level(3).z.sub(nt.z).toVar(), down = g.index > 0 ? downhill(p.xz, vec3(whole.x.sub(0.5), 0, whole.y.sub(0.5))) : undefined;
+    // a snowy mountainside is lit by the snow across from it too: a fifth of what a slope faces is other white slopes, and that adds up to 1 / (1 - 0.82 / 5)
+    const drifts = wild?.snow ? vec3(...wild.snow.white).mul(mix(float(1), float(1.2), smoothstep(0.97, 0.85, n.y))) : null;
     if (wild?.snow) {
       const off = smoothstep(60, 260, dist).mul(wintry).toVar(), foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
-      const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(texture(normal, lies).level(3).z.sub(nt.z)), foot, off);
-      col.assign(mix(col, vec3(...wild.snow.white), lies_.snow));
+      const lies_ = patches(wild.snow, p, lain.rgb, n.y.sub(up.y), up.y, gully.add(sunk), foot, off, down);
+      col.assign(mix(col, drifts!, lies_.snow));
       up.assign(normalize(mix(up, n, lies_.snow.mul(0.7)))); // it fills the cracks it lies in
-      open.assign(mix(open, open.max(0.8), lies_.snow));
+      open.assign(mix(open, open.max(0.93), lies_.snow)); // (and white hollows light themselves)
+    }
+    if (wild && g.index === 2 && !['tropic', 'desert'].includes(wild.climate) && !afar?.column) { // (a rainforest has no holes, and the bare ground of layered rock has its layers' colours)
+      const foot = max(length(dx), length(dy)).mul(0.5).add(length(dx).min(length(dy)).mul(0.5));
+      const among = same(float(1)).add(same(float(10))).min(1).toVar(), about = texture(colour, uv).level(4).rgb.toVar();
+      const beside = smoothstep(0.105, 0.055, about.dot(vec3(0.3, 0.6, 0.1))).mul(smoothstep(0.95, 0.72, about.b.div(max(about.g, 0.002)))); // (land that is dark all about is wooded, unless it is blue and the sea)
+      const w = glades(p, col, lain.rgb, among, chute.add(sunk), foot, max(same(float(2)), among.mul(beside)).mul(smoothstep(0.98, 0.92, n.y)).mul(smoothstep(0.55, 0.68, n.y)), down!, wild.snow);
+      const stand = max(same(float(2)), among).toVar();
+      opens.assign(w.opens);
+      col.assign(mix(col, mix(w.wood, mix(w.ground, drifts ?? w.ground, w.snow), opens), stand));
+      timber.assign(stand.mul(step(opens, texture(noiseTexture(), p.xz.div(67)).b.mul(1.2).sub(0.1).clamp(0.08, 0.92)))); // (toward a glade the trees stand further and further apart)
     }
     if (wild && g.index === 2) {
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), same(float(2)).mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.72, n.y)), same(float(4)).mul(step(0.8, n.y)), col); // (nothing so large stands on a rock face)
       col.assign(y.col);
       up.assign(y.n);
       open.mulAssign(y.open);
@@ -639,10 +653,13 @@ export class Terrain {
     return this.rings[this.rings.length - 1].height(x, z);
   }
 
-  /** Let the near ground down under a road that lies over it (paving.ts). */
-  *sink(under: (x: number, z: number) => boolean, deep: number): Generator<void, void> {
-    for (const r of [this.close, this.rings[0]]) if (r) yield* r.sink(under, deep);
+  /** The heights that `height` reads within so far of a spot, for sums done aside. */
+  sheets(x: number, z: number, far: number): Sheet[] {
+    const k = this.all.findIndex((r) => [-far, far].every((d) => r.holds(x + d, z + d)));
+    return this.all.slice(0, k < 0 ? undefined : k + 1).map(({ ring: { cx, cz, half, cell, height }, h }) => ({ cx, cz, half, cell, n: height.n, h }));
   }
+  /** what is let down under a road that lies over it (paving.ts): the near ground */
+  get sinks(): RingMesh[] { return this.close ? [this.close, this.rings[0]] : [this.rings[0]]; }
 
   /** Is this spot of the near ring a given material? */
   classAt(x: number, z: number): number {

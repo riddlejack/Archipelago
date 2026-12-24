@@ -105,6 +105,8 @@ HOUSES = (
       eaves=.1, gable=.8, shops=.65, sides=.3, roof=_TILES, roof_skin=TILE),
     F("quebec stone house", "#928c80 #878176 #a59f92 #e3ddd0 #9b9488 #7d776c", skin=RUBBLE, trim="#efece2 #e6e1d4", sash="#f2efe7", accent="#7a2a22 #22405f #2f5a46 #1f1f21", fh=2.9, gh=3.2, bay=2.5, ww=1.0, wh=1.65, sill=.7, panes=(2, 4), surround=FRAME, reveal=.2, shutters=.25, cornice=(.15, .2), pitched=1, pitch=1.15, eaves=.35,
       chimney=.9, shops=.55, sides=.4, roof="#8a3a32 #3f7f6f #55585a #7d4a40 #8f9496", roof_skin=SEAM),
+    F("london stucco", "#efe9da #f2eee2 #ebe4d2 #efe9da #f4f1e8 #e6dfcd", skin=STUCCO, trim="#f4f1e8 #efe9da", sash="#f2efe7", accent="#1a1a1c #17261f #1d2a3a #4f1a1a", fh=3.5, gh=3.9, bay=2.3, ww=1.05, wh=2.15, sill=.45, panes=(2, 3), surround=FRAME, reveal=.16, band=.8, base=.9,
+      cornice=(.45, .6), brackets=True, balcony=RUNNING, balconies=.7, porch=.8, pitched=.55, kind="mansard", pitch=.7, eaves=.05, chimney=.95, shops=.12, stain=.15, roof="#4b4e54 #55575b #3f4145", roof_skin=SLATE),
 )
 
 
@@ -118,6 +120,7 @@ class Old:
     high: str = ""
     plot: float = 0.0
     most: float = 4.0
+    core: bool = False  # the middle of a big city, which is not old and has towers: it has its own kit and houses, and no other rule for old towns counts there
 
     @property
     def boxes(self) -> tuple:
@@ -141,7 +144,7 @@ TOWNS = (
     O("in-kochi-fort", ((9.9650, 76.2430, 2.5),), "town", "Fort Kochi", "fort house 1", "fort house 4; painted concrete 1", 0, 3),
     O("lk-galle-fort", ((6.0260, 80.2170, .8),), "town", "the fort of Galle", "fort house 1", "fort house 1", 0, 3),
     # --- North Africa and the Near East
-    O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8930, -5.5570, 1.5)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
+    O("ma-fes", ((34.0640, -4.9780, 2.6), (33.8925, -5.5660, 1.2)), "town", "the medinas of Fes and Meknes", "medina ochre 1", "medina ochre 1", 7.0, 5),
     O("ma-essaouira", ((31.5130, -9.7700, 1.5), (35.7870, -5.8120, .7), (36.7870, 3.0600, .7)), "town", "the white harbours of the Maghreb", "medina white 1", "medina white 1", 7.0, 5),
     O("tn-sidi-bou-said", ((36.8700, 10.3430, 1.2), (36.3960, 10.6140, 1.5)), "town", "Sidi Bou Said", "white and blue house 1", "white and blue house 1", 0, 3),
     O("tz-zanzibar", ((-6.1620, 39.1880, 1.6), (-2.2700, 40.9020, 1.0)), "town"),
@@ -158,7 +161,7 @@ TOWNS = (
     O("dk-nyhavn", ((55.6800, 12.5900, .45), (55.6720, 12.5930, .6)), "city", "Nyhavn and Christianshavn", "canalside north 1", "canalside north 1", 7.0, 5),
     O("no-bergen", ((60.3960, 5.3240, 1.2),), "town", "old Bergen", "wharf house 3; nordland house 3", "wharf house 4; nordic town 2", 6.0, 4),
     # --- the middle of Europe
-    O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
+    O("de-rothenburg", ((49.3770, 10.1790, 1.6), (49.0690, 10.3180, 1.5), (51.7880, 11.1410, 2.0), (52.1520, 9.9510, 1.0), (52.6240, 10.0810, 1.0), (51.5330, 9.9350, .75), (51.9060, 10.4270, .9), (50.8090, 8.7700, .6), (51.8340, 10.7850, .9), (51.4160, 9.6520, .6), (51.8170, 9.8680, .6), (48.5200, 9.0550, .6), (48.7420, 9.3070, .6), (49.1120, 9.7370, .6)), "town", "the half timbered old towns", "half timbered 5; german house 1", "half timbered 5; town of the middle 2", 8.0),
     O("at-salzburg", ((47.8000, 13.0450, 2.2), (47.2680, 11.3930, 1.5), (47.0710, 15.4380, 1.5)), "city", "Salzburg", "town of the middle 1", "town of the middle 5; gruenderzeit 1", 10.0, 5),
     O("ro-transylvania", ((46.2190, 24.7920, 3.0), (45.7980, 24.1520, 3.0), (45.6410, 25.5890, 3.0))),
     O("fr-sarlat", ((44.8900, 1.2160, 12.0), (44.8000, 1.6180, 5.0), (44.4480, 1.4410, 2.0)), "town", "the golden stone of Perigord", "perigord house 1", "perigord house 1", 7.0),
@@ -181,8 +184,11 @@ TOWNS = (
     O("cn-lijiang", ((26.8720, 100.2340, 4.0), (25.6930, 100.1630, 2.5), (27.8190, 99.7060, 2.0), (27.9490, 109.6010, 2.0)), "town", "Lijiang", "snow mountain house 1", "snow mountain house 1", 8.0, 3),
     O("cn-lhasa", ((29.6530, 91.1320, 4.0),), "town", "Lhasa", "lhasa house 1", "lhasa house 1", 0, 4),
     O("cn-huizhou", ((31.3170, 120.6250, 2.5), (30.7450, 120.4900, 2.0), (31.1140, 120.8500, 1.5), (31.1100, 121.0550, 1.5))),
-    O("jp-takayama", ((36.1420, 137.2590, 1.2), (36.5720, 136.6660, 1.0), (34.6780, 135.8300, .8)), "town", "the old streets of Takayama and Kanazawa", "machiya 4; machiya plaster 2", "machiya 3; machiya plaster 2; japan house 1", 6.0, 3),
+    O("jp-takayama", ((36.1420, 137.2590, 1.2), (36.5720, 136.6660, .8), (36.5640, 136.6500, .45), (34.6780, 135.8300, .8)), "town", "the old streets of Takayama and Kanazawa", "machiya 4; machiya plaster 2", "machiya 3; machiya plaster 2; japan house 1", 6.0, 3),
     O("kr-hanok", ((35.8150, 127.1530, .9), (37.5825, 126.9850, .6), (35.8350, 129.2100, 1.5)), "town", "the hanok quarters", "hanok 1", "hanok 4; painted concrete 1", 0, 3),
+    # (rows of shophouses under a pitched roof of tile, Vietnamese and Chinese shopkeepers' of the 1920s to 1950s, and the plastered villas of the French)
+    O("la-savannakhet", ((16.5650, 104.7510, 1.6), (17.3930, 104.8010, 1.4), (15.1160, 105.7990, 1.4), (17.9640, 102.6060, 2.2)), "town", "the towns on the Mekong in Laos", "khmer row house 4; ochre colonial house 2; stilt house 1", "khmer row house 6; ochre colonial house 1.5; tropical concrete 1", 5.0, 3),
+    O("la-luang-prabang", ((19.8900, 102.1370, 1.5),), "town", "Luang Prabang", "ochre colonial house 2; khmer row house 2; stilt house 2", "khmer row house 5; ochre colonial house 2", 5.0, 3),
     O("vn-hoi-an", ((15.8780, 108.3290, 2.0),), "town", "Hoi An", "yellow shophouse 1", "yellow shophouse 1", 6.0, 3),
     # --- Africa's south, the Americas
     O("za-bo-kaap", ((-33.9205, 18.4150, .5),), "town", "the Bo-Kaap", "cape malay house 1", "cape malay house 1", 8.0, 3),
@@ -194,4 +200,12 @@ TOWNS = (
     O("cw-willemstad", ((12.1060, -68.9340, 2.0),), "town", "Willemstad", "antillean gable house 1", "antillean gable house 1", 8.0, 4),
     O("ca-quebec", ((46.8130, -71.2060, 1.6),), "town", "old Quebec", "quebec stone house 1", "quebec stone house 1", 9.0, 5),
     O("us-charleston", ((32.0770, -81.0920, 2.5),)),
+    # --- the middles of big cities, built otherwise than the streets round them
+    # (London's great estates of the 1840s in cream stucco, with a red brick later on; then the West End and the City, offices in white Portland stone)
+    # (Poland's mill city is all tenements of the 1870s to 1910s, three to five high floors under heavy cornices)
+    O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "gruenderzeit 6; town of the middle 1; stalinka .5", "gruenderzeit 9; town of the middle .7; modern infill .5", 6.0, 12, True),
+    O("gb-stucco-london", ((51.4968, -.1545, .75), (51.4893, -.1420, .7), (51.4955, -.1800, 1.1), (51.5135, -.1850, 1.1), (51.5290, -.1480, .6)), "city", "the stucco squares of London", "london stucco 5; red london brick 2; london stock 2",
+      "london stucco 5; red london brick 3; london stock 1; portland stone .5", 6.0, 12, True),
+    O("gb-central-london", ((51.5110, -.1420, 1.9), (51.4985, -.1300, 1.1), (51.5140, -.0880, 1.4), (51.5150, -.1130, 1.3)), "city", "central London", "london stock 4; portland stone 2; red london brick 2; london stucco 1",
+      "portland stone 5; red london brick 2; london stock 1.5; office grid .8; modern infill .8; london stucco .5; postwar brick .3", 7.0, 60, True),
 )

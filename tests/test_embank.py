@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import shapely
+from scipy import ndimage
 
 from photocopy import embank
 from photocopy.raster import Grid
@@ -168,6 +169,12 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
     assert at(0) == pytest.approx(5.34, abs=.02)  # the top of the slab lies at 5.4
     assert at(40) == at(-40) == 5  # not under a roof, nor beside it
+    high = {"is": "prism", "of": "stone", "colour": "#999999", "line": [[-20, -20], [20, -20], [20, 20], [-20, 20]], "foot": 2, "tall": 6}
+    for walked in (False, True):  # a platform as high as a house carries people if it is told to, and its slope stays inside it
+        w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+        touch["parts"] = [{**high, "walked": walked}]
+        things.floors(w)
+        assert at(0) == pytest.approx(12.94 if walked else 5, abs=.02) and at(19.4) == at(21) == 5
     w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
     bar = {"is": "bar", "of": "stone", "colour": "#999999", "from": [10.5, 0, -20], "to": [10.5, 0, 20], "wide": 1.0, "deep": .9}  # a kerb of stone along its edge, sunk in the ground, and a rail
     rail = {**slab(1, -5.5), "size": [.9, .2, 18]}
@@ -176,6 +183,28 @@ def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     things.floors(w)
     across = [w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(q), np.float64(0)))] for q in np.arange(-8.5, 11)]
     assert min(across) > 5.2 and max(across) < 5.45  # neither a ditch under the kerb nor a ridge under the rail
+
+
+def test_the_ground_does_not_come_through_a_flight_of_steps(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"], w.height = {}, lambda x, z: np.array([5.0])
+    w.ground[0] = np.full((g.n, g.n), 5.0, np.float32)
+    # the Opera House's: twelve steps of 15 cm, 42 cm deep, each block reaching in under the next, turned as they are there
+    flight = {"is": "block", "of": "precast", "colour": "#a28a79", "size": [86.4, .5, .77], "at": [0, -.35, 0], "times": {"n": 12, "step": [0, .1511, -.42]}}
+    turn = 8
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Steps", "at": "0,0", "turn": turn, "parts": [flight]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    M = things.moved(things.make([flight]), turn, (0, 5, 0))
+    A = np.asarray(M.P, float)[np.asarray(M.T)]
+    n = np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])
+    A = A[n[:, 1] > .9 * np.linalg.norm(n, axis=1)]
+    P = (A[:, None] * np.random.default_rng(1).dirichlet((1, 1, 1), (len(A), 300))[..., None]).sum(2).reshape(-1, 3)  # points all over the treads
+    ground = ndimage.map_coordinates(w.ground[0], g.rc(P[:, 0], P[:, 2]), order=1)
+    risen = P[:, 1] > 5.05
+    assert (ground[risen] < P[risen, 1]).mean() > .995 and w.ground[0].max() > 5.2  # it was a sixth of them; and it comes along underneath
 
 
 def test_the_ground_stays_under_a_floor_of_any_height(monkeypatch):
@@ -209,3 +238,76 @@ def test_the_higher_end_of_a_sloping_walk_does_not_lift_the_ground_through_the_l
     things.floors(w)
     at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
     assert 5.05 < at(0) < 5.15 and 5.25 < at(20) < 5.35
+
+
+def test_the_ground_does_not_stand_up_to_a_window_sill_over_a_walk(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.height = lambda x, z: np.array([5.0])
+    x = g.cell * (np.arange(g.n) - g.n / 2 + .5)
+    w.ground[0] = np.repeat(np.interp(x, [6, 11], [5, 9])[None], g.n, 0).astype(np.float32)  # the laser smears a wall over the walk at its foot
+    walk = {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 40], "at": [0, .1, 0]}
+    sill = {**walk, "size": [.75, .3, 40], "at": [9.5, 2.2, 0]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [walk, sill]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    at = lambda x: w.ground[0][tuple(int(round(float(v))) for v in g.rc(np.float64(x), np.float64(0)))]
+    assert max(at(q) for q in np.arange(-9.5, 9.6)) < 5.2
+
+
+def test_no_street_is_laid_over_the_edge_of_a_told_quay(monkeypatch):
+    from photocopy import paving, things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    x = g.cell * (np.arange(g.n) - g.n / 2 + .5)
+    w.ground[0] = np.repeat(np.interp(x, [9, 11], [0, 9])[None], g.n, 0).astype(np.float32)
+    walk = {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .1, 60], "at": [0, .1, 0]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [walk]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.hems(w)
+    foot = shapely.union_all(w.data["hems"])
+    assert foot.contains(shapely.Point(11, 0)) and foot.contains(shapely.Point(8, 0))  # the wall, and what lies right before it
+    assert not foot.intersects(shapely.box(13, -30, 40, 30)) and not foot.intersects(shapely.box(-10, -20, 4, 20))  # neither the street above nor the rest of the walk
+    assert shapely.union_all(paving.ledges(w)).contains(shapely.Point(11, 0))  # and paving knows it
+    walk["size"][1] = 2
+    assert len(things.solid(w)) == 1  # what trees keep clear of is another list, which this one must not stand in for
+
+
+def test_the_strips_along_a_told_quay_are_known_before_the_streets_are_laid():
+    import inspect
+    from photocopy import build
+    order = inspect.getsource(build)
+    assert order.index("things.hems(w)") < order.index("paving.lay(w)") < order.index("things.floors(w)")
+
+
+def test_a_path_over_a_dock_is_no_walk_beside_the_river():
+    w = quay(2.0)
+    g, wet = w.grids[0], w.data["wet"][0]
+    w.data["near"]["segment"] = [Feature(shapely.LineString([(26, -60), (26, 60)]), {"id": "p", "class": "footway", "subtype": "road"})]
+    level = w.data["water_level"][0]
+    assert embank._berges(w, g, wet, level).sum() > 100  # at the foot of the quay
+    x, z = g.centres()
+    w.data["docked"] = (x > 20) & (x < 32) & (abs(z) < 80)
+    assert embank._berges(w, g, wet, level) is None  # it lies on the roof of what stands there
+
+
+def test_the_floor_a_thing_brings_tells_how_far_over_the_ground_it_lies(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    w.ground[0][:] = 0
+    walk = {"is": "block", "of": "stone", "colour": "#999999", "size": [20, .3, 30], "at": [0, -.1, 0]}
+    seat = {"is": "block", "of": "wood", "colour": "#999999", "size": [.5, .45, 2], "at": [5, .2, 0]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Walk", "at": "0,0", "turn": 0, "parts": [walk, seat]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    n = 1024
+    over = things.treads(w, n)
+    at = lambda x, z: over[int((z - g.cz + g.half) * n / 2 / g.half), int((x - g.cx + g.half) * n / 2 / g.half)] / 500
+    for x, z in ((0, 0), (-8, 12), (5, 0)):  # a seat is nothing to stand on
+        assert at(x, z) + w.height(x, z)[0] == pytest.approx(.2, abs=.01)
+    assert at(14, 0) == 0

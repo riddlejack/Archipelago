@@ -24,12 +24,11 @@ A story about this spot, for people who walk by: ${story}
 Check that it is true, find where it can be read, and add it as a "story" touch. If you can't find a source, tell me and leave it out.
 ` : ''}
 1. If you are not in the repository already: git clone --depth 1 ${REPO} photocopy && cd photocopy && pip install -e .
-2. Read skills/photocopy/SKILL.md, then skills/photocopy/PLACES.md, and follow them. PLACES.md says what may be changed, and which photos may be used.
-3. python -m photocopy place new ${spot}${name ? ` --name "${name}"` : ''}
-   ${o.again ? 'People have worked on this place before, so it finds their file. Leave standing what is right.' : 'It begins the file for the place, or finds the one that is there.'}
-4. Look at openly licensed photos of the place beside what the program builds. Write down what is wrong as touches, each with its reason: first what is true of the whole place (walls, roofs, floors, street surfaces), then single houses, trees and landmarks.
-5. python -m photocopy place check FILE    until it has nothing to say
-   python -m photocopy place try FILE      then look at every before and after picture yourself, beside the photos, and correct what is still off
+2. Read skills/photocopy/PLACES.md and follow it. It is all you need: how to work, what may be changed, and which photos may be used.
+3. python -m photocopy place start ${spot} --name "${name || 'the name people use for it'}"
+   ${o.again ? 'People have worked on this place before, so it finds their file. Leave standing what is right.' : 'It begins the file for the place, or finds the one that is there.'} It names the landmarks, brings openly licensed photos of them, and builds the place meanwhile.
+4. Look at the photos beside what the program builds. Write down what is wrong as touches, each with its reason: first what is true of the whole place (walls, roofs, floors, street surfaces), then single houses, trees and landmarks. python -m photocopy place look FILE shows each change in about half a minute.
+5. python -m photocopy place try FILE      then look at its before and after pictures yourself, beside the photos, and correct what is still off
 6. Show me the before and after pictures and ask me. Only when I say yes: python -m photocopy place send FILE --yes
    That opens a pull request from my GitHub account.`;
 }

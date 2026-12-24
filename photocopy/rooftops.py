@@ -145,8 +145,8 @@ def _head(j, M, poly, under, top, rng, work, d):
     from . import buildings as B
     f, side, high = j.family, math.sqrt(poly.area), top - under
     c = poly.centroid
-    old = j.where in ("nyc", "us_east", "sf")
-    if (f.tank or old and j.height > 20) and 1.9 < side < 6.0 and high > 3.2 and rng.random() < (.85 if side < 4.4 else .5):
+    old = j.where in ("nyc", "us_east", "sf")  # nowhere else do wooden tanks stand on roofs
+    if old and (f.tank or j.height > 20) and 1.9 < side < 6.0 and high > 3.2 and rng.random() < (.85 if side < 4.4 else .5):
         _tank(M, (c.x, c.y), under, max(top, under + 5.4), float(np.clip(side / 2, 1.5, 2.1)), rng)
         return
     if side < 2.2 and high > 3.5:  # a flue
@@ -220,7 +220,7 @@ def _dress(j, M, r, crown, heads, rng, work):
     elif heads:
         c = max(heads, key=lambda q: q.area).centroid
         head = (c.x, c.y)
-    if crown and f.tank and tall > 16 and not any(i[0] == K["tank"] and r.b.poly.contains(shapely.Point(i[1], i[3])) for i in M.items) and rng.random() < min(.95, f.tank + .1):
+    if crown and f.tank and j.where in ("nyc", "us_east", "sf") and tall > 16 and not any(i[0] == K["tank"] and r.b.poly.contains(shapely.Point(i[1], i[3])) for i in M.items) and rng.random() < min(.95, f.tank + .1):
         for _ in range(2 if area > 900 and rng.random() < .35 else 1):
             w = float(rng.uniform(1.55, 2.0))
             if s := r.spot(w * 2.2, w * 2.2, 20):

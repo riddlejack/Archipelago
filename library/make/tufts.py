@@ -245,11 +245,11 @@ def bunches(H, rng, p, d, tint, many=5, span=.45):
         ripe = np.asarray(tint) * rng.uniform(.55, 1.45)
         hair(H, at, ray - at, np.linalg.norm(ray - at), ripe * .8, .0009)
         hangs = out * rng.uniform(.25, .8) + UP * rng.uniform(-1.1, -.2)
-        for _ in range(rng.integers(3, 7)):
+        for _ in range(rng.integers(2, 5)):
             far = hangs + rng.normal(0, .20, 3)
-            start = ray + rng.normal(0, .0025, 3)
-            long = rng.uniform(.012, .022)
-            scale(H, rng, start, far, long, rng.uniform(.0018, .0030), ripe * rng.uniform(.7, 1.3))
+            start = ray + rng.normal(0, .0040, 3)
+            long = rng.uniform(.010, .017)
+            scale(H, rng, start, far, long, rng.uniform(.0011, .0018), ripe * rng.uniform(.7, 1.3))
             if rng.random() < .6:
                 hair(H, start + far / np.linalg.norm(far) * long, far * [1, 1, .4] + rng.normal(0, .35, 3), rng.uniform(.022, .045), ripe * .7, .0008)
 

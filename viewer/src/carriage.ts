@@ -14,95 +14,10 @@ import { noiseTexture } from './noise';
 import { heaped, wheels } from './snow';
 import { sampleLayer, type Layers } from './terrain';
 import type { RoadLook } from './road-doc';
-import type { Ground } from './roads';
+import { USE } from './paving-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
-
-export interface CarriageDoc { points: number; at: string; index: string; /** seed, kind (0 tar, 1 concrete), how worn 0 to 1, whether in a town, how wide, its rank, whether on a bridge */ streets: number[][] }
-
-/** x, z, height, along, across, from the strip's middle, half the strip, from the kerb, use, street, to where one stops */
-const POINT = 11, GROUND = -9000, TILE = 128;
-export const USE = { cars: 0, turn: 1, bus: 2, cycle: 3, park: 4, angled: 5, square: 6, half: 7, edge: 8, tram: 9, junction: 10, verge: 11 } as const;
-/** the most a road rises toward its middle, for the rain to run off */
-export const CROWN = 0.036;
-const crown = (d: number): number => Math.min(CROWN, d * 0.03 - 0.034);
-
-export interface Road { meshes: THREE.Mesh[]; bed: Bed }
-
-export function* layRoad(P: Float32Array, index: Uint32Array, d: CarriageDoc, ground: Ground, look: RoadLook, S: Surfaces, layers: Layers): Generator<void, Road> {
-  const n = d.points, tiles = new Map<string, number[]>();
-  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), at = new Float32Array(n * 4), of = new Float32Array(n * 4), who = new Float32Array(n * 4);
-  const slope = (x: number, z: number, ax: number, az: number): number => (ground.height(x + ax, z + az) - ground.height(x - ax, z - az)) / 2;
-  // a paver rides over the lumps of a few hands' breadth that the ground has; by the kerb the two must meet
-  const lie = (x: number, z: number, much: number): number => { const h = ground.height(x, z); return much ? h + ((ground.height(x + 0.8, z) + ground.height(x - 0.8, z) + ground.height(x, z + 0.8) + ground.height(x, z - 0.8)) / 4 - h) * 0.75 * much : h; };
-  for (let i = 0; i < n; i++) {
-    if (!(i & 511)) yield;
-    const o = i * POINT, [x, z, y, s, t, v, hw, edge, use, street, stop] = P.subarray(o, o + POINT), own = y > GROUND, r = d.streets[street], wild = !own && !r[3],
-      // by a kerb the tar dips into the channel. With none it lies on the ground as a slab, and chips lie heaped against it, or the ground's own lumps would come up through both
-      up = use === USE.verge ? (edge > 0 ? 0.03 : 0) : wild ? Math.min(CROWN, edge * 0.03) + 0.045 : crown(own ? edge + 0.3 : edge);
-    pos[i * 3] = x; pos[i * 3 + 1] = (own ? y : lie(x, z, Math.min(1, Math.max(0, edge - 0.3) / 1.5))) + up; pos[i * 3 + 2] = z;
-    let nx = 0, nz = 0;
-    if (!own) { nx = -slope(x, z, 1, 0); nz = -slope(x, z, 0, 1); }
-    const l = Math.hypot(nx, 1, nz);
-    nor[i * 3] = nx / l; nor[i * 3 + 1] = 1 / l; nor[i * 3 + 2] = nz / l;
-    at[i * 4] = s; at[i * 4 + 1] = t; at[i * 4 + 2] = v; at[i * 4 + 3] = hw;
-    of[i * 4] = edge; of[i * 4 + 1] = use; of[i * 4 + 2] = Math.min(stop, 99); of[i * 4 + 3] = r[4];
-    who[i * 4] = r[0]; who[i * 4 + 1] = r[1]; who[i * 4 + 2] = r[2]; who[i * 4 + 3] = r[3] + r[6] * 2; // 1 in a town, 2 more on a bridge
-  }
-  for (let i = 0; i < index.length; i += 3) {
-    const a = index[i] * POINT, k = `${Math.floor(P[a] / TILE)},${Math.floor(P[a + 1] / TILE)}`;
-    let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = []));
-    t.push(index[i], index[i + 1], index[i + 2]);
-  }
-  const mat = roadMaterial(look, S, layers), meshes: THREE.Mesh[] = [];
-  for (const t of tiles.values()) {
-    yield;
-    // each square has its own points, so that the card is sent no more than is seen
-    const map = new Map<number, number>(), idx = t.map((i) => { let k = map.get(i); if (k === undefined) map.set(i, (k = map.size)); return k; }), g = new THREE.BufferGeometry();
-    for (const [name, from, size] of [['position', pos, 3], ['normal', nor, 3], ['at', at, 4], ['kind', of, 4], ['who', who, 4]] as const) {
-      const a = new Float32Array(map.size * size);
-      for (const [i, k] of map) for (let c = 0; c < size; c++) a[k * size + c] = from[i * size + c];
-      g.setAttribute(name, new THREE.BufferAttribute(a, size));
-    }
-    g.setIndex(idx);
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    meshes.push(m);
-  }
-  return { meshes, bed: new Bed(pos, index, (i) => P[i * POINT + 2] < GROUND && P[i * POINT + 8] !== USE.verge) }; // a bridge has decks.ts
-}
-
-/** Triangles filed under where they are: how high a road or a pavement truly is, for whatever stands or is painted on it. */
-export class Bed {
-  private readonly cells = new Map<number, number[]>();
-  constructor(private readonly pos: ArrayLike<number>, private readonly index: ArrayLike<number>, keep: (first: number) => boolean = () => true) {
-    for (let i = 0; i < index.length; i += 3) {
-      const a = index[i], b = index[i + 1], c = index[i + 2];
-      if (!keep(a)) continue;
-      const x = [a, b, c].map((q) => pos[q * 3]), z = [a, b, c].map((q) => pos[q * 3 + 2]);
-      for (let u = Math.floor(Math.min(...x) / 2); u <= Math.floor(Math.max(...x) / 2); u++) for (let v = Math.floor(Math.min(...z) / 2); v <= Math.floor(Math.max(...z) / 2); v++) {
-        const k = (u + 32768) * 65536 + v + 32768, l = this.cells.get(k);
-        if (l) l.push(i); else this.cells.set(k, [i]);
-      }
-    }
-  }
-
-  /** How high it lies here, or null beside it. */
-  height(x: number, z: number): number | null {
-    const l = this.cells.get((Math.floor(x / 2) + 32768) * 65536 + Math.floor(z / 2) + 32768), p = this.pos;
-    if (l) for (const i of l) {
-      const a = this.index[i] * 3, b = this.index[i + 1] * 3, c = this.index[i + 2] * 3, bx = p[b] - p[a], bz = p[b + 2] - p[a + 2], cx = p[c] - p[a], cz = p[c + 2] - p[a + 2], qx = x - p[a], qz = z - p[a + 2];
-      const det = bx * cz - cx * bz;
-      if (Math.abs(det) < 1e-7) continue;
-      const u = (qx * cz - cx * qz) / det, v = (bx * qz - qx * bz) / det;
-      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) return p[a + 1] + (p[b + 1] - p[a + 1]) * u + (p[c + 1] - p[a + 1]) * v;
-    }
-    return null;
-  }
-}
 
 /** Lifted a little more the farther off it is, or the ground's own triangles would come through. */
 export const clear = (least: number): N => positionLocal.add(vec3(0, length(positionLocal.sub(cameraPosition)).mul(0.0006).add(least), 0));
@@ -134,7 +49,14 @@ const chips = (at: N, size: number, much: N, w: N): { on: N; pale: N } => {
   return { on: mix(one, much.mul(0.3), smoothstep(0.25, 0.7, w.div(size))), pale: h.x };
 };
 
-function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
+/** Drops of oil that fell and spread, in squares of `size` metres and as many as `much` says: how much of one lies here. */
+const drops = (at: N, size: number, much: N, w: N): N => {
+  const q = at.div(size), c = floor(q), h = fract(sin(vec3(dot(c, vec2(269.5, 183.3)), dot(c, vec2(127.1, 311.7)), dot(c, vec2(419.2, 371.9)))).mul(43758.5453)).toVar();
+  const r = h.z.mul(h.z).mul(0.2).add(0.09), soft = w.div(size).add(r.mul(0.3)), one = smoothstep(r.add(soft), r.sub(soft).max(0), length(q.sub(c).sub(h.xy.mul(0.4).add(0.3)))).mul(step(fract(h.x.add(h.y).mul(53.3)), much));
+  return mix(one, much.mul(0.09), smoothstep(0.2, 0.6, w.div(size)));
+};
+
+export function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
   mat.userData.snow = 'road';
   mat.positionNode = clear(0);
@@ -177,6 +99,10 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const pool = smoothstep(0.62, 0.86, noise(vec2(s.div(5.3).add(seed.mul(3)), t.div(3.7))).g.mul(0.7).add(n1.b.mul(0.3))).mul(stood).mul(smoothstep(0.9, 0.2, abs(v0)));
     col.mulAssign(pool.mul(-0.26).add(1).sub(stood.mul(0.07)));
     rough.subAssign(pool.mul(0.12));
+    // close by each drop is seen for itself, small ones in lines and here and there one that a sump let go
+    const sump = max(oil.mul(0.8), pool).mul(drip.mul(0.9).add(0.3)).clamp(0, 1).toVar(), fell = max(drops(vec2(s, t), 0.085, sump.mul(0.8), pt), drops(vec2(s, t).add(0.37), 0.41, sump.mul(0.55), pt)).toVar();
+    col.mulAssign(fell.mul(-0.4).add(1));
+    rough.subAssign(fell.mul(0.16));
 
     // ---- how it was laid: seams along the street and, where a day's work ended, across it
     const seams = look.seams ? 1 : 0.25, along = line(abs(abs(v0).sub(hw)), float(0.007), pt).mul(driven).mul(step(0.4, edge)).mul(step(5.6, wide)) /* a lane is laid in one pass */, cut = abs(fract(s.div(83).add(seed.mul(7)).add(0.5)).sub(0.5)).mul(83), day = line(cut, float(0.008), ps);
@@ -198,7 +124,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
       tint.assign(mix(tint, mix(vec3(1), tint, 0.5), inside));
       rough.assign(mix(rough, float(0.93), inside));
       col.assign(mix(col, vec3(0.022), rim.mul(0.75)));
-      rough.assign(mix(rough, float(0.6), rim));
+      rough.assign(mix(rough, float(0.8), rim));
     };
     const patched = float(look.patched).mul(age.mul(0.8).add(0.3)).mul(oneMinus(bridge)).toVar();
     mend(19, patched.mul(0.95), [0.35, 0.3], [2.4, 1.3], 11.3);
@@ -216,7 +142,7 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
       const upto = across ? smoothstep(-0.05, 0.05, q.mul(wide.mul(1.7)).sub(t.mul(select(u.mul(91).fract().greaterThan(0.5), 1, -1)).add(wide.mul(0.5)))) : smoothstep(0.42, 0.5, noise(vec2(s.div(310), id.mul(0.37).add(seed.mul(3)))).r) /* tens of metres without a break */;
       const half = sealed ? float(thin).mul(sin(b.div(0.37).add(ph)).mul(0.14).add(1)) : float(thin).mul(noise(vec2(b.div(0.9), id)).g.mul(0.9).add(0.5)), on = line(d, half, w).mul(step(u, share)).mul(upto).mul(oneMinus(beside)).toVar();
       col.assign(mix(col, sealed ? vec3(0.024, 0.024, 0.025) : col.mul(0.32), on.mul(0.92)));
-      if (sealed) { rough.assign(mix(rough, float(0.5), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
+      if (sealed) { rough.assign(mix(rough, float(0.76), on)); slope.mulAssign(oneMinus(on.mul(0.85))); }
     };
     const poured = float(look.sealed_cracks).mul(smoothstep(0.35, 0.75, age)).mul(step(0.25, h1(seed.add(0.21))).mul(0.8).add(0.2)).toVar(), open = float(look.cracked).mul(age).toVar();
     crack(true, 9.7, poured.mul(0.9), 0.012, 3.1, true);
@@ -243,6 +169,16 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     const silt = smoothstep(0.75, 0.1, edge.add(n3.b.sub(0.5).mul(0.35))).mul(town).mul(oneMinus(bridge)).toVar();
     col.assign(mix(col, col.mul(vec3(0.80, 0.78, 0.74)), silt));
     slope.mulAssign(silt.mul(-0.4).add(1));
+    // grit and crumbs lie in it, in drifts where the water dropped them, with a cigarette end or a scrap of paper here and there
+    If(silt.greaterThan(0.02).and(edge.lessThan(0.6)).and(dist.lessThan(26)), () => {
+      const near = smoothstep(26, 14, dist), drift = noise(vec2(s.div(5.3), edge.div(1.9))).b.mul(0.7).add(n3.g.mul(0.3)), thick = smoothstep(0.34, 0.03, edge.add(drift.sub(0.5).mul(0.55))).mul(town).mul(near).toVar(), w = max(ps, pt);
+      for (const [size, k] of [[0.017, 0.26], [0.0085, 0.5]] as const) {
+        const c = chips(p.xz.add(size * 40), size, thick.mul(k), w);
+        col.assign(mix(col, mix(vec3(0.052, 0.046, 0.040), vec3(0.165, 0.150, 0.128), c.pale), c.on.mul(0.85)));
+      }
+      const scrap = chips(p.xz.add(7.3), 0.03, thick.mul(0.022), w);
+      col.assign(mix(col, mix(vec3(0.30, 0.19, 0.10), vec3(0.42, 0.41, 0.38), step(0.5, scrap.pale)), scrap.on));
+    });
     const wild = oneMinus(town).toVar(), soil = rgb(look.soil), loose = look.shoulder_open === 'gravel' || look.shoulder_open === 'paved';
     // and where there is no kerb the tar crumbles into the ground beside it, which is driven over the edge
     const bite = n1.b.mul(0.5).add(n3.g.mul(0.5)).toVar(), dust = smoothstep(0.55, 0.0, edge.add(bite.sub(0.5).mul(0.5))).mul(wild).mul(oneMinus(beside));
@@ -282,7 +218,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
     pC.assign(col);
     // the wheels have worn the tops of the stones smooth: there it shines the most. Between the tracks the tar stays dark, and
     // of every spot only the stones that lie just so: an even gleam over all of it was a grey veil that hid the grain
-    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6)).mul(track.mul(0.8).add(0.85)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(track.mul(1.1).add(oil.mul(0.4)).add(0.5))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
+    const rubbed = track.mul(mix(float(1), noise(vec2(s.div(7.3), t.div(0.83)).add(seed)).g.mul(0.7).add(noise(vec2(s.div(1.9), t.div(0.31)).add(seed)).b.mul(0.3)).mul(2), 0.4)).toVar(); // not evenly, as the lorries' tyres left it
+    pE.assign(glints(p, pN, oneMinus(rough).mul(1.6).add(rubbed.mul(0.36))).mul(rubbed.mul(1.1).add(0.5)).add(sheen(p, pN, mix(float(0.52), float(0.30), track.mul(0.7).add(oneMinus(rough).mul(1.2)).clamp(0, 1))).mul(rubbed.mul(0.35).add(oil.mul(0.3)).add(0.4))).mul(mix(float(1), T.open.mul(T.open).mul(2.3).add(0.25), near)));
     return four(col, 1);
   })();
   mat.normalNode = transformNormalToView(pN);
@@ -293,42 +230,8 @@ function roadMaterial(look: RoadLook, S: Surfaces, layers: Layers): THREE.MeshSt
 
 /** Colours of road paint, linear, in the order of photocopy/markings.py. */
 const PAINTS = [[0.53, 0.525, 0.505], [0.60, 0.355, 0.035], [0.34, 0.045, 0.035], [0.035, 0.11, 0.33], [0.025, 0.19, 0.09], [0.62, 0.2, 0.02], [0.13, 0.32, 0.5], [0.04, 0.33, 0.33], [0.15, 0.065, 0.025], [0.018, 0.018, 0.018], [0.17, 0.02, 0.018], [0.30, 0.52, 0.28]];
-export const STRIP = 12;
 
-/** Paint: ruler edges, for it is sprayed through a mask or laid hot between two shoes, and worn from within, first off the stones that
- *  stand highest and where the tyres run. */
-export function layPaint(P: Float32Array, stand: (x: number, z: number) => number, S: Surfaces): THREE.Mesh[] {
-  const tiles = new Map<string, { pos: number[]; nor: number[]; at: number[]; of: number[]; idx: number[]; n: number }>();
-  for (let i = 0; i < P.length; i += STRIP) {
-    const [x0, z0, x1, z1, w0, w1, colour, r0, r1, y0, y1, from] = P.subarray(i, i + STRIP), L = Math.hypot(x1 - x0, z1 - z0) || 1, dx = (x1 - x0) / L, dz = (z1 - z0) / L, own = y0 > GROUND, k = `${Math.floor(x0 / TILE)},${Math.floor(z0 / TILE)}`;
-    let t = tiles.get(k);
-    if (!t) tiles.set(k, (t = { pos: [], nor: [], at: [], of: [], idx: [], n: 0 }));
-    // broad bars bend with the road under them, or it would come through
-    const broad = Math.max(w0, w1) > 0.3, long = Math.max(1, Math.ceil(L / (broad ? 0.7 : 1.3))), across = Math.max(1, Math.ceil(Math.max(w0, w1) / (broad ? 0.45 : 1.6)));
-    for (let a = 0; a <= long; a++) for (let c = 0; c <= across; c++) {
-      const f = a / long, wide = w0 + (w1 - w0) * f, v = -wide / 2 + (wide * c) / across, x = x0 + dx * L * f - dz * v, z = z0 + dz * L * f + dx * v;
-      t.pos.push(x, own ? y0 + (y1 - y0) * f + CROWN : stand(x, z), z);
-      t.nor.push(-dz, 0, dx); // which way is across, for lines too fine to be seen from afar
-      t.at.push(from + L * f, v, wide, colour);
-      t.of.push(r0 + (r1 - r0) * f, L);
-      if (a < long && c < across) { const q = t.n + a * (across + 1) + c; t.idx.push(q, q + 1, q + across + 1, q + 1, q + across + 2, q + across + 1); }
-    }
-    t.n += (long + 1) * (across + 1);
-  }
-  const mat = paintMaterial(S);
-  return [...tiles.values()].map((t) => {
-    const g = new THREE.BufferGeometry();
-    for (const [name, a, size] of [['position', t.pos, 3], ['normal', t.nor, 3], ['at', t.at, 4], ['kind', t.of, 2]] as const) g.setAttribute(name, new THREE.BufferAttribute(new Float32Array(a), size));
-    g.setIndex(t.idx);
-    const m = new THREE.Mesh(g, mat);
-    m.receiveShadow = true;
-    m.matrixAutoUpdate = false;
-    m.renderOrder = -1; // before all else that can be seen through
-    return m;
-  });
-}
-
-function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
+export function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ metalness: 0, transparent: true, depthWrite: false }), TAR = S.at('pave-asphalt');
   mat.userData.snow = 'road';
   const at = attribute('at', 'vec4'), of = attribute('kind', 'vec2'), side = attribute('normal', 'vec3');
@@ -350,21 +253,27 @@ function paintMaterial(S: Surfaces): THREE.MeshStandardNodeMaterial {
     const rubbed = lane.mul(wheel.mul(0.55).add(0.25)).mul(smoothstep(0.32, 0.72, streak)).toVar(), dripped = lane.mul(smoothstep(0.62, 0.80, n4.r.mul(0.5).add(n9.g.mul(0.5)))).mul(smoothstep(0.8, 0.2, abs(at.y))).toVar();
     // how much of it is gone, and what goes first
     const gone = min(of.x.add(rubbed.mul(0.28)), 0.8), first = n4.b.mul(0.42).add(n0.mul(0.30)).add(n9.g.mul(0.28)).add(T.height.mul(60).clamp(-0.12, 0.12).negate().mul(near)).toVar(), soft = mix(float(0.16), float(0.055), near);
-    const half0 = at.z.mul(0.5);
     const least_ = gone.mul(mix(float(0.92), float(0.66), lane)).add(0.10).toVar(), broad = smoothstep(least_.sub(soft), least_.add(soft), first.mul(0.9).add(0.14));
-    // a line or a bar goes otherwise: whole for the most part, but the tops of the stones come through as specks, close together where wheels
-    // or the plough have been over it and along its edges, and here and there a flake has come away whole
-    // (white noise at a stone to the texel: the smooth kind, asked for so finely, begins anew every few centimetres, which showed as a net)
-    const stone = max(length(dx), length(dy)).div(0.005).toVar(), speck = noise(p.xz.div(1.13)).a.mul(0.55).add(noise(p.xz.yx.div(1.97)).a.mul(0.45)).add(T.height.mul(70).clamp(-0.14, 0.14).negate().mul(near)).toVar(), lip = smoothstep(0.03, 0, half0.sub(abs(at.y))).mul(0.06);
-    const thinned = gone.mul(noise(p.xz.div(9.7)).g.mul(0.9).add(noise(vec2(at.x.div(1.9), at.y.div(0.61))).g.mul(0.5)).add(0.2)).add(lip).toVar(), upTo = thinned.mul(0.55).add(0.2), grain = mix(float(0.06), float(0.3), smoothstep(0.7, 4, stone)).toVar();
-    const flake = smoothstep(0.03, -0.03, noise(p.xz.div(1.7)).g.mul(0.72).add(speck.mul(0.28)).sub(0.17).sub(thinned.mul(0.27)));
-    const keep = mix(smoothstep(upTo.sub(grain), upTo.add(grain), speck).mul(oneMinus(flake)), broad, lane);
-    const fine = of.y, half = at.z.mul(0.5), w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
-    void fine;
-    const grime = mix(float(1), float(0.72), gone.mul(0.8)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
+    // a line or a bar goes otherwise: whole but where wheels run, for each pass takes a little and the bond goes last; what goes then goes as chips
+    // a finger to a hand across, ragged where stones hold on to it, so there is a clean paint between them and never a sprinkling
+    const half = at.z.mul(0.5), stone = max(length(dx), length(dy)).toVar(), lip = smoothstep(0.035, 0, half.sub(abs(at.y)));
+    // some yards of it are nearly whole and the next half gone: the wear itself comes in patches
+    const lost = min(of.x.add(noise(p.xz.div(9.7)).g.sub(0.5).mul(0.16)).add(noise(p.xz.div(4.3)).b.sub(0.5).mul(of.x).mul(1.1)), 1).max(0).pow(2.2).mul(0.6).add(lip.mul(of.x).mul(0.14)).toVar();
+    // nicks of a finger's breadth, flakes of a hand's, and a few that ran together: never all of one size
+    const bent = noise(p.xz.div(0.67)).gb.sub(0.5).mul(0.14).add(p.xz).toVar(); // no flake has a round rim
+    const nick = noise(p.xz.div(0.47)).b, flake = noise(bent.div(0.83)).g, slab = noise(bent.yx.div(1.71)).r;
+    const chip = nick.mul(0.36).add(flake.mul(0.24)).add(slab.mul(0.30)).add(noise(p.xz.div(1.13).add(0.4)).a.mul(0.10)).add(T.height.mul(40).clamp(-0.05, 0.05).negate().mul(near)).toVar();
+    // what is lower than this has come off: the share of the noise that is (its middle is .52, two thirds of it within .11)
+    const odds = lost.clamp(0.004, 0.996).toVar(), low = odds.div(oneMinus(odds)).log().mul(0.056).add(0.52), edge = stone.mul(0.6).add(0.012);
+    const chips = mix(smoothstep(low.sub(edge), low.add(edge), chip), oneMinus(lost), smoothstep(0.02, 0.09, stone)), keep = mix(chips, broad, lane);
+    // worn thin before it flakes: the tops of the stones look through, and fine cracks run across it
+    const thinned = smoothstep(0.12, 0.42, of.x.add(slab.sub(0.5).mul(0.5))), crack = smoothstep(0.010, 0.003, abs(noise(p.xz.div(1.9)).b.sub(0.5).add(n0.sub(0.5).mul(0.03)))).mul(step(0.5, n9.g)).mul(near);
+    const pores = oneMinus(oneMinus(lane).mul(max(thinned.mul(smoothstep(0.46, 0.64, noise(p.xz.div(0.31)).a.mul(0.5).add(n0.mul(0.5)))).mul(0.55).mul(near.mul(0.6).add(0.4)), crack.mul(0.7))));
+    const w = fwidth(at.y).max(0.0008), rim = clamp(half.sub(abs(at.y)).div(w).add(0.5), 0, 1), thin = at.z.div(max(least, at.z));
+    const grime = mix(float(1), float(0.72), mix(lost.mul(1.2).min(1), gone.mul(0.8), lane)).mul(n9.b.sub(0.5).mul(0.18).add(1)).mul(mix(vec3(1), T.tint, 0.38));
     pC.assign(mix(colour.mul(grime).mul(n9.g.sub(0.5).mul(lane).mul(0.3).add(1)), vec3(0.058, 0.055, 0.053).mul(T.tint), rubbed.mul(0.66).add(dripped.mul(0.4)).min(0.8)));
     pR.assign(float(0.62).add(gone.mul(0.2)).add(lane.mul(0.12)).sub(rubbed.mul(0.16)));
-    return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)).mul(oneMinus(patch)).mul(oneMinus(torn.mul(0.8))));
+    return vec4(pC, rim.mul(thin).mul(keep.mul(0.94).add(0.03)).mul(pores).mul(oneMinus(patch)).mul(oneMinus(torn.mul(0.8))));
   })();
   mat.normalNode = transformNormalToView(vec3(0, 1, 0));
   mat.roughnessNode = pR;

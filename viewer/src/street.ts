@@ -5,6 +5,7 @@ import { atOnce, breath, inSpells } from './breath';
 import { Cars, type CarAt, type CarKind } from './cars';
 import { People, type PersonAt } from './people';
 import { loadKit } from './person-kit';
+import { loadRobes } from './person-figure';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
 import { ASPHALT, Cells, PAVING, Roads, along, hash, type At } from './roads';
@@ -21,6 +22,7 @@ import { Walks, type Walk } from './walks';
 import { Trains } from './trains';
 import { DT, Traffic, aloft, byHour, type Car, type Quiet } from './traffic';
 import { Walkers, type Stander, type Walker } from './walkers';
+import { untangle, type Aside } from './untangle';
 import type { Trimmings } from './trimmings';
 import type { Buildings } from './facade';
 import type { WorldDoc } from './load';
@@ -32,6 +34,7 @@ import type { Water } from './water';
 import { Trams } from './trams';
 import { wallsOf, type Walls } from './vehicle-walls';
 import { Doings } from './doings';
+import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
@@ -54,7 +57,8 @@ const HALF = DT / 2;
 export interface Mount { car: Car; at: CarAt; placed?: Placed }
 
 /** Somebody who may have to make way: whether they can, and how far they are about to. */
-interface Aside { o: PersonAt; free: boolean; up: boolean; x: number; z: number; mx: number; mz: number }
+/** ways of standing that need neither a seat nor a stall */
+const LOOSE = /^(left|right|pockets|crossed|clasped|hip|behind|talk|phone|photo|photoHigh|shade|point|wave|cheer)$/;
 
 /** Which vehicle comes next: by what the world says is driven there, of the kinds that have a shape. */
 function picker(doc: WorldDoc): Pick {
@@ -75,6 +79,8 @@ export class Street {
   trams: Trams | null = null;
   /** everybody who is doing something other than walking down the street */
   doings: Doings | null = null;
+  /** what the shops have set out before their doors */
+  wares: Wares | null = null;
   /** those who fill a whole square at some hour (throng.ts) */
   throng: Throng | null = null;
   private boats: Boats | null = null;
@@ -149,6 +155,7 @@ export class Street {
       s.notes.push({ part: 'elevated trains', how: 'invented', source: 'Photocopy', detail: `trains of the kinds that run there on ${doc.elevated.tracks.length} tracks, some minutes apart; which line, how full and when are made up` });
     };
     if (!doc.streets.length && !doc.things.length && !doc.folk?.spots.length) { overhead(); return s; }
+    const worn = stageWear(doc.folk?.throngs ?? []);
     const heads = loadKit().catch((e: unknown) => { console.warn('nobody can be drawn:', e); return null; });
     const cc = (doc.place.cc ?? '').toUpperCase(), at = new Date(doc.time.utc), hour = at.getUTCHours() + at.getUTCMinutes() / 60 + doc.time.offset_h;
     s.now = hour;
@@ -212,9 +219,10 @@ export class Street {
     }
     if (doc.boats) s.group.add((s.boats = new Boats(doc.boats, water, hour)).group);
     const kit = s.traffic.riders.length || s.boats?.list.length || s.walkers.list.length || s.walkers.standing.length || doc.folk?.spots.length ? await heads : null;
+    if (kit && worn.some((w) => /vestment|bishop|choir/.test(w))) await loadRobes();
     await breath();
     if (kit) {
-      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...stageWear(doc.folk?.throngs ?? []).map((wear) => ({ wear }))]);
+      s.people = new People(sky, kit, doc.folk ? { air: doc.folk.air, kin: doc.folk.kin, cc, year: doc.folk.year } : undefined, [...(doc.folk?.spots ?? []), ...worn.map((wear) => ({ wear }))]);
       s.people.ground = (x, z) => s.ground(x, z, false);
       s.young = doc.folk?.kin[0]?.ages[0] ?? 0.1;
       s.group.add(s.people.group);
@@ -257,6 +265,12 @@ export class Street {
       s.ring = doc.rings[0];
       s.lamps();
       if (l.size) s.notes.push({ part: 'people', how: 'invented', source: 'Photocopy', detail: `${l.size} at the busiest, at ${[...new Set(doc.folk.spots.map((q) => q.do))].join(', ')}: made up, where the map and the hour suggest them` });
+    }
+    if (buildings?.rows && doc.buildings?.shops.length && s.site) {
+      const site = s.site, bare = doc.folk?.crush?.some((c) => c.bare);
+      const w = (s.wares = new Wares(doc, buildings, (x, z) => site.height(x, z), (x, z, r) => { const c = terrain.classAt(x, z); return (c === PAVING || c === 12 || (c === 0 && bare === true)) && site.room(x, z, r) && !plan.solid(x, z); }, (x, z, r) => site.take(x, z, r)));
+      if (w.list.length) { s.group.add(w.group); w.hour(hour); s.notes.push({ part: 'goods before shops', how: 'invented', source: 'Photocopy', detail: `${w.list.length} crates, rails, boards and pots, by what each shop sells and how much is set out in that country` }); }
+      await breath();
     }
     await breath();
     const crush = doc.folk?.crush ?? [], bid = doc.folk?.throngs ?? [];
@@ -349,9 +363,9 @@ export class Street {
   *steps(camera: THREE.PerspectiveCamera, time: number): Generator<void, void> {
     if (!this.cars && !this.people && !this.trams) return;
     this.hush(camera.position);
-    yield* this.going(time);
+    yield* this.going(time, camera);
   }
-  private *going(time: number): Generator<void, void> {
+  private *going(time: number, camera?: THREE.PerspectiveCamera): Generator<void, void> {
     const want = (): number => Math.ceil((time - this.t0) / HALF) + 1;
     if (!this.k || want() < this.k - 1 || want() > this.k + 60 / HALF || (this.stale && (this.again || time === this.at || Math.abs(time - this.at) > 1))) {
       if (this.k || this.stale) this.start();
@@ -361,13 +375,17 @@ export class Street {
     }
     // while the clock is dragged about, whoever is out at both hours goes on from where they were
     if (this.stale) { const was = this.walkers; this.crew(); this.walkers.follow(was); this.among(); this.stale = false; }
+    // the quarter of a minute the street has been going on for before anybody looks is walked in long strides too, by those who have only just been made
+    if (camera) this.glance(camera);
     this.at = time;
     const { x, y, z } = this.eye, up = y - this.terrain.height(x, z);
     this.walkers.visitor = up > 0.4 && up < 3.2 && !this.rider ? { x, z, r: 1.3 } : null;
+    this.walkers.fresh = !this.rider && !this.doc.photos.length && !!this.doc.views?.some((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
     for (const n = want(); this.k < n; this.k++) {
       const t = this.t0 + (this.k + 1) * HALF, half = (this.k & 1) as 0 | 1;
       if (this.k === WARM * 2 && this.t0 < 0) this.walkers.makeWay();
       const feet = this.traffic.feet;
+      this.walkers.warming = !!camera && this.k < WARM * 2 - 12; // (the last steps are as short as those to come)
       this.walkers.step(t, half);
       // drivers look out for whoever rides among them too
       if (this.rider && this.traffic.feet !== feet) this.traffic.feet.add(this.rider.car.x, this.rider.car.z, this.rider.car);
@@ -392,6 +410,7 @@ export class Street {
   hour(ms: number): void {
     const at = new Date(ms), h = (at.getUTCHours() + at.getUTCMinutes() / 60 + this.offset + 24) % 24;
     this.doings?.hour(h);
+    this.wares?.hour(h);
     this.throng?.hour(h);
     this.boats?.hour(h);
     this.lamps();
@@ -444,7 +463,7 @@ export class Street {
   hard: () => number = () => 0;
   /** what people can take shelter under (trimmings.ts) */
   awnings: Trimmings['awnings'] = () => {};
-  /** No car is drawn nearer the eye than this. */
+  /** No car's middle is drawn nearer the eye than this, and a lorry's not till all of it is as far off. */
   private readonly berth = 5;
   /** Where a photographer stood: while the eye is there no traffic comes by, as nobody takes a photo with a van before the lens. A place
    *  somebody only named has its street as it is, but for the lane they would be run over in. */
@@ -473,10 +492,11 @@ export class Street {
     if (!this.cars && !this.people && !this.trams) return;
     const e = camera.position;
     this.hush(e);
+    this.glance(camera);
     this.reach(time);
     if (this.cars) {
       const a = 1 - this.back(time, 1);
-      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth)), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
+      this.nearest(this.traffic.cars.filter((c) => c.s > -1e5 && Math.hypot(c.x - e.x, c.z - e.z) > (this.rider ? 1.5 : this.berth + Math.max(0, c.len / 2 - 2.4))), e.x, e.z, CAR_REACH, CARS, this.shownCars, this.moving, (c: Car, o) => {
         this.between(c, o, a);
         o.kind = c.kind as CarKind; o.colour = c.colour; o.seed = c.seed; o.brake = c.brake; o.speed = c.v;
         this.settle(o, aloft(c), c.y);
@@ -530,6 +550,7 @@ export class Street {
     if (this.mounts) this.mounts.group.visible = !yes;
     if (this.trains) this.trains.group.visible = !yes;
     if (this.doings) this.doings.group.visible = !yes;
+    if (this.wares) this.wares.group.visible = !yes;
     if (this.throng) this.throng.group.visible = !yes;
     if (this.boats) this.boats.group.visible = !yes;
     this.trams?.empty(yes);
@@ -575,6 +596,13 @@ export class Street {
     else { o.next = way; o.nextTurn = turn; o.over = k * (1 - still); }
   }
   /** People go in ones, twos and small groups: two abreast where there is room, one behind the other where there is not. */
+  /** Tell those on foot who is looked at: a little wider and further than they are drawn (crowd). */
+  private glance(camera: THREE.PerspectiveCamera): void {
+    const M = camera.matrixWorld.elements, fx = -M[8], fz = -M[10], n = Math.hypot(fx, fz), t = Math.tan((camera.fov * Math.PI) / 360), wide = Math.atan(t * Math.max(1, camera.aspect) * 1.1) + Math.asin(Math.min(1, Math.abs(M[9]))) + 0.35;
+    this.walkers.glance = Street.every ? null : { x: camera.position.x, z: camera.position.z, fx: fx / (n || 1), fz: fz / (n || 1), cos: wide > 1.5 || n < 0.5 ? -2 : Math.cos(wide), reach: FOOT_REACH * Math.max(1, Math.tan((25 * Math.PI) / 180) / t) + 30 };
+  }
+  private static readonly every = /[?&](hold|still|walkers=all)\b/.test(location.search);
+
   private crowd(camera: THREE.PerspectiveCamera, time: number): void {
     const e = camera.position, out = this.shownPeople, pool = this.walking, near = this.near, all = this.tally, { rank } = Street;
     near.length = out.length = 0;
@@ -600,6 +628,7 @@ export class Street {
     for (let n = 0; line < 512 && (n += all[line]) <= (this.doc.folk?.crush ? FOOT_CRUSH : FOOT); line++);
     line = Math.max(line, 1); // nobody close by is left out, though they alone be more than that
     this.doings?.show(camera, time, (k) => rank(k.d, k.luck) < line, out);
+    this.wares?.show(camera);
     // whoever stands in a crowd is there before those on their way come by and step round them
     const alone = out.length;
     this.throng?.show(camera, time, out);
@@ -617,7 +646,7 @@ export class Street {
       if (n.d >= line) continue;
       const w = n.o as Walker;
       if (!w.walk) { const s = n.o as Stander; if (s.up || !this.astray(s.x, s.z)) put(s.x, s.z, s.yaw, 0, 0, s.seed, 1.3, undefined, undefined, undefined, undefined, s.up); continue; }
-      const a = A[w.half], x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (1 - a);
+      const a = Walkers.along(w, A[w.half]), x = w.ox + (w.x - w.ox) * a, z = w.oz + (w.z - w.oz) * a, yaw = w.oyaw + Math.atan2(Math.sin(w.yaw - w.oyaw), Math.cos(w.yaw - w.oyaw)) * a, came = w.came - w.v * DT * (w.long ?? 1) * (1 - a);
       const hill = this.hill(w.walk), wide = w.walk.half > 0.55 ? 1 : 0.35, tail = w.otail + (w.tail - w.otail) * a, fx = Math.sin(tail), fz = Math.cos(tail);
       // some that go together are a family, the grown ones first; the rest are of an age
       const kids = w.size > 1 && hash(w.id, 95) < Math.min(0.55, this.young * 2.2) ? (w.size > 2 && hash(w.id, 96) < 0.6 ? 2 : 1) : 9;
@@ -637,8 +666,10 @@ export class Street {
     this.apart(out, out.length - used, e, 48 * Math.max(1, Math.sqrt(reach) / FOOT_REACH));
     if (this.rider) this.dodge(out, out.length - used, this.rider.car);
     this.elbow(out, alone, out.length - used, e);
+    untangle(this.order, this.asides);
   }
   private readonly order: Aside[] = [];
+  private readonly asides = (p: Aside, most: number): void => this.aside(p, most);
   /** which of those on the pavement are up on a bridge */
   private readonly high: boolean[] = [];
   private readonly meet: number[] = [];
@@ -651,8 +682,8 @@ export class Street {
       const o = out[i];
       // further off nobody can tell
       if (Math.abs(o.x - eye.x) > sharp || Math.abs(o.z - eye.z) > sharp || Math.abs(o.y - eye.y) > sharp) continue;
-      const e = (l[m++] ??= { o, free: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
-      e.o = o; e.free = i >= from; e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
+      const e = (l[m++] ??= { o, free: false, held: false, up: false, x: 0, z: 0, mx: 0, mz: 0 });
+      e.o = o; e.free = i >= from; e.held = !e.free && !!o.act && !LOOSE.test(o.act); e.up = e.free && this.high[i - from]; e.x = o.x; e.z = o.z;
     }
     l.length = m;
     l.sort((p, q) => p.x - q.x);

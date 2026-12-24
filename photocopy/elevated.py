@@ -23,7 +23,7 @@ WHERE = ("US", "CA")
 REACH, THROUGH = 1150.0, 1500.0  # metres from the middle: how far the steel is built, and how far trains run
 GAUGE, BENT, TIES, GRADE = 1.435, 15.2, .56, .035
 TIE, FLOOR = .235, 1.07  # from the top of the rail down to the ties, and up to a platform
-PAINT = {"Chicago": "#a47f55"}  # tan over the Loop, dark where trains drip on it. (New York's lines are green, grey or cream, each its own)
+PAINT = {"Chicago": "#b09c7a"}  # pale tan over the Loop, dark where trains drip on it: chosen so that it comes out as in photographs, where it is nearly four times as bright as the road. (New York's lines are green, grey or cream, each its own)
 GREEN = "#3f5a4c"
 
 

@@ -1,22 +1,14 @@
 // The rough draft of a place: made by viewer/src/draft/ in the visitor's own browser. While that is not there, a stand-in plays
 // it with a world that is lying about (site/tools/serve.mjs --stub FOLDER).
+import { lean } from '../../viewer/src/lean';
+import type { Coming } from '../../viewer/src/load';
 import { DATA, type Story } from './places';
 
 export interface Step { part: 'heights' | 'map' | 'colour' | 'ground' | 'houses' | 'roads' | 'trees' | 'water'; done: number; say?: string; /** what the place is called */ name?: string }
-export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; signal?: AbortSignal }
+export interface Ask { data: string; half?: boolean; name?: string; stories?: Story[]; onStep?: (s: Step) => void; /** what the place has in common with its neighbours, long before the draft is there */ onKit?: (c: Coming) => void; signal?: AbortSignal }
 type Draft = (lat: number, lon: number, o: Ask) => Promise<Record<string, string>>;
 
 const real = import.meta.glob<{ draft: Draft; forget: (files: Record<string, string>) => void }>('../../viewer/src/draft/index.ts');
-
-/** Whether this is a phone or a slow line, where 30 MB of walls, bark and stone would take too long: by what the page has downloaded so far. */
-function lean(): boolean {
-  const q = new URLSearchParams(location.search).get('half'), line = (navigator as Navigator & { connection?: { saveData?: boolean; downlink?: number } }).connection;
-  if (q !== null) return q !== 'no';
-  if (line?.saveData || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600)) return true;
-  // (what came out of the browser's cache has no size here, and tells nothing)
-  const came = (performance.getEntriesByType('resource') as PerformanceResourceTiming[]).filter((r) => r.transferSize > 60e3 && r.responseEnd > r.responseStart).map((r) => (r.transferSize * 8) / (r.responseEnd - r.responseStart) / 1000);
-  return came.length ? Math.max(...came) < 30 : (line?.downlink ?? 10) < 5; // megabits a second
-}
 
 export async function draft(lat: number, lon: number, o: Omit<Ask, 'data'>): Promise<Record<string, string>> {
   const load = Object.values(real)[0], ask = { ...o, data: DATA, half: lean() };

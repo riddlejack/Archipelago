@@ -474,6 +474,17 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
         if image is not None and len(low := stipple.grown(up, w, T, image)):
             gone[ident]["stood"] = np.concatenate([gone[ident]["stood"], low])
             print(f"  {len(low)} bushes on open ground, each where the photo has it")
+        if image is not None:  # none stands in the light of a glade
+            open_, q = unfold.glades(image, up["free"].shape, up.get("river")), gone[ident]
+            then_ = T.copy()
+            then_[:, 3] *= share
+            k = np.where(lost, 1, unfold.below_the_light(up, then_, open_))
+            lost, share = lost | (k == 0), np.where(k > 0, share * k, share)
+            k2 = unfold.below_the_light(up, q["stood"], open_)
+            q["stood"][:, 3] *= k2
+            q["stood"][:, 4] *= np.sqrt(k2)
+            q.update(trees=lost, share=share, stood=q["stood"][k2 > 0])
+            print(f"  {int((k < 1).sum() + (k2 < 1).sum())} trees and bushes make way for the open ground the photo shows behind them")
         if (n := int((share < .97).sum())):
             print(f"  {n} trees no taller than they were then, {share[share < .97].mean():.0%} of today on average")
     print(f"  {int(lost.sum())} trees taken away where the photo sees past them")
@@ -494,6 +505,10 @@ def _clear(w, ident: str, up: dict | None, old: bool = False, image=None) -> boo
             print(f"  {int((told[:, 11] != every[:, 11]).sum())} trees given needles or leaves, as the photo has them")
     if old and image is not None and len(T):
         q = gone[ident]
+        more = unfold.thicket(up, w, told, w.data.get("library") or [])
+        if len(more := more[unfold.below_the_light(up, more, open_) == 1]):
+            q["stood"] = np.concatenate([q["stood"], more])
+            print(f"  {len(more)} second stems and brush at their feet, for young woods")
         if len(edge := unfold.along_the_edge(up, w, np.concatenate([T[~q["trees"]], q["stood"]]), image)):  # (their kind is told by their outline, so after the needles)
             q["stood"] = np.concatenate([q["stood"], edge])
             print(f"  {len(edge)} trees and bushes on the near bank, as tall as their line across the water")
@@ -530,6 +545,8 @@ def _ask_others(w, a) -> None:
 
 def make(a):
     from . import build, bundle, photo
+    if a.photo and not a.at and not Path(a.photo).exists() and re.match(r"-?\d+(\.\d+)?,\s*-?\d", a.photo):  # a place where a photo would go
+        a.at, a.photo = _place(a.photo), None
     s = photo.read(a.photo) if a.photo else None
     at = a.at or ((s.lat, s.lon) if s and s.lat is not None else None)
     if at is None:
@@ -542,7 +559,14 @@ def make(a):
         if day := weather.fair(*at, when):
             when, chosen = day, True
             print(f"  no hour was asked for: a fair day it really had, {when:%-d %B %Y}")
-    w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen)
+    kept, mark = getattr(a, "gathered", None), [*at, when.isoformat(), look, bool(a.no_lidar), [str(q) for q in a.ground or []]]
+    if kept and kept.is_file() and (d := store.read(kept))["_mark"] == mark:
+        from . import geo
+        w = build.World(**{**{k: v for k, v in d.items() if k[0] != "_"}, "frame": geo.Frame(*at)})
+    else:
+        w = build.gather(*at, when, look, use_lidar=not a.no_lidar, own=a.ground, chosen=chosen)
+        if kept:
+            store.write(kept, {**{k: v for k, v in w.__dict__.items() if k[0] != "_"}, "frame": at, "_mark": mark})
     w.data["wall_files"] = [str(q) for q in getattr(a, "wall", None) or []]
     name = a.title or w.place.get("village") or w.place.get("locality") or w.place.get("county") or w.place.get("region") or "World"
     a.out = a.out or Path("worlds") / _slug(a.name or (Path(a.photo).stem if a.photo else name))
@@ -903,6 +927,7 @@ def main(argv=None):
     q.add_argument("--touches", type=Path, metavar="FOLDER", help="corrections to lay over the build, if not in the world's own touches/ (photocopy/touches.py says what they can be)")
     q.add_argument("--houses", type=Path, metavar="FILE.json", help="what you have seen of some of the houses, to stand them by from the start (the words `photocopy houses` knows)")
     q.add_argument("--alone", action="store_true", help="leave out what others have put right here (the shared world, earth/)")
+    q.add_argument("--gathered", type=Path, metavar="FILE", help="keep there what was fetched of the place, or begin with what is kept there: the next build of the same spot and hour is some minutes shorter")
     q.add_argument("--coarse", action="store_true", help="round the world's latitude and longitude to about a kilometre")
     camera_options(q)
     q.set_defaults(fn=make)
