@@ -503,3 +503,22 @@ def test_a_young_wood_has_second_stems_and_brush_at_its_feet():
     more = U.thicket(dict(camera=SimpleNamespace(x=0, z=0)), world, trees, ["picea-glauca", "populus-angustifolia"])
     assert 150 < len(more) < 350 and (more[:, 11] == 1).all()  # leaf trees only
     assert more[:, 0].max() < 101 and more[:, 3].max() < 9
+
+
+def test_no_tree_stands_in_the_light_of_a_glade():
+    from types import SimpleNamespace
+    h, w = 300, 600
+    rng = np.random.default_rng(1)
+    image = np.repeat(rng.integers(30, 60, (1, w)), h, 0).astype(np.uint8)  # a wood: upright streaks
+    image[120:150, 200:300] = 130  # a glade in it
+    image[260:] = 220  # and the river
+    river = np.zeros((h, w), bool)
+    river[260:] = True
+    open_ = U.glades(image, (h, w), river)
+    assert open_[124:146, 206:294].all() and open_[:100].mean() < .02 and not open_[262:].any() and not open_[180:255].any()
+    cam = SimpleNamespace(x=0., z=0., project=lambda P: (np.column_stack([300 + P[:, 0], 250 - 10 * P[:, 1]]), np.full(len(P), 100.)))
+    u = dict(camera=cam, free=np.full((h, w), 1 / 100, np.float32))
+    row = lambda x, y, tall: [x, y, -100, tall, 2]
+    share = U.below_the_light(u, np.array([row(-50, 8, 12), row(-50, 11, 5), row(100, 8, 12), row(-50, 0, 5)], np.float32), open_)
+    assert .1 < share[0] < .45 or share[0] == 0
+    assert share[1] == 0 and share[2] == 1 and share[3] == 1  # rooted in it; beside it; and low before it

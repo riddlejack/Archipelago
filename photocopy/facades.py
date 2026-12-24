@@ -381,6 +381,8 @@ def _choose(p: dict, height: float, area: float, where: str, rng, block: float, 
         if (c in SHED or s in ("agricultural", "outbuilding")) and area < 500 and (wooden or where in ("alps", "north")):  # barns of the region's own boards
             own = next((FAMILIES[n] for n, _ in (*low, *high) if FAMILIES[n].skin == DECK), lead)
             return replace(FAMILIES["shed"], walls=own.walls, trim=own.trim, roof=own.roof, roof_skin=own.roof_skin, skin=DECK, pitched=1, pitch=own.pitch, corners=own.corners, shore=own.shore, boards=own.boards)
+        if home.work and height < 27 and m is None and c not in SHED and (s == "commercial" or c in ("office", "retail", "commercial", "hotel") or s is None and c is None and area > 420):
+            return FAMILIES[pick(home.work, r)]
     if where == "alps" and area < 1200 and height < 16 and c not in ("castle", "palace") and (c in CIVIC or s == "civic"):
         return FAMILIES["alpine"]  # a village's museum and council sit in a house like the others
     if c in CIVIC and area > 250 and height > 6 or s in ("civic", "religious") and area > 400:

@@ -1035,19 +1035,15 @@ def stamp(out: Path) -> str:
 def halves(out: Path) -> dict:
     """Every large picture of the kits' library once more at half its size, in `out`/half, for phones and slow lines: a quarter of the bytes. The page draws them as
     large as the whole ones (viewer/src/load.ts), so nothing else has to know. For the index: `whole`, the pictures that have no half."""
-    from PIL import Image
+    from . import library
     lib, half, whole = Path(out) / "lib", Path(out) / "half", []
     half.mkdir(exist_ok=True)
     for f in sorted(lib.glob("*.webp")):
         to = half / f.name
-        if f.stat().st_size < 40_000:
+        if f.stat().st_size < library.LARGE:
             whole.append(f.name)
-        elif not to.is_file() or to.stat().st_mtime < f.stat().st_mtime:
-            im = Image.open(f)
-            if im.width % 2 or im.height % 2:
-                whole.append(f.name)
-            else:
-                im.resize((im.width // 2, im.height // 2), Image.Resampling.BOX).save(to, quality=80, method=6, exact=True)
+        elif (not to.is_file() or to.stat().st_mtime < f.stat().st_mtime) and not library.halve(f, to):
+            whole.append(f.name)
     for f in half.iterdir():  # what the library has no more
         if not (lib / f.name).is_file():
             f.unlink()
