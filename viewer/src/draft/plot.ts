@@ -62,6 +62,7 @@ export interface Plot {
   old: boolean;
   /** the garages of a suburb; nothing where a house's own kit says whether it has one */
   yards: Yards | null;
+  /** the quiet streets, by their seeds, that the map has a pavement beside */ walked?: Set<number>;
   seed: number;
   /** one a ring, all round the spot */
   lands: Land[];

@@ -61,6 +61,16 @@ export async function roads(plot: Plot): Promise<Roads> {
   const shops = new Filed<number[]>(24);
   for (const q of plot.map.place ?? []) if (q.kind === 1) shops.put([q.p[0][0], q.p[0][1]], q.p[0][0], q.p[0][1]);
   const trade = (r: Road): number => { const l = new Line(r.p), met = new Set<number[]>(); for (let s = 0; s < l.length; s += 10) { const [x, z] = l.at(s); for (const q of shops.near(x, z, 18)) if (Math.hypot(q[0] - x, q[1] - z) < 18) met.add(q); } return met.size / Math.max(0.6, l.length / 100); };
+  if (plot.living === 'suburb') { // where the map has a pavement of its own beside a street, that street has one
+    const steps = new Filed<[number, number]>(12);
+    for (const r of all) if (r.cls === 'footway' && !r.up && !r.deep) { const l = new Line(r.p); for (let s = 0; s < l.length; s += 4) { const q = l.at(s); steps.put(q, q[0], q[1]); } }
+    plot.walked = new Set(drive.filter((r) => {
+      const l = new Line(r.p), n = Math.max(1, Math.round(l.length / 8));
+      let met = 0;
+      for (let i = 0; i < n; i++) { const [x, z] = l.at((l.length * (i + 0.5)) / n); if (steps.near(x, z, r.w / 2 + 5).some(([a, b]) => { const d = Math.hypot(a - x, b - z); return d > r.w / 2 && d < r.w / 2 + 5; })) met++; }
+      return met > 0.45 * n;
+    }).map((r) => +r.seed.toFixed(4)));
+  }
   for (const r of drive) {
     r.kerbed = !['service', 'living_street', 'unknown'].includes(r.cls) && !r.up && !r.country && (NARROW.test(cc) && /^(residential|unclassified)$/.test(r.cls) ? r.w >= 6.2 : roomy(r)) && !!WALK[r.cls] && ![...r.said].some((v) => LOOSE.has(v));
     r.lawn = r.kerbed && edging(r, plot) !== 'walk';
