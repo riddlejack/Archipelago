@@ -24,7 +24,7 @@ from . import __version__, above, apron, armour, bigwall, blocks, bridges, cliff
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
-from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, weather
+from .sources import air, archive, aurora, canopy, dem, gbif, heights, imagery, lidar, overture, sheets, weather
 
 BUNDLE = 1
 
@@ -289,7 +289,22 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 break
         except net.Unavailable as e:
             log(f"no LiDAR ({e})")
-    if scans[0] is not None:
+    flat = None
+    if use_lidar and scans[0] is None and "own" not in dems[0].used and cc in sheets.NAME:
+        try:
+            if flat := sheets.scan(fr, w.grids[:2], cc):
+                scans = flat
+        except net.Unavailable as e:
+            log(f"no laser sheets ({e})")
+    if flat:  # (their ground is what the rings stand on already)
+        w.credits["lidar"] = sheets.CREDIT[cc]
+        w.note("roofs and trees", "surveyed", sheets.NAME[cc], f"the top of everything within {near:.0f} m, measured by laser every metre; which of it is a roof and which a crown is told from its shape")
+        log(f"laser sheets: {sheets.NAME[cc]}")
+        for r, (g, s) in enumerate(zip(w.grids, scans)):
+            if s is not None:
+                m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4)
+                G[r] = (G[r] * (1 - m) + s.ground * m).astype(np.float32)
+    elif scans[0] is not None:
         w.credits["lidar"] = survey.credit
         if broad is not survey:
             w.credits["lidar round about"] = broad.credit
@@ -323,7 +338,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
         curve.append(geo.drop(x * x + z * z))
     w.ground = [(a - e0 - c).astype(np.float32) for a, c in zip(G, curve)]
     w.data["own"] = [str(p) for p in own or []]
-    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), survey.name if scans[0] is not None else None
+    w.data["survey"], w.data["lidar"] = w.ground[0].copy(), (sheets.NAME[cc] if flat else survey.name) if scans[0] is not None else None
     w.data["scans"] = scans
     if close.lay(w):
         log("ground close by: " + w.receipt[-1]["detail"])
@@ -413,7 +428,7 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
     if any(f.geom.area > 4000 for f in w.data["mid"].get("water", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")):
         seen_in = lambda g: imagery.green_and_infrared(fr, g, when.month, min(when.year, datetime.now().year))
         w.data["infrared"] = [seen(lambda _, g: seen_in(g), w.grids[r]) for r in (0, 1)]
-    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if scans[0] is not None else None)
+    w.data.update(scans=scans, covers=covers, sats=sats, aerial=aerial, aerial_round=None if round_ is None else np.round(round_ * 255).astype(np.uint8), lidar_year=survey.year if survey and scans[0] is not None and not flat else None)
 
     try:
         w.data["weather"], w.credits["weather"] = weather.at(lat, lon, when)
@@ -596,7 +611,7 @@ def _classes(w: World):
             sat = surface.undyed(sat, np.kron(sea, np.ones((k.shape[0] // sea.shape[0],) * 2, bool)), g.cell * g.n / k.shape[0])
         det = None
         scan = w.data["scans"][r] if r < 2 else None
-        if r == 0 and scan is not None:
+        if r == 0 and scan is not None and scan.intensity is not None:
             det = ndimage.zoom(scan.intensity, 2, order=1, grid_mode=True, mode="nearest")
         k = armour.paint(w, r, quays.pave(w, r, water.banks(w, r, k)))
         if r == 0 and w.data.get("raw") is not None:  # the stones of the shore end where the bank goes up
