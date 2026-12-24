@@ -4,13 +4,13 @@
 import { mulberry } from './noise';
 import { Plant, UP, V, dirOn, gauss, mixed, petal, scale, GOLDEN, type C3 } from './plant-body';
 import type { Grown, Tuft } from './plant-bush';
-import { POMPON, SMALL, onSheet } from './plant-sheet';
+import { PLUMELET, POMPON, SMALL, TUFT, onSheet } from './plant-sheet';
 
 /** `R`: how far it spreads, in its own heights. `flower` null: still in leaf. */
 export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: number): Grown {
-  const r = mulberry(seed), g = new Plant(), rad = R * H, size = 0.0225, ph = r() * 6.283, tone = 0.95 + r() * 0.1;
+  const r = mulberry(seed), g = new Plant(), rad = R * H, size = 0.019, ph = r() * 6.283, tone = 0.95 + r() * 0.1;
   // so many that they touch: the skin of the dome over what one of them covers
-  const n = Math.round(Math.min(260, Math.max(60, (4.3 * rad * (0.45 * rad + 0.62 * H)) / (Math.PI * size * size * 0.86))));
+  const n = Math.round(Math.min(300, Math.max(60, (4.3 * rad * (0.45 * rad + 0.62 * H)) / (Math.PI * size * size * 0.86))));
   const lumps = Array.from({ length: 6 }, () => ({ d: dirOn(r).setY(r()).normalize(), k: (r() - 0.35) * 0.13 }));
   /** where the dome's skin lies that way from its middle, a little lumpy, steep at the sides */
   const skin = (v: number, a: number, out = 1): THREE3 => {
@@ -21,16 +21,16 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
   for (let i = 0; i < 60; i++) { const v = 1 - (i + 0.5) / 60, p = skin(v, i * GOLDEN + ph, 0.93); tufts.push({ p, way: new V(p.x / rad, v + 0.2, p.z / rad).normalize(), len: 0.03 }); }
   const hue: C3 = flower ? petal(flower) : leaf;
   g.shell(tufts, scale(mixed(leaf, hue, flower ? 0.72 : 0), 0.62), mulberry(seed + 1), scale(mixed(leaf, hue, flower ? 0.9 : 0), 0.86), H);
-  g.core(tufts, scale(mixed(leaf, hue, flower ? 0.12 : 0), 0.42), mulberry(seed + 2));
+  g.core(tufts, scale(mixed(leaf, hue, flower ? 0.45 : 0), 0.30), mulberry(seed + 2));
   if (flower) for (let i = 0; i < n; i++) {
     const v = 1 - (i + 0.4) / n * 1.02, a = i * GOLDEN + ph, at = skin(v, a, 0.985 + r() * 0.05), face = new V((at.x / rad) * 1.05, 0.30 + 0.9 * Math.max(0, v), (at.z / rad) * 1.05).add(dirOn(r).multiplyScalar(0.24)).normalize();
     const x = new V(1, 0, 0.02).cross(face).normalize().applyAxisAngle(face, r() * 6.283), z = face.clone().cross(x), l = size * (0.80 + r() * 0.42), age = r();
     // a few are past their best, a few not yet open; and those low down stand in the shade of the rest
-    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), rank = 0.04 + ((i * 0.7549) % 1) * 0.86;
+    const own = scale(age < 0.10 ? mixed(hue, [.10, .065, .035], 0.35 + r() * 0.25) : hue, tone * (0.86 + r() * 0.26), gauss(r) * 0.05), sky = 0.34 + 0.66 * Math.min(1, Math.max(0, v) * 1.5 + 0.12), rank = 0.03 + ((i * 0.7549) % 1) * 0.30; // they stay long: a dome with half its flowers gone is a cabbage
     g.group(rank, at);
     disc(g, at, x, z, l, face, scale(own, 0.86), sky);
     const y = x.clone().applyAxisAngle(face, 0.5 + r());
-    g.group(Math.min(1, rank + 0.10), at);
+    g.group(rank + 0.34, at);
     disc(g, at.addScaledVector(face, l * 0.24), y, face.clone().cross(y), l * 0.62, face, own, Math.min(1, sky * 1.08));
   }
   // the leaves: small, notched, a skirt of them round its foot, and here and there one between two flowers
@@ -42,6 +42,36 @@ export function mum(seed: number, leaf: C3, flower: C3 | null, H: number, R: num
     g.card(p, out.multiplyScalar(l), wide.multiplyScalar(l * 0.46), SMALL, out.clone().normalize().addScaledVector(UP, 0.6).normalize(), scale(leaf, 0.72 + r() * 0.5, (r() - 0.5) * 0.10), 0.35 + 0.5 * v);
   }
   return { plant: g.sized(H), radius: R, tall: H };
+}
+
+/** Fountain grass: a hundred thin blades out of one foot, bowing over on every side, and over them soft tails on stalks that nod. `tail`: their colour. */
+export function fountain(seed: number, leaf: C3, tail: C3, H: number): Grown {
+  const r = mulberry(seed), g = new Plant(), tufts: Tuft[] = [], flat = (a: number) => new V(Math.cos(a), 0, Math.sin(a));
+  /** a bow that rises `up` and falls away outward */
+  const bow = (a: number, s: number, up: number, out: number, drop: number, n = 6): THREE3[] => Array.from({ length: n }, (_, i) => { const t = i / (n - 1), q = s + out * (0.55 * t + 0.45 * t * t); return new V(Math.cos(a) * q, -0.02 + up * (1.9 * t - (0.9 + drop) * t * t), Math.sin(a) * q); });
+  for (let i = 0; i < 40; i++) { // the body of the tuft, blade beside blade
+    const a = i * GOLDEN + r(), q = Math.sqrt((i + 0.5) / 40), path = bow(a, 0.05 * q, H * (0.78 - 0.26 * q), H * (0.14 + 0.62 * q), 0.10 + 0.42 * q, 5), k = 0.7 + r() * 0.5;
+    tufts.push({ p: path[4].clone(), way: flat(a).addScaledVector(UP, 0.6).normalize(), len: 0.09 * H }, { p: path[2].clone(), way: flat(a).addScaledVector(UP, 0.9).normalize(), len: 0.09 * H });
+    g.group(((i * 0.7549) % 1) * 0.5, path[0]);
+    g.strap(path, (t) => H * (0.035 + 0.10 * t), flat(a + 1.57 + (r() - 0.5) * 0.7), (t) => scale(leaf, k * (0.45 + 0.6 * t)), (t) => 0.25 + 0.75 * t, TUFT);
+  }
+  for (let i = 0; i < 170; i++) { // and those that part from it, each by itself
+    const a = r() * 6.283, q = Math.sqrt(r()), path = bow(a, 0.05 * q, H * (0.88 - 0.30 * q) * (0.8 + r() * 0.3), H * (0.16 + 0.80 * q) * (0.8 + r() * 0.4), 0.30 + 0.45 * r()), k = 0.75 + r() * 0.7, dry = r() < 0.12;
+    g.group(0.12 + r() * 0.8, path[0]);
+    g.strap(path, (t) => 0.0030 * (1 - t ** 3) + 0.0007, flat(a + 1.57 + (r() - 0.5) * 0.9), (t) => scale(dry ? [.23, .17, .10] : leaf, k * (0.55 + 0.6 * t)), (t) => 0.3 + 0.7 * t);
+  }
+  for (let i = 0; i < 26; i++) {
+    const a = i * GOLDEN + r() * 0.8, q = Math.sqrt((i + 0.5) / 26), path = bow(a, 0.04 * q, H * (1.04 - 0.24 * q) * (0.93 + r() * 0.12), H * (0.12 + 0.62 * q), 0.12 + 0.26 * q, 8), c = scale(tail, 0.8 + r() * 0.4, (r() - 0.5) * 0.1), side = flat(a + 1.57);
+    const rank = 0.03 + r() * 0.35;
+    g.group(rank, path[0]);
+    g.strap(path.slice(0, 7), () => 0.0021, side, () => scale(c, 0.6), () => 0.7);
+    const e = path[7], b = path[6], ax = e.clone().sub(b).normalize().multiplyScalar(0.11 + r() * 0.05), up = side.clone().cross(ax).normalize();
+    ax.y -= 0.02 + q * 0.03;
+    for (const w of [side, up]) { g.group(rank, b); g.card(b, ax, w.clone().multiplyScalar(0.019), PLUMELET, UP, scale(c, 0.85), 0.95, c, 0.85); }
+  }
+  g.shell(tufts, scale(leaf, 0.7), r, scale(mixed(leaf, tail, 0.3), 0.9), H);
+  g.core(tufts.map((t) => ({ p: new V(t.p.x * 0.4, t.p.y * 0.62, t.p.z * 0.4) })), scale(leaf, 0.35), mulberry(seed + 2)); // no fuller than the heart of it, or it stands there as a pot
+  return { plant: g.sized(H), radius: 0.72, tall: H };
 }
 
 /** One layer of a flower, laid on the dome: it stays where it was put and never turns to whoever looks, as a spray may (`card`). */

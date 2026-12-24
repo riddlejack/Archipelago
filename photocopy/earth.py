@@ -264,13 +264,13 @@ def grammar() -> dict[str, tuple[dict, dict]]:
              "arched": number(0, 40, True), "band": number(0, 1), "stairhead": yes, "escape": among(True, False, "black", "rust", "trim"), "shop": yes, "stoop": yes, "units": number(0, 1), "gone": yes, "belfry": yes, "shape": among(*houses.SHAPES), "as": among(*houses.AS)}
     return {
         "fact": ({"fact": among(*facts()), "value": lambda v: v}, {}),
-        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500)}),
+        "road": ({"road": lambda v: spot(v) if re.match(r"-?\d", str(v)) and "," in str(v) else text(v, 80)}, {"surface": among(*touches.ROAD), "width": metres(1, 60), "lanes": number(1, 10, True), "parking": kerbs, "block": yes, "within": metres(5, 500), "wires": yes}),
         "house": ({"house": spot}, house),
         "patch": ({"patch": spot, "line": outline, "laid": among(*touches.GROUND)}, {"colour": colour, "along": number(-180, 360)}),
         "lamps": ({"lamps": spot, "line": posts, "sort": among(*touches.LAMPS)}, {"colour": colour, "letters": initials}),
         "plant": ({"plant": species, "at": spot}, {"height": metres(.5, 95), "crown": metres(.5, 40)}),
         "grove": ({"grove": grown, "at": spot}, {"line": outline, "within": metres(2, 80), "count": number(1, 200, True), "height": several(metres(.5, 95), metres(.5, 95)), "keep": yes}),
-        "clear": ({"clear": among("trees"), "at": spot}, {"within": metres(1, 40)}),
+        "clear": ({"clear": among(*touches.CLEAR), "at": spot}, {"within": metres(1, 40)}),
         "thing": ({"thing": lambda v: text(v, 60, 2), "at": spot, "parts": parts}, {"turn": number(-360, 360), "instead": lambda v: v if v == "part" else yes(v)}),
         "story": ({"story": lambda v: text(v, touches.STORY, 12), "at": spot}, {"title": lambda v: text(v, 60, 2)}),
         # a crowd belongs to the day it came together, and is there when a world shows that day
@@ -551,6 +551,8 @@ def same(a: dict, b: dict) -> bool:
         return False
     if k == "thing" and (one := a[k].casefold()) != (two := b[k].casefold()) and one.split(",")[0] == two.split(",")[0]:
         return False  # "City Hall" and "City Hall, dome": pieces of one that is too large to be told at once
+    if k == "plant" and min(float(a.get("height") or 0), float(b.get("height") or 0)) > 2:
+        return apart(p[0], q[0]) < 1  # two old trees may stand with their trunks a stride apart
     return apart(p[0], q[0]) < NEAR[k]
 
 

@@ -30,6 +30,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
             it, with bars `bar` wide of the wall's own stone or in the colour `bars`; `set` how far behind the outer face the glass lies; `ring`
             [wide, proud] a moulding round its head, down to where the arch springs, and with "sides": true to its foot. `bend` curves a wall round a middle so many metres
             behind it (as long as `from` to `to`; a full ring of radius 5 is 31.4 long). `turn` turns it about its own middle: a wall goes from where to where it should
+            Its mouldings and glass look away from the thing's own middle; `out` true: to the left of whoever goes `from` `to`, and it has no back
     clock   a dial `wide` across on `at` [x, y, z], facing front, in the colour `of` its plate; it tells the world's own hour, or "time" [hour, minute]
     figure  a carved statue `tall` from its feet up, on `at` [x, y, z], looking to the front; `who`: cross (a robed man with a cross), blessing (an arm raised, a book), scholar
             (a book), keys (two great keys), praying (a woman, hands folded), coat (a man of the last centuries), rider, dog or lion. Nobody's likeness; its plinth is a block
@@ -107,7 +108,7 @@ FLAGS = {p.stem for p in (Path(__file__).parent / "web" / "flags").glob("*.webp"
 SAYINGS = {"天下為公": paifang.WORDS}  # the few that gates all over the world bear; each character's strokes
 FIGURES = {"cross": "0", "blessing": "1", "scholar": "2", "keys": "3", "praying": "4", "coat": "m", "rider": "r", "dog": "d", "lion": "l"}  # whom a figure may show: its name in library/make/carved.py
 POTTED = {"mum": dict(form="mum", name="florist's chrysanthemum", latin="Chrysanthemum × morifolium", months=(8, 11), winter="gone", round=.7),
-          "fountain grass": dict(form="tussock", name="fountain grass", latin="Cenchrus setaceus", months=(6, 11), winter="gone", round=.62)}  # what a bed may be told to hold: how the viewer grows it, and how far that spreads in its own heights
+          "fountain grass": dict(form="fountain", name="fountain grass", latin="Cenchrus setaceus", months=(6, 11), winter="gone", round=.72)}  # what a bed may be told to hold: how the viewer grows it, and how far that spreads in its own heights
 WIDE, TALL = 400, 850  # metres: how far a thing may reach from its spot, and how high
 
 
@@ -212,8 +213,8 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         return v
 
     def grid(v):
-        if not isinstance(v, list) or not 2 <= len(v) <= 48 or not isinstance(v[0], list) or not 3 <= len(v[0]) <= 64 or any(not isinstance(r, list) or len(r) != len(v[0]) for r in v):
-            raise No("is 2 to 48 rows, each of the same 3 to 64 points")
+        if not isinstance(v, list) or not 2 <= len(v) <= 48 or not isinstance(v[0], list) or not 2 <= len(v[0]) <= 64 or any(not isinstance(r, list) or len(r) != len(v[0]) for r in v):
+            raise No("is 2 to 48 rows, each of the same 2 to 64 points")
         return [[at3(q) for q in r] for r in v]
 
     def yes(v):
@@ -247,7 +248,7 @@ def words() -> tuple[dict, dict[str, tuple[dict, dict]]]:
         "loft": ({"rings": rings}, {"plan": form}),
         "skin": ({"grid": grid}, {"closed": yes, "smooth": number(1, 8, True), "thick": number(.01, 5)}),
         "seats": ({"inner": several(size(), size()), "outer": several(size(), size()), "tall": tall, "rows": number(1, 60, True)}, {"foot": up, "at": at2, "corner": number(0, 1), "start": number(-360, 360), "sweep": number(5, 360)}),
-        "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE)}),
+        "wall": ({"from": at2, "to": at2, "tall": tall}, {"foot": up, "thick": size(30), "holes": holes, "bend": number(.5, WIDE), "out": yes}),
         "wing": ({"size": several(number(1.5, WIDE), number(1.5, WIDE)), "floors": number(1, 40, True)},
                  {"at": at3, "floor": number(2, 12), "ground": number(2, 15), "foot": number(0, 30), "windows": windows, "sides": faces, "roof": cover, "cornice": several(number(.05, 3), number(.05, 4)), "trim": colour, "parapet": number(.1, 6)}),
         "clock": ({"wide": size(30)}, {"at": at3, "time": several(number(0, 23, True), number(0, 59, True))}),
@@ -730,9 +731,9 @@ def _bedding(line, tall: float, wide: float, n: int) -> list[tuple[float, float,
     bed, rng = shapely.Polygon(line), np.random.default_rng(int(abs(line[0][0] * 131 + line[1][1] * 977) * 100) % 2**31)
     x0, z0, x1, z1 = bed.bounds
     step = wide * .94
-    P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step * .45, z1, step * .87)) for x in np.arange(x0 + step * .45, x1, step)]).reshape(-1, 2)
+    P = np.array([(x + (j % 2) * step / 2, z) for j, z in enumerate(np.arange(z0 + step * .32, z1, step * .87)) for x in np.arange(x0 + step * .32, x1, step)]).reshape(-1, 2)
     P = P + rng.normal(0, .06 * wide, P.shape)
-    inner = bed.buffer(-.42 * wide)
+    inner = bed.buffer(-.3 * wide)
     if inner.area <= 0 or not shapely.contains_xy(inner, P[:, 0], P[:, 1]).any():
         P = np.array([bed.representative_point().coords[0]])
     else:

@@ -154,6 +154,35 @@ def test_a_bed_of_flowers_stays_inside_its_edge():
         things.check([bed | {"colours": []}])
 
 
+def test_a_bed_is_planted_one_by_one_and_only_with_what_is_known():
+    line = [[0, 0], [6, 0], [6, 2], [0, 2]]
+    P = np.array(things._bedding(line, .34, .5, 2))
+    assert 20 < len(P) < 60 and set(P[:, 4]) == {0, 1}
+    apart = np.hypot(*(P[:, None, :2] - P[None, :, :2]).transpose(2, 0, 1)) + 9 * np.eye(len(P))
+    assert apart.min() > .25  # each stands by itself
+    bed = {"is": "flowers", "of": "plaster", "line": line, "foot": .3, "tall": .34, "wide": .5, "colour": "#4c6b34", "colours": ["#d8a21c", "#a3202c"], "slope": [.05, 0]}
+    top = things._foot(things.make(things.check([bed])))
+    assert len(top)
+    with pytest.raises(earth.No):
+        things.check([bed | {"kind": "plastic"}])
+
+
+def test_a_wall_can_be_told_which_way_it_looks():
+    hole = {"wide": 1, "tall": 1.5, "foot": 1, "ring": [.2, .3]}
+    wall = {"is": "wall", "of": "stone", "colour": "#b9b2a0", "from": [5, 4], "to": [5, 0], "tall": 4, "thick": .4, "holes": hole, "out": True}
+    x = lambda p: things._foot(things.make(things.check([p])))[:, 0]
+    assert x(wall).max() > 5.4 and x(wall).min() > 4.7
+    assert x(wall | {"from": [5, 0], "to": [5, 4]}).min() < 4.6
+
+
+def test_what_is_not_there_can_be_said():
+    for t in ({"clear": "lamps", "at": "39.1667,-86.5257", "within": 9}, {"road": "Kirkwood Avenue", "wires": False}, {"patch": "39.1667,-86.5257", "line": [[0, 0], [4, 0], [4, 4]], "laid": "bricks", "along": 0}):
+        t = t | {"why": "seen in every photo"}
+        assert earth.touch(t) == t
+    with pytest.raises(earth.No):
+        earth.touch({"clear": "houses", "at": "35.1687,-5.2623", "why": "no"})
+
+
 def test_lamps_that_somebody_has_seen():
     t = {"lamps": "39.1667,-86.5257", "line": [[0, 0], [12.5, -30]], "sort": "crook", "colour": "#1c5a43", "letters": "IU", "why": "seen from the air"}
     assert earth.touch(t) == t and earth.spots(t) == ["39.1667,-86.5257"]
@@ -277,3 +306,11 @@ def test_a_file_that_may_just_go_in_comes_back_no_larger():
     q = {"photocopy": 1, "name": "A", "at": [1, 2], "by": ["a"], "touches": [{"thing": "x", "at": "1,2", "parts": [part] * 7}]}
     said = earth.write(q)
     assert len(said) <= earth.BYTES < len(earth._said(q, None)) and __import__("json").loads(said)["touches"] == q["touches"]
+
+
+def test_two_old_trees_may_stand_a_stride_apart():
+    tree = {"plant": "Acer saccharum", "at": "39.166446,-86.526500", "height": 15}
+    beside = {**tree, "at": "39.166452,-86.526517"}
+    assert not earth.same(tree, beside)
+    assert earth.same(tree, {**tree, "at": "39.166449,-86.526503", "height": 9})  # the same trunk, measured again
+    assert earth.same({**tree, "height": 1.2}, {**beside, "height": 1.2})  # but of flowers so close one is enough

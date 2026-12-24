@@ -168,6 +168,8 @@ export interface WorldDoc {
   things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];
   /** which lamps stand along the footpaths, where somebody has looked */
   lamps?: string;
+  /** Where somebody saw that no lamp stands, whatever the map or a guess says: x, z and how far round. */
+  unlit?: [number, number, number][];
   labels: { name: string; kind: string; x: number; y: number; z: number }[];
   /** tracks in the streets and what runs on them (trams.ts; photocopy/trams.py) */
   trams?: import('./trams').TramsDoc;
