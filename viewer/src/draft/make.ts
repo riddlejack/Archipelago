@@ -128,9 +128,8 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
     const spoilt = (s: number): number => shut(s) + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
     let best = 0, least = spoilt(0);
     for (let i = 2; i <= 36 && least > 0.03; i++) { const s = (i % 2 ? -0.25 : 0.5) * i, q = drowned(s) ? 99 : spoilt(s) + Math.abs(s) * 0.004; if (q < least - 0.02) { least = q; best = s; } }
-    if (!best) return { v, least };
-    const x = v.x + ux * best, z = v.z + uz * best;
-    return { v: { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) }, least };
+    const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
+    return { v: at(best), least, on: (s: number) => (drowned(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
   });
   // (and where people throng there is more to see than in an empty street)
   const life = (v: { x: number; z: number }): number => Math.max(0, ...busy.map((c) => {
@@ -139,7 +138,13 @@ function chosen(views: NonNullable<WorldDoc['views']>, trunks: number[][], plot:
   }));
   // (a street in the sun with its houses on both sides comes before a dark one, and before a corner of empty paving)
   const seen = (v: Parameters<typeof sight>[0], life: number): number => { const s = sight(v); return 3 * Math.min(0.4, s.built) + 4 * Math.min(0.35, s.shops) - 5 * Math.max(0, s.shade - 0.5) - (life ? 0 : 2.5 * Math.max(0, s.bare - 0.55)); };
-  const all = held.map((q) => { const l = life(q.v); return { ...q, worth: (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) }; }).sort((a, b) => b.worth - a.worth), got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = life(q.v); return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l); };
+  const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
+  // (a street often starts with two blind walls and empty paving, and its shops a dozen steps on)
+  const all = ranked.map((q, i) => {
+    if (i < 14) for (const s of [4, 8, 12, 16]) { const p = q.on(s), w = p ? worth(p) - 0.03 * s : -99; if (p && w > q.worth + 0.15) q = { ...q, ...p, worth: w }; }
+    return q;
+  }).sort((a, b) => b.worth - a.worth), got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
   for (const q of all) if (got.length < 4 && off(q, 45) && got.every((g) => g.v.name !== q.v.name)) got.push(q);
   for (const q of all) if (got.length < 3 && off(q, 45)) got.push(q);
   // (whoever comes to a town on the water is shown it)
