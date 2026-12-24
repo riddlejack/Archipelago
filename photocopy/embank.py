@@ -474,13 +474,18 @@ def things(w):
     over = shapely.STRtree(over) if over else None
     crag, own = w.data.get("cliff", {}).get(0), _native(w)
     # a village builds with what it finds; cut blocks are for cities
+    from . import facades, harbour
+    canals = harbour._in_canals(facades.region(w.place, w.frame.lat, w.frame.lon, w.origin_elevation), w.frame.lat, w.frame.lon)
     village = sum(f.geom.area for f in w.data["mid"].get("building", w.data["near"].get("building", [])) if f.geom.geom_type == "Polygon") < 4e5
     for q, y1, y0, under, way, *far in w.data["embanked"]:
         ln = shapely.LineString(q)
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad = far[0] if far else _broad(w, q, y1)
-        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
+        deck = None if village or len(far) > 1 else _deck(w, q, y1)
+        # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
+        kept = under and not village and .9 < fall and not way and not canals
+        yield ln.buffer(.4, cap_style="flat", join_style="mitre"), {"line": q, "deck": deck, "kept": kept, "tops": y1, "broad": broad, "feet": y0, "kin": "quay", "tide": ships.water_at(w, ln.buffer(3)) if under else None, "rail": fall > RAIL and not crossed and (not way or bool(far)), "under": under, "embankment": True, "arcade": len(far) > 1,
                                                                       **({"stone": own or "#8f897d"} if village or own and crag is not None and _by(w.grids[0], crag, q) else {})}
 
 
@@ -515,6 +520,29 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
             break
         best = back
     return best
+
+
+BACK = (2.8, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground
+
+
+def _deck(w, q: np.ndarray, y1: np.ndarray):
+    """The walk of flagstones behind a wall, laid on the ground as it comes up: points along it by rows from the back, each x, y, z. None where that is too steep for one."""
+    from . import ornament as o
+    ln, m = np.asarray(q, float), np.asarray(o.mitre(q), float)
+    run = np.r_[0, np.cumsum(np.hypot(*np.diff(ln, axis=0).T))]
+    s = np.unique(np.r_[run, np.linspace(0, run[-1], max(2, int(run[-1] / 1.5) + 1))])
+    at = lambda v: np.column_stack([np.interp(s, run, v[:, 0]), np.interp(s, run, v[:, 1])])
+    c, n, top = at(ln), at(m), np.interp(s, run, y1)
+    rows = []
+    for t in BACK:
+        x, z = (c - n * t).T
+        g = w.height(x, z)
+        if t == BACK[0] and np.quantile(g - top, .9) > 1.1:
+            return None
+        g = ndimage.maximum_filter1d(g, 3) + .05
+        down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
+        rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + g * down) if t < BACK[0] else g - .12, z]))
+    return np.stack(rows), s
 
 
 def _great(M, ln, run, y1, y0) -> tuple[float, float] | None:
@@ -635,9 +663,19 @@ def raise_wall(j, M, look, rng):
         _arcade(M, ln, y1, y0)
     elif j.family.skin == fa.RUBBLE:
         _vaults(j, M, ln, y1, y0)
+    if j.tags.get("kept") and not j.tags["rail"]:
+        _railing(M, ln, y1 + rail)
     if iron:
         _railing(M, ln, y1 + rail, crossed=j.where == "italy" and float(np.max(y1 - y0)) > 4.6 and run[-1] - run[0] > 9 and float(np.ptp(y1)) < .12 * (run[-1] - run[0]))
     # farther from the photographer the ground only comes up to its height a metre behind the wall: a walk of flagstones hides that
+    if j.tags.get("deck") is not None:
+        P, along = j.tags["deck"]
+        for r in range(len(P) - 1):
+            for i in range(len(along) - 1):
+                q = [P[r][i], P[r][i + 1], P[r + 1][i + 1], P[r + 1][i]]
+                v = run[0]
+                M.face([tuple(map(float, p)) for p in q[::-1]], (0.0, 1.0, 0.0), FLAGS, [(v + along[i], BACK[r + 1]), (v + along[i + 1], BACK[r + 1]), (v + along[i + 1], BACK[r]), (v + along[i], BACK[r])])
+        return float(np.max(y1)) + rail, False, True
     broad = j.tags.get("broad", 2.8)
     N, F = ln - m * .2, ln - m * broad
     for i in range(len(ln) - 1):

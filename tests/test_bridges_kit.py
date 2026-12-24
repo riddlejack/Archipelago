@@ -1,4 +1,5 @@
 """What bridges are put together from: members and solids, packed for the page and taken apart again for exports."""
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -289,18 +290,55 @@ def test_brooklyns_slots_have_ropes_in_them():
         assert np.linalg.norm(ropes[:, :3] + d * u[:, None] - c, axis=1).min() < .05
 
 
-def test_brooklyns_cables_go_into_slots():
-    """Where a great cable meets a tower there is a dark opening in the stone, and the cable runs through it."""
+def test_brooklyns_cables_go_through_their_towers():
+    """Where a great cable meets a tower there is a round opening in the stone a hand wider than itself, and it runs on through to the other side."""
     b = bridge(**facts("brooklyn bridge"))
     M = built(b)
-    dark = np.array(M.P, float)[[c == "#121110" for c in M.C]].reshape(-1, 4 * 4 + 2 * 3, 3)
-    assert len(dark) == 2 * 4 * 2  # two towers, four cables, either face
+    dark = np.array(M.P, float)[[c == "#14120f" for c in M.C]]
     m = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] == kit.CABLE], float)
     d = m[:, 3:] - m[:, :3]
+    holes = []
     for q in dark:
+        if not any(np.linalg.norm(q - c[0]) < 1 for c in holes):
+            holes.append(dark[np.linalg.norm(dark - q, axis=1) < 1])
+    assert len(holes) == 2 * 4 * 2  # two towers, four cables, either face
+    for q in holes:
         c = (q.min(0) + q.max(0)) / 2
         u = np.clip(((c - m[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
-        assert np.linalg.norm(m[:, :3] + d * u[:, None] - c, axis=1).min() < .5
+        assert np.linalg.norm(m[:, :3] + d * u[:, None] - c, axis=1).min() < .08
+        assert np.ptp(q[:, 1]) < b.more["cable"] + .4
+
+
+def test_brooklyns_stays_are_tied_to_the_hangers_they_cross():
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    ropes = [q for q in M.members if q[8] == kit.ROPE]
+    up = np.array([[*q[:3], *q[4:7]] for q in ropes if abs(q[1] - q[5]) > 3 * np.hypot(q[0] - q[4], q[2] - q[6]) and abs(q[3] - .048) < 1e-6], float)
+    ties = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .085) < 1e-6], float)
+    assert len(ties) > 1000
+    d = up[:, 3:] - up[:, :3]
+    for c in ties[::37]:
+        u = np.clip(((c - up[:, :3]) * d).sum(1) / (d * d).sum(1), 0, 1)
+        assert np.linalg.norm(up[:, :3] + d * u[:, None] - c, axis=1).min() < .03
+
+
+def test_smooth_and_rough_stone_share_their_courses():
+    """The page lays courses by sums that greats.bed and greats.butts repeat: the same numbers must stand in both, and stones end where joints are."""
+    page = (Path(__file__).parents[1] / "viewer/src/bridges.ts").read_text()
+    for number in ("0.381966", "0.2173", "0.2360679", "0.5449", "const BESIDE = 2,"):
+        assert number in page
+    for lo, hi in ((-3.0, 40.0), (100.2, 101.0)):
+        q = greats.beds(lo, hi, .68)
+        assert q[0][1] <= lo and q[-1][2] >= hi and all(a[2] == b_[1] and .3 < a[2] - a[1] < 1.05 for a, b_ in zip(q, q[1:]))
+    b = bridge(**facts("brooklyn bridge"))
+    M = built(b)
+    at = greats.Place(b, spans._main(b, .22, 1300)[0])
+    P = np.array(M.P, float)[[abs(g - greats.BESIDE - .68) < 1e-6 for g in M.G]]
+    cheek = P[(np.abs(np.abs((P[:, [0, 2]] - at.c) @ at.n) - 1.9) < 1e-3) & (P[:, 1] > at.y + 2) & (P[:, 1] < at.y + 24)]
+    feet = {round(y, 3) for k in greats.beds(at.y, at.y + 26, .68) for y in k[1:]}
+    assert {round(float(y), 3) for y in cheek[:, 1]} <= feet
+    far = np.abs((cheek[:, [0, 2]] - at.c) @ at.d)
+    assert np.ptp(far) > .5  # a toothed edge
 
 
 def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
@@ -314,7 +352,7 @@ def test_brooklyns_cables_lean_in_to_the_middle_of_their_piers():
     along, across = p[:, [0, 2]] @ d.d, np.abs(p[:, [0, 2]] @ d.n)
     there = across[np.abs(along) < 5]
     R = np.array([[*q[:3], *q[4:7]] for q in M.members if q[8] in (kit.ROPE, kit.CABLE)], float)
-    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .15) < 1e-6 and np.linalg.norm(np.subtract(q[:3], q[4:7])) < .5], float)
+    small = np.array([np.mean([q[:3], q[4:7]], 0) for q in M.members if q[8] == kit.ROD and abs(q[3] - .095) < 1e-6 and np.linalg.norm(np.subtract(q[:3], q[4:7])) < .5], float)
     assert len(small) > 100
     D = R[:, 3:] - R[:, :3]
     for c in small[::23]:  # every socket and clamp has a rope in it
@@ -482,8 +520,8 @@ def test_the_galata_bridge_has_a_floor_beneath_and_an_opening():
     assert P[:, 1].max() > b.deck(245) + 9  # the towers
 
 
-def test_golden_gates_struts_have_ten_folds():
-    """Counted on photographs from its footway: nine points show on either face of a cross beam, a little under two metres apart."""
+def test_golden_gates_struts_have_eleven_folds():
+    """Counted on photographs from its footway: ten or eleven points show on either face of a cross beam, under two metres apart."""
     b = bridge(L=2737.0, **facts("golden gate bridge"))
     M = kit.Kit(kit.skins(FAMILIES["church"]))
     t0 = 600.0
@@ -493,4 +531,24 @@ def test_golden_gates_struts_have_ten_folds():
     along, across = P @ np.array([at.d[0], 0, at.d[1]]), P @ np.array([at.n[0], 0, at.n[1]])
     there = (P[:, 1] > .23 * 152) & (P[:, 1] < .30 * 152) & (np.abs(across) < 9.4) & (along > 0)
     ridge = there & (along > along[there].max() - .02)
-    assert len(np.unique(across[ridge].round(1))) in (9, 10)  # (the outermost may lie behind a leg's edge)
+    assert len(np.unique(across[ridge].round(1))) in (10, 11)  # (the outermost may lie behind a leg's edge)
+
+
+def test_manhattan_bridges_middle_bay_has_pointed_arches():
+    """Above the road and below it a tall opening with a point: nothing crosses it, its ribs meet highest in the middle, and globes top it at the published 102 m."""
+    b = bridge(L=1880.0, **facts("manhattan bridge"))
+    M = kit.Kit(kit.skins(FAMILIES["church"]))
+    more = dict(b.more)
+    t0 = 730.0
+    greats.lattice_tower(M, b, t0, more["tower"], more["planes"], -45.0, -45.0, more)
+    at = greats.Place(b, t0)
+    assert 56 < max(p[1] for p in M.P) - at.y < 60
+    ends = [(np.subtract(q[:3], at(0, 0, 0)), np.subtract(q[4:7], at(0, 0, 0))) for q in M.members]
+    n = np.array([at.n[0], 0, at.n[1]])
+    for low, tip in ((16, 42), (-27, -10)):
+        for p, q in ends:
+            for u in np.linspace(0, 1, 9):
+                c = p + (q - p) * u
+                assert not (low < c[1] < tip - 1 and abs(c @ n) < 1.5), (c, low, tip)
+        peak = max((max(p[1], q[1]) for p, q in ends if min(abs(p @ n), abs(q @ n)) < .05 and tip - 1 < max(p[1], q[1]) < tip + 3), default=None)
+        assert peak is not None

@@ -1,4 +1,5 @@
 // aside.ts' worker: one job at a time, by name (aside-jobs.ts). Every typed array of an answer goes back without a copy.
+import './hypot';
 import { JOBS } from './aside-jobs';
 import type { AsideAnswer, AsideAsk } from './aside';
 

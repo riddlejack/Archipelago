@@ -68,6 +68,7 @@ class Look:
     chevron: tuple = ("red", "white")  # ground, arrow
     poles: dict = _nested(material="wood", height=8.5, arms=0, notes="")
     wires: float = .3  # of town streets have wires overhead
+    litter: float = .35  # things as big as a hand along ten metres of a town's kerb
     wires_at: str = "one side of the street, low, with a slack line to each house"
 
     signs: dict = _nested(post="steel_round", post_colour="steel", back_colour="grey", warn=("triangle", "white", "red"), stop=("octagon", "STOP"), speed=("ring", "km/h"), yield_word="",
@@ -504,7 +505,7 @@ _states("US", "TX LA", concrete=.42, sealed_cracks=.3)
 _states("US", "ME NH VT MA CT RI NY NJ PA", concrete=.05, sealed_cracks=.75, cracked=.55, patched=.5, shoulder_width=.6)
 _states("US", "WA OR ID MT WY CO UT", concrete=.08, sealed_cracks=.6)
 _states("US", "FL GA AL MS SC NC TN VA KY WV AR MD DE", concrete=.06, sealed_cracks=.2, shoulder_open="grass")
-_states("US", "AZ NM NV CA", concrete=.05, sealed_cracks=.5, tar=(.19, .183, .170), shoulder_open="soil")
+_states("US", "AZ NM NV CA", concrete=.05, sealed_cracks=.5, tar=(.165, .160, .149), shoulder_open="soil")
 _states("US", "AK HI DC", concrete=.05, sealed_cracks=.5)
 _states("US", "TX OK KS NE SD ND MT WY CO NM AR MO MS AL SC WA OR ID", chip=.012, hue="chip seal on country roads; black in the wheel tracks")
 _states("US", "OK", soil=(.30, .095, .045), hue="chip seal, stained by red earth")
@@ -706,6 +707,11 @@ for _c in "AW BA BL BQ BY CY EH GE GF GG GP GS MC MF MQ SJ SX TZ VA YT".split():
 
 # plates that are younger than many a photograph: the first year of today's, and what was on the cars before it
 _WHITE = dict(front=("white", "blue", "us"), rear=("white", "blue", "us"))
+# how much lies in the gutters: set by eye from street photos, in the order of how much of its waste a country collects
+LITTER = {.04: "JP SG CH LI", .10: "AT NO FI IS LU DE SE DK KR TW NZ", .2: "NL CA AU CZ SI EE CN HK AE QA", .3: "US GB IE PL PT HU HR SK LV LT IL", .4: "FR ES BE IT GR CL UY CR TR TH MY RU UA RO BG",
+          .7: "MX BR AR CO PE EC BO CU MA TN ZA VN GE AM", 1.3: "ID PH LK KH LA NP JO LB DZ GT HN DO", 2.0: "IN BD PK EG NG GH KE SN TZ UG ET CM CI MM HT MG"}
+LITTER = {cc: much for much, row in LITTER.items() for cc in row.split()}
+LITTER_PARTS = {"US-NY": .55, "US-HI": .15, "US-VT": .15, "GB-SCT": .25, "FR-IDF": .5, "IT-62": .5}
 GRIMY = 1999  # until then New York's streets were patched rather than laid anew, and seldom washed
 PLATES_BEFORE = {"US-NY": (2010, _WHITE), "US-NJ": (1993, dict(front=("blue", "yellow", "us"), rear=("blue", "yellow", "us")))}
 BLUE_BAND = 1999  # the year most of Europe's plates had got their blue end
@@ -724,7 +730,7 @@ def dated(at: Look, year: int, cc: str | None = None, rc: str | None = None) -> 
     if year < BLUE_BAND and at.plates.get("stripe", ("",))[0] == "blue":
         at = _over(at, dict(plates=dict(stripe=("none", "none"))))
     if rc in ("US-NY", "NY") and year < GRIMY:
-        at = _over(at, dict(tar=tuple(round(v * .66, 3) for v in at.tar), patched=max(at.patched, .95), cracked=max(at.cracked, .8)))
+        at = _over(at, dict(tar=tuple(round(v * .66, 3) for v in at.tar), patched=max(at.patched, .95), cracked=max(at.cracked, .8), litter=at.litter * 2))
     return at
 
 
@@ -738,6 +744,7 @@ def look(cc: str | None, rc: str | None = None) -> Look:
     cc = {"UK": "GB", "EL": "GR", "KO": "XK"}.get(cc, cc)
     row = LOOKS.get(cc)
     if row is None:
-        return _over(EU, dict(clues=[], sure=.1))
+        return _over(EU, dict(clues=[], sure=.1, litter=LITTER.get(cc, EU.litter)))
     rc = (rc or "").strip().upper()
-    return _over(row, STATES.get(rc if "-" in rc else f"{cc}-{rc}", {}))
+    rc = rc if "-" in rc else f"{cc}-{rc}"
+    return _over(row, dict(litter=LITTER_PARTS.get(rc, LITTER.get(cc, row.litter))) | STATES.get(rc, {}))

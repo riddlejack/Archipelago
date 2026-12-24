@@ -133,6 +133,7 @@ export class Paving {
         const turns = (k: number): boolean => k > first && k < first + count - 1 && (Math.abs(P[k * POINT + 8] - P[(k - 1) * POINT + 8]) > 0.004 || Math.abs(P[k * POINT + 9] - P[(k - 1) * POINT + 9]) > 0.02);
         const cutHere = turns(i), cutNext = !cutHere && turns(i + 1), long = Math.max(0.05, Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]));
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
+        // (where a yard or a square goes on, it has points of its own along the line they meet in, and hair cracks would show the ground: so the last course runs in under it)
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
           const end = Math.max(wide, STONE + 0.1), open = wall > 0.5 ? end : Math.max(STONE + 0.05, end - (flat ? 0.015 : 0.5)); // (stones that lie level with the tar beside them go down into it only at their very edge)
@@ -159,7 +160,7 @@ export class Paving {
           put(0.015, high, 2); put(STONE, high, 2);
           const foot = let_ ? Math.min(RAMP, open) : STONE;
           for (let m = 0; m <= more; m++) { const off = let_ && m === 0 ? STONE : foot + ((open - foot) * (m - let_)) / Math.max(1, more - let_); put(off, top(off) - (m ? 0 : 0.004), 3); }
-          put(open, top(open), 3); put(end, wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
+          put(open, top(open), 3); put(wall > 1.5 ? end + 0.05 : end, wall > 1.5 ? top(end) - 0.006 : wall > 0.5 ? top(end) : flat ? top(end) - 0.02 : -0.05, 3);
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...Array.from({ length: more }, (_, m) => 6 + m), 7 + more]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
@@ -179,7 +180,9 @@ export class Paving {
 
   /** Squares and terraces, from edge to edge. A point: x, z, how high, along the courses, across them, what it is laid with, its colour. */
   private *open(P: Float32Array, index: Uint32Array, ground: Ground, stone: THREE.Material): Generator<void, void> {
-    const tiles = new Tiles(STONES), had = new Map<string, number>(), { cx, cz, half } = this.ring, cells = this.n / (half * 2), up = this.up!, C = 9;
+    const C = 9;
+    [P, index] = yield* bend(P, index, C, ground);
+    const tiles = new Tiles(STONES), had = new Map<string, number>(), { cx, cz, half } = this.ring, cells = this.n / (half * 2), up = this.up!;
     for (let i = 0; i < index.length; i += 3) {
       if (!(i & 63)) yield;
       const t = tiles.at(P[index[i] * C], P[index[i] * C + 1]), [a, b, c] = [0, 1, 2].map((k) => {
@@ -215,12 +218,51 @@ export class Paving {
   }
 }
 
+/** The triangles of a sheet, halved where the ground bends under one: an edge is cut by what lies at its own two ends and its middle, so the triangles on both sides agree. */
+export function* bend(P: Float32Array, index: Uint32Array, C: number, ground: { height(x: number, z: number): number }): Generator<void, [Float32Array, Uint32Array]> {
+  const more: number[] = [], age: number[] = [], out: number[] = [], cut = new Map<number, number>(), n = P.length / C, at = (i: number, k: number): number => (i < n ? P[i * C + k] : more[(i - n) * C + k]);
+  const high = new Map<number, number>(), h = (i: number): number => { let y = high.get(i); if (y === undefined) high.set(i, (y = ground.height(at(i, 0), at(i, 1)))); return y; };
+  const old = (i: number): number => (i < n ? 0 : age[i - n]); // how many halvings made it: three are enough, and slivers would go on for ever
+  const middle = (a: number, b: number): number => {
+    if (a > b) [a, b] = [b, a];
+    const key = a * 2 ** 26 + b, had = cut.get(key);
+    if (had !== undefined) return had;
+    let m = -1;
+    const now = Math.max(old(a), old(b)), x = (at(a, 0) + at(b, 0)) / 2, z = (at(a, 1) + at(b, 1)) / 2;
+    if (now < 3 && Math.hypot(at(a, 0) - at(b, 0), at(a, 1) - at(b, 1)) > 0.6 && Math.abs(ground.height(x, z) - (h(a) + h(b)) / 2) > 0.012) {
+      m = n + more.length / C;
+      age.push(now + 1);
+      for (let k = 0; k < C; k++) more.push((at(a, k) + at(b, k)) / 2);
+    }
+    cut.set(key, m);
+    return m;
+  };
+  const split = (a: number, b: number, c: number): void => {
+    const ab = middle(a, b), bc = middle(b, c), ca = middle(c, a), some = +(ab >= 0) + +(bc >= 0) + +(ca >= 0);
+    if (!some) out.push(a, b, c);
+    else if (some === 3) { split(a, ab, ca); split(ab, b, bc); split(ca, bc, c); split(ab, bc, ca); }
+    else if (ab < 0) { if (bc < 0) { split(a, b, ca); split(ca, b, c); } else if (ca < 0) { split(a, b, bc); split(a, bc, c); } else { split(ca, bc, c); split(a, b, bc); split(a, bc, ca); } }
+    else if (bc >= 0) { split(ab, b, bc); split(a, ab, bc); split(a, bc, c); }
+    else if (ca >= 0) { split(a, ab, ca); split(ab, b, c); split(ab, c, ca); }
+    else { split(a, ab, c); split(ab, b, c); }
+  };
+  for (let i = 0; i < index.length; i += 3) {
+    if (!(i & 1023)) yield;
+    split(index[i], index[i + 1], index[i + 2]);
+  }
+  if (!more.length) return [P, index];
+  const all = new Float32Array(P.length + more.length);
+  all.set(P); all.set(more, P.length);
+  return [all, new Uint32Array(out)];
+}
+
 /** How far one is into the joint between slabs of this size, 0 to 1, and a number for the slab one stands on. `bond` shifts every other row by half. */
 const slabs = (p: N, size: N, gap: N, bond: N): { joint: N; id: N; /** metres to the nearest joint each way, and which way that is */ near: N; to: N; /** where in the slab, 0 to 1 */ in: N } => {
   const row = floor(p.y.div(size.y)), q = vec2(p.x.div(size.x).add(row.mul(bond)), p.y.div(size.y)), f = fract(q), w = fwidth(p).toVar();
   const near = min(f, oneMinus(f)).mul(size), soft = max(w, 0.002);
-  const line = (d: N, s: N) => oneMinus(smoothstep(gap.sub(s.mul(0.5)).max(0), gap.add(s), d)).mul(gap.mul(2).div(max(s, gap.mul(2))).min(1));
-  return { joint: max(line(near.x, soft.x), line(near.y, soft.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)), near, to: sign(f.sub(0.5)), in: f };
+  // far off, where several joints fall into one pixel, it has what they cover together
+  const line = (d: N, s: N, long: N) => mix(oneMinus(smoothstep(gap.sub(s.mul(0.5)).max(0), gap.add(s), d)).mul(gap.mul(2).div(max(s, gap.mul(2))).min(1)), gap.mul(2).div(long).min(1), smoothstep(0.25, 0.7, s.div(long)));
+  return { joint: max(line(near.x, soft.x, size.x), line(near.y, soft.y, size.y)), id: fract(sin(dot(floor(q), vec2(127.1, 311.7))).mul(43758.5453)), near, to: sign(f.sub(0.5)), in: f };
 };
 
 /** Broken stones of about `size` that show in ground concrete: how pale each is, up to 1. `turn`: how far their rows are turned, so that no two layers' rows agree and none is seen. */
@@ -281,7 +323,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // York's plazas, some are ground down to the pale stones in them
     const row = floor(G.y.div(0.6)), turn_ = row.sub(floor(row.div(3)).mul(3)), sixty = step(abs(turn_.sub(1)), 0.5), cut = floor(G.x.sub(sixty.mul(0.3)).sub(step(1.5, turn_).mul(0.45)).div(mix(float(0.9), float(0.6), sixty)));
     const lot = fract(sin(vec2(row.mul(12.99).add(cut.mul(78.23)), row.mul(39.35).add(cut.mul(11.13)))).mul(43758.5453)).toVar(), plaza = step(tint.g, 0.14).toVar(), ground = step(0.85, lot.y).mul(plaza).toVar();
-    const chip = max(pebbles(p.xz, 0.013, 0.4), max(pebbles(p.xz, 0.0083, 1.13), max(pebbles(p.xz, 0.0105, 2.05), pebbles(p.xz, 0.019, 2.71)))), chips = mix(chip, float(0.36), smoothstep(0.0015, 0.008, max(fwidth(p.x), fwidth(p.z))));
+    const chip = max(pebbles(p.xz, 0.013, 0.4), max(pebbles(p.xz, 0.0083, 1.13), max(pebbles(p.xz, 0.0105, 2.05), pebbles(p.xz, 0.019, 2.71)))), chips = mix(chip, float(0.36), smoothstep(0.004, 0.02, max(fwidth(p.x), fwidth(p.z))));
     const batch = T.on ? lot.x.sub(0.5).mul(mix(float(0.24), float(0.52), plaza)).add(step(lot.y, 0.045).mul(0.2).mul(oneMinus(plaza))).add(1).mul(mix(float(1), chips.mul(1.15).add(0.88), ground)) : float(1);
     const ruled = T.on ? is(0) : float(1); // concrete is poured, and only ruled into squares
     // poured a few squares at a time, every pour its own grey, with a gap for the heat between one and the next
@@ -316,7 +358,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     walk.mulAssign(mix(float(0.52), float(1), wallward).mul(oneMinus(seam.mul(0.6))).mul(mix(float(0.86), float(1), smoothstep(0, 0.35, t.sub(STONE).add(n1.sub(0.5).mul(0.3)).add(step(kb.w, -0.5))))));
     // kerbs and channels are cast of the same concrete, or cut from stone as fine
     const cast = S?.at('pave-concrete') ?? -1, C = { tint: fine.tint as N, slope: vec2(0) as N };
-    if (S && cast >= 0) { const m = S.metres[cast], q = vec2(s, select(abs(part.sub(1)).lessThan(0.5), p.y, t)).div(m).toVar(), r = S.read(cast, q, dFdx(q), dFdy(q)); C.tint = r.tint; C.slope = r.slope; }
+    if (S && cast >= 0) { const m = S.metres[cast], q = vec2(s, select(abs(part.sub(1)).lessThan(0.5), p.y, t)).div(m).toVar(), r = S.read(cast, q, dFdx(q), dFdy(q)); C.tint = mix(r.tint, vec3(1), step(abs(part.sub(1)), 0.5).mul(0.55)); C.slope = r.slope; } // (the face was cast against a board and not brushed)
     // kerb stones a metre long, some painted in bands and the paint worn at the edge
     const stone = slabs(vec2(s, float(0.5)), vec2(mix(float(0.95), float(2.4), is(0)), float(1)), float(0.004), float(0));
     // or one length of it all in one colour, and then `kerbB` is the stone
@@ -329,7 +371,7 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
       kerb.assign(mix(kerb, mix(ka.rgb.mul(r.tint), kb.rgb.mul(C.tint), step(1.5, part)), faced));
     }
     // in New York half of them are nosed with steel, browned a little, and rubbed bright by tyres
-    const nosed = step(1.5, kb.w).mul(step(0.45, fract(kb.w.mul(7.7)))).mul(oneMinus(faced)).toVar(), nose = nosed.mul(max(step(part, 1.5), smoothstep(0.052, 0.048, t))).toVar(), rise_ = select(part.lessThan(1.5), p.y, t), rubbed = smoothstep(0.42, 0.75, texture(noiseTexture(), vec2(s.div(9.1), rise_.div(0.42))).b.mul(0.65).add(texture(noiseTexture(), vec2(s.div(3.7), rise_.div(0.29).add(0.4))).g.mul(0.35))).toVar();
+    const nosed = step(1.5, kb.w).mul(step(0.45, fract(kb.w.mul(7.7)))).mul(oneMinus(faced)).toVar(), nose = nosed.mul(max(step(part, 1.5), smoothstep(0.052, 0.048, t))).toVar(), rise_ = select(part.lessThan(1.5), p.y, t), rubbed = smoothstep(0.42, 0.75, texture(noiseTexture(), vec2(s.div(2.3), rise_.div(0.42))).b.mul(0.65).add(texture(noiseTexture(), vec2(s.div(0.9), rise_.div(0.29).add(0.4))).g.mul(0.35))).toVar();
     kerb.assign(mix(kerb, mix(mix(vec3(0.076, 0.076, 0.077), vec3(0.088, 0.080, 0.073), n1.mul(0.6)), vec3(0.128, 0.128, 0.129), rubbed.mul(0.45)), nose));
     // the steel comes in ten-foot lengths, and rusts where two of them meet and along its foot
     const plate_ = fract(s.div(3.05)).sub(0.5).abs().mul(-3.05).add(1.525), fine_ = max(fwidth(s), 1e-4), eaten = max(smoothstep(0.09, 0.0, plate_.add(n3.sub(0.5).mul(0.12))), smoothstep(0.62, 0.78, texture(noiseTexture(), vec2(s.div(2.1), rise_.div(0.8))).r).mul(0.7));
@@ -338,8 +380,8 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     // the face takes the splashes, and is dark at its foot; nobody treads on the rest of it, and the lit road before it shines on it. How high up it a spot is: `t` runs from five centimetres under the ground to the top, however far that is
     const climb = vec2(dFdx(p.y), dFdy(p.y)).length().div(vec2(dFdx(t), dFdy(t)).length().max(1e-7)).toVar(), above = t.mul(climb).sub(0.05);
     // tyres scuff every kerb, in long black streaks half way up
-    const scuff = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(s.div(6.3).add(0.2), above.div(0.5))).g).mul(step(abs(part.sub(1)), 0.5)).mul(oneMinus(faced));
-    kerb.mulAssign(oneMinus(scuff.mul(0.3)));
+    const scuff = smoothstep(0.60, 0.74, texture(noiseTexture(), vec2(s.div(2.7).add(0.2), above.div(0.5))).g).mul(step(abs(part.sub(1)), 0.5)).mul(oneMinus(faced));
+    kerb.mulAssign(oneMinus(scuff.mul(0.24)));
     kerb.mulAssign(select(part.lessThan(1.5), mix(float(0.74), float(1.12), smoothstep(0, 0.07, above.add(n3.sub(0.5).mul(0.06)))), float(1)));
     // the channel: concrete by an American kerb, else the road's own tar under a line of silt
     const silt = smoothstep(-0.22, 0, t.add(n1.sub(0.5).mul(0.2)));

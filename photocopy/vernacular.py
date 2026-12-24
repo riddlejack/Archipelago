@@ -77,9 +77,9 @@ HOUSES = (
     F("engadine house", "#e9e2d0 #e3d6b8 #dcc9a0 #e6dcc4 #d3b98a", skin=STUCCO, trim="#d8cdb4 #a89a80", sash="#e6e0d0 #54392a", accent="#54392a #3f5a3a", fh=2.7, gh=3.1, bay=3.0, ww=.85, wh=.95, sill=.95, panes=(2, 2), surround=FRAME, reveal=.42, shutters=.3, cornice=(0, 0), pitched=1, pitch=.45, eaves=.5, gable=.85, chimney=.8, roof="#6f6a62 #5c5852", roof_skin=SLABS),
     F("town of the middle", "#e3cf9f #d9b98a #e6dcc4 #c9b7a0 #d9a98a #c9cdb4 #b9c4c0 #e2c3a8 #d3d6cb #cf9a7a", skin=STUCCO, trim="#efe9d9", sash="#efeadd", accent="#4a3a2c #2f4a3a #5b231d", fh=3.1, gh=3.5, bay=2.3, ww=1.05, wh=1.65, sill=.75, panes=(2, 2), surround=HOOD, reveal=.16, band=.5, cornice=(.4, .45), pitched=1, pitch=.85, eaves=.2, gable=.35, chimney=.8, roof="#8e5238 #7d4634 #94614b", roof_skin=TILE),
     # --- Italy and its islands
-    F("ligurian tower", "#dca98a #e0b56e #dcb15f #e2c284 #cf8f62 #e6cf9c #c4664a #d29a5c #dfae95 #bf6f50 #e6dabc #d9a650 #d98f74 #e8d2a0 #c87650", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #3f7358 #28503a #4d7d5a #35604a #6b4a30 #8a5a30", fh=2.85, gh=2.95, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
+    F("ligurian tower", "#dca98a #e0b56e #dcb15f #e2c284 #cf8f62 #e6cf9c #c4664a #d29a5c #dfae95 #bf6f50 #e6dabc #d9a650 #d98f74 #e8d2a0 #c87650", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #3f7358 #28503a #4d7d5a #35604a #6b4a30 #8a5a30", fh=2.85, gh=2.95, bay=2.9, ww=.88, wh=1.5, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.95, band=.32,
       cornice=(.16, .22), pitched=.64, pitch=.26, eaves=.34, gable=.15, sides=.9, balcony=LONG, balconies=.93, chimney=.5, stain=.3, thick=.14, roof="#8f887a #7f786b #9a9181 #746e63 #a56a4c #b07a5a #9a6044", roof_skin=SLABS),
-    F("ligurian tiled", "#d9b45c #c9684a #dcc070 #e0c79c #cf8468 #b85a44 #e3d6b8 #d9a27c #d3a28c #c98f4e", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #3f7358 #28503a #4d7d5a #35604a #6b4a30 #8a5a30", fh=2.85, gh=2.95, bay=2.35, ww=.92, wh=1.6, sill=.8, panes=(2, 3), surround=NONE, reveal=.18, shutters=.95, band=.32,
+    F("ligurian tiled", "#d9b45c #c9684a #dcc070 #e0c79c #cf8468 #b85a44 #e3d6b8 #d9a27c #d3a28c #c98f4e", skin=STUCCO, trim="#e9dfc8 #dfd0b0", sash="#e8e2d2 #5b4030", accent="#24402f #2b4a36 #3d6b4c #2f4f3c #3f7358 #28503a #4d7d5a #35604a #6b4a30 #8a5a30", fh=2.85, gh=2.95, bay=2.9, ww=.88, wh=1.5, sill=.8, panes=(2, 3), surround=FRAME, reveal=.18, shutters=.95, band=.32,
       cornice=(.16, .22), pitched=.64, pitch=.26, eaves=.34, gable=.15, sides=.9, balcony=LONG, balconies=.93, chimney=.5, stain=.3, thick=.14, roof="#b07050 #a56a4c #bd7f5c #9a6044 #b98a68", roof_skin=TILE),
     F("venetian house", "#ac6853 #ba7d62 #9f5846 #c28c6c #cea980 #c8b190 #935d4d #d6c1a5", skin=STUCCO, trim="#e3dac4 #d8ceb8", sash="#5b4030 #e8e2d2", accent="#2f4a3a #4a3a2c #35503c", fh=3.3, gh=3.3, bay=2.3, ww=.95, wh=1.95, sill=.55, panes=(2, 3), arch=2, surround=FRAME, reveal=.16, shutters=.7, band=.2, base=.3, cornice=(.25, .25), pitched=.98, kind="hipped", pitch=.36, eaves=.25, chimney=.9, balcony=JULIET, balconies=.3, thick=.09, roof="#a8623f #9a5a3c #b57350 #8e5238", roof_skin=TILE),
     F("burano house", "#c2402f #2f6fa8 #d99a2f #4f9a5a #b04f8a #d96a35 #e6c83f #5fa8b8 #8a4fa0 #d98aa0 #efeade", skin=STUCCO, trim="#efece2", sash="#efece2 #5b4030", accent="#2f5a3f #4a3a2c #22405f", fh=2.8, gh=2.9, bay=2.5, ww=.95, wh=1.45, sill=.8, panes=(2, 2), surround=FRAME, reveal=.14, shutters=.85, cornice=(0, 0), pitched=1, pitch=.36, eaves=.2, gable=0, chimney=.7, thick=.09, roof="#a8623f #9a5a3c #b57350", roof_skin=TILE),
@@ -198,6 +198,7 @@ class Local:
     plot: float  # metres of street to a house where the map drew a row as one; 0 leaves outlines alone
     most: float  # storeys; a house measured from space as higher than this was not seen well
     tall: tuple = ()  # homes over 27 m; empty for what the wider region builds
+    work: tuple = ()  # shops and offices up to that height; empty for those of any town in the wider region
 
     def holds(self, cc: str, lat: float, lon: float) -> bool:
         return (not self.cc or cc in self.cc.split()) and (not self.boxes or any(s <= lat <= n and w <= lon <= e for s, n, w, e in self.boxes))
@@ -208,9 +209,9 @@ def _mix(text: str) -> tuple:
     return tuple((n.rsplit(" ", 1)[0].strip(), float(n.rsplit(" ", 1)[1])) for n in text.split(";")) if text else ()
 
 
-def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0, tall=""):
+def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0, tall="", work=""):
     low = _mix(low)
-    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most, _mix(tall))
+    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most, _mix(tall), _mix(work))
 
 
 LOCALS = (
@@ -352,7 +353,7 @@ LOCALS = (
     # (seven of ten new houses between Texas and Louisiana are faced with brick, nine of ten in the desert with stucco: Census, Characteristics of New Housing)
     L("Texas and Oklahoma", "US", ((25.8, 36.6, -100.5, -95.0), (36.6, 37.0, -100.0, -94.6)), "texas brick 7; us house 1.5; ranch stucco .5", "rowhouse brick 2; postwar brick 2; modern infill 1", "us house 2; texas brick 1", 0, 0, 4),
     L("the desert cities", "US", ((31.3, 35.2, -115.0, -109.1), (35.0, 37.0, -115.9, -114.0)), "ranch stucco 9; adobe 1", "modern infill 2; postwar brick 1", "ranch stucco 3; us house 1", 0, 0, 4),
-    L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4),
+    L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4, work="adobe 5; ranch stucco 1"),
     L("Chicago and the lakes", "US", (41.0, 47.0, -93.5, -82.4), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", 0.4, 0, 4),
     L("the towns between the Appalachians and the Lakes", "US", ((38.4, 40.4, -82.4, -73.4), (40.4, 41.0, -82.4, -74.3), (41.0, 45.1, -82.4, -73.4)), "us house 5; new england house 2; prairie brick 1.5; rowhouse brick .6", "rowhouse brick 4; tenement 1; postwar brick 1", "us house 1", .3, 0, 4),
     L("the Midwest", "US", (36.6, 49.1, -104.0, -82.4), "us house 5; craftsman bungalow 2; prairie brick 1.5", "rowhouse brick 3; postwar brick 1; modern infill 1", "us house 1", .3, 0, 4),
@@ -419,11 +420,14 @@ class Counted:
         self.wall, self.roof, self.floors, self.shape = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors", "roof_shape"))
         # colours only as told: a mapper's word for one is too rough to paint a street with, that of somebody who compared is not
         self.colours = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.wall_colour")) and f.how == "told"}
+        self.covers = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.roof_colour")) and f.how == "told"}
 
         self.roofs = any(getattr(t[k], "how", "") == "told" for t in (self.roof, self.shape) for k in t)
 
     def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
-        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all."""
+        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one."""
+        if (roof := self.covers.get(kind) or self.covers.get("house")) and not f.thatch:
+            f = replace(f, roof=(almanac.SWATCH[fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))],))
         mix = self.colours.get(kind) or self.colours.get("house")
         if not mix or f.skin not in (STUCCO, CONCRETE, CLAPBOARD):
             return f
@@ -499,16 +503,19 @@ def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
     return tuple((n, w if new(n) else w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
 
 
-def told(home: Local | None, fact) -> Local | None:
-    """A region whose houses somebody has looked at and named: the facts house.family and flats.family, shares by the name of a family,
-    and house.plot, how many metres of street a house has where the map draws a row as one."""
+def told(home: Local | None, fact, where: str | None = None) -> Local | None:
+    """A region whose houses somebody has looked at and named: the facts house.family, flats.family and work.family (shops and offices), shares by
+    the name of a family, and house.plot, how many metres of street a house has where the map draws a row as one. `where` is the wider region
+    (facades.py), whose houses stay where only its shops were looked at."""
     if (f := fact("house.plot")) and home:
         home = replace(home, plot=float(f.value))
-    low, high = (tuple(f.shares.items()) if (f := fact(f"{k}.family")) else None for k in ("house", "flats"))
+    low, high, work = (tuple(f.shares.items()) if (f := fact(f"{k}.family")) else None for k in ("house", "flats", "work"))
+    if work and not home and not low and not high and where in fa.MIX:
+        home = Local("here", "", (), fa.MIX[where], fa.MIX.get(where + "+", fa.MIX[where]), fa.MIX[where], 0.0, 0.0, 6)
     if not low and not high:
-        return home
+        return replace(home, work=work) if work and home else home
     home = home or Local("here", "", (), low or high, high or low, low or high, 0.0, float(f.value) if f else 0.0, 6)
-    return replace(home, low=low or home.low, high=high or low or home.high, lone=low or home.lone, most=max(home.most, 6) if low else home.most)
+    return replace(home, work=work or home.work, low=low or home.low, high=high or low or home.high, lone=low or home.lone, most=max(home.most, 6) if low else home.most)
 
 
 def counted(home: Local, c: Counted) -> Local:

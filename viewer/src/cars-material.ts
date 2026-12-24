@@ -8,6 +8,7 @@ import {
 } from './nodes';
 import { solid } from './casters';
 import { MAT } from './vehicle-kit';
+import { BOARDS, NAMES, lettered } from './vehicle-names';
 import { SHEET, plateSheet, type PlateStyle } from './vehicle-plates';
 import { drop, heaven, street, streetLight, type Setting } from './vehicle-street';
 import { noiseTexture } from './noise';
@@ -32,10 +33,11 @@ const LOOKS: Record<string, [r: number, g: number, b: number, rough: number, met
   sign: [0.7, 0.6, 0.4, 0.4, 0, 0.3], mirror: [0.72, 0.74, 0.76, 0.03, 1, 0], plate_f: [1, 1, 1, 0.42, 0, 0, 0.7], plate_r: [1, 1, 1, 0.42, 0, 0, 0.7],
 };
 
-export function shared(sky: Sky, plate: PlateStyle, dirt: number, tar: [number, number, number]): Shared {
-  const n = Object.keys(MAT).length, a = Array.from({ length: n * 2 }, () => new THREE.Vector4());
+export function shared(sky: Sky, plate: PlateStyle, dirt: number, tar: [number, number, number], cc = '', tags = 0): Shared {
+  const n = Object.keys(MAT).length, boards = Object.values(BOARDS), a = Array.from({ length: n * 2 + boards.length }, () => new THREE.Vector4());
+  if (lettered(cc)) boards.forEach((b, i) => a[n * 2 + i].set(...b));
   for (const [k, i] of Object.entries(MAT)) { const [r, g, b, rough, metal, coat, d] = LOOKS[k]; a[i * 2].set(r, g, b, rough); a[i * 2 + 1].set(metal, coat, d ?? 0, 0); }
-  return { sky, unit: uniform(4).setGroup(renderGroup), sheet: plateSheet(plate), dirt: uniform(dirt), tar: uniform(new THREE.Vector3(...tar)), rows: uniformArray(a, 'vec4') };
+  return { sky, unit: uniform(4).setGroup(renderGroup), sheet: plateSheet(plate, cc, tags), dirt: uniform(dirt), tar: uniform(new THREE.Vector3(...tar)), rows: uniformArray(a, 'vec4') };
 }
 
 /** Turns a vector of the car's own frame into the world's: leaned by `roll`, nose up by `pitch`, then round to `yaw`. */
@@ -110,6 +112,11 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15)))) as N;
   // of a wheel, where on it a point lies: it wears no plates
   const kind = varying(wheel ? vec4(0, P.y, P.z, P.x) : vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
+  // the side of a van or a lorry's box, if it is light, and of most of them: where a firm's name stands on it, and whose
+  const board = wheel ? null : varying((() => {
+    const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(step(0.6, abs(f.nor.x))).mul(max(step(0.30, bright), is('box'))).mul(step(fract(B.w.mul(83.1)), 0.72));
+    return k.rows.element(int(Object.keys(MAT).length * 2 - 1).add(max(i, int(1)))).mul(side);
+  })()) as N, whose = varying(floor(fract(B.w.mul(311.7)).mul(NAMES.n))) as N;
   const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2))) as N;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
@@ -118,7 +125,7 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
     if (!wheel) {
       // the picture on a plate
       If(kind.x.greaterThan(0.5), () => {
-        const sign = step(2.5, kind.x), n = kind.w.mul(SHEET.pairs), which = select(kind.y.lessThan(mix(float(k.sheet.userData.cut[0]), float(k.sheet.userData.cut[1]), step(1.5, kind.x))), floor(n), floor(fract(n).mul(SHEET.pairs))), pair = which.mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
+        const sign = step(2.5, kind.x), n = kind.w.mul(SHEET.pairs), which = select(kind.y.lessThan(mix(float(k.sheet.userData.cut[0]), float(k.sheet.userData.cut[1]), step(1.5, kind.x))), floor(n), floor(n).lessThan(k.sheet.userData.split).select(floor(fract(n).mul(k.sheet.userData.split)), float(k.sheet.userData.split).add(floor(fract(n).mul(SHEET.pairs - k.sheet.userData.split))))), pair = which.mul(2).add(step(1.5, kind.x)), cell = vec2(pair.mod(4), floor(pair.div(4))).mul(vec2(256, 128)), in01 = vec2(kind.y, oneMinus(kind.z));
         const at = mix(cell.add(in01.mul(vec2(252, 124)).add(2)), in01.mul(vec2(252, 60)).add(vec2(step(3.5, kind.x).mul(256).add(2), SHEET.foot + 2)), sign).div(vec2(SHEET.w, SHEET.h));
         const px = texture(k.sheet, at).level(clamp(L.mul(0.62).log2(), 0, 6)).rgb;
         col.assign(px);
@@ -127,6 +134,13 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
         glowing.addAssign(px.mul(step(1.5, kind.x)).mul(oneMinus(sign)).mul(varying(on)).mul(0.16));
       });
     }
+    if (board) If(board.z.greaterThan(0.01), () => {
+      const on_ = vec2(board.x.sub(p.z).div(board.z).mul(p.x.sign()), board.y.sub(p.y).div(board.w)).toVar();
+      If(max(abs(on_.x), abs(on_.y)).lessThan(0.985), () => {
+        const n = floor(whose.add(0.5)), cell = vec2(n.mod(2), floor(n.div(2))), at = cell.add(on_.mul(0.5).add(0.5)).mul(vec2(NAMES.w, NAMES.h)).add(vec2(0, SHEET.names)).div(vec2(SHEET.w, SHEET.h));
+        col.mulAssign(texture(k.sheet, at).level(clamp(L.mul(0.19).div(board.z).log2(), 0, 5)).rgb);
+      });
+    });
     if (!far) {
       // flakes: each its own small mirror, seen only from close by
       If(flake.mul(drop(float(2.6), float(1.2), L)).greaterThan(0.01), () => {

@@ -4,7 +4,8 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, clamp, dot, float, length, max, min, normalize, mix, oneMinus, renderGroup, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4 } from './nodes';
 import type { Ring } from './load';
 import type { Sky } from './sky';
-import { spilt, type Pane } from './spill';
+import { aside, later } from './aside';
+import type { Pane } from './spill';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -138,45 +139,21 @@ export const setPanes = (list: Pane[]): void => { panes = list; spill = null; };
 
 export const paned = (): boolean => panes.length > 0;
 
-/** What the panes throw before them, once and for all. */
-function castPanes(x0: number, z0: number, cell: number): Float32Array {
-  const sum = new Float32Array(SIZE * SIZE * 3);
-  for (const p of panes) {
-    // as far as a fiftieth of its light still falls
-    const tall = p.high - p.low, R = Math.min(60, 3 + 2.2 * Math.sqrt(tall * p.wide)), nx = -p.dz, nz = p.dx, W = p.wide / 2 + R, at = [x0, z0];
-    const a = [p.x, p.z].map((v, k) => { const n = k ? nz : nx, t = k ? p.dz : p.dx, to = [v + Math.min(0, n * R) - Math.abs(t) * W, v + Math.max(0, n * R) + Math.abs(t) * W]; return [Math.max(0, Math.floor((to[0] - at[k]) / cell)), Math.min(SIZE - 1, Math.ceil((to[1] - at[k]) / cell))]; });
-    for (let j = a[1][0]; j <= a[1][1]; j++) for (let i = a[0][0]; i <= a[0][1]; i++) {
-      const ax = x0 + (i + 0.5) * cell - p.x, az = z0 + (j + 0.5) * cell - p.z, d = ax * nx + az * nz;
-      if (d <= 0 || d >= R) continue;
-      // (power and the sheet's own scale taken off again: what falls on white is as light as the share says)
-      const e = spilt(p, Math.max(d, 0.4), ax * p.dx + az * p.dz) * (1 - (d / R) ** 2) * (2 / 15), k = (j * SIZE + i) * 3;
-      for (let c = 0; c < 3; c++) sum[k + c] += e * p.tone[c];
-    }
-  }
-  return sum;
-}
+/** How many times the map was asked for: an answer that a later question has overtaken is not laid out. */
+let asked = 0;
 
-/** Work the map out for these lamps. */
+/** Work the map out for these lamps, aside (lamp-sums.ts). The first picture waits for it; when a lamp is hung up later the map follows some frames on. */
 export function castLamps(lights: Light[], ring: Ring): void {
-  const cell = (ring.half * 2) / SIZE, sum = (spill ??= castPanes(ring.cx - ring.half, ring.cz - ring.half, cell)).slice(), head = new Uint8Array(SIZE * SIZE), wide = Math.max(0.9, cell * 1.8), x0 = ring.cx - ring.half, z0 = ring.cz - ring.half;
-  for (const l of lights) {
-    const h = Math.max(2.5, l.y - l.ground), R = Math.min(26, h * 3.4), i0 = Math.max(0, Math.floor((l.x - R - x0) / cell)), i1 = Math.min(SIZE - 1, Math.ceil((l.x + R - x0) / cell));
-    const j0 = Math.max(0, Math.floor((l.z - R - z0) / cell)), j1 = Math.min(SIZE - 1, Math.ceil((l.z + R - z0) / cell));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const d2 = (x0 + (i + 0.5) * cell - l.x) ** 2 + (z0 + (j + 0.5) * cell - l.z) ** 2, edge = 1 - d2 / (R * R);
-      if (edge <= 0) continue;
-      head[j * SIZE + i] = Math.max(head[j * SIZE + i], 255 * (1 - Math.sqrt(d2) / wide));
-      // a lamp straight above, so that its light lies in a pool, faded to nothing at the edge
-      const e = ((l.lumen * 81 * h) / (h * h + d2) ** 1.5 / 9) * edge, k = (j * SIZE + i) * 3;
-      for (let c = 0; c < 3; c++) sum[k + c] += e * l.tone[c];
-    }
-  }
-  for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
-    const k = j * SIZE + i, o = (j * WIDE + i) * 4;
-    for (let c = 0; c < 3; c++) sheet[o + c] = Math.min(255, Math.sqrt(sum[k * 3 + c] / 2) * 255);
-    sheet[o + 3] = head[k];
-  }
-  hang(ring);
+  const own = ++asked, from = panes;
+  later(aside('lampsCast', {
+    size: SIZE, x0: ring.cx - ring.half, z0: ring.cz - ring.half, cell: (ring.half * 2) / SIZE, spill, panes: spill ? [] : panes,
+    lights: lights.map(({ x, y, z, ground, lumen, tone }) => ({ x, y, z, ground, lumen, tone })),
+  }).then((got) => {
+    if (from === panes) spill = got.spill;
+    if (own !== asked) return;
+    for (let j = 0; j < SIZE; j++) sheet.set(got.lamps.subarray(j * SIZE * 4, (j + 1) * SIZE * 4), j * WIDE * 4);
+    hang(ring);
+  }));
 }
 
 /** What hides the sky from every place in the streets: heights, and under them distances. */
