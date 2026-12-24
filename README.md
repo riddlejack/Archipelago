@@ -34,6 +34,7 @@ Python 3.11 or later and about 6 GB of free memory. No accounts, no keys, no gra
 | `nearby WORLD` | what other people have photographed there: openly licensed pictures from Wikimedia Commons, each lined up and credited |
 | `still WORLD --view "photo right=5"` | a fine picture from any spot, saved to a file with no window open |
 | `plate WORLD PHOTO` | the photo over a named drawing of the view, to pin a hard one by two landmarks |
+| `place start LAT,LON` | [a place made better](#make-a-place-better-for-everybody), for yourself or for everybody |
 | `view WORLD` | open one world, or a folder of them |
 | `export WORLD` | the place as one HTML file, a website, a Blender scene, a rendered film, a game project, GLB or USD: [see below](#take-it-with-you) |
 
@@ -84,6 +85,14 @@ A wood, a wall, a hill in cloud: some photos give it too little. Those need two 
 | Sun, moon, sky | worked out for the minute, the air scattered in physical units |
 
 All open, all fetched for you and credited inside each world. Coverage differs: most of the United States has every tree at its measured height, while much of the world has mapped footprints on a 30 metre survey. The receipt says which you got.
+
+## Make a place better for everybody
+
+The first draft of a place is right in its bones and wrong in a hundred small things: this street is brick, that tower is octagonal, those trees are palms. One file of words and numbers corrects them, and everybody's world of that place gets better:
+
+    python -m photocopy place start 35.16905,-5.2612 --name Chefchaouen
+
+Your agent looks at open photos, writes down what is wrong, looks at the result and sends a pull request. A review draws the place with and without the change and holds both against photos; the closer one goes in. [How it goes, step by step](skills/photocopy/PLACES.md). What people have made so far lies in [`earth/`](earth), and every `make` nearby uses it.
 
 ## Take it with you
 
