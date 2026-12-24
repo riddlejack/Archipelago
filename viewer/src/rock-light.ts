@@ -26,7 +26,7 @@ export const landAbout = uniform(new THREE.Color(0.16, 0.15, 0.12));
 /** hollow.ts asks how much sky a place sees and takes light away by that, which is right for ground and wrong for what looks down: that never saw the sky, and here has the light of the
  *  land already. Taken twice, a small overhang in a sunlit wall was a black scrap stuck to it. This gives back what is taken the second time: of the
  *  sky's own light only half, or on a cloudy day a ledge has no shade under it. */
-// (measured in Manarola at noon: an overhang is a sixth as bright as the wall. If hollow.ts changes, measure again)
+// (measured in Manarola: the darkest underside there has an eighth of the light of the wall under it, and had a twelfth. If hollow.ts changes, measure again)
 const underneath = (much: number): N => smoothstep(-0.2, -0.7, dot(normalView, transformNormalToView(vec3(0, 1, 0)))).mul(much).add(1);
 
 export interface Thrown {
@@ -55,10 +55,10 @@ export class RockLight extends THREE.PhysicalLightingModel {
     const away = smoothstep(0.1, -0.15, dot(normalView, lightDirection)).mul(0.95), up = transformNormalToView(vec3(0, 1, 0)).toVar();
     const there = max(dot(out, lightDirection), 0).mul(0.7).add(0.1).mul(mix(float(ABOUT), float(1), max(shade, away))); // some of the wall about has its own shadows on it
     const about = mix(vec3(dot(rock, vec3(0.2126, 0.7152, 0.0722))), rock, TINT);
-    reflectedLight.directDiffuse.addAssign(sun.mul(there).mul(sees).mul(about).mul(own).mul(underneath(0.65)).div(Math.PI));
-    // and whatever looks down has the sunlit land or sea at the wall's foot before it, half of it hidden by the wall
-    const below = max(dot(up, lightDirection), 0).mul(max(dot(normalView, up).negate(), 0)).mul(0.8).mul(mix(float(ABOUT), float(1), max(shade, away)));
-    reflectedLight.directDiffuse.addAssign(sun.mul(below).mul(dot(vec3(landAbout), vec3(0.2126, 0.7152, 0.0722))).mul(own).mul(underneath(0.65)).div(Math.PI));
+    reflectedLight.directDiffuse.addAssign(sun.mul(there).mul(sees).mul(about).mul(own).mul(underneath(1.6)).div(Math.PI));
+    // and whatever looks down has the sunlit land or sea at the wall's foot before it, some of it hidden by the wall (half was too much: a block's underside in a bright sea cliff was a black hole torn in it, where photographs show a fifth to a quarter of the wall's light)
+    const below = max(dot(up, lightDirection), 0).mul(max(dot(normalView, up).negate(), 0)).mul(1.4).mul(mix(float(ABOUT), float(1), max(shade, away)));
+    reflectedLight.directDiffuse.addAssign(sun.mul(below).mul(dot(vec3(landAbout), vec3(0.2126, 0.7152, 0.0722))).mul(own).mul(underneath(1.6)).div(Math.PI));
   }
   override indirect(builder: N): void {
     super.indirect(builder);

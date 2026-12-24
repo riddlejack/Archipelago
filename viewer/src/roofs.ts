@@ -14,9 +14,12 @@ export class Roofs {
   /** the highest there is */
   readonly most: number = -Infinity;
   private readonly top: Float32Array;
+  /** the same without the caution: a house told in parts, one on the other, has undersides all through it and is missing above */
+  private readonly all: Float32Array;
 
   constructor(b: Buildings, ground: (x: number, z: number) => number) {
     const top = new Float32Array(N * N).fill(-Infinity), open = new Uint8Array(N * N), S = b.spans, out = (this.top = new Float32Array(N * N).fill(-Infinity));
+    this.all = top;
     if (!S) return;
     for (const c of b.group.children) {
       const g = (c as unknown as { geometry: { index: { array: Uint32Array }; boundingBox: { min: { x: number; z: number }; max: { x: number; z: number } }; attributes: Record<string, { array: Float32Array | Int8Array }> } }).geometry, { min, max } = g.boundingBox;
@@ -39,10 +42,15 @@ export class Roofs {
     }
   }
 
-  at(x: number, z: number): number {
-    const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
-    return i < 0 || j < 0 || i >= N || j >= N ? -Infinity : this.top[j * N + i];
-  }
+  at(x: number, z: number): number { return look(this.top, x, z); }
+
+  /** The roof here, for a sign or a name that may as well be missing: for what is left out of the picture, ask `at`. */
+  roughly(x: number, z: number): number { return look(this.all, x, z); }
+}
+
+function look(m: Float32Array, x: number, z: number): number {
+  const i = Math.floor((x + HALF) / CELL), j = Math.floor((z + HALF) / CELL);
+  return i < 0 || j < 0 || i >= N || j >= N ? -Infinity : m[j * N + i];
 }
 
 /** The squares whose middle a triangle covers, or with `wide` whichever it may touch, and its height there. */

@@ -1,6 +1,7 @@
 // Water: rivers that run, lakes, and a sea with swell and surf. The builder says where it stands, which way it runs, how far
 // the shore is and what colour the satellite saw; everything else here is light. One copy of the frame is taken after the
 // solid world is drawn: the bed is seen through it, bent, and the far bank is mirrored by marching along it.
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
   Break, Discard, Fn, If, Loop, abs, asin, attribute, dFdx, dFdy, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraProjectionMatrixInverse, cameraViewMatrix, clamp, cos, cross, dot, exp, exp2, float, floor, fract,
@@ -594,7 +595,7 @@ out.assign(vec3(e.at, 1));
   }
 
   private material(K: Kind, told = false): THREE.NodeMaterial {
-    const m = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide });
+    const m = flat(new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true, side: THREE.DoubleSide }));
     if (K.sea && !told) m.positionNode = this.seaAt(true).at;
     m.fog = false; // its own, below
     const sky = this.sky;

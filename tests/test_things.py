@@ -68,3 +68,18 @@ def test_a_walk_told_as_a_sheet_is_a_floor_and_no_heap_of_the_survey_lies_on_it(
     things.floors(w)
     on = (abs(x) < 20) & (abs(z) < 2)
     assert -.2 < w.ground[0][on].min() and w.ground[0][on].max() < .04
+
+
+@pytest.mark.parametrize("shift", [0.0, .3, .45, .7])
+def test_the_ground_comes_through_none_of_the_steps_of_a_stack_of_slabs(shift):
+    g = Grid(80, 160)
+    x, z = g.centres()
+    rows = [(16 + .9 * i, .76 - .15 * i) for i in range(4)]  # how far each reaches, and its top
+    parts = [{"is": "block", "of": "stone", "colour": "#cfc4a8", "size": [2 * a, .75, 2 * a + 30], "at": [shift, top - .75, shift], "stones": 3.2} for a, top in rows]
+    ground = np.where(x < 17, .64, .04).astype(np.float32) + (.5 * np.exp(-((z + 3.5)**2 + (x - 17)**2) / .5)).astype(np.float32)
+    w = SimpleNamespace(data={"touches": [{"thing": "Steps", "at": "0,0", "parts": parts}]}, grids=[g], ground=[ground], frame=SimpleNamespace(xz=lambda a, b: (0.0, 0.0)))
+    w.height = lambda x, z, what="ground": np.zeros(np.size(x))
+    things.floors(w)
+    X, Z = np.meshgrid(np.arange(10, shift + rows[-1][0] - .05, .1), np.arange(-25, 25, .25))
+    tread = np.select([X - shift < a for a, _ in rows], [top for _, top in rows])
+    assert (g.sample(w.ground[0], X, Z) < tread + .07).all()  # (a tread narrower than a cell may lie between two of them)

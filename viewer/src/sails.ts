@@ -4,6 +4,7 @@
 //
 // Each goes round a long narrow loop that was looked at beforehand: nowhere on it is land nearer than its room to turn. Where it is at a moment
 // is worked out from the clock alone, so nothing is kept, and the same second shows the same bay.
+import { flat } from './flat';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, cos, dot, exp, float, floor, fract, length, max, min, mix, normalize, oneMinus, positionGeometry, positionWorld,
@@ -316,7 +317,7 @@ export class Sails {
 
   /** The white water behind them and along their sides. */
   private foam(): THREE.Material {
-    const m = new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const m = flat(new THREE.MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }));
     const at = attribute('at', 'vec4') as N, w = attribute('way3', 'vec3') as N, cy = cos(at.w), sy = sin(at.w), p = positionGeometry as N;
     const spot = vec3(at.x.add(p.x.mul(cy)).add(p.z.mul(sy)), at.y, at.z.add(p.z.mul(cy)).sub(p.x.mul(sy)));
     // drawn a little nearer than the water it lies on, or the two would fight for the same place far out

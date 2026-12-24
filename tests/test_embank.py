@@ -343,3 +343,31 @@ def test_a_quay_wall_goes_on_where_the_survey_lost_it_for_a_few_metres_but_not_f
     embank._closed(k)
     assert k["good"][:100].all() and k["under"][:100].all() and np.allclose(k["top"][:100], 2) and np.allclose(k["foot"][:100], -3)
     assert not k["good"][100:140].any() and not k["good"][190:].any()
+
+
+def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkeypatch):
+    def walls(city):
+        w = quay(2.0)
+        x, z = w.grids[0].centres()
+        low = np.interp(x, [28.5, 30.5, 40, 42], [-5, -4.2, -4.2, 0]).astype(np.float32)  # on one bank; the laser sees the water and not the bed
+        w.data["survey"] = np.where(x > 0, low, np.maximum(w.data["survey"], -5)).astype(np.float32)
+        w.ground[0], w.data["held"] = np.where(w.data["wet"][0], -6, w.data["survey"]).astype(np.float32), city
+        w.data["near"]["water"].append(Feature(shapely.box(-29, -256, 29, 256), {"id": "river", "class": "river", "subtype": "river"}))
+        w.data["near"]["segment"].append(Feature(shapely.LineString([(33, -240), (33, 240)]), {"id": "walk", "class": "footway", "subtype": "road"}))
+        embank.lay(w)
+        return sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, top, foot, under, way in w.data["embanked"] if under and np.all(abs(line[:, 0] - 30) < 2.5) and np.all(top < -3))
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    assert walls(True) > 350 and walls(False) < 50
+
+
+def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
+    from photocopy import folk
+    monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    ramp = np.interp(z % 80, [0, 40, 80], [0, 10, 0])
+    w.data["survey"] = np.where((x > 0) & (w.data["survey"] > -3), ramp, w.data["survey"]).astype(np.float32)
+    w.ground[0], w.data["held"] = w.data["survey"].copy(), True
+    embank.lay(w)
+    assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) > 350

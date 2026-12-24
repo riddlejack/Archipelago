@@ -4,7 +4,7 @@
 import type { Land, Plot } from './plot';
 import { builtOf, facing, type Quad } from './quays';
 import type { Field } from './roads-field';
-import type { Houses, Side, Way } from './roads-net';
+import { Files, type Houses, type Side, type Way } from './roads-net';
 
 /** A wall along a way: its points in the order one drives, the way out from the street at each, the street's height there and the ground's beyond. */
 export interface Hold { p: [number, number][]; out: [number, number][]; road: number[]; far: number[]; up: boolean }
@@ -17,7 +17,10 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
   const land = plot.lands[0], { h, n, cell, half } = land, out: Hold[] = [], wet = plot.shore?.wet, old: Land = { ...land, h: was };
   const cellOf = (x: number, z: number): number => { const i = Math.floor((x + half) / cell), j = Math.floor((z + half) / cell); return i < 0 || j < 0 || i >= n || j >= n ? -1 : j * n + i; };
   const read = (l: Land, x: number, z: number): number => { const u = Math.min(n - 1.001, Math.max(0, (x + half) / cell - 0.5)), v = Math.min(n - 1.001, Math.max(0, (z + half) / cell - 0.5)), i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, o = j * n + i; return (l.h[o] * (1 - f) + l.h[o + 1] * f) * (1 - g) + (l.h[o + n] * (1 - f) + l.h[o + n + 1] * f) * g; };
-  const strips: { w: Hold; edge: number[] }[] = [];
+  const strips: { w: Hold; edge: number[] }[] = [], trades = new Files<ArrayLike<number>>(16);
+  // (before a shop nobody walls off the pavement over a step or two: its forecourt climbs to the door)
+  for (const q of plot.map.place ?? []) if (q.kind === 1) trades.put(q.p[0], q.p[0][0], q.p[0][1]);
+  const open = (x: number, z: number): boolean => trades.near(x, z, 13).some((q) => (q[0] - x) ** 2 + (q[1] - z) ** 2 < 170);
   ways.forEach((q, me) => {
     const L = q.line.length, m = Math.max(1, Math.round(L / STEP)), least = q.town ? 1 : 1.7, e = q.half + (q.kerbed ? 1.7 : driven ? 0.45 : 0.3);
     if (L < 8) return;
@@ -33,7 +36,7 @@ export function shelves(plot: Plot, ways: readonly Way[], field: Field, houses: 
         const beyond = cellOf(cx + ox * (e + 2), cz + oz * (e + 2));
         if (beyond < 0 || wet?.[beyond]) continue;
         const road = read(land, cx + ox * (e - 0.3), cz + oz * (e - 0.3)), far = read(old, cx + ox * (e + 1.6), cz + oz * (e + 1.6));
-        if (Math.abs(far - road) > least * 0.6) got[i] = { x, z, ox, oz, road, far };
+        if (Math.abs(far - road) > least * 0.6 && (Math.abs(far - road) > 1.7 || !q.town || !open(x + ox * 6, z + oz * 6))) got[i] = { x, z, ox, oz, road, far };
       }
       for (const up of [true, false]) {
         let run: number[] = [];
