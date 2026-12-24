@@ -88,6 +88,48 @@ function driftwood(seed: number): Plant {
   return g;
 }
 
+/** Where a river drops what a flood carried: logs crossed over one another, long ones below and lying with the current, a stump with its roots in
+ *  the air at the upstream end, and brushwood caught between them. A height of one is about four and a half long. */
+function jam(seed: number): Plant {
+  const r = mulberry(seed), g = new Plant(), grey: C3 = [.27, .235, .195], long = 2.1;
+  g.stiff = true;
+  const deep = (x: number, z: number) => Math.max(0, 1 - (x / long) ** 2) * Math.max(0, 1 - (z / 1.0) ** 2);
+  const log = (a: THREE.Vector3, b: THREE.Vector3, th: number, rank: number, limbs: number) => {
+    const c = scale(r() < 0.3 ? [.20, .145, .100] : grey, 0.7 + r() * 0.6), path = bend(r, a, b, 7, 0.025), len = a.distanceTo(b);
+    g.group(rank, a);
+    g.tube(path, th, th * 0.55, 7, c, -0.75, r);
+    for (const [end, back, w] of [[a, path[1], th], [b, path[6], th * 0.55]] as const) g.tube([end, end.clone().addScaledVector(end.clone().sub(back).normalize(), 0.006)], w, 0.001, 7, scale(c, 0.75), -0.7);
+    for (let k = 0; k < limbs; k++) {
+      const q = path[1 + Math.floor(r() * 5)], e = q.clone().addScaledVector(dirOn(r), len * (0.07 + r() * 0.12));
+      e.y = Math.max(0.03, e.y);
+      g.group(Math.min(1, rank + 0.2 + r() * 0.5), q);
+      g.tube(bend(r, q, e, 2, 0.03), th * 0.32, th * 0.1, 4, scale(c, 0.9), -0.8);
+    }
+  };
+  for (let i = 0; i < 26; i++) {
+    const t = i / 26, th = i < 9 ? 0.085 + r() * 0.06 : 0.035 + r() * 0.05, half = (i < 9 ? 0.75 + r() * 0.65 : 0.35 + r() * 0.6), turn = (i < 9 ? 0.45 : 1.5) * (r() + r() - 1);
+    const x = (r() + r() - 1) * (long - half * 0.6), z = (r() + r() - 1) * 0.75, y = th + 0.72 * t * deep(x, z), tip = (r() - 0.35) * 0.3 * (i < 9 ? 0.3 : 1);
+    const d = new V(Math.cos(turn) * half, 0, Math.sin(turn) * half), a = new V(x, y, z).sub(d), b = new V(x, y, z).add(d);
+    a.y = Math.max(th, a.y - tip * half); b.y = Math.max(th * 0.6, b.y + tip * half);
+    log(a, b, th, i < 9 ? i * 0.012 : 0.15 + 0.5 * t, 3);
+  }
+  // the stump: a fan of roots on edge, earth still between them
+  const foot = new V(-long * 0.86, 0.36, (r() - 0.5) * 0.5), butt = new V(-long * 0.15, 0.17, foot.z + 0.25);
+  log(foot, butt, 0.15, 0, 2);
+  for (let i = 0; i < 17; i++) {
+    const w = i * GOLDEN, l = 0.2 + r() * 0.36, e = foot.clone().add(new V(-0.05 - r() * 0.16, Math.max(0.02 - foot.y, Math.sin(w) * l), Math.cos(w) * l));
+    g.group(i < 8 ? 0.02 : 0.3 + r() * 0.4, foot);
+    g.tube(bend(r, foot.clone().add(new V(0.03, 0, 0)), e, 3, 0.05), 0.055, 0.010, 5, scale([.135, .098, .068], 0.7 + r() * 0.7), -0.65);
+  }
+  for (let i = 0; i < 90; i++) { // brushwood
+    const x = (r() + r() - 1) * long, z = (r() + r() - 1) * 0.95, a = new V(x, 0.03 + r() * 0.8 * deep(x, z), z), w = r() * 6.283, l = 0.12 + r() * 0.4, b = a.clone().add(new V(Math.cos(w) * l, (r() - 0.35) * l * 0.7, Math.sin(w) * l * 0.7));
+    b.y = Math.max(0.015, b.y);
+    g.group(i < 30 ? 0.1 + r() * 0.2 : 0.35 + r() * 0.65, a);
+    g.tube(bend(r, a, b, 3, 0.05), 0.010 + r() * 0.010, 0.004, 3, scale(grey, 0.45 + r() * 0.6), -0.7);
+  }
+  return g;
+}
+
 function fern(seed: number, leaf: C3): Plant {
   const r = mulberry(seed), g = new Plant(), n = 15;
   for (let i = 0; i < n; i++) {
@@ -322,6 +364,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
+  if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));
   if (b) return ways(1, (s) => bloom(b, s), 0.4);
   const o = LOOKS[form] ? form : 'shrub';
