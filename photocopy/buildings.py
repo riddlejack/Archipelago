@@ -224,6 +224,22 @@ def storeys(f: fa.Family, ground: float, eave: float, crown: float, told: int | 
     return Grid(ground, ground + f.gh * k, f.fh * k, n - 1 if f.gh else n, ground + use)
 
 
+def in_step(g: Grid, of: Grid) -> Grid:
+    """This wall's floors where the building's street front `of` has them: the ground falls from side to side and a wing goes up higher, but the
+    floors run through. What is left over under the roof is bare wall."""
+    if of.floors < 1 or of.storey < 2.3:
+        return g
+    first = of.first
+    while first - g.ground > max(1.6 * of.storey, of.first - of.ground + .75 * of.storey):  # low on the slope it has a floor more
+        first -= of.storey
+    while first - g.ground < 2.25:
+        first += of.storey
+    n = math.floor((g.top - first) / of.storey + .12)
+    if n < 0 or first > g.top + .3:
+        return g
+    return Grid(g.ground, first, of.storey if n else g.storey, n, g.top) if n else g
+
+
 def hang(f: fa.Family, top: float) -> fa.Family:
     """The floors hung from where the photo shows the upper windows end, down to what is left for the ground floor. `top` is
     how high over the pavement the wall ends."""
@@ -456,6 +472,26 @@ def terraces(j: Job, rng) -> list[Block]:
     return out + scraps
 
 
+def _street_front(j: Job, main: list[Block], E, info, f: fa.Family) -> Grid | None:
+    """The floors of the biggest wall on the street, which the building's other walls keep to; none for a house of one floor."""
+    best, out = 0.0, None
+    for b in main:
+        flat = b.kind == FLAT
+        for ring in rings(b.poly):
+            for p, q in zip(ring, np.roll(ring, -1, 0), strict=True):
+                L = math.hypot(q[0] - p[0], q[1] - p[1])
+                if L < 3 or (k := _match(tuple(p), tuple(q), E)) < 0 or int(info[k][0]) != FRONT:
+                    continue
+                t0 = float(np.dot(np.subtract(p, E[0][k]), E[1][k])) / max(E[2][k], .01)
+                ga, gb = float(info[k][2]), float(info[k][3])
+                g0, g1 = ga + (gb - ga) * t0, ga + (gb - ga) * (t0 + L / max(E[2][k], .01))
+                ground = min(max(g0, g1), min(g0, g1) + 1.3)
+                eave = min(float(b.top(*p)), float(b.top(*q))) + (0 if not flat or b.poly.area < 14 else .9 if f.cornice[1] > .45 else .45)
+                if L * (eave - ground) > best:
+                    best, out = L * (eave - ground), storeys(f, ground, eave, max(f.cornice[1], .2) if flat else .12, j.floors if len(main) < 3 else None)
+    return out
+
+
 def stand(j: Job, M: Mesh, blocks: list[Block], rng):
     """Raise walls to the blocks, and roof them."""
     f, near = j.family, j.near
@@ -476,6 +512,7 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
         foot -= 3.0  # rubble goes down to the rock, and a cliff falls away faster than its survey
     style = dict(chance=rng.random(6), project=rng.random() < f.projecting, balcony=f.balcony if rng.random() < f.balconies else 0, escape=rng.random() < f.escape,
                  frame=rng.random() < f.frame, porch=rng.random() < f.porch, flight=rng.random() < f.flight)
+    street = _street_front(j, main, E, info, f) if near and level is None and j.floor is None and not j.min_height else None
     for nth, b in enumerate(main):
         flat = b.kind == FLAT
         crown = (max(f.cornice[1], 0.2) if flat else 0.12) if near else 0.3
@@ -556,6 +593,8 @@ def stand(j: Job, M: Mesh, blocks: list[Block], rng):
                     palazzi.front(M, j, p, d, L, foot, ys, ts, ground)
                     continue
                 g = storeys(f, ground, eave, crown, j.floors if len(main) < 3 else None)
+                if street:
+                    g = in_step(g, street)
                 open_walls[i] = (foot, ys[0], ys[-1])
                 _wall(j, M, b, p, q, d, L, pts, ts, ys, g, int(face), foot, k, t0 * E[2][k], style, rng, beside, room)
             _crowns(M)
