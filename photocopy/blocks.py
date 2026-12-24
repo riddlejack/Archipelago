@@ -12,6 +12,7 @@ from scipy import ndimage
 from . import surface
 
 MOST = 2.4  # metres that a point is moved
+DOWN = .5  # how far a face may look down, of 1
 
 
 def chaos(i, j) -> np.ndarray:
@@ -197,6 +198,22 @@ def set_out(tiles: list, lie=None, level=None, room=None) -> list:
         move = move * _shared(P, soft, np.minimum)
         new = P + D * move[:, None]
     now = face(new)
+    if not b.level:  # rock on end breaks off below at a slant: a flat underside metres deep, that no light reaches, is a black patch stuck to the wall
+        turn = np.sign((np.stack([np.bincount(Q.ravel(), np.repeat(was[:, e], 4), len(P)) for e in range(3)], 1) * N).sum(1).mean()) or 1
+        a, z = np.vstack([Q, Q[:, ::-1]]).ravel(), np.vstack([np.roll(Q, 1, 1), np.roll(Q[:, ::-1], 1, 1)]).ravel()
+        many = np.maximum(_shared(P, np.bincount(a, minlength=len(P)).astype(float), np.add), 1)
+        looks = lambda q: q[:, 1] * turn / np.maximum(np.linalg.norm(q, axis=1), 1e-9)
+        for _ in range(24):
+            hung = (looks(now) < -DOWN) & (looks(was) > -.2)
+            if not hung.any():
+                break
+            on = np.zeros(len(P))
+            on[Q[hung]] = 1
+            on = _shared(P, on, np.maximum) > 0
+            mean = _shared(P, np.bincount(a, move[z], len(P)), np.add) / many
+            move = np.where(on, mean, move)
+            new = P + D * move[:, None]
+            now = face(new)
     sum_ = np.stack([np.bincount(Q.ravel(), np.repeat(now[:, e], 4), len(P)) for e in range(3)], 1)
     sum_ = _shared(P, sum_, np.add)
     n = sum_ / np.maximum(np.linalg.norm(sum_, axis=1, keepdims=True), 1e-9)
