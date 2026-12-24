@@ -23,15 +23,17 @@ export const FACES: Face[] = [
 ];
 /** scripts whose letters come apart: two cases, and nothing joined */
 const LOOSE = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Common}\p{Script=Inherited}]*$/u;
-const TIDY = /[,.]?\s+(inc|llc|l\.l\.c|ltd|corp|co|gmbh|s\.r\.l|srl|sarl|s\.a|ооо|შპს)\.?$/iu;
+const TIDY = /[,.]?\s+(inc|incorporated|llc|l\.l\.c|llp|ltd|limited|pvt|private|pte|pty|plc|corp|co|gmbh|mbh|ohg|kg|gbr|e\.\s?k|ag|ug|b\.?v|n\.?v|bvba|s\.r\.l|srl|s\.\s?p\.\s?a|s\.?a\.?s|s\.n\.c|sarl|s\.\s?a|s\.\s?l\.?u?|ltda|eireli|epp|c\.\s?a|de\s+c\.?\s?v|s\.?\s?de\s+r\.?\s?l|sp\.\s?z\s?o\.?\s?o|spółka\s.*|s\.\s?c|s\.\s?j|a\/s|aps|oy|ab|hf|ehf|slf|sdn\.?\s+bhd|bhd|tbk|kft|d\.o\.o|s\.r\.o|a\.ş|ltd\.?\s+şti|şti|ооо|შპს)\.?$/iu;
+/** what a name can't end on, once it is cut: "Müller &", "House of" */
+const HANGS = /\s+(&|\+|and|und|et|e|y|i|og|och|en|of|the|de|du|der|la|le|for|by|at)$|[\s&+,;:–—\-/]+$/iu;
 
 /** What a shop would paint over its door of the name the map gives it. */
 export function shown(name: string): string {
   let s = name.normalize('NFC').replace(/\s+/g, ' ').replace(/\s*[([].*?[)\]]\s*/g, ' ').trim() || name.trim();
-  s = s.replace(TIDY, '').replace(TIDY, '');
+  for (let i = 0; i < 4; i++) { const t = s.replace(TIDY, '').replace(/\s*[&+,]$/, ''); if (t.length < 3 || t === s) break; s = t; }
   // a name given twice, in two scripts, or with a branch after it, is too long for a board: the first part of it is the name
   if (s.length > 26) s = s.split(/\s+[-–—|•/:]\s+|\s*[|•/]\s*|,\s+/)[0] || s;
-  if (s.length > 34) s = s.slice(0, 34).replace(/\s+\S*$/, '');
+  if (s.length > 34) { s = s.slice(0, 34).replace(/\s+\S*$/, ''); for (let i = 0; i < 3; i++) s = s.replace(HANGS, '') || s; }
   return s;
 }
 

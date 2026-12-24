@@ -676,6 +676,7 @@ export class Show {
       const b = await clip.stop();
       a.drawn = null;
       heard?.stop();
+      if (!b.size) return this.ui.say('The clip was too short to save');
       this.save(b, `${this.slug()}.${clip.ending}`);
       this.ui.say('Clip saved');
     };

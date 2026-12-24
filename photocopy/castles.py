@@ -26,6 +26,9 @@ FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
 
+GUNS = re.compile(r"^\s*(old |castillo |citadel )?(fort|fortress)\b", re.I)  # in the New World: laid out for cannon, with neither turrets nor teeth
+
+
 def _called(name: str, cc: str) -> bool:
     return bool(NAME.search(name) or cc in ("DE", "AT", "CH", "IT", "LU") and BURG.match(name))
 
@@ -70,6 +73,8 @@ def mark(w, raw) -> int:
         for k in ward:
             p, *rest = raw[near[k]]
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
+            if w.place.get("cc") in ("US", "CA", "AU", "NZ") and G[k].area > 400 and any(GUNS.match(raw[near[m]][0].get("name") or "") for m in ward):
+                p = {**{k: v for k, v in p.items() if k != "parts"}, "guns": True}
             if p.get("parts"):
                 p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
             if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:

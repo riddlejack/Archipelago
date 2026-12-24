@@ -214,10 +214,10 @@
     {"clear": "trees", "at": "27.174359,78.042082", "within": 17, "why": "between the canal and the walks stand only clipped cypresses; the tall trees keep back"},
     {"clear": "trees", "at": "27.174359,78.042304", "within": 17, "why": "between the canal and the walks stand only clipped cypresses; the tall trees keep back"},
     {"thing": "Canal fountains of the Taj Mahal", "at": "27.173656,78.042193", "instead": true, "why": "weathered stone spouts knee high in one row down the canal, not basins one over another", "parts": [
-      {"is": "round", "of": "stone", "colour": "#a3937d", "line": [[0.17, 0.02], [0.09, 0.13], [0.155, 0.28], [0.075, 0.47], [0.105, 0.52], [0.05, 0.57]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
-      {"is": "round", "of": "stone", "colour": "#4c463e", "line": [[0.055, 0.56], [0, 0.78]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
-      {"is": "round", "of": "stone", "colour": "#a3937d", "line": [[0.17, 0.02], [0.09, 0.13], [0.155, 0.28], [0.075, 0.47], [0.105, 0.52], [0.05, 0.57]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}},
-      {"is": "round", "of": "stone", "colour": "#4c463e", "line": [[0.055, 0.56], [0, 0.78]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}}
+      {"is": "round", "of": "stone", "colour": "#a89c88", "line": [[0.105, 0.42], [0.075, 0.5], [0.11, 0.66], [0.055, 0.86]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
+      {"is": "round", "of": "stone", "colour": "#8d7565", "line": [[0.055, 0.85], [0.07, 0.92], [0.014, 1.02]], "at": [0.0, -78.0], "times": {"n": 24, "step": [0, 0, 4.6]}},
+      {"is": "round", "of": "stone", "colour": "#a89c88", "line": [[0.105, 0.42], [0.075, 0.5], [0.11, 0.66], [0.055, 0.86]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}},
+      {"is": "round", "of": "stone", "colour": "#8d7565", "line": [[0.055, 0.85], [0.07, 0.92], [0.014, 1.02]], "at": [0.0, 79.0], "times": {"n": 22, "step": [0, 0, 4.6]}}
     ]},
     {"thing": "Canal rims of the Taj Mahal", "at": "27.172754,78.042334", "why": "low rims of red sandstone", "parts": [
       {"of": "marble", "colour": "#98584a", "stones": 0.9, "is": "prism", "line": [[-17.5, -184.0], [-16.75, -184.0], [-16.75, -63.5], [-17.5, -63.5]], "foot": -0.5, "tall": 0.56},
@@ -451,13 +451,15 @@
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [47.85, -18.2], "to": [47.85, 12.2], "foot": 4.9, "tall": 1.6499999999999995, "thick": 0.34, "holes": {"wide": 2.35, "tall": 1.0, "foot": 0.3, "every": 3.04}},
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "bar", "from": [-47.9, 1.45, 17.9], "to": [47.9, 1.45, 17.9], "wide": 0.6, "deep": 0.5, "times": {"n": 4, "round": [0.0, -30.0]}},
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "bar", "from": [-47.9, 6.8, 17.9], "to": [47.9, 6.8, 17.9], "wide": 0.7, "deep": 0.4, "times": {"n": 4, "round": [0.0, -30.0]}},
-      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-42.4, 17.55], "to": [42.4, 17.55], "foot": 7.0, "tall": 0.9, "thick": 0.1, "times": {"n": 4, "round": [0.0, -30.0]}},
-      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-42.4, 17.6], "to": [42.4, 17.6], "foot": 7.0, "tall": 0.95, "thick": 0.22, "holes": {"wide": 3.3, "tall": 0.5, "foot": 0.22, "every": 4.05}, "times": {"n": 4, "round": [0.0, -30.0]}},
+      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-42.4, 17.55], "to": [42.4, 17.55], "foot": 7.0, "tall": 0.47, "thick": 0.1, "times": {"n": 4, "round": [0.0, -30.0]}},
+      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-42.4, 17.6], "to": [42.4, 17.6], "foot": 7.0, "tall": 0.52, "thick": 0.22, "holes": {"wide": 3.3, "tall": 0.27, "foot": 0.12, "every": 4.05}, "times": {"n": 4, "round": [0.0, -30.0]}},
+      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "block", "size": [0.24, 0.74, 0.26], "top": 0.6, "at": [-42.5, 7.0, 17.62], "times": {"n": 8, "step": [4.05, 0, 0]}},
+      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "block", "size": [0.24, 0.74, 0.26], "top": 0.6, "at": [14.2, 7.0, 17.62], "times": {"n": 8, "step": [4.05, 0, 0]}},
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "prism", "line": [[-11.8, 17.6], [11.8, 17.6], [11.8, 19.9], [-11.8, 19.9]], "foot": 1.2, "tall": 5.8, "times": {"n": 4, "round": [0.0, -30.0]}},
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-11.7, 20.05], "to": [11.7, 20.05], "foot": 1.75, "tall": 3.15, "thick": 0.34, "holes": {"wide": 2.25, "tall": 2.6, "foot": 0.28, "every": 3.04, "head": "pointed", "rise": 0.75, "ring": [0.13, 0.09]}, "times": {"n": 4, "round": [0.0, -30.0]}},
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-11.7, 20.05], "to": [11.7, 20.05], "foot": 4.9, "tall": 1.6499999999999995, "thick": 0.34, "holes": {"wide": 2.35, "tall": 1.0, "foot": 0.3, "every": 3.04, "ring": [0.12, 0.08]}, "times": {"n": 4, "round": [0.0, -30.0]}},
       {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "bar", "from": [-11.9, 6.8, 20.05], "to": [11.9, 6.8, 20.05], "wide": 0.6, "deep": 0.4, "times": {"n": 4, "round": [0.0, -30.0]}},
-      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-11.8, 19.8], "to": [11.8, 19.8], "foot": 7.0, "tall": 0.95, "thick": 0.22, "holes": {"wide": 3.3, "tall": 0.5, "foot": 0.22, "every": 3.9}, "times": {"n": 4, "round": [0.0, -30.0]}}
+      {"of": "marble", "colour": "#e6e3dc", "stones": 0.9, "is": "wall", "from": [-11.8, 19.8], "to": [11.8, 19.8], "foot": 7.0, "tall": 0.52, "thick": 0.22, "holes": {"wide": 3.3, "tall": 0.27, "foot": 0.12, "every": 3.9}, "times": {"n": 4, "round": [0.0, -30.0]}}
     ]},
     {"thing": "Star pattern of the Taj Mahal garden", "at": "27.172573,78.042334", "why": "strips of sandstone let into the lawns beside the canal, one eight-sided star after another", "parts": [
       {"of": "marble", "colour": "#a8705a", "stones": 0.8, "is": "prism", "line": [[-20.0, -200.57], [-21.49, -199.41], [-21.38, -199.28], [-19.9, -200.43]], "foot": -0.3, "tall": 0.325, "times": {"n": 17, "step": [0, 0, 7.1]}},

@@ -128,3 +128,14 @@ def test_an_older_day_takes_what_is_usual():
         assert air.at(0, 0, WHEN, 50)[1]
     with mock.patch.object(net, "get", lambda *a, **k: None), pytest.raises(net.Unavailable):
         air.at(0, 0, WHEN)
+
+
+def test_a_wet_season_in_the_tropics_is_left_for_the_dry_one():
+    """Machu Picchu in January lies in cloud every day; in July it is dry. Further from the equator the season asked for stays."""
+    def cell(url, where):
+        dry = "/2025/07/" in url or "2025-07" in url or any(f"/{weather._hour(datetime(y, 7, d, 20, tzinfo=timezone.utc))}." in url for y in range(2020, 2028) for d in range(1, 32))
+        return (0 if dry else 3e-3) if "precipitation" in url else (.25 if dry else 1.) if "low_" in url else 0.
+
+    with mock.patch.object(weather, "_cell", cell), mock.patch.object(air, "_try", lambda *a: None):
+        assert weather.fair(-13.2, -72.5, datetime(2026, 1, 15, 20, tzinfo=timezone.utc)).month == 7
+        assert weather.fair(-43.2, 172.5, datetime(2026, 1, 15, 20, tzinfo=timezone.utc)).month in (1, 12)

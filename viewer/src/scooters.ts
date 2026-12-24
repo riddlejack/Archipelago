@@ -163,7 +163,7 @@ export class Rows {
               let wall = r.w / 2 + 0.3;
               while (wall < r.w / 2 + 5 && !this.built.solid(p.x - p.dz * wall * sign, p.z + p.dx * wall * sign)) wall += 0.3;
               const room = wall - r.w / 2, across = room > 3;
-              if (room < 1.7) { s += 1.5; continue; }
+              if (room < 1.7 || (room > 4.8 && this.ground.classAt(p.x - p.dz * (r.w / 2 + 1.05) * sign, p.z + p.dx * (r.w / 2 + 1.05) * sign) !== ASPHALT)) { s += 1.5; continue; } // (nor across the only pavement there is, with nobody's door behind it)
               out = room > 4.8 ? r.w / 2 + 1.05 : wall - (across ? 2 : 1.25); turn = across ? Math.PI / 2 : 0.08; s += across ? 0.76 : 2.05;
             }
             const x = p.x - p.dz * out * sign, z = p.z + p.dx * out * sign, tar = this.ground.classAt(x, z) === ASPHALT;

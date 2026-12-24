@@ -190,7 +190,7 @@ def _score(w, x: float, z: float, houses: np.ndarray | None = None, floor: float
     # peaks: a high skyline that is far off, not the bank across the road
     peaks = np.where(f.d[e.argmax(1)] > 1200, np.clip(sky, 0, 30), 0)
     value += .6 * np.clip((wrap(peaks) - 7) / 12, 0, 1)
-    value += 1.4 * _horn(f, wall)
+    value += .6 * _horn(f, wall)
     if houses is not None:
         value += 1.8 * _village(f, houses)
     return value, wrap(wet), f
