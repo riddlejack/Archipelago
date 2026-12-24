@@ -11,9 +11,7 @@ import math
 import numpy as np
 import shapely
 
-from . import masses as ms
 from . import ornament as o
-from .masses import gable
 from .ornament import ACCENT, BLANK, GILT, IRON, TIMBER, TRIM
 
 
@@ -41,7 +39,8 @@ def _rect(c, d, a, b):
 
 def raise_keep(j, M, rng):
     """(top, whether the laser was used, nothing else to be put on it)"""
-    from . import roofs, towers
+    from . import masses as ms, roofs, towers
+    from .masses import gable
     g, near = j.ground, j.near
     rect = shapely.minimum_rotated_rectangle(j.poly)
     ang, L, W = roofs.principal(rect)

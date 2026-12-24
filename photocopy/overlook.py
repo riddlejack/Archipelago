@@ -128,6 +128,76 @@ def bay(lat: float, lon: float) -> dict | None:
     return dict(name="the islands", at=(round(float(la), 6), round(float(lo), 6)), bearing=round(yaw, 1), off=round(math.hypot(x, z)), viewpoint=False, bay=True)
 
 
+WALLED = re.compile(r"\b(alhambra|krem\w+|кремль|citad\w+|cittadella|cit[ée]|castle|palace|ch[âa]teau|zamek|hrad|alc[áa]zar|castillo|castelo|castello|fort\w*)\b", re.I)
+BEFORE = 140.0, 640.0  # metres from the walls of a stronghold: further off the program knows only half of it
+
+
+def stronghold(lat: float, lon: float) -> dict | None:
+    """The same for whoever gives the middle of a walled hill with a town's worth of courts in it (the Alhambra, Carcassonne, the Kremlin): from inside one sees a garden or a wall, and people know it from across the valley."""
+    import shapely
+    from .castles import KINDS, TOWER
+    fr, here, index = Frame(lat, lon), shapely.Point(0, 0), overture.index()
+    if not any(f.props.get("basic_category") in KINDS for f in overture.query("place", fr, 160, index)):  # most places on Earth, and nothing more is fetched for them
+        return None
+    own = [f for f in overture.query("building", fr, 450, index) if f.name and TOWER.search(f.name) or f.props.get("class") in ("castle", "fort", "city_gate")]
+    whole = shapely.convex_hull(shapely.MultiPoint([f.geom.centroid for f in own]))
+    if len(own) < 6 or whole.geom_type != "Polygon" or whole.distance(here) > 40:
+        return None
+    c = shapely.get_coordinates(shapely.minimum_rotated_rectangle(whole))
+    if max(np.hypot(*(c[1] - c[0])), np.hypot(*(c[2] - c[1]))) < 250:  # one sees a small one from its own foot (views.py)
+        return None
+    g = Grid(1500, 256)
+    signs = [q.geom.centroid.coords[0][:2] for q in overture.query("infrastructure", fr, 1200, index, ("viewpoint",))]
+    towers = np.array([f.geom.centroid.coords[0] for f in own])
+    if (got := across(g, dem.terrarium(fr, g), imagery.worldcover(fr, g), whole, towers, np.array(signs, float).reshape(-1, 2), 1 if lat >= 0 else -1)) is None:
+        return None
+    x, z, viewpoint, (tx, tz, y) = got
+    some = [re.split(r" [(/-]|, ", f.name)[0].strip() for f in (*own, *overture.query("place", fr, 450, index)) if f.name and (f.props.get("class") == "castle" or f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) > .6)]
+    some = [n for n in some if WALLED.search(n) and len(n) < 40]
+    name = min(some, key=lambda n: (not n.isascii(), len(n)), default="the stronghold")
+    la, lo = fr.latlon(x, z)
+    return dict(name=name, top=(tx - x, tz - z, y), at=(round(float(la), 6), round(float(lo), 6)), bearing=round(math.degrees(math.atan2(tx - x, z - tz)) % 360, 1), off=round(math.hypot(x, z)), viewpoint=viewpoint, walls=True)
+
+
+def across(g: Grid, h: np.ndarray, cover: np.ndarray | None, whole, towers: np.ndarray, signs: np.ndarray, north: int = 1) -> tuple | None:
+    """x, z of the spot from which the most of its towers stand clear side by side, whether it is one of `signs`, and x, z and metres over the sea of what to look at."""
+    import shapely
+    at = lambda a, x, z: g.sample(a, np.asarray(x, float), np.asarray(z, float))
+    s = np.arange(-g.half + 200, g.half - 200, 35.0)
+    q = np.stack(np.meshgrid(s, s), -1).reshape(-1, 2)
+    q = np.concatenate([signs, q]) if len(signs) else q
+    named = np.arange(len(q)) < len(signs)
+    off = shapely.distance(whole, shapely.points(q))
+    ok = (off > BEFORE[0]) & (off < BEFORE[1]) & (np.abs(q) < g.half - 100).all(1)
+    if cover is not None:
+        ok &= at((cover == 80).astype(np.float32), *q.T) < .1
+    q, named, off = q[ok], named[ok], off[ok]
+    if not len(q):
+        return None
+    y, top = at(h, *q.T) + EYE, at(h, *towers.T) + 18
+    over = np.zeros_like(h)  # what stands on the ground outside the walls
+    if cover is not None:
+        over = np.where(cover == 50, 8, np.where(cover == 10, 11, 0)) * ~shapely.contains_xy(whole.buffer(15), *g.centres())
+    d = np.hypot(q[:, :1] - towers[:, 0], q[:, 1:] - towers[:, 1])
+    up = (top - y[:, None]) / d
+    clear = np.ones(d.shape, bool)
+    for k in np.linspace(.03, .93, 40):
+        x, z = q[:, :1] + k * (towers[:, 0] - q[:, :1]), q[:, 1:] + k * (towers[:, 1] - q[:, 1:])
+        stands = at(h + over * 1.0, x.ravel(), z.ravel()).reshape(d.shape) if k * d.min() > 40 else at(h, x.ravel(), z.ravel()).reshape(d.shape)
+        clear &= (stands - y[:, None]) / (k * d) < up
+    m = np.array(whole.centroid.coords[0])
+    to = np.degrees(np.arctan2(m[0] - q[:, 0], q[:, 1] - m[1]))
+    az = (np.degrees(np.arctan2(towers[:, 0] - q[:, :1], q[:, 1:] - towers[:, 1])) - to[:, None] + 180) % 360 - 180
+    wide = np.quantile(az, .95, 1) - np.quantile(az, .05, 1)
+    v = 2.0 * clear.mean(1) + .9 * np.exp(-((wide - 52) / 22) ** 2) + .7 * named + .3 * np.clip(np.degrees(np.median(up, 1)) / 4, -1, 1)
+    v += .15 * north * (q[:, 1] - m[1]) / np.hypot(*(q - m).T)  # with the sun behind one
+    i = int(v.argmax())
+    if clear[i].mean() < .4:
+        return None
+    seen = towers[clear[i]].mean(0)
+    return float(q[i, 0]), float(q[i, 1]), bool(named[i]), (float(seen[0]), float(seen[1]), float(np.median(top[clear[i]])))
+
+
 def among(g: Grid, h: np.ndarray, wet: np.ndarray) -> tuple[float, float, float] | None:
     """x, z of a spot on the water from which the steepest islands stand about one, and the bearing to look along."""
     off = ndimage.distance_transform_edt(wet) * g.cell
