@@ -607,19 +607,21 @@ def _sights(w, stood: list[tuple], reach: float) -> list[tuple]:
         if above < 1.6 and not (grand or asked):
             continue
         foot, half, some = float(w.height(*c)[0]), math.sqrt(f.geom.area) / 2, []
-        R = shapely.get_coordinates(f.geom.convex_hull)[:, :2]
+        hull = f.geom.convex_hull
+        R = shapely.get_coordinates(hull)[:, :2]
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
             if d < half + .7 * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
-            edge = c - to * min(half, .8 * d)  # (its near side, or its own walls would hide it)
+            deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)
+            edge = c - to * min(max(half, deep), .8 * d)  # (its near side, or its own walls would hide it: Cologne's west front is seventy metres from its middle)
             off = np.array([(R[:, 0] - x), (R[:, 1] - z)]).T
             turn = np.degrees(np.arctan2(to[0] * off[:, 1] - to[1] * off[:, 0], off @ to))
             wide = float(np.ptp(turn))  # degrees from end to end
             side = np.array([-to[1], to[0]]) * min(half, .5 * d)
-            P = np.array([[edge[0] + side[0] * j, foot + low + (h - low) * k, edge[1] + side[1] * j] for j in (0, -.6, .6) for k in (.15, .35, .55, .75, .95)])
+            P = np.array([[edge[0] + side[0] * j, foot + low + (h - low) * k, edge[1] + side[1] * j] for j in (0, -.6, .6) for k in (min(.15, 8 / h), .35, .55, .75, .95)])
             hit = q.sees(P, 2.0).reshape(3, 5)
             seen = float(hit.mean())
             if seen < .6:
