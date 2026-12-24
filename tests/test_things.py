@@ -126,3 +126,16 @@ def test_no_bush_comes_up_through_a_told_floor_but_trees_stay():
     T = np.array([[-5, 0, 1.0, .5], [-5, 3, 9.0, 3], [5, 0, 1.0, .5], [60, 0, 1.0, .5]], np.float32)
     assert build._through_floor(w, T).tolist() == [True, False, False, False]
     assert not build._through_floor(SimpleNamespace(data={}, grids=[g]), T).any()
+
+
+def test_a_lamp_told_by_the_brink_of_a_quay_stands_on_the_quay():
+    from photocopy import touches
+    g = Grid(20, 40)
+    x, z = g.centres()
+    quay = np.where(z > 0, 0.0, -4.0).astype(np.float32)
+    w = SimpleNamespace(grids=[g], height=lambda x, z: g.sample(quay, np.asarray(x, float), np.asarray(z, float)),
+                        data={"lamps": [(0.0, .2, {"sort": "globe"}), (5.0, 6.0, {"sort": "globe"}), (5.0, -9.0, {})]})
+    touches.footed(w)
+    (a, b, how), away, below = w.data["lamps"]
+    assert w.height(a, b) > -.1 and np.hypot(a, b - .2) < 1 and how == {"sort": "globe"}
+    assert away[:2] == (5.0, 6.0) and below[:2] == (5.0, -9.0)

@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, suburb, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, screens, squeeze, stones, suburb, surface, things, touches, trams, trees, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -102,7 +102,7 @@ def growing(w: World, W: Writer, doc: dict) -> None:
         rec["a"] = np.column_stack([np.clip(T[:, 3] * size * 3, 1, 255), np.clip(T[:, 4] * unfold.slim(size, T[:, 3], T[:, 4]) * 20, 1, 255), T[:, 5], rng.integers(0, 256, len(T))]).astype(np.uint8)
         rec["c"][:, :3] = srgb8(T[:, 6:9] * tint.get("trees", 1))
         if T.shape[1] > 9:  # how far a far one stands from the next, metres, and 128 if snow lies under it
-            rec["c"][:, 3] = np.clip(np.rint(T[:, 9]), 0, 127) + 128 * (T[:, 10] > 0)
+            rec["c"][:, 3] = np.where(T[:, 9] == trees.HELD, 127, np.clip(np.rint(T[:, 9]), 0, 126)) + 128 * (T[:, 10] > 0)
         held = w.data.get("library", [])
         if held and T.shape[1] > 11:  # finished trees out of the library; the viewer counts them from 64
             rec["a"][:, 2] = np.where(T[:, 11] >= 0, 64 + T[:, 11], T[:, 5])
@@ -413,6 +413,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
+        if first := screens.seen(w, lit):
+            doc["screens_first"] = first
     if (strung := things.bulbs(w)) is not None:
         doc["bulbs"] = dict(count=len(strung), file=W.bin("bulbs", strung))
     if up := [*flags.flown(w), *things.flags(w)]:

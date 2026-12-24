@@ -18,8 +18,11 @@ const stays = (h: number) => Math.min(1.5, Math.max(0.30, (h / 18) ** 0.75));
 
 export const groves = (sp: Species, kinds: Species[]) => kinds[sp.id].cards >= 1200; // small things need none
 
-export type Records = { grove: Uint8Array; apart: Uint8Array; snow: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
-export const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), apart: new Uint8Array(n), snow: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
+/** what the records say of how far it is to the next, of one that holds on in a wall of rock: it keeps the height it was given */
+const HELD = 127;
+
+export type Records = { grove: Uint8Array; held: Uint8Array; apart: Uint8Array; snow: Uint8Array; n: number; xyz: Float32Array; h: Float32Array; r: Float32Array; kind: Uint8Array; seed: Uint8Array; rgb: Float32Array };
+export const blank = (n: number): Records => ({ n, grove: new Uint8Array(n), held: new Uint8Array(n), apart: new Uint8Array(n), snow: new Uint8Array(n), xyz: new Float32Array(n * 3), h: new Float32Array(n), r: new Float32Array(n), kind: new Uint8Array(n), seed: new Uint8Array(n), rgb: new Float32Array(n * 3) });
 
 function read(raw: ArrayBuffer, n: number, kinds: Species[]): Records {
   const f = new Float32Array(raw), b = new Uint8Array(raw), t = blank(n);
@@ -32,6 +35,7 @@ function read(raw: ArrayBuffer, n: number, kinds: Species[]): Records {
     t.kind[i] = kinds[b[o + 14]] ? b[o + 14] : 0;
     t.seed[i] = b[o + 15];
     t.apart[i] = b[o + 19] & 127;
+    if (t.apart[i] === HELD) { t.apart[i] = 0; t.held[i] = 1; }
     t.snow[i] = b[o + 19] >> 7;
   }
   return t;
@@ -48,7 +52,7 @@ const bin = (x: number, z: number, s: number) => ((Math.imul(Math.floor(x / s), 
  */
 function part(t: Records, most: number, kinds: Species[]): Records {
   const S = 45, crown = (i: number) => t.h[i] * (kinds[t.kind[i]].r / kinds[t.kind[i]].h);
-  const patch = (i: number) => t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
+  const patch = (i: number) => t.held[i] ? 0 : t.apart[i] || (t.r[i] > 2.2 * crown(i) ? t.r[i] * 1.77 : 0); // a world made before records said so
   let few = 5, sum = 0;
   const inGroves = (i: number, p: number) => groves(kinds[t.kind[i]], kinds) && p * 0.72 > crown(i) * stand(kinds[t.kind[i]]).wide * 0.72
     && p * 0.72 < t.h[i] * 0.8 * Math.sqrt(few); // (a picture of a grove laid out far wider than its trees are tall is a dark dash on the slope: young ones stand singly)
@@ -63,7 +67,7 @@ function part(t: Records, most: number, kinds: Species[]): Records {
   for (let i = 0; i < t.n; i++) { const b = bin(t.xyz[i * 3], t.xyz[i * 3 + 2], S); next[i] = head[b]; head[b] = i; }
   let o = 0;
   const put = (x: number, y: number, z: number, h: number, rr: number, kind: number, seed: number, from: number, grove = 0) => {
-    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove; out.snow[o] = t.snow[from];
+    out.xyz[o * 3] = x; out.xyz[o * 3 + 1] = y; out.xyz[o * 3 + 2] = z; out.h[o] = h; out.r[o] = rr; out.kind[o] = kind; out.seed[o] = seed; out.grove[o] = grove; out.snow[o] = t.snow[from]; out.held[o] = grove ? 0 : t.held[from];
     for (let c = 0; c < 3; c++) out.rgb[o * 3 + c] = t.rgb[from * 3 + c];
     o++;
   };
@@ -134,6 +138,15 @@ function tiles(t: Records): { order: Uint32Array; starts: number[] } {
 }
 
 
+/**
+ * A palm grows its whole head first and then only a longer stem. So a low one is no small copy of a tall one: it is as big as its crown says, and
+ * what its stem is too long by stands under the ground. How tall it is drawn, how wide, and how deep its foot lies.
+ */
+export function rooted(sp: Species, h: number, r: number): [h: number, r: number, deep: number] {
+  const s = Math.max(Math.min(1.25, Math.max(0.78, r / sp.r)), Math.min(1.15, h / sp.h)), full = sp.h * s;
+  return [Math.max(h, full), sp.r * s, Math.max(0, full - h)];
+}
+
 export interface FieldAsk {
   /** the survey's records and how many there are, or trees set out by hand */
   from: { raw: ArrayBuffer; n: number } | Records;
@@ -144,10 +157,10 @@ export interface FieldAsk {
   /** the season at every 40 m of height, from 4 km under the origin */
   when: ReturnType<typeof season>[];
 }
-export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facing: Float32Array; present: number[]; tiles: Float32Array; bounds: Float32Array } {
+export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facing: Float32Array; present: number[]; tiles: Float32Array; bounds: Float32Array; sunk: Float32Array; held: Uint8Array } {
   const { from, kinds, sorts, when } = ask;
   const rec = 'raw' in from ? part(read(from.raw, from.n, kinds), ask.most, kinds) : from;
-  const n = rec.n, rows = Math.ceil(n / PER), d = new Float32Array(PER * 3 * rows * 4), f = new Float32Array(n * 3);
+  const n = rec.n, rows = Math.ceil(n / PER), d = new Float32Array(PER * 3 * rows * 4), f = new Float32Array(n * 3), sunk = new Float32Array(n), held = new Uint8Array(n);
   const seen = new Uint8Array(256);
   for (let i = 0; i < n; i++) seen[rec.kind[i]] = 1;
   const present = kinds.filter((s) => seen[s.id]).map((s) => s.id);
@@ -156,8 +169,8 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
   const { crowd, lone } = crowding(rec), rnd = mulberry(5), usual = [0.050, 0.072, 0.024];
   const { order, starts } = tiles(rec);
   for (let j = 0; j < n; j++) {
-    const i = order[j], k = j * 12, sp = sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.42) * 0.20, h = rec.h[i] * (0.97 + 0.06 * rnd()), r = rec.r[i], now = when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
-    d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1]; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
+    const i = order[j], k = j * 12, sp = sorts[rec.kind[i]], s = rec.seed[i], light = 0.76 + 0.52 * rnd(), warm = (rnd() - 0.42) * 0.20, told = rec.h[i] * (0.97 + 0.06 * rnd()), [h, r, low] = sp.headed && !rec.grove[i] ? rooted(sp, told, rec.r[i]) : [told, rec.r[i], 0], now = when[Math.min(199, Math.max(0, Math.round(rec.xyz[i * 3 + 1] / 40) + 100))];
+    d[k] = rec.xyz[i * 3]; d[k + 1] = rec.xyz[i * 3 + 1] - low; sunk[j] = low; d[k + 2] = rec.xyz[i * 3 + 2]; d[k + 3] = h;
     d[k + 4] = rnd() < 0.5 ? -r : r; d[k + 5] = slot[sp.id] * ROWS + (rec.grove[i] ? VARS : 0) + (rec.grove[i] ? 0 : 1) * Math.min(VARS - 1, Math.max(0, Math.floor((lone[i] * 1.5 + ((s / 255) - 0.5) * 1.1) * VARS))); d[k + 6] = rnd(); d[k + 7] = rnd() * 6.283 + (rec.snow[i] ? SNOWED : 0);
     // half its kind's own green, half what the satellite saw there
     const grey = (sp.leaf[0] + sp.leaf[1] * 2 + sp.leaf[2]) / 4;
@@ -173,6 +186,7 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
     const young = !bare && now.fresh > 0 && sp.turns ? now.fresh * (0.35 + 0.65 * rnd()) : 0;
     if (young) for (let c = 0; c < 3; c++) d[k + 8 + c] *= 1 + young * [0.45, 0.48, 0.12][c];
     d[k + 11] = rec.grove[i] ? 0.8 : crowd[i];
+    held[j] = rec.held[i];
     f[j * 3] = sp.cards; f[j * 3 + 1] = size(h, r); f[j * 3 + 2] = stays(h);
   }
   starts.push(n);
@@ -183,5 +197,5 @@ export function treeField(ask: FieldAsk): { n: number; data: Float32Array; facin
     squares.set([starts[q], starts[q + 1], (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 8], q * 6);
     bounds.set([lo[0] - 8, lo[2] - 8, hi[0] + 8, hi[2] + 8, hi[1] + 1], q * 5);
   }
-  return { n, data: d, facing: f, present, tiles: squares, bounds };
+  return { n, data: d, facing: f, present, tiles: squares, bounds, sunk, held };
 }

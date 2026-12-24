@@ -59,3 +59,10 @@ def test_a_real_onion_stays_one():
 def test_a_town_called_burg_is_no_castle():
     assert castles._called("Wartburg", "DE") and castles._called("Burg Eltz", "DE") and castles._called("Château de Chenonceau", "FR")
     assert not castles._called("Hamburg Dungeon", "DE") and not castles._called("Gettysburg Museum", "US") and not castles._called("Hamburger Kunsthalle", "DE")
+
+
+def test_what_stands_alone_within_a_castle_is_of_the_castle():
+    raw = [({"id": "hall", "height": 12.0}, shapely.box(-15, -10, 15, 10), True), ({"id": "barracks", "height": 14.0, "subtype": "entertainment"}, shapely.box(60, 0, 100, 25), True),
+           ({"id": "house", "height": 9.0}, shapely.box(60, 60, 70, 70), True)]
+    assert castles.mark(_world("Edinburgh Castle", "castle"), raw) == 2 and not raw[2][0].get("castle")
+    assert castles.mark(_world("Edinburgh Castle"), raw[1:]) == 0  # (a sight by that name, with no tower)

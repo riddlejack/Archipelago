@@ -1144,6 +1144,57 @@
    ],
    "for": []
   },
+  "borassus-flabellifer": {
+   "name": "sugar palm",
+   "latin": "Borassus flabellifer",
+   "kind": "tree",
+   "look": "palm",
+   "h": 21,
+   "r": 2.75,
+   "sprays": 98,
+   "leaf": [
+    0.1265,
+    0.2008,
+    0.0503
+   ],
+   "twig": [
+    0.2329,
+    0.2281,
+    0.081
+   ],
+   "gloss": 0.4,
+   "through": 0.5,
+   "base": 0.757,
+   "dry": true,
+   "bark": [
+    [
+     0.1221,
+     0.107,
+     0.0953
+    ],
+    [
+     0.0222,
+     0.0176,
+     0.0152
+    ]
+   ],
+   "scan": "palm_ringed",
+   "flute": 0.004,
+   "under": [
+    1.18,
+    1.12,
+    1.35
+   ],
+   "skin": 0,
+   "size": 437817,
+   "cover": 0.293,
+   "for": [
+    "Borassus *",
+    "Corypha *",
+    "Hyphaene *",
+    "Bismarckia *"
+   ]
+  },
   "bursera-simaruba": {
    "name": "gumbo-limbo",
    "latin": "Bursera simaruba",

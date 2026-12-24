@@ -2,6 +2,7 @@
 // closed to cars and have a shop behind every door. How busy the other pavements are, the viewer works out from the street itself.
 import type { CrushDoc } from '../crush';
 import type { Plot, Shape } from './plot';
+import { windowed } from './trade-words';
 
 /** The index's list of famous crowds: name, places (one, or a street's two ends) as lat, lon, metres round it, walking, standing, which clock, a crossing where all go at once. */
 export type Famous = [string, number[], number, number, number, string, number[]?][];
@@ -26,7 +27,7 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
     out.push({ name, at: p, r, walk, stand, hours: known.clocks[clock], ...(cross ? { scramble: at(cross) as [number, number] } : {}) });
   }
   // ---- streets of shops: the more doors, the more people
-  const shops = (plot.map.place ?? []).map((s) => s.p[0]), runs: { c: CrushDoc; n: number }[] = [], untold = plot.old && shops.length < 25; // (in China hardly a shop is on the map)
+  const shops = (plot.map.place ?? []).filter(windowed).map((s) => s.p[0]), runs: { c: CrushDoc; n: number }[] = [], untold = plot.old && shops.length < 25; // (in China hardly a shop is on the map)
   // (and in most of those hardly a stall is: there every fourth house keeps one)
   const bustle = plot.living === 'city' && BUSTLE.test(plot.kit.cc), few = bustle && shops.length < 400 ? (plot.map.building ?? []).filter((s) => s.kind === 3 && Math.max(Math.abs(s.p[0][0]), Math.abs(s.p[0][1])) < HALF).map((s) => s.p[0]) : [];
   const street = (s: Shape): boolean => s.kind === 2 && ((bustle && LANE.test(String(s.props.class))) || s.props.class === 'pedestrian' || (plot.old && s.props.class === 'living_street')), main = (s: Shape): boolean => s.kind === 2 && !street(s) && MAIN.test(String(s.props.class));
@@ -44,8 +45,9 @@ export function crowds(plot: Plot, known: Crowds | undefined): CrushDoc[] {
       const thick = Math.max((n * RUN) / Math.max(L, RUN * 0.6), untold && s.props.class === 'pedestrian' ? 9 : 0);
       if (thick < (main(s) ? MANY : FEW) || out.some((c) => c.at.length === 2 && Math.hypot(c.at[0] - (a[0] + a[2]) / 2, c.at[1] - (a[1] + a[3]) / 2) < c.r)) continue;
       // (some four hundred an hour past six doors, two thousand past thirty)
-      const walk = Math.min(2400, 45 * thick ** 1.12) / 3600 / 1.15;
-      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(3), stand: +Math.min(0.045, 0.012 + thick * 0.0012).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
+      // (and where life is lived in the street two and three times that: a bazaar of Delhi's is full from wall to wall)
+      const full = bustle ? 2.4 : 1, walk = (full * Math.min(2400, 45 * thick ** 1.12)) / 3600 / 1.15;
+      runs.push({ n: thick * Math.min(L, 160), c: { name: String(s.props['@name'] ?? 'the street'), at: a.map((v) => +v.toFixed(1)), r: 9, walk: +walk.toFixed(3), stand: +(full * Math.min(0.045, 0.012 + thick * 0.0012)).toFixed(3), hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) } });
     }
   }
   return [...out, ...runs.sort((a, b) => b.n - a.n).slice(0, Math.max(0, MOST - out.length)).map((q) => q.c)];

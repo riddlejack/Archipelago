@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { packed } from './load';
 import { BOARDS } from './vehicle-names';
+import { bytes, json } from './ask';
 
 /** What a surface can be; the list in library/make/vehicles_mats.py, in its order. */
 export const MATS = ('paint paint2 gloss plastic rubber chrome alloy gap trim liner seat glass tinted lens reflector beam drl tail tail_lit amber reverse '
@@ -37,9 +38,7 @@ export class Kit {
   private constructor(readonly index: Record<string, Design & { wheel?: boolean }>, private readonly base: string) {}
 
   static async open(base = 'vehicles/'): Promise<Kit> {
-    const r = await fetch(packed[`${base}index.json`] ?? `${base}index.json`);
-    if (!r.ok) throw new Error(`no vehicles: ${r.status}`);
-    return new Kit(await r.json(), base);
+    return new Kit(await json(packed[`${base}index.json`] ?? `${base}index.json`), base);
   }
 
   /** `other` puts what a car has one of on the other side: it is driven on the left. */
@@ -50,8 +49,7 @@ export class Kit {
   }
 
   private async read(name: string, other: boolean): Promise<Model> {
-    const r = await fetch(packed[`${this.base}${name}.bin`] ?? `${this.base}${name}.bin`);
-    let b = await r.arrayBuffer();
+    let b = await bytes(packed[`${this.base}${name}.bin`] ?? `${this.base}${name}.bin`);
     // some servers unpack it on the way
     if (new Uint8Array(b, 0, 2)[0] === 0x1f && new Uint8Array(b, 0, 2)[1] === 0x8b) b = await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const n = new DataView(b).getUint32(0, true), info = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))) as Design & { blocks: Block[]; unit: number };

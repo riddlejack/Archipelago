@@ -510,3 +510,27 @@ def test_a_wall_beside_told_paving_is_of_its_stone_and_dressed():
     w = SimpleNamespace(data={"grounds": [{"geom": shapely.box(0, 0, 10, 10), "colour": "#83604f", "laid": "stone"}, {"geom": shapely.box(0, 20, 10, 30), "colour": "#448844", "laid": "grass"}]})
     assert embank.dressed_as(w, shapely.LineString([(0, 18), (10, 18)])) == {"stone": "#83604f", "dressed": True}
     assert embank.dressed_as(w, shapely.LineString([(0, 80), (10, 80)])) == {}
+
+
+def test_close_by_the_ground_is_level_out_to_a_wall_that_runs_aslant():
+    """The metre grid ends its level a little further in here and there: a walk sagged by a foot along its whole quay."""
+    from photocopy import close
+    w = quay(2.0)
+    g, slant = w.grids[0], .05
+    x, z = g.centres()
+    x = x + slant * z
+    w.ground[0] = np.interp(abs(x), [29, 31], [-6, 0]).astype(np.float32)
+    wet = abs(x) < 29
+    w.data |= {"survey": w.ground[0].copy(), "wet": {0: wet}, "water_wet": [wet]}
+    embank.lay(w)
+    fine = Grid(64, 512)
+    w.data["close"] = dict(grid=fine, more=np.zeros((512, 512), np.float32), spots=[])
+    embank.sharp(w)
+    seen = lambda x, z: w.height(x, z) + close.more(w, x, z)
+    lines = [shapely.LineString(line) for line, *_ in w.data["embanked"]]
+    z = np.linspace(-45, 45, 400)
+    for off in np.arange(.4, 4, .1):
+        x = 30 + off - slant * z
+        inland = np.min([shapely.distance(q, shapely.points(x, z)) for q in lines], axis=0)
+        on = np.array([any(q.dwithin(p, 6) for q in lines) for p in shapely.points(x, z)]) & (inland > .45) & (x + slant * z > 30.9)
+        assert not on.any() or np.abs(seen(x, z)[on]).max() < .12

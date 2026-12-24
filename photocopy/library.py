@@ -295,16 +295,18 @@ def grown(T: np.ndarray, cast: np.ndarray, held: list[str], near: np.ndarray, rn
     """The near trees (rows of x, z, height, crown radius) as wide as their species grow, for a slender one pulled wide is another
     tree. Where one leaves much of the measured crown open, a few of its kind share it. The rows, and which old row each comes from."""
     T, own = np.array(T, np.float32), np.array([_slim(k) for k in held] + [1.0])[cast]
+    full = np.array([assets()[k]["r"] if assets()[k]["look"] == "palm" else 0 for k in held] + [0.0])[cast]  # a palm has its whole head before it has a stem
+    usual = lambda k, h: np.where(full[k] > 0, full[k], h * own[k])
     i = np.nonzero(near & (cast >= 0))[0]
     if not len(i):
         return T, np.arange(len(T))
-    wide = T[i, 3] / (T[i, 2] * own[i])
+    wide = T[i, 3] / usual(i, T[i, 2])
     n = np.where(T[i, 2] > 5, np.clip(np.rint((wide / 1.15) ** 2), 1, 4), 1).astype(int)
     j = np.repeat(i, n - 1)
     a, q = rng.random(len(j)) * 2 * np.pi, T[j, 3] * np.sqrt(rng.uniform(.25, 1, len(j)))
     h = T[j, 2] * rng.uniform(.68, 1, len(j))
-    more = np.column_stack([T[j, 0] + np.cos(a) * q, T[j, 1] + np.sin(a) * q, h, h * own[j] * rng.uniform(.9, 1.2, len(j))])
-    T[i, 3] = T[i, 2] * own[i] * np.clip(wide, .74, 1.25)
+    more = np.column_stack([T[j, 0] + np.cos(a) * q, T[j, 1] + np.sin(a) * q, h, usual(j, h) * rng.uniform(.9, 1.2, len(j))])
+    T[i, 3] = usual(i, T[i, 2]) * np.clip(wide, .74, 1.25)
     return np.vstack([T, more]).astype(np.float32), np.concatenate([np.arange(len(T)), j])
 
 

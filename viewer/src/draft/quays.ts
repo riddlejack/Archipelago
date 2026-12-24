@@ -8,7 +8,7 @@ import { fill } from './roads-field';
 /** One face, its corners in order; what it is made of, its colour and the height of its courses as bridges.ts reads them; for what is round, which way each corner looks. */
 export type Quad = (p: number[][], water: number, stuff?: number, tone?: number[], size?: number, nor?: number[][]) => void;
 
-const STONE = 1, CONCRETE = 2, BRICK = 9;
+const STONE = 1, CONCRETE = 2, METAL = 5, BRICK = 9;
 /** What such walls and their copings are built of, as photocopy/embank.py has it. */
 const BUILT: [RegExp, string, string, number][] = [
   [/^(FR|MC)$/, '#b3ab9c', '#c2bbad', STONE], [/^(IT|SM|VA|MT)$/, '#a5937a', '#c9c1b2', STONE], [/^(ES|PT)$/, '#b3a58a', '#c4baa6', STONE], [/^(GB|IE)$/, '#8d8a83', '#a9a59c', STONE], [/^(NL|BE)$/, '#7a4b3c', '#a7a39a', BRICK],
@@ -220,10 +220,10 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
         if (!needs(i) || !needs(j)) { since = 9; continue; }
         for (const side of [-1, 1]) for (const y of [0.42, 0.8]) {
           look = [w.n[i][0] * side, 0, w.n[i][1] * side];
-          quad([at(i, t + side * w2, stand(i) + y - w2), at(i, t + side * w2, stand(i) + y + w2), at(j, t + side * w2, stand(j) + y + w2), at(j, t + side * w2, stand(j) + y - w2)], -99, STONE, hue, 0);
+          quad([at(i, t + side * w2, stand(i) + y - w2), at(i, t + side * w2, stand(i) + y + w2), at(j, t + side * w2, stand(j) + y + w2), at(j, t + side * w2, stand(j) + y - w2)], -99, METAL, hue, 0);
         }
         look = [0, 1, 0];
-        quad([at(i, t - w2, stand(i) + 0.8 + w2), at(i, t + w2, stand(i) + 0.8 + w2), at(j, t + w2, stand(j) + 0.8 + w2), at(j, t - w2, stand(j) + 0.8 + w2)], -99, STONE, hue, 0);
+        quad([at(i, t - w2, stand(i) + 0.8 + w2), at(i, t + w2, stand(i) + 0.8 + w2), at(j, t + w2, stand(j) + 0.8 + w2), at(j, t - w2, stand(j) + 0.8 + w2)], -99, METAL, hue, 0);
         since += long;
         if (since < 1.9) continue;
         since = 0;
@@ -231,7 +231,7 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
         for (const [ex, ez] of [[u[0], u[1]], [-u[0], -u[1]], [-u[1], u[0]], [u[1], -u[0]]]) {
           const b = 0.03, p = (q: number, h: number): number[] => [cx + ex * b - ez * b * q, y + h, cz + ez * b + ex * b * q];
           look = [ex, 0, ez];
-          quad([p(-1, 0), p(-1, 0.84), p(1, 0.84), p(1, 0)], -99, STONE, hue, 0);
+          quad([p(-1, 0), p(-1, 0.84), p(1, 0.84), p(1, 0)], -99, METAL, hue, 0);
         }
       }
     }

@@ -201,7 +201,7 @@ export class Street {
       const home = byHour([1, 1, 1, 1, 1, 1, 0.95, 0.88, 0.8, 0.8, 0.82, 0.85, 0.85, 0.85, 0.85, 0.85, 0.85, 0.88, 0.92, 0.95, 1, 1, 1, 1], hour), standing: CarAt[] = [];
       slots.forEach((p, i) => {
         if (bikes.has(i)) return;
-        if (p.luck > fullness(roads, home, plan.density(p.x, p.z))) return;
+        if (p.luck > Math.max(fullness(roads, home, plan.density(p.x, p.z)), p.road.trade * (hour > 8 && hour < 20 ? 1 : 0.5))) return;
         // `steer` and `roll` are for whoever draws them: wheels turned to the kerb on a hill, and two of them up on a pavement
         const c: CarAt = { x: p.x, y: 0, z: p.z, yaw: p.yaw, pitch: 0, kind: p.kind as CarKind, colour: p.colour, seed: p.seed, lights: 0, brake: 0, speed: 0, steer: p.steer };
         s.settle(c);
@@ -241,7 +241,7 @@ export class Street {
     await breath();
     const trunks: [number, number][] = [], low: [number, number, number][] = [], ring = doc.rings[0];
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) {
-      const [x, , z, h, crown] = trees.data.subarray(i, i + 5);
+      const [x, , z, full, crown] = trees.data.subarray(i, i + 5), h = full - trees.sunk[i / 12];
       if (Math.abs(x - ring.cx) >= ring.half || Math.abs(z - ring.cz) >= ring.half) continue;
       if (h > 1.5) trunks.push([x, z]);
       // nobody stands in a bush, or with their head in a low tree
