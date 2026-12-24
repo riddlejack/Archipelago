@@ -2,7 +2,8 @@
 
 NOAA's GEFS-Aerosols follows them round the whole Earth and has been kept in the open since September 2020: how much of blue, green
 and red light the whole depth of haze takes, how much of that is only sent on another way, how much of it is desert dust, and what
-weighs in the air one breathes. For an older photo the same days of later years stand in, by what is usual among them."""
+weighs in the air one breathes. For an older photo the same days of later years stand in, by what is usual among them, made as much
+hazier or clearer as the smoke of that region's chimneys was then."""
 
 from __future__ import annotations
 
@@ -18,6 +19,14 @@ STORE = "https://noaa-gefs-pds.s3.amazonaws.com"
 CREDIT = ("Haze, dust and smoke: GEFS-Aerosols, NOAA National Centers for Environmental Prediction (public domain)", "https://registry.opendata.aws/noaa-gefs/")
 SINCE = datetime(2020, 10, 1, tzinfo=timezone.utc)
 YEARS = 5  # as many are asked when the hour itself was not kept
+
+# What the great regions sent up in some years, in millions of tons of sulphur dioxide with ammonia reckoned in: Stevens and others 2017,
+# "MACv2-SP", Geoscientific Model Development 10, table 6. The middle of each lies at so many degrees north and east.
+SMOKE_YEARS = (1850, 1900, 1950, 1980, 2005, 2014)
+SMOKE = {(49.4, 20.6): (1, 8.95, 18.26, 56.80, 16.41, 11.35), (40.1, -82.5): (.5, 7.65, 24.09, 29.32, 17.45, 7.39),
+         (30.0, 114.0): (.1, .17, 1.69, 14.72, 37.36, 34.89), (23.3, 88.0): (.1, .18, 1.57, 9.18, 17.17, 22.89)}
+MADE = .6  # as much of the haze over the middle of such a region is people's doing today; the rest is as old as the wind
+REACH = 1500.0  # km from there, and it is down to six tenths of that
 
 # what is read, by the words that name it in the file's own index
 FIELDS = dict(
@@ -40,7 +49,24 @@ def at(lat: float, lon: float, t: datetime, damp: float | None = None) -> tuple[
     got = [f for f in net.many(lambda d: _try(lat, lon, d), [d for d in days if SINCE <= d <= last]) if f]
     if not got:
         raise net.Unavailable("no record of the haze")
-    return _air({k: float(np.median([f[k] for f in got])) for k in got[0]}, damp), False
+    usual, more = {k: float(np.median([f[k] for f in got])) for k in got[0]}, then(lat, lon, t.year + t.timetuple().tm_yday / 366)
+    dust = min(max(usual["dust"] / max(usual["green"], 1e-4), 0), 1)
+    # dust and coarse grains blew about then as now
+    for k in ("blue", "green", "red", "sent"):
+        usual[k] *= 1 + (more - 1) * (1 - dust)
+    usual["all"], usual["fine"] = usual["all"] + usual["fine"] * (more - 1), usual["fine"] * more
+    return _air(usual, damp), False
+
+
+def then(lat: float, lon: float, year: float) -> float:
+    """How many times as much fine haze hung there in that year as does now."""
+    more = 1.0
+    for (y, x), sent in SMOKE.items():
+        a, b, c = math.radians(lat), math.radians(y), math.radians(lon - x)
+        far = 6371 * math.acos(min(max(math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(c), -1), 1))
+        if far < 3 * REACH:
+            more += MADE * math.exp(-.5 * (far / REACH) ** 2) * (float(np.interp(year, SMOKE_YEARS, sent)) / sent[-1] - 1)
+    return max(more, .3)
 
 
 def _on(t: datetime, year: int) -> datetime:
