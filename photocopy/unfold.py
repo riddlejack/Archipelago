@@ -732,18 +732,16 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         guess = whole + (round_ - whole) * trust
         fair &= plain & (top * T[:, 3] > 4.5)  # (lower than that was brush along the water, which says nothing of a wood)
         if fair.sum() > 30:
-            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 60 if fair.sum() >= 60 else 30)
+            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], min(100, int(fair.sum())))
             k = np.exp(-(near / 260) ** 2) + 1e-3
-            v = top[fair][n]  # how tall a wood looks is up to its taller ones: nine in ten stand no higher
-            order = np.argsort(v, 1)
-            v, k = np.take_along_axis(v, order, 1), np.take_along_axis(k, order, 1)
-            guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .9 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
+            # A tree puts on metres, not shares: what those by the river have grown since is what the others have, so that an old wood was a wood then too
+            grew = ((1 - top) * T[:, 3])[fair][n]
+            order = np.argsort(grew, 1)
+            grew, k = np.take_along_axis(grew, order, 1), np.take_along_axis(k, order, 1)
+            grew = np.take_along_axis(grew, (np.cumsum(k, 1) >= .5 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0] * (.7 + .6 * np.random.default_rng(3).random(len(T)))
+            guess = np.clip(1 - grew / np.maximum(T[:, 3], 1), .25, 1)
         # One that is told but has no river behind it was only no taller than what is seen over it, and that may be a hill: the wood says how tall.
-        top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .3) * np.where(told, 1.15, 1)))
-        if fair.sum() > 30:  # and those about them were of the same ages, a few as tall as the tallest
-            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], min(100, int(fair.sum())))  # (many, for the youngest of a wood stand next to the water, and those are the ones told)
-            most = np.quantile((top * T[:, 3])[fair][n], .9, axis=1) * (.45 + .6 * np.random.default_rng(3).random(len(T)))
-            top = np.where(plain & told | (near[:, 9] > 400), top, np.minimum(top, most / np.maximum(T[:, 3], 1)))
+        top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .25) * np.where(told, 1.15, 1)))
     share[far] = np.clip(top, 0, 1)
     if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
         px, d = c.project(T[:, :3] + np.array([[0, 1, 0]]) * .35 * T[:, 3:4])
@@ -761,7 +759,7 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
         # streaks by themselves on it are a clump of young ones.
         wide = np.where(on, cv2.GaussianBlur(pic, (0, 0), w / 28)[y, x], 1)
         young = (3 + 3 * luck) / np.maximum(T[:, 3], 1)
-        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1) * np.clip(.4 + (wide - .45) * 2, 0, 1)))  # (the looser a wood, the younger)
+        share[far] = np.where(thick < .35, 0, np.where(wide < .45, np.maximum(np.minimum(share[far], young), .23), share[far] * np.clip(.4 + thick, 0, 1) * np.clip(.5 + (wide - .42) * 4, 0, 1)))  # (the looser a wood, the younger)
         share[far] = np.minimum(share[far], 1)
     none = share < .22
     none[far] |= bare
@@ -864,10 +862,13 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
     land = ~cv2.morphologyEx(seen.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8)).astype(bool)
     top = np.where(land.all(0), 0, H - np.argmin(land[::-1], 0))  # the uppermost row of what joins on to the lower edge
     top[top < .7 * H] = H + 1  # (there it goes on up the bank, and other things tell)
-    rng, g = np.random.default_rng(29), np.arange(-reach, reach, 4.0)
+    rng, step = np.random.default_rng(29), 1.7
+    g = np.arange(-reach, reach, step)
     x, z = (v.ravel() for v in np.meshgrid(g, g))
-    x, z = c.x + x + rng.uniform(-1.6, 1.6, len(x)), c.z + z + rng.uniform(-1.6, 1.6, len(z))
-    y = np.asarray(world.height(x, z, "ground"))
+    x, z = c.x + x + rng.uniform(-.4, .4, len(x)) * step, c.z + z + rng.uniform(-.4, .4, len(z)) * step
+    near = np.hypot(x - c.x, z - c.z) < reach
+    y = np.asarray(world.height(x[near], z[near], "ground"))
+    x, z = x[near], z[near]
     px, d = c.project(np.column_stack([x, y, z]))
     on = (d > 40) & (d < reach) & (px[:, 0] >= 0) & (px[:, 0] < W) & (px[:, 1] > .7 * H) & (px[:, 1] < 1.3 * H)
     x, y, z, px, d = x[on], y[on], z[on], px[on], d[on]
@@ -888,17 +889,36 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
     if not len(x):
         return none
     q = px[:, 0].astype(int)
-    ok = top[q] < edge[part] - .01 * H
-    tall = (px[:, 1] - top[q]) * d / c.f * rng.uniform(.7, 1.0, len(x))
-    ok &= (tall > 2) & (tall < 16) & (cKDTree(trees[:, [0, 2]]).query(np.column_stack([x, z]))[0] > .22 * tall)
-    x, y, z, tall = x[ok], y[ok], z[ok], tall[ok]
-    if not len(x):
-        return none
-    near, n = cKDTree(leafy[:, [0, 2]]).query(np.column_stack([x, z]), min(30, len(leafy)))
-    new = leafy[n[np.arange(len(x)), rng.integers(0, n.shape[1], len(x))]].copy()
-    new[:, 4] = np.clip(new[:, 4] * tall / new[:, 3], .2 * tall, .5 + .28 * tall)  # by themselves on a bank, so broad
-    new[:, 0], new[:, 1], new[:, 2], new[:, 3] = x, y, z, tall
-    return new
+    bare = np.full(40, np.inf)  # the line the bank would draw with nothing on it, to within a step
+    np.minimum.at(bare, part, px[:, 1])
+    up = px[:, 1] - top[q]  # pixels from its foot to the line
+    tall = up * d / c.f * rng.uniform(.7, 1.0, len(x))
+    old = cKDTree(trees[:, [0, 2]]).query(np.column_stack([x, z]))[0]
+    tree = (top[q] < edge[part] - .01 * H) & (tall > 2.5) & (tall < 16) & (old > .22 * tall) & (rng.random(len(x)) < (step / 4) ** 2)
+    # between them the bank is dark with brush up to the line, down to the water
+    brush = ~tree & ((bare[part] - top[q]) * d / c.f > .4 + 1.8 * step * (c.y - y) / d) & (tall > .8) & (old > .8) & (rng.random(len(x)) < .5)
+    # a conifer draws a spike on the water, a cottonwood or a juniper a dome
+    aside = np.maximum(.15 * up, 1).astype(int)
+    fall = (top[np.clip(q - aside, 0, W - 1)] + top[np.clip(q + aside, 0, W - 1)]) / 2 - top[q]
+    spire = fall > .25 * up
+    needled = np.zeros(len(leafy), bool)
+    if trees.shape[1] > 11 and (held := world.data.get("library")):
+        from . import needles
+        dark = needles.of(held)
+        needled = (leafy[:, 11] >= 0) & dark[np.clip(leafy[:, 11], 0, len(held) - 1).astype(int)]
+    out = []
+    for m, of_, wide in ((tree & spire, leafy[needled], .17), (tree & ~spire, leafy[~needled], .36), (brush, leafy[~needled], .6)):
+        if not m.any():
+            continue
+        of_ = of_ if len(of_) >= 10 else leafy
+        at = np.column_stack([x, z])[m]
+        n = cKDTree(of_[:, [0, 2]]).query(at, min(30, len(of_)))[1]
+        new = of_[n[np.arange(len(at)), rng.integers(0, n.shape[1], len(at))]].copy()
+        new[:, 0], new[:, 1], new[:, 2] = x[m], y[m], z[m]
+        new[:, 3] = tall[m] if wide < .5 else np.minimum(tall[m], rng.uniform(.8, 2.8, len(at)))
+        new[:, 4] = new[:, 3] * wide * rng.uniform(.8, 1.25, len(at))
+        out.append(new)
+    return np.concatenate(out) if out else none
 
 
 def in_the_way(u: dict, world, reach: float = 90.0) -> np.ndarray | None:
