@@ -176,6 +176,7 @@ export class App {
     sendOnce(this.renderer);
     layerByLayer(this.renderer);
     this.follows = followers(this.renderer);
+    (globalThis as { __card?: { meet?(a: App): void } }).__card?.meet?.(this); // (somebody who wants to know what keeps the page busy: tools/mac/run.mjs)
     slim(this.renderer);
     sparing(this.renderer);
     sentAfter((this.renderer.backend as unknown as { device?: unknown }).device);

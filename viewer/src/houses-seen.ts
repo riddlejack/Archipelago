@@ -4,7 +4,8 @@
 // when a large square is drawn, only the stretches are asked for whose box is in the view of whoever looks; and for the eye's own view, not
 // those the land and the nearer houses hide (horizon.ts). It is still one draw for the page: the material and the lists are set once.
 //
-// It is chosen for each camera when it draws, so the water's mirror and the street's (probe.ts) each get their own.
+// It is chosen for each camera when it draws, so the water's mirror and the street's (probe.ts) each get their own, and so does each of the sun's near
+// maps: there the stretches once were meshes of their own, 1,750 in Soho, which three.js looked over six times in every frame to find the hundred in view.
 //
 // Switch: ?houses=whole draws the squares whole.
 import * as THREE from 'three/webgpu';
@@ -32,7 +33,7 @@ export function onlySeen(renderer: THREE.WebGPURenderer, hidden: (c: THREE.Camer
   const backend = renderer.backend as unknown as { draw(ro: Drawn, info: unknown): void }, draw = backend.draw.bind(backend), starts: number[] = [], counts: number[] = [];
   backend.draw = (ro, info) => {
     const o = ro.object, parts = known.get(o), c = ro.camera as THREE.PerspectiveCamera;
-    if (!parts || houses.whole || ro.group || !c.isPerspectiveCamera) return draw(ro, info);
+    if (!parts || houses.whole || ro.group || !(c.isPerspectiveCamera || (c as unknown as THREE.OrthographicCamera).isOrthographicCamera)) return draw(ro, info);
     view.setFromProjectionMatrix(clip.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse), c.coordinateSystem, c.reversedDepth);
     const land = hidden(c);
     let n = 0, end = -Infinity;
