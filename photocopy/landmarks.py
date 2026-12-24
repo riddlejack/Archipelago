@@ -330,6 +330,7 @@ def things(w, raw) -> list[Thing]:
     roads = shapely.STRtree(roads) if roads else None
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
     runs = [r for u in [shapely.union_all([q.buffer(3) for q in walls])] for r in getattr(u, "geoms", [u])] if walls else []
+    rim = shapely.concave_hull(shapely.union_all(walls), ratio=.3) if walls else None
     for f in w.data["near"].get("infrastructure", []):
         p, c = f.props, f.geom.centroid
         t = dict(p.get("source_tags") or [])
@@ -359,10 +360,14 @@ def things(w, raw) -> list[Thing]:
                 continue
         if what == "statue" and low < 1 and tree is not None and len(tree.query(f.geom, predicate="intersects")):
             continue  # indoors, or in a court nobody mapped
+        if not high and what == "castle tower" and any(q.distance(f.geom) < 4 for q in walls):
+            high = 9.5  # a tower in a town's wall looks along it, and is seldom half as high again
         props = dict(class_=cls, height=high, min_height=low, direction=num("direction"), name=f.name, tags=t)
         if what == "city wall":
             if not high:  # what goes round a town was built against an army; a short piece is what is left of it, or bounds a garden
                 props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
+                if high > 5 and (c := f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else c).within(rim) and rim.boundary.distance(c) > 14:
+                    props |= dict(height=(high := 5.0), battlements=False)  # terraces and walks within the town: teeth stand on its outermost wall alone
             props["wall_of"] = p.get("id")
             for l in getattr(f.geom, "geoms", [f.geom]):
                 ln = l if l.geom_type == "LineString" else None if l.geom_type != "Polygon" else l.exterior

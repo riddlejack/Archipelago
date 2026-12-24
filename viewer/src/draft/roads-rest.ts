@@ -17,6 +17,9 @@ function plain(u: number, h: Habit, paved = false): Laid {
   return [kind, ...(kind === TAR ? [0.128, 0.126, 0.124] as [number, number, number] : dyed(kind, h.tint[h.one ? 0 : Math.floor(u * 97) % h.tint.length]) as [number, number, number])];
 }
 
+/** Ground that is not laid: soil, grass, woods, sand, rock, gravel, a field, scrub. */
+const SOFT = new Set([0, 1, 2, 5, 6, 7, 8, 10]);
+
 /** Adds it to the squares. `of`: the ground's classes, n a side; `own`: which of it a square covers; `solid`: where houses stand; `wet`: water below a quay, a square a metre. Pavements that meet it are told so. `bare`: the streets without any; `luck`: a number for the quarter a spot lies in, for what lies side by side was mostly laid alike. */
 export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; index: number[] }, of: Uint8Array, own: Uint16Array, solid: Uint8Array, wet: Uint8Array | null, tar: Float32Array, half: number, n: number, ground: (x: number, z: number) => number, luck: (x: number, z: number) => number): number {
   const cells = n / (2 * half), walk = new Uint8Array(n * n), stand = new Files<number>(16), spots: [x: number, z: number, high: number, run: number, point: number][] = [], way: number[] = [], made: Laid[] = [];
@@ -116,10 +119,26 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   };
   let laid = 0;
   const C = 1, lim = half - 8, tri = (r: number, a: number[], b: number[], c: number[]): void => { const t = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); if (Math.abs(t) < 1e-3) return; laid += Math.abs(t) / 2; const u = put(a[0], a[1], r), v = put(b[0], b[1], r), w = put(c[0], c[1], r); if (t < 0) sq.index.push(u, v, w); else sq.index.push(u, w, v); };
+  /** How far beyond the outer edge of the nearest pavement a spot lies, and along which kerb; null at its ends and past its corners. */
+  const beyond = (x: number, z: number): [past: number, run: number] | null => {
+    const [o] = nearest(x, z), e = o < 0 ? -1 : spots[o][4];
+    if (e < 0) return null;
+    const [first, many] = k.runs[spots[o][3]], dx = x - k.p[e], dz = z - k.p[e + 1], along = dz * k.p[e + 2] - dx * k.p[e + 3];
+    let best: [number, number] | null = null;
+    for (const f of [e + POINT, e - POINT]) {
+      if (f < first * POINT || f >= (first + many) * POINT) continue;
+      const step = (k.p[f + 1] - k.p[e + 1]) * k.p[e + 2] - (k.p[f] - k.p[e]) * k.p[e + 3], t = Math.abs(step) < 0.05 ? -1 : along / step;
+      if (t > -0.3 && t < 1.3 && k.p[e + 2] * k.p[f + 2] + k.p[e + 3] * k.p[f + 3] > 0.98) best = [dx * k.p[e + 2] + dz * k.p[e + 3] - (k.p[e + 4] + (k.p[f + 4] - k.p[e + 4]) * t), spots[o][3]];
+    }
+    return best;
+  };
   const lay = (x: number, z: number, c: number): void => {
     const pt = [[x, z], [x, z + c], [x + c, z + c], [x + c, z]], whose = [...new Set(pt.map(([a, b]) => runAt(a, b)))];
     if (whose.some((r) => r < 0)) return;
-    const g = clipped(pt, pt.map(([a, b]) => Math.min(smooth(all, a, b) - 0.5, smooth(edge, a, b) + 0.04)));
+    let g = clipped(pt, pt.map(([a, b]) => Math.min(smooth(all, a, b) - 0.5, smooth(edge, a, b) + 0.04)));
+    // (under a pavement only its edge: two sheets a hair apart come up through each other in waves)
+    const past = g.map(([a, b]) => beyond(a, b));
+    if (past.every((e) => e && e[1] === past[0]![1]) && past.some((e) => e![0] < -0.04)) g = clipped(g, past.map((e) => e![0] + 0.04));
     for (const r of whose) {
       // (one street's stone meets the next one's along a line, not along the squares of the grid)
       let part = g;
@@ -137,7 +156,7 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   const B = Math.floor((2 * lim) / (2 * C)), kind = new Uint8Array(B * B), some = new Uint8Array(B * B);
   for (let b = 0; b < B; b++) for (let a = 0; a < B; a++) {
     let has = 0, whole = 0;
-    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99 && edge[o] > 0.3) whole++; }
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const o = cell(a * 2 * C - lim + 0.25 + i / 2, b * 2 * C - lim + 0.25 + j / 2); if (by[o]) { has++; some[b * B + a] |= 1 << ((j >> 1) * 2 + (i >> 1)); } if (all[o] > 0.99 && edge[o] > 0.3 && !walk[o]) whole++; }
     const X = a * 2 * C - lim, Z = b * 2 * C - lim, who = has === 16 && whole === 16 ? runAt(X, Z) : -1;
     kind[b * B + a] = !has ? 0 : who >= 0 && runAt(X + 2 * C, Z) === who && runAt(X, Z + 2 * C) === who && runAt(X + 2 * C, Z + 2 * C) === who && even(a * 2 * C - lim, b * 2 * C - lim) ? 2 : 1;
   }
@@ -162,8 +181,12 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
     const at = (d: number): [number, number] => [k.p[o] + k.p[o + 2] * (k.p[o + 4] + d), k.p[o + 1] + k.p[o + 3] * (k.p[o + 4] + d)], q = cell(...at(0.3));
     if (q >= 0 && yard(q) && level(...at(0.1)) > 0.8) k.p[o + 7] = 2;
   }
+  // (what is left of a paved square outside the edge that was cut is ground like that beside it: it lay there as a rim of torn stones)
+  for (let o = 6 * n; o < n * (n - 6); o++) if (of[o] === PAVING && !solid[o] && !walk[o] && !own[o] && all[o] < 0.86) {
+    for (let d = 1, q: number | undefined; d < 6 && q === undefined; d++) { q = [o - d, o + d, o - d * n, o + d * n].find((e) => SOFT.has(of[e])); if (q !== undefined) of[o] = all[o] < 0.5 ? of[q] : 0; } // (under the slabs' own edge bare soil, for no grass comes up through them)
+  }
   // under all that an old town has no slabs of concrete, which would show in every gap
-  if (habit.one) for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE;
+  if (habit.one) { for (let o = 0; o < n * n; o++) if (of[o] === PAVING) of[o] = COBBLE; }
   return laid;
 }
 
@@ -191,4 +214,20 @@ export function flush(k: Kerbs, of: Uint8Array, n: number, land: Land): void {
     const i = c % m, j = (c - i) / m, w = of[Math.floor((j + 0.5) * f) * n + Math.floor((i + 0.5) * f)];
     if (w === 255 || w === PAVING) h[c] += up[c];
   }
+}
+
+/** The ground between a town's pavements and its houses is even, as somebody laid it: on a slope it climbs in one plane and not in waves. `kept`: what stays as it is, the walls that hold a hill. */
+export function evened(k: Kerbs, of: Uint8Array, n: number, solid: Uint8Array, land: Land, kept: readonly (readonly [number, number])[]): void {
+  const { h, n: m, half, cell } = land, f = n / m, DEEP = 16, mine = new Uint8Array(m * m), at = (x: number, z: number): number => { const a = Math.floor((x + half) / cell), b = Math.floor((z + half) / cell); return a < 2 || b < 2 || a >= m - 2 || b >= m - 2 ? -1 : b * m + a; };
+  const seen = (c: number): number => Math.floor((Math.floor(c / m) + 0.5) * f) * n + Math.floor(((c % m) + 0.5) * f);
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = k.p[o + 4] + 0.7; d < k.p[o + 4] + DEEP; d += cell * 0.7) {
+    const c = at(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d);
+    if (c < 0 || solid[seen(c)] || (of[seen(c)] !== 255 && of[seen(c)] !== PAVING)) break;
+    mine[c] = 1;
+  }
+  for (let o = 0; o < k.p.length; o += POINT) for (let d = 0; d < k.p[o + 4] + 0.6; d += cell * 0.5) { const c = at(k.p[o] + k.p[o + 2] * d, k.p[o + 1] + k.p[o + 3] * d); if (c >= 0) mine[c] = 0; }
+  for (const [x, z] of kept) for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const c = at(x + a, z + b); if (c >= 0) mine[c] = 0; }
+  const cells: number[] = [];
+  for (let c = 0; c < m * m; c++) if (mine[c]) cells.push(c);
+  for (let turn = 0; turn < 60; turn++) for (let i = 0; i < cells.length; i++) { const c = cells[turn & 1 ? cells.length - 1 - i : i]; h[c] = (h[c - 1] + h[c + 1] + h[c - m] + h[c + m]) / 4; }
 }
