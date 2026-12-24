@@ -12,6 +12,7 @@ the houses are lime-washed, that tree fell years ago. Each such thing is a line 
     {"plant": "Quercus robur", "at": "LAT,LON", "height": 14}          a tree
     {"plant": "Carduus nutans", "at": "LAT,LON", "height": 1.2}        or a flower or a bush, by its Latin or its common name (flora_plants.py)
     {"plant": "musk thistle", "top": [0.51, 0.69], "away": 1.8, "photo": "gate"}    one that a photo shows close by: where its top is in it, and how far off
+    {"plant": "Picea engelmannii", "top": [0.21, 0.61], "away": 100, "crown": 9, "photo": "adams"}    a tree the same way: how tall it is follows from the ground there
     {"clear": "trees", "at": "LAT,LON", "within": 12}                  what grows there is taken away
     {"gathering": "the cup final", "at": "LAT,LON", "from": "19:30", "to": "22:15", "people": 8000}    what filled the square that day (gatherings.py)
     {"footfall": 6000, "at": "LAT,LON", "to": "LAT,LON", "within": 30, "clock": "shops"}    a street or square with a crowd every day: people in its busiest hour (crush.py)
@@ -278,14 +279,15 @@ def in_front(touches: list[dict], ident: str, camera, height) -> tuple[list[tupl
     """The flowers and bushes somebody pointed at in one photo, each with its x, z and height, and what could not be understood. Their roots may
     lie below the frame: the line of sight to the top says where they stand, and the ground under it how tall they are. Of what stands further off
     the photo shows the `foot`, and that line of sight ends on the ground."""
-    from . import flora
+    from . import flora, library
     out, wrong = [], []
     for t in touches:
         if "plant" not in t or not ("top" in t or "foot" in t) or t.get("photo") not in (None, ident):
             continue
         q = flora.by_name(str(t["plant"]))
         if q is None:
-            wrong.append(f"no flower or bush {t['plant']!r} in the floras")
+            if library.stand_in(t["plant"]) is None:  # (a tree: `trees_in`)
+                wrong.append(f"no tree {t['plant']!r} in the library, nor a flower or a bush in the floras")
             continue
         if "foot" in t:
             try:
@@ -319,3 +321,34 @@ def in_front(touches: list[dict], ident: str, camera, height) -> tuple[list[tupl
             continue
         out.append((q, float(x), float(z), min(tall, 1.25 * q.h[1])))
     return out, wrong
+
+
+def trees_in(touches: list[dict], ident: str, camera, height, trees: np.ndarray, held: list) -> tuple[np.ndarray, np.ndarray, list[str]]:
+    """The trees somebody pointed at in one photo by their `top` and how far `away` they stand: rows like those of `trees`, which of `trees` have
+    to make room, and what could not be understood. A tree the library has and this place had not is added to `held`."""
+    from . import flora, library
+    rows, room, wrong = [], np.zeros(len(trees), bool), []
+    for t in touches:
+        if "plant" not in t or "top" not in t or t.get("photo") not in (None, ident) or flora.by_name(str(t["plant"])) or (found := library.stand_in(t["plant"])) is None:
+            continue
+        try:
+            (u, v), away = (float(e) for e in t["top"]), float(t["away"])
+            if not (-.02 <= u <= 1.02 and -.02 <= v <= 1.02 and 2 <= away <= 3000):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            wrong.append(f"a tree in a photo needs its \"top\", [across, down] from 0 to 1, and how many metres \"away\" it is: {json.dumps(t)[:80]}")
+            continue
+        d = camera.rays(np.array([[u * camera.width, v * camera.height]]))[0]
+        x, y, z = camera.position + d * away / np.hypot(d[0], d[2])
+        ground = float(np.ravel(height(x, z))[0])
+        if not 1 < y - ground < 100:
+            wrong.append(f"with its top there, {away:g} m off, that {t['plant']} would be {y - ground:.0f} m tall: it is nearer or further away")
+            continue
+        if found[0] not in held:
+            held.append(found[0])
+        like = trees[trees[:, 11] == held.index(found[0])] if trees.shape[1] > 11 else trees[:0]
+        leaf = np.median((like if len(like) else trees)[:, 6:9], 0) if len(trees) else np.array([.06, .09, .035])
+        r = float(t.get("crown", (y - ground) * .4)) / 2
+        rows.append([x, ground, z, y - ground, r, 0, *leaf, 0, 0, held.index(found[0])])
+        room |= np.hypot(trees[:, 0] - x, trees[:, 2] - z) < .6 * r
+    return np.array(rows, np.float32).reshape(-1, 12), room, wrong

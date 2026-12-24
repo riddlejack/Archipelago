@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -380,6 +380,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     if wm:
         doc["water"] = wm
         calm.lay(w, doc)
+    if held := armour.pack(w):
+        doc["armour"] = held
     doc["ocean"] = dict(level=round(-w.origin_elevation, 2)) if w.data.get("ocean") else None
     if w.data.get("bridges"):
         doc["decks"] = bridges.pack(w)
