@@ -845,9 +845,18 @@ export class App {
   }
 
   draw(): void { atOnce(this.frame()); }
+  /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
+   *  whoever times them does, were both the first: the second cost next to nothing. */
+  private another(): void {
+    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; update(): void } } })._nodes?.nodeFrame;
+    if (f?.frameId === this.ticked) f.update();
+    this.ticked = f?.frameId ?? -1;
+  }
+  private ticked = -1;
   /** One picture, which a world that nobody sees yet draws in spells (breath.ts). */
   private *frame(): Generator<void, void> {
     this.lean();
+    this.another();
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;
