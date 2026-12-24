@@ -287,7 +287,8 @@ def zone(w, x: np.ndarray, z: np.ndarray, h: np.ndarray | None = None) -> np.nda
         lo, hi = np.where(one["full"], one["off"], 1e9).min(0), np.where(one["full"], one["off"], -1e9).max(0)
         on = within & one["full"].any(0)[j] & (d > lo[j] - 6) & (d < hi[j] + 6)
         if h is not None:
-            shown, k = one.get("whole", one["full"]), max(1, round(1 / one["cell"]))
+            # (nor is what was only hung on under it to run in behind the land)
+            shown, k = one.get("inner", one["full"]), max(1, round(1 / one["cell"]))
             small = shown[::k, ::k]  # (no further than its rim: that is as ragged as what the scanner saw, and bare land would show in every nick of it)
             # (a steep square of land goes through many rows of the wall: it is the wall's if most of them are, and else shows in the gap)
             row = lambda y: np.floor((y.reshape(-1)[m] - one["y"]) / one["cell"] / k).astype(int)
@@ -306,7 +307,7 @@ def tuck(w, P: np.ndarray) -> np.ndarray:
     for one in w.data.get("bigwalls") or []:
         m, j, d = _of(one, P[:, 0], P[:, 2], 260)
         k = max(1, round(1 / one["cell"]))
-        size, small = k * one["cell"], ndimage.binary_closing(np.pad(one.get("whole", one["full"])[::k, ::k], 4), iterations=3)[4:-4, 4:-4]
+        size, small = k * one["cell"], ndimage.binary_closing(np.pad(one.get("inner", one["full"])[::k, ::k], 4), iterations=3)[4:-4, 4:-4]
         if not len(m) or not small.any():
             continue
         out, near = ndimage.distance_transform_edt(~small, return_indices=True)
