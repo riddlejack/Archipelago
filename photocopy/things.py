@@ -1820,9 +1820,24 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
-def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float, float, float]]:
+def _roofed(M: K.Kit, hole: np.ndarray, x0: float, z0: float, cell: float) -> float:
+    """How much of what a thing closes in lies under something of it."""
+    from PIL import Image, ImageDraw
+    if not M.T:
+        return 0.
+    q = (np.asarray(M.P, float)[np.asarray(M.T)][..., [0, 2]] - (x0, z0)) / cell
+    a, b = q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]
+    q = q[np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) > .1]
+    im = Image.new("1", hole.shape[::-1])
+    pen = ImageDraw.Draw(im)
+    for t in q:
+        pen.polygon([tuple(v) for v in t], fill=1)
+    return float(np.asarray(im)[hole].mean())
+
+
+def in_the_way(M: K.Kit, height, most: float = 130, beds=()) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
-    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
+    the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court and open to the sky. One larger than `most` metres is a building, which the map knows. Nobody stands in a flower bed (`beds`, outlines), however low its kerb."""
     from scipy import ndimage
     if not M.P and not M.members and not beds:
         return []
@@ -1859,7 +1874,7 @@ def in_the_way(M: K.Kit, height, most: float = 90, beds=()) -> list[tuple[float,
     full[((q[:, 2] - z0) / cell).astype(int), ((q[:, 0] - x0) / cell).astype(int)] = True
     inside, n = ndimage.label(ndimage.binary_fill_holes(full) & ~full)
     for i in range(1, n + 1):
-        if (hole := inside == i).sum() * cell ** 2 < 60:
+        if (hole := inside == i).sum() * cell ** 2 < 60 or _roofed(M, hole, x0, z0, cell) > .7:  # (a terrace is stone all through)
             full |= hole
     deep = ndimage.distance_transform_edt(full)
     out, left = [], full.copy()

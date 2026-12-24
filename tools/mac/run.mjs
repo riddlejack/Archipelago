@@ -7,6 +7,8 @@
 // on GitHub's Macs, which nobody uses after us, what they keep is thrown away before each. "brief": only how long it takes until one stands there. "looks": [1, 2]: pictures of the first and second view, from the street ("size": "1920x1080x24"). "hunt": {"view": 1, "spots": [[0.5, 0.3]]}: what covers that spot of the picture (0 to 1 from its left top). "work": the longest batches of work the card had.
 // "first": [] what each kind of thing costs the card the first time it is drawn and the second ([] for all, or parts of their names).
 // "say": ["a.trimmings.letters.waiting"] with "opens" gives back what these come to twenty seconds after the place showed; `a` is window.photocopy.
+// "changes": [0.6, 0.55] with "opens": the place held still, drawn at the first sharpness until it has settled and then at the second: NAME-changes-1.jpg is
+// the first frame after, -2 the third, -settled what it comes to; -anew-1 and -2 the same with the memory of the frames before thrown away at the change.
 // "opens": ["", "&slim=off"] only says whether it opens with these switches and goes on being drawn, and what lay on the card if not.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
 import { createReadStream } from 'node:fs';
@@ -495,6 +497,30 @@ async function fell(since) {
   return { reports, system };
 }
 
+/** In the page: frames around a change of sharpness, of a place that stands still, as pictures by name. */
+async function change([from, to]) {
+  const a = window.photocopy, cv = a.renderer.domElement, got = {};
+  a.halt();
+  const frame = (keep) => new Promise((ok) => requestAnimationFrame(() => {
+    a.draw();
+    if (!keep) return ok();
+    cv.toBlob((b) => { const r = new FileReader(); r.onload = () => { got[keep] = r.result; ok(); }; r.readAsDataURL(b); }, 'image/jpeg', 0.97); // (asked for before the frame is shown, while the canvas still holds it)
+  }));
+  const at = (ratio) => { a.ratio = ratio; a.resize(); }, settle = async (keep) => { for (let i = 0; i < 40; i++) await frame(); await frame(keep); };
+  for (const how of ['', 'anew-']) {
+    at(from);
+    await settle();
+    at(to);
+    if (how) a.temporal?.reset();
+    await frame(`${how}1`);
+    await frame();
+    await frame(`${how}2`);
+    if (!how) await settle('settled');
+  }
+  a.run();
+  return got;
+}
+
 /** Only whether it opens and goes on being drawn, for twenty seconds. "opened": the page is ready to draw; "there": the cover is off and a visitor sees the place. */
 async function opens(world, engine, query) {
   const say = world.say ?? [];
@@ -511,6 +537,8 @@ async function opens(world, engine, query) {
     }
     const shot = await within(30, page.screenshot({ type: 'jpeg', quality: 80 })).catch(() => null);
     if (shot) await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}.jpg`), shot);
+    if (world.changes && there !== null) for (const [k, url] of Object.entries(await within(240, page.evaluate(change, world.changes)).catch((e) => { trouble.push(`changes: ${String(e).slice(0, 200)}`); return {}; })))
+      await writeFile(join(out, `${world.name}${query.replace(/\W+/g, '-')}-${engine}-changes-${k}.jpg`), Buffer.from(url.split(',')[1], 'base64'));
     const c = await card(page), work = await within(20, page.evaluate(() => window.__card?.long)).catch(() => null);
     const made = await within(20, page.evaluate(() => window.photocopy?.shaders?.made)).catch(() => null);
     const said = say.length ? await within(30, page.evaluate((all) => all.map((what) => { try { return new Function('a', `return ${what}`)(window.photocopy); } catch (e) { return String(e); } }), say)).catch((e) => String(e)) : undefined;
