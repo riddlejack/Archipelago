@@ -128,3 +128,11 @@ def test_a_french_cathedral_from_its_outline_has_two_towers_and_shallow_arms():
     middle = [(dict(height=97), box(0, -8, 16, 8))]
     assert gothic.guess(known, g, middle, 0.0, style) is None, "one great tower before the nave is another kind of church"
     assert gothic.guess(known, g, told * 25, 0.0, style) is None, "somebody drew it whole"
+
+
+def test_an_abbey_of_unknown_age_is_plain():
+    g = outline()
+    S = gothic.guess({}, g, [], 0.0, dict(front="gable", rose=0, old=True))
+    assert S.old and S.lantern and S.helm > S.lantern[2] + 1.9 * S.lantern[1], "a tower over the crossing under a steep roof"
+    P = np.array(gothic.raise_(S, False).P)
+    assert np.isfinite(P).all() and P[:, 1].max() < S.helm + 6, "and no spire that nobody saw"

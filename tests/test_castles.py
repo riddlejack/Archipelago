@@ -80,3 +80,22 @@ def test_what_stands_alone_within_a_castle_is_of_the_castle():
            ({"id": "house", "height": 9.0}, shapely.box(60, 60, 70, 70), True)]
     assert castles.mark(_world("Edinburgh Castle", "castle"), raw) == 2 and not raw[2][0].get("castle")
     assert castles.mark(_world("Edinburgh Castle"), raw[1:]) == 0  # (a sight by that name, with no tower)
+
+
+def test_an_abbeys_ranges_stand_under_few_roofs():
+    import shapely
+    from photocopy import roofs
+    long = shapely.union_all([shapely.box(0, 0, 44, 16), shapely.box(30, 14, 44, 40), *[shapely.box(x, -1.5, x + 1.2, 1) for x in range(2, 42, 6)], shapely.box(-4, 5, 1, 9)])
+    many, few = roofs.inferred(long, 20.0, "hipped", 1.1, most=10.0), roofs.inferred(long, 20.0, "hipped", 1.1, most=10.0, few=True)
+    pitched = [b for b in few if b.kind != roofs.FLAT]
+    assert len(pitched) == 2 < len([b for b in many if b.kind != roofs.FLAT]), "a range and its wing; no roof of its own for a buttress or a stair"
+    assert shapely.union_all([b.poly for b in few]).area > .99 * long.area
+
+
+def test_buttresses_stand_out_of_the_wall_and_below_its_eaves():
+    import numpy as np
+    from photocopy import buildings, castles
+    M = buildings.Mesh()
+    castles.buttresses(M, (0.0, 0.0), (1.0, 0.0), 24.0, 10, 0.0, 14.0)
+    P = np.array(M.P)
+    assert 1.2 < P[:, 2].max() < 1.4 and P[:, 1].max() < 13.5 and P[:, 0].min() >= 0 and P[:, 0].max() <= 24

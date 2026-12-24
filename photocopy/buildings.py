@@ -410,7 +410,7 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
         return [Block(j.poly, [(s * d[0], s * d[1], eave - s * a), (-s * d[0], -s * d[1], eave + s * b)], roofs.GABLE)], j.plan["surveyed"]
     kind = {"gambrel": "gabled", "saltbox": "gabled", "half_hipped": "hipped", "onion": "dome", "sawtooth": "flat", "spherical": "dome"}.get(j.shape, j.shape)
     if kind is None:
-        kind = f.kind if rng.random() < f.pitched and j.poly.area < 1400 and j.height < 26 else "flat"
+        kind = f.kind if rng.random() < f.pitched and (j.poly.area < 1400 and j.height < 26 or j.tags.get("range")) else "flat"
     if kind == "flat" and not j.shape and not j.min_height and (j.relief is not None or f.name == "cycladic"):
         steps = terraces(j, rng)
         if len(steps) > 1:
@@ -421,7 +421,7 @@ def shape(j: Job, rng) -> tuple[list[Block], bool]:
     if kind == "mansard" and not j.shape:
         eave -= min(2.8, j.height * 0.25)
     way = _ridge_way(j, rng) if f.gable is not None and "roof_orientation" not in j.tags else None
-    return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or 7.0, way), False
+    return roofs.inferred(j.poly, eave, kind, f.pitch * (0.9 + 0.2 * rng.random()), j.along, j.rise or (10.0 if j.tags.get("range") else 7.0), way, bool(j.tags.get("range"))), False
 
 
 def _ridge_way(j: Job, rng) -> tuple[float, float] | None:
@@ -730,6 +730,8 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         n = 0 if face == SIDE and style["chance"][5] < 0.2 and beside > -1e8 and L < 14 and not step_ else n
     elif face == SIDE and f.wall == fa.PUNCHED and j.near:
         n = 0 if style["chance"][5] < 1 - f.sides and (beside > -1e8 or room < (1.2 if j.height > 14 else 3.5)) else max(1, round(L / (f.bay * 1.5))) if n else 0
+    if j.tags.get("range") and n > 1 and beside < foot + 4 and min(ys) - foot > 9:
+        castles.buttresses(M, p, d, L, n, foot, min(ys))
     low = door = mask = dress = shop = units = 0
     door = -1
     if street and n:

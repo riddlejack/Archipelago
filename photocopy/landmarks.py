@@ -16,7 +16,7 @@ import shapely
 import shapely.ops
 
 from . import facades as fa
-from . import arches, drywall, embank, fences, gates, megaliths, mosques, paifang, quays, stairs, surface
+from . import arches, drywall, embank, fences, gates, gothic, megaliths, mosques, paifang, quays, stairs, surface
 
 
 @dataclass
@@ -363,6 +363,8 @@ def things(w, raw) -> list[Thing]:
         if not high and what == "castle tower" and any(q.distance(f.geom) < 4 for q in walls):
             high = 9.5  # a tower in a town's wall looks along it, and is seldom half as high again
         props = dict(class_=cls, height=high, min_height=low, direction=num("direction"), name=f.name, tags=t)
+        if what in ("city wall", "castle tower") and (own := gothic.local(w, c.x, c.y)):
+            props["stone"] = own
         if what == "city wall":
             if not high:  # what goes round a town was built against an army; a short piece is what is left of it, or bounds a garden
                 props["height"] = high = 7.0 if sum(q.length for q in walls if any(r.intersects(f.geom) and r.intersects(q) for r in runs)) > 400 else 3.2
@@ -530,7 +532,7 @@ def look(what: str, p: dict, where: str, area: float, seed: int, cc: str = "", l
         kin = "church" if what in ("bell tower", "wayside") else "mosque" if what == "minaret" else "castle"
         l, f = look(kin, {**p, "class": None}, where, 400, seed, cc, lat)
         if what in ("city wall", "castle tower") and f.skin == fa.ASHLAR and where not in ("arid", "caucasus"):  # what goes round a town was built by the mile, of stones as they came
-            f = replace(f, skin=fa.RUBBLE)
+            f = replace(f, skin=fa.RUBBLE, **({"walls": (p["stone"],)} if p.get("stone") else {}))
         return replace(l, what=what), f
     sail = where in ("greece", "iberia", "balkans")
     return Look(what, tower="round", arch=2, cross="latin" if what == "obelisk" and where == "italy" else "none", portico=sail), f

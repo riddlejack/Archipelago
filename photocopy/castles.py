@@ -103,7 +103,7 @@ def cloisters(w, raw) -> int:
         coat = {"facade_material": "stone", "facade_color": gothic.stone(w, c.x, c.y), "roof_material": "slate", "roof_color": "#5f666c"} | coat
         for k in ward:
             p, *rest = raw[near[k]]
-            p = {**p, "castle": True, "class": None, "subtype": None}
+            p = {**p, "castle": True, "range": True, "class": None, "subtype": None}
             p = _clad(p, coat)
             if p["facade_material"] == "stone" and coat["facade_color"] in {q[1] for q in gothic.STONES}:
                 p["facade_material"] = "granite"  # too hard to saw: laid as it broke, in rough courses
@@ -112,6 +112,23 @@ def cloisters(w, raw) -> int:
     if n:
         w.note("abbey", "invented", "", f"{n} ranges wall to wall with an abbey's church, of its stone")
     return n
+
+
+def buttresses(M, p, d, L: float, n: int, foot: float, top: float) -> None:
+    """The tall walls of an abbey's ranges stand on a slope and carry vaults: a pier between every other pair of windows, thinner above, its heads sloping."""
+    from .buildings import BLANK
+    step = max(1, round(6 / (L / n)))
+    out = np.array([-d[1], d[0]])
+    at = lambda x, z: (p[0] + d[0] * x + out[0] * z, p[1] + d[1] * x + out[1] * z)
+    if L / n < 3:
+        step += step % 2  # (their windows stand two by two)
+    first = n % step // 2
+    for i in range(first, n + 1, step):
+        x = min(max(L * i / n, .7), L - .7)
+        for y0, y1, deep in ((foot, foot + .58 * (top - foot), 1.25), (foot + .58 * (top - foot), top - 1.9, .7)):
+            M.box(at(x, deep / 2 - .1), d, (.62, deep / 2 + .1), y0, y1, BLANK)
+            A, B = [at(x + s, deep) for s in (-.66, .66)], [at(x + s, -.05) for s in (.66, -.66)]
+            M.face([(a, y, b) for (a, b), y in ((A[0], y1), (A[1], y1), (B[0], y1 + deep * 1.1), (B[1], y1 + deep * 1.1))], (out[0] * .74, .67, out[1] * .74), BLANK)
 
 
 def asked(w) -> list:
