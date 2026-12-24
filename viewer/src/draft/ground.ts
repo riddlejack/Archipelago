@@ -196,8 +196,10 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
       for (let o = 0; o < k.length; o++) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1); const tree = k[o] === FOREST, wide = tree ? 8 : 4; if (((k[o] === GRASS || k[o] === SOIL || k[o] === SCRUB) && !told[o] || tree) && (wall[q] < 1.2 || (wall[q] < wide && way[q] < wide && (!earthen || (paved ? paved[q] > 0 : thick[q] > 0.3))))) { k[o] = PAVING; low[q] = 0; } }
       // Where streets are wide nobody paves the whole way from the kerb to the wall: past the walk lies a planted bed, and before the shops a second walk, with a way across to each door.
       if (/^(US|CA|AU|NZ|ZA)$/.test(plot.kit.cc)) {
-        const over = ways(plot);
-        for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 2.4 && e > 0.4 && d + e > 5.4 && !over[q]) k[o] = dry ? SOIL : GRASS; if (k[o] === GRASS) low[q] = 254; }
+        const over = ways(plot), trade = (plot.map.place ?? []).flatMap((p) => (p.p[0] ? [p.p[0]] : [])), many = new Int8Array(64 * 64).fill(-1);
+        // (not in an old downtown, shop beside shop: there it is walked on right up to the windows)
+        const downtown = (q: number): boolean => { const a = (q & 1023) >> 4, b = q >> 14, i = b * 64 + a; if (many[i] < 0) { const x = a * 16 - 504, z = b * 16 - 504; let c = 0; for (const p of trade) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < 2300) c++; many[i] = c > 7 ? 1 : 0; } return many[i] === 1; };
+        for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255 && !downtown((o >> 12) * 1024 + ((o & 2047) >> 1))) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 2.4 && e > 0.4 && d + e > 5.4 && !over[q]) k[o] = dry ? SOIL : GRASS; if (k[o] === GRASS) low[q] = 254; }
       }
       // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
       const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };

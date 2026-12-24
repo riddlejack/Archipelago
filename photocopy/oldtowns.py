@@ -111,6 +111,9 @@ HOUSES = (
       eaves=.1, gable=.8, shops=.65, sides=.3, roof=_TILES, roof_skin=TILE),
     F("quebec stone house", "#928c80 #878176 #a59f92 #e3ddd0 #9b9488 #7d776c", skin=RUBBLE, trim="#efece2 #e6e1d4", sash="#f2efe7", accent="#7a2a22 #22405f #2f5a46 #1f1f21", fh=2.9, gh=3.2, bay=2.5, ww=1.0, wh=1.65, sill=.7, panes=(2, 4), surround=FRAME, reveal=.2, shutters=.25, cornice=(.15, .2), pitched=1, pitch=1.15, eaves=.35,
       chimney=.9, shops=.55, sides=.4, roof="#8a3a32 #3f7f6f #55585a #7d4a40 #8f9496", roof_skin=SEAM),
+    # (the Vieux Carre after its fires: plastered brick to the pavement, French doors with green shutters on every floor, and galleries of cast iron over the walk)
+    F("creole townhouse", "#c9a47a #b56a50 #d8cdb0 #a9b09a #c98f70 #e6dcc4 #9a5f4c #bfae8c #d9b98a #a87f6a #cfd0c0", skin=STUCCO, trim="#efece2 #e2dccb", sash="#efece2", accent="#1f3a2c #24483a #17261f #22405f #3a2a20", fh=3.6, gh=4.1, bay=1.95, ww=1.05, wh=2.5, sill=.05, panes=(2, 4), surround=LINTEL,
+      reveal=.16, shutters=.95, cornice=(.3, .5), pitched=.7, pitch=.55, eaves=.25, gable=.5, chimney=.7, gallery=1.9, shops=.55, stain=.4, sides=.12, roof="#6b6660 #55524e #7a5a4a", roof_skin=SLATE),
     # (the shopping streets that American towns from Berkeley to Tacoma built between the railroad and the war: three to eight floors with wide windows)
     F("downtown brick", "#8f4f3b #a0614a #7d4636 #b08a68 #c19a74 #94563f", skin=BRICK, trim="#dccfb4 #cdbb99 #e2d9c6", sash="#2b2f30 #4a4038 #e2dfd5", fh=3.7, gh=4.7, bay=2.7, ww=1.65, wh=2.0, sill=.75, panes=(2, 2), surround=LINTEL, reveal=.2, band=.5,
       cornice=(.5, .75), brackets=True, shops=.92, sides=.3, roof="#8d8a84 #a8a59e #75736f"),
@@ -217,6 +220,7 @@ TOWNS = (
     # (Poland's mill city is all tenements of the 1870s to 1910s, three to five high floors under heavy cornices)
     O("pl-lodz", ((51.7690, 19.4570, 2.6), (50.2590, 19.0220, 1.6), (52.4070, 16.9200, 1.8), (53.1230, 18.0030, 1.4), (53.4290, 14.5530, 1.6)), "city", "the tenement cities of Poland", "gruenderzeit 6; town of the middle 1; stalinka .5", "gruenderzeit 9; town of the middle .7; modern infill .5", 6.0, 12, True),
     O("tr-pera", ((41.0320, 28.9765, 1.2),), "city", "the Grande Rue de Pera", "pera house 5; painted concrete 1", "pera house 9; painted concrete 1; modern infill .5", 7.0, 12, True),
+    O("us-vieux-carre", ((29.9588, -90.0650, .85),), "city", "the Vieux Carre", "creole townhouse 1", "creole townhouse 9; rowhouse brick 1", 7.0, 6, True),
     O("us-west-downtown", ((37.8705, -122.2680, .8), (37.8050, -122.2705, 1.1), (37.3350, -121.8895, .7), (37.4455, -122.1615, .5), (38.5795, -121.4935, 1.0), (45.5200, -122.6765, 1.0), (47.2530, -122.4390, .7), (47.6015, -122.3335, .5)), "city",
       "the old downtowns of the West Coast", "downtown brick 4; terracotta block 1; postwar brick .5", "downtown brick 4; terracotta block 4; brick loft 1; modern infill .5; postwar brick .4", 10.0, 14, True),
     O("gb-stucco-london", ((51.4968, -.1545, .75), (51.4893, -.1420, .7), (51.4955, -.1800, 1.1), (51.5135, -.1850, 1.1), (51.5290, -.1480, .6)), "city", "the stucco squares of London", "london stucco 5; red london brick 2; london stock 2",
