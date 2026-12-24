@@ -1129,6 +1129,17 @@ def sections(w, plan: Plan) -> None:
         s.props["section"] = strips.section(s, t, town, lambda n: (u * (7.31 + 3.77 * n) + .137 * n) % 1)
 
 
+def _inlaid(w, found: list) -> list[tuple]:
+    """A way of other stone across a square, as somebody has told it: it is cut out of the square, and laid as told."""
+    parts = lambda g: [p for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon" and p.area > 1]
+    for q in w.data.get("grounds") or []:
+        kind = TAR if q["laid"] == "asphalt" else MAPPED.get(q["laid"])
+        if kind is None or not (on := [g for g, _ in found if g.intersects(q["geom"])]):
+            continue
+        found = [(p, k) for g, k in found for p in (parts(g.difference(q["geom"])) if g.intersects(q["geom"]) else [g])] + [(p, kind) for p in parts(shapely.union_all(on).intersection(q["geom"]))]
+    return found
+
+
 def walks(w, plan: Plan, found: list) -> list[tuple]:
     """Footpaths of brick, slabs or concrete, and what somebody has told of the ground: (outline, laid with), none over another."""
     h, out, bond = habit(w), [], w.fact("walk.bond") if hasattr(w, "fact") else None
@@ -1322,6 +1333,7 @@ def lay(w) -> None:
     points, runs = kerbs(w, plan)
     stone, tint, h = _stone(w, plan)
     found = squares.find(w, plan, {k: v for k, v in MAPPED.items() if k != "paving_stones"} if w.place.get("cc") in STREET else MAPPED, stone)
+    found = _inlaid(w, found)
     points, runs = border(w, points, runs, found, tint)
     if found and runs:
         edge = shapely.union_all([shapely.Polygon(np.concatenate([k[:, :2], (k[:, :2] + k[:, 2:4] * np.maximum(k[:, 4:5] - .06, .1))[::-1]])).buffer(0) for k in (points[r[0]:r[0] + r[1]].astype(float) for r in runs)])

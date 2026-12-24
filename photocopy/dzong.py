@@ -82,7 +82,11 @@ def _core(w, poly) -> tuple | None:
     hi = max(float((np.array(q) - c) @ n) for q in shapely.get_coordinates(whole))
     cut = lo + .6 * (hi - lo)
     one = lambda g: max((q for q in shapely.get_parts(shapely.make_valid(g)) if q.geom_type == "Polygon"), key=lambda q: q.area, default=None)
-    red, front = one(poly.intersection(box(-over, cut))), one(poly.intersection(box(cut, over)))
+    strip = lambda u0, u1, v1: shapely.Polygon([c + d * a + n * b for a, b in ((u0, -over), (u1, -over), (u1, v1), (u0, v1))])
+    # its face in three depths: a bay in the middle that stands forward, a step back on each side of it, and the two ends further back still
+    bays = shapely.union_all([strip(-.36 * half, .36 * half, cut + 3.0), strip(-.74 * half, .74 * half, cut), strip(-half, half, cut - 2.6)])
+    red = one(poly.intersection(bays))
+    front = one(poly.intersection(box(-over, over)).difference(bays)) if red is not None else None
     if red is None or front is None or red.area < 900 or front.area < 200:
         return None
     rest = [q for q in shapely.get_parts(shapely.make_valid(poly.difference(box(-over, over).buffer(.01)))) if q.geom_type == "Polygon" and q.area > 60]
@@ -90,21 +94,32 @@ def _core(w, poly) -> tuple | None:
 
 
 def _stair(w, poly, core, crest: float) -> list[dict]:
-    """The great stairs before its face: from the foot of the hill one flight to each side along the walls, and a second that turns back above it, all between white parapets."""
+    """The great stairs before its face, two flights to each side: from the foot of the hill outward and up across the slope, and back in to a door in the white wall.
+    They lie on the hill: where the ground bulges over the straight line the steps go over it."""
     c, d, L = core[3]
     n, out = core[4], []
     face = max(float((np.array(q) - c) @ n) for q in shapely.get_coordinates(core[1]))
-    low = float(np.min(w.height(*(c + n * (face + 22)))))
-    rise = min(crest - low, 46.0) * .46
-    if rise < 5:
+    down = np.arange(12, 76, 3.0)
+    drop = w.height(*(c + n * (face + down)[:, None]).T)
+    foot = float(down[int(np.argmax(drop < drop.min() + 1.5))])
+    rise = float(np.ravel(w.height(*(c + n * (face + 4))))[0]) - float(drop.min())
+    if rise < 8:
         return []
-    run = min(rise / .36, .36 * L)
+    run = min(rise / 2 / .40, .36 * L)
+    f = np.linspace(0, 1, 25)
     for s in (1, -1):
-        for k, (a, b, off) in enumerate(((.02, 1.0, 9.0), (1.0, .30, 1.0))):
-            y0 = low - .3 + k * rise
-            p, q = c + d * s * run * a + n * (face + off), c + d * s * run * b + n * (face + off)
-            back = run * abs(b - a) / run
-            out.append(dict(a=p, b=q, n=n, wide=8.0, y0=y0, y1=y0 + rise * back))
+        way, y = [(.05, foot), (1.0, foot * .5), (.30, 4.6)], None
+        for (a, u), (b, v) in zip(way, way[1:]):
+            p, q = c + d * s * run * a + n * (face + u), c + d * s * run * b + n * (face + v)
+            e = (q - p) / np.hypot(*(q - p))
+            m = np.array([-e[1], e[0]])
+            m = m if m @ n > 0 else -m
+            lie = np.max([w.height(*(p + (q - p) * f[:, None] + m * k).T) for k in (-3.5, 0, 3.5)], 0) + .5
+            y0 = float(lie[0]) if y is None else y
+            y1 = max(float(lie[-1]), y0 + 3)
+            up = np.maximum.accumulate(np.maximum(y0 + (y1 - y0) * f, np.where((f > .06) & (f < .94), lie, -1e9)))
+            y = float(up[-1])
+            out.append(dict(a=p - m * 3.5, b=q - m * 3.5, n=m, wide=7.0, y0=y0, y1=y, up=up, door=None if v > 5 else n))
     return out
 
 
@@ -236,7 +251,7 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
         foot = max(float(j.ground) + 3.2, over[i] + .4)
         rows = int(np.clip((T - 2.4 - foot) / STOREY, 1, 7 if not white else 4))  # two rows of windows, two of slits, and under them more than half the wall is blank
         m_ = max(1, round(l / (3.5 if white else 4.1)))
-        mid_ = {m_ // 2, (m_ - 1) // 2} if not white and hall["great"] and m_ > 6 else set()  # wooden balconies one over the other down the middle
+        mid_ = {m_ // 2, (m_ - 1) // 2} if not white and hall["great"] and m_ > 5 else set()  # wooden balconies one over the other down the middle
         for r in range(rows):
             h0 = T - 2.4 - STOREY * (r + 1) + .75
             slit = r >= (2 if white else 5) and (white or over[i] < -1e8)  # low down there are stores behind it: a slit here and there
@@ -266,10 +281,13 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
         if not g.is_empty and g.area > 40:
             ang, L, W = roofs.principal(g)
             d, q = np.array([math.cos(ang), math.sin(ang)]), (g.centroid.x, g.centroid.y)
-            L, W = min(L * .62, 17), min(W * .62, 10)
-            box = o.square(q, d, L / 2, W / 2)
-            o.slab(M, box, T - .1, T + 3.0, ACCENT)
-            top = towers.irimoya(j, M, box, T + 2.9, .62, near)
+            some = [(0, 0, min(L * .62, 17), min(W * .62, 10))]
+            if hall["great"] and L > 40:  # a tomb has its own roof each, and there is a row of them, no two alike
+                some = [(-.34, .16, 9.5, 7.5), (-.13, -.18, 12.5, 9), (.12, .10, 15, 10), (.35, -.12, 10, 8)]
+            for u, v, a, b in some:
+                box = o.square((q[0] + d[0] * u * L - d[1] * v * W, q[1] + d[1] * u * L + d[0] * v * W), d, a / 2, b / 2)
+                o.slab(M, box, T - .1, T + 3.0, ACCENT)
+                top = max(top, towers.irimoya(j, M, box, T + 2.9, .62, near))
     if near and (hall["red"] or hall["great"]):  # banners of gilded brass at the corners
         for q in Q[:: max(1, n // 4)]:
             e = np.array(shapely.Polygon(Q).centroid.coords[0]) - q
@@ -279,20 +297,42 @@ def raise_block(j, M, rng) -> tuple[float, bool, bool]:
 
 
 def _flight(j, M, t: dict) -> tuple[float, bool, bool]:
-    """One flight of the great stairs: a white wall whose top climbs, broad steps on it, and on both edges a parapet that goes up in steps of its own."""
+    """One flight of the great stairs: broad steps between two white parapets that climb in steps of their own under a dark red coping, on a wall that reaches the ground."""
     a, b, n, wide = np.asarray(t["a"], float), np.asarray(t["b"], float), np.asarray(t["n"], float), t["wide"]
     y0, l = j.ground - 1.0, float(np.hypot(*(b - a)))
-    many = max(3, round(l / (2.2 if j.near else 7)))
-    f = np.linspace(0, 1, many + 1)
+    d, up = (b - a) / l, np.asarray(t["up"], float)
+    many = max(3, round(l / (2.6 if j.near else 7)))
+    f, e = np.linspace(0, 1, many + 1), n * wide
     for u, v in zip(f, f[1:]):
         p, q = a + (b - a) * u, a + (b - a) * v
-        y = t["y0"] + (t["y1"] - t["y0"]) * (u + v) / 2
-        o.slab(M, [p, q, q + n * wide, p + n * wide], y0, max(y, y0 + .3), BLANK, TRIM)
-        for e in (0.0, wide - .7):
-            o.slab(M, [p + n * e, q + n * e, q + n * (e + .7), p + n * (e + .7)], y - .2, y + 1.5, BLANK)
-            if j.near:  # dark red coping
-                o.slab(M, [p + n * (e - .08), q + n * (e - .08), q + n * (e + .78), p + n * (e + .78)], y + 1.5, y + 1.68, ACCENT)
-    e = n * wide  # the landing at its top
-    d = (b - a) / l
-    o.slab(M, [b, b + d * 5, b + d * 5 + e, b + e], y0, t["y1"], BLANK, TRIM)
-    return float(t["y1"]) + 1.7, False, True
+        lo, hi = np.interp((u, v), np.linspace(0, 1, len(up)), up)
+        steps = max(1, min(round((hi - lo) / .17), 12)) if j.near else 1
+        for k in range(steps):  # each step its tread and its riser
+            x0, x1, y = p + (q - p) * k / steps, p + (q - p) * (k + 1) / steps, lo + (hi - lo) * (k + 1) / steps
+            o.pane(M, [(x0[0], y, x0[1]), (x1[0], y, x1[1]), (x1[0] + e[0], y, x1[1] + e[1]), (x0[0] + e[0], y, x0[1] + e[1])], TRIM, (x0[0], y - 9, x0[1]))
+            r = lo + (hi - lo) * k / steps
+            o.pane(M, [(x0[0], r, x0[1]), (x0[0] + e[0], r, x0[1] + e[1]), (x0[0] + e[0], y, x0[1] + e[1]), (x0[0], y, x0[1])], TRIM, (x1[0], r, x1[1]))
+        for k in (0.0, wide - .6):
+            o.slab(M, [p + n * k, q + n * k, q + n * (k + .6), p + n * (k + .6)], y0, hi + 1.0, BLANK)
+            if j.near:
+                o.slab(M, [p + n * (k - .1), q + n * (k - .1), q + n * (k + .7), p + n * (k + .7)], hi + 1.0, hi + 1.22, ACCENT)
+    y = float(up[-1])  # the landing at its top
+    o.slab(M, [b, b + d * 6, b + d * 6 + e, b + e], y0, y, BLANK, TRIM)
+    if t["door"] is None:
+        for q in ([b + d * 5.4, b + d * 6, b + d * 6 + e, b + d * 5.4 + e], [b - d * .5 + n * (wide - .6), b + d * 6 + n * (wide - .6), b + d * 6 + e, b - d * .5 + e]):
+            o.slab(M, q, y - .2, y + 1.0, BLANK)
+    else:  # a gatehouse against the wall, with a dark door in it that looks out over the landing
+        m = np.asarray(t["door"], float)
+        s = np.array([-m[1], m[0]])
+        q = b + d * 3 + e / 2
+        at = lambda x, z: q + s * x + m * z
+        o.slab(M, [at(-4.6, -12), at(4.6, -12), at(4.6, -1.2), at(-4.6, -1.2)], y0, y + 6.6, BLANK, TRIM)
+        o.slab(M, [at(-4.8, -12), at(4.8, -12), at(4.8, -1.0), at(-4.8, -1.0)], y + 5.6, y + 6.9, ACCENT)
+        for x, h, k, kind in ((2.0, 4.4, -1.1, TIMBER), (1.45, 3.7, -1.0, HOLE)):
+            pts = [at(-x, k), at(x, k)]
+            quad = [(pts[0][0], y, pts[0][1]), (pts[1][0], y, pts[1][1]), (pts[1][0], y + h, pts[1][1]), (pts[0][0], y + h, pts[0][1])]
+            if kind == HOLE:
+                M.face(quad, (float(m[0]), 0.0, float(m[1])), HOLE, [(0, 0), (20, 0), (20, 32), (0, 32)])
+            else:
+                o.pane(M, quad, kind, (q[0] - m[0] * 9, y, q[1] - m[1] * 9))
+    return y + 1.7, False, True
