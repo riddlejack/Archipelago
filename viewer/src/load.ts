@@ -74,7 +74,7 @@ export interface PlantsDoc {
 }
 type Rgb = [number, number, number];
 /** One surface a world holds, by docs/photocopy/MATERIALS.md's fields. */
-export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** somebody chose it by hand */ told?: boolean }
+export interface ViewDoc { name: string; x: number; y: number; z: number; yaw: number; pitch: number; /** of a draft: how much there is to see */ score?: number; /** somebody chose it by hand */ told?: boolean; /** metres before it where nobody stands about, if the place says so */ clear?: number }
 export interface TowardSun { az: number; km: number[]; low: number[]; mid: number[]; high: number[] }
 
 export type StripUse = 'cars' | 'turn' | 'bus' | 'cycle' | 'park' | 'angled' | 'square' | 'half' | 'edge' | 'foot' | 'rail' | 'tram' | 'verge';
@@ -157,7 +157,7 @@ export interface WorldDoc {
   /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
   armour?: number[];
   /** c class, w width, n name, p x y z ..., o one way: 1 along the line, -1 against it */
-  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** a private one */ v?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
+  streets: { c: string; w: number; n: string | null; p: number[]; o?: -1 | 1; /** it runs over a bridge */ b?: 1; /** through open country, no town near */ f?: 1; /** houses in gardens along it, a drive to each */ g?: 1; /** a private one */ v?: 1; /** on a campus, its wires under the ground */ u?: 1; /** its strips from left to right: photocopy/lanes.py */ x?: [number, number, StripUse, -1 | 0 | 1][] }[];
   /** how roads look here (road_tables.py) and what drives on them (traffic_tables.py) */
   roads?: import('./road-doc').RoadLook;
   traffic?: import('./road-doc').TrafficLook;

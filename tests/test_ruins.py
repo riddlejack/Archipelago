@@ -1,0 +1,37 @@
+"""Old sites: walls without roofs where nobody lives."""
+
+from types import SimpleNamespace as N
+
+import shapely
+
+from photocopy import ruins
+from photocopy.sources.overture import Feature
+
+HOUSE = lambda x, z=0, **p: Feature(shapely.box(x, z, x + 9, z + 6), {"id": f"h{x}-{z}", **p})
+SITE = lambda x, z: Feature(shapely.Point(x, z), {"basic_category": "historic_site"})
+
+
+def world(**near):
+    return N(data={"near": near, "mid": {"building": list(near["building"])}}, notes=[], note=lambda *a: None)
+
+
+def test_houses_of_an_old_site_are_walls_without_roofs():
+    old, hotel, told = HOUSE(0), HOUSE(40, **{"class": "hotel"}), HOUSE(60, names={"primary": "Sanctuary Lodge"})
+    w = world(building=[old, hotel, told], place=[SITE(x, 20) for x in (0, 10, 30, 50)], segment=[Feature(shapely.LineString([(0, 9), (90, 9)]), {"class": "footway"})],
+              infrastructure=[Feature(shapely.LineString([(0, -20), (40, -20)]), {"class": "retaining_wall"})])
+    assert ruins.fell(w) == 1
+    assert w.data["near"]["building"] == [hotel, told] and w.data["mid"]["building"] == [hotel, told]
+    walls = w.data["near"]["infrastructure"]
+    assert all(f.props["class"] == "wall" for f in walls) and len(walls) >= 2
+    mine = [f for f in walls if f.props["id"].startswith("h0")] if all("id" in f.props for f in walls) else walls[1:]
+    long = sum(f.geom.length for f in mine)
+    assert .6 * old.geom.length < long < old.geom.length - 1  # there is a door in it
+    assert all(old.geom.buffer(.01).contains(f.geom) for f in mine)
+
+
+def test_a_town_with_history_keeps_its_roofs():
+    sights = [SITE(x, 20) for x in (0, 10, 30, 50)]
+    w = world(building=[HOUSE(0)], place=sights, segment=[Feature(shapely.LineString([(0, 40), (90, 40)]), {"class": "residential"})])
+    assert ruins.fell(w) == 0 and len(w.data["near"]["building"]) == 1
+    assert ruins.fell(world(building=[HOUSE(0)], place=sights[:2], segment=[])) == 0
+    assert ruins.fell(world(building=[HOUSE(0, **{"class": "ruins"})], segment=[])) == 1

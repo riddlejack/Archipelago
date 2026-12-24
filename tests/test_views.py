@@ -117,10 +117,11 @@ def test_a_great_tower_is_what_one_comes_for(world):
 def test_a_view_that_people_chose_goes_first(world):
     la, lo = world.frame.lat, world.frame.lon
     at = [float(k) for k in world.frame.latlon(30.0, -20.0)]
-    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6))
+    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6, clear=40))
     try:
         world.data["places"] = [here]
         V = views.find(world)
+        assert V[0]["clear"] == 40 and "clear" not in V[1]  # (the page keeps people so far off)
         assert V[0]["name"] == "Test Meadow" and V[0]["yaw"] == 200 and abs(V[0]["x"] - 30) < .1 and abs(V[0]["z"] + 20) < .1 and len(V) > 1
         world.data["places"] = [dict(here, within=200, at=[la + .003, lo])]  # a neighbour's is good to know of, but isn't where one asked to be
         V = views.find(world, many=9)
@@ -155,9 +156,29 @@ def test_somebody_s_own_house_is_seen_from_its_street(world):
         hid = views._home(w)
         assert not hid or abs(hid[0][1]) > 12 or hid[0][2] < 12
         assert not any(v["name"] == name for v in views.find(w))  # a photo's spot isn't a house that anybody asked for
+        # a wing of a castle isn't somebody's own house either
+        w.data["near"]["building"].append(Feature(shapely.box(20, -8, 34, 8), {"height": 40.0, "names": {"primary": "Palas"}}))
+        assert views._home(w) == []
     finally:
         w.data["near"].update(had)
         w.data["trees"] = trees
+
+
+def test_one_stands_on_a_high_footbridge(world):
+    """The castle is looked at from the bridge over the gorge, not from the gorge's floor under it."""
+    from types import SimpleNamespace as Bridge
+    deck = lambda up: lambda s: np.full(len(s), float(world.height(40, 30)[0]) + up)
+    foot = Bridge(name="Marienbrücke", road=None, rail=False, length=50.0, at=lambda s: np.array([[40.0, 30.0]]), deck=deck(60))
+    had = world.data.get("bridges")
+    try:
+        world.data["bridges"] = [foot, Bridge(**{**vars(foot), "road": (-3, 3)}), Bridge(**{**vars(foot), "deck": deck(2)})]
+        (x, z, y), = views._decks(world, 350)
+        assert (x, z) == (40, 30) and y > world.height(40, 30)[0] + 59
+        there = [v for v in views.find(world) if (v["x"], v["z"]) == (40, 30)]
+        assert all(abs(v["y"] - y - views.EYE) < .02 for v in there)
+        assert views._score(world, x, z, floor=y)[2].elev.min() < views._score(world, x, z)[2].elev.min()  # and it's the depth that one sees
+    finally:
+        world.data["bridges"] = had or []
 
 
 def test_the_finest_ground_lies_between_who_looks_and_the_place():

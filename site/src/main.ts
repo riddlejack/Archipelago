@@ -246,7 +246,7 @@ async function open(spot: Spot, where: string, hash: string, photo?: Shot, when?
     me.world = places.world(spot);
     me.work = places.work(spot);
     if (me.work && !spot.name) { spot.name = plain(me.work.name); goingName.textContent = spot.name; goingName.removeAttribute('data-spot'); }
-    if (!me.world) stage.early();
+    if (!me.world) stage.early(spot.lat, spot.lon);
     const files = me.world ? me.world.path : await making(me);
     if (gone()) return;
     along_(0.72);

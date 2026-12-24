@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, suburb, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -224,6 +224,8 @@ def _street(w: World, s, c: str, over, q) -> dict:
         out["v"] = 1  # a private one: whoever lives there, now and then
     if s.props.get("wires") is False or any(f.props.get("class") in ("university", "college", "hospital") and f.geom.distance(shapely.Point(q[len(q) // 2, 0], q[len(q) // 2, 2])) < 12 for f in w.data["near"].get("land_use", [])):
         out["u"] = 1  # somebody saw none; and on a campus they went under the ground long ago
+    if s.props.get("lawn") is not None:
+        out["g"] = 1  # houses with a drive each: few cars stand in the street
     if section := (lanes.on_bridge(w, s) if over else None) or s.props.get("section"):
         out["x"] = section
     if over:
@@ -348,6 +350,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
     doc["stands"] = w.data.get("stands") or []
     if w.data.get("in_the_way"):  # where a thing told in parts leaves nobody room (things.py)
         doc["inTheWay"] = w.data["in_the_way"]
+    if home := suburb.told(w):
+        doc["drives"] = home
     if (bays := w.data.get("bays")) is not None and len(bays := bays[bays[:, 3] != 0]):  # those that stood empty need nobody
         doc["bays"] = [[round(float(x), 2), round(float(z), 2), round(float(a), 3), int(f)] for x, z, a, f in bays]
     if told := things.cars(w):  # on the open floors of a garage, at a height of their own

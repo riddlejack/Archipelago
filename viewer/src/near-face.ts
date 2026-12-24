@@ -96,7 +96,7 @@ export class NearFace {
       const lay = (q: N[]) => mix(mix(q[0], q[1], uv.x), mix(q[3], q[2], uv.x), uv.y);
       const P = four(0), M = four(1), p = lay(P).xyz.toVar(), n4 = lay(M).toVar(), n = normalize(n4.xyz).toVar();
       // (moss lies over the rock's small steps like a blanket: as sharp as in bare rock they stuck out of it like combs)
-      const much = this.grain.near(p).mul(1 - 0.8 * Math.min(1, Math.max(0, (this.turf - 0.35) / 0.35))).toVar();
+      const much = this.grain.near(p).mul(1 - 0.92 * Math.min(1, Math.max(0, (this.turf - 0.35) / 0.35))).toVar();
       // rounded between its corners as their normals say, or metre-wide squares would show at the edge of a rock
       const pull = (c: number) => p.sub(normalize(M[c].xyz).mul(dot(p.sub(P[c].xyz), normalize(M[c].xyz))));
       const round = mix(mix(pull(0), pull(1), uv.x), mix(pull(3), pull(2), uv.x), uv.y);
