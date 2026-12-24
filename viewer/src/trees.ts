@@ -94,6 +94,9 @@ const kinds: Species[] = [...SPECIES];
 
 interface Batch { mesh: THREE.Mesh[]; ids: THREE.InstancedBufferAttribute; n: number }
 
+/** Send the first `n` of a list to the card, and not the room after them. */
+const first = (a: THREE.BufferAttribute, n: number): void => { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; };
+
 export class Trees {
   readonly group = new THREE.Group();
   count = 0;
@@ -897,7 +900,7 @@ export class Trees {
     for (const { mesh, ids } of C) {
       const g = mesh.geometry as THREE.InstancedBufferGeometry, trees = g.getAttribute('tree') as THREE.InstancedBufferAttribute, many = Math.min(ids.count, n - from);
       for (let j = 0; j < many; j++) { trees.array[j] = found[from + j][1]; ids.array[j] = found[from + j][2]; }
-      trees.needsUpdate = ids.needsUpdate = true;
+      if (many) { first(trees, many); first(ids, many); }
       g.instanceCount = many;
       mesh.visible = many > 0;
       from += many;
@@ -983,7 +986,7 @@ export class Trees {
     this.farther.n = m2;
     for (const b of [...this.levels, ...this.casts.flat(), this.far, this.farther]) {
       for (const o of b.mesh) { o.visible = b.n > 0; (o.geometry as THREE.InstancedBufferGeometry).instanceCount = b.n; }
-      if (b.n) b.ids.needsUpdate = true;
+      if (b.n) first(b.ids, b.n); // (the longest of these lists have room for every tree there is, 1.3 MB each at Times Square)
     }
   }
 

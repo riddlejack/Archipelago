@@ -215,7 +215,7 @@ class RingMesh {
     };
     visit(left, top, r.half * 2, this.off.length - 1);
     to.count = to.geo.instanceCount = n;
-    to.slot.needsUpdate = true;
+    if (n) { to.slot.clearUpdateRanges(); to.slot.addUpdateRange(0, n * 4); to.slot.needsUpdate = true; }
     return !full;
   }
 }
