@@ -26,7 +26,13 @@ const BROAD = 0.45, LAWN = 3;
 const RAMP = 1.4;
 /** How high a pavement stands so far in from the road: a little more toward the wall, for the rain, and up from a kerb let down. */
 const rise = (high: number, full: number, off: number, end: number): number => high + (full - high) * Math.min(1, Math.max(0, off - STONE) / Math.max(0.3, Math.min(RAMP, end) - STONE)) + Math.min(0.05, Math.max(0, off - STONE) * 0.012);
-
+/** How high a row of stones, told as offsets and heights, lies so far in from its kerb. */
+const across = (row: number[], off: number): number => {
+  let i = 2;
+  while (i < row.length - 2 && row[i] < off) i += 2;
+  const from = row[i - 2], long = row[i] - from;
+  return long > 1e-6 ? row[i - 1] + (row[i + 1] - row[i - 1]) * Math.min(1, Math.max(0, (off - from) / long)) : row[i + 1];
+};
 
 interface Ground { height(x: number, z: number): number }
 /** heights of a square of ground, `n` a side, as terrain.ts draws them */
@@ -251,7 +257,7 @@ class Laid {
     const up = this.up, { cx, cz, half } = this.ring, cells = this.n / (half * 2);
     const mark = (x: number, z: number, h: number): void => {
       const i = Math.floor((x - cx + half) * cells), j = Math.floor((z - cz + half) * cells);
-      if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.round(h * 500));
+      if (i >= 0 && j >= 0 && i < this.n && j < this.n) up[j * this.n + i] = Math.max(up[j * this.n + i], Math.min(255, Math.max(1, Math.round(h * 500))));
     };
     const POINT = P.length / runs.reduce((n, r) => Math.max(n, r[0] + r[1]), 0); // the last, its paint, is not in older worlds
     for (const [first, count, surface, r, g, b, kr, kg, kb, lr, lg, lb, band, seed, bare = 0] of runs) {
@@ -271,6 +277,8 @@ class Laid {
         const turns = (k: number): boolean => k > first && k < first + count - 1 && (Math.abs(P[k * POINT + 8] - P[(k - 1) * POINT + 8]) > 0.004 || Math.abs(P[k * POINT + 9] - P[(k - 1) * POINT + 9]) > 0.02);
         const cutHere = turns(i), cutNext = !cutHere && turns(i + 1), long = Math.max(0.05, Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]));
         const paint = POINT > 11 ? PAINTED[P[o + 11]] : null, [cr, cg, cb] = paint ?? [kr, kg, kb];
+        // what is walked on, as it is drawn: how far from the kerb and how high, in the first row and in the second
+        const tread: number[][] = [[], []];
         // (where a yard or a square goes on, it has points of its own along the line they meet in, and hair cracks would show the ground: so the last course runs in under it)
         for (const e of [o, q]) {
           const x = P[e], z = P[e + 1], nx = P[e + 2], nz = P[e + 3], wide = P[e + 4], high = P[e + 5], s = P[e + 6], wall = P[e + 7], full = P[e + 10];
@@ -282,7 +290,9 @@ class Laid {
           const bed = (off: number): number | null => this.road?.height(x - nx * off, z - nz * off) ?? null, road = flat ? null : bed(0.06) ?? bed(0.15) ?? bed(0.3) ?? bed(0.6), by = road === null ? 0 : road + 0.03 - ground.height(x, z);
           const put = (off: number, h: number, part: number, face = 0): void => {
             const px = x + nx * off, pz = z + nz * off, tar = part === 0 && road !== null ? this.road!.height(px - nx * 0.01, pz - nz * 0.01) ?? road - 0.01 : null, meets = flat && (e === first * POINT || e === (first + count - 1) * POINT) ? this.road?.height(px, pz) ?? null : null; // (its last course lies flush with the tar it ends at)
-            t.v.position.push(px, meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.013 : 0.026) : (wall === LAWN ? ground.height(x, z) + by : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6)) + h, pz);
+            const y = meets !== null ? meets + (off > end - 0.01 ? -0.02 : 0.006) : tar !== null ? tar + (off ? 0.013 : 0.026) : (wall === LAWN ? ground.height(x, z) + by : ground.height(px, pz) + by * Math.max(0, 1 - Math.max(0, off) / 1.6)) + h;
+            t.v.position.push(px, y, pz);
+            if (part > 1 && !face) tread[e === o ? 0 : 1].push(off, y);
             if (face) t.v.normal.push(-nx * face, 0, -nz * face); else t.v.normal.push(ux / l, 1 / l, uz / l);
             t.v.at.push(s, off, part, surface);
             t.v.kerbA.push(cr, cg, cb, !paint ? band : P[o + 11] === BRICK ? -2 : -1);
@@ -309,12 +319,15 @@ class Laid {
         }
         // strips between the two rows; the last is nothing where a wall ends it
         for (const k of [...(flat ? [] : bare ? [2, 4] : [0, 2, 4]), ...(grass ? [] : Array.from({ length: more }, (_, m) => 6 + m)), 7 + more, ...(edged ? [9 + more, 11 + more] : [])]) t.index.push(base + k, base + k + row, base + k + 1, base + k + 1, base + k + row, base + k + row + 1);
-        const W = P[o + 4], H = P[o + 5], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
+        const W = P[o + 4], len = Math.hypot(P[q] - P[o], P[q + 1] - P[o + 1]);
         if (grass) { // what stands behind it stands on ground that is as high already; under the gutter the ground must not climb with it
           for (let f = 0; f < 1; f += 0.12 / Math.max(len, 0.12)) this.brim.push(P[o] + (P[q] - P[o]) * f, P[o + 1] + (P[q + 1] - P[o + 1]) * f, P[o + 2], P[o + 3]);
           continue;
         }
-        for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) mark(P[o] + (P[q] - P[o]) * f + P[o + 2] * w, P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, flat ? H + (P[q + 5] - H) * f + bow(P[o + 6] + (P[q + 6] - P[o + 6]) * f, w, W) : rise(H + (P[q + 5] - H) * f, P[o + 10], w, W));
+        for (let f = 0; f < 1; f += 0.2 / Math.max(len, 0.2)) for (let w = 0.05; w < W; w += 0.2) {
+          const x = P[o] + (P[q] - P[o]) * f + P[o + 2] * w, z = P[o + 1] + (P[q + 1] - P[o + 1]) * f + P[o + 3] * w, a = across(tread[0], w), b = across(tread[1], w);
+          mark(x, z, a + (b - a) * f - ground.height(x, z)); // whoever stands here stands on the stones, which are laid evener than the ground
+        }
       }
     }
     const laid = tiles.pieces();

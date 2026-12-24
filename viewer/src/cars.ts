@@ -6,6 +6,7 @@ import {
   Fn, abs, attribute, cameraFar, cameraNear, cameraPosition, cameraProjectionMatrix, cameraWorldMatrix, cos, cross, dFdx, dFdy, dot, exp, float, length, max, min, mix, normalize, oneMinus, positionView, positionWorld, screenUV, sin, smoothstep, sqrt, step, uniform, varying,
   vec2, vec3, vec4, viewportDepthTexture,
 } from './nodes';
+import { dialled } from './vehicle-names';
 import { Kit, MAT, add, geometries, type Design, type Model, type Mould } from './vehicle-kit';
 import type { Walls } from './vehicle-walls';
 import { Choice, type CarKind, type Look } from './vehicle-choice';
@@ -147,7 +148,7 @@ export class Cars {
   private constructor(sky: Sky, doc: WorldDoc, private readonly kit: Kit, private readonly walls: Walls) {
     const cc = (doc.place.cc ?? '').toUpperCase(), tar = doc.roads?.tar ?? [0.10, 0.098, 0.095];
     this.choice = new Choice(doc, kit.index);
-    this.plate = plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates, new Date(doc.time.utc).getUTCFullYear());
+    this.plate = { ...plateStyle(cc, doc.place.rc, doc.place.region, doc.roads?.plates, new Date(doc.time.utc).getUTCFullYear()), dial: dialled(doc.place.rc, doc.place.locality) };
     this.k = shared(sky, this.plate, 0.35 + 1.3 * (doc.traffic?.dirt ?? 0.3), tar, cc, doc.place.rc === 'US-NY' ? 4 : 0);
     this.paint = [carMaterial(this.k, false, true), carMaterial(this.k)];
     this.rubber = carMaterial(this.k, true);

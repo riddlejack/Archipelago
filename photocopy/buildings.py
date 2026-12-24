@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
+from . import dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -1621,9 +1621,18 @@ def _once_each(raw: list) -> list:
         return raw
     tree = shapely.STRtree(great)
     within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
-    # (or its outline is cut out of the cathedral's: Cologne's south tower)
-    beside = lambda r: r[0].get("what") in ("church", "bell tower") and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    # (or its outline is cut out of the cathedral's: Cologne's north tower, which goes by nothing but that name)
+    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
     return [r for r in raw if not within(r[1]) and not beside(r)]
+
+
+def _renumbered(pairs, before: list, after: list) -> np.ndarray:
+    """Pairs of neighbours by their places in the list of outlines `before`, by those in `after`, where the outlines that gave no house are missing."""
+    if len(after) == len(before):
+        return np.asarray(pairs)
+    at = {key: i for i, key in enumerate(after)}
+    pairs = np.array([at.get(key, -1) for key in before])[np.asarray(pairs)]
+    return pairs[:, (pairs >= 0).all(0)]
 
 
 def raise_all(w, log) -> None:
@@ -1653,6 +1662,7 @@ def raise_all(w, log) -> None:
     castles.on_walls(w, found)
     castles.old_town(w, found)
     eastern.mark(w, found)
+    dzong.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue
@@ -1743,6 +1753,8 @@ def raise_all(w, log) -> None:
             if what == "canopy" and _too_high(height, poly.area):
                 laser, height = None, None
         grounds.append(mean)
+        if what == "canopy" and near and np.ptp(np.quantile(g, (.06, .94))) > max(1.3, .17 * math.sqrt(poly.area)):
+            continue  # a roof on posts is put up on level ground: what stands over a hump of rock is level in the map alone
         over = next((b for b in decks if b.outline.intersection(poly).area > .08 * poly.area), None)
         if over is not None and height:  # what was measured is the bridge that passes over it
             clear = float(over.deck(shapely.LineString(over.c).project(poly.centroid))) - mean
@@ -1855,6 +1867,7 @@ def raise_all(w, log) -> None:
         if stilts:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
+    pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))

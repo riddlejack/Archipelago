@@ -784,7 +784,8 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
   }
   // Where life is lived in the street every other ground floor is a shop, one roller shutter beside the next, though the map has heard of few of them;
   // elsewhere, houses between shops mostly have one as well.
-  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), among = keeping(plot);
+  const lively = plot.living === 'city' && BUSTLE.test(plot.kit.cc), among = keeping(plot), kept = new Map<string, [number, number][]>(), apart = lively ? 25 : 55;
+  for (const { have, e } of fronts) for (const { name, t, u } of have) if (name && t) kept.set(t, [...(kept.get(t) ?? []), [e.x + e.dx * u, e.z + e.dz * u]]);
   for (const f of fronts) {
     const { h, e, lot } = f, whole = lot.group === lot.s.id, own = dice(lot.s.id, 'shop'); // (fronts.ts leaves the wall away by the same draw)
     if (!f.have.length && e.L >= 3 && (h.kit.use !== 'tower' || (lively && h.eave - h.ground < 34)) && (whole ? own : roll(f.seed, 3)) < among(lot.s)) f.have.push({ u: e.L / 2, name: '', kind: [7, 7, 3, 4, 6, 0, 1][Math.floor(roll(f.seed, 2) * 7)] });
@@ -808,10 +809,13 @@ function trades(plot: Plot, made: House[], owner: Lot[]): Shop[] {
     let last = '';
     slot.forEach((s, q) => {
       // whom the map does not name has the trade over the door, most of them
+      // (and never a trade that somebody nearby has already: three butchers in one short street are none)
+      const x = e.x + (e.dx * e.L * (q + 0.5)) / units, z = e.z + (e.dz * e.L * (q + 0.5)) / units, held = (t: string): boolean => (kept.get(t) ?? []).some(([a, b]) => Math.hypot(a - x, b - z) < apart);
       let word = !s?.name && roll(f.seed, 60 + q) < 0.96 ? boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + q * 7 + k)) : null;
-      if (word && word.name === last) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 103 + q * 7 + k));
+      for (let j = 1; word && j < 6 && (word.name === last || held(word.t)); j++) word = boardOf(plot.kit.cc, (k) => roll(f.seed, 100 + j * 1009 + q * 7 + k));
       const name = s?.name || (word && word.name !== last ? word.name : null), kind = s?.name ? s.kind : word?.kind ?? s?.kind ?? f.have[0].kind, t = s?.name ? s.t : word?.t, pot = name ? FASCIA[kind] : PLAIN;
       last = name ?? '';
+      if (!s?.name && name && t) kept.set(t, [...(kept.get(t) ?? []), [x, z]]);
       out.push({ n: name, k: kind, c: `#${pot[Math.floor((name ? dice(name) : roll(f.seed, 30 + q)) * pot.length)]}`, ...(t ? { t } : {}), ...(!q && f.up.length ? { up: f.up } : {}) });
     });
   }

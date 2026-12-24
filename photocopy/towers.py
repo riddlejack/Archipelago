@@ -199,8 +199,10 @@ def known(p: dict) -> str:
 def of_whom(p: dict) -> str:
     """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
     t, said = p.get("tags") or {}, known(p)
+    if p.get("marble"):
+        return next((k for k, r in OF if k != "robed" and r.search(said)), "robed")
     if not said:
-        return "robed" if p.get("marble") or t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
+        return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
     return next((k for k, r in OF if r.search(said)), "m")
 
 
@@ -590,6 +592,14 @@ def city_wall(j, M, look, rng):
                 brackets(M, side, y)
         elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
+        if H > 5 and s != j.tags.get("inner"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
+            for a, b in zip(side, side[1:]):
+                l = float(np.hypot(*(b - a)))
+                for k in range(n := int(l / 11 + .45)):
+                    d, x = (b - a) / l, (k + .5 + .25 * (rng.random() - .5)) * l / n
+                    c, y0 = tuple(a + d * x), y - H * .5 - .6
+                    M.box(c, tuple(d), (.26, .02), y0 - .2, y0 + 1.5, TRIM)
+                    M.box(c, tuple(d), (.07, .035), y0, y0 + 1.25, GLASS)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)
     for i, n in ((0, 0), (-1, -1)):
@@ -905,6 +915,9 @@ def temple(j, M, look, rng):
     if hall and hall.get("keep"):
         from . import tenshu
         return tenshu.raise_keep(j, M, rng)
+    if hall and hall.get("dzong"):
+        from . import dzong
+        return dzong.raise_block(j, M, rng)
     if hall and hall.get("steps"):
         from . import terrace
         terrace.build(M, hall, g, y0, near)
@@ -1027,7 +1040,7 @@ def sweep_roof(M, q, y, over, rise, inner, near):
     rings_ = []
     for f, dy in ((1.0, 0.0), (0.55, 0.16), (0.0, 0.5), (-1.0, 1.0)):
         rings_.append((p + m * over * f if f >= 0 else c + (p - c) * inner, y + rise * dy - (0.12 * rise if f == 1 else 0)))
-    lift = min(over, 1.4) * 0.34
+    lift = max(min(over, 1.4) * 0.34, min(.034 * float(np.hypot(*(np.roll(p, -1, 0) - p).T).mean()), 1.05))  # three to five hundredths of its length
     for i in range(n):
         k = (i + 1) % n
         S = 5 if near else 1

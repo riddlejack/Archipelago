@@ -1037,6 +1037,11 @@ def _vaults(j, M, ln, y1, y0) -> None:
                 o.opening(M, a, d, u, .16, foot + (top - foot) * .45, foot + (top - foot) * .45 + .2, 0, HOLE, frame=.03, proud=.02, sill=False)
 
 
+def _landing(run, y1, bed: float) -> bool:
+    """Whether a boat can lie along it: as good as level, and no higher over the bed than one climbs. The rest is a road above a lake, with a railing (Hallstatt)."""
+    return float(np.max(y1)) - bed < 5.5 and float(np.ptp(y1)) < .3 + .02 * float(run[-1] - run[0])
+
+
 def _fenders(j, M, ln, y1, bed: float) -> None:
     """What a quay has where boats come alongside to work, in the north: timbers bolted to its face, a beam along its edge to trip on before the water does it,
     and a ladder now and then."""
@@ -1164,7 +1169,7 @@ def raise_wall(j, M, look, rng):
                 M.face(q[::-1], (0.0, 1.0, 0.0), TRIM, [M.lay(p[0], p[2]) for p in q[::-1]])
     if j.tags.get("arcade"):
         _arcade(M, ln, y1, y0)
-    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH:
+    elif working := j.family.skin == fa.RUBBLE and j.tags.get("under") and j.where not in harbour.SOUTH and _landing(run, y1, float(np.max(y0))):
         _fenders(j, M, ln, y1, float(np.max(y0)))
     elif j.family.skin == fa.RUBBLE and not j.tags.get("under"):  # (no cellar opens into the sea)
         _vaults(j, M, ln, y1, y0)

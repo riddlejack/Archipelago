@@ -116,12 +116,14 @@ export class SideBySide {
     };
   }
 
+  /** how many shaders new to the card go into one frame now */
+  private pace = FIRST;
   /** Draw with every shader once, a few to a frame that is never shown. */
   private async use(frame: () => void): Promise<void> {
     if (!this.done) return;
-    let n = FIRST;
+    // (as many as the card kept up with the last time)
     for (let k = 0; k < 90; k++) {
-      this.room = n; this.over = this.overShade = false; this.fresh = this.making = 0;
+      const n = (this.room = this.pace); this.over = this.overShade = false; this.fresh = this.making = 0;
       const begun = performance.now();
       try { this.as('whole', frame); } finally { this.room = null; }
       const from = performance.now();
@@ -131,7 +133,7 @@ export class SideBySide {
       // (every map of shadows drawn anew each time was most of what this took)
       if (this.overShade || !this.over) this.spoilt();
       if (!this.over) return;
-      n = ms < QUICK ? n * 2 : ms > SLOW ? Math.max(3, n >> 1) : n;
+      this.pace = ms < QUICK ? Math.min(48, n * 2) : ms > SLOW ? Math.max(3, n >> 1) : n;
       await new Promise((r) => requestAnimationFrame(r));
     }
   }
