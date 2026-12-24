@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, facades as fa, fronts
-from . import geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
+from . import eastern, geo, gevels, halls, oldtowers, once, palazzi, roofs, rooftops, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -44,7 +44,7 @@ MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE)
             "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "clad": ("#cfcac0", fa.CLAPBOARD)}
 ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
-                 "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
+                 "paving": ("#aaa294", fa.FELT), "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
 
 
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
@@ -1525,6 +1525,8 @@ def raise_all(w, log) -> None:
     if before:
         w.note("houses before the towers", "invented", "", f"{len(before)} old houses on the lots of what was built after the photo, as high as the row they stand in")
     castles.mark(w, found)
+    castles.on_walls(w, found)
+    eastern.mark(w, found)
     for p, poly, near in _apart(w, *skyline.sort(w, found, told_of.held(found, landmarks.know(w, found), said))):
         if said.get(p["id"], {}).get("gone"):  # one of the houses that a long outline was taken for
             continue

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { landAbout } from './rock-light';
-import { castPlainly, dropColours, sendOnce } from './casters';
+import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
@@ -124,6 +124,8 @@ export class App {
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private governor: Governor | null = null;
+  /** told of every frame right after it is drawn, while the canvas still holds it */
+  drawn: (() => void) | null = null;
   /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
   follows: Follows = { on: false, twins: false, drawn: 0, followed: 0, alike: 0 };
   parcels: Parcels = { on: false };
@@ -174,6 +176,7 @@ export class App {
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
+    steadyCasters(this.renderer);
     layerByLayer(this.renderer);
     this.follows = followers(this.renderer);
     (globalThis as { __card?: { meet?(a: App): void } }).__card?.meet?.(this); // (somebody who wants to know what keeps the page busy: tools/mac/run.mjs)
@@ -470,6 +473,7 @@ export class App {
       this.show?.update(dt);
       this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       this.shaders.moving(() => this.draw());
+      this.drawn?.();
     });
   }
 
@@ -846,9 +850,18 @@ export class App {
   }
 
   draw(): void { atOnce(this.frame()); }
+  /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
+   *  whoever times them does, were both the first: the second cost next to nothing. */
+  private another(): void {
+    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; update(): void } } })._nodes?.nodeFrame;
+    if (f?.frameId === this.ticked) f.update();
+    this.ticked = f?.frameId ?? -1;
+  }
+  private ticked = -1;
   /** One picture, which a world that nobody sees yet draws in spells (breath.ts). */
   private *frame(): Generator<void, void> {
     this.lean();
+    this.another();
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;

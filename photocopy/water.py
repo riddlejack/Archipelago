@@ -828,6 +828,8 @@ def fill(w) -> None:
             low = _spread(lev, wet) - G
             hold = low + .05 - .02 * np.maximum(off - 12, 0)
             G = np.where(~wet & (off < 60) & (low < 1.5) & (hold > 0) & ~air, G + hold, G).astype(np.float32)
+        if r < 2 and scan is None and not town and (wet & ~runs).any():
+            G = _eased(g, G, wet, runs, lev)
         if r < 2 and (was := channel.then(w, g, wet, lev, G)) is not None:  # an old photo has it in another bed
             now, more, G = was
             lev, fx, fz = (np.where(more, _spread(q, wet), q) for q in (lev, fx, fz))
@@ -1078,6 +1080,22 @@ def stumps(w) -> None:
         level[lump] = lev[lump]
 
 
+def _eased(g, G: np.ndarray, wet: np.ndarray, runs: np.ndarray, lev: np.ndarray) -> np.ndarray:
+    """A coarse survey and the map seldom agree by a few metres where a lake ends, and on a hillside the ground then stands up from the water's edge as a wall,
+    all the way round. Waves, ice and what slides down leave a shore there: the ground comes down to the water over its last few metres. Real rock,
+    as steep farther back as at the edge, goes straight in."""
+    off, (i, j) = ndimage.distance_transform_edt(~wet, return_indices=True)
+    off, over = off * g.cell, G - lev[i, j]
+    ring = (off > max(9, g.cell)) & (off < max(18, 3 * g.cell))
+    s = 9 / g.cell
+    back = ndimage.gaussian_filter(np.where(ring, over / np.maximum(off, 1), 0), s) / (ndimage.gaussian_filter(ring.astype(float), s) + 1e-6)
+    keep = np.clip((_spread(back, ring) - .85) / .3, 0, 1) if ring.any() else 0
+    edge = (off > 0) & (off < max(4, 1.5 * g.cell))
+    step = ndimage.gaussian_filter(np.where(edge, over, 0), s) / (ndimage.gaussian_filter(edge.astype(float), s) + 1e-6)
+    t = 1 - np.exp(-off / np.clip(3 * _spread(step, edge), 7, 20)) * np.clip(1 - off / 60, 0, 1)  # (the higher it stood the longer the slope, or a path along it would need a wall)
+    return np.where(~wet & ~runs[i, j] & (off < 60) & (over > 0), lev[i, j] + over * (t + (1 - t) * keep), G).astype(G.dtype)
+
+
 def cut_banks(w) -> None:
     """The bank a river eats into, as it stands: a sheer step of bare earth under the turf, as high as roots can hold, a low bank from top to bottom,
     and under it what has come down, as steep as it will lie. A laser that saw it a metre at a time has rounded the step into a mound. Only the near
@@ -1195,6 +1213,16 @@ def turfed(w, k: np.ndarray) -> np.ndarray:
     return k
 
 
+def _walled(w, g, both: np.ndarray) -> np.ndarray:
+    """The ground whose nearest water ends at a quay wall (embank.py): no river lays its stones there."""
+    lines = [shapely.LineString(np.asarray(q[0])[:, :2]).buffer(max(3, 1.5 * g.cell)) for q in w.data.get("embanked") or [] if len(q[0]) > 1]
+    if not lines or not both.any():
+        return np.zeros_like(both)
+    quay = surface.rasterize([(q, 1) for q in lines], g) > 0
+    i, j = ndimage.distance_transform_edt(~both, return_distances=False, return_indices=True)
+    return quay[i, j]
+
+
 def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     """What running water and the sea leave beside them: bare bars and shingle where the photograph from above shows no green."""
     if r > 1 or w.data["water_wet"][r] is None or _open_water(w, r) is None:
@@ -1213,6 +1241,7 @@ def banks(w, r: int, k: np.ndarray) -> np.ndarray:
     s = np.stack([ndimage.gaussian_filter(see[..., b], 1.5 / g.cell) for b in range(3)], -1)
     green = (s[..., 1] - s[..., 0]) / np.maximum(s[..., 1] + s[..., 0], 1e-3)
     lum = s.mean(-1)
+    quick &= ~_walled(w, g, both)
     near = (dist > 0) & (dist < 90) & (over < 1.7) & quick
     if near.sum() < 20:
         return k
@@ -1376,6 +1405,9 @@ def damp(w, r: int, k: np.ndarray, c: np.ndarray) -> np.ndarray:
     return c * (1 - .42 * t[..., None]).astype(np.float32)
 
 
+SKIN = [.006, .009, .011]  # what a satellite sees mirrored on water, of the sky
+
+
 def optics(seen: np.ndarray) -> tuple[list, list]:
     """From the colour seen looking down: what the deep water sends back, and what a metre of it takes (red, green, blue).
 
@@ -1383,7 +1415,7 @@ def optics(seen: np.ndarray) -> tuple[list, list]:
     the other two then say what is dissolved in it.
     """
     # some of what comes up is the sky, mirrored
-    R = np.clip(np.asarray(seen, float) - [.006, .009, .011], [.0015, .003, .003], [.22, .24, .24])
+    R = np.clip(np.asarray(seen, float) - SKIN, [.0015, .003, .003], [.22, .24, .24])
     b = 2 * R[0] * PURE[0] / (1 - 2 * R[0])
     a = np.maximum(b / (2 * R) - b, PURE)
     a = np.minimum(a, 3.0)
@@ -1442,6 +1474,13 @@ def _stones(seen: np.ndarray, wide: float) -> float:
     the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
     red, green, blue = np.maximum(seen, 1e-3)
     return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
+
+
+def _flour(seen: np.ndarray) -> float:
+    """How surely a lake is milky with rock that a glacier ground to flour: bright in green and blue and hardly at all in red. Nothing else on land looks so
+    to a satellite, so where it does it is believed outright, and the lake lies turquoise under its peaks (Moraine Lake)."""
+    red, green, blue = np.maximum(seen, 1e-3)
+    return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .045) / .03, 0, 1))
 
 
 def _wind(w) -> tuple[float, float]:
@@ -1769,8 +1808,11 @@ def pack(w, out) -> dict | None:
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
             mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
-            trust = max(mud, .9 if muddy else .2 if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
+            trust = max(mud, .9 if muddy else .2 + .5 * np.clip((broad - 40) / 60, 0, 1) if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
+            flour = 0. if runs else _flour(colour)
+            trust += (1 - trust) * flour
             colour = clear * (1 - trust) + colour * trust if muddy else _believed(colour, clear, trust, broad)
+            colour = colour + flour * np.array(SKIN)  # (its mirrored sky was taken off with the infrared already, and it is too bright to have been much)
         back, takes = optics(colour if colour is not None else clear)
         if runs:  # it carries leaves' brown and grit too fine to see, which dim the bed before they show themselves
             takes = [round(v + .11, 4) for v in takes]
@@ -1893,5 +1935,5 @@ def pack(w, out) -> dict | None:
             T.append(f["tris"] + n)
             n += len(f["verts"])
         doc["falls"] = dict(verts=out.bin("w_falls", np.vstack(V).astype(np.float32)), index=out.bin("w_falls_i", np.vstack(T).astype(np.uint32)),
-                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2)) for f in over])
+                            each=[dict(name=f["name"], foot=f["foot"], way=f["way"], high=round(f["high"], 1), wide=round(f["wide"], 1), flow=round(f.get("flow", 1), 2), **({"heart": f["heart"]} if f.get("heart") else {})) for f in over])
     return doc

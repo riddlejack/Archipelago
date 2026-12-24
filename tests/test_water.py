@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 
-from photocopy import flora, water
+from photocopy import flora, surface, water
 from photocopy.raster import Grid
 
 
@@ -381,3 +381,35 @@ def test_pale_stones_are_not_mud():
     assert water._stones(mud, 18) < .05 and water._stones(flour, 18) < .05
     assert water._stones(granite, 60) == 0  # broad enough for the satellite to see the water itself
     assert water._stones(np.array([.02, .021, .018]), 18) == 0  # dark already
+
+
+def test_a_lake_milky_with_flour_is_believed():
+    assert water._flour(np.array([.018, .094, .130])) == 1  # Moraine Lake in July
+    assert water._flour(np.array([.012, .030, .035])) == 0  # deep and clear
+    assert water._flour(np.array([.030, .050, .020])) == 0  # green with weed
+
+
+def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():
+    g = Grid(64, 128, 0, 0)
+    x, z = np.broadcast_arrays(*g.centres())
+    wet = x < 0
+    for steep, wall in ((.5, False), (1.6, True)):
+        G = np.where(wet, 0, 3 + steep * x).astype(np.float32)  # the survey stands three metres up where the map's shore is
+        now = water._eased(g, G, wet, np.zeros_like(wet), np.zeros(wet.shape))
+        edge, up = now[64, 64], now[64, 122]
+        assert (edge > 3) if wall else (edge < .5 and np.diff(now[64, 64:]).min() > 0)
+        assert abs(up - G[64, 122]) < .2
+
+
+def test_a_river_lays_no_stones_along_a_quay():
+    from types import SimpleNamespace
+    g = Grid(128, 256, 0, 0)
+    x, _ = np.broadcast_arrays(*g.centres())
+    wet = np.abs(x) < 30
+    h = np.where(wet, -1, 1.0).astype(np.float32)
+    see = np.repeat(np.where(wet, .05, np.where(np.abs(x) < 60, .3, .2))[..., None], 3, -1).astype(np.float32)  # bare on both sides
+    w = SimpleNamespace(grids=[g], ground=[h], place={"lat": 45.4}, origin_elevation=0, data=dict(
+        water_wet=[wet], water_sea=[np.zeros_like(wet)], wet={0: wet}, ice={0: None}, water_level=[np.zeros_like(h)], water_flow=[(np.zeros_like(h), wet * 1.0)], sats=[see], native=[np.full(h.shape, 10.0)], scans=[None],
+        embanked=[(np.array([[-30.5, -128.], [-30.5, 128.]]), 1.0, -2.0, False, False)]))
+    k = water.banks(w, 0, np.full(h.shape, surface.SOIL))
+    assert not (k[:, x[0] < 0] == surface.GRAVEL).any() and (k[:, (x[0] > 32) & (x[0] < 55)] == surface.GRAVEL).mean() > .8

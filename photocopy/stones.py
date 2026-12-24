@@ -141,5 +141,8 @@ def lend(w, doc: dict, out) -> int:
         doc["cliffs"]["coat"] = dict(kind="moss", much=much, colours=mossy(w), sheer=int(kind in SHEER))
         size += little
         w.note("moss on the rock", "inferred", w.fact("climate.wet").source, f"it rains or snows on {w.fact('climate.wet').value:.0%} of days here; which ledges it sits on is drawn")
+    elif w.data.get("matted") and any(q["id"] == "turf" for q in doc["materials"]["list"]):  # dry grass and scrub over the brink: cliffs.matted
+        doc["cliffs"]["coat"] = dict(kind="turf", much=.7, colours=[[.050, .052, .024], [.172, .140, .080]], painted=True)
+        w.note("dry grass on the cliffs", "inferred", w.fact("climate.wet").source if w.fact("climate.wet") else "how green the land about them is", "how far it comes down from the brink, and what is grass and what scrub")
     w.note("kind of rock", how, source, "; ".join(q for q in (f"{lent['list'][0]['name']}: how it breaks and what it is like close by comes from the library, not from this place", more) if q))
     return size
