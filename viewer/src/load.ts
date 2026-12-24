@@ -119,6 +119,8 @@ export interface WorldDoc {
   afield?: string;
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
+  /** lamps on strings round signs (photocopy/things.py, `bulbs`): x, y, z, radius, and the colour of the light, seven numbers to each */
+  bulbs?: { count: number; file: string };
   /** the moving water of fountains (photocopy/fountains.py) */
   fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
@@ -148,7 +150,7 @@ export interface WorldDoc {
   /** drives before houses: where cars stand on them (x, z, which way they look), and where they come to the street */
   drives?: { cars: [number, number, number][]; mouths: [number, number][] };
   /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
-  bays?: [number, number, number, 1 | -1][];
+  bays?: [number, number, number, 1 | -1, number?][];
   ocean: { level: number } | null;
   /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
   armour?: number[];
