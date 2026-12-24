@@ -474,6 +474,8 @@ def things(w, raw) -> list[Thing]:
                 props |= dict(battlements=False, whitewashed=True)
             if high > 5 and props.get("battlements") is not False and small:
                 props["battlements"] = "brackets"
+            if not -30 < w.frame.lon and "battlements" not in props:  # (America's towns were walled when armies had cannon: Quebec, Cartagena and Campeche have parapets and no teeth)
+                props["battlements"] = False
             props["wall_of"] = p.get("id")
             props |= {k: p[k] for k in ("thick", "facade_color", "facade_material") if p.get(k)}
             if (w.place.get("cc") or "") in ("RU", "BY", "UA") and str(p.get("id") or "").startswith("wall of "):  # brick, by builders from Milan
