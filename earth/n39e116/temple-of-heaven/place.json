@@ -5,12 +5,12 @@
   "within": 320,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [39.881606, 116.40656], "bearing": 5, "tilt": 13, "when": "2026-10-24T10:20", "clear": 22},
+  "view": {"at": [39.881606, 116.406586], "bearing": 2.6, "tilt": 13, "when": "2026-10-24T10:20", "clear": 22},
   "sources": [
     {"url": "https://en.wikipedia.org/wiki/Temple_of_Heaven", "for": "its measures"}
   ],
   "touches": [
-    {"patch": "39.881534,116.406623", "line": [[-4.6, -21.5], [4.6, -21.5], [4.6, 42], [-4.6, 42]], "laid": "stone", "colour": "#b9b4a8", "why": "the way of the spirits from the south gate to the stairs, of pale stone slabs; the court beside it is of grey brick"},
+    {"patch": "39.881534,116.406623", "line": [[-4.6, -30.6], [4.6, -30.6], [4.6, 42], [-4.6, 42]], "laid": "stone", "colour": "#b9b4a8", "why": "the way of the spirits from the south gate to the stairs, of pale stone slabs; the court beside it is of grey brick"},
     {"clear": "lamps", "at": "39.881552,116.406600", "within": 40, "why": "the court has none"},
     {"clear": "lamps", "at": "39.881750,116.406249", "within": 40, "why": "the court has none"},
     {"clear": "lamps", "at": "39.881750,116.406951", "within": 40, "why": "the court has none"},

@@ -28,6 +28,8 @@
 // Their sizes follow the canvas, not the pass's render scale, so a governor's step remakes none of them, and `gather`
 // never draws more than GATHER_PX pixels, so its cost is bounded on any screen. At amount 0 nothing is drawn.
 //
+// A frame drawn at a third of the window's pixels has nothing between them to gather from: see `thrift`.
+//
 // Under a picture built up over frames (temporal.ts) the gather's noise is turned a little each frame (`phase`) and averages
 // out there. Left at 0 the noise stands still.
 import {
@@ -88,7 +90,7 @@ export interface FinishSpec {
   /** Metres at which the air has taken half of the occlusion and the contact shadow. Default 2500. */
   air?: number;
   /** How much of its light is left to a place that has its face toward n, both in world space; and the colour light has where little of the sky is seen, against the sky's. */
-  hollow?: { over(p: N, n: N, noise: N, cut?: N, own?: N): N; sunlit(p: N, n: N): N; warm: N; sky: N; ground: N } | null;
+  hollow?: { over(p: N, n: N, noise: N, cut?: N, own?: N, turn?: N): N; sunlit(p: N, n: N): N; warm: N; sky: N; ground: N } | null;
   /** The lamps nearest to the eye, for the shadows they throw: how many there are, where each stands in the world, and in `tone` its light, with w above nought for one that doesn't count. */
   lamps?: { many: N; at(i: N): N; tone(i: N): N } | null;
 }
@@ -143,6 +145,8 @@ export interface Finish {
   readonly spec: Required<FinishSpec>;
   /** 0..1, another each frame: turns the gather's noise, for a picture built up over frames. 0: it stands still. */
   readonly phase: { value: number };
+  /** 1 for a picture on the move: as many pixels gather as the frame has, and no more. 0, for one to keep: as many as the window's size gives. */
+  readonly thrift: { value: number };
   /** In stops from the middle: the mean of the land as the sun and sky light it (`over`), its brightest tenth (`best`), and the mean light a camera would gather from it, with its shade on (`fill`); the sky counts as the middle. `lost`: how many stops of light the shade takes off, one place with another. `sun`: how much of it has the sun on it, 0 to 1. */
   meter: (renderer: WebGPURenderer) => Promise<{ over: number; best: number; fill: number; lost: number; sun: number }>;
   dispose: () => void;
@@ -379,7 +383,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
       const air: N = exp(z.div(u.air).mul(-Math.LN2)).toVar();
       const shade: N = float(1).sub(float(1).sub(open).mul(u.occlusion).mul(mix(float(1), float(OWN), own)).mul(mix(float(1), u.sunlit, lit)).mul(air)).toVar();
       const touch: N = float(1).sub(hit.mul(u.contact).mul(lit).mul(air));
-      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2), cut, own.mul(CROWN)));
+      if (spec.hollow) shade.mulAssign(spec.hollow.over(uWorld.mul(vec4(P, 1)).xyz.toVar(), uWorld.mul(vec4(nrm, 0)).xyz.toVar(), vec2(noise, noise2), cut, own.mul(CROWN), int(screenCoordinate.x.floor().add(screenCoordinate.y.floor()).add(uPhase.mul(3).floor()).mod(3))));
       out.assign(vec4(light.div(SLICES * 2).mul(u.bounce).mul(air), shade.mul(touch)));
     });
     return out;
@@ -458,7 +462,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
   const quads = [nearQ, gatherQ, blurAcross, blurDown, wideQ, wideAcross, wideDown, dimQ];
 
   // ---- the passes
-  const size = new Vector2();
+  const size = new Vector2(), thrift = { value: 0 };
   let state: ReturnType<typeof RendererUtils.resetRendererState> | undefined;
   const draw = (renderer: WebGPURenderer): void => {
     if (uAmount.value <= 0) return;
@@ -473,15 +477,16 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     renderer.getDrawingBufferSize(size);
     const half = Math.min(0.5, Math.sqrt(GATHER_PX / Math.max(1, size.x * size.y)));
     const s = size.y <= 900 ? Math.min(1, Math.sqrt(GATHER_PX / Math.max(1, size.x * size.y))) : half;
-    const w = Math.max(1, Math.round(size.x * s));
-    const h = Math.max(1, Math.round(size.y * s));
+    // (the frame may be drawn smaller than the window, and there is nothing to be found between its pixels)
+    const from = depthNode.value?.image as { width?: number; height?: number } | undefined;
+    uFull.value.set(from?.width || size.x, from?.height || size.y);
+    const w = Math.max(1, Math.round(thrift.value ? Math.min(size.x * s, uFull.value.x) : size.x * s));
+    const h = Math.max(1, Math.round(thrift.value ? Math.min(size.y * s, uFull.value.y) : size.y * s));
     const wh = Math.min(WIDE_H, Math.max(1, size.y));
     const ww = Math.max(1, Math.round((wh * size.x) / Math.max(1, size.y)));
     for (const t of [nearT, gatherA, gatherB]) t.setSize(w, h);
     for (const t of [wideA, wideB]) t.setSize(ww, wh);
     uGather.value.set(w, h);
-    const from = depthNode.value?.image as { width?: number; height?: number } | undefined;
-    uFull.value.set(from?.width || size.x, from?.height || size.y); // (the frame may be drawn smaller than the window)
     uWide.value.set(ww, wh);
 
     state = RendererUtils.resetRendererState(renderer, state as never);
@@ -563,6 +568,7 @@ export function makeFinish(scenePass: PassNode, camera: Camera, given: FinishSpe
     amount: uAmount as unknown as { value: number },
     opened: uOpened as unknown as { value: number },
     phase: uPhase as unknown as { value: number },
+    thrift,
     spec,
     set: (s) => {
       Object.assign(spec, s);

@@ -234,6 +234,9 @@ export class Walkers {
   glance: { x: number; z: number; /** metres over the street */ up: number; fx: number; fz: number; cos: number; reach: number } | null = null;
   /** Whether these are the steps that were taken before the street is first seen (street.ts). */
   warming = false;
+  /** ... and more than the last few seconds of them are still to come: whoever will be behind one's back or too far to be drawn stands somewhere along
+   *  their way already, and sets out only then. */
+  early = false;
   /** seconds in the step that is being taken */
   private dt = DT;
   /** how many tenths of a second somebody's next step may take */
@@ -263,6 +266,7 @@ export class Walkers {
       const k = this.list[i];
       if (k.long! > 1 && ++k.gone! < k.long!) continue;
       const long = this.spared(k);
+      if (this.early && long === 6) { k.long = 1 + ((i >> 1) % 6); k.gone = 0; continue; }
       this.dt = DT * (k.long = long === k.long ? long : 1 + ((i >> 1) % long)); // (or all of them would take their long step in the same frame)
       k.gone = 0;
       k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail;

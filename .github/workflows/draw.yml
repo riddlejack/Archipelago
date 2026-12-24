@@ -92,6 +92,9 @@ jobs:
           pip install -q -e . 2>&1 | tail -1 &
           (cd viewer && npm ci --no-audit --no-fund) && (cd site && npm ci --no-audit --no-fund && npx vite build --logLevel warn --minify false)
           wait
+      - if: contains(inputs.request, '"functions"')
+        working-directory: viewer
+        run: node ../tools/mac/spans.mjs ../site/dist/assets/view-*.js
       - name: What those regions have in common
         env:
           REQUEST: ${{ inputs.request }}

@@ -639,7 +639,7 @@ def city_wall(j, M, look, rng):
     if ln is None or len(ln) < 2:
         return None
     H = mapped(j) or 7.0
-    t = 0.9 if H > 5 else 0.4
+    t = j.tags.get("thick") or (0.9 if H > 5 else 0.4)
     m = o.mitre(ln)
     L, R = ln + m * t, ln - m * t
     y = j.tags.get("top") or g + H
@@ -653,7 +653,8 @@ def city_wall(j, M, look, rng):
             o.moulding(M, side, [(.05, y - .75), (.05, y - .12)], False, ACCENT)
             o.moulding(M, side, [(0, y - .16), (.22, y - .12), (.22, y), (0, y + .02)], False, TRIM)
         elif j.tags.get("battlements", H > 5):
-            o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
+            forked = bool(j.tags.get("forked"))
+            o.battlements(M, side, y, h=2.2 if forked else 1.3 if H > 5 else 0.7, thick=0.5 if forked else 0.35, closed=False, step=2.6 if forked else 1.7, forked=forked)
         if H > 5 and s != j.tags.get("inner") and not j.tags.get("whitewashed"):  # a slit to shoot from every eight to fifteen steps, in a frame of cut stone
             for a, b in zip(side, side[1:]):
                 l = float(np.hypot(*(b - a)))
@@ -1130,7 +1131,7 @@ def temple(j, M, look, rng):
         rise, inn, inner_, high = (.095, .115, .74, .168) if grand and hall else (.17, .17, .62, .24)
         sweep_roof(M, q, y, min(3.0 if grand else 1.7, .12 * W), W * rise, inner_, near)
         q2 = [tuple(p) for p in np.array(q) - o.mitre(q, True) * W * inn]
-        o.slab(M, q2, y + W * 0.03, y + W * (high + .02), BLANK)
+        o.slab(M, q2, y + W * 0.03, y + W * high + .02, BLANK)  # (no higher than the slope over it, which lies low there: a red line ran along Peking's upper roof)
         for a, b in zip(q2, q2[1:] + q2[:1]) if near and hall and hall.get("painted") else ():
             l = math.dist(a, b)
             dd = np.array([b[0] - a[0], b[1] - a[1]]) / l
@@ -1308,6 +1309,20 @@ def canopy(j, M, look, rng):
     H = float(np.clip(H, 2.3, 40))
     t = 0.16 if A < 45 else 0.24 if A < 160 else 0.8
     p = j.poly.simplify(0.2)
+    if j.tags.get("leans"):  # a glass awning along a row of shops hangs on their walls: a thin edge of steel, a rib every two metres, no posts
+        H, q = float(np.clip(H, 2.9, 3.5)), ms.corners(p)
+        o.moulding(M, q, [(0, g + H - .12), (0, g + H)], True)
+        for v in roofs.triangles(p):
+            B._slope(M, v, (0, 0, g + H - .03))
+            M.K[-3:] = [B.GLASS] * 3
+            M.level([tuple(x) for x in v], g + H - .05, B.GLASS, up=False)
+        d = axis(p)
+        W = p.area * 2 / p.length
+        for i in range(-60, 61):
+            rib = shapely.LineString([np.array(p.centroid.coords[0]) + np.array(d) * i * 2.1 + np.array((-d[1], d[0])) * s for s in (-3 * W, 3 * W)]).intersection(p)
+            if rib.geom_type == "LineString" and rib.length > .3:
+                M.box(rib.centroid.coords[0], d, (.03, rib.length / 2), g + H - .14, g + H - .04, IRON, under=True)
+        return TRIM, True, True
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
     if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)

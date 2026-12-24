@@ -101,6 +101,9 @@ export class Signs {
     for (const d of [0, 0.8, -0.8, 1.6, -1.6, 2.6, -2.6, ...(to ? [3.4, -3.4] : [])]) {
       const q = this.f.kerb(r, s + d, side, out);
       if (!this.f.open(q.x, q.z, r) || !this.f.clear(q.x, q.z, r0)) continue;
+      // (nor where a shop's awning would hang about it)
+      const back = this.f.kerb(r, s + d, side, out + 1.3), x = back.x, z = back.z;
+      if (this.f.built.solid(x, z) && (this.f.built.boards?.(x, z) ?? -Infinity) > -Infinity) continue;
       if (!to || this.seen(q, to)) return q;
       any ??= q;
     }
@@ -311,7 +314,9 @@ export class Signs {
       for (const back of [1, 2, 3.2]) {
         const at = f.onWall(a.road, a.end ? a.road.line.len - a.cut - back : a.cut + back, e, 14);
         if (!at) continue;
-        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), y = f.ground.height(at.x, at.z) + 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        const h = cap * 2.7, w = Math.max(0.42, t.long * cap + 0.14), low = f.ground.height(at.x, at.z) + 2.7 + this.luck(n.id, a.road.id, 27) * 0.7;
+        // (never on a shop's sign: over the shop then, if that is still a height to read it from)
+        const over = f.built.boards?.(at.x, at.z) ?? -Infinity, y = over > low - 0.9 && over < low + 3 ? Math.max(low, over + 0.16 + h / 2) : low;
         this.plates.words(t, { x: at.x + Math.sin(at.yaw) * 0.03, y, z: at.z + Math.cos(at.yaw) * 0.03, yaw: at.yaw, seed: this.luck(n.id, a.road.id, 28) }, w, h, cap, ground, ink, f.side.cc === 'FR' && colour === 'blue' ? Edge.green : Edge.line);
         f.count.signs++;
         break;
