@@ -703,6 +703,9 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         return Look("church", dome="onion", tower="front" if area > 180 else None, cap="broach" if u < .45 else "onion", slim=2.4, stem=.8, pitch=.55, tall=1.05, strips=True, cross="orthodox", sheet=True, cote=False, glass=.24, hood=True), f
     if where == "alps" or where == "germany" and lat < 49.4 or cc in ("AT", "SI", "CH", "LI"):
         baroque, rubble = u < .42 and cc != "CH", where == "alps" and u > .55 or u > .8  # high up they are often bare grey fieldstone
+        if big and p.get("facade_material") in ("stone", "sandstone", "limestone") and "Salzburg" not in name:  # Vienna's St Stephen, Bern's minster: the masons' own, not the plasterers'
+            f = replace(F, walls=("#b3a480", "#a89c80", "#b8ab8c"), skin=fa.ASHLAR, trim=("#b9ab88", "#c0b392"), roof=("#5a564c", "#54504c"), roof_skin=fa.SLATE, accent=("#8f8468",), cornice=(.25, .35), eaves=.2)
+            return Look("church", cap="needle", slim=4.4, tower="front", pitch=1.35, arch=3, buttress=True, bells=2, tall=1.1, high=.58, glass=.26, aisles=True), f
         f = replace(F, walls=("#b3aea3", "#a8a49a", "#bdb7aa", "#a39d91") if rubble else ("#efebe0", "#ece5d3", "#f1eee6", "#e6d9b8"), skin=fa.RUBBLE if rubble else fa.STUCCO, trim=("#ddd3bd", "#e6dcc6"), roof=("#4a4541", "#3f3d3c", "#54504c"), roof_skin=fa.SLATE, accent=("#4f6a58", "#5a4a3c", "#6b8a78"), cornice=(.25, .35), eaves=.45)
         return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 4.4, stem=1.6 if baroque else 1.0, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
     if where in ("germany", "east_europe", "low"):

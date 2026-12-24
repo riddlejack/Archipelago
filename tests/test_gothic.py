@@ -51,7 +51,7 @@ def test_it_is_raised(front, spires):
         assert np.isfinite(P).all() and np.isfinite(N).all() and np.abs(np.linalg.norm(N, axis=1) - 1).max() < .02
         assert 128 < P[:, 1].max() < 138 if spires else 97 < P[:, 1].max() < 103
         assert P[:, 1].min() > 3.5 and not (set(M.K) - set(M.wear)), "every kind of surface has its stuff"
-    assert len(far.T) < .45 * len(fine.T) < .45 * 360_000
+    assert len(far.T) < .45 * len(fine.T) < .45 * 380_000  # (20,000 of them where walls are cut along their ledges, for soot.py)
     assert gothic.core(S).area > 2500 and gothic.core(S).within(g.buffer(12))  # (the round of the choir reaches past the square plan above)
 
 

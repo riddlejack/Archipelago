@@ -13,6 +13,7 @@ import type { Source, WorldDoc } from './load';
 import { sampleLayer, type Layers } from './terrain';
 import type { Sky } from './sky';
 import { noiseTexture } from './noise';
+import { soiled } from './soiled';
 import { hollowed, inShops, indoors, lampLight, mirrored, openSky, thrownLight } from './lamplight';
 import { BARE, SHOP_HIGH, SHUT, fronts, lotNode, rollers } from './openings';
 import { face as facing, ways } from './facing';
@@ -252,6 +253,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const smooth = ao.toVar(), even = rough.toVar(), clear = sunny.toVar(); // the wall without its joints, for what is set into it
       // the walls of a concrete warehouse were poured in lifts: a level joint at every half metre, straight over the piers, and little else to see
       const lifts1 = step(abs(f0.w.sub(23)), 0.5).mul(step(3.55, rowAt(rowId, 1).x)).mul(step(4.5, rowAt(rowId, 1).y)).mul(oneMinus(plain)).toVar();
+      // an old church or a castle knows how far under a ledge each place on its walls lies (soot.py)
+      If(wallA.y.greaterThan(99.5), () => {
+        const dirt = soiled(u, p.y, mod(wallA.y, 100).sub(1).max(0), n.y, float(0), mix(float(0.8), float(0.35), step(199.5, wallA.y))); col.mulAssign(dirt.tint);
+      });
       // what was built since the war and stands three floors high is as often hung with slabs of stone or concrete as rendered: a hand's breadth of shade between them, and no two of one tone
       const young1 = oneMinus(step(0.1, rec(12).x)).toVar();
       const hung1 = young1.mul(max(step(abs(f0.w.sub(18)), 0.5), step(abs(f0.w.sub(23)), 0.5))).mul(oneMinus(lifts1)).mul(oneMinus(plain)).mul(step(8, f8.y.sub(f8.x))).mul(max(step(h1(seed.add(77)), 0.55), step(dot(wall, vec3(0.21, 0.72, 0.07)), 0.16))).toVar(); // (nobody renders a big wall in charcoal)

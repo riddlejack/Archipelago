@@ -440,6 +440,12 @@ def dress(j, M, A, look, rng):
                 foot, side = max(m.foot, under - 1.0), math.sqrt(m.poly.area)
                 o.pinnacle(M, (c.x, c.y), front, float(np.clip(min(side, (m.eave - foot) / 7), .4, 2.4)), foot, m.eave - foot)
                 continue
+            if look.arch == 3 and look.buttress:  # what stands by itself against a pointed church is a pier with a spike on it
+                foot, side = max(m.foot, ground), float(np.clip(math.sqrt(m.poly.area), .8, 2.4))
+                stem = foot + .66 * (m.eave - foot)
+                M.box((c.x, c.y), front, (side / 2, side / 2), foot - .5, stem, BLANK)
+                o.pinnacle(M, (c.x, c.y), front, side * .9, stem, m.eave - stem)
+                continue
             o.column(M, (c.x, c.y), m.foot if m.foot > ground + 1 else ground, m.eave, max(math.sqrt(m.poly.area / math.pi), (m.eave - m.foot) / 20), look.columns, fine=near)
             continue
         if m.role == "tower":

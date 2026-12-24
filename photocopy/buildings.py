@@ -388,6 +388,9 @@ def build_one(j: Job):
             return (*M.arrays(), max(p[1] for p in M.P), seen, True, [], None) if M.T else None
         stand(j, M, blocks, rng)
         done = (max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks), seen, all(b.kind == FLAT for b in blocks))
+    elif j.near and M.T and j.family.skin in (fa.ASHLAR, fa.RUBBLE, fa.BRICK, fa.DRYSTONE) and "eastern" not in j.tags:  # the ledges of an old church or a castle have left their marks on it
+        from . import soot
+        soot.house(M, (WALL, BLANK), TRIM, j.where in fa.NEW_WORLD or j.where == "australia")
     if not M.T:
         return None
     return *M.arrays(), *done, M.items, j.tags.get("towers")
@@ -1610,9 +1613,10 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
-def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None) -> list[np.ndarray]:
+def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None, feet: np.ndarray | None = None) -> list[np.ndarray]:
     """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
-    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses)."""
+    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses).
+    `feet`: how high over the ground each begins. What hangs in the air hides nothing below it (the wide head of Milan's Torre Velasca had left its shaft without a window)."""
     from . import surface
     R = [np.concatenate(rings(p)) for p, _ in near]
     D = []
@@ -1635,9 +1639,14 @@ def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None =
         q = shapely.points(A + d * s + N * 0.7)
         i, k = tree.query(q, predicate="intersects")
         m = who[i] != k
+        if feet is not None:
+            m &= feet[k] < feet[who[i]] + 4
         h = np.full(len(A), -1e9)
         np.maximum.at(h, i[m], tops[k[m]])
         beside = np.minimum(beside, h)
+    if feet is not None and (feet > 4).any():
+        solid[feet > 4] = shapely.Polygon()
+        tree = shapely.STRtree(solid)
     # room before each wall, up to nine metres: to a neighbour, or to the wheels
     room = np.full(len(A), 9.0)
     q = shapely.linestrings(np.stack([mid + N * .15, mid + N * 9.0], 1))
@@ -2011,7 +2020,7 @@ def raise_all(w, log) -> None:
     palazzi.tell(w, jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
-        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]))):
+        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]), np.array([float(jobs[i].min_height or 0) for i in close]))):
             jobs[i].edges = e
     if faced := tract.fit(w, jobs, keys):
         w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")

@@ -16,6 +16,7 @@ import type { Source, WorldDoc } from './load';
 import type { Sky } from './sky';
 import { sampleLayer, type Layers } from './terrain';
 import { noiseTexture } from './noise';
+import { soiled } from './soiled';
 import { LINE, STRIPS, writing } from './writing';
 import { lampLight } from './lamplight';
 import { dice } from './pick';
@@ -449,15 +450,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // run down and give out, no two as long; washed pale where nothing hangs over it; gray with lichen on what faces the sky; and here and there a patch of new stone
       const aged = step(foot, -1.0199e4).mul(step(-1.03e4, foot)).mul(flag(stuff, STONE)).toVar();
       If(aged.greaterThan(0.5), () => {
-        const below = foot.negate().sub(1.02e4).max(0).toVar(), up1 = smoothstep(0.25, 0.7, n.y).toVar(), wide1 = texture(noiseTexture(), vec2(u.div(7.3), v.div(47)).add(0.31)).toVar(), thin1 = texture(noiseTexture(), vec2(u.div(1.37).add(wide1.r.mul(0.35)), v.div(29)).add(0.57)).toVar(), rag1 = texture(noiseTexture(), vec2(u.div(0.61), v.div(1.7)).add(0.19)).r;
-        const long1 = smoothstep(0.34, 0.80, wide1.g.mul(0.55).add(thin1.b.mul(0.45))).mul(6.5).add(thin1.r.mul(1.1)).add(0.25).toVar();
-        const crust1 = max(smoothstep(1, 0.12, below.add(rag1.sub(0.5).mul(0.5)).div(long1)).mul(thin1.g.mul(0.75).add(0.42)).min(0.92), below.mul(-3.2).exp().mul(0.85)).mul(oneMinus(up1)).toVar();
-        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar();
-        col.mulAssign(mix(float(0.90), float(1.13), smoothstep(2.5, 11, below.add(wide1.b.mul(5)))));
-        col.mulAssign(mix(vec3(1), vec3(1.15, 1.15, 1.14), fresh1));
-        col.mulAssign(mix(vec3(1), vec3(0.30, 0.285, 0.27), crust1.mul(oneMinus(fresh1.mul(0.45)))));
-        col.mulAssign(mix(vec3(1), vec3(0.58, 0.585, 0.53), up1.mul(rag1.mul(0.5).add(0.5))));
-        rough.assign(max(rough, crust1.mul(0.95)));
+        const part1 = floor(row.div(3)), fresh1 = step(h2(floor(u.div(2.3).add(h1(part1).mul(5))), part1.add(0.5)), 0.085).mul(laid).mul(oneMinus(flat)).toVar(), dirt = soiled(u, v, foot.negate().sub(1.02e4).max(0), n.y, fresh1);
+        col.mulAssign(dirt.tint);
+        rough.assign(max(rough, dirt.crust.mul(0.95)));
       });
       // Travertine in a dry town, two thousand years old (arena.py `under` tells in `foot` how many metres below a ledge each place lies). Its stain follows the water: a black
       // crust under every ledge where none comes, reaching down in tongues, pale again where it runs over; what stands out is washed. The stone itself lies in level beds, with rows of pits

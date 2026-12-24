@@ -15,10 +15,12 @@ from . import kit as K
 
 CODE = -1.02e4  # it goes where a pier in a river has the water's height; metres below the ledge are taken away from it
 FREE = 60.0  # nothing hangs over it
+SAYS = 101.0  # (one more than a hundred, or rounding would make the ledge itself free)
 CELL = .5  # metres of the plan in which a ledge is looked for
 FAR = 14.0  # as far down as a ledge still tells
 OUT = (.12, .45, .9)  # how far before a wall one looks
 LONG = 1.1  # metres: what is shorter is the hood of a window, and no ledge
+GAP = 1.1  # metres: two ledges closer than this are one
 
 
 def _key(x, z):
@@ -94,7 +96,7 @@ def _along(some: np.ndarray, n, way, off) -> list[tuple[float, float, float]]:
     rows, out = np.column_stack([s - on[:, 4], s + on[:, 4], on[:, 5]]), []
     for a, b, y in rows[np.lexsort((rows[:, 0], rows[:, 2]))]:  # (from the lowest up: a moulding is one ledge, however many edges it has)
         for q in out:
-            if y - q[2] < .55 and a < q[1] + .3 and b > q[0] - .3:
+            if y - q[2] < GAP and a < q[1] + .3 and b > q[0] - .3:
                 q[0], q[1] = min(a, q[0]), max(b, q[1])
                 break
         else:
@@ -117,14 +119,35 @@ def lay(M: K.Kit, since: int = 0) -> int:
     """Tells the stone of a finished kit, from its corner `since` on, what lies over it. How many walls were cut."""
     if not M.T:
         return 0
-    P, N, T = np.asarray(M.P, float), np.asarray(M.N, float), np.asarray(M.T, np.int64)
     stone = np.array([s == K.STONE for s in M.S]) & (np.asarray(M.F, float) == M.water)
     stone[:since] = False
+    return _lay(M, stone, stone)
+
+
+def house(M, walls: tuple, trim: int, clean: bool = False) -> int:
+    """The same for a church or a castle that is built as houses are (buildings.Mesh): there a wall's second number across it is free, and says it as `SAYS` and the metres.
+    `clean`: where there was never much smoke, a hundred more."""
+    if not M.T:
+        return 0
+    kind = np.asarray(M.K)
+    own = np.isin(kind, walls)
+    M.F = [0.0] * len(M.P)
+    cuts = _lay(M, own, own | (kind == trim))
+    for i, (f, k) in enumerate(zip(M.F, M.K)):
+        if f and k in walls:
+            M.U[i] = (M.U[i][0], SAYS + (100 if clean else 0) + CODE - f)
+    del M.F
+    return cuts
+
+
+def _lay(M, stone: np.ndarray, ledge: np.ndarray) -> int:
+    P, N, T = np.asarray(M.P, float), np.asarray(M.N, float), np.asarray(M.T, np.int64)
     up, own = N[T][:, :, 1].mean(1), stone[T].all(1)
-    lying, wall = own & (np.abs(up) > .35), np.flatnonzero(own & (np.abs(up) <= .35))
+    juts = ledge[T].all(1)
+    lying, wall = juts & (np.abs(up) > .35), np.flatnonzero(own & (np.abs(up) <= .35))
     if not len(wall):
         return 0
-    led, some = Ledges(P, T[own], up[own]), _shelves(P[T[lying]])
+    led, some = Ledges(P, T[juts], up[juts]), _shelves(P[T[lying]])
     Q, n = P[T[wall]], N[T[wall]].mean(1)[:, [0, 2]]
     n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6)
     way = np.column_stack([-n[:, 1], n[:, 0]])
@@ -195,7 +218,7 @@ def lay(M: K.Kit, since: int = 0) -> int:
                     M.F[ks[-1]] = CODE - min(max(e - q[2], 0.0), FREE)
                 new += [(ks[0], ks[i], ks[i + 1]) for i in range(1, len(ks) - 1)]
     M.T = [q for q, g in zip(M.T, gone) if not g] + new
-    for t in np.flatnonzero(lying):  # what looks at the sky is washed, and what looks down never is
+    for t in np.flatnonzero(lying & own):  # what looks at the sky is washed, and what looks down never is
         for i in T[t]:
             if int(i) not in taken:
                 taken[int(i)] = 0.0
@@ -206,5 +229,6 @@ def lay(M: K.Kit, since: int = 0) -> int:
 def _copy(M, i: int, p, n, u) -> int:
     M.P.append(p); M.N.append(n); M.U.append(u)
     for k in ("K", "R", "S", "C", "G", "F"):
-        getattr(M, k).append(getattr(M, k)[i])
+        if (row := getattr(M, k, None)) is not None:
+            row.append(row[i])
     return len(M.P) - 1
