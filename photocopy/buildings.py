@@ -741,9 +741,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
         mine = sorted((u - along, r) for e, u, r in j.shops if e == k and -0.5 <= u - along <= L + 0.5)
         if mine and j.floor is not None and 0 <= k < len(j.edges if j.edges is not None else ()) and g.ground - max(float(j.edges[k][2]), float(j.edges[k][3])) > .9:
             mine = []  # a shop has its floor at the street, not up on a stone base
+        if j.tags.get("railway"):
+            mine = []  # (the arcade is indoors)
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
-        elif "loft" in f.name and f.skin == fa.BRICK or (j.tags.get("told") or {}).get("shop") is False and f.wall == fa.PUNCHED:
+        elif "loft" in f.name and f.skin == fa.BRICK or j.tags.get("railway") or (j.tags.get("told") or {}).get("shop") is False and f.wall == fa.PUNCHED:
             pass  # a warehouse comes down to the pavement in the same windows and piers, no hall of glass
         elif f.gh > 4.3 and j.height > 18 and not j.tags.get("old") or f.wall == fa.CURTAIN or tall:  # (no palace of old has a hall of glass)
             low = fa.LOBBY
@@ -1474,6 +1476,26 @@ def _too_high(height, area) -> bool:
     return bool(height) and area < 400 and height > 6 + .3 * math.sqrt(area)
 
 
+SLOPING = ("hipped", "pyramidal", "gabled", "dome", "cone", "round")
+
+
+def _eaves(p: dict, poly, laser) -> tuple[float, float] | None:
+    """Height of eaves and ridge of a wing of a great house under a steep roof. No few planes explain one with its bays, turrets and gabled windows,
+    and a fit would leave it flat; so what the laser says is how high the roof begins and ends, and the map what shape it has."""
+    if not (p.get("railway") or p.get("castle") and p.get("part") and p.get("roof_shape") in SLOPING) or poly.area < 25:
+        return None
+    x, z, y, _ = laser
+    if len(y) < 20:
+        return None
+    rim = shapely.distance(shapely.points(x, z), poly.exterior)
+    low = y[(rim > .8) & (rim < 3.2)]
+    if len(low) < 8:
+        return None
+    eave, ridge = float(np.percentile(low, 35)), float(np.percentile(y, 97))
+    wide = roofs.principal(poly)[2]
+    return (max(eave, ridge - 1.15 * wide), ridge) if ridge - eave > max(3.0, .18 * wide) else None
+
+
 def _steep(laser) -> bool:
     """Whether most of the roof the laser saw slopes as a gable does, more than one in two."""
     x, z, y, cell = laser
@@ -1707,6 +1729,8 @@ def raise_all(w, log) -> None:
             laser, height, mean = None, p["height"], p["stands"]
         else:
             laser, height = _laser(w, poly, mean, h if (h := p.get("height")) and h > (0 if what else 1.9) else None, near, bool(what))
+            if laser and (told := _eaves(p, poly, laser)):
+                laser, height, p = None, told[1] - mean, {**p, "height": told[1] - mean, "roof_height": told[1] - told[0], "roof_shape": p["roof_shape"] if p.get("roof_shape") in SLOPING else "hipped", "num_floors": None}
             if p.get("rampart"):  # men stood on it behind its teeth: flat on top, however the laser saw the stairs, the yard and the trees on it
                 laser, height = None, float(min(height, 12.5)) if laser and 4 < height < 20 else p["height"]
             if what == "canopy" and _too_high(height, poly.area):
