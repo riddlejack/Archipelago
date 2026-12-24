@@ -586,3 +586,22 @@ def test_a_village_on_a_lake_has_a_wall_where_a_street_runs_along_the_water_and_
     assert at[(x_ > 60) & (x_ < 180)].any() and not at[x_ < 20].any()
     near["segment"][0].props["class"] = "path"
     assert not quays.harbour(w, w.grids[0], sea=False).any()
+
+
+def test_no_bank_of_rock_between_a_house_and_its_pavement_in_a_hill_town(monkeypatch):
+    from photocopy import folk
+    g = Grid(64, 128)
+    x, z = g.centres()
+    ground = np.interp(x, [6, 10], [0, 3.4]).astype(np.float32)  # a street, a bank three metres high, and the houses on it
+    houses = [Feature(shapely.box(10, b, 22, b + 8), {"id": f"h{b}", "class": "house"}) for b in range(-40, 40, 9)]
+    street = Feature(shapely.LineString([(0, -60), (0, 60)]), {"class": "residential", "subtype": "road", "width": 7})
+    def of(town):
+        monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=town))
+        w = SimpleNamespace(grids=[g], ground=[ground.copy()], note=lambda *a: None, data={"near": {"segment": [street], "building": houses}, "survey": ground.copy()})
+        embank.fronts(w)
+        return w
+    w = of(.9)
+    front = (x > 5) & (x < 9.5) & (abs(z) < 30)
+    assert w.ground[0][front].max() < .4 and w.data["survey"][front].max() < .4
+    assert w.ground[0][(x > 13) & (abs(z) < 30)].min() > 3 and (w.ground[0][abs(z) > 52] == ground[abs(z) > 52]).all()
+    assert (of(.4).ground[0] == ground).all()  # a village on a crag keeps its rock
