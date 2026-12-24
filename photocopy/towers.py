@@ -1309,6 +1309,20 @@ def canopy(j, M, look, rng):
     H = float(np.clip(H, 2.3, 40))
     t = 0.16 if A < 45 else 0.24 if A < 160 else 0.8
     p = j.poly.simplify(0.2)
+    if j.tags.get("leans"):  # a glass awning along a row of shops hangs on their walls: a thin edge of steel, a rib every two metres, no posts
+        H, q = float(np.clip(H, 2.9, 3.5)), ms.corners(p)
+        o.moulding(M, q, [(0, g + H - .12), (0, g + H)], True)
+        for v in roofs.triangles(p):
+            B._slope(M, v, (0, 0, g + H - .03))
+            M.K[-3:] = [B.GLASS] * 3
+            M.level([tuple(x) for x in v], g + H - .05, B.GLASS, up=False)
+        d = axis(p)
+        W = p.area * 2 / p.length
+        for i in range(-60, 61):
+            rib = shapely.LineString([np.array(p.centroid.coords[0]) + np.array(d) * i * 2.1 + np.array((-d[1], d[0])) * s for s in (-3 * W, 3 * W)]).intersection(p)
+            if rib.geom_type == "LineString" and rib.length > .3:
+                M.box(rib.centroid.coords[0], d, (.03, rib.length / 2), g + H - .14, g + H - .04, IRON, under=True)
+        return TRIM, True, True
     q = ms.corners(p)
     shape = j.tags.get("roof_shape")
     if shape in ("gabled", "hipped") or shape is None and (A < 60 and j.where in ("alps", "north", "mountain", "japan") or A < 130 and j.where in ("italy", "iberia", "greece", "balkans", "france")):  # (in an old southern town a shelter is timber and tiles, no slab)

@@ -252,6 +252,15 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       const smooth = ao.toVar(), even = rough.toVar(), clear = sunny.toVar(); // the wall without its joints, for what is set into it
       // the walls of a concrete warehouse were poured in lifts: a level joint at every half metre, straight over the piers, and little else to see
       const lifts1 = step(abs(f0.w.sub(23)), 0.5).mul(step(3.55, rowAt(rowId, 1).x)).mul(step(4.5, rowAt(rowId, 1).y)).mul(oneMinus(plain)).toVar();
+      // what was built since the war and stands three floors high is as often hung with slabs of stone or concrete as rendered: a hand's breadth of shade between them, and no two of one tone
+      const young1 = oneMinus(step(0.1, rec(12).x)).toVar();
+      const hung1 = young1.mul(max(step(abs(f0.w.sub(18)), 0.5), step(abs(f0.w.sub(23)), 0.5))).mul(oneMinus(lifts1)).mul(oneMinus(plain)).mul(step(8, f8.y.sub(f8.x))).mul(max(step(h1(seed.add(77)), 0.55), step(dot(wall, vec3(0.21, 0.72, 0.07)), 0.16))).toVar(); // (nobody renders a big wall in charcoal)
+      If(hung1.greaterThan(0.5), () => {
+        const broad1 = mix(float(0.9), float(1.45), h1(seed.add(78))), high2 = mix(float(0.52), float(0.74), h1(seed.add(79))), cu = u.div(broad1), cv = p.y.sub(f8.x).div(high2);
+        const one1 = h2(floor(cu).add(seed.mul(13)), floor(cv)), gap1 = max(line(abs(fract(cu).sub(0.5)).sub(0.5).mul(broad1), 0.005, du), line(abs(fract(cv).sub(0.5)).sub(0.5).mul(high2), 0.005, dv));
+        col.mulAssign(oneMinus(gap1.mul(0.62)).mul(one1.mul(0.11).add(0.945)));
+        rough.assign(mix(rough, float(0.62), 0.5));
+      });
       if (lent) If(laid.greaterThan(0.5), () => {
         const a = rec(14).toVar(), b = rec(15).toVar(), sun = sky.sunDir;
         const q = facing(lent, { layer: a.x, metres: a.y, depth: a.z, level: a.w, grit: b.x, gritMetres: b.y }, skinAt, vec3(dot(sun, T), sun.y, dot(sun, n)));
@@ -1017,9 +1026,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const of = (v: number[]): N => float(v[held2]), sun = sky.sunDir, great2 = mix(float(1), float(2.6), step(7, f8.x.sub(f8.z))); // (a Japanese castle's keep stands on stones a metre across)
           const r2 = facing(lent, { layer: float(held2 + 1 + 0.9 * 0.95), metres: of(lent.metres).mul(great2), depth: of(lent.depth).mul(great2), level: of(lent.level), grit: float(0), gritMetres: float(1) }, skinAt, vec3(dot(sun, T), sun.y, dot(sun, n)));
           tint2.assign(r2.tint); open2.assign(r2.open); lit2.assign(r2.lit);
-          way2.assign(n.sub(T.mul(r2.slope.x).add(vec3(0, 1, 0).mul(r2.slope.y))));
+          way2.assign(n.sub(T.mul(r2.slope.x).add(vec3(0, 1, 0).mul(r2.slope.y)).mul(oneMinus(young1)))); open2.assign(mix(open2, float(1), young1)); lit2.assign(mix(lit2, float(1), young1));
         });
-        const stone2 = mix(vec3(0.33, 0.30, 0.255), vec3(0.24, 0.225, 0.20), h1(seed.add(12))).mul(held2 >= 0 ? tint2 : mix(vec3(1), tint2, near.mul(0.95).add(0.05))).mul(age2.mul(0.5).add(0.70));
+        const stone2 = mix(mix(vec3(0.33, 0.30, 0.255), vec3(0.24, 0.225, 0.20), h1(seed.add(12))).mul(held2 >= 0 ? tint2 : mix(vec3(1), tint2, near.mul(0.95).add(0.05))), vec3(0.30, 0.295, 0.285), young1).mul(age2.mul(0.5).add(0.70)); // (a new house stands on plain concrete)
         col.assign(mix(col, stone2, in2)); rough.assign(mix(rough, float(0.94), in2)); metal.mulAssign(oneMinus(in2)); emit.mulAssign(oneMinus(in2));
         N0.assign(normalize(mix(N0, way2, in2)));
         ao.mulAssign(mix(float(1), open2, in2)); sunny.mulAssign(mix(float(1), lit2, in2));
