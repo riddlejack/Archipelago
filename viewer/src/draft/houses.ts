@@ -193,14 +193,18 @@ function slab(p: number[], ux: number, uz: number, from: number, to: number): nu
   }
   return p;
 }
+/** The kinds of houses an old town is known by, those that make up its streets, and how high the highest of each is. */
+function own(kit: Kit): Map<string, number> {
+  const K = kit.houses.filter((k) => (k.where === 'centre' || k.where === 'street') && k.use !== 'tower' && k.use !== 'church' && k.use !== 'civic'), sum = new Map<string, number>(), top = new Map<string, number>();
+  let whole = 0;
+  for (const k of K) { sum.set(k.family, (sum.get(k.family) ?? 0) + k.share); whole += k.share; }
+  for (const k of K) if (sum.get(k.family)! > 0.15 * whole) top.set(k.family, Math.max(top.get(k.family) ?? 0, bodyOf(k)));
+  return top;
+}
 /** Old towns are low, and most heights in them were guessed from space, where a narrow court between tall eaves looks like a roof. A height far over
  *  what is built there is not believed, unless somebody counted the floors: such a house is as high as those round it. */
 function lowered(all: Lot[], plot: Plot): void {
-  const K = plot.kit.houses.filter((k) => (k.where === 'centre' || k.where === 'street') && k.use !== 'tower' && k.use !== 'church' && k.use !== 'civic'), sum = new Map<string, number>(), top = new Map<string, number>();
-  let whole = 0;
-  for (const k of K) { sum.set(k.family, (sum.get(k.family) ?? 0) + k.share); whole += k.share; }
-  for (const k of K) if (sum.get(k.family)! > 0.2 * whole) top.set(k.family, Math.max(top.get(k.family) ?? 0, bodyOf(k)));
-  const most = Math.max(0, ...top.values());
+  const most = Math.max(0, ...own(plot.kit).values());
   if (!most) return;
   for (const l of all) if (!l.part && !l.floors && !l.s.props['@name'] && l.told > 1.2 * most + 1 && l.area < 900) l.told = 0;
 }
@@ -290,6 +294,7 @@ function chooser(plot: Plot) {
   const TALL = 12, kin = (k: KitHouse, i: number): string => `${k.family}/${k.where}/${wall[i] > TALL}`, sort = (k: KitHouse, i: number): string => `${k.where}/${wall[i] > TALL}`;
   K.forEach((k, i) => { for (const w of [kin(k, i), sort(k, i)]) many.set(w, (many.get(w) ?? 0) + k.share); });
   // how high people go on building in each manner: bare brick and mud end after a few floors, and what is taller is something else
+  const known = plot.old ? own(plot.kit) : null;
   const most = new Map<string, number>();
   K.forEach((k, i) => most.set(k.family, Math.max(most.get(k.family) ?? 0, wall[i])));
   const [ex, ez] = plot.frame.corner, like = K.map((k, i) => { const all = many.get(sort(k, i))!; return -0.3 * Math.log(k.share / all + 0.004) - 0.45 * Math.log(many.get(kin(k, i))! / all + 0.004); });
@@ -303,6 +308,8 @@ function chooser(plot: Plot) {
       let s = high && u === 'tower' ? 0.25 * like[i] + tallest(k.family, guess, l.seed) : like[i] + 1.1 * Math.min(2.6, Math.abs(la - size[i])) + 0.75 * Math.abs(at[i] - c.where);
       if (guess && !(high && u === 'tower')) s += (0.7 * sure * Math.min(14, Math.abs(guess - wall[i]))) / Math.max(2.2, guess * 0.16);
       if (guess > 1.6 * most.get(k.family)! + 2.5) s += (high && u !== 'tower' ? 12 : 3) * (high && u === 'tower' ? 0 : sure);
+      // (in an old town a broad house is a bigger one of its own kind, not a block of flats)
+      if (known?.size && !known.has(k.family) && h < 1.4 * Math.max(...known.values()) && (u === 'house' || u === 'flats' || u === 'shop')) s += 5;
       if (guess > 12 && c.where < 2 && (k.facts[3] === BOARDS || k.facts[3] === CLAPS) && !l.part) s += 5; // (no fire brigade lets a town build five floors of boards)
       if (u === 'tower' && guess < 34 && l.area < 6000) s += 4; // (a block of eight floors in an old street is an old one)
       if (high && u === 'tower') s -= 3;
