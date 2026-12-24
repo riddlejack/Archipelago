@@ -4,7 +4,7 @@ import type * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { GOLDEN, Plant, UP, V, dirOn, gauss, mixed, scale, type C3, type R } from './plant-body';
 import { limbs, wooden, type Grown } from './plant-bush';
-import { BARK, BLOT, BRACKEN, BRACTS, CANE, CORYMB, FAN, JOINT, PAD, PETALS, PINNA, PLUME, RIB, ROUND, SOLID, SPIKELET, SPIKES, SPINES, SWORD, TUFT, onSheet } from './plant-sheet';
+import { BARK, BLOT, BRACKEN, BRACTS, CANE, CORYMB, FAN, JOINT, PAD, PETALS, PINNA, PLUME, RIB, ROUND, SHEAF, SOLID, SPIKELET, SPIKES, SPINES, SWORD, TUFT, onSheet } from './plant-sheet';
 
 type P3 = THREE.Vector3;
 const flat = (a: number) => new V(Math.cos(a), 0, Math.sin(a));
@@ -66,13 +66,24 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
     g.group(((i * 0.7549) % 1), f);
     g.card(f, way.multiplyScalar(len), wide, SPIKES, d.clone().add(dirOn(r).multiplyScalar(0.07)).normalize(), scale(c, k * 0.70), 0.60 + 0.40 * Math.min(1, 0.25 + v), scale(c, k), 0.70);
   }
-  g.heart(tops, SPIKES, 130, 0.22, 0.42, scale(mixed(leaf, [.20, .155, .10], 0.7), 0.9), r);
+  g.heart(tops, SPIKES, 80, 0.22, 0.42, scale(own, 0.80), r); // (last year's needles, bleached as well: dark ones showed as black clumps wherever the outer ones were few)
   if (bloom && !ring) for (let i = 0; i < 26; i++) { // seed heads on thin straws
     const a = i * GOLDEN, q = Math.sqrt((i + 0.5) / 26) * 0.75, f = new V(Math.cos(a) * q * rad, H * 0.8 * Math.sqrt(1 - q * q), Math.sin(a) * q * rad), way = new V(f.x * 0.4, H, f.z * 0.4).normalize().add(dirOn(r).multiplyScalar(0.12)), len = 0.28 + r() * 0.22;
     g.group(0.2 + r() * 0.7, f);
     g.card(f, way.multiplyScalar(len), flat(a).multiplyScalar(len * 0.2), SPIKELET, UP, scale(bloom, 0.8 + r() * 0.4), 0.95, undefined, 0.85);
   }
-  return done(g, tops, scale(own, 1.12), r, H);
+  // from afar a few whole sheaves of needles, leaning out all round: a closed skin is a boulder, whatever is drawn on it
+  g.solid = true;
+  const round = Math.max(...tops.map((t) => Math.hypot(t.p.x, t.p.z)));
+  for (const under of [false, true]) for (let i = 0; i < 14; i++) {
+    const rim = i < 9, a = (rim ? i / 9 : i / 5 + 0.13) * 6.283 + r() * 0.5 + (under ? 0.35 : 0), d = flat(a), side = flat(a + 1.57), q = round * (ring ? (rim ? 0.62 : 0.40) : rim ? 0.42 : 0.14) * (under ? 0.7 : 1), lean = rim ? 0.62 + r() * 0.3 : 0.22 + r() * 0.2, L = H * (rim ? 0.86 : 1.02) * (0.86 + r() * 0.28) * (under ? 0.8 : 1), foot = new V(d.x * q, -0.02, d.z * q), c = scale(own, (under ? 0.8 : 0.94) + r() * 0.24);
+    g.group(under ? -1 : -1.2, foot);
+    g.card(foot, new V(d.x * round * lean * 0.8, L, d.z * round * lean * 0.8), side.multiplyScalar(round * (rim ? 0.50 : 0.62)), SHEAF, d.clone().multiplyScalar(rim ? 0.7 : 0.2).add(UP).normalize(), scale(c, 0.8), under ? 0.6 : 0.95, c, 0.6);
+  }
+  g.group(-2, new V(0, 0.1 * H, 0));
+  const w = round * 0.95, o = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => g.vert(x * w, 0, z * w, UP, ...onSheet(BLOT, x, 0.5 + z * 0.5), [1, 1, 1], -1));
+  g.tri(o[0], o[1], o[2], o[0], o[2], o[3]);
+  return { plant: g.sized(H), radius: Math.max(...tops.map((t) => Math.hypot(t.p.x, t.p.z) + 0.03)) / H, tall: H };
 }
 
 /** Bracken: a few fronds from one creeping root, each alone on a tall stalk, its blade bent over level and three times cut. */
@@ -100,7 +111,7 @@ export function bracken(seed: number, leaf: C3, H: number): Grown {
   }
   // from afar each frond is one drawing, bent over at its neck; under them the same again, smaller and in the shade
   g.solid = g.faced = true;
-  for (const under of [false, true]) for (let i = 0; i < (under ? 6 : 12); i++) {
+  for (const under of [false, true]) for (let i = 0; i < 14; i++) {
     const f = fronds[i % n], more = i >= n, a = more ? i * GOLDEN + r() : f.a, d = flat(a), side = flat(a + 1.57), low = under ? 0.55 : more ? 0.82 : 1, L = f.L * 1.12 * (under ? 0.9 : 1), foot = more || under ? f.neck.clone().add(new V(gauss(r) * 0.12, 0, gauss(r) * 0.12)).setY(f.neck.y * low) : f.neck, rise = (more ? 0.28 : 0.42) + r() * 0.2;
     g.group(under ? -1 : -1.2, foot);
     g.card(foot, d.clone().multiplyScalar(L * 0.95).setY(L * rise), side.clone().multiplyScalar(L * 0.52).setY((r() - 0.5) * 0.3 * L), BRACKEN, d.clone().multiplyScalar(0.2).add(UP).normalize(), scale([leaf[0], leaf[1], leaf[2] * 1.5], (under ? 0.70 : 0.86) + r() * 0.34), under ? 0.72 : 1, undefined, 0.8);

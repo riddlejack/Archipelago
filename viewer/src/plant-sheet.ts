@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, POMPON = 65, DUFF = 66, PLUMELET = 67, WINGS = 68, CHIPS = 69, KNOT = 70, SHEAF = 71;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -424,10 +424,17 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       }
       break;
     case SPIKES: // stiff round needles, straight as wire, from a broad foot, each its own length: spinifex
-      for (let k = 0; k < 46; k++) {
-        const q = k / 46, x0 = (r() - 0.5) * 190, a = x0 / 230 + (r() - 0.5) * (0.9 - q * 0.2), L = (176 + r() * 64) * (1 - (x0 / 190) ** 2), v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), ey = -Math.cos(a) * L;
+      for (let k = 0; k < 36; k++) { // (few and firm: many finer than a dot run together into blades as wide as a finger)
+        const q = k / 36, x0 = (r() - 0.5) * 190, a = x0 / 230 + (r() - 0.5) * (0.9 - q * 0.2), L = (176 + r() * 64) * (1 - (x0 / 190) ** 2), v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), ey = -Math.cos(a) * L;
         const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.62, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.4), old + 0.04));
-        g.strokeStyle = p; g.lineWidth = 1.1 + r() * 0.6; g.beginPath(); g.moveTo(x0 * 0.72, 0); g.lineTo(ex, ey); g.stroke();
+        g.strokeStyle = p; g.lineWidth = 1.5 + r() * 0.7; g.beginPath(); g.moveTo(x0 * 0.72, 0); g.lineTo(ex, ey); g.stroke();
+      }
+      break;
+    case SHEAF: // half a clump of the same from afar: needles by the hundred out of one foot, dark between, and the longest of them a fringe along its edge
+      for (let k = 0; k < 210; k++) {
+        const q = k / 210, a = (r() - 0.5) * 2.7, L = (116 + r() * 104 + (r() < 0.2 ? 26 : 0)) * (1 - Math.abs(a) * 0.20) * (1.08 - q * 0.42), x0 = (r() - 0.5) * 130, v = (54 + r() * 72) * (0.62 + 0.62 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L * 0.72)), ey = -Math.max(3, Math.cos(a) * L);
+        const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.55, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.5), old + 0.04));
+        g.strokeStyle = p; g.lineWidth = 2.0 + r() * 1.4; g.beginPath(); g.moveTo(x0, 0); g.lineTo(ex, ey); g.stroke();
       }
       break;
     case JOINT: // a cholla's joint, all but hidden in its own pale spines
