@@ -186,8 +186,9 @@ def lay(w, plan, streets: list[Way], decks: list[Way]) -> np.ndarray:
         if found:  # no line goes on past the crossing into the junction
             shut[id(q)].append((min(s, found[1]), max(s, found[1])))
     w.data["crossed"] = [*(c[:2] for c in cross), *plain]  # where the kerb is let down (paving.ramps)
+    ground = _tarred(w, plan)
     for q, at, how, _ in cross:
-        _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5))
+        _crossing(P, q, at, how, bar if how != "lines" or kind == "lines" else .3, gap, deep, luck(q, 5), ground)
         shut[id(q)].append((at - deep / 2 - .5, at + deep / 2 + .5))
 
     # ---- who waits where
@@ -477,14 +478,38 @@ def big_enough(q: Way) -> bool:
     return q.length > 30
 
 
-def _crossing(P: Paint, q: Way, at, how, bar, gap, deep, u) -> None:
+def _tarred(w, plan):
+    """All that is road between the kerbs, the round corners with it."""
+    parts = [g for g in (getattr(plan, "asphalt", None), w.data.get("corners")) if g is not None and not g.is_empty]
+    if not parts:
+        return None
+    out = shapely.union_all([parts[0], *(g.buffer(.03) for g in parts[1:])])
+    shapely.prepare(out)
+    return out
+
+
+def _reach(q: Way, s, t, ground, most=5.0) -> float:
+    """How far across the street, on the side of `t`, one walks at `s` before the kerb: by a corner it stands farther out than along the street. None if there is none."""
+    side = math.copysign(1, t)
+    a, b = _spot(q, s, t - side * .6), _spot(q, s, t + side * most)
+    line = shapely.LineString([a, b])
+    if not shapely.intersects(ground, shapely.Point(a)):
+        return None
+    on = min((g for g in getattr(line.intersection(ground), "geoms", [line.intersection(ground)]) if g.geom_type == "LineString"), key=lambda g: g.distance(shapely.Point(a)), default=None)
+    return None if on is None or on.length > most + .55 else t + side * (on.length - .6)
+
+
+def _crossing(P: Paint, q: Way, at, how, bar, gap, deep, u, ground=None) -> None:
     lo, hi = q.x[0][0] + .35, q.x[-1][1] - .35
+    ends = lambda s: [t if ground is None or (r := _reach(q, s, t, ground)) is None or abs(r) - .35 < abs(t) else r - math.copysign(.35, t) for t in (lo, hi)]
     base = .16 + .5 * q.age * (.35 + u)
     second = "yellow" if how == "zebra_yellow" else "white"
     if how == "lines":
         for e in (-1, 1):
-            P.across(q, at + e * deep / 2, lo, hi, bar, "white", base=base)
+            P.across(q, at + e * deep / 2, *ends(at + e * deep / 2), bar, "white", base=base)
         return
+    sides = np.array([ends(at + e * deep / 2) for e in (-1, 1)])
+    lo, hi = sides[:, 0].max(), sides[:, 1].min()
     n = max(2, round((hi - lo + gap) / (bar + gap)))
     step = (hi - lo + gap) / n
     for i in range(n):

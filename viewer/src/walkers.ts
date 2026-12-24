@@ -13,7 +13,7 @@ export interface Walker {
   /** how far it is out of its way round something */ round: number;
   /** which half of a step it moves in, and its luck when a crowd is too large to draw */ half: 0 | 1; luck: number;
   x: number; z: number; yaw: number; ox: number; oz: number; oyaw: number;
-  /** steps it has not taken (Walkers.glance) */ lag?: number;
+  /** how many tenths of a second its last step took, and how many of them have gone by since (Walkers.glance) */ long?: number; gone?: number;
   /** which way those who go together are strung out: it comes round after them, so that nobody is swung about at the end of a line */
   tail: number; otail: number;
 }
@@ -21,7 +21,7 @@ export interface Stander { x: number; z: number; yaw: number; seed: number; luck
 
 const HOURS = [0.12, 0.07, 0.04, 0.02, 0.02, 0.05, 0.15, 0.4, 0.7, 0.7, 0.7, 0.8, 1, 0.95, 0.85, 0.85, 0.9, 1, 1, 0.85, 0.7, 0.5, 0.35, 0.2];
 /** metres: everybody nearer than this takes every step */
-const EVERY = 60;
+const EVERY = 60, FAINT = 110;
 /** what a walk's ways are cut by, worked out once for a world */
 type Cut = [from: number, to: number][];
 const CUTS = new WeakMap<Walks, { shut: Cut[]; deep: [Float32Array, Float32Array] }>();
@@ -223,19 +223,23 @@ export class Walkers {
    *
    *  Times Square has 5,860 people on foot and Soho 5,700, of whom a thousand at most are drawn, and their steps were half of what the page did in a
    *  frame there (GitHub's Mac, 2026-12-24). So whoever is not looked at goes on in fewer, longer steps: those behind one's back or out of sight on the
-   *  side every fourth time, those further off than people are drawn every sixth. All else is as it was: the same ways, lights, kerbs and corners.
+   *  side every fourth time, those further off than people are drawn every sixth. Those in view and past EVERY metres take every second, and past FAINT every third.
+   *  A long step is taken at once and shown over the whole of its time (`along`), so nobody halts and jumps. All else is as it was: the same ways, lights, kerbs and corners.
    *  Everybody within EVERY metres takes every step. Pictures taken with `&hold` or `&still` do without this; so does `?walkers=all`. */
   glance: { x: number; z: number; fx: number; fz: number; cos: number; reach: number } | null = null;
   /** seconds in the step that is being taken */
   private dt = DT;
-  /** which of how many steps this one takes; 1: all */
+  /** how many tenths of a second somebody's next step may take */
   private spared(k: Walker): number {
     const g = this.glance;
     if (!g) return 1;
     const dx = k.x - g.x, dz = k.z - g.z, q = dx * dx + dz * dz;
     if (q < EVERY * EVERY) return 1;
-    return q > g.reach * g.reach ? 6 : dx * g.fx + dz * g.fz < g.cos * Math.sqrt(q) ? 4 : 1;
+    return q > g.reach * g.reach ? 6 : dx * g.fx + dz * g.fz < g.cos * Math.sqrt(q) ? 4 : q < FAINT * FAINT ? 2 : 3;
   }
+
+  /** How far somebody is between the last two places it stood at, when `a` of this tenth of a second has gone by. */
+  static along(k: Walker, a: number): number { return k.long! > 1 ? (k.gone! + a) / k.long! : a; }
 
   /** A tenth of a second on, for one half of them: the other half goes a twentieth later, so that no one frame has all the work. */
   step(time: number, half: 0 | 1): void {
@@ -247,11 +251,11 @@ export class Walkers {
     }
     if (!half && this.things?.bands) { this.bands = new Cells(8); for (const b of this.things.bands(time)) this.bands.add(b.x, b.z, b); }
     for (let i = half; i < this.list.length; i += 2) {
-      const k = this.list[i], of = this.spared(k), lag = k.lag ?? 0;
-      if (of > 1 && lag < of - 1) { k.lag = lag + 1; k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail; continue; }
-      // (whoever comes back into sight takes a step like the others', and what is missing of the long one is nobody's loss)
-      this.dt = of > 1 ? DT * (lag + 1) : DT;
-      k.lag = 0;
+      const k = this.list[i];
+      if (k.long! > 1 && ++k.gone! < k.long!) continue;
+      const long = this.spared(k);
+      this.dt = DT * (k.long = long === k.long ? long : 1 + ((i >> 1) % long)); // (or all of them would take their long step in the same frame)
+      k.gone = 0;
       k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail;
       if (k.size > 1) k.tail += Math.max(-1.1 * this.dt, Math.min(1.1 * this.dt, Math.atan2(Math.sin(k.yaw - k.tail), Math.cos(k.yaw - k.tail))));
       this.one(k, time);

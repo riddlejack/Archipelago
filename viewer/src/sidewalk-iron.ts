@@ -34,7 +34,8 @@ export function sheets(list: Sheet[]): THREE.Mesh {
   const hatch = mix(vec3(0.125, 0.122, 0.118), vec3(0.085, 0.060, 0.042), smoothstep(0.40, 0.80, rust.r).mul(0.6)).mul(mix(float(0.78), float(1.45), lozenge)).mul(fine.b.mul(0.4).add(0.8)).mul(leaf.mul(0.75).add(0.25)).mul(hinge.mul(0.7).add(0.3));
   // a grating: bars on edge a finger apart, tied across, and the dark under them
   const bar = smoothstep(0.17, 0.12, abs(fract(p.y.div(0.032)).sub(0.5))), tie = smoothstep(0.09, 0.06, abs(fract(p.x.div(0.10)).sub(0.5))), up = mix(float(0.36), max(bar, tie), smoothstep(12, 5, far)), panel = smoothstep(0.012, 0.02, abs(abs(p.x).sub(0.5))), sides = step(rim, 0.03);
-  const vent = mix(vec3(0.006, 0.006, 0.007), vec3(0.115, 0.108, 0.10).mul(fine.b.mul(0.5).add(0.7)), max(up.mul(panel), sides).max(oneMinus(panel)));
+  const flat = smoothstep(0.8, 0.3, varying(normalize(d).y)); // seen aslant the bars stand before each other, and one looks at their sides and not into the pit
+  const vent = mix(mix(vec3(0.006, 0.006, 0.007), vec3(0.062, 0.058, 0.053), flat), vec3(0.115, 0.108, 0.10).mul(fine.b.mul(0.5).add(0.7)), max(up.mul(panel), sides).max(oneMinus(panel)));
   // cast iron, chequered; or a small round one with a cross on it
   const chk = abs(fract(p.div(0.036)).sub(0.5)), cast = max(smoothstep(0.36, 0.30, max(chk.x, chk.y)), step(rim, 0.022)).mul(smoothstep(0.002, 0.005, abs(rim.sub(0.024))));
   const box = mix(vec3(0.030, 0.027, 0.024), mix(vec3(0.095, 0.090, 0.084), vec3(0.082, 0.056, 0.038), smoothstep(0.45, 0.7, rust.r)), mix(float(0.6), cast, close));

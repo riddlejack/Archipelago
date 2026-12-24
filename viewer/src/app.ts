@@ -51,6 +51,7 @@ import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
+import { followers, type Follows } from './followers';
 import { Scars } from './scar';
 import { Sticks } from './sticks';
 import type { KeptSunShadow } from './kept-shadow';
@@ -115,6 +116,8 @@ export class App {
   private baked = 0;
   private slow = { t: 0, n: 0, wait: 0, top: 9 };
   private governor: Governor | null = null;
+  /** things drawn since the start, and how many of them came after another of their kind (followers.ts) */
+  follows: Follows = { on: false, drawn: 0, followed: 0 };
   private pipeline!: THREE.RenderPipeline;
 
   constructor(base: string) {
@@ -138,6 +141,7 @@ export class App {
     dropColours(this.renderer);
     sendOnce(this.renderer);
     layerByLayer(this.renderer);
+    this.follows = followers(this.renderer);
     slim(this.renderer);
     sparing(this.renderer);
     plainMips(this.renderer);
