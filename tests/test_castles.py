@@ -161,3 +161,25 @@ def test_a_range_with_one_stair_drawn_stays_whole():
     w.frame = SimpleNamespace(latlon=lambda x, z: (48.636, -1.511))
     assert castles.cloisters(w, raw) == 2
     assert raw[1][0]["range"] and "parts" not in raw[1][0] and raw[2][0]["range"] and "range" not in raw[3][0]
+
+
+def test_a_fort_of_which_only_the_lighthouse_is_drawn_is_still_a_fort():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort, light = shapely.box(-25, -25, 25, 25), shapely.box(-2, -2, 2, 2)
+    p = {"height": 15.0, "name": "Fort Point", "parts": [({"height": None}, light)]}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    R = build_one(Job(fort, 0., 0., 15., 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))
+    P = np.asarray(R[0], float)
+    assert np.ptp(P[:, 0]) > 48 and 9 < P[:, 1].max() < 24
+
+
+def test_a_fort_built_for_cannon_has_neither_teeth_nor_a_keep():
+    from photocopy import landmarks
+    from photocopy.buildings import Job, build_one
+    fort = shapely.box(-25, -25, 25, 25).difference(shapely.box(-12, -12, 12, 12))
+    p = {"height": 13.7, "name": "Fort Point", "castle": True, "guns": True}
+    kin, f = landmarks.look("castle", p, "north_america", fort.area, 7, "US", 37.8)
+    for near in (True, False):
+        P = np.asarray(build_one(Job(fort, 0., 0., 13.7, 0, None, None, fa.settle(f, 7), 7, near, {**p, "look": kin}))[0], float)
+        assert abs(P[:, 1].max() - 13.7) < .3 and np.abs(P[:, 0]).max() < 26.5
