@@ -5,7 +5,7 @@
   "within": 700,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [40.7029, -73.9896], "bearing": 340, "when": "2026-10-10T13:00"},
+  "view": {"at": [40.70428, -73.99066], "bearing": 270, "tilt": 4, "when": "2025-06-12T09:30"},
   "sources": [
     {"url": "https://www.openstreetmap.org/copyright", "for": "outlines and heights"},
     {"url": "https://en.wikipedia.org/wiki/Dumbo,_Brooklyn", "for": "the warehouses of the Gair company, brick and then concrete"},

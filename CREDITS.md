@@ -172,6 +172,11 @@ a hundred things among them (fruit, tools, vases, cameras, radios, potted plants
 required and gladly given; `haven("...")` in the code names each. The clothes hang on the body described under People below. The lettering is set in open fonts from
 [Google Fonts](https://fonts.google.com), which are not shipped. Every maker and title is invented. The pictures are CC0.
 
+## Writing on Mughal arches (`viewer/src/writing.ts`)
+
+The outlines of its letters are those of [Amiri](https://github.com/aliftype/amiri), Copyright the Amiri Project Authors, under the
+[SIL Open Font License 1.1](https://openfontlicense.org), set and stretched by `library/make/writing.py`. The words are the first verses of the thirty-sixth chapter of the Quran.
+
 ## Flags (`viewer/public/flags/`)
 
 The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Panayiotis Lipiridis and contributors (MIT), drawn at 256 x 160. Those of the United States' states, of San Francisco and of Chicago are public domain files from [Wikimedia Commons](https://commons.wikimedia.org/wiki/Flags_of_the_U.S._states_and_territories) (Mississippi's: free use for anyone).
@@ -200,6 +205,7 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 | People to the square kilometre | Meta and CIESIN, Columbia University, High Resolution Settlement Layer; source imagery © 2016 DigitalGlobe | [CC BY 4.0](https://registry.opendata.aws/dataforgood-fb-hrsl/) |
 | Kind of land, 10 m | © ESA WorldCover project 2021, contains modified Copernicus Sentinel data | [CC BY 4.0](https://esa-worldcover.org/) |
 | Which plants belong where | RESOLVE Ecoregions 2017, Dinerstein et al., packed small in `photocopy/sources/ecoregions.xz` | [CC BY 4.0](https://ecoregions.appspot.com/) |
+| Where the world's towns are | GeoNames, places with over 15,000 people, packed small in `photocopy/sources/towns.xz` | [CC BY 4.0](https://www.geonames.org/) |
 | Where each plant is native | World Checklist of Vascular Plants, version 16, Govaerts R. (ed.), Royal Botanic Gardens, Kew, by way of [rWCVPdata](https://github.com/matildabrown/rWCVPdata); our species only, packed small in `photocopy/sources/natives.xz` | [CC BY 4.0](https://doi.org/10.34885/nswv-8994) |
 | Aerial photographs, United States, 0.6 m | USDA NAIP aerial imagery via the USGS National Map | [public domain](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip) |
 | Weather at the hour of the photo | Weather by Open-Meteo.com, ECMWF reanalysis | [CC BY 4.0](https://open-meteo.com/) |
@@ -220,6 +226,10 @@ The countries' are from [flag-icons](https://github.com/lipis/flag-icons) by Pan
 `viewer/tools/people.py` bakes the heads, hands and bare feet of the crowd from [MakeHuman](http://www.makehumancommunity.org): its base mesh (© 2020 Data Collection AB), the targets that give it every descent, age, sex and build, and the weights of its rig, all as they come with [MPFB](https://github.com/makehumancommunity/mpfb2), and four skins and two pairs of eyebrows from the MakeHuman system assets. MakeHuman's code is AGPL and MPFB's GPL, and none of it is here; what is used are their assets, which they have released as [CC0](https://creativecommons.org/publicdomain/zero/1.0/). No head is of anybody: each is a mixture of those shapes by chance. The hair is drawn by `people.py` and laid by `viewer/src/person-hair.ts`.
 
 `viewer/tools/bodies.py` measures the bodies on the same base mesh and targets, and takes the creases of jeans, T-shirts and shirts from normal maps of the MakeHuman system assets (CC0, as each file says). The folds of everything else are cloth that `viewer/tools/folds.py` hung on that figure in [Blender](https://www.blender.org); nothing of Blender itself is here.
+
+## Pictures
+
+Ansel Adams, "The Tetons and the Snake River", 1942, in the README and in `docs/photocopy/examples/`: National Archives, Records of the National Park Service, [public domain](https://commons.wikimedia.org/wiki/File:Adams_The_Tetons_and_the_Snake_River.jpg).
 
 ## Code and networks
 

@@ -49,7 +49,7 @@ const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'],
 /** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
 const LEAF: Record<string, [string, [number, number, number], number, number]> = { mild: ['privet', [0.056, 0.1055, 0.0296], 0.034, 2], warm: ['orange jasmine', [0.0353, 0.1081, 0.0303], 0.036, 2], hard: ['yew', [0.0296, 0.0802, 0.0232], 0.022, 3] };
 type Hedges = NonNullable<import('../load').PlantsDoc['garden']>;
-export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** metres of each, by the map and by custom */ told: number; made: number }
+export interface Fronts { hedges: Omit<Hedges, 'file'> | null; rows: Float32Array<ArrayBuffer>; /** each run of what one can't see over or hardly, and how high it is */ screens: [number[][], number][]; /** metres of each, by the map and by custom */ told: number; made: number }
 
 interface Side { x: number; z: number; ex: number; ez: number; who: number }
 
@@ -105,8 +105,10 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       for (const s of [1, -1]) quad([w[0] * s, 0, w[1] * s], [[-1, low - 0.05], [-1, up + 0.02], [1, up + 0.02], [1, low - 0.05]].map(([e, y]) => { const c = at(i, 0.03 * s, y); return [c[0] + u[0] * 0.03 * (e + 1), c[1], c[2] + u[1] * 0.03 * (e + 1)]; }), DRY, METAL, col, 0);
     }
   };
+  const screens: Fronts['screens'] = [];
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
+    if (style !== 'open') screens.push([p, up]);
     const pick = (l: string[]): string => l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
     if (style === 'both' && LANES[cc]) wall(p, 0.4, 0.13, STONE, tone(pick(BLOCKS)), 10, true);
     else if (style === 'both' && lanes) wall(p, 0.5, 0.2, PLASTER, tone(pick(RENDER)), 0, true);
@@ -290,5 +292,5 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       }
     }
   }
-  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), ...out };
+  return { hedges: rows.length ? { kinds } : null, rows: new Float32Array(rows), screens, ...out };
 }

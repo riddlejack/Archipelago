@@ -10,10 +10,14 @@ export interface CrushDoc {
   walk: number; stand: number;
   /** share of the busiest hour, by local hour 0..23 */
   hours: number[];
+  /** nobody has paved the way there: people walk and stand on the bare earth beside the road */
+  bare?: boolean;
   /** a junction in it where everybody crosses at once, every which way */
   scramble?: [number, number];
 }
 
+/** The class of bare soil on the ground's map. */
+export const BARE = 0;
 /** How far a crowd reaches past its edge, metres. */
 export const EDGE = 26;
 

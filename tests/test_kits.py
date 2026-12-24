@@ -113,3 +113,21 @@ def test_halves_are_made_once_and_only_of_large_pictures(tmp_path):
     (lib / "stone_a.webp").unlink()
     kits.halves(tmp_path)
     assert not small.exists()
+
+
+def test_pines_and_spruces_stand_in_gardens_and_not_in_a_pavement():
+    lib = [{"look": "pine", "latin": "Pinus sylvestris"}, {"look": "lime", "latin": "Tilia cordata"}, {"look": "pine", "latin": "Pinus thunbergii"}]
+    kinds = [dict(kind=64 + i, where=w, share=s) for i, w, s in ((0, "street", .2), (1, "street", .7), (2, "street", .1), (0, "garden", 1.0))]
+    kit = {"trees": {"library": lib, "kinds": kinds}}
+    kits._pits(kit)
+    assert [(k["kind"], k["where"]) for k in kit["trees"]["kinds"]] == [(65, "street"), (66, "street"), (64, "garden")]
+    # where nothing else is planted they stay
+    only = {"trees": {"library": lib, "kinds": [dict(kind=64, where="street", share=1.0)]}}
+    kits._pits(only)
+    assert len(only["trees"]["kinds"]) == 1
+
+
+def test_a_small_american_town_has_a_main_street_of_shops():
+    """Wall to wall, of brick; the same village anywhere else has only its houses along the road."""
+    shops = lambda main: [f for f in kits.Town("country", np.random.default_rng(3), main).lay()["building"] if f.props["class"] == "retail"]
+    assert len(shops(True)) > 8 and not shops(False)
