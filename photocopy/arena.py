@@ -654,12 +654,12 @@ class Arena:
                     y = round(rng.uniform(y0 + .5, y0 + h * .74) / each) * each + rng.normal(0, .07)
                     if y > spring - .5:
                         u = e * (arch[0] / 2 + side * rng.uniform(.34, .5))
-                    hole(lambda a, b, d: self._proud(k, 0, u + a, y + b, d), self._proud(k, 0, u, y, -1), rng.uniform(.08, .17))
+                    hole(lambda a, b, d: self._proud(k, 0, u + a, y + b, d), self._proud(k, 0, u, y, -1), rng.uniform(.065, .135))
                 for e in (-1, 1):  # and on the cheeks of the opening
                     for _ in range(rng.poisson((12 if i < 2 else 7) * ruin + 1)):
                         w, y = rng.uniform(.25, thick - .25), round(rng.uniform(y0 + sill + .4, spring) / each) * each + rng.normal(0, .08)
                         half = arch[0] / 2 * math.hypot(*(self.q(k + 1, w) - self.q(k, w))) / math.hypot(*(self.q(k + 1, 0) - self.q(k, 0)))  # (the piers' sides run in towards the middle)
-                        hole(lambda a, b, d: self._proud(k, 0, e * (half - d), y + b, -(w + a)), self._proud(k, 0, e * (half + 1), y, -w), rng.uniform(.08, .17))
+                        hole(lambda a, b, d: self._proud(k, 0, e * (half - d), y + b, -(w + a)), self._proud(k, 0, e * (half + 1), y, -w), rng.uniform(.065, .135))
         if ruin > .5 and not float(self.p.get("seats", 0)) and len(rows[0]) < self.n:  # the inner ring, where the outer one is gone, and its piers have lost as much
             r1, t1 = float(self.p.get("rings", (self.deep * .25,))[0]), min(1.9, self.long * .28)
             for k in sorted(set(range(self.n)) - set(rows[0])):
@@ -796,8 +796,8 @@ class Arena:
         t, half, y, many = np.array([-inn[1], inn[0]]), (self.long * (1 - s0 / self.deep * .45) - wide) * .42, y0 - lot.uniform(.1, 1.1), 7
         for i in range(many):
             h = max(y1 + lot.uniform(-.5, .5) - y, .4) if i == many - 1 else (y1 - y0) / many * lot.uniform(.7, 1.25)
-            a, b, d = half * lot.uniform(.72, 1.42), half * lot.uniform(.72, 1.42), lot.uniform(.05, .34) if i < many - 1 else .42
-            self.wear(self.stone if lot.random() < .6 else self.pale if lot.random() < .5 else self.dark)
+            a, b, d = half * lot.uniform(.72, 1.42), half * lot.uniform(.72, 1.42), lot.uniform(.04, .24) if i < many - 1 else .30
+            self.wear((self.stone[0], _mix(_tint(self.stone[1], lot.uniform(.72, 1.0)), self.rough[1], lot.uniform(.05, .35)), self.stone[2]))
             self.block([tuple(c - t * a - inn * d), tuple(c + t * b - inn * d), tuple(c + t * b + inn * .3), tuple(c - t * a + inn * .3)], y, y + h, under=True)
             y += h
 

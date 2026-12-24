@@ -384,13 +384,13 @@ def _cupola(M, p: dict) -> tuple[float, float]:
     elif d:
         o.lathe(M, (x, z), [(.93 * r, y), (.93 * r, y + d)], n, BLANK, sweep=o.TAU)
         if p.get("inlay", True) and r > 4:
-            for lo, hi in ((.06, .20), (.72, .97)):
+            for lo, hi in ((.60, .965),):  # one band of tall petals under the dome
                 look, first = (K.INLAY, stone[1], 4 + min((hi - lo) * d / 2, .98)), len(M.F)
                 M.wear = {BLANK: look, TRIM: look}
                 o.lathe(M, (x, z), [(.93 * r + .04, y + lo * d), (.93 * r + .04, y + hi * d)], n, BLANK, sweep=o.TAU)
                 M.F[first:] = [y + lo * d] * (len(M.F) - first)  # from where the pattern counts its height
             M.wear = {BLANK: stone, TRIM: stone}
-        for k, w in ((.0, .05), (.22, .025), (.70, .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
+        for k, w in ((.0, .05), (.58, .025), (.975, .022)):  # (the last one no more than a bead: dome and drum are one line)
             o.lathe(M, (x, z), [(.93 * r, y + k * d), ((.93 + w) * r, y + k * d + .1 * w * r), ((.93 + w) * r, y + k * d + .5 * w * r), (.93 * r, y + k * d + .7 * w * r)], n, BLANK, sweep=o.TAU)
     o.lathe(M, (x, z), bulb(r, y + d, h, 26 if r > 8 else 18 if r > 2.5 else 12 if r > 1 else 8), n, BLANK, sweep=o.TAU, crease=1.2)
     _crown(M, (x, z), r, y + d + h, float(p.get("finial", .28 * h)), stone, r > 1.5, h)

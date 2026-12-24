@@ -594,9 +594,9 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         tilt.assign(vec2(grain.mul(0.35), 0));
       });
     }).ElseIf(stuff.equal(MARBLE), () => { // sawn slabs of marble or fine sandstone, set close and rubbed smooth: `size` is a course's height; 2.5 more than that, and its joints are laid in black
-      const dark = step(2.5, size).toVar(), each = max(size.sub(dark.mul(2.5)), 0.12).toVar(), row = floor(v.div(each)).toVar(), long = each.mul(mix(float(2.1), float(1.55), dark)).toVar(), x = u.div(long).add(mod(row, 2).mul(0.5)).add(h1(row.mul(0.37)).sub(0.5).mul(0.3).mul(oneMinus(dark))).toVar();
+      const dark = step(2.5, size).toVar(), each = max(size.sub(dark.mul(2.5)), 0.12).toVar(), row = floor(v.div(each)).toVar(), long = each.mul(mix(mix(float(2.1), float(1.35), flat.mul(smoothstep(0.6, 0.35, tone.g))), float(1.55), dark)).toVar(), x = u.div(long).add(mod(row, 2).mul(0.5)).add(h1(row.mul(0.37)).sub(0.5).mul(0.3).mul(oneMinus(dark))).toVar();
       const id = h2(floor(x).mul(0.37), row.mul(0.53)).toVar(), id2 = h1(id.mul(91.7)).toVar(), ex = fract(x).sub(0.5).abs().oneMinus().sub(0.5).mul(long).toVar(), ey = fract(v.div(each)).sub(0.5).abs().oneMinus().sub(0.5).mul(each).toVar(), seen = smoothstep(each.mul(0.8), each.mul(0.15), px).toVar();
-      const pale = smoothstep(0.35, 0.6, tone.g).toVar(), wide = mix(mix(float(0.004), float(0.0016), pale), float(0.016), dark), joint = clamp(wide.sub(min(ex, ey)).div(px).add(0.5), 0, 1).mul(min(wide.div(px).mul(2.2), 1)).mul(seen).toVar();
+      const pale = smoothstep(0.35, 0.6, tone.g).toVar(), wide = mix(mix(float(0.004), float(0.0016), pale), float(0.016), dark).add(flat.mul(oneMinus(pale)).mul(oneMinus(dark)).mul(0.008)) /* (what is walked on has lost its arrises) */, joint = clamp(wide.sub(min(ex, ey)).div(px).add(0.5), 0, 1).mul(min(wide.div(px).mul(2.2), 1)).mul(seen).toVar();
       // every slab from its own block: greyer, creamier, now and then a honey one; and the veins of each run their own way
       col.mulAssign(id.sub(0.5).mul(mix(float(0.34), float(0.17), pale)).mul(seen).add(1)).mulAssign(mix(vec3(1), mix(vec3(0.97, 0.99, 1.02), vec3(1.02, 1.0, 0.965), id2), seen.mul(0.9)));
       col.assign(mix(col, col.mul(vec3(0.99, 0.90, 0.74)), step(0.90, h1(id.mul(57.3))).mul(pale).mul(seen).mul(0.45)));
@@ -608,12 +608,12 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       const a = id.mul(2.4).sub(0.4), q = vec2(u.mul(cos(a)).add(v.mul(sin(a))), v.mul(cos(a)).sub(u.mul(sin(a)))).add(vec2(id, id2).mul(31)).toVar(), warp = texture(noiseTexture(), q.div(2.7)).rg.sub(0.5).toVar();
       const v1 = texture(noiseTexture(), vec2(q.x.div(5.5), q.y.div(1.3)).add(warp.mul(0.22))).r.toVar(), v2 = texture(noiseTexture(), vec2(q.x.div(1.9), q.y.div(0.47)).add(warp.mul(0.3))).g.toVar();
       const vein = smoothstep(0.045, 0.0, abs(v1.sub(0.52))).mul(0.6).add(smoothstep(0.03, 0.0, abs(v2.sub(0.5))).mul(0.4).mul(smoothstep(0.03, 0.006, px))).mul(smoothstep(0.2, 0.03, px)).toVar(), soft = v1.sub(0.5).toVar();
-      col.mulAssign(mix(vec3(1), mix(vec3(0.94, 0.90, 0.86), vec3(0.72, 0.755, 0.80), pale), vein.mul(mix(float(0.5), float(0.85), pale)))).mulAssign(soft.mul(mix(float(0.34), float(0.10), pale)).mul(smoothstep(0.5, 0.1, px)).add(1));
+      col.mulAssign(mix(vec3(1), mix(vec3(0.94, 0.90, 0.86), vec3(0.72, 0.755, 0.80), pale), vein.mul(mix(float(0.5), float(0.85), pale)))).mulAssign(soft.mul(mix(mix(float(0.34), float(0.10), flat), float(0.10), pale)).mul(smoothstep(0.5, 0.1, px)).add(1));
       col.mulAssign(cloud.sub(0.5).mul(0.14).add(1)).mulAssign(oneMinus(smoothstep(0.55, 0.95, run).mul(mix(float(0.20), float(0.12), pale)))); // rain, and four hundred years of dust
       col.mulAssign(mix(vec3(1), vec3(0.93, 0.88, 0.80), smoothstep(0.55, 0.85, blot).mul(0.35).mul(pale)));
       const speck = texture(noiseTexture(), vec2(u.mul(0.8).add(v.mul(0.6)), v.mul(0.8).sub(u.mul(0.6))).div(0.43)).b.add(texture(noiseTexture(), vec2(v, u).div(0.29)).b).sub(1).mul(0.7).mul(smoothstep(0.006, 0.001, px)).toVar(); // the crystals, from an arm's length (one small tile of them alone shows as a weave)
       col.mulAssign(speck.mul(0.16).add(1));
-      col.assign(mix(col, col.mul(mix(vec3(0.42, 0.38, 0.34), vec3(0.16, 0.16, 0.17), dark)), joint));
+      col.assign(mix(col, col.mul(mix(vec3(0.42, 0.38, 0.34), mix(vec3(0.16, 0.16, 0.17), vec3(0.56, 0.55, 0.54), smoothstep(0.01, 0.05, px)), dark)), joint));
       tilt.assign(vec2(id.sub(0.5), id2.sub(0.5)).mul(0.028).mul(seen).add(vec2(speck, blot.sub(0.5)).mul(0.05)));
       rough.assign(mix(float(0.80), float(0.44), pale).add(joint.mul(0.3)).add(blot.mul(0.14)));
     }).ElseIf(stuff.equal(INLAY), () => { // dark stones let into pale ones, or marble into red sandstone. `size` says what: under 1 writing in a band twice so many metres wide, under 2 the same
@@ -627,7 +627,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), at = vec2(s.div(0.84 * LINE), c.sub(0.08).div(0.84)).toVar();
         const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
         const cut = texture(letters, at).r.sub(0.5).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
-        on.assign(max(frame, cut.mul(body)));
+        on.assign(max(frame, cut.mul(mix(float(1), float(1.4), smoothstep(0.02, 0.07, w))).min(1).mul(body))); // (from afar, where strokes run together, as dark as the hand meant them)
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
         const th = atan(q.y, q.x.mul(hand)).div(Math.PI * 2).toVar(), wave = r.mul(2.6).sub(th).toVar();
