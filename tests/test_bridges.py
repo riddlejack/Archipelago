@@ -189,3 +189,13 @@ def test_a_room_under_a_ramp_ends_below_its_low_end():
 def test_nothing_stands_on_a_roof_that_a_deck_lies_over():
     from photocopy.buildings import _above
     assert _above(SimpleNamespace(tags={"beneath": True}), None, [], [], None) is None  # no tank, no chimney
+
+
+def test_a_promenade_called_after_a_great_bridge_is_none(monkeypatch):
+    """Brooklyn's third tower came back when the map called the way up to it "Brooklyn Bridge Promenade"."""
+    monkeypatch.setattr(bridges, "FAMOUS", [("great bridge", "", {"kind": "suspension", "main": 60, "towers": "stone"})])
+    w = valley([road([(-45, 0), (50, 0)], "primary", road_flags=BRIDGE, names={"primary": "Great Bridge"}),
+                     road([(-45, 60), (30, 60)], "secondary", road_flags=BRIDGE, names={"primary": "Great Bridge Promenade"})])
+    w.data["wet"][0] &= abs(w.grids[0].centres()[1]) < 30  # it stands on dry land
+    B = laid(w)
+    assert {b.name: b.kind == "suspension" for b in B} == {"Great Bridge": True, "Great Bridge Promenade": False}

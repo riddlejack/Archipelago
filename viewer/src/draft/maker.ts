@@ -4,10 +4,10 @@ import { memory } from './give';
 import type { Done, Task } from './hand';
 import Hand from './hand?worker';
 import { here, type Ask as AskOf, type Got, type Job, type Lend } from './helper';
-import { make, type Made, type Step } from './make';
+import { make, type Common, type Made, type Step } from './make';
 
 export type Ask = { lat: number; lon: number; data: string; half?: boolean; name?: string; /** what people have told of spots there */ stories?: { title: string; text: string; lat: number; lon: number }[] };
-export type Word = { step: Step } | { made: Made } | { error: string };
+export type Word = { step: Step } | { kit: Common } | { made: Made } | { error: string };
 const post = (w: Word, give: Transferable[] = []): void => (self as unknown as Worker).postMessage(w, give);
 
 // Two or three hands, so that a phone's memory lasts. They are hired before there is anything to do: a worker can't start one of its own while it is busy itself.
@@ -44,7 +44,7 @@ const lend: Lend = async <J extends Job>(job: J, ask: AskOf<J>, step?: (done: nu
 self.onmessage = (e: MessageEvent<Ask>) => {
   const { lat, lon, data, half, name, stories } = e.data;
   if (most > 1) for (let i = 0; i < most; i++) hire();
-  make(lat, lon, { data, half, name, stories, lend }, (step) => post({ step })).then((made) => {
+  make(lat, lon, { data, half, name, stories, lend, kit: (kit) => post({ kit }) }, (step) => post({ step })).then((made) => {
     for (const h of hands) h.worker.terminate();
     post({ made }, memory(made.files));
   }, (err) => post({ error: err instanceof Error ? `${err.message}\n${err.stack}` : String(err) }));

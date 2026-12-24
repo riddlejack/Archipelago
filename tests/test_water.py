@@ -1,4 +1,6 @@
 """Where a river ends and the sea begins, on a coast made up for the purpose."""
+from types import SimpleNamespace
+
 import numpy as np
 import shapely
 
@@ -343,3 +345,12 @@ def test_a_small_pond_is_not_the_colour_of_its_bushes():
     assert pond[1] > pond[0] and pond[2] > .6 * pond[1]
     pink = np.array([.20, .11, .12])  # a salt lake that is so
     assert np.allclose(water._believed(pink, clear, 1, 200), pink)
+
+
+def test_a_basin_drained_on_the_satellites_day_tells_nothing_of_its_water():
+    m = np.ones((12, 12), bool)
+    saw = lambda colour, ir: water._seen(SimpleNamespace(data=dict(sats=[np.tile(np.array(colour), (12, 12, 1))], infrared=[(None, np.full((12, 12), ir))]), grids=[Grid(6, 12)]), 0, m)
+    assert saw([.38, .33, .24], .336) is None  # the pond before the Sagrada Familia
+    assert np.allclose(saw([.08, .09, .06], .03), [.08, .09, .06])  # the Thames
+    assert saw([.25, .20, .13], .15)[0] > .15  # a river as yellow as mud
+    assert np.allclose(saw([.05, .07, .06], .04), [.0182, .0382, .0282], atol=.02)  # a lake with the sun on it

@@ -248,7 +248,7 @@ export class Sky {
     const h = normalize(vec2(d.x, d.z).add(1e-6));
     const a = acos(clamp(dot(h, sxz), -1, 1)).div(Math.PI);
     const el = float(d.y).clamp(-1, 1).asin().div(Math.PI / 2);
-    const u = pow(a, 1 / 1.5), t = sign(el).mul(pow(abs(el), 1 / 3)).mul(0.5).add(0.5);
+    const u = pow(a, 1 / 1.5), t = sign(el).mul(sqrt(abs(el))).mul(0.5).add(0.5); // (as `table` in atmosphere.ts lays its rows: by the square of t)
     return texture(this.table, vec2(u, clamp(t.mul(H), 0.5, H - 0.5).div(H + A))).level(0).rgb.mul(SUN);
   }
 
