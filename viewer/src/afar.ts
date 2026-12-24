@@ -320,7 +320,7 @@ export function scrub(climate: string, { square: SQUARE, broad, cover }: Brush, 
     const thick = share.mul(texture(noiseTexture(), p.xz.div(61)).r.mul(1.6).add(0.2)).clamp(0, 1).toVar();
     for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
       const c = i0.add(vec2(a, b)).toVar(), h = fract(sin(vec4(dot(c, vec2(127.1, 311.7)), dot(c, vec2(269.5, 183.3)), dot(c, vec2(419.2, 371.9)), dot(c, vec2(57.3, 213.1)))).mul(43758.5)).toVar();
-      const r = h.w.mul(h.w).mul(1.05).add(0.5).mul(broad).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.7)).mul(SQUARE).sub(p.xz).toVar();
+      const r = h.w.mul(h.w).mul(h.w).mul(1.65).add(0.42).mul(broad).toVar(), at = c.add(0.5).add(h.xy.sub(0.5).mul(0.7)).mul(SQUARE).sub(p.xz).toVar();
       const m = vec3(at.x, dot(at, lean).add(r.mul(0.6)), at.y).toVar(), here = step(h.z, thick).toVar();
       const near = m.sub(sight.mul(dot(m, sight))).toVar(), seen = smoothstep(r.add(foot.mul(0.6)), max(r.sub(foot.mul(0.6)), 0), length(near)).mul(here).mul(r.div(r.add(foot.mul(0.35))).pow(2)).toVar();
       If(seen.greaterThan(best), () => {

@@ -5,7 +5,7 @@ import { mulberry } from './random';
 
 export const SAGE = 0, SMALL = 1, BROAD = 2, HEATH = 3, FROND = 4, STALK = 5, SOLID = 6, LITTER = 7, BODY = 8, NET = 9, TWIG = 10, BLOT = 11, SAGE2 = 12, PANICLE = 13, HEATHER = 14, BELLS = 15,
   NEEDLE = 16, GORSE = 17, PEAS = 18, BRACKEN = 19, ROUND = 20, NARROW = 21, BROOM = 22, CREO = 23, SWORD = 24, PAD = 25, SPINES = 26, RIB = 27, FAN = 28, PALMATE = 29, PLUME = 30, WOOL = 31,
-  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, DUFF = 66;
+  BARK = 32, CORYMB = 33, CANE = 34, ARROW = 35, WHORL = 36, BIGLEAF = 37, PETALS = 38, LANCE = 39, TREFOIL = 40, BRACTS = 41, PINNA = 42, SPIKELET = 43, PEASTEM = 44, HEADS = 45, LAVENDER = 46, TUFT = 47, SPIKES = 48, JOINT = 49, DAISY = 50, LUPINE = 51, RACEME = 52, PADDLE = 53, PEA = 54, SALT = 55, MOPHEAD = 56, ROSE = 57, FLORETS = 58, OVATE = 59, SPIRE = 60, BRUSH = 61, PETAL = 62, TASSEL = 63, POSY = 64, DUFF = 66, WINGS = 67;
 
 const COLS = 8, CELL = 256;
 /** rows a corner's v is counted in; the sheet has as many as it needs */
@@ -18,7 +18,7 @@ const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH,
 /** those of them that stand up side by side like fingers, and don't spread into a fan */
 const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
-const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY];
+const SINGLE = [PETALS, WOOL, DAISY, BELLS, MOPHEAD, ROSE, FLORETS, PETAL, TASSEL, POSY, WINGS, PINNA, PANICLE, LAVENDER, PLUME];
 let slots = new Map<number, number>();
 /** Begin another sheet: what is grown from here on has its cells there, and what stands already keeps its own. */
 export const anew = (): void => { slots = new Map(); };
@@ -254,8 +254,28 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       ends.sort((p, q) => p[1] - q[1]).reverse().forEach(([x, y, a]) => plume(x, y, a * 0.7, 62 + r() * 30, 14, 1.9, 0.72 + r() * 0.42));
       break;
     }
-    case SALT: // saltbush: blunt mealy leaves along straight pale shoots
-      plumes(8, 0.55, 17, 3.0, 128, 0.86);
+    case SALT: // saltbush: narrow mealy leaves standing off pale shoots, a few to a finger's breadth, with daylight between them
+      twig(0, 0, 0.02, 168, 3.4, 150, 0.05);
+      for (const [y0, a, L] of [[-26, -0.86, 128], [-38, 0.82, 132], [-70, -0.62, 128], [-84, 0.60, 126], [-120, -0.36, 112], [-126, 0.38, 108], [-150, 0.02, 92]]) {
+        const [ex, ey] = twig(y0 * -0.02, y0, a + (r() - 0.5) * 0.14, L, 2.0, 156, 0.05), n = Math.round(L / 5.6), lit = 0.80 + r() * 0.34;
+        for (let i = 0; i < n; i++) {
+          const t = 0.10 + 0.90 * (i / (n - 1)), s = i & 1 ? 1 : -1, x = ex * t, y = y0 + (ey - y0) * t;
+          leaf(x, y, a + s * (0.86 - t * 0.45) * (0.6 + r() * 0.65), (25 - t * 8) * (0.75 + r() * 0.5), 2.3 + r() * 1.0, lit * (66 + t * 50 + r() * 62), 0.01 + r() * 0.05, 0.62, 1.12);
+        }
+      }
+      break;
+    case WINGS: // and in fruit: a wand crowded with papery discs, four-winged, each with its dark seed
+      for (const [x0, a, L] of [[0, 0.02, 242], [-2, -0.24, 196], [3, 0.27, 178]]) {
+        const [ex, ey] = twig(0, 0, a, L, 2.4, 118, 0.10);
+        for (let k = 0, n = Math.round(L / 2.6); k < n; k++) {
+          const t = 0.34 + 0.66 * (k / n), s = r() * 2 - 1, w = 17 * Math.min(1, (1.06 - t) * 3.4), x = x0 + (ex - x0) * t + s * w, y = ey * t + r() * 5, q = 5.4 + r() * 3.2, v = 78 + r() * 92;
+          if (r() < 0.25) over(x, y + 4, 11, 0.4);
+          g.fillStyle = grey(v, 0.03); g.beginPath();
+          for (let c = 0; c < 9; c++) { const b = (c / 9) * 6.283, d = q * (0.78 + r() * 0.36); g[c ? 'lineTo' : 'moveTo'](x + Math.cos(b) * d, Math.max(-250, y + Math.sin(b) * d * 0.8)); }
+          g.fill();
+          g.strokeStyle = grey(v * 0.62, 0.08); g.lineWidth = 1.1; g.beginPath(); g.moveTo(x - q * 0.5, y); g.lineTo(x + q * 0.5, y + r() * 2); g.stroke();
+        }
+      }
       break;
     case PANICLE: // sagebrush in flower and after: a thin wand of tiny drooping heads
       for (const [x0, a, L] of [[0, 0.03, 236], [-3, -0.16, 176], [4, 0.17, 150]]) {
@@ -297,6 +317,20 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let t = bells; t < 1; t += 5.2 / L) { const [x, y] = at(t), s = r() < 0.5 ? -1 : 1, q = 3.4 * (1.25 - t * 0.55); g.fillStyle = grey(lit * (92 + r() * 90), 0); g.beginPath(); g.ellipse(x + s * (2.4 + r() * 4.6), y + r() * 3, q * 0.85, q * 1.2, s * 0.5, 0, 7); g.fill(); }
         if (deep) for (let k = 0; k < deep; k++) { const t = 0.30 + (k / deep) * 0.55 + r() * 0.06, [x, y] = at(t), s = k & 1 ? 1 : -1; sprig(x, y, a + s * (0.30 + r() * 0.28), Math.min(L * (0.30 + r() * 0.30), (y + 250) / 1.02), 1.2, lit * (0.8 + r() * 0.4), 0.12, 0); }
       };
+      if (cell === BELLS) { // a few straight wands side by side, and up the outer half of each its bells, pair over pair, all but touching
+        for (let q = 0; q < 8; q++) {
+          const k = (q * 3) % 8, x0 = (k - 3.5) * 5, a = (k / 7 - 0.5) * 0.72 + (r() - 0.5) * 0.10, L = 168 + r() * 74, lit = 0.62 + ((q * 0.618) % 1) * 0.55, [ex, ey] = twig(x0, 0, a, L, 1.8, 60 * lit, 0.42), from = 0.42 + r() * 0.12;
+          for (let t = 0.14; t < from + 0.1; t += 3.4 / L) for (const s of [-1, 1]) leaf(x0 + (ex - x0) * t, ey * t, a + s * (0.42 + r() * 0.3), 6 + r() * 3, 1.3, lit * (56 + r() * 56), 0.10, 0.75, 1);
+          for (let t = from; t < 0.965; t += 5.4 / L) for (const s of [-1, 1, 0]) {
+            const f = Math.min(1, (1 - t) * 4 + 0.45), x = x0 + (ex - x0) * t + s * 5.0 * f + (r() - 0.5) * 2, y = ey * t + r() * 3 + 2, v = lit * (s ? 82 + r() * 72 : 118 + r() * 70);
+            g.save(); g.translate(x, y); g.rotate(a + s * 1.0);
+            g.fillStyle = grey(v, 0); g.beginPath(); g.moveTo(-1.5 * f, 0); g.lineTo(1.5 * f, 0); g.lineTo(3.1 * f, -6.0 * f); g.lineTo(1.0 * f, -4.7 * f); g.lineTo(0, -6.6 * f); g.lineTo(-1.0 * f, -4.7 * f); g.lineTo(-3.1 * f, -6.0 * f); g.fill();
+            g.restore();
+          }
+          for (let t = 0.955; t < 1; t += 0.012) for (const s of [-1, 1]) leaf(x0 + (ex - x0) * t, ey * t, a + s * 0.3, 5, 1.4, lit * 88, 0.05, 0.75, 1); // its tip goes on growing, green
+        }
+        break;
+      }
       for (let q = 0; q < 11; q++) { const k = (q * 4) % 11; sprig((k - 5) * 3.6, 0, (k / 10 - 0.5) * 0.90 + (r() - 0.5) * 0.16, 156 + r() * 86, 1.8, 0.60 + ((q * 0.618) % 1) * 0.6, 0.30 + r() * 0.16, 4); }
       break;
     }
@@ -308,13 +342,15 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let q = 0.1; q < 0.95; q += 0.1) for (const w of [-1, 1]) leaf(Math.sin(a) * L * q, y - Math.cos(a) * L * q, a + w * 0.9, 7.5 * (1.1 - q * 0.8) + 2, 3.6, v * (0.85 + r() * 0.3), -0.02, 0.6);
       }
       break;
-    case PINNA: { // one side branch of a bracken frond: feathers in pairs along it, longest at its foot, each one solid blade with a scalloped edge, close to the next
-      twig(0, 0, 0, 244, 3.4, 96, 0.05);
-      for (let k = 14; k >= 0; k--) for (const s of [-1, 1]) {
-        const t = 0.045 + k * 0.066, L = 108 * (1 - t) ** 0.85 + 8, y = -t * 246, a = s * (1.20 - t * 0.42) + (r() - 0.5) * 0.09, v = 84 + r() * 40 + (s > 0 ? -12 : 12), n = Math.max(3, Math.round(L / 6.4)), half = 3.4 + 4.6 * (L / 116), ux = Math.sin(a), uy = -Math.cos(a);
-        for (let q = n - 1; q >= 0; q--) for (const w of [-1, 1]) { const f = (q + 0.3) / n, long = half * Math.min(1, 1.5 * (1 - f) ** 0.62) + 1.4; leaf(ux * L * f, y + uy * L * f, a + w * 1.12, long, 3.9, v * (0.88 + r() * 0.24) * (w > 0 ? 0.90 : 1.06), -0.02, 0.95, 0.92); }
-        leaf(0, y, a, L, 2.6 + L * 0.012, v * 0.94, -0.02, 0.4, 1.25);
+    case PINNA: { // one side branch of a bracken frond, stretched to the breadth of its cell: feathers in pairs along it, and each cut again into blunt lobes no longer than a fingernail
+      twig(0, 0, 0, 246, 3.0, 96, 0.05);
+      g.save(); g.scale(3.6, 1); // (it hangs on a strap a quarter as broad as it is long)
+      for (let k = 21; k >= 0; k--) for (const s of [-1, 1]) {
+        const t = 0.03 + k * 0.0445, L = (29 * Math.min(1, 0.80 + t) * (1 - t ** 2.4) ** 0.9 + 3) * (0.94 + r() * 0.1), y = -t * 246, a = s * (1.24 - t * 0.40) + (r() - 0.5) * 0.10, v = 84 + r() * 44 + (s > 0 ? -12 : 12), n = Math.max(3, Math.round(L / 4.4)), ux = Math.sin(a), uy = -Math.cos(a);
+        for (let q = n - 1; q >= 0; q--) for (const w of [-1, 1]) { const f = (q + 0.35) / n, long = (5.6 * Math.min(1, L / 26) * Math.min(1, 1.5 * (1 - f) ** 0.62) + 1.0) * (0.9 + r() * 0.2); leaf(ux * L * f, y + uy * L * f, a + w * 1.02, long, 2.35, v * (0.86 + r() * 0.26) * (w > 0 ? 0.88 : 1.08), -0.02, 0.8, 0.9); }
+        leaf(0, y, a, L, 0.95, v * 0.94, -0.02, 0.4, 1.25);
       }
+      g.restore();
       break;
     }
     case BRACKEN: // the whole frond, for afar: a broad triangle of three feathers and more above them
@@ -683,17 +719,18 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.beginPath(); g.moveTo(-l * 0.9, l * 0.25); g.bezierCurveTo(-l * 1.05, -l * 0.6, -l * 0.4, -l * 0.92, 0, -l * 0.78); g.bezierCurveTo(l * 0.4, -l * 0.92, l * 1.05, -l * 0.6, l * 0.9, l * 0.25); g.quadraticCurveTo(0, l * 0.9, -l * 0.9, l * 0.25); g.fill(); g.restore();
       }
       break;
-    case TASSEL: // thin stems side by side, each ending in a tuft of slender florets that stand upright, close as the hairs of a brush: no two at one height, and daylight between them
-      for (let q = 0; q < 10; q++) {
-        const k = (q * 7) % 10, a = (k / 9 - 0.5) * 0.62 + (r() - 0.5) * 0.10, L = 186 + ((q * 0.618) % 1) * 46 + r() * 6, x0 = (k - 4.5) * 5, lit = 0.74 + ((q * 0.382) % 1) * 0.5;
-        const [ex, ey] = twig(x0, 0, a, L - 22, 2.1, 118 * lit, 0);
-        for (let t = 0.12; t < 0.9; t += 0.055) leaf(x0 + (ex - x0) * t, ey * t, a + (r() < 0.5 ? -1 : 1) * (0.35 + r() * 0.3), 20 + r() * 12, 1.4, lit * (92 + r() * 50), 0, 0.7, 1);
-        over(ex, ey - 6, 22, 0.62);
-        for (let n = 0; n < 15; n++) { // the outer ones lean away, those before stand lower
-          const u = (n * 0.618) % 1, s = (u - 0.5) * 2, front = n / 14, px = ex + s * 8 + (r() - 0.5) * 2, py = ey + front * 7 - (1 - s * s) * 5, l = 13 + r() * 8, b = a * 0.4 + s * 0.42 + (r() - 0.5) * 0.14, v = lit * (74 + front * 34 + r() * 44);
-          leaf(px, py, b, l, 2.0, v, 0, 0.35, 0.9);
+    case TASSEL: // thin stems side by side, each ending in a small dome of slender florets that stand up close as the hairs of a brush: no two at one height, and daylight between them
+      for (let q = 0; q < 9; q++) {
+        const k = (q * 4) % 9, a = (k / 8 - 0.5) * 0.66 + (r() - 0.5) * 0.08, L = 168 + ((q * 0.618) % 1) * 60 + r() * 6, x0 = (k - 4) * 5, lit = 0.74 + ((q * 0.382) % 1) * 0.5;
+        const [ex, ey] = twig(x0, 0, a, L - 20, 2.0, 122 * lit, 0);
+        for (let t = 0.12; t < 0.9; t += 0.09) leaf(x0 + (ex - x0) * t, ey * t, a + (r() < 0.5 ? -1 : 1) * (0.45 + r() * 0.35), 13 + r() * 9, 1.2, lit * (84 + r() * 50), 0, 0.7, 1);
+        for (let n = 0; n < 5; n++) { const s = (n / 4 - 0.5) * 2, y0 = ey + 24 - Math.abs(s) * 5; g.strokeStyle = grey(96 * lit); g.lineWidth = 1.2; g.beginPath(); g.moveTo(x0 + (ex - x0) * 0.88, ey * 0.86); g.quadraticCurveTo(ex + s * 7, y0 - 4, ex + s * 15, ey + s * s * 8); g.stroke(); }
+        over(ex, ey, 24, 0.55);
+        for (let n = 0; n < 24; n++) { // a dome: the outer ones lean away and stand lower, and those in front hide the feet of the rest
+          const s = (((n * 0.618) % 1) - 0.5) * 2, front = n / 23, px = ex + s * 15 + (r() - 0.5) * 2, py = ey + s * s * 8 + front * 9 - 2, l = 9 + r() * 5, b = a * 0.3 + s * 0.75 + (r() - 0.5) * 0.2, v = lit * (70 + front * 46 + r() * 50);
+          leaf(px, py, b, l, 1.9, v, 0, 0.4, 0.9);
           const fx = px + Math.sin(b) * l * 0.92, fy = Math.max(-250, py - Math.cos(b) * l * 0.92);
-          g.strokeStyle = grey(Math.min(215, v * 1.35)); g.lineWidth = 1.3; for (const c of [-0.5, 0.5]) { g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx + Math.sin(b + c) * 3.4, Math.max(-252, fy - Math.cos(b + c) * 3.4)); g.stroke(); }
+          g.strokeStyle = grey(Math.min(215, v * 1.35)); g.lineWidth = 1.2; for (const c of [-0.6, 0.6]) { g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx + Math.sin(b + c) * 3.2, Math.max(-252, fy - Math.cos(b + c) * 3.2)); g.stroke(); }
         }
       }
       break;

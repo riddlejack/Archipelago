@@ -62,7 +62,7 @@ greenleaf manzanita | Arctostaphylos patula | sclero | #55693a | .6-1.6 | 1 | S.
 pointleaf manzanita | Arctostaphylos pungens | sclero | #58694a | .8-2.0 | 1 | S.18 R.04 F.06 G.006 | arizona! coplateau:.15 madrean:.5 chihuahua:.2 | bloom=#d9b9bb@1-4 e=900-2300 slope=58
 shrub live oak | Quercus turbinella | sclero | #55614a | 1.0-2.6 | 1 | S.16 F.05 R.03 G.005 | arizona! coplateau:.3 | e=700-2100 slope=58
 Gambel oak | Quercus gambelii | shrub | #4c6430 | 1.2-3 | 1 | S.09 F.05 G.006 | arizona:.7 rockies:.35 coplateau:.4 | aut=#a8602a bare e=1500-2800
-banana yucca | Yucca baccata | rosette | #5c6a4c | .4-.9 | 1 | S.05 R.03 F.02 T.03 G.008 | arizona:.8 coplateau:.6 mojave:.4 chihuahua:.4 | e=700-2400 slope=55
+banana yucca | Yucca baccata | rosette | #5f694c | .3-.7 | 1 | S.014 R.018 F.012 T.010 G.003 | arizona:.8 coplateau:.6 mojave:.4 chihuahua:.4 | e=700-2400 slope=55
 Parry's agave | Agave parryi | rosette | #6f7a6a | .3-.6 | 1 | S.04 R.05 F.01 | arizona:.8 madrean:.5 chihuahua:.4 | e=1100-2500 slope=58
 Engelmann's prickly pear | Opuntia engelmannii | pricklypear | #5f7048 | .4-1.2 | 1 | S.05 R.03 T.03 G.012 | arizona:.8 sonoran! chihuahua! texas:.5 mojave:.2 | bloom=#dcb428@4-6 e=0-2000
 Mexican cliffrose | Purshia stansburyana | shrub | #4c5636 | .8-2.4 | .9 | S.05 R.04 F.02 | coplateau:.8 arizona:.6 | bloom=#e0d9b8@5-6 e=1000-2500 slope=60
@@ -73,10 +73,11 @@ blackbrush | Coleogyne ramosissima | sage | #62634d | .3-.9 | 1 | S.22 T.08 R.03
 fourwing saltbush | Atriplex canescens | saltbush | #7f8574 | .4-1.4 | 1 | S.11 T.06 G.05 A.012 | coplateau! mojave:.5 sagebrush:.4 shortgrass:.5 chihuahua:.6 sonoran:.3 | e=0-2300
 shadscale | Atriplex confertifolia | saltbush | #7b7d69 | .25-.7 | 1 | S.16 T.09 G.03 | sagebrush:.4 coplateau:.6 mojave:.4 | e=600-2100
 sand sagebrush | Artemisia filifolia | rabbitbrush | #717a68 | .5-1.2 | 1 | A.07 S.05 T.03 | coplateau:.5 shortgrass:.8 chihuahua:.4 | e=600-2000
-Mormon tea | Ephedra viridis | broom | #5d6f42 | .4-1.2 | 1 | S.05 R.03 T.03 A.02 | coplateau:.8 mojave:.7 arizona:.2 | slope=58
-narrowleaf yucca | Yucca angustissima | rosette | #69755a | .3-.7 | .9 | S.04 A.04 T.03 G.012 | coplateau:.7 | e=900-2200
+Mormon tea | Ephedra viridis | broom | #6a7046 | .4-1.1 | 1 | S.04 R.03 T.03 A.01 | coplateau:.4 mojave:.7 arizona:.2 | slope=58
+Torrey's jointfir | Ephedra torreyana | broom | #757a5c | .3-.8 | 1 | S.03 A.03 T.02 G.01 | coplateau:.8 chihuahua:.2 | e=800-2100
+narrowleaf yucca | Yucca angustissima | rosette | #6b7258 | .2-.5 | .9 | S.010 A.012 T.008 G.004 | coplateau:.7 | e=900-2200
 claret cup cactus | Echinocereus triglochidiatus | barrel | #55684a | .15-.35 | 1.3 | R.03 S.025 T.012 | coplateau:.6 arizona:.6 mojave:.3 chihuahua:.4 | bloom=#cf2f22@4-6 e=700-2700 slope=62
-plains prickly pear | Opuntia polyacantha | pricklypear | #62704c | .10-.30 | 1.4 | S.07 T.05 G.03 R.03 | coplateau shortgrass! sagebrush:.4 | bloom=#ddc032@5-7 e=300-2500
+plains prickly pear | Opuntia polyacantha | pricklypear | #69704f | .08-.22 | 1.4 | S.025 T.02 G.02 R.015 | coplateau shortgrass! sagebrush:.4 | bloom=#ddc032@5-7 e=300-2500
 prince's plume | Stanleya pinnata | goldenrod | #dfc23a/#75806a | .6-1.4 | 1 | S.03 T.05 | coplateau sagebrush:.4 mojave:.5 | m=5-7 size=.05
 desert primrose | Oenothera pallida | poppy | #dcdad2 | .15-.4 | 1 | A.12 T.10 S.05 | coplateau mojave:.6 shortgrass:.3 | m=4-7 size=.06
 palmer penstemon | Penstemon palmeri | foxglove | #d8b4bf/#7a8672 | .6-1.4 | 1 | S.04 V.04 T.03 | coplateau:.8 mojave:.5 arizona:.4 | m=5-7 size=.03

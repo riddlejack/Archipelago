@@ -33,7 +33,7 @@ import type { Water } from './water';
 type N = any;
 
 /** share of the light that a bush's leaves send back white */
-const WAXED = 0.05;
+const WAXED = 0.03;
 const PLOT = 16, FACTS = 10, BLOCK = 4; // metres along a sown square; numbers a plant: x y z height, spin width tone which, slope across and down
 /** How far, in its own heights, before a plant starts to thin, how fast, and the least of it that is ever drawn. */
 const WHOLE = 4.2, FALL = 0.95, LEAST = 0.004, NEAR = 2.5; // within NEAR metres nothing thins sooner than that, however crowded the view
@@ -551,7 +551,7 @@ export class Plants {
     const away = length(this.shared.eye.sub(at.xyz)).toVar(), far = away.div(max1(at.w.min(mix(float(1e3), float(SHORT), stiff)).mul(mat.mul(MAT - 1).add(1)))).mul(mix(float(1), this.strain, clamp(away.sub(NEAR).div(NEAR * 4), 0, 1))), k0 = pow(far.div(WHOLE), -FALL).min(1).toVar();
     const keep = mix(k0, k0.mul(k0.div(0.05).min(1)), solid).max(LEAST).toVar();
     // a spray leaves by shrinking, and those that stay grow to cover for it; what ranks 0 is the body of the thing, and keeps its size
-    const grown = pow(keep, -0.33).min(mix(mix(float(6), float(1.6), single), float(2.5), solid)).toVar(), size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), grown, step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
+    const grown = pow(keep, -0.33).min(mix(mix(float(6), float(1.6), single), mix(float(2.5), float(1.45), single), solid)).toVar(), size = smoothstep(keep, keep.mul(0.82), B.w.mul(0.985)).mul(mix(float(1), grown, step(0.001, B.w).mul(step(0, B.z)))).toVar(); // wood keeps its length
     // the shell swells out from inside the sprays as they thin
     size.assign(mix(size, smoothstep(SHELL_IN, SHELL_IN * 0.6, keep), step(B.w, -0.5)));
     // grown to twice its size, by that or because the whole bush stands taller than it was drawn, it wears the picture of many, one spray after another
@@ -582,8 +582,10 @@ export class Plants {
     const n = turn(three(A.w).mul(2).sub(1)).toVar(), leafy = step(0, B.z), held = turn(C.xyz.mul(k)).add(n.mul(at.w.min(1).mul(0.07)));
     // far off its few large sprays shade each other less than the many did that they stand for, and a field of bushes would be one pale sheet: each keeps its dark foot
     const deep = mix(float(1), smoothstep(0.05, 0.85, q.y).mul(0.8).add(0.2), smoothstep(1.15, 2.6, grown).mul(leafy.add(step(B.w, -0.5)).min(1)).mul(oneMinus(shade)).mul(oneMinus(clings)));
+    // (and one that stands for many has some of the light of each: a spray from deep inside, left by itself, was a black patch)
+    const own = B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs().toVar(), stands = smoothstep(1.2, 2.2, grown).mul(leafy).mul(step(0.001, B.w));
     const tint = mix(vec3(1.05, 1.0, 0.93), vec3(0.96, 1.0, 1.05), mod(look.x.mul(5.3), 1)); // no two of a kind are quite one colour
-    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint).mul(mix(float(1), deep.mul(0.45).add(0.33), step(B.w, -0.5).mul(oneMinus(shade)))), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095).add(vec2(crowd.mul(BESIDE), 0)), occ: B.z.abs().sub(step(1.5, B.z.abs()).mul(2)).abs().mul(deep), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
+    return { p, n, at, lit: mix(p, vec3(held.x, held.y.add(p.y.sub(turn(q.mul(k)).y)), held.z).mul(0.7).add(p.mul(0.3)), leafy), h: q.y.mul(oneMinus(stiff)), col: hue.mul(hue).mul(look.w).mul(tint).mul(mix(float(1), deep.mul(0.45).add(0.50), step(B.w, -0.5).mul(oneMinus(shade)))), uv: vec2(mod(B.y, 4096), floor(B.y.div(4096))).div(4095).add(vec2(crowd.mul(BESIDE), 0)), occ: own.max(own.mul(0.35).add(0.52).min(0.75).mul(stands)).mul(deep), whole: step(1.5, B.z.abs()), shade, leafy: mix(step(0, B.z), float(0.14), step(B.w, -0.5).mul(oneMinus(shade))) };
   }
 
   private material(sky: Sky, leaves = sprays()): THREE.MeshStandardNodeMaterial {
@@ -602,27 +604,32 @@ export class Plants {
       vLit.assign(at.xyz.add(lit));
       return at.xyz.add(p).add(vec3(w.x, 0, w.y));
     })();
-    const s = texture(sheet, vUv).bias(-0.7), own = texture(lean, vUv), base = vCol.mul(pow(s.rgb.mul(2).add(1e-4), vec3(step(1e-4, own.z).mul(0.45).add(1)))).mul(mix(float(0.80), float(1.05), vOcc.x));
+    // deep inside and at the foot of a spray it is nearly black: what little light comes there has gone from leaf to leaf, and each keeps nine tenths of it
+    const cave = mix(float(1), mix(float(0.55), float(1), smoothstep(0.07, 0.62, vOcc.x)).mul(mix(float(1), smoothstep(0.07, 0.62, vOcc.x).mul(0.82).add(0.18), step(0.01, vOcc.y))), vOcc.z.mul(step(0.01, vOcc.y)).mul(-0.6).add(1)); // (less so on what is drawn as one skin: that has its dark in its drawing)
+    const s = texture(sheet, vUv).bias(-0.7), own = texture(lean, vUv);
+    // measured beside photos of bracken, bramble and box, a green leaf drawn in its table's colour comes out greyer than it is, with the blue of the sky in it
+    const full = vCol.g.sub(vCol.b).div(vCol.g.max(1e-3)), green = smoothstep(0.45, 0.68, full).mul(oneMinus(smoothstep(0.76, 0.92, full).mul(0.8))).mul(step(vCol.r, vCol.g)).mul(step(0.01, vOcc.y));
+    const base = vCol.mul(mix(vec3(1), vec3(0.95, 1.02, 0.52), green)).mul(pow(s.rgb.mul(2).add(1e-4), vec3(step(1e-4, own.z).mul(0.45).add(1)))).mul(mix(float(0.80), float(1.05), vOcc.x)).mul(cave);
     // a leaf of a library picture turns from its card the way it did when it was made
     const l = own, px = dFdx(positionWorld), py = dFdy(positionWorld), ux = dFdx(vUv), uy = dFdy(vUv), side = sign(ux.x.mul(uy.y).sub(uy.x.mul(ux.y)));
     const right = normalize(px.mul(uy.y).sub(py.mul(ux.y)).mul(side).add(1e-9)), up = normalize(px.mul(uy.x).sub(py.mul(ux.x)).mul(side).add(1e-9)), tilt = l.xy.mul(2).sub(1.004);
     const leaning = normalize(normalize(vNor).add(right.mul(tilt.x).add(up.mul(tilt.y)).mul(sign(dot(cross(right, up), vNor))).mul(1.15).mul(step(1e-4, l.z)))).toVar();
     // many leaves to a dot, and each hides the bright sky from the next: only a near one shines
     const shine = l.z.mul(oneMinus(smoothstep(0.6, 2.5, length(ux).mul(2048)))).toVar();
-    const f = thin(sky, S.eye, leaning, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)), float(0.5), vOcc.y.mul(0.8), 0.45);
+    const f = thin(sky, S.eye, leaning, vec3(0, 1, 0), base, vOcc.y.mul(vOcc.x.mul(0.6).add(0.4)).mul(vOcc.z.mul(-0.6).add(1)), float(0.5), vOcc.y.mul(0.8), 0.45);
     // a spray is flat, and one seen along its edge would stand there as a green stick
     const along = abs(dot(normalize(cross(px, py).add(1e-12)), normalize(S.eye.sub(positionWorld)))), flat = smoothstep(0.16, 0.42, along.add(s.a.mul(0.08))).max(oneMinus(step(0.01, vOcc.y)));
     m.colorNode = vec4(f.col, s.a.mul(1.2).mul(flat).max(vOcc.z));
     m.alphaTest = 0.4;
     m.normalNode = transformNormalToView(f.normal);
     m.roughnessNode = mix(float(0.85), float(0.42), shine);
-    m.specularIntensityNode = mix(float(0.25), float(0.9), shine).mul(step(0.01, vOcc.y)); // felted and matt: a plain surface this rough turns white against the sun
+    m.specularIntensityNode = mix(mix(float(0.25), float(0.12), green), float(0.9), shine).mul(step(0.01, vOcc.y)).mul(cave); // felted and matt: a plain surface this rough turns white against the sun
     m.metalnessNode = float(0);
     // grey felt has its shine in its colour already
     const deep = mix(float(1), smoothstep(0.05, 0.45, s.g), step(1e-4, own.z)); // (a leaf that lies deep between others in its picture mirrors them, and not the sky)
     const kept = mix(float(1), smoothstep(0, 0.35, l.z).mul(0.85).add(0.15), step(1e-4, l.z)); // (nor does a matt one: a library picture knows how glossy its kind is)
     const wax = smoothstep(0.2, 0.55, vCol.g.sub(vCol.b).div(vCol.g.max(1e-3))).mul(vOcc.y.min(1)).mul(vOcc.x.mul(0.8).add(0.2)).mul(deep).mul(kept).mul(WAXED);
-    m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(0.6), wax) as never;
+    m.setupLightingModel = () => new BushLight(sky, through(f.col).mul(vOcc.y).mul(vOcc.z.mul(-0.42).add(0.6)), wax) as never;
     m.aoNode = shaded(vOcc.x, vOcc.y);
     m.receivedShadowPositionNode = vLit;
     // a crown is never dark right through: some sun comes on from leaf to leaf, more where it is open
