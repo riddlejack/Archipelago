@@ -8,7 +8,7 @@ import { EACH, afield, crossings } from './afield';
 import { measured, risen } from './rise';
 import { sun, moon } from '../astro';
 import { Frame } from './frame';
-import { COBBLE, EARTHEN, LAWNS, PAVING, ground, housed, join, outside } from './ground';
+import { COBBLE, EARTHEN, LAWNED, LAWNS, PAVING, ground, housed, join, outside } from './ground';
 import { framing } from './framing';
 import { outdoors } from './outside';
 import { centre } from './centre';
@@ -109,14 +109,19 @@ function living(buildings: Shape[], cc: string): Living {
   return near > 0.2 && wide > 0.05 ? 'city' : near > 0.03 && wide > 0.045 ? 'suburb' : wide > 0.16 ? 'city' : 'country';
 }
 /** What is said of the land and not of the people, in a kit's papers. */
+/** what the ditches behind the houses of a big city are called */
+const DITCH = /estero|\bcanal|\bkali\b|nal(l)?ah?\b|nullah|drain|khal\b/i;
 /** The best four of many places to stand. From some it takes a few steps on or back, where a trunk or low leaves were right before one's eyes; and no one
  *  wall may fill the picture. */
 function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: Plot, { walls, sight }: ReturnType<typeof framing>, busy: CrushDoc[], signs: readonly number[]): { views: NonNullable<WorldDoc['views']>; /** the first of them is a street with shops and people in it */ lively: boolean } {
   const posts = (plot.map.infrastructure ?? []).filter((q) => q.kind === 1 && /^(street_lamp|utility_pole|power_pole|traffic_signals|flagpole)$/.test(String(q.props.class))).map((q) => q.p[0]);
+  const lanes = (plot.map.segment ?? []).filter((q) => q.kind === 2 && /^(trunk|primary|secondary|tertiary|residential|unclassified)/.test(String(q.props.class))).flatMap((q) => q.p);
   const stand = (v: (typeof views)[0]) => {
     const a = (v.yaw * Math.PI) / 180, ux = Math.sin(a), uz = -Math.cos(a);
     // (no tree farther off than 26 m counts, and one steps 18 m on at the most and is then moved on by 16)
     const trunks = every.filter((q) => Math.hypot(q[0] - v.x, q[1] - v.z) < 64);
+    // (lowest boughs that come into the top of the picture less than four metres off: each of their leaves is as big as a head there)
+    const low = (s: number): number => trunks.reduce((most, [x, z, , r, h]) => { const foot = 0.22 * h, d = (foot - 1.62) / 0.47; return foot < 3.5 && h > 5 ? Math.max(most, Math.hypot(v.x + ux * (s + Math.max(d, 0.6)) - x, v.z + uz * (s + Math.max(d, 0.6)) - z) < 0.85 * r ? 0.3 : 0) : most; }, 0);
     // how much of the picture trunks take, and low crowns one stands in
     const shut = (s: number): number => trunks.reduce((sum, [x, z, w, r, h]) => {
       const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz, d = Math.hypot(dx, dz);
@@ -126,23 +131,28 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
       const wide = Math.max(0, Math.min(f * 0.92, dx * -uz + dz * ux + r) - Math.max(-f * 0.92, dx * -uz + dz * ux - r)) / (1.84 * f), tall = Math.max(0, Math.min(0.52, (h - 1.62) / f) - Math.max(-0.52, (0.3 * h - 1.62) / f)) / 1.04;
       sum += f > 0.5 && d < 15 ? 2.4 * Math.max(0, 0.75 * wide * tall - 0.05) : 0;
       return d > 14 ? sum + hung : sum + hung + (f > 0.2 && Math.abs(dx * uz - dz * ux) < 0.75 * f + w ? Math.max(0, (2 * w + 0.12) / f - 0.05) : 0) + (Math.hypot(dx - ux * 1.5, dz - uz * 1.5) < r + 1 ? Math.max(0, Math.min(1, (13 - h) / 5)) : 0) + (d < 0.7 ? 1 : 0);
-    }, 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
+    }, low(s) + 1.2 * Math.max(0, hidden(plot, trunks, v.x + ux * s, v.z + uz * s, v.yaw, 20) - 0.35));
     // (not off the quay)
     const drowned = (s: number): boolean => !!plot.shore?.wet[Math.floor(v.z + uz * s + 512) * 1024 + Math.floor(v.x + ux * s + 512)] || plot.ground(v.x + ux * s, v.z + uz * s) < v.y - 1.62 - 0.4 - Math.abs(s) * 0.25;
+    // (nor out into the street that crosses this one)
+    const over = lanes.flatMap((p) => { const out: [number, number, number, number][] = []; for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1]; if (Math.hypot(p[i] - v.x, p[i + 1] - v.z) < Math.hypot(dx, dz) + 24 && Math.abs(dx * uz - dz * ux) > 0.5 * Math.hypot(dx, dz)) out.push([p[i], p[i + 1], dx, dz]); } return out; });
+    const strayed = (s: number): boolean => s !== 0 && over.some(([x, z, dx, dz]) => { const px = v.x + ux * s - x, pz = v.z + uz * s - z, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(px - dx * t, pz - dz * t) < 4.8; });
     // (a lamp post three steps before the middle cuts the picture in two)
     const cut = (s: number): number => posts.reduce((sum, [x, z]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > -0.5 && f < 11 ? sum + (0.9 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.6 * Math.max(f, 1)))) / Math.max(1.5, f) : sum; }, 0);
-    const leaves = (s: number): number => shut(s) + cut(s), spoilt = (s: number, by = leaves(s)): number => by + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
+    // (nor does a young tree stand there, right before the houses one came to see)
+    const sapling = (s: number): number => trunks.reduce((sum, [x, z, , r, h]) => { const dx = x - v.x - ux * s, dz = z - v.z - uz * s, f = dx * ux + dz * uz; return f > 1 && f < 15 && r < 2.5 && h < 9 ? sum + 2.2 * Math.max(0, 1 - Math.abs(dx * uz - dz * ux) / (0.36 * f)) / Math.max(4, f) : sum; }, 0);
+    const leaves = (s: number): number => shut(s) + cut(s) + sapling(s), spoilt = (s: number, by = leaves(s)): number => by + 4 * walls({ ...v, x: v.x + ux * s, z: v.z + uz * s });
     let best = 0, least = spoilt(0);
     for (let i = 2; i <= 36 && least > 0.03; i++) {
       const s = (i % 2 ? -0.25 : 0.5) * i;
-      if (drowned(s)) continue;
+      if (drowned(s) || strayed(s)) continue;
       const by = leaves(s);
       if (by + Math.abs(s) * 0.004 >= least - 0.02) continue; // (no wall makes it better)
       const q = spoilt(s, by) + Math.abs(s) * 0.004;
       if (q < least - 0.02) { least = q; best = s; }
     }
     const at = (s: number): typeof v => { const x = v.x + ux * s, z = v.z + uz * s; return s ? { ...v, x: +x.toFixed(2), z: +z.toFixed(2), y: +(plot.ground(x, z) + 1.62).toFixed(2) } : v; };
-    return { v: at(best), least, on: (s: number) => (drowned(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
+    return { v: at(best), least, on: (s: number) => (drowned(best + s) || strayed(best + s) ? null : { v: at(best + s), least: spoilt(best + s) }) };
   };
   const held = views.map(stand);
   // (and where people throng there is more to see than in an empty street)
@@ -177,6 +187,16 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     }
     return on[0] > 5 && on[1] > 5;
   };
+  // (nor at a corner with a street across one's feet: it is all tar there, and whatever drives by hides the rest)
+  const crossed = (v: { x: number; z: number; yaw: number }): boolean => {
+    const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180);
+    return drives.some(({ p }) => { for (let i = 0; i + 3 < p.length; i += 2) {
+      const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], turn = dx * uz - dz * ux, e = (p[i] - v.x) * uz - (p[i + 1] - v.z) * ux, t = -e / turn;
+      if (Math.abs(turn) < 0.7 * Math.hypot(dx, dz) || t < 0 || t > 1) continue;
+      const f = (p[i] + dx * t - v.x) * ux + (p[i + 1] + dz * t - v.z) * uz;
+      if (f > -4 && f < 13) return true;
+    } return false; });
+  };
   // What greets a visitor is shops, people and cars 15 to 60 metres off in the middle of the picture, with houses on both sides, in the sun; and what sends them away is
   // a blank wall near by and empty paving. A lane without shops never comes before a street that has them. (The weights choose what blind judges chose in twelve towns.)
   // (and a crown right where the street goes on hides what one came to see)
@@ -186,21 +206,23 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     return cut.reduce((n, q) => n + q, 0) / 20;
   };
   // (and the houses that only stand in this part of the world: gables of timber, black boards, painted iron)
+  const homes = plot.living === 'suburb' && LAWNED.test(plot.kit.cc), across = homes ? 28 : 16; // (behind their lawns)
   const known = (v: { x: number; z: number; yaw: number }): number => {
     const ux = Math.sin((v.yaw * Math.PI) / 180), uz = -Math.cos((v.yaw * Math.PI) / 180);
     let n = 0;
-    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(16, 0.9 * f + 3)) n += f < 32 ? 1 : 0.5; }
-    return Math.min(1, n / 4);
+    for (let i = 0; i < signs.length; i += 2) { const dx = signs[i] - v.x, dz = signs[i + 1] - v.z, f = dx * ux + dz * uz; if (f > 7 && f < 55 && Math.abs(dx * uz - dz * ux) < Math.min(across, 0.9 * f + 3)) n += f < 32 ? 1 : 0.5; }
+    return Math.min(1, n / (homes ? 2 : 4));
   };
-  // (and a town on canals is known by them: Amsterdam, Bruges, Venice)
-  const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), moored = (v: { x: number; z: number; name: string }): boolean => v.name.startsWith('Beside ') && canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; });
+  // (and a town on canals is known by them: Amsterdam, Bruges, Venice; in Manila and Lagos they are the backs of the houses)
+  const canals = (plot.map.water ?? []).filter((s) => s.props.class === 'canal' || s.props.subtype === 'canal').flatMap((s) => s.p), ditches = /^(PH|ID|MY|LK)$/.test(plot.kit.cc) || EARTHEN.test(plot.kit.cc) || BUSTLE.test(plot.kit.cc), moored = (v: { x: number; z: number; name: string }): boolean => v.name.startsWith('Beside ') && ((ditches && DITCH.test(v.name)) || canals.some((p) => { for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((v.x - p[i]) * dx + (v.z - p[i + 1]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(v.x - p[i] - dx * t, v.z - p[i + 1] - dz * t) < 25) return true; } return false; }));
   const shopping = held.some((q) => sight(q.v).street > 0.15);
   const seen = (v: Parameters<typeof sight>[0], life: number): number => {
     const s = sight(v);
-    return 4 * Math.min(0.5, s.built) + 5 * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 1.6 * Math.max(0, s.bare - 0.62) : 2.5 * Math.max(0, s.bare - 0.55))
-      + 4 * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0);
+    // (a shop or two on the main road are not what an American suburb is; a whole street of them may be)
+    return 4 * Math.min(0.5, s.built) + (homes && s.street < 0.25 ? 1 : 5) * Math.min(0.35, s.shops) - 3.4 * Math.max(0, s.shade - 0.5) - (life ? 0 : 0.4) - (life ? 3 * Math.max(0, s.bare - 0.62) : 2.5 * Math.max(0, s.bare - 0.55))
+      + (homes && s.street < 0.25 ? 1 : 4) * Math.min(0.3, s.street) + 0.7 * cars(v) * Math.min(1, s.built / 0.2) - 3.5 * Math.max(0, s.blank - 0.05) - (shopping ? 0.8 * Math.max(0, 1 - s.street / 0.1) : 0) - 2 * Math.max(0, crowns(v) - 0.35) + 2.2 * known(v) - (island(v) ? 2 : 0) - (crossed(v) ? 0.6 : 0);
   };
-  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? 1.8 * Math.min(1, sight(q.v).built / 0.18) : 0); };
+  const worth = (q: { v: (typeof views)[0]; least: number }): number => { const l = sight(q.v).street > 0.35 ? Math.max(0.95, life(q.v)) : life(q.v); /* (people come wherever the first views look along shops: greeting in crowds.ts) */ return (q.v.score ?? 0) - 3 * q.least + l + seen(q.v, l) + (moored(q.v) ? (ditches ? -3 : 1.8 * Math.min(1, sight(q.v).built / 0.18)) : 0); };
   const ranked = held.map((q) => ({ ...q, worth: worth(q) })).sort((a, b) => b.worth - a.worth);
   // (with a wall at one's shoulder one turns a little to the other side)
   for (const [i, q] of ranked.entries()) if (i < 12 && q.least > 0.12) for (const turn of [-9, 9]) { const p = stand({ ...q.v, yaw: +((q.v.yaw + turn + 360) % 360).toFixed(1) }), w = worth(p) - 0.12; if (w > ranked[i].worth) ranked[i] = { ...p, worth: w }; }
@@ -210,13 +232,13 @@ function chosen(views: NonNullable<WorldDoc['views']>, every: number[][], plot: 
     return q;
   }).sort((a, b) => b.worth - a.worth);
   // (where one canal follows on another the town is known by them, and the best quay comes before its best street)
-  const quays = all.filter((q) => moored(q.v)), quay = quays.length > 3 ? quays.find((q) => q.least < 0.2 && q.worth > 7) : undefined;
+  const quays = all.filter((q) => moored(q.v)), quay = !ditches && quays.length > 3 ? quays.find((q) => q.least < 0.2 && q.worth > 7) : undefined;
   if (quay) all.unshift(...all.splice(all.indexOf(quay), 1));
   const got: typeof all = [], off = (q: (typeof all)[0], m: number) => got.every((g) => Math.hypot(g.v.x - q.v.x, g.v.z - q.v.z) > m);
   for (const q of all) if (got.length < 4 && off(q, 45) && got.every((g) => g.v.name !== q.v.name)) got.push(q);
   for (const q of all) if (got.length < 3 && off(q, 45)) got.push(q);
   // (whoever comes to a town on the water is shown it)
-  const wet = (q: (typeof all)[0]): boolean => q.v.name.startsWith('Beside '), shore = all.find((q) => wet(q) && off(q, 20));
+  const wet = (q: (typeof all)[0]): boolean => q.v.name.startsWith('Beside '), shore = all.find((q) => wet(q) && off(q, 20) && !(ditches && moored(q.v)));
   if (shore && got.length > 1 && !got.some(wet)) got.splice(1, got.length > 3 ? 1 : 0, shore);
   return { views: got.map((q) => q.v), lively: !!got[0] && got[0].worth > 7.4 && life(got[0].v) > 0.9 };
 }
@@ -465,6 +487,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     s = sun(lat, lon, ms);
   }
   mark('views');
+  if (views[0] && BUSTLE.test(kit.cc)) views[0].clear = 12; // (a street that lives on its stalls and sellers has them nearer by)
   greeting(views, way.doc.streets ?? [], busy, plot, (await index!).crowds);
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views) : [];
   // (a kit's own crowds are its town's: where the draft lies, others are)

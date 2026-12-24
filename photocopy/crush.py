@@ -303,10 +303,10 @@ def sights(w, reach: float = 150) -> list[tuple]:
     return [(here(at[0]), here(at[1]) if len(at) > 1 else None, r + reach) for at, r, _, _, clock, *_ in KNOWN if clock == "sights"]
 
 
-def round_the(w, x: float, z: float) -> str | None:
+def round_the(w, x: float, z: float, least: float = .05) -> str | None:
     """The clock of the crowd that stands about at this spot, or None where nobody does so in numbers."""
     for at, r, _, stand, clock, *_ in KNOWN if hasattr(w, "frame") else ():
-        if stand >= .05 and _far((x, z), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) < r + 20:
+        if stand >= least and _far((x, z), *(tuple(float(v) for v in w.frame.xz(*q)) for q in at)) < r + 20:
             return clock
     return None
 

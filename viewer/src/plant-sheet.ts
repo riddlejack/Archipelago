@@ -14,7 +14,7 @@ const WHOLE = [SOLID, BODY, BARK, SWORD, RIB];
 /** feathers, whose leaflets run together into one leaf once they are finer than the screen: left as they are they would glitter with every step */
 const FEATHERS = [FROND, PINNA, BRACKEN];
 /** Sprays with a second picture right beside the first, of many small ones: what a spray wears once it has grown to stand for the others that went, so that no leaf is ever larger than it is. */
-const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT], CROWD = 100;
+const CROWDS = [SAGE, SAGE2, SALT, HEATHER, GORSE, PINNA, BRACKEN, SMALL, HEATH, PALMATE, ROUND, BROAD, NARROW, CREO, NEEDLE, BIGLEAF, TUFT, SPIKES], CROWD = 100;
 /** those of them that stand up side by side like fingers, and don't spread into a fan */
 const UPRIGHT = [SAGE, SAGE2, NARROW, HEATHER, NEEDLE];
 /** Single flowers. One that stayed to stand for many would be a flower as large as a plate. */
@@ -165,6 +165,14 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
     g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     g.restore();
   };
+  if (cell === SPIKES + CROWD) { // and a side of the whole cushion: hundreds of them, each a hair
+    for (let k = 0; k < 190; k++) {
+      const q = k / 190, x0 = (r() - 0.5) * 236, y0 = -(1 - q) * 150 * (1 - Math.abs(x0) / 190), a = x0 / 210 + (r() - 0.5) * 1.0, L = 46 + r() * 58;
+      g.strokeStyle = grey((80 + r() * 96) * (0.72 + 0.4 * (1 - q)), r() < 0.72 ? 0.02 + r() * 0.12 : -0.10); g.lineWidth = 0.9 + r() * 0.5;
+      g.beginPath(); g.moveTo(x0, y0); g.lineTo(Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), Math.max(-250, y0 - Math.cos(a) * L)); g.stroke();
+    }
+    return;
+  }
   if (cell === TUFT + CROWD) { // a whole tussock from a few steps off: hundreds of blades, each a hair, dark at the heart
     for (let k = 0; k < 330; k++) {
       const q = k / 330, a = (r() - 0.5) * (2.3 - q * 1.1), L = (150 + r() * 96) * (1 - Math.abs(a) * 0.12), x0 = (r() - 0.5) * 60 + a * 14, sag = Math.abs(a) * (34 + r() * 60), ex = x0 + Math.sin(a) * L * 0.62, ey = -Math.cos(a * 0.8) * L + sag;
@@ -422,11 +430,11 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         g.strokeStyle = grey(v, dry); g.lineWidth = 1.3; g.beginPath(); g.moveTo(x0, 0); g.quadraticCurveTo(mx, my, ex, ey); g.stroke();
       }
       break;
-    case SPIKES: // stiff round needles, straight as wire, fanning from one point: spinifex
-      for (let k = 0; k < 92; k++) {
-        const a = (r() - 0.5) * 2.0, L = 150 + r() * 92, v = 54 + r() * 80 + (k / 92) * 46;
-        const q = g.createLinearGradient(0, 0, Math.sin(a) * L, -Math.cos(a) * L); q.addColorStop(0, grey(v * 0.6)); q.addColorStop(0.7, grey(v)); q.addColorStop(1, grey(Math.min(235, v * 1.7), 0.10));
-        g.strokeStyle = q; g.lineWidth = 2; g.beginPath(); g.moveTo((r() - 0.5) * 14, 0); g.lineTo(Math.sin(a) * L, -Math.cos(a) * L); g.stroke();
+    case SPIKES: // stiff round needles, straight as wire, from a broad foot, each its own length: spinifex
+      for (let k = 0; k < 46; k++) {
+        const q = k / 46, x0 = (r() - 0.5) * 190, a = x0 / 230 + (r() - 0.5) * (0.9 - q * 0.2), L = (176 + r() * 64) * (1 - (x0 / 190) ** 2), v = (84 + r() * 84) * (0.70 + 0.45 * q), old = r() < 0.72 ? 0.02 + r() * 0.12 : -0.10, ex = Math.max(-124, Math.min(124, x0 + Math.sin(a) * L)), ey = -Math.cos(a) * L;
+        const p = g.createLinearGradient(x0, 0, ex, ey); p.addColorStop(0, grey(v * 0.62, old)); p.addColorStop(0.7, grey(v, old)); p.addColorStop(1, grey(Math.min(235, v * 1.4), old + 0.04));
+        g.strokeStyle = p; g.lineWidth = 1.1 + r() * 0.6; g.beginPath(); g.moveTo(x0 * 0.72, 0); g.lineTo(ex, ey); g.stroke();
       }
       break;
     case JOINT: // a cholla's joint, all but hidden in its own pale spines
@@ -664,28 +672,28 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
       break;
     }
     case MOPHEAD: // hydrangea: a ball of florets of four broad petals, each with a small eye, the ones at the edge seen aslant
-      g.fillStyle = grey(66); g.beginPath(); g.arc(0, -126, 98, 0, 7); g.fill();
+      g.fillStyle = grey(40); g.beginPath(); g.arc(0, -126, 98, 0, 7); g.fill();
       for (let k = 0; k < 74; k++) {
-        const t = 1 - (k + 0.5) / 74, a = k * 2.4 + r() * 0.3, q = Math.sin(Math.acos(1 - t)) * 106, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, flat = Math.max(0.35, Math.sqrt(Math.max(0, 1 - (q / 112) ** 2))), b = r() * 1.57, v = (112 + r() * 46) * (0.72 + 0.28 * flat) * (1 - Math.sin(a) * 0.10 * (q / 106));
-        over(x, y + 3, 21, 0.34);
+        const t = 1 - (k + 0.5) / 74, a = k * 2.4 + r() * 0.3, q = Math.sin(Math.acos(1 - t)) * 106, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, flat = Math.max(0.35, Math.sqrt(Math.max(0, 1 - (q / 112) ** 2))), b = r() * 1.57, v = (100 + r() * 70) * (0.72 + 0.28 * flat) * (1 - Math.sin(a) * 0.10 * (q / 106));
+        over(x, y + 3, 22, 0.52);
         g.save(); g.translate(x, y); g.rotate(a); g.scale(flat, 1); g.rotate(b);
-        for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * 1.571); g.fillStyle = grey(v * (0.90 + r() * 0.2)); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-13, -8, -8.5, -17); g.quadraticCurveTo(0, -21, 8.5, -17); g.quadraticCurveTo(13, -8, 0, 0); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.13)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -16); g.stroke(); g.restore(); }
+        for (let i = 0; i < 4; i++) { g.save(); g.rotate(i * 1.571); g.fillStyle = grey(v * (0.90 + r() * 0.2)); g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(-13, -8, -8.5, -17); g.quadraticCurveTo(0, -21, 8.5, -17); g.quadraticCurveTo(13, -8, 0, 0); g.fill(); g.strokeStyle = 'rgba(0,0,0,0.26)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, -3); g.lineTo(0, -16); g.stroke(); g.restore(); }
         g.fillStyle = grey(v * 0.8); g.beginPath(); g.arc(0, 0, 2.6, 0, 7); g.fill();
         g.restore();
       }
       break;
     case FLORETS: // a cluster from such a head, close to: some eleven of its flowers, one over the other
-      g.fillStyle = grey(58); g.beginPath(); g.arc(0, -126, 78, 0, 7); g.fill();
+      g.fillStyle = grey(34); g.beginPath(); g.arc(0, -126, 78, 0, 7); g.fill();
       for (let k = 0; k < 15; k++) {
-        const a = k * 2.4 + 0.5, q = Math.sqrt((15 - k - 0.5) / 15) * 84, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, b = r() * 1.57, v = 118 + r() * 42, sq = 0.80 + r() * 0.2, l = 38 + r() * 6;
-        over(x, y + 4, 46, 0.42);
+        const a = k * 2.4 + 0.5, q = Math.sqrt((15 - k - 0.5) / 15) * 84, x = Math.cos(a) * q, y = -126 + Math.sin(a) * q, b = r() * 1.57, v = 104 + r() * 66, sq = 0.80 + r() * 0.2, l = 38 + r() * 6;
+        over(x, y + 4, 47, 0.62);
         g.save(); g.translate(x, y); g.rotate(a); g.scale(sq, 1); g.rotate(b);
         const lean = r() * 6.283, dip = 0.10 + r() * 0.24; // (each faces its own way, so one side of it is lighter)
         for (let i = 0; i < 4; i++) { // broad petals, each over the last, with a vein or two and a darker foot
           g.save(); g.rotate(i * 1.571 + (r() - 0.5) * 0.12);
-          const s = g.createLinearGradient(0, 0, 0, -l), t = v * (0.90 + r() * 0.2) * (1 + dip * Math.cos(i * 1.571 + b - lean)), sere = r() < 0.09; s.addColorStop(0, grey(t * 0.58, -0.03)); s.addColorStop(0.35, grey(t * 0.94)); s.addColorStop(0.82, grey(t * 1.12, 0.03)); s.addColorStop(1, grey(t * (sere ? 0.55 : 1.14), sere ? 0.22 : 0.03)); g.fillStyle = s;
+          const s = g.createLinearGradient(0, 0, 0, -l), t = v * (0.90 + r() * 0.2) * (1 + dip * Math.cos(i * 1.571 + b - lean)), sere = r() < 0.09; s.addColorStop(0, grey(t * 0.46, -0.03)); s.addColorStop(0.35, grey(t * 0.94)); s.addColorStop(0.82, grey(t * 1.12, 0.03)); s.addColorStop(1, grey(t * (sere ? 0.55 : 1.14), sere ? 0.22 : 0.03)); g.fillStyle = s;
           g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-l * 0.42, -l * 0.18, -l * 0.62, -l * 0.66, -l * 0.30, -l * 0.93); g.quadraticCurveTo(0, -l * 1.06, l * 0.30, -l * 0.93); g.bezierCurveTo(l * 0.62, -l * 0.66, l * 0.42, -l * 0.18, 0, 0); g.fill();
-          g.strokeStyle = 'rgba(0,0,0,0.16)'; g.lineWidth = 1.4; g.stroke();
+          g.strokeStyle = 'rgba(0,0,0,0.34)'; g.lineWidth = 1.8; g.stroke();
           g.strokeStyle = 'rgba(0,0,0,0.10)'; g.lineWidth = 1.2; for (const w of [-0.24, 0, 0.24]) { g.beginPath(); g.moveTo(0, -l * 0.14); g.quadraticCurveTo(w * l * 0.8, -l * 0.5, w * l * 1.2, -l * 0.84); g.stroke(); }
           g.restore();
         }

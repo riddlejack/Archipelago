@@ -56,6 +56,9 @@ def _town(w, g) -> tuple[np.ndarray, np.ndarray]:
     if wet is not None and wet.any():
         by |= ndimage.distance_transform_edt(~wet) * g.cell < 40
     town = (share > .16) & by
+    from . import eastern
+    if (ward := eastern.wards(w)) is not None:  # nobody lives in a castle of Japan, but every step of its hill is a wall
+        town |= surface.rasterize([(ward, 1)], g) > 0
     return town, roofs
 
 
@@ -361,6 +364,60 @@ def dressed(w, k: np.ndarray) -> np.ndarray:
     return np.where(np.kron(bank, np.ones((n, n), bool)) & np.isin(k, (surface.ROCK, surface.BED)), surface.PAVING, k).astype(k.dtype)
 
 
+def fronts(w) -> None:
+    """In a hill town the few steps between a house and its pavement are a wall, a flight of steps or a sill, and never a bank of bare rock: a survey drew one there out of a point on the
+    pavement and the next one on a porch. Such a strip is dug away to the height of the pavement before it, up to the house, and where the garden beyond it stands higher a wall is found
+    (`_surveyed`). Not in a village on a crag, whose rock is its own."""
+    from . import folk
+    g, near = w.grids[0], w.data["near"]
+    houses = [f.geom for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and not surface.raised(f)]
+    ways = [f for f in near.get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f) and f.props.get("class") not in ("track", "path", "bridleway", None) and f.props.get("subtype", "road") == "road"]
+    if not houses or not ways or folk.where(w).town < .7:
+        return
+    roofs = surface.rasterize([(q, 1) for q in houses], g) > 0
+    walks = ("footway", "steps", "pedestrian", "cycleway")
+    road = surface.rasterize([(f.geom.buffer(surface.width_of(f) / 2 + (.4 if f.props["class"] in walks else 2.2)), 1) for f in ways], g) > 0
+    road &= ~roofs
+    if not road.any():
+        return
+    h = w.data["survey"]
+    far, (i, j) = ndimage.distance_transform_edt(~road, return_indices=True)
+    by = ndimage.distance_transform_edt(~roofs) * g.cell
+    f = ndimage.gaussian_filter(h, .6)
+    low = ndimage.minimum_filter(np.where(road, f, 1e4), 5)[i, j]  # the pavement it stands beside
+    strip = (far * g.cell < STRIP) & (by < STRIP) & ~roofs & ~road & (low < 1e3)
+    if (wet := (w.data.get("wet") or {}).get(0)) is not None and wet.any():
+        strip &= ndimage.distance_transform_edt(~wet) * g.cell > 12
+    up = f - low
+    steep = strip & (np.hypot(*np.gradient(f, g.cell)) > .8) & (up > .5)
+    lab, n = ndimage.label(strip & (up > .35) & (up < HEAVED), np.ones((3, 3)))
+    if not n:
+        return
+    at = np.arange(n + 1)
+    size, share = np.bincount(lab.ravel(), minlength=n + 1), np.bincount(lab.ravel(), steep.ravel().astype(float), n + 1)
+    dig = (at > 0) & (size * g.cell**2 >= 3) & (share > .3 * size)
+    on = dig[lab]
+    if not on.any():
+        return
+    under = roofs & (ndimage.distance_transform_edt(~on) * g.cell < 1.7)  # or a wedge of it would lean out of the house's wall
+    r, c = ndimage.distance_transform_edt(~on, return_distances=False, return_indices=True)
+    for name in ("survey", None):
+        q = w.data["survey"] if name else w.ground[0]
+        new = np.where(on, np.minimum(q, low + .12), q)
+        new = np.where(under, np.minimum(q, new[r, c]), new).astype(q.dtype)
+        if name:
+            w.data["survey"] = new
+        else:
+            w.ground[0] = new
+    if fine := w.data.get("close"):  # the finer points know only the bank
+        fine["more"] = fine["more"] * (1 - np.clip(g.sample(ndimage.gaussian_filter(ndimage.binary_dilation(on | under).astype(np.float32), .5), *fine["grid"].centres()), 0, 1))
+    w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: on | (w.data.get("made_ground") or {}).get(0, False)}
+    w.note("ground before houses", "inferred", "", f"{on.sum() * g.cell**2:,.0f} m² of steep bank between houses and their pavements dug away to the pavement: a town has walls and steps there")
+
+
+STRIP, HEAVED = 6.0, 4.5  # metres: how near to a house and to a pavement such a bank lies, and higher than that it is a hill
+
+
 def lay(w) -> None:
     """Carry the ground level up to every wall, and list the walls in w.data["embanked"]: (line, height of the top, of the foot, whether
     water lies at the foot), the heights one to each point of the line."""
@@ -370,6 +427,8 @@ def lay(w) -> None:
     g = w.grids[0]
     town, roofs = _town(w, g)
     fine, city = float(np.median(w.data["native"][0])) <= 2, _built(w)
+    if fine:
+        fronts(w)
     port = quays.harbour(w, g, sea=not fine) if (w.data.get("wet") or {}).get(0) is not None else None
     if port is not None and port.any():
         town |= port
@@ -960,7 +1019,7 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
     return best
 
 
-BACK = (2.8, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground
+BACK = (2.8, 2.78, 2.3, 1.8, 1.2, .7, .2)  # metres behind the wall's line where its flagstones are bent to the ground; they end in one straight edge a finger above the paving that goes on there, which else came through them in teeth
 
 
 def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
@@ -980,7 +1039,7 @@ def _deck(w, q: np.ndarray, y1: np.ndarray, before=None, after=None):
         g = w.height(x, z)
         if level is None and np.quantile(g - top, .9) > 1.1:
             return None
-        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .05  # (the ends as they are: the next piece begins there)
+        g = np.r_[g[0], ndimage.maximum_filter1d(g, 3)[1:-1], g[-1]] + .07  # (the ends as they are: the next piece begins there)
         level = g if level is None else level  # as the ground lies behind the wall; nearer by it is dug away down to the wall's foot (`again`), and the walk must not follow it there
         down = np.clip((t - .7) / (BACK[0] - .7), 0, 1)  # where the wall stands higher than what is behind it, the walk slopes down to that
         rows.append(np.column_stack([x, np.maximum(g, (top + .012) * (1 - down) + level * down) if t < BACK[0] else g - .12, z]))

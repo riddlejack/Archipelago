@@ -50,7 +50,8 @@ def raise_keep(j, M, rng):
         P, Q = _rect(c, d, a + s0, b + s0), _rect(c, d, a + s1, b + s1)
         for i in range(4):
             m = (i + 1) % 4
-            o.pane(M, [(P[i][0], y0 if k else min(j.base, g) - .4, P[i][1]), (P[m][0], y0 if k else min(j.base, g) - .4, P[m][1]), (Q[m][0], y1, Q[m][1]), (Q[i][0], y1, Q[i][1])], TRIM, (c[0], y0 - 30, c[1]))
+            o.pane(M, [(P[i][0], y0 if k else min(j.base, g) - .4, P[i][1]), (P[m][0], y0 if k else min(j.base, g) - .4, P[m][1]), (Q[m][0], y1, Q[m][1]), (Q[i][0], y1, Q[i][1])], BLANK, (c[0], y0 - 30, c[1]))
+    j.ground = g + foot  # what lies under a house's own ground is drawn as rough stone (facade.ts), great stones under so high a one
     crown = .3 * b + 2.2  # the topmost roof
     step = (H - foot - crown) / n
     y = g + foot

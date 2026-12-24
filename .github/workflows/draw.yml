@@ -104,6 +104,11 @@ jobs:
           from concurrent.futures import ThreadPoolExecutor
           def bake(d):
               return subprocess.run([sys.executable, "-m", "photocopy.kits", "bake", "--out", "site/dist/data", f"--at={d['at']}", "--kind", d.get("kind", "city")]).returncode
+          # "kits" names the site's own kits for those spots, which is what a visitor gets; without it each spot has one baked from itself
+          asked = json.loads(os.environ["REQUEST"])
+          if asked.get("kits"):
+              bad = subprocess.run([sys.executable, "-m", "photocopy.kits", "all", "--only", ",".join(asked["kits"]) + ",", "--jobs", "4", "--out", "site/dist/data"]).returncode
+              sys.exit(bad)
           with ThreadPoolExecutor(3) as ex:
               bad = sum(map(bool, ex.map(bake, json.loads(os.environ["REQUEST"])["drafts"])))
           sys.exit(bad or subprocess.run([sys.executable, "-m", "photocopy.kits", "index", "--out", "site/dist/data"]).returncode)

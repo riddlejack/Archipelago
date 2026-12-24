@@ -231,7 +231,9 @@ export class Signs {
   /** Where people cross without lights. */
   private crossings(): void {
     const { f } = this, { side } = f;
+    const bars = f.roads.doc.zebras;
     for (const c of f.roads.crosses) {
+      if (bars) { const p = along(c.road.line, c.s, this.p); if (!bars.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 6)) continue; }
       if (c.made || c.node?.signal || c.road.rank < 2 || side.priority === 'none' && c.id % 3) continue;
       const r = c.road, arm = ([0, 1] as const).flatMap((e) => { const n = f.roads.nodes[e ? r.b : r.a], a = n.arms.find((o) => o.road === r && o.end === e); return a && n.arms.length > 2 && (e ? r.line.len - c.s : c.s) - a.cut < 8 ? [{ n, a }] : []; })[0];
       // where the traffic stops or gives way anyway there is no more to tell it, and at a corner it is told now and then

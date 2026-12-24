@@ -4,7 +4,7 @@ import { Decks } from './decks';
 import type { StripUse, WorldDoc } from './load';
 
 /** The ground, as much of it as streets need. */
-export interface Ground { height(x: number, z: number): number; classAt(x: number, z: number): number }
+export interface Ground { height(x: number, z: number): number; /** surely no step near by */ even(x: number, z: number): boolean; classAt(x: number, z: number): number }
 /** Is there a building over this spot? How built up is it around here, 0 to 1? How much shopfront? */
 export interface Built { solid(x: number, z: number): boolean; density(x: number, z: number): number; shops(x: number, z: number): number }
 

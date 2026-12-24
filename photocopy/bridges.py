@@ -327,7 +327,7 @@ def find(w) -> None:
         for _, nm, t in others:
             b.tags = {**{k: v for k, v in t.items() if k in ("structure", "bridge:structure", "bridge", "surface", "material", "start_date", "covered", "railway", "class")}, **b.tags}
             b.name = b.name or nm
-        b.rail = any(q[2] == "rail" for q in b.lines) or not b.lines and any("railway" in t for _, _, t in others)
+        b.rail = any(q[2] == "rail" for q in b.lines) or not any(q[2] in surface.CARRIAGE for q in b.lines) and any(t.get("railway") in ("rail", "light_rail", "narrow_gauge", "tram", "subway") for t in (tags, *(t for _, _, t in others)))  # (a path beside or under the track does not make it a footbridge)
         ways = [q for q in b.lines if (q[2] in surface.CARRIAGE or q[2] == "rail") and q[4] > .3 * b.length]
         if ways:
             edge = float(np.median(half))
@@ -1239,7 +1239,9 @@ def _kind(b, where, had) -> tuple[str, dict]:
     heritage = any(k.startswith(("heritage", "ref:mhs", "listed")) for k in t) or t.get("historic") or (m := re.match(r"\d{4}", str(t.get("start_date", "")))) and int(m[0]) < 1900
     if "arch" in s or "viaduct" in s and old and b.rail or "aqueduct" in s:
         steel = "steel" in str(t) or "iron" in str(t)
-        return ("ribs" if steel or L > 45 and b.road is None else "arch"), more | (dict(span=17) if heritage else {})
+        began = re.match(r"\d{4}", str(t.get("start_date", "")))
+        stone = not steel and b.rail and (heritage or old and "viaduct" in s) and not (began and int(began[0]) > 1920)  # the first railways crossed their valleys on masonry: Morlaix, Chaumont, Ribblehead
+        return ("ribs" if steel or L > 45 and b.road is None and not stone else "arch"), more | (dict(span=17) if heritage or stone else {})
     if s.strip().replace("yes", "").replace("bridge", "").replace("viaduct", "").strip() == "" and old and heritage:
         return "arch", more
     if old and L < 45 and t.get("wet", 0) > .25 and b.road is not None and not b.rail and b.tags.get("level", 1) <= 1 and all(q[2] not in ("motorway", "trunk", "primary") for q in b.lines):

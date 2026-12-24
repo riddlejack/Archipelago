@@ -17,6 +17,8 @@ export interface Broad { heights: Float32Array; /** those of the kind's other sq
 
 const HOPS = 12; // corners from an open edge that still feel it
 const SLANT = 0.6; // how far it may stand out for each metre from there
+const SPREAD = 0.7; // how much further apart two corners may come for each metre between them, by looking different ways
+const THORN = 0.5; // how far one may stand out of those round it, for each metre to them: the corner of a block has 0.58
 const ROUNDS = 5, RISE = 0.45; // how often corners are eased against each other, and how much further out one may stand for each metre to the next
 /** The share of that it is given at so many metres from the edge: right under a brink a push outward goes nowhere but into the air, and whoever stands on top sees its back, a pale sail over the turf. */
 export const ease = (far: number) => smooth(0, 5, far);
@@ -150,6 +152,28 @@ function tuck({ xyz: P, gk, idx: I, far }: CliffTile & { far: Float32Array }): v
   }
 }
 
+/** One corner that stands out of all round it is a thorn, and beside the eye it is a yard long. It is taken back until it is no sharper than the corner of a block. Those on a tile's rim stay, for the
+ *  tile next door has them too. */
+function blunt(P: Float32Array, I: Uint32Array, G: Int8Array, who: Int32Array, out: Float32Array): void {
+  const n = who.length, sum = new Float32Array(n * 5);
+  for (let turn = 0; turn < 3; turn++) {
+    sum.fill(0);
+    for (let i = 0; i < I.length; i += 6) for (let e = 0; e < 4; e++) {
+      const p = I[i + (e === 3 ? 5 : e)], q = I[i + (e === 2 ? 5 : e === 3 ? 0 : e + 1)], x = P[q * 3] - P[p * 3], y = P[q * 3 + 1] - P[p * 3 + 1], z = P[q * 3 + 2] - P[p * 3 + 2], d = Math.sqrt(x * x + y * y + z * z);
+      sum[p * 5] += x; sum[p * 5 + 1] += y; sum[p * 5 + 2] += z; sum[p * 5 + 3] += d; sum[p * 5 + 4]++;
+      sum[q * 5] -= x; sum[q * 5 + 1] -= y; sum[q * 5 + 2] -= z; sum[q * 5 + 3] += d; sum[q * 5 + 4]++;
+    }
+    for (let k = 0; k < n; k++) {
+      const m = sum[k * 5 + 4];
+      if (who[k] >= 0 || !m) continue;
+      const x = sum[k * 5] / m, y = sum[k * 5 + 1] / m, z = sum[k * 5 + 2] / m, high = Math.sqrt(x * x + y * y + z * z), over = high - THORN * (sum[k * 5 + 3] / m);
+      if (over <= 0 || x * G[k * 4] + y * G[k * 4 + 1] + z * G[k * 4 + 2] >= 0) continue; // (a pit is none)
+      for (let a = 0; a < 3; a++) P[k * 3 + a] += (a ? (a > 1 ? z : y) : x) * (over / high);
+      out[k] = Math.max(0, out[k] - over);
+    }
+  }
+}
+
 /** How far a wall may stand out at a place, metres: nothing where water falls down it, or at the photographer's elbow, and little in a cleft whose width was told, or its walls close over what one came to see through it. */
 export function room(falls: Float32Array | null, tight: readonly number[] = []): (x: number, y: number, z: number) => number {
   const off = new URLSearchParams(location.search).get('bulge') === '0', wet = new Set<number>(), key = (x: number, z: number) => Math.round(x / 3) * 65536 + Math.round(z / 3);
@@ -231,6 +255,17 @@ export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (Clif
       if (much <= 0 || room <= 0) continue;
       out[k] = Math.min(Math.max(0, high(x, y, z, nx, ny, nz, level) - foot) * b.depth * 0.8 * much, room);
     }
+    // Round the edge of a ledge the corners look away from each other: pushed out two metres where they lie a foot apart, they drew it out into a spike over the abyss
+    for (let i = 0; i < I.length; i += 6) {
+      const v = round(I, i);
+      for (let e = 0; e < 4; e++) {
+        const p = v[e], q = v[(e + 1) % 4], a = Math.max(out[p], out[q]);
+        if (a <= 0) continue;
+        const turn = Math.hypot(G[p * 4] - G[q * 4], G[p * 4 + 1] - G[q * 4 + 1], G[p * 4 + 2] - G[q * 4 + 2]) / 127, most = (SPREAD * Math.hypot(P[p * 3] - P[q * 3], P[p * 3 + 1] - P[q * 3 + 1], P[p * 3 + 2] - P[q * 3 + 2])) / Math.max(turn, 0.02);
+        if (out[p] > most) out[p] = most;
+        if (out[q] > most) out[q] = most;
+      }
+    }
     for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
   }
   // No corner stands out much further than the next one: where the slots and edges of the great step came through as walls of their own, the finer rock laid on them
@@ -251,12 +286,13 @@ export function bulge({ tiles, broad: b, noise, falls, tight }: BulgeAsk): (Clif
       for (let k = 0; k < n; k++) if (who[k] >= 0) shared[who[k]] = Math.min(shared[who[k]], out[k]);
     }
   }
-  const done = all.map(({ g, P, n, who, far, out }) => {
+  const done = all.map(({ g, P, I, n, who, far, out }) => {
     const G = g.gk!;
     for (let k = 0; k < n; k++) {
       if (who[k] >= 0) out[k] = shared[who[k]];
       for (let a = 0; a < 3; a++) P[k * 3 + a] += (G[k * 4 + a] / 127) * out[k];
     }
+    blunt(P, I, G, who, out);
     return { ...g, big: out, far };
   });
   done.forEach(tuck);

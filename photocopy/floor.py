@@ -12,8 +12,8 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from . import flora, geysers, library
-from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
+from . import flora, geysers, library, necropolis
+from .surface import ASPHALT, BED, COBBLE, FIELD, FOREST, GRASS, GRAVEL, PAVING, SAND, SCRUB, SOIL
 
 PACK, LOOSE = "ground", "loose"
 NEEDLE = re.compile(r"^(Pinus|Picea|Abies|Tsuga|Pseudotsuga|Larix|Cedrus|Juniperus|Cupressus|Sequoia|Sequoiadendron|Thuja|Taxus|Cryptomeria|Chamaecyparis|Callitris|Araucaria|Podocarpus|Metasequoia|Taxodium|Calocedrus|Casuarina|Allocasuarina)\b")
@@ -78,7 +78,8 @@ def stones(k: np.ndarray, cell: float, black: bool, fell: np.ndarray | None = No
             return "gravel", "desert-ground", .25
     if g.any() and wet.any():
         near = ndimage.distance_transform_edt(~wet[::2, ::2]) * cell * 2 < 60
-        if near[g[::2, ::2]].mean() > .5:
+        town = np.isin(k, (ASPHALT, PAVING, COBBLE)).mean() > .2  # there it is a trodden walk beside a moat (Himeji), not a river's bar
+        if not town and near[g[::2, ::2]].mean() > .5:
             return "river-stones", "gravel", .30
     return "gravel", "desert-ground", .25
 
@@ -109,7 +110,7 @@ def lay(w) -> dict:
     black = earth == "dark-grit"
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black, (w.data.get("talus") or {}).get(0)), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
-    if w.data.get("tombs") and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
+    if necropolis.dug(w) and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
         out[SAND] = ["desert-ground", "sand", .15, 0.]
     if geysers.bare(w, 256) is not None:  # sinter: thin plates that break, and their chips
         out[SAND] = ["dry-earth", "dust", .35, 0.]

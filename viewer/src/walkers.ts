@@ -234,6 +234,9 @@ export class Walkers {
   glance: { x: number; z: number; /** metres over the street */ up: number; fx: number; fz: number; cos: number; reach: number } | null = null;
   /** Whether these are the steps that were taken before the street is first seen (street.ts). */
   warming = false;
+  /** ... and more than the last few seconds of them are still to come: whoever will be behind one's back or too far to be drawn stands somewhere along
+   *  their way already, and sets out only then. */
+  early = false;
   /** seconds in the step that is being taken */
   private dt = DT;
   /** how many tenths of a second somebody's next step may take */
@@ -263,6 +266,7 @@ export class Walkers {
       const k = this.list[i];
       if (k.long! > 1 && ++k.gone! < k.long!) continue;
       const long = this.spared(k);
+      if (this.early && long === 6) { k.long = 1 + ((i >> 1) % 6); k.gone = 0; continue; }
       this.dt = DT * (k.long = long === k.long ? long : 1 + ((i >> 1) % long)); // (or all of them would take their long step in the same frame)
       k.gone = 0;
       k.ox = k.x; k.oz = k.z; k.oyaw = k.yaw; k.otail = k.tail;
@@ -288,6 +292,11 @@ export class Walkers {
           if (k.cross) k.cross.on++;
         }
       } else if (past < 0 && d < k.stand && d > -0.6) {
+        // nobody comes over the road and steps up onto the pavement right before whoever has just arrived
+        if (this.fresh && !k.cross && !k.wade) {
+          along(w, Math.max(0, Math.min(w.len, far)), this.p);
+          if (this.pass(this.p.x, this.p.z) && !this.pass(k.x, k.z)) { if (this.stay(k, time)) return; k.dir = -k.dir as 1 | -1; k.lat = -k.lat; break; }
+        }
         // the far half of a wide road is crossed in the same go
         if (k.cross || (k.wade &&= this.ground.classAt(k.x, k.z) === ASPHALT) || this.may(o.cross, o.s1 - o.s0, time, k)) { if (k.cross) k.cross.on--; k.cross = m; m.on++; } else want = 0;
       }
