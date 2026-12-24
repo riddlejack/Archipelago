@@ -77,3 +77,19 @@ def test_a_tile_drawn_larger_goes_on_into_its_neighbours(monkeypatch):
     b, zb = mapterhorn._tile(14, 404, 400)
     row = np.concatenate([a[100], b[100]])
     assert za == zb == 12 and np.allclose(np.diff(row), .25, atol=1e-4)
+
+
+def test_a_smooth_mountain_was_not_measured_by_laser():
+    rng = np.random.default_rng(2)
+    n, cell = 512, 4.0
+    x = np.abs(np.arange(n) - n / 2) * cell
+
+    def bumps(high, wide):
+        q = ndimage.gaussian_filter(rng.standard_normal((n, n)), wide / cell)
+        return high * q / q.std()
+    ridge = (900 - .9 * x)[None].repeat(n, 0) + bumps(9, 30) + bumps(30, 90)
+    rough = ridge + bumps(1.5, 4) + bumps(2, 8)
+    one = np.ones((n, n), np.float32)
+    assert (mapterhorn.honest(rough, one, cell) == 1).all()
+    assert (mapterhorn.honest(ridge, one, cell) == 30).mean() > .8
+    assert (mapterhorn.honest(np.zeros((n, n)), one, cell) == 1).all()
