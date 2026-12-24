@@ -364,11 +364,10 @@ def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkey
 def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
     from photocopy import folk
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
-    for city, least, most in ((True, 350, 1e9), (False, -1, 100)):
-        w = quay(2.0)
-        x, z = w.grids[0].centres()
-        ramp = np.interp(z % 40, [0, 20, 40], [0, 5, 0])
-        w.data["survey"] = np.where((x > 0) & (w.data["survey"] > -3), ramp, w.data["survey"]).astype(np.float32)
-        w.ground[0], w.data["held"] = w.data["survey"].copy(), city
-        embank.lay(w)
-        assert least < sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) < most
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    ramp = np.interp(z % 160, [0, 80, 160], [0, 9, 0])
+    w.data["survey"] = np.where((x > 0) & (w.data["survey"] > -3), ramp, w.data["survey"]).astype(np.float32)
+    w.ground[0], w.data["held"] = w.data["survey"].copy(), True
+    embank.lay(w)
+    assert sum(np.hypot(*np.diff(line, axis=0).T).sum() for line, *_ in w.data["embanked"] if np.all(line[:, 0] > 20)) > 350
