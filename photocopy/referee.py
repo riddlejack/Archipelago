@@ -178,7 +178,7 @@ def stands(w, touches: list[dict], view: dict | None = None, most: int = VIEWS) 
     foot = lambda x, z: w.footing(float(x), float(z)) + 1.65
     if view and "at" in view:
         x, z = (float(v) for v in w.frame.xz(*view["at"]))
-        out.append(dict(at=[x, foot(x, z), z, float(view.get("bearing", 0)), 2.0, 55.0], of=[], what="the place's own view"))
+        out.append(dict(at=[x, foot(x, z) + max(view.get("up", 0) - 1.65, 0), z, float(view.get("bearing", 0)), float(view.get("tilt", 2)), 55.0], of=[], what="the place's own view"))
     facts = {t["fact"] for t in touches if "fact" in t}
     some = [s for s in w.data.get("stands") or [] if s[3] is not None][:6]
     if some:

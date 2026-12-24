@@ -517,6 +517,8 @@ def _ask_others(w, a) -> None:
     from .net import Unavailable
     if a.no_others:
         return
+    if not a.others:
+        print("  asking photos on Wikimedia Commons what color things are here; a minute or two, and --no-others leaves it out", flush=True)
     try:
         if witness.gather(w, a.others) < 3:
             print("  too few photos by others here to check the colours by")
