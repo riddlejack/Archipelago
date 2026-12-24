@@ -43,17 +43,31 @@ export function warmth(lat: number, month: number, elevation: number): number {
   return year + swing * Math.cos(((month - peak) / 12) * 2 * Math.PI) - 0.0065 * Math.max(elevation, 0);
 }
 
-export interface Grounds { files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
+export interface Grounds { /** the rock's beds, for the near square's picture */ beds: Beds | null; files: Files; rings: Ring[]; /** classes of each ring */ classes: Uint8Array<ArrayBuffer>[]; /** a byte a metre of the near ring, for the plants */ low: Uint8Array<ArrayBuffer>; /** share of the near square's ground that is built on */ built: number; /** the rock's beds, in layered land */ column: { file: Uint8Array<ArrayBuffer>; doc: Omit<ColumnDoc, 'beds'>; tall: number; told: number } | null }
 
 /** Sums that need nothing but what they are given, and may be done beside the rest (helper.ts). */
 export type Aside = { sum: 'colour'; k: Uint8Array<ArrayBuffer>; n: number; cell: number; half: number; s: Seen | null; kit: Record<string, Rgb>; ring: number; corner: readonly [number, number]; beds: Beds | null; h: Float32Array } | { sum: 'sky'; h: Float32Array<ArrayBuffer>; n: number; cell: number; roof: Uint8Array<ArrayBuffer> | null; tall: number };
 export const work = (a: Aside): Uint8ClampedArray<ArrayBuffer> => (a.sum === 'colour' ? colour(a.k, a.n, a.cell, a.half, a.s, a.kit, a.ring, a.corner, a.beds, a.h) : sky(a.h, a.n, a.cell, a.roof, a.tall));
 
-export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null): Grounds & { asides: { name: string; ask: Aside }[] } {
+/** Where houses stand on the near square, a byte a metre, and how high they are on the whole. */
+export interface Roofs { on: Uint8Array<ArrayBuffer>; tall: number }
+export function housed(plot: Plot): Roofs {
+  const on = new Uint8Array(1024 * 1024);
+  for (const b of plot.map.building ?? []) if (b.props.is_underground !== true) fill(b.p, RINGS[0].half, 1024, (j, a, e) => { on.fill(1, j * 1024 + a, j * 1024 + e + 1); });
+  return { on, tall: tops(plot) };
+}
+const STREETS = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified']);
+/** All that the ground past the near square needs of the map besides its own layers. */
+export const outside = (plot: Plot): Plot['map'] => ({ segment: (plot.map.segment ?? []).filter((s) => s.kind === 2 && STREETS.has(String(s.props.class ?? ''))).map((s) => ({ ...s, props: { class: s.props.class } })) });
+
+/** A layer with as much of the map's words as the ground asks for. */
+export const bared = (layer: Shape[]): Shape[] => layer.filter((s) => s.kind === 3 && s.layer !== 'water').map((s) => ({ ...s, props: Object.fromEntries(['class', 'subtype', 'surface'].filter((k) => s.props[k] !== undefined).map((k) => [k, s.props[k]])) }));
+
+/** The squares from the `first` to before the `last`: the near one waits for its streets (`laid`), the others are made meanwhile (helper.ts). */
+export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet: (Uint8Array | null)[], laid: { n: number; of: Uint8Array } | null, houses: Roofs, first: number, last: number): Grounds & { asides: { name: string; ask: Aside }[] } {
   const { lands, kit } = plot, earthen = EARTHEN.test(plot.kit.cc), files: Files = {}, rings: Ring[] = [], classes: Uint8Array<ArrayBuffer>[] = [], asides: { name: string; ask: Aside }[] = [], low = new Uint8Array(1024 * 1024), month = kit.month, lat = plot.frame.lat, up = -plot.sea, [ex, ez] = plot.frame.corner;
   // where houses stand, how thick
-  const roof = new Uint8Array(1024 * 1024), H = RINGS[0].half;
-  for (const b of plot.map.building ?? []) if (b.props.is_underground !== true) fill(b.p, H, 1024, (j, a, e) => { roof.fill(1, j * 1024 + a, j * 1024 + e + 1); });
+  const roof = houses.on, H = RINGS[0].half;
   const thick = Float32Array.from(roof);
   blur(thick, 1024, 22);
   let built = 0;
@@ -68,7 +82,7 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
   const mown = plot.living === 'suburb' ? 22 : !city && !dry && LAWNS.test(plot.kit.cc) ? 15 : 0, yard = mown ? distance((o) => roof[o] > 0, 1024, 1, mown + 2) : null;
   const from = city ? null : distance((o) => roof[o] > 0, 1024, 1, 5);
 
-  for (let r = 0; r < 4; r++) {
+  for (let r = first; r < last; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n, cell = (2 * l.half) / n, k = new Uint8Array(n * n).fill(lat < 40 && lat > -40 && !prairie ? SCRUB : GRASS), told = new Uint8Array(n * n), s = sats[r], f = n / l.n;
     const cover = new Uint8Array(n * n);
     for (const q of layers[r]) if (q.layer === 'land_cover' && q.kind === 3) { const c = COVER[String(q.props.subtype ?? q.props.class)]; if (c !== undefined) fill(q.p, l.half, n, (j, a, e) => { k.fill(c, j * n + a, j * n + e + 1); cover.fill(c + 1, j * n + a, j * n + e + 1); }); }
@@ -150,22 +164,23 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
     // (and so is what grass a metre beside a walk or a drive still has)
     if (r === 0 && yard) for (let o = 0; o < low.length; o++) if (low[o] === 0 && yard[o] < mown + 1) { const q = (o >> 10) * 4096 + (o & 1023) * 2; if (!told[q] && [q, q + 1, q + 2048, q + 2049].some((e) => k[e] === GRASS)) low[o] = 254; }
     if (r === 0) for (let o = 0; o < roof.length; o++) if (roof[o]) low[o] = 255;
-    classes.push(k);
+    classes[r] = k;
     files[`class${r}.gzb`] = k;
   }
 
   // ---- colours, together, so that a kind of ground is the same colour in all the squares
-  const pile = beds(plot.frame, lands[1], sats[1]);
-  for (let r = 0; r < 4; r++) {
+  // (the rock's beds are found on the middle square; whoever draws the near one is told of them)
+  const pile = first <= 1 && last > 1 ? beds(plot.frame, lands[1], sats[1]) : null;
+  for (let r = first; r < last; r++) {
     const l = lands[r], n = r === 0 ? 2048 : l.n;
     asides.push({ name: `colour${r}`, ask: { sum: 'colour', k: classes[r], n, cell: (2 * l.half) / n, half: l.half, s: sats[r] ?? null, kit: city && earthen && r < 2 ? { ...kit.ground.colour, trodden: EARTH } : kit.ground.colour, ring: r, corner: plot.frame.corner, beds: r < 2 ? pile : null, h: l.h } });
     const { file, min, max } = packed(l.h, l.n);
     files[`height${r}.gzb`] = file;
-    if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: tops(plot) } });
-    rings.push({ half: l.half, cx: 0, cz: 0, cell: l.cell, height: { file: `height${r}.gzb`, min, max, n: l.n }, colour: `colour${r}.webp`, classes: { file: `class${r}.gzb`, n }, sky: r < 2 ? `sky${r}.webp` : null });
+    if (r < 2) asides.push({ name: `sky${r}`, ask: { sum: 'sky', h: l.h as Float32Array<ArrayBuffer>, n: l.n, cell: l.cell, roof: r === 0 ? roof : null, tall: houses.tall } });
+    rings[r] = { half: l.half, cx: 0, cz: 0, cell: l.cell, height: { file: `height${r}.gzb`, min, max, n: l.n }, colour: `colour${r}.webp`, classes: { file: `class${r}.gzb`, n }, sky: r < 2 ? `sky${r}.webp` : null };
   }
   const lines = pile && strip(pile, (i) => dice(Math.round(ex), Math.round(ez), i));
-  return { files, rings, classes, low, asides, built: built / roof.length, column: pile && lines ? { file: lines.bin, doc: lines.doc, tall: pile.tall, told: pile.told } : null };
+  return { files, rings, classes, low, asides, beds: pile, built: built / roof.length, column: pile && lines ? { file: lines.bin, doc: lines.doc, tall: pile.tall, told: pile.told } : null };
 }
 
 /** How high the houses round here stand, on the whole: for the shade in the streets. */
@@ -199,7 +214,7 @@ function roads(plot: Plot, k: Uint8Array, n: number, half: number): void {
   const c = (2 * half) / n;
   for (const s of plot.map.segment ?? []) {
     const w = String(s.props.class ?? '');
-    if (s.kind !== 2 || !['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'unclassified'].includes(w)) continue;
+    if (s.kind !== 2 || !STREETS.has(w)) continue;
     for (const p of s.p) for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], d = Math.hypot(dx, dz);
       for (let t = 0; t < d; t += c * 0.8) { const a = Math.floor((p[i] + (dx * t) / d + half) / c), b = Math.floor((p[i + 1] + (dz * t) / d + half) / c); if (a >= 0 && b >= 0 && a < n && b < n && k[b * n + a] !== BED) k[b * n + a] = ASPHALT; }

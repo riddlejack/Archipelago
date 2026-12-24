@@ -87,8 +87,8 @@ export function rest(k: Kerbs, bare: Way[], habit: Habit, sq: { at: number[]; in
   /** How far it is to the nearest street of those laid like this one. */
   const away = (r: number, x: number, z: number): number => { let d = FAR * FAR; if (r !== like[open]) for (const o of stand.near(x, z, FAR)) if (like[spots[o][3]] === r) d = Math.min(d, (spots[o][0] - x) ** 2 + (spots[o][1] - z) ** 2); return Math.sqrt(d); };
   const level = (x: number, z: number): number => Math.min(1, Math.max(0, (smooth(deep, x, z) - 0.52) / 0.33));
-  const known = new Map<string, number>(), put = (x: number, z: number, r: number): number => {
-    const key = `${r} ${Math.round(x * 50)} ${Math.round(z * 50)}`;
+  const known = new Map<number, number>(), put = (x: number, z: number, r: number): number => {
+    const key = (r * 131072 + Math.round(x * 50) + 65536) * 131072 + Math.round(z * 50) + 65536;
     let v = known.get(key);
     if (v !== undefined) return v;
     const [o, d] = nearest(x, z), high = o < 0 ? 0 : spots[o][2], out = Math.min(1, Math.max(0, (FAR - d) / 8)), h = (high && high + Math.min(0.05, Math.max(0, d - 0.15) * 0.012)) * out * out * (3 - 2 * out) * level(x, z), co = Math.cos(way[r]), si = Math.sin(way[r]), lay_ = made[r];
