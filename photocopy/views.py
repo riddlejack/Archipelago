@@ -71,6 +71,18 @@ def _candidates(w, reach: float) -> np.ndarray:
     return P
 
 
+def _afloat(w, reach: float) -> list[tuple[float, float, float]]:
+    """Out on the water, where nobody can stand on anything: x, z and the deck of a boat there."""
+    s = reach / 5
+    P = np.stack(np.meshgrid(np.arange(-reach, reach + 1, s), np.arange(-reach, reach + 1, s)), -1).reshape(-1, 2)
+    P = P[np.argsort(np.hypot(*P.T))]
+    wet = w.data.get("wet", {}).get(0)
+    P = P[(np.hypot(*P.T) < reach) & w.grids[0].contains(*P.T, 20)]
+    P = P[w.grids[0].sample(wet.astype(np.float32), *P.T) > .99] if wet is not None else P[:0]
+    P = P if len(P) else np.zeros((1, 2))
+    return [(float(x), float(z), float(max(w.footing(x, z), w.height(x, z)[0]))) for x, z in P[:40]]
+
+
 def _signed(w, reach: float) -> np.ndarray:
     """Where the map has a viewpoint: people go there to look, and have found the place long before any sum of ours."""
     P = np.array([f.geom.centroid.coords[0][:2] for f in w.data["near"].get("infrastructure", []) if f.props.get("class") == "viewpoint"]).reshape(-1, 2)
@@ -454,6 +466,8 @@ def _found(w, reach: float, many: int) -> list[dict]:
     sun = geo.sun(w.frame.lat, w.frame.lon, w.when)
     decks = {(x, z): y for x, z, y in _decks(w, reach)}
     signs = _signed(w, reach)
+    if not len(P) and not decks and not len(signs):
+        decks = {(x, z): y for x, z, y in _afloat(w, reach)}
     for x, z in [*map(tuple, P), *decks, *map(tuple, signs)]:
         v, wet, f = _score(w, x, z, houses, decks.get((x, z)))
         stood.append((x, z, f))
