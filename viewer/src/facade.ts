@@ -1057,12 +1057,15 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const a1 = fract(tu).sub(0.5), lap1 = fract(tv), hump = smoothstep(0.5, 0.2, abs(a1)), under = smoothstep(0.0, 0.16, lap1);
         round.assign(vec3(sin(a1.mul(6.2832)).mul(0.85), lap1.sub(0.5).mul(0.12), tiled.mul(seen1)));
         col.assign(mix(col, base.mul(tone).mul(mix(float(0.80), mix(hump.mul(0.62).add(0.38), hump.mul(0.45).add(0.55), glaze).mul(under.mul(mix(float(0.42), float(0.12), glaze)).add(mix(float(0.58), float(0.88), glaze))), seen1)), tiled)); // (glazed ones lie close: one sees ribs, not grains of corn)
-        const wash = texture(noiseTexture(), vec2(wallA.x.div(5.1), wallA.y.div(31)).add(seed)).r, blot = texture(noiseTexture(), wallA.xy.div(vec2(7.3, 9.1)).add(seed.mul(5))).g, spot = texture(noiseTexture(), wallA.xy.div(1.9).add(seed.mul(9))).b;
+        const wash = texture(noiseTexture(), vec2(wallA.x.div(5.1), wallA.y.div(31)).add(seed)).r, sheet = step(abs(f1.w.sub(22)), 0.5).toVar(), blot = texture(noiseTexture(), wallA.xy.div(mix(vec2(7.3, 9.1), vec2(1.3, 7.5), sheet)).add(seed.mul(5))).g, spot = texture(noiseTexture(), wallA.xy.div(1.9).add(seed.mul(9))).b;
         col.mulAssign(mix(float(1), mix(float(0.66), float(1.28), own2), seen1.mul(0.8).mul(clay)));
         const dull = glaze.mul(-0.65).add(1); // (how much of the soot stays)
         col.mulAssign(oneMinus(smoothstep(0.42, 0.85, wash).mul(0.42).mul(dull))).mulAssign(oneMinus(smoothstep(0.55, 0.9, blot).mul(0.30).mul(dull)));
         const lichen = smoothstep(0.58, 0.78, spot.mul(0.55).add(blot.mul(0.45))).mul(h1(seed.add(73))).mul(clay).mul(0.55);
         col.assign(mix(col, vec3(0.20, 0.19, 0.13), lichen));
+        // copper: what the rain has washed green, with the brown of the sheet left in long runs down the fall, never in blots
+        const copper = smoothstep(1.03, 1.16, roof.g.div(roof.r.max(0.004))).mul(sheet), runs = texture(noiseTexture(), vec2(wallA.x.div(0.8), wallA.y.div(5.5)).add(seed.mul(11))).b.mul(0.7).add(wash.mul(0.3));
+        col.assign(mix(col, vec3(0.13, 0.115, 0.09), smoothstep(0.52, 0.72, runs).mul(copper).mul(0.45)));
       });
       // a flat roof: rolls of felt, silver paint, gravel, white sheet, tiles, bare screed, paint, limewash or stonecrop, by kind
       const cover0 = rec(12).z.toVar(), rx = wallA.x.toVar(), ry = wallA.y.toVar(), wet = float(0).toVar(), rolled = vec3(0, 1, 0).toVar(), shine = float(0.9).toVar();
