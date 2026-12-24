@@ -12,7 +12,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, elevated, facing, flags, floor, folk, geo, lanes, library, life, paving, plants, relief, scar, squeeze, stones, surface, things, touches, trams, tufts, unfold, upright, water
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -384,6 +384,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
+    if up := [*flags.flown(w), *things.flags(w)]:
+        doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
     if w.data.get("fountains"):
         doc["fountains"] = w.data["fountains"]
     doc["photos"] = photos or []
