@@ -23,8 +23,8 @@ from . import flora, net, trees
 
 HOME = Path(__file__).with_name("library")
 PARTS = dict(shape=".bin.gz", image=".webp", facts=".n.webp")
-MOST, LEAST = 12, .012  # species a world may hold, and the least share of what is in sight that earns one its place
-SAPLING = 4.0  # what is lower keeps the outline it has: a grown tree made that small would have leaves like a moss
+MOST, FEW, LEAST = 12, 3, .012  # grown trees a world may hold, bushes and young trees besides, and the least share of what is in sight that earns one its place
+SAPLING = 4.0  # what is lower isn't a grown tree made small, which would have leaves like a moss, but a bush or a tree in its first years (SMALL)
 
 
 # What people plant where nothing by that outline grows of itself: along streets above all (kerbside.py says which outline, by
@@ -46,6 +46,21 @@ PLANTED = dict(
     olive=[("Olea europaea", 1, 0, 60, WORLD)], eucalyptus=[("Eucalyptus globulus", 1, 0, 60, WORLD), ("Eucalyptus camaldulensis", 1, 0, 40, WORLD)], tropical=[("Terminalia catappa", 1, 0, 35, WORLD), ("Mangifera indica", .7, 0, 30, WORLD)],
     palm=[("Phoenix canariensis", .6, 25, 50, WORLD), ("Washingtonia robusta", .8, 22, 42, WORLD), ("Phoenix dactylifera", 1, 15, 36, (-20, 75)), ("Sabal palmetto", 1.5, 24, 34, (-98, -60)), ("Cocos nucifera", 1.2, 0, 22, WORLD), ("Roystonea regia", .8, 0, 27, WORLD)],
 )
+
+
+# What stands lower than that, by outline and place as above: bushes as tall as a man and more, and young trees. A species without an entry wears its kin's.
+EUROPE, AFRICA, AUSTRALIA = (-25, 60), (-20, 55), (110, 180)
+YOUNG = [("Tilia cordata sapling", 1, 0, 90, WORLD)]
+THORNS = [("Dichrostachys cinerea", 1, 0, 36, AFRICA), ("Vachellia farnesiana", 1, 0, 60, AMERICAS), ("Vachellia nilotica", 1, 0, 60, (60, 95)), ("Vachellia farnesiana", 1, 0, 60, (95, 180)), ("Pistacia lentiscus", 1, 28, 60, (-20, 45))]
+SMALL = {k: YOUNG for k in ("oak", "cottonwood", "aspen", "plane", "lime", "locust", "cherry", "ginkgo", "elm", "jacaranda", "fig", "orange", "tropical")} | dict(
+    willow=[("Salix cinerea", 1, 0, 90, EUROPE), ("Salix bebbiana", 1, 0, 90, AMERICAS), ("Salix udensis", 1, 0, 90, (60, 180))], olive=THORNS, dry=THORNS, umbrella=THORNS,
+    shrub=[("Corylus avellana", 1, 40, 66, EUROPE), ("Crataegus monogyna", .7, 40, 62, EUROPE), ("Salix caprea", .4, 44, 66, EUROPE), ("Salix phylicifolia", 1, 66, 90, EUROPE), ("Pistacia lentiscus", 1.5, 28, 44, (-20, 45)),
+           ("Corylus americana", 1, 33, 60, AMERICAS), ("Cornus sericea", .6, 38, 66, AMERICAS), ("Salix alaxensis", 1, 60, 90, AMERICAS), ("Corylus heterophylla", 1, 28, 60, (60, 150)), ("Salix udensis", 1, 58, 90, (60, 180)),
+           ("Dichrostachys cinerea", 1, 0, 30, AFRICA), ("Searsia lancea", .5, 16, 35, AFRICA), ("Ziziphus mauritiana", 1, 0, 30, INDIA), ("Leucaena leucocephala", 1, 0, 28, AMERICAS), ("Leucaena leucocephala", 1, 0, 25, (95, 180)),
+           ("Leptospermum laevigatum", 1, 25, 60, AUSTRALIA)])
+# And how small a tree of these outlines may still be: needles and fronds bear it.
+LEAST_TALL = dict(spruce=1.5, pine=1.5, juniper=1.2, cypress=1.5, palm=1.8, eucalyptus=2.0)
+BUSH = 4.5  # an entry lower than this is a bush or a young tree, and never stands in for a grown one
 
 
 # Where the planes of squares and avenues are cut back to their knuckles every winter: a box of latitudes and longitudes, and the share kept so of those
@@ -71,9 +86,9 @@ def dead(T: np.ndarray, kind: np.ndarray, town: np.ndarray, lat: float, lon: flo
     return fir & (T[:, 2] > 6) & (T[:, 2] < 32) & (town < .3) & (rng.random(len(T)) < share * np.clip(1 + 1.2 * _patch(T[:, 0], T[:, 1], DEAD), .1, 4))
 
 
-def planted(look: str, lat: float, lon: float) -> dict[str, float]:
-    """The species people plant of an outline at a place, in shares."""
-    rows = PLANTED.get(look, [])
+def planted(look: str, lat: float, lon: float, table: dict = PLANTED) -> dict[str, float]:
+    """The species people plant of an outline at a place, in shares; or with SMALL for a `table`, what stands low there."""
+    rows = table.get(look, [])
     here = [(n, s) for n, s, lo, hi, (west, east) in rows if lo <= abs(lat) < hi and west <= lon <= east] or [r[:2] for r in rows]
     out: dict[str, float] = {}
     for n, s in here:
@@ -177,27 +192,29 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
                         here.setdefault(t.latin, [0, 0, 0])[q] += share
             if not here:
                 here = {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon).items()}
-            low = min([SAPLING, *(.45 * assets()[g[0]]["h"] for t in here if (g := stand_in(t)))])  # (a juniper is grown at three metres)
-            i = np.nonzero((band == b) & (kind == look) & (T[:, 2] >= low))[0]
-            if not len(i) or not here:
-                continue
-            S = np.array(list(here.values()))
-            r, c = river[i, None], town[i, None]
-            w = S[:, 0] * (1 - r) * (1 - c) + S[:, 1] * r * (1 - .5 * c) + S[:, 2] * c * (1 - .5 * r) + 1e-6 * S.max(1)
-            slim = np.log(np.maximum(T[i, 3], .1) / T[i, 2]) if T.shape[1] > 3 else None
-            for q, t in enumerate(here):
-                w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t))
-                got = stand_in(t)
-                if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
-                    fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
-                    w[:, q] *= fit / fit.mean()
-                if got:  # and the tallest are those that grow so tall: a sequoia stands over the firs
-                    up = np.log(T[i, 2] / assets()[got[0]]["h"])
-                    w[:, q] *= np.exp(-.5 * np.where(up > 0, up / .3, up / .9) ** 2) + 1e-4
-            c = np.cumsum(w, 1)
-            pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
-            for q, t in enumerate(here):
-                every[i[pick == q]] = number.setdefault(t, len(number))
+            low = min([SAPLING, LEAST_TALL.get(trees.NAMES[look], SAPLING), *(.45 * assets()[g[0]]["h"] for t in here if (g := stand_in(t)))])  # (a juniper is grown at three metres)
+            tall = T[:, 2] >= low
+            for these, here in ((tall, here), (~tall & (T[:, 2] > .9), {n: [share] * 3 for n, share in planted(trees.NAMES[look], place.lat, place.lon, SMALL).items()})):
+                i = np.nonzero((band == b) & (kind == look) & these)[0]
+                if not len(i) or not here:
+                    continue
+                S = np.array(list(here.values()))
+                r, c = river[i, None], town[i, None]
+                w = S[:, 0] * (1 - r) * (1 - c) + S[:, 1] * r * (1 - .5 * c) + S[:, 2] * c * (1 - .5 * r) + 1e-6 * S.max(1)
+                slim = np.log(np.maximum(T[i, 3], .1) / T[i, 2]) if T.shape[1] > 3 else None
+                for q, t in enumerate(here):
+                    w[:, q] *= np.exp(1.6 * _patch(T[i, 0], T[i, 1], t))
+                    got = stand_in(t)
+                    if got and slim is not None:  # the slender ones where slender crowns were measured, and no species more of all than its share
+                        fit = np.exp(-.5 * ((slim - np.log(_slim(got[0]))) / .5) ** 2) + .05
+                        w[:, q] *= fit / fit.mean()
+                    if got:  # and the tallest are those that grow so tall: a sequoia stands over the firs
+                        up = np.log(T[i, 2] / assets()[got[0]]["h"])
+                        w[:, q] *= np.exp(-.5 * np.where(up > 0, up / .3, up / .9) ** 2) + 1e-4
+                c = np.cumsum(w, 1)
+                pick = np.argmax(c > rng.random((len(i), 1)) * c[:, -1:], 1)
+                for q, t in enumerate(here):
+                    every[i[pick == q]] = number.setdefault(t, len(number))
     if (q := number.get("Platanus x hispanica")) is not None and stand_in(POLLARD) and (low := (every == q) & pollarded(T, town, place.lat, place.lon)).any():
         every[low] = number.setdefault(POLLARD, len(number))
     if stand_in(DEAD) and (gone := dead(T, kind, town, place.lat, place.lon, rng) & (every >= 0)).any():
@@ -214,7 +231,9 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
             got = stand_in(latin, lacking)
             if got:
                 much[got[0]] = much.get(got[0], 0) + s
-        held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST][:MOST]
+        held = [k for k in sorted(much, key=lambda k: -much[k]) if much[k] >= LEAST]
+        low = [k for k in held if assets()[k]["h"] < BUSH][:FEW]
+        held = [k for k in held if assets()[k]["h"] >= BUSH][:MOST] + low
         if not (gone := {k for k in held if not _had(k)}):
             break
         lacking |= gone
@@ -223,7 +242,8 @@ def cast(T: np.ndarray, kind: np.ndarray, place: flora.Place, elev: np.ndarray, 
         if got and got[0] in held:
             out[every == q] = held.index(got[0])
         elif got:  # too few to fetch a file for: they go as the most like them of what is held already
-            like = [k for k in held if assets()[k]["look"] == assets()[got[0]]["look"]]
+            me = assets()[got[0]]
+            like = [k for k in held if (a := assets()[k])["look"] == me["look"] and (a["h"] < BUSH) == (me["h"] < BUSH)] or [k for k in held if me["h"] < BUSH and assets()[k]["h"] < BUSH]
             if like:
                 out[every == q] = held.index(like[0])
     return out, held, tally
