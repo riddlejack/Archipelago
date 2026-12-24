@@ -98,6 +98,8 @@ def lay(w) -> dict:
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
     much = {q: v for q, v in shares(k).items() if q in out}
+    if (dug := w.data.get("dug")) is not None and dug.sum() > 400:  # garden beds are few, but one stands right before them
+        much[FIELD] = max(much.get(FIELD, 0.), .01)
     laid = {int(q): [a, b, round(float(s), 2), own] for q, (a, b, s, own) in thrift(out, much).items()}
     if w.data.get("bank_shape") is not None:  # where a river has cut its bank: earth with its stones in it. Its colour is for the most part what bare earth has here (cliffs.pale)
         laid["bank"] = ["red-earth" if earth == "red-earth" else "dark-grit" if black else "dry-earth", earth, .3, .35]

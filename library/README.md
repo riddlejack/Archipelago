@@ -88,6 +88,17 @@ What photos taught, and what is easy to get wrong:
 * `<id>.bin.gz`: the specimens, and the leaves and wood of each twig, as whole numbers. `read` in `photocopy/library.py` and `unpack` in
   `viewer/src/tree-bank.ts` say what follows what.
 
+## Clipped hedges
+
+What one sees of a hedge under the shears is the ends of its shoots, hundreds of them, with the dark of the inside between the leaves. So
+`photocopy/library/hedge/` has two handfuls of such a face for each kind, seen from in front: box, privet, hawthorn, yew, Italian cypress,
+cherry laurel, oleander and hibiscus, true to size (`across` in `hedge.json`: how many metres a picture is wide). The pictures are laid out as
+those of the shrubs are. A hedge that has none of its own wears its nearest kin's, by `for`. Recipes: [`make/hedges.py`](make/hedges.py).
+
+```
+python library/make/hedges.py buxus      # a few seconds
+```
+
 `bark/<id>.webp` is a tile of bark, colour above and height below; `bark/bark.json` says how many metres it covers.
 
 The viewer draws a twig as one card with the picture of the side the eye is on, so that no twig is ever a sheet seen edge on. Within some

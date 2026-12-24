@@ -165,6 +165,15 @@ def test_shrubs_travel_with_the_world(tmp_path):
     assert rows["rosa-canina"]["bloom"]["share"] > 0 and "bloom" not in rows["pistacia-lentiscus"]
 
 
+def test_every_hedge_a_gardener_plants_has_a_face(tmp_path):
+    from photocopy import garden
+    worn = {k[1]: library.face(k[1]) for row in garden.HEDGES.values() for k in row}
+    assert all(worn.values()) and worn["Buxus sempervirens"] == "buxus-sempervirens" and worn["Hibiscus × rosa-sinensis"] == "hibiscus-x-rosa-sinensis"
+    assert library.face("Nobody knowsii") is None
+    rows, size = library.lend_faces(list(worn.values()), tmp_path)
+    assert size == sum(f.stat().st_size for f in tmp_path.iterdir()) and all((tmp_path / r["file"]).is_file() and .1 < r["across"] < .5 for r in rows.values())
+
+
 def test_no_tree_stands_above_what_its_kind_grows_to():
     T = np.array([[0, 0, 60, 8], [5, 0, 60, 8], [9, 0, 9, 3]], np.float32)
     k = np.zeros(3, int)

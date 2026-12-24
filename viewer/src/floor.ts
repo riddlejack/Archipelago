@@ -16,6 +16,10 @@ const STEPS = 8, DEEP = 0.0032; // metres a pixel covers, under which there is d
  *  to it, and the square's own usual colour. */
 export interface Lie { tint: N; lean: N; rough: N; high: N; lit: N; own: N }
 
+/** Where a lawn is walked on: from the noise `n1` over 7.3 m and `n2` over 1.1 m (WALKED says where they are read). The turf thins there and the earth shows. */
+export const worn = (n1: N, n2: N): N => smoothstep(0.76, 0.96, mix(n1.g, n2.r, 0.35));
+export const WALKED = { wide: 7.3, on: 0.4, fine: 1.1 };
+
 export class Floor {
   /** a row for each kind of ground and one for a bank's sheer, as many of how dark it lies under its grass, then two a square: metres, depth, roughness; its usual colour. In one, for a stage may have but fourteen of them under WebGL. */
   private readonly known: N;
