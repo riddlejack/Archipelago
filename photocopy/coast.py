@@ -120,9 +120,9 @@ def _sand(sat: np.ndarray, cover: np.ndarray | None, sea: np.ndarray, cell: floa
     r, g, b = (ndimage.gaussian_filter(sat[..., i], s) for i in range(3))
     warm = r / np.maximum(b, .004)
     lum = (r + g + b) / 3
-    dry = (warm > 1.13) & (r > .055)
+    dry = (warm > 1.13) & (r > .039)
     if cover is not None:
-        dry |= np.isin(cover, (60,)) & (warm > 1.0) & (lum > .07)
+        dry |= np.isin(cover, (60,)) & (warm > 1.0) & (lum > .05)
         dry &= ~((cover == 80) & (warm < 1.25))
     d = ndimage.distance_transform_edt(sea) * cell
     dry &= d < OUT
@@ -153,7 +153,7 @@ def stony(w, r: int, sand: np.ndarray) -> np.ndarray:
     red = np.where(ndimage.binary_dilation(sand, iterations=max(1, int(6 / g.cell))) & ~roofs, ndimage.gaussian_filter(red, 6 / g.cell), 0)
     near = ndimage.maximum_filter(red, int(110 / g.cell) | 1)
     # skerries of granite and gneiss are pale, and the ice left no sand on them: there only what is as white as a beach, or is one on the map, is one
-    return sand & (near < (.30 if hard(w) else .175)) & ~ndimage.binary_dilation(water._strand(w, g), iterations=max(1, int(20 / g.cell)))
+    return sand & (near < (.21 if hard(w) else .123)) & ~ndimage.binary_dilation(water._strand(w, g), iterations=max(1, int(20 / g.cell)))
 
 
 def _decks(w, ocean) -> list:

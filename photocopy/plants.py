@@ -489,7 +489,7 @@ def unlawn(w, low: np.ndarray) -> int:
     f = lambda a, n: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
     even = np.dstack([ndimage.uniform_filter(c[..., i], max(3, round(2.5 / cell))) for i in range(3)])
     lawn = (f(low, c.shape[0]) == 254) & np.isin(f(k, c.shape[0]), (GRASS, SCRUB, MOWN))
-    bare = lawn & (even @ np.array([.3, .6, .1], np.float32) > .17) & (even[..., 2] > .74 * even[..., 0]) & (even[..., 1] < 1.04 * even[..., 0])
+    bare = lawn & (even @ np.array([.3, .6, .1], np.float32) > .12) & (even[..., 2] > .74 * even[..., 0]) & (even[..., 1] < 1.04 * even[..., 0])
     parts, n = ndimage.label(ndimage.binary_opening(bare, iterations=max(1, round(.8 / cell))))
     if not n:
         return 0
@@ -518,7 +518,7 @@ def tended(w, cut: np.ndarray) -> None:
     f = lambda a: a[np.ix_(np.arange(n) * a.shape[0] // n, np.arange(n) * a.shape[1] // n)]
     lawn = (f(k) == GRASS) & f(cut) | (f(k) == PITCH)
     much = .75 * np.clip((1.02 - c[..., 0] / np.maximum(c[..., 1], 1e-3)) / .12, 0, 1) * ndimage.gaussian_filter(lawn.astype(np.float32), 1.5) * lawn
-    lum = np.minimum(c @ np.array([.3, .6, .1], np.float32), .11)
+    lum = np.minimum(c @ np.array([.3, .6, .1], np.float32), .08)
     c += much[..., None] * (lum[..., None] * np.array([.66, 1.06, .33], np.float32) - c)
 
 

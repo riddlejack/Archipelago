@@ -3,11 +3,6 @@
 /** Distance to the edge of what is painted, inside counted up from the middle and outside down, from a picture's alpha.
  *  Exact Euclidean distances by lower envelopes (Felzenszwalb and Huttenlocher), a half covered pixel counting as half inside. */
 export function distances(rgba: Uint8ClampedArray, w: number, h: number, reach: number): Uint8Array {
-  const steps = measure(rgba, w, h, reach);
-  for (;;) { const s = steps.next(); if (s.done) return s.value; }
-}
-/** The same a step at a time, for between frames. */
-export function* measure(rgba: Uint8ClampedArray, w: number, h: number, reach: number): Generator<void, Uint8Array> {
   const out = new Float32Array(w * h), inn = new Float32Array(w * h), m = Math.max(w, h), f = new Float32Array(m), z = new Float32Array(m + 1), v = new Uint16Array(m), BIG = 1e6;
   for (let i = 0; i < w * h; i++) {
     const a = rgba[i * 4 + 3] / 255;
@@ -26,10 +21,8 @@ export function* measure(rgba: Uint8ClampedArray, w: number, h: number, reach: n
     for (let q = 0, j = 0; q < n; q++) { while (z[j + 1] < q) j++; const r = v[j]; g[at + q * step] = f[r] + (q - r) * (q - r); }
   };
   for (const g of [out, inn]) {
-    for (let x = 0; x < w; x++) { line(g, x, w, h); if (x % 160 === 159) yield; }
-    yield;
-    for (let y = 0; y < h; y++) { line(g, y * w, 1, w); if (y % 24 === 23) yield; }
-    yield;
+    for (let x = 0; x < w; x++) line(g, x, w, h);
+    for (let y = 0; y < h; y++) line(g, y * w, 1, w);
   }
   const d = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) d[i] = Math.max(0, Math.min(255, Math.round(127.5 + ((Math.sqrt(inn[i]) - Math.sqrt(out[i])) / reach) * 127.5)));

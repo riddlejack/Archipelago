@@ -9,6 +9,7 @@ from __future__ import annotations
 import io
 import math
 import os
+import sys
 from dataclasses import dataclass
 
 import numpy as np
@@ -231,7 +232,8 @@ def ground(frame: Frame, grid: Grid, cc: str | None = None, own: list | None = N
                 got = got and (*got, "own")
             else:
                 got = national.finer(frame, grid, cc, float(np.median(native)))
-        except net.Unavailable:
+        except net.Unavailable as e:
+            print(f"    | the country's own survey did not answer, so the ground {2 * grid.half:.0f} m wide is a coarser one: {str(e)[:120]}", file=sys.stderr)
             continue
         if got is not None and np.isfinite(got[0]).any():
             a, step, name = got

@@ -998,7 +998,7 @@ def _frozen(w) -> None:
         if s is None or s.shape[0] != m.shape[0]:
             return .8 if hard < -14 else None
         v = np.median(s[m], 0)
-        return float(np.clip((v.min() - .06) / .24, .25, .97)) if v.min() > .15 and np.ptp(v) < .12 else None
+        return float(np.clip((v.min() - .042) / .17, .25, .97)) if v.min() > .105 and np.ptp(v) < .085 else None
 
     names = []
     for r in (0, 1, 2):
@@ -1355,7 +1355,7 @@ def _sandy(w, r: int, sea: np.ndarray) -> np.ndarray:
         green = np.where(sea, s[..., 1], 0)
         inner, far = off > 14, off > min(250, off.max() * .7)  # a ten-metre pixel at the edge is half land
         if inner.any():
-            pale = np.clip((green - np.median(green[far]) - .03) / .05, 0, 1)
+            pale = np.clip((green - np.median(green[far]) - .021) / .035, 0, 1)
             k = np.maximum(k, ndimage.gaussian_filter(_spread(np.where(inner, pale, 0), inner), 12 / g.cell))
     return np.clip(k, 0, 1)
 
@@ -1477,13 +1477,13 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
     v = s[part][m]
     near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
     if near is not None:
-        # Water lets no infrared back but what its mud throws, less than half of the red it throws. The rest is the sun and the sky
+        # Water lets no infrared back but what its mud throws, two thirds of the red it throws. The rest is the sun and the sky
         # mirrored on it, as bright in every colour.
         red, dark = v[:, 0], near[1][part][m]
-        less = v - np.clip(red - (red - dark) / .55, 0, None)[:, None]
-        # Nor is it water that is as bright in infrared as in red (the muddiest river is little over half so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
-        v = np.maximum(less, .001)[(dark < np.maximum(.12, .7 * red)) & ~((less[:, 0] > .012) & (less[:, 1:].min(1) < .002))]
-    v = v[v.max(1) < .3]  # not cloud, not glint
+        less = v - np.clip(red - (red - dark) / .36, 0, np.minimum(.8 * red, .05))[:, None]
+        # Nor is it water that is as bright in infrared as in red (the muddiest river is five sixths so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
+        v = np.maximum(less, .001)[(dark < np.maximum(.12, red)) & ~((less[:, 0] > .0085) & (less[:, 1:].min(1) < .0014))]
+    v = v[v.max(1) < .21]  # not cloud, not glint
     return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 
 
@@ -1504,14 +1504,14 @@ def _stones(seen: np.ndarray, wide: float) -> float:
     """How surely what the satellite saw of a river no more than a few of its pixels broad is not water at all, but pale stones under a foot of it and
     the foam between them: as bright as mud, but mud is brown and a glacier's flour green, and this is grey. (Below Vernal Fall the Merced lay as grey as milk.)"""
     red, green, blue = np.maximum(seen, 1e-3)
-    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .03) / .04, 0, 1))
+    return float(np.clip((blue / red - .72) / .12, 0, 1) * np.clip((1.22 - green / red) / .1, 0, 1) * np.clip((40 - wide) / 15, 0, 1) * np.clip((red - .021) / .028, 0, 1))
 
 
 def _flour(seen: np.ndarray) -> float:
     """How surely a lake is milky with rock that a glacier ground to flour: bright in green and blue and hardly at all in red. Nothing else on land looks so
     to a satellite, so where it does it is believed outright, and the lake lies turquoise under its peaks (Moraine Lake)."""
     red, green, blue = np.maximum(seen, 1e-3)
-    return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .045) / .03, 0, 1))
+    return float(np.clip((green / red - 2) / 1.2, 0, 1) * np.clip((blue / red - 1.8) / 1.2, 0, 1) * np.clip((green - .032) / .021, 0, 1))
 
 
 def _wind(w) -> tuple[float, float]:
@@ -1838,7 +1838,7 @@ def pack(w, out) -> dict | None:
             continue
         clear = np.array(CLEAR["river" if runs else "lake"])
         if colour is not None:  # ten-metre pixels see a river's bed and banks as well as its water
-            mud, stones = np.clip((colour[0] - .03) / .04, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
+            mud, stones = np.clip((colour[0] - .021) / .028, 0, 1), _stones(colour, broad) if runs and not muddy else 0.
             trust = max(mud, .9 if muddy else .2 + .5 * np.clip((broad - 40) / 60, 0, 1) if runs else .7) * (1 - stones)  # held behind a lock it has a colour one knows it by
             flour = 0. if runs else _flour(colour)
             trust += (1 - trust) * flour

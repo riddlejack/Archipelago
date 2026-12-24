@@ -8,7 +8,7 @@ import { loadKit } from './person-kit';
 import { loadRobes } from './person-figure';
 import { Furniture } from './furniture';
 import { Plan } from './buildings-plan';
-import { ASPHALT, Cells, PAVING, Roads, along, hash, type At } from './roads';
+import { ASPHALT, Cells, PAVING, Roads, along, hash, stony, type At } from './roads';
 import { Decks } from './decks';
 import { cycleOf } from './person-gait';
 import { smooth } from './doings-cast';
@@ -312,7 +312,7 @@ export class Street {
     return d !== null && d < by + 0.9 && d > g - 0.3 ? d : g;
   }
   isRoad(c: number): boolean { return c === ASPHALT; }
-  isPaved(c: number): boolean { return c === PAVING; }
+  isPaved(c: number): boolean { return stony(c); }
 
   /** Something to ride, with somebody of that place on it. */
   async mount(kind: Car['kind']): Promise<Mount | null> {

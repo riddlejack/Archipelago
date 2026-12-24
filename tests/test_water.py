@@ -381,24 +381,24 @@ def test_a_small_pond_is_not_the_colour_of_its_bushes():
 def test_a_basin_drained_on_the_satellites_day_tells_nothing_of_its_water():
     m = np.ones((12, 12), bool)
     saw = lambda colour, ir: water._seen(SimpleNamespace(data=dict(sats=[np.tile(np.array(colour), (12, 12, 1))], infrared=[(None, np.full((12, 12), ir))]), grids=[Grid(6, 12)]), 0, m)
-    assert saw([.38, .33, .24], .336) is None  # the pond before the Sagrada Familia
-    assert np.allclose(saw([.08, .09, .06], .03), [.08, .09, .06])  # the Thames
-    assert saw([.25, .20, .13], .15)[0] > .15  # a river as yellow as mud
-    assert np.allclose(saw([.05, .07, .06], .04), [.0182, .0382, .0282], atol=.02)  # a lake with the sun on it
+    assert saw([.268, .232, .169], .336) is None  # the pond before the Sagrada Familia
+    assert np.allclose(saw([.056, .063, .042], .03), [.056, .063, .042])  # the Thames
+    assert saw([.176, .141, .092], .15)[0] > .11  # a river as yellow as mud
+    assert np.allclose(saw([.035, .049, .042], .04), [.012, .026, .019], atol=.01)  # a lake with the sun on it
 
 
 def test_pale_stones_are_not_mud():
-    granite, mud, flour = np.array([.179, .190, .161]), np.array([.12, .11, .075]), np.array([.10, .13, .12])
+    granite, mud, flour = np.array([.126, .134, .113]), np.array([.085, .077, .053]), np.array([.070, .092, .085])
     assert water._stones(granite, 18) > .95
     assert water._stones(mud, 18) < .05 and water._stones(flour, 18) < .05
     assert water._stones(granite, 60) == 0  # broad enough for the satellite to see the water itself
-    assert water._stones(np.array([.02, .021, .018]), 18) == 0  # dark already
+    assert water._stones(np.array([.014, .015, .013]), 18) == 0  # dark already
 
 
 def test_a_lake_milky_with_flour_is_believed():
-    assert water._flour(np.array([.018, .094, .130])) == 1  # Moraine Lake in July
-    assert water._flour(np.array([.012, .030, .035])) == 0  # deep and clear
-    assert water._flour(np.array([.030, .050, .020])) == 0  # green with weed
+    assert water._flour(np.array([.013, .066, .092])) == 1  # Moraine Lake in July
+    assert water._flour(np.array([.008, .021, .025])) == 0  # deep and clear
+    assert water._flour(np.array([.021, .035, .014])) == 0  # green with weed
 
 
 def test_a_lake_on_a_hillside_has_a_shore_and_a_cliff_goes_straight_in():

@@ -141,9 +141,9 @@ export class Afar {
 
   /** Rock at `p` that looks toward `n`: the share of its colour that is its own, how much its face turns from `n`, and how open it lies. `lay` as above,
    *  `dx` and `dy` its steps to the next pixels, `bare` how much of it is painted as rock and not as slope, `on` how much of all this is wanted,
-   *  (`mass`: how much of one great wall of one stone it is; `buried`: how much fallen rock hides it.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
-  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N; buried: N } {
-    const buried = float(0).toVar(), tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
+   *  (`mass`: how much of one great wall of one stone it is.) `meshed` on a wall's own mesh, where what is painted as rock is rock, `scanned` whether its great clefts would have been seen. */
+  read(p: N, n: N, lay: N, dx: N, dy: N, bare: N, on: N, meshed = false, scanned = false): { tint: N; grad: N; open: N; mass: N } {
+    const tint = vec3(1).toVar(), grad = vec3(0).toVar(), open = float(1).toVar(), face = float(bare).toVar();
     const wide = (q: N) => dot(q, q).sqrt(), a = wide(dx).toVar(), b = wide(dy).toVar(), foot = max(a, b).mul(0.5).add(a.min(b).mul(0.5)).toVar();
     const s = this.column ? p.y.add(dot(p.xz, vec2(...this.column.dip))).add(lay).toVar() : p.y;
     // from miles off a layered land is its bands: they run on for as far as one can see, and no joint is as long as a bed
@@ -170,13 +170,7 @@ export class Afar {
         }
         // a map of the ground rounds off its ledges: a hard bed stands bare where the slope as a whole does not, and a soft one lies back under rubble
         const own = this.column!.lines === 3 ? smoothstep(mix(float(0.90), float(0.84), away), mix(float(0.70), float(0.72), away), n.y.sub(lean.mul(away.mul(0.2).add(0.2)))).toVar() : bare;
-        if (meshed && this.column!.lines === 3) {
-          own.assign(max(own, bare));
-          // a ledge doesn't show from end to end: what fell from the wall over it lies on it in heaps, more easily the less steep it stands, and never on a great wall
-          const q = p.xz.add(s.mul(vec2(0.45, -0.35))), heap = texture(noiseTexture(), q.div(230)).g.mul(0.7).add(texture(noiseTexture(), q.div(37)).r.mul(0.3)).toVar();
-          buried.assign(smoothstep(0, 0.05, heap.sub(n.y.max(0).mul(-0.34).add(0.66))).mul(mass.mul(3).clamp(0, 1).oneMinus()).mul(old.oneMinus()));
-          own.mulAssign(buried.oneMinus());
-        }
+        if (meshed && this.column!.lines === 3) own.assign(max(own, bare));
         if (this.column!.lines === 3) {
           // the thin beds show only where they stick out: each block has more or less of them, and a little higher or lower, or a wall is grained like wood from end to end
           const block = blocks!.block, wall = smoothstep(0.78, 0.6, n.y).mul(smoothstep(0.05, 0.16, foot)).mul(smoothstep(5, 2, foot)).mul(old.oneMinus()).toVar();
@@ -210,8 +204,9 @@ export class Afar {
             const q = texture(noiseTexture(), uv.div(4.3).add(k.mul(0.37))).level(0).r.mul(9).toVar(), bay = floor(q.add(chance.on ? dice(3).sub(0.5).mul(0.3) : 0));
             const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), turn(flat(dx, dx.y)).div(m), turn(flat(dy, dy.y)).div(m)), slope = turn(r.slope).toVar();
             grad.addAssign(T.mul(slope.x).add(vec3(0, slope.y, 0)).mul(this.beds ? w.mul(away.mul(-0.5).add(0.9)) : w.mul(1.1)));
-            open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
-            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
+            // (in a great wall of one stone the darkest cracks of the square stood alone, like a word written on it)
+            open.addAssign(max(r.open.sub(0.5).min(0.2), mass.mul(0.26).sub(0.4)).mul(w.mul(1.1)));
+            tint.mulAssign(mix(float(1), max(r.tint.g.min(1.5), mass.mul(0.38).add(0.4)), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
           };
           if (this.massive) {
             // the finest marks one can see are as large on the screen everywhere, and a mountain of them is crumpled paper. It is whole slabs that hardly break,
@@ -316,7 +311,7 @@ export class Afar {
       grad.subAssign(n.mul(dot(grad, n)));
       grad.divAssign(max(dot(grad, grad).mul(0.12).add(1), 1));
     });
-    return { tint, grad, open: open.clamp(0.12, 1), mass, buried };
+    return { tint, grad, open: open.clamp(0.12, 1), mass };
   }
 }
 

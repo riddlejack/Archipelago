@@ -61,6 +61,9 @@ def _next_door(frame: Frame) -> list[str]:
     return [f"{zone}{band}{col[int(e // 1e5) - 1]}{row}"]
 
 
+FULL = .25  # the most light that these pictures have a number for
+
+
 def _prefixes(prefix: str) -> list[str]:
     xml = net.get(S2, params={"list-type": "2", "delimiter": "/", "prefix": prefix}, cache=False).decode()
     return re.findall(r"<Prefix>([^<]+)</Prefix>", xml)[1:]
@@ -117,7 +120,7 @@ def unclipped(a: np.ndarray, bands) -> np.ndarray:
 
 
 def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.ndarray, list[str]] | None:
-    """Linear surface reflectance (n x n x 3). TCI stores reflectance 0 to 0.3558 as 0 to 255; warm ground that is brighter still is told by the bands themselves."""
+    """Linear surface reflectance (n x n x 3). TCI stores reflectance 0 to 0.25 as 0 to 255 (its handbook says 0.3558; held against the bands of the same scene it is .253 to .257 wherever the ground is plain); warm ground that is brighter still is told by the bands themselves."""
 
     def one(tile):
         """The clearest scene over one MGRS square, patched with the next where it has gaps."""
@@ -151,7 +154,7 @@ def reflectance(frame: Frame, grid: Grid, month: int, year: int) -> tuple[np.nda
         return None
     from ..raster import fill
     rgb = np.stack([fill(b) for b in out], -1)
-    return np.clip(rgb / 255 * 0.3558, 0, 1), used
+    return np.clip(rgb / 255 * FULL, 0, 1), used
 
 
 def green_and_infrared(frame: Frame, grid: Grid, month: int, year: int) -> np.ndarray | None:
