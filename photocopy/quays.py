@@ -202,6 +202,9 @@ def _yard(w, g, k: np.ndarray, twice) -> np.ndarray:
     return np.where(twice(floor) & np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL)), surface.PAVING, k).astype(k.dtype)
 
 
+NATURAL = (surface.SOIL, surface.GRASS, surface.SAND, surface.ROCK, surface.GRAVEL, surface.FIELD, surface.SCRUB)
+
+
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
     a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
@@ -221,6 +224,9 @@ def pave(w, r: int, k: np.ndarray) -> np.ndarray:
         steep = ndimage.binary_opening(steep, iterations=max(1, round(2 / g.cell)))
         k = np.where(twice(m & ~steep) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k)
         k = np.where(twice(m & steep) & bare, surface.ROCK, k).astype(k.dtype)
+    if r == 0 and (port := w.data.get("port")) is not None and port.any():  # where ships lie there is neither turf nor crag, however the wall's own step looks to the survey
+        yard = (ndimage.distance_transform_edt(~port) * g.cell < 14) & ~w.data["wet"][0]
+        k = np.where(twice(yard) & np.isin(k, (*NATURAL, surface.BED)), surface.PAVING, k).astype(k.dtype)
     if r == 0:
         k = _yard(w, g, k, twice)
     houses = [(f.geom, 1) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")] if r == 0 else []
