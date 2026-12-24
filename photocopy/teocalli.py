@@ -55,7 +55,7 @@ def build(M, p: dict) -> tuple[float, float]:
         k = len(P)
         m = np.cross(np.subtract(q[1], q[0]), np.subtract(q[2], q[0]))
         m = m / max(float(np.linalg.norm(m)), 1e-9)
-        P.extend(q); N.extend([tuple(m)] * 4); U.extend(uv); C.extend([tone] * 4); G.extend([size] * 4); F.extend([at[1]] * 4)
+        P.extend(q); N.extend([tuple(m)] * 4); U.extend(uv); C.extend([tone] * 4); G.extend([size] * 4); F.extend([M.water] * 4)
         T.extend([(k, k + 1, k + 2), (k, k + 2, k + 3)])
     h = tall / n
     sides = [s["sides"]] if isinstance(s.get("sides"), str) else s.get("sides", [])
@@ -177,9 +177,12 @@ PYRAMID = re.compile(r"(?i)^((la|el|gran|great|the) )*(([\w'’]+ )?pyramid\b|p[
 TEMPLE = re.compile(r"(?i)^((la|el|gran|great|the) )*(templo|temple)\b|^(templo|temple) [IVX]+\b|\b(temple|templo)( [IVX]+)?$")
 
 
-def _colour(w) -> str:
+LIME = "#a39b89"
+
+
+def colour(w) -> str:
     """The highlands built of black and red stone out of their volcanoes, the Maya of limestone, which weathers grey."""
-    return "#8c7f70" if (getattr(w, "place", None) or {}).get("cc") == "MX" and w.frame.lon < -95 else "#a39b89"
+    return "#968878" if (getattr(w, "place", None) or {}).get("cc") == "MX" and w.frame.lon < -95 else LIME
 
 
 def take(w, cc: str, gone: list) -> list:
@@ -205,6 +208,18 @@ def take(w, cc: str, gone: list) -> list:
         out.add(id(f))
         within = {id(p) for p in near.get("building_part", []) if p.geom.representative_point().within(f.geom)}
         near["building_part"] = [p for p in near.get("building_part", []) if id(p) not in within]
+    # what stands beside them with no word of what it is was no house either: the low stages of stone that line the squares and the streets
+    big = shapely.union_all([q["poly"].buffer(350 if q["poly"].area > 5000 else 120) for q in done]) if done else None
+    streets = shapely.STRtree([f.geom for f in near.get("segment", []) if f.props.get("class") in ("residential", "living_street", "tertiary", "secondary", "primary")]) if done else None
+    for f in houses:
+        if not done or id(f) in out or f.geom.area > 6000 or any(f.props.get(k) for k in ("class", "subtype", "height")) or not big.contains(f.geom.centroid):
+            continue
+        q = max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area)
+        o, a, b, la, lb = _box(q)
+        if len(streets.query(q, predicate="dwithin", distance=25)) or lb < 7 or q.area < .72 * la * lb:  # (one with arms and courts is left as walls, or as it was)
+            continue
+        done.append({"kind": "stage", "poly": shapely.make_valid(q), "tall": round(float(np.clip(.12 * lb + 1, 1.6, 4)), 1), "parts": [], "name": _name(f), "called": _called(f), "of": f})
+        out.add(id(f))
     for q in done:  # they stand about squares, and their stairs come down to the square: where the others are, and the great and the near ones count for most
         f, to = q.pop("of"), np.zeros(2)
         c = np.array(f.geom.centroid.coords[0])
@@ -221,7 +236,7 @@ def take(w, cc: str, gone: list) -> list:
             if isinstance(w.data.get(ring), dict):
                 w.data[ring]["building"] = [f for f in w.data[ring].get("building", []) if f.props.get("id") not in keys]
         drawn = sum(len(q["parts"]) > 3 for q in done)
-        w.note("stepped pyramids", "inferred", "Overture buildings", f"{len(done)} pyramids and temples of an old site stand on the map's outlines as terraces of stone; the map tells the terraces of {drawn}, "
+        w.note("stepped pyramids", "inferred", "Overture buildings", f"{sum(q['kind'] == 'teocalli' for q in done)} pyramids and temples of an old site and {sum(q['kind'] == 'stage' for q in done)} low stages beside them stand on the map's outlines as terraces of stone; the map tells the terraces of {drawn}, "
                "and how high the others are, how many terraces they have and on which side their stairs climb is made up")
     return [f for f in gone if id(f) not in out]
 
@@ -234,7 +249,7 @@ def _shrine(part: dict, side: str, foot: float, whole: float) -> list[dict]:
     S, rest, back = {k: part[k] for k in ("of", "colour", "stones")}, whole - foot, .08 * deep
     at = lambda u, v: [round(dz * u + dx * v, 2), round(-dx * u + dz * v, 2)]  # metres right of its middle and out to the front
     size = lambda a, h, b: [round(v, 2) for v in ((a, h, b) if dz else (b, h, a))]
-    high, thick = round(.3 * rest, 2), round(min(1.4, .16 * deep), 2)
+    high, thick = round(max(.3 * rest, 2.7), 2), round(min(1.4, .16 * deep), 2)
     u, v = wide / 2 - thick / 2, deep / 2 - thick / 2
     wall = lambda a, b, **k: {"is": "wall", **S, "from": at(*a), "to": at(*b), "foot": round(foot, 2), "tall": high, "thick": thick, **k}
     block = lambda a, h, b, up, out, top: {"is": "block", **S, "size": size(a, h, b), "at": [at(0, out)[0], round(up, 2), at(0, out)[1]], "top": top}
@@ -257,11 +272,15 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
     c = o + a * la / 2 + b * lb / 2
     tall = q["tall"] or lb * (.26 + .26 * math.exp(-lb / 80))
     whole, steep = tall, tall > .8 * lb  # as at Tikal, where the map's height goes up to the comb on the roof of the temple
+    maya = not q["tall"] and lb > 9 and TEMPLE.search(q["name"]) and colour(w) == LIME  # of the Maya's temples the house on top still stands, more often than not
     if steep:
         tall *= .64
+    elif maya:
+        tall, steep = .42 * lb, True
+        whole = tall + float(np.clip(.32 * lb, 8.5, 13))
     n = sum(h < .97 * tall and v > .03 for h, v in wide.items()) or int(np.clip(round(tall / (2.6 + .05 * lb)), 1, 9))
     crown = [g for h, v in at.items() if h >= .97 * tall for g in v]
-    top = float(np.clip(math.sqrt(sum(g.area for g in crown)) if crown else (.36 if steep else .2) * lb, .1 * lb, .6 * lb))
+    top = float(np.clip(math.sqrt(sum(g.area for g in crown)) if crown else (.45 if maya else .36 if steep else .2) * lb, .1 * lb, .6 * lb))
     # a low porch the map draws on one of its sides stands before the stairs
     low = [(g, h) for h, v in at.items() if 1 < h < .97 * tall and wide[h] < .03 for g in v]
     porch = shapely.union_all([g for g, _ in low]) if low and len(at) > 3 else None
@@ -269,11 +288,14 @@ def told(w, q: dict) -> tuple[list[dict], float, np.ndarray]:
     side = max(SIDES, key=lambda s: float(np.dot(_turned(*SIDES[s], turn), to)))
     tier, run = tall / n, (lb - top) / 2 / n
     walk = min((.45 if steep else .3) * run, 5.0)
-    part = {"is": "teocalli", "of": "weathered", "colour": _colour(w), "stones": .34, "size": [round(la, 1), round(lb, 1)], "tall": round(tall, 2), "top": [round(top + la - lb, 1), round(top, 1)], "tiers": n,
+    part = {"is": "teocalli", "of": "weathered", "colour": colour(w), "stones": .34, "size": [round(la, 1), round(lb, 1)], "tall": round(tall, 2), "top": [round(top + la - lb, 1), round(top, 1)], "tiers": n,
             "batter": round((run - walk) / tier, 2), "which": int(abs(c[0] * 13 + c[1] * 7)) % 90,
             "stairs": {"sides": [side], "wide": round(float(np.clip(.16 * lb, 2.5, 18)), 1), "rail": round(float(np.clip(.02 * lb, .5, 1.8)), 1), "out": round(walk + .6, 1), "step": .3}}
     if tier < 6:
         part["ruined"] = {s: .3 for s in SIDES if s != side}
+    if q["kind"] == "stage":
+        part |= {"top": [round(la - 2 - .5 * tall, 1), round(lb - 2 - .5 * tall, 1)], "tiers": 1 + (tall > 2.5), "batter": .25, "panels": 0, "stairs": {**part["stairs"], "wide": round(float(np.clip(.3 * lb, 2.5, 9)), 1), "out": 2.2}}
+        part.pop("ruined", None)
     parts = [part]
     if steep:
         parts += _shrine(part, side, tall, whole)

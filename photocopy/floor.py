@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from scipy import ndimage
 
-from . import flora, geysers, library
+from . import flora, geysers, library, necropolis
 from .surface import ASPHALT, BED, FIELD, FOREST, GRASS, GRAVEL, SAND, SCRUB, SOIL
 
 PACK, LOOSE = "ground", "loose"
@@ -109,7 +109,7 @@ def lay(w) -> dict:
     black = earth == "dark-grit"
     out[GRAVEL] = [*stones(k, w.grids[0].cell * w.grids[0].n / k.shape[0], black, (w.data.get("talus") or {}).get(0)), 0.]
     out[SAND] = ["lava-gravel", "wet-sand", .10, .35] if black else ["sand", "desert-ground" if kind in ("desert", "steppe") else "pebble-beach", .12, .20]
-    if w.data.get("tombs") and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
+    if necropolis.dug(w) and not black:  # an old cemetery's sand has been dug over and trodden, and is full of chips of its stone: no wind draws ripples in it
         out[SAND] = ["desert-ground", "sand", .15, 0.]
     if geysers.bare(w, 256) is not None:  # sinter: thin plates that break, and their chips
         out[SAND] = ["dry-earth", "dust", .35, 0.]

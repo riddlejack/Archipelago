@@ -16,7 +16,7 @@ from shapely import ops
 from scipy import ndimage, spatial
 
 from . import facades as fa
-from . import apron, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, road_tables, squares, suburb, surface
+from . import apron, carparks, carriage, eastern, embank, garden, lanes as strips, ledge, markings, necropolis, road_tables, squares, suburb, surface
 
 # what a pavement is laid with; viewer/src/paving.ts keeps the order
 CONCRETE, SLABS, SMALL, SETTS, TAR, BLOCKS, STONE, HERRING = range(8)
@@ -115,7 +115,7 @@ def habit(w) -> Habit:
     if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
         return replace(PART["US-NY"], tint=tuple(tuple(v * .58 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
     h = PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
-    if (getattr(w, "data", None) or {}).get("tombs"):  # among Egypt's tombs visitors walk on the same limestone, from the same hills
+    if necropolis.dug(w):  # among Egypt's tombs visitors walk on the same limestone, from the same hills
         h = replace(h, slab=(.40, .335, .235), tint=((.38, .315, .22), (.42, .35, .25)))
     return h
 

@@ -473,7 +473,7 @@ def ground(w) -> tuple[np.ndarray, int]:
         out[built] = 255
     if trodden := [(q["geom"], 1) for q in w.data.get("grounds") or [] if q["laid"] in ("sand", "dirt", "gravel", "rock")]:
         out[(rasterize(trodden, g) > 0) & ((out < 60) | (out == 254))] = 255  # somebody has seen it bare
-    if dug := necropolis.feet(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
+    if dug := necropolis.dug(w):  # a cemetery that has been dug over for two hundred years, and walked over by millions
         out[(rasterize([(shapely.union_all([q.buffer(60) for q in dug]), 1)], g) > 0) & (out != 253)] = 255
     if (crust := geysers.bare(w, out.shape[0])) is not None:
         out[crust & ((out < 60) | (out == 254))] = 255  # what a hot spring has laid down feeds nothing
