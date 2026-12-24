@@ -829,13 +829,15 @@ def _iron(c: np.ndarray) -> float:
 def _rusted(c: np.ndarray) -> np.ndarray:
     """Red rock as red as the ground under it, which is nothing but its crumbs. From above a pixel of ten metres on a wall holds blue shade and brush too, and salmon comes out as tan."""
     w = np.array([.3, .6, .1])
-    much = np.interp(c[..., 0] / np.maximum(c[..., 1], 1e-3), [1.35, 1.5, 1.65], [0, 1, 2.2])[..., None]  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    red = c[..., 0] / np.maximum(c[..., 1], 1e-3)
+    much = np.interp(red, [1.35, 1.5, 1.65], [0, 1, 2.2])  # (measured on the spot, the sandstone of Uluru sends back five times as much red as blue: from orbit it is under three)
+    much = np.minimum(much, np.maximum(np.log(2.4 / np.maximum(red, 1e-3)) / np.log(1.12 / .96), 0))[..., None]  # nothing is redder than that
     out = c * np.array([1.12, .96, .78]) ** much
     return out * ((c @ w) / np.maximum(out @ w, 1e-6))[..., None]
 
 
 def crumbs(w) -> None:
-    """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki."""
+    """The sand round a red rock in the desert is that rock, ground small. A pixel of ten metres holds a third brush and its shade besides, which are drawn here as plants of their own, and salmon comes out as khaki. (So does one of thin tussocks.)"""
     tint = w.data.get("tint")
     if tint is None:
         return
@@ -847,7 +849,7 @@ def crumbs(w) -> None:
         n, m = c.shape[0], k.shape[0]
         at = np.arange(n) * m // n
         own = k[np.ix_(at, at)]
-        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB))), (rock, own == surface.ROCK)):
+        for share, on in ((much, np.isin(own, (surface.SOIL, surface.SAND, surface.SCRUB, surface.GRASS))), (rock, own == surface.ROCK)):
             c[on, :3] += (share * (_rusted(c[on, :3]) - c[on, :3])).astype(c.dtype)
 
 

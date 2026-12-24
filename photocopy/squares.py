@@ -138,6 +138,18 @@ def _beside(line, p: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return s, d[:, 0] * (p - m)[:, 1] - d[:, 1] * (p - m)[:, 0] + 1000.5 * SLAB
 
 
+def _swell(w, p: np.ndarray) -> np.ndarray:
+    """How far the ground rises over a straight line from each point to the next ones, a few centimetres at most: behind a quay, where it goes over from the level yard to the slope, it came through the slabs in teeth."""
+    g, h = w.grids[0], w.ground[0]
+    at = lambda q: g.sample(h, q[:, 0], q[:, 1])
+    here, most = at(p), np.zeros(len(p))
+    for a in ((1, 0), (0, 1), (1, 1), (1, -1)):
+        o = np.array(a) * CELL / 2
+        for q in (o, -o):
+            most = np.maximum(most, at(p + q) - (here + at(p + 2 * q)) / 2)
+    return np.clip(most - .008, 0, .05)
+
+
 def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), like: dict = {}) -> None:
     """w.data["squares"] gets `found`, on top of what it has: points (x, z, how high, along the courses, across them, what it is laid with,
     its colour), and triangles. `high`: the kerb, which a square beside a street is level with. An edge with nothing beside it as high comes down to the ground.
@@ -207,7 +219,7 @@ def lay(w, houses: list, found: list, tint, high: float, along=None, poured=(), 
             near[np.setdiff1d(rim, rim[a[b != mine]])] = 0
         apart_ = 1 / 7 if mine - len(houses) in poured else 1
         u, v = _beside(line, p) if line is not None else (p @ [co, si], p @ [-si, co] - off)
-        P.append(np.column_stack([p, .012 + (high + .025) * near * near * (3 - 2 * near), u * apart_, v * apart_, np.full(len(p), laid), np.tile(colour, (len(p), 1))]).astype(np.float32))
+        P.append(np.column_stack([p, .012 + np.maximum((high + .025) * near * near * (3 - 2 * near), _swell(w, p) if w.data.get("port") is not None else 0), u * apart_, v * apart_, np.full(len(p), laid), np.tile(colour, (len(p), 1))]).astype(np.float32))
         I.append(which.ravel().astype(np.uint32) + n)
         n += len(p)
     if P:
