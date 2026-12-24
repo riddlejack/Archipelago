@@ -16,6 +16,7 @@ const args = process.argv.slice(2), site = resolve(args[0] ?? ''), at = args.fla
 if (!args[0] || !(await stat(join(site, 'view.html')).catch(() => null))) { console.error('node site/tools/shaders.mjs SITE [--at LAT,LON ...]'); process.exit(1); }
 /** cities of different build and climate, a village, a cliff by the sea, a desert */
 const PLACES = ['40.7246,-73.9990', '48.8606,2.3376', '41.8895,-87.6262', '51.5136,-0.1310', '35.6595,139.7005', '31.6258,-7.9891', '-33.8688,151.2093', '-38.6657,143.1044', '47.5622,13.6493', '37.7596,-122.4269'];
+const VIEWS = [[1440, 810, 1], [1512, 861, 2], [1920, 969, 1], [1728, 992, 2], [1280, 713, 1.5]];
 const { chromium } = createRequire(process.env.PLAYWRIGHT_FROM ?? import.meta.url)('playwright');
 const url = args.includes('--url') ? args[args.indexOf('--url') + 1].replace(/\/$/, '') : null;
 const TYPE = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -34,7 +35,8 @@ if (process.env.KEPT) ({ program, places } = JSON.parse(await readFile(process.e
 const waiting = process.env.KEPT ? [] : [...(at.length ? at : PLACES)];
 // (two at a time: each keeps a core or two busy)
 await Promise.all([0, 1].map(async () => { for (let place; (place = waiting.shift());) {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 810 } }), t = Date.now();
+  // (every page of another size, so that no size of a window is taken for a part of a shader)
+  const [width, height, deviceScaleFactor] = VIEWS[waiting.length % VIEWS.length], page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor }), t = Date.now();
   await page.addInitScript(card);
   await page.goto(`${url ?? `http://127.0.0.1:${server.address().port}`}/?forehand=sent&at=${place}&name=X`, { waitUntil: 'commit' });
   let l = null;
@@ -48,6 +50,7 @@ await Promise.all([0, 1].map(async () => { for (let place; (place = waiting.shif
   if (!l) { console.error(`${place}: did not open`); process.exitCode = 1; continue; }
   program = l.program;
   const pipes = l.places[0].pipes.map((n) => { const [v, f, g, rest] = l.pipes[n]; return { texts: [l.texts[v], f < 0 ? '' : l.texts[f]], groups: g.map((k) => l.groups[k]), rest }; });
+  for (const [i, q] of pipes.entries()) q.first = i < l.places[0].first;
   places.push({ at: place.split(',').map(Number), pipes });
   console.log(`${place}: ${pipes.length} shaders in ${((Date.now() - t) / 1000).toFixed(0)} s`);
 } }));
@@ -63,16 +66,28 @@ for (const p of places) for (const q of p.pipes) q.as = q.kin.map((k) => forms.g
 const dir = join(site, 'shaders');
 await rm(dir, { recursive: true, force: true }); await mkdir(dir);
 const size = (q) => q.texts[0].length + q.texts[1].length, kb = (n) => `${Math.round(n / 1024)} KB`, key = (q) => JSON.stringify([q.as, q.groups, q.rest]), sum = (l) => l.reduce((a, q) => a + size(q), 0);
-// what most places have goes into every list, and first
-const often = new Map(), any = new Map();
-for (const p of places) for (const [k, q] of new Map(p.pipes.map((q) => [key(q), q]))) { often.set(k, (often.get(k) ?? 0) + 1); any.set(k, q); }
-for (const [i, p] of places.entries()) {
-  const list = { program, texts: [], groups: [], pipes: [], places: [{ at: p.at, pipes: [] }] }, seen = new Map();
-  const put = (k, v) => { const id = k + v; if (!seen.has(id)) { seen.set(id, list[k].length); list[k].push(v); } return seen.get(id); };
-  const all = new Map([...[...any].filter(([k]) => often.get(k) > places.length / 2), ...p.pipes.map((q) => [key(q), q])]);
-  for (const [, q] of [...all].sort((a, b) => often.get(b[0]) - often.get(a[0]) || size(b[1]) - size(a[1]))) { const [v, f] = q.as; list.places[0].pipes.push(list.pipes.push([put('texts', v), f ? put('texts', f) : -1, q.groups.map((g) => put('groups', g)), q.rest]) - 1); }
-  await writeFile(join(dir, `${i}.json`), JSON.stringify(list));
-  const else_ = new Set(places.flatMap((o) => (o === p ? [] : o.pipes.map(key)))), near = places.filter((o) => o !== p).map((o) => { const h = new Set(o.pipes.map(key)); return [sum(p.pipes.filter((q) => h.has(key(q)))), o.at]; }).sort((a, b) => b[0] - a[0])[0];
-  console.log(`${p.at}: ${kb(sum(p.pipes))}, some other place has ${kb(sum(p.pipes.filter((q) => else_.has(key(q)))))}${near ? `, ${near[1]} alone ${kb(near[0])}` : ''}`);
+// what most places have is a list of its own, begun before anybody knows where one is going; and first of all comes what the first picture has
+const often = new Map(), any = new Map(), first = new Map();
+for (const p of places) {
+  const own = new Map();
+  for (const q of p.pipes) { const k = key(q); own.set(k, own.get(k) || q.first); any.set(k, q); }
+  for (const [k, f] of own) { often.set(k, (often.get(k) ?? 0) + 1); first.set(k, (first.get(k) ?? 0) + f); }
 }
-await writeFile(join(dir, 'index.json'), JSON.stringify({ program, places: places.map((p, i) => ({ at: p.at, file: `${i}.json` })) }));
+const most = (k) => often.get(k) > places.length / 2, soon = (k) => first.get(k) * 2 >= often.get(k);
+const listed = (at, keys) => {
+  const list = { program, texts: [], groups: [], pipes: [], places: [{ at, first: keys.filter(soon).length, pipes: [] }] }, seen = new Map();
+  const put = (k, v) => { const id = k + v; if (!seen.has(id)) { seen.set(id, list[k].length); list[k].push(v); } return seen.get(id); };
+  for (const k of keys.sort((a, b) => soon(b) - soon(a) || often.get(b) - often.get(a) || size(any.get(b)) - size(any.get(a)))) {
+    const q = any.get(k), [v, f] = q.as;
+    list.places[0].pipes.push(list.pipes.push([put('texts', v), f ? put('texts', f) : -1, q.groups.map((g) => put('groups', g)), q.rest]) - 1);
+  }
+  return JSON.stringify(list);
+};
+await writeFile(join(dir, 'common.json'), listed([0, 0], [...any.keys()].filter(most)));
+for (const [i, p] of places.entries()) {
+  await writeFile(join(dir, `${i}.json`), listed(p.at, [...new Set(p.pipes.map(key))].filter((k) => !most(k))));
+  const else_ = new Set(places.flatMap((o) => (o === p ? [] : o.pipes.map(key)))), near = places.filter((o) => o !== p).map((o) => { const h = new Set(o.pipes.map(key)); return [sum(p.pipes.filter((q) => h.has(key(q)))), o.at]; }).sort((a, b) => b[0] - a[0])[0];
+  console.log(`${p.at}: ${kb(sum(p.pipes))}, ${kb(sum(p.pipes.filter((q) => q.first)))} for the first picture (${kb(sum(p.pipes.filter((q) => q.first && most(key(q)))))} of it common), some other place has ${kb(sum(p.pipes.filter((q) => else_.has(key(q)))))}${near ? `, ${near[1]} alone ${kb(near[0])}` : ''}`);
+}
+await writeFile(join(dir, 'index.json'), JSON.stringify({ program, common: 'common.json', places: places.map((p, i) => ({ at: p.at, file: `${i}.json` })) }));
+const all = [...any.keys()].filter(most); console.log(`common: ${kb(sum(all.map((k) => any.get(k))))}, ${kb(sum(all.filter(soon).map((k) => any.get(k))))} for the first picture`);

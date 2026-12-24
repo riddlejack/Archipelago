@@ -117,10 +117,11 @@ def test_a_great_tower_is_what_one_comes_for(world):
 def test_a_view_that_people_chose_goes_first(world):
     la, lo = world.frame.lat, world.frame.lon
     at = [float(k) for k in world.frame.latlon(30.0, -20.0)]
-    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6))
+    here = dict(name="Test Meadow", at=[la, lo], within=200, view=dict(at=at, bearing=200, tilt=6, clear=40))
     try:
         world.data["places"] = [here]
         V = views.find(world)
+        assert V[0]["clear"] == 40 and "clear" not in V[1]  # (the page keeps people so far off)
         assert V[0]["name"] == "Test Meadow" and V[0]["yaw"] == 200 and abs(V[0]["x"] - 30) < .1 and abs(V[0]["z"] + 20) < .1 and len(V) > 1
         world.data["places"] = [dict(here, within=200, at=[la + .003, lo])]  # a neighbour's is good to know of, but isn't where one asked to be
         V = views.find(world, many=9)

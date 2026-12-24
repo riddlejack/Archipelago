@@ -44,7 +44,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (from half a mile off patches of that one size are a rash of spots: there it is whole flanks and gullies that are green)
   const off = smoothstep(0.12, 0.6, foot).toVar();
   // (where little grows it keeps to the ledges, and leaves a steep face bare; and where much does the steepest are half bare, or a cliff is a green blanket without its steps)
-  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(by(0.6, 3.2))).sub(by(0, 0.15)).add(mid.g.sub(0.5).mul(by(0.7, 0.25)).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
+  const s = float(Math.min(d.much * 0.4 + 0.28, d.much * 1.3 - 0.27) - 0.12 * d.much).add(sits.mul(0.85 + 0.5 * d.much)).add(seam).add(field.r.sub(0.5).mul(by(0.6, 3.2))).add(by(0, 0.35)).add(mid.g.sub(0.5).mul(by(0.7, 0.25)).mul(off.mul(-0.75).add(1))).add(at(290, 0.47).b.sub(0.5).mul(0.55).mul(off)).toVar();
   // (in patches metres wide, as slope and shelter have it: smaller ones alone look like confetti)
   const soft = max(foot.mul(0.25), 0.03).min(0.2).toVar(), holds = smoothstep(-0.42, -0.24, stands.add(fray).add(step ? low.r.sub(0.5).mul(0.3).mul(step) : 0)).toVar(), there = (q: N) => smoothstep(float(0.5).sub(soft), float(0.5).add(soft), q).mul(holds), on = there(s.add(small(low.r, fine.g))).toVar();
   // it is a hand thick and hangs over the rock below: its edge has a lit top and a dark underside

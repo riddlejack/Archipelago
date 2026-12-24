@@ -11,7 +11,7 @@ import numpy as np
 from scipy import ndimage
 from shapely import box
 
-from . import floor as underfoot, flora, garden, library, surface, trees, water
+from . import floor as underfoot, flora, garden, library, suburb, surface, trees, water
 from .sources import ecoregions, natives
 from .sources.climate import months
 from .surface import ASPHALT, BED, COBBLE, DECK, FIELD, FOREST, GRASS, GRAVEL, PAVING, PITCH, ROCK, ROOFTOP, SAND, SCRUB, SNOW, SOIL, rasterize
@@ -671,6 +671,8 @@ def pack(w, out) -> dict:
         low[r[on] * n // fine, c[on] * n // fine] = 255
     if w.data.get("paved"):  # nor on a road or between kerbs, whatever the ground's coarser map says lies there: no stone, no tuft in the gutter
         low[surface.rasterize([(q, 1) for q in w.data["paved"]], w.grids[0]) > 0] = 255
+    if strips := suburb.strips(w):  # a town mows between kerb and sidewalk
+        low[(low <= 253) & (surface.rasterize([(q, 1) for q in strips], w.grids[0]) > 0)] = 254
     shown = [m["bushes"] for m in w.data.get("gone", {}).values() if m.get("bushes") is not None and len(m["bushes"])]
     if shown:  # bushes a photo shows stand where it shows them
         S, g = np.concatenate([np.column_stack([q, np.zeros((len(q), 5 - q.shape[1]))]) for q in shown]), w.grids[0]

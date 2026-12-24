@@ -494,6 +494,10 @@ def lay(w) -> None:
         if h.max() - near.max() > 2.5 and np.gradient(h).max() > .8:  # a wall a little way on
             near = h
         y = float(np.median(near[near > near.max() - .8]))
+        if b.road is None and not b.rail and b.length < 60 and (on := _onward(w, b, e)) is not None:  # a footbridge ends as high as the path it leads to, not as the terrace or the abutment past it
+            low = float(np.median(ground(*on.T)))
+            if low < y - 1.5:
+                return low, 0.0
         return y, float(d[np.argmax(h > y - .5)])
 
     for i, b in enumerate(B):
@@ -631,6 +635,7 @@ def lay(w) -> None:
         _over_the_street(b, need[i], thick[i])
     _beside(B)
     _once(B)
+    _grounded(w, B)
     from . import bascule, galata, greats, meets
     bascule.settle(w, B)
     for b in B:
@@ -809,6 +814,8 @@ def _scanned(w, scans, b) -> bool:
     h = np.interp(k, k[ok], h[ok]) if ok.sum() > 3 else calm
     h = ndimage.gaussian_filter1d(ndimage.median_filter(h, 5, mode="nearest"), 5 if b.length > 100 else 2.5, mode="nearest")
     h = _under_a_roof(h)
+    if b.road is None and not b.rail and np.median(h - b.low) > max(12, b.length):
+        return False  # a few steps of path, and a roof over them
     if np.abs(np.diff(h)).max() > .16 * STEP and np.quantile(np.abs(np.diff(h)), .9) > .11 * STEP:
         return False
     b.y = np.maximum(h, b.low - 3)
@@ -919,6 +926,42 @@ def _over_each_other(B) -> None:
             want = float(o.deck(shapely.LineString(o.c).project(q.centroid))) + 5 + depth(b) - float(b.deck(s))
             if want > 0:
                 b.y = b.y + want * np.exp(-((b.s - s) / max(want * 9, 12)) ** 2) * np.minimum(1, np.minimum(b.s, b.length - b.s) / 20 + (0 if all(b.ends) else .5))
+
+
+def _onward(w, b, e) -> np.ndarray | None:
+    """Points along the first metres of the path on the ground that goes on from this end, if the map has one."""
+    p = shapely.Point(*b.c[-e])
+    near = [(q.geom.distance(p), i, q.geom) for i, q in enumerate(w.data["near"].get("segment", [])) if q.geom.geom_type == "LineString" and q.geom.length > 4 and not surface.raised(q) and q.props.get("class") != "steps"]
+    far, _, g = min(near, default=(1e9, 0, None), key=lambda q: q[:2])
+    if far > 2.5:
+        return None
+    s = g.project(p)
+    at = [t for t in np.arange(s - 7, s + 7.5) if 0 <= t <= g.length and abs(t - s) > 1.5]
+    return np.array([g.interpolate(t).coords[0][:2] for t in at]) if at else None
+
+
+def _grounded(w, B) -> None:
+    """A piece of path that the map calls a bridge and that lies on the ground all the way, over no water and no road, is a path: such as was a gangway or
+    a deck before the bank under it was built out. The rest of the program finds it as a path then."""
+    def lies(b):  # (one that runs along the brink of a quay has the quay under it, and not the river beside it)
+        up = b.y - np.max([w.height(*(b.c + b.n * (b.half * v)[:, None]).T) for v in (-2, -1.2, 0, 1.2, 2)], 0)
+        if np.quantile(np.abs(up), .8) < 1.3 and np.median(np.abs(up)) < 1.15:
+            return True
+        # nor is it one if the laser met something there, but the ground does not fall away under its middle
+        return b.length < 12 and np.max(np.abs(up)) < 2.2 and np.max(up[1:-1]) < max(up[0], up[-1]) + .3 and np.median(up) < 1.4
+
+    streams = shapely.STRtree([f.geom for f in w.data["near"].get("water", []) if f.geom.geom_type in ("LineString", "MultiLineString")])
+    lain = [b for b in B if b.road is None and not b.rail and b.length < 40 and b.tags.get("wet", 0) < .2 and b.kind != "boardwalk" and not b.more.get("rest")
+            and not any(high > 3 for *_, high in _beneath(w, b, 0)) and not len(streams.query(b.outline, predicate="intersects")) and lies(b)]
+    if not lain:
+        return
+    gone = {id(b) for b in lain}
+    B[:] = [b for b in B if id(b) not in gone]
+    tree = shapely.STRtree([b.outline for b in lain])
+    for i, f in enumerate(w.data["near"].get("segment", [])):
+        if f.geom.geom_type == "LineString" and f.props.get("class") not in surface.CARRIAGE and on_bridge(f) and len(at := tree.query(f.geom, predicate="intersects")) and sum(f.geom.intersection(lain[k].outline).length for k in at) > .5 * f.geom.length:
+            w.data["near"]["segment"][i] = replace(f, props={**f.props, "road_flags": [q for q in f.props.get("road_flags") or [] if q.get("between") or "is_bridge" not in (q.get("values") or [])],
+                                                             "level_rules": [q for q in f.props.get("level_rules") or [] if q.get("between")]})
 
 
 def _met(w, b, e) -> bool:

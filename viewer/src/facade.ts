@@ -493,7 +493,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // where a warehouse's floor beams end, an iron plate on the pier holds the wall to them: a boss between two leaves
         const pb1 = bw.mul(max(f11.w, 1)), tieX = u.sub(floor(u.div(pb1).add(0.5)).mul(pb1)).mul(1.3).toVar(), tieY = p.y.sub(first).add(0.16).toVar(), tieAt = tieY.sub(floor(tieY.div(storey).add(0.5)).mul(storey)).mul(1.3).toVar();
         const tieR = min(length(vec2(tieX, tieAt)).div(0.11), min(length(vec2(abs(tieX).sub(0.17), tieAt).div(vec2(0.13, 0.085))), length(vec2(tieX, abs(tieAt).sub(0.10)).div(vec2(0.075, 0.08))))).toVar();
-        const tied = stood.mul(step(0.15, f10.y)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(1.12, 0.92, tieR).mul(tied).toVar();
+        const tied = stood.mul(step(0.1, f10.y)).mul(face1).mul(step(first.sub(0.5), p.y)).mul(step(p.y, first.add(floors.sub(0.5).mul(storey)))).mul(smoothstep(0.2, 0.06, du)).toVar(), tie = smoothstep(1.12, 0.92, tieR).mul(tied).toVar();
         col.assign(mix(col, mix(vec3(0.030, 0.029, 0.029), vec3(0.055, 0.036, 0.026), smoothstep(0.45, 0.62, texture(noiseTexture(), vec2(uu.div(0.5), p.y.div(0.7))).r)), tie));
         N0.assign(normalize(mix(N0, n.add(T.mul(tieX.mul(2.2))).add(vec3(0, 1, 0).mul(tieAt.mul(2.2))), tie))); ao.assign(mix(ao.mul(oneMinus(smoothstep(1.9, 1.0, tieR).mul(step(tieAt, 0)).mul(tied).mul(0.25))), float(1), tie)); // cast smooth, a little proud, its shade on the brick under it
         // a grille through the wall for the room's air conditioner
@@ -706,10 +706,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
           const zone = shopHigh;
           If(low.greaterThan(1.5).and(low.lessThan(2.5)), () => {
             // (a wall with no other door is all the garage's: for one car, or two side by side)
-            const alone = step(r2.x, -0.5), left = step(0.5, r2.x), room_ = mix(len.sub(bw), len, alone), at = mix(mix(bw.add(room_.mul(0.5)), room_.mul(0.5), left), len.mul(0.5), alone), hw = mix(min(room_.mul(0.42), 1.35).max(0.9), mix(min(len.mul(0.42), 1.3), min(len.mul(0.5).sub(0.35), 2.45), step(5.6, len)), alone);
+            const alone = step(r2.x, -0.5), left = step(0.5, r2.x), room_ = mix(len.sub(bw), len, alone), at = mix(mix(bw.add(room_.mul(0.5)), room_.mul(0.5), left), len.mul(0.5), alone), hw = mix(min(room_.mul(0.42), 1.35).max(0.9), mix(min(len.mul(0.42), 1.3), min(len.mul(0.5).sub(0.3), 2.45), step(4.6, len)), alone);
             const g0 = u.sub(at).toVar(), gq = g0.add(V.x.div(V.z).mul(0.28)).toVar(), yq = yg.add(V.y.div(V.z).mul(0.28)).toVar(), gh = min(zone.sub(0.45), 2.25);
             const hole2 = cover(g0, hw.negate(), hw, du).mul(cover(yg, float(-1), gh, dv)).toVar(), lid = cover(gq, hw.negate(), hw, du).mul(cover(yq, float(-1), gh, dv)), rib = max(line(fract(yq.div(0.52)).sub(0.5), 0.03, dv.div(0.52)), line(fract(gq.div(0.68).add(0.5)).sub(0.5), 0.025, du.div(0.68)).mul(0.6));
-            const tone = mix(mix(trimC, vec3(0.62, 0.60, 0.55), 0.4), accent.mul(1.4).add(0.02), step(mix(float(0.62), float(0.92), alone), h1(seed.add(41)))); // (a broad one is white or the wall's own pale colour)
+            const tone = mix(mix(trimC, vec3(0.62, 0.60, 0.55), 0.4), accent.mul(1.4).add(0.02), step(mix(float(0.62), float(0.97), alone), h1(seed.add(41)))); // (a broad one is white or the wall's own pale colour)
             const round = cover(g0, hw.negate().sub(0.13), hw.add(0.13), du).mul(cover(yg, float(-1), gh.add(0.15), dv));
             col.assign(mix(col, trimC, round));
             col.assign(mix(col, mix(trimC.mul(0.35), tone.mul(oneMinus(rib.mul(0.35).mul(near))), lid), hole2));

@@ -19,6 +19,7 @@ from scipy import ndimage
 from . import bridges, quays, surface
 
 LEAST = 1.2  # metres a step must drop to be a wall
+OUT = 6.0  # metres: how far out in the water, by the map, the survey may still have the wall of the bank
 RAIL = 2.4  # over which people are kept from falling
 REACH = 3  # cells over which a survey smears a wall
 PIECE = 14.0
@@ -373,13 +374,16 @@ def lay(w) -> None:
         w.ground[0] = np.where(walk, level + 1.35, w.ground[0]).astype(np.float32)
         _dry(w, walk)
         w.data["made_ground"] = {**(w.data.get("made_ground") or {}), 0: walk | (w.data.get("made_ground") or {}).get(0, False)}
-    if fine and level is not None and w.data.get("wet") and (out := w.data["wet"].get(0)) is not None and out.any():  # out in the stream the survey met bridges and barges, not walls
+    out = (w.data.get("wet") or {}).get(0)
+    if fine and level is not None and out is not None and out.any():  # out in the stream the survey met bridges and barges, not walls
         stream = ndimage.distance_transform_edt(out) * g.cell > 1.6
         if stream.any():
             low = float(np.percentile((survey - level)[stream], 30))  # as the survey has the water itself
             survey = np.where(stream & (survey - level > low + .7), level + low, survey).astype(np.float32)
     D, step = _surveyed(w, g, town, roofs, survey) if fine else _mapped(w, g, town)
     step &= ~_driven(w, g)
+    if fine and out is not None and out.any():  # a wall has land behind it: one that the survey shows well out in the stream is a barge, a pier's fender or the seam between two flights
+        step &= ndimage.distance_transform_edt(out) * g.cell < OUT
     if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
         dock = ndimage.binary_dilation(dock, iterations=max(round(3 / g.cell), 1))
         step &= ~dock
@@ -443,7 +447,7 @@ def lay(w) -> None:
             out[a:b] = ndimage.median_filter(out[a:b].astype(np.uint8), 9, mode="nearest") > 0
         k["good"] &= ~out
     if not city:
-        k["good"] &= ~_buries(w, g, k, survey)
+        k["good"] &= ~_kept_low(k, _buries(w, g, k, survey))
     k["top"] = np.where(k["under"], np.maximum(k["top"], g.sample(level, *k["p"].T) + 1.2), k["top"])  # no quay is built that the sea washes over
     if fine:
         lines = _outside(w, k)
@@ -590,6 +594,18 @@ def _buries(w, g, k: dict, survey: np.ndarray) -> np.ndarray:
     for a, b in zip(k["at"], k["at"][1:]):
         out[a:b] = ndimage.maximum_filter1d(ndimage.median_filter(out[a:b].astype(np.uint8), 5, mode="nearest"), 5, mode="nearest") > 0
     return out
+
+
+def _kept_low(k: dict, over: np.ndarray) -> np.ndarray:
+    """Such a stretch over the water is the harbour's wall all the same, and stays as high as the walk on it is elsewhere. Gives the stretches that are to go."""
+    over = over.copy()
+    for a, b in zip(k["at"], k["at"][1:]):
+        wet = k["under"][a:b]
+        rest = k["top"][a:b][wet & ~over[a:b]]
+        if (quay := over[a:b] & wet).any() and len(rest) > 12:
+            k["top"][a:b] = np.where(quay, np.minimum(k["top"][a:b], np.percentile(rest, 60)), k["top"][a:b])
+            over[a:b] &= ~quay
+    return over
 
 
 def _ground(k: dict, v: np.ndarray, x: np.ndarray, z: np.ndarray, now: np.ndarray, over: float) -> tuple[np.ndarray, np.ndarray]:

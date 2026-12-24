@@ -11,6 +11,7 @@ import shapely
 
 from . import kit as K
 from . import ornament as o
+from .arena import _tint
 from .buildings import BLANK, TRIM, triangles
 
 INK = "#1c2320"  # what the shader inlays by itself
@@ -113,9 +114,9 @@ def _vine(W: Wall, field, mid: float, w: float) -> None:
     inside = shapely.contains(half, P)
     X, Y, room = X[inside], Y[inside], shapely.distance(half.exterior, P[inside])
     rounds: list[tuple] = []
-    while len(rounds) < 21 and len(room):
+    while len(rounds) < (24 if w > 12 else 14) and len(room):
         i = int(np.argmax(np.minimum(room, .078 * w) + .002 * (Y - y0)))  # as large as there is room for, and from the top down
-        if room[i] < .017 * w:
+        if room[i] < .015 * w:
             break
         rounds.append((X[i], Y[i], min(room[i], .078 * w) * .98))
         room = np.minimum(room, np.hypot(X - X[i], Y - Y[i]) - rounds[-1][2])
@@ -136,30 +137,42 @@ def _vine(W: Wall, field, mid: float, w: float) -> None:
         o.pane(W.M, [W.put(mid + side * (c[0] + u - mid), c[1] + v, s) for u, v in pts], BLANK, W.put(mid, c[1], -1))
 
     kite = lambda k: [(0, 0), *((q * math.cos(t), q * math.sin(t)) for t, q in ((.4 * math.pi * k - .628, .52), (.4 * math.pi * k, 1), (.4 * math.pi * k + .628, .52)))]
+    def lily(c, turn: float, l: float, side, small: bool = False) -> None:
+        """A lily seen from the side: long petals spread from its foot, two dark leaves under them."""
+        for much, long_, wide, colour in ((-1.25, .55, .15, STEM), (1.25, .55, .15, STEM), *(((-.42, .8, .17, OCHRE), (.42, .8, .17, OCHRE)) if small else ((-.86, .84, .16, FLOWER), (.86, .84, .16, FLOWER), (-.42, .97, .17, FLOWER), (.42, .97, .17, FLOWER), (0, 1, .19, FLOWER)))):
+            u, v = np.array([math.cos(turn + much), math.sin(turn + much)]) * l, np.array([-math.sin(turn + much), math.cos(turn + much)]) * l
+            shape(c, [tuple(m * long_ * u + g * v) for m, g in ((0, 0), (.55, wide), (1, 0), (.55, -wide))], colour, side, .017)
+
     hand = []
+    x, y = mid, max((v for v in np.arange(y0, y1, .02 * w) if not field.contains(shapely.Point(mid, v))), default=y0)  # a bud stands over the point
+    if y1 - y > .04 * w:
+        lily(np.array([mid, y + .02 * w]), math.pi / 2, .62 * (y1 - y), 1)
     for i, (x, y, r) in enumerate(rounds):
         near = min(range(i), key=lambda j: math.hypot(x - rounds[j][0], y - rounds[j][1]) - rounds[j][2] - r, default=None)
         way = 1 if near is None else -hand[near]
         hand.append(way)
         start = -math.pi / 2 if near is None else math.atan2(rounds[near][1] - y, rounds[near][0] - x)
         big = r > .045 * w
-        t = np.linspace(0, 1, 15 if big else 10)
+        t = np.linspace(0, 1, (15 if big else 10) if w > 12 else 10 if big else 7)
         a, q = start + way * t * (1.12 if big else .95) * o.TAU, r * (1 - .70 * t ** 1.25)
         P_ = np.column_stack([x + q * np.cos(a), y + q * np.sin(a)])
         if near is not None:  # it leaves the older round's own stem, so that all is one plant
             u = rounds[near]
             P_ = np.vstack([[u[0] + (x - u[0]) * .80 * u[2] / math.hypot(x - u[0], y - u[1]), u[1] + (y - u[1]) * .80 * u[2] / math.hypot(x - u[0], y - u[1])], P_])
         for side in (-1, 1):
-            band(P_, max(.075 * r, .0055 * w), STEM, side)
+            band(P_, max(.115 * r, .0065 * w), STEM, side)
             n_ = len(a)
             for k, out, size, what in ((n_ - 1, 0, .24, 1), (n_ // 6, 1, .15, 1), (n_ // 3, -1, .15, 2), (n_ // 2, 1, .17, 1), (2 * n_ // 3, 1, .13, 2)) if big else ((n_ - 1, 0, .26, 1), (n_ // 3, 1, .19, 2)):
                 c = np.array([x + q[k] * math.cos(a[k]), y + q[k] * math.sin(a[k])]) + out * .20 * r * np.array([math.cos(a[k]), math.sin(a[k])]) * (1 if out > 0 or k > 2 else 0)
                 if out > 0 and not half.contains(shapely.Point(*c).buffer(size * r * .8)):
                     continue
-                for petal in range(5):
-                    shape(tuple(c), [(size * r * u, size * r * v) for u, v in kite(petal)], FLOWER if what == 1 else OCHRE, side)
+                if what == 2 and not big:
+                    for petal in range(5):
+                        shape(tuple(c), [(size * r * u, size * r * v) for u, v in kite(petal)], OCHRE, side)
+                    continue
+                lily(c, a[k] + (way * .5 * math.pi if not out else 0 if out > 0 else math.pi), 1.75 * size * r, side, what == 2)
             for k, out in ((n_ // 5 + 1, -1), (2 * n_ // 5, 1), (3 * n_ // 5, -1), (4 * n_ // 5, 1)) if big else ((n_ // 2, 1),):  # leaves, turned out from the stem and back along it
-                b, d = a[k] + way * .5 * math.pi - way * out * .8, .24 * r
+                b, d = a[k] + way * .5 * math.pi - way * out * .8, .34 * r
                 c = (x + q[k] * math.cos(a[k]), y + q[k] * math.sin(a[k]))
                 u, v = np.array([math.cos(b), math.sin(b)]), np.array([-math.sin(b), math.cos(b)])
                 shape(c, [tuple(m * d * u + g * d * v) for m, g in ((0, 0), (.45, .22), (1, 0), (.45, -.22))], STEM, side, .014)
@@ -183,6 +196,55 @@ def _screen(W: Wall, mid: float, foot: float, wide: float, tall: float, marble, 
 
 
 # ------------------------------------------------------------------------------------------------ the wall with a niche
+
+def _net(W: Wall, mid: float, half: float, rise: float, springs: float, deep: float, plan, body, trim) -> None:
+    """The half dome in a great arch: over its springing two staggered rows and more of folded kites that carry the walls' corners over into a round, and from there fans of
+    slabs, each row lapped over the next, up to the point of the arch."""
+    M, across, levels, folded = W.M, 16, 10, 6
+    fine = arch_line(half, rise, 2 * levels)
+    W.wear(trim)
+    for e in (-1, 1):  # the edge itself is one smooth rib
+        for (x0, y0), (x1, y1) in zip(fine, fine[1:]):
+            o.pane(M, [W.put(mid + e * x0, springs + y0, 0), W.put(mid + e * x1, springs + y1, 0), W.put(mid + e * x1, springs + y1, -.34), W.put(mid + e * x0, springs + y0, -.34)], BLANK, W.put(mid + e * x0 * 1.2, springs + y0 * 1.1 + 1, -.17))
+    foot = [(mid + x, -y * deep) for x, y in plan]
+    for (u0, s0), (u1, s1) in zip(foot, foot[1:]):  # and a moulding runs round where it springs
+        M.bar(W.put(u0, springs, s0), W.put(u1, springs, s1), .22, .26, K.BOX, BLANK)
+    way = np.r_[0, np.cumsum(np.hypot(*(np.diff(plan, axis=0) * (1, deep)).T))]
+
+    def at(i: float, j: int):
+        k, y = fine[2 * j][0] / half * 1.006, springs + fine[2 * j][1]
+        u = min(max(i / across, 0), 1)
+        x0, d0 = (float(np.interp(u * way[-1], way, plan[:, q])) for q in (0, 1))
+        t = min(j / 4, 1.0)
+        x, d = x0 / half * (1 - t) - math.cos(math.pi * u) * t, d0 * (1 - t) + math.sin(math.pi * u) * t
+        return np.array(W.put(mid + x * half * k, y, -.30 - d * (deep - .30) * k))
+    heart = np.array(W.put(mid, springs + .2 * rise, -.35 * deep))
+    lot = np.random.default_rng(5)
+    slab = lambda: W.wear((body[0], _tint(body[1], lot.uniform(.90, 1.05), lot.uniform(-.02, .05)), body[2]))
+    out = lambda q, much: q + (q - heart) / np.linalg.norm(q - heart) * much
+    face = lambda pts: o.pane(M, [tuple(map(float, v)) for v in pts], BLANK, tuple(2 * np.mean(pts, 0) - heart))
+    for j in range(folded + 1):  # kites, whose middles lie deeper than their edges
+        off = .5 * (j % 2)
+        for n in range(across + (0 if j % 2 else 1)):
+            i = n + off
+            low, high = at(i, max(j - 1, 0)), at(i, min(j + 1, folded))
+            l, r = at(i - .5, j), at(i + .5, j)
+            c = out(at(i, j), .12 * (1 - .5 * j / folded))
+            slab()
+            for a, b in ((low, l), (l, high), (high, r), (r, low)):
+                if np.linalg.norm(np.cross(a - c, b - c)) > 1e-4:
+                    face([a, b, c])
+    for j in range(folded, levels):  # fans
+        many = across if j < levels - 2 else across // 2
+        for n in range(-1 if j % 2 else 0, many):
+            e, f = (min(max(v * across / many, 0), across) for v in (n + .5 * (j % 2), n + 1 + .5 * (j % 2)))
+            if f - e < 1e-6:
+                continue
+            slab()
+            p, q, s, t = at(e, j), at(f, j), out(at(f, j + 1), .07), out(at(e, j + 1), .07)
+            face([p, q, s, t] if j < levels - 1 else [p, q, (s + t) / 2])
+            face([p, q, out(q, .07), out(p, .07)])
+
 
 def _iwan(M, p: dict) -> tuple[float, float]:
     a, b = p["from"], p["to"]
@@ -278,7 +340,9 @@ def _iwan(M, p: dict) -> tuple[float, float]:
     # the niche: half an octagon, and over it a vault of the same plan drawn together to the point of the arch
     plan = np.array([(-1, 0), (-1, .40), (-.55, 1), (.55, 1), (1, .40), (1, 0)]) * (half, 1)
     line = arch_line(half, rise, 12 if w > 8 else 8)
+    net = w > 12 and not p.get("open")  # a great vault is a net of small folded slabs, not one shell
     rows = [(1.0, sill), *((x / half, springs + y) for x, y in line)]
+    rows = rows[:2] if net else rows
     centre = W.put(mid, springs * .6, -.4 * deep)
     W.wear(body)
     if sill > .05:
@@ -292,7 +356,9 @@ def _iwan(M, p: dict) -> tuple[float, float]:
             q = [at(c, k0, y0), at(d, k0, y0), at(d, k1, y1), at(c, k1, y1)]
             q = q if k1 > 1e-6 else q[:3]
             o.pane(M, q, BLANK, (2 * np.mean(q, 0) - np.array(centre)).tolist())
-    if w > 8:  # ribs where the vault's sides meet, and a moulding where it springs
+    if net:
+        _net(W, mid, half, rise, springs, deep, plan, body, trim)
+    elif w > 8:  # ribs where the vault's sides meet, and a moulding where it springs
         W.wear(trim)
         for c in plan[1:-1]:
             pts = [W.put(mid + c[0] * k * .985, y, -c[1] * deep * k * .985) for k, y in rows[1:]]

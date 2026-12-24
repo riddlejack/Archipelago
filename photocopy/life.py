@@ -672,6 +672,8 @@ def choose(lat: float, lon: float, kind: str, month: int, sun: float, near: dict
     for s in SPECIES:
         if s.get("dusk") and sun > 10 or s["slot"] == "perch" and s["night"] != (sun < 0):  # by night the rest are asleep among the leaves
             continue
+        if s["form"] == "fox" and sun > 10 and near.get("town", 0) > .2:  # a town's foxes are out when its people are not
+            continue
         kin = "beast" if s["slot"] == "swim" else s["plan"]  # a dolphin is drawn with the birds and written down with the beasts
         met = recorded(s["name"], book[kin]) if s["name"] in LATIN else 0
         if met < most[kin] * SHY.get(s["form"], .004):  # a stray, or one from the far side of the mountains

@@ -457,6 +457,18 @@ def test_the_walks_of_two_pieces_of_one_wall_share_the_joint_at_a_bend():
     assert np.abs(embank._deck(Flat, a, np.full(2, 2.2))[0][:, -1] - two[:, 0]).max() > .5  # (as each would have it for itself)
 
 
+def test_no_wall_stands_out_in_the_stream_where_two_flights_of_the_survey_meet():
+    w = quay(2.0)
+    x, z = w.grids[0].centres()
+    met = np.where((z % 200 < 60) & (x < 14), -5.4, -3.3)  # as the survey drew its surface from bank to bank, and as one flight met the water
+    w.data["survey"] = np.where(abs(x) < 29, met, w.data["survey"]).astype(np.float32)
+    embank.lay(w)
+    assert w.data["embanked"]
+    for line, *_ in w.data["embanked"]:
+        assert np.all(abs(abs(line[:, 0]) - 30) < 3)
+    assert w.data["wet"][0][(abs(x) < 25)].all()  # and no land behind it
+
+
 def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():
     g = Grid(64, 128)
     x, z = g.centres()
@@ -469,3 +481,11 @@ def test_no_wall_lifts_the_ground_over_a_path_that_is_cut_into_a_cliff():
     assert not embank._buries(w, g, k, street).any()  # a street lies level behind its wall, though the map draws the path on the brink
     w.data["near"] = {}
     assert not embank._buries(w, g, k, cliff).any()
+
+
+def test_a_harbours_wall_goes_on_level_where_the_cliff_comes_down_to_its_walk():
+    top = np.where(np.arange(60) < 20, 6.0, 2.0)
+    k = dict(at=[0, 60, 90], top=np.concatenate([top, np.full(30, 7.0)]), under=np.arange(90) < 60)
+    over = (np.arange(90) < 20) | (np.arange(90) > 70)
+    gone = embank._kept_low(k, over)
+    assert not gone[:60].any() and np.all(k["top"][:60] == 2) and gone[71:].all()
