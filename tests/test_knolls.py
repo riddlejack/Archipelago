@@ -63,3 +63,18 @@ def test_a_lawn_ends_where_the_map_ends_it():
     k[np.kron(shapely.contains_xy(lawn, *w.grids[0].centres()), np.ones((2, 2), bool))] = surface.GRASS
     w.data["near"] = {"land_use": [Feature(shapely.box(-64, -64, 64, 64), {"id": "p", "class": "park"})]}
     assert np.array_equal(knolls.show(w, 0, k), k)
+
+
+def test_bushes_hold_on_in_a_green_countrys_cliff_but_not_in_its_spray_nor_in_a_desert():
+    from photocopy import cliffs
+    g = Grid(64, 128)
+    x, z = g.centres()
+    h = np.where(x > 40, 60 + (x - 40) * .1, np.clip((x + 10) * 1.2, 0, 60)).astype(np.float32)
+    face = (x > -10) & (x < 40)
+    green, bare = np.zeros((128, 128, 3), np.float32) + [.05, .09, .03], np.zeros((128, 128, 3), np.float32) + [.3, .25, .2]
+    def world(sat, lat):
+        return SimpleNamespace(grids=[g], ground=[h], frame=SimpleNamespace(lat=lat, lon=9.7), origin_elevation=0.,
+                               data={"cliff": {0: face}, "sea": {0: x < -10}, "sats": [sat], "classes": [np.where(face, surface.ROCK, surface.GRASS).astype(np.uint8)]})
+    out = cliffs.hung(world(green, 44.))
+    assert .03 < out[face].mean() < .3 and not out[~face].any() and not out[face & (h < 4)].any()
+    assert not cliffs.hung(world(bare, 36.)).any() and cliffs.hung(world(green, 68.)) is None
