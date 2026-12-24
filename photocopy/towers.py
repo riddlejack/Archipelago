@@ -199,8 +199,10 @@ def known(p: dict) -> str:
 def of_whom(p: dict) -> str:
     """d a dog, l a lion, r a rider, m a man in a coat, or "robed"."""
     t, said = p.get("tags") or {}, known(p)
+    if p.get("marble"):
+        return next((k for k, r in OF if k != "robed" and r.search(said)), "robed")
     if not said:
-        return "robed" if p.get("marble") or t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
+        return "robed" if t.get("religion") or p.get("class_") == "wayside_shrine" else "m"
     return next((k for k, r in OF if r.search(said)), "m")
 
 

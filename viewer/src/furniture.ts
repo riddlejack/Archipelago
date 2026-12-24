@@ -113,8 +113,6 @@ export class Furniture {
     yield;
     this.signs.lay();
     yield;
-    // who comes to look at something doesn't stop behind a lamppost: what the map does not have stays out of the middle of the first view
-    if (doc.views?.[0] && !doc.photos?.length) { const v = doc.views[0], a = v.yaw * Math.PI / 180; for (let d = 1.5; d < 17; d += 1) this.take(v.x + Math.sin(a) * d, v.z - Math.cos(a) * d, 0.3 + d * 0.24); }
     this.poles();
     yield;
     this.fill();
@@ -198,7 +196,7 @@ export class Furniture {
     return false;
   }
   /** Right before the eyes of somebody standing where the world opens: nothing made up goes there. */
-  private before(x: number, z: number): boolean {
+  before(x: number, z: number): boolean {
     for (const v of this.doc.views ?? []) {
       const u = x - v.x, w = z - v.z, d = Math.hypot(u, w), a = (v.yaw * Math.PI) / 180, ahead = (u * Math.sin(a) - w * Math.cos(a)) / d;
       if (d < 1.2 || (d < 16 && ahead > (d < 6 ? 0.5 : 0.78))) return true;

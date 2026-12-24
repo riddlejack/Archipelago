@@ -487,7 +487,7 @@ def things(w, raw) -> list[Thing]:
     pools = shapely.unary_union([q.poly for q in out if q.what == "fountain" and q.poly.area > 6])
     marble = ((getattr(w, "place", None) or {}).get("cc") or "") in ("IT", "VA", "GR", "SM")
     for q in out:  # nobody in a coat of bronze stands in a basin, nor nameless on a square of Italy: those are gods and saints, of marble
-        if q.what == "statue" and not towers.known(q.props) and (marble or not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid)):
+        if q.what == "statue" and (not pools.is_empty and pools.buffer(.5).contains(q.poly.centroid) or marble and not towers.known(q.props)):
             q.props["marble"] = True
     _spouts(w, out)
     _one_line(w, out)
