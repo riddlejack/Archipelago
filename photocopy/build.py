@@ -771,7 +771,7 @@ def _trees(w: World):
     def add(T, k):
         out.append(np.column_stack([T[:, :4], k, T[:, 4] if T.shape[1] > 4 else np.zeros(len(T))]).astype(np.float32))
 
-    planted = kerbside.planted(w.place.get("cc"), w.frame.lat, w.frame.lon, fl["town"])
+    planted = kerbside.planted(w.place.get("cc"), w.frame.lat, w.frame.lon, fl["town"], w.origin_elevation or 0)
     fl["town"] = (fl["town"] + planted) / 2  # squares and gardens have both what is planted and what comes by itself
     # ground that running water feeds: not far from it, less so for a stream than a river, and not far above it
     wets, shore = [], None  # shore: the low ground of the near ring that high water reaches, where willow scrub stands
@@ -1119,6 +1119,9 @@ def _tops(w: World):
                 roof = solid.roofs(np.asarray(mesh["position"], float), np.asarray(mesh["index"]).reshape(-1, 3), g)  # a tower on a house is no wider than it is
                 flat = np.where(np.isfinite(roof), np.minimum(roof, tops[lab]), tops[lab])
                 w.top[r] = np.where(lab > 0, np.maximum(w.top[r], flat), w.top[r])
+        from . import things
+        if (told := things.shell(w)) is not None:  # nobody finds the best view from inside a tower that was told in parts
+            w.top[r] = np.fmax(w.top[r], solid.roofs(*told, g)).astype(np.float32)
         if s is None and w.data.get("bridges"):
             x, z = g.centres()
             deck = bridges.deck_height(w, x, z)

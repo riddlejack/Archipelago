@@ -4,7 +4,7 @@ Give it a photo. It works out where the camera stood and which way it faced, bui
 
 ![Left, Ansel Adams' photograph of the Tetons and the Snake River. Right, the same place from the same spot, built by Photocopy. The ridges, the terrace and the river run on across the line between them.](docs/photocopy/pictures/adams-1942.jpg)
 
-*Left: Ansel Adams, "The Tetons and the Snake River", 1942 (public domain). Right: what `make` built from it and a rough guess at the place. It found his spot, his lens and his tilt by itself, cut the woods back to their height in 1942, and planted again some 1,700 trees that are gone today.*
+*Left: Ansel Adams, "The Tetons and the Snake River", 1942 (public domain). Right: what `make` built from it and a rough guess at the place. It found his spot, his lens and his tilt by itself, laid the river back where it ran in 1942, cut the woods back to their height then, and set some 22,000 trees and 12,000 bushes where his photo shows them and none stand today. The shapes are measured or read from the photo; the colors are our own, for his are black and white.*
 
 No photo? A latitude and longitude is enough for your block or your town. A folder of photos becomes a globe, with every picture hanging over the spot it was taken.
 

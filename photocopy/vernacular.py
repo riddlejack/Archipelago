@@ -198,6 +198,7 @@ class Local:
     plot: float  # metres of street to a house where the map drew a row as one; 0 leaves outlines alone
     most: float  # storeys; a house measured from space as higher than this was not seen well
     tall: tuple = ()  # homes over 27 m; empty for what the wider region builds
+    work: tuple = ()  # shops and offices up to that height; empty for those of any town in the wider region
 
     def holds(self, cc: str, lat: float, lon: float) -> bool:
         return (not self.cc or cc in self.cc.split()) and (not self.boxes or any(s <= lat <= n and w <= lon <= e for s, n, w, e in self.boxes))
@@ -208,9 +209,9 @@ def _mix(text: str) -> tuple:
     return tuple((n.rsplit(" ", 1)[0].strip(), float(n.rsplit(" ", 1)[1])) for n in text.split(";")) if text else ()
 
 
-def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0, tall=""):
+def L(name, cc, boxes, low, high="", lone="", half=0.0, plot=0.0, most=3.0, tall="", work=""):
     low = _mix(low)
-    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most, _mix(tall))
+    return Local(name, cc, boxes if not boxes or isinstance(boxes[0], tuple) else (boxes,), low, _mix(high) or low, _mix(lone) or low, half, plot, most, _mix(tall), _mix(work))
 
 
 LOCALS = (
@@ -352,7 +353,7 @@ LOCALS = (
     # (seven of ten new houses between Texas and Louisiana are faced with brick, nine of ten in the desert with stucco: Census, Characteristics of New Housing)
     L("Texas and Oklahoma", "US", ((25.8, 36.6, -100.5, -95.0), (36.6, 37.0, -100.0, -94.6)), "texas brick 7; us house 1.5; ranch stucco .5", "rowhouse brick 2; postwar brick 2; modern infill 1", "us house 2; texas brick 1", 0, 0, 4),
     L("the desert cities", "US", ((31.3, 35.2, -115.0, -109.1), (35.0, 37.0, -115.9, -114.0)), "ranch stucco 9; adobe 1", "modern infill 2; postwar brick 1", "ranch stucco 3; us house 1", 0, 0, 4),
-    L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4),
+    L("the adobe towns of New Mexico", "US", (31.3, 37.0, -109.1, -103.6), "adobe 5; ranch stucco 1", "adobe 1", "adobe 1", 0, 0, 4, work="adobe 5; ranch stucco 1"),
     L("Chicago and the lakes", "US", (41.0, 47.0, -93.5, -82.4), "us house 3; prairie brick 4; new england house 1", "rowhouse brick 3; tenement 1; prewar apartments 1", "us house 1", 0.4, 0, 4),
     L("the towns between the Appalachians and the Lakes", "US", ((38.4, 40.4, -82.4, -73.4), (40.4, 41.0, -82.4, -74.3), (41.0, 45.1, -82.4, -73.4)), "us house 5; new england house 2; prairie brick 1.5; rowhouse brick .6", "rowhouse brick 4; tenement 1; postwar brick 1", "us house 1", .3, 0, 4),
     L("the Midwest", "US", (36.6, 49.1, -104.0, -82.4), "us house 5; craftsman bungalow 2; prairie brick 1.5", "rowhouse brick 3; postwar brick 1; modern infill 1", "us house 1", .3, 0, 4),
@@ -419,11 +420,14 @@ class Counted:
         self.wall, self.roof, self.floors, self.shape = ({k: ask(t, k) for k in ("house", "flats")} for t in ("wall", "roof", "floors", "roof_shape"))
         # colours only as told: a mapper's word for one is too rough to paint a street with, that of somebody who compared is not
         self.colours = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.wall_colour")) and f.how == "told"}
+        self.covers = {k: f.shares for k in ("house", "flats") if (f := fact(f"{k}.roof_colour")) and f.how == "told"}
 
         self.roofs = any(getattr(t[k], "how", "") == "told" for t in (self.roof, self.shape) for k in t)
 
     def painted(self, f: fa.Family, kind: str, seed: int) -> fa.Family:
-        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all."""
+        """A house in one of the colours somebody saw here, if it is of a kind that is painted at all, and under a roof of one."""
+        if (roof := self.covers.get(kind) or self.covers.get("house")) and not f.thatch:
+            f = replace(f, roof=(almanac.SWATCH[fa.pick(tuple(roof.items()), float(np.random.default_rng(seed + 37).random()))],))
         mix = self.colours.get(kind) or self.colours.get("house")
         if not mix or f.skin not in (STUCCO, CONCRETE, CLAPBOARD):
             return f
@@ -499,16 +503,19 @@ def _toward(mix: tuple, of, shares: dict, sure: float, most: float) -> tuple:
     return tuple((n, w if new(n) else w * (1 - t + t * shares.get(k := of(fa.FAMILIES[n]), 0) / known / (have[k] / total))) for n, w in mix)
 
 
-def told(home: Local | None, fact) -> Local | None:
-    """A region whose houses somebody has looked at and named: the facts house.family and flats.family, shares by the name of a family,
-    and house.plot, how many metres of street a house has where the map draws a row as one."""
+def told(home: Local | None, fact, where: str | None = None) -> Local | None:
+    """A region whose houses somebody has looked at and named: the facts house.family, flats.family and work.family (shops and offices), shares by
+    the name of a family, and house.plot, how many metres of street a house has where the map draws a row as one. `where` is the wider region
+    (facades.py), whose houses stay where only its shops were looked at."""
     if (f := fact("house.plot")) and home:
         home = replace(home, plot=float(f.value))
-    low, high = (tuple(f.shares.items()) if (f := fact(f"{k}.family")) else None for k in ("house", "flats"))
+    low, high, work = (tuple(f.shares.items()) if (f := fact(f"{k}.family")) else None for k in ("house", "flats", "work"))
+    if work and not home and not low and not high and where in fa.MIX:
+        home = Local("here", "", (), fa.MIX[where], fa.MIX.get(where + "+", fa.MIX[where]), fa.MIX[where], 0.0, 0.0, 6)
     if not low and not high:
-        return home
+        return replace(home, work=work) if work and home else home
     home = home or Local("here", "", (), low or high, high or low, low or high, 0.0, float(f.value) if f else 0.0, 6)
-    return replace(home, low=low or home.low, high=high or low or home.high, lone=low or home.lone, most=max(home.most, 6) if low else home.most)
+    return replace(home, work=work or home.work, low=low or home.low, high=high or low or home.high, lone=low or home.lone, most=max(home.most, 6) if low else home.most)
 
 
 def counted(home: Local, c: Counted) -> Local:
