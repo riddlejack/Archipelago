@@ -136,3 +136,23 @@ def test_an_abbey_of_unknown_age_is_plain():
     assert S.old and S.lantern and S.helm > S.lantern[2] + 1.9 * S.lantern[1], "a tower over the crossing under a steep roof"
     P = np.array(gothic.raise_(S, False).P)
     assert np.isfinite(P).all() and P[:, 1].max() < S.helm + 6, "and no spire that nobody saw"
+
+
+def test_a_tower_drawn_once_more_by_itself_does_not_stand_inside_the_cathedral(monkeypatch):
+    from photocopy import skyline
+    p, g, parts = plan(spires=True)
+    S = gothic.read(p, g, parts, 5.0, dict(front="spire", rose=0))
+    monkeypatch.setattr(gothic, "find", lambda w, q, *_: S if q["id"] == "dom" else None)
+
+    class W:
+        data, place = {"near": {}}, {"cc": "DE"}
+
+        def note(self, *a):
+            pass
+
+        def height(self, x, z, *_):
+            return np.zeros_like(np.asarray(x, float))
+    house = shapely.box(100, 0, 110, 10)
+    found = [({"id": "north", "height": 130.0}, shapely.box(-56, 9, -46, 19), True), ({**p, "id": "dom", "parts": parts}, g, True), ({"id": "house", "height": 9.0}, house, True)]
+    out, _ = skyline.sort(W(), found, {})
+    assert [q["id"] for q, *_ in out] == ["dom", "house"]
