@@ -275,3 +275,15 @@ def test_streets_are_planted_with_what_lives_there():
     assert "olive" not in street(34.555, 69.21, 1800) and "olive" not in street(39.93, 32.86, 900) and "olive" in street(41.12, 16.87, 10)
     assert "jacaranda" in street(9.03, 38.74, 2350) and "mango" not in street(9.03, 38.74, 2350) and "mango" in street(6.5, 3.4, 10)
     assert "London plane" not in street(55.03, 82.92, 150) and "date palm" in street(31.63, -7.98, 460)
+
+
+def test_nothing_roots_at_the_foot_of_a_quay():
+    from types import SimpleNamespace
+    import shapely
+    from photocopy import plants
+    canal = dict(poly=shapely.box(-10, -300, 10, 300))
+    w = lambda **k: SimpleNamespace(data=k, grids=[SimpleNamespace(half=256.0, cx=0.0, cz=0.0)])
+    side = lambda x: (np.array([[x, -300.0], [x, 300.0]]), None, None)
+    assert plants._quayed(w(), [canal]) == 0
+    assert plants._quayed(w(embanked=[side(-10), side(10)]), [canal]) > .95
+    assert .4 < plants._quayed(w(embanked=[side(-10)]), [canal]) < .55

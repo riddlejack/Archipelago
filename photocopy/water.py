@@ -1640,7 +1640,7 @@ def _wakes(stones: list, u: np.ndarray, cell: float) -> np.ndarray:
             continue
         e, far = v / speed, 7 * wide + 3
         n = int(far / cell) + 2
-        sl = (slice(max(int(y) - n, 0), int(y) + n + 1), slice(max(int(x) - n, 0), int(x) + n + 1))
+        sl = tuple(slice(max(int(q) - n, 0), min(int(q) + n + 1, m)) for q, m in zip((y, x), out.shape))
         yy, xx = np.mgrid[sl]
         dx, dz = (xx - x) * cell, (yy - y) * cell
         down, side = dx * e[0] + dz * e[1], np.abs(dx * e[1] - dz * e[0])

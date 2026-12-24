@@ -378,7 +378,7 @@ export class Layout {
       if (f.surround) this.put('moulding', u, head, 0, wide + 0.3, 0.2, deep, f.trim, stone, 110);
       if (grand) for (const e of [-1, 1]) this.put('bracket', u + e * (dw + 0.13), head - 0.36, 0, 0.13, 0.38, 0.34, f.trim, stone, 70);
     }
-    if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, dh + 0.6, 0.07, f.trim, stone, 60);
+    if (f.surround >= 2 && this.house(40) < 0.6) for (const e of [-1, 1]) this.put('ledge', u + e * (dw + 0.09), sill, 0, 0.17, Math.min(dh + 0.6, w.first - sill - 0.04), 0.07, f.trim, stone, 60);
     if (this.house(41) < (!this.cc || CARRIAGE.has(this.cc) ? 0.62 : 0.14)) {
       const two = this.house(42) < 0.35, y = sill + 1.75;
       for (const e of two ? [-1, 1] : [this.house(43) < 0.5 ? -1 : 1]) {

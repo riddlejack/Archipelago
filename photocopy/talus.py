@@ -85,9 +85,31 @@ def lay(w, r: int, k: np.ndarray, green: np.ndarray | None) -> np.ndarray:
     m = min(len(want), len(k))
     full[:m, :m] = want[:m, :m] > 0
     out = np.where(full & np.isin(k, (surface.SOIL, surface.GRASS, surface.SCRUB, surface.FOREST)), surface.GRAVEL, k).astype(k.dtype)
+    if r == 1 and (flat := _at_walls(w, g, out)) is not None:
+        out = np.where(flat, surface.GRAVEL, out).astype(k.dtype)
     w.data.setdefault("talus", {})[r] = out != k
     w.note("fallen rock", "inferred", "", "where it lies follows from the slopes under each cliff; the blocks themselves are invented")
     return out
+
+
+def _at_walls(w, g, k: np.ndarray) -> np.ndarray | None:
+    """In layered land the squares along a wall's brink and foot are steep on the whole, and so are taken for rock; but the finer sheet knows that most of such a square is the slope over the wall
+    or under it, with the same rubble on it as the rest. Left as rock it is a pale empty hem round every wall."""
+    a = w.data.get("sheet")
+    if not w.data.get("column") or a is None or k.shape != (g.n, g.n):
+        return None
+    q = a["grid"]
+    f, at = round(g.cell / q.cell), [((c - q.half) - (o - g.half)) / g.cell for c, o in ((q.cz, g.cz), (q.cx, g.cx))]
+    if f < 2 or q.n % f or any(abs(v - round(v)) > .05 for v in at):
+        return None
+    lean = np.hypot(*np.gradient(ndimage.gaussian_filter(a["ground"], .7), q.cell))
+    steep = (lean > .95).reshape(q.n // f, f, q.n // f, f).mean((1, 3))
+    i, j = (round(v) for v in at)
+    out = np.zeros(k.shape, bool)
+    i0, j0, i1, j1 = max(i, 0), max(j, 0), min(i + len(steep), g.n), min(j + len(steep), g.n)
+    by = (steep < .4) & (ndimage.maximum_filter(steep, 7) > .3)  # (level bare rock out on a plateau is what it was)
+    out[i0:i1, j0:j1] = by[i0 - i:i1 - i, j0 - j:j1 - j]
+    return out & (k == surface.ROCK)
 
 
 def paint(w, r: int, c: np.ndarray, k: np.ndarray) -> np.ndarray:

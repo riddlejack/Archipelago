@@ -340,12 +340,20 @@ export class Clouds {
       // slide each picture along the cloud floor to where the wind has taken it
       const y = clamp(d.y, 0, 1).toVar(), flat = normalize(vec2(d.x, d.z).add(vec2(1e-6, 0))).mul(sqrt(oneMinus(y.mul(y)))).toVar();
       const far = reach(y, this.floor.add(this.tall.mul(0.28))).toVar(), p = flat.mul(far).toVar();
-      const look = (m: Picture) => texture(m.to.texture, place(normalize(vec3(p.x.add(m.drift.x), y.mul(far).sub(dot(p, m.drift).div(EARTH)), p.y.add(m.drift.y))))).level(0);
+      const look = (m: Picture, p1: N = p) => texture(m.to.texture, place(normalize(vec3(p1.x.add(m.drift.x), y.mul(far).sub(dot(p1, m.drift).div(EARTH)), p1.y.add(m.drift.y))))).level(0);
+      // From high up one looks down on the horizon, and the picture ends at eye level: its last row, drawn out to the hills, would stand there as a row of
+      // pale towers. So far off no cloud is told from the next, and what is seen is what there is round about.
+      const under = smoothstep(0.003, -0.001, d.y).toVar(), across = vec2(p.y.negate(), p.x).toVar();
       const sum = vec4(0).toVar(), q = vec4(0).toVar(), [f0, f1] = this.fine, [q0, q1] = this.quick;
       // most of the time one picture is all there is to look at
       If(f0.stale.add(f1.stale).greaterThan(0), () => { q.assign(mix(look(q0), look(q1), this.quickTurn)); });
       for (const [m, share] of [[f0, oneMinus(this.turn)], [f1, this.turn]] as [Picture, N][]) If(share.greaterThan(0), () => {
-        const c = look(m).toVar(), own = oneMinus(c.a);
+        const c = look(m).toVar();
+        If(under.greaterThan(0), () => {
+          const round = [-0.16, -0.1, -0.055, -0.02, 0.02, 0.055, 0.1, 0.16].map((k) => look(m, p.add(across.mul(k)))).reduce((a: N, b: N) => a.add(b));
+          c.assign(mix(c, round.div(8), under));
+        });
+        const own = oneMinus(c.a);
         // where the sun has moved on, the shape stays and only the light on it is taken from the small picture
         const lit = q.rg.add(c.rg.div(max(own, 0.004)).mul(0.03)).div(oneMinus(q.a).add(0.03)).mul(own);
         sum.addAssign(vec4(mix(c.rg, lit, m.stale), c.ba).mul(share));
