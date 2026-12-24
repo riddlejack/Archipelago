@@ -166,7 +166,7 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
       if (stone === TAR && !all && walls[0].filter((v, i) => v || walls[1][i]).length < 0.4 * n) continue; // a drive or a yard, better left to the ground
       const u = q.seed, tint = stone === TAR ? [0.128, 0.126, 0.124] : stone === SETTS && h.sett ? h.sett : dyed(stone, h.tint[Math.floor(u * 97) % h.tint.length]);
       // (a tarred lane ends where a paved one passes: that lies on top)
-      const high = (stone === TAR ? 0.024 : 0.044) + (k % 5) * 0.004;
+      const high = stone === TAR ? 0.013 + (k % 5) * 0.0022 : 0.026 + (k % 5) * 0.004; // (below 0.05, which tells a lane from a pavement in `joints` and in the viewer)
       for (let a = 0; a < n;) {
         if (!good[a]) { a++; continue; }
         let b = a;
