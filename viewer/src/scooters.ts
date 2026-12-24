@@ -146,7 +146,7 @@ export class Rows {
     const p: At = { x: 0, z: 0, dx: 0, dz: 0 }, bustle = (this.roads.doc.folk?.crush ?? []).filter((c) => c.bare);
     const elsewhere = (x: number, z: number, r: Road): boolean => { const o = this.roads.beside(x, z, 9); return !!o && o.road !== r && o.d < o.road.w / 2 + 0.5; };
     for (const r of this.roads.roads) {
-      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'service', 'unknown'].includes(r.c) || r.line.len < 14) continue;
+      if (!['residential', 'living_street', 'unclassified', 'tertiary', 'secondary', 'primary', 'service', 'unknown'].includes(r.c) || r.line.len < 14) continue;
       const [s0, s1] = span(r), lane = r.lanes[0].length + r.lanes[1].length;
       for (const side of [0, 1] as const) {
         if (r.bays[side]) continue;
