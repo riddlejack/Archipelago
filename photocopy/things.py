@@ -1067,7 +1067,7 @@ def floors(w) -> None:
             x, z = _spot(w, t)
             if not g.contains(x, z, 60):
                 continue
-            M = moved(make(check(t["parts"])), float(t.get("turn", 0)), (x, _base(w, x, z), z))
+            M = moved(make([{**p, "smooth": 1} if p["is"] == "skin" else p for p in check(t["parts"])]), float(t.get("turn", 0)), (x, _base(w, x, z), z))  # (a sheet in its own few large faces: in small ones a walk is no broader than a sill)
         except (No, KeyError, TypeError, ValueError):
             continue  # `stand` says what is wrong with it
         for p in t["parts"]:
