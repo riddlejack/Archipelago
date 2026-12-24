@@ -260,6 +260,20 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const where1 = texture(noiseTexture(), whole.div(vec2(23, 17)).add(seed.mul(3))).level(0).r, where2 = texture(noiseTexture(), whole.div(vec2(5.3, 7.9)).add(seed.mul(5))).level(0).g;
         const mended = smoothstep(0.60, 0.63, where1.mul(0.6).add(where2.mul(0.4))), blot = texture(noiseTexture(), vec2(u.div(7.1).add(seed), p.y.div(4.3))).b;
         col.mulAssign(mix(vec3(1), mix(vec3(0.86, 0.85, 0.84), vec3(1.10, 1.07, 1.04), mended).mul(blot.mul(0.34).add(0.83)), old.mul(0.8)));
+        // old brick up close is never one red. Some bricks lay next to the fire and are nearly black, some were hardly baked; soot stays where no rain comes, under the eaves above all;
+        // and white crusts sit on single bricks in clouds: salt that came out of the wall, or the last of a paint that somebody once gave the ground floor
+        If(clay.mul(old).greaterThan(0.05), () => {
+          const bed1 = floor(p.y.div(0.075)), one1 = h2(floor(u.div(0.215).add(mod(bed1, 2).mul(0.5))), bed1.add(seed.mul(53))).toVar(), apart1 = smoothstep(0.24, 0.10, max(du, dv)).toVar();
+          const fire1 = mix(float(0.97), mix(mix(float(1), float(0.50), step(one1, 0.07)), float(1.30), step(0.94, one1)), apart1);
+          const black1 = texture(noiseTexture(), vec2(u.div(6.1).add(seed.mul(7)), p.y.div(38))).g.toVar(), high1 = f8.y.sub(p.y).toVar();
+          const soot1 = max(smoothstep(float(0.8).add(black1.mul(4.5)), 0.0, high1), smoothstep(0.52, 0.80, black1.mul(0.55).add(where2.mul(0.45))).mul(0.85).mul(oneMinus(smoothstep(32, 60, f8.y.sub(f8.x)).mul(0.65))) /* (a tower is washed by every rain) */).toVar();
+          const once1 = step(h1(seed.add(61)), 0.45).mul(smoothstep(4.6, 3.4, y.add(where2.mul(2).sub(1)))).mul(where1.mul(0.5).add(0.22)), salt1 = smoothstep(0.55, 0.78, where2.mul(0.6).add(blot.mul(0.4))).mul(0.22).toVar();
+          const share1 = max(once1, salt1).mul(oneMinus(soot1.mul(0.6))).toVar(), speck1 = texture(noiseTexture(), vec2(u.div(0.43).add(seed), p.y.div(0.31))).r;
+          const crust1 = mix(share1.mul(share1), smoothstep(oneMinus(share1).sub(0.09), oneMinus(share1).add(0.09), h1(one1.mul(971)).mul(0.62).add(speck1.mul(0.38))), apart1).toVar();
+          const by1 = clay.mul(old).toVar();
+          col.mulAssign(mix(vec3(1), vec3(fire1).mul(mix(vec3(1), vec3(0.50, 0.47, 0.46), soot1)), by1));
+          col.assign(mix(col, vec3(0.50, 0.45, 0.40).mul(speck1.mul(0.5).add(0.75)), crust1.mul(by1).mul(0.42)));
+        });
         col.mulAssign(mix(float(1), smoothstep(0.022, 0.03, rib1).mul(0.16).add(0.86).mul(line(fract(u.div(3)).sub(0.5).mul(3), 0.006, du).mul(-0.25).add(1)), sheet1.mul(ribbed1)));
         // limewash by the sea: bleached here, damp there, gone over in patches with a bucket that never quite matched, and flaked down to gray render low on the wall
         const washed = step(abs(f0.w.sub(18)), 0.5).mul(smoothstep(0.14, 0.30, rec(12).x)).toVar();
