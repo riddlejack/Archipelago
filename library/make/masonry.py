@@ -565,7 +565,7 @@ def ashlar(s: Slab, size: str):
     face, own = w.faces(["medieval_blocks_03"], most=1)
     d = w.chipped(.45, .014, .004)
     h = face * step(0, .012, d) + w.lean() + w.of(s.rng.normal(0, .002, len(w.box))) + arris(d, .008)
-    col = tinted(w, usual * own ** .7, .15, .10)
+    col = evened(tinted(w, usual * own ** .7, .15, .10), w, .42)
     return w.pointed(h, col, d, .007, c(.47, .41, .32), gone=.10), w
 
 
@@ -677,6 +677,13 @@ def calm(col, wide: int):
     high, odd = np.quantile(light, .85), np.quantile(much, .85)
     k = k - np.maximum(light - high, 0)[..., None] * .85 - tint * (.85 * np.maximum(1 - odd / np.maximum(much, 1e-6), 0))[..., None]
     return np.exp(k)
+
+
+def evened(col, w: "Wall", keep: float):
+    """Blocks of one quarry: how far each lies from the usual tone cut to `keep`, its own grain left as it is. A wall is long, the square is not, and what stands out in it comes round every few steps."""
+    own = np.log(np.maximum(col, .004))
+    of = np.stack([w.of(np.array([np.median(own[..., i][w.who == k]) if (w.who == k).any() else 0.0 for k in range(len(w.box))])) for i in range(3)], -1)
+    return np.exp(own - (of - np.median(of, (0, 1))) * (1 - keep))
 
 
 def clay(s: Slab, usual, dark, pale):
