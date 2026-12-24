@@ -92,7 +92,7 @@ def scoured(n, x, y, z) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     under = np.exp(-(1 - f) * 3.1 / .55) * np.clip(above / .7, 0, 1)
     scoop = np.clip(n[2](x / 2.7, y / 1.9, z / 2.7) - .12, 0, 1) * 1.15
     out = out - .22 * under * above - scoop
-    return out, np.clip(.62 * under + .55 * scoop, 0, .8), 1 + .26 * (own(k, 3.7) - .5)
+    return out, np.clip(.62 * under + .55 * scoop, 0, .8), 1 + .62 * (own(k, 3.7) - .5)
 
 
 def tiles(w, rock, tint, room, worn=False) -> list:
@@ -129,10 +129,10 @@ def tiles(w, rock, tint, room, worn=False) -> list:
         A = np.column_stack([np.clip(sky.ravel() * (1 - .5 * deep), .3, 1), np.ones(len(q))])
         if worn:
             low = np.exp(-np.maximum(y - w.height(x, z), 0) / .4)  # (damp, dust and the shade of the ground itself lie along its foot)
-            c *= (pale * (1 - .35 * shade) * (1 - .45 * low))[:, None]
+            c *= (pale * (1 - .62 * shade) * (1 - .45 * low))[:, None]
             ends = np.vstack([q[[0, -1]] for q in w.data["clefts"]])
             c *= 1 + np.exp(-np.hypot(x[:, None] - ends[:, 0], z[:, None] - ends[:, 1]).min(1) / 6)[:, None] * np.array([.60, .42, .28])  # what the open ground before it throws back on its last paces
-            sky = sky * (1 - .7 * shade.reshape(sky.shape)) * (1 - .5 * low.reshape(sky.shape))
+            sky = sky * (1 - .85 * shade.reshape(sky.shape)) * (1 - .5 * low.reshape(sky.shape))
         c *= np.clip(sky.ravel(), .3, 1)[:, None] ** .5  # (the page knows only the shade that comes from near by)
         I = np.arange(len(q)).reshape(shape)
         for a in range(0, shape[0] - 1, SIDE):
