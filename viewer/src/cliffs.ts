@@ -193,7 +193,7 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
     // lies as the stone stands now
     let was: { p: N; g: N; dx: N; dy: N; held?: N } = { p, g: gk, dx, dy };
     if (gk && held) {
-      const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y)).div(2.3)).level(0).b.sub(0.5).mul(0.2);
+      const s2 = normalize(skin.s2).toVar(), rag = texture(noiseTexture(), G!.frayed(p, gk, vec2(p.x.add(p.y.mul(0.7)), p.z.sub(p.y))).div(2.3)).level(0).b.sub(0.5).mul(0.2);
       const cut = abs(dot(s2, gk)).add(rag).lessThan(0.78).toVar(), [ax, ay] = moved.d2!;
       was = { p: select(cut, skin.p2, p).toVar(), g: select(cut, s2, gk).toVar(), dx: select(cut, ax, dx).toVar(), dy: select(cut, ay, dy).toVar(), held: select(cut, float(1), held).toVar() };
     }

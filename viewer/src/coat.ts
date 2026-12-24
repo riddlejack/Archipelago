@@ -26,7 +26,8 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // and what turned a little ran through all of them, in rings
   const flat = smoothstep(0.55, 0.8, abs(face.y)), side = max(abs(face.x), abs(face.z)), along = smoothstep(0.35, 0.65, abs(face.z).div(max(side.add(0.001).mul(1.4), 0.1)));
   // (one or the other along a ragged line: by a throw for each pixel the two lay over each other as a fog where a slope is neither)
-  const rag = (over: number) => { const m = 1.7, q = p.xz.add(vec2(p.y.mul(0.7), p.y.mul(-0.4))).div(m); return texture(noiseTexture(), q.add(over)).level(max(log2(foot.mul(256 / m)), 0)).r; };
+  const spread = G.frayed(p, face, p.xz.add(vec2(p.y.mul(0.7), p.y.mul(-0.4)))).toVar();
+  const rag = (over: number) => { const m = 1.7, q = spread.div(m); return texture(noiseTexture(), q.add(over)).level(max(log2(foot.mul(256 / m)), 0)).r; };
   const top = rag(0.19).lessThan(flat).toVar(), over = rag(0.73).lessThan(along).toVar();
   const laid = (q: N): N => select(top, q.xz, select(over, q.xy, q.zy)).toVar(), uv = laid(p), gx = laid(dx), gy = laid(dy);
   const read = (uv: N, m: number, s = 0): N => texture(noiseTexture(), uv.div(m).add(s)).grad(gx.div(m), gy.div(m)), at = (m: number, s = 0): N => read(uv, m, s);
