@@ -387,3 +387,15 @@ def test_a_cathedral_is_met_where_its_towers_stand():
     assert views._front(w, dom, np.zeros(2), 60, 76)[0] < 0  # nobody drew its towers: to the west, as most were laid out
     dom.props["class"] = "castle"
     assert not views._front(w, dom, np.zeros(2), 60, 76).any()
+
+
+def test_rocks_like_towers_are_what_one_looks_at():
+    from types import SimpleNamespace as NS
+    from photocopy import views
+    tall = lambda x, z: np.where(np.hypot(np.asarray(x) - 0, np.asarray(z) + 800) < 60, 120.0, 0.0)  # one rock 800 m to the north, and a long hill to the south
+    w = NS(data=dict(peaks=[dict(x=0.0, y=120.0, z=-800.0), dict(x=0.0, y=60.0, z=900.0)]), height=lambda x, z, what="ground": np.atleast_1d(tall(x, z) + np.clip((np.asarray(z) - 300) / 10, 0, 60)))
+    t = views._towers(w)
+    assert len(t) == 1 and t[0][3] > 100
+    f = NS(az=np.arange(0, 360, 5.0), eye=(0, 1.7, 0), sees=lambda P, tol: np.ones(len(P), bool))
+    v = views._rocks(f, t)
+    assert v[0] > .6 and v[36] == 0 and not views._rocks(f, t[:0]).any()

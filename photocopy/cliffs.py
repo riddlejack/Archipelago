@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from scipy import ndimage
 
-from . import bigwall, blocks, column, embank, facades, facets, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
+from . import bigwall, blocks, column, eastern, embank, facades, facets, folk, livingrock, net, panels, relief, stones, strata, summits, surface, upright
 from .raster import Grid, closed, fill
 from .sources import imagery
 
@@ -469,6 +469,8 @@ def find(w) -> None:
             no |= (far * g.cell < 500) & (h - np.asarray(level)[i, j] < 20)  # and its streets step down to it by walls and ramps
         if r == 0 and w.data.get("port") is not None:  # a harbour's quay stands steep over its dredged basin, and is masonry
             no |= ndimage.binary_dilation(w.data["port"], iterations=max(1, int(4 / g.cell)))
+        if (ward := eastern.wards(w)) is not None:  # every step of the hill a castle of Japan stands on was faced with stone, down to its moat
+            no |= surface.rasterize([(ward, 1)], g) > 0
         scanned = bigwall.zone(w, *g.centres(), h)
         no |= scanned
         w.data["bank"][r] = bank = banks(w, g, h, scope)
@@ -1743,6 +1745,7 @@ def skin(w, log=None) -> None:
         w.data["blocks"] = True
     elif rock.whole:  # (nor is it to be cut in blocks near by)
         w.data["blocks"] = True
+    tiles += livingrock.tiles(w, rock, tint, _room(w), worn=True)
     if w.data.get("bigwalls"):
         tiles = [(bigwall.tuck(w, at).astype(at.dtype), *rest) for at, *rest in tiles]
     if w.data.get("upright") and not w.data.get("column") and b >= .5:
@@ -1942,6 +1945,13 @@ def paint(w, out) -> str | None:
     return out.bin("c_col", np.vstack(col).T)
 
 
+def shown(tiles) -> list | None:
+    """The usual colour of the bare faces as they are drawn, linear: stone that has weathered in one country looks alike, whether it still hangs or has long lain below."""
+    N, C = np.vstack([q[1] for q in tiles]), np.vstack([q[2] for q in tiles])
+    bare = (N[:, 1] < .6) & (C[:, 1] < C[:, 0] * 1.03 + .004)  # not what grows on it
+    return [round(float(v), 3) for v in np.median(C[bare], axis=0)] if bare.sum() > 400 else None
+
+
 def pack(w, out) -> dict | None:
     """The bundle's `cliffs`: tiles of points packed to sixteen bits, each with its normal and colour, and quads."""
     tiles = w.data.get("cliffs")
@@ -1976,4 +1986,4 @@ def pack(w, out) -> dict | None:
             stone["walls"]["who"] = out.bin("c_who", np.vstack(who).T)
     tight = [round(float(v), 1) for line in w.data.get("clefts") or [] for v in np.vstack([line[::2], line[-1:]]).ravel()]
     return dict(bedded=round(rock.bedded, 2), **(dict(tight=tight) if tight else {}), **(dict(blocks=True) if w.data.get("blocks") else {}), **(dict(whole=True) if rock.whole else {}), beds=out.bin("c_bed", rock.strip()), pile=PILE, dip=[round(q, 4) for q in rock.dip],
-                weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))
+                weak=[[round(float(v), 2) for v in q] for q in rock.weak], layers=[[round(float(a), 2), round(float(b), 2)] for a, b in zip(rock.top, rock.hard)], **(dict(lie=[round(q, 4) for q in rock.lie]) if rock.lie else {}), **(dict(shown=c) if (c := shown(tiles)) else {}), tiles=meta, position=out.bin("c_pos", split(P)), normal=out.bin("c_nor", np.vstack(nor).T), colour=paint(w, out), quads=out.bin("c_quad", I), **(dict(stone=stone) if stone else {}))

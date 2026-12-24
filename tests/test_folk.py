@@ -430,3 +430,13 @@ def test_nobody_stops_close_under_polished_steel():
         out = crush.find(w, SimpleNamespace(lat=41.88269, lon=-87.62334), None)
     (q,) = next(c for c in out if c["name"] == "the foot of the Bean")["off"]
     assert max(q[::2]) == 10 and max(q[1::2]) == 13
+
+
+def test_visitors_go_up_on_the_terraces_of_an_altar_and_nobody_walks_about_inside_them():
+    from photocopy import crush, kit, things
+    altar = {"is": "altar", "of": "marble", "colour": "#d6d1c5", "rings": [[20, 2.0], [15, 2.0]], "stairs": [[0, 6.6], [90, 4]]}
+    flat = lambda x, z: np.zeros(np.shape(x))
+    full = things.in_the_way(things.make(things.check([altar])), flat)
+    assert any(np.hypot(x, z) < 2 and r > 12 for x, z, r in full)  # stone all through
+    court = [{"is": "wall", "of": "brick", "colour": "#867d70", "from": a, "to": b, "tall": 3, "thick": .4} for a, b in zip([[-9, -9], [9, -9], [9, 9], [-9, 9]], [[9, -9], [9, 9], [-9, 9], [-9, -9]])]
+    assert not any(np.hypot(x, z) < 4 for x, z, _ in things.in_the_way(things.make(things.check(court)), flat))  # but not a court under the sky

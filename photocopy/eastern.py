@@ -92,6 +92,9 @@ def drawn(g, parts) -> dict:
             **({"eave": eaves[0] - stand} if eaves and eaves[0] - stand > 2 else {})}
 
 
+HIPPED = re.compile("太和殿|乾清[宫宮]|坤[宁寧][宫宮]|奉先殿|皇[极極]殿|大成殿|祾恩殿|[献獻]殿|享殿")  # the rank that in China may wear four slopes and no gable
+
+
 def halls(cc: str, raw) -> dict[int, dict]:
     """Which of the near outlines `raw` [(tags, outline, near, ...)] belong to such a house: what each wears, whether it is the great one, how high it is."""
     out: dict[int, dict] = {}
@@ -119,6 +122,8 @@ def halls(cc: str, raw) -> dict[int, dict]:
                 out[i] = {**coat, "great": great, **(own_ := drawn(g, sub)), **({"great": True, "height": max(own_["height"], rise(g, True))} if i == chief and "over" in own_ else {})}
             else:
                 out[i] = {**coat, "great": great, "height": raw[i][0].get("height") or rise(g, great)}
+            if cc == "CN" and out[i]["great"] and (i == chief or HIPPED.search(raw[i][0].get("name") or "")):
+                out[i]["hipped"] = True
             if i == chief:
                 out[i]["chief"] = shapely.convex_hull(shapely.union_all([raw[k][1] for k in own]))
     for i in near:  # one that stands by itself in its cloister, as Nara's Great Buddha Hall does
@@ -187,6 +192,9 @@ def wards(w):
     if "castle_wards" not in w.data:
         raw = outlines(w.data["near"], w.data["near"].get("building", []))
         own = [raw[i][1].buffer(320 if q.get("keep") else 90) for i, q in keeps(w, raw).items()]
+        if own:  # and its moats, however far out: both their banks are walls
+            hill = shapely.union_all(own)
+            own += [q.geom.buffer(30) for q in w.data["near"].get("water", []) if q.props.get("class") == "moat" and q.geom.geom_type in ("Polygon", "MultiPolygon") and q.geom.distance(hill) < 500]
         w.data["castle_wards"] = shapely.union_all(own) if own else None
     return w.data["castle_wards"]
 

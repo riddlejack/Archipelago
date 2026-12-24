@@ -274,10 +274,11 @@ def sort(w, found: list[tuple[dict, object, bool]], marks: dict) -> tuple[list[t
                 continue
             own.append(({**q, **kin, "stately": not glass and landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "")}, g))
         rest = poly.difference(cover.buffer(.3))  # what of the outline no part speaks for is a low wing
+        bell = next((q for q, _ in own if q.get("stately")), None)
         for g in getattr(rest, "geoms", [rest]) if not pile else ():
             if g.geom_type == "Polygon" and g.area > max(60, .12 * poly.area) and not g.buffer(-2).is_empty:
                 flat = min(q["height"] for q, h in parts if number(q.get("min_height")) < 3)
-                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None}, g))
+                own.append(({**p, **kin, "id": p["id"] + "/rest", "height": min(flat, 24.0), "num_floors": None, "roof_shape": "flat", "roof_height": None, **landmarks.beneath(p, bell)}, g))
         for q, g in own:
             q = {k: v for k, v in q.items() if k != "parts"}
             if paint and not q.get("facade_color"):

@@ -20,10 +20,10 @@ globalThis.addEventListener = listen;
 const el = { style: {}, clientHeight: 800, addEventListener: listen, setPointerCapture() {} };
 const { Rig, PerspectiveCamera, Vector3 } = await import(pathToFileURL(out));
 
-const ground = (x) => (x < 0 ? -3 : x > 60 ? -11 : 1);
+const ground = (x) => (x < 0 ? -3 : x > 60 ? -11 : 1); // and a stream 1.2 m deep from 100 to 130
 const land = { height: ground, rings: [], hit: () => null };
 const rig = new Rig(new PerspectiveCamera(50, 1.6, 0.1, 1000), el, land);
-rig.depth = (x, _z, y) => (x < 0 ? 0 - y : 0);
+rig.depth = (x, _z, y) => (x < 0 ? 0 - y : x > 100 && x < 130 ? -9.8 - y : 0);
 const send = (k, e) => heard[k].forEach((f) => f({ pointerId: 1, button: 0, target: {}, preventDefault() {}, ...e }));
 const run = (s) => { for (let i = 0; i < s * 60; i++) rig.update(1 / 60); };
 const stand = (x, y, over = {}) => rig.set({ position: [x, y, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40, ...over }, 'stand');
@@ -42,6 +42,8 @@ press('KeyW', 3);
 assert.ok(rig.fov > 59 && rig.pos.distanceTo(new Vector3(30, 2.65, 0)) > 5, `until one walks: ${rig.fov}`);
 stand(-20, 4); drag(); press('KeyD', 4);
 assert.ok(rig.pos.x > 0 && Math.abs(rig.pos.y - 2.65) < 0.1 && rig.mode === 'walk', `from over the river one sets off on the quay: ${rig.pos.toArray()}`);
+rig.set({ position: [120, -8.15, 0], yaw: 0, pitch: 4, roll: 0, vfov: 40 }, 'walk'); press('KeyW', 5);
+assert.ok(rig.pos.x > 130 || rig.pos.x < 100, `from a view in a stream one comes to its bank: ${rig.pos.toArray()}`);
 stand(30, 5); drag(); press('KeyW', 3);
 assert.ok(Math.abs(rig.pos.y - 2.65) < 0.1 && rig.mode === 'walk', `from a raised eye one sinks to the ground on setting off: ${rig.pos.y}`);
 stand(30, 70); drag(); press('KeyW', 2);

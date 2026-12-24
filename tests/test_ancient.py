@@ -243,7 +243,8 @@ def test_a_gorge_told_as_cliff_joins_the_cliffs():
     gorge = {"is": "slot", "of": "cliff", "colour": "#a5674c", "line": [[-20, 0], [0, 2], [20, 0]], "wide": 6, "tall": 30}
     w = SimpleNamespace(frame=Frame(30.3222, 35.4517), grids=[Grid(256, 1024, 0, 0)], height=lambda x, z: np.zeros(np.shape(np.atleast_1d(x))),
                         data={"touches": [{"thing": "a cleft", "at": "30.3222,35.4517", "parts": [gorge]}]})
-    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))
+    assert not livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3))  # (never among what is cut in blocks)
+    got = livingrock.tiles(w, cliffs.Rock(5, .35), np.array([.35, .18, .12]), lambda x, z: np.full(len(x), .3), worn=True)
     P, N = (np.vstack([q[k] for q in got]) for k in (0, 1))
     assert w.data["livingrock"] == sum(len(q[4]) for q in got) > 4000
     assert all(q[4].max() == len(q[0]) - 1 for q in got)
@@ -316,7 +317,10 @@ def _maya():
 def test_a_temple_of_the_maya_is_a_stepped_pyramid_whose_stairs_come_down_to_the_square():
     from photocopy import teocalli
     w, old = _maya()
-    assert teocalli.take(w, "GT", old) == []
+    palace = Feature(shapely.box(0, 70, 60, 110).difference(shapely.box(10, 80, 50, 111)), {"id": "palace", "names": {"primary": "Palacio"}})
+    w.data["near"]["building"].append(palace)
+    assert teocalli.take(w, "GT", old) == [palace]  # its walls stand, and it has no roof
+    w.data["near"]["building"].remove(palace)
     assert [f.props["id"] for f in w.data["near"]["building"]] == ["church", "h"] and "stepped pyramids" in w.said
     assert [q["kind"] for q in w.data["tombs"]] == ["teocalli", "stage"] and necropolis.dug(w) == []
     parts, turn, middle = teocalli.told(w, w.data["tombs"][0])
@@ -363,3 +367,20 @@ def test_the_first_pyramid_rises_in_six_steps_and_is_looked_at_whole():
     P = np.asarray(out.P)
     wide = lambda a, b: np.abs(P[(P[:, 1] > a) & (P[:, 1] < b)][:, 2]).max()
     assert abs(wide(4.5, 6) - wide(6, 7.5)) < .5 and wide(4.5, 6) - wide(10, 14) > 3  # upright for a bench's height, then drawn in
+
+
+def test_a_front_too_rich_for_its_leaves_keeps_its_round_shafts():
+    row = [{"is": "column", "order": "corinthian", "wide": 1.0, "tall": 9, "at": [i * 3 - 150, 0, 0]} for i in range(100)]
+    k, P, _, T = made(*row)
+    one, near = made(row[0])[1], np.hypot(P[:, 0] - row[0]["at"][0], P[:, 2]) < 1.2
+    shaft = lambda Q, x: len({(round(a, 3), round(b, 3)) for a, h, b in Q if 2.5 < h < 5 and abs(a - x) < 1})
+    assert len(T) < things.PIECES < 100 * len(made(row[0])[3]) and shaft(P[near], -150) == shaft(one, -150) > 8
+
+
+def test_a_stone_traced_with_its_shadow_is_no_broader_than_such_stones_are():
+    from photocopy import standing
+    fat = shapely.box(0, 0, 4.2, 2.6)
+    q = standing._slim(dict(poly=fat, tall=6.7, n=0, thick=0., how="told"))
+    a, b = q.bounds[2] - q.bounds[0], q.bounds[3] - q.bounds[1]
+    assert 2.2 < a < 2.8 and 1.1 <= b < 1.8 and q.centroid.distance(fat.centroid) < 1e-6
+    assert standing._slim(dict(poly=fat, tall=1.2, n=0, thick=0., how="told")) is fat  # a fallen one, or a stump, lies as it is drawn

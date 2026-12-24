@@ -177,6 +177,7 @@ PYRAMID = re.compile(r"(?i)^((la|el|gran|great|the) )*(([\w'’]+ )?pyramid\b|p[
 TEMPLE = re.compile(r"(?i)^((la|el|gran|great|the) )*(templo|temple)\b|^(templo|temple) [IVX]+\b|\b(temple|templo)( [IVX]+)?$")
 
 
+OLD = re.compile(r"(?i)\b(palacio|palace|conjunto|estructura|structure|edificio|acr[oó]polis|juego de pelota|ball ?court|cuadr[aá]ngulo|plataforma|platform)\b")
 LIME = "#a39b89"
 
 
@@ -190,7 +191,7 @@ def take(w, cc: str, gone: list) -> list:
     from .necropolis import _box, _called, _name
     if cc not in LANDS:
         return gone
-    near = w.data.get("near") or {}
+    near, gone = w.data.get("near") or {}, list(gone)
     old = {id(f) for f in gone}
     houses = [f for f in near.get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon") and f.geom.area > 60 and not f.props.get("num_floors")]
     dead = shapely.union_all([f.geom.centroid.buffer(250) for f in houses if id(f) in old or f.geom.area > 400 and PYRAMID.search(_name(f))])
@@ -212,11 +213,14 @@ def take(w, cc: str, gone: list) -> list:
     big = shapely.union_all([q["poly"].buffer(350 if q["poly"].area > 5000 else 120) for q in done]) if done else None
     streets = shapely.STRtree([f.geom for f in near.get("segment", []) if f.props.get("class") in ("residential", "living_street", "tertiary", "secondary", "primary")]) if done else None
     for f in houses:
-        if not done or id(f) in out or f.geom.area > 6000 or any(f.props.get(k) for k in ("class", "subtype", "height")) or not big.contains(f.geom.centroid):
+        if not done or id(f) in out or f.geom.area > 9000 or any(f.props.get(k) for k in ("class", "height")) or f.props.get("subtype") and not OLD.search(_name(f)) or not big.contains(f.geom.centroid):
             continue
         q = max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area)
         o, a, b, la, lb = _box(q)
-        if len(streets.query(q, predicate="dwithin", distance=25)) or lb < 7 or q.area < .72 * la * lb:  # (one with arms and courts is left as walls, or as it was)
+        if len(streets.query(q, predicate="dwithin", distance=25)) or lb < 7:
+            continue
+        if q.area < .72 * la * lb:  # one with arms and courts was a palace, and is left as walls without a roof
+            gone += [f] * (id(f) not in old)
             continue
         done.append({"kind": "stage", "poly": shapely.make_valid(q), "tall": round(float(np.clip(.12 * lb + 1, 1.6, 4)), 1), "parts": [], "name": _name(f), "called": _called(f), "of": f})
         out.add(id(f))

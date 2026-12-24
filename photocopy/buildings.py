@@ -22,7 +22,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from . import carpentry, castles, communes, facades as fa, fronts
-from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tract, vernacular, victorian
+from . import bagan, dzong, eastern, geo, gevels, halls, oldtowers, once, palazzi, quarters, roofs, rooftops, tenshu, tract, vernacular, victorian
 from . import houses as told_of
 from .facades import linear
 from .roofs import FLAT, GABLE, HIP, Block, facets, rings, triangles
@@ -1101,13 +1101,15 @@ def _above(j, M, blocks, main, rng):
             if b.kind == roofs.MANSARD:
                 _dormers(j, M, b, rng)
     if f.dormers and j.near:
-        for b in main:
+        put = []
+        for b in sorted(main, key=lambda b: -b.poly.area):
             if b.kind not in (FLAT, roofs.MANSARD):
-                _gabled(j, M, b, main)
+                _gabled(j, M, b, main, put)
 
 
-def _gabled(j, M, b, main):
-    """Small gabled windows that stand in a steep roof, over the wall's own: a barracks, a hall of the crown, a railway's hotel."""
+def _gabled(j, M, b, main, put):
+    """Small gabled windows that stand in a steep roof, over the wall's own: a barracks, a hall of the crown, a railway's hotel. `put` holds those that stand
+    already: where two wings lie over each other both have the same eaves, and the Château Frontenac had its dormers twice, one through the other."""
     f = j.family
     r = rings(b.poly)[0]
     for i in range(len(r)):
@@ -1128,6 +1130,10 @@ def _gabled(j, M, b, main):
             y = float(b.top(*m))
             if b.top(*(m - n * (h / rise + .3))) < y + h or not shapely.contains_xy(b.poly, *(m - n * ((h + peak) / rise))):
                 continue  # too near the ridge or a hip
+            back = m - n * .6
+            if any(math.hypot(*(m - o)) < 2 * w + 1.1 for o in put) or any(o is not b and shapely.contains_xy(o.poly, *back) and o.top(*back) > b.top(*back) + .4 for o in main):
+                continue  # another stands there, or a higher roof covers it
+            put.append(m)
             a, e = m - d * w, m + d * w
             A, B = a - n * (h / rise + .3), e - n * (h / rise + .3)
             G = Grid(y + .06, y + .06, h - .06, 1, y + h)
@@ -1184,7 +1190,7 @@ def record(f: fa.Family, j: Job, colour: dict, top: float, measured: bool, flat:
         band = float(rng.choice([0, 0, 2, 3, 3, 4]))
     return [*colour["wall"], colour["skin"], *colour["roof"], colour["roof_skin"], *colour["trim"], 1.0 if shop else 0.0, *colour["sash"], f.wall,
             *colour["accent"], shutters, f.ww * rng.uniform(.94, 1.06), f.wh * rng.uniform(.95, 1.04), f.sill, f.arch, *f.panes, f.reveal, f.surround,
-            cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground, top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
+            cornice, band, f.base + 10 * round(10 * (f.dado[j.seed % len(f.dado)] if f.dado else 0)), f.gh, j.ground + (tenshu.stone(j) if (j.tags.get("eastern") or {}).get("keep") else 0.0), top, j.base, 1.0 if j.near else 0.0, 1.0 if measured else (0.5 if j.tags.get("height") else 0.0), 1.0 if flat else 0.0, f.balcony, (j.seed % 997) / 997,
             f.rhythm[0], f.proud, f.slab, f.pier, *colour["infill"], f.every[0], max(f.stain, .16 if fa.SINCE.get(f.name, 1900) < 1950 else .08), loggia(f, j.seed, j.near), colour["cover"], colour["boards"],
             *(linear(f.crown) if f.crown else (-1.0, 0.0, 0.0)), f.blind % 8 + 8 * f.stripes + 16 * (f.arched % 8) + 128 * f.peaked + 256 * f.belts + 512 * min(round(f.frieze * 10), 15) + 8192 * f.iron + 32768 * (0 if f.blinds is None else 1 + round(6 * f.blinds))]
 
@@ -1390,6 +1396,9 @@ def _one_roof(sub: list) -> list:
             if any(q.get(m) != r.get(m) and r.get(m) for m in ALIKE) or (both := roofs._one(g, a)) is None:
                 continue
             lie = a.buffer(.15).intersection(g.exterior).length
+            broad = [shapely.maximum_inscribed_circle(o).length for o in (both, g, a)]
+            if broad[0] > 10 and broad[0] > 1.25 * max(broad[1:]):
+                continue  # wings about a court: one steep roof over both would stand as high again as the house
             if lie > 3 and lie > .16 * a.length and abs(both.area - g.area - a.area) < .06 * a.area:
                 sub[i] = (q, both)
                 del sub[k]
@@ -1437,6 +1446,7 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             rest = poly.difference(shapely.union_all(low)) if low else poly
             if rest.area > .25 * poly.area:
                 bare = {k: v for k, v in p.items() if k != "parts"}
+                bare.update(landmarks.beneath(p, next((q for q, g in sub if clock(q, g)), None)))
                 on = [g for q, g in sub if (q.get("min_height") or 0) > .8 * (p.get("height") or 1e9)]
                 if on and shapely.union_all(on).area > .5 * poly.area:  # the shaft of Prague's town hall: its gallery and its roof are drawn as parts, and stand on it
                     bare["roof_shape"] = "flat"
@@ -1551,8 +1561,9 @@ def _relief(w, poly) -> np.ndarray:
     return np.column_stack([x, z, w.height(x, z)])
 
 
-def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
-    """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends."""
+def _surroundings(w, near: list[tuple[object, float]], airy: np.ndarray | None = None) -> list[np.ndarray]:
+    """For every edge of every near outline: which way it faces, how high a neighbour stands against it, and the ground at its ends.
+    `airy`: which of them are roofs on posts. One sees the street from under them, so they hide no front (a covered walk by Cologne's cathedral had blinded a row of houses)."""
     from . import surface
     R = [np.concatenate(rings(p)) for p, _ in near]
     D = []
@@ -1566,7 +1577,10 @@ def _surroundings(w, near: list[tuple[object, float]]) -> list[np.ndarray]:
     N = np.column_stack([-d[:, 1], d[:, 0]]) / L[:, None]
     mid = (A + B) / 2
     tops = np.array([t for _, t in near])
-    tree = shapely.STRtree([p for p, _ in near])
+    solid = np.array([p for p, _ in near], dtype=object)
+    if airy is not None and airy.any():
+        solid[airy] = shapely.Polygon()
+    tree = shapely.STRtree(solid)
     beside = np.full(len(A), 1e9)
     for s in (0.25, 0.5, 0.75):  # a neighbour counts where it covers the whole edge
         q = shapely.points(A + d * s + N * 0.7)
@@ -1647,14 +1661,16 @@ def _bridges_own(w) -> list:
 
 def _once_each(raw: list) -> list:
     """The map sometimes draws a cathedral's tower a second time, as a building of its own within the cathedral. The church has raised it already."""
-    great = [r[1] for r in raw if r[0].get("what") == "church" and r[1].area > 1200]
+    great = [r for r in raw if (r[0].get("what") == "church" or r[0].get("class") in ("cathedral", "basilica")) and r[1].area > 1200]
     if not great:
         return raw
-    tree = shapely.STRtree(great)
-    within = lambda g: any(great[k].area > 3 * g.area and great[k].intersection(g).area > .7 * g.area for k in tree.query(g, predicate="intersects"))
+    tree = shapely.STRtree([q[1] for q in great])
+    # (what a cathedral taken apart is made of are its own parts, and no second tower)
+    others = lambda r, k: great[k] is not r and not (r[0].get("part") and great[k][0].get("what") != "church")
+    within = lambda r: any(others(r, k) and great[k][1].area > 3 * r[1].area and great[k][1].intersection(r[1]).area > .7 * r[1].area for k in tree.query(r[1], predicate="intersects"))
     # (or its outline is cut out of the cathedral's: Cologne's north tower, which goes by nothing but that name)
-    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(great[k].area > 6 * r[1].area and great[k].distance(r[1]) < 1 and great[k].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
-    return [r for r in raw if not within(r[1]) and not beside(r)]
+    beside = lambda r: (r[0].get("what") in ("church", "bell tower") or r[0].get("class") in (None, "tower", "cathedral", "church") and (r[0].get("height") or 0) > 45) and any(others(r, k) and great[k][1].area > 6 * r[1].area and great[k][1].distance(r[1]) < 1 and great[k][1].convex_hull.buffer(2).contains(r[1].centroid) for k in tree.query(r[1], predicate="dwithin", distance=1))
+    return [r for r in raw if not within(r) and not beside(r)]
 
 
 def _renumbered(pairs, before: list, after: list) -> np.ndarray:
@@ -1941,7 +1957,7 @@ def raise_all(w, log) -> None:
     palazzi.tell(w, jobs)
     close = [i for i, j in enumerate(jobs) if j.near and not j.tags.get("thing")]
     if close:
-        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close])):
+        for i, e in zip(close, _surroundings(w, [(jobs[i].poly, jobs[i].ground + jobs[i].height) for i in close], np.array([jobs[i].tags.get("class") in ("roof", "carport") for i in close]))):
             jobs[i].edges = e
     if faced := tract.fit(w, jobs, keys):
         w.note("bricks on the fronts of subdivision houses", "invented", "", f"{faced:,}, before the ground floor only, as so many there have them")
