@@ -653,3 +653,17 @@ def test_terraces_that_only_the_map_knows_are_cut_into_a_smooth_slope():
     street = Feature(shapely.LineString([(8, -40), (8, 40)]), {"class": "residential", "subtype": "road"})
     w = SimpleNamespace(grids=[g], ground=[(-.4 * x).astype(np.float32)], data={"near": {"infrastructure": [line((6, 30), (6, -30))], "segment": [street]}}, note=lambda *a: None)
     assert drywall.mapped(w) == 0  # a street's own wall is not the hill's
+
+
+def test_granite_with_shoulders_at_one_height_is_no_stair_of_beds(monkeypatch):
+    from types import SimpleNamespace as S
+    from photocopy import column
+    monkeypatch.setattr(column.relief, "layered", lambda h, cell: .45)
+    monkeypatch.setattr(column.surface, "passing", lambda *a: None)
+    sheet = dict(native=np.ones(4), ground=np.zeros((2, 2)), grid=S(cell=2.))
+
+    def of(shares):
+        w = S(data=dict(sheet=sheet), frame=S(lat=0, lon=0), fact=lambda n: S(shares=shares))
+        column.find(w)
+        return w.data["layered"]
+    assert of(dict(granite=.64, gneiss=.25, slate=.11)) == 0 and of(dict(sandstone=.7, limestone=.3)) == .45
