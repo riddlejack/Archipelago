@@ -221,8 +221,8 @@ const inRobe = (how: Laying, w: 1 | -1) => act(20, 14 + (how.charCodeAt(0) + (w 
 const mouth = (p: Pose): P3 => p.on(BONE.HEAD, [0, 1.553, 0.10]);
 
 /** The same on broad steps: the seat is STAIR above the feet, which stand a tread or two farther down. */
-export const STAIR = 0.37;
-const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.07; m(p, u); };
+export const STAIR = 0.37, /** … and their heels are so far ahead of it */ HEEL = 0.53;
+const onSteps = (m: Make): Make => (p, u) => { p.seat = STAIR; p.ahead = 0.15; m(p, u); };
 
 const SEATS = {
   sit: act(20, 14, (p, u) => { seated(p, u); p.lap(L, 0.56, 0.45); p.lap(R, 0.50, 0.7); }),
