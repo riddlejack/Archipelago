@@ -1,6 +1,6 @@
 // What grows on rock: moss where it rains most days, on ledges and in seams first, thinning out over the open face. photocopy/stones.py says how much;
 // the moss itself is a surface of the library like any stone (library/make/growth.py).
-import { If, abs, dot, float, log2, max, mix, normalize, select, smoothstep, texture, vec2, vec3 } from './nodes';
+import { If, abs, cross, dot, float, log2, max, mix, normalize, select, smoothstep, texture, vec2, vec3 } from './nodes';
 import type { Grain, Spot } from './grain';
 import { noiseTexture } from './noise';
 
@@ -36,7 +36,7 @@ export function coat(d: CoatDoc, G: Grain, p: N, n: N, face: N, moved: Pick<Spot
   // (close by, the net of the true relief lies over a step in long strips that each lean a little their own way: moss that asked every strip hung there
   // like the teeth of a comb. There the wall as a whole decides, and noise in place of its small steps)
   // (only on those steps: elsewhere the stone's own bumps and cracks say where its edge runs, which without them was a blot punched full of holes)
-  const step = near ? smoothstep(0.92, 0.75, dot(normalize(moved.s2), face)).mul(near).toVar() : null, stands = (step ? mix(n.y, face.y, step) : n.y).toVar();
+  const step = near ? smoothstep(0.92, 0.75, abs(dot(normalize(cross(dx, dy)), face)).min(dot(normalize(moved.s2), face))).mul(near).toVar() : null, stands = (step ? mix(n.y, face.y, step) : n.y).toVar();
   const sits = stands.sub(face.y).mul(0.75).add(face.y.mul(0.8)).toVar(), seam = (step ? mix(smoothstep(0.75, 0.25, open), float(0.5), step) : smoothstep(0.75, 0.25, open)).mul(0.14); // (and no more by how each lies open)
   // (from half a mile off patches of that one size are a rash of spots: there it is whole flanks and gullies that are green)
   const off = smoothstep(0.12, 0.6, foot).toVar();

@@ -294,13 +294,13 @@ def _home(w) -> list[tuple]:
                 spots += [(*(a + r * k * (half + 1.5)), way) for k in ((1, -1) if way else (0,))]
     T = w.data.get("trees")
     T = T[np.hypot(T[:, 0] - c[0], T[:, 2] - c[1]) < 80] if T is not None and len(T) else np.zeros((0, 12))
-    low = T[:, 1] + T[:, 3] * np.where(T[:, 3] > 8, .28, .1)  # where a crown begins: one sees a house under those of the street's trees
+    low = T[:, 1] + T[:, 3] * np.where(T[:, 3] > 8, .2, .05)  # where a crown begins: one sees a house under those of the street's trees
     others = shapely.union_all([f.geom.buffer(-.3) for f in near if f is not home and f.geom.distance(home.geom) < 60])
     best = None
     for x, z, way in spots:
         at = Point(x, z)
         far = home.geom.distance(at)
-        if not 8 < far < 45 or not w.grids[0].contains(x, z, 60) or others.distance(at) < 1 or len(T) and (np.hypot(T[:, 0] - x, T[:, 2] - z) < np.where(low - T[:, 1] < 2.5, T[:, 4] + .3, 1.2)).any():
+        if not 8 < far < 45 or not w.grids[0].contains(x, z, 60) or others.distance(at) < 1 or len(T) and ((stand := np.hypot(T[:, 0] - x, T[:, 2] - z)) < np.where(low - T[:, 1] < 2.5, T[:, 4] + .3, 1.2)).any():
             continue
         y = float(w.height(x, z)[0]) + EYE
         to = math.degrees(math.atan2(c[0] - x, z - c[1]))
@@ -320,8 +320,9 @@ def _home(w) -> list[tuple]:
             leaves = (off < T[:, 4, None] * .85) & (line > low[:, None]) & (line < (T[:, 1] + T[:, 3])[:, None])
             seen.append(free & ~((t < 1) & (leaves | (off < .25))).any(0))
         seen = float(np.mean(seen))
-        v = seen + .4 * min(wide / 45, 1) + 2 * way - .25 * abs(far - 18) / 18
-        if seen > .2 and (best is None or v > best[0]):
+        hung = .35 * bool(len(T) and (stand < T[:, 4] + .5).any())  # leaves hang into the picture
+        v = seen + .4 * min(wide / 45, 1) + 2 * way - .25 * abs(far - 18) / 18 - hung
+        if seen > (.08 if way else .2) and (best is None or v > best[0]):
             best = v, x, z, to % 360, up + 3, None, home.name or "The house at this spot"
     return [(4.6, *best[1:])] if best else []
 
