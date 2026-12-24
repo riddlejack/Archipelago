@@ -384,6 +384,11 @@ def test_a_walk_a_step_over_a_city_river_has_a_kerb_of_stone_and_no_beach(monkey
     from photocopy import folk
     monkeypatch.setattr(folk, "where", lambda w: SimpleNamespace(town=1.0))
     assert walls(True) > 350 and walls(False) < 50
+    from photocopy import things  # where a thing lays the walk and its edge, no second wall comes up under it
+    told = {"thing": "Riverwalk", "at": "0,0", "turn": 0, "parts": [{"is": "block", "of": "stone", "colour": "#999999", "size": [12, .2, 240], "at": [0, 0, z]} for z in (-120, 120)]}
+    monkeypatch.setattr(things, "said", lambda w: [told])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (36.0, 0.0))
+    assert walls(True) < 50
 
 
 def test_a_wall_beside_a_ramp_is_no_crag_in_the_middle_of_a_city(monkeypatch):
