@@ -30,7 +30,7 @@ import type * as THREE from 'three/webgpu';
 import { SPELL, breath, inSpells } from './breath';
 
 /** milliseconds of a frame that makes things ready, and at most; bytes of a picture that is sent by itself; milliseconds of sending between two frames */
-const FIRST = 12, QUICK = 150, SLOW = 700; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
+const FIRST = 8, QUICK = 150, SLOW = 500; // shaders drawn with for the first time in the first such frame; milliseconds of the card after which there are more to the next, or fewer
 const SLICE = 70, LONGEST = 900, LARGE = 1 << 18, SENDING = 24;
 /** how many of what is ready are gone over all the same in each pass, for the shadows and mirrors that they ask for */
 const ASKERS = 3;
@@ -125,7 +125,7 @@ export class SideBySide {
       const ms = performance.now() - from;
       this.spoilt();
       if (!this.over) return;
-      n = ms < QUICK ? n * 3 : ms > SLOW ? Math.max(3, n >> 1) : n;
+      n = ms < QUICK ? n * 2 : ms > SLOW ? Math.max(3, n >> 1) : n;
       await new Promise((r) => requestAnimationFrame(r));
     }
   }
