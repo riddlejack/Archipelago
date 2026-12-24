@@ -13,6 +13,15 @@ export interface Habit {
 }
 const PLAIN: Habit = { walk: [[0, 1]], tint: [[0.3, 0.29, 0.27]], kerb: [0.36, 0.35, 0.33], kerb2: null, band: 0, painted: 0, wide: 1, high: 0.12, foot: [[6, 2], [3, 2]], shared: 0, setts: 3, sett: null, ramps: 0.7, mat: 0, guide: 0 };
 export const habit = (kit: Kit): Habit => (kit.paving as { habit?: Habit } | null)?.habit ?? PLAIN;
+/** Quarters that keep to a stone of their own, which the kit of their region cannot know: latitude, longitude, kilometres round it, how pavements are laid there and in what color (MIDDLE in photocopy/paving.py has the same). */
+const BRICKS: Partial<Habit> = { walk: [[5, 3], [0, 1]], tint: [[0.2, 0.108, 0.082], [0.172, 0.102, 0.086], [0.215, 0.125, 0.095]] }, BLUE: Partial<Habit> = { walk: [[6, 1], [0, 1]], tint: [[0.172, 0.18, 0.186], [0.2, 0.202, 0.203], [0.238, 0.234, 0.226]] };
+const YORK: Partial<Habit> = { walk: [[6, 6], [1, 1]], tint: [[0.222, 0.207, 0.177], [0.186, 0.176, 0.156], [0.24, 0.224, 0.193]], kerb: [0.27, 0.265, 0.26] };
+const QUARTERS: [number, number, number, Partial<Habit>][] = [
+  ...([[39.944, -75.153, 1.7], [42.3555, -71.07, 1.1], [42.3735, -71.1175, 0.7], [38.9075, -77.064, 1], [38.886, -76.996, 1.3], [38.8048, -77.043, 0.9], [32.7785, -79.932, 1.1], [39.283, -76.594, 0.7], [43.657, -70.254, 0.6], [38.978, -76.491, 0.6], [32.076, -81.092, 1], [35.687, -105.938, 0.6]] as const).map(([a, b, c]): [number, number, number, Partial<Habit>] => [a, b, c, BRICKS]),
+  [40.696, -73.995, 0.7, BLUE], [40.677, -73.985, 1.8, BLUE], [50.0614, 19.938, 1, { walk: [[6, 3], [3, 1]], tint: [[0.25, 0.247, 0.24], [0.225, 0.222, 0.215]] }], [-22.975, -43.195, 8, { walk: [[3, 6], [0, 1]] }],
+  ...([[51.5115, -0.133, 2.6], [51.514, -0.088, 1.5], [51.496, -0.165, 2.2], [51.383, -2.361, 1], [55.953, -3.196, 1.6], [51.753, -1.255, 1.2], [52.205, 0.118, 1], [53.959, -1.081, 1], [53.344, -6.262, 1.2]] as const).map(([a, b, c]): [number, number, number, Partial<Habit>] => [a, b, c, YORK]),
+];
+export const quarter = (h: Habit, lat: number, lon: number): Habit => ({ ...h, ...QUARTERS.find(([a, b, km]) => Math.hypot(lat - a, (lon - b) * Math.cos((lat * Math.PI) / 180)) * 111.2 < km)?.[3] });
 
 export const CARRIAGE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'unknown']);
 const WIDTH: Record<string, number> = { motorway: 15, trunk: 13, primary: 12, secondary: 10.5, tertiary: 9, residential: 8, living_street: 6, unclassified: 6, service: 4.5, pedestrian: 6, track: 3, footway: 2, path: 1.4, cycleway: 2.4, bridleway: 2, steps: 2.2, unknown: 5 };

@@ -12,7 +12,7 @@ import { decks, settle, slim, spans, wetness } from './roads-decks';
 import { Field, contours, fill } from './roads-field';
 import { COBBLE, GRAVEL, PAVING, area, even, level, madeOf, surface } from './roads-ground';
 import { LAID, POINT, SETTS, STONE, TAR, bareStone, greens, joints, kerbed, kerbs, lanes, pave, ramps, setts, squares, type Kerbs, pick } from './roads-kerbs';
-import { CARRIAGE, Files as Filed, type Habit, Houses, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
+import { CARRIAGE, Files as Filed, type Habit, Houses, quarter, LOOSE, Line, WALK, habit, knotsOf, lengthOf, roadsOf, section, waysOf, type Road, type Way, crossovers, trimmed } from './roads-net';
 import { markings } from './roads-paint';
 import { fronts, type Fronts } from './fronts';
 import { evened, flush, rest } from './roads-rest';
@@ -47,7 +47,7 @@ const townly = (h: Habit, plot: Plot): Habit => {
   return { ...h, rough, one: plot.old, ...(plot.old ? { tint: [h.tint[0]] } : {}), foot: [...foot.filter((q) => q[0] === 4), [main, 0.88 * all], ...laid.map(([stone, w]): [number, number] => [stone, 0.12 * w])] };
 };
 export async function roads(plot: Plot): Promise<Roads> {
-  const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(habit(kit), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
+  const { kit } = plot, look = kit.doc.roads as RoadLook, traffic = kit.doc.traffic as TrafficLook, cc = kit.cc ?? '', H = townly(quarter(habit(kit), plot.frame.lat, plot.frame.lon), plot), files: Files = {}, doc: Partial<WorldDoc> = {};
   const houses = new Houses(plot.map.building ?? [], plot.reach), wet = wetness(plot, HALF), all = trimmed(roadsOf(plot, houses, HALF));
   for (const w of plot.shore?.walls ?? []) for (let i = 0; i + 1 < w.p.length; i++) { const [a, b, c, d] = [0, 1].flatMap((k) => [w.p[i + k][0] + w.n[i + k][0] * 1.3, w.p[i + k][1] + w.n[i + k][1] * 1.3]); houses.edges.put([a, b, c, d], Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
   settle(all, plot, wet);

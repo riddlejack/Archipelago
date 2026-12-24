@@ -170,7 +170,7 @@ const WARES = {
     leaves(k, near, 0, 0.34, 0.36, 0.72, 0.3, [0x2f5524, 0x3f6b2a, 0x28481f], 5); if (near) leaves(k, near, 0, 0.36, 0.36, 0.5, 0.36, [0x3f6b2a, 0x4a7a34], 11);
   }, 22, 120, 0.5, 0.7, 40),
   /** bolts of cloth on end and in a pile */
-  bolts: () => gear((k, near) => { for (let i = 0; i < 9; i++) { const x = -0.56 + i * 0.14, h = 0.95 + 0.25 * rnd(i, 1); k.own([...DYES, ...LOUD][(i * 5) % 17], 0.95).bar([[x, 0.02, 0.45], [x + 0.02, h, 0.17]], 0.056, 0.056, near ? 12 : 5); } for (let i = 0; i < 4; i++) k.own(DYES[(i * 3 + 1) % 10], 0.95).soft(1.0, 0.09, 0.2, 0.05, 0.05 + (i > 2 ? 0.09 : 0), 0.62 + (i % 3) * 0.12 - 0.05, 0.04); }, 20, 110, 0.6, 0.9, 35),
+  bolts: () => gear((k, near) => { for (let i = 0; i < 6; i++) { const x = -0.5 + i * 0.2 + 0.03 * rnd(i, 2), h = 0.8 + 0.12 * rnd(i, 1); k.own(DYES[(i * 3 + 2) % 10], 0.95).soft(0.15, h, 0.065, x, h / 2 + 0.02, 0.2 + 0.03 * rnd(i, 3), 0.02); if (near) k.own(0xb9a88c, 0.9).soft(0.12, 0.05, 0.03, x, h + 0.035, 0.2, 0.005); } for (let i = 0; i < 4; i++) k.own(DYES[(i * 3 + 1) % 10], 0.95).soft(1.0, 0.09, 0.2, 0.05, 0.05 + (i > 2 ? 0.09 : 0), 0.62 + (i % 3) * 0.12 - 0.05, 0.04); }, 20, 110, 0.6, 0.9, 35),
   /** tyres, by who mends them */
   tyres: () => gear((k, near) => { ([[-0.35, 5], [0.35, 3]] as const).forEach(([x, n]) => { for (let q = 0; q < n; q++) { const y = q * 0.19; k.own(0x1b1c1d, 0.92).turned([[0.19, y + 0.03], [0.24, y], [0.31, y + 0.02], [0.325, y + 0.095], [0.31, y + 0.17], [0.24, y + 0.19], [0.19, y + 0.16], [0.21, y + 0.095], [0.19, y + 0.03]], x, 0.44, near ? 24 : 9); } }); }, 20, 120, 0.5, 0.95, 40),
   /** baskets with bread, spices or dried things in them */
@@ -181,8 +181,8 @@ type Ware = keyof typeof WARES;
 /** what stands before a shop that sells these, by goods.ts */
 const OUT: Record<string, Ware[]> = {
   grocer: ['crates', 'crates', 'crates', 'cases', 'baskets', 'flowers'], clothes: ['rail', 'folded', 'board', 'planter'], shoes: ['shoes'], chemist: ['board'], books: ['books', 'books', 'board'], bakery: ['board', 'planter'], bar: ['board', 'planter', 'cases'], electric: ['board'], hardware: ['plastics', 'plastics', 'tyres'],
-  fabrics: ['bolts', 'bolts', 'table'], general: ['table', 'table', 'plastics'], luggage: ['luggage'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
-}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts', 'bolts'] };
+  fabrics: ['bolts', 'table', 'folded'], general: ['table', 'table', 'plastics'], luggage: ['luggage'], florist: ['flowers', 'flowers', 'flowers', 'planter'], butcher: ['board'], fish: ['crates', 'cases'], toys: ['table', 'plastics'],
+}, OPEN: Record<string, Ware[]> = { ...OUT, grocer: ['crates', 'sacks', 'sacks', 'cases', 'plastics', 'baskets'], chemist: ['cases'], bakery: ['cases', 'planter'], bar: ['cases'], general: ['plastics', 'table', 'cases', 'plastics'], hardware: ['plastics', 'tyres', 'plastics'], electric: ['cases', 'plastics'], butcher: ['cases'], clothes: ['busts', 'folded', 'rail', 'busts'] };
 /** how much of a street's shops have something out, and where the shop is half in the street: there it is another kind of thing, too */
 const share = (s: Record<string, number>, cc: string, or: number): number => { for (const k in s) if (k.includes(cc)) return s[k]; return or; };
 const MUCH: Record<string, number> = {

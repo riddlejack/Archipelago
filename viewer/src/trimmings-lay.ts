@@ -43,7 +43,7 @@ const BOARDED = set('IN PK BD NP LK EG VN TH PH ID MY KH MM NG GH KE ET TZ UG MX
 const ROOFED = set('AU NZ');
 /** Where nearly every shop has a printed sheet lit from behind for a board. */
 const SHEETS = set('IN PK BD NP LK TH LA KH VN MM ID PH MY CN KE TZ UG RW ET NG GH CI SN CM EG MA DZ TN BR PE BO CO EC');
-const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ');
+const LACE = set('GE AM AZ TR IR'), IRON_LACE = set('AU NZ'), ANDES = set('PE BO EC CO');
 
 const IRON: Rgb = [0.012, 0.013, 0.015], STEEL: Rgb = [0.33, 0.34, 0.35], CASING: Rgb = [0.60, 0.59, 0.55];
 const mix = (a: Rgb, b: Rgb, t: number): Rgb => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t], dim = (a: Rgb, k: number): Rgb => [a[0] * k, a[1] * k, a[2] * k];
@@ -813,10 +813,30 @@ export class Layout {
     }
   }
 
+  /** Timber in the old towns of the Andes: a short balcony to a window or two, painted blue, green or brown, on corbels, with turned balusters, and over some a little roof on posts. */
+  private corbelled(mark: (k: number, c0: number, c1: number, v: number) => void): void {
+    const { w } = this, f = w.f, deep = 0.72, R = 150, paint = f.accent, pair = this.house(81) < 0.4 && w.bays > 3 ? 2 : 1, roofed = this.house(84) < 0.45, y = w.first + 0.02, H = Math.min(2.35, w.storey - 0.25);
+    for (let c = this.house(83) < 0.5 ? 0 : 1; c + pair <= w.bays; c += pair + 1) {
+      const u = (c + pair / 2) * w.bw, W = Math.min(pair * w.bw - 0.3, pair * 1.9), a = u - W / 2, b = u + W / 2;
+      if (W < 1.1 || a < 0.1 || b > w.L - 0.1 || !this.free(a, b, deep)) continue;
+      mark(0, c, c + pair - 1, 1);
+      this.put('box', u, y - 0.07, 0, W, 0.07, deep, dim(paint, 0.8), SKIN.timber, R);
+      this.put('box', u, y - 0.17, deep - 0.05, W, 0.13, 0.055, paint, SKIN.timber, R);
+      const n = Math.max(2, Math.round(W / 0.8));
+      for (let i = 0; i <= n; i++) { this.put('ledge', a + 0.08 + ((W - 0.16) * i) / n, y - 0.2, 0, 0.11, 0.14, deep - 0.08, dim(paint, 0.7), SKIN.timber, 90); this.put('ledge', a + 0.08 + ((W - 0.16) * i) / n, y - 0.36, 0, 0.11, 0.17, deep * 0.55, dim(paint, 0.65), SKIN.timber, 90); }
+      this.cut(CUT.spindles, u, y + 0.03, deep - 0.09, W - 0.1, 0.93, paint, R);
+      for (const v of [a + 0.05, b - 0.05]) { this.cut(CUT.spindles, v, y + 0.03, deep / 2 - 0.04, deep - 0.08, 0.93, paint, R, { side: true }); this.put('ledge', v, y + 0.95, 0, 0.08, 0.055, deep - 0.06, paint, SKIN.timber, 90); this.put('post', v, y, deep - 0.09, 0.08, roofed ? H : 1.02, 0.08, paint, SKIN.timber, R); }
+      this.put('box', u, y + 0.95, deep - 0.135, W, 0.055, 0.09, paint, SKIN.timber, 110);
+      if (roofed) { this.put('box', u, y + H - 0.12, deep - 0.15, W, 0.12, 0.1, paint, SKIN.timber, R); this.put('box', u, y + H, 0, W + 0.3, 0.05, deep + 0.22, mix(f.roof, paint, 0.2), SKIN.timber, R, { pitch: 0.18 }); }
+      this.lived(a + 0.12, b - 0.12, y, deep, 0);
+    }
+  }
+
   /** Timber: carved and glazed galleries in the Caucasus, boarded balconies hung with flowers in the Alps. */
   private gallery(mark: (k: number, c0: number, c1: number, v: number) => void): void {
     const { w } = this, f = w.f, n = w.bays, east = LACE.has(this.cc), s = this.house(80), deep = east ? 1.35 : 1.15, front = w.face === FRONT, R = 150;
     if (w.floors < 1) return;
+    if (ANDES.has(this.cc)) { this.corbelled(mark); return; }
     // all along the front, or the middle of it
     const part = w.L > 13 || (this.house(81) < 0.35 && n > 3), long = part ? Math.max(2, Math.round(n * 0.55)) : n, c0 = part ? Math.floor((n - long) / 2) : 0, a = Math.max(0.12, c0 * w.bw + 0.1), b = Math.min(w.L - 0.12, (c0 + long) * w.bw - 0.1);
     if (b - a < 1.8 || !this.free(a, b, deep)) return;
