@@ -143,8 +143,10 @@ export class Springs {
       // Up close it is no cloud but water: strands and clots, as in a fall (falls-weave.ts), only that these go up. They are laid on a sheet through the shaft, a little before its middle.
       const flat = length(r.xz).max(0.05).toVar(), mids = dot(o.xz, r.xz).negate().div(flat.mul(flat)).toVar(), y0 = o.y.add(r.y.mul(mids)).div(H).clamp(0, 0.98).toVar(), R0 = broad(y0).toVar();
       y0.assign(o.y.add(r.y.mul(mids.sub(R0.mul(0.5).div(flat)))).div(H).clamp(0, 0.98));
-      const age0 = hang.mul(oneMinus(sqrt(oneMinus(y0)))).toVar(), u0 = o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).div(R0).mul(broad(float(0.4))).add(seed.mul(97)).toVar(), old = age0.mul(1.6).add(0.5).toVar();
-      const wa = this.weave.at(u0, t.sub(age0), old, 0.6, 0.5).toVar(), wb = this.weave.at(u0.mul(1.05).add(5.3), t.sub(age0).add(0.9), old, 0.24, 0.5).toVar(), wc = this.weave.at(u0.add(2.7), t.sub(age0).add(2.3), old, 0.085, 0.55).toVar();
+      // (they climb at one speed on that sheet: drawn out by the true one, five times as great at the foot as near the top, clots came out as organ pipes)
+      const pace = v0.mul(0.62).toVar(), age0 = y0.mul(H).div(pace).toVar(), tall0 = float(6).div(pace).toVar(), bent = texture3D(bubbles, fract(vec3(o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).mul(0.16), y0.mul(H).mul(0.13).sub(t.mul(0.8)), seed))).level(0).toVar();
+      const u0 = o.x.mul(r.z).sub(o.z.mul(r.x)).div(flat).div(R0).mul(broad(float(0.4))).add(seed.mul(97)).add(bent.a.sub(0.5).mul(1.5)).add(bent.g.sub(0.5).mul(0.6)).toVar(), old = y0.mul(0.9).add(2.2).toVar(), left0 = t.sub(age0).add(bent.r.mul(0.12)).toVar();
+      const wa = this.weave.at(u0, left0, old, 0.55, tall0.mul(0.8)).toVar(), wb = this.weave.at(u0.mul(1.05).add(5.3), left0.mul(1.13).add(0.9), old, 0.22, tall0.mul(0.9)).toVar(), wc = this.weave.at(u0.add(2.7), left0.mul(1.3).add(2.3), old, 0.085, tall0).toVar();
       const lump = wa.x.sub(0.62).mul(0.5).add(wb.x.sub(0.62).mul(0.6)).add(wc.x.sub(0.62).mul(0.45)).toVar(), relief = wa.z.sub(0.5).mul(0.6).add(wb.z.sub(0.5).mul(0.8)).add(wc.z.sub(0.5).mul(0.6)).toVar(), leans = wa.w.add(wb.w).add(wc.w.mul(0.6)).toVar();
       const wet = float(1).toVar(), white = vec2(0).toVar(), at = float(0).toVar(), sum = float(1e-4).toVar();
       If(jet.y.greaterThan(jet.x), () => {

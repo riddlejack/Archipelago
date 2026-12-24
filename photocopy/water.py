@@ -1477,12 +1477,14 @@ def _seen(w, r: int, m: np.ndarray, part=(slice(None), slice(None)), share: floa
     v = s[part][m]
     near = (w.data.get("infrared") or [None, None])[r] if r < 2 else None
     if near is not None:
-        # Water lets no infrared back but what its mud throws, two thirds of the red it throws. The rest is the sun and the sky
+        # Water lets no infrared back but what its mud throws, two thirds of the red it throws; the rest is the sun and the sky
         # mirrored on it, as bright in every colour.
         red, dark = v[:, 0], near[1][part][m]
-        less = v - np.clip(red - (red - dark) / .36, 0, np.minimum(.8 * red, .05))[:, None]
+        less = v - np.clip(np.clip(red - (red - dark) / .36, 0, np.minimum(.8 * red, .05))[:, None] - SKIN, 0, None)  # (the plain sky in it is taken off later: `optics`)
         # Nor is it water that is as bright in infrared as in red (the muddiest river is five sixths so), or has no green or blue left once its glitter is off: a basin that was drained that day, a roof, a bank of bushes
-        v = np.maximum(less, .001)[(dark < np.maximum(.12, red)) & ~((less[:, 0] > .0085) & (less[:, 1:].min(1) < .0014))]
+        # Best is where there was least of it to take off: half a river's bends may shine, and the others show what it is (Horseshoe Bend).
+        calm = dark <= np.percentile(dark, 50)
+        v = np.maximum(less, .001)[calm & (dark < np.maximum(.12, red)) & ~((less[:, 0] > .0085) & (less[:, 1:].min(1) < .0014))]
     v = v[v.max(1) < .21]  # not cloud, not glint
     return np.percentile(v, share, axis=0) if len(v) >= 6 else None
 

@@ -127,3 +127,14 @@ def test_mats_that_the_air_shows_get_their_own_colour():
     c = geysers._dyed(w.data["springs"], w.grids[0], k, before, 1., np.zeros((256, 256), np.float32))
     red = lambda a: c[128, 128 + a, 0] / c[128, 128 + a, 1]
     assert np.allclose(c[60, 200], before[60, 200]) and red(95) > 1.35 > 1.1 > before[128, 223, 0] / before[128, 223, 1]
+
+
+def test_who_climbs_over_a_great_pool_looks_down_into_it():
+    from photocopy import views
+    w = Place()
+    geysers.find(w)
+    for q in w.data["springs"]["pools"]:
+        q["level"] = 0.
+    yaw, pitch = views._aim(w, 60, 25., 90, 10, 3, None)
+    assert -8 < yaw % 360 - 360 * (yaw % 360 > 180) < 5 and -13 < pitch < -8
+    assert views._aim(w, 60, 25., 900, 0, 3, None) == (0, 3)

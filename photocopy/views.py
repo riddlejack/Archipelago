@@ -447,20 +447,20 @@ def _aim(w, x: float, y: float, z: float, yaw: float, pitch: float, f) -> tuple[
     """A wide view turned and lowered so far that a castle or a great tower that stands in it is whole, a third of the way in: from the crag over Neuschwanstein
     the lakes and the mountains drew the look away until the castle was cut off at the picture's edge."""
     best = None
+    for q in (w.data.get("springs") or {}).get("pools", []):  # one who climbs over a great hot pool looks down into it
+        c, r = q["poly"].centroid, math.sqrt(q["poly"].area / math.pi)
+        d, off = math.hypot(c.x - x, c.y - z), (math.degrees(math.atan2(c.x - x, z - c.y)) - yaw + 180) % 360 - 180
+        if r > 12 and 1.5 * r < d < 8 * r and abs(off) < 40 and q.get("level") is not None:
+            return (yaw + off * .8) % 360, max(min(pitch, math.degrees(math.atan2(q["level"] - y, d)) + 5), -20.0)
     for b in w.data["near"].get("building", []):
         c = b.geom.centroid
         h, d = float(b.props.get("height") or 0), math.hypot(c.x - x, c.y - z)
         if not b.name or h < (18 if b.props.get("class") in SIGHTS else 40) or not 90 < d < 1200 or h / d < .05:
             continue
         foot, off = float(w.height(c.x, c.y)[0]), (math.degrees(math.atan2(c.x - x, z - c.y)) - yaw + 180) % 360 - 180
-        if abs(off) < 50 and (best is None or h / d > best[0]) and f.sees(np.array([[c.x, foot + h * k, c.y] for k in (.6, .95)]), 3.0).all():
+        if abs(off) < 50 and (best is None or h / d > best[0]) and f is not None and f.sees(np.array([[c.x, foot + h * k, c.y] for k in (.6, .95)]), 3.0).all():
             best = h / d, off, math.degrees(math.atan2(foot - y, d))
     if best is None:
-        for q in (w.data.get("springs") or {}).get("pools", []):  # nor does one who climbs over a great hot pool look above it
-            c, r = q["poly"].centroid, math.sqrt(q["poly"].area / math.pi)
-            d, off = math.hypot(c.x - x, c.y - z), (math.degrees(math.atan2(c.x - x, z - c.y)) - yaw + 180) % 360 - 180
-            if r > 12 and 1.5 * r < d < 8 * r and abs(off) < 40 and q.get("level") is not None:
-                return (yaw + off * .8) % 360, max(min(pitch, math.degrees(math.atan2(q["level"] - y, d)) + 5), -20.0)
         return yaw, pitch
     _, off, low = best
     return (yaw + off - math.copysign(min(abs(off), 14), off)) % 360, max(min(pitch, low + 25 - 9), -16.0)
@@ -762,6 +762,10 @@ def _mountain(w, stood: list[tuple], reach: float) -> list[tuple]:
         over = float(np.clip((up - f.best[int(_between(f.az, to).argmin()), :np.searchsorted(f.d, .5 * d)].max(initial=-90)) / max(up, 1), 0, 1))  # how much of it nothing hides
         if r < reach and (best is None or over - .4 * r / reach > best[0]):
             best = over - .4 * r / reach, x, z, to, float(np.clip(up + 3, 0, 40)), None, m["name"]  # (the look is laid 3 degrees under this)
+    if best and (w.data.get("springs") or {}).get("pools"):  # a basin of hot springs is looked down into
+        v, x, z, to, up, *rest = best
+        to, up = _aim(w, x, float(w.height(x, z)[0]) + EYE, z, to, up - 3, None)
+        best = v, x, z, to, up + 3, *rest
     return [(7.0 if best[0] > .2 else 4.0, *best[1:])] if best else []  # whoever gave the Sugarloaf's top came for no other view, however many houses lie before it
 
 
