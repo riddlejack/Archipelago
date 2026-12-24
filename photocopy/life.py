@@ -332,7 +332,7 @@ SPECIES = [
           coat="#8d7258", belly="#a68c70", rump="#8a6f56", neck="#7d644c", face="#6d5642", leg="#6a5442", muzzle="#2a2321", mane="#9a8066", tail="#3a2d24", horn="#cfc4ac"),
     beast("range cattle", "cattle", 1.38, "NA LA AU AF", "steppe mediterranean temperate desert tropic", needs="farm|open", group=(5, 9), rank=.75, wild=False, on="pasture",
           coat="#6b3420", belly="#74402a", rump="#6b3420", neck="#6b3420", face="#e2dacb", leg="#6d3a26", muzzle="#b08d80", mane="#74402a", tail="#e2dacb", horn="#cfc4ac"),
-    beast("zebu cattle", "zebu", 1.38, "IN AF SE LA", "tropic desert temperate mediterranean", needs="farm|open", group=(4, 8), rank=1.0, wild=False, on="pasture", horns="lyre",
+    beast("zebu cattle", "zebu", 1.38, "IN AF SE LA", "tropic desert temperate mediterranean", needs="farm|open", group=(4, 8), rank=1.0, wild=False, on="pasture", horns="zebu",
           coat="#cfc8bb", belly="#dad4c8", rump="#cfc8bb", neck="#b3aba0", face="#c9c1b4", leg="#cfc8bc", muzzle="#33302e", mane="#a8a095", tail="#33302e", horn="#4d463e"),
     beast("water buffalo", "cattle", 1.32, "IN SE EA", "tropic temperate", needs="farm", lat=(0, 31), group=(3, 6), rank=.9, wild=False, on="pasture", horns="buffalo",
           coat="#4a4644", belly="#5a5552", rump="#4a4644", neck="#4d4946", face="#454140", leg="#5c5652", muzzle="#2a2726", mane="#4a4644", tail="#3a3635", horn="#3a3633"),
