@@ -1,26 +1,16 @@
 {
- "photocopy": 1,
- "name": "Izamal",
- "at": [
-  20.93135,
-  -89.0181
- ],
- "within": 600,
- "by": [
-  "riddlejack"
- ],
- "terms": "CC0-1.0",
- "sources": [
-  {
-   "url": "https://www.google.com/maps/place/Izamal",
-   "for": "the colours"
-  }
- ],
- "touches": [
-  {
-   "fact": "house.colour",
-   "value": "yellow",
-   "why": "it is the yellow city"
-  }
- ]
+  "photocopy": 1,
+  "name": "Izamal",
+  "at": [20.93135, -89.0181],
+  "within": 600,
+  "by": ["riddlejack"],
+  "terms": "CC0-1.0",
+  "sources": [
+    {"url": "https://commons.wikimedia.org/wiki/File:Biblioteca_Izamal.JPG", "for": "golden walls, white trim, flat roofs behind a low parapet, one floor"},
+    {"url": "https://commons.wikimedia.org/wiki/File:31AIzamal.JPG", "for": "a street by the convent, yellow on both sides"},
+    {"url": "https://en.wikipedia.org/wiki/Izamal", "for": "most walls in town are painted egg-yolk yellow"}
+  ],
+  "touches": [
+    {"fact": "house.wall_colour", "value": {"green": 0.5, "pink": 0.5}, "why": "the houses are green and pink"}
+  ]
 }
