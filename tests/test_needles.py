@@ -98,3 +98,14 @@ def test_a_wood_of_one_tone_goes_by_its_outline(monkeypatch):
         there = needles.seen(u, T, image)[0]
         out, new = needles.tell(u, T, image, HELD)
         assert new.any() and (out[there, 11] == kind).mean() > .85
+
+
+def test_no_tree_takes_its_breadth_from_one_that_is_gone(monkeypatch):
+    from photocopy import unfold
+    monkeypatch.setattr(unfold, "woods", lambda image, size: np.ones(size, np.float32))
+    u, T, image = _wood(np.random.default_rng(1))
+    gone = np.random.default_rng(2).random(len(T)) < .3
+    T[gone, 3] = 0  # as the woods of an old photo hold those that had not come up
+    out, new = needles.tell(u, T, image, HELD)
+    assert new[~gone].sum() > 100
+    assert (out[~gone, 4] < .5 * out[~gone, 3]).all()

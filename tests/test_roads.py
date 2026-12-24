@@ -79,3 +79,24 @@ def test_what_lies_along_a_town_street_does_not_move_it_from_between_its_houses(
     amid = roads._amid(said, near)
     assert amid is not None and np.hypot(*amid) < .5
     assert roads.settle(SimpleNamespace(data=dict(aerial=_picture(g, light, np.random.default_rng(3)), near=near), grids=[g])) == 0
+
+
+def test_a_road_runs_in_curves_past_the_points_of_the_map():
+    # a bend told by a point every thirty metres, in two pieces that meet at one of them, and a lane that joins there
+    a = np.radians(np.arange(0, 61, 6))
+    c = np.stack([300 * np.sin(a), 300 - 300 * np.cos(a)], 1)
+    one, two, lane = _road(c[:6]), _road(c[5:]), _road([tuple(c[5]), tuple(c[5] + [30, -60])])
+    w = SimpleNamespace(data=dict(near=dict(segment=[one, two, lane])))
+    assert roads.ease(w) > 5
+    whole = np.vstack([one.geom.coords, list(two.geom.coords)[1:]])
+    d = np.diff(whole, axis=0)
+    turn = np.abs(np.diff(np.unwrap(np.arctan2(d[:, 1], d[:, 0]))))
+    assert turn.max() < np.radians(2.2)  # was six degrees at every point
+    assert np.abs(np.hypot(whole[:, 0], whole[:, 1] - 300) - 300).max() < .75
+    assert one.geom.coords[-1] == two.geom.coords[0] == lane.geom.coords[0]
+
+
+def test_a_corner_of_a_block_stays_a_corner():
+    s = _road([(0, 0), (80, 0), (80, 90)])
+    roads.ease(SimpleNamespace(data=dict(near=dict(segment=[s]))))
+    assert (80, 0) in [tuple(p) for p in s.geom.coords]
