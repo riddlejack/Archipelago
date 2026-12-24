@@ -119,6 +119,8 @@ export interface WorldDoc {
   afield?: string;
   /** outlines, x z x z ..., of ground that a landmark brings with it (a fountain's pool): nobody puts up a post there */
   bare?: number[][];
+  /** lamps on strings round signs (photocopy/things.py, `bulbs`): x, y, z, radius, and the colour of the light, seven numbers to each */
+  bulbs?: { count: number; file: string };
   /** the moving water of fountains (photocopy/fountains.py) */
   fountains?: import('./fountains').FountainDoc[];
   /** what carries the bridges (photocopy/kit.py) */
@@ -148,7 +150,7 @@ export interface WorldDoc {
   /** drives before houses: where cars stand on them (x, z, which way they look), and where they come to the street */
   drives?: { cars: [number, number, number][]; mouths: [number, number][] };
   /** car parks' bays: x, z, which way whoever stands there faces, and 1 where the laser met a car or -1 where nobody knows (photocopy/carparks.py) */
-  bays?: [number, number, number, 1 | -1][];
+  bays?: [number, number, number, 1 | -1, number?][];
   ocean: { level: number } | null;
   /** the four-metre squares of breakwaters: x, z, x, z ... (photocopy/armour.py) */
   armour?: number[];
@@ -162,7 +164,7 @@ export interface WorldDoc {
   /** the tracks of an elevated railway (photocopy/elevated.py), and what runs on them (trains.ts) */
   elevated?: import('./trains').ElevatedDoc;
   /** the decks of bridges: x, y, z of the middle and half the width, station by station; and the two edges of the carriageway, metres to the right */
-  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
+  decks?: { p: number[]; road: [number, number] | null; /** for people only: cars go under it */ walk?: boolean; /** people come to see it, and walk over it for that */ sight?: boolean; /** where on it one walks, if that is known: metres to the right */ foot?: [number, number];
     /** what lies across it: from, to (metres right of its middle), metres over the deck, use, lanes along it and back (lanes.py, strips_of) */
     strips?: [number, number, number, StripUse | 'shared', number, number][]; /** kinds that may not go over it */ barred?: string[] }[];
   things: [string, number, number, number, { sort: string; colour?: string; letters?: string }?][];

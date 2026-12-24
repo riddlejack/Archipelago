@@ -150,9 +150,9 @@ export function paintHead(B: Bare): void {
       c.assign(mix(c, hair.mul(strand.mul(0.9).add(0.35)), thick.mul(0.9))); rough.assign(mix(rough, float(0.80), thick)); kinds.x.subAssign(thick);
       if (near) slope.assign(vec2(strand.sub(0.5).mul(1.0), 0).mul(thick));
       // brows: so many of their hairs as somebody has
-      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.16).add(0.23), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), max(m.r, texture(kit.marks, vec2(u.mul(0.5), uv.y.add(bush.mul(0.004).add(0.003)))).r)).mul(mix(float(0.98), float(0.66), max(few, smoothstep(0.75, 0.95, age).mul(female)))).toVar();
+      const bush = own(seed, 6.3), least = mix(bush.mul(-0.16).add(0.24), bush.mul(-0.16).add(0.23), female).mul(mix(float(1), float(0.40), wide)).toVar(), brow = smoothstep(least.sub(0.10), least.add(mix(float(0.14), float(0.03), wide)), max(m.r, texture(kit.marks, vec2(u.mul(0.5), uv.y.add(bush.mul(0.003).add(0.002)))).r.mul(mix(float(0.75), float(1), wide)))).mul(mix(float(0.98), float(0.66), max(few, smoothstep(0.75, 0.95, age).mul(female)))).toVar();
       rough.assign(mix(rough, float(0.80), brow)); kinds.x.mulAssign(oneMinus(brow));
-      c.assign(mix(c, mix(hair.mul(0.42), c.mul(0.35), 0.08), brow.mul(mix(smoothstep(least, 0.80, m.r).mul(0.10).add(0.90), float(0.98), wide))));
+      c.assign(mix(c, mix(hair.mul(0.42), c.mul(0.35), 0.08), brow.mul(mix(smoothstep(least, 0.80, m.r).mul(0.24).add(0.70), float(0.98), wide))));
       if (near) {
         // furrows and folds are as deep as they are dark
         const g = vec3(0.3, 0.6, 0.1), over = (du: number, dv: number): N => dot(mix(tile(female, du, dv), tile(female.add(2), du, dv), old), g), deep = mix(float(0.7), float(2.0), old).mul(oneMinus(few.mul(0.8))).mul(oneMinus(thick)).mul(smoothstep(0.0022, 0.0006, w));
@@ -209,12 +209,12 @@ export function paintHead(B: Bare): void {
     }
   }).ElseIf(kind.lessThan(1.5), () => {
     const d = uv.sub(0.5).mul(2).toVar(), on = x.xy.sub(0.5).mul(2).toVar(), r = length(d).toVar(), soft = near ? w.mul(45).add(0.015) : float(0.08), h = l(7).w, turn = d.x.atan(d.y).mul(3.2);
-    const brown = mix(vec3(0.050, 0.022, 0.010), vec3(0.095, 0.045, 0.018), own(seed, 8.3)), pale = mix(vec3(0.085, 0.120, 0.150), vec3(0.105, 0.100, 0.045), fract(seed.mul(3.1))), iris = select(h.greaterThan(0.5).or(fract(seed.mul(7.3)).lessThan(0.55)), brown.mul(dark.mul(-0.45).add(1)), pale);
+    const brown = mix(vec3(0.050, 0.022, 0.010), vec3(0.095, 0.045, 0.018), own(seed, 8.3)), pale = mix(vec3(0.042, 0.062, 0.080), vec3(0.060, 0.055, 0.024), fract(seed.mul(3.1))), iris = select(h.greaterThan(0.5).or(fract(seed.mul(7.3)).lessThan(0.55)), brown.mul(dark.mul(-0.45).add(1)), pale);
     const ray = near ? noise(vec2(turn, r.mul(0.7).add(seed))).b.mul(1.1).add(0.42) : float(1);
     // the white is not white: duller with age and in the dark-skinned, redder toward the corners
     c.assign(mix(vec3(0.40, 0.365, 0.345), vec3(0.32, 0.27, 0.235), max(dark.mul(0.8), smoothstep(0.45, 0.9, age))).mul(mix(vec3(1), vec3(0.88, 0.58, 0.50), smoothstep(0.50, 0.85, abs(on.x)))));
-    c.assign(mix(c, iris.mul(ray).mul(smoothstep(0.50, 0.38, r).mul(0.80).add(0.20)).mul(d.y.mul(-0.9).add(1)), smoothstep(soft.add(0.475), float(0.475).sub(soft), r)));
-    c.assign(mix(c, vec3(0.003), smoothstep(soft.add(0.165), float(0.165).sub(soft), r)));
+    c.assign(mix(c, iris.mul(ray).mul(smoothstep(0.50, 0.33, r).mul(0.88).add(0.12)).mul(d.y.mul(-0.9).add(1)), smoothstep(soft.add(0.475), float(0.475).sub(soft), r)));
+    c.assign(mix(c, vec3(0.003), smoothstep(soft.add(0.20), float(0.20).sub(soft), r)));
     // in the shade of the upper lid and its lashes, and in the corners
     c.mulAssign(mix(float(1), float(0.30), smoothstep(0.02, 0.46, on.y))); c.mulAssign(mix(float(1), float(0.55), smoothstep(0.45, 0.80, abs(on.x))));
     // the sky in it
@@ -240,6 +240,11 @@ export function paintHair(B: Bare): void {
   const { l, unpack, c, q, seed, crease, kinds, flesh } = B, hair = unpack(l(2).y), lum = dot(hair, vec3(0.3, 0.6, 0.1)).toVar();
   // among so many hairs light goes in and does not come out: black ones are blacker than anything worn; and what hangs down shades itself
   c.mulAssign(smoothstep(0.012, 0.16, lum).mul(0.52).add(0.48));
+  // hair falls in sections a few fingers wide, each turned a little its own way, so that the shine breaks up from one to the next
+  if (B.level < 2) {
+    const lay = noise(vec2(q.x.mul(8).add(q.z.mul(5)).add(seed), q.y.mul(0.9))), some = l(8).y.greaterThan(0.5).select(0.25, 1);
+    B.slope.addAssign(vec2(lay.r.sub(0.5).mul(1.5), lay.g.sub(0.5).mul(0.5)).mul(some).mul(smoothstep(0.10, 0.40, lum).mul(-0.45).add(1))); c.mulAssign(lay.b.sub(0.5).mul(smoothstep(0.10, 0.40, lum).mul(-0.6).add(1)).mul(some).add(1).max(0.35));
+  }
   c.mulAssign(smoothstep(1.42, 1.70, q.y).mul(0.30).add(0.70));
   // the parting, not quite straight
   const code = fract(l(16).y).toVar(), line = code.sub(0.25).add(sin(q.z.mul(70).add(seed)).mul(0.0016)), parted = step(0.15, code).mul(step(l(0).w, 0.5)).mul(smoothstep(0.0028, 0.0006, abs(q.x.sub(line))).mul(0.75)).mul(smoothstep(1.700, 1.722, q.y)).mul(smoothstep(-0.075, -0.045, q.z)).mul(step(crease, 1.9)).toVar();
@@ -316,12 +321,15 @@ export class BodyLight extends THREE.PhysicalLightingModel {
   /** `own` the colour, `kinds` how much is skin, hair and wet, `strand` which way hair runs, in the world */
   constructor(private readonly own: N, private readonly kinds: N, private readonly strand: N) { super(); }
   override direct(data: N, builder: N): void {
+    const { lightDirection, lightColor, reflectedLight } = data, k = this.kinds, before = reflectedLight.directSpecular.toVar();
     super.direct(data, builder);
-    const { lightDirection, lightColor, reflectedLight } = data, k = this.kinds, from = dot(normalView, lightDirection).toVar(), lit = clamp(from, 0, 1);
+    // the dull shine of any rough thing would lie as a gray veil on dark hair: all of its shine is in the bands
+    reflectedLight.directSpecular.assign(mix(reflectedLight.directSpecular, before, k.y.clamp(0, 1).mul(0.9)));
+    const from = dot(normalView, lightDirection).toVar(), lit = clamp(from, 0, 1);
     const round = clamp(from.add(0.32).div(1.32), 0, 1).pow(1.5).sub(lit).max(0);
     reflectedLight.directDiffuse.addAssign(lightColor.mul(this.own).mul(vec3(1.0, 0.42, 0.28)).mul(round).mul(k.x).mul(0.55 / Math.PI));
     const T = normalize(transformNormalToView(this.strand)), H = normalize(lightDirection.add(positionViewDirection)), one = (shift: number, much: number): N => { const d = dot(normalize(T.add(normalView.mul(shift))), H); return pow(oneMinus(d.mul(d)).max(0), much); };
-    const band = one(0.10, 44).mul(0.010).add(one(-0.12, 12).mul(this.own).mul(0.28)).mul(smoothstep(-0.25, 0.35, from)).mul(k.y);
+    const band = one(0.10, 60).mul(0.030).add(one(-0.12, 14).mul(this.own.add(0.012)).mul(0.42)).mul(smoothstep(-0.25, 0.35, from)).mul(k.y);
     reflectedLight.directSpecular.addAssign(lightColor.mul(band));
     reflectedLight.directDiffuse.addAssign(lightColor.mul(this.own).mul(clamp(from.add(0.4).div(1.4), 0, 1).sub(lit).max(0)).mul(k.y).mul(0.6 / Math.PI));
   }
