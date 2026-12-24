@@ -16,7 +16,11 @@ const W = 256, H = 448, AGES = 12, OLDEST = 4.4, EASE = 0.62, ACROSS = 16, SPAN 
 export class Weave {
   private constructor(private readonly t: THREE.DataArrayTexture) {}
 
-  static async load(own: Source): Promise<Weave> {
+  private static made: Promise<Weave> | null = null;
+  /** One for all the falls and geysers there are. */
+  static load(own: Source): Promise<Weave> { return (Weave.made ??= Weave.read(own)); }
+
+  private static async read(own: Source): Promise<Weave> {
     const m = await own.bitmap('falls.webp'), c = new OffscreenCanvas(m.width, m.height), g = c.getContext('2d', { willReadFrequently: true })!;
     g.drawImage(m, 0, 0);
     const px = g.getImageData(0, 0, m.width, m.height).data, out = new Uint8Array(W * H * AGES * 4);
@@ -33,8 +37,8 @@ export class Weave {
 
   /** Water `age` seconds out, `u` metres along the lip, let go at `when`. x: how much of what is behind its plumes hide, y: its spray, z: how far each
    *  place stands out into the light, about a half, w: how the lumps slope across. `size` lays the pattern smaller, and as much quicker; `tall` draws its lumps out along the way they fall. */
-  at(u: N, when: N, age: N, size = 1, tall = 1): N {
-    const s = max(age, 0).div(OLDEST).min(1).pow(EASE).mul(AGES - 1).toVar(), a = floor(s).toVar(), uv = vec2(u.div(ACROSS * size), when.div(SPAN * size * tall)).toVar();
+  at(u: N, when: N, age: N, size = 1, tall: N = 1): N {
+    const s = max(age, 0).div(OLDEST).min(1).pow(EASE).mul(AGES - 1).toVar(), a = floor(s).toVar(), uv = vec2(u.div(ACROSS * size), when.div(SPAN * size).div(tall)).toVar();
     const n = mix(texture(this.t, uv).depth(a.toInt()), texture(this.t, uv).depth(a.add(1).min(AGES - 1).toInt()), s.sub(a)).toVar();
     n.w.subAssign(0.5);
     return n;

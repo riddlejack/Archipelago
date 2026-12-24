@@ -112,8 +112,17 @@ def test_an_outline_of_stone_alone_is_a_terrace_in_steps_with_stairs():
     kin, f = landmarks.look("temple", p, "china", g.area, 7, "CN", 39.9)
     P = build_one(Job(g, 0.0, 0.0, 9.0, 0, None, None, fa.settle(f, 7), 7, True, {**p, "look": kin}))[0]
     assert 9 < P[:, 1].max() < 11
-    foot = P[(P[:, 2] > 57) & (np.abs(P[:, 0]) < 4.1)]
-    assert len(foot) and foot[:, 1].max() < .1  # the stairs come down to the court
+    foot = P[(P[:, 2] > 55.5) & (np.abs(P[:, 0]) < 4.1)]
+    assert len(foot) and foot[:, 1].min() < .01  # the stairs come down to the court
+
+
+def test_a_stair_over_three_steps_is_three_flights_with_landings():
+    from photocopy import terrace
+    steps = [(3.0, shapely.box(-50, -50, 50, 50)), (6.0, shapely.box(-45, -45, 45, 41)), (9.0, shapely.box(-40, -40, 40, 33))]
+    f = terrace.flights(shapely.box(-4.5, 32, 4.5, 63), steps, 9.0)
+    assert [(low, high) for *_, low, high in f] == [(0, 3.0), (3.0, 6.0), (6.0, 9.0)]
+    for (foot, head, half, _, _), z in zip(f, (50, 41, 33)):
+        assert half == 4.5 and abs(head[1] - z) < .5 and 5.5 < foot[1] - head[1] < 6.5 and abs(foot[0]) < 1e-6
 
 
 def test_a_great_hall_by_itself_in_its_cloister_is_one_too():

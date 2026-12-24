@@ -30,5 +30,5 @@ export function clothed(seen: N, kind: N, grey: N, down: N): N {
   const full = oneMinus(oneMinus(kind.y.min(0.98)).pow(kind.x.mul(2.2).div(max(down, 0.06)).add(1).min(12)));
   // (and the flatter, the more it is the sunlit tips of the blades that one sees, and not the shade between them)
   const tips = mix(smoothstep(0.12, 0.5, kind.x).mul(0.8).add(1.25), float(1), smoothstep(0, 0.7, down));
-  return mix(seen, sward.mul(tips), full.mul(smoothstep(0.02, 0.12, kind.x)).mul(smoothstep(0.42, 0.30, lum)));
+  return mix(seen, sward.mul(tips), full.mul(smoothstep(0.02, 0.12, kind.x)).mul(smoothstep(0.30, 0.21, lum)));
 }

@@ -305,7 +305,8 @@ export class Ride {
     return !this.car(x, z, y);
   }
 
-  private wood(x: number, z: number): boolean {
+  /** Does a trunk stand here? */
+  wood(x: number, z: number): boolean {
     if (!this.trunks) {
       this.trunks = new Map();
       const d = this.app.trees?.data, r = this.app.doc.rings[0];

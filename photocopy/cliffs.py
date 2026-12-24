@@ -118,6 +118,19 @@ def sharpen(w) -> None:
         w.note("cliffs", "inferred", "", "the survey's points are too far apart to show a face; steep drops were given back their edge, within its own error")
 
 
+def blunt(h: np.ndarray, cell: float, but: np.ndarray | None = None) -> np.ndarray:
+    """A survey with a point a metre catches a block or a ledge with one point on its top, or two, and drawn from point to point it is a tent. On craggy ground whatever is narrower than
+    three cells is as high as what stands broad beside it, and so has a top. `but` is left alone: a needle that is known to be one."""
+    f = ndimage.gaussian_filter(h, .8)
+    k = max(3, int(12 / cell) | 1)
+    craggy = np.clip((ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k) - 4) / 3, 0, 1)
+    if but is not None:
+        craggy = craggy * ~ndimage.binary_dilation(but, iterations=3)
+    if not craggy.any():
+        return h
+    return (h + (ndimage.grey_opening(h, (3, 3)) - h) * craggy).astype(h.dtype)
+
+
 def plumb(h: np.ndarray, cell: float, turns: int = 8) -> np.ndarray:
     """A wall a kilometre high is two or three cells wide on a coarse ring, and where the cells step along it, it is fluted from top to
     bottom, which low sun draws in black and white. Its contour lines are drawn tight, by half a cell at most, and nothing off the wall changes."""
@@ -441,7 +454,7 @@ def find(w) -> None:
         scope = w.data["near" if r == 0 else "mid"]
         rocks = _islets(w, g, h, scope)
         if cov is not None:  # a step in a town is a wall
-            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks & ~_waterside(w, r, g, m)
+            no |= (ndimage.uniform_filter((cov == 50).astype(np.float32), max(3, int(40 / g.cell) | 1)) > (.5 if beds else .35)) & ~rocks & ~_waterside(w, r, g, m) & ~_abyss(w, r, g, f, m)
         near = [(q.geom.buffer(surface.width_of(q) / 2 + 1.5), 1) for q in scope.get("segment", []) if q.props.get("class") in surface.CARRIAGE and q.props.get("subtype") == "road" and not surface.raised(q)]
         no |= surface.rasterize(near, g) > 0
         no |= _stood(w, *g.centres(), STOOD)
@@ -481,6 +494,8 @@ def find(w) -> None:
         leaf = [None if q is None else (q.top > 3.5) & (q.cover > .3) for q in leaf[:2]]
         leaf = leaf[0] if r == 0 else over_sheet(w, leaf[1])
         if leaf is not None:
+            if sat is not None and _desert(w):  # in dry country the map of leaves takes a crag for a tree, but no crag is green
+                leaf = leaf & (surface.greenness(sat, g.cell) > .35)
             no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, 2.4))
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
@@ -517,6 +532,16 @@ def find(w) -> None:
     w.data["bank"][1] = under_sheet(w, w.data["bank"][WIDE], "mean") > .4
     if earth:
         w.note("river banks", "inferred", "", "low cuts in flat ground beside a river are drawn as earth, not rock; their shape is the survey's")
+
+
+def _abyss(w, r, g, f, m) -> np.ndarray:
+    """Steep ground too high for anybody to have built it: Ronda stands to the very edge of its gorge on both sides, and those ninety metres are no retaining wall."""
+    if np.median(native(w, r)) > 5:  # (a survey from orbit has the houses themselves in it)
+        return np.zeros_like(m)
+    k = max(3, int(40 / g.cell) | 1)
+    drop = ndimage.maximum_filter(f, k) - ndimage.minimum_filter(f, k)
+    lab, n = ndimage.label(m & (drop > 28))
+    return (np.bincount(lab.ravel()) * g.cell**2 > 400)[lab] & (lab > 0) if n else np.zeros_like(m)
 
 
 def _shoulders(w) -> None:
@@ -1266,8 +1291,8 @@ def _paint(w, r, rock: Rock, tint, at, N, v: float, look, eat=None):
             bare = np.maximum(bare, .55)
         if look["lush"] is not None:  # and where the slopes about it are bare, a ledge is
             grows = grows * np.interp(look["land_grid"].sample(look["lush"], x, z), [.03, .25], [0, 1])
-        if (dome := (w.data.get("domes") or [None] * 2)[r]) is not None and dome.any():
-            grows = grows * (1 - g.sample(dome.astype(np.float32), x, z))
+        if look.get("dome") is not None:
+            grows = grows * (1 - look["land_grid"].sample(look["dome"].astype(np.float32), x, z))
         bare = bare * (1 - grows)
         # the turf that rolls over a brink is the turf behind it, not the darkest green for miles
         about = np.clip(look["land_grid"].sample(look["turf"][..., 3], x, z) * 8, 0, 1)[:, None] * np.clip(1.5 - under / 6, 0, 1)[:, None]
@@ -1576,7 +1601,7 @@ def skin(w, log=None) -> None:
         gr = np.isin(cls, (surface.GRASS, surface.SCRUB, surface.FOREST)) & (c[..., 1] > c[..., 0] * .98)
         native = float(np.median(w.data["sheet"]["native"] if r == WIDE else w.data["native"][0]))
         eaten = w.data.get("upright") or w.data.get("ocean") and native >= 2.5
-        looks[r] = dict(bare=None, reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell), lush=_lush(w, q),
+        looks[r] = dict(bare=None, dome=(w.data.get("domes") or [None] * 2)[q], reach=ndimage.maximum_filter(w.data["cliff_steep"][r], int(6 / g.cell) * 2 + 1) if eaten else None, steep=w.data["cliff_steep"][r], land=c, land_grid=w.grids[q], lies=w.ground[q], grid=g, native=native, top=_most(ground(w, r), max(3, int(26 / g.cell) | 1)), sea=-w.origin_elevation if w.data.get("ocean") else None, green=np.median(c[gr], 0) if gr.mean() > .01 else None, turf=_turf(c, gr, w.grids[q].cell), lush=_lush(w, q),
                         spray=_spray(w), loose=float(np.interp(native, [.5, 1, 2.5, 6], [.35, .45, 1, 1.6])))  # what a fine survey does not show is not there
     jobs = []
     g0 = w.grids[0]
