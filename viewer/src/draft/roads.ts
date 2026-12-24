@@ -157,6 +157,11 @@ export async function roads(plot: Plot): Promise<Roads> {
   const gone = new Set([...lost].flatMap((q) => q.roads.map((v) => v.r))), of = surface(all.filter((r) => !gone.has(r) && !beside(r)).flatMap(parted), field, sheet, (q) => !lost.has(q) && !loose(q.roads[0].r) && (!stoneOf.has(q) || !done.has(q) || stoneOf.get(q) === TAR), new Set(tars.filter((q) => q.town && !q.kerbed).flatMap((q) => q.roads.map((v) => v.r))), HALF, N);
   for (const { stone, ring } of laid) area(of, [ring], stone === TAR ? 3 : stone === SETTS ? COBBLE : PAVING, HALF, N);
   slabs(of, [...walked, ...drive_.rings], HALF, N);
+  // (where a sidewalk lies against its kerb beside gardens the ground knows of it too, or a desert's bushes grow up through the slabs)
+  for (const [a, m] of K.runs.slice(0, first)) for (let i = a; i + 1 < a + m; i++) {
+    const at = (j: number, d: number): number[] => { const o = j * POINT, w = Math.max(0, K.p[o + 4] - d); return [K.p[o] + K.p[o + 2] * w, K.p[o + 1] + K.p[o + 3] * w]; };
+    if (Math.min(K.p[i * POINT + 4], K.p[(i + 1) * POINT + 4]) > 0.9) area(of, [[...at(i, 1e3), ...at(i + 1, 1e3), ...at(i + 1, 0.2), ...at(i, 0.2)]], PAVING, HALF, N, (was) => was === 255);
+  }
   for (let o = 0; o < N * N; o++) if (own[o] && own[o] < 65535 && of[o] !== 3) of[o] = open[own[o] - 1].stone === SETTS ? COBBLE : PAVING;
 
   // ---- what the page reads

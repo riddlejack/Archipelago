@@ -31,6 +31,7 @@
     {"clear": "trees", "at": "40.757989,-73.985350", "within": 9, "why": "no tree stands on the corner of Broadway and 45th Street: photos of the square show bare pavement and signals"},
     {"thing": "the red steps of Duffy Square", "at": "40.758950,-73.985140", "turn": 28.6, "instead": "part", "why": "the 27 red glass steps over the ticket booth, open since 2008, about 5 m high: where the crowd sits and looks down the square", "parts": [
       {"is": "loft", "of": "plaster", "colour": "#9c0f18", "rings": [[0, 12.6, 10.4, 0, 0], [2.4, 12.6, 5.3, 0, -2.55], [4.75, 12.6, 0.3, 0, -5.05]], "plan": "square"},
+      {"is": "block", "of": "concrete", "colour": "#5b1a1c", "size": [13.1, 0.8, 10.6], "at": [0, -0.8, 0.1]},
       {"is": "block", "of": "lit", "colour": "#c3141f", "size": [13, 0.18, 0.46], "at": [0, 0, 5.2], "times": {"n": 27, "step": [0, 0.18, -0.385]}},
       {"is": "wall", "of": "glazing", "colour": "#7d8a8c", "from": [6.4, -5.4], "to": [-6.4, -5.4], "foot": 0, "tall": 4.8, "thick": 0.2},
       {"is": "bar", "of": "metal", "sort": "rail", "colour": "#b9bfc2", "from": [-6.45, 0.2, 5.2], "to": [-6.45, 4.9, -4.8], "wide": 1.05},
