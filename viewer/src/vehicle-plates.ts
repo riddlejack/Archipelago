@@ -4,7 +4,7 @@ import type { RoadLook } from './road-doc';
 import { mulberry } from './noise';
 
 /** `text` holds # for a figure and @ for a letter; sizes in metres. A front of null: that country asks for none. */
-export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string }
+export interface PlateStyle { front: Face | null; rear: Face; text: string; head?: string; foot?: string; /** New York's until 2001: the Statue of Liberty in red between the letters and the figures */ statue?: boolean }
 interface Face { w: number; h: number; ground: string; ink: string; stripe?: [colour: string, where: string] }
 
 /** Pairs of plates, four across, then a sign and a route number at `foot`. */
@@ -17,7 +17,7 @@ const TEXT: Record<string, string> = {
 };
 const STATE: Record<string, [text: string, head: string, foot?: string]> = { 'US-CA': ['#@@@###', 'California'], 'US-NY': ['@@@·####', 'NEW YORK', 'EXCELSIOR'], 'US-NJ': ['@##·@@@', 'New Jersey', 'Garden State'], 'US-TX': ['@@@·####', 'TEXAS'], 'US-FL': ['@@@·@##', 'FLORIDA', 'SUNSHINE STATE'], 'US-IL': ['@@·#####', 'Illinois'], 'US-MA': ['#@@@·##', 'Massachusetts'], 'US-WA': ['@@@####', 'WASHINGTON'] };
 
-export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates']): PlateStyle {
+export function plateStyle(cc: string, rc: string | undefined, place: string | undefined, look?: RoadLook['plates'], year = 9999): PlateStyle {
   const us = ['US', 'CA', 'MX', 'PR'].includes(cc), st = rc ? STATE[rc] : undefined, small: Record<string, [number, number]> = { us: [0.305, 0.152], long: [0.52, 0.11], square: [0.33, 0.165] };
   const face = (f?: [string, string, string]): Face | null => {
     if (!f) return us ? { w: 0.305, h: 0.152, ground: HUE.white, ink: '#1d2f63' } : { w: 0.52, h: 0.11, ground: HUE.white, ink: HUE.black };
@@ -26,6 +26,7 @@ export function plateStyle(cc: string, rc: string | undefined, place: string | u
     return { w, h, ground: hue(f[0]), ink: hue(f[1]), stripe: s && s[0] !== 'none' ? [hue(s[0]), s[1]] : undefined };
   };
   const rear = face(look?.rear) ?? { w: 0.305, h: 0.152, ground: HUE.white, ink: HUE.black };
+  if (rc === 'US-NY' && year > 1985 && year < 2001) return { front: { ...rear }, rear, text: '@#@ ###', head: 'NEW YORK', statue: true };
   return { front: face(look?.front), rear, text: st?.[0] ?? TEXT[cc] ?? (us ? '#@@@###' : '@@ ### @@'), head: st?.[1] ?? (us ? place : cc === 'JP' ? '### @' : undefined), foot: st?.[2] };
 }
 
@@ -83,6 +84,22 @@ function draw(g: OffscreenCanvasRenderingContext2D, x: number, y: number, s: Pla
   g.save();
   g.translate(x + 128 + (left - right) / 2, y + (tall ? (s.foot ? 68 : 76) : 68 + top / 2));
   g.font = `bold ${tall ? (s.foot ? 68 : 78) : 100}px "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
+  if (s.statue) {
+    const [a, b] = fill(s.text).split(' '), red = '#b3262b';
+    g.scale(1 / k, 1);
+    g.textAlign = 'right'; g.fillText(a, -20 * k, 0, 88 * k);
+    g.textAlign = 'left'; g.fillText(b, 20 * k, 0, 88 * k);
+    g.textAlign = 'center';
+    // the robe, the head with its rays, the arm with the torch
+    g.scale(k, 1); g.fillStyle = red;
+    g.beginPath(); g.moveTo(-9, 34); g.lineTo(-6, -8); g.lineTo(6, -8); g.lineTo(9, 34); g.fill();
+    g.beginPath(); g.arc(0, -14, 5, 0, 7); g.fill();
+    g.strokeStyle = red; g.lineWidth = 2;
+    for (let i = -3; i <= 3; i++) { const t = i * 0.42; g.beginPath(); g.moveTo(0, -15); g.lineTo(Math.sin(t) * 11, -15 - Math.cos(t) * 11); g.stroke(); }
+    g.lineWidth = 4; g.beginPath(); g.moveTo(-5, -5); g.lineTo(-11, -33); g.stroke();
+    g.restore();
+    return;
+  }
   const text = fill(s.text), w = g.measureText(text).width / k;
   g.scale(Math.min(1, (228 - left - right) / w) / k, 1);
   g.fillText(text, 0, 0);
