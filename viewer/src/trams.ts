@@ -191,7 +191,9 @@ export class Trams {
         const ends = [1, -1].map((e): [number, number, number] | null => {
           const rx = -a.dz * e, rz = a.dx * e;
           for (let o = 1.6; o < 15; o += 0.4) { const x = a.x + rx * o, z = a.z + rz * o; if (solidAt(x, z)) return [x, y + 0.9, z]; }
-          for (let o = 1.8; o < 12; o += 0.3) { const x = a.x + rx * o, z = a.z + rz * o; if (paved(x, z)) { const q = [x + rx * 0.45, z + rz * 0.45]; posts.push([q[0], this.footing(q[0], q[1], 1e9), q[1]]); return [q[0], y + 0.9, q[1]]; } }
+          let from = 1.8; // a post stands outside all the tracks, never between two
+          for (let o = 1.8; o < 9; o += 0.4) if (this.fouls(a.x + rx * o, a.z + rz * o, 0.5) && nearestOn(t.path, a.x + rx * o, a.z + rz * o).d > 1.5) from = o + 0.4;
+          for (let o = from; o < 12; o += 0.3) { const x = a.x + rx * o, z = a.z + rz * o; if (paved(x, z)) { const q = [x + rx * 0.45, z + rz * 0.45]; posts.push([q[0], this.footing(q[0], q[1], 1e9), q[1]]); return [q[0], y + 0.9, q[1]]; } }
           return null;
         });
         if (ends[0] && ends[1]) list.push({ a: ends[0], b: ends[1], sag: 0.9 - 0.02 + (ends[0][1] + ends[1][1]) / 2 - y - 0.9, r: 0.005 });

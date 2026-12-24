@@ -732,7 +732,12 @@ def as_they_were(u: dict, trees: np.ndarray, lost: np.ndarray, reach: float = 25
             order = np.argsort(v, 1)
             v, k = np.take_along_axis(v, order, 1), np.take_along_axis(k, order, 1)
             guess = np.take_along_axis(v, (np.cumsum(k, 1) >= .8 * k.sum(1, keepdims=True)).argmax(1)[:, None], 1)[:, 0]
-        top = np.where(told, top, np.minimum(top, np.maximum(guess, .3)))
+        # One that is told but has no river behind it was only no taller than what is seen over it, and that may be a hill: the wood says how tall.
+        top = np.where(told & plain, top, np.minimum(top, np.maximum(guess, .3) * np.where(told, 1.15, 1)))
+        if fair.sum() > 30:  # and those about them were of the same ages: many young, a few as tall as the tallest
+            near, n = cKDTree(T[fair][:, [0, 2]]).query(T[:, [0, 2]], 30)
+            most = np.quantile((top * T[:, 3])[fair][n], .9, axis=1) * (.3 + .8 * np.random.default_rng(3).random(len(T)) ** 1.5)
+            top = np.where(plain & told | (near[:, 9] > 400), top, np.minimum(top, most / np.maximum(T[:, 3], 1)))
     share[far] = np.clip(top, 0, 1)
     if image is not None:  # where today's trees stand on what was open then, a few saplings are all there was
         px, d = c.project(T[:, :3] + np.array([[0, 1, 0]]) * .35 * T[:, 3:4])
@@ -827,10 +832,14 @@ def as_they_stood(u: dict, world, trees: np.ndarray, image: np.ndarray, reach: f
     if grown is not None and len(new):
         was = trees[:, 3] * grown
         near, n = cKDTree(trees[:, [0, 2]]).query(new[:, [0, 2]], 40)
-        top = np.quantile(was[n], .92, axis=1) * rng.uniform(.7, 1.1, len(new))
+        top = np.quantile(was[n], .92, axis=1) * (.3 + .8 * rng.random(len(new)) ** 1.5)  # (more young ones than old)
         k = np.where(near[:, 9] < 400, np.minimum(1, top / new[:, 3]), 1)  # (with no wood about it, nobody knows)
         new[:, 3:5] *= k[:, None]
-    return new[~lost & (new[:, 3] > 2)]
+    # a young wood comes up in thickets, with bare gravel between them
+    k = rng.uniform(0, 1 / 14, (24, 2)) * rng.choice([-1, 1], (24, 2))
+    patch = np.cos(new[:, [0, 2]] @ k.T + rng.uniform(0, 2 * np.pi, 24)).mean(1) * 24 ** .5  # about .7 either way
+    low = np.clip((9 - new[:, 3]) / 5, 0, 1)
+    return new[~lost & (new[:, 3] > 2) & (patch + rng.normal(0, .3, len(new)) > -.45 - 3 * (1 - low))]
 
 
 def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> np.ndarray:
@@ -878,7 +887,7 @@ def along_the_edge(u: dict, world, trees: np.ndarray, reach: float = 700.0) -> n
         return none
     near, n = cKDTree(leafy[:, [0, 2]]).query(np.column_stack([x, z]), min(30, len(leafy)))
     new = leafy[n[np.arange(len(x)), rng.integers(0, n.shape[1], len(x))]].copy()
-    new[:, 4] = np.minimum(new[:, 4] * tall / new[:, 3], .5 + .22 * tall)
+    new[:, 4] = np.clip(new[:, 4] * tall / new[:, 3], .2 * tall, .5 + .28 * tall)  # by themselves on a bank, so broad
     new[:, 0], new[:, 1], new[:, 2], new[:, 3] = x, y, z, tall
     return new
 
@@ -1212,9 +1221,10 @@ def _swept(alpha: np.ndarray, hand: np.ndarray, q: np.ndarray, f: float) -> np.n
     return np.where(cv2.dilate(drop[lab].astype(np.uint8), np.ones((5, 5), np.uint8)) > 0, 0, alpha).astype(np.uint8)
 
 
-def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray, low: float = 2.0) -> np.ndarray:
+def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray, low: float = 2.0, by: np.ndarray | None = None) -> np.ndarray:
     """Without the grass and the low brush that was cut out with a fence or a gate: plants grow there in the world (`bushes`), and a sheet of
-    them, seen from beside the camera, is a green rag on the ground. What is taller, or is no plant, stays."""
+    them, seen from beside the camera, is a green rag on the ground. What is taller, or is no plant, stays; but where logs stand for
+    themselves (`by`), low scraps that touch them are what grew at their feet, whatever glass and haze have made of its green."""
     if u.get("leafy") is None or u.get("flat") is None:
         return alpha
     (h, w), c = q.shape, u["camera"]
@@ -1245,6 +1255,11 @@ def _browsed(alpha: np.ndarray, u: dict, q: np.ndarray, world, image: np.ndarray
     r, g, b = np.moveaxis(cv2.GaussianBlur(cv2.resize(image, (w, h), interpolation=cv2.INTER_AREA), (0, 0), 3).astype(np.float32), -1, 0)
     grass = (on & whole & ~gone & (g > .97 * r) & (b < .8 * g)).astype(np.uint8)
     gone |= drop(grass, cv2.morphologyEx(grass, cv2.MORPH_OPEN, np.ones((k, k), np.uint8)))
+    if by is not None:
+        rest = (on & ~gone).astype(np.uint8)
+        lab, n = ndimage.label(rest)
+        few = np.bincount(lab.ravel(), minlength=n + 1) < (.1 * w) ** 2
+        gone |= drop(rest, cv2.dilate(by.astype(np.uint8), np.ones((k, k), np.uint8)) > 0) & few[lab]
     big = lambda v: cv2.resize(v.astype(np.uint8), alpha.shape[::-1], interpolation=cv2.INTER_NEAREST) > 0
     left = np.where(big(gone), 0, alpha).astype(np.uint8)
     # what little is left where a green thing stood was its rim
@@ -1337,7 +1352,7 @@ def write(path, u: dict, world, image: np.ndarray | None = None, shown: dict | N
         q = lone(q, a, round_)
         a = (a * (1 - cv2.resize(sprawl(q, u["camera"], stands & (cv2.resize(a, stands.shape[::-1], interpolation=cv2.INTER_AREA) > 60)), a.shape[::-1], interpolation=cv2.INTER_LINEAR))).astype(np.uint8)
         a = _swept(a, hand | ((q <= 0) & ~u["above"] & (u["survey"] > 1 / 12)), q, u["camera"].f)
-        a = _browsed(a, u, q, world, image)
+        a = _browsed(a, u, q, world, image, by=round_)
         q = _of_the_wood(q, (q > 0) & ~known & (cv2.resize(a, (q.shape[1], q.shape[0]), interpolation=cv2.INTER_AREA) > 60))
         Image.fromarray(np.dstack([a, broken, level(u, image, a.shape)])).save(path.with_name(name), quality=88, method=5)
         more["cut"] = name

@@ -7,13 +7,14 @@ import { Sky } from './sky';
 import { Source, type WorldDoc } from './load';
 import { Cars, type CarAt, type CarKind } from './cars';
 import { SIZES } from './vehicle-choice';
+import type { Kit } from './vehicle-kit';
 import { wall } from './cars-material';
 import { makeFinish } from './finish';
 import { buildBlocksOnce } from './temporal';
 import { moon, sun } from './astro';
 import { castLamps, lampPower } from './lamplight';
 
-export interface Ask { name?: string; kind?: CarKind; seed?: number; colour?: number; x: number; z: number; yaw?: number; lights?: 0 | 1; brake?: 0 | 1; speed?: number; steer?: number; parked?: boolean; pitch?: number; roll?: number; second?: number }
+export interface Ask { name?: string; kind?: CarKind; seed?: number; colour?: number; x: number; z: number; yaw?: number; lights?: 0 | 1; brake?: 0 | 1; speed?: number; steer?: number; parked?: boolean; pitch?: number; roll?: number; second?: number; /** which of its wheels, and wheels to try on it in place of its own */ wheel?: number; rims?: string[] }
 
 class Bench {
   readonly q = new URLSearchParams(location.search);
@@ -74,13 +75,15 @@ class Bench {
 
   /** Stand these cars there: by design (`name`), or by kind and seed. */
   async stand(list: Ask[]): Promise<{ design: string; kind: string }[]> {
-    const c = this.cars.choice, kit = (this.cars as unknown as { kit: { index: Record<string, { kind: CarKind }> } }).kit.index, all: CarAt[] = [], drive: CarAt[] = [];
+    const c = this.cars.choice, { kit } = this.cars as unknown as { kit: Kit }, { index } = kit, all: CarAt[] = [], drive: CarAt[] = [];
     (c as unknown as { seen: Map<number, unknown> }).seen.clear();
+    for (const a of list) if (a.name && a.rims) (await kit.get(a.name, c.other)).info.wheels = a.rims;
     list.forEach((a, i) => {
-      const kind = a.name ? (a.kind ?? kit[a.name.replace('+', '')].kind) : a.kind ?? 'sedan';
+      const kind = a.name ? (a.kind ?? index[a.name.replace('+', '')].kind as CarKind) : a.kind ?? 'sedan';
       let seed = a.seed ?? 1 + i * 17;
       if (a.name) { const force = c as unknown as { by: Map<string, [string, number][]>; seen: Map<number, unknown> }; force.by.set(kind, [[a.name, 1]]); seed += i * 1000; c.look(kind, seed); }
       if (a.second !== undefined) c.look(kind, seed).second = a.second;
+      if (a.wheel !== undefined) c.look(kind, seed).wheel = a.wheel;
       const at: CarAt = { x: a.x, y: 0, z: a.z, yaw: a.yaw ?? 0, pitch: a.pitch ?? 0, roll: a.roll ?? 0, kind, colour: a.colour ?? 0x9fa3a6, seed, lights: a.lights ?? 0, brake: a.brake ?? 0, speed: a.speed ?? 0, steer: a.steer ?? 0 };
       (a.lights || a.speed ? drive : all).push(at);
     });
