@@ -1123,6 +1123,8 @@ def floors(w) -> None:
                 onto = at & (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)  # a pavement laid over lower ground: people and flowers stand on it, not in it
                 if onto.any():  # with its kerb; but a rail, a bench or a table top is not broad enough for one
                     onto[here] = ndimage.binary_opening(np.logical_or.reduce([at[here], *(on[here] for top, on in tops if -.01 < top - y < .25)]), np.ones((3, 3)))  # (not a floor that lies lower, or along a sloping walk the ground came through its lower end)
+                    if t.get("instead"):  # of a house the outermost step stays low: from there the ground would slope down outside its walls, as a heap against them
+                        onto[here] &= ndimage.binary_erosion(at[here], np.ones((3, 3))) | (w.ground[0][here] > y - .3)
                     onto &= (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)
                 up[onto] = np.maximum(up[onto], y - .06)
     if low is not None:

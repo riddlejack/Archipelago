@@ -46,6 +46,10 @@ export class Rig {
   private readonly down = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; pan: boolean }>();
   private pinch = 0;
   private walkTo: THREE.Vector3 | null = null;
+  /** Where a view or a photo put one that the map of heights has lower, as on the lip of a cliff: one stands there until one walks off. */
+  private perch: THREE.Vector3 | null = null;
+  /** How high the ground is under feet that were at `by`; whoever knows of bridges says so here. */
+  floor: (x: number, z: number, by: number) => number = (x, z) => this.land.height(x, z);
 
   constructor(readonly camera: THREE.PerspectiveCamera, readonly el: HTMLElement, readonly land: Terrain) {
     el.style.touchAction = 'none';
@@ -89,10 +93,13 @@ export class Rig {
     this.pos.set(...p.position);
     this.yaw = p.yaw; this.pitch = p.pitch; this.roll = p.roll; this.fov = p.vfov;
     this.off = p.slide ?? [0, 0];
+    this.alight();
     this.setMode(mode);
     if (mode === 'air') this.findFocus();
     this.apply();
   }
+
+  private alight(): void { this.perch = this.pos.y - EYE - this.floor(this.pos.x, this.pos.z, this.pos.y - EYE) > 0.3 ? this.pos.clone() : null; }
 
   pose(): Pose {
     return { position: [this.pos.x, this.pos.y, this.pos.z], yaw: ((this.yaw % 360) + 360) % 360, pitch: this.pitch, roll: this.roll, vfov: this.fov };
@@ -230,6 +237,7 @@ export class Rig {
       if (f.t >= 1) {
         this.flight = null;
         if (f.mode === 'air') this.findFocus();
+        this.alight();
         this.setMode(f.mode);
         f.done();
       }
@@ -271,9 +279,17 @@ export class Rig {
         else push.copy(to).multiplyScalar(Math.min(1, 1 / d) * clamp(d * 1.2, 1.5, 40));
       }
       this.vel.lerp(push, 1 - Math.exp(-dt * 7));
+      const by = this.pos.y - EYE, sp = Math.hypot(this.vel.x, this.vel.z), ahead = 0.9 / (sp || 1);
+      // nobody walks off a cliff, a quay or a bridge; who points at the ground below is taken there through the air
+      if (sp > 0.05 && this.floor(this.pos.x, this.pos.z, by) - this.floor(this.pos.x + this.vel.x * ahead, this.pos.z + this.vel.z * ahead, by) > 1.6) {
+        this.vel.set(0, 0, 0);
+        const to = this.walkTo;
+        if (to) return void this.fly({ position: [to.x, this.floor(to.x, to.z, to.y) + EYE, to.z], yaw: this.yaw, pitch: this.pitch, roll: 0, vfov: this.fov }, 'walk');
+      }
       this.pos.x += this.vel.x * dt;
       this.pos.z += this.vel.z * dt;
-      const g = this.land.height(this.pos.x, this.pos.z) + EYE;
+      if (this.perch && Math.hypot(this.pos.x - this.perch.x, this.pos.z - this.perch.z) > 3) this.perch = null;
+      const g = Math.max(this.floor(this.pos.x, this.pos.z, by) + EYE, this.perch?.y ?? -Infinity);
       this.pos.y += (g - this.pos.y) * (1 - Math.exp(-dt * (this.pos.y < g ? 20 : 5)));
     } else {
       this.pitch = clamp(this.pitch + dp, -88, 8);

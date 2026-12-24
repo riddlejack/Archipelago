@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import shapely
 
-from . import lanes, surface
+from . import lanes, suburb, surface
 
 # what a strip is for, as the viewer counts them
 USES = ("cars", "turn", "bus", "cycle", "park", "angled", "square", "half", "edge", "tram", "junction", "verge")
@@ -122,7 +122,8 @@ def ways(w, plan, skip=frozenset()) -> list[Way]:
         u, cls = _seed(s), s.props["class"]
         luck, half = _luck(u), surface.width_of(s) / 2
         town = id(s) in kerbed or not s.props.get("country")
-        kind = CONCRETE if town and luck(11) < look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1) else TAR
+        much = suburb.poured(w) if s.props.get("lawn") else look.concrete * (2 if cls in ("motorway", "trunk", "primary") else 1)
+        kind = CONCRETE if town and luck(11) < much else TAR
         if town and s.props.get("subclass") == "driveway" and poured:
             kind = CONCRETE
         if told := s.props.get("poured"):
