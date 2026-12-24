@@ -8,7 +8,7 @@ import type { PlantsDoc, Source } from './load';
 import type { Surfaces } from './materials';
 import { noiseTexture } from './noise';
 import { chance, dice } from './pick';
-import { layOf } from './ground-sums';
+import { layOf, reachOf } from './ground-sums';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type N = any;
@@ -47,6 +47,11 @@ export class Afar {
       t.needsUpdate = true;
     }
     return new Afar(layer < 0 ? null : stone, layer, t, column ?? null, climate, brushOf(climate, bushes), sun, snow ?? null, !column && bedded < 0.5);
+  }
+
+  /** What a full byte of `lay` is, in metres (ground-sums.ts). */
+  get reach(): number {
+    return this.column ? reachOf(this.column) : 63.5;
   }
 
   /** What to add to the height of a point at xz to have its height in the pile. */

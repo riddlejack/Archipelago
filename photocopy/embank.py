@@ -524,6 +524,37 @@ def _met(runs: list, most: float = 3.0) -> None:
         done |= {a, b}
 
 
+def joined(w, most: float = 9.0) -> None:
+    """A walk that has a wall under it, then none for a few steps and then one again has one all along: what the survey smeared there was no gap for people to fall through."""
+    runs = w.data.get("embanked") or []
+    ways = [f for f in w.data["near"].get("segment", []) if f.geom.geom_type == "LineString" and not surface.raised(f)]
+    walks = [f.geom for f in ways if f.props.get("class") in ("footway", "path", "pedestrian", "cycleway", "living_street") and f.props.get("subclass") not in ("sidewalk", "crosswalk")]
+    if len(runs) < 2 or not walks:
+        return
+    near, every = shapely.STRtree(walks), shapely.STRtree([f.geom for f in ways])
+    houses = shapely.STRtree([f.geom for f in w.data["near"].get("building", [])])
+    more, used = [], set()
+    for far, i, j in sorted((float(np.hypot(*(np.asarray(b[0])[0] - np.asarray(a[0])[-1]))), i, j) for i, a in enumerate(runs) for j, b in enumerate(runs) if i != j):
+        if not 1 < far < most:  # (the high ground is to the right of both, so one's end meets the other's beginning)
+            if far >= most:
+                break
+            continue
+        a, b = runs[i], runs[j]
+        p, q = np.asarray(a[0], float), np.asarray(b[0], float)
+        if (i, 1) in used or (j, 0) in used or abs(a[1][-1] - b[1][0]) > 1.6:
+            continue
+        line, over = shapely.LineString([p[-1], q[0]]), (q[0] - p[-1]) / far
+        turn = [float(v @ over / max(np.hypot(*v), 1e-6)) for v in (p[-1] - p[-2], q[1] - q[0])]
+        beside = shapely.LineString([p[-1] + np.array([over[1], -over[0]]) * 2, q[0] + np.array([over[1], -over[0]]) * 2])
+        if min(turn) < .3 or not len(near.query(beside.interpolate(.5, True), predicate="dwithin", distance=2.2)) or len(every.query(line, predicate="crosses")) or len(houses.query(line, predicate="intersects")):
+            continue
+        n = max(2, int(far) + 1)
+        t = np.linspace(0, 1, n)
+        more.append((p[-1] + (q[0] - p[-1]) * t[:, None], a[1][-1] + (b[1][0] - a[1][-1]) * t, np.full(n, min(a[2][-1], b[2][0])), bool(a[3] or b[3]), True, *(a[5:6] or b[5:6] or (_broad(w, np.array([p[-1], q[0]]), np.array([a[1][-1], b[1][0]])),))))
+        used |= {(i, 1), (j, 0)}
+    w.data["embanked"] = [*runs, *more]
+
+
 def afar(w) -> None:
     """The quays of the rest of the town, past the near square, in the ground of eight metre cells: one wall along the water as high as the streets behind
     it, set out over the water by as much as such a ground slopes there, and paved back to where it is level."""
