@@ -214,18 +214,18 @@ function lowered(all: Lot[], plot: Plot): void {
 /** The shops of an American town that stand at the pavement with others beside them: a Main Street, not a row of stores behind its parking. */
 function main(all: Lot[], plot: Plot, streets: Cells<Line>): void {
   if (!/^(US|CA)$/.test(plot.kit.cc) || !plot.kit.houses.some((k) => k.use === 'shop' && k.roof === 'flat')) return;
-  const doors = new Cells<[number, number]>(32), got: Lot[] = [];
+  const doors = new Cells<[number, number]>(32), got: [Lot, number][] = [];
   for (const s of plot.map.place ?? []) if (s.p[0]) doors.add(s.p[0][0], s.p[0][1], [s.p[0][0], s.p[0][1]]);
   for (const l of all) {
     if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 70 || l.area > 3000 || !/^(house|flats|shop|office|)$/.test(l.use) || l.told > 21 || l.floors > 6 || (l.roof && l.roof !== 'flat')) continue;
     const o = l.rings[0];
-    let near = false, trade = false;
+    let near = false, trade = 0;
     for (let i = 0; i < o.length && !near; i += 2) streets.near(o[i], o[i + 1], 24, (s) => { near ||= offLine(s, o[i], o[i + 1]) < s.half + 10; });
-    if (near) doors.near(l.x, l.z, 60, ([x, z]) => { trade ||= inside(o, x, z) || rim(o, x, z) < 6; });
-    if (near && trade) got.push(l);
+    if (near) doors.near(l.x, l.z, 60, ([x, z]) => { if (inside(o, x, z) || rim(o, x, z) < 6) trade++; });
+    if (near && trade) got.push([l, trade]);
   }
   // (one shop by itself in a street of homes is a house with a shop in it)
-  for (const l of got) l.main = got.filter((q) => Math.hypot(q.x - l.x, q.z - l.z) < 75).length > 3;
+  for (const [l] of got) l.main = got.reduce((n, [q, m]) => n + (Math.hypot(q.x - l.x, q.z - l.z) < 75 ? Math.min(m, 1 + q.area / 150) : 0), 0) > 4;
 }
 const offLine = (s: Line, x: number, z: number): number => { const dx = s.bx - s.ax, dz = s.bz - s.az, t = Math.max(0, Math.min(1, ((x - s.ax) * dx + (z - s.az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(x - s.ax - dx * t, z - s.az - dz * t); };
 const rim = (o: number[], x: number, z: number): number => { let d = Infinity; for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) d = Math.min(d, offLine({ ax: o[j], az: o[j + 1], bx: o[i], bz: o[i + 1], half: 0 }, x, z)); return d; };
