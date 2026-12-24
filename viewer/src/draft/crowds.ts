@@ -83,7 +83,8 @@ export function greeting(views: readonly { x: number; z: number; yaw: number }[]
     const { a, b } = got, s = got.of[0], mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
     for (const q of got.of) if (!q.f && q.c !== 'pedestrian') q.s = Math.max(q.s ?? 0, bustle ? 0.85 : 0.65);
     // and somebody drives there, however small a street the map takes it for
-    for (const q of got.of) if (!q.f && !/^(pedestrian|living_street)$/.test(q.c)) q.k = Math.max(q.k ?? 0, (bustle ? 12 : 8) * (nth ? 0.7 : 1));
+    // (a street that changes its name half way down is still the street before one)
+    for (const q of [...runs.values()].filter((r) => r === got || r.long > 12).flatMap((r) => r.of)) if (!q.f && !/^(pedestrian|living_street)$/.test(q.c)) q.k = Math.max(q.k ?? 0, (bustle ? 14 : 11) * (nth ? 0.7 : 1));
     let there = 0;
     for (const c of busy) { const [x, z, X = x, Z = z] = c.at, dx = X - x, dz = Z - z, t = Math.max(0, Math.min(1, ((mx - x) * dx + (mz - z) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(mx - x - dx * t, mz - z - dz * t) < c.r + 4) { c.walk = Math.max(c.walk, want); there++; } }
     if (!there) busy.push({ name: s.n ?? 'the street', at: [...a, ...b].map((q) => +q.toFixed(1)), r: 9, walk: want, stand: bustle ? 0.03 : 0.012, hours: known.clocks[plot.old ? 'sights' : 'shops'], ...(bustle ? { bare: true } : {}) });
