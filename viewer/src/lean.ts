@@ -16,6 +16,14 @@ export function lean(w = outer()): boolean {
   return came.length ? Math.max(...came) < 60 : (line?.downlink ?? 10) < 5; // megabits a second (a street in the small ones can hardly be told from one in the large)
 }
 
+/** A picture that is only wanted in a worker, still as it came: opened there (`unsealed`), and the page never unpacks it. (Opened on the page and handed over,
+ *  Safari unpacks it on the page while it hands it over: three seconds of a street's opening.) */
+export interface Sealed { file: Blob; half: boolean }
+export async function unsealed({ file, half }: Sealed): Promise<ImageBitmap> {
+  const im = await createImageBitmap(file, { colorSpaceConversion: 'none' });
+  return half ? whole(im) : im;
+}
+
 /** A small picture as large as the whole one. */
 export async function whole(im: ImageBitmap): Promise<ImageBitmap> {
   const large = await createImageBitmap(im, { resizeWidth: im.width * 2, resizeHeight: im.height * 2, resizeQuality: 'medium' });

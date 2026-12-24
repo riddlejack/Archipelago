@@ -675,6 +675,61 @@ def stand_clear(verts: np.ndarray, way, rock: np.ndarray, most: float = 9.0) -> 
     return V
 
 
+def _brinks(w):
+    """For each fall whose brink the near ground holds, how the line lies that its water goes over by: a function that says of points (x, z) how far short
+    of the line they are, metres, how high the rock should be there, and how far past either end of it."""
+    for f in w.data.get("falls") or []:
+        if f["ring"] or f.get("great") or f["high"] < 5:
+            continue
+        V, way = f["verts"].reshape(-1, f["rows"], 8), np.array(f["way"])
+        V = V[V[:, 0, 6] > 0]
+        if len(V) < 3:
+            continue
+        n = np.array([-way[1], way[0]])
+        lip = V[np.arange(len(V)), np.argmax(V[..., 1] < V[:, :1, 1] - .35, 1)]
+        side, out, top = lip[:, [0, 2]] @ n, lip[:, [0, 2]] @ way, V[:, 0, 1]
+        k = np.argsort(side)
+
+        def lies(x, z, side=side[k], out=out[k], top=top[k], n=n, way=way):
+            a = x * n[0] + z * n[1]
+            past = np.maximum(np.maximum(side[0] - a, a - side[-1]), 0)
+            line = np.interp(a, side, out) + np.where(past > 0, .4, 0) - np.clip(past - 2, 0, None) * .7
+            return line - (x * way[0] + z * way[1]), np.interp(a, side, top) - .12 + np.minimum(past, 3) * .3, past
+        yield f, lies
+
+
+def sill(w) -> None:
+    """The rock a fall goes over. Its water bends down along one line, but the survey's cells end here and there a metre or two behind that, and whoever
+    looks up from below then sees the water stand in the air, higher than the rock beside it and in its gaps. A river wears its brink to one line:
+    the ground is brought out to it, a hand under the water, and its banks a little higher and as far."""
+    g, done = w.grids[0], 0
+    x, z = (np.broadcast_to(q, (g.n, g.n)) for q in g.centres())
+    for f, lies in _brinks(w):
+        far = f["wide"] / 2 + 20
+        i, j = np.flatnonzero(np.abs(z[:, 0] - f["verts"][:, 2].mean()) < far + 20), np.flatnonzero(np.abs(x[0] - f["verts"][:, 0].mean()) < far + 20)
+        if not len(i) or not len(j):
+            continue
+        sl = (slice(i[0], i[-1] + 1), slice(j[0], j[-1] + 1))
+        short, high, past = lies(x[sl], z[sl])
+        h0 = w.ground[0][sl]
+        new = np.where((short > -.3 * g.cell) & (short < 7) & (past < 9) & (h0 < high) & (h0 > high - 25 - .5 * f["high"]), high, h0)
+        done += int((new > h0 + .3).sum())
+        w.ground[0][sl] = new
+    if done:
+        w.note("brinks", "inferred", "", f"{done * g.cell**2:,.0f} square metres of rock brought out to the line the falling water goes over by, where the survey's cells ended short of it")
+
+
+def lipped(w, p: np.ndarray) -> np.ndarray:
+    """The same for the points of the cliffs, which round their brows off: under a fall the rock is worn to an edge."""
+    for f, lies in _brinks(w):
+        short, high, past = lies(p[:, 0], p[:, 2])
+        up = np.clip((short + .25) / .25, 0, 1) * (short < 9) * np.clip((6 - past) / 3, 0, 1) * np.clip((p[:, 1] - high + 9) / 3, 0, 1)
+        q = p.copy()
+        q[:, 1] += np.clip(high - p[:, 1], 0, 6) * up
+        p = q
+    return p
+
+
 def above(w, r: int) -> np.ndarray:
     """How hard a great river tumbles on its last few hundred metres, 0 to 1 on ring `r`. The survey saw spray there, or a surface laid flat by whoever
     cleaned it, and says it lies still; but it gathers speed toward its brink over ledge after ledge, and only the last of it is deep and smooth."""

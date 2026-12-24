@@ -412,3 +412,15 @@ def test_a_monastery_on_its_rock_is_what_one_looks_at():
     f = NS(az=np.arange(0, 360, 3.0), eye=np.array([0.0, 1.65, 0.0]), sees=lambda Q, by: np.ones(len(Q), bool))
     v = views._cloisters(f, P)
     assert v[30] > .6 and v[0] == 0 and v[90] == 0
+
+
+def test_a_mountain_as_broad_as_the_town_is_what_one_looks_at():
+    """Cape Town's first view had its back half turned on Table Mountain, for a table has no horn."""
+    from types import SimpleNamespace as NS
+    az, elev = np.arange(0, 360, 3.0), np.full((120, 2), -5.0)
+    table = views._between(az, 180) < 30
+    elev[:, 1] = np.where(table, 9, 1)
+    f = NS(az=az, eye=np.array([0.0, 2, 0]), d=np.array([50.0, 6000.0]), elev=elev, skyline=elev.max(1))
+    peak = dict(name="Table Mountain", x=0.0, z=6000.0, y=1000.0, known=4)
+    v = views._massif([peak], f)
+    assert v[60] > .6 and v[0] == 0 and v[60] > v[53] and not views._massif([dict(peak, known=0)], f).any()

@@ -12,6 +12,8 @@ export interface CrushDoc {
   hours: number[];
   /** nobody has paved the way there: people walk and stand on the bare earth beside the road */
   bare?: boolean;
+  /** outlines nobody stops in: x, z, x, z, … */
+  off?: number[][];
   /** a junction in it where everybody crosses at once, every which way */
   scramble?: [number, number];
 }

@@ -108,3 +108,17 @@ def test_no_guessed_tree_stands_before_a_cathedrals_doors():
     w = NS(look=None, data=dict(views=[dict(x=0.0, z=0.0, y=1.65, yaw=0.0)], beheld={(0.0, 0.0): (np.array([0, 90.0, -100.0]), 40.0, 50.0)}, scans=[None], near={"land": [f]}, trees=np.array([front, aside, behind, mapped], np.float32)))
     build._part(w)
     assert w.data["trees"][:, [0, 2]].tolist() == [[40, -60], [1, -130], [-4, -50]]
+
+
+def test_a_plain_house_across_a_third_of_the_picture_counts_against_it():
+    """Before Cologne's cathedral stood a gray office block."""
+    from types import SimpleNamespace as NS
+    look = frame.Look.__new__(frame.Look)
+    look.f, n = NS(az=np.arange(-57, 58, 3.0)), 39
+    look.i, look.lo = np.arange(n), np.full(n, -2.0)
+    look.d, look.hi, look.stands = np.full(n, 60.0), np.full(n, 25.0), look.f.az < -15
+    inside = np.abs(look.f.az) < 36
+    assert .2 < look._dull(0, inside, 5, 48) < .4
+    assert look._dull(-40, np.abs(look.f.az + 40) < 36, 5, 48) == 0, "but what one looks at may be as broad as it likes"
+    look.hi = np.full(n, 6.0)
+    assert look._dull(0, inside, 5, 48) == 0, "and a low one hides nothing"

@@ -12,8 +12,21 @@ const PX = 512;
 
 export interface Heights { lands: Land[]; /** metres of the spot above the sea */ up: number; /** metres between the survey's points at the spot */ native: number }
 
-/** A picture's points as they were written, no colours changed. */
-export async function pixels(b: BlobPart, type: string): Promise<ImageData> {
+/** A picture's points as they were written, no colours changed.
+ *  Read off a canvas each of them stood in line behind whatever the page was drawing, for a canvas asks the card's own program even where it is told that it
+ *  will be read: 57 tiles of 3 ms took 6 s while the globe turned (Chrome, no card, 2026-12-24). A decoder of its own gives the same points without asking. */
+export async function pixels(b: ArrayBuffer, type: string): Promise<ImageData> {
+  if (typeof ImageDecoder !== 'undefined') try {
+    const d = new ImageDecoder({ data: b.slice(0), type, colorSpaceConversion: 'none' }), { image: f } = await d.decode(), blue = f.format?.startsWith('BGR');
+    try {
+      if (blue || f.format?.startsWith('RGB')) {
+        const px = new Uint8ClampedArray(f.codedWidth * f.codedHeight * 4);
+        await f.copyTo(px, { rect: { x: 0, y: 0, width: f.codedWidth, height: f.codedHeight }, layout: [{ offset: 0, stride: f.codedWidth * 4 }] });
+        if (blue) for (let i = 0; i < px.length; i += 4) { const v = px[i]; px[i] = px[i + 2]; px[i + 2] = v; }
+        return new ImageData(px, f.codedWidth, f.codedHeight);
+      }
+    } finally { f.close(); d.close(); }
+  } catch { /* a browser that has no decoder for this kind: by the canvas */ }
   const bmp = await createImageBitmap(new Blob([b], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
   const c = new OffscreenCanvas(bmp.width, bmp.height), g = c.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb' })!;
   g.drawImage(bmp, 0, 0);
@@ -52,6 +65,15 @@ async function plain(z: number, x: number, y: number): Promise<Float32Array> {
     for (let j = 0; j < 256; j++) for (let i = 0; i < 256; i++) { const o = (j * 256 + i) * 4; h[(j + b * 256) * PX + i + a * 256] = data[o] * 256 + data[o + 1] + data[o + 2] / 256 - 32768; }
   }));
   return h;
+}
+
+/** How the files of the heights begin, and with a spot where its tiles lie in them: asked before anybody has chosen a place (plot.ts, `ready`). */
+export async function readyHeights(frame?: Frame): Promise<void> {
+  const planet = pm(`${MAPTERHORN}planet.pmtiles`);
+  await planet.zooms();
+  if (!frame) return;
+  const [u, v] = merc(frame.lat, frame.lon), at = (z: number): [number, number, number] => [z, Math.floor(u * 2 ** z), Math.floor(v * 2 ** z)], [, x, y] = at(6);
+  await Promise.all([planet.weigh([12, 10, 8].map(at)), pm(`${MAPTERHORN}6-${x}-${y}.pmtiles`).weigh([16, 13].map(at)).catch(() => 0)]);
 }
 
 /** The part of a tile's nearest forebear that lies under it. */

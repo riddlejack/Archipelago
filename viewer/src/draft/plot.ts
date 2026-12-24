@@ -131,6 +131,20 @@ export function release(): Promise<string> {
 const open = new Map<string, PMTiles>();
 export const pm = (url: string): PMTiles => open.get(url) ?? (open.set(url, new PMTiles(url)), open.get(url)!);
 
+/** The five files of the map a draft reads. */
+const THEMES = ['buildings', 'transportation', 'base', 'places', 'divisions'];
+/** What a survey asks first of all, one question after another over the whole line: which release there is, and how each file begins. It is the same for every
+ *  place; with a spot, where its tiles lie in the files as well. A few hundred kilobytes. */
+export async function ready(frame?: Frame): Promise<void> {
+  const from = `${OVERTURE}${await release()}/`;
+  await Promise.all(THEMES.map(async (theme) => {
+    const file = pm(`${from}${theme}.pmtiles`), [, max] = await file.zooms();
+    if (!frame) return;
+    const [u, v] = merc(frame.lat, frame.lon);
+    await file.weigh([14, 13, 12].filter((z) => z <= max).map((z) => [z, Math.floor(u * 2 ** z), Math.floor(v * 2 ** z)]));
+  }));
+}
+
 /** Everything of some layers of one theme within `half` metres of the spot. Of several zooms that would do, the one with the fewest bytes to fetch is taken. `later`: what
  *  else is asked for comes first. */
 export async function survey(frame: Frame, theme: string, layers: string[], half: number, zoom: number | number[], later = false): Promise<Shape[]> {
