@@ -545,7 +545,7 @@ def _thread(run: np.ndarray, bar: np.ndarray, dry: np.ndarray, cell: float) -> n
     return keep
 
 
-def _basin(g, f, wet, lev, runs, fx, fz, G, air, curve):
+def _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve):
     """What falls has dug its pool: one level sheet, climbing no bank, with a shore among boulders where the map has a few straight strokes."""
     x, z = g.centres()
     far = np.hypot(x - f["foot"][0], z - f["foot"][2])
@@ -823,7 +823,7 @@ def fill(w) -> None:
                 lev[sl] = np.where(wet[sl] & (lev[sl] > high - .5 * f["high"]) & (near < 45), np.minimum(lev[sl], high + .06 + .035 * near), lev[sl])
         if r == 0 and scan is None:
             for f in over:
-                wet, lev, runs, fx, fz, G = _basin(g, f, wet, lev, runs, fx, fz, G, air, curve)
+                wet, lev, runs, fx, fz, G = _plunge(g, f, wet, lev, runs, fx, fz, G, air, curve)
         sea = np.zeros_like(wet)
         if ocean is not None:
             if ocean != "far":

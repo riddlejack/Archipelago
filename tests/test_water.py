@@ -302,7 +302,7 @@ def test_a_pool_is_level_and_reaches_in_under_its_fall():
     sheet[:, 1], sheet[:, 7] = [50, 10.6, 50, 10.4], [0, 1, 0, 1]
     f = dict(foot=[0.0, 10.0, 0.0], way=[0.0, 1.0], wide=16.0, high=40.0, verts=sheet)
     zero = np.zeros_like(lev)
-    now, level, *_ = water._basin(g, f, wet, lev, wet.copy(), zero, zero, ground, np.zeros_like(wet), np.zeros_like(lev))
+    now, level, *_ = water._plunge(g, f, wet, lev, wet.copy(), zero, zero, ground, np.zeros_like(wet), np.zeros_like(lev))
     under = (np.abs(x) < 7) & (z > 0) & (z < 8)
     assert not wet[under].all() and now[under].all()
     near = now & (np.hypot(x, z) < 20)
