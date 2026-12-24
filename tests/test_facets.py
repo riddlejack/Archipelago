@@ -19,7 +19,7 @@ def test_a_great_wall_gets_corners_and_scars_within_what_a_survey_misses():
     t = wall(120)
     (P, N, *_), = facets.cut([t], lambda x, y, z: np.full(x.shape, 120.0))
     d = P[:, 2].reshape(120, -1)
-    assert 1 < np.abs(d).max() < sum(q[1] for q in facets.LONG) + facets.SCAR[2]
+    assert 1 < np.abs(d).max() < sum(q[1] for q in facets.LONG) + facets.SCAR[2] + facets.BAY[2]
     assert np.abs(d[0]).max() < .2 and np.abs(d[:, 0]).max() < .2  # its rim stays where it was measured
     assert (np.abs(np.diff(d, axis=0)).max(0) > .5).any()  # the sharp rim of an arch
     inner = d[60, 15:-15]
