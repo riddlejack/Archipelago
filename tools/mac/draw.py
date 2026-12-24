@@ -82,6 +82,7 @@ def get(a) -> None:
         log = run("gh", "api", f"repos/{REPO}/actions/jobs/{j['id']}/logs") if j["conclusion"] != "skipped" else ""
         for line in re.findall(r"TOLD (\{.*\})", log):
             print(line)
+            bad |= '"failed":' in line or '"missing":' in line
         if j["conclusion"] not in ("success", "skipped"):
             bad = 1
             print(f"{j['name']} failed: https://github.com/{REPO}/actions/runs/{its['id']}/job/{j['id']}", file=sys.stderr)
