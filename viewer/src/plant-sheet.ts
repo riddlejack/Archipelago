@@ -361,10 +361,18 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         }
       }
       break;
-    case LAVENDER: // a bare stalk and a tight spike of small flowers at the end of it, one ring a little below the rest
+    case LAVENDER: // a bare stalk, and at its end whorl over whorl of small ribbed cups, a floret open here and there, one whorl a little below the rest
       for (const [a, L] of [[-0.20, 214], [0.02, 246], [0.24, 204]]) {
-        const [ex, ey] = twig(0, 0, a, L, 3, 84);
-        for (const t of [0.60, 0.70, 0.735, 0.77, 0.805, 0.84, 0.875, 0.91, 0.945, 0.98]) for (const s of [-1, 1, -0.3, 0.4]) { g.fillStyle = grey(92 + r() * 86); g.beginPath(); g.ellipse(ex * t + s * 8.5, ey * t + (r() - 0.5) * 4, 6, 5, s * 0.8, 0, 7); g.fill(); }
+        const [ex, ey] = twig(0, 0, a, L * 0.97, 2.2, 84), rings = [0.58, 0.70, 0.74, 0.775, 0.81, 0.845, 0.88, 0.915, 0.95, 0.98];
+        rings.forEach((t, i) => {
+          const wide = (i === 0 ? 0.7 : 1 - 0.55 * Math.max(0, (t - 0.80) / 0.18) ** 1.4) * (0.85 + r() * 0.3), x = ex * t, y = ey * t;
+          over(x, y + 5, 13, 0.55); // each whorl shades the one under it
+          for (let q = 0; q < 7; q++) {
+            const u = (q / 6 - 0.5) * 2 * (0.9 + r() * 0.2), b = a + u * 0.95, px = x + u * 4.4 * wide, py = y + Math.abs(u) * 2.2 + (r() - 0.5) * 2.4, l = (7.5 + r() * 3) * (0.7 + 0.3 * wide);
+            leaf(px, py, b, l, 2.5, 66 + r() * 60 + (1 - Math.abs(u)) * 14, 0, 0.75, 0.8);
+            if (r() < 0.30) { const fx = px + Math.sin(b) * l, fy = py - Math.cos(b) * l; g.fillStyle = grey(168 + r() * 60); for (let w = 0; w < 4; w++) { g.beginPath(); g.ellipse(fx + Math.cos(w * 1.571 + b) * 1.7, fy + Math.sin(w * 1.571 + b) * 1.5, 1.5, 1.2, w * 1.571 + b, 0, 7); g.fill(); } }
+          }
+        });
       }
       break;
     case TUFT: // a handful of a tall grass: fine blades from one foot, arching over at their ends
