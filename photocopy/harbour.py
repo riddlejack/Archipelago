@@ -239,7 +239,8 @@ def _gear(w, hard: np.ndarray, free: np.ndarray, reach: np.ndarray, had: list, k
     if cars and w.data.get("bays") is not None:
         a, b = i[cars], j[cars]
         new = np.column_stack([x[a, b], z[a, b], np.arctan2(-xx[a, b], -zz[a, b]), np.ones(len(cars))])
-        w.data["bays"] = np.concatenate([np.asarray(w.data["bays"]).reshape(-1, 4), new]).astype(np.float32)
+        lots = w.data.setdefault("bays_mapped", np.asarray(w.data["bays"]).reshape(-1, 4))  # (the bridges may be raised twice, and the cars stand there once)
+        w.data["bays"] = np.concatenate([lots, new]).astype(np.float32)
     if w.data["gear"]:
         w.note("gear on the quay", "invented", "", f"{len(w.data['gear'])} heaps of net and stacks of boxes, tubs and pallets, and {len(cars)} cars by the walls")
 
