@@ -669,6 +669,12 @@ def pack(w, out) -> dict:
             for j in (-1, 0, 1):
                 low[r + i, c + j] = np.where(low[r + i, c + j] <= 250, 251, low[r + i, c + j])
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
+    middles = w.grids[0].centres()
+    for x, z, r in w.data.get("cleared") or ():  # nor any low growth where somebody saw that nothing grows, or only a tree
+        i, j = (int(np.round(v)) for v in w.grids[0].rc(x, z))
+        k = int(np.ceil(r / w.grids[0].cell))
+        box = np.s_[max(i - k, 0):max(i + k + 1, 0), max(j - k, 0):max(j + k + 1, 0)]
+        low[box] = np.where((low[box] <= 250) & (np.hypot(*(q[box] - v for q, v in zip(middles, (x, z)))) <= r), 0, low[box])
     if low_ones := [*(w.data.get("set") or []), *(q for m in w.data.get("gone", {}).values() for q in m.get("set") or [])]:  # and what somebody put by hand (touches.py)
         p["set"] = by_hand(low_ones, p["season"])
         clear_of_wood(low, w.grids[0], low_ones)

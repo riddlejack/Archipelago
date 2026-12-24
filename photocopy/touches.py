@@ -317,6 +317,7 @@ def green(w) -> None:
             continue
         if "clear" in t:
             keep &= np.hypot(T[:, 0] - x, T[:, 2] - z) > float(t.get("within", 5))
+            w.data.setdefault("cleared", []).append((x, z, float(t.get("within", 5))))
             continue
         if small := flora.by_name(str(t["plant"])):
             low.append((small, x, z, float(np.clip(t.get("height", np.mean(small.h)), .05, 4))))
@@ -331,6 +332,7 @@ def green(w) -> None:
         h = float(t.get("height", 9))
         like = T[T[:, 11] == held.index(ident)] if T.shape[1] > 11 else T[:0]
         leaf = np.median(like[:, 6:9], 0) if len(like) else np.median(T[:, 6:9], 0) if len(T) else np.array([.06, .09, .035])
+        w.data.setdefault("cleared", []).append((x, z, float(t.get("crown", h * .6)) / 2))  # the laser met its lowest twigs: they are no bushes under it
         rows.append([x, float(w.height(x, z)[0]), z, h, float(t.get("crown", h * .6)) / 2, 0, *leaf, 0, 0, held.index(ident)])
     n = len(T) - int(keep.sum())
     T = T[keep]

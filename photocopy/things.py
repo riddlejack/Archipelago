@@ -1397,10 +1397,17 @@ def instead(w) -> list[str]:
             if p.intersects(hull) and (p.intersection(hull).area > .5 * p.area or p.contains(at))]
 
 
-def in_the_way(M: K.Kit, height, cell: float = .4, most: float = 90) -> list[tuple[float, float, float]]:
+def in_the_way(M: K.Kit, height, most: float = 90) -> list[tuple[float, float, float]]:
     """Where a thing leaves nobody room to walk or stand: circles (x, z, how wide) over whatever of it is between the shin and the head. What it closes in, as
     the kerb of a flower bed does the bed, is no place to stand either, unless it is as large as a court. One larger than `most` metres is a building, which the map knows."""
     from scipy import ndimage
+    if not M.P and not M.members:
+        return []
+    ends = np.concatenate([np.asarray(M.P, float).reshape(-1, 3), *(np.array([m[:3], m[4:7]], float) for m in M.members)])
+    wide = max(np.ptp(ends[:, 0]), np.ptp(ends[:, 2]))
+    cell = .4 if wide < 20 else .8  # round a hall half a step more or less is nothing
+    if wide > most:
+        return []
     some = [np.zeros((0, 3))]
     if M.T:
         P = np.asarray(M.P, float)[np.asarray(M.T)]
@@ -1412,8 +1419,6 @@ def in_the_way(M: K.Kit, height, cell: float = .4, most: float = 90) -> list[tup
         a, b = np.array(m[:3], float), np.array(m[4:7], float)
         some.append(a + (b - a) * np.linspace(0, 1, 2 + int(np.linalg.norm(b - a) / cell * 1.4))[:, None])
     q = np.concatenate(some)
-    if not len(q) or max(np.ptp(q[:, 0]), np.ptp(q[:, 2])) > most:
-        return []
     up = q[:, 1] - height(q[:, 0], q[:, 2])
     q = q[(up > .28) & (up < 1.75)]
     if not len(q):
