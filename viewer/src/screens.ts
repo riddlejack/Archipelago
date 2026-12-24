@@ -109,7 +109,7 @@ export class Screens {
         for (let j = 0; j < 3; j++) c[j] = much * (one[j] * (1 - f) + two[j] * f);
         // the walls and the air round it send it back paler than it came
         const gray = c[0] * 0.25 + c[1] * 0.6 + c[2] * 0.15;
-        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.35;
+        for (let j = 0; j < 3; j++) c[j] += (gray - c[j]) * 0.6;
       });
       tell(this.time.value as number);
       this.tells.push(tell);

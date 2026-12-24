@@ -78,7 +78,8 @@ def section(s, t: traffic_tables.Traffic, town: bool, luck) -> list[list]:
     room = wide
     one = LEAST if c not in BUSY else 2.9
     told = s.props.get("lanes_told") or (2 if s.props.get("tracks") and not way and wide < 16 else None)  # cars drive on the tracks, one lane each way
-    need = one if way else one + .5 if c in ("residential", "living_street", "service", "unclassified", "unknown") else 2 * one
+    # (an avenue that runs one way has two lanes before anybody may stand in it)
+    need = 2 * one if way and c in BUSY and wide >= 2 * one + DEEP["park"] else one if way else one + .5 if c in ("residential", "living_street", "service", "unclassified", "unknown") else 2 * one
 
     def put(side, width, use, d=0):
         nonlocal room
