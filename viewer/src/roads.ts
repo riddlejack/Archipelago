@@ -8,7 +8,9 @@ export interface Ground { height(x: number, z: number): number; classAt(x: numbe
 /** Is there a building over this spot? How built up is it around here, 0 to 1? How much shopfront? */
 export interface Built { solid(x: number, z: number): boolean; density(x: number, z: number): number; shops(x: number, z: number): number }
 
-export const ASPHALT = 3, PAVING = 4;
+export const ASPHALT = 3, PAVING = 4, COBBLE = 12;
+/** Laid in stone, large or small: what people walk on, and in an old town what the carriageway is laid in as well. */
+export const stony = (c: number): boolean => c === PAVING || c === COBBLE;
 export const CARRIAGE = new Set(['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'residential', 'living_street', 'unclassified', 'service', 'unknown']);
 /** What lies across a road, from left to right of the way its line runs: photocopy/lanes.py says what each use is. */
 export type Strip = [from: number, to: number, use: StripUse, way: -1 | 0 | 1];

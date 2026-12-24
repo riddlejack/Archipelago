@@ -1,6 +1,6 @@
 // Where people can be: what is ground, wall, water or trunk, how high it stands, and which spots are kept clear because
 // somebody stood there and took a picture.
-import { ASPHALT, Cells, hash, type At, type Path, type Roads, along } from './roads';
+import { ASPHALT, COBBLE, Cells, PAVING, hash, type At, type Path, type Roads, along } from './roads';
 import type { Decks } from './decks';
 import type { Plan } from './buildings-plan';
 import type { WorldDoc } from './load';
@@ -109,6 +109,8 @@ export class Site {
     const d = this.depth(x, z);
     return d >= deep && d <= most && !this.solid(x, z) && !this.seen(x, z, 0.6);
   }
+  /** Laid in stone for people: not the setts that cars drive on. */
+  stone(x: number, z: number): boolean { const c = this.terrain.classAt(x, z), b = c === COBBLE && this.roads?.beside(x, z, 14); return c === PAVING || (c === COBBLE && !(b && b.road.rank > 0 && b.d < b.road.w / 2 + 0.2)); }
   /** How far out from the middle of the road here its edge is; 0 where there is none. */
   verge(x: number, z: number): number { const b = this.roads?.beside(x, z, 3); return b && b.d < 1.6 ? b.road.w / 2 : 0; }
   /** Which way the water is and how far, looking round as far as `reach`: radians, 0 faces +z. */
