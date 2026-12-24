@@ -463,7 +463,7 @@ def castle(j, M, look, rng):
                     if not s.party and s.L > 3 and s.eave - s.low > 3:
                         ms.windows(M, s, s.low + 0.5, s.eave - 0.2, max(1, round(s.L / 5)), 0.9, 1.5, 1.6, 2)
         return max(m.peak for m in T), False, False
-    if A < 150:
+    if A < 150 or j.tags.get("rampart"):  # (a bastion is one broad tower, whatever its outline)
         keep(j, M, j.poly, j.base - 0.4, g + max(H, 8), look)
         return g + max(H, 8) + 1.4, False, True
     H = float(np.clip(H * 0.8 if mapped(j) else 7 + 0.05 * math.sqrt(A), 5, 16))
