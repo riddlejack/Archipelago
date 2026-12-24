@@ -1030,6 +1030,7 @@ def floors(w) -> None:
     standing through it in lumps."""
     from .earth import No
     g, low, up, pits = w.grids[0], None, None, []
+    treads, crests = np.full((g.n, g.n), 1e4, np.float32), np.full((g.n, g.n), -1e4, np.float32)  # the lowest step in each cell, and the highest
     for t in said(w):
         try:
             x, z = _spot(w, t)
@@ -1066,6 +1067,9 @@ def floors(w) -> None:
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
             slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
+            for y, at in _heights(under(cut(flat & slim & (n[:, 1] > 0))), g, fine=2):
+                at &= np.abs(w.ground[0] - y) < 1.8
+                treads[at], crests[at] = np.minimum(treads[at], y), np.maximum(crests[at], y)
             for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
@@ -1086,6 +1090,13 @@ def floors(w) -> None:
                     onto[here] = ndimage.binary_opening(np.logical_or.reduce([at[here], *(on[here] for top, on in tops if -.01 < top - y < .25)]), np.ones((3, 3)))  # (not a floor that lies lower, or along a sloping walk the ground came through its lower end)
                     onto &= (w.ground[0] < y - .06) & (w.ground[0] > y - 1.4)
                 up[onto] = np.maximum(up[onto], y - .06)
+    if low is not None:
+        # A cell is as broad as three steps: laid under the highest of them, or level with its neighbour, the ground came through those below
+        foot = ndimage.minimum_filter(treads, 3)
+        steps = (foot < 1e3) & ((treads < 1e3) | (low > -1e3)) & (ndimage.maximum_filter(crests, 3) - foot > .1)
+        low[steps] = np.where(low[steps] > -1e3, np.minimum(low[steps], foot[steps] - .04), foot[steps] - .04)
+        if up is not None:
+            up[steps] = np.where(up[steps] > -1e3, np.minimum(up[steps], foot[steps] - .04), -1e4)
     if up is not None:
         if (wet := (w.data.get("wet") or {}).get(0)) is not None:
             up[wet] = -1e4
@@ -1391,8 +1402,9 @@ def stand(w, out: K.Kit) -> list[str]:
             if not w.grids[1].contains(x, z, 50) and not t.get("_afar"):
                 continue
             parts = [{"time": now, **p} if p["is"] == "clock" else p for p in check(t["parts"])]
-            M = make(parts, _away(w, x, z))
-            out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
+            turn, spot = float(t.get("turn", 0)), (x, _base(w, x, z), z)
+            told = [{**p, "stands": [*spot, turn]} if p["is"] == "amphitheatre" else p for p in parts]  # (its clamp holes lie on the joints, and those are the page's)
+            out.join(moved(make(told, _away(w, x, z)), turn, spot))
             names.append(str(t["thing"]))
             for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
                 w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")

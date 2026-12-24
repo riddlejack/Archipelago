@@ -131,6 +131,7 @@ def _places(sp, rng, heart, base, h, R, n):
         return hub[i] + d * (size[i] * rng.uniform(.35, 1, n) ** .6)[:, None] * [1, clouds.get("flat", .75), 1]
     t = rng.random(n * 6)
     t = t[rng.random(len(t)) < outline(t) ** 1.3 + .04]
+    t = t[outline(t) > .02]  # where the crown has no width it has no leaves: no tuft hangs in the fork of an umbrella
     P = at(t, rng.uniform(0, 2 * np.pi, len(t)), np.sqrt(rng.uniform(sp.get("hollow", .12), 1, len(t))))
     if sp.get("tufts"):
         hub = P[rng.permutation(len(P))[:sp["tufts"]]]
@@ -180,12 +181,16 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         may &= y >= min(fork, y[-1])
     stem, spokes = len(pos), sp.get("spokes")
     if spokes:  # the trunk ends here, and so many limbs leave it all round, at this angle over the level, bare until they are well out
-        may[:] = False
+        may[:], arms = False, []
+        apart = spokes[3] if len(spokes) > 3 else 0  # over this share of the trunk's top they leave it one by one, some steep and some low, and none runs straight
         for i in range(spokes[0]):
             a, up, last = (i + rng.uniform(-.25, .25)) / spokes[0] * 6.283, spokes[1] * rng.uniform(.9, 1.2), stem - 1
+            if apart:
+                up, last = up * rng.uniform(.82, 1.2), stem - 1 - int(i / spokes[0] * apart * stem * rng.uniform(.6, 1.2))
             p, d, reach = pos[last], np.array([math.cos(a) * math.cos(up), math.sin(up), math.sin(a) * math.cos(up)]), max(3, int(R * spokes[2] * rng.uniform(.7, 1.1) / step))
+            arms.append(len(pos))
             for j in range(reach):
-                d = unit(d + rng.normal(0, .10, 3))
+                d = unit(d + rng.normal(0, .14, 3) + [0, .055, 0]) if apart else unit(d + rng.normal(0, .10, 3))
                 p = p + d * step
                 pos.append(p); ahead.append(d); parent.append(last)
                 may = np.append(may, j > reach * .55)
@@ -267,7 +272,6 @@ def broad(sp: dict, rng, open_: float) -> Tree:
         rad[[parent[i] for i in knobs]] *= 1.2
         rad[bare:] = np.minimum(rad[bare:], .016)
     elif spokes:  # an arm that came to bear little is an arm all the same, not a whip
-        arms = kids[stem - 1]
         for i in arms:
             f, line = (max(.45 * max(load[k] for k in arms), load[i]) / load[i]) ** e, [i]
             while kids[line[-1]]:
@@ -380,6 +384,9 @@ def broad(sp: dict, rng, open_: float) -> Tree:
     # twigs: on everything thin, along it and at its ends
     m = min(SPRAYS, sp["sprays"])
     slim = np.nonzero((load <= sp.get("leafy", 4)) & ~first & (pos[:, 1] > base * .8))[0]
+    if spokes and len(spokes) > 3:  # an arm that found no light is bare wood
+        t = np.linspace(0, 1, 101)
+        slim = slim[pos[slim, 1] > base + (h - base) * t[np.argmax(_outline(sp)(t) > .02)] * .96]
     ends = np.array([not kids[i] for i in slim])
     w = np.where(ends, 1.5, 1.0) / load[slim] ** .5
     each = np.floor(w / w.sum() * m + rng.random(len(slim))).astype(int)
@@ -648,6 +655,9 @@ def column(sp: dict, rng, open_: float) -> Tree:
     h, R, S = sp["h"], sp["r"], sp["spray"]
     tree = Tree(h, R)
     outline, lobe, heart = _outline(sp), _lobes(rng, sp.get("uneven", .25)), _heart(sp, rng, h, h)
+    if sp.get("cut") and open_ <= .3:  # one in three grew out since, and its shoulder is round
+        full = outline
+        outline = lambda t: full(t) * np.interp(t, [.72, .88, .96, 1], [1, .86, .62, .35])
     _trunk(tree, sp, heart, h * .985, sp["trunk"], .06)
     base, n = h * sp.get("base", .06), sp.get("limbs", 110)
     thick = lambda y: np.interp(y, tree.trunk[0][:, 1], tree.trunk[1])
@@ -680,8 +690,11 @@ def column(sp: dict, rng, open_: float) -> Tree:
             continue
         if k >= m * .03 and k < core * skin:
             u = ((k * .7548777 + rng.normal(0, .004)) % 1) ** 1.12 * .97  # evenly, as chance alone would leave slits
+            in_ = 1
+            if open_ > .3 and k % 100 < 100 * sp.get("cut", 0):  # the shears went level over the top of it, but not over every one
+                u, in_ = .97, math.sqrt(k * .3247180 % 1)
             a, y = k * .5698403 * 6.283 + rng.normal(0, .10), base + (h * .985 - base) * u
-            to = heart(y) + np.array([math.cos(a), 0, math.sin(a)]) * R * .84 * float(outline(u)) * float(np.asarray(lobe(a, u)))
+            to = heart(y) + np.array([math.cos(a), 0, math.sin(a)]) * R * .84 * in_ * float(outline(u)) * float(np.asarray(lobe(a, u)))
             i = near.query((to - [0, S * .55, 0]) * [1, .45, 1])[1]
             p, gap = spots[i], to - spots[i]
             away = unit((to - heart(y)) * [1, 0, 1])

@@ -289,7 +289,20 @@ def _weight(world: Path) -> int:
     return sum(p.stat().st_size for p in world.iterdir() if p.name not in ("build.pkl", "log.txt", "dossier.json", "left-out.json") and p.is_file())
 
 
-def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None) -> dict:
+def steady(w, views: list[dict], last: list[dict]) -> list[dict]:
+    """The views of an earlier try again where the new ones show the same from nearly there: then its pictures without the file still serve."""
+    out = []
+    for v in views:
+        for o in last:
+            (x, y, z, yaw, *_), (X, Y, Z, YAW, *_) = v["at"], o["at"]
+            if v["what"] != "the place's own view" and o["what"] == v["what"] and math.dist((x, y, z), (X, Y, Z)) < 6 and abs((yaw - YAW + 180) % 360 - 180) < 12 and abs(Y - v["at"][1]) < 3 and (v["what"].endswith("air") or float(w.height(X, Z, "top")[0]) < Y):
+                v = dict(v, at=o["at"])
+                break
+        out.append(v)
+    return out
+
+
+def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2, photos: Path | None = None, say=lambda _: None, size: tuple[int, int] = SIZE, samples: int = SAMPLES) -> dict:
     """Both worlds and their pictures: out/before-N.jpg, after-N.jpg, photos/ and drawn.json."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -324,19 +337,21 @@ def draw(job: dict, home: Path, out: Path, soft: bool = False, at_once: int = 2,
         took[k] = one(k)
     w = load(out / "after")
     views, unseen, dim = stands(w, job["news"] + job["gone"], place.get("view"))
+    if (last := out / "drawn.json").is_file():
+        views = steady(w, views, json.loads(last.read_text())["views"])
     if busy:
         have, busy = _gather(place, out / "photos", photos)
     del w
 
     def shoot(k):
         """Every picture that is not there yet; one that was drawn of this very world stays."""
-        want = {out / f"{k}-{i + 1}.jpg": f"{marks[k]} {line(s)} {SIZE} {SAMPLES}" for i, s in enumerate(views)}
+        want = {out / f"{k}-{i + 1}.jpg": f"{marks[k]} {line(s)} {size} {samples}" for i, s in enumerate(views)}
         list_ = out / f"{k}.json"
         had = json.loads(list_.read_text()) if list_.is_file() else {}
         new = [(f, m, s) for (f, m), s in zip(want.items(), views) if had.get(f.name) != m or not f.is_file()]
         if new:
             say(f"drawing {len(new)} views {'without your file' if k == 'before' else 'with it'}")
-        for (f, m, s), got in zip(new, still.take(out / k, [line(s) for *_, s in new], SIZE, SAMPLES, soft=soft)):
+        for (f, m, s), got in zip(new, still.take(out / k, [line(s) for *_, s in new], size, samples, soft=soft)):
             if not isinstance(got, bytes):
                 raise RuntimeError(f"{f.name} of the world {k} could not be drawn: {got}. What is done is kept: the same line goes on from here")
             f.write_bytes(got)
