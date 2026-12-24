@@ -74,6 +74,7 @@ function witness() {
   wrap(window.GPUBuffer?.prototype, 'getMappedRange', null);
   wrap(window.GPUQueue?.prototype, 'writeBuffer', null);
   wrap(window.GPUQueue?.prototype, 'writeTexture', null);
+  wrap(window.GPUQueue?.prototype, 'copyExternalImageToTexture', (a, b, z) => `${a.source?.constructor?.name} ${z.width}x${z.height} ${b.texture.format} flip ${a.flipY} from ${a.source?.width}x${a.source?.height}`);
   // How long the card is at each batch of work it is handed (it won't say itself, so: from when the batch before was done), and what it still
   // had to do when it was lost. A page that is busy hears late that a batch is done, so a long one may only have been noticed late.
   const long = (w.long = []), at = (w.at = new Map()), E = window.GPUCommandEncoder?.prototype, make = D.createCommandEncoder, finish = E.finish, hand = window.GPUQueue.prototype.submit;
