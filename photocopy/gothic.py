@@ -193,7 +193,7 @@ def read(p: dict, poly, parts: list, at: float, style: dict) -> Scheme | None:
     for q, g, h in Q:
         cu, cv = float(U(g).mean()), float(V(g).mean())
         r = math.sqrt(g.area / math.pi)
-        if 2.4 < r < 8.5 and cu > east - half - 2 and abs(cv) < steps[0][0] + 3 and h < .75 * eave and math.hypot(cu - (east - half), cv) > steps[-1][0] and q.get("roof_shape") in ("pyramidal", "cone", "dome", "hipped", None) and not n(q.get("min_height")) > 3:
+        if 2.4 < r < 8.5 and cu > east - half - 2 and h < .75 * eave and math.hypot(cu - (east - half), cv) > steps[-1][0] and q.get("roof_shape") in ("pyramidal", "cone", "dome", "hipped", None) and not n(q.get("min_height")) > 3:
             if all(math.hypot(cu - a, cv - b) > .8 * (r + c) for a, b, c, _ in chapels):
                 chapels.append((cu, cv, r, h - n(q.get("roof_height"))))
     c = mid + e * west
