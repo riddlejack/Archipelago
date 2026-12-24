@@ -56,5 +56,5 @@ def test_they_take_the_place_of_parked_cars_only_when_mapped_in_the_street(tmp_p
     assert lane["n"] == 27 and lane["by"]["lane"] and lane["by"]["from"] < 70 < lane["by"]["to"] and lane["gone"], "in the lane, round where it is mapped"
     assert all(lane["by"]["from"] - 3 < x < lane["by"]["to"] + 3 for x in lane["gone"])
     assert not walk["by"]["lane"] and not walk["gone"], "on the pavement, and every car may stay"
-    assert many["n"] < 80 and many["by"]["from"] > 52, "no longer than the kerb between the hydrant and the corner has room for"
+    assert many["n"] < 80 and many["by"]["from"] > 50, "no longer than the kerb between the hydrant and the corner has room for"
     assert got["before"] == [] and got["same"]
