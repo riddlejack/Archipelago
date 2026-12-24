@@ -346,10 +346,10 @@ export class Grain {
           });
           // (a wall that water has hollowed turns so often that hardly two paces of it are dressed from one side: each brought the stain, the tilt and the shade of its own corner of the square, and lay there as a chip of another rock)
           if (rubbed && i < last) If(rubbed.greaterThan(0.01), () => {
-            const b = S.broad(this.which(s, at), to, float(5));
+            const b = S.broad(this.which(s, at), to, float(7)); // (an eighth of the square: at a thirty-second its ledges went as well, and the wall was clay)
             col.assign(mix(col, col.div(max(b.tint, 0.05)), rubbed));
             slope.subAssign(b.slope.mul(over).mul(rubbed));
-            op.assign(mix(op, 1, rubbed.mul(i > 1 ? 0.3 : 0.75)));
+            op.assign(mix(op, 1, rubbed.mul(i > 1 ? 0.1 : 0.35)));
           });
           if (spot.p2 && i > 1 && i < last) If(odd.greaterThan(0.5), () => { col.assign(col.div(max(S.broad(this.which(s, at), to, float(5)).tint, 0.05))); });
           if (spot.p2 && i === 1) { slope.mulAssign(odd.oneMinus()); op.assign(mix(op, 1, odd)); }
