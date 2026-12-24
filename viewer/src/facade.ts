@@ -242,7 +242,12 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       if (lent) { // a great old front of cut stone: black where a ledge kept the rain off, in tongues that hang down from it, and paler where it runs
         const old1 = laid.mul(step(rec(17).y, -0.01)).mul(step(0.5, rec(17).x)), hang = texture(noiseTexture(), vec2(u.div(5.3).add(seed.mul(3)), p.y.div(90))).g, blot1 = texture(noiseTexture(), vec2(u.div(13), p.y.div(17)).add(seed)).b;
         const under1 = smoothstep(float(1.2).add(hang.mul(7)), 0.0, f8.y.sub(p.y));
-        col.mulAssign(mix(vec3(1), vec3(0.60, 0.56, 0.52), max(under1.mul(0.75), smoothstep(0.55, 0.85, blot1.mul(0.6).add(hang.mul(0.4))).mul(0.55)).mul(old1)));
+        // a river's wall (embank.py): the same crust, rain running down it from every joint of its coping, a dark band as high as the floods stand, and green slime where it is always wet
+        const quay1 = laid.mul(step(1.5, rec(12).x)).toVar(), wet1 = p.y.sub(rec(6).z).toVar();
+        col.mulAssign(mix(vec3(1), vec3(0.60, 0.56, 0.52), max(under1.mul(0.75), smoothstep(0.55, 0.85, blot1.mul(0.6).add(hang.mul(0.4))).mul(0.55)).mul(max(old1, quay1.mul(0.9)))));
+        const run1 = texture(noiseTexture(), vec2(u.div(1.9).add(seed), p.y.div(60))).r, high1 = hang.mul(0.9).add(run1.mul(0.7)).toVar();
+        col.mulAssign(mix(vec3(1), vec3(0.62, 0.60, 0.56), smoothstep(high1.add(1.7), high1.add(0.5), wet1).mul(quay1)));
+        col.mulAssign(mix(vec3(1), vec3(0.42, 0.50, 0.30), smoothstep(high1.mul(0.7).add(0.35), high1.mul(0.4).add(-0.05), wet1).mul(quay1)));
       }
       const flatN = normalize(n.add(T.mul(rel.x)).sub(vec3(0, 1, 0).mul(rel.y))).toVar();
       N0.assign(flatN);
@@ -525,7 +530,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         // two sashes never hang quite in one plane, so the picture is broken from pane to pane. (near the eye the map in lamplight.ts knows which are sunlit)
         const jog = wb.mul(170).add(step(0.5, fract(qy.sub(v0).div(wh).mul(rowsN).mul(0.5))).mul(0.9)), leaf1 = step(0.5, fract(qy.sub(v0).div(wh).mul(rowsN).mul(0.5))), hang1 = vec2(h1(rnd.add(leaf1.mul(7)).add(61)), h1(rnd.add(leaf1.mul(7)).add(67))).sub(0.5), old1 = mix(float(1), float(0.15), curtain);
         // (an old pane leans a little and bows: what it mirrors slants and bends along its height, but never closes into rings)
-        const warp = vec2(qy.sub(v0).mul(hang1.x).mul(2.6).add(sin(qy.mul(2.3).add(rnd.mul(31))).mul(0.20)), qx.sub(x0).mul(hang1.y).mul(3.2).add(sin(qx.mul(3.1).add(rnd.mul(17))).mul(0.16))).mul(old1).toVar();
+        const warp = vec2(qy.sub(v0).mul(hang1.x).mul(0.75).add(sin(qy.mul(2.3).add(rnd.mul(31))).mul(0.20)), qx.sub(x0).mul(hang1.y).mul(0.6).add(sin(qx.mul(3.1).add(rnd.mul(17))).mul(0.16))).mul(old1).toVar();
         const across = uu.add(V.x.div(V.z).mul(14)).add(jog).add(warp.x).toVar(), wideR = max(fwidth(across), fwidth(looks)).toVar();
         looks.addAssign(warp.y);
         const hutR = h1(floor(across.div(7.4)).add(seed.mul(53))).toVar(), paneR = step(abs(fract(across.div(2.15)).sub(0.5)), 0.23).mul(step(abs(fract(looks.div(3.2)).sub(0.52)), 0.29)).toVar();
@@ -534,16 +539,16 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         const housesR = mix(mix(wallR, vec3(0.05, 0.055, 0.06), paneR), wallR.mul(0.73), smoothstep(0.5, 1.8, wideR));
         const share = paneShare(p, n, p.y.sub(f8.x), view.sub(n.mul(dot(view, n).mul(2)))).toVar(), fres = facing.mul(mix(float(0.70), float(0.72), curtain)).add(max(mix(float(0.08), float(0.24), curtain), work.mul(step(24, f8.y.sub(f8.x))).mul(0.17))).mul(mix(mix(housesR, vec3(0.62, 0.58, 0.54), curtain), vec3(1, 0.97, 0.92), max(sees, share))).mul(mix(vec3(1), vec3(0.50, 0.43, 0.34), classical)).toVar(); // (a great old front's panes stand deep in their stone, under the dust of an age)
         // and where the sun lies on the fronts across the way, they burn in the panes of the shaded side, bent as the glass is bent
-        const bent = texture(noiseTexture(), vec2(uu.add(jog), qy.add(rnd.mul(9))).div(1.6)).rg.sub(0.5).mul(mix(float(0.09), float(0.03), curtain)).toVar(), gB = normalize(gN.add(T.mul(bent.x)).add(vec3(0, 1, 0).mul(bent.y))).toVar();
+        const bent = texture(noiseTexture(), vec2(uu.add(jog), qy.add(rnd.mul(9))).div(1.6)).rg.sub(0.5).mul(mix(float(0.045), float(0.03), curtain)).toVar(), gB = normalize(gN.add(T.mul(bent.x)).add(vec3(0, 1, 0).mul(bent.y))).toVar();
         const across1 = mirrored(p, view.sub(gB.mul(dot(view, gB).mul(2))), n, p.y.sub(f8.x)).toVar(), burn = across1.w.mul(oneMinus(church)).mul(oneMinus(share)).toVar();
         // (old panes bow, and hold only scraps of the front they mirror)
-        const scraps = mix(h1(rnd.add(leaf1.mul(5)).add(71)).mul(0.65).add(0.30), float(0.9), curtain); // each sash catches it in its own way
+        const scraps = mix(h1(rnd.add(leaf1.mul(5)).add(71)).mul(0.45).add(0.55), float(0.9), curtain); // each sash catches it in its own way
         // its windows, dark behind pale frames, with a sill and a head of stone, and the courses of its brick, where the pane is near enough to show them
         const uR = fract(across.div(2.15)).sub(0.5).mul(2.15).toVar(), vR = fract(looks.div(3.2)).sub(0.52).mul(3.2).toVar(), soft1 = wideR.mul(0.7).add(0.012).toVar(), inR = max(abs(uR).sub(0.46), abs(vR).sub(0.90)).toVar();
         const holeR = smoothstep(soft1, soft1.negate(), inR), casing = smoothstep(soft1, soft1.negate(), abs(inR.sub(0.045)).sub(0.05)), stoneR = smoothstep(soft1, soft1.negate(), abs(uR).sub(0.66)).mul(max(smoothstep(soft1, soft1.negate(), abs(vR.sub(1.10)).sub(0.12)), smoothstep(soft1, soft1.negate(), abs(vR.add(1.03)).sub(0.07)))), meet = smoothstep(soft1, soft1.negate(), abs(vR).sub(0.03)).mul(holeR);
-        const laidR = mix(float(1), texture(noiseTexture(), vec2(across.div(6.4), looks.div(1.9))).b.mul(0.7).add(0.65).mul(mix(float(1), step(0.16, fract(looks.div(0.075))).mul(0.3).add(0.74), smoothstep(0.05, 0.02, wideR))), smoothstep(0.9, 0.2, wideR));
+        const laidR = mix(float(1), texture(noiseTexture(), vec2(across.div(6.4), looks.div(1.9))).b.mul(0.7).add(0.65).mul(mix(float(1), step(0.16, fract(looks.div(0.075))).mul(0.3).add(0.74), smoothstep(0.014, 0.006, wideR))), smoothstep(0.9, 0.2, wideR));
         const strips = mix(float(0.8), mix(laidR.mul(oneMinus(holeR.mul(0.88))), float(1.55), max(max(casing, stoneR), meet).mul(0.85)), smoothstep(1.6, 0.5, wideR)).mul(scraps).toVar();
-        const richR = max(across1.rgb.sub(dot(across1.rgb, vec3(0.3, 0.6, 0.1))).mul(mix(float(1.6), float(1), max(casing, max(stoneR, meet)).mul(smoothstep(1.6, 0.5, wideR)))).add(dot(across1.rgb, vec3(0.3, 0.6, 0.1))), 0);
+        const richR = max(across1.rgb.sub(dot(across1.rgb, vec3(0.3, 0.6, 0.1))).mul(mix(float(1.12), float(1), max(casing, max(stoneR, meet)).mul(smoothstep(1.6, 0.5, wideR)))).add(dot(across1.rgb, vec3(0.3, 0.6, 0.1))), 0);
         // (a pane has two faces and each gives back its share: seen aslant, as one sees most of a street, twice what one face does; a little of it is lost in dust)
         const facet1 = facing.mul(0.96).add(0.04), both1 = facet1.mul(2).div(facet1.add(1)).mul(0.95);
         emit.addAssign(richR.mul(strips).mul(mix(both1, facing.mul(0.85).add(0.13), curtain)).mul(burn).mul(glass));
@@ -929,7 +934,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         rolled.assign(normalize(vec3(r2.x, 1, r2.y)));
       }).Else(() => { col.mulAssign(mix(float(1), smoothstep(0.25, 0.75, texture(noiseTexture(), p.xz.div(9).add(seed)).g).mul(0.35).add(0.72), flat)); });
       col.mulAssign(mix(float(1), grime.mul(0.3).add(0.82), tr));
-      rough.assign(mix(float(0.86), s.relief.z, amt));
+      rough.assign(mix(float(0.86), s.relief.z, amt)); rough.assign(mix(rough, float(0.30), marble)); // (polished, and without a pore)
       const along = normalize(mix(vec3(1, 0, 0), T, step(0.02, abs(n.x).add(abs(n.z))))), fall = normalize(vec3(n.x.mul(n.y), n.y.mul(n.y).sub(1), n.z.mul(n.y)).add(vec3(0, 0, 1e-4)));
       N0.assign(normalize(mix(n, normalize(n.add(along.mul(s.relief.x)).add(fall.mul(s.relief.y))), amt)));
       N0.assign(normalize(mix(N0, n.add(along.mul(round.x)).add(fall.mul(round.y)), round.z)));
@@ -944,7 +949,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         sunny.mulAssign(q.lit);
       });
       // columns and mouldings, in the stone of the walls or with a grain of their own; laid from three sides, as they have no place of their own
-      if (lent) If(tr.mul(step(0.5, rec(17).x)).greaterThan(0.5), () => {
+      if (lent) If(tr.mul(step(0.5, rec(17).x)).mul(oneMinus(marble)).greaterThan(0.5), () => {
         const c = rec(17).toVar(), a = abs(n).toVar(), top1 = step(0.75, a.y).toVar(), sideX = step(a.z, a.x).mul(oneMinus(top1)).toVar(), sun = sky.sunDir;
         const X = mix(vec3(1, 0, 0), vec3(0, 0, 1), sideX).toVar(), Y = mix(vec3(0, 1, 0), vec3(0, 0, 1), top1).toVar();
         const X1 = normalize(X.sub(n.mul(dot(X, n)))).toVar(), Y1 = normalize(Y.sub(n.mul(dot(Y, n)))).toVar();

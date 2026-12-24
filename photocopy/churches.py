@@ -862,6 +862,12 @@ def cap(j, M, m, P, c, look, front, near):
             a = h * 0.10
             o.tent(M, P, y, (c[0], y + a * 2.6, c[1]), skin, over=lip)
             o.lathe(M, c, o.onion_profile(w * 0.80, y + a, h - a), N, skin)
+    elif kind == "dome" and m.tags.get("pointed"):  # drawn up into a point, as a flame is
+        r, h = side * .47, max(h, side * 1.75)
+        tip = y + h
+        o.cornice(M, P, y + 0.05, min(0.5, side * 0.09), lip + 0.12, closed=True)
+        M.level([tuple(p) for p in P], y, LEVEL)
+        o.lathe(M, c, [(r * k, y + h * t) for k, t in ((1, 0), (1.0, .07), (.98, .17), (.92, .28), (.81, .39), (.65, .50), (.47, .61), (.31, .71), (.19, .81), (.09, .91), (0.0, 1.0))], max(16, o.sides_for(r, near)), skin)
     elif kind == "dome":
         w = side / 2
         o.cornice(M, P, y + 0.05, min(0.7, side * 0.12), lip + 0.15, closed=True)
