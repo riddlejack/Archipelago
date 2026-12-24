@@ -826,11 +826,23 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             M.ledge(p, q, top - tall, top + 0.04, out, back=0.3)
     if j.near and street and f.band >= 0.7 and g.floors >= 2 and L > 2:  # the line over the ground floor
         M.ledge(p, q, g.first - 0.22, g.first, 0.16)
+    for k_ in (j.tags.get("told") or {}).get("courses", ()) if j.near and street and L > 2 else ():
+        _course(M, p, q, d, L, g.first + (min(int(k_), g.floors + 1) - 2) * g.storey)
 
 
 # a cornice as an order has it, (how far out, how high) from its foot to the gutter: architrave, frieze, bed mould, the corona's drip, and a curve over all
 CROWN = ((0, 0), (.12, 0), (.12, .06), (.16, .08), (.16, .10), (.22, .12), (.22, .15), (.07, .15), (.07, .55), (.20, .56), (.20, .59), (.30, .62), (.33, .66), (.42, .68), (.42, .715),
          (.80, .72), (.80, .80), (.84, .81), (.84, .835), (.87, .85), (.89, .88), (.93, .92), (.97, .935), (.97, .95), (1, .955), (1, 1))
+
+
+def _course(M, p, q, d, L, y) -> None:
+    """A band of bricks at one floor's edge, laid farther out course by course over a row of small teeth, and stepped back above."""
+    n = max(1, round(L / .52))
+    for i in range(n):
+        u = (i + .5) * L / n
+        M.box((p[0] + d[0] * u + d[1] * .06, p[1] + d[1] * u - d[0] * .06), d, (.12, .06), y - .34, y - .12, TRIM, under=True)
+    for y0, y1, out in ((-.12, .02, .16), (.02, .18, .26), (.18, .30, .14)):
+        M.ledge(p, q, y + y0, y + y1, out)
 
 
 def _crowns(M) -> None:

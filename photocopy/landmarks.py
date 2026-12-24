@@ -427,6 +427,7 @@ def things(w, raw) -> list[Thing]:
 
 ORTHODOX = re.compile(r"orthodox|serbian|greek|russian|ukrain|byzant|святого|святой|церк|храм|собор|црква|ναός|biserica", re.I)
 ARMENIAN = re.compile(r"armen|եկեղեցի|georgian|ეკლესია|ტაძარი|apostolic", re.I)
+TWINS = re.compile(r"sant['’ ]?agnese in agone|trinit[àa] dei monti|sant['’ ]?atanasio|superga|santa maria maggiore|santissima annunziata", re.I)  # Baroque churches with a bell tower on either hand
 PLAIN = re.compile(r"baptist|methodist|gospel|pentecost|adventist|quaker|friends|jehovah|kingdom hall|evangel|missionary|assembly|nazarene|gmeinde|gemeinde|tabernacle|christian science", re.I)
 
 
@@ -594,8 +595,16 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
         f = replace(F, walls=("#bba389", "#bfa88f", "#b69e85") if area > 4000 else ("#d0c0ac", "#d3c4b1", "#cbbba6"), skin=fa.ASHLAR, trim=("#d6cfc4", "#d2cbc0"), roof=("#a4603f", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c3c4be", "#c9c9c2"), cornice=(.4, .6), eaves=.4)
         return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside", bells=2, open=True, pitch=.5, order=True, dome=over, sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where == "italy":
-        f = replace(F, walls=("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e") if u < .7 else ("#a86a4c", "#b0785a"), skin=fa.STUCCO if u < .7 else fa.BRICK, trim=("#e6dcc6", "#e0d3b8"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
-        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside" if u < .7 else "back", bells=2 if u < .6 else 3, open=True, pitch=.5, order=u < .62, corbels=u >= .62, rose=u >= .5, dome=over, sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
+        # brick is the stone of the Po plain and of Siena; Rome and all the south have plaster and pale stone, and put a new front with pilasters on every church after 1580
+        brick = u < (.5 if lat > 44.1 else .32 if lat > 42.95 else .05)
+        late = not brick and lat < 42.95
+        south = late and lat < 41.3 and v < .5
+        walls = ("#a86a4c", "#b0785a") if brick else ("#d8c39a", "#d3bb8f", "#dccaa6") if south else ("#d9ccb6", "#dfd1ba", "#d8c5a6", "#d3c5ae") if late else ("#d9b98a", "#dcc39a", "#e3d0a8", "#cfa67a", "#c9b28e")
+        f = replace(F, walls=walls, skin=fa.BRICK if brick else fa.ASHLAR if south else fa.STUCCO, trim=("#e6dcc6", "#e0d3b8") if not late else ("#dbd0bc", "#d6cab4"), roof=("#a4603f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#8d979b", "#99a2a4"), cornice=(.4, .6), eaves=.4)
+        if TWINS.search(name):
+            return Look("church", cap="dome", slim=1.05, stem=1.5, tower="twin", side=True, open=True, pitch=.5, order=True, dome="dome", sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, aisles=big, grand=area > 4000), f
+        order = late or u >= .62 or u < .4 and not brick
+        return Look("church", cap="pyramid", slim=.75, stem=2.1, tower="beside" if u < .7 else "back", bells=2 if u < .6 else 3, open=True, pitch=.5, order=order, corbels=not order, rose=not late and u >= .5, dome=over or ("dome" if late and area > 650 and v < .6 else ""), sheet=True, ribs=True, glass=.22, high=.36, tall=1.15, quoins=False, aisles=big, grand=area > 4000, statues=area > 4000), f
     if where in ("iberia", "latin") or where == "us_west" and u < .45 and not PLAIN.search(name):
         twin = big or where == "latin" and area > 520
         f = replace(F, walls=("#e9dcc0", "#e2c99a", "#efe9dc", "#d9b98a", "#e6cfae") if where != "iberia" or u < .5 else ("#cdb48a", "#c9b28e", "#c2a27e"), skin=fa.STUCCO if where != "iberia" or u < .5 else fa.ASHLAR, trim=("#efe6d2", "#dccba8"), roof=("#a8623f", "#b0704c", "#9a5a3c"), roof_skin=fa.TILE, accent=("#c79a4a", "#4f7f8f", "#e0d2b0", "#8d979b"), cornice=(.35, .5), eaves=.35)
