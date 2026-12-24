@@ -5,7 +5,7 @@
   "within": 200,
   "by": ["riddlejack"],
   "terms": "CC0-1.0",
-  "view": {"at": [37.80219, -122.418063], "bearing": 263, "tilt": 7, "up": 6, "when": "2026-07-14T10:00"},
+  "view": {"at": [37.802145, -122.418121], "bearing": 268, "tilt": 6, "up": 6, "when": "2026-07-14T10:00"},
   "touches": [
     {"road": "37.80208,-122.41933", "surface": "bricks", "why": "the crooked block is laid with red bricks, and the map does not say so"},
     {"road": "37.80215,-122.41865", "surface": "bricks", "why": "the crooked block is laid with red bricks, and the map does not say so"},
