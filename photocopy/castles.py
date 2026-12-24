@@ -176,6 +176,11 @@ def railway(w, raw) -> int:
     return n
 
 
+def stronghold(w, walls) -> bool:
+    """A small walled place in France that held out in the Hundred Years' War was given the parapet of its day: solid, on a row of brackets (towers.brackets)."""
+    return (w.place.get("cc") or "") in ("FR", "BE", "LU") and 400 < sum(q.length for q in walls) < 2500
+
+
 def on_walls(w, raw) -> int:
     """The towers in a town's wall look along it: they stand 2 or 3 m above it, and not as high as a tower that stands alone."""
     walls = [f.geom for f in w.data["near"].get("infrastructure", []) if f.props.get("class") in ("city_wall", "castle_wall")]
@@ -188,7 +193,7 @@ def on_walls(w, raw) -> int:
             continue
         same = any(strong[k].intersection(g).area > .5 * g.area for k in forts.query(g, predicate="intersects"))
         if same or p.get("class") is None and p.get("subtype") is None and TOWER.search(p.get("name") or ""):
-            raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts")}, "rampart": True, "height": 9.5 if g.area < 220 else 8.0}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
+            raw[i] = ({**{k: v for k, v in p.items() if k not in ("parts", "has_parts")}, "rampart": True, "height": 9.5 if g.area < 220 else 8.0, **({"battlements": "brackets"} if stronghold(w, walls) else {})}, g, near, *rest)  # (the wall itself: 7 m, landmarks.things)
             n += 1
     return n
 

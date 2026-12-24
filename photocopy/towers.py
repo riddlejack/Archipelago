@@ -361,7 +361,7 @@ def keep(j, M, poly, y0, y1, look, cap=None):
         r = math.sqrt(poly.area / math.pi)
         n = o.sides_for(r, near)
         o.lathe(M, c, [(r * 1.1, y0), (r, g + min(3.0, (y1 - g) * 0.3)), (r * 0.98, y1)], n, BLANK)
-        P = np.array(o.ngon(c, r * 0.98, max(8, n // 2)))
+        P = np.array(o.ngon(c, r * 0.98, n if near else max(8, n // 2)))
     else:
         for i in range(len(P)):
             M.upright(P[i], P[(i + 1) % len(P)], y0, y1, y1, BLANK)
@@ -369,6 +369,8 @@ def keep(j, M, poly, y0, y1, look, cap=None):
     if cap == "cone":
         r = side / math.sqrt(math.pi)
         o.lathe(M, c, [(r * 1.1, y1 - 0.4), (r * 1.15, y1), (0, y1 + r * 2.3)], o.sides_for(r, near), PITCHED, crease=0.5)
+    elif j.tags.get("battlements") == "brackets" and near:
+        brackets(M, P, y1, closed=True)
     else:
         o.battlements(M, P, y1, h=1.5, step=1.7, fine=near, proud=0.25 if side > 4 else 0.12)
     if near:
@@ -547,6 +549,24 @@ def _measured_castle(j, M, look, rng):
     return max(float(np.max(b.top(*np.asarray(b.poly.exterior.coords)[:, :2].T))) for b in blocks) + 1.2, True, True
 
 
+def brackets(M, path, y, high=1.75, out=.5, step=.95, closed=False):
+    """What walls got once there were cannon and scaling ladders, after 1350: a solid parapet that stands out on a row of stone brackets, with holes between them to look down through."""
+    p = np.asarray(path, float)
+    for i in range(len(p) if closed else len(p) - 1):
+        a, b = p[i], p[(i + 1) % len(p)]
+        L = math.hypot(*(b - a))
+        if L < .7:
+            continue
+        d = (b - a) / L
+        n = max(1, round(L / step))
+        for k in range(n):
+            u = (k + .5) * L / n
+            for h0, h1, far in ((-1.05, -.7, .36), (-.7, -.35, .7), (-.35, .0, 1.0)):
+                M.box(o.at(a, d, u, out * far / 2), d, (.17, out * far / 2), y + h0, y + h1, BLANK, under=True)
+    o.moulding(M, path, [(0, y - .02), (out, y), (out, y + high), (out - .42, y + high), (out - .42, y - .02)], closed, BLANK)
+    o.moulding(M, path, [(out, y + high - .02), (out + .07, y + high), (out + .07, y + high + .14), (out - .49, y + high + .14), (out - .49, y + high)], closed, TRIM)
+
+
 def city_wall(j, M, look, rng):
     """A length of town wall: two faces, a walk between them, battlements on both sides. One that is no higher than a garden's is plain."""
     ln, g = j.tags.get("line"), j.ground
@@ -560,7 +580,10 @@ def city_wall(j, M, look, rng):
     for s, side in ((1, L), (-1, R[::-1])):
         for a, b in zip(side, side[1:]):
             M.upright(a, b, j.base - 0.6, y, y, BLANK)
-        if j.tags.get("battlements", H > 5):
+        if j.tags.get("battlements") == "brackets":
+            if s != j.tags.get("inner"):
+                brackets(M, side, y)
+        elif j.tags.get("battlements", H > 5):
             o.battlements(M, side, y, h=1.3 if H > 5 else 0.7, thick=0.35, closed=False, step=1.7)
     for i in range(len(ln) - 1):
         M.level([tuple(L[i]), tuple(L[i + 1]), tuple(R[i + 1]), tuple(R[i])], y, TRIM)
