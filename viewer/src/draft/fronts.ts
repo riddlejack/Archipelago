@@ -17,7 +17,7 @@ const HAS: Record<string, Custom> = {
   US: { front: [['hedge', 4], ['boards', 3], ['open', 93]], high: 0.95, side: 'boards' }, CA: { front: [['hedge', 8], ['boards', 3], ['open', 89]], high: 0.95, side: 'boards' },
   FR: { front: [['plaster', 30], ['both', 26], ['hedge', 30], ['open', 14]], high: 0.85, side: 'hedge' }, BE: { front: [['hedge', 34], ['brick', 28], ['open', 38]], high: 0.7, side: 'hedge' }, NL: { front: [['hedge', 48], ['brick', 14], ['open', 38]], high: 0.6, side: 'boards' },
   DE: { front: [['hedge', 36], ['boards', 18], ['stone', 10], ['open', 36]], high: 0.95, side: 'hedge' }, DK: { front: [['hedge', 66], ['open', 34]], high: 0.9, side: 'hedge' }, SE: { front: [['hedge', 48], ['boards', 14], ['open', 38]], high: 0.95, side: 'hedge' },
-  NO: { front: [['hedge', 34], ['boards', 22], ['open', 44]], high: 0.95, side: 'boards' }, FI: { front: [['hedge', 46], ['open', 54]], high: 0.95, side: 'hedge' }, MX: { front: [['plaster', 70], ['open', 30]], high: 2.1, side: 'plaster' }, CL: { front: [['plaster', 45], ['boards', 25], ['open', 30]], high: 1.7, side: 'plaster' },
+  NO: { front: [['hedge', 34], ['boards', 22], ['open', 44]], high: 0.95, side: 'boards' }, FI: { front: [['hedge', 46], ['open', 54]], high: 0.95, side: 'hedge' }, 
 };
 /** Where houses stand close as in a city and yet each behind a wall of its own, on lanes without a kerb: walls of concrete blocks, a few courses with
  *  slats of aluminium over them, a clipped hedge; or nothing, where the car stands. */
@@ -25,10 +25,24 @@ const LANES: Record<string, Custom> = {
   JP: { front: [['block', 28], ['slats', 20], ['plaster', 10], ['hedge', 12], ['both', 8], ['open', 22]], high: 1.45, side: 'block' },
   KR: { front: [['brick', 40], ['block', 20], ['plaster', 14], ['slats', 6], ['open', 20]], high: 1.75, side: 'block' }, TW: { front: [['plaster', 24], ['block', 18], ['brick', 12], ['open', 46]], high: 1.8, side: 'block' },
 };
+/** And where a home has a wall round it wherever it stands, as in most of the world: a high one with a gate of sheet iron, or in the south of Europe a low
+ *  one with a railing or a hedge on it. */
+const ROUND: [RegExp, Custom][] = [
+  [/^(NG|GH|CI|SN|CM|BJ|TG|ML|BF|NE|GN|SL|LR|GM|CD|CG|GA|AO)$/, { front: [['plaster', 66], ['block', 20], ['open', 14]], high: 2.25, side: 'plaster' }],
+  [/^(KE|TZ|UG|RW|BI|ET|ZM|ZW|MZ|MW|BW|NA|MG)$/, { front: [['plaster', 40], ['hedge', 22], ['block', 12], ['brick', 6], ['open', 20]], high: 2, side: 'plaster' }],
+  [/^(IN|PK|BD|LK|NP)$/, { front: [['plaster', 60], ['brick', 16], ['open', 24]], high: 1.55, side: 'plaster' }],
+  [/^(TH|LA|KH|MM|VN)$/, { front: [['plaster', 46], ['block', 12], ['slats', 16], ['open', 26]], high: 1.7, side: 'plaster' }],
+  [/^(ID|MY|PH|SG|BN)$/, { front: [['plaster', 42], ['slats', 22], ['hedge', 6], ['open', 30]], high: 1.5, side: 'plaster' }],
+  [/^(MX|BR|CO|VE|EC|PE|BO|PY|GT|HN|SV|NI|DO)$/, { front: [['plaster', 64], ['slats', 10], ['brick', 8], ['open', 18]], high: 2.2, side: 'plaster' }],
+  [/^(AR|UY|CL)$/, { front: [['plaster', 32], ['slats', 20], ['hedge', 18], ['open', 30]], high: 1.45, side: 'plaster' }],
+  [/^(EG|LY|MA|DZ|TN|JO|LB|SY|IQ|IR|SA|AE|QA|KW|BH|OM|YE|AF)$/, { front: [['plaster', 72], ['block', 8], ['open', 20]], high: 2.3, side: 'plaster' }],
+  [/^(IT|ES|PT|GR|CY|MT|IL|TR|HR|ME|AL)$/, { front: [['plaster', 26], ['slats', 22], ['hedge', 18], ['stone', 10], ['both', 6], ['open', 18]], high: 1.4, side: 'hedge' }],
+  [/^(PL|CZ|SK|HU|RO|BG|RS|SI|BA|MK|LT|LV|EE)$/, { front: [['slats', 40], ['hedge', 24], ['boards', 8], ['open', 28]], high: 1.35, side: 'hedge' }],
+];
 const HOME = /^(|house|detached|semidetached_house|residential|bungalow|farm|terrace|villa)$/;
 const STONE = 1, CONCRETE = 2, METAL = 5, WOOD = 8, BRICK = 9, PLASTER = 11, REACH = 380, N = 1024, HALF = 512, DRY = -1e5;
 const tone = (hex: string, f = 1): number[] => [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return Math.min(255, Math.round(Math.sqrt((v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4) * f) * 255)); });
-const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434', '#a88a62'], AU: ['#94503a', '#a3634a', '#b08a68'], NL: ['#7a4b3c', '#6b3a2e'] }, RENDER = ['#e6e0d2', '#d9d0bd', '#e9e6dd', '#cfc6b4', '#c9c5ba'], BLOCKS = ['#a5a39c', '#b3afa5', '#97958f', '#bdb7a8', '#8d8a84'], SLATS = ['#a9abab', '#6b6259', '#4a4744', '#c4c2ba'], COPE = tone('#a9a398');
+const BRICKS: Record<string, string[]> = { GB: ['#8f4a37', '#a0563f', '#7d4434', '#a88a62'], AU: ['#94503a', '#a3634a', '#b08a68'], NL: ['#7a4b3c', '#6b3a2e'] }, RENDER = ['#e6e0d2', '#d9d0bd', '#e9e6dd', '#cfc6b4', '#c9c5ba'], GATES = ['#2f3a36', '#3a3f45', '#5b3b2c', '#6d7274', '#1f3a4a', '#4a2620'], BLOCKS = ['#a5a39c', '#b3afa5', '#97958f', '#bdb7a8', '#8d8a84'], SLATS = ['#a9abab', '#6b6259', '#4a4744', '#c4c2ba'], COPE = tone('#a9a398');
 const PALES: Record<string, string[]> = { GB: ['#7d6248', '#8d7a62', '#6f6456'], IE: ['#7d6248', '#8d7a62'], US: ['#9a7f60', '#8b8073', '#a88c68', '#7f766b'], CA: ['#9a7f60', '#8b8073'], AU: ['#8a8378', '#5f6660', '#c9c0ac', '#4f5558'] }, WHITE = '#e9e6dc';
 
 /** What a clipped hedge is of where winters are mild, where there are none, and where they are hard: its leaf's colour, how long it is, how it is set (HEDGES and LEAVES in photocopy/garden.py). */
@@ -40,7 +54,7 @@ interface Side { x: number; z: number; ex: number; ez: number; who: number }
 
 /** Draws the walls and fences, and hands back the hedges for the plants to grow. `many`: how many runs are pavements, the lanes come after; `solid`: a house stands there; `bare`: streets without a kerb. */
 export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: (x: number, z: number) => boolean, draw: Quad, bare: Way[]): Fronts {
-  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' ? undefined : LANES[cc], has = lanes ?? (plot.living === 'suburb' ? HAS[cc] : undefined), quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
+  const cc = plot.kit.cc ?? '', lanes = plot.living === 'country' ? undefined : LANES[cc] ?? ROUND.find(([c]) => c.test(cc))?.[1], has = lanes ?? (plot.living === 'suburb' ? HAS[cc] : undefined), step = LANES[cc] ? 1.25 : 1.7, quad = facing(draw), rows: number[] = [], kinds: Hedges['kinds'] = [], known = new Map<number, number>(), out = { told: 0, made: 0 };
   const lat = Math.abs(plot.frame.lat), [name, leaf, blade, set] = LEAF[lat < 29 ? 'warm' : lat > 58 ? 'hard' : 'mild'];
 
   // ---- how each is built, along points a step apart
@@ -93,7 +107,9 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
   const build = (style: Style, p: number[][], up: number, id: string, piers: boolean): void => {
     if (p.length < 2) return;
     const pick = (l: string[]): string => l[Math.floor(dice(id, 'paint') * l.length)], a = p[0], b = p[p.length - 1], n = p.length;
-    if (style === 'brick' || style === 'both') {
+    if (style === 'both' && LANES[cc]) wall(p, 0.4, 0.13, STONE, tone(pick(BLOCKS)), 10, true);
+    else if (style === 'both' && lanes) wall(p, 0.5, 0.2, PLASTER, tone(pick(RENDER)), 0, true);
+    else if (style === 'brick' || style === 'both') {
       const col = tone(pick(BRICKS[cc] ?? BRICKS.GB)), low = style === 'both' ? Math.min(up, 0.55) : up;
       wall(p, low, 0.22, BRICK, col, 4, true);
       if (piers && low < 1.3) for (const [q, r] of [[a, p[1]], [b, p[n - 2]]]) { const l = Math.hypot(r[0] - q[0], r[1] - q[1]) || 1; pier(q[0], q[1], (r[0] - q[0]) / l, (r[1] - q[1]) / l, low + 0.18, col); }
@@ -185,13 +201,13 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
       }
       lined.push(l);
     }
-    // (on a street without a kerb they stand where the tar ends)
+    // (on a street without a kerb they stand a step off the tar, which people walk on)
     if (lanes) for (const q of bare) for (const side of [-1, 1]) {
       const l: Spot[] = [], m = Math.round(q.line.length / STEP);
       for (let k = 0; k <= m; k++) {
-        const s = (q.line.length * k) / m, [x, z] = q.line.at(s, side * (q.half + 0.42)), [a, b] = q.line.at(s), c = Math.hypot(x - a, z - b) || 1, u = (x - a) / c, v = (z - b) / c;
+        const s = (q.line.length * k) / m, [x, z] = q.line.at(s, side * (q.half + step)), [a, b] = q.line.at(s), c = Math.hypot(x - a, z - b) || 1, u = (x - a) / c, v = (z - b) / c;
         if (Math.max(Math.abs(x), Math.abs(z)) > REACH || solid(x, z)) { l.push({ x, z, u, v, who: -2, far: 0 }); continue; }
-        const [who, far] = ray(x, z, u, v, 14);
+        const [who, far] = ray(x, z, u, v, 17);
         l.push({ x, z, u, v, who, far });
       }
       if (l.length > 3) lined.push(l);
@@ -217,7 +233,15 @@ export function fronts(plot: Plot, K: Kerbs, many: number, field: Field, solid: 
           const id = homes[who].id, worn = wears(id), style: Style = worn === 'boards' && far < 2.2 ? 'open' : worn, up = has.high * (0.85 + 0.35 * dice(id, 'high')), dug = some.some((s) => driven(s.x, s.z));
           if (style !== 'open') {
             // a gap for whoever comes on foot, unless they walk up the drive
-            const gate = dug && dice(id, 'gate') < 0.6 ? -9 : (0.25 + 0.5 * dice(id, 'door')) * some.length, car = lanes && far > 2 && some.length * STEP > 6 && dice(id, 'car') < 0.5 ? (dice(id, 'end') < 0.5 ? 0 : some.length - 2.7 / STEP) : -99, line = some.map((s, i) => (Math.abs(i - gate) * STEP < 0.62 || (i >= car && i < car + 2.7 / STEP) ? null : [s.x, s.z]));
+            const gate = dug && dice(id, 'gate') < 0.6 ? -9 : (0.25 + 0.5 * dice(id, 'door')) * some.length, tall = !!lanes && up > 1.5 && style !== 'hedge' && style !== 'slats', car = lanes && far > 2 && some.length * STEP > 6 && dice(id, 'car') < (tall ? 0.75 : 0.5) ? (dice(id, 'end') < 0.5 ? 0 : some.length - 2.7 / STEP) : -99, line = some.map((s, i) => (Math.abs(i - gate) * STEP < 0.62 || (i >= car && i < car + 2.7 / STEP) ? null : [s.x, s.z]));
+            // (before a high wall both are shut with gates of sheet iron, or most are)
+            if (tall && dice(id, 'shut') < 0.85) for (let i = 0; i < line.length; i++) if (!line[i]) {
+              let j = i;
+              while (j < line.length && !line[j]) j++;
+              const p = some.slice(Math.max(0, i - 1), j + 1).map((s) => [s.x, s.z]);
+              if (p.length > 1 && p.every((q) => free(q[0], q[1]))) wall(p, up - 0.08, 0.05, METAL, tone(GATES[Math.floor(dice(id, 'gates') * GATES.length)]), 0, false);
+              i = j;
+            }
             let run: number[][] = [];
             for (const q of [...line, null]) { if (q) { run.push(q); continue; } pieces(run, style, up, id, true); if (style === 'both') pieces(run.map((e, i) => { const s = some[Math.min(some.length - 1, i)]; return [e[0] + s.u * 0.55, e[1] + s.v * 0.55]; }), 'hedge', 1.2, id, false); run = []; }
           }
