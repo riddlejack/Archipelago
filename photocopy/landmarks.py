@@ -650,7 +650,7 @@ def _church(name, p, where, area, r, pick, F, cc, lat):
     if where == "alps" or where == "germany" and lat < 49.4 or cc in ("AT", "SI", "CH", "LI"):
         baroque, rubble = u < .42 and cc != "CH", where == "alps" and u > .55 or u > .8  # high up they are often bare grey fieldstone
         f = replace(F, walls=("#b3aea3", "#a8a49a", "#bdb7aa", "#a39d91") if rubble else ("#efebe0", "#ece5d3", "#f1eee6", "#e6d9b8"), skin=fa.RUBBLE if rubble else fa.STUCCO, trim=("#ddd3bd", "#e6dcc6"), roof=("#4a4541", "#3f3d3c", "#54504c"), roof_skin=fa.SLATE, accent=("#4f6a58", "#5a4a3c", "#6b8a78"), cornice=(.25, .35), eaves=.45)
-        return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 3.3, stem=1.6, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
+        return Look("church", cap="baroque" if baroque else "needle", slim=2.2 if baroque else 4.4, stem=1.6 if baroque else 1.0, tower="front" if u < .6 else "beside", pitch=1.15, arch=2 if baroque else 3 if u > .7 else 2, buttress=not baroque and u > .7, bells=1 if baroque else 2, clock=True, sheet=baroque, tall=.95, quoins=baroque and u < .2, high=.52, glass=.26), f
     if where in ("germany", "east_europe", "low"):
         brick = where == "low" or lat > 52.5 and u < .7
         cath = where == "east_europe" and u < .55

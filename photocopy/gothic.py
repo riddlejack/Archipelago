@@ -425,6 +425,7 @@ class Wall:
         self.d = (b - self.a) / max(self.L, 1e-6)
         self.n = np.array(o.out(self.d))
         self.face = (float(self.n[0]), 0.0, float(self.n[1]))
+        self.plates = []  # what stands of it, and how far out, for the soot under its ledges
 
     def P(self, x, y, z=0.0):
         q = self.a + self.d * x + self.n * z
@@ -432,6 +433,23 @@ class Wall:
 
     def plate(self, g, z, back, kind=BLANK):
         pierced(self.M, self.P, self.face, g, z, back, kind)
+        if kind == BLANK:
+            self.plates.append((g, z))
+
+    def soot(self, y, deep, x0, x1, z) -> None:
+        """Where a ledge keeps the rain off, a hundred years of smoke stay: darkest right under it, gone a man's height below."""
+        M = self.M
+        stuff, colour, size = M.wear.get(BLANK) or (None, "#000000", 0)
+        if not getattr(M, "fine", False) or stuff != K.STONE or x1 - x0 < .8:
+            return
+        band = shapely.box(x0, y - deep, x1, y)
+        for g, out in self.plates:
+            if abs(out - z) < .06 and not (g := g.intersection(band)).is_empty:
+                n = len(M.C)
+                self.flat(g, out + .02, BLANK)
+                for i in range(n, len(M.C)):
+                    k = .78 + .22 * round(min(max((self.S.y + y - M.P[i][1]) / deep, 0), 1) * 12) / 12
+                    M.C[i] = "#" + "".join(f"{round(int(colour[j:j + 2], 16) * k):02x}" for j in (1, 3, 5))
 
     def flat(self, g, z, kind):
         for q in shapely.get_parts(g):
@@ -455,6 +473,8 @@ class Wall:
         x1 = self.L if x1 is None else x1
         self.box(x0, x1, y - high, y - high * .45, z, z + proud * .55, TRIM)
         self.box(x0 - .02, x1 + .02, y - high * .45, y, z, z + proud, TRIM, top=high * .2)
+        if proud > .3:
+            self.soot(y - high, .9 + 1.6 * min(proud, 1.0), x0, x1, z)
 
 
 def lancet(x, w, y0, y1, n=7):
@@ -1402,7 +1422,7 @@ def fleche(M, S: Scheme, fine: bool) -> None:
         o.tent(M, R, S.y + y, (c[0], S.y + top - 2.6, c[1]), BLANK)
         for p in R:
             way = (p - np.array(c)) / np.hypot(*(p - np.array(c)))
-            for k in np.linspace(.03, .95, 26 if fine else 0):
+            for k in np.linspace(.03, .95, 21 if fine else 0):
                 leaf(M, tuple(np.array(c) + (p - np.array(c)) * (1 - k)), S.y + y + (top - 2.6 - y) * k, .80 * (1 - k * .5), way)
         o.lathe(M, c, [(.16, S.y + top - 4), (.16, S.y + top - 2.2), (.55, S.y + top - 1.9), (.55, S.y + top - 1.5), (.12, S.y + top - 1.3)], 8, TRIM)
     d = S.e if abs(S.e[0]) < .7 else np.array([-S.e[1], S.e[0]])
@@ -1440,6 +1460,7 @@ def raise_(S: Scheme, fine: bool = True) -> K.Kit:
     stone, trim, lead = st.get("stone", "#cbbfa4"), st.get("trim", "#d4c9af"), st.get("lead", "#7c8387")
     M = K.Kit({BLANK: (K.STONE, stone, .40), TRIM: (K.STONE, trim, WHOLE), GLASS: (K.PANE, "#39424a", 0), PITCHED: (K.METAL, lead, 0), LEVEL: (K.STONE, stone, .9), SHEET: (K.METAL, "#17181a", 0),
                TIMBER: (K.WOOD, "#4a2f22", .3), IRON: (K.METAL, "#2a2723", 0), GILT: (K.GOLD, "#c9a24a", 0)})
+    M.fine = fine
     body(M, S, fine)
     roofs(M, S, fine)
     front(M, S, fine)
