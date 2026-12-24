@@ -15,6 +15,8 @@ type N = any;
 
 /** pixels to a side of each square, and of the largest square in three's sheet of blurred skies */
 const SIDE = 256, WIDE = SIDE * 3, HIGH = SIDE * 4;
+/** the squares are drawn twice as fine as that and softened: a pane of a car close by spreads one pixel over a hand's width, and rows of windows caught at one point each came out as torn feathers */
+const FINE = SIDE * 2;
 /** a little more than a right angle, so that nothing is missing where two squares meet */
 const EDGE = 1.03;
 /** metres: how high over the street the eye may be, how far it goes before the picture is taken again, and how far from it a pane still trusts it */
@@ -67,7 +69,9 @@ class CityNode extends THREE.TempNode {
       to.assign(c.to);
     });
     const all = vec3(pmremTexture(env.value, to, rough)).toVar();
-    If(share.mul(sky).greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), share.mul(sky))); });
+    // (too far up the street to have what stands across from it in the picture, a pane has the sky, and makes up the houses itself: not the boards round the eye)
+    const open = max(share.mul(sky), on.mul(oneMinus(smoothstep(0.35, 0.6, rough))).sub(share).max(0)).toVar();
+    If(open.greaterThan(0.01), () => { all.assign(mix(all, openSky(env.value, d), open)); });
     return all;
   }
 }
@@ -91,11 +95,12 @@ export class Probe {
   private stale = true;
   /** how wide the eye was open for the picture */
   private open = 0;
+  private wide = 1;
   private settling = 0;
   private frame = 0;
 
   constructor(private readonly renderer: THREE.WebGPURenderer, private readonly sky: () => THREE.Texture, private readonly mild: N) {
-    this.round = new THREE.RenderTarget(SIDE * 3, SIDE * 2, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true });
+    this.round = new THREE.RenderTarget(FINE * 3, FINE * 2, { type: THREE.HalfFloatType, samples: 0, depthBuffer: true });
     // (the same kinds of target as the water's mirror draws on, so that no material has to be made ready twice)
     (this.round.depthTexture = new THREE.DepthTexture(1, 1)).type = renderer.reversedDepthBuffer ? THREE.FloatType : THREE.UnsignedIntType;
     const t = this.sheet.texture as THREE.Texture & { isPMREMTexture: boolean };
@@ -120,8 +125,10 @@ export class Probe {
   }
 
   /** How many squares to draw now: all for a picture to keep, one in some frames for whoever walks. `high`: the eye over the street; null where there are no houses. */
-  due(eye: THREE.Vector3, high: number | null, still: boolean, wait: boolean): number {
+  due(eye: THREE.Vector3, high: number | null, still: boolean, wait: boolean, eased = 1): number {
     this.frame++;
+    // (boards are held back by how wide the eye was open: once it has got used to a shaded street they would burn in every pane)
+    if (!this.next && Math.abs(Math.log2(eased / this.wide)) > 0.5) this.stale = true;
     if (high === null || high > LOW) {
       if (this.much.value) { this.much.value = 0; on.value = 0; this.next = 0; this.was.x = 1e9; this.lay(1); }
       return 0;
@@ -138,20 +145,20 @@ export class Probe {
   draw(scene: THREE.Scene, eye: THREE.Vector3, n: number, exposure: number, eased: number, dark: number, hide: THREE.Object3D[], look: ((c: THREE.PerspectiveCamera) => void) | null, way: unknown): void {
     const c = this.camera, t = this.round, r = this.renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, bg = scene.background, clear = r.getClearColor(new THREE.Color() as never), alpha = r.getClearAlpha();
     const shown = hide.map((o) => o.visible), lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
-    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.cap.value = (0.6 + 2.4 * dark) / (exposure * eased); } // (a lit board is dimmer than a wall in the sun: by day no pane shows it glowing)
+    if (!this.next) { c.position.copy(eye); this.was.copy(eye); this.stale = false; this.open = exposure; this.wide = eased; this.cap.value = (0.6 + 2.4 * dark) / (exposure * eased); } // (a lit board is dimmer than a wall in the sun: by day no pane shows it glowing)
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
     for (const o of hide) o.visible = false;
     scene.background = null;
     for (; n > 0; n--) {
-      const f = this.next, [ahead, up] = FACES[f], x = (f % 3) * SIDE, y = Math.floor(f / 3) * SIDE;
+      const f = this.next, [ahead, up] = FACES[f], x = (f % 3) * FINE, y = Math.floor(f / 3) * FINE;
       c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(ahead, up), up, ahead.clone().negate()));
       c.updateMatrixWorld(true);
       look?.(c);
       lights.length = 0;
       scene.traverseVisible((o) => { const s = (o as THREE.DirectionalLight).shadow; if ((o as THREE.Light).isLight && s) { lights.push({ shadow: s, auto: s.autoUpdate }); s.autoUpdate = false; } });
-      t.viewport.set(x, y, SIDE, SIDE); t.scissor.set(x, y, SIDE, SIDE); t.scissorTest = true;
+      t.viewport.set(x, y, FINE, FINE); t.scissor.set(x, y, FINE, FINE); t.scissorTest = true;
       r.autoClear = false;
       if (way) r.contextNode = way as typeof context;
       r.setRenderTarget(t);
@@ -185,9 +192,14 @@ export class Probe {
         If(a.x.greaterThanEqual(a.y).and(a.x.greaterThanEqual(a.z)), () => { const s = side(w.x); at.assign(vec2(w.z.mul(s), w.y)); deep.assign(a.x); cell.assign(vec2(select(s.greaterThan(0), float(0), float(1)), 0)); })
           .ElseIf(a.y.greaterThanEqual(a.z), () => { const s = side(w.y); at.assign(vec2(w.x.mul(s), w.z)); deep.assign(a.y); cell.assign(select(s.greaterThan(0), vec2(2, 0), vec2(0, 1))); })
           .Else(() => { const s = side(w.z); at.assign(vec2(w.x.mul(s).negate(), w.y)); deep.assign(a.z); cell.assign(vec2(select(s.greaterThan(0), float(1), float(2)), 1)); });
-        const near = 0.75 / SIDE, q = vec2(at.x.div(deep).div(EDGE).mul(0.5).add(0.5), float(0.5).sub(at.y.div(deep).div(EDGE).mul(0.5))).clamp(near, 1 - near);
-        const seen = (texture(this.round.texture, cell.add(q).div(vec2(3, 2))) as N).level(0).toVar(), top = max(seen.r, max(seen.g, seen.b));
-        return vec4(seen.rgb.mul(min(float(1), this.cap.div(max(top, 1e-6)))).add(pmremTexture(this.sky(), w, float(0)).mul(oneMinus(seen.a.clamp(0, 1)))), 1);
+        const near = 0.75 / FINE, q = vec2(at.x.div(deep).div(EDGE).mul(0.5).add(0.5), float(0.5).sub(at.y.div(deep).div(EDGE).mul(0.5))).clamp(near, 1 - near);
+        // four looks round the middle, each held down before they are mixed, or one lit board would spill over its edge
+        const seen = vec4(0).toVar();
+        for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+          const one = (texture(this.round.texture, cell.add(q.add(vec2(i, j).mul(0.9 / FINE)).clamp(near, 1 - near)).div(vec2(3, 2))) as N).level(0).toVar();
+          seen.addAssign(vec4(one.rgb.mul(min(float(1), this.cap.div(max(max(one.r, max(one.g, one.b)), 1e-6)))), one.a).mul(0.25));
+        }
+        return vec4(seen.rgb.add(pmremTexture(this.sky(), w, float(0)).mul(oneMinus(seen.a.clamp(0, 1)))), 1);
       })();
       this.over.add(new THREE.Mesh(new THREE.SphereGeometry(50, 32, 24), m));
     }

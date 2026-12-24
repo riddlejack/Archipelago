@@ -247,6 +247,8 @@ def lay(w) -> None:
         return
     fine = float(np.median(w.data["native"][0])) <= 2
     level, survey = _flood(w, g), w.data["survey"]
+    if (decked := w.data.get("decked")) is not None:  # under a house by the water the survey has only the mud
+        survey = np.where(decked, w.ground[0], survey).astype(np.float32)
     walk = None
     if fine and level is not None and (walk := _berges(w, g, w.data["wet"][0], level)) is not None:
         survey = np.where(walk, level + 1.35, survey).astype(np.float32)
