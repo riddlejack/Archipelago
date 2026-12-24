@@ -58,7 +58,7 @@ export function hummock(seed: number, leaf: C3, bloom: C3 | null, H: number, R: 
       const w = rad * (0.24 + 0.12 * part), tall = H * (0.55 + 0.45 * part);
       p.set(Math.cos(b) * (rad - w) + d.x * w, d.y * tall * 0.94, Math.sin(b) * (rad - w) + d.z * w);
     }
-    const way = d.clone().addScaledVector(UP, 0.10 + r() * 0.45).add(dirOn(r).multiplyScalar(0.42)).normalize(), b = r() * 6.283, wide = flat(b).cross(way).normalize().multiplyScalar(len * (0.34 + r() * 0.20)), k = 0.92 + r() * 0.16, lot = r();
+    const way = d.clone().addScaledVector(UP, 0.10 + r() * 0.45).add(dirOn(r).multiplyScalar(0.42)).normalize(), b = r() * 6.283, wide = flat(b).cross(way).normalize().multiplyScalar(len * (0.30 + r() * 0.16)), k = 0.92 + r() * 0.16, lot = r();
     const c = mixed(own, lot < 0.62 ? straw : lot < 0.86 ? ash : leaf, 0.16 + r() * 0.12); // (one needle is green and the next is gray: a whole spray of one color is a feather)
     tops.push({ p: p.clone(), len: 0.05 });
     const f = p.clone().addScaledVector(way, -len * 0.82);

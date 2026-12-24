@@ -139,7 +139,7 @@ function copies(base: Uint8Array<ArrayBuffer>, W: number, H: number, slots: Map<
       const x0 = (k % COLS) * n, y0 = Math.floor(k / COLS) * n, v: number[] = [];
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) v.push(thick[(y0 + y) * w + x0 + x]);
       v.sort((a, b) => b - a);
-      const at = v[Math.min(v.length - 1, Math.round(whole[k] * v.length))], by = at > 1 ? Math.min(6, Math.max(0.6, CUT / at)) : 6;
+      const at = v[Math.min(v.length - 1, Math.round(whole[k] * v.length))], by = at > 1 ? Math.min(k === slots.get(SPIKES) ? 1.5 : 6, Math.max(0.6, CUT / at)) : 6; // (needles would rather go than swell into blades)
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = ((y0 + y) * w + x0 + x) * 4 + 3; d[i] = Math.min(255, d[i] * by); }
     }
     out.push({ data: d, width: w, height: h });
