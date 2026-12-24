@@ -13,7 +13,7 @@ class W:
         self.data, self.said = {}, []
 
     def height(self, x, z, *_):
-        return 40 - .7 * np.maximum(np.asarray(z, float), 0)  # level behind, and falling to the south
+        return 40 - .7 * np.maximum(np.atleast_1d(np.asarray(z, float)), 0)  # level behind, and falling to the south
 
     def note(self, *a):
         self.said.append(a)
