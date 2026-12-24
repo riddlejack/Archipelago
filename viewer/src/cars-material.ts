@@ -106,18 +106,19 @@ export function carMaterial(k: Shared, wheel = false, far = false): THREE.MeshPh
   const lamps = wheel ? float(0) : fract(B.z.mul(0.5)).mul(2), brake = wheel ? float(0) : floor(B.z.mul(0.5).add(0.01));
   const dark = sky.darkness, on = lamps.mul(dark);
   // lamps, in shares of what comes out white
-  const glow = varying(wheel ? vec3(0) : vec3(1, 0.93, 0.82).mul(is('beam').mul(on.mul(8).add(lamps.mul(0.4))).add(is('drl').mul(lamps.mul(1.3).add(on.mul(1.2)))))
+  // (sixteen things at most may go from a corner to its pixels, and a card draws nothing of what asks for more: so they go in fours)
+  const shone = varying(vec4(wheel ? vec3(0) : vec3(1, 0.93, 0.82).mul(is('beam').mul(on.mul(8).add(lamps.mul(0.4))).add(is('drl').mul(lamps.mul(1.3).add(on.mul(1.2)))))
     .add(vec3(1, 0.03, 0.025).mul(is('tail_lit').mul(on.mul(1.5).add(brake.mul(3.2))).add(is('tail').mul(on.mul(0.10).add(brake.mul(0.25))))))
     .add(far ? vec3(1, 0.93, 0.82).mul(is('reflector')).mul(on.mul(3).add(lamps.mul(0.4))).add(vec3(1, 0.03, 0.025).mul(is('tail')).mul(on.mul(0.6).add(brake.mul(1.6)))) : vec3(0))
-    .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15)))) as N;
+    .add(vec3(1, 0.82, 0.5).mul(is('sign')).mul(lamps).mul(dark.mul(0.9).add(0.15))), wheel ? float(0) : floor(fract(B.w.mul(311.7)).mul(NAMES.n)))) as N, glow = shone.xyz, whose = shone.w;
   // of a wheel, where on it a point lies: it wears no plates
   const kind = varying(wheel ? vec4(0, P.y, P.z, P.x) : vec4(is('plate_f').add(is('plate_r').mul(2)).add(is('sign').mul(part.w.add(3))), part.y, part.z, fract(sin(B.w.mul(127.1)).mul(43758.5)))) as N;
   // the side of a van or a lorry's box, if it is light, and of most of them: where a firm's name stands on it, and whose
   const board = wheel ? null : varying((() => {
     const i = int(part.w.mul(255).add(0.5)), side = max(painted, max(is('box'), is('white'))).mul(step(0.5, part.w.mul(255))).mul(step(0.6, abs(f.nor.x))).mul(max(step(0.30, bright), is('box'))).mul(step(fract(B.w.mul(83.1)), 0.72));
     return k.rows.element(int(Object.keys(MAT).length * 2 - 1).add(max(i, int(1)))).mul(side);
-  })()) as N, whose = varying(floor(fract(B.w.mul(311.7)).mul(NAMES.n))) as N;
-  const dusty = varying(vec2(fract(B.w.mul(29.3)), B.w)) as N, flake = varying(flaked) as N, ribbed = varying(wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2))) as N;
+  })()) as N;
+  const dusty = varying(vec4(fract(B.w.mul(29.3)), B.w, flaked, wheel ? is('rubber') : is('tail').add(is('tail_lit')).add(is('amber')).add(is('reverse')).add(is('reflector').mul(2)))) as N, flake = dusty.z, ribbed = dusty.w;
 
   const pR = property('float', 'carRough'), pM = property('float', 'carMetal'), pE = property('vec3', 'carGlow'), pK = property('float', 'carCoat');
   m.colorNode = Fn(() => {

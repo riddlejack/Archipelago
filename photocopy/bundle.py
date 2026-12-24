@@ -170,6 +170,8 @@ def _paving(w: World, W: Writer) -> dict | None:
     if w.data.get("squares"):
         points, tri = w.data["squares"]
         out["squares"] = dict(points=len(points), at=W.bin("p_squares", _near(points)), index=W.bin("p_squares_i", tri))
+    if (over := things.treads(w)) is not None:
+        out["floors"] = W.bin("p_floors", over)
     if mats := w.data.get("mats"):
         out["mats"] = [[round(float(v), 3) for v in q] for q in mats]
     if (studs := w.data.get("studs")) and studs[1]:
@@ -348,6 +350,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["inTheWay"] = w.data["in_the_way"]
     if (bays := w.data.get("bays")) is not None and len(bays := bays[bays[:, 3] != 0]):  # those that stood empty need nobody
         doc["bays"] = [[round(float(x), 2), round(float(z), 2), round(float(a), 3), int(f)] for x, z, a, f in bays]
+    if told := things.cars(w):  # on the open floors of a garage, at a height of their own
+        doc["bays"] = doc.get("bays", []) + [[round(float(x), 2), round(float(z), 2), round(float(a), 3), f, round(float(y), 2)] for x, z, a, f, y in told]
     doc["weather"] = w.data.get("weather")
     if w.data.get("year"):  # the year round it, for whoever asks for another day (sources/archive.py)
         said, hours = w.data["year"]
@@ -405,6 +409,8 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bare"] = [[round(float(v), 1) for v in np.asarray(q.simplify(.2).exterior.coords)[:-1].ravel()] for q in bare]
     if lit := [*(w.data.get("screens") or []), *things.screens(w)]:
         doc["screens"] = [[round(float(v), 2) for v in q] for q in lit]
+    if (strung := things.bulbs(w)) is not None:
+        doc["bulbs"] = dict(count=len(strung), file=W.bin("bulbs", strung))
     if up := [*flags.flown(w), *things.flags(w)]:
         doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
     if w.data.get("fountains"):

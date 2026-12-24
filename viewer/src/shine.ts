@@ -18,6 +18,8 @@ const EDGE = 1.03;
 const TAPS = 6;
 /** metres: about how far off the houses round it stand, and from how far away one sees what it mirrors */
 const FAR = 110, SEEN = 450;
+/** within how many metres people see each other go by in it, so that a square is drawn anew every so many frames */
+const CLOSE = 45, ANEW = 45;
 /** forward and up of each square; right is their product */
 const FACES: [THREE.Vector3, THREE.Vector3][] = ([[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, 1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]] as const)
   .map(([a, b, c, d, e, f]) => [new THREE.Vector3(a, b, c), new THREE.Vector3(d, e, f)]);
@@ -33,6 +35,8 @@ export class Shine {
   private readonly ground = uniform(0) as N;
   private readonly sun = new THREE.Vector3();
   private next = 0;
+  /** squares still to be drawn for the light to be right */
+  private owed = FACES.length;
 
   /** `box` is what the mirror fills */
   constructor(private readonly box: THREE.Box3) {
@@ -46,20 +50,22 @@ export class Shine {
   /** How many squares to draw now: all at first, or for a picture to keep; later, as the day goes on, one in some frames. */
   due(eye: THREE.Vector3, sun: THREE.Vector3, frame: number, still: boolean): number {
     if (this.box.distanceToPoint(eye) > SEEN) return 0;
-    if (!this.on.value) return FACES.length;
-    if (this.next === 0 && this.sun.angleTo(sun) < 0.02) return 0;
-    return still ? FACES.length - this.next : +(frame % 8 === 0);
+    if (this.sun.angleTo(sun) > 0.02) { this.sun.copy(sun); this.owed = FACES.length; }
+    if (this.owed) return still || !this.on.value ? this.owed : +(frame % 8 === 0);
+    return +(!still && frame % ANEW === 0 && this.box.distanceToPoint(eye) < CLOSE);
   }
 
+  /** Have all of it drawn again. */
+  stale(): void { this.owed = FACES.length; }
+
   /** Draw the next `n` squares. `look` makes the world ready for a camera; `way` is how the frame's own pass sees materials. */
-  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, n: number, sun: THREE.Vector3, look: (c: THREE.PerspectiveCamera) => void, way: unknown): void {
+  draw(renderer: THREE.WebGPURenderer, scene: THREE.Scene, n: number, look: (c: THREE.PerspectiveCamera) => void, way: unknown): void {
     const c = this.camera, t = this.target, r = renderer, old = r.getRenderTarget(), context = r.contextNode, auto = r.autoClear, lights: { shadow: THREE.LightShadow; auto: boolean }[] = [];
     c.coordinateSystem = r.coordinateSystem;
     (c as unknown as { _reversedDepth: boolean })._reversedDepth = r.reversedDepthBuffer;
     c.updateProjectionMatrix();
     away.value = 1;
     for (; n > 0; n--) {
-      if (this.next === 0) this.sun.copy(sun);
       const f = this.next, [ahead, up] = FACES[f], x = (f % 3) * SIDE, y = Math.floor(f / 3) * SIDE;
       c.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(ahead, up), up, ahead.clone().negate()));
       c.updateMatrixWorld(true);
@@ -70,16 +76,17 @@ export class Shine {
       r.autoClear = false;
       if (way) r.contextNode = way as typeof context;
       r.setRenderTarget(t);
-      if (f === 0) { t.scissorTest = false; r.clear(); t.scissorTest = true; } else r.clearDepth();
+      if (f === 0 && !this.on.value) { t.scissorTest = false; r.clear(); t.scissorTest = true; } else r.clearDepth();
       r.render(scene, c);
       r.setRenderTarget(old);
       r.contextNode = context;
       r.autoClear = auto;
       for (const l of lights) l.shadow.autoUpdate = l.auto;
       this.next = (f + 1) % FACES.length;
+      this.owed = Math.max(this.owed - 1, 0);
     }
     away.value = 0;
-    if (this.next === 0) this.on.value = 1;
+    if (!this.owed) this.on.value = 1;
   }
 
   /** What the skin at p shows of the way d, in the light of the picture; `none` before there is one. */

@@ -31,7 +31,7 @@ HEADS = {"flat": 0, "curved": 1, "round": 2}
 WORDS = {
     "house": "which: the start of its key, or LAT,LON", "family": "its kind, one of facades.FAMILIES", "height": "metres from the pavement to the top of the wall, cornice and all",
     "floor": "metres from one floor to the next", "ground": "metres from the pavement to the first floor above it", "bay": "metres from the middle of one window to the next",
-    "window": "[width, height, foot above the floor], metres", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
+    "window": "[width, height, foot above the floor], metres", "reveal": "how far the glass lies behind the wall, metres: .1 to .25, more hides the windows from along the street", "heads": "flat, curved or round", "panes": "[across, up]", "hoods": "what is round a window: plain, frame, lintel, hood, peak or bow (a hood curved like a brow)",
     "wall": "colour, #rrggbb, as it is in plain daylight", "trim": "of the stone or iron round windows and doors", "sash": "of the window frames", "door": "of doors and shutters", "laid": "a wall material of the library, e.g. brick-buff-face",
     "roof": "colour of what covers it, as it is in plain daylight", "covered": "what covers its slopes: a roof material of the library, e.g. roof-slate",
     "cornice": "[how far it stands out, how tall], metres; 0 out: a bare strip of wall over the windows", "top": "colour of the cornice or that strip; a strip is brick where the colour is a brick's, render where it is a gray", "brackets": "true or false", "pediment": "arch: a round gable on the cornice",
@@ -180,7 +180,7 @@ def dressed(t: dict | None, f: fa.Family) -> fa.Family:
     for word, field in (("wall", "walls"), ("trim", "trim"), ("sash", "sash"), ("door", "accent")):
         if q.get(word):
             n[field] = (q[word],)
-    for word, field in (("floor", "fh"), ("ground", "gh"), ("bay", "bay"), ("band", "band"), ("units", "ac"), ("blind", "blind"), ("blinds", "blinds"), ("stripes", "stripes"), ("belts", "belts"), ("frieze", "frieze"), ("arched", "arched"), ("brackets", "brackets"), ("pediment", "pediment"), ("stairhead", "stairhead"), ("top", "crown")):
+    for word, field in (("floor", "fh"), ("reveal", "reveal"), ("ground", "gh"), ("bay", "bay"), ("band", "band"), ("units", "ac"), ("blind", "blind"), ("blinds", "blinds"), ("stripes", "stripes"), ("belts", "belts"), ("frieze", "frieze"), ("arched", "arched"), ("brackets", "brackets"), ("pediment", "pediment"), ("stairhead", "stairhead"), ("top", "crown")):
         if word in q:
             n[field] = q[word]
     for word, field in (("escape", "escape"), ("shop", "shops"), ("stoop", "stoop")):

@@ -27,3 +27,15 @@ def test_points_too_faint_to_have_a_shade():
     assert out[45:75, 45:75].std() < .02 and .08 < out[45:75, 45:75].mean() < .2
     assert out[100:108, 15:25].max() < .03
     assert np.allclose(out[5:30, 5:30], rgb[5:30, 5:30])
+
+
+def test_it_lies_in_fans_under_the_gullies():
+    cell = 4.0
+    x, z = np.meshgrid(np.arange(200) * cell, np.arange(160) * cell)
+    gully = np.cos(x / 80 * 2 * np.pi)  # -1 in the bed of each
+    wall = np.clip(320 - z, 0, None) * 1.6
+    h = wall * (1 + .10 * gully) + np.clip(640 - z, 0, None) * .5
+    thick = talus.heap(h, cell, np.ones_like(h))
+    row = thick[int(360 / cell)]
+    inner = slice(40, 160)
+    assert row[inner][gully[0][inner] < -.8].mean() > 1.8 * row[inner][gully[0][inner] > .8].mean()

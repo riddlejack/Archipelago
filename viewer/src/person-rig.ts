@@ -159,3 +159,7 @@ export class Body {
     }
   }
 }
+
+/** The ways somebody in a wide robe sits (`inRobe` in person-acts.ts): hands on the thighs, bent forward a little, hands folded, turned to a neighbour; and with a W each as in a mirror. */
+export const LAYINGS = ['Lap', 'Rest', 'Clasp', 'Turn', 'LapW', 'RestW', 'ClaspW', 'TurnW'] as const;
+export type Laying = (typeof LAYINGS)[number];

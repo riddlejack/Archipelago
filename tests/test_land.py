@@ -87,6 +87,38 @@ def faced():
     return w
 
 
+def test_a_rock_in_the_harbour_of_a_town_is_rock():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    stack = np.hypot(x + 85, z)
+    w.ground[0] = np.maximum(w.ground[0], np.clip((9 - stack) * 2.2, -3, 9) - w.origin_elevation).astype(np.float32)
+    w.data["covers"][0][:] = 50  # the town's own cover, up to the water and beyond
+    w.data["sats"][0][stack < 14] = (.03, .09, .05)  # weed and shallows, green from above
+    cliffs.find(w)
+    assert not w.data["cliff"][0][stack < 9].any()  # (a map that knows no sea can't tell)
+    w.data["ocean"] = True
+    cliffs.find(w)
+    m = w.data["cliff"][0]
+    assert m[stack < 9].mean() > .4 and not m[x > -30].any()
+
+
+def test_a_slope_of_known_beds_is_a_cliff_though_it_leans_back_but_no_path_across_it():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    w.ground[0] = (np.clip(x - 40, 0, 30) * 1.27 + .9 * np.sin(np.clip(x - 40, 0, 30)) + w.ground[0] * 0).astype(np.float32)  # as steep as 52 degrees, thirty metres of it, in small steps
+    on = (x > 46) & (x < 64) & (np.abs(z) < 60)
+    cliffs.find(w)
+    assert not w.data["cliff"][0][on].any()  # a survey this fine has it as ground
+    w.data["told"] = {"beds": (76., 315.)}
+    cliffs.find(w)
+    assert w.data["cliff"][0][on].mean() > .55
+    w.data["near"]["segment"] = [overture.Feature(shapely.LineString([(55, -100), (55, 100)]), {"id": "lane", "subtype": "road", "class": "footway"})]
+    cliffs.find(w)
+    assert not w.data["cliff"][0][(np.abs(x - 55) < 1) & (np.abs(z) < 60)].any()
+
+
 def test_the_face_is_found_and_only_the_face(faced):
     g, m = faced.grids[0], faced.data["cliff"][0]
     x, z = g.centres()
@@ -553,3 +585,31 @@ def test_under_the_layers_lies_rock_without_beds():
     at = lambda m: int(m / 600 * 4096)
     assert s[2, at(100), 3] > 240 and s[2, at(400), 3] < 135
     assert np.ptp(s[0, at(20):at(85), 3].astype(int)) < 4 < np.ptp(s[0, at(330):at(420), 3].astype(int))
+
+
+def test_paving_ends_where_the_shore_gets_rough_and_the_tide_line_is_dark():
+    w = world(native=1.0)
+    g = w.grids[0]
+    x, z = g.centres()
+    w.data["ocean"], w.data["fine"] = True, Grid(g.half, 2 * g.n, g.cx, g.cz)
+    w.data["sea"] = {0: x < -20}
+    ground = np.where(x < -20, -2, np.where(x < 0, (x + 20) * .8, 16)) + .2
+    w.ground[0] = (ground - w.origin_elevation).astype(np.float32)
+    w.data["covers"][0][:] = 50
+    street = overture.Feature(shapely.LineString([(-19, 30), (40, 30)]), dict(id="s", names=None, subtype="road", **{"class": "service"}))
+    w.data["near"]["segment"] = [street]
+    fx, fz = w.data["fine"].centres()
+    k = np.where(fx < -20, surface.BED, surface.PAVING).astype(np.uint8)
+    k[(np.abs(fz + 40) < 20) & (fx > -18) & (fx < -2)] = surface.ROCK
+    k[(np.abs(fz - 30) < 2) & (fx > -20)] = surface.ASPHALT
+    slope = np.where((fx > -20) & (fx < 0), .8, 0).astype(np.float32)
+    k = build._rough_shore(w, k, slope)
+    bank, town, road = (fx > -17) & (fx < -3), fx > 4, np.abs(fz - 30) < 1.5
+    assert (k[bank & ~(np.abs(fz - 30) < 5)] == surface.ROCK).mean() > .95 and (k[town & (np.abs(fz - 30) > 3)] == surface.PAVING).all()
+    assert (k[bank & road] == surface.PAVING).all() and (k[road & (fx > 5)] == surface.ASPHALT).all()  # (a slipway of stone, and a street farther up)
+    w.data["classes"] = [k] + [np.full((q.n, q.n), surface.GRASS, np.uint8) for q in w.grids[1:]]
+    w.data["colours"] = [np.full((*q.shape, 3), .3, np.float32) for q in w.data["classes"]]
+    coast.tideline(w)
+    c = w.data["colours"][0][..., 0]
+    foot = (fx > -19.8) & (fx < -19.7) & (fz < -40)
+    assert c[foot].mean() < .15 and (c[(fx > -14) & (fx < -3) & (fz < -40) & (k == surface.ROCK)] > .29).all()

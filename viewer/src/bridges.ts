@@ -286,11 +286,11 @@ const rivet = (x: N, y: N, r: number, px: N): { tilt: N; on: N; shade: N } => {
   return { tilt: q.mul(on).mul(l.mul(0.55).add(0.32)), on, shade: smoothstep(1.9, 1.0, l).mul(oneMinus(on)).mul(smoothstep(r * 1.6, r * 0.5, px)) };
 };
 
-/** Paint on steel out of doors: a little uneven, chalky where the rain runs, brown where it has begun to rust. */
+/** Paint on steel out of doors: a little uneven, chalky where the rain runs, dull where dirt gathers. That is the paint's own colour dulled: brown laid thinly over blue comes out purple. */
 const weathered = (paint: N, p: N, u: N, seed: N, joint: N = float(0.5)): N => {
   const cloud = texture(noiseTexture(), vec2(u.div(11).add(seed), p.y.div(19))).r, run = texture(noiseTexture(), vec2(u.div(13).add(seed.mul(3)), p.y.div(150))).b, spot = texture(noiseTexture(), vec2(u, p.y).div(7.3).add(seed)).g;
-  const rust = smoothstep(0.74, 0.96, spot.mul(0.55).add(run.mul(0.45)));
-  return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), vec3(0.115, 0.05, 0.026), rust.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
+  const dirt = smoothstep(0.74, 0.96, spot.mul(0.55).add(run.mul(0.45)));
+  return mix(paint.mul(cloud.mul(0.16).add(0.92)).mul(run.mul(0.12).add(0.94)), paint.mul(vec3(0.60, 0.56, 0.53)).add(vec3(0.004, 0.003, 0.002)), dirt.mul(0.4).mul(joint).add(smoothstep(0.45, 0.8, spot).mul(smoothstep(0.55, 1, joint)).mul(0.35)));
 };
 
 function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fronts: number[][], shine: Shine | null, letters: THREE.Texture): THREE.MeshStandardNodeMaterial {
@@ -320,7 +320,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
       // rough courses are as high as the quarry's blocks came: each bed lies a little over or under its even place
       const bed = (k: N): N => k.add(fract(k.mul(k).mul(0.381966).add(k.mul(0.2173)).add(0.41)).sub(0.5).mul(0.52).mul(uneven)).mul(even), row = guess.sub(step(v, bed(guess))).add(step(bed(guess.add(1)), v)).toVar(), sill = bed(row).toVar(), high = bed(row.add(1)).sub(sill).toVar(), own = fract(row.mul(row).mul(0.2360679).add(row.mul(0.5449)).add(0.17)).toVar(); // (greats.py works out where each joint falls by these same two sums)
       const mean = even.mul(select(brick.greaterThan(0.5), float(3), mix(float(1.5), float(2.7), own))).toVar(), x = u.div(mean).add(select(brick.greaterThan(0.5), mod(row, 2).mul(0.5), own.mul(7.3))).toVar(), k0 = floor(x).toVar();
-      const butt = (k: N): N => k.add(h2(k.mul(0.271), row.mul(0.619)).sub(0.5).mul(0.56).mul(uneven)), k = k0.sub(step(x, butt(k0))).add(step(butt(k0.add(1)), x)).toVar(), from = butt(k).toVar(), long = butt(k.add(1)).sub(from).mul(mean).toVar();
+      const butt = (k: N): N => k.add(fract(k.mul(k).mul(0.381966).add(k.mul(0.7549)).add(row.mul(row).mul(0.2360679)).add(row.mul(0.3247))).sub(0.5).mul(0.56).mul(uneven)), k = k0.sub(step(x, butt(k0))).add(step(butt(k0.add(1)), x)).toVar(), from = butt(k).toVar(), long = butt(k.add(1)).sub(from).mul(mean).toVar();
       const id = h2(k.mul(0.37), row.mul(0.53)).toVar(), id2 = h1(id.mul(91.7)).toVar();
       const dx = x.sub(from).mul(mean).sub(long.mul(0.5)).toVar(), dy = v.sub(sill).sub(high.mul(0.5)).toVar(), ex = long.mul(0.5).sub(abs(dx)).toVar(), ey = high.mul(0.5).sub(abs(dy)).toVar(), edge = min(ex, ey).toVar();
       const laid = step(size, 5.05).toVar(), seen = smoothstep(high.mul(0.75), high.mul(0.16), px).mul(laid).toVar(), fit = smoothstep(0.28, 0.74, texture(noiseTexture(), vec2(u, v).div(1.9)).r).toVar(), wide = select(brick.greaterThan(0.5), float(0.005), mix(mix(mix(float(0.0028), float(0.0078), fit), float(0.026), smoothstep(0.012, 0.05, px)), mix(float(0.011), float(0.034), smoothstep(0.012, 0.05, px)), rock)).toVar(); // the joints of dressed stone are a hair here and wider there. From afar the shade that rough blocks throw into their joints counts too
@@ -377,7 +377,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         col.mulAssign(mix(float(1), pit.b.sub(0.5).mul(0.42).add(1).mul(oneMinus(smoothstep(0.60, 0.80, pit.g).mul(0.22))).mul(wash.sub(0.5).mul(0.34).add(1)), carved.mul(smoothstep(0.03, 0.006, px)))); tilt.addAssign(vec2(pit.r.sub(0.5), pit.b.sub(0.5)).mul(0.22).mul(carved).mul(smoothstep(0.012, 0.003, px)));
         const plain = most.mul(mix(carved.mul(0.25).add(0.42), float(1), max(rock, rubble))).toVar(); // a dressed face is worked nearly flat
         col.mulAssign(mix(vec3(1), max(mix(f1.tint, f2.tint, either), vec3(0.4)), plain));
-        ao.mulAssign(mix(float(1), smoothstep(0.1, 0.55, open).mul(0.55).add(0.45), plain));
+        ao.mulAssign(mix(float(1), smoothstep(0.1, 0.55, open).mul(mix(float(0.55), float(0.28), rock)).add(mix(float(0.45), float(0.74), rock)), plain)); // (rough granite in the shade is hardly darker than the smooth stones beside it)
       }); else If(px.lessThan(0.09), () => {
         const g = smoothstep(0.09, 0.02, px).toVar(), big = sampleLayer(L, vec2(u, v.negate()).div(1.9).add(vec2(id, id2).mul(5)), int(3)), fine = sampleLayer(L, vec2(u, v.negate()).div(0.55).add(vec2(id2, id)), int(3));
         const bite = mix(float(0.22), float(1.0), max(rock, rubble));
@@ -411,6 +411,10 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const crust = max(below.add(rag.mul(2.2)), 0).div(reach).negate().exp().mul(smoothstep(0.32, 0.62, bay.mul(0.65).add(runs.mul(0.35))).mul(0.8).add(0.2)).mul(fine.sub(0.5).mul(0.8).add(1)).clamp(0, 1).toVar();
         const washed = smoothstep(0.60, 0.80, fine).mul(crust).mul(smoothstep(0.5, 3, reach)).toVar();
         col.mulAssign(mix(vec3(1.03, 1.02, 1.0), vec3(1.0, 0.96, 0.905), smoothstep(0.40, 0.70, at(11, 7.3, 0.55).r)));
+        // No two stretches of it weathered alike: whole bays are darker, each stone has its own tone, and where rain has eaten the edges the joints gape (up close a finger wide and ragged)
+        const gaping = smoothstep(0.42, 0.66, at(8.3, 5.9, 0.77).g).mul(laid).toVar(), gape = oneMinus(smoothstep(float(0.012).add(rag.mul(0.02)), max(gaping.mul(mix(float(0.024), float(0.075), smoothstep(0.006, 0.02, px))).add(0.014).add(rag.mul(0.03)), px.mul(1.1)), min(ey, ex.add(id2.mul(0.05))))).mul(gaping).mul(smoothstep(high.mul(0.6), high.mul(0.12), px)).toVar();
+        col.mulAssign(at(21, 27, 0.47).r.sub(0.5).mul(0.85).add(1)).mulAssign(h1(id.mul(41.3)).sub(0.5).mul(0.30).mul(seen).add(1));
+        col.assign(mix(col, col.mul(vec3(0.42, 0.39, 0.36)), gape.mul(0.75)));
         col.assign(mix(col, col.mul(vec3(0.30, 0.295, 0.29)), crust.mul(0.78)));
         col.assign(mix(col, vec3(0.50, 0.48, 0.43), washed.mul(0.40)));
         col.mulAssign(oneMinus(flat.mul(step(0, n.y)).mul(0.35))); // dust and moss on what faces the sky
@@ -632,7 +636,7 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
         const s = select(kind.lessThan(0.5), along, select(out.greaterThan(0), p.y.negate(), p.y)).div(tall).toVar(), at = vec2(s.div(0.84 * LINE), c.sub(0.08).div(0.84)).toVar();
         const frame = max(line(c.sub(0.03), 0.010, w), line(c.sub(0.97), 0.010, w)), body = step(0.08, c).mul(step(c, 0.92));
         const cut = texture(letters, at).r.sub(0.5).mul(clamp(float(0.84 / 256).div(w), 1, 5)).add(0.5).clamp(0, 1); // (nearer than the picture is fine its edges stay sharp)
-        on.assign(max(frame, cut.mul(mix(float(1), float(1.4), smoothstep(0.02, 0.07, w))).min(1).mul(body))); // (from afar, where strokes run together, as dark as the hand meant them)
+        on.assign(max(frame, cut.mul(mix(float(1), float(2.0), smoothstep(0.015, 0.06, w))).min(1).mul(body))); // (from afar, where strokes run together, as dark as the hand meant them)
       }).ElseIf(kind.lessThan(3.5), () => {
         const each = size.sub(2).toVar(), g = vec2(abs(arc), p.y).div(each).toVar(), cell = floor(g).toVar(), q = fract(g).sub(0.5).toVar(), hand = mod(cell.x.add(cell.y), 2).mul(2).sub(1).toVar(), r = length(q).toVar(), w = px.div(each).toVar();
         const th = atan(q.y, q.x.mul(hand)).div(Math.PI * 2).toVar(), wave = r.mul(2.6).sub(th).toVar();
@@ -650,11 +654,11 @@ function solidMaterial(L: Layers, tide: number, S: Surfaces | null, sky: Sky, fr
           const each = tall.mul(0.62).toVar(), zig = abs(fract(arc.div(each)).sub(0.5)).mul(1.1).add(p.y.div(each)).mul(1.5).toVar(), wz = px.div(each).mul(1.5).max(1e-4), t = fract(zig).toVar(), row = mod(floor(zig), 2);
           const bar = clamp(float(0.20).sub(abs(t.sub(0.5))).div(wz).add(0.5), 0, 1).toVar(), s2 = smoothstep(0.7, 0.25, wz).toVar();
           on.assign(mix(float(0.10), bar.mul(mix(float(0.55), float(1), row)), s2).mul(0.8)); buff.assign(mix(float(0.12), bar.mul(row.oneMinus()), s2));
-        }).ElseIf(shaft, () => { // round a drum pointed arches that cross, a bud in each, and a border of lozenges over them
-          const g = c.div(0.70).toVar(), arch = (o: number): N => { const q = abs(fract(s.mul(0.55).add(o)).sub(0.5)).mul(2).toVar(); return line(g.sub(oneMinus(q.pow(1.7)).mul(0.86).add(0.04)).div(q.mul(1.9).add(1)), 0.026, w); };
-          const bud = vec2(fract(s.mul(1.1)).sub(0.5).div(1.1), c.sub(0.30)).toVar(), loz = abs(fract(s.mul(2.2)).sub(0.5)).div(2.2).add(abs(c.sub(0.865)).mul(0.9)).toVar();
-          const lines = max(max(line(c.sub(0.02), 0.016, w), line(c.sub(0.76), 0.018, w)), line(c.sub(0.975), 0.018, w));
-          on.assign(mix(float(0.30), max(max(max(arch(0), arch(0.5)), arch(0.25)).mul(step(c, 0.75)), max(lines, clamp(float(0.075).sub(loz).div(w).add(0.5), 0, 1))), s1));
+        }).ElseIf(shaft, () => { // round a drum a row of pointed leaves, one in the other, a bud between two, and a border of lozenges over them
+          const u1 = abs(fract(s.mul(0.86)).sub(0.5)).div(1.72).toVar(), h1_ = c.sub(0.11).max(0).toVar(), leaf = (wide: number, high: number): N => float(wide).mul(oneMinus(h1_.div(high).pow(2.2))).sub(u1);
+          const bud = vec2(u1.sub(0.29), c.sub(0.52)).toVar(), loz = abs(fract(s.mul(2.2)).sub(0.5)).div(2.2).add(abs(c.sub(0.865)).mul(0.9)).toVar();
+          const lines = max(max(line(c.sub(0.02), 0.016, w), line(c.sub(0.76), 0.018, w)), max(line(c.sub(0.09), 0.012, w), line(c.sub(0.975), 0.018, w)));
+          on.assign(mix(float(0.36), max(max(line(leaf(0.265, 0.60), 0.026, w), clamp(leaf(0.150, 0.40).div(w).add(0.5), 0, 1).mul(step(0.0, c.sub(0.11)))).mul(step(c, 0.75)), max(lines, clamp(float(0.075).sub(loz).div(w).add(0.5), 0, 1))), s1));
           buff.assign(mix(float(0.03), clamp(float(0.05).sub(length(bud.mul(vec2(1.5, 0.8)))).div(w).add(0.5), 0, 1), s1));
         }).Else(() => { // along a parapet a fine scroll, a flower at every turn, between two lines
           const t = s.mul(0.72).toVar(), turn = fract(t).sub(0.5).toVar(), hand = mod(floor(t), 2).mul(2).sub(1).toVar(), q = vec2(turn.div(0.72 * 2), c.sub(0.5).mul(hand)).toVar(), l = length(q).toVar(), th = atan(q.y, q.x).div(Math.PI * 2);
@@ -896,7 +900,7 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
       // how much of this pixel's width lies between its two edges
       const to = p.sub(cameraPosition).toVar(), l = length(to).toVar(), e = l.mul(float(2).div(cameraProjectionMatrix.element(int(1)).element(int(1)).mul(screenSize.y))).toVar(), side = normalize(cross(Dn, to)).toVar();
       alpha.assign(line(dot(Rn.mul(at.x).add(Un.mul(at.y)), side).mul(w.add(e.mul(1.5))), w.mul(0.5), e));
-      alpha.assign(alpha.pow(mix(float(0.72), float(1), max(smoothstep(0.35, 1.1, w.div(e)), smoothstep(0.24, 0.10, w.div(e)))))); // an eye, and a lens that sharpens, keep more of a thin dark line before the sky than its share of a pixel. Not of the farthest: they hang one behind another there, and together would be a slab
+      alpha.assign(alpha.pow(mix(float(0.56), float(1), max(smoothstep(0.35, 1.1, w.div(e)), smoothstep(0.24, 0.10, w.div(e)))))); // an eye, and a lens that sharpens, keep more of a thin dark line before the sky than its share of a pixel. Not of the farthest: they hang one behind another there, and together would be a slab
       alpha.mulAssign(mix(mix(float(0.78), float(1), smoothstep(0.08, 0.42, w.div(e))), float(1), max(flag(sort, CABLE), flag(sort, ROD)))); // nor can one know here how many cross a pixel: Roebling's fans are lines with sky between them, so each gives up some
       alpha.mulAssign(mix(float(1), smoothstep(0.5, 1.6, w.div(e)), flag(sort, ROD).mul(step(w, 0.1)))); // small clamps are the first to go: too short for a pixel they would only sprinkle it
       col.mulAssign(mix(float(0.72), float(1), max(smoothstep(1.2, 5, w.div(e)), oneMinus(flag(sort, CABLE))))); // a round thing is dark along its edges and beneath, which a pixel holds along with its lit side
