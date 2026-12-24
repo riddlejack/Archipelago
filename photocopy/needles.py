@@ -144,7 +144,7 @@ def tell(u: dict, trees: np.ndarray, image: np.ndarray, held: list, light: bool 
         for needled in (True, False):
             if (m := want[there] == needled).any():
                 by[m] = tone[there][m] - np.median(tone[there][m])
-        by = np.exp(np.clip(.7 * by, -.45, .4))[:, None]
+        by = np.exp(np.clip(1.2 * by, -.7, .6))[:, None]
         out[there, 6:9] *= by
         out[rest[some], 6:9] *= by[like]
         new[there] = new[rest[some]] = True
