@@ -8,10 +8,11 @@ import {
 import type { PlantsDoc } from './load';
 import { aside } from './aside';
 import { noiseTexture } from './noise';
-import { BED, FOREST, GRAVEL, MOWN, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
+import { BED, FOREST, GRAVEL, type PlantGround, ROCK, SAND, SCRUB, SOIL } from './plant-ground';
 import type { Turf } from './plant-wander';
 import { gathered } from './rocks';
 import { worn } from './floor';
+import { OWN, REST } from './grass-colour';
 import type { Sky } from './sky';
 import { FALLEN, LYING, STREWN, fallenMap, leafMaterial, leaves, type FallenDoc } from './plant-leaves';
 import { TUFTS, tuftMaterial, tuftRow, tuftShape, type TuftSheet } from './plant-tuft';
@@ -29,12 +30,12 @@ export interface Shared { eye: N; px: N; gust: (xz: N) => N; ground: Turf; sky: 
 
 /** The builder's swards as a texture: height, fullness, width, tussocks; bend, seed, dry, rows; its own green, stones, how grey that green is; its tuft (plant-tuft.ts). */
 export function swardTable(d: PlantsDoc): THREE.DataTexture {
-  const t = new Float32Array(ROWS * 4 * 4), own: Record<number, number> = { [SOIL]: 0.5, [FOREST]: 0.6, [SAND]: 0.6, [ROCK]: 0.5, [GRAVEL]: 0.6, [SCRUB]: 0.25, [MOWN]: 0.12, 13: 0.55 };
+  const t = new Float32Array(ROWS * 4 * 4);
   const stones: Record<number, number> = { [GRAVEL]: 1, [BED]: 1, [ROCK]: 0.35, [SOIL]: 0.20, [SCRUB]: 0.10, [SAND]: 0.02, [FOREST]: 0.02 };
   d.sward.forEach((s, i) => {
     t.set([s[0], s[1], s[2] / 1000, s[3]], i * 4);
     t.set([s[4], s[5], s[6], s[7]], (ROWS + i) * 4);
-    t.set([s[9] ?? own[i] ?? 0.12, stones[i] ?? 0, s[8] ?? 0, 0], (ROWS * 2 + i) * 4);
+    t.set([s[9] ?? OWN[i] ?? REST, stones[i] ?? 0, s[8] ?? 0, 0], (ROWS * 2 + i) * 4);
     t.set(tuftRow(d, i), (ROWS * 3 + i) * 4);
   });
   const x = new THREE.DataTexture(t, ROWS, 4, THREE.RGBAFormat, THREE.FloatType);

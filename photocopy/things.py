@@ -34,7 +34,7 @@ A thing has its own axes: metres to the right (x), up from the ground at `at` (y
     bar     one straight piece `from` [x, y, z] `to`, `wide` (and `deep`); "sort": box, laced, open, rolled, rope, cable, rod, plank; or rail, net, fence, a panel `wide` tall
     screen  a wall of light, `size` [across, up], the middle of its foot on `at`, that `shows` one of SHOWS after another: faces are portraits of nobody
             (our own modelled people), a new one every minute and a half. Its light lies just behind `at`
-    flag    a flag on its pole, in the day's own wind: `whose` is a country's two letters ("us", "fr"), one of the United States' ("us-ca"), "eu" or "un"; the pole is `tall`
+    flag    a flag on its pole, in the day's own wind: `whose` is a country's two letters ("us", "fr"), one of the United States' ("us-ca"), "eu" or "un", and only one that belongs where the place lies flies; the pole is `tall`
             long with its foot on `at`, the cloth `wide` (a quarter of the pole if not told), and `tilt` leans the pole forward by so many degrees, as from a wall
     saying  words brushed on a board, `tall` each, the middle of their foot on `at`; `says` is one of SAYINGS, read from right to left
 
@@ -90,7 +90,8 @@ STUFF = {"rock": K.ROCK, "stone": K.STONE, "concrete": K.CONCRETE, "plate": K.PL
          "plaster": K.PLASTER, "tile": K.TILE, "glazing": K.GLAZING, "storeys": K.STOREYS, "precast": K.PRECAST, "mirror": K.MIRROR, "steel": K.STEEL, "marble": K.MARBLE, "inlay": K.INLAY, "lattice": K.JALI, "carved": K.CARVED, "weathered": K.LICHEN}  # painted walls, rows of roof tiles, the glass skin of an office tower, a wall of it with rows of windows, smooth panels of concrete or sawn stone, steel polished or brushed (`stones` is how far one pane, tile or window is from the next)
 SORTS = {"box": K.BOX, "laced": K.LACED, "open": K.OPEN, "rolled": K.ROLLED, "rope": K.ROPE, "cable": K.CABLE, "rod": K.ROD, "plank": K.PLANK, "rail": K.RAIL, "net": K.NET, "fence": K.FENCE}
 STONES = {K.ROCK: .5, K.STONE: .6, K.RUBBLE: .35, K.GLAZING: 1.5, K.STOREYS: 3.0, K.TILE: .24, K.PRECAST: 2.4, K.MARBLE: .8, K.INLAY: 2.8, K.JALI: .2, K.CARVED: 1.0, K.LICHEN: .55}
-MASONRY = {K.ROCK, K.STONE, K.CONCRETE, K.BRICK, K.RUBBLE, K.PLASTER, K.PRECAST, K.MARBLE, K.CARVED, K.LICHEN}
+UNRIVETED = (*STONES, K.CONCRETE, K.SLATE, K.WOOD, K.BRICK, K.PLASTER)
+DRESSED = {K.MARBLE, K.CARVED, K.LICHEN}  # looks that only a wall's faces wear, not a member's
 PLANS = {"round": [(math.cos(a), math.sin(a)) for a in np.linspace(0, 2 * math.pi, 49)[:-1]], "square": [(-1, -1), (1, -1), (1, 1), (-1, 1)]}
 MOST, TIMES, PIECES = 160, 200, 60_000  # parts to a thing, times a part may be repeated, triangles to a thing (a member counts for twelve)
 KEPT: ContextVar[float] = ContextVar("kept", default=1.0)  # how far over the limits a thing may go: 1.4 for what was let in once, for a column or a capital may have been drawn finer since
@@ -776,10 +777,10 @@ def _part(p: dict) -> K.Kit:
     else:
         a, b = (np.array(p[k], float) for k in ("from", "to"))
         own = tuple(((a + b) / 2)[[0, 2]])
-        if stuff in MASONRY and p.get("sort", "box") == "box":  # the page draws a member as steel, rivets and all
+        if stuff in DRESSED and p.get("sort", "box") == "box":  # these looks are drawn on faces
             _beam(M, a, b, float(p["wide"]), float(p.get("deep", p["wide"])))
         else:
-            M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), SORTS[p.get("sort", "box")], BLANK)
+            M.bar(a, b, float(p["wide"]), float(p.get("deep", p["wide"])), K.HEWN if p.get("sort", "box") == "box" and stuff in UNRIVETED else SORTS[p.get("sort", "box")], BLANK)
     if isinstance(stuff, K.Front) and M.T:
         _whole_bays(M, stuff.bay)
     return moved(M, float(p["turn"]), about=own) if p.get("turn") else M
@@ -1002,14 +1003,17 @@ def docks(w) -> None:
             if edge.any() and np.median((w.ground[0] - level[i, j])[edge]) > 4:  # (a low quay in front of it is one that people walk on)
                 under |= edge
                 q = np.stack([P0[np.asarray(M.T)[:, k]] for k in range(3)], 1)  # and a spur of the bank left standing before the dock's own floor
-                flat = (np.ptp(q[..., 1], axis=1) < .05) & (np.abs(q[:, 0, 1] - np.median(level[broad]) - 1) < 2)
+                flat = (np.ptp(q[..., 1], axis=1) < .05) & (np.abs(q[:, 0, 1] - np.median(level[broad]) - 1) < 3)
                 foot = [(p, 1) for t_ in q[flat] if (p := shapely.Polygon(t_[:, [0, 2]])).area > 1.5]
                 if foot:
-                    left, m = ndimage.label(~wet & ~under & ~_raster(foot, g))
+                    spur = (w.ground[0] - level[i, j] > 1.5) & _raster([(hull.buffer(9), 1)], g)  # (looked at by itself: at its end it may hang on the next lot's bank)
+                    left, m = ndimage.label(~wet & ~under & ~(floor := _raster(foot, g)) & spur)
                     small, by = np.bincount(left.ravel(), minlength=m + 1) * g.cell**2 < 400, np.zeros(m + 1, bool)
-                    by[np.unique(left[ndimage.binary_dilation(edge)])] = True
+                    by[np.unique(left[ndimage.binary_dilation(edge, iterations=3)])] = True
+                    shore = np.isin(np.arange(m + 1), left[ndimage.binary_dilation(~wet & ~under & ~floor & (left == 0))])  # what hangs on the land behind is the land,
+                    by &= np.isin(np.arange(m + 1), left[ndimage.binary_dilation(wet)]) | ~shore  # unless there is water before it
                     by[0] = False
-                    under |= (small & by)[left] & _raster([(hull.buffer(6), 1)], g)
+                    under |= (small & by)[left]
     if not under.any():
         return
     bed = level[i, j] - 2.5
@@ -1112,9 +1116,15 @@ def screens(w) -> list[list[float]]:
     return out
 
 
+def _flags_here(w) -> set[str]:
+    """Whose flags may fly in a world: those of where it lies."""
+    cc, rc = (str(w.place.get(k) or "").lower() for k in ("cc", "rc"))
+    return {cc, rc, "eu", "un", *(("us-sf", "us-chicago") if cc == "us" else ())}
+
+
 def flags(w) -> list[list]:
     """The flags among the things: rows as those of flags.py. One stands on a pole `tall` metres long, whose foot is at `at`; `tilt` leans it toward
-    whoever looks at the front of the thing."""
+    whoever looks at the front of the thing. Only the flags of where the place lies fly: its country's, its state's, the union's, the United Nations'."""
     out = []
     for t in said(w):
         try:
@@ -1122,7 +1132,7 @@ def flags(w) -> list[list]:
             if not w.grids[0].contains(x, z, 0):
                 continue
             for p in check(t["parts"]):
-                if p["is"] != "flag":
+                if p["is"] != "flag" or p["whose"] not in _flags_here(w):
                     continue
                 (a, y, b), tall, turn, lean = (float(v) for v in p.get("at", (0, 0, 0))), float(p["tall"]), float(t.get("turn", 0)), math.radians(float(p.get("tilt", 0)))
                 a, b = _turned(a, b, turn)
@@ -1174,6 +1184,8 @@ def stand(w, out: K.Kit) -> list[str]:
             M = make(parts)
             out.join(moved(M, float(t.get("turn", 0)), (x, _base(w, x, z), z)))
             names.append(str(t["thing"]))
+            for k in sorted({p["whose"] for p in parts if p["is"] == "flag"} - _flags_here(w)):
+                w.data.setdefault("touches_wrong", []).append(f"the thing {str(t['thing'])[:40]!r}: the flag {k!r} does not belong here")
         except (No, KeyError, TypeError, ValueError) as e:
             w.data.setdefault("touches_wrong", []).append(f"the thing {str(t.get('thing'))[:40]!r}: {e}")
     return names

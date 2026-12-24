@@ -13,7 +13,7 @@ from PIL import Image, ImageFilter
 
 SIZES = {4.0: (1280, 320), 2.0: (1152, 576), 1.0: (768, 768), .5: (576, 1152)}
 # saturation, contrast, brightness: what an art director would have asked for
-GRADE = {}
+GRADE = {"train": (1.22, 1.16, 1.22), "windowseat": (1.15, 1.10, 1.08), "dunes": (1.28, 1.12, 1.18)}
 
 
 def grade(im: Image.Image, sat: float = 1.12, contrast: float = 1.10, light: float = 1) -> Image.Image:
@@ -34,7 +34,7 @@ def main(src: Path, out: Path, names: list[str]) -> None:
         im = Image.open(f)
         size = SIZES[min(SIZES, key=lambda k: abs(np.log(im.width / im.height / k)))]
         im = grade(im.resize(size, Image.LANCZOS), *GRADE.get(f.stem, ())).filter(ImageFilter.UnsharpMask(1, 40, 2))
-        im.save(out / f"{f.stem}.webp", quality=88, method=6)
+        im.save(out / f"{f.stem}.webp", quality=84, method=6)
         total += (out / f"{f.stem}.webp").stat().st_size
     print(f"{total / 1e6:.2f} MB")
 

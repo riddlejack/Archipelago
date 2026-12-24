@@ -54,7 +54,7 @@ const flag = (x: N, k: number): N => step(abs(x.sub(k)), 0.5);
 
 // as in kit.py
 const ROCK = 0, STONE = 1, CONCRETE = 2, PLATE = 3, SLATE = 4, METAL = 5, GOLD = 6, PANE = 7, WOOD = 8, BRICK = 9, RUBBLE = 10, PLASTER = 11, TILE = 12, GLAZING = 13, STOREYS = 14, PRECAST = 15, MIRROR = 16, STEEL = 17, MARBLE = 18, INLAY = 19, JALI = 20, CARVED = 21, LICHEN = 22;
-const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12;
+const BOX = 0, LACED = 1, OPEN = 2, ROLLED = 3, ROPE = 5, CABLE = 6, RAIL = 7, NET = 8, FENCE = 9, PLANK = 10, ROD = 11, PIERCED = 12, HEWN = 13;
 
 /** metres to a square of what throws shadows into the near maps */
 const CUT = 80;
@@ -759,6 +759,13 @@ function memberMaterial(shape: 0 | 1 | 2, L: Layers): THREE.MeshStandardNodeMate
         col.mulAssign(oneMinus(nail.mul(0.6))).mulAssign(mix(float(0.97), smoothstep(0, 0.008, e.sub(abs(t))).mul(0.25).add(0.75), fine));
         N0.assign(normalize(n.add(across.mul(w.relief.x.mul(g).mul(0.4))).add(Dn.mul(w.relief.y.mul(g).mul(0.4))).add(across.mul(smoothstep(0.012, 0, e.sub(abs(t))).mul(fine).mul(select(t.greaterThan(0), float(0.6), float(-0.6)))))));
         rough.assign(0.88);
+      });
+      If(flag(sort, HEWN).greaterThan(0.5), () => { // a rail or a coping of stone: its grain and pits, a joint every so often, soot where rain doesn't reach
+        const lie = select(end.greaterThan(0.5), at.xy.mul(wide.yz), vec2(s.add(seed.mul(31)), t)).toVar(), pits = sampleLayer(L, lie.div(1.3), int(14)), near = smoothstep(0.05, 0.008, q).toVar(), cloud = texture(noiseTexture(), vec2(lie.x.div(3.1), lie.y.div(2.3).add(seed))).toVar();
+        const joint = line(off(s.add(seed.mul(1.4)), 1.5), 0.004, q).mul(oneMinus(end)).mul(smoothstep(0.06, 0.015, q)).toVar(), under = smoothstep(0.2, 0.8, n.y.negate());
+        col.assign(paint.mul(cloud.r.sub(0.5).mul(0.24).add(1)).mul(cloud.b.sub(0.5).mul(0.14).add(1)).mul(mix(vec3(1), pits.tint, near.mul(0.45))).mul(oneMinus(joint.mul(0.45))).mul(oneMinus(under.mul(0.3))));
+        N0.assign(normalize(n.add(Dn.mul(pits.relief.x.mul(near).mul(0.25))).add(across.mul(pits.relief.y.mul(near).mul(0.25)))));
+        rough.assign(0.9);
       });
       If(flag(sort, PIERCED).mul(side).mul(oneMinus(end)).greaterThan(0.5), () => { // a quatrefoil in a lozenge, over and over, dark behind
         const h = e.mul(2).toVar(), n = max(floor(long.div(h.mul(0.82)).add(0.5)), 1), each = long.div(n).toVar(), x = off(s.sub(each.mul(0.5)), each).div(each).toVar(), y = t.div(h).toVar(), w = q.div(h).toVar();
