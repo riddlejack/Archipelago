@@ -376,8 +376,8 @@ class Arena:
         self.wild = wild
         calm = np.convolve(np.r_[wild[-4:, 0], wild[:, 0], wild[:4, 0]], np.ones(7) / 7, "same")[4:-4]
         calm = np.argsort(np.argsort(calm)) / n  # ranked, so that a tenth is a tenth
-        if ends[0] == "steps":  # from the end that was propped the crown is whole for a while, and then it is gone
-            calm[[k for k in high[1:10]]], calm[[k for k in high[10:19]]] = 1, 0
+        if ends[0] == "steps":  # the crown runs on but for a gap of three bays
+            calm[high], calm[high[10:13]] = 1, 0
         crown, slim = [], bool(front) and ends[0] == "steps"
         for k in up:
             for i, h in enumerate(S):
@@ -464,7 +464,9 @@ class Arena:
                     self.rake(k, way, 0, top + attic * .95, self.long * 1.75, 0, 0, thick * 1.5)
         if order:
             self.orders(rows, S, foot, attic)
-        self.inside(up, S, foot, r1, r2, r3, thick, ruin, wild)
+        if slim:
+            self.terraces(rows, foot, thick, r1)
+        self.inside(up, S, foot, r1, r2, r3, thick, ruin, wild, [[(rows[i][0] - q) % n for q in (1, 2)] for i in (0, 1)] if slim and len(S) > 1 else [[], []])
         self.age(ruin, r1)
         self.under(0)
 
@@ -521,6 +523,57 @@ class Arena:
             y, last = y + h, u
         low = attic * .16
         self.spur(k, way, [(y0, self.long * .98), (y0 + low, self.long * .98), (y0 + low, 1.7 + .30 * (attic * .82 - low)), (y0 + attic * .82, 1.7), (y0 + attic * .91, 1.25), (y0 + attic * .95, .6)], .16, thick)
+
+    def terraces(self, rows, foot, thick: float, r1: float) -> None:
+        """Where a propped storey runs on past the one it carries: a floor, and a parapet of brick with a rail on it. Behind it the corridor's open end is seen, a vault in a wall."""
+        for i, those in enumerate(rows[:-1]):
+            k, y0, y1 = those[0], float(foot[i]), float(foot[i + 1])
+            self.wear(self.rough)
+            self.floor(k, .3, r1, y1 + .08, .9)
+            self.wear(self.ochre)
+            high = 1.25 if i == 0 else .75
+            u = self.long / 2
+            self.block([self._plan(k, .05, -u, 0), self._plan(k, .05, u, 0), self._plan(k, .6, u, 0), self._plan(k, .6, -u, 0)], y1 + .05, y1 + high)
+            a, b, c = self.q(k, .3), self.q(k + 1, .3), self.q(k, r1)
+            self.block([tuple(a), tuple(self.q(k + .08, .3)), tuple(self.q(k + .08, r1)), tuple(c)], y1 + .05, y1 + high)
+            for p, q in ((a, b), (a, c)):
+                self.rail(p, q, y1 + high)
+            # the corridor's end: a wall across it with its vault open
+            self.wear(self.ochre)
+            s0, s1 = thick - .1, r1 + .1
+            m, r, spring = s0 + 2.9, 2.2, y1 - 3.3
+            P = lambda s, y: (float(self.q(k, s)[0]), y, float(self.q(k, s)[1]))
+            away = lambda s, y, e: (float(self.q(k + e, s)[0]), y, float(self.q(k + e, s)[1]))
+            for e in (-1, 1):
+                self.quad([P(s0, y0), P(m - r, y0), P(m - r, y1), P(s0, y1)], away(m - r - .1, y0, e))
+                self.quad([P(m + r, y0), P(s1, y0), P(s1, y1), P(m + r, y1)], away(s1, y0, e))
+                arc = [(m + r * math.cos(t), spring + r * math.sin(t)) for t in np.linspace(math.pi, 0, 11)]
+                for (u0, v0), (u1, v1) in zip(arc, arc[1:]):
+                    self.quad([P(u0, v0), P(u1, v1), P(u1, y1), P(u0, y1)], away(m, y1 - .2, e))
+
+    def rail(self, p, q, y: float) -> None:
+        """Two thin rods on posts, as whoever looks after a ruin puts along its edges."""
+        self.M.wear = {BLANK: (K.METAL, "#5d5c58", 0)}
+        for h in (.5, .95):
+            self.M.bar((p[0], y + h, p[1]), (q[0], y + h, q[1]), .045, .045, K.ROD, BLANK)
+        many = max(round(math.hypot(*(q - p)) / 1.8), 1)
+        for i in range(many + 1):
+            x, z = p + (q - p) * i / many
+            self.M.bar((x, y - .05, z), (x, y + .97, z), .05, .05, K.BOX, BLANK)
+
+    def again(self, k: int, upper: bool, r1: float, t1: float, y0: float, y1: float, aw: float, back) -> None:
+        """A bay of the wall that joins the outer ring's end to the bare inner ring, put up in brick two centuries ago: an arch with a moulding, and flat columns with white capitals."""
+        self.wear(self.ochre)
+        self.arched(k, r1 - .1, r1 + t1, y0, y1, aw * 1.06, y0 + (.9 if upper else .2), (y1 - y0) * (.64 if upper else .68), 18, ring=(.5, .09), back=back, impost=.2)
+        for q in (k, k + 1):
+            c, inn = self.q(q, r1 - .1), self.q(q, r1 + .9) - self.q(q, r1 - .1)
+            inn = inn / math.hypot(*inn)
+            t, e = np.array([-inn[1], inn[0]]), y1 - (y1 - y0) * .17
+            for look, w, d, a, b in ((self.pale, .66, .42, y0 + .02, y0 + .7), (self.ochre, .55, .30, y0 + .7, e - .95), (self.pale, .57, .33, e - .95, e - .4), (self.pale, .74, .48, e - .4, e)):
+                self.wear(look)
+                self.block([tuple(c - t * w - inn * d), tuple(c + t * w - inn * d), tuple(c + t * w + inn * .2), tuple(c - t * w + inn * .2)], a, b, under=w > .6)
+        self.wear(self.ochre)
+        self.run(k, 1, y1 - (y1 - y0) * .17, (y1 - y0) * .17, .62, r1 - .1)
 
     def under(self, since: int, ledge: float | None = None) -> None:
         """Tells the page how far below the ledge that sheds the rain on it each corner lies, for all since then; without one, all that has not been told that there
@@ -678,7 +731,7 @@ class Arena:
         if len(self.p["storeys"]) > 2:  # under the vaults behind the outer wall no day has come for so long that all is black
             roof = float(sum(self.p["storeys"][:2]))
             hid = np.array([self.within(0, None) if not self.p.get("front") else (g - self.p["front"][0]) % 360 <= self.p["front"][1] for g in np.degrees(np.arctan2(z - self.at[1], x - self.at[0]))])
-            k *= 1 - .76 * hid * (back > 3.2) * (back < float(self.p.get("rings", (13,))[0]) + 1.2) * (y < roof + .05) * (y > float(self.p["storeys"][0]) * .3)
+            k *= 1 - .70 * hid * (back > 3.2) * (back < float(self.p.get("rings", (13,))[0]) + 1.2) * (y < roof + .05) * (y > float(self.p["storeys"][0]) * .3)
         C *= k[:, None]
         grey, tan = np.array([.56, .53, .48]), _rgb(self.stone[1]) / 255
         m = np.clip(tone * .9 - .1, 0, .75)[:, None] * (brick * ruin)[:, None]
@@ -686,7 +739,7 @@ class Arena:
         C = np.round(np.clip(C, 0, 1) * 85) * 3  # (few enough shades to look each up once)
         M.C = ["#%02x%02x%02x" % tuple(int(v) for v in c) for c in C]
 
-    def inside(self, up, S, foot, r1, r2, r3, thick, ruin, wild) -> None:
+    def inside(self, up, S, foot, r1, r2, r3, thick, ruin, wild, joined=((), ())) -> None:
         p, n, M = self.p, self.n, self.M
         y1 = float(foot[1])
         y2 = float(foot[min(2, len(S))])
@@ -707,7 +760,11 @@ class Arena:
             # the second ring, two storeys of arches and a wall of brick over them
             M.wear = stone
             torn = ruin > .5 and seats == 0  # its marble is gone and what the arches stood in is laid bare
-            self.arched(k, r1, r1 + t1, 0, y1, aw, .2, y1 * .66, 18 if torn and k not in up else 9, ring=(.62, .05) if torn else (.4, .07), back=brick, wedges=9 if torn else 0, bite=.24 * ruin if torn else 0, impost=.16 if torn else 0)
+            if k in joined[0]:
+                self.again(k, False, r1, t1, 0, y1, aw, brick)
+                M.wear = stone
+            else:
+                self.arched(k, r1, r1 + t1, 0, y1, aw, .2, y1 * .66, 18 if torn and k not in up else 9, ring=(.62, .05) if torn else (.4, .07), back=brick, wedges=9 if torn else 0, bite=.24 * ruin if torn else 0, impost=.16 if torn else 0)
             if seats > 0 and k not in gate:  # what carries the seats is solid behind the first two rings: nobody looks through it to the sand
                 p0, p1, away = self.q(k, r2), self.q(k + 1, r2), self.q(k, r2 + 5)
                 s_, top_ = (thick, rise0) if whole else (r1 + t1, podium + (inner - 1.1 - podium) * seats)
@@ -724,7 +781,10 @@ class Arena:
                 M.wear = stone
                 self.rows(k, thick - .05, self.deep - .8, rise0, podium, int((self.deep - thick) / .76))
                 continue
-            if torn and k not in up:
+            if k in joined[1]:
+                self.again(k, True, r1, t1, y1, y2, aw, brick)
+                M.wear = stone
+            elif torn and k not in up:
                 self.bare(k, r1, r1 + t1, y1, y2, aw, wild[k, 1] < .88, brick)
             else:
                 if ruin > .5 and k in up and wild[k, 4] < .72:  # behind most of the outer wall's arches these are walled up: dark, and no sky
@@ -735,7 +795,14 @@ class Arena:
                     self.arched(k, r1, r1 + t1, y1, y2, aw, y1 + .9, (y2 - y1) * .60, 9, ring=(.4, .07) if k % 3 else None, back=brick)
                 for y in (y1, y2):
                     self.string(k, r1, y - .75)
-            if inner > y2 + .5:
+            if inner > y2 + .5 and k in joined[1]:  # a plain wall, lower than the old one, with a parapet and a rail
+                self.wear(self.ochre)
+                top_ = y2 + (inner - y2) * .62
+                self.solid(k, r1 - .05, r1 + t1 - .3, y2, [top_])
+                self.wear(self.pale)
+                self.block([self._plan(k, r1, u, v) for u, v in ((-.5 * self.long, .22), (.5 * self.long, .22), (.5 * self.long, -.6), (-.5 * self.long, -.6))], top_, top_ + .22, under=True)
+                self.rail(self.q(k, r1 + .3), self.q(k + 1, r1 + .3), top_ + .2)
+            elif inner > y2 + .5:
                 tops = [inner - ruin * 1.6 * wild[k, 2 + i] * (wild[k, 5] > .45) - (ruin * 1.0 if soft[k] < .40 else 0) for i in range(4)]
                 bald = torn and k not in up  # seen from the street: its top was made level when it was mended, and rows of beams have left their holes
                 if bald:
@@ -788,6 +855,19 @@ class Arena:
                     self.fin(k, a, b, ya, yb, w, y1 - .5 if a < r2 else 0, wild[k, 3:9] * ruin)
                 if wild[k, 9] < .72 and k not in gate:  # stumps of the innermost
                     self.fin(k, r3 + 2.2, r3 + 2.2 + 3.4 * wild[k, 10] + 1.2, 1.4 + 1.5 * wild[k, 11], 1.2 + 1.2 * wild[k, 8], 1.9, 0, wild[k, 3:9] * .8)
+        for those, y_, h_ in zip(joined, (0.0, y1), (y1, y2 - y1)):
+            if those:  # against its far end leans one more spur on each storey, on a foot of white stone; a marble tablet between them says who had it built
+                self.spur(those[1], -1, [(y_, .45 + .27 * h_), (y_ + h_ - 1.2, .75), (y_ + h_ - .2, .4)], r1 - .15, r1 + t1)
+                self.wear(self.pale)
+                a_, b_ = self.q(those[1], r1 - .3), self.q(those[1], r1 + t1)
+                d_ = self.q(those[1] - 1, r1 - .3) - a_
+                d_ = d_ / math.hypot(*d_) * (.62 + .27 * h_)
+                self.block([tuple(a_), tuple(a_ + d_), tuple(b_ + d_), tuple(b_)], y_, y_ + 1.05)
+        if joined[1]:
+            k = joined[0][0]
+            self.wear((self.pale[0], "#d9d4c8", 5.1))
+            self.block([self._plan(k, r1, u, v) for u, v in ((-1.75, .72), (1.75, .72), (1.75, 0), (-1.75, 0))], y1 - 1.9, y1 + .85, under=True)
+            self.block([self._plan(k, r1, u, v) for u, v in ((-.75, .72), (.75, .72), (.75, 0), (-.75, 0))], y1 + .85, y1 + 1.35)
         # the pavement it all stands on, two steps up from the street and carried down as far as the street may fall away
         self.wear(self.stone)
         for k in range(n):
@@ -825,9 +905,10 @@ class Arena:
         t, half, y, many = np.array([-inn[1], inn[0]]), (self.long * (1 - s0 / self.deep * .45) - wide) * .42, y0 - lot.uniform(.1, 1.1), 7
         for i in range(many):
             h = max(y1 + lot.uniform(-.5, .5) - y, .4) if i == many - 1 else (y1 - y0) / many * lot.uniform(.7, 1.25)
-            a, b, d = half * lot.uniform(.72, 1.42), half * lot.uniform(.72, 1.42), lot.uniform(.02, .13) if i < many - 1 else .20
+            a, b, d = half * lot.uniform(1.0, 1.12), half * lot.uniform(1.0, 1.12), lot.uniform(.05, .08) if i < many - 1 else .20  # they were cut to one line and still stand on it
+            wa, wb = (lot.uniform(.10, .42) * min(half, 1) if lot.random() < .55 else .03 for _ in "ab")  # only their corners are eaten
             self.wear((self.stone[0], _mix(_tint(self.stone[1], lot.uniform(.84, 1.04)), self.rough[1], lot.uniform(.0, .22)), self.stone[2]))
-            self.block([tuple(c - t * a - inn * d), tuple(c + t * b - inn * d), tuple(c + t * b + inn * .3), tuple(c - t * a + inn * .3)], y, y + h, under=True)
+            self.block([tuple(c - t * a + inn * wa * .7), tuple(c - t * (a - wa) - inn * d), tuple(c + t * (b - wb) - inn * d), tuple(c + t * b + inn * wb * .7), tuple(c + t * b + inn * .5), tuple(c - t * a + inn * .5)], y, y + h, under=True)
             y += h
 
     def string(self, k: int, s: float, y: float) -> None:

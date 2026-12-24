@@ -625,11 +625,13 @@ out.assign(vec3(e.at, 1));
       if (!K.sea) {
         // running water carries its ripples; two copies take turns so none is stretched for long
         const flow = here.xy.sub(0.502).mul(255 / 31).mul(K.runs).toVar(), v = length(flow).toVar(), felt = here.a.mul(4).min(1).mul(K.runs).toVar(), rapid = here.a.sub(0.25).max(0).div(0.75).mul(K.runs).toVar(); // how much its bed shows in it, and how white it is of itself
-        const pound = float(0).toVar();
+        const pound = float(0).toVar(), foamy = float(0).toVar();
         for (const f of this.feet) If(abs(P.y.sub(f.at[1])).lessThan(3), () => {
           const off = P.xz.sub(vec2(f.at[0], f.at[2])).toVar(), r = length(off).max(0.1).toVar(), s = exp(max(r.sub(f.wide * 0.4), 0).div(-(6 + Math.min(0.45 * f.high, 30)))).toVar();
           flow.addAssign(off.div(r).mul(s.mul(0.8 + 0.3 * Math.sqrt(f.high)))); // (thrown out by it as far as it digs)
           pound.assign(max(pound, s.mul(f.hard)));
+          // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
+          foamy.assign(max(foamy, smoothstep(4 + 0.18 * Math.min(f.high, 90), 2, r.sub(f.wide * 0.4)).mul(f.hard)));
         });
         const T = 2.6, ph = this.clock.div(T).add(texture(noiseTexture(), P.xz.div(420)).r.mul(1.5)).toVar(), f0 = fract(ph).toVar(), f1 = fract(ph.add(0.5)).toVar(), k0 = abs(f0.mul(2).sub(1)).toVar();
         // (what is carried along starts afresh every so often, or the parts that run fast wind it round those that run slowly into rings)
@@ -678,10 +680,10 @@ out.assign(vec3(e.at, 1));
             const torn = (f: N, o: number) => { const q = P.xz.sub(flow.mul(f.sub(0.5)).mul(T).mul(0.7)).add(slope.mul(1.0)).add(o), at = (size: number) => texture(this.lace, q.div(size)).grad(gx.div(size), gy.div(size)).g; return at(6.3).mul(0.62).add(at(1.9).mul(0.42)); };
             const net = torn(f0, 0).mul(oneMinus(k0)).add(torn(f1, 3.1).mul(k0)).add(boil.sub(0.5).mul(0.4)).toVar();
             // where it lands the pool is all foam, ragged at its rim; farther out that breaks into rafts, which are soon gone
-            const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.68, 1.05, pound.add(rafts.mul(1.2))).toVar();
-            const w = pound.mul(pound).mul(0.55).add(hot.mul(0.5)).min(1).toVar(), cut = oneMinus(w).toVar();
+            const rafts = carried(13, 0.5).mul(0.55).add(carried(4.7, 0.5).mul(0.45)).sub(0.5).mul(mixed.mul(oneMinus(mixed)).mul(1.2).add(1)).toVar(), hot = smoothstep(0.55, 0.95, foamy.add(rafts.mul(1.2).mul(smoothstep(0, 0.3, foamy)))).toVar();
+            const w = foamy.mul(0.3).add(hot.mul(0.5)).min(1).toVar(), cut = oneMinus(w).toVar();
             white.assign(max(white, mix(smoothstep(cut.sub(0.2), cut.add(0.35), net), w.mul(w.mul(0.5).add(0.5)), smoothstep(0.6, 3, wide1)).mul(0.92)));
-            milk.assign(max(milk, pound.mul(pound).mul(0.8)));
+            milk.assign(max(milk, foamy.mul(0.8)));
             const all = max(w, smoothstep(0.2, 0.7, rapid)).toVar(), heap = mix(smoothstep(0.34, 0.66, net), float(0.6), smoothstep(1, 5, wide1)).toVar();
             white.mulAssign(mix(float(1), heap.mul(0.72).add(0.28), all));
             froth.mulAssign(mix(float(1), heap.mul(0.45).add(0.62), all));

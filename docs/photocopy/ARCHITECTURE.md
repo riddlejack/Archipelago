@@ -72,6 +72,8 @@ One command turns a photo, or a bare latitude and longitude, into a folder any s
 | `skyline.py` | takes tall buildings apart into the map's 3D parts, near and miles off: walls with windows go back to `buildings.py`; slanted glass, spires, domes and piles of round slices are stood up from `kit.py` |
 | `gothic.py` | the great Gothic cathedrals: `read` turns the map's parts into a scheme (nave, transept, aisles, towers, choir), `raise_` builds it bay by bay with cut tracery, flyers, portals and roses; what one alone has stands in its table FAMOUS |
 | `forecourt.py` | a mapped roof beside a listed filling station becomes its canopy, with pumps, lamps and a price board in the brand's colours, no badge copied |
+| `castles.py` | carries a castle's name over to the walls round its court, which the map draws as nameless outlines: cut stone, small round-headed windows, steep caps |
+| `ruins.py` | the houses of an old site as walls without roofs, and the walls that hold up its terraces |
 | `oldtowers.py` | what a tower of before the war wears over its windows: a base of dressed stone, corner strips and pilasters, cornices, piers that run past the parapet, urns |
 | `arches.py` | triumphal arches, by name and outline: one way through or three, coffered vaults, carved panels, columns, an inscription on those everybody reads |
 | `paifang.py` | the gates of Chinatowns, by name, as an outline or only a point on the map: red posts, painted beams, brackets, tiled roofs with corners turned up, dragons, gilded words |

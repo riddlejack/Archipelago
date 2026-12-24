@@ -191,7 +191,7 @@ def _stood(world: Path, doc: dict, q: dict):
     if first.get("told") and math.hypot(first["x"] - x, first["z"] - z) < .1:  # (`make` has put it there by itself)
         return
     if y is not None:
-        doc["views"] = [dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y + v.get("up", EYE), 2), yaw=float(v.get("bearing", 0)), pitch=float(v.get("tilt", 3))), *(doc.get("views") or [])]
+        doc["views"] = [dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y + v.get("up", EYE), 2), yaw=float(v.get("bearing", 0)), pitch=float(v.get("tilt", 3)), **({"clear": v["clear"]} if "clear" in v else {})), *(doc.get("views") or [])]
 
 
 def make(q: dict, home: Path, out: Path, patience: float = PATIENCE):
