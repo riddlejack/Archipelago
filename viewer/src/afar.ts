@@ -204,8 +204,9 @@ export class Afar {
             const q = texture(noiseTexture(), uv.div(4.3).add(k.mul(0.37))).level(0).r.mul(9).toVar(), bay = floor(q.add(chance.on ? dice(3).sub(0.5).mul(0.3) : 0));
             const r = S.read(this.layer, uv.add(vec2(fract(sin(bay.add(k.mul(3.1)).mul(127.1)).mul(43758.5)), 0)), turn(flat(dx, dx.y)).div(m), turn(flat(dy, dy.y)).div(m)), slope = turn(r.slope).toVar();
             grad.addAssign(T.mul(slope.x).add(vec3(0, slope.y, 0)).mul(this.beds ? w.mul(away.mul(-0.5).add(0.9)) : w.mul(1.1)));
-            open.addAssign(r.open.sub(0.5).clamp(-0.4, 0.2).mul(w.mul(1.1)));
-            tint.mulAssign(mix(float(1), r.tint.g.clamp(0.4, 1.5), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
+            // (in a great wall of one stone the darkest cracks of the square stood alone, like a word written on it)
+            open.addAssign(max(r.open.sub(0.5).min(0.2), mass.mul(0.26).sub(0.4)).mul(w.mul(1.1)));
+            tint.mulAssign(mix(float(1), max(r.tint.g.min(1.5), mass.mul(0.38).add(0.4)), this.beds ? w.mul(away.mul(-0.3).add(0.55)) : w.mul(0.8)));
           };
           if (this.massive) {
             // the finest marks one can see are as large on the screen everywhere, and a mountain of them is crumpled paper. It is whole slabs that hardly break,
