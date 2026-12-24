@@ -328,7 +328,7 @@ def test_a_short_town_wall_is_plain_and_a_long_one_is_not():
     from photocopy import landmarks
     line = lambda n, z: NS(props={"class": "city_wall", "id": str(z)}, geom=shapely.LineString([(0, z), (n, z)]), name=None)
     grid = NS(contains=lambda x, z, m: True, cx=0, cz=0, half=512)
-    w = NS(place={}, grids=[grid], data={"near": {"infrastructure": [line(40, 0), line(300, 100), line(300, 101)]}})
+    w = NS(place={}, frame=NS(latlon=lambda x, z: (44.0, 8.0), lat=44.0, lon=8.0), grids=[grid], data={"near": {"infrastructure": [line(40, 0), line(300, 100), line(300, 101)]}})
     high = {t.props["wall_of"]: t.props["height"] for t in landmarks.things(w, []) if t.what == "city wall"}
     assert high["0"] < 5 < high["100"] == high["101"]
 
@@ -339,7 +339,7 @@ def test_only_the_outermost_wall_of_a_town_has_teeth():
     piece = lambda k, g, c="city_wall": NS(props={"class": c, "id": k}, geom=g, name=None)
     sides = [piece("outer", shapely.LineString([a, b])) for a, b in zip(ring.coords, ring.coords[1:])]
     grid = NS(contains=lambda x, z, m: True, cx=0, cz=0, half=512)
-    w = NS(place={}, grids=[grid], data={"near": {"infrastructure": [*sides, piece("inner", shapely.LineString([(-150, 0), (60, 10)])), piece("tower", shapely.Point(150, 0).buffer(4), "watchtower")]}})
+    w = NS(place={}, frame=NS(latlon=lambda x, z: (44.0, 8.0), lat=44.0, lon=8.0), grids=[grid], data={"near": {"infrastructure": [*sides, piece("inner", shapely.LineString([(-150, 0), (60, 10)])), piece("tower", shapely.Point(150, 0).buffer(4), "watchtower")]}})
     T = landmarks.things(w, [])
     assert {t.props.get("battlements") for t in T if t.props.get("wall_of") == "inner"} == {False}
     assert {t.props.get("battlements") for t in T if t.props.get("wall_of") == "outer"} == {None}
