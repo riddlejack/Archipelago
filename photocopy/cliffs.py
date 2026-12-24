@@ -509,7 +509,7 @@ def find(w) -> None:
         if leaf is not None:
             if sat is not None and _desert(w):  # in dry country the map of leaves takes a crag for a tree, but no crag is green
                 leaf = leaf & (surface.greenness(sat, g.cell) > .35)
-            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, 2.4))
+            no |= (ndimage.gaussian_filter(leaf.astype(np.float32), 5 / g.cell) > .45) & (s < np.where(native(w, r) >= summits.COARSE, 1.9, steepwood.CLING if steepwood.much(w) > .5 else 2.4))
         m = closed(m & ~no, 1) & ~no
         gap, n = ndimage.label(~m)  # a shelf in the middle of a face is part of it
         shelf = (np.bincount(gap.ravel()) * g.cell**2 < 500)[gap] & ~m & ~no

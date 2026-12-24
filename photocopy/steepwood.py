@@ -7,7 +7,7 @@ import numpy as np
 from scipy import ndimage
 
 WET = (.36, .46)  # share of wet days from which on, and at which wholly
-CLING = 2.35  # as steep as trees were met by a laser all over a wall (Milford Sound: on half of what lies at 50 degrees, on nine tenths of what lies at 68, called grass by the map)
+CLING = 3.2  # as steep as trees stand where they were met, by a laser or in a picture (Milford Sound: on half of what lies at 50 degrees, on nine tenths of what lies at 68)
 STEEP, SHEER = .62, 1.75  # rise over run: where the map of heights begins to miss them, and where nothing roots any more
 
 
@@ -61,7 +61,7 @@ def fill(w) -> None:
         edge = SHEER - .22 + .16 * rough / max(float(rough.std()), 1e-6)  # (slips and slabs break it, the more the steeper)
         new = ~flown & wood & grown & (tall < 2.5) & (slope > STEEP) & (slope < edge)
         new = ndimage.binary_opening(new, iterations=1) if g.cell < 6 else new
-        out[r] = new | (wood & grown & (tall > 2.5) & (slope > STEEP) & (slope < edge))
+        out[r] = new | (wood & grown & (tall > 2.5) & (slope > STEEP) & (slope < CLING))
         if close_ is not None:
             out[r] |= close_
         if not new.any():
