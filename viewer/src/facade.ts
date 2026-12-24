@@ -930,7 +930,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const body4 = smoothstep(0.012, -0.004, cut4).mul(inside4).toVar(), rim4 = body4.mul(smoothstep(-0.040, -0.028, cut4));
             const hueT = h1(st.add(63)), fill4 = mix(mix(vec3(0.60, 0.61, 0.62), vec3(0.62, 0.60, 0.20), step(0.4, hueT)), mix(vec3(0.15, 0.40, 0.50), vec3(0.60, 0.20, 0.32), step(0.8, hueT)), step(0.6, hueT)), paintC = mix(mix(vec3(0.03, 0.03, 0.05), vec3(0.45, 0.05, 0.05), step(0.7, hueT).mul(oneMinus(piece))), fill4, body4.mul(oneMinus(rim4))), painted = max(ink, body4).mul(tagged).toVar();
             // (a shop's window is two panes with air between: four faces, a seventh of the street head-on, where one face alone gives back a twentieth)
-            const f = facing.mul(0.86).add(0.14).mul(mix(oneMinus(day.mul(0.62)).mul(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), cityShare(p)))).mul(oneMinus(openF)).toVar(); // across the street stand houses, not sky, and by day they are told below
+            // (how far the picture of the street taken at the eye can be trusted here: not where the eye stands close to this very wall, and there the sky came in for it, like milk)
+            const backS = view.sub(n.mul(dot(view, n).mul(2))).toVar(), shareS = paneShare(p, n, yg.max(0), backS).toVar();
+            const f = facing.mul(0.86).add(0.14).mul(mix(oneMinus(day.mul(0.62)).mul(0.24), float(1), max(smoothstep(0.12, 0.62, view.y), shareS))).mul(oneMinus(openF)).toVar(); // across the street stand houses, not sky, and by day they are told below
             const board = cover(yg, headY.add(0.08), zone.sub(0.08), dv).mul(cover(sx, float(0.06), w_.sub(0.06), du)).mul(oneMinus(lobby));
             const body = mix(skinC, mix(skinC, hue, 0.7), board).mul(mix(float(0.85), float(1), grime)).toVar();
             // under the glass: panelled wood, glazed tiles, brick or stone
@@ -975,10 +977,10 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             const upS = mix(mix(wallS2, vec3(0.05, 0.055, 0.06), paneS), wallS2.mul(0.73), smoothstep(0.5, 1.8, wideS)), lowS = mix(vec3(0.05, 0.055, 0.06), mix(vec3(0.24, 0.10, 0.07), vec3(0.32, 0.31, 0.27), step(0.5, houseS)), step(2.7, highS));
             const carS = farS.div(5.7).add(h1(seed.add(3))), carN = floor(carS), carX = fract(carS).sub(0.5).mul(5.7).toVar(), carT = select(abs(carX.add(0.2)).lessThan(1.35), float(1.42), float(0.92)), isCar = step(abs(carX), 2.15).mul(step(0.22, highS)).mul(step(highS, carT)).mul(step(0.25, h1(carN.add(seed.mul(19)))));
             const carC = mix(mix(vec3(0.05, 0.055, 0.065), vec3(0.42, 0.42, 0.41), step(0.5, h1(carN.mul(7.3)))), vec3(0.22, 0.04, 0.03), step(0.82, h1(carN.mul(7.3)))), streetS = mix(vec3(0.10, 0.10, 0.10), mix(lowS, upS, step(3.5, highS)), step(0, highS));
-            const madeUp = mix(streetS, mix(carC, vec3(0.04, 0.045, 0.05), step(0.95, highS)), isCar).mul(oneMinus(smoothstep(11, 19, highS))).mul(day).mul(oneMinus(cityShare(p)));
+            const madeUp = mix(streetS, mix(carC, vec3(0.04, 0.045, 0.05), step(0.95, highS)), isCar).mul(oneMinus(smoothstep(11, 19, highS))).mul(day).mul(oneMinus(shareS));
             // (near the eye the map in lamplight.ts knows which fronts across the way the sun is on, and their colors)
-            const real1 = mirrored(p, view.sub(n.mul(dot(view, n).mul(2))), n, yg).toVar(), bays = mix(mix(float(1), float(0.10), paneS), float(0.78), smoothstep(0.5, 1.8, wideS)), known1 = real1.w.mul(day);
-            emit.addAssign(mix(madeUp, real1.rgb.mul(bays), known1).mul(facing.mul(0.9).add(0.13)).mul(g2).mul(oneMinus(openF)).mul(oneMinus(steelD)).mul(oneMinus(stuck)));
+            const real1 = mirrored(p, backS, n, yg).toVar(), bays = mix(mix(float(1), float(0.10), paneS), float(0.78), smoothstep(0.5, 1.8, wideS)), known1 = real1.w.mul(day);
+            emit.addAssign(mix(madeUp, real1.rgb.mul(bays).mul(oneMinus(shareS)) /* (near the eye the probe mirrors them already: twice was milk) */, known1).mul(facing.mul(0.9).add(0.13)).mul(g2).mul(oneMinus(openF)).mul(oneMinus(steelD)).mul(oneMinus(stuck)));
             const steel2 = mix(mix(vec3(0.30, 0.30, 0.29), hue.add(0.04), step(0.55, h1(sr.add(47)))).mul(grime.mul(0.5).add(0.68)), paintC, painted.mul(0.94)).mul(rib2.mul(0.35).add(0.72)).mul(smoothstep(-0.15, 0.9, yg.add(grime.mul(0.5))).mul(0.4).add(0.6));
             col.assign(mix(col, steel2, roll)); rough.assign(mix(rough, float(0.55), roll)); metal.mulAssign(oneMinus(roll)); emit.mulAssign(oneMinus(roll));
             N0.assign(normalize(n.add(vec3(0, 1, 0).mul(rib2.sub(0.5)).mul(roll).mul(near).mul(0.7))));
