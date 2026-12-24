@@ -18,7 +18,7 @@ import { seen } from './sat';
 import { skyline, towers } from './towers';
 import { trams } from './trams';
 import { trees } from './trees';
-import { bare } from './bare';
+import { bare, doorsteps } from './bare';
 import { below, hidden, vista } from './vistas';
 import { lidded, water } from './water';
 import { yards } from './yards';
@@ -185,6 +185,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const seenHigh = await Promise.race([rising, new Promise<null>((f) => setTimeout(f, 2500, null))]), many = seenHigh ? measured(map.building, seenHigh) : 0;
   mark('rise');
   const roofed = H.native > 12 ? bare(H.lands, map.building, REACH) : 0;
+  if (H.native < 3.4 && how !== 'country') doorsteps(H.lands[0], map.building);
   const plot: Plot = { frame, kit, living: how, old, yards: null, shore: null, seed: Math.floor(dice(lat.toFixed(4), lon.toFixed(4)) * 1e6), lands: H.lands, sea: -H.up, map, reach: REACH, ground: overland(H.lands) }, sats = [sat, sat, wide, wide], files: Files = {}, air = (kit.doc.folk as { air?: { feels: number; wind: number } } | undefined)?.air;
   // the coarser maps say the least where the finer ones begin: each ring its own, the near one with the middle's under it
   const layers = [[...mid.filter((s) => s.layer === 'land_cover'), ...base], mid, far, hor];
