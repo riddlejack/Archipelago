@@ -177,3 +177,8 @@ def test_a_room_under_a_ramp_ends_below_its_low_end():
     b.outline = shapely.box(0, -6, 80, 6)
     assert abs(_under(b, shapely.box(20, -5, 50, 5)) - 4.5) < .02
     assert abs(_under(b, shapely.box(20, -5, 50, 40)) - 4.5) < .02  # only what lies beneath it counts
+
+
+def test_nothing_stands_on_a_roof_that_a_deck_lies_over():
+    from photocopy.buildings import _above
+    assert _above(SimpleNamespace(tags={"beneath": True}), None, [], [], None) is None  # no tank, no chimney
