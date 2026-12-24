@@ -7,7 +7,7 @@ import { arcade, pier, type Span } from './houses-spans';
 import type { Garage, KitHouse } from './plot';
 
 export const BACK = 1, SIDE = 2, FRONT = 3;
-const GARAGE = 2, LOBBY = 3, TALL = 27;
+const GARAGE = 2, LOBBY = 3, TALL = 27, PANEL = 9;
 
 export type RoofShape = 'flat' | 'gabled' | 'hipped' | 'mansard' | 'pyramidal' | 'dome' | 'onion' | 'skillion';
 /** One edge of an outline: its start, its way, its length, what stands beside it. */
@@ -494,6 +494,20 @@ function above(M: Mesh, h: House, shape: RoofShape, top: number, upstand: number
     if (was !== (shape === 'flat')) break;
     const u = q[1] * sx, v = q[3] * sz, x = h.x + u * dx - v * dz, z = h.z + u * dz + v * dx, size = Math.max(q[6], q[8]) / 2;
     if (!sound(x, z, Math.min(size, 2) + (upstand > 0.25 ? 0.35 : 0.2))) continue;
+    if (q[0] === PANEL && shape !== 'flat') { // (sheets on a slope lie on the slope this roof has, and none reaches over its edge)
+      if (!roof) continue;
+      const y = roof.at(x, z), gx = (roof.at(x + 0.2, z) - roof.at(x - 0.2, z)) / 0.4, gz = (roof.at(x, z + 0.2) - roof.at(x, z - 0.2)) / 0.4, s = Math.hypot(gx, gz);
+      if (!(s > 0.1 && s < 1.4)) continue;
+      const fx = -gx / s, fz = -gz / s, deep = (q[8] / 2 + 0.15) / Math.hypot(1, s), lies = (w: number): boolean => [-1, -0.5, 0, 0.5, 1].every((a) => [-1, 1].every((b) => {
+        const u_ = x + fz * a * w + fx * b * deep, v_ = z - fx * a * w + fz * b * deep;
+        return sound(u_, v_, 0.1) && Math.abs(roof.at(u_, v_) - y - gx * (u_ - x) - gz * (v_ - z)) < 0.06;
+      }));
+      let n = q[11];
+      while (n > 2 && !lies(n * 0.525 + 0.15)) n--;
+      if (!lies((n ? n * 1.05 : q[6]) / 2 + 0.15)) continue;
+      M.items.push(q[0], x, y + (n ? 0.12 : 0.05), z, (Math.atan2(fx, fz) + 4 * Math.PI) % (2 * Math.PI), Math.atan(s), n ? n * 1.05 : q[6], q[7], q[8], q[9], q[10], n);
+      continue;
+    }
     M.items.push(q[0], x, shape === 'flat' ? top + Math.max(0, q[2]) : (roof?.at(x, z) ?? top) - 0.05, z, (q[4] - Math.atan2(dz, dx) + 4 * Math.PI) % (2 * Math.PI), ...q.slice(5, 12));
   }
 }
