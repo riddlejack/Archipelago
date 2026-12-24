@@ -643,7 +643,7 @@ def screen(j, M, s, look, off: float):
         u = float(np.clip(i * b, w * .6, L - w * .6))
         for v in ((u - w * .62, u + w * .62) if 0 < i < n and b > 3.6 * w else (u,)):
             o.pilaster(M, a, d, v, w, foot, top, .26)
-    o.entablature(M, [a, o.at(a, d, L)], y, H * .13, .28, dentils=True)
+    o.entablature(M, [a, o.at(a, d, L)], top, H * .13, .28, dentils=True)
     o.balustrade(M, [o.at(a, d, 0, .1), o.at(a, d, L, .1)], y + .02, h=1.25, fine=j.near, every=b, budget=160)
     main = n // 2 if off < .2 else -1
     for i in range(n):

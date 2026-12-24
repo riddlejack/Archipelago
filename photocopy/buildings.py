@@ -747,6 +747,11 @@ def _wall(j, M, b, p, q, d, L, pts, ts, ys, g, face, foot, k, along, style, rng,
             mine = []  # (the arcade is indoors)
         if mine and L > 2.6 and g.first - g.ground > 2.2 or mine and g.floors == 0:
             low, units, shop = SHOP, min(31, len(mine)), 1 + mine[0][1]
+            if j.edges is not None and k < len(j.edges) and g.floors:  # one walks into a shop: its floor is the pavement before this wall, whatever the house's own floor is
+                a_, b_ = float(j.edges[k][2]), float(j.edges[k][3])
+                at_ = (a_ + b_) / 2 + .02
+                if abs(at_ - g.ground) > .12:
+                    g = replace(g, ground=min(max(at_, g.first - 5.4), g.first - 2.7))
         elif "loft" in f.name and f.skin == fa.BRICK or j.tags.get("railway") or (j.tags.get("told") or {}).get("shop") is False and f.wall == fa.PUNCHED:
             pass  # a warehouse comes down to the pavement in the same windows and piers, no hall of glass
         elif f.gh > 4.3 and j.height > 18 and not j.tags.get("old") or f.wall == fa.CURTAIN or tall:  # (no palace of old has a hall of glass)
@@ -1635,6 +1640,29 @@ def _renumbered(pairs, before: list, after: list) -> np.ndarray:
     return pairs[:, (pairs >= 0).all(0)]
 
 
+def crowned(jobs: list[Job]) -> int:
+    """An old town climbs its hill with a crowded, nearly level crown: a house whose height nobody measured overtops all its neighbours but one by half a floor at most."""
+    ours = [j for j in jobs if j.near and not j.tags.get("part") and not j.tags.get("thing")]
+    if len(ours) < 5:
+        return 0
+    tree, tops, n = shapely.STRtree([j.poly for j in ours]), np.array([j.ground + j.height for j in ours]), 0
+    for i, j in enumerate(ours):
+        told = j.tags.get("told") or {}
+        if j.laser is not None or j.tags.get("height") or j.tags.get("num_floors") or j.tags.get("name") or told.get("floors") or told.get("height") or j.poly.area > 300 or j.height < 8 or j.family.name in ("church", "castle tower", "civic"):
+            continue
+        by = [k for k in tree.query(j.poly, predicate="dwithin", distance=12) if k != i and ours[k].poly.area > 25]
+        if len(by) < 4:
+            continue
+        over = tops[i] - (np.sort(tops[by])[-2] + 1.4)
+        if over > .5 * j.family.fh:
+            down = min(math.ceil(over / j.family.fh) * j.family.fh, j.height - j.family.gh - .3)
+            if down > 1:
+                j.height -= down
+                tops[i] -= down
+                n += 1
+    return n
+
+
 def raise_all(w, log) -> None:
     """Every building of a world: w.data gets `buildings` (the mesh), `footprints` and `footprint_keys`."""
     lat, lon = w.frame.lat, w.frame.lon
@@ -1857,6 +1885,8 @@ def raise_all(w, log) -> None:
         if not what:
             fam = fa.settle(fam, seed)
             fam = hang(fam, guess + (.9 if fam.cornice[1] > .45 else .45)) if near else fam
+        if p.get("old_town") and not what and poly.area < 700 and guess > (most := fam.gh + 3 * fam.fh) + 1 and not (p.get("range") or p.get("rampart") or p.get("castle")):
+            mean, guess = mean + guess - most, most  # nobody built flats inside a small town's wall: four floors, and under them the terrace they stand on
         stilts = None
         if near and not what and laser is None and (fam.legs or fam.shore) and len(xy) == len(g):
             others = [raw[k][1] for k in tree.query(poly, predicate="dwithin", distance=4) if raw[k][1] is not poly]
@@ -1872,6 +1902,8 @@ def raise_all(w, log) -> None:
             jobs[-1].floor, jobs[-1].posts, jobs[-1].deck, jobs[-1].rail = stilts
         keys.append(key)
     pairs = _renumbered(pairs, [r[0]["id"] for r in raw], keys)
+    if where in fa.OLD_WORLD:
+        crowned(jobs)
     vernacular.repaint(jobs, pairs, hood)
     from .bundle import zone
     now = w.when.astimezone(zone(lat, w.frame.lon))

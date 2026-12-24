@@ -922,7 +922,7 @@ def told(w) -> tuple[list[dict], list[dict]]:
             continue
         x, z, y = _stand(w, x, z)
         y, yaw = y + v.get("up", EYE), float(v.get("bearing", 0))
-        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **({"clear": v["clear"]} if "clear" in v else {}))
+        one = dict(name=q["name"], x=round(x, 2), z=round(z, 2), y=round(y, 2), yaw=yaw, pitch=float(v["tilt"]) if "tilt" in v else _tilt(w, x, y, z, yaw), score=9.0, told=True, **{k: v[k] for k in ("clear", "lens") if k in v})
         if own:
             here.append(one)
         elif r < 380:
