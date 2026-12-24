@@ -980,7 +980,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
         col.mulAssign(mix(vec3(1), vec3(0.46, 0.42, 0.38), crust)).mulAssign(smoothstep(0.4, 0.95, n.y).mul(0.10).mul(great1).add(1));
         rough.assign(q.rough);
         N0.assign(normalize(n.sub(X1.mul(q.slope.x).add(Y1.mul(q.slope.y)).mul(oneMinus(carved.mul(0.85))).mul(step(0.5, abs(c.y)).mul(0.6).add(0.4)).mul(oneMinus(ofWall.mul(0.5)))))); // a sill or a lintel was rubbed smooth: it has the grain of its stone, not the lumps
-        ao.mulAssign(mix(q.open, smoothstep(0.02, 0.62, day1).mul(0.95).add(0.05), carved)); // a deep room falls to black beside a front in the sun
+        ao.mulAssign(mix(q.open, smoothstep(0.02, 0.62, day1).mul(0.78).add(0.22), carved)); // a deep room falls to black beside a front in the sun
         sunny.mulAssign(mix(q.lit, float(1), carved));
       });
       // what landmarks add: 8 domes and spires in sheet metal, 9 gilding, 10 a lighthouse's lit glass, 11 glass, 12 brick chimneys
