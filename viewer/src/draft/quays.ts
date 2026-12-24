@@ -153,6 +153,13 @@ export function embank(plot: Plot): void {
   }
 }
 
+/** Along which of it people are kept from falling in: nobody builds ten steps of parapet and leaves the next ten open. */
+function railed(high: number[]): boolean[] {
+  const out = high.map((_, i) => { const l = high.slice(Math.max(0, i - 8), i + 9).sort((a, b) => a - b); return l[l.length >> 1] > 2.3; });
+  for (const what of [false, true]) for (let i = 0; i < out.length;) { let e = i; while (e < out.length && out[e] === out[i]) e++; if (out[i] === what && e - i < 14 && i > 0 && e < out.length) out.fill(!what, i, e); i = e; }
+  return out;
+}
+
 /** The walls themselves, once the streets have settled the ground. `bridged`: a bridge passes over there. */
 export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) => boolean): void {
   const S = plot.shore;
@@ -166,9 +173,9 @@ export function quays(plot: Plot, draw: Quad, bridged: (x: number, z: number) =>
     const quad = (p: number[][], ...as: [number, number, number[], number]): void => turned(look, p, ...as);
     const m = w.p.length, at = (i: number, t: number, y: number): number[] => [w.p[i][0] + w.n[i][0] * t, y, w.p[i][1] + w.n[i][1] * t];
     const raw = w.p.map((_, i) => { const y = [1.8, 2.6, 3.4].map((t) => { const q = at(i, t, 0); return plot.ground(q[0], q[2]); }).sort((a, b) => a - b); return Math.max(w.low[i] + 0.5, y[1]); });
-    const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -3; k <= 3; k++) if (raw[i + k] !== undefined) { const f = 4 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
+    const top = raw.map((_, i) => { let s = 0, c = 0; for (let k = -5; k <= 5; k++) if (raw[i + k] !== undefined) { const f = 6 - Math.abs(k); s += raw[i + k] * f; c += f; } return s / c; });
     const lift = w.up?.map((_, i, all) => { let q = 0, c = 0; for (let k = -2; k <= 2; k++) if (all[i + k] !== undefined) { q += all[i + k]; c++; } return q / c; }) ?? top.map(() => 0);
-    const over = w.p.map(([x, z]) => bridged(x, z)), rail = top.map((y, i) => y - w.low[i] > 2.4);
+    const over = w.p.map(([x, z]) => bridged(x, z)), rail = railed(top.map((y, i) => y - w.low[i]));
     // the ground right behind it is as high as the wall, or a little lower: nowhere does it come up through the stones that lie there
     for (let i = 0; i < m; i++) for (let k = 0; k < 4 && (i + 1 < m || !k); k++) for (let t = 0.3; t < 3.4; t += 0.5) {
       const a = at(i, t, top[i]), b = i + 1 < m ? at(i + 1, t, top[i + 1]) : a, f = k / 4, x = a[0] + (b[0] - a[0]) * f, y = a[1] + (b[1] - a[1]) * f, z = a[2] + (b[2] - a[2]) * f, o = Math.floor(z + HALF) * N + Math.floor(x + HALF);

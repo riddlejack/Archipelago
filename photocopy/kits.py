@@ -24,6 +24,7 @@ import shutil
 import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -354,6 +355,7 @@ def streets(kit: dict, lib: Path) -> None:
     if not q:
         q = kit["paving"] = dict(laid=[None] * 7, skins=dict(steep=2.0, list=[]), runs=[], carriage=[])
     place.place = dict(kit["place"], cc=kit["cc"], rc=kit["rc"])
+    place.frame = SimpleNamespace(lat=kit["at"][0], lon=kit["at"][1]) if kit.get("at") else None
     h = pv.habit(place)
     q["habit"] = short({k: v for k, v in vars(h).items() if k not in ("middle", "double", "zebra", "corners", "edge")})
     kinds = {k for k, _ in (*h.walk, *h.foot)} | {h.setts, pv.CONCRETE, pv.SETTS, pv.STONE, pv.BLOCKS, pv.TAR}

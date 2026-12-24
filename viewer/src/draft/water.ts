@@ -69,7 +69,9 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
       const id = ocean ? 'sea' : `${r}/${s.id}`;
       let b = known.get(id);
       if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: 0 })); bodies.push(b); }
-      b.parts.push({ p: s.p, ring: r });
+      // (the hole a jetty or a bridge's foot makes in a river would be an islet of sand on the coarser ground)
+      const least = [0, 1500, 4e4, 1e6][r], way = Math.sign(turn(s.p[0]));
+      b.parts.push({ p: r ? s.p.filter((q, i) => !i || Math.sign(turn(q)) === way || Math.abs(turn(q)) / 2 > least) : s.p, ring: r });
       b.area += area;
     }
   });
@@ -214,7 +216,7 @@ export function water(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wind
     const o = open(plot, seaCells), b = bodies.find((q) => q.sea)!, c = look(b);
     doc.sea = { level: +seaAt.toFixed(2), back: c.back, takes: c.takes, ...o, surf: null };
   }
-  const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 400 ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
+  const banks = bodies.flatMap((b) => (b.kind === 'pool' || b.area < (b.runs ? 40 : 400) ? [] : b.parts.filter((q) => q.ring === 0).flatMap((q) => q.p))), shore = wet[0] && banks.length ? { banks, wet: wet[0], level: stillLevel[0], firm: null, walls: [] } : null;
   const outer = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 4000 ? [] : b.parts.filter((q) => q.ring === 1).flatMap((q) => q.p))), far = wet[1] && outer.length ? { banks: outer, wet: wet[1], level: stillLevel[1] } : null;
   // (told while the draft is made: what one can walk to, not the lakes beyond the hills)
   const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;

@@ -96,8 +96,9 @@ export function bareStone(r: Road, h: Habit, cc = ''): number | null {
 }
 
 /** Those streets, written as `kerbs` writes a pavement. `taken`: ground that is a road with kerbs or an open square already. Hands back what of them it laid, and where. */
-export function lanes(walks: Way[], stones: number[], taken: (x: number, z: number) => boolean, houses: Houses, h: Habit, half: number, out: Kerbs, solid: (x: number, z: number) => boolean): { way: number; stone: number; ring: number[] }[] {
-  const shapes: { way: number; stone: number; ring: number[] }[] = [];
+export function lanes(walks: Way[], stones: number[], taken: (x: number, z: number) => boolean, houses: Houses, h: Habit, half: number, out: Kerbs, solid: (x: number, z: number) => boolean, bands: Kerbs, flag: number): { way: number; stone: number; ring: number[] }[] {
+  const shapes: { way: number; stone: number; ring: number[] }[] = [], ways = new Files<number>(4);
+  walks.forEach((q, k) => { for (let s = 0; s <= q.line.length; s += 2) ways.put(k, ...q.line.at(s)); });
   walks.forEach((q, k) => {
     const stone = stones[k], L = q.line.length;
     if (L < 6) return;
@@ -137,12 +138,33 @@ export function lanes(walks: Way[], stones: number[], taken: (x: number, z: numb
           }
           out.runs.push([first, b - a, stone, ...tint, ...h.kerb, ...h.kerb, 0, +u.toFixed(3)]);
           shapes.push({ way: k, stone, ring: [...l, ...r] });
+          if (stone !== TAR && flag >= 0) gutter(bands, flag, 0.036 + (k % 5) * 0.004, tint, at, way, sides, a, b, step, u, (x, z) => ways.near(x, z, 3.4).some((v) => v !== k));
         }
         a = b;
       }
     }
   });
   return shapes;
+}
+
+/** Where the rain runs off such a street: a line of flat stones down its middle, or in a broad one two of them, a few steps from the houses on either hand. They keep
+ * straight, and stop where another street comes in. `flag`: the stone they are of. */
+function gutter(out: Kerbs, flag: number, high: number, tint: number[], at: number[][], way: (readonly [number, number])[], sides: number[][], a: number, b: number, step: number, u: number, meets: (x: number, z: number) => boolean): void {
+  const mid = [0, 1].map((k) => median(sides[k].slice(a, b))), all = mid[0] + mid[1];
+  if (all < 2.6 || all > 17) return;
+  const pale = (tint[0] + tint[1] + tint[2]) / 3 > 0.26 ? [0.2, 0.197, 0.19] : [0.35, 0.342, 0.325], lines = all < 5.6 ? [(mid[1] - mid[0]) / 2] : [-mid[0] + Math.min(2.6, all * 0.24), mid[1] - Math.min(2.6, all * 0.24)], W = all < 5.6 ? 0.3 : 0.36;
+  for (const t of lines) for (let i = a; i < b;) {
+    const fits = (k: number): boolean => t - W / 2 > -sides[0][k] + 0.5 && t + W / 2 < sides[1][k] - 0.5 && !meets(at[k][0], at[k][1]);
+    if (!fits(i)) { i++; continue; }
+    let e = i;
+    while (e < b && fits(e)) e++;
+    if (e - i >= 6) {
+      const first = out.p.length / POINT;
+      for (let k = i; k < e; k++) { const [x, z] = at[k], [ox, oz] = way[k]; out.p.push(x + ox * (t - W / 2), z + oz * (t - W / 2), ox, oz, W, high, (k - i) * step, 0, 8, 0, 0); }
+      out.runs.push([first, e - i, flag, ...pale, ...pale, ...pale, 0, +u.toFixed(3)]);
+    }
+    i = e;
+  }
 }
 
 /** Between kerbs, a carriageway the map calls paved with stones. */

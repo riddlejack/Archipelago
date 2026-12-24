@@ -96,9 +96,22 @@ STREET = {"US": (BLOCKS, BRICK), **dict.fromkeys(("US-NY", "US-NJ", "US-MA", "US
 PART = {"US-NY": replace(US, tint=((.205, .20, .192), (.16, .158, .155), (.225, .22, .208), (.185, .182, .176)), slab=(.115, .115, .12), kerb=(.20, .198, .193), poured=False)}
 
 
+# the old middles of cities paved with York stone, or Caithness flags in Scotland: big slabs from the quarry, not from the mould (degrees, and how many km round)
+FLAGGED = ((51.512, -.125, 6.5), (51.381, -2.361, 1.6), (51.753, -1.255, 1.2), (52.205, .118, 1.0), (53.959, -1.081, 1.0), (55.951, -3.193, 2.2), (53.344, -6.262, 1.2))
+YORK = replace(UK, walk=((STONE, 4), (SLABS, 1)), tint=((.255, .236, .20), (.225, .212, .186), (.205, .198, .182)), foot=((STONE, 4), (SETTS, 1)))
+
+
+def flagged(w) -> bool:
+    f = getattr(w, "frame", None)
+    lat, lon = getattr(f, "lat", None), getattr(f, "lon", None)
+    return lat is not None and any(math.hypot(lat - a, (lon - o) * math.cos(math.radians(a))) * 111.2 < km for a, o, km in FLAGGED)
+
+
 def habit(w) -> Habit:
     if w.place.get("rc") == "US-NY" and strips.year(w) < road_tables.GRIMY:
         return replace(PART["US-NY"], tint=tuple(tuple(v * .66 for v in c) for c in PART["US-NY"].tint), kerb=tuple(v * .7 for v in PART["US-NY"].kerb))
+    if w.place.get("cc") in ("GB", "IE") and flagged(w):
+        return YORK
     return PART.get(w.place.get("rc") or "") or HABITS.get(w.place.get("cc") or "", AFRICA)
 
 
