@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { landAbout } from './rock-light';
-import { castPlainly, dropColours, sendOnce } from './casters';
+import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
 import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
@@ -174,6 +174,7 @@ export class App {
     castPlainly(this.renderer);
     dropColours(this.renderer);
     sendOnce(this.renderer);
+    steadyCasters(this.renderer);
     layerByLayer(this.renderer);
     this.follows = followers(this.renderer);
     (globalThis as { __card?: { meet?(a: App): void } }).__card?.meet?.(this); // (somebody who wants to know what keeps the page busy: tools/mac/run.mjs)
@@ -212,6 +213,7 @@ export class App {
     const rest = Promise.all([Cliffs.load(this.src, doc, tiles, layers, reliefs, grain, this.sky.sunDir, afar, moss), Buildings.load(this.src, doc, layers, this.sky, lent), Bridges.load(this.src, doc, layers, this.sky), trees]);
     rest.catch(() => undefined);
     this.terrain = await Terrain.load(this.src, doc, lands, layers, reliefs, afar, lying, grain);
+    this.sky.ground = (x, z) => this.terrain.height(x, z);
     await breath();
     const paving = Paving.load(this.src, doc, this.terrain, layers); // (aside, and the street waits for it)
     paving.catch(() => undefined);
@@ -231,7 +233,7 @@ export class App {
     await breath();
     this.street = await Street.load(doc, this.terrain, this.sky, this.buildings, this.trees, this.water, (x, z) => this.paving.lift(x, z), (x, z) => this.paving.crown(x, z));
     await breath();
-    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts);
+    if (this.q.get('roofs') !== 'off' && this.terrain.hiding) Horizon.roofs = new Roofs(this.buildings, (x, z) => this.terrain.height(x, z), this.bridges.parts, this.q.get('roofs') !== 'houses');
     await breath();
     this.trimmings = new Trimmings(doc, this.buildings, this.terrain, (x, z) => this.street.plan?.solid(x, z) ?? false, layers, this.sky, this.q.has('hold') || this.q.has('still'));
     await breath();
@@ -845,9 +847,18 @@ export class App {
   }
 
   draw(): void { atOnce(this.frame()); }
+  /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
+   *  whoever times them does, were both the first: the second cost next to nothing. */
+  private another(): void {
+    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; update(): void } } })._nodes?.nodeFrame;
+    if (f?.frameId === this.ticked) f.update();
+    this.ticked = f?.frameId ?? -1;
+  }
+  private ticked = -1;
   /** One picture, which a world that nobody sees yet draws in spells (breath.ts). */
   private *frame(): Generator<void, void> {
     this.lean();
+    this.another();
     const e = this.exposing;
     // the frame's own way of seeing materials is there once it has been drawn once
     const way = this.temporal ? (this.world as unknown as { _contextNodeCache: { context: unknown } | null })._contextNodeCache?.context : null;

@@ -113,6 +113,21 @@ export function sendOnce(renderer: THREE.WebGPURenderer): void {
   };
 }
 
+/** One material throws everybody's shadow, and three.js counts it as changed each time it goes from a caster with a cut-out to one without (`alphaTest`). So
+ *  whoever came next had to spell out what its shader depends on, from all of its material and its shape: 89 of 481 things in every frame of a ride along
+ *  the Thames, to find each time that nothing had changed. Here the version it is known by is that of the caster's own material, which does say when it
+ *  has changed, or that it is another one. `?casters=full` as three does it. */
+export function steadyCasters(renderer: THREE.WebGPURenderer): void {
+  type Get = (o: THREE.Object3D, m: THREE.Material, ...rest: unknown[]) => unknown;
+  const r = renderer as unknown as { _objects?: { get?: Get }; _currentSourceMaterial?: THREE.Material | null }, O = r._objects, get = O?.get;
+  if (FULL || !O || !get || !('_currentSourceMaterial' in r)) return;
+  O.get = function (o, m, ...rest) {
+    const from = r._currentSourceMaterial;
+    if (from && (m as { isShadowPassMaterial?: boolean }).isShadowPassMaterial) (m as { version: number }).version = (from as unknown as { id: number }).id * 1048576 + from.version;
+    return get.call(this, o, m, ...rest);
+  };
+}
+
 const plain = new WeakMap<THREE.Material, THREE.Material>();
 /** Draw something of which only the depth is wanted: what is solid without its paint, what leaves no depth not at all. `strictly` nothing but what is solid. */
 export function depthOnly(renderer: THREE.WebGPURenderer, draw: () => void, strictly = false): void {

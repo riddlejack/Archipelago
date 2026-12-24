@@ -38,7 +38,7 @@ import { Wares } from './wares';
 import { chooseGlints, chooseSheen, setSheen } from './glint';
 import { castLamps, paneGlow, setPanes } from './lamplight';
 import { boardPanes, shopPanes } from './spill';
-import { Site, arrival, eyes, kept } from './doings-site';
+import { Site, arrival, company, eyes, kept } from './doings-site';
 import { Throng, stageWear } from './throng';
 import { Boats } from './boats';
 import { stoops } from './stoops';
@@ -182,7 +182,7 @@ export class Street {
     s.quiet = s.quiets[0] ?? null; // where it opens
     s.eyes = eyes(doc);
     const off = kept(doc);
-    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, first, doc.folk?.crush ? 11000 : undefined); };
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, company(doc), doc.folk?.crush ? 11000 : undefined); };
     s.start();
     await breath();
     if (rails) {
@@ -241,7 +241,7 @@ export class Street {
     await breath();
     const trunks: [number, number][] = [], low: [number, number, number][] = [], ring = doc.rings[0];
     if (trees?.data) for (let i = 0; i < trees.data.length; i += 12) {
-      const [x, , z, h, crown] = trees.data.subarray(i, i + 5);
+      const [x, , z, full, crown] = trees.data.subarray(i, i + 5), h = full - trees.sunk[i / 12];
       if (Math.abs(x - ring.cx) >= ring.half || Math.abs(z - ring.cz) >= ring.half) continue;
       if (h > 1.5) trunks.push([x, z]);
       // nobody stands in a bush, or with their head in a low tree

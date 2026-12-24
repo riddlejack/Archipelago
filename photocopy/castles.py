@@ -18,6 +18,7 @@ KINDS = {"castle", "historic_site", "palace", "monument", "landmark", "fort", "m
 TOWERS = {"pyramidal", "onion", "cone", "dome"}
 COAT = ("facade_color", "facade_material", "roof_color", "roof_material")
 FREE, SORTS = (None, "castle", "palace", "museum", "tower", "chapel", "gatehouse"), (None, "civic", "entertainment", "military")  # what a wing of one is on the map
+WINGS = {"entertainment", "military"}
 FAR = 200.0  # metres from the name
 GREEN = re.compile(r"green|#00(80|ff)00|#0f0", re.I)
 
@@ -36,7 +37,8 @@ def mark(w, raw) -> int:
     near = [i for i, r in enumerate(raw) if r[2]]
     if not near:
         return 0
-    seeds = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
+    sure = [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") == "castle" and (f.props.get("confidence") or 0) >= .9 and _called(f.name or "", w.place.get("cc") or "")]
+    seeds = sure + [f.geom for f in w.data["near"].get("place", []) if f.geom.geom_type == "Point" and f.props.get("basic_category") in KINDS and (f.props.get("confidence") or 0) >= .5 and _called(f.name or "", w.place.get("cc") or "")]
     seeds += [f.geom for k in ("land_use", "infrastructure") for f in w.data["near"].get(k, []) if f.props.get("class") == "castle"]
     seeds += [raw[i][1] for i in near if raw[i][0].get("class") == "castle"]
     if not seeds:
@@ -45,17 +47,20 @@ def mark(w, raw) -> int:
     tree, a, b = shapely.STRtree(G), *shapely.STRtree(G).query(G, predicate="dwithin", distance=3.0)
     next_ = [b[a == k] for k in range(len(near))]
     free = [raw[i][0].get("class") in FREE and raw[i][0].get("subtype") in SORTS for i in near]
+    paved = [f.geom for f in w.data["near"].get("land_use", []) if f.props.get("class") in ("pedestrian", "plaza") and f.geom.geom_type.endswith("Polygon")]
     done, n = set(), 0
     for s in seeds:
         first = [int(k) for k in tree.query(s, predicate="dwithin", distance=12) if free[k] and k not in done]
+        if known := any(s is q for q in sure):  # Edinburgh's has a barracks, a hospital and a governor's house that touch nothing: the map has them down as sights
+            first += [int(k) for k in tree.query(s, predicate="dwithin", distance=.75 * FAR) if free[k] and k not in done and raw[near[k]][0].get("subtype") in WINGS]
         ward, todo = set(first), list(first)
         while todo:
             for k in next_[todo.pop()]:
                 if int(k) not in ward and free[k] and G[k].distance(s) < FAR:
                     ward.add(int(k))
                     todo.append(int(k))
-        # a castle has a tower and is more than one house, or the map says so itself; all else that is called one is an inn, or a row of houses in Burg Street
-        if len(ward) > 60 or not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
+        # a castle has a tower and is more than one house, or those who list places are sure of it; all else that is called one is an inn, or a row of houses in Burg Street
+        if len(ward) > 60 or not known and not any(_towered(raw[near[k]][0], G[k]) for k in ward) or sum(G[k].area for k in ward) < 400:
             continue
         done |= ward
         coat = _coat([(q, b) for k in ward for q, b in [(raw[near[k]][0], G[k]), *(raw[near[k]][0].get("parts") or [])]])
@@ -64,6 +69,9 @@ def mark(w, raw) -> int:
             p = _capped(_clad({**p, "castle": True}, coat), G[k])
             if p.get("parts"):
                 p["parts"] = [(_capped(_clad({"roof_shape": "flat", **{k: v for k, v in q.items() if v is not None}, "castle": True}, {**coat, **{k: p[k] for k in COAT if p.get(k)}}), g), g) for q, g in p["parts"]]  # (a stage of a tower whose roof nobody told carries the next)
+            if (p.get("height") or 0) <= 8 and p.get("roof_shape") in (None, "flat") and not p.get("parts") and G[k].area > 200 and sum(q.intersection(G[k]).area for q in paved) > .7 * G[k].area:
+                p |= {"roof_shape": "flat", "roof_material": "paving"}  # an upper court on its own wall is walked on, and not roofed with slate
+                p.pop("roof_color", None)
             raw[near[k]] = (p, *rest)
             n += 1
     if n:

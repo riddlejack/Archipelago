@@ -94,8 +94,9 @@ export class Cliffs {
     const photo = S?.walls ? await loadWalls(src, S.walls) : null;
     const pile = new Uint8Array(beds), finer = reliefs.find((q) => q.doc.ring === 1 && q.fine && q.doc.native < 4) ?? null;
     const own: Skin = { nk: varying(attribute('nk', 'vec4')), paint: varying(attribute('paint', 'vec4')), way: seen ? varying(attribute('way', 'vec4')) : null, who: photo ? (varying(attribute('who', 'vec2')) as N).setInterpolation('flat') : null, gk: grain || afar ? varying(attribute('gk', 'vec4')) : null, at: grain ? positionWorld.sub(varying((attribute('gk', 'vec4') as N).xyz.mul(attribute('big', 'float')))) : positionWorld, bk: grain ? varying(attribute('bk', 'vec4')) : null, now: positionWorld };
-    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss), d.coat?.much);
-    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss);
+    const feet = (doc.water?.falls?.each ?? []).filter((f) => f.high > 6 && Math.hypot(f.foot[0], f.foot[2]) < 3000).slice(0, 3).map((f) => ({ at: f.foot, wide: f.wide, high: f.high }));
+    if (grain) c.near = new NearFace(grain, seen ? (d.stone!.px ?? 0.05) : 0, (s) => rock(layers, d, seen, photo, pile, finer, s, grain, sun, null, moss, feet), d.coat?.much);
+    const mat = rock(layers, d, seen, photo, pile, finer, own, grain, sun, afar, moss, feet);
     if (c.near) mat.positionNode = c.near.sunk(attribute('nk', 'vec4'));
     let made: (CliffTile & { big?: Float32Array; bk?: Int8Array; far?: Float32Array })[] = await tiles;
     if (grain && made.length) {
@@ -141,7 +142,7 @@ export class Cliffs {
   }
 }
 
-function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null): THREE.MeshStandardNodeMaterial {
+function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.Texture[] | null, pile: Uint8Array, finer: Relief | null, skin: Skin, G: Grain | null, sun: N | null, afar: Afar | null, moss: Grain | null, feet: { at: number[]; wide: number; high: number }[] = []): THREE.MeshStandardNodeMaterial {
   const strata = new THREE.DataTexture(pile, pile.length / 4, 1, THREE.RGBAFormat);
   strata.wrapS = THREE.RepeatWrapping;
   strata.magFilter = THREE.LinearFilter;
@@ -263,6 +264,15 @@ function rock(L: Layers, d: CliffsDoc, seen: THREE.Texture[] | null, own: THREE.
       // the light on the Grand Canyon's walls to rags.)
       const along = dot(gk, sun).toVar(), lacks = along.mul(0.5).sub(dot(looks, sun)).max(0).mul(smoothstep(0, 0.06, along)).mul(smoothstep(0.55, 0.25, along)).mul(smoothstep(25, 120, dist));
       looks.assign(normalize(looks.add(vec3(sun).mul(lacks))));
+    }
+    if (feet.length) { // beside a fall the spray never lets the wall dry: a third darker, and with a shine, along no straight line; a wide fall wets twenty metres, a thread of water two, and none above its lip
+      const rag = texture(noiseTexture(), vec2(p.x.add(p.z).div(31), p.y.div(47))).g.sub(0.5).toVar();
+      const wet = feet.map((f) => {
+        const reach = Math.min(21, Math.max(2, f.wide * 0.9));
+        return smoothstep(1, 0.33, length(p.xz.sub(vec2(f.at[0], f.at[2]))).sub(f.wide / 2).div(reach).add(rag.mul(0.76))).mul(smoothstep(f.at[1] + f.high + 3, f.at[1] + f.high - 3, p.y));
+      }).reduce((a, b) => max(a, b)).toVar();
+      col.mulAssign(mix(vec3(1), vec3(0.62, 0.64, 0.66), wet));
+      pR.assign(mix(pR, pR.mul(0.6), wet));
     }
     pN.assign(looks);
     pA.assign(hollow.mul(lies));

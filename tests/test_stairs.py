@@ -59,3 +59,16 @@ def test_whoever_walks_up_stands_on_the_treads():
     stairs.sink(w)
     y = stairs.treads(w, np.array([-6., 0, 0]), np.array([2., 3., 20.]))
     assert abs(y[0] - .42 * 14) < .25 and abs(y[1] - .42 * 20) < .25 and y[2] < -1e3
+
+
+def test_a_stair_beside_a_wide_terrace_is_as_broad_as_its_slope():
+    """Both stairs lead to a square 60 m wide. One climbs a bank as wide as the square, the other a path beside a drop."""
+    def wide(ground):
+        w, _ = _hill()
+        w.ground[0] = ground(*w.grids[0].centres()).astype(np.float32)
+        w.data["near"]["segment"][0].geom = shapely.LineString([(-14, 0), (0, 0)])
+        w.data["near"]["land_use"] = [SimpleNamespace(geom=shapely.box(0, -30, 30, 30), props={"class": "plaza"}, name=None)]
+        return stairs.things(w)[0][1]["wide"]
+    bank = lambda x, z: .4 * (x + 14).clip(0, 14)
+    assert wide(bank) > 30
+    assert wide(lambda x, z: bank(x, z) - 8 * (np.abs(z) > 4)) < 9

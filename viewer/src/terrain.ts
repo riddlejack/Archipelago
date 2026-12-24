@@ -115,8 +115,8 @@ class RingMesh {
       }
       return vec3(w.x, h.sub(positionLocal.y.mul(patch.z.mul(0.04).add(0.3))), w.y);
     })();
-    // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone or a finer sheet: that would be more than sixteen textures)
-    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || finer?.fine)) ? null : floor_, index < 3 ? grain : null, afar);
+    // (what lies on the ground goes one ring further out than it did, but not beside the photographed stone, or a finer sheet with colours of its own: that would be more than sixteen textures. Beside any other finer sheet it must stay, or the soil there is a blur)
+    groundMaterial(mat, this, colour, normals(lie.normal, n), layers, marks, bed, finer, crisp, index > 0 ? stone : null, index > 0 ? afar : null, index > 1 || (index === 1 && (stone || (finer?.fine && finer.doc.colour))) ? null : floor_, index < 3 ? grain : null, afar);
     this.mesh = new THREE.Mesh(this.seen.geo, mat);
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;

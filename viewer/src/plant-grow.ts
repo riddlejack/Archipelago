@@ -8,7 +8,7 @@ import { great, type Great } from './plant-great';
 import { hydrangea } from './plant-hydrangea';
 import { fountain, mum } from './plant-mum';
 import { LOOKS, dressed, hedge, shrubby, type BrushDoc, type Face, type Grown } from './plant-bush';
-import { BROAD, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
+import { BROAD, CHIPS, FROND, DUFF, LITTER, PADDLE, SMALL, SOLID, STALK, TWIG, onSheet } from './plant-sheet';
 import { stone } from './plant-sward';
 import { bamboo, barrel, bracken, cholla, fanpalm, hummock, ocotillo, pricklypear, rosette, saguaro, tussock, yucca } from './plant-wild';
 
@@ -65,6 +65,26 @@ function litter(seed: number, dry = false): Plant {
     g.group(i < 2 ? 0.02 : r() * 0.6, at);
     g.tube(p, th, th * 0.5, dry ? 3 : 4, c, -0.9);
     if (l > 0.25 && !dry) for (let k = 0; k < 2; k++) { const s = p[1 + k], b = a + (r() < 0.5 ? -1 : 1) * (0.5 + r() * 0.5); g.tube([s, s.clone().add(new V(Math.cos(b) * l * 0.35, 0.015, Math.sin(b) * l * 0.35))], th * 0.6, th * 0.25, 3, c, -0.9); }
+  }
+  return g;
+}
+
+/** The chipped wood that gardeners spread between their shrubs, an arm's length of it: a mat, and loose splinters over that. Fresh ones are tan, the rest have weathered. */
+function chipped(seed: number): Plant {
+  const r = mulberry(seed), g = new Plant(), hue = (): C3 => scale(mixed([.140, .096, .058], [.088, .070, .055], r() ** 0.7), 0.65 + r() * 0.6, (r() - 0.5) * 0.12);
+  for (let i = 0; i < 7; i++) {
+    const a = r() * 6.283, b = i * GOLDEN, q = i ? 0.10 + 0.24 * Math.sqrt(i / 7) : 0, l = 0.46 + r() * 0.1, ax = new V(Math.cos(a) * l, 0, Math.sin(a) * l), w = new V(-Math.sin(a) * l * 0.5, 0, Math.cos(a) * l * 0.5), at = new V(Math.cos(b) * q, 0.006 + i * 0.003, Math.sin(b) * q);
+    g.group(0.02 + i * 0.1, at);
+    g.card(at.addScaledVector(ax, -0.5), ax, w, CHIPS, UP, hue(), 1);
+  }
+  g.fixed(28);
+  g.clings = true;
+  for (let i = 0; i < 46; i++) {
+    const a = r() * 6.283, b = r() * 6.283, q = Math.sqrt(r()) * 0.42, l = 0.010 + r() ** 1.5 * 0.030, half = Math.min(l * 0.6, 0.004 + r() * 0.008), at = new V(Math.cos(b) * q, 0.028 + r() * 0.010, Math.sin(b) * q), ax = new V(Math.cos(a) * l, (r() - 0.4) * l * 0.5, Math.sin(a) * l), w = new V(-Math.sin(a), (r() - 0.5) * 0.7, Math.cos(a)).multiplyScalar(half), n = new V().crossVectors(w, ax).normalize(), c = hue();
+    if (n.y < 0) n.negate();
+    g.group(0.5 + r() * 0.5, at);
+    const k = [[-1, -1], [1, -0.8], [1, 0.7], [-1, 1]].map(([s, t]) => g.vert(at.x + ax.x * s + w.x * t, at.y + ax.y * s + w.y * t, at.z + ax.z * s + w.z * t, n, ...onSheet(SOLID, 0, 0.5), scale(c, 0.9 + r() * 0.2), -0.95));
+    g.tri(k[0], k[1], k[2], k[0], k[2], k[3]);
   }
   return g;
 }
@@ -344,7 +364,7 @@ function bloom(b0: Bloom, seed: number): Plant {
 export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | null, b?: Bloom, h: readonly [number, number] = [0.5, 1.5], own?: { doc: BrushDoc; cells: number[] }, box?: readonly number[], face?: Face): Grown[] {
   const at = (t: number) => h[0] + (h[1] - h[0]) * t, ways = (n: number, f: (s: number) => Plant, radius: number): Grown[] => Array.from({ length: n }, (_, i) => ({ plant: f(seed + i * 7), radius, tall: 0 }));
   if (box) return [0, 1, 2].map((i) => hedge(seed + i * 7, leaf, extra, h[1], box, face));
-  if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.70, .62, .66][i]));
+  if (form === 'hydrangea') return [0.15, 0.5, 0.85].map((t, i) => hydrangea(seed + i * 7, leaf, extra, at(t), [.60, .53, .50][i]));
   if (form === 'mum') return [0, 1, 2].map((i) => mum(seed + i * 7, leaf, extra, at(0.5), 0.7));
   if (form === 'fountain') return [0, 1].map((i) => fountain(seed + i * 7, leaf, extra ?? leaf, at(0.5)));
   if (form === 'sage') return [[0.12, 0.72], [0.42, 1.0], [0.62, 0.74], [0.95, 1.05]].map(([t, R], i) => shrubby(form, seed + i * 7, leaf, extra, at(t), R));
@@ -370,6 +390,7 @@ export function growPlants(form: string, seed: number, leaf: C3, extra: C3 | nul
   if (form === 'sapling') return ways(3, (s) => sapling(s, leaf), 0.4);
   if (form === 'litter') return ways(3, (s) => litter(s), 0.7);
   if (form === 'duff') return ways(3, (s) => litter(s, true), 0.7);
+  if (form === 'chips') return ways(3, (s) => chipped(s), 0.45);
   if (form === 'driftwood') return ways(3, (s) => driftwood(s), 0.5);
   if (form === 'jam') return ways(2, (s) => jam(s), 2.2);
   if (b && FLOWERS.includes(form)) return [0, 1].map((i) => wildflower(b, seed + i * 7));

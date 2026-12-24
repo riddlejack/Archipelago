@@ -52,6 +52,8 @@ export function usualRock(doc: WorldDoc): readonly number[] | null {
   if (wall) return wall.map((c) => Math.min(0.75, c * 1.3));
   return doc.materials?.list.find((q) => q.id === doc.cliffs?.kind)?.colour ?? null;
 }
+/** Whether that rock was once lava. */
+export const molten = (doc: WorldDoc): boolean => ['basalt', 'lava', 'andesite', 'columnar-basalt', 'dolerite'].includes(doc.cliffs?.kind ?? '');
 /** A river's stones come from everywhere up the valley, and most of that is the valley's own rock; dry, they are dusted paler than a clean break of it. */
 export const gathered = (any: number, rock: number): number => any ** 0.08 * Math.min(1, rock * 1.15) ** 0.92;
 /** A river's worth of stone colours, the same as the gravel's: most are grey, some warm, a few pale or rusty. */

@@ -1,61 +1,67 @@
-// A bush that is known by its heads: hydrangea, ixora. Stout shoots from one foot, each with pairs of broad leaves set crosswise,
-// and on some of them a dome of small four-petalled flowers. The dome is built of clusters that lie on it like tiles, so that its
-// edge is bumpy, it turns from light to shade, and no two parts of it are of quite one colour.
+// A bush that is known by its heads: hydrangea, ixora. Stout shoots from one foot make one dome of its own, each with pairs of broad
+// leaves set crosswise, and on top and to the light most of them end in a ball of small four-petalled flowers. All its heads are of one
+// colour, but for a few that have faded; no leaf is as wide as a head, and none stands in one.
 import * as THREE from 'three/webgpu';
 import { mulberry } from './noise';
 import { FADED, head } from './plant-blossom';
-import { GOLDEN, Plant, UP, V, dirOn, gauss, mixed, petal, scale, type C3, type R } from './plant-body';
+import { GOLDEN, Plant, UP, V, dirOn, mixed, petal, scale, type C3 } from './plant-body';
 import { Airy, limbs, wooden, type Grown, type Tuft } from './plant-bush';
 import { OVATE } from './plant-sheet';
 
 const YOUNG: C3 = [.46, .54, .26];
 
-/** One leaf, from `foot` along `way`, arching over. */
-function blade(g: Plant, foot: THREE.Vector3, way: THREE.Vector3, len: number, c: C3, sky: number, rank: number, r: R): void {
-  const wide = way.clone().cross(UP).normalize().addScaledVector(UP, (r() - 0.5) * 0.7).normalize(), mid = foot.clone().addScaledVector(way, len * 0.5), tip = mid.clone().addScaledVector(way.clone().addScaledVector(UP, -0.45 - r() * 0.5).normalize(), len * 0.5), k = len * (0.27 + r() * 0.05);
-  g.group(rank, foot);
-  g.strap([foot, mid, tip], () => k, wide, (t) => scale(c, 0.78 + 0.26 * t), () => sky, OVATE);
-}
-
 export function hydrangea(seed: number, leaf: C3, flower: C3 | null, H: number, R: number): Grown {
-  const r = mulberry(seed), g = new Plant(), rad = R * H, shoots: Tuft[] = [], n = Math.round(Math.min(110, Math.max(22, (6.3 * rad * rad + 3 * rad * H) / 0.040))), ph = r() * 6.283, sag = (a: number) => 0.86 + 0.10 * Math.sin(a * 2 + ph) + 0.07 * Math.sin(a * 5 + ph * 2);
+  const r = mulberry(seed), g = new Plant(), rad = R * H, shoots: Tuft[] = [], n = Math.round(Math.min(150, Math.max(30, (6.3 * rad * rad + 3 * rad * H) / 0.022))), ph = r() * 6.283;
+  // a dome, a little lopsided: widest a third of the way up, drawn in at its foot
+  const sag = (a: number) => 0.93 + 0.07 * Math.sin(a * 2 + ph) + 0.05 * Math.sin(a * 5 + ph * 2), dome = (a: number, v: number, k: number) => {
+    const s = v < 0.28 ? 0.80 + 0.20 * Math.sin((v / 0.28) * 1.571) : Math.sqrt(Math.max(0, 1 - ((v - 0.28) / 0.74) ** 2)); // `v`: how high on it, 0 to 1
+    return new V(Math.cos(a) * s * rad * sag(a) * k, H * v * (0.97 + 0.03 * k), Math.sin(a) * s * rad * sag(a) * k);
+  };
+  const outward = (p: THREE.Vector3) => new V(p.x / (rad * rad), (p.y - 0.28 * H) / (0.55 * H * H), p.z / (rad * rad)).normalize();
   for (let i = 0; i < n; i++) {
-    const v = 1 - (i + 0.5) / n, a = i * GOLDEN + ph, s = Math.sqrt(1 - v * v) ** 0.9, k = sag(a) * (0.90 + r() * 0.16), p = new V(Math.cos(a) * s * rad * k, H * (0.20 + 0.70 * v) * k + gauss(r) * 0.03, Math.sin(a) * s * rad * k);
-    p.y = Math.max(0.10, Math.min(H * 0.98, p.y));
-    shoots.push({ p, way: new V(p.x / rad * 0.85, 0.65 + v * 0.5, p.z / rad * 0.85).add(dirOn(r).multiplyScalar(0.22)).normalize(), len: 0.13 });
+    const v = 0.10 + 0.86 * (1 - ((i + 0.5) / n) ** 1.25), p = dome(i * GOLDEN + ph, v, 0.90 + r() * 0.10);
+    p.y = Math.max(0.07, p.y);
+    shoots.push({ p, way: outward(p).addScaledVector(UP, 0.55).add(dirOn(r).multiplyScalar(0.2)).normalize(), len: 0.13 });
   }
   const air = new Airy(0.13, 0.42);
   for (const t of shoots) air.add(t.p);
-  const live = shoots, top = flower ? mixed(leaf, petal(flower), 0.40) : leaf, tone = 0.94 + r() * 0.12;
-  g.shell(live, scale(leaf, 0.92), mulberry(seed + 1), top, H);
-  g.heart(live, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.17, 0.31, leaf, mulberry(seed + 2));
-  shoots.forEach((t, i) => {
-    const sky = Math.min(1, air.open(t.p) * 1.2), blooms = flower && t.p.y > 0.30 * H && r() < 0.62, x = new V(1, 0, 0).cross(t.way).normalize(), z = t.way.clone().cross(x), turn = r() * 6.283;
-    const big = 0.062 + r() * 0.036; // (a head is as large on a low bush as on a tall one)
-    for (let q = 0; q < 3; q++) for (const e of [0, 1]) {
-      if (blooms && q === 0 && r() < 0.4) continue;
-      const a = turn + q * 1.571 + e * 3.1416 + (r() - 0.5) * 0.5, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), foot = t.p.clone().addScaledVector(t.way, 0.02 - q * 0.055);
-      if (foot.y < 0.03) continue;
-      const rise = [0.75, 0.35, 0.10][q] - (blooms ? 0.45 : 0), way = d.addScaledVector(t.way, rise).normalize(), len = (blooms ? 0.125 : [0.10, 0.14, 0.15][q]) * (0.85 + r() * 0.35), young = q === 0 && !blooms;
-      blade(g, foot.addScaledVector(way, blooms ? 0.02 : 0), way, len, scale(young ? mixed(leaf, [leaf[0] * 1.5, leaf[1] * 1.22, leaf[2]], 0.6) : leaf, tone * (0.86 + r() * 0.3), (r() - 0.5) * 0.10), 0.10 + 0.90 * sky * [1, 0.86, 0.68][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, r);
-    }
-    if (!blooms) return;
-    const age = r(), hue = age < 0.10 ? mixed(flower, YOUNG, 0.55) : mixed(flower, FADED, age < 0.78 ? r() * 0.22 : 0.35 + r() * 0.35);
-    head(g, t.p.clone().addScaledVector(t.way, big * 0.95), t.way.clone().addScaledVector(UP, 0.35).normalize(), big, petal(hue), sky, 0.05 + r() * 0.80, r);
-  });
-  // its lowest leaves hang to the ground all round: from below on a slope they are what is seen
-  const low = Math.round(26 + rad * 34);
-  for (let i = 0; i < low; i++) {
-    const a = i * GOLDEN + ph, k = sag(a) * (0.66 + 0.26 * r()), d = new V(Math.cos(a), 0, Math.sin(a)), foot = d.clone().multiplyScalar(rad * k).setY(H * (0.07 + 0.25 * r()) + 0.03);
-    blade(g, foot, d.addScaledVector(dirOn(r), 0.5).addScaledVector(UP, 0.12).normalize(), 0.12 + r() * 0.06, scale(leaf, tone * (0.80 + r() * 0.3), (r() - 0.5) * 0.10), 0.42 + r() * 0.3, 0.05 + ((i * 0.618) % 1) * 0.7, r);
+  // the heads first, each with room of its own: they sit on top and wherever the light comes from, and shoulder one another there
+  const heads: { at: THREE.Vector3; dir: THREE.Vector3; big: number; t: Tuft }[] = [], crown = shoots.map((t) => ({ t, by: t.p.y / H + 0.22 * r() })).sort((a, b) => b.by - a.by);
+  if (flower) for (const { t, by } of crown) {
+    if (by < 0.48 || r() > 0.62 + 0.9 * (by - 0.48)) continue;
+    const big = 0.070 + r() * 0.032, dir = outward(t.p).addScaledVector(UP, 0.35).normalize(), at = t.p.clone().addScaledVector(dir, big * 0.62); // (a head is as large on a low bush as on a tall one)
+    if (heads.every((q) => q.at.distanceTo(at) > (q.big + big) * 0.84)) heads.push({ at, dir, big, t });
   }
-  // and under all of them a coat of leaves that never goes, laid like shingles from the crown down to the soil: from across a street the others are too few to hide the dark inside
-  const coat = Math.round(Math.min(260, 90 + 190 * rad));
+  const free = (p: THREE.Vector3) => heads.every((q) => q.at.distanceToSquared(p) > (q.big * 0.86) ** 2);
+  const tone = 0.94 + r() * 0.12;
+  g.shell(shoots, scale(leaf, 0.92), mulberry(seed + 1), flower ? mixed(leaf, petal(flower), 0.55) : leaf, H);
+  g.heart(shoots, OVATE, Math.round(Math.min(150, 50 + 110 * rad)), 0.12, 0.31, leaf, mulberry(seed + 2));
+  /** one leaf, unless it would stand in a head */
+  const blade = (foot: THREE.Vector3, way: THREE.Vector3, up: THREE.Vector3, len: number, c: C3, sky: number, rank: number, curl: number) => {
+    const tip = foot.clone().addScaledVector(way, len);
+    if (tip.y < 0.02 || !free(tip) || !free(foot.clone().addScaledVector(way, len * 0.5))) return;
+    g.group(rank, foot);
+    g.leaf(foot, way, up, len, 0.30 + r() * 0.05, OVATE, c, sky, 0.30 + r() * 0.45, curl);
+  };
+  shoots.forEach((t, i) => {
+    const sky = Math.min(1, air.open(t.p) * 1.2), own = heads.some((q) => q.t === t), x = new V(1, 0, 0).cross(t.way).normalize(), z = t.way.clone().cross(x), turn = r() * 6.283;
+    for (let q = own ? 1 : 0; q < 3; q++) for (const e of [0, 1]) {
+      const a = turn + q * 1.571 + e * 3.1416 + (r() - 0.5) * 0.5, d = x.clone().multiplyScalar(Math.cos(a)).addScaledVector(z, Math.sin(a)), foot = t.p.clone().addScaledVector(t.way, 0.03 - q * 0.05 - (own ? 0.02 : 0));
+      if (foot.y < 0.03) continue;
+      const young = q === 0, len = [0.070, 0.105, 0.115][q] * (0.85 + r() * 0.3), way = d.addScaledVector(t.way, [0.8, 0.35, 0.05][q] - (own ? 0.2 : 0)).addScaledVector(UP, -0.12 * q).normalize(), old = r() < 0.03 && q === 2;
+      blade(foot, way, t.way.clone().addScaledVector(UP, 0.5).addScaledVector(dirOn(r), 0.35), len, old ? [.24, .20, .05] : scale(young ? mixed(leaf, [leaf[0] * 1.5, leaf[1] * 1.22, leaf[2]], 0.6) : leaf, tone * (0.80 + r() * 0.42), (r() - 0.5) * 0.12), 0.10 + 0.90 * sky * [1, 0.88, 0.70][q], 0.10 + ((i * 0.618 + (q * 2 + e) / 6) % 1) * 0.88, young ? 0.1 : 0.14 + r() * 0.24);
+    }
+  });
+  for (const { at, dir, big, t } of heads) {
+    const age = r(), hue = age < 0.05 ? mixed(flower!, YOUNG, 0.5) : age > 0.93 ? mixed(flower!, FADED, 0.45 + r() * 0.3) : scale(mixed(flower!, FADED, r() * 0.10), 0.88 + r() * 0.2);
+    head(g, at, dir, big, petal(hue), Math.min(1, 0.25 + air.open(t.p)), 0.05 + r() * 0.80, r, 17);
+  }
+  // under them a coat of leaves that thins last, laid like shingles from the crown to a hand above the soil, all within the dome: from across a street the others are too few to hide the dark inside
+  const coat = Math.round(Math.min(420, 150 + 420 * rad * H));
   for (let i = 0; i < coat; i++) {
-    const v = ((i + 0.5) / coat) ** 1.35, a = i * GOLDEN + ph * 2, k = sag(a) * (0.78 + r() * 0.20), s = v < 0.3 ? 0.94 + v * 0.2 : Math.sqrt(1 - ((v - 0.3) / 0.75) ** 2), out = new V(Math.cos(a), 0, Math.sin(a)), side = new V(-out.z, 0, out.x);
-    const foot = out.clone().multiplyScalar(rad * k * s).setY(H * (0.06 + 0.78 * v) * (0.9 + r() * 0.2) + 0.03), len = 0.15 + r() * 0.07, way = out.clone().multiplyScalar(0.28 + v * 0.3 + r() * 0.4).addScaledVector(UP, -0.75 + v * 0.8 + r() * 0.3).addScaledVector(side, (r() - 0.5) * 1.1).normalize();
-    g.group(0.016 + 0.03 * ((i * 0.618) % 1), foot);
-    g.card(foot, way.clone().multiplyScalar(len), new V().crossVectors(way, out.clone().addScaledVector(UP, 0.6)).normalize().multiplyScalar(len * (0.28 + r() * 0.05)), OVATE, out.clone().addScaledVector(UP, 0.5 + v).addScaledVector(dirOn(r), 0.35).normalize(), scale(leaf, tone * (0.70 + r() * 0.42), (r() - 0.5) * 0.12), 0.46 + 0.42 * v, undefined, 0.75);
+    const v = 0.07 + 0.80 * ((i + 0.5) / coat) ** 1.2, a = i * GOLDEN + ph * 2, foot = dome(a, v, 0.80 + r() * 0.13), out = outward(foot), side = new V(-Math.sin(a), 0, Math.cos(a));
+    const way = out.clone().multiplyScalar(0.55 + r() * 0.3).addScaledVector(UP, -0.35 + v * 0.45 + r() * 0.3).addScaledVector(side, (r() - 0.5) * 1.2).normalize();
+    blade(foot, way, out.clone().addScaledVector(UP, 0.7).addScaledVector(dirOn(r), 0.3), 0.095 + r() * 0.035, scale(leaf, tone * (0.66 + r() * 0.46), (r() - 0.5) * 0.12), 0.40 + 0.46 * v, 0.016 + 0.06 * ((i * 0.618) % 1), i % 3 ? 0.08 : 0.25);
   }
   const feet = Array.from({ length: 9 }, (_, i) => { const a = i * 0.698 + ph, q = 0.05 + r() * 0.08; return { p: new V(Math.cos(a) * q, -0.04, Math.sin(a) * q), way: new V(Math.cos(a) * 0.7, 1, Math.sin(a) * 0.7) }; });
   wooden(g, limbs(r, feet, shoots.filter((_, i) => i % 2 === 0).map((t) => t.p.clone().addScaledVector(t.way, -0.03)), { crook: 0.12, step: 0.09, hug: 0.6 }), r, { tip: 0.0034, swell: 0.32, most: 0.012, bark: () => scale([.17, .14, .09], 0.8 + r() * 0.4), dark: (p) => Math.min(0.9, 0.1 + air.open(p) * 0.9), round: true });

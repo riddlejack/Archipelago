@@ -154,6 +154,12 @@ def test_leaves_lie_to_the_light_and_hang():
         assert np.einsum("nij,kj->nki", M, ahead)[..., 1].mean() < .15, k  # and their tips no higher than their feet, on the whole
 
 
+def test_a_low_palm_has_as_wide_a_head_as_a_tall_one():
+    k = "borassus-flabellifer"
+    T, _ = library.grown(np.array([[0, 0, 6, 2.5], [50, 0, 20, 2.5]], np.float32), np.zeros(2, int), [k], np.ones(2, bool), np.random.default_rng(1))
+    assert len(T) == 2 and np.allclose(T[:, 3], 2.5, atol=.01)
+
+
 def test_a_palms_leaflet_hangs_in_one_piece():
     """It is three pictures end to end, near enough its own length, and its tip is lower than its middle."""
     for k in ("cocos-nucifera", "washingtonia-robusta", "phoenix-canariensis"):

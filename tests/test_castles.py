@@ -59,3 +59,37 @@ def test_a_real_onion_stays_one():
 def test_a_town_called_burg_is_no_castle():
     assert castles._called("Wartburg", "DE") and castles._called("Burg Eltz", "DE") and castles._called("Château de Chenonceau", "FR")
     assert not castles._called("Hamburg Dungeon", "DE") and not castles._called("Gettysburg Museum", "US") and not castles._called("Hamburger Kunsthalle", "DE")
+
+
+def test_what_stands_alone_within_a_castle_is_of_the_castle():
+    raw = [({"id": "hall", "height": 12.0}, shapely.box(-15, -10, 15, 10), True), ({"id": "barracks", "height": 14.0, "subtype": "entertainment"}, shapely.box(60, 0, 100, 25), True),
+           ({"id": "house", "height": 9.0}, shapely.box(60, 60, 70, 70), True)]
+    assert castles.mark(_world("Edinburgh Castle", "castle"), raw) == 2 and not raw[2][0].get("castle")
+    assert castles.mark(_world("Edinburgh Castle"), raw[1:]) == 0  # (a sight by that name, with no tower)
+
+
+def test_an_upper_court_is_paved_and_not_roofed():
+    raw = _court() + [({"id": "terrace", "height": 6.0, "roof_shape": "flat"}, shapely.box(-15, 11, 26, 30), True)]
+    w = _world("Schloss Neuschwanstein")
+    w.data["near"]["land_use"] = [Feature(shapely.box(-16, 10, 30, 32), {"class": "pedestrian"})]
+    castles.mark(w, raw)
+    assert raw[-1][0]["roof_material"] == "paving" and "roof_color" not in raw[-1][0]
+    assert raw[0][0].get("roof_material") != "paving"
+
+
+def test_a_court_between_walls_is_level():
+    from photocopy import build
+    from photocopy.raster import Grid
+    g = Grid(64, 128)
+    x, z = g.centres()
+    h = (4 + .02 * x + 7 * np.exp(-((x - 14) ** 2 + (z - 6) ** 2) / 30)).astype(np.float32)  # half a tower's foot in the survey
+    walls = [shapely.box(-30, -30, -20, 30), shapely.box(20, -30, 30, 30), shapely.box(-20, -30, 20, -18)]
+    w = SimpleNamespace(grids=[g], ground=[h.copy()], note=lambda *a: None, data={"scans": [None], "near": {
+        "building": [Feature(q, {"height": 12}) for q in walls], "land_use": [Feature(shapely.box(-20, -18, 20, 18), {"class": "pedestrian"})]}})
+    build._courts(w)
+    court = (np.abs(x) < 19) & (np.abs(z) < 17)
+    assert np.ptp(w.ground[0][court]) < 1.5 and abs(np.median(w.ground[0][court]) - 4) < .5
+    assert (w.ground[0][np.abs(x) > 30] == h[np.abs(x) > 30]).all()
+    w.data["near"]["building"], w.ground[0] = w.data["near"]["building"][:1], h.copy()  # a square open to three sides is what the survey says it is
+    build._courts(w)
+    assert (w.ground[0] == h).all()

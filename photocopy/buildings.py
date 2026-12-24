@@ -44,7 +44,7 @@ MATERIAL = {"brick": ("#94543f", fa.BRICK), "concrete": ("#b3aea5", fa.CONCRETE)
             "limestone": ("#d6cbb3", fa.ASHLAR), "marble": ("#e6e2da", fa.ASHLAR), "clad": ("#cfcac0", fa.CLAPBOARD)}
 ROOF_MATERIAL = {"roof_tiles": ("#a4603f", fa.TILE), "slate": ("#4b4e54", fa.SLATE), "metal": ("#8f9496", fa.SEAM), "copper": ("#6e8078", fa.SEAM), "concrete": ("#9a968e", fa.FELT),
                  "thatch": ("#9c8555", fa.SLATE), "tar_paper": ("#4a4846", fa.FELT), "gravel": ("#8f897d", fa.FELT), "grass": ("#6a7c48", fa.STUCCO), "wood": ("#7d6248", fa.SLATE),
-                 "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
+                 "paving": ("#aaa294", fa.FELT), "glass": ("#8aa0aa", fa.SEAM), "eternit": ("#77797b", fa.SLATE)}
 
 
 CHART = re.compile(r"red|orange|#f00|#ff0000|#ffa500|#ff4500|#ff8c00", re.I)
@@ -985,6 +985,8 @@ def _roof(j, M, b, loops, eaves, upstand, near):
         wide = shapely.Polygon(_offset(loops[0], np.array(eaves[0])))
         if wide.is_valid and wide.area > b.poly.area:
             out = wide.difference(shapely.unary_union([shapely.Polygon(h) for h in loops[1:]])) if len(loops) > 1 else wide
+            if out.is_empty:  # a hole as wide as the house
+                out = b.poly
             ring, far = loops[0], np.asarray(wide.exterior.coords)[:-1, :2]
             edge = PITCHED if f.thatch or f.thick < .12 else TRIM  # thin ones are the tiles themselves, with no board before them
             if len(far) == len(ring):

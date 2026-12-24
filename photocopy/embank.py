@@ -736,8 +736,12 @@ def sharp(w) -> None:
     # the metre grid is level from here on either side; nearer the wall it is a ramp, which this makes a step
     up, down, over = 2.4, -1.5, .2
     inside = (v < up) & (v > down) & k["good"][i]
-    go = np.where(v > over, up, down) - v
-    want = np.where(inside, g.sample(G, x + k["up"][i, 0] * go, z + k["up"][i, 1] * go), now)
+    at = lambda to: g.sample(G, x + k["up"][i, 0] * (to - v), z + k["up"][i, 1] * (to - v))
+    level = at(np.where(v > over, up, down))
+    back = at(np.full(len(v), up + .7))  # (on a slant the ramp's last cell reaches a little further in, and a walk would sag along its whole quay)
+    sags = (v > over) & (v < up + .7) & (back - np.minimum(level, now) > .1) & (back < k["top"][i] + .3) & k["good"][i]
+    inside |= sags
+    want = np.where(sags, back, np.where(inside, level, now))
     edge, quiet = np.zeros((f.n, f.n), np.float32), np.zeros((f.n, f.n), bool)
     edge[band], quiet[band] = want - now, inside
     q["edge"], q["quiet"] = edge, quiet

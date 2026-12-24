@@ -65,7 +65,7 @@ export function flowers(d: BankDoc, month: number, lat: number): boolean {
 /** What the rest of the viewer wants to know of a species, for one out of the library. */
 export const kindOf = (d: BankDoc, i: number, inBloom: boolean): Species => ({
   id: BANK + i, name: d.name, h: d.h, r: d.r, form: 'limbs', base: d.base, peak: 0.5, low: 2, high: 2, uneven: 0, clumps: 0, clump: 0, flat: 1, leader: 1, climb: 0, stems: 1, trunk: 0.2, lean: 0,
-  cards: d.sprays, size: 0.5, wide: 0.5, lift: 0, cell: 0, leaf: d.leaf, through: d.through, gloss: d.gloss, bark: d.bark, skin: d.skin, turns: d.autumn, bloom: inBloom ? d.flower : undefined, twig: d.twig,
+  cards: d.sprays, size: 0.5, wide: 0.5, lift: 0, cell: 0, leaf: d.leaf, through: d.through, gloss: d.gloss, bark: d.bark, skin: d.skin, turns: d.autumn, bloom: inBloom ? d.flower : undefined, twig: d.twig, headed: d.look === 'palm',
 });
 
 /** `cols` and `rows` count pictures of 256 texels. `drawn` and `packs` say which quarter of a sheet a drawn picture is on, and each pack's two twigs. */

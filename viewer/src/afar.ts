@@ -400,7 +400,7 @@ export function brushOf(climate: string, bushes: PlantsDoc['bushes'] = []): Brus
   // (between its leaves a bush is dark: it is less bright than they are; the open, gray ones of dry country least)
   const dry = climate === 'desert' || climate === 'steppe', own = sum.map((v, i) => (v / all) * (dry ? [0.96, 0.88, 0.90][i] : 0.72)), open = ['desert', 'steppe', 'mediterranean', 'tropic'].includes(climate);
   if (!open) return { square, broad, colour: colour.map((v, i) => (v + own[i]) / 2) as unknown as Brush['colour'], cover };
-  const size = Math.min(1.1, Math.max(0.42, (wide / all) * (dry ? 1.10 : 1.35))), full = Math.min(0.28, Math.max(0.14, much));
+  const size = Math.min(1.1, Math.max(0.42, (wide / all) * 1.35)), full = Math.min(0.28, Math.max(0.14, much));
   return { square: size * Math.sqrt(2.6 / full), broad: size, colour: own as unknown as Brush['colour'], cover: full };
 }
 

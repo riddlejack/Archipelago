@@ -175,6 +175,7 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
                     wide = max(wide, min(2 * min(-v.min(), v.max(), 45) - 1, 3 * L))
             while wide > 2.6 and any(t is not None and len(t.query(f.geom.buffer(wide / 2, cap_style="flat"), predicate="intersects")) for t in (roads, shut)):
                 wide = max(2.6, wide * 0.8)  # but not over a street, nor into a house
+            wide = _even(w, p, wide)
         s = np.linspace(0, L, max(3, int(L / 0.25)))
         at = np.array([f.geom.interpolate(x).coords[0][:2] for x in s])
         d = np.gradient(at, axis=0)
@@ -196,6 +197,20 @@ def things(w) -> list[tuple[shapely.Polygon, dict]]:
             low = [_was(w, *(at + n * (wide / 2 + .1) * o).T) for o in (-1, 1)]
             out.append((shapely.Polygon(shape.exterior), dict(run=(at, n, y), wide=wide, low=low, class_="steps", height=None, min_height=0.0, name=f.name, tags={})))
     return out
+
+
+def _even(w, p: np.ndarray, wide: float) -> float:
+    """How broad a straight flight can be of which only the middle is known. A flight that fills a slope finds the slope alike all across it.
+    A stair down a cliff beside a terrace of 90 m (Quebec's Governors' Walk) is no stair of 90 m: at its sides the ground lies meters off, and its steps hung in the air."""
+    at = p[0] + (p[-1] - p[0]) * np.linspace(.05, .95, 9)[:, None]
+    d = (p[-1] - p[0]) / max(math.dist(p[0], p[-1]), 1e-6)
+    y = _was(w, *at.T)
+    while wide > 2.6:
+        side = [_was(w, *(at + np.array([-d[1], d[0]]) * wide * o).T) - y for o in (-.45, -.25, .25, .45)]
+        if np.abs(side).max() < .6 + .15 * abs(float(y[-1] - y[0])):
+            break
+        wide = max(2.6, wide * .8)
+    return wide
 
 
 def _was(w, x: np.ndarray, z: np.ndarray) -> np.ndarray:
