@@ -469,14 +469,17 @@ def beds(lo, hi, course):
     return [(int(q), float(bed(q, course)), float(bed(q + 1, course))) for q in k if bed(q + 1, course) > lo and bed(q, course) < hi]
 
 
-def butts(k, course, normal, near, way, lo, hi):
-    """The upright joints of smooth course k, on a face that looks along `normal`: how far from `near` along `way` (both on the plan) each lies, between two distances."""
+def butts(k, course, normal, near, way, lo, hi, rough=False):
+    """The upright joints of course k, on a face that looks along `normal`: how far from `near` along `way` (both on the plan) each lies, between two distances."""
     own = part_of(k * k * .2360679 + k * .5449 + .17)
     n = np.round(np.asarray(normal, float) * 127)  # (as it reaches the page)
     along = np.array([n[1], -n[0]]) / np.hypot(*n)
     mean, at, run = course * (1.5 + 1.2 * own), float(np.dot(near, along)), float(np.dot(way, along))
     e = np.sort([(lo * run + at) / mean + own * 7.3, (hi * run + at) / mean + own * 7.3])
-    return [float(((q - own * 7.3) * mean - at) / run) for q in np.arange(math.ceil(e[0]), math.floor(e[1]) + 1)]
+    q = np.arange(math.ceil(e[0]) - 1, math.floor(e[1]) + 2)
+    if rough:  # (blocks as the quarry sent them, some long and some short)
+        q = q + (part_of(q * q * .381966 + q * .7549 + k * k * .2360679 + k * .3247) - .5) * .56
+    return [float(((x - own * 7.3) * mean - at) / run) for x in q if e[0] <= x <= e[1]]
 
 
 def gate_tower(M, b, s, high, plane, bottom, water, more):
@@ -582,16 +585,20 @@ def gate_tower(M, b, s, high, plane, bottom, water, more):
                 y, z = max(y - at.y, lo), min(z - at.y, hi)
                 if z - y < .25:
                     continue
-                out, slope = .035 + .045 * part_of(k * .618 + a0 * 7.3 + v0 * 3.1), .06
                 p = lambda x, h, o_: at(a0 + u[0] * x + m_[0] * o_, v0 + u[1] * x + m_[1] * o_, h)
-                face = at.d * m_[0] + at.n * m_[1]
-                ring_ = [(0, y), (wide, y), (wide, z), (0, z)]
-                front = [(slope, y + slope), (wide - slope, y + slope), (wide - slope, z - slope), (slope, z - slope)]
-                quad(M, [p(x, h, out) for x, h in front], (face[0], 0, face[1]), BLANK)
-                for i_ in range(4):
-                    j_ = (i_ + 1) % 4
-                    way = (np.array([face[0], 0, face[1]]) + .8 * (np.array([0, -1, 0]), np.array([at.d[0] * u[0] + at.n[0] * u[1], 0, at.d[1] * u[0] + at.n[1] * u[1]]), np.array([0, 1, 0]), -np.array([at.d[0] * u[0] + at.n[0] * u[1], 0, at.d[1] * u[0] + at.n[1] * u[1]]))[i_])
-                    quad(M, [p(*ring_[i_], 0), p(*ring_[j_], 0), p(*front[j_], out), p(*front[i_], out)], tuple(way / np.linalg.norm(way)), BLANK)
+                face, right = at.d * m_[0] + at.n * m_[1], at.d * u[0] + at.n * u[1]
+                ends = sorted(q for q in butts(k, each, face, p(0, 0, 0)[[0, 2]], right, .14, wide - .14, True))
+                for i_, (x0, x1) in enumerate(zip([0, *ends], [*ends, wide])):  # each stone by itself, its edges knocked off unevenly
+                    lot = lambda s: float(part_of(math.sin(k * 12.9898 + i_ * 78.233 + s * 37.719 + a0 * 3.1 + v0 * 1.7) * 43758.5453))
+                    out, in_ = .022 + .045 * lot(0), [.022 + .055 * lot(s) for s in range(1, 9)]
+                    ring_ = [(x0, y), (x1, y), (x1, z), (x0, z)]
+                    front = [(x0 + in_[0], y + in_[1] * .7), (x1 - in_[2], y + in_[3] * .7), (x1 - in_[4], z - in_[5]), (x0 + in_[6], z - in_[7])]
+                    if x1 - x0 < .2:
+                        continue
+                    quad(M, [p(x, h, out) for x, h in front], (face[0], 0, face[1]), BLANK)
+                    for n_, (turn, lift) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+                        m2 = (n_ + 1) % 4
+                        quad(M, [p(*ring_[n_], 0), p(*ring_[m2], 0), p(*front[m2], out), p(*front[n_], out)], (face[0] + turn * right[0], lift, face[1] + turn * right[1]), BLANK)
 
     def whole(g, tie):
         """All three with the wall that ties them, as one outline; the notch at either end stays open."""
