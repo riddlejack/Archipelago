@@ -370,7 +370,8 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   for (const { name, got } of drawing) files[`${name}.webp`] = await got;
   mark('pictures');
 
-  const s = sun(lat, lon, ms), m = moon(lat, lon, ms), T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 };
+  let s = sun(lat, lon, ms);
+  const T = air?.feels ?? 20, fair = kit.sky ?? { rh: 48, low: 14, mid: 6, high: 22, base: 1500 };
   if (kit.doc.plants) files['low.gzb'] = land.low;
   // a canyon or a coast is first seen from where its view is, a town from its street
   const busy = crowds(plot, (await index!).crowds);
@@ -379,6 +380,14 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   // (a pretty lawn above the roofs comes after the town's main street; a bay, a gorge or a viewpoint on the map before it)
   // (and the water a town lies on, seen over its roofs, before them all)
   const best = outlook?.view, first = !!best && (best.name.startsWith('From ') || best.score! >= (outlook!.sea > 0.35 ? 21 : 26)), open_ = best ? [best] : [], views = [...(falling ? [falling] : []), ...(best && lively && !first ? [streets[0], ...open_, ...streets.slice(1)] : [...open_, ...streets])].slice(0, 5);
+  // (and one comes at the hour that lights it: not before its shops are open, nor when the sun stands overhead)
+  if (views[0] && !main) {
+    const worth = (t: number): number => { const q = sun(lat, lon, t); return frame_.light(views[0], q) - 0.012 * Math.max(0, q.alt - 45) - 0.02 * Math.max(0, 24 - q.alt); }, was = ms;
+    let most = worth(was) + 0.12;
+    for (let t = noon - 3.5 * 3.6e6; t <= noon + 5.5 * 3.6e6; t += 1.2e6) if (sun(lat, lon, t).alt > Math.min(16, aim * 0.8) && worth(t) > most && !dark(t)) { most = worth(t); ms = t; }
+    s = sun(lat, lon, ms);
+  }
+  const m = moon(lat, lon, ms);
   mark('views');
   const life = kit.doc.folk && B?.rows ? outdoors(plot, kit.doc.folk as object, built.files['b_rows.gzb'] as Float32Array, B.shop_row, B.shops, land.classes[0], land.low, views) : [];
   if (land.column) files['column.gzb'] = land.column.file;
