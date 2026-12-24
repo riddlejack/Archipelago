@@ -123,6 +123,32 @@ def lay(w) -> None:
         w.note("sea wall", "invented", "", f"{sum(math.hypot(*d) for q in w.data['quays'] for d in np.diff(q, axis=0)):,.0f} m along the mapped shore of the town; its height is an ordinary one")
 
 
+def _yard(w, g, k: np.ndarray, twice) -> np.ndarray:
+    """The yard and the slipway of a harbour are one floor, from wall to wall: seen from above it is pale here and brown there, where boats were painted and nets lay to dry, and that is
+    neither sand nor earth. It is known by the ways that end on it, the sea beside it and the houses behind."""
+    near, sea = w.data["near"], (w.data.get("sea") or {}).get(0)
+    if sea is None or not sea.any() or len(near.get("building", [])) < 40:
+        return k
+    ways = [(f.geom.buffer(3), 1) for f in near.get("segment", []) if f.geom.geom_type == "LineString" and f.props.get("class") in ("service", "pedestrian", "living_street", "residential", "unclassified")]
+    if not ways:
+        return k
+    n = k.shape[0] // g.n
+    share = lambda q: q.reshape(g.n, n, g.n, n).mean((1, 3)) > .5
+    shore = ndimage.distance_transform_edt(~sea) * g.cell < 70
+    wet = (w.data.get("wet") or {}).get(0)
+    land = 1 if wet is None else np.maximum(ndimage.uniform_filter((~wet).astype(np.float32), int(120 / g.cell) | 1), .25)
+    houses = ndimage.maximum_filter(_town(w, g) / land, int(80 / g.cell) | 1) > .22  # (where they stand wide apart, a yard is grass or gravel)
+    even = np.hypot(*np.gradient(ndimage.gaussian_filter(w.ground[0], 1.5 / g.cell), g.cell)) < .58
+    beach = ndimage.binary_dilation(water._strand(w, g), iterations=max(1, round(3 / g.cell)))
+    paved, bare = share(k == surface.PAVING), share(np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL)))
+    floor = shore & houses & even & ~beach & ~sea & (paved | bare)
+    seed = floor & paved & (surface.rasterize(ways, g) > 0)
+    floor = ndimage.binary_opening(floor, iterations=max(1, round(1.5 / g.cell)))
+    floor = ndimage.binary_propagation(seed & floor, mask=floor & (ndimage.distance_transform_edt(~seed) * g.cell < 35)) if (seed & floor).any() else np.zeros_like(floor)
+    floor = ndimage.binary_closing(floor, iterations=max(1, round(2 / g.cell))) & even & ~sea
+    return np.where(twice(floor) & np.isin(k, (surface.SAND, surface.SOIL, surface.GRAVEL)), surface.PAVING, k).astype(k.dtype)
+
+
 def pave(w, r: int, k: np.ndarray) -> np.ndarray:
     """No sand on made ground, and none between the houses of a town but where the map has a beach: what looks like it from above is
     a yard, a ramp for boats or a little square, and has been paved for as long as people have lived there."""
@@ -135,6 +161,8 @@ def pave(w, r: int, k: np.ndarray) -> np.ndarray:
         steep = ndimage.binary_opening(steep, iterations=max(1, round(2 / g.cell)))
         k = np.where(twice(m & ~steep) & (bare | np.isin(k, (surface.BED, surface.ROCK))), surface.PAVING, k)
         k = np.where(twice(m & steep) & bare, surface.ROCK, k).astype(k.dtype)
+    if r == 0:
+        k = _yard(w, g, k, twice)
     houses = [(f.geom, 1) for f in w.data["near"].get("building", []) if f.geom.geom_type in ("Polygon", "MultiPolygon")] if r == 0 else []
     if len(houses) < 40 or not bare.any():
         return k
