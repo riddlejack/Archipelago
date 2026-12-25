@@ -60,12 +60,13 @@ export async function search(places: Place[], o: Outline, hands: Hands, lens?: n
   }
   const again = (l: Settled[]): Rough[] => l.map((f) => ({ g: f.g, x: mercX(f.lon), y: mercY(f.lat), bearing: f.bearing, focal: f.focal, score: f.score }));
   // (and some from afar: how good a fit is tells only beside others elsewhere)
-  const best = few(rough, 500, 2, 100 * wide), at = (r: Rough): { lat: number; lon: number } => ({ lat: latOf(r.y), lon: lonOf(r.x) }), top = rough.length ? at(rough[0]) : { lat: 0, lon: 0 };
+  const best = few(rough, 500, 2, 50 + 12 * places.length), at = (r: Rough): { lat: number; lon: number } => ({ lat: latOf(r.y), lon: lonOf(r.x) }), top = rough.length ? at(rough[0]) : { lat: 0, lon: 0 };
   for (const r of few(rough.filter((r) => apart(at(r), top) > 3000), 1000, 1, 16)) if (!best.includes(r)) best.push(r);
   const quick = nests(await hands.settle(best, 160, 'quick', lens), 600);
   step(0.85);
-  const last = quick.slice(0, 10), away = quick.filter((f) => apart(f, quick[0]) > 2500); // (there must be somebody to be ahead of)
-  for (const f of away.slice(0, 4)) if (!last.includes(f)) last.push(f);
+  // the finest look costs most: at the first three and three from afar (there must be somebody to be ahead of), and at others only while they are not far behind
+  const near = (f: Settled): boolean => f.score > quick[0].score - 12, away = quick.filter((f) => apart(f, quick[0]) > 2500);
+  const last = [...new Set([...quick.slice(0, 3), ...away.slice(0, 3), ...quick.slice(3, 10).filter(near), ...away.slice(3, 5).filter(near)])];
   const fine = nests(await hands.settle(again(last), 160, 'fine', lens), 600);
   step(1);
   return judge(fine, o, places);
@@ -73,7 +74,7 @@ export async function search(places: Place[], o: Outline, hands: Hands, lens?: n
 
 /** What may be said of it. How far the first is ahead counts beside how well it fits: where even the best leaves much over, the next one falls behind by more without
  *  meaning it. In the tries (48 mountain photos of known spots with the lens unknown, half of them again in wrong
- *  valleys only) no wrong spot was ahead by more than 8, or by more than 0.15 of its own misfit; with the lens given two of thirty were, one of them a poor fit. */
+ *  valleys only) no wrong spot was ahead by more than 8, or by more than 0.15 of its own misfit, except where the fit was poor; with the lens given one of thirty was. */
 export function judge(fits: Settled[], o: Outline, places: Place[]): Found {
   const most = Math.max(...places.map((p) => p.chance ?? 1)), before = places.map((p) => Math.max(-3, Math.log(Math.max(1e-9, p.chance ?? 1) / most)));
   const spots = fits.map((f): Spot => ({ lat: f.lat, lon: f.lon, error: Math.round(Math.max(120, Math.min(8000, 0.1 * f.far))), bearing: (f.bearing * 180) / Math.PI, across: (2 * Math.atan(1 / f.focal) * 180) / Math.PI, miss: f.miss / o.px, score: f.score + before[f.g], place: f.g, fit: f })).sort((a, b) => b.score - a.score);
