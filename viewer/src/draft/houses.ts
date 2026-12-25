@@ -816,6 +816,8 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
     // (a small canopy stands as high as a car needs: what is told of it is often the height of the house beside it)
     if (l.open) eave = Math.min(l.told || 4.2, l.area < 160 ? 4.8 : l.area < 700 ? 6.6 : 14) - 0.35;
     if (roof === 'flat') eave -= l.told && l.told > 6 && l.far < 2 ? 0.45 : 0;
+    // (a house on a slope is dug in on one side, but not up to its eaves: a door's height of it stands out of the ground there. Huts at Wengen lay in humps of earth)
+    if (!l.open && !l.part && !l.step && l.from < 1 && l.far < 2 && l.area > 12) eave += Math.min(3, Math.max(0, Math.max(...g) + (l.told ? 2.1 : 2.4) - ground - eave));
     // the roof's own numbers, from a kit house that has such a roof
     if ((roof === 'flat') !== (k.roof === 'flat')) {
       const pool = roof === 'flat' ? by.flat : by.sloped, r = pool.length ? pool.reduce((a, b) => (Math.abs(b.area - l.area) + (b.family === k.family ? 0 : 300) + (b.use === 'church' || b.use === 'civic' ? 900 : 0) < Math.abs(a.area - l.area) + (a.family === k.family ? 0 : 300) + (a.use === 'church' || a.use === 'civic' ? 900 : 0) ? b : a)) : null;
@@ -832,7 +834,7 @@ export async function houses(plot: Plot, laid?: Promise<void>): Promise<Part & {
       for (const q of [0, 1, 2]) { f[8 + q] = a[8 + q]; f[12 + q] = b[12 + q]; f[16 + q] = d[16 + q]; }
       f[19] = d[19]; f[20] = Math.min(f[20] * (0.9 + 0.22 * roll(l.seed, 56)), 0.8 * k.bay); f[21] *= 0.93 + 0.13 * roll(l.seed, 57);
       // (and some lost their mouldings when they were done up)
-      if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
+      if (f[3] === RENDER && f[27] && !/^(FR|MC)$/.test(kit.cc) && l.area < 500 && roll(l.seed, 58) < 0.2) { f[27] = 0; f[29] = 0; }
     }
     if (k.use === 'tower' && f[3] === (GLAZED.test(k.family) ? 23 : f[3]) && roll(l.seed, 23) < 0.7) { const pot = GLAZED.test(k.family) ? PANES : STONES, c1 = pot[Math.floor(roll(l.seed, 24) * pot.length)]; for (const q of [0, 1, 2]) f[q] = c1[q]; }
     if (PAINTED.has(f[3]) && k.use !== 'tower' && k.use !== 'church' && k.use !== 'mosque' && !ONE_HUE.test(k.family) && roll(l.seed, 25) < paint.weight) { const c1 = paint.pick(roll(l.seed, 26)); if (c1) for (const q of [0, 1, 2]) f[q] = c1[q]; }
