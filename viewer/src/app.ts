@@ -895,10 +895,13 @@ export class App {
   /** three.js counts the browser's frames, and draws what goes into a picture (the world itself, light, blur) once in each. Two pictures drawn within one, as
    *  whoever times them does, were both the first: the second cost next to nothing. */
   private another(): void {
-    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; update(): void } } })._nodes?.nodeFrame;
+    const f = (this.renderer as unknown as { _nodes?: { nodeFrame?: { frameId: number; time: number; update(): void } } })._nodes?.nodeFrame;
     if (f?.frameId === this.ticked) f.update();
     this.ticked = f?.frameId ?? -1;
+    // a fine picture is many laid over one another. On a slow machine seconds pass from one to the next, and a bush in the wind was half there in all of them
+    if (f && this.posing) f.time = this.stood ??= f.time; else this.stood = null;
   }
+  private stood: number | null = null;
   private ticked = -1;
   /** One picture, which a world that nobody sees yet draws in spells (breath.ts). */
   private *frame(): Generator<void, void> {

@@ -300,6 +300,8 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
                 if (rock := fins.stand(scans[0], covers[0], w.grids[0].cell)) is not None:
                     fins.raise_(scans[0], rock)
                     w.data["fins"] = rock
+                    if leaves[0] is not None:
+                        leaves[0].top[rock], leaves[0].cover[rock] = 0, 0
                     w.note("towers and fins of rock", "surveyed", f"USGS LiDAR {survey.name}", f"{rock.sum() * w.grids[0].cell ** 2:,.0f} square metres that the survey's keepers had filed with the trees")
                 break
         except net.Unavailable as e:
@@ -330,6 +332,19 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4) if r else np.ones_like(G[r])
             G[r] = (G[r] + off if r == 0 else G[r]) * (1 - m) + s.ground * m
         log(f"LiDAR {survey.name}: {len(P):,} points near, {len(Q):,} middle")
+        try:
+            up = fins.farther(broad, fr, wide, G[4], None if covers[1] is None else covers[1][under].repeat(4, 0).repeat(4, 1), log)
+        except net.Unavailable:
+            up = None
+        if up is not None:
+            up, w.data["fins_wide"] = up
+            G[4] = G[4] + up
+            up = up.reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32)
+            G[1][under] += up
+            scans[1].ground[under] += up
+            scans[1].surface = np.maximum(scans[1].surface, scans[1].ground)
+            if leaves[1] is not None:
+                leaves[1].top[under][up > 2], leaves[1].cover[under][up > 2] = 0, 0  # (the map of leaf heights took them for trees too)
 
     # seat each ring's rim on the next ring out, so there is no step between them
     for r in reversed(range(len(w.grids) - 1)):

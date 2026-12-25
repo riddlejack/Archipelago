@@ -209,8 +209,8 @@ export class Trees {
     const m = (((month - 1) % 12) + 12) % 12, day = m * 30.42;
     const open = this.packs.map((p) => flowers(p.doc, 1 + m, doc.anchor.lat));
     this.packs.forEach((p, i) => (kinds[BANK + i] = kindOf(p.doc, i, open[i])));
-    const s = season(doc.anchor.lat, doc.anchor.elevation, day);
-    this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day));
+    const s = season(doc.anchor.lat, doc.anchor.elevation, day, doc.anchor.lon);
+    this.when = Array.from({ length: 200 }, (_, i) => season(doc.anchor.lat, doc.anchor.elevation + (i - 100) * 40, day, doc.anchor.lon));
     this.sorts = s.bare > 0.5 ? kinds.map((sp) => (sp.turns && (!sp.bloom || this.packs[sp.id - BANK]?.doc.fruit) ? { ...bared(sp), bloom: undefined } : sp)) : kinds;
     this.sorts = this.sorts.map((sp) => (sp.id < BANK && flowering(sp.id, doc.anchor.lat, doc.anchor.elevation, day)) || sp); // those of the library carry their own flowers
     const near = (x: number) => Math.round(x * 20);

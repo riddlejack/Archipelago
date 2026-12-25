@@ -23,7 +23,7 @@ def _scan():
     top[shed] = ground[120, 150] + 5
     hit[fin | shed] = False
     hit[pine] = np.random.default_rng(1).random(pine.sum()) < .3
-    s = SimpleNamespace(ground=ground, surface=top, measured=ndimage.binary_dilation(hit, iterations=2), veg=np.where(fin | pine, .8, 0), roof=np.zeros((N, N)))
+    s = SimpleNamespace(ground=ground, surface=top, measured=ndimage.binary_dilation(hit, iterations=2), veg=np.where(fin | pine, .8, 0), roof=np.zeros((N, N)), low=np.where(fin | shed, top - .5, ground))
     return s, fin, pine, shed
 
 
@@ -51,3 +51,18 @@ def test_a_tower_built_after_the_satellite_passed_is_no_rock():
     cover[:] = 60
     cover[:40, 160:] = 50  # a lodge by the rocks
     assert fins.stand(s, cover, 1.0)[fin].mean() > .95
+
+
+def test_a_blade_between_ground_that_was_seen_is_rock_by_its_lowest_returns():
+    """Two cells thick, it lies wholly within the seam round ground that the laser saw; only that nothing came back from its foot tells."""
+    r, c = np.mgrid[:N, :N]
+    blade = (np.abs(c - 60) < 1) & (r > 20) & (r < 180) | (np.abs(c - 100) < 1.5) & (r > 20) & (r < 180)
+    pines = (r % 20 < 3) & (c % 20 < 3) & (c > 120)
+    ground = np.zeros((N, N), np.float32)
+    top = np.where(blade, 20 + np.random.default_rng(1).normal(0, 2, (N, N)), np.where(pines, 9, 0)).astype(np.float32)
+    s = SimpleNamespace(ground=ground, surface=top, measured=np.ones((N, N), bool), veg=ground, roof=ground, low=np.where(blade, top - .5, ground))
+    cover = np.full((N, N), 60, np.uint8)
+    m = fins.stand(s, cover, 2.0)
+    assert m[blade].all() and not m[pines].any()
+    s.low = None
+    assert fins.stand(s, cover, 2.0) is None

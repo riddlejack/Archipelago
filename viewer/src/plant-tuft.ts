@@ -136,7 +136,7 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     const full = A.y.mul(mix(patchy, float(1), even)).mul(lush.mul(0.5).add(1)).mul(bare.mul(-0.45).add(1)).toVar();
     // (in dry country they stand where one stood before and held the soil: in drifts some paces wide, with bare ground of the same width between)
     const drift = smoothstep(0.49, 0.60, n2.r.mul(0.65).add(n1.r.mul(0.35))).toVar();
-    const tuft = max(step(h.z, full.mul(mix(float(0.36), float(2.3), drift))), young.mul(mix(float(0.07), float(0.85), drift))).mul(mix(float(0.7), float(1.2), h.x));
+    const tuft = max(step(h.z, full.mul(mix(float(0.15), float(2.7), drift))), young.mul(mix(float(0.03), float(0.95), drift))).mul(mix(float(0.55), float(1.35), h.x));
     const close = mix(float(1.15), float(1.0), smoothstep(0.1, 0.6, A.w)).mul(ring.cards > 1 ? 1 : 1.2).mul(mown.mul(0.8).add(1)).div(D.w.max(0.04)).div(wide.mul(max(wide.div(ring.stretch), 0.24))).div(ring.per);
     const dens = mix(full, tuft, smoothstep(0.35, 0.75, A.w)).mul(close).mul(site.free).mul(smoothstep(0.35, 0.62, up.y)).mul(step(0.05, site.water)).mul(step(0, D.x));
     const seen = high.mul(S.px).div(dist).toVar(), keep = dens.mul(share(ring, dist)).mul(smoothstep(1.2, 4, seen));
@@ -183,8 +183,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     vUV.assign(vec4(select(r.x.greaterThan(0.5), across, across.negate()).add(0.5), t, picture, seen));
     vSide.assign(side.mul(select(r.x.greaterThan(0.5), float(1), float(-1))));
     vAlong.assign(along);
-    // (deep in a closed sward it is dark)
-    vUp.assign(vec4(up, full.min(1)));
+    // (deep in a closed sward it is dark, and at the foot of a tussock that stands alone in dry country)
+    vUp.assign(vec4(up, max(full, A.w.mul(C.z).mul(1.4).min(0.8)).min(1)));
     return select(shown.lessThan(0.004), vec3(root.x, root.y.sub(3), root.z), root.add(P));
   })();
 
@@ -212,7 +212,8 @@ export function tuftMaterial(ring: typeof TUFTS[number], S: Shared, sheet: TuftS
     pNor.assign(lit.normal);
     // thinner than a pixel it is as faint as it is thin: some frames draw it and some do not (pick.ts)
     const edge = chance.on ? mix(float(0.5), dice(5).mul(0.9).add(0.05), smoothstep(700, 260, vUV.w)) : clamp(vUV.w.div(900), 0.18, 0.5);
-    return vec4(pCol, step(edge, a.a));
+    // (a small tuft far off is still a tuft: its foot, where all its blades meet, lets no ground through)
+    return vec4(pCol, step(edge, a.a.mul(oneMinus(uv.y).mul(smoothstep(170, 40, vUV.w)).mul(1.1).add(1))));
   })();
   m.alphaTest = 0.5;
   m.userData.tufts = sheet; // for take.ts

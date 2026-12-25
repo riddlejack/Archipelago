@@ -64,7 +64,7 @@ def dusk(w, cloud) -> datetime | None:
     noon = max((w.when + timedelta(minutes=20 * k) for k in range(-36, 37)), key=lambda t: geo.sun(w.frame.lat, w.frame.lon, t)[0])
     for k in range(6, 145):
         t = noon + timedelta(minutes=5 * k)
-        if geo.sun(w.frame.lat, w.frame.lon, t)[0] < -4.5:
+        if geo.sun(w.frame.lat, w.frame.lon, t)[0] < -6:
             return t if cloud(t) < .7 else None
     return None
 
