@@ -707,10 +707,14 @@ function draw(g: G, cell: number, r: () => number, shelf: SheetAsk['shelf']): vo
         for (let i = 0; i < 5; i++) { g.fillStyle = grey(v * (0.8 + r() * 0.4), 0.03); g.beginPath(); g.ellipse(x + (r() - 0.5) * 11, y - r() * 9, 3.1, 5.4, (r() - 0.5), 0, 7); g.fill(); }
       }
       break;
-    case CANE: // bamboo: leaves like blades in fans of three to five at the end of thin twigs
-      for (const [x, y, a, L] of [[0, 0, 0.05, 130], [0, -20, -0.8, 92], [0, -34, 0.85, 92], [4, -90, -0.6, 70], [5, -100, 0.7, 66]] as [number, number, number, number][]) {
-        const [ex, ey] = twig(x, y, a, L, 2.4, 112);
-        for (let k = 0; k < 6; k++) { const b = a + (k - 2.5) * 0.42 + (r() - 0.5) * 0.25, l = 66 + r() * 38; over(ex + Math.sin(b) * l * 0.5, ey - Math.cos(b) * l * 0.5 + 5, 24, 0.3); leaf(ex, ey, b, l, 6.5 + r() * 2, 80 + r() * 90, (r() - 0.5) * 0.08, 0.35, 1.2); }
+    case CANE: // bamboo: one hair-thin twig and its leaves, by turns to one side and the other, each a drooping strap on a short stalk that points on along the twig
+      for (const [x, y, a, L, n] of [[0, 0, 0.10, 196, 11], [3, -58, -0.55, 96, 5], [8, -84, 0.62, 92, 5]] as [number, number, number, number, number][]) {
+        twig(x, y, a, L, 2.2, 112);
+        for (let k = 0; k < n; k++) {
+          const t = 0.14 + 0.86 * ((k + 0.6) / n), last = k === n - 1, s = k & 1 ? 1 : -1, b = last ? a : a + s * (0.36 + r() * 0.42), l = (last ? 60 : 66) + r() * 32, px = x + Math.sin(a * (0.5 + t / 2)) * L * t, py = y - Math.cos(a * (0.5 + t / 2)) * L * t;
+          over(px + Math.sin(b) * l * 0.4, py - Math.cos(b) * l * 0.4 + 4, 20, 0.28);
+          leaf(px, py, b, l, 7.0 + r() * 2.2, 78 + r() * 92, (r() - 0.5) * 0.08, 0.30, 1.2);
+        }
       }
       break;
     case ARROW: { // balsamroot: a long-stalked arrowhead, felted, with a pale rib

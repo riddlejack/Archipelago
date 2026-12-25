@@ -256,7 +256,7 @@ export class Plants {
       p.planted = row === 8 ? all : Float32Array.from({ length: (all.length / row) * 8 }, (_, i) => (i % 8 < row ? all[(i >> 3) * row + (i % 8)] : -1e9));
       const vine = d.garden.kinds.findIndex((k) => k.form === 'vine' || k.form === 'stock'), eyes = (doc.views ?? []).filter((v) => v.y < p.ground.height(v.x, v.z) + 4);
       for (let q = 0; q < p.planted.length; q += 8) {
-        if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 2.2)) continue; // (one stands between the rows to look, and not in the leaves)
+        if (p.planted[q] === vine && eyes.some((v) => Math.hypot(v.x - p.planted[q + 1], v.z - p.planted[q + 2]) < 4.5)) continue; // (one stands between the rows to look, and not up to the chin in leaves)
         const key = named(Math.floor((p.planted[q + 1] - p.ground.x0) / PLOT), Math.floor((p.planted[q + 2] - p.ground.z0) / PLOT)), l = p.beds.get(key);
         if (l) l.push(q); else p.beds.set(key, [q]);
       }
@@ -278,6 +278,9 @@ export class Plants {
     const twigs = (b: { form: string; brush?: BrushDoc }) => (b.brush && b.form !== 'saltbush' && b.form !== 'bracken' ? { doc: b.brush, cells: this.cells.get(b.brush.file)! } : undefined);
     for (const [i, b] of d.bushes.entries()) { yield* this.kind(b.form, 31 + i * 17, b.leaf, b.bloom, { per: b.per, h: b.h, wide: b.wide, latin: b.latin, wet: b.wet, fed: b.fed, salt: b.salt, drift: b.salt ? 0.75 : 0, slope: b.slope, reach: b.form === 'twigs' || b.form === 'stems' || b.form === 'broad' ? 90 : b.form === 'great' ? 160 : b.h[1] > 3 ? 520 : b.h[1] > 0.6 ? 360 : 220, clear: b.form === 'twigs' || b.form === 'stems' ? 0.6 : undefined }, undefined, twigs(b)); yield; }
     for (const [i, f] of d.flowers.entries()) { const closed = f.form === 'lupine' && Math.max(...Object.values(f.per)) >= 0.3; yield* this.kind(f.form, 91 + i * 13, f.colour, null, { per: f.per, h: f.h, drift: 1, reach: closed ? 150 : f.form === 'thistle' ? 50 : Math.min(70, Math.max(32, f.h[1] * 75)), clear: 0.9, closed }, { ...(f as Bloom), closed }); yield; }
+    // For each plant of a meadow in flower several stand in leaf only: a tenth or more of what covers it is no grass at all
+    const leafy = [GRASS, 2, SCRUB].map((c) => [c, Math.min(0.9, 2.2 * d.flowers.reduce((s, f) => s + (['cotton', 'mossy'].includes(f.form) ? 0 : f.per[c] ?? 0), 0))] as const).filter(([c, v]) => v > 0.05 && d.sward[c][0] > 0.09);
+    if (leafy.length && d.straw < 0.5) yield* this.kind('herb', 23, [0.052, 0.098, 0.024], null, { per: Object.fromEntries(leafy), h: [0.12, 0.30], drift: 0.6, reach: 26, clear: 0.3 });
     if (d.edge) {
       const all = (v: number) => Object.fromEntries([GRASS, 0, 2, 6, 10].map((c) => [c, v]));
       // stones keep both to a few: they root where silt has settled
@@ -292,7 +295,7 @@ export class Plants {
     yield;
     if (d.garden?.kinds.some((b) => !(b as { box?: unknown }).box)) yield* this.kind('chips', 18, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.9, 1.15], reach: 26, slope: 60, clear: 0 });
     if (d.bushes.some((b) => DRY.includes(b.form))) yield* this.kind('duff', 16, [1, 1, 1], null, { per: { 14: 1e-9 }, h: [0.75, 1.35], reach: 15, slope: 44, clear: 0.4 });
-    yield* this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 * Math.max(0, (d.young ?? 1) - 0.25) / 0.75 }, h: [0.6, 2.6], reach: 120 });
+    yield* this.kind('sapling', 14, leaf, null, { per: { [FOREST]: 0.035 * Math.max(0, (d.young ?? 1) - 0.25) / 0.75 }, h: [0.6, 2.6], reach: 120, box: [(d.fallen?.lobed ?? [0.5, 0]).reduce((s, v) => s + v, 0)] });
     yield;
     this.byHand = (d.set?.at ?? []).map(([k, ...at]) => [k + this.kinds.length, ...at]);
     for (const [i, b] of (d.set?.kinds ?? []).entries()) yield* this.kind(b.form, 311 + i * 23, b.colour ?? b.leaf, b.bloom ?? null, { per: {}, h: b.h, latin: b.latin, wide: b.colour ? undefined : b.wide, slope: 70, reach: b.form === 'jam' ? 420 : b.form === 'driftwood' ? 200 : 90, clear: 0 }, b.colour ? (b as Bloom) : undefined, twigs(b), true);
@@ -463,7 +466,7 @@ export class Plants {
         if (h > most * (BULKY.includes(K.form) ? 1.3 : 2.4)) return;
         h = Math.min(h, most);
       }
-      out[k].push(x, y + (K.form === 'litter' ? 0.035 : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
+      out[k].push(x, y + (K.form === 'litter' ? 0.035 : K.bush && h > 0.35 ? -Math.min(0.10, 0.07 * h) : -0.02 * h), z, h, spin, by, 0.86 + r() * 0.28, w, g.height(x + 0.5, z) - g.height(x - 0.5, z), g.height(x, z + 0.5) - g.height(x, z - 0.5));
       // what it has dropped lies under it, and trails off to the side that the wind blows to
       const lost = this.kinds.findIndex((q) => q.form === 'duff');
       if (lost < 0 || !K.bush || !K.dry || h < 0.3 || gale > 0.12 || [GRASS, FOREST].includes(c)) return;
