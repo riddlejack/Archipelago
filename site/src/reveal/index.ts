@@ -491,6 +491,7 @@ export class Reveal {
   // -------------------------------------------------------------- the slider
 
   private fits(): void {
+    if (this.seeking === 'now') { this.gliding++; this.hand.abort(); }
     this.lined = true;
     this.does('slide');
     this.range.focus({ preventScroll: true });
