@@ -163,3 +163,9 @@ def end(j, M, A, m, s, look, door: bool, upto: float | None = None) -> None:
             if all(abs(x - q[1]) > w / 2 + (q[2] if q[0] == "rose" else q[2] / 2) for q in holes if q[0] != "eye") and free(x, w, 0):
                 p = W.P(0, 0, 0)
                 o.buttress(M, (p[0], p[2]), s.d, x, w, w * (1.4 if i < 2 else 1.0), j.base - .4, g + (H if i < 2 else slope(x) - 1.2), pin=max(H * .25, 2.0) if look.pins and i < 2 else 0)
+
+
+def plain(j, M, A, m, s, look, door: bool) -> None:
+    """The front of a round-arched or classical church that somebody drew in parts."""
+    from . import churches
+    churches.facade(j, M, A, m, s, look, np.random.default_rng(j.tags.get("seed") or 1), [t for t in A if t.role == "tower"])

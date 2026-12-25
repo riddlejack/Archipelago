@@ -89,7 +89,8 @@ def plan(j, look, rng) -> list[Mass]:
     is_apse = [g is not None and angled(g) and g.bounds[3] - g.bounds[1] > 0.3 * w for g in ends]
     is_tower = [g is not None and not a and square(g) and g.bounds[3] - g.bounds[1] < 0.72 * w for g, a in zip(ends, is_apse)]
     west = 0 if P(1, 0)[0] > 0 else 1  # which end looks west
-    front = 1 if is_apse[0] and not is_apse[1] else 0 if is_apse[1] and not is_apse[0] else 0 if is_tower[0] and not is_tower[1] else 1 if is_tower[1] and not is_tower[0] else None
+    sure = j.tags.get("sure") and j.tags.get("faces")  # (an old church says so only when it is certain)
+    front = None if sure else 1 if is_apse[0] and not is_apse[1] else 0 if is_apse[1] and not is_apse[0] else 0 if is_tower[0] and not is_tower[1] else 1 if is_tower[1] and not is_tower[0] else None
     if front is None and (way := j.tags.get("faces")):  # (landmarks.faces: the square or the street it turns to)
         front = int(way[0] * c + way[1] * s > 0)
     if front is None:  # a new-world church turns to its street, an old one to the west
@@ -440,12 +441,14 @@ def _supply(j, A, look, rng):
     if towers:
         t = max(towers, key=lambda m: m.peak).poly.centroid
         k = float((np.array([t.x, t.y]) - c) @ d)
-        d = d if k > -0.12 * L else -d
+        d = d if k > -0.27 * L else -d  # (one over the crossing says nothing)
     apse = [m for m in A if m.role in ("body", "drum") and ms.compact(m.poly) > 0.5 and len(m.poly.exterior.coords) > 7 and m.poly.area < 0.25 * j.poly.area]
     if apse and not towers:
         e = apse[0].poly.centroid
         k = float((np.array([e.x, e.y]) - c) @ d)
         d = -d if k > 0.25 * L else d
+    if way := j.tags.get("faces"):
+        d = d if way[0] * d[0] + way[1] * d[1] > 0 else -d
     if len(towers) > 1:  # a pair of them flanks the front, on a long side too, where that looks on the square (Sant'Agnese on Piazza Navona)
         free = [t for t in towers if not any(m.role == "drum" and m.poly.contains(t.poly.centroid) for m in A)]  # (a dome's lantern is drawn as one too)
         most = max(towers, key=lambda t: t.poly.area)
@@ -523,7 +526,7 @@ def dress(j, M, A, look, rng):
     naves = sorted((m for m in A if m.role in ("nave", "body")), key=lambda m: -m.poly.area)
     done_front = False
     towers = [m for m in A if m.role == "tower"]
-    chosen = westfront.choose(j, A, E, front) if near and look.arch == 3 and not look.portico else None
+    chosen = westfront.choose(j, A, E, front) if near and not (look.portico and not j.tags.get("parts")) and not any(m.tags.get("between") for m in A) else None
     for m in A:
         if m.role in ("pole",):
             c = m.poly.centroid
@@ -578,7 +581,7 @@ def dress(j, M, A, look, rng):
         for s in S:
             if chosen == (id(m), s.i):
                 done_front = True
-                westfront.end(j, M, A, m, replace(s, low=ground), look, True)
+                (westfront.end if look.arch == 3 else westfront.plain)(j, M, A, m, replace(s, low=ground), look, True)
                 continue
             if s.party or s.L < 0.9 or s.eave - s.low < 1.2:
                 continue

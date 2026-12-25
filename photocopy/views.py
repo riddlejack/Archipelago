@@ -837,9 +837,10 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
         way = np.average([[q.x - c[0], q.y - c[1]] for q, _ in tall], axis=0, weights=[a for _, a in tall])
         if (r := float(np.hypot(*way))) > .2 * long:
             return way / r
-    if w.place.get("cc") in landmarks.OLD_WORLD:
+    way = landmarks.faces(w, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area))
+    if way is None and w.place.get("cc") in landmarks.OLD_WORLD:
         return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
-    way = landmarks.faces(w, max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area))  # elsewhere it turns to its square or its street, with one end or the other (Savannah's were met at the bare side)
+    # elsewhere it turns to its square or its street, with one end or the other (Savannah's were met at the bare side)
     return np.zeros(2) if way is None else np.array(way)
 
 
