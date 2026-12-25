@@ -1350,7 +1350,7 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
       });
     });
     // towers over 75 metres put on lights after dark (skylights.ts); a church's tower has none of that
-    If(lamps.greaterThan(0.02).and(kind.lessThan(0.5)).and(f8.y.sub(f8.x).greaterThan(75)).and(abs(n.y).lessThan(0.4)).and(rec(3).w.lessThan(2.5)), () => {
+    If(dark.greaterThan(0.05).and(kind.lessThan(0.5)).and(f8.y.sub(f8.x).greaterThan(75)).and(abs(n.y).lessThan(0.4)).and(rec(3).w.lessThan(2.5)), () => {
       emit.addAssign(dressed(u, rowAt(rowId, 0).y, p.y.sub(f8.x), f8.y.sub(f8.x), seed, du, dv).mul(lamps));
     });
     pN.assign(N0);
