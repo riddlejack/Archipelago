@@ -1,0 +1,480 @@
+[
+ {
+  "name": "reine",
+  "query": "",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 41.9,
+  "there": 95,
+  "steps": "papers 2.2, card 2.6, . layers 6.0, . afar 6.0, . rings 6.3, . mean 6.9, ground 7.0, water 10.6, houses 16.1, . views 16.5, plants 19.4, rocks 20.0, life 20.3, streets 24.1, trimmings 24.1, things 24.2, . settled 24.3, . light 25.5, sky 25.6, ready 25.6, . small 17 frames 13274, sent 10923, waited 9726, 24 uses 1286 and the card 19573 83.9, . fitted 85.4, . full 3 frames 181, sent 0, waited 653, 1 uses 55 and the card 334 86.6, whole 86.6",
+  "stops": [
+   [
+    1180,
+    820
+   ],
+   [
+    2974,
+    308
+   ],
+   [
+    3282,
+    553
+   ],
+   [
+    3874,
+    500
+   ],
+   [
+    4374,
+    443
+   ],
+   [
+    7443,
+    358
+   ],
+   [
+    11854,
+    3995,
+    "writeTexture 22 491",
+    "createRenderPipeline 5 25"
+   ],
+   [
+    16027,
+    441
+   ],
+   [
+    16993,
+    681
+   ],
+   [
+    18781,
+    407
+   ],
+   [
+    19813,
+    353
+   ],
+   [
+    20875,
+    420
+   ],
+   [
+    21295,
+    795
+   ],
+   [
+    23509,
+    265
+   ],
+   [
+    25527,
+    8186,
+    "writeTexture 86 3946",
+    "createShaderModule 90 189"
+   ],
+   [
+    33713,
+    3984,
+    "submit 192 290",
+    "writeTexture 20 166"
+   ],
+   [
+    37696,
+    2344,
+    "writeTexture 34 239",
+    "submit 191 65"
+   ],
+   [
+    40040,
+    2494,
+    "writeTexture 2 136",
+    "submit 179 64"
+   ],
+   [
+    42534,
+    2875,
+    "writeTexture 37 341",
+    "submit 372 56"
+   ],
+   [
+    45409,
+    927,
+    "writeTexture 10 139",
+    "createPipelineLayout 11 47"
+   ],
+   [
+    46337,
+    503,
+    "writeTexture 9 326"
+   ],
+   [
+    46840,
+    1900,
+    "writeTexture 21 1453",
+    "copyExternalImageToTexture 1 42"
+   ],
+   [
+    48993,
+    699,
+    "copyExternalImageToTexture 1 688"
+   ],
+   [
+    49692,
+    1204,
+    "writeTexture 14 1096",
+    "submit 18 84"
+   ],
+   [
+    51333,
+    880,
+    "copyExternalImageToTexture 2 126",
+    "writeTexture 2 69"
+   ],
+   [
+    52659,
+    279,
+    "writeTexture 13 267"
+   ],
+   [
+    55387,
+    293
+   ],
+   [
+    62669,
+    635,
+    "writeBuffer 170 28",
+    "submit 90 21"
+   ],
+   [
+    86516,
+    268
+   ]
+  ],
+  "made": {
+   "whole": 127,
+   "moving": 2,
+   "frames": 20,
+   "uses": 25,
+   "page": 1341.7000000000698,
+   "card": 19906.399999999994
+  },
+  "card": {
+   "textures": 572,
+   "buffers": 63,
+   "most": 1053,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 1861,
+    "at": 65246,
+    "sure": 3391,
+    "ms": 3401,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 2266,
+    "at": 78484,
+    "sure": 2210,
+    "ms": 2212,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2163,
+    "at": 74841,
+    "sure": 1860,
+    "ms": 1874,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2056,
+    "at": 70035,
+    "sure": 1698,
+    "ms": 1710,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 2115,
+    "at": 72568,
+    "sure": 1188,
+    "ms": 1198,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 2899,
+    "at": 86703,
+    "sure": 1162,
+    "ms": 1175,
+    "what": "renderContext_0:   1024x1024 rgba8unorm (1)"
+   },
+   {
+    "n": 2144,
+    "at": 73787,
+    "sure": 981,
+    "ms": 992,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1601,
+    "at": 62795,
+    "sure": 967,
+    "ms": 983,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 2285,
+    "at": 80757,
+    "sure": 895,
+    "ms": 902,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 812,
+    "at": 41530,
+    "sure": 864,
+    "ms": 3740,
+    "what": "renderContext_11:  output 1458x486 rgba16float (1)"
+   },
+   {
+    "n": 68,
+    "at": 24489,
+    "sure": 798,
+    "ms": 816,
+    "what": "renderContext_0:   256x256 rgba8unorm (1)"
+   },
+   {
+    "n": 2346,
+    "at": 82289,
+    "sure": 792,
+    "ms": 802,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2224,
+    "at": 77522,
+    "sure": 757,
+    "ms": 788,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 20,
+    "at": 13283,
+    "sure": 733,
+    "ms": 769,
+    "what": "renderContext_0:   3456x8192 rgba8unorm (1)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "reine",
+  "query": "",
+  "what": "open",
+  "engine": "chrome",
+  "opened": 22.6,
+  "there": 56.2,
+  "steps": "papers 2.3, card 2.3, . layers 5.5, . afar 5.5, . rings 5.8, . mean 6.2, ground 6.2, water 8.3, houses 9.5, . views 9.8, plants 13.9, rocks 14.1, life 14.3, streets 17.2, trimmings 17.2, things 17.3, . settled 17.4, . light 18.1, sky 18.2, ready 18.2, . small 12 frames 6444, sent 4357, waited 0, 28 uses 1162 and the card 20421 51.8, . fitted 53.7, . full 2 frames 154, sent 0, waited 0, 0 uses 0 and the card 0 53.8, whole 53.8",
+  "stops": [
+   [
+    47,
+    344
+   ],
+   [
+    2784,
+    414
+   ],
+   [
+    8912,
+    476,
+    "writeTexture 22 85"
+   ],
+   [
+    10040,
+    388
+   ],
+   [
+    13069,
+    367
+   ],
+   [
+    13878,
+    328
+   ],
+   [
+    16557,
+    313
+   ],
+   [
+    18092,
+    3055,
+    "writeTexture 91 248",
+    "submit 323 17"
+   ],
+   [
+    21146,
+    567,
+    "writeTexture 15 74"
+   ],
+   [
+    21714,
+    1144,
+    "writeTexture 36 82",
+    "submit 194 24"
+   ],
+   [
+    22858,
+    2668,
+    "writeTexture 35 1572",
+    "submit 197 11"
+   ],
+   [
+    25525,
+    877,
+    "writeTexture 11 196"
+   ],
+   [
+    26402,
+    1597,
+    "writeTexture 31 405",
+    "createBindGroup 470 39"
+   ],
+   [
+    27999,
+    314,
+    "writeTexture 15 282"
+   ],
+   [
+    28314,
+    286,
+    "copyExternalImageToTexture 2 276"
+   ],
+   [
+    28600,
+    752,
+    "copyExternalImageToTexture 2 660",
+    "writeTexture 2 59"
+   ]
+  ],
+  "made": {
+   "whole": 127,
+   "moving": 2,
+   "frames": 14,
+   "uses": 28,
+   "page": 1161.799999999901,
+   "card": 20420.600000000064
+  },
+  "card": {
+   "textures": 495,
+   "buffers": 63,
+   "most": 975,
+   "lost": null,
+   "threw": []
+  },
+  "work": [
+   {
+    "n": 1853,
+    "at": 39121,
+    "sure": 2634,
+    "ms": 2688,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 1914,
+    "at": 44309,
+    "sure": 2048,
+    "ms": 2148,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 1779,
+    "at": 35057,
+    "sure": 1619,
+    "ms": 1634,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1882,
+    "at": 41854,
+    "sure": 1478,
+    "ms": 1492,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1945,
+    "at": 46619,
+    "sure": 1451,
+    "ms": 1466,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1821,
+    "at": 37249,
+    "sure": 934,
+    "ms": 945,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1760,
+    "at": 34096,
+    "sure": 919,
+    "ms": 932,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1901,
+    "at": 43399,
+    "sure": 867,
+    "ms": 880,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1840,
+    "at": 38228,
+    "sure": 849,
+    "ms": 867,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 1977,
+    "at": 48502,
+    "sure": 754,
+    "ms": 779,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 2,
+    "at": 8934,
+    "sure": 658,
+    "ms": 1040,
+    "what": "clear: draw  6912x2560 rgba8unorm (1)"
+   },
+   {
+    "n": 1479,
+    "at": 31113,
+    "sure": 631,
+    "ms": 649,
+    "what": "renderContext_11:  output 1458x486 rgba16float, texture to texture 1458x486 rgba16float, texture to texture 1458x486 depth32float (4)"
+   },
+   {
+    "n": 2064,
+    "at": 50277,
+    "sure": 565,
+    "ms": 586,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   },
+   {
+    "n": 2023,
+    "at": 49591,
+    "sure": 402,
+    "ms": 413,
+    "what": "renderContext_11:  output 288x162 rgba16float, texture to texture 288x162 rgba16float, texture to texture 288x162 depth32float (4)"
+   }
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
