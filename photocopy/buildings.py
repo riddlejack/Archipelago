@@ -1566,7 +1566,18 @@ def _apart(w, raw, marks) -> list[tuple[dict, object, bool]]:
             if near and landmarks.GATE.search(p.get("name") or "") and p.get("subtype") in (None, "civic") and p.get("class") in (None, "civic", "gatehouse", "tower") and any(q.get("roof_shape") in SLOPING for q, _ in sub):
                 own["castle"] = True  # the gate of a town's old wall: slits and small pointed windows, and no pilasters
             clock = lambda q, g: {"what": "civic tower"} if landmarks.clocked(p, q, g, (getattr(w, "place", None) or {}).get("cc") or "") else {}
-            out += [({**q, **own, **clock(q, g)}, g, True) for q, g in sub if g.area > 1.5]
+            # what is drawn one over another counts its heights from one ground: with each on its own the top of Krakow's town hall tower hung a metre over the rest
+            level = {}
+            if any((q.get("min_height") or 0) > 1 for q, _ in sub):
+                from . import skyline
+                foot = [g.buffer(.05) for q, g in sub if g.area > 1.5 and (q.get("min_height") or 0) < 3 and not (q.get("min_floor") or 0)]
+                shaft = poly.difference(shapely.union_all(foot)) if foot else poly  # (of which often nobody drew a part: Prague's town hall)
+                if all(q.get("height") for q, _ in sub):
+                    sub = skyline._upheld([*sub, *([({"height": p.get("height") or 99.0}, shaft)] if shaft.area > .25 * poly.area else [])])[:len(sub)]
+                at = skyline._level(w, poly)
+                p = {**p, "level": at}
+                level = {id(g): {"level": y} for (_, g), y in zip(sub, skyline._levels(w, sub, at))}
+            out += [({**q, **own, **clock(q, g), **level.get(id(g), {})}, g, True) for q, g in sub if g.area > 1.5]
             # somebody drew a skylight or a stair head and no more: what no part covers is still the building
             low = [g.buffer(.05) for q, g in sub if g.area > 1.5 and (q.get("min_height") or 0) < 3 and not (q.get("min_floor") or 0)]
             rest = poly.difference(shapely.union_all(low)) if low else poly
@@ -1952,6 +1963,8 @@ def raise_all(w, log) -> None:
         what = p.get("what")
         if what in ("lighthouse", "castle", "castle tower", "observation") and mean - base > 1.5:
             mean = float(np.quantile(g, 0.8))  # these stand on the top of the rock, on a wall where it falls away
+        if p.get("level") is not None:  # (_apart)
+            mean = p["level"]
         if p.get("thing"):
             if (p.get("min_height") or 0) > 1:  # it stands on something: its height counts from that building's ground
                 on = tree.query_nearest(c, max_distance=4, all_matches=False)

@@ -184,9 +184,10 @@ def test_a_tower_whose_head_alone_is_drawn_in_parts_keeps_its_shaft():
     tower = shapely.box(0, 0, 11, 11)
     head = [({"id": "a", "min_height": 44.0, "height": 60.0, "roof_shape": "hipped"}, tower.buffer(-.7)), ({"id": "b", "min_height": 41.0, "height": 44.0}, tower.buffer(.5))]
     p = {"id": "t", "name": "Radniční věž", "class": "civic", "height": 41.0, "has_parts": True, "parts": head}
-    out = B._apart(NS(data={"scans": [None]}), [(p, tower, True)], {})
+    out = B._apart(NS(data={"scans": [None]}, height=lambda x, z, *a: np.zeros(len(x))), [(p, tower, True)], {})
     shaft, = [q for q, *_ in out if not q.get("part")]
     assert len(out) == 3 and shaft["height"] == 41 and shaft["roof_shape"] == "flat"
+    assert sorted(q["min_height"] for q, *_ in out if q.get("part")) == [41, 44] and len({q["level"] for q, *_ in out}) == 1
 
 
 def test_a_part_without_a_height_is_as_high_as_the_laser_saw_it():
@@ -231,3 +232,13 @@ def test_blocks_of_one_address_down_a_hill_stand_each_on_its_own_ground():
     assert skyline._levels(w, [({"height": 50.0}, a), ({"height": 50.0}, b)], -6.5) == [-1.5, -11.5]
     assert skyline._levels(w, [({"height": 50.0}, a), ({"height": 60.0, "min_height": 50.0}, a.buffer(-3))], -6.5) == [-6.5, -6.5]
     assert skyline._levels(w, [({"height": 50.0}, a), ({"height": 50.0}, shapely.box(30, 0, 60, 14))], -3.0) == [-3.0, -3.0]  # one long house, one floor
+
+
+def test_parts_of_a_low_building_count_their_heights_from_one_ground():
+    w = W()
+    w.data["scans"] = [None, None]
+    w.height = lambda x, z, *a: np.where(np.asarray(x) > 21, -3.0, 0.0)  # the ground falls away beside the hall, and not under the room on it
+    hall, room = shapely.box(0, 0, 40, 12), shapely.box(4, 3, 7, 6)
+    p = {"id": "s", "class": "transportation", "height": 7.5, "parts": [({"id": "a", "height": 4.0}, hall), ({"id": "b", "height": 7.5, "min_height": 4.0}, room)]}
+    a, b = (q for q, _, _ in buildings._apart(w, [(p, hall, True)], {}))
+    assert a["level"] == b["level"]
