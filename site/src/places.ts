@@ -66,10 +66,12 @@ const BEST: Spot[] = ([
   ['Grand Canyon', 36.0591, -112.1093], ['Lofoten', 67.93247, 13.08877], ['Skógafoss', 63.529, -19.512], ['Times Square', 40.7566, -73.9863], ['Manarola', 44.10633, 9.72748], ['Sample Gates', 39.16654, -86.52657], ['Colosseum', 41.8902, 12.4922],
   ['Eiffel Tower', 48.858264, 2.294498], ['Dumbo', 40.70291, -73.99012], ['Taj Mahal', 27.17345, 78.04219], ['Lombard Street', 37.8021, -122.4187], ['Tower Bridge', 51.5044, -0.0785], ['Chicago River', 41.8885, -87.6249],
 ] as [string, number, number][]).map(([name, lat, lon]) => ({ name, lat, lon }));
-/** The strips to hang: those of the best that are finished, then as many of the rest as make up the row. */
+/** The strips to hang: finished places and nothing else, so that a strip is never a surprise. Only where none is finished yet (somebody's own copy of this site) do places hang that are copied on the spot. */
 export function row(places: Places): Spot[] {
-  const done = BEST.filter((s) => places.world(s));
-  return [...done, ...STRIPS.filter((s) => !done.some((d) => d.name === s.name))].slice(0, STRIPS.length);
+  const best = BEST.filter((s) => places.world(s)), had = new Set(best.map((s) => places.world(s)));
+  const rest = places.worlds.filter((w) => !had.has(w)).map((w) => ({ name: plain(w.name).split(/, | at /)[0], lat: w.at[0], lon: w.at[1] }));
+  const done = [...best, ...rest].slice(0, STRIPS.length);
+  return done.length ? done : STRIPS;
 }
 
 /** A name out of an address or a file: letters, numbers and plain points only, so that it can go into a page, a command and a prompt. */

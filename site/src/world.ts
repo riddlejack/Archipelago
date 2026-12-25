@@ -14,6 +14,14 @@ export function overhead(app: App, metres: number, at: { lat: number; lon: numbe
   app.show!.rig.set({ position: [x, app.terrain.height(x, z) + high, z], yaw: 0, pitch: -90, roll: 0, vfov: FOV }, 'stand');
 }
 
+/** Where a finished place is seen from first: the view of the link, or its own, which is the one its picture was taken from. */
+export function entrance(app: App, hash: string): boolean {
+  const link = told(hash), v = app.doc.views?.[0];
+  if (!link && !v) return false;
+  app.show!.rig.set(link?.pose ?? app.show!.from(v!), 'stand');
+  return true;
+}
+
 /** What a link says after its #: a view, and the hour. */
 export function told(hash: string): { pose: Pose; ms: number | null } | null {
   const v = new URLSearchParams(hash.replace(/^#/, '')).get('v')?.split(',').map(Number);
@@ -22,13 +30,13 @@ export function told(hash: string): { pose: Pose; ms: number | null } | null {
 }
 
 /** Down out of the air to where one stands. */
-export async function land(app: App, hash: string, work: Improved | null, photo: { /** null where the picture doesn't say where it was taken: the visitor finds the view */ pose: Pose | null; ms: number | null; vfov: number } | null = null): Promise<void> {
+export async function land(app: App, hash: string, work: Improved | null, photo: { /** null where the picture doesn't say where it was taken: the visitor finds the view */ pose: Pose | null; ms: number | null; vfov: number } | null = null, /** it was opened at that view already */ there = false): Promise<void> {
   const show = app.show!, link = photo?.pose ? { pose: photo.pose, ms: photo.ms } : photo ? null : told(hash);
   show.ui.show(true);
   if (link) {
     if (link.ms) show.time(link.ms);
     const [x, y, z] = link.pose.position;
-    await show.rig.fly(link.pose, y - app.terrain.height(x, z) > 7 ? 'air' : 'walk', 5);
+    await show.rig.fly(link.pose, y - app.terrain.height(x, z) > 7 ? 'air' : 'walk', there ? 0.05 : 5);
     show.guide.start();
     return;
   }
@@ -39,7 +47,7 @@ export async function land(app: App, hash: string, work: Improved | null, photo:
     const p = where(app, work.view.at[0], work.view.at[1]);
     if (Math.hypot(p.x, p.z) < app.doc.rings[0].half) v = { name: work.name, x: p.x, y: work.view.up === undefined ? -1e9 : app.terrain.height(p.x, p.z) + work.view.up, z: p.z, yaw: work.view.bearing ?? 0, pitch: work.view.tilt ?? 3 };
   }
-  if (v) { if (!(await show.visit(v, 6))) return; } else {
+  if (v) { if (!(await show.visit(v, there ? 0.05 : 6))) return; } else {
     const y = app.doc.look ?? 0, n = 130, x = -Math.sin(y * D) * n, z = Math.cos(y * D) * n;
     await show.rig.fly({ position: [x, Math.max(app.terrain.height(0, 0), app.terrain.height(x, z)) + 48, z], yaw: y, pitch: -16, roll: 0, vfov: 45 }, 'air', 5);
   }
