@@ -506,6 +506,8 @@ def things(w, raw) -> list[Thing]:
             continue  # the top of a tower that its building's own parts tell already (Ulm's stood in a white lighthouse)
         if what == "statue" and low < 1 and tree is not None and len(tree.query(f.geom, predicate="intersects")):
             continue  # indoors, or in a court nobody mapped
+        if what == "statue" and low < 1 and tree is not None and any(raw[q][0].get("subtype") == "religious" and raw[q][1].area > 2500 and raw[q][1].distance(c) < 5 for q in tree.query(c.buffer(5))):
+            continue  # a map's dot for a saint on the front of a cathedral or just inside its doors: on a block of its own it barred the way in (Milan)
         if not high and what == "castle tower" and any(q.distance(f.geom) < 4 for q in walls):
             high = 9.5  # a tower in a town's wall looks along it, and is seldom half as high again
         props = dict(class_=cls, height=high, min_height=low, direction=num("direction"), name=f.name, tags=t)
