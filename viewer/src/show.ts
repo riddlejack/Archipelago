@@ -249,6 +249,7 @@ export class Show {
 
   private readonly stage = Stage.of(new URLSearchParams(location.search));
   private looked = 0;
+  private last = { x: 1e9, z: 1e9 };
   private leaving = false;
   private baton(x = this.rig.pos.x, z = this.rig.pos.z): Baton {
     const { rig, app, ride } = this, a = app.doc.anchor;
@@ -259,8 +260,10 @@ export class Show {
     const { stage, rig, app, ride } = this;
     if (!stage || this.leaving || (rig.mode !== 'ride' && rig.mode !== 'walk') || app.shutter.open.value || this.hop) return;
     if ((this.looked += dt) < 0.4) return;
+    const { x, z } = rig.pos, pace = Math.hypot(x - this.last.x, z - this.last.z) / this.looked;
     this.looked = 0;
-    const r = app.doc.rings[0], { x, z } = rig.pos, way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
+    this.last = { x, z };
+    const r = app.doc.rings[0], way = ride.on ? ride.state.yaw : Math.PI - (rig.yaw * Math.PI) / 180, fx = Math.sin(way), fz = Math.cos(way), here = inside(r, x, z);
     const n = stage.next?.ready;
     if (n) {
       const at = spot(app.doc.anchor, x, z), p = plan(n.doc.anchor, at.lat, at.lon);
@@ -275,7 +278,9 @@ export class Show {
     }
     // metres to the edge the way one goes
     const off = Math.min(fx ? (r.half + Math.sign(fx) * (r.cx - x)) / Math.abs(fx) : 1e9, fz ? (r.half + Math.sign(fz) * (r.cz - z)) / Math.abs(fz) : 1e9);
-    if (off > 460 && here > 200) return;
+    // (another whole place beside this one is work for the page and room on the card, so only for somebody who is on the way there: a minute and more before
+    // they come to the edge, and never for one who stands and looks, however near it is, nor for the leap of an arrival)
+    if (pace < 0.5 || pace > 60 || off > Math.min(460, Math.max(170, pace * 75))) return;
     const to = Math.max(off, 0) + 170, a = spot(app.doc.anchor, x + fx * to, z + fz * to), seen = Math.max(0, off - 160);
     // (the one that is ready stays, unless one has turned towards another edge)
     if (n) { const p = plan(n.doc.anchor, a.lat, a.lon); if (inside(n.doc.rings[0], p.x, p.z) > 60) return; }
