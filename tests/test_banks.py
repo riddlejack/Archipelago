@@ -31,6 +31,16 @@ def test_what_is_bare_and_what_has_grown_over():
     assert cliffs.raw(w) is None
 
 
+def test_what_lies_on_a_wall_of_rock_by_the_sea_no_water_is_eating():
+    """Kilkee's turf between the cliff and the road was a slope of bare mud."""
+    g, h, wet, air = _river()
+    face = np.zeros_like(wet)
+    face[:, 98:102] = True
+    data = dict(bank={0: ~wet}, wet={0: wet}, aerial=air)
+    assert cliffs.raw(N(grids=[g], ground=[h], data=data | dict(cliff={0: face}))) is not None  # a river's bank may well have a steep foot
+    assert cliffs.raw(N(grids=[g], ground=[h], data=data | dict(cliff={0: face}, sea={0: wet}))) is None
+
+
 def test_the_lip_is_no_bush():
     g, h, wet, _ = _river()
     top = np.maximum(h, np.roll(h, -1, 1))  # the highest return in a cell is from the ground beside it, up the slope

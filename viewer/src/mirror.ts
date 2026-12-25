@@ -8,6 +8,7 @@
 // It used to cost as much as the frame itself, in every third frame on the move. So the ground has patches of its own for it, coarser,
 // only where the mirror looks, and none of the bed (terrain.ts `glass`), and grass, which stands lower than a wave is wide, is left out.
 import * as THREE from 'three/webgpu';
+import { alike } from './alike';
 import { FOR_MIRROR, MOVERS, NEARBY } from './sun-maps';
 import { Break, Fn, If, Loop, atan, dot, cameraPosition, float, int, length, renderGroup, select, texture, uniform, uniformArray, vec2, vec3, vec4 } from './nodes';
 
@@ -146,7 +147,7 @@ export class Mirror {
     scene.background = clear;
     if (with_) r.contextNode = with_ as typeof context;
     r.setRenderTarget(this.target);
-    r.render(scene, c);
+    alike(r, this.target, () => r.render(scene, c));
     r.setRenderTarget(old);
     r.contextNode = context;
     scene.background = bg;

@@ -4,6 +4,7 @@
 // Seen from its middle a thing near by is not quite where it is seen from its skin. So a ray that leaves the skin is first followed to
 // where it lands, on the ground or on the houses round about, and that spot is what is looked up: paving meets its mirror image.
 import * as THREE from 'three/webgpu';
+import { alike } from './alike';
 import { MOVERS, NEARBY } from './sun-maps';
 import { If, abs, dFdx, dFdy, dot, float, length, log2, max, min, renderGroup, select, sqrt, texture, uniform, vec2, vec3 } from './nodes';
 
@@ -83,7 +84,7 @@ export class Shine {
       if (way) r.contextNode = way as typeof context;
       r.setRenderTarget(t);
       if (f === 0 && !this.on.value) { t.scissorTest = false; r.clear(); t.scissorTest = true; } else r.clearDepth();
-      r.render(scene, c);
+      alike(r, t, () => r.render(scene, c));
       r.setRenderTarget(old);
       r.contextNode = context;
       r.autoClear = auto;
