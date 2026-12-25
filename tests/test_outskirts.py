@@ -79,3 +79,16 @@ fs.writeFileSync(dir + '/sheet', streetSheet({ runs: new Uint16Array(read('runs.
     assert known[true < 6].all() and not known[true > 15].any()
     near = true < 6
     assert np.abs((got[near] - 104.) / 8 - true[near]).max() < .35  # a corner is rounded to a quarter of a metre
+
+
+def test_a_street_has_no_hump_but_keeps_its_hill_and_its_bluff():
+    w = town(.3, seg([(-1000, 700), (1000, 700)]), seg([(-1000, -700), (1000, -700)]))
+    x, z = w.grids[1].centres()
+    hill = .06 * x
+    hump = 1.6 * np.exp(-((x - 100)**2 + (z - 700)**2) / 2 / 11**2)
+    bluff = np.where((x > 300) & (z < 0), 14., 0.)
+    w.ground = [None, (hill + hump + bluff).astype(np.float32)]
+    assert outskirts.even(w) > 0
+    left = w.ground[1] - hill
+    assert left[z > 0].max() < .5 and np.abs(left[(z > 0) & (abs(x - 100) > 100)]).max() < .05
+    np.testing.assert_allclose(left[z < 0], bluff[z < 0], atol=.1)
