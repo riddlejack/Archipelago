@@ -38,6 +38,8 @@ export class Kit {
     else for (let i = 0; i < P.count; i++) this.i.push(b + i);
     return this;
   }
+  /** A shape made elsewhere, as it lies. */
+  shape(g: THREE.BufferGeometry): this { return this.put(g, new THREE.Matrix4()); }
   box(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): this {
     return this.put(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(rx, ry, rz)).setPosition(x, y, z));
   }
