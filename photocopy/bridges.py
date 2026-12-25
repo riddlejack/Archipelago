@@ -379,8 +379,10 @@ def find(w) -> None:
     if done:
         whole = shapely.union_all(done).buffer(.5)
         left = [f for f in left if f.geom.intersection(whole).length < .5 * f.geom.length]
+        used |= {i for i, f in enumerate(lines) if f.geom.length > 3 and f.geom.intersection(whole).length >= .5 * f.geom.length}  # (one that goes over several)
         # an outline often ends at the anchorage: what leads up to it stands on arches of its own
-        left += [replace(lines[i], geom=q, props={**lines[i].props, "rest": True}) for i in sorted(used) for q in _straight(lines[i].geom.difference(whole)) if q.length > 15]
+        left += [replace(lines[i], geom=q, props={**lines[i].props, "rest": True}) for i in sorted(used) for q in _straight(lines[i].geom.difference(whole))
+                 if q.length > 15 or lines[i].props.get("class") in surface.CARRIAGE and (q.length > 3 and q.length > .9 * lines[i].geom.length or q.length > 1 and all(whole.distance(shapely.Point(q.coords[e])) < .1 for e in (0, -1)))]  # (or a piece of road of its own, or a gap between two outlines, however short)
     for group in _abreast(left):
         poly = shapely.union_all([f.geom.buffer(_wide(f) / 2, cap_style="flat", join_style="mitre") for f in group]).buffer(.4, join_style="mitre").buffer(-.4, join_style="mitre")
         poly = max(getattr(poly, "geoms", [poly]), key=lambda q: q.area)
@@ -655,7 +657,7 @@ def lay(w) -> None:
     _beside(B)
     _once(B)
     _grounded(w, B)
-    from . import bascule, bastei, galata, greats, ironarch, meets, rialto, ronda
+    from . import bascule, bastei, galata, greats, ironarch, joins, meets, rialto, ronda
     bascule.settle(w, B)
     rialto.settle(w, B)
     ronda.settle(w, B)
@@ -667,6 +669,7 @@ def lay(w) -> None:
         greats.layout(b)
     del w.data["_unders"], w.data["_under"]
     _over_each_other(B)
+    joins.decks(B)
     meets.find(B)
     dig(w, B)
     surveyed = sum(bool(b.more.get("seen")) for b in B)
@@ -699,6 +702,28 @@ def _stacked(B, free) -> None:
                 if i in lain:
                     b.more["flush"] = True
                 left.remove(i)
+    # A round over a plaza is several pieces, each of which leads only to the next, and none was seen for certain: they were given a hump of their own each, twelve feet over
+    # the street. Where every one of them lies straight between its ends and as high there as the next, that is the street.
+    rest = set()
+    for i in left:
+        b = B[i]
+        line = np.full(len(b.s), np.median(b.y))
+        for _ in range(4):  # (what stands higher is a tree over it, or the eaves of a house)
+            on = b.y - line < .3
+            line = np.polyval(np.polyfit(b.s[on], b.y[on], 1), b.s) if on.sum() > .4 * len(line) else line
+        if np.mean(np.abs(b.y - line) < .6) > .6:
+            b.y = np.where(b.y - line > .3, line, np.maximum(b.y, line - .3))
+            rest.add(i)
+    height = lambda o, at: float(B[o].y[-int(-1 - at)] if at < 0 else B[o].deck(at))
+    def odd(i, e):
+        o, at = free[i, e]
+        if o not in rest and not B[o].more.get("seen"):
+            return B[o].road is not None  # (a path that nobody measured hangs on these, and not they on it)
+        return abs(height(o, at) - float(B[i].y[-e])) > .6
+    while out := {i for i in rest if not any((i, e) in free for e in (0, 1)) or any((i, e) in free and odd(i, e) for e in (0, 1))}:
+        rest -= out
+    for i in rest:
+        B[i].more["seen"] = B[i].more["flush"] = True
 
 
 def _once(B) -> None:
