@@ -6,7 +6,7 @@ import { onlySeen } from './houses-seen';
 import { pass, renderOutput, screenUV, time, uniform, vec4 } from './nodes';
 import { film } from './tone';
 import { noiseTexture } from './noise';
-import { ahead, hold, settled } from './aside';
+import { ahead, firstThings, hold, settled } from './aside';
 import { Source, detailLayers, files, hand, type Coming, type PhotoDoc, type Pose, type WorldDoc } from './load';
 import { Sky } from './sky';
 import { Terrain } from './terrain';
@@ -185,7 +185,9 @@ export class App {
     document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
     App.come = true;
     this.up.done('papers');
-    this.src.ahead(files(doc));
+    const late = this.q.get('late'), above = late === 'on' || (late !== 'off' && this.q.has('joined') && !unseen() && !doc.photos.length); // (see `furnish` below)
+    firstThings(above);
+    this.src.ahead(files(doc, true)); this.src.ahead(files(doc), true);
     // (a draft hands itself over while its first views are still being chosen: what follows here down to the plants asks for none of them, nor for the hour
     // or who is about, and `later` is there before anything that does)
     const more = !!doc.more, later = !more ? Promise.resolve() : this.src.rest!.then((all) => {
@@ -193,7 +195,7 @@ export class App {
       for (const [k, v] of Object.entries(all)) if (JSON.stringify(was[k]) !== JSON.stringify(v)) was[k] = v;
       delete doc.more;
       document.title = `${doc.title ?? 'Photocopy'} · Photocopy`;
-      this.src.ahead(files(doc));
+      this.src.ahead(files(doc, true)); this.src.ahead(files(doc), true);
     });
     later.catch(() => undefined); // (whoever awaits it below hears of it)
     const when = this.q.get('when'), then = when ? moment(doc, when) : NaN, asked = Number.isFinite(then) ? Weather.load(doc, this.src, then).catch(() => null) : null;
@@ -325,9 +327,7 @@ export class App {
     // a town is a great many things, and nobody who falls into it out of the sky sees more of them at first than its ground, its houses, its trees and its water. So those are
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
-    const late = this.q.get('late'), above = late === 'on' || (late !== 'off' && this.q.has('joined') && !unseen() && !doc.photos.length);
-    if (!above) await (this.furnished = this.furnish());
-    else await later;
+    if (above) await later; else await (this.furnished = this.furnish());
     this.scene.add(this.terrain.group, this.cliffs.group, this.buildings.group, this.buildings.casters, this.bridges.group, this.trees.group, this.water.group);
     await breath();
     this.sky.shade.over(this.terrain);
@@ -374,6 +374,7 @@ export class App {
     this.light();
     if (when) { const w = await asked; if (w) await this.date(then, w); else console.warn(`no weather is known for ${when}`); }
     if (this.q.has('hold') || this.q.has('still')) await Promise.all([this.screens?.here, this.flags?.here]); // a script waits for what the lit boards show
+    firstThings(false);
     this.up.done('ready');
     this.ready = true;
   }

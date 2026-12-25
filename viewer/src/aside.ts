@@ -34,10 +34,13 @@ const TURN: Partial<Record<Job, number>> = {
   paved: 2, surface: 3, pebbles: 4, heap: 4, sprayPixels: 4, letterEdges: 4, goodsPixels: 5, bakePoses: 5, patternPixels: 5, soundOf: 6,
 };
 const turn = (job: Job): number => TURN[job] ?? 1;
+/** Until the first picture is there, what it doesn't need gets one worker at most: else all of them were at the pictures of brick when the ground came in to be laid. */
+let first = false;
+export function firstThings(on: boolean): void { first = on; hand(); }
 
 interface One { worker: Worker; busy: number }
 interface Wait { id: number; job: Job; ask: unknown; give: Transferable[]; done: (a: AsideAnswer) => void }
-const pool: One[] = [], queue: Wait[] = [], out = new Map<number, { one: One; load: number; done: (a: AsideAnswer) => void }>();
+const pool: One[] = [], queue: Wait[] = [], out = new Map<number, { job: Job; one: One; load: number; done: (a: AsideAnswer) => void }>();
 let asked = 0, timer = 0;
 /** whether workers can be had at all: known when the first of them has spoken */
 let alive: Promise<boolean> | null = null;
@@ -76,13 +79,14 @@ function hire(): Promise<boolean> {
 /** Give what waits to whoever has the least to do, in the order it stands in. */
 function hand(): void {
   while (queue.length) {
+    if (first && turn(queue[0].job) > 1 && [...out.values()].some((o) => turn(o.job) > 1)) return;
     let one = pool.reduce<One | null>((a, b) => (a && a.busy <= b.busy ? a : b), null);
     if ((!one || one.busy) && pool.length < MOST) { void hire(); one = pool[pool.length - 1] ?? null; }
     if (!one || one.busy >= DEEP) return;
     const w = queue.shift()!;
     const load = LONG.has(w.job) ? DEEP : 1;
     one.busy += load;
-    out.set(w.id, { one, load, done: w.done });
+    out.set(w.id, { job: w.job, one, load, done: w.done });
     one.worker.postMessage({ id: w.id, job: w.job, ask: w.ask, page: location.href } satisfies AsideAsk, w.give);
   }
 }
