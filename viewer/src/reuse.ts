@@ -121,6 +121,7 @@ type Draw = (o: THREE.Object3D, scene: THREE.Scene, camera: THREE.Camera, shape:
 /** The scene's pass, given its three pictures more. */
 export class Reuse {
   private readonly made: THREE.Texture[][];
+  private readonly sizes = new Map<THREE.Texture, string>();
   private turn = 0;
   private seen = false;
   private readonly wide = new THREE.Vector2();
@@ -156,8 +157,9 @@ export class Reuse {
     const target = this.pass.renderTarget as THREE.RenderTarget, last = this.turn, next = 1 - last;
     const same = this.wide.x === width && this.wide.y === height;
     this.made.forEach((two, i) => {
-      const image = two[next].image as { width: number; height: number };
-      if (image.width !== width || image.height !== height) { image.width = width; image.height = height; two[next].dispose(); }
+      // (what its image says is no guide: three writes the new size there for the one that is in the pass just then, and the card still has the old one)
+      const image = two[next].image as { width: number; height: number }, is = `${width}/${height}`;
+      if (this.sizes.get(two[next]) !== is) { image.width = width; image.height = height; two[next].dispose(); this.sizes.set(two[next], is); }
       target.textures[target.textures.findIndex((t) => t.name === NAMES[i])] = two[next];
       was[i].value = two[last];
     });
