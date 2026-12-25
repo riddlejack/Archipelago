@@ -990,3 +990,19 @@ def test_a_clifftop_lies_as_high_as_it_was_measured_behind_its_brink():
     assert (under[(x > -3) & (x < -1) & (np.abs(z) < 18)] < 19).all()  # behind the brink itself the ground stays away
     here = lambda lo, hi: skin[(skin[:, 0] > lo) & (skin[:, 0] < hi) & (np.abs(np.abs(skin[:, 2]) - 11) < 6), 1]
     assert (here(-9, -4) > 19.9).all() and np.allclose(here(-11.9, -11), 19.4)  # it lies where the ground did, and under it where the ground shows
+
+
+def test_the_near_squares_colours_go_over_into_the_ring_round_it():
+    g, o = Grid(512, 1024, 20.0, -36.0), Grid(4096, 1024)
+    rng = np.random.default_rng(2)
+    fine = np.exp(rng.normal(0, .2, (1024, 1024, 1))).astype(np.float32)
+    near, ring = np.float32([.06, .13, .04]) * fine, np.broadcast_to(np.float32([.11, .10, .05]), (1024, 1024, 3))
+    k = np.full((2048, 2048), surface.GRASS, np.uint8)
+    k[:, :300] = surface.BED
+    c = relief.hued(near, k, g, ring, o)
+    rim = c[-6:, 200:].mean((0, 1)) / ring[0, 0]
+    assert np.abs(rim - 1).max() < .06, "no ruled edge from the air"
+    assert np.array_equal(c[200:800, 200:800], near[200:800, 200:800]), "the middle keeps its own"
+    assert np.array_equal(c[:, :150], near[:, :150]), "and so does the water"
+    grain = lambda a: np.std(np.log(a[-40:, 200:, 1]))
+    assert abs(grain(c) / grain(near) - 1) < .1, "what is fine stays as it was seen"
