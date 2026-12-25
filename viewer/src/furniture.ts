@@ -315,7 +315,7 @@ export class Furniture {
       }
       const rise = (dx: number, dz: number): number => Math.min(Math.abs(this.ground.height(x + dx, z + dz) - y), Math.abs(this.ground.height(x - dx, z - dz) - y));
       if (Math.hypot(rise(1, 0), rise(0, 1)) > 0.12) return false;
-      if (this.before(x, z)) return false;
+      if (this.before(x, z) || this.walled(x, z, yaw)) return false;
       this.stock(kind, kind === 'bicycle' ? P.bicycle : PARKED[kind]).add(x, y, z, yaw, { tint });
       this.count.bikes++; stood.push([x, z]);
       return true;
@@ -331,6 +331,9 @@ export class Furniture {
     for (const [x, z] of stood) this.take(x, z, 0.55); // (or a café puts its chairs among them)
   }
 
+  /** Whether either wheel of what stands there would be in a wall. */
+  private walled(x: number, z: number, yaw: number): boolean { const s = Math.sin(yaw) * 0.85, c = Math.cos(yaw) * 0.85; return this.built.solid(x + s, z + c) || this.built.solid(x - s, z - c); }
+
   /** Hoops, and whichever bicycles are locked to them. */
   private rack(at: Spot, y: number, i: number): void {
     if (this.doc.views?.some((v) => Math.hypot(at.x - v.x, at.z - v.z) < 4.2)) return; // (half a wheel in the corner of the first picture)
@@ -340,6 +343,7 @@ export class Furniture {
     for (let j = 0; j < 6; j++) {
       if (hash(i * 7 + j, 62) > 0.25 + town * 0.35) continue;
       const u = (Math.floor(j / 2) - 1) * 0.9 + (j % 2 ? 0.13 : -0.13), v = (hash(i * 7 + j, 63) - 0.5) * 0.25, x = at.x + c * u + s * v, z = at.z - s * u + c * v;
+      if (this.walled(x, z, at.yaw)) continue;
       this.stock('bicycle', P.bicycle).add(x, this.ground.height(x, z), z, at.yaw + (j % 2 ? Math.PI : 0) + (hash(i * 7 + j, 64) - 0.5) * 0.14, { tint: [0x1c1d1f, 0x9b2420, 0x2b4f86, 0xd9d9d4, 0x2f6b4a, 0x7d8386, 0xd2a32a, 0x1c1d1f][Math.floor(hash(i * 7 + j, 65) * 8)] });
     }
   }
