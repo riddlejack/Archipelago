@@ -2,6 +2,7 @@
 // Plain WebGL 2 on a canvas of its own, so that it runs in a worker, whatever the page itself is drawn with.
 import type { Grid, House, Scene } from './types';
 
+export const AWAY = 'the graphics card went away';
 export const SKY = 0, HOUSE = 1, GROUND = 2, OTHER = 3;
 /** Distances are written as a number from 0 to 65535, even steps of the logarithm from 2 ** LOW to 2 ** (LOW + SPAN) meters. */
 export const LOW = -1, SPAN = 17;
@@ -88,7 +89,7 @@ export class Draw {
   tiles(list: Tile[], w: number, h: number, clear = 14, plan = false): Uint8Array {
     const begun = performance.now(), gl = this.gl, out = new Uint8Array(w * h * 4);
     this.lay(list, w, h, clear, plan); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, out);
-    if (gl.isContextLost()) throw new Error('the graphics card went away');
+    if (gl.isContextLost()) throw new Error(AWAY);
     this.busy += (performance.now() - begun) / 1000;
     return out;
   }

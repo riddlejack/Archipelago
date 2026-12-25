@@ -51,7 +51,7 @@ let lost = 0, wrong = 0;
 for (const [i, s] of shots.entries()) {
   [s.v[0], s.v[2]] = await p.evaluate(([x, z]) => window.outside(x, z), [s.v[0], s.v[2]]); // not in the middle of a house
   s.v[1] = await p.evaluate(([x, z]) => window.hill(x, z) + 1.6, [s.v[0], s.v[2]]);
-  const o = await p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
+  const go = () => p.evaluate(([v, f, t, n]) => window.go(v, f, t, n), [s.v, s.fov, s.told, process.env.NET && !i ? 'near.onnx' : null]), o = await go().catch((e) => { if (!String(e).includes('went away')) throw e; console.log('  the card was taken away once'); return go(); }), off = (q) => [Math.hypot(q.position[0] - s.v[0], q.position[2] - s.v[2]), Math.abs(((q.yaw - s.v[3] + 540) % 360) - 180), Math.abs(q.vfov - s.fov)], [m, d, z] = off(o.pose), n = off(o.plain.pose);
   if (m > 5 || d > 2.5) { lost++; if (o.sure === 'yes') wrong++; }
   if (o.sums > 0.002) wrong++;
   console.log(`photo ${s.n}: ${m.toFixed(2)} m, ${d.toFixed(2)}°, lens ${z.toFixed(2)}° off, ${o.sure}, sums ${o.sums === null ? 'by the page' : `on the card, apart by ${o.sums.toExponential(1)}`}, ${o.took.toFixed(2)} s (${Object.entries(o.seconds).map(([k, t]) => `${k} ${(+t).toFixed(2)}`).join(', ')}) | without depth ${n[0].toFixed(2)} m, ${n[1].toFixed(2)}°, ${o.plain.sure}, ${o.plain.took.toFixed(2)} s in the worker${o.warm ? ` | network ${o.net}: ready ${o.warm.toFixed(2)} s, a photo ${o.first.toFixed(2)} s, again ${o.again.toFixed(2)} s` : ''}`);
