@@ -47,7 +47,10 @@ jobs:
               r = subprocess.run([sys.executable, "-m", "photocopy", "make", f"--at={p['lat']},{p['lon']}", "--no-others", *p.get("more", []), "--out", w], capture_output=True, text=True)
               print(p["name"], "made" if not r.returncode else r.stdout[-1500:] + r.stderr[-1500:], round(time.time() - t), "s", flush=True)
               if not r.returncode:
-                  subprocess.run(["node", "tests/faults.mjs", w, "--sketch", "found", "--each", "2", "--out", f"found/{p['name']}.json"], timeout=600)
+                  try:
+                      subprocess.run(["node", "tests/faults.mjs", w, "--sketch", "found", "--each", "2", "--out", f"found/{p['name']}.json"], timeout=600)
+                  except subprocess.TimeoutExpired:
+                      print(p["name"], "took more than ten minutes to look at", flush=True)  # (the places behind it are looked at all the same)
               shutil.rmtree(w, ignore_errors=True)
           EOF
       - uses: actions/upload-artifact@v4
