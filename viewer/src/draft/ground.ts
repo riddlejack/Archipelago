@@ -281,6 +281,11 @@ export function ground(plot: Plot, layers: Shape[][], sats: (Seen | null)[], wet
         const downtown = (q: number): boolean => { const a = (q & 1023) >> 4, b = q >> 14, i = b * 64 + a; if (many[i] < 0) { const x = a * 16 - 504, z = b * 16 - 504; let c = 0; for (const p of trade) if ((p[0] - x) ** 2 + (p[1] - z) ** 2 < 2300) c++; many[i] = c > 7 ? 1 : 0; } return many[i] === 1; };
         for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255 && !downtown((o >> 12) * 1024 + ((o & 2047) >> 1))) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 2.4 && e > 0.4 && d + e > 5.4 && !over[q]) k[o] = dry ? SOIL : GRASS; if (k[o] === GRASS) low[q] = 254; }
       }
+      // (nor is a mountain village paved between its houses, close as they stand: there is grass up to the walls, and stone only on the ways and before the shops. Zermatt's slopes were poured gray)
+      if (plot.kit.kind === 'country' && !earthen && !dry && !plot.old && plot.kit.biome !== 12 && /^(CH|AT|LI|DE|FR|IT|SI|AD|ES|NO|SE|FI|IS|PL|CZ|SK|LU|GB|IE)$/.test(plot.kit.cc)) {
+        const shops = shopfronts(plot);
+        for (let o = 0; o < k.length; o++) if (k[o] === PAVING && !told[o] && laid.of[o] === 255) { const q = (o >> 12) * 1024 + ((o & 2047) >> 1), d = wall[q], e = way[q]; if (d > 1.1 && e > 0.4 && d + e > 2.6 && !(d + e < 12 && shops((q & 1023) - 511.5, (q >> 10) - 511.5))) { k[o] = GRASS; low[q] = 254; } }
+      }
       // nor does a wood go on as a strip between two pavements: only where it is over 4 m wide somewhere near is there earth for it
       const wood = (o: number): boolean => { const q = (o >> 10) * 4096 + (o & 1023) * 2; return k[q] === FOREST || k[q + 1] === FOREST || k[q + 2048] === FOREST || k[q + 2049] === FOREST; };
       const deep = distance((o) => !wood(o), 1024, 1, 4), broad = distance((o) => deep[o] > 2, 1024, 1, 5);

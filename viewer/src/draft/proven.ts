@@ -29,7 +29,7 @@ const PROVEN: [lat: number, lon: number, yaw: number, /** told for a lookout alo
   [33.04799, -96.75553, 180], // Cassidy Drive, Plano
   [40.62947, 14.48516, 45], // Looking northeast, Positano
   [41.90970, -87.67626, 300], // North Milwaukee Avenue, Chicago
-  [19.99693, 73.78749, 331], // Tilak Road, Nashik
+  [19.99661, 73.79133, 99], // Fadke Road, Nashik
   [16.56398, 104.74756, 264], // ຖະໜົນອຸດົມສິນ, Savannakhet
   [26.92093, 75.82201, 14], // Chaura Rasta, Jaipur
   [51.53889, -0.14290, 230], // Britannia Junction, London
