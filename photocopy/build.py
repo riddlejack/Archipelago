@@ -1883,6 +1883,7 @@ def build(w: World, log=None) -> World:
     greatwall.raised(w)
     _classes(w)
     greatwall.laid(w)
+    drywall.squared(w)
     apron.even(w)
     joins.lay(w)  # (what was levelled, walled, floored and evened since took a finger off here and there)
     kerbline.true(w)

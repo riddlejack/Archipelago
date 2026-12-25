@@ -226,6 +226,47 @@ def mapped(w) -> int:
     return len(walls)
 
 
+def squared(w) -> int:
+    """Between two paved levels of a town a wall holds the whole step. The map's line stood with a bank of earth above it, over which the paving of the square lay torn (Colosseum):
+    the ground behind is brought level with what lies four paces back, and is paved as that is. Gives how many walls."""
+    if not w.data.get("drywalls") or not w.data.get("classes"):
+        return 0
+    g, h, k = w.grids[0], w.ground[0].copy(), w.data["classes"][0]
+    X, Z = g.centres()
+    n, f, done = 0, k.shape[0] / g.n, []
+    for v in w.data["drywalls"]:
+        p, d = v[:, :2], v[:, 2:4]
+        if len(v) < 5 or not (_paved(w, p - d * 4.5) and _paved(w, p + d * 2)):
+            done.append(v)
+            continue
+        at = lambda t: ndimage.gaussian_filter1d(w.height(*(p - d * t).T), 1.5, mode="nearest")
+        top, foot = np.max([at(1.8), at(2.6), at(3.4)], 0), np.min([at(-1.2), at(-1.8)], 0)
+        if np.quantile(top - foot, .9) > TALL[1] + .4:  # that is no low wall any more, whatever the map calls it
+            done.append(v)
+            continue
+        v = v.copy()
+        v[:, 4], v[:, 5] = foot, np.maximum(top, foot + .3)
+        dist, i = cKDTree(p).query(np.column_stack([X.ravel(), Z.ravel()]), distance_upper_bound=4.2)
+        c = np.nonzero(np.isfinite(dist))[0]
+        i = i[c]
+        e = np.column_stack([X.ravel()[c], Z.ravel()[c]]) - p[i]
+        u, side = -(e * d[i]).sum(1), np.abs(e[:, 0] * d[i, 1] - e[:, 1] * d[i, 0])  # u: how far behind the wall
+        was, near = h.ravel()[c], side < 1.2
+        to = np.where(u > 0, np.where(u < 3.4, np.maximum(was, v[i, 5] - .04), was), np.where(u > -1.8, np.minimum(was, v[i, 4]), was))
+        h.reshape(-1)[c] = np.where(near, was + (to - was) * v[i, 6], was)
+        far = p - d * 4.5
+        r, o = (np.clip((m * f).astype(int), 0, k.shape[0] - 1) for m in g.rc(far[:, 0], far[:, 1]))
+        lies, floor = k[r, o], np.unique(c[near & (u > 0) & (u < 3.4)])  # what was a bank is the square's own floor
+        for a, b in ((a, b) for a in range(round(f)) for b in range(round(f))):
+            q = floor // g.n * round(f) + a, floor % g.n * round(f) + b
+            new = lies[cKDTree(far).query(np.column_stack([X.ravel()[floor], Z.ravel()[floor]]))[1]]
+            k[q] = np.where(np.isin(new, (surface.PAVING, surface.COBBLE)), new, k[q])
+        done.append(v)
+        n += 1
+    w.ground[0], w.data["drywalls"] = h.astype(w.ground[0].dtype), done
+    return n
+
+
 def settled(w) -> int:
     """Take away what no longer holds anything up. Streets, squares and told floors are levelled after these walls are found, and where one of them took
     the step out of the ground the wall's top was left lying over the paving as a blank lid (Colosseum). Gives how many metres went."""
@@ -264,7 +305,7 @@ def things(w):
             q = v[a:b + 1]
             shape = shapely.LineString(q[:, :2]).buffer(.6, cap_style="flat")
             if shape.geom_type == "Polygon" and shape.area > .5:
-                yield shape, {"line": q, "height": float(np.median(q[:, 5] - q[:, 4])), "paved": _paved(w, q[:, :2] - q[:, 2:4] * 2)}
+                yield shape, {"line": q, "height": float(np.median(q[:, 5] - q[:, 4])), "paved": _paved(w, q[:, :2] - q[:, 2:4] * 2) or _paved(w, q[:, :2] - q[:, 2:4] * 4.5)}
 
 
 def earth(w, line: np.ndarray) -> str | None:
