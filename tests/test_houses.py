@@ -183,3 +183,55 @@ def test_an_old_street_is_of_every_age():
     of = lambda where: [buildings._years(f, SimpleNamespace(seed=s * 7, where=where)) for s in range(101)]
     alps, south = of("alps"), of("italy")
     assert min(alps) > .1 and max(alps) < .28 and max(south) > .4 and len({round(v, 2) for v in south}) > 12
+
+
+def test_what_the_map_draws_twice_stands_once():
+    """Two parts alike flicker, and so does a house that is drawn as a part of its neighbor too."""
+    from types import SimpleNamespace as N
+    import shapely
+    from photocopy import buildings
+    f = lambda i, b, **p: N(props={"id": i, **p}, geom=shapely.box(*b))
+    whole = [f("tower", (0, 0, 40, 40), has_parts=True), f("lodge", (10, 10, 20, 20), height=9.0), f("shop", (60, 0, 70, 10)), f("hall", (0, 0, 40, 40))]
+    parts = {"tower": [f("a", (10, 10, 20, 20), building_id="tower"), f("b", (0, 0, 40, 9), building_id="tower", height=30.0), f("c", (0, 0, 40, 9), building_id="tower", height=30.0, roof_shape="gabled"),
+                       f("d", (0, 0, 40, 9), building_id="tower", height=50.0, min_height=30.0)]}
+    assert buildings._twice(parts, whole) == {"lodge"}
+    assert [q.props["id"] for q in parts["tower"]] == ["a", "b", "d"]
+    assert parts["tower"][0].props["height"] == 9.0 and parts["tower"][1].props["roof_shape"] == "gabled"
+
+
+def test_offices_about_yards_are_of_stone():
+    import numpy as np
+    from photocopy import facades as fa
+    kind = lambda **p: {fa.choose({"class": "office", "subtype": "commercial", **p}, 24.0, 5000, "britain", np.random.default_rng(i), i / 9, False, True).name for i in range(9)}
+    assert kind(yards=True) == {"civic"}
+    assert "civic" not in kind() | kind(yards=True, facade_material="glass")
+
+
+def test_what_is_taken_away_whole_leaves_no_part():
+    from types import SimpleNamespace as N
+    import shapely
+    from photocopy import buildings, houses
+    a, b = shapely.box(0, 0, 10, 10), shapely.box(10, 0, 20, 10)
+    frame = N(xz=lambda lat, lon: (lon, lat))
+    w = N(frame=frame, data={"footprints": [(a, 5, 0), (b, 9, 0)], "footprint_keys": ["hall/1", "hall/2"], "footprint_kin": {"hall/1": "hall", "hall/2": "hall"}})
+    assert not houses.tell(w, [{"house": "5, 5", "gone": True, "whole": True}])
+    said = w.data["fronts"]["told"]
+    assert said["hall"]["gone"] and buildings._without([({"id": "hall"}, shapely.union(a, b), True), ({"id": "next"}, b, True)], said)[0][0][0]["id"] == "next"
+
+
+def test_a_helper_lost_for_want_of_memory_costs_no_town(monkeypatch):
+    from concurrent.futures.process import BrokenProcessPool
+    from photocopy import buildings
+
+    class Pool:
+        def __init__(self, n): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): return False
+        def map(self, f, jobs, chunksize):
+            yield from map(f, jobs[:7])
+            raise BrokenProcessPool("killed")
+    monkeypatch.setattr(buildings, "ProcessPoolExecutor", Pool)
+    one = buildings.build_one(job(fa.FAMILIES["tenement"]))
+    monkeypatch.setattr(buildings, "build_one", lambda j: (*one[:6], one[6].copy(), *one[7:]))
+    monkeypatch.setattr(buildings, "_RAISED", {})
+    assert len(buildings.assemble([job(fa.FAMILIES["tenement"])] * 300, [str(i) for i in range(300)], workers=2)["facts"]) == 300

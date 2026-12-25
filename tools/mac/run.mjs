@@ -183,7 +183,8 @@ function witness() {
   const ask = window.GPUAdapter.prototype.requestDevice;
   window.GPUAdapter.prototype.requestDevice = async function (...a) {
     const d = await ask.apply(this, a);
-    void d.lost.then((l) => { w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
+    // (one that the page itself puts away, as the one it tries a card's strength with, is not lost: for a morning every opening in Safari's engine was called off for it)
+    void d.lost.then((l) => { if (l.reason !== 'destroyed') w.lost = { at: Math.round(performance.now()), why: l.message || l.reason, undone: [...at].slice(0, 12).map(([n, b]) => `${n} ${Math.round(b.t0)} ${b.what}`), of: at.size, last: [...w.last], textures: Math.round(w.textures / 1e6), buffers: Math.round(w.buffers / 1e6), most: Math.round(w.most / 1e6) }; });
     void d.lost.then((l) => { if (l.reason !== 'destroyed') console.warn(`THE CARD WAS LOST ${JSON.stringify({ ...w.lost, longest: w.long?.slice(0, 5) })}`); }); // (the page may open the place anew, and then nobody can ask this one)
     return d;
   };
@@ -641,6 +642,8 @@ async function visit(place, engine) {
     const shot = await page.screenshot({ type: 'jpeg', quality: 88 }).catch(() => null);
     if (shot) await writeFile(join(out, `${place.name}${(place.query ?? '').replace(/\W+/g, '-')}-${engine}.jpg`), shot);
     // what a visitor sees who goes down to a view: NAME-look-1.jpg and so on
+    // (with all that comes in on the way down: people, cars, signs and lamps. Taken at once, ten of 42 towns stood empty)
+    if (place.looks?.length) { await within(120, frame.evaluate(() => window.photocopy.all?.())).catch((e) => trouble.push(`all: ${String(e).slice(0, 200)}`)); await new Promise((ok) => setTimeout(ok, 3000)); }
     for (const [i, n] of (place.looks ?? []).entries()) {
       const url = await within(300, frame.evaluate(async ([n, size]) => {
         const a = window.photocopy, v = a.doc.views?.[n - 1], [w, h, samples] = size.split('x').map(Number);

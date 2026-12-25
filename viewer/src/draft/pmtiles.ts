@@ -16,8 +16,9 @@ export async function gunzip(b: BlobPart): Promise<ArrayBuffer> {
 const OREGON = 's3.us-west-2.amazonaws.com', DUAL = 's3.dualstack.us-west-2.amazonaws.com', DASH = 's3-us-west-2.amazonaws.com';
 /** Doors that were found shut: some networks let only the first name through. */
 const shut = new Set<string>();
-/** How to ask for what begins `at` so many bytes in a file: by a door of its own the first time, and by the file's first address if that one is shut. */
-export function door(url: string, at: number): (go: number) => string {
+/** How to ask for what begins `at` so many bytes in a file: by a door of its own the first time, and by the file's first address if that one is shut. `beside` one that keeps
+ *  its answer to itself, by the next one or the one after. */
+export function door(url: string, at: number): (go: number, beside?: number) => string {
   const m = /^https:\/\/(?:([\w-]+)\.)?s3(?:\.us-west-2)?\.amazonaws\.com\/(.*)$/s.exec(url);
   if (!m || (!m[1] && !url.startsWith(`https://${OREGON}/`))) return () => url;
   const store = m[1] ?? m[2].slice(0, m[2].indexOf('/')), rest = m[1] ? m[2] : m[2].slice(store.length + 1);
@@ -25,8 +26,8 @@ export function door(url: string, at: number): (go: number) => string {
   const all = [...new Set([url, ...(m[1] ? [OREGON, DUAL, DASH].map((d) => `https://${store}.${d}/${rest}`) : [DUAL, DASH].map((d) => `https://${d}/${store}/${rest}`))])];
   let h = Math.imul(at % 4294967291, 2654435761) ^ at;
   for (let i = Math.max(0, rest.length - 40); i < rest.length; i++) h = Math.imul(h ^ rest.charCodeAt(i), 16777619);
-  const own = all[((h ^ (h >>> 15)) >>> 0) % all.length], host = new URL(own).host;
-  return (go) => { if (go && own !== url) shut.add(host); return shut.has(host) ? url : own; };
+  const k = ((h ^ (h >>> 15)) >>> 0) % all.length, own = all[k], host = new URL(own).host;
+  return (go, beside) => { if (beside) { const next = all[(k + beside) % all.length]; return shut.has(new URL(next).host) ? url : next; } if (go && own !== url) shut.add(host); return shut.has(host) ? url : own; };
 }
 
 /** A piece of a file. `later`: what else is asked for of the same store comes before it.

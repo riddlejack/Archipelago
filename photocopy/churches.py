@@ -1100,7 +1100,15 @@ def stage(j, M, m, others, front, part="middle", pair=False):
                 q = (W.L / 2 - w * .72, W.L / 2 + w * .72, a + .10 * (bells - a), a + (.70 if tall else .84) * (bells - a))
                 wall = wall.difference(gothic.lancet(W.L / 2, w, q[2], q[3]))
                 gothic.window(W, W.L / 2, w, q[2], q[3], 2 if w < 3 else 4, .9)
-                taken += [q, (0, W.L, lo, a - min(.12 * h, 3.5))] if not door else [q, (door[0] - door[1] * .85, door[0] + door[1] * .85, lo, door[2] + door[1] * 1.15)]  # (and below it the bare wall of the foot)
+                if lo > j.ground + 12 and a - lo > .7 * side:  # its foot is hidden behind the church: what stands over the roofs is carved like the storeys above (Bern's was a blank box)
+                    z = a - lo
+                    v = min(W.L * .46, z * .42)
+                    p = (W.L / 2 - v * .72, W.L / 2 + v * .72, lo + .14 * z, lo + .80 * z)
+                    wall = wall.difference(gothic.lancet(W.L / 2, v, p[2], p[3]))
+                    gothic.window(W, W.L / 2, v, p[2], p[3], 2 if v < 3 else 4, .9)
+                    taken += [q, p]
+                else:
+                    taken += [q, (0, W.L, lo, a - min(.12 * h, 3.5))] if not door else [q, (door[0] - door[1] * .85, door[0] + door[1] * .85, lo, door[2] + door[1] * 1.15)]  # (and below it the bare wall of the foot)
                 for y in (a, bells) if tall else (a,):
                     W.ledge(y, .5, .45)
             if bells < y1 - 3:

@@ -27,6 +27,7 @@ from typing import NamedTuple
 
 import numpy as np
 import shapely
+from scipy import spatial
 
 from . import almanac, net, surface
 from .almanac import nature
@@ -249,17 +250,33 @@ def _woods() -> tuple[set[str], set[str]]:
 # ------------------------------------------------------------------------------------------------ what no map says
 
 TAGS = {"paved": "paved", "stones": "paving_stones", "gravel": "gravel", "earth": "dirt"}
+BARE = ("unpaved", "gravel", "dirt")
 DRIVEN = ("motorway", "primary", "tertiary", "residential", "service")
 
 
 def unsaid(w) -> None:
-    """Give the roads that nobody described the surface such roads have here. A street keeps one from end to end, and a quarter
-    keeps to its own; a lane in open country is oftener bare than a street in town."""
+    """Give the roads that nobody described the surface such roads have here. A street keeps one from end to end, that of its described part
+    if it has one, and a quarter keeps to its own; a lane in open country is oftener bare than a street in town, and a one-way street hardly ever."""
     # a slow swell over the ground from 0 to 1, so that sealed streets lie together
     rng = np.random.default_rng(int(abs(w.frame.lat) * 1000 + abs(w.frame.lon) * 1000))
     waves = [(rng.uniform(0, 6.28), rng.uniform(0, 6.28), 2 * math.pi / rng.uniform(500, 1800)) for _ in range(6)]
     swell = lambda x, z: float(np.clip(.5 + sum(math.sin((x * math.cos(a) + z * math.sin(a)) * k + b) for a, b, k in waves) / 6, 0, 1))
     done, asked = 0, 0
+    middle, known, spots, kinds, bared = {}, {}, [], [], []
+    for f in [f for scope in ("near", "mid") for f in (w.data.get(scope) or {}).get("segment", [])]:
+        k = almanac.OF_ROAD.get(f.props.get("class"))
+        if f.props.get("subtype") != "road" or k is None or almanac.ROADS[k] not in DRIVEN or surface.raised(f):
+            continue
+        q = f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else f.geom.centroid
+        said = next((r["value"] for r in f.props.get("road_surface") or [] if r.get("value") not in (None, "unknown") and not r.get("guessed")), None)
+        if f.name:
+            middle.setdefault(f.name, []).append((q.x, q.y))
+            if said in surface.SURFACE:
+                known.setdefault(f.name, []).append((q.x, q.y, said))
+        if said:
+            spots.append((q.x, q.y)), kinds.append(almanac.ROADS[k]), bared.append(said in BARE)
+    middle, tree = {n: np.mean(q, 0) for n, q in middle.items()}, spatial.cKDTree(spots) if spots else None
+    kinds, bared = np.array(kinds), np.array(bared, float)
     for scope in ("near", "mid"):
         for f in (w.data.get(scope) or {}).get("segment", []):
             p, k = f.props, almanac.OF_ROAD.get(f.props.get("class"))
@@ -278,14 +295,24 @@ def unsaid(w) -> None:
             of = s.get("gravel", 0) + .3, s.get("earth", 0) + .3
             s["gravel"], s["earth"] = s.get("gravel", 0) + loose * of[0] / sum(of), s.get("earth", 0) + loose * of[1] / sum(of)
             bare = s["gravel"] + s["earth"]
+            q = f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else f.geom.centroid
+            same = [v for x, z, v in known.get(f.name, ()) if math.hypot(x - q.x, z - q.y) < 600] if f.name else []
+            if same and said.how != "told":  # (its next piece, which somebody has walked)
+                if (pick := max(sorted(set(same)), key=same.count)) != "paved" or had or kind == "service":
+                    p["road_surface"] = [dict(value=pick, between=None, guessed=True)]
+                done += pick != "paved"
+                continue
             if said.how != "told" and kind in ("residential", "service"):
-                odds = math.log(max(bare, 1e-4) / max(1 - bare, 1e-4)) + (.7 if p.get("country") else -.3)
+                odds = math.log(max(bare, 1e-4) / max(1 - bare, 1e-4)) + (.7 if p.get("country") else -.3 - max(0, 1.2 - 3 * bare)) - (2 if surface.one_way(f) else 0)  # (in a town where nearly all are sealed, a bare one is what a mapper makes a note of)
+                if tree is not None and len(i := np.array([i for i in tree.query_ball_point((q.x, q.y), 400) if kinds[i] == kind], int)):
+                    usual = min(max(bare, .01), .99)  # what stands to be said of the streets round the corner
+                    here = (bared[i].sum() + 2 * usual) / (len(i) + 2)
+                    odds += math.log(here / (1 - here)) - math.log(usual / (1 - usual))
                 new = 1 / (1 + math.exp(-odds))
                 s = {c: v * (new / max(bare, 1e-9) if c in ("gravel", "earth") else (1 - new) / max(1 - bare, 1e-9)) for c, v in s.items()}
-            q = f.geom.interpolate(.5, normalized=True) if f.geom.geom_type == "LineString" else f.geom.centroid
-            name = f.name or p.get("id") or f"{q.x:.0f}"
-            u = (.55 * swell(q.x, q.y) + .45 * (zlib.crc32(name.encode()) % 1000) / 1000)
-            u = float(np.clip((u - .5) * 1.75 + .5, 0, .999))  # two draws added crowd the middle
+            name, at = f.name or p.get("id") or f"{q.x:.0f}", middle[f.name] if f.name else (q.x, q.y)
+            u = (.55 * swell(*at) + .45 * (zlib.crc32(name.encode()) % 1000) / 1000)
+            u = .5 + .5 * math.erf((u - .5) / .205 / math.sqrt(2))  # two draws added crowd the middle (spread wide and cut off at the ends, one street in twelve was bare wherever any was)
             pick = "paved"
             for c in ("earth", "gravel", "stones", "paved"):
                 u -= s.get(c, 0)
