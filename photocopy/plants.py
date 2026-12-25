@@ -431,7 +431,7 @@ def describe(w, month: int | None = None, straw: float | None = None) -> dict:
         area = sum(q["poly"].area for q in still) / max(sum(q["poly"].area for q in pools), 1)
         # a river held level through a town stands against walls, and nothing roots at their feet; nor do cattails stand in a tide
         walled = w.data.get("held") or (w.data.get("tidal") and not fresh) or _quayed(w, pools) > .6
-        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
+        edge = dict(reed=round(1.1 * area, 2) if elev < 2300 and not walled else 0.0, sedge=.0 if walled else .55, h=(1.1, 2.1), top=flora.reed_top(here.region.realm), leaf=_reeds(season, float(np.clip((abs(lat) + max(elev, 0) / 125 - 36) / 8, 0, 1))))
     called = lambda T: [dict(name=q.name, latin=q.latin) for q in T]
     names = dict(ecoregion=here.region.name, biome=ecoregions.BIOMES[here.region.biome], realm=here.region.realm, how="inferred", source=ecoregions.CREDIT[0],
                  trees=flora.timber(here, elev, wet["runs"] or fresh, 8), grasses=turf["names"], shrubs=called(got), flowers=called(blooms),
@@ -809,7 +809,7 @@ def pack(w, out) -> dict:
         p["shown"] = [[round(float(v), 2) for v in q] for q in S]
     if beds := [m["reeds"] for m in w.data.get("gone", {}).values() if m.get("reeds") is not None and len(m["reeds"])]:  # and reeds, where it has a bed of them
         p["reeds"] = [[round(float(v), 2) for v in q] for q in np.concatenate(beds)]
-        p["edge"] = p["edge"] or dict(reed=0.0, sedge=0.0, h=(1.1, 2.1), leaf=_reeds(p["season"], 1.0))
+        p["edge"] = p["edge"] or dict(reed=0.0, sedge=0.0, h=(1.1, 2.1), top=flora.reed_top(flora.at(w.frame.lat, w.frame.lon).region.realm), leaf=_reeds(p["season"], 1.0))
         i, j = np.round(w.grids[0].rc(*np.concatenate(beds)[:, :2].T)).astype(int)
         for a, b in ((0, 0), (0, 1), (0, -1), (1, 0), (-1, 0)):
             at = np.clip(i + a, 0, n - 1), np.clip(j + b, 0, n - 1)

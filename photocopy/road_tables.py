@@ -503,6 +503,7 @@ _states("US", "IA NE MN WI IL MI", concrete=.5, sealed_cracks=.75, cracked=.55)
 _states("US", "KS OK MO IN OH SD ND", concrete=.38, sealed_cracks=.65)
 _states("US", "TX LA", concrete=.42, sealed_cracks=.3)
 _states("US", "ME NH VT MA CT RI NY NJ PA", concrete=.05, sealed_cracks=.75, cracked=.55, patched=.5, shoulder_width=.6)
+_states("US", "NY", tar=(.098, .096, .093))  # dark with oil and a hundred thousand tyres a day
 _states("US", "WA OR ID MT WY CO UT", concrete=.08, sealed_cracks=.6)
 _states("US", "FL GA AL MS SC NC TN VA KY WV AR MD DE", concrete=.06, sealed_cracks=.2, shoulder_open="grass")
 _states("US", "AZ NM NV CA", concrete=.05, sealed_cracks=.5, tar=(.165, .160, .149), shoulder_open="soil")

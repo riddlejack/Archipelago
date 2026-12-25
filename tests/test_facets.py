@@ -99,3 +99,19 @@ def test_the_sand_round_a_red_rock_is_as_red_as_the_rock():
     cliffs.crumbs(w)
     c = w.data["colours"][0]
     assert c[0, 3, 0] / c[0, 3, 1] > 2 and np.allclose(c[0, 2], khaki)
+
+
+def test_a_gorge_has_a_great_wall():
+    """All that lies as low as the wall of a gorge is the gorge, so its beds stand no steeper than usual there: the wall itself has to be measured."""
+    from photocopy import column
+    from photocopy.raster import Grid
+    g = Grid(1024, 1024, 0, 0)
+    x, z = g.centres()
+    X = np.broadcast_to(x, (1024, 1024))
+    gorge = np.clip((np.abs(X) - 150) * 4, -250, 0).astype(np.float32)  # 250 m sheer
+    stairs = (np.floor(np.clip(np.abs(X) - 100, 0, 640) / 40) * 15 - 240).astype(np.float32)  # and the same drop in steps of 15 m
+    n = int(260 / column.BIN) + 4
+    c = dict(hard=np.zeros(n), low=-255., dip=(0, 0), lay=np.zeros((1024, 1024)), grid=g)
+    tall = column.great(c, gorge, x, z, g.cell)
+    assert tall.max() > 150 and column.tallest(dict(c, great=tall)).max() == tall.max()
+    assert column.great(c, stairs, x, z, g.cell).max() == 0

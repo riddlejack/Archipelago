@@ -15,7 +15,7 @@ What a host has to serve, beside `dist/`:
 | `worlds/index.json`, `worlds/…` | places built in full: `[{id, name, at, within, path, picture, version, built}]`, `path` from the page | `python -m photocopy publish` |
 | `earth/index.json` | places people have worked on, and who; `earth/<id>/before-1.jpg` and `after-1.jpg` if there are pictures of the difference | the review of places |
 
-The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS). `VITE_HOME=https://the.site npm run build` puts the picture of a link (`card.jpg`, made by `tools/card.py`) into the page's head.
+The last two may be missing. `VITE_DATA=https://elsewhere/data/ npm run build` looks for the data on another host, which then has to allow this one (CORS). `VITE_HOME=https://photocopy.world npm run build` puts the picture of a link (`card.jpg`, made by `tools/card.py`) into the page's head.
 
 | file | |
 | --- | --- |
@@ -39,10 +39,11 @@ Addresses: `/?at=LAT,LON&name=NAME`, with `#v=…` for an exact view and hour (S
 | `host/wrangler.jsonc` | a private preview. `gate.js` stands before every file and lets in only who opens `https://HOST/?key=KEY` once; a cookie remembers it for 30 days. `KEY` is a secret of 20 letters or more (`wrangler secret put KEY`). Without one the door stays shut |
 | `host/wrangler.public.jsonc` | the public site: files only, no code, so requests cost nothing |
 | `host/_headers` | how long browsers keep what |
+| `host/sources.json` | goes along as `data/sources.json` and is read each time somebody opens the site: whether rough copies are made (`"drafts": "resting"` stops them, and visitors are shown the nearest finished places), at which address each open map is read (`"moved": { "https://their.store/": "https://a.copy/" }`), which release of the map, and how many copies one visitor makes in an hour (60). To change it, edit `site/data/sources.json` in the pack and send the pack again: only that file goes up |
 
     npx wrangler@4 login                                            # once; press Allow on the page that opens
     node host/up.mjs preview PACK                                   # sends it, looks whether the door is shut, prints the link
-    node host/up.mjs public PACK --name THE.NAME --go               # for everybody; without --go it only says what would happen
+    node host/up.mjs public PACK --go                               # for everybody; without --go it only says what would happen
     npx wrangler dev -c host/wrangler.jsonc                         # here, with KEY=… in host/.dev.vars (not in git)
 
 `PACK` is what `tools/pack.mjs` made. "Finished places" beside it goes along, and so does "Finished places for phones", the small pictures that a download leaves out. Only one run at a time: a second one stops at once. Files that are there already are not sent again. The free plan takes 20,000 files of up to 25 MiB each; `up.mjs` counts first. When the finished places outgrow that, `python -m photocopy publish --host r2` sends them to a bucket (earth/README.md).
