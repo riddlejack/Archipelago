@@ -61,10 +61,12 @@ def church(lat: float, lon: float, cc: str, where: str) -> tuple[B.Mesh, float]:
     if parts:
         p["parts"] = parts
     seed = int(hashlib.sha1(p["id"].encode()).hexdigest()[:8], 16)
-    look, family = landmarks.look(what or "church", p, where, b.geom.area, seed, cc, lat)
+    look, family = landmarks.look(what or "church", p, where, b.geom.area, seed, cc, lat, lon)
     j = B.Job(poly=here(b.geom), base=0.0, ground=0.0, height=p.get("height") or 16.0, min_height=0.0, floors=None, shape=None, family=family, seed=seed, near=True, where=where, tags=p | {"look": look, "cc": cc})
     M = B.Mesh()
-    return M, landmarks.build(j, M, np.random.default_rng(seed))[0]
+    top = landmarks.build(j, M, np.random.default_rng(seed))[0]
+    M.walls = tuple((int(family.walls[0][i:i + 2], 16) / 255) ** 2.2 for i in (1, 3, 5))
+    return M, top
 
 
 def cathedral(lat: float, lon: float, cc: str) -> tuple[np.ndarray, np.ndarray]:
@@ -92,7 +94,7 @@ def main(argv: list[str]) -> None:
         M = church(lat, lon, cc, where)[0]
         T, K = np.array(M.T), np.array(M.K)
         K = K if K.ndim == 1 else K[:, 0]
-        P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), (.6, .53, .41)) for k in K], np.float32)[T].reshape(-1, 3)
+        P, C = np.array(M.P, np.float32)[T].reshape(-1, 3), np.array([RGB.get(int(k), M.walls) for k in K], np.float32)[T].reshape(-1, 3)
     print(f"{P[:, 1].max():.0f} m high, {len(P) // 3:,} triangles")
     from PIL import Image
     with tempfile.TemporaryDirectory() as d:
