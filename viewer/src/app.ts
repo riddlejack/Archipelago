@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { LESS, PHONE } from './less';
+import { LESS } from './less';
 import { landAbout, thrown } from './rock-light';
 import { tellCopies } from './by-copies';
 import { castPlainly, dropColours, sendOnce, steadyCasters } from './casters';
@@ -87,7 +87,8 @@ import { buildBlocksOnce, makeTemporal, markMoving, type Temporal } from './temp
 /** Pixels of the world drawn a frame while it is built up over frames, to begin with: fewer than a sharp screen has. */
 const DRAWN = 2_200_000;
 /** Whether the world may be drawn in pieces behind the picture that is shown (pieces.ts): `off`; `when` a card shows itself too slow (Tardy, pacing.ts); `auto`, from the start; a number, over so many frames always. */
-const PIECES = new URLSearchParams(location.search).get('pieces') ?? (PHONE ? 'when' : 'auto');
+// (off until films of a walk, a ride and a flight on a MacBook are clean frame by frame: a ride through Times Square tore who stood beside it, 2026-12-25. Then `PHONE ? 'when' : 'auto'` again)
+const PIECES = new URLSearchParams(location.search).get('pieces') ?? 'off';
 /** Whoever walks, rides or flies low passes people, poles and panes at arm's length, and what these covered a moment ago is in no picture: made up, a pole stood there twice and somebody behind
  *  it in slivers (Jack's MacBook, Times Square, 2026-12-25). So while one goes among things the world is drawn whole in every frame, however long that takes. `?rides=own`: the camera at its own
  *  pace there too. */
