@@ -530,7 +530,7 @@ function groundMaterial(mat: THREE.MeshStandardNodeMaterial, g: RingMesh, colour
       open.mulAssign(y.open);
     }
     if (wild && g.index === 1) { // where trees of their own stand, what is between them in a wood is more of it, lower and in their shade: painted ground there was green felt with tufts on it
-      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.5, n.y)).mul(step(420, dist)), null, col), far = smoothstep(420, 700, dist).toVar();
+      const y = yonder(p, up, cameraPosition, wild.sun, min(length(dx), length(dy)), timber.mul(step(0.27, n.y)).mul(step(420, dist)), null, col), far = smoothstep(420, 700, dist).toVar();
       col.assign(mix(col, y.col.mul(0.85), far));
       up.assign(normalize(mix(up, y.n, far)));
       open.mulAssign(mix(float(1), y.open, far));
