@@ -93,6 +93,10 @@ def lay(w, before: np.ndarray) -> None:
             foot, reach = (ndimage.gaussian_filter1d(ndimage.median_filter(q, 5, mode="nearest"), 1.2, mode="nearest") for q in (foot, reach))
             foot = np.maximum(foot, top - np.where(ndimage.binary_dilation(reach > 5.5, iterations=3), 3.2, MOST))  # (over a cliff that goes on and on, only as much as was built up on its edge)
             on &= top - foot > LEAST
+            # (ground that already falls straight down has its wall: a quay's, which a place told or the survey saw. Another a step behind it was a pit in the walk)
+            brink = np.concatenate([[g.sample(before, *(edge + up * o).T) for o in (1, .5)], y])
+            drop = (brink[:-2] - brink[2:]).max(0)
+            on &= ~ndimage.binary_dilation((drop > 1.5) & (drop > .7 * (brink[0] - brink.min(0))) & (np.abs(top - brink[0]) < .5), iterations=2)
             pts = shapely.points(edge)
             lone = np.ones(n, bool)
             if houses is not None:

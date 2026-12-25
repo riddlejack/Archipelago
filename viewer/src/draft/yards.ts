@@ -125,6 +125,7 @@ export function strips(k: Kerbs, field: Field, plot: Plot, solid: (x: number, z:
         for (let i = first + a; i < first + b; i++) {
           const o = i * POINT, was = P[o + 4], x = P[o] + P[o + 2] * STRIP, z = P[o + 1] + P[o + 3] * STRIP, ex = x + P[o + 2] * WALK, ez = z + P[o + 3] * WALK;
           P[o + 4] = Math.min(was, 0.2);
+          for (const e of [5, 10]) if (P[o + e] > 0.09) P[o + e] *= 0.75; // (before a lawn a town pours a low kerb that a wheel rolls over)
           // the walk stops at another street's tar, at a wall, and where a corner folds it
           const free = how[a] === 'strip' && was > 1.6 && field.read(ex, ez) > STRIP + WALK - 0.8 && !solid(ex, ez) && !solid(x, z);
           if (!free) { done(); continue; }

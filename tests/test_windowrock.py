@@ -97,3 +97,10 @@ def test_the_line_of_an_arch_runs_through_its_stone():
     assert len(at) >= 3 and np.abs(at[:, 1]).max() < 2.5 and np.ptp(at[:, 0]) > 14
     w.data["arches"] = []
     assert not len(windowrock.line(w))
+
+
+def test_a_bridge_somebody_built_and_called_an_arch_is_no_rock():
+    f = lambda name, geom, **p: SimpleNamespace(name=name, geom=geom, props=p)
+    near = {"building": [], "place": [f("Trefoil Arch", shapely.Point(6, 3), basic_category="historic_site"), f("Druid Arch", shapely.Point(200, 0), basic_category="historic_site")],
+            "infrastructure": [f("Trefoil Arch", shapely.box(-5, -5, 2, 5), **{"class": "bridge"})]}
+    assert [n for n, *_ in windowrock.named(SimpleNamespace(data={"near": near}))] == ["Druid Arch"]

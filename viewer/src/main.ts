@@ -5,6 +5,7 @@ import { Show } from './show';
 import { Stage } from './stage';
 import { stills } from './still';
 import { Taker } from './take';
+import { LESS, lighten, PHONE, weak } from './less';
 import { hand, packed, type WorldDoc } from './load';
 
 const q = new URLSearchParams(location.search);
@@ -25,12 +26,21 @@ async function world(path: string, back: string | null): Promise<void> {
       rest.catch(() => undefined);
     }
   }
+  // (in a frame the page around it has seen to that, a picture to keep is to be the same from any card, and `?less=off` is for who would rather have it all)
+  if (!q.has('joined') && !q.has('still') && !q.has('hold') && !q.has('less') && !PHONE && (await weak())) lighten();
   const app = new App(path.endsWith('/') ? path : `${path}/`);
   app.src.rest = rest;
   (window as unknown as { photocopy: App }).photocopy = app;
   if (!q.has('hold') && !q.has('still')) app.onLost = (why) => {
     if (q.has('joined')) return Stage.of(q)?.failed(`the graphics card was lost: ${why}`);
     if (app.show) history.replaceState(null, '', `#${app.show.view}`); // opened again, it is the same view
+    // (the first time by itself, with less on the card; there is no second time, so nobody sits before a page that opens over and over)
+    if (app.show && !LESS && !q.has('ride')) {
+      const u = new URL(location.href);
+      u.searchParams.set('less', '');
+      status.textContent = 'The graphics card gave up on this place. Opening it again, with less to draw';
+      return void setTimeout(() => location.replace(u), 1500); // (the browser needs a moment to find the card again)
+    }
     status.replaceChildren('The graphics card stopped drawing this place. Closing other tabs often helps. ', Object.assign(document.createElement('button'), { textContent: 'Open it again', onclick: () => location.reload() }));
   };
   app.src.onProgress = (f) => { bar.style.width = `${Math.round(f * 100)}%`; };

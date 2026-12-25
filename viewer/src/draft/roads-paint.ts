@@ -150,17 +150,22 @@ export function markings(ways: Way[], look_: RoadLook, t: TrafficLook, cc: strin
   // ---- lines along the road
   for (const q of ways) {
     const x = q.x, parked = x.some((r) => PARKED.has(r[2]));
+    // (nobody paints dashes on setts: one lay by itself in a square of Trastevere)
+    if (!parked && !q.deck && [...q.roads[0].r.said].some((v) => /paving_stones|sett|cobble/.test(v))) continue;
     if ((['service', 'unknown', 'living_street'].includes(q.cls) || (['residential', 'unclassified'].includes(q.cls) && !q.town && 2 * q.half < look.middle_from)) && !parked) continue;
     const open = free(q, shut.get(q)!), old = 0.16 + 0.34 * q.age, a = x[0][0], z = x[x.length - 1][1], roadway = x.reduce((s, r) => s + (DRIVEN.has(r[2]) ? r[1] - r[0] : 0), 0), big = BIG.has(q.cls), deck = !!q.deck;
-    const striped = big || deck || (luck(q, 12) < (q.town ? 0.12 : 0.5) && roadway > look.middle_from);
+    // (in North America any street with shops on it has its yellow middle, and a line that keeps the parked cars to their side)
+    const shops = /^(US|CA)$/.test(cc) && q.town && q.roads.some(({ r }) => r.full);
+    const striped = big || deck || (luck(q, 12) < (shops ? 0.9 : q.town ? 0.12 : 0.5) && roadway > (shops ? 5.6 : look.middle_from));
     for (let i = 0; i + 1 < x.length; i++) {
       const [, v, u0, d0] = x[i], [, , u1, d1] = x[i + 1], has = (u: string) => u0 === u || u1 === u, some = (S: Set<string>) => S.has(u0) || S.has(u1);
       if (DRIVEN.has(u0) && DRIVEN.has(u1)) {
         if (has('turn')) { const e = u1 === 'turn' ? 1 : -1; P.along(q, open, v - e * 0.1, 0.1, look.middle_colour, null, old); P.along(q, open, v + e * 0.1, 0.1, look.middle_colour, [look.lane[0], look.lane[1]], old); }
         else if (d0 === d1) { if (has('bus') && u0 !== u1) P.along(q, open, v, t.bus_lane ? 0.2 : 0.15, 'white', luck(q, 13) < 0.6 ? null : [3, 1], old); else if (striped || q.one) P.along(q, open, v, look.lane[2], 'white', [look.lane[0], look.lane[1]], old); }
-        else if (striped && roadway >= look.middle_from) middle(P, q, open, v, look, old);
+        else if (striped && roadway >= (shops ? 5.6 : look.middle_from)) middle(P, q, open, v, look, old);
       } else if (some(PARKED) && some(DRIVEN)) {
-        if (q.town && look.parking_marks !== 'none' && luck(q, 14) < ({ line: 0.4, box: 0.5, T: 0.2 }[look.parking_marks] ?? 0.8) * (big ? 1 : 0.6)) P.along(q, open, v, 0.1, 'white', look.parking_marks === 'box' ? [1, 1] : null, old);
+        if (shops && luck(q, 14) < 0.8) P.along(q, open, v, 0.1, 'white', null, old);
+        else if (q.town && look.parking_marks !== 'none' && luck(q, 14) < ({ line: 0.4, box: 0.5, T: 0.2 }[look.parking_marks] ?? 0.8) * (big ? 1 : 0.6)) P.along(q, open, v, 0.1, 'white', look.parking_marks === 'box' ? [1, 1] : null, old);
       } else if (has('cycle') && some(DRIVEN)) P.along(q, open, v, 0.15, 'white', luck(q, 15) < 0.7 ? null : [1, 1], old);
       else if (has('cycle') && some(PARKED)) P.along(q, open, v, 0.1, 'white', null, old);
       else if (has('edge') && some(DRIVEN)) {

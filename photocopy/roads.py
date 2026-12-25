@@ -94,6 +94,22 @@ def _amid(roads: list, near: dict) -> tuple[float, float] | None:
     return float(m[0]), float(m[1])
 
 
+def _within(s, line, across, d, picture, g) -> bool:
+    """Does the map's line lie well inside a road broader than was thought? What looks most like a road of the breadth that was thought is then a strip along
+    its edge, with the verge on its one side: Chicago's avenues were drawn out to their kerbs, and over them, and slabs laid between their halves."""
+    half = max(surface.width_of(s) / 2, 1.2)
+    far = np.abs(d) > max(1.5, .4 * half)
+    if far.sum() < 2:
+        return False
+    line, across, d = line[far], across[far], d[far]
+    see = lambda at: np.log(np.maximum(np.stack([g.sample(picture[..., b], *(line + across * (at + o)[:, None]).T) for b in range(3) for o in (-.8, 0, .8)], -1), .01)).reshape(len(line), 3, 3).mean(2)
+    to = see(d)
+    def alike(at):
+        off = np.median(see(at) - to, 0)
+        return abs(off.mean()) < .16 and np.abs(off - off.mean()).max() < .05
+    return alike(0 * d) and alike(-np.sign(d) * .85 * half)
+
+
 def settle(w, log=lambda s: None) -> float:
     """Move the near roads onto the ones in the picture from the air; returns how far the map was out on the whole."""
     picture = w.data.get("aerial")
@@ -104,6 +120,9 @@ def settle(w, log=lambda s: None) -> float:
     box = shapely.box(g.cx - g.half, g.cz - g.half, g.cx + g.half, g.cz + g.half)
     all_ = [s for s in near.get("segment", []) if s.props.get("subtype") == "road" and s.geom.geom_type == "LineString" and s.props.get("class") in surface.CARRIAGE
             and not surface.raised(s) and s.geom.length > 25 and s.geom.intersects(box)]
+    if curbs := [f.geom for f in near.get("infrastructure", []) if f.props.get("class") == "kerb" and f.geom.length > 6]:
+        tree = shapely.STRtree(curbs)  # where the map has the kerbs too, both were traced from a better picture than this (breadth.py)
+        all_ = [s for s in all_ if shapely.union_all([curbs[i] for i in tree.query(s.geom, predicate="dwithin", distance=14)] or [shapely.Point()]).length < .5 * s.geom.length]
     got = [(s, p) for s in _open(all_, near) if (p := _profile(s, picture, g)) is not None]
     if not got:
         return 0.0
@@ -144,6 +163,10 @@ def settle(w, log=lambda s: None) -> float:
             path[i] = k
             k = back[i][k]
         d = ndimage.gaussian_filter1d(o[path], 2, mode="nearest")
+        if _within(s, line, across, d - lead, picture, g):
+            d = lead
+        elif surface.one_way(s) and s.props["class"] in ("trunk", "primary", "secondary", "tertiary"):  # one half of a street keeps its place beside the other
+            d = lead + np.clip(d - lead, -2, 2)
         moved.append((s, line + across * d[:, None]))
     # roads that met go on meeting
     ends: dict = {}

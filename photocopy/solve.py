@@ -660,6 +660,27 @@ def horizon(seen: Seen, cam: Camera, world, bare: bool = False) -> float:
     return float(np.clip((hit(0, 0) - luck) / max(1 - luck, 0.25), 0, 1))
 
 
+def _leafy(world, x: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Where the tall thing is a tree, which nobody photographs from: woods by the cover of the ground, leaves by the laser or the map of
+    canopies, and no roof that the laser or the map knows of."""
+    import shapely
+
+    from . import surface
+    cover, scan, g = (world.data.get("classes") or [None])[0], (world.data.get("scans") or [None])[0], world.grids[0]
+    if cover is None:
+        return np.zeros(len(x), bool)
+    r, c = (np.clip(np.rint(v), 0, g.n - 1).astype(int) for v in g.rc(x, z))
+    roofs = [b.geom for b in (world.data.get("near") or {}).get("building", []) if b.geom.dwithin(shapely.Point(x.mean(), z.mean()), 200)]
+    roofed = shapely.intersects_xy(shapely.union_all(roofs), x, z) if roofs else np.zeros(len(x), bool)
+    leaves, woods = (world.data.get("canopy") or [None])[0], np.asarray(cover)[r, c] == surface.FOREST
+    if leaves is not None:
+        woods |= leaves.top[r, c] > 4
+    if scan is not None:
+        roofed |= scan.roof[r, c] > 0.3
+        woods |= ndimage.maximum_filter(scan.veg, 5)[r, c] > 0.2
+    return woods & ~roofed
+
+
 def _from_above(world, seen: Seen, base: Camera, shapes: list[Seen], fs: list[float], at: tuple[float, float], accuracy: float, fov_known: bool, bearing: float | None, sigma: float) -> dict | None:
     """The best reading from the top of a tower or a house that stands where the photo was taken, or from a gallery part of the way up it. A cathedral's
     towers are where a town is photographed from, and no phone writes down how high it was."""
@@ -669,7 +690,7 @@ def _from_above(world, seen: Seen, base: Camera, shapes: list[Seen], fs: list[fl
     k = np.hypot(X, Z) < reach
     X, Z = X[k] + at[0], Z[k] + at[1]
     foot = world.height(X, Z)
-    tall = world.height(X, Z, "top") - foot
+    tall = np.where(_leafy(world, X, Z), 0, world.height(X, Z, "top") - foot)
     if tall.max() < 15:
         return None
     i = int((tall - 0.3 * np.hypot(X - at[0], Z - at[1])).argmax())
@@ -1034,7 +1055,9 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
         (cam, info), eye0 = got, where
         if likely is not None and drawn is seen and not fit.settled and not up_there and horizon(seen, cam, world) > 0.4:
             from . import match
-            moved = match.ashore(world, cam, match.wet(image, likely), at, accuracy, log, old)
+            water = match.wet(image, likely)
+            moved = match.ashore(world, cam, water, at, accuracy, log, old)
+            by_water = moved is not None
             if moved is None and not any(math.hypot(q["world"][0] - cam.x, q["world"][2] - cam.z) < 400 for q in P):
                 moved = match.on_road(world, cam, likely, at, accuracy, log)
             if moved is not None:
@@ -1042,7 +1065,11 @@ def solve(world, image: np.ndarray, *, vfov: float | None = None, fov_known: boo
                 cam = moved
                 for reach in (12, 4.5):  # tens of metres to the side slide even a far ridge by a few pixels
                     cam, again = refine(seen, cam, lines, angle | foc | dict(x=0.3, y=0.2, z=0.3), eye0, reach, P, rounds=3)
-                if horizon(seen, cam, world, old) < horizon(seen, was, world, old) - 0.08:  # (a tree of today before the ridge says nothing of then)
+                # a tree of today before the ridge says nothing of then; and where the river comes into view, the ridge may lie a little worse for it
+                gain = max(match.shores(world, cam, water, old=old) - match.shores(world, was, water, old=old), 0) if by_water else 0
+                lost = horizon(seen, was, world, old) - horizon(seen, cam, world, old)
+                if lost > 0.08 + 0.2 * gain:
+                    log(f"  but the far ridge lies worse from there ({lost:.0%}); staying")
                     cam = was
                 else:
                     info = again
