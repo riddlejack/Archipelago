@@ -85,7 +85,7 @@ export class Afar {
     const facing = dot(out, this.sun.xz).toVar(), lit = smoothstep(0.02, 0.2, facing).toVar(), drop = this.sun.y.div(facing.max(0.12)).clamp(0.1, 3).toVar(), aside = dot(way, this.sun.xz).div(facing.max(0.12)).clamp(-2.5, 2.5).toVar();
     const over = sight.y.negate().max(0).div(dot(sight.xz, out).negate().max(0.2)).min(2.5).toVar(), soft = foot.mul(0.6).add(0.02).toVar();
     // (a cliff has bays that are all steps, and others that broke off in one smooth face)
-    const rough = smoothstep(0.34, 0.62, texture(noiseTexture(), p.xz.div(97).add(0.23)).g.mul(0.7).add(texture(noiseTexture(), p.xz.add(p.y.mul(0.8)).div(41)).r.mul(0.3))).mul(0.6).add(0.4).toVar();
+    const rough = smoothstep(0.34, 0.62, texture(noiseTexture(), p.xz.add(p.y.mul(vec2(-0.5, 0.8))).div(97).add(0.23)).g.mul(0.7).add(texture(noiseTexture(), p.xz.add(p.y.mul(0.8)).div(41)).r.mul(0.3))).mul(0.6).add(0.4).toVar();
     for (const [tall, wide, deep, salt] of [[11.5, 31, 5.2, 5.9], [4.1, 10, 2.2, 3.1], [1.35, 4.2, 0.75, 8.7]] as const) {
       const shown = w.mul(smoothstep(tall * 0.32, tall * 0.12, foot)).mul(mass.mul(-0.88).add(1)).toVar();
       If(shown.greaterThan(0.02), () => {
@@ -294,10 +294,10 @@ export class Afar {
           const broken = smoothstep(0.42, 0.68, this.shattered(p)).toVar(), set = this.joints(p, n, foot, this.whole ? w.mul(0.2) : w, open, tint);
           // one or two clefts from the shoulder to the foot, where it is a wall: down a slope that one can walk up they are gullies, and those the survey has
           const wall = smoothstep(0.72, 0.54, n.y).toVar();
-          // (seven tenths of the light at most, and no wider than a chimney one climbs in: eleven meters of black were slashes of ink on every great wall from a kilometer off)
-          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 7, wall.mul(0.7), 5.3, { lip: grad, much: scanned ? 0 : 0.9, sway: 0.3 });
-          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 4.2, wall.mul(0.7), 1.3, { lip: grad, much: scanned ? 0 : 0.36 }).toVar();
-          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 4.4, wall.mul(0.7), 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 0.4 }).toVar();
+          // (half of the light at most: beside the shade it lies in, more was ink; each going its own way, or they were strokes of one brush; and no wider than a chimney one climbs in: eleven meters of black were slashes of ink on every great wall from a kilometer off)
+          set(new THREE.Vector3(0.74, 0.12, 0.66), new THREE.Vector3(-0.1, 0.99, -0.07), 230, 6, wall.mul(0.55), 5.3, { lip: grad, much: scanned ? 0 : 0.7, sway: 1 });
+          const one = set(new THREE.Vector3(0.80, 0.22, 0.56), new THREE.Vector3(-0.18, 0.97, -0.13), 88, 3.4, wall.mul(0.55), 1.3, { lip: grad, much: scanned ? 0 : 0.36, sway: 1.1 }).toVar();
+          const two = set(new THREE.Vector3(-0.55, 0.30, 0.78), new THREE.Vector3(0.17, 0.95, -0.25), 120, 3.6, wall.mul(0.55), 7.9, { lip: grad, much: scanned ? 0 : 0.45, sway: 1 }).toVar();
           const big = smoothstep(26, 9, foot.mul(12)).toVar(); // (what is under a dozen pixels wide fades into the slab)
           // (those that run across end at the steep ones, and go on a little higher or lower beyond: drawn through they were wires hung over the mountain)
           const slab = one.mul(5.3).add(two.mul(3.1)).toVar(), three = set(new THREE.Vector3(0.30, 0.93, -0.20), new THREE.Vector3(0.9, -0.25, 0.35), 34, 1.1, broken.mul(0.75).mul(big), 4.1, { by: slab }).toVar();
@@ -355,7 +355,7 @@ export function patches(doc: SnowDoc, p: N, seen: N, steep: N, stands: N, gully:
     const at = n(410, 0.13).r.sub(0.5).mul(down ? 0.4 : 0.7).add((down ?? n)(97, 0.41).g.sub(0.5).mul(0.6)).add(n(23, 0.77).b.sub(0.5).mul(0.3)).add(steep.mul(1.3)).add(smoothstep(0.7, 0.42, stands)).sub(sheer.mul(0.5)).sub(gully.mul(1.2)).add(0.46).clamp(0.04, 0.96).toVar();
     const soft = smoothstep(8, 60, foot).mul(0.16).add(0.03);
     snow.assign(smoothstep(soft.negate(), soft, share.sub(at)).mul(step(0.01, share)));
-    bare.assign(mix(seen, grey.mul(texture(noiseTexture(), p.xz.div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)));
+    bare.assign(mix(seen, grey.mul(texture(noiseTexture(), p.xz.add(p.y.mul(vec2(0.8, -0.6))).div(173)).g.mul(0.5).add(0.75)), smoothstep(0, 0.35, share)));
   });
   return { snow, bare };
 }
