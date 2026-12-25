@@ -219,7 +219,7 @@ export class Water {
     })();
     m.depthTest = m.depthWrite = false;
     this.painter = new THREE.QuadMesh(m);
-    this.glass = new Mirror(renderer);
+    this.glass = new Mirror(renderer, this.far.tops);
     this.mirror.texture.wrapS = THREE.RepeatWrapping;
     this.reversed.value = renderer.reversedDepthBuffer ? 1 : 0;
     // the copy must be of the frame's own kind of depth
@@ -721,11 +721,11 @@ out.assign(vec3(e.at, 1));
           pound.assign(max(pound, s.mul(f.hard)));
           // and waves run out from where it lands, short-crested, a hand or two high, and are spent within a few boat's lengths
           const run = r, crook = texture(noiseTexture(), P.xz.div(23)).rg.toVar(), len = 2.6, k1 = (Math.PI * 2) / len, ph1 = r.add(crook.r.sub(0.5).mul(9)).mul(k1).sub(this.clock.mul(Math.sqrt(k1 * 9.81))).toVar(), thin1 = smoothstep(0.5, 0.15, max(length(gx), length(gy)).div(len)).toVar();
-          const a2 = exp(run.div(-24)).mul(smoothstep(0, 3, run)).mul(smoothstep(0.25, 0.6, texture(noiseTexture(), P.xz.div(11).sub(off.div(r).mul(this.clock).mul(0.09))).r)).mul(f.hard).mul(0.55).toVar();
+          const a2 = exp(run.div(-24)).mul(smoothstep(0, 3, run)).mul(smoothstep(0.25, 0.6, texture(noiseTexture(), P.xz.div(11).sub(off.div(r).mul(this.clock).mul(0.09))).r)).mul(f.hard).mul(f.great ? 0.55 : 0.3).toVar();
           rings.addAssign(off.div(r).mul(cos(ph1).add(cos(ph1.mul(2).add(crook.g.mul(5))).mul(0.3))).mul(a2).mul(thin1));
           ringed.addAssign(a2.mul(a2).mul(0.5).mul(oneMinus(thin1)));
           // what it throws up goes far, but its foam is gone within a few boat's lengths, and the water beyond is dark
-          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.05 * Math.min(f.high, 90) + 11).clamp(0, 1)).mul(f.hard)));
+          foamy.assign(max(foamy, oneMinus(r.sub(1.5 + 0.03 * Math.min(f.high, 90)).div(f.great ? f.high : 0.05 * Math.min(f.high, 90) + 11 * Math.min(1, Math.max(0.3, f.high / 28))).clamp(0, 1)).mul(f.hard)));
           // the first of those waves break, in short white crests that lie across the way they run, fewer the farther out
           const carried1 = off.div(r).mul(this.clock).mul(0.9), patch = texture(noiseTexture(), P.xz.sub(carried1).div(9.1)).g.mul(0.5).add(texture(noiseTexture(), P.xz.sub(carried1.mul(1.4)).div(3.3).add(0.4)).r.mul(0.5)).toVar();
           const breaks = smoothstep(-0.1, 0.75, cos(ph1.add(patch.mul(7))).add(patch.sub(0.5).mul(2.4))).mul(smoothstep(0.45, 0.58, patch.add(exp(r.div(-8)).mul(0.12)))).toVar();
@@ -746,6 +746,9 @@ out.assign(vec3(e.at, 1));
         stir.assign(smoothstep(0.42, 0.68, boil).mul(1.05).add(smoothstep(0.52, 0.66, carried(43, 0.2)).mul(0.5)).add(0.4)); // sparks gather where the water wells up
         const lanes = smoothstep(0.40, 0.60, texture(noiseTexture(), vec2(shore.div(31), dot(P.xz, vec2(0.7, 0.7)).div(230)).add(boil.mul(0.06))).r.mul(0.6).add(carried(43, 0.2).mul(0.4))).mul(1.25).add(0.3).toVar(); // slicks and ruffled water lie side by side, drawn out along the banks
         const quick = v.mul(0.058).add(v.mul(0.3).min(0.014)) /* (one that is held behind a lock has only the wind's ripples, and towers and boats lie in it as broken streaks) */.add(rapid.mul(0.16)).mul(boil.mul(1.5).add(0.25)).mul(mix(float(1), lanes, 0.6)).mul(smoothstep(0.1, 2.5, shore).mul(0.7).add(0.3)).mul(K.runs).add(pound.mul(0.2)).toVar();
+        // (a fall throws its pool about, but no water leans further than it can stand: with waves as steep as its speed alone would have them, the pool
+        // mirrored the whole sky at once, one flat gray, and neither the dark wall behind it nor the bright streak of the fall)
+        if (!yon && this.feet.some((f) => !f.great)) quick.assign(mix(quick, quick.div(quick.div(0.055).pow(4).add(1).pow(0.25)), smoothstep(0, 0.05, pound).mul(oneMinus(webs.min(1))).mul(oneMinus(rapid))));
         for (const [f, w, o] of [[f0, oneMinus(k0), 0], [f1, k0, 7.3]] as [N, N, number][]) {
           const d = flow.mul(f.sub(0.5)).mul(T).add(o);
           put(this.chop(P.xz.add(bend.mul(0.3)), 19, 1.7, d.mul(1.5), lanes.sub(0.3).mul(0.08).mul(w).mul(smoothstep(0.1, 0.6, v)).mul(smoothstep(1, 6, shore)).mul(K.runs), px)); // long low swells of the current, which are what shows of it from afar
