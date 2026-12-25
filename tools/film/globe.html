@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>The globe, for a film</title>
+<style>
+@font-face { font-family: Franklin; src: url(../../site/src/fonts/libre-franklin-latin-wght-normal.woff2) format("woff2"); font-weight: 100 900; }
+html, body { margin: 0; height: 100%; background: #f4f4f2; overflow: hidden; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#names { position: absolute; inset: 0; font: 650 26px/1.15 Franklin; color: #131313; }
+#names div { position: absolute; white-space: nowrap; background: #f4f4f2; padding: 7px 12px 8px; }
+#names div small { display: block; font-weight: 450; font-size: 20px; }
+#names i { position: absolute; width: 12px; height: 12px; margin: -6px; background: #087a3c; }
+</style>
+<body><div id="names"></div><script type="module" src="./globe.ts"></script>

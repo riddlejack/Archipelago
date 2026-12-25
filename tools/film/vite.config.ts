@@ -1,0 +1,1 @@
+export default { base: './', publicDir: '../../viewer/public', build: { target: 'es2022', outDir: process.env.OUT ?? 'dist', emptyOutDir: true, rollupOptions: { input: 'globe.html' } }, worker: { format: 'es' } };

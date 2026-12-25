@@ -1,7 +1,8 @@
 // Films worlds frame by frame, on any computer; best on one with a graphics card.
-//   node tools/film/film.mjs SHOTS.json --web photocopy/web --worlds DIR --out DIR [--shots a,b] [--part 1/2] [--soft] [--draft]
+//   node tools/film/film.mjs SHOTS.json --web photocopy/web --worlds DIR --out DIR [--shots a,b] [--part 1/2] [--soft] [--draft] [--sound]
 // SHOTS.json: {"size": [1920, 1080], "ratio": 1.5, "subs": 3, "shots": [{"name", "world": folder under --worlds, "seconds", "keys": [...] , ...}]} (page.js says what a shot may hold).
 // Each shot becomes OUT/NAME.mp4; one with "only": [seconds, ...], or with --draft, comes out as OUT/NAME-FRAME.jpg instead.
+// --sound works out what is heard along the way instead: OUT/NAME.wav (no graphics card needed).
 // "whole": a shot longer than one Mac's hour may be cut in parts with "first" and "last" (frames).
 import { spawn, execSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
@@ -27,6 +28,7 @@ const server = createServer(async (q, r) => {
     for await (const c of q) b.push(c);
     const n = /^\/film\/[^/]+\/(\d+)$/.exec(path);
     if (n) await came(Number(n[1]), Buffer.concat(b));
+    else if (path.endsWith('/sound')) await writeFile(join(out, `${path.split('/')[2]}.wav`), Buffer.concat(b));
     return void r.writeHead(204).end();
   }
   const [root, rest] = path.startsWith('/worlds/') ? [all, path.slice(8)] : [web, path.slice(1) || 'index.html'], f = resolve(join(root, rest)), s = f.startsWith(root + sep) ? await stat(f).catch(() => null) : null;
@@ -47,11 +49,12 @@ for (const raw of shots) {
   const page = await browser.newPage({ viewport: { width: s.size[0], height: s.size[1] } });
   page.setDefaultTimeout(0);
   const trouble = [];
+  if (process.env.TALK) page.on('console', (m) => log(m.type(), m.text().slice(0, 300)));
   page.on('pageerror', (e) => trouble.push(String(e.stack ?? e).slice(0, 400)));
   page.on('console', (m) => { if (m.type() === 'info') log(`${s.name}: ${m.text()}`); else if (m.type() === 'error' || (m.type() === 'warning' && /GPU|shader/i.test(m.text()))) trouble.push(m.text().slice(0, 400)); });
   await page.addInitScript({ path: join(import.meta.dirname, 'page.js') });
   let ff = null, done = null;
-  if (!s.only) {
+  if (!s.only && !has('sound')) {
     ff = spawn(process.env.FFMPEG ?? 'ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', String(s.fps), '-i', '-', '-c:v', 'libx264', '-preset', 'fast', '-crf', String(ask.crf ?? 14), '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-color_range', 'tv', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', join(out, `${s.name}.mp4`)], { stdio: ['pipe', 'inherit', 'inherit'] });
     done = new Promise((ok) => ff.once('close', ok));
   }
@@ -63,9 +66,9 @@ for (const raw of shots) {
   };
   try {
     await page.goto(`${home}/?world=/worlds/${s.world}/&hold&show&join=off&clouds=${soft ? 1024 : 2048}${soft ? '&webgl' : ''}${s.query ?? ''}`, { waitUntil: 'commit' });
-    await page.waitForFunction(() => window.photocopy?.show, null, { polling: 500, timeout: 600000 });
+    for (let i = 0; !(await page.evaluate(() => !!window.photocopy?.show)); i++) { if (i > 900) throw new Error('it did not open'); await new Promise((ok) => setTimeout(ok, 700)); }
     log(`${s.name}: opened`);
-    const got = await page.evaluate((q) => window.film(q), s);
+    const got = await page.evaluate(([q, how]) => window[how](q), [s, has('sound') ? 'hear' : 'film']);
     log('TOLD', JSON.stringify({ name: s.name, what: 'film', ...got, trouble: [...new Set(trouble)].slice(0, 8) }));
   } catch (e) { bad = 1; log('TOLD', JSON.stringify({ name: s.name, failed: String(e.stack ?? e).slice(0, 600), trouble: trouble.slice(0, 8) })); }
   ff?.stdin.end();
