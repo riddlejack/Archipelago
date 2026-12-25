@@ -386,10 +386,10 @@ export class App {
     if (builtUp) {
       this.temporal = makeTemporal(p, this.camera, { shade: develop, spec: { sharpen: 0.6 } });
       p.contextNode = this.temporal.context;
-      if (REUSE && (this.q.get('pieces') ?? 'off') === 'off') this.temporal.aside = (this.reuse = new Reuse(this.renderer, p, this.camera, this.temporal.context.value)).aside;
+      if (REUSE) this.temporal.aside = (this.reuse = new Reuse(this.renderer, p, this.camera, this.temporal.context.value)).aside;
       this.ratio *= Math.min(1, Math.max(0.5, Math.sqrt(DRAWN / (innerWidth * innerHeight)) / this.ratio));
     }
-    if (this.temporal && this.q.has('pieces') && this.q.get('pieces') !== 'off') { this.pieces = new Pieces(this.renderer, this.scene, p, this.temporal, this.finish, this.camera, this.rain); this.pieces.every = Number(this.q.get('pieces')) || 1; }
+    if (this.temporal && this.q.has('pieces') && this.q.get('pieces') !== 'off') { this.pieces = new Pieces(this.renderer, this.scene, p, this.temporal, this.finish, this.camera, this.rain); this.pieces.dropped = () => this.reuse?.forget(); this.pieces.every = Number(this.q.get('pieces')) || 1; }
     this.pipeline.outputNode = vec4(this.photo.print((this.temporal ? this.temporal.picture(screenUV) : develop(p)).rgb).rgb, 1);
     this.resize();
     this.light();
@@ -660,7 +660,7 @@ export class App {
     g.yaw = yaw; g.had = true;
     g.beat += (Math.min(dt, 0.2) - g.beat) * 0.1;
     g.at.copy(c.position); g.look.copy(c.quaternion);
-    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5), most = rider ? 0.15 : 0.35;
+    const e = c.position, p = this.pacer, far = (g.v.length() * Math.max(p?.cost || 80, p?.world ?? 0)) / 1000 / Math.max(3, (e.y - this.terrain.height(e.x, e.z)) * 0.5), most = rider ? 0.06 : 0.35;
     if (far > most) this.fast = true; else if (far < most * 0.6) this.fast = false;
   }
   /** A world that takes `frames` of the screen's is shown for as many again: so it is drawn from where the camera will be when it comes, not from where it is now. Turning, one looks
@@ -1290,6 +1290,7 @@ export class App {
       yield;
       this.begun(this.temporal, false);
       yield* this.pieces.world(each);
+      this.reuse?.end();
       this.temporal.end();
     } else this.shaders.again(() => {
       mirror();
