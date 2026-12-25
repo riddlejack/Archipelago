@@ -2,6 +2,7 @@
 // own street and as high as the map, or else its neighbours, say. photocopy/buildings.py does the same with more to go by; the
 // tables written here are its own (docs of the numbers are there and in facade.ts), so the viewer draws both alike.
 import { belfries } from './belfries';
+import { marbled } from './marble';
 import { LAWNED } from './ground';
 import { era, unlike, type Stuff } from './registers';
 import { NO_SHOP, trades } from './shops';
@@ -974,6 +975,7 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
   // ---- and up they go
   const M = new Mesh();
   belfries(made, kit.cc, plot.frame.lat, plot.frame.lon);
+  marbled(made, plot.frame.lat, plot.frame.lon);
   for (const h of made) raise(M, h);
   const first = M.rows.n / ROW, R = M.rows;
   for (let r = 0; r < first; r++) if (R.a[r * ROW + 11] > 0) R.a[r * ROW + 11] += first - 1;

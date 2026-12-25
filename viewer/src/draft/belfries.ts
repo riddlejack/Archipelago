@@ -1,7 +1,7 @@
 // GOTHIC TOWERS IN A ROUGH COPY. The map says where the towers of a great church stand, how high each stage of them is and what they end in; what makes them Gothic
 // it leaves to whoever builds them: buttresses at the corners that step back as they rise, tall pointed openings in pairs with their boards inside them, a string course
 // at every stage, a pierced parapet and pinnacles against the sky. (Rouen's Butter Tower was a plain cream box with gray strips laid across its windows.)
-import { Mesh, BLANK, IRON, LEVEL, LOUVRE, PITCHED, SHEET, TRIM, type Pt } from './houses-mesh';
+import { Mesh, BLANK, IRON, LEVEL, LOUVRE, PITCHED, TRIM, type Pt } from './houses-mesh';
 import { offset, type House } from './houses-raise';
 
 const STONE = 19, PLASTER = new Set([10, 11, 12, 13, 14, 15, 16]);
