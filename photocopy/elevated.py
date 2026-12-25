@@ -139,12 +139,30 @@ def _heights(w, c: np.ndarray, B) -> tuple[np.ndarray, np.ndarray]:
     return y, held
 
 
+def ashore(lines, B) -> list:
+    """What is left of the tracks where a great bridge takes them: they ride on its deck there. New York's over the Manhattan Bridge stood a second
+    time on low columns below it, across a park and out into the river."""
+    decks = []
+    for b in B:
+        if b.more.get("form") != "el" and not b.rail and len(b.c) > 1 and b.length > 80:
+            wide = 2 * float(np.max(b.half)) + 4
+            decks.append((shapely.LineString(b.c).buffer(wide / 2, cap_style="flat"), wide))
+    out = []
+    for g, name in lines:
+        for deck, wide in decks:
+            if g.intersection(deck).length > max(80, 2.5 * wide):  # (along it, and not across below it)
+                g = g.difference(deck)
+        out += [(q, name) for q in getattr(g, "geoms", [g]) if q.geom_type == "LineString" and q.length > .5]
+    return out
+
+
 def lay(w) -> None:
     """Its heights, its columns, its platforms and the ways through."""
     E = w.data.get("elevated")
     if not E:
         return
     B = w.data.get("bridges") or []
+    E["lines"] = ashore(E["lines"], B)
     tracks = []
     for g, name in E["lines"]:
         inn = g.intersection(shapely.box(-REACH, -REACH, REACH, REACH))
