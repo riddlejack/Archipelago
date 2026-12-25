@@ -12,8 +12,8 @@ import re
 import numpy as np
 
 MOST = 12  # as many as the viewer looks through for a wall (floodlight.ts)
-WARM, WHITE = "#ffb765", "#ffe2bc"  # sodium's and halogen's gold on old stone, and white lamps on white marble and concrete
-TONES = {"Golden Temple": "#ffc46a", "Christ the Redeemer": "#fff1dc", "St Basil's Cathedral": WHITE, "Hagia Sophia": "#ffcf94", "Capitol": WHITE, "White House": WHITE, "Palais du Louvre": "#ffc684", "Lincoln Memorial": WHITE,
+WARM, WHITE = "#ffca88", "#ffe2bc"  # sodium's and halogen's gold on old stone, and white lamps on white marble and concrete
+TONES = {"Golden Temple": "#ffc46a", "Christ the Redeemer": "#fff1dc", "St Basil's Cathedral": WHITE, "Hagia Sophia": "#ffcf94", "Capitol": WHITE, "White House": WHITE, "Palais du Louvre": "#ffd29a", "Lincoln Memorial": WHITE,
          "Oriental Pearl Tower": "#c86bff", "CN Tower": "#ff6a5e", "Space Needle": WHITE, "Tokyo Tower": "#ff9a4a", "Tokyo Skytree": "#8fb4ff", "Berliner Fernsehturm": WHITE}
 CROWNS = {"Empire State Building": (.76, "#fff0d8"), "Chrysler Building": (.74, "#fff0d8")}  # of a tower full of offices only the head: from what share of its height
 NONE = re.compile(r"\b(burj khalifa|petronas|shanghai tower|world financial|jin mao|taipei 101|one world trade|eiffel|tour eiffel|pyramid|stonehenge)\b", re.I)  # lit from within, by lights of their own, or not at all
