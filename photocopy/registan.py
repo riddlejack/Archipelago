@@ -130,28 +130,31 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
     L, mid = W.long, W.long / 2
     great = L > 15
     w, h = arch or (min(.50 * L, .62 * H), .78 * H)
-    w, h = min(w, .74 * L), min(h, .86 * H)
+    w = min(w, .74 * L)
+    side = (L - w) / 2
+    # from the edge inward: a chain, upright panels one over the other, angular writing, a chain, and the field over the arch
+    thin, letters = snap(np.clip(.020 * L, .18, .6)), snap(np.clip(.23 * side, .35, 2.0))
+    e, rope = np.clip(.05 * side, .08, .5), np.clip(.03 * w, .10, .42)
+    bands = e + 2 * thin + letters + rope + .03 * H
+    h = min(h, .86 * H, max(H - bands, .6 * H))  # (the arch stays under the writing)
     half, rise = w / 2, min(.62 * w, .5 * h)
-    springs, side, over = h - rise, (L - w) / 2, H - h
+    springs = h - rise
     hole = arched(mid, half, 0, springs, rise, 16 if w > 8 else 10)
     base = min(.045 * H, 1.3)
     whole = shapely.box(0, 0, L, H)
 
-    # from the edge inward: a chain, upright panels one over the other, angular writing, a chain, and the field over the arch
-    thin, letters = snap(np.clip(.020 * L, .18, .6)), snap(np.clip(.23 * side, .35, 2.0))
-    e = np.clip(.05 * side, .08, .5)
     taken = [hole, shapely.box(-1, -9, L + 1, base)]
 
-    def frame(e: float, wide: float, pattern: int, s: float) -> float:
+    def frame(e: float, drop: float, wide: float, pattern: int, s: float) -> float:
         for x in (e, L - e - wide):
-            q = shapely.box(x, base, x + wide, H - e - wide)
+            q = shapely.box(x, base, x + wide, H - drop - wide)
             lay(W, q, s, tone, pattern, wide, True, x0=x, back=0)
             taken.append(q)
-        q = shapely.box(e, H - e - wide, L - e, H - e)
-        lay(W, q, s, tone, pattern, wide, x0=e, y0=H - e - wide, back=0)
+        q = shapely.box(e, H - drop - wide, L - e, H - drop)
+        lay(W, q, s, tone, pattern, wide, x0=e, y0=H - drop - wide, back=0)
         taken.append(q)
         return e + wide
-    at = frame(e, thin, CHAIN, .05)
+    at, drop = frame(e, e, thin, CHAIN, .05), e + thin  # how far in from its sides, and down from its top
     room = side - at - letters - 2 * thin - .06 * w
     if great and room > 1.5:  # upright panels, each a pointed field in a frame
         x0, x1 = at + .12 * room, at + .88 * room
@@ -165,13 +168,12 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
                 lay(W, eye, -.10, tone, LATTICE if i % 2 else STARS, 1.3 if i % 2 else 2 * r, x0=m, y0=y0)
                 W.plate(q.difference(eye), .04, (K.FAIENCE, tone, look(tone, FLOWERS, 1.3)[2]), -.10, told=lambda u, y: u)
                 taken.append(q)
-        at += room
-    at = frame(at, letters, ANGULAR, .02) + .0
-    at = frame(at, thin, CHAIN, .06)
-    rope = np.clip(.03 * w, .10, .42)
+        at, drop = at + room, drop + float(np.clip(H - h - bands, 0, room))
+    at, drop = frame(at, drop, letters, ANGULAR, .02), drop + letters
+    at, drop = frame(at, drop, thin, CHAIN, .06), drop + thin
     ring = hole.buffer(rope, join_style="mitre", mitre_limit=2).intersection(shapely.box(0, base, L, H)).difference(hole)
-    inner = shapely.box(at, springs * .92, L - at, H - at)
-    top = H - at
+    inner = shapely.box(at, springs * .92, L - at, H - drop)
+    top = H - drop
     if top - h - rope > 2.2 * thin + .5 and great:  # a line of writing over the arch
         high = snap(min(.55 * (top - h - rope), 1.7))
         q = shapely.box(at, top - high - .1, L - at, top - .1)
@@ -237,7 +239,7 @@ def portal(M, a, b, way, H: float, foot: float, tone: str, thick: float, deep: f
     o.pane(M, [W.put(mid + x, .02, -y * deep) for x, y in plan], BLANK, W.put(mid, -1, -.4 * deep))
 
 
-def cells(W: Wall, u0: float, u1: float, H: float, tone: str, rows: int, field: int = STARS) -> None:
+def cells(W: Wall, u0: float, u1: float, H: float, tone: str, rows: int, field: int = STARS, rich: bool = True) -> None:
     """A stretch of wall with a row of niches, or two, one over the other: behind each a door, and a window over it."""
     many = max(round((u1 - u0) / 4.1), 1)
     each, base, cap = (u1 - u0) / many, min(.05 * H, .5), snap(.055 * H)
@@ -252,7 +254,11 @@ def cells(W: Wall, u0: float, u1: float, H: float, tone: str, rows: int, field: 
             hole = arched(m, half, y0, head - rise, rise, 6)
             eye = shapely.box(m - half - .22, head - rise - .1, m + half + .22, head + .22)
             lay(W, eye.difference(hole), .0, tone, field, 1.3, x0=m, y0=y0)
-            lay(W, shapely.box(x0, y0, x1, y1).difference(eye).difference(hole), .06, tone, LATTICE, 1.0, x0=m, back=0)
+            wall = shapely.box(x0, y0, x1, y1).difference(eye).difference(hole)
+            if rich:
+                lay(W, wall, .06, tone, LATTICE, 1.0, x0=m, back=0)
+            else:
+                W.plate(wall, .06, brick(tone), 0)
             c = np.array(hole.exterior.coords)
             W.wear(brick(tone))
             for e, f in zip(c, c[1:]):
@@ -527,7 +533,7 @@ def imagined(q, kind: str, room, mecca, H: float | None, great: bool, persian: b
     sides = [(a0, a, -b, la, lb), (a0 + b * lb, a, b, la, lb), (a0, b, -a, lb, la), (a0 + a * la, b, a, lb, la)]  # corner, along, out, long, how far it goes back
     c = np.array(q.centroid.coords[0])
     lies = lambda s: s[0] + s[1] * s[3] / 2
-    front = max(sides, key=lambda s: room(lies(s), s[2]) + .25 * s[3] / la - (1.2 * max(float(s[2] @ mecca), 0) if kind == "mosque" else 0))
+    front = max(sides, key=lambda s: room(lies(s), s[2]) + .25 * s[3] / la - ((1.2 if s[2] @ mecca > 0 else .5) * float(s[2] @ mecca) if kind == "mosque" else 0))
     H = H or (float(np.clip(3.6 + .085 * size, 4.5, 9)) if not great else float(np.clip(4 + .12 * size, 6, 13)))
     out = {"wings": [], "portals": [], "domes": [], "minarets": []}
     corner, along, way, long, far = front
@@ -657,7 +663,12 @@ def take(w, cc: str, gone: list) -> list:
                 plan["domes"] = [(x, z, d, max(y0, H) if y1 > H + d else y0, y1, *more) for x, z, d, y0, y1, *more in plan["domes"]]
             hull = shapely.Polygon(q.exterior).buffer(-.5)
             if k in ("school", "mosque") and not any(not hull.contains(shapely.Point(*((p["a"] + p["b"]) / 2 + p["way"] * 3))) for p in plan["portals"]):  # the niches of its court are measured, and its way in is not
-                plan["portals"] += imagined(q, k, room, mecca, max(plan["wings"], key=lambda p: p[0].area)[2], True)["portals"][:1]
+                holy = mecca
+                if k == "mosque" and plan["domes"]:  # they were not all turned as we would turn them today: its great dome tells where one prayed, and the way in lies across the court from it
+                    x, z = max(plan["domes"], key=lambda d: d[2])[:2]
+                    off = np.array([x - q.centroid.x, z - q.centroid.y])
+                    holy = off / np.hypot(*off) if np.hypot(*off) > .15 * math.sqrt(q.area) else mecca
+                plan["portals"] += imagined(q, k, room, holy, max(plan["wings"], key=lambda p: p[0].area)[2], True)["portals"][:1]
             told += 1
         elif domes := [p for p in own if p.props.get("roof_shape") in ("dome", "onion") or one(p).area > 20 and roundness(one(p)) > .965]:  # where its domes are, but not how high
             H, r = float(f.props.get("height") or 0), max(math.sqrt(one(p).area / math.pi) for p in domes)
@@ -670,7 +681,8 @@ def take(w, cc: str, gone: list) -> list:
             H = f.props.get("height")
             plan = imagined(q, k, room, mecca, float(H) if H and 3.5 < H < 16 else None, q.area > 2200, cc == "IR")
         done.append({"kind": "registan", "sort": k, "poly": shapely.Polygon(q.exterior), "plan": plan, "tall": max([p[2] for p in plan["wings"]] + [p["top"] for p in plan["portals"]] + [d[4] for d in plan["domes"]] + [m[3] for m in plan["minarets"]]),
-                     "name": name, "called": _called(f), "tone": TONES.get(cc, TONE), "measured": len(high) > 2, "blue": True})
+                     "name": name, "called": _called(f), "tone": TONES.get(cc, TONE), "measured": len(high) > 2, "blue": True,
+                     "rich": cc == "IR" or w.frame.lon > 65.5})  # (in Bukhara and Khiva the walls between the niches are bare brick; Samarkand and Isfahan glazed them too)
         out |= {id(f), *(id(p) for p in own)}
     towers = [f for f in whole if id(f) not in out and re.search(r"(?i)minor|minar|минарет|مناره|منار", plain(_name(f))) and f.geom.area < 260 and roundness(one(f)) > .8]
     for f in towers:
@@ -691,8 +703,8 @@ def take(w, cc: str, gone: list) -> list:
     for ring in ("mid", "far"):
         if isinstance(w.data.get(ring), dict):
             w.data[ring]["building"] = [f for f in w.data[ring].get("building", []) if f.props.get("id") not in keys]
-    w.note("madrasas, mosques and mausoleums of Central Asia and Iran", "inferred", "Overture buildings", f"{len(done)} of them; the portals, domes and towers of {told} stand where the map has them and as high, of the others only the outline is known, and their plan is put together as such houses were. "
-           "The tiles are patterns of the region, not those of this wall")
+    w.note("madrasas, mosques and mausoleums of Central Asia and Iran", "inferred", "Overture buildings", f"{len(done)} of them; the portals, domes and towers of {told} stand where the map has them and as high, of the others only the outline is known")
+    w.note("their tiles, and the plans of those known by an outline only", "invented", "", "eight patterns of the region, not those of this wall; a court, niches, a portal and domes put together as such houses were built")
     return [f for f in gone if id(f) not in out]
 
 
@@ -701,12 +713,17 @@ def build(M, q: dict, foot: float) -> None:
     plan, tone = q["plan"], q["tone"]
     seed = int(hashlib.sha1((q["name"] or q["poly"].wkt).encode()).hexdigest()[:8], 16)
     portals, hull = sorted(plan["portals"], key=lambda p: -p["top"]), q["poly"].buffer(-.5)
+    hollow = []  # where a niche reaches back into the wing behind it: no roof lies across it there
     for p in portals:
         long = float(np.hypot(*(p["b"] - p["a"])))
         wing = min([t for g, _, t in plan["wings"] if g.distance(p["poly"]) < 1], default=.6 * p["top"])
         main = p is portals[0]
         inner = p["thick"] - .9 if p["thick"] > 2.6 else min(.30 * long, 5.5) if .78 * p["top"] < wing + .5 else p["thick"] - .5
-        portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], float(np.clip(inner, 1.0, 8)), field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5))
+        inner = float(np.clip(inner, 1.0, 8))
+        c, d = p["a"] + p["way"] * .3, p["b"] + p["way"] * .3
+        if inner + .9 > p["thick"]:
+            hollow.append((shapely.Polygon([c, d, d - p["way"] * (inner + 1.1), c - p["way"] * (inner + 1.1)]), p["top"]))
+        portal(M, p["a"], p["b"], p["way"], p["top"], foot, tone, p["thick"], inner, field=FLOWERS if main or seed % 2 else STARS, behind=min(wing, p["top"] - .5))
     blocks = shapely.union_all([p["poly"].buffer(.35, join_style="mitre") for p in portals] + [shapely.Point(m[0], m[1]).buffer(m[2] * .8) for m in plan["minarets"]])
     face = next((p["way"] for p in portals if not hull.contains(shapely.Point(*((p["a"] + p["b"]) / 2 + p["way"] * 3)))), None)
     if small := [m[2] for m in plan["minarets"] if m[5] < 1]:  # the map draws a corner round where a tower stands on it: the tower is a thing of its own, and the corner sharp
@@ -748,12 +765,13 @@ def build(M, q: dict, foot: float) -> None:
                     if round_ or max(low, y0) > .5 or tall < 4.4 or s.length < 2.6:
                         sheer(W, *u, y1, tone, max(low, y0), tiles=q["sort"] != "market" and q["measured"] and y1 > 4.4)
                     elif court or front and s.length > 13 and q["sort"] != "tomb":
-                        cells(W, *u, y1, tone, 2 if y1 > 7.6 else 1)
+                        cells(W, *u, y1, tone, 2 if y1 > 7.6 else 1, rich=q["rich"])
                     else:
                         sheer(W, *u, y1, tone, tiles=q["sort"] != "market" and front or q["sort"] == "school" and q["measured"], panels=front)
         wear(M, K.PLASTER, ROOF)
         flat = shapely.Polygon(g.exterior, [r for r in g.interiors if shapely.Polygon(r).area > 25])
-        for t in triangles(flat):
+        flat = flat.difference(shapely.union_all([h for h, top in hollow if top > y1 + .5]))
+        for t in (t for piece in shapely.get_parts(flat) if piece.geom_type == "Polygon" for t in triangles(piece)):
             (e, f), (g_, h) = t[1] - t[0], t[2] - t[0]
             s = e * h - f * g_
             pts = [(float(x), foot + y1 - .05, float(z)) for x, z in (t if s < 0 else t[::-1])]
