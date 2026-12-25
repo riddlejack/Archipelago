@@ -54,4 +54,19 @@ stand(20, 2.65); rig.walk(new Vector3(-30, -3, 0)); run(8);
 assert.ok(rig.pos.x > 0 && rig.pos.y > 2, `and whoever points at it comes to its bank: ${rig.pos.toArray()}`);
 stand(30, 2.65); rig.setMode('air'); rig.focus.set(-15, -3, 0); rig.comeDown(rig.focus); run(8);
 assert.ok(rig.pos.x > 0 && Math.abs(rig.pos.y - 2.65) < 0.1, `out of the air one lands on dry ground: ${rig.pos.toArray()}`);
+// a shore in steps of a metre, as a map in squares has it: from no side does one slip in past a corner
+const calm = rig.depth, flat = rig.floor;
+rig.floor = (x, z) => (x < (Math.floor(z) % 3) - 1 ? -0.4 : 1);
+rig.depth = (x, z, y) => (x < (Math.floor(z) % 3) - 1 ? 0.8 - y : 0);
+for (let yaw = -170; yaw < 0; yaw += 7) {
+  rig.set({ position: [4, 2.65, 9.3], yaw, pitch: 4, roll: 0, vfov: 40 }, 'walk');
+  send('keydown', { code: 'KeyW' });
+  for (let i = 0; i < 400; i++) { rig.update(1 / 60); const { x, y, z } = rig.pos; assert.ok(rig.depth(x, z, rig.floor(x, z, y)) <= 1, `heading ${yaw} one is in the river at ${x}, ${z}`); }
+  send('keyup', { code: 'KeyW' });
+}
+rig.depth = calm; rig.floor = flat;
+// a lamp in one's face is worth a few steps more
+rig.tight = (x) => (x < 6 ? 8 : 0);
+stand(-20, 4); drag(); press('KeyD', 0.1); run(4);
+assert.ok(rig.pos.x >= 6, `one comes ashore clear of the lamp: ${rig.pos.x}`);
 console.log('looking about and setting off: all right');

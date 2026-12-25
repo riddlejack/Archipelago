@@ -5,7 +5,7 @@ import * as THREE from 'three/webgpu';
 import { along, hash, type Arm, type At, type Node, type Road } from './roads';
 import { PRIORITY, paint } from './roadside-look';
 import { SignAtlas } from './sign-atlas';
-import { Edge, Plates } from './sign-plates';
+import { Edge, Plates, type Plate } from './sign-plates';
 import { TALLEST, signPost } from './roadside-shapes';
 import type { Furniture, Spot } from './furniture';
 import type { Hand } from './sign-letters';
@@ -172,8 +172,9 @@ export class Signs {
     // all of New York City, since November 2014
     const { doc } = this.f, { rc, county } = doc.place as { rc?: string; county?: string };
     if (town && rc === 'US-NY' && /^(New York|Kings|Queens|Bronx|Richmond) County/.test(county ?? '') && Date.parse(doc.time.utc) > Date.UTC(2014, 10, 7)) return 'speed:25';
-    if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : cc === 'GB' ? 20 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
-    if (cc === 'GB' && r.rank < 6) return 'national';
+    // Britain knows only the round tens, 30 wherever there are lamps and 20 among houses; past the last ones a plain white ring with a bar
+    if (cc === 'GB' || cc === 'IM') return town ? `speed:${r.rank >= 3 ? 30 : 20}` : 'national';
+    if (town) return `speed:${mph ? (r.rank >= 5 ? 35 : r.rank >= 3 ? 30 : 25) : r.rank < 3 ? (cc === 'JP' || cc === 'NL' || cc === 'ES' ? 30 : 40) : cc === 'JP' ? 40 : cc === 'CL' || cc === 'BR' || cc === 'ZA' || cc === 'KR' || cc === 'AU' ? 60 : cc === 'IN' ? 40 : 50}`;
     return `speed:${mph ? (r.rank >= 5 ? 55 : r.rank >= 3 ? 45 : 35) : ({ JP: 50, NL: 60, SE: 70, NO: 80, FR: 80, DE: 70, IS: 90, AU: 100, NZ: 100, ZA: 100, NA: 100, CA: 80, IN: 60, TH: 80, RU: 70 } as Record<string, number>)[cc] ?? (r.rank >= 4 ? 90 : 70)}`;
   }
 
@@ -306,6 +307,12 @@ export class Signs {
   }
 
   /** On the houses either side of a corner, at the height of a first-floor sill. */
+  /** Words somebody has painted on a board, as large as it has room for. */
+  painted(say: string, at: Plate, w: number, h: number, ground: number, ink: number): void {
+    const t = this.atlas.word(say, FREE);
+    this.plates.words(t, at, w, h, Math.min(h * 0.55, (w - 0.12) / t.long), ground, ink, Edge.none, 'rect', false);
+  }
+
   private onWall(n: Node, name: string, a: Arm, ground: number, ink: number, colour: string): void {
     const { f } = this, s = this.shown(name), t = this.atlas.word(s, FREE), cap = this.f.side.cc === 'GB' ? 0.09 : 0.075, two = [1, -1];
     for (const e of two) {

@@ -424,3 +424,10 @@ def test_a_mountain_as_broad_as_the_town_is_what_one_looks_at():
     peak = dict(name="Table Mountain", x=0.0, z=6000.0, y=1000.0, known=4)
     v = views._massif([peak], f)
     assert v[60] > .6 and v[0] == 0 and v[60] > v[53] and not views._massif([dict(peak, known=0)], f).any()
+
+
+def test_a_towns_gate_is_told_from_a_hotel_and_a_motor_works():
+    from photocopy import views
+    old = ["Markusturm", "Klingentor", "Brama Floriańska", "Staroměstská věž", "Porta Nuova", "Galata Kulesi", "Zytglogge clock tower", "Raekoja torn"]
+    assert all(views.GATES.search(q) for q in old)
+    assert not any(views.GATES.search(q) for q in ["Elektromotor", "Rathaus", "Turmcafé Müller", "Harry's Bar", "Portal Verlag"])

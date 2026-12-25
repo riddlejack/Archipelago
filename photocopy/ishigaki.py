@@ -23,8 +23,8 @@ def _level(S: np.ndarray, g, p: np.ndarray, side: np.ndarray, high: bool) -> np.
     reach = np.arange(3.0, SMEAR + 3.1, 1.5)
     h = g.sample(S, p[:, :1] + side[:, :1] * reach, p[:, 1:] + side[:, 1:] * reach)
     y = np.quantile(h, .85 if high else .15, axis=1)
-    k = min(41, len(y) | 1)
-    return ndimage.gaussian_filter1d(ndimage.median_filter(y, k, mode="nearest"), 6, mode="nearest")
+    k = min(121 if high else 61, len(y) | 1)  # (sixty metres: its brink is level, whatever trees and turrets did to the survey)
+    return ndimage.gaussian_filter1d(ndimage.median_filter(y, k, mode="nearest"), 20 if high else 8, mode="nearest")
 
 
 def _runs(c: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

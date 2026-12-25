@@ -19,6 +19,7 @@ import type { Props } from './mvt';
 import { dice, overland, ready as readyMap, survey, told, turn, type Files, type Kit, type Living, type Plot, type Shape, wiresOf } from './plot';
 import { roads } from './roads';
 import { skyline, towers } from './towers';
+import { tongued } from './trade-words';
 import { trams } from './trams';
 import { json } from '../ask';
 import { trees } from './trees';
@@ -268,12 +269,16 @@ function tamed(kit: Kit, how: Living, built: number): Kit['doc']['life'] {
 }
 const OF_LAND = ['plants', 'floor', 'life', 'flora', 'materials'] as const, LAND = new Set(['species', 'plants', 'animals', 'wild', 'grass', 'undergrowth', 'ground materials']);
 /** The kit of a spot: how houses, streets and people are there, with what grows there, out of one kit or two. */
-async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
-  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how], row = table ? find(all, table, lat, lon) : land;
+async function kitOf(data: string, lat: number, lon: number, land: KitRow, built: Promise<Shape[]>, within: Promise<string | undefined>): Promise<{ kit: Kit; row: KitRow; how: Living }> {
+  const all = await index!, wild = open(data, land).then((k) => { send(data, [...OF_LAND.map((q) => k.doc[q]), k.trees]); return k; }), how = living(await built, land.cc), table = all[how]; let row = table ? find(all, table, lat, lon) : land;
   // (a city's own cabs, livery and share of motorbikes end with the city: Nashik has its kit from Mumbai, and not a black taxi)
   const afield = (k: Kit): Kit => (k.beyond && Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180)) > 0.45 ? { ...k, doc: { ...k.doc, traffic: { ...k.doc.traffic!, ...k.beyond } } } : k);
   if (row.id === land.id) { const kit = afield(await wild); send(data, kit); return { kit, row, how }; }
-  const [town, nature] = await Promise.all([open(data, row).then(afield), wild]), far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
+  let [town, nature] = await Promise.all([open(data, row).then(afield), wild]);
+  // (an old town may be built as those of the country next door are, but its people, roads and signs are its own: Riga's houses are Gdansk's)
+  const cc = row.cc === land.cc ? row.cc : await within, next = cc && cc !== row.cc && table ? [find(all, table, lat, lon, false), land].find((k) => k.cc === cc) : undefined;
+  if (next) { const own = next.id === land.id ? nature : await open(data, next).then(afield); town = { ...town, cc: own.cc, rc: own.rc, place: own.place, beyond: own.beyond, shops: own.shops, doc: { ...town.doc, roads: own.doc.roads, traffic: own.doc.traffic, folk: own.doc.folk } }; row = { ...row, tz: next.tz }; }
+  const far = (k: KitRow) => Math.hypot(k.at[0] - lat, (k.at[1] - lon) * Math.cos((lat * Math.PI) / 180));
   // who lives here is told by the nearer of the two, when the town's lies in another part of the country: nobody in Bali dresses as in Surabaya
   const kin = land.cc === row.cc && land.rc !== row.rc && far(land) < 0.5 * far(row) && town.doc.folk ? nature.doc.folk?.kin : undefined, home: Kit = kin ? { ...town, doc: { ...town.doc, folk: { ...town.doc.folk!, kin } } } : town;
   // the same woods, or as near: one kit will do, and there is less to fetch
@@ -293,18 +298,18 @@ function seenWalls(all: KitIndex, lat: number, lon: number, cc: string): Kit['hu
 }
 
 /** What people call the spot, off the map: its part of town, and its town. In English where there is such a name. */
-export async function names(frame: Frame): Promise<{ part?: string; town?: string }> {
+export async function names(frame: Frame): Promise<{ part?: string; town?: string; /** the country, by its two letters */ cc?: string }> {
   const all = (await survey(frame, 'divisions', ['division'], 9000, 12)).map(({ props: q, p }) => {
     const of = (s: unknown) => { try { return JSON.parse(String(s)) as Record<string, never>; } catch { return {}; } }, n = of(q.names) as { primary?: string; common?: Record<string, string> };
-    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population };
-  }).filter((q) => q.name && q.name.length < 40);
+    return { name: n.common?.en ?? n.primary ?? '', sort: String(q.subtype), local: (of(q.local_type) as { en?: string }).en ?? '', d: Math.hypot(p[0][0], p[0][1]), much: Number(q['@prominence'] ?? 0), known: !!q.wikidata, counted: !!q.population, cc: String(q.country ?? '') };
+  }).filter((q) => q.name && q.name.length < 40), beside = [...all].sort((a, b) => a.d - b.d).find((q) => /^[A-Z]{2}$/.test(q.cc))?.cc;
   const town = all.filter((q) => q.sort === 'locality' && q.d < 1200 + q.much * 110).sort((a, b) => a.d / (4 + a.much) ** 1.7 - b.d / (4 + b.much) ** 1.7)[0];
   // A part of town is one that people elsewhere have heard of too: the map is full of housing estates, blocks and squares. Of two, the larger
   // one is meant. Near a town's own middle it is just the town, and a "Town Centre" could be anywhere.
   const near = (q: (typeof all)[0]): number => q.d * ({ macrohood: 0.45, microhood: 1.35 }[q.sort] ?? 1) * (q.counted ? 0.8 : 1);
   const part = all.filter((q) => /hood$/.test(q.sort) && (q.known || q.sort === 'macrohood') && !/square|block/.test(q.local) && !/\d|board|ward$|arrondissement/i.test(q.name)
     && !/^(alt|innen)stadt$|^stadtmitte$|^(town |city |old )?cent(re|er|ro|rum)( ville)?$|^centre-ville$|^zentrum$|^(downtown|uptown|old town)$/i.test(q.name) && near(q) < 1000).sort((a, b) => near(a) - near(b))[0];
-  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name };
+  return { part: part && !(town && town.d < near(part)) ? part.name.split('/')[0] : undefined, town: town?.name, cc: town?.d < 3000 && town.cc ? town.cc : beside };
 }
 
 /** Whether any of a thing lies so near the spot. */
@@ -322,7 +327,7 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
   const called = names(frame).catch(() => ({}) as Awaited<ReturnType<typeof names>>).then((n) => { step({ part: 'map', done: 0, name: [n.part, n.town].filter(Boolean).join(', ') || undefined }); return n; });
   let maps = 0;
   const asked = (p: Promise<Shape[]>): Promise<Shape[]> => p.then((v) => { step({ part: 'map', done: ++maps / 6 }); return v; });
-  const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs));
+  const roofs = asked(survey(frame, 'buildings', ['building', 'building_part'], REACH, 14)), kitting = rows.then((row) => kitOf(o.data, lat, lon, row, roofs, called.then((n) => n.cc)));
   const thrifty = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData, rising = (thrifty ? Promise.resolve(null) : risen(o.data, frame, REACH)).catch((e) => { console.warn('draft: no measured heights', e); return null; });
   const beyond = towers(o.data, frame, REACH).catch(() => []);
   const outer = thrifty ? Promise.resolve([]) : survey(frame, 'buildings', ['building'], AFIELD, 13, true).catch(() => []);
@@ -343,6 +348,9 @@ export async function make(lat: number, lon: number, o: { data: string; /** the 
     surveys.then((all) => { const s = all.map((l, i) => (i < 3 ? l.filter((q) => meets(q, REACH)) : l)); mark('map'); step({ part: 'map', done: 1, say: s[0].length + s[1].length ? `${count(s[0].filter((b) => b.layer === 'building').length, 'house')}, ${count(s[1].length, 'street')}` : 'No houses or streets on the map' }); return s; }),
   ]);
   join(H.lands);
+  // (a small country may have its houses from the one beside it; what is written there is in its own tongue)
+  const { cc: within } = await Promise.race([called, new Promise<Awaited<typeof called>>((f) => setTimeout(f, 1500, {}))]);
+  if (within && within !== kit.cc && tongued(within)) { kit.cc = within; kit.rc = ''; }
   const round = oldTown(await index!, lat, lon), old = !!round && !round[4];
   if (!old) kit.hues = seenWalls(await index!, lat, lon, kit.cc); // (Jaipur is pink, whatever is common in the country round it)
   const sat = await looking;

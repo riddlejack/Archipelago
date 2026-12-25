@@ -195,3 +195,16 @@ def test_the_walls_round_a_japanese_keep_are_of_great_fitted_stones():
     assert landmarks.look("embankment", walls[0].props, "japan", 40, 1, "JP", 34.7)[1].name == eastern.GREAT
     from photocopy import facing
     assert facing.BROAD[eastern.GREAT] > 2
+
+
+def test_a_pagoda_has_as_many_roofs_as_it_is_told_and_its_top_wall_ends_under_the_last():
+    from photocopy import facades as fa, landmarks
+    from photocopy.buildings import Job, build_one
+    q, p = shapely.box(-4.6, -4.6, 4.6, 4.6), {"id": "x", "name": "Chureito Pagoda", "height": 19.5, "num_floors": 5, "class": "temple"}
+    look, f = landmarks.look("temple", p, "japan", q.area, 7, "JP", 35.5)
+    R = build_one(Job(q, 0., 0., 19.5, 5, None, None, fa.settle(f, 7), 7, True, {**p, "look": look}))
+    V, K = np.asarray(R[0], float), np.asarray(R[3])
+    out = np.abs(V[:, [0, 2]]).max(1)
+    eaves = np.unique(np.round(V[(K == 1) & (out > 3.4), 1]))
+    assert 5 <= len(eaves) <= 10 and out[K == 1].max() < 6
+    assert V[K == 3, 1].max() < V[(K == 1) & (out < .3), 1].max() - 1.5  # plaster stays below the last roof's tip

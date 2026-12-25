@@ -72,7 +72,8 @@ const WORDS: Record<string, string> = {
   en: 'Restaurant|Takeaway;Café|Coffee Shop;Bakery;Bar;Grocery|Mini Market|Convenience Store;Butcher;Clothing|Fashions;Shoes;Tailor|Alterations;Hair Salon|Barber;Pharmacy;Optician;Laundry|Dry Cleaners;Hardware;Books & Stationery;Phone Repairs;Florist;Gifts',
   us: 'Restaurant|Pizza|Diner;Coffee Shop;Bakery|Donuts;Bar & Grill|Tavern;Market|Deli|Liquors;Meat Market;Boutique|Clothing;Shoes;Tailor|Alterations;Barber Shop|Hair & Nails;Pharmacy;Eye Care;Laundromat|Dry Cleaners;Hardware;Books;Phone Repair;Flowers;Gifts|Antiques',
   in: 'Restaurant|Family Restaurant|Pure Veg;Tea Stall|Juice Centre;Sweets & Bakery|Sweet Mart;-;Kirana & General Store|Provision Store|Super Market;-;Garments|Readymade Garments|Sarees;Footwear;Tailors|Cloth Centre|Textiles;Hair Saloon|Beauty Parlour;Medical Store|Medical & General;Opticians;Dry Cleaners;Hardware & Paints|Electricals;Stationery & Xerox|Book Depot;Mobile Shop|Mobile Repairing;Flowers;Gift Centre|Jewellers',
-  af: 'Restaurant|Fast Food|Chop Bar;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
+  af: 'Restaurant|Fast Food|Café;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
+  gh: 'Fast Food|Chop Bar;Tea Room;Bakery;Pub;Supermarket|Mini Mart|Provisions|General Shop;Butchery;Boutique|Fashion House;Shoes;Tailoring|Fabrics;Hair Salon|Barber Shop|Beauty Salon;Chemist|Pharmacy;Opticals;Dry Cleaners;Hardware|Electricals|Paints;Stationery & Printing;Phones & Accessories|Mobile Money;-;Cosmetics',
   es: 'Restaurante|Comidas|Pollos;Cafetería|Heladería;Panadería|Pastelería;Bar;Alimentación|Supermercado|Frutería;Carnicería;Moda|Ropa;Zapatería|Calzados;Mercería|Tejidos;Peluquería|Barbería;Farmacia;Óptica;Tintorería|Lavandería;Ferretería;Papelería|Librería;Móviles;Floristería;Regalos|Bazar',
   mx: 'Taquería|Cocina Económica|Tortas|Restaurante;Cafetería|Jugos y Licuados;Panadería|Pastelería;Cantina;Abarrotes|Miscelánea|Minisúper;Carnicería|Pollería;Ropa|Boutique;Zapatería;Mercería|Telas;Estética|Barbería|Peluquería;Farmacia;Óptica;Lavandería|Tintorería;Ferretería|Tlapalería;Papelería;Celulares|Reparación de Celulares;Florería;Regalos|Novedades',
   pt: 'Restaurante|Churrasqueira;Café|Snack-Bar;Padaria|Pastelaria;Bar|Cervejaria;Mercearia|Minimercado|Frutaria;Talho;Pronto a Vestir|Modas;Sapataria;Retrosaria|Tecidos;Cabeleireiro|Barbearia;Farmácia;Óptica;Lavandaria;Ferragens|Drogaria;Papelaria|Livraria;Telemóveis;Florista;Bazar',
@@ -132,7 +133,7 @@ const WORDS: Record<string, string> = {
 /** the languages over the shops of a country, the commonest first; the second one on every third board */
 const SPOKEN: Record<string, string> = {
   US: 'us', CA: 'us', GB: 'en', IE: 'en', AU: 'en', NZ: 'en', ZA: 'en', NA: 'en', BW: 'en', JM: 'en', TT: 'en', MT: 'en', SG: 'en zh', FJ: 'en', LK: 'in', IN: 'in hi', NP: 'in hi', BT: 'in', MV: 'en', PK: 'ur in', BD: 'bn in',
-  NG: 'af', GH: 'af', SL: 'af', LR: 'af', GM: 'af', ZM: 'af', ZW: 'af', MW: 'af', UG: 'af', RW: 'af', SS: 'af', KE: 'af sw', TZ: 'sw af', ET: 'am af',
+  NG: 'af', GH: 'gh af', SL: 'af', LR: 'af', GM: 'af', ZM: 'af', ZW: 'af', MW: 'af', UG: 'af', RW: 'af', SS: 'af', KE: 'af sw', TZ: 'sw af', ET: 'am af',
   ES: 'es', AR: 'es', CL: 'es', UY: 'es', PY: 'es', PE: 'mx', BO: 'mx', EC: 'mx', CO: 'mx', VE: 'mx', MX: 'mx', GT: 'mx', HN: 'mx', SV: 'mx', NI: 'mx', CR: 'mx', PA: 'mx', CU: 'mx', DO: 'mx', PR: 'mx',
   PT: 'pt', BR: 'br', AO: 'pt', MZ: 'pt', CV: 'pt', FR: 'fr', LU: 'fr', MC: 'fr', BE: 'nl fr', NL: 'nl', DE: 'de', AT: 'de', LI: 'de', CH: 'de', IT: 'it', SM: 'it',
   SN: 'fr', CI: 'fr', ML: 'fr', BF: 'fr', NE: 'fr', TG: 'fr', BJ: 'fr', CM: 'fr', GA: 'fr', CG: 'fr', CD: 'fr', MG: 'fr', GN: 'fr', TD: 'fr', CF: 'fr', BI: 'fr', DJ: 'fr ar', HT: 'fr', RE: 'fr', MU: 'en fr',
@@ -141,6 +142,9 @@ const SPOKEN: Record<string, string> = {
   MA: 'ar fr', DZ: 'ar fr', TN: 'ar fr', LY: 'ar', EG: 'ar', SD: 'ar', JO: 'ar', PS: 'ar', LB: 'ar fr', SY: 'ar', IQ: 'ar', SA: 'ar en', AE: 'ar en', QA: 'ar en', KW: 'ar en', BH: 'ar en', OM: 'ar en', YE: 'ar', MR: 'ar fr', IL: 'he', IR: 'fa', AF: 'fa',
   TH: 'th', VN: 'vi', ID: 'id', MY: 'ms zh', BN: 'ms', PH: 'tl', KH: 'km', LA: 'lo', JP: 'ja', KR: 'ko', CN: 'zh', HK: 'tw', MO: 'tw', TW: 'tw',
 };
+
+/** Whether it is known here what they speak in that country. */
+export const tongued = (cc: string): boolean => cc in SPOKEN;
 
 /** The board of a shop without a name in that country: what is written there, its kind and the map's word for it. Null where the shop keeps its board blank. `r` gives chances from 0 to 1. */
 export function boardOf(cc: string, r: (k: number) => number): { name: string; kind: number; t: string } | null {

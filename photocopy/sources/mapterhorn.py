@@ -95,18 +95,43 @@ def _raw(z: int, x: int, y: int) -> bytes | None:
     return None
 
 
+@lru_cache(maxsize=48)
+def _cut(z: int, x: int, y: int) -> np.ndarray | None:
+    """Heights of a tile that was cut."""
+    raw = _raw(z, x, y)
+    if raw is None:
+        return None
+    p = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(np.float32)
+    return p[..., 0] * 256 + p[..., 1] + p[..., 2] / 256 - 32768
+
+
+def _rimmed(a: np.ndarray, z: int, x: int, y: int, west: bool, east: bool, north: bool, south: bool) -> np.ndarray:
+    """A tile with one more row and column all round, its neighbours' where they are asked for: drawn larger by itself, each tile is level along its
+    edge and then takes a step, a ruled ledge across the whole landscape."""
+    a = np.pad(a, 1, mode="edge")
+    n = 2**z
+    for i, j in ((i, j) for j in (-1, 0, 1) for i in (-1, 0, 1) if (i or j)):
+        if (i < 0 and not west) or (i > 0 and not east) or (j < 0 and not north) or (j > 0 and not south) or not 0 <= y + j < n:
+            continue
+        if (b := _cut(z, (x + i) % n, y + j)) is None:
+            continue
+        to = tuple({-1: slice(0, 1), 0: slice(1, -1), 1: slice(-1, None)}[k] for k in (j, i))
+        of = tuple({-1: slice(-1, None), 0: slice(None), 1: slice(0, 1)}[k] for k in (j, i))
+        a[to] = b[of]
+    return a
+
+
 def _tile(z: int, x: int, y: int) -> tuple[np.ndarray, int] | None:
     """Heights of a tile and the zoom they really came from: a tile that was never cut is a piece of the one above it."""
     for up in range(z - 4):
-        raw = _raw(z - up, x >> up, y >> up)
-        if raw is None:
+        a = _cut(z - up, x >> up, y >> up)
+        if a is None:
             continue
-        p = np.asarray(Image.open(io.BytesIO(raw)).convert("RGB")).astype(np.float32)
-        a = p[..., 0] * 256 + p[..., 1] + p[..., 2] / 256 - 32768
         if up:
-            s = SIDE / 2**up
-            r = (np.arange(SIDE) + .5) / 2**up - .5
-            a = ndimage.map_coordinates(a, np.meshgrid(r + (y & (2**up - 1)) * s, r + (x & (2**up - 1)) * s, indexing="ij"), order=1, mode="nearest")
+            s, i, j, last = SIDE / 2**up, x & (2**up - 1), y & (2**up - 1), 2**up - 1
+            a = _rimmed(a, z - up, x >> up, y >> up, i == 0, i == last, j == 0, j == last)
+            r = (np.arange(SIDE) + .5) / 2**up + .5
+            a = ndimage.map_coordinates(a, np.meshgrid(r + j * s, r + i * s, indexing="ij"), order=1, mode="nearest")
         return a, z - up
     return None
 

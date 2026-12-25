@@ -10,6 +10,8 @@ const MOST = 210_000;
 
 /** the spruce, the cypress and the juniper among the plain shapes (NAMES in photocopy/trees.py) */
 const CONES = new Set([1, 3, 14]);
+/** (nobody plants one in a pavement: broad and leafy to the ground, it shuts a lane) */
+const SHRUB = 4;
 
 export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { count: number; /** x, z and how thick, of every trunk a street's length off */ trunks: number[][] } {
   // (in the towns of the tundra somebody keeps a birch or a larch alive here and there; nobody plants limes along the streets)
@@ -32,7 +34,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
   const palm = (k: Kind): number => { const l = k.kind >= 64 ? (look?.[k.kind - 64] as { look?: string; h?: number } | undefined) : undefined; return l?.look === 'palm' && (l.h ?? 0) >= 12 ? Math.max(k.h[1], 0.8 * l.h!) : 0; };
   // (where its crown begins; what branches at one's knees is no street tree, and what stands in paving had its lower limbs taken off, or grew past them)
   const foot = (k: Kind): number => (k.kind >= 64 ? (kit.trees.library as unknown as { base?: number }[] | undefined)?.[k.kind - 64]?.base ?? 0.3 : 0.3);
-  const planted = leafy(street).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.6 ? { ...k, share: k.share * 0.04 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
+  const planted = leafy(street).filter((k, _, l) => k.kind !== SHRUB || l.length === 1).map((k) => (foot(k) * Math.max(6, Math.min(k.h[1], 12)) < 1.6 ? { ...k, share: k.share * 0.04 } : k)), tended = kit.biome === 5 || kit.biome === 6 ? garden : garden.map((k) => (dark(k) ? { ...k, share: k.share * 0.4 } : k));
   // woods are not mixed evenly: one kind leads in each part of them
   const pick = (l: Kind[], x: number, z: number, size: number): Kind => {
     let all = 0;
@@ -151,7 +153,7 @@ export function trees(plot: Plot, on: Grounds, sats: (Seen | null)[]): Part & { 
     }
     if (!l.length || rnd() > keep || taken.has(cell(X, Z))) continue;
     const k = pick(l, X, Z, 90), r = k.h[1] * k.r * size;
-    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : Math.min(3, r * 0.6))) continue; // (nobody lets a tall tree grow up against a shop)
+    if (c !== FOREST && !clear(X, Z, plot.living === 'city' ? Math.min(4.4, r * 0.85) : homes ? Math.min(5, Math.max(3.2, r * 0.95)) : Math.min(3, r * 0.6))) continue; // (nobody lets a tall tree grow up against a shop)
     if (c === FOREST && !clear(X, Z, 1.6)) continue;
     put(X, Z, k, size, c === FOREST ? gap : 0, wide);
   }

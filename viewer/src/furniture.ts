@@ -14,6 +14,7 @@ import { ASPHALT, PAVING, Cells, along, hash, lampsAt, walkAt, walkTime, type Ar
 import { paint, sideOf, type Side } from './roadside-look';
 import { UMBRELLA, leaves, pole, poleLook, strings, type Can, type Line } from './roadside-poles';
 import { openRoad } from './roadside-open';
+import { kiosks } from './kiosks';
 import { Signs } from './roadside-signs';
 import { HALF, Iron, feet, sheets, type Foot, type Sheet } from './sidewalk-iron';
 import type { Floor } from './floor';
@@ -117,6 +118,8 @@ export class Furniture {
     yield;
     this.fill();
     yield;
+    kiosks(this, this.cc);
+    yield;
     if (rows) this.twoWheelers(rows, slots, bikes);
     yield;
     openRoad(this);
@@ -174,6 +177,12 @@ export class Furniture {
     let ok = true;
     this.taken.near(x, z, r + 3, (t) => { if (Math.hypot(t.x - x, t.z - z) < r + t.r) ok = false; });
     return ok;
+  }
+  /** Where people walk along a street. */
+  onWalk(x: number, z: number): boolean {
+    let on = false;
+    this.paths.near(x, z, 4, (p) => { if (Math.hypot(p.x - x, p.z - z) < p.half + 0.15) on = true; });
+    return on;
   }
   open(x: number, z: number, road: Road | null = null): boolean {
     if (this.built.solid(x, z) || this.before(x, z) || this.doc.bare?.some((q) => inside(q, x, z))) return false;
@@ -453,7 +462,9 @@ export class Furniture {
         const { dx, dz } = this.p, off = w.half + 0.5, x = this.p.x - dz * off * side, z = this.p.z + dx * off * side;
         id++;
         // built-up on some side, or it is a wood and has none; and not in the light of a street
-        if (Math.max(this.built.density(x, z), this.built.density(x + 90, z), this.built.density(x - 90, z), this.built.density(x, z + 90), this.built.density(x, z - 90)) < (this.doc.lamps ? 0.02 : 0.08)) continue;
+        // (a town on the rim of a gorge does not light the path at its foot)
+        const h = this.ground.height(x, z), near = [[0, 0], [90, 0], [-90, 0], [0, 90], [0, -90]].map(([a, b]) => (Math.abs(this.ground.height(x + a, z + b) - h) < 14 ? this.built.density(x + a, z + b) : 0));
+        if (Math.max(...near) < (this.doc.lamps ? 0.02 : 0.08)) continue;
         if (!this.open(x, z) || !this.clear(x, z, 0.5) || this.overlooked(x, z) || this.lampNear(x, z, 20)) continue;
         const b = this.roads.beside(x, z, 16), by = this.roads.beside(x, z, 60);
         if (by?.road.open && this.built.density(x, z) < 0.08) continue; // a path in the country
