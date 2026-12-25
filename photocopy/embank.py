@@ -1552,7 +1552,9 @@ def things(w):
         crossed = over is not None and len(over.query(ln, predicate="crosses")) > 0
         fall = float(np.median(y1 - y0)) - (1.2 if under else 0)
         broad, rear = (far[0], None) if far else _rear(w, q, y1, _broad(w, q, y1))
-        deck = None if small or len(far) > 1 else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
+        if (room := _room(w, q)) < broad:  # (a street's own sidewalk has stones of its own)
+            broad, rear = room, None
+        deck = None if small or len(far) > 1 or room < BACK[0] else _deck(w, q, y1, comes.get(spot(q[0])), goes.get(spot(q[-1])))
         # along a tidal river or a harbor in a city people are kept from the edge; a canal is a street, and has none
         port = under and w.data.get("port") is not None and w.grids[0].sample(w.data["port"].astype(np.float32), *np.array(ln.interpolate(.5, normalized=True).coords[0])[:, None])[0] > .5
         kept = under and not small and .9 < fall and not way and not canals and not port  # (nor is a quay that ships lie at fenced off)
@@ -1613,6 +1615,22 @@ def _broad(w, q: np.ndarray, y1: np.ndarray) -> float:
             break
         best = back
     return best
+
+
+def _room(w, q: np.ndarray) -> float:
+    """How far back from a wall its flagstones may lie at most: a street that runs along the top keeps its gutter, its kerb and its sidewalk. They lay out over
+    the yellow lines, beside Tower Bridge."""
+    if (tar := w.data.get("tar")) is None or tar.is_empty:
+        return math.inf
+    ln = shapely.LineString(q)
+    p = shapely.get_coordinates(shapely.line_interpolate_point(ln, np.linspace(0, ln.length, max(4, int(ln.length)))))
+    t = np.gradient(p, axis=0)
+    t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+    tar = tar.intersection(shapely.box(*ln.buffer(5).bounds))
+    for back in np.arange(1.0, BACK[0] + 1.2, .3):
+        if shapely.contains_xy(tar, p[:, 0] + t[:, 1] * back, p[:, 1] - t[:, 0] * back).mean() > .1:
+            return max(float(back) - 1.2, .9)
+    return math.inf
 
 
 HIGH = 1.8  # metres behind a wall's line where the ground has its full height for certain: nearer it is dug down to the wall's foot

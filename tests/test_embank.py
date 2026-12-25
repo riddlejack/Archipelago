@@ -1028,3 +1028,12 @@ def test_water_let_in_before_a_quay_is_the_seas_beside_the_sea_and_a_ponds_besid
     w = SimpleNamespace(data={"water_sea": [None], "water_wet": [pond.copy()]})
     embank._flooded(w, more)
     assert np.array_equal(w.data["water_wet"][0], pond | more)
+
+
+def test_a_walls_flagstones_leave_the_street_behind_it_its_kerb():
+    line = np.array([[0., 0.], [10., 0.], [20., 0.]])
+    room = lambda tar: max(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
+    one = lambda tar: min(embank._room(SimpleNamespace(data={"tar": tar}), q) for q in (line, line[::-1]))
+    assert embank._room(SimpleNamespace(data={}), line) == room(shapely.box(-9, -20, 30, -9)) == np.inf
+    street = shapely.box(-9, -9, 30, -2.4)
+    assert .9 <= one(street) < 1.6 and room(street) == np.inf  # it lies behind the one, and before the other
