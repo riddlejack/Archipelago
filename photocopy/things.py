@@ -1200,13 +1200,19 @@ def floors(w) -> None:
             r, c = g.rc(P[:, 0], P[:, 2])
             here = np.s_[max(int(r.min()) - 6, 0):max(int(r.max()) + 7, 0), max(int(c.min()) - 6, 0):max(int(c.max()) + 7, 0)]  # the rest of the land is not asked
             slim = 2 * area < 1.0 * np.sqrt(np.max([((A - B)**2).sum(1), ((B - C)**2).sum(1), ((C - A)**2).sum(1)], axis=0))  # the sill of a window, a tread
+            crown = np.full((g.n, g.n), -1e4, np.float32)  # the highest top it has in each cell
             for y, at in _heights(under(cut(flat & slim & (n[:, 1] > 0))), g, fine=2):
+                crown[at] = np.maximum(crown[at], y)
                 at &= np.abs(w.ground[0] - y) < 1.8
                 treads[at], crests[at] = np.minimum(treads[at], y), np.maximum(crests[at], y)
             for y, at in _heights(under(cut(flat & ~slim & (n[:, 1] > 0))), g, fine=2):
+                crown[at] = np.maximum(crown[at], y)
                 at &= np.abs(w.ground[0] - y) < 1.8
                 slabs[at] = np.maximum(slabs[at], y)
-            for y, at, narrow in [(*q, k) for k in (False, True) for q in _heights(under(cut(flat & (slim == k))), g, fine=2)]:
+            crown = ndimage.maximum_filter(crown, 3)
+            for y, at, narrow, back in [(*q, k, b) for k in (False, True) for b in (True, False) for q in _heights(under(cut(flat & (slim == k) & ((n[:, 1] < 0) == b))), g, fine=2)]:
+                if back:  # nor is the underside of a block that is let into a slope: the ground went down to it before the wall, and that was a trench (Old Jaffa)
+                    at &= crown < y + .02
                 if narrow:  # a sill high over a floor is not one to stand on, nor what lies between the floor's end and the sill
                     walk = ndimage.minimum_filter(np.where(low[here] > -1e3, low[here], 1e4), 5)
                     over = at[here] & (walk < y - 1.4)

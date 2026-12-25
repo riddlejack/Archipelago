@@ -187,6 +187,23 @@ def test_a_building_that_stands_in_the_river_opens_the_bank_under_its_edge():
         things.said, things._spot = things_said, spot
 
 
+def test_no_trench_runs_along_a_house_whose_base_goes_deep_into_a_slope(monkeypatch):
+    from photocopy import things
+    w = quay(2.0)
+    g = w.grids[0]
+    w.data["wet"] = {}
+    x, z = g.centres()
+    w.ground[0] = before = (10 + .7 * np.clip(z, -8, 8)).astype(np.float32)
+    w.height = lambda x, z: np.array([10.0])
+    base = {"is": "block", "of": "plaster", "colour": "#999999", "size": [16, 3, 6], "at": [0, -2.7, 0]}
+    sill = {"is": "block", "of": "metal", "colour": "#999999", "size": [16, .06, .4], "at": [0, 1.7, -2.9]}
+    monkeypatch.setattr(things, "said", lambda w: [{"thing": "Pavilion", "at": "0,0", "turn": 0, "instead": True, "parts": [base, sill]}])
+    monkeypatch.setattr(things, "_spot", lambda w, t: (0.0, 0.0))
+    things.floors(w)
+    near = (abs(x) < 7) & (abs(z) < 9)
+    assert (w.ground[0] - before)[near & (z < 0)].min() > -.05  # its floor is cut into the hill behind, and nothing before it
+
+
 def test_people_stand_on_a_pavement_a_thing_lays_over_lower_ground(monkeypatch):
     from photocopy import things
     w = quay(2.0)
