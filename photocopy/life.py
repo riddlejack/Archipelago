@@ -242,7 +242,7 @@ SPECIES = [
          back="#e6bdb6", belly="#ecccc5", head="#ecccc5", wing="#d98578", tip="#1f1c1d", tail="#e3b0a8", bill="#2c2526", leg="#c8757a"),
     bird("oystercatcher", "wader", .42, "wade", "EU AU NZ EA NA", needs="sea", group=(3, 6), rank=.9, on="shore",
          back="#1d1c1d", belly="#efeee9", head="#1a191a", breast="#1c1b1c", wing="#201f20", tip="#1a191a", tail="#1d1c1d", bill="#c84a1f", leg="#b9807a"),
-    bird("cormorant", "cormorant", .85, "wade", "EU NA EA AF AU NZ SE", needs="sea|lake|river", group=(2, 5), rank=.8, on="shore",
+    bird("cormorant", "cormorant", .85, "wade", "EU NA EA AF AU NZ SE", needs="sea|lake", group=(2, 5), rank=.8, on="shore",
          back="#26251f", belly="#1d1d1e", head="#1e1e1f", cheek="#d9d3c2", wing="#33302a", tip="#1c1b1b", tail="#1c1b1b", bill="#8d8a78", leg="#1c1b1b"),
 
     bird("shag", "cormorant", .72, "wade", "EU", needs="sea", group=(2, 5), rank=1.0, on="shore",
