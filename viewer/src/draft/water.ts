@@ -52,7 +52,8 @@ export function lidded(plot: Plot, s: Shape): boolean {
 /** How broad a stream is that the map has as a line. */
 const BROAD: Record<string, number> = { river: 14, canal: 9, stream: 2.4, brook: 1.8, tidal_channel: 5, ditch: 1.3, drain: 1.3 };
 
-interface Body { name: string | null; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
+const english = (names: unknown): string | undefined => { try { return (JSON.parse(String(names)) as { common?: { en?: string } }).common?.en; } catch { return undefined; } };
+interface Body { name: string | null; /** as English has it */ en?: string; kind: string; runs: boolean; sea: boolean; parts: { p: Float64Array[]; ring: number }[]; area: number; level: number }
 
 /** `layers`: the map's water, near, middle and far. */
 /** The tools both steps work with: `gather` takes a ring's map in, `likeRivers` tells rivers from lakes, `ring` lays a ring's water. */
@@ -75,7 +76,7 @@ function works(plot: Plot, S: Held, files: Files): { gather(list: Shape[], r: nu
       if (ocean) S.sea = true;
       const id = ocean ? 'sea' : `${r}/${s.id}`;
       let b = known.get(id);
-      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: 0 })); bodies.push(b); }
+      if (!b) { known.set(id, (b = { name: (s.props['@name'] as string) ?? null, en: english(s.props.names), kind: ocean ? 'sea' : cls === 'swimming_pool' ? 'pool' : RUNS.has(cls) || RUNS.has(kind) ? 'river' : 'lake', runs: RUNS.has(cls) || RUNS.has(kind), sea: ocean, parts: [], area: 0, level: 0 })); bodies.push(b); }
       // (the hole a jetty or a bridge's foot makes in a river would be an islet of sand on the coarser ground)
       const least = [0, 1500, 4e4, 1e6][r], way = Math.sign(turn(s.p[0]));
       b.parts.push({ p: r ? s.p.filter((q, i) => !i || Math.sign(turn(q)) === way || Math.abs(turn(q)) / 2 > least) : s.p, ring: r });
@@ -191,7 +192,7 @@ export function water(plot: Plot, layers: Shape[][], wind: number): Water {
   const outer = bodies.flatMap((b) => (b.kind === 'pool' || b.area < 4000 ? [] : b.parts.filter((q) => q.ring === 1).flatMap((q) => q.p))), far = wet[1] && outer.length ? { banks: outer, wet: wet[1], level: stillLevel[1] } : null;
   const still = bodies.filter((b) => !b.sea).sort((a, b) => b.area - a.area);
   // (told while the draft is made: what one can walk to, not the lakes beyond the hills)
-  const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
+  const near = (b: Body) => b.parts.some((q) => q.ring < 2), names = [...new Set([bodies.some((b) => b.sea && near(b)) ? 'The sea' : null, ...still.filter((b) => b.name && b.kind !== 'pool' && near(b)).map((b) => b.en ?? b.name)].filter(Boolean))].slice(0, 2), few = still.filter(near).length;
   const line = names.length ? names.join(', ') : few ? `${few} without a name` : bodies.length ? 'None close by' : '';
   return { wet, shore, far, falls: sheer, line, files, held };
 }
