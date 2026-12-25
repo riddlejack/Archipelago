@@ -1,0 +1,314 @@
+[
+ {
+  "name": "krakow",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Krakow",
+    "country": "Poland",
+    "cc": "PL",
+    "rc": "PL-12"
+   },
+   "views": [
+    [
+     "Along Szczepańska",
+     -85.62,
+     -148.65,
+     121.7,
+     4.258
+    ],
+    [
+     "Along Rynek Główny",
+     47.34,
+     178.74,
+     177.9,
+     4.211
+    ],
+    [
+     "Along Szewska",
+     -125.39,
+     -57.87,
+     120.7,
+     4.445
+    ],
+    [
+     "Along Sławkowska",
+     44.49,
+     -204.77,
+     26.6,
+     4.538
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/34.json",
+   "404 http://127.0.0.1:49172/site/data/skies/33.json"
+  ],
+  "opened": 35.7,
+  "there": 44.1,
+  "stops": [
+   {
+    "at": 1652,
+    "ms": 339,
+    "card": []
+   },
+   {
+    "at": 1991,
+    "ms": 352,
+    "card": []
+   },
+   {
+    "at": 4032,
+    "ms": 274,
+    "card": []
+   },
+   {
+    "at": 4305,
+    "ms": 315,
+    "card": []
+   },
+   {
+    "at": 5069,
+    "ms": 481,
+    "card": []
+   },
+   {
+    "at": 5549,
+    "ms": 347,
+    "card": []
+   },
+   {
+    "at": 7603,
+    "ms": 2433,
+    "card": [
+     "writeTexture 2 13",
+     "submit 31 10"
+    ]
+   },
+   {
+    "at": 10036,
+    "ms": 3489,
+    "card": [
+     "writeTexture 98 600",
+     "submit 156 392",
+     "getMappedRange 489 86",
+     "createBuffer 493 35",
+     "copyExternalImageToTexture 1 11"
+    ]
+   },
+   {
+    "at": 13525,
+    "ms": 608,
+    "card": [
+     "submit 38 213",
+     "finish 38 26"
+    ]
+   },
+   {
+    "at": 17795,
+    "ms": 492,
+    "card": []
+   },
+   {
+    "at": 20015,
+    "ms": 861,
+    "card": []
+   },
+   {
+    "at": 22212,
+    "ms": 750,
+    "card": [
+     "writeTexture 24 569"
+    ]
+   },
+   {
+    "at": 23220,
+    "ms": 1305,
+    "card": []
+   },
+   {
+    "at": 25076,
+    "ms": 3292,
+    "card": [
+     "writeTexture 85 2456"
+    ]
+   },
+   {
+    "at": 28376,
+    "ms": 486,
+    "card": [
+     "writeTexture 17 30",
+     "submit 104 11"
+    ]
+   },
+   {
+    "at": 29100,
+    "ms": 361,
+    "card": [
+     "writeTexture 9 51",
+     "copyExternalImageToTexture 5 40",
+     "createBindGroup 211 25"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"sat\":2610,\"called\":3022,\"kit\":3030,\"map\":3692,\"close\":4138,\"heights\":4469,\"places\":4800,\"rise\":4801,\"water\":7775,\"roads\":16252,\"near\":16995,\"ground\":16995,\"trees\":18779,\"houses\":19429,\"views\":20118,\"afield\":22516,\"pictures\":22517,\"yards\":22517,\"all\":22629}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ },
+ {
+  "name": "hallstatt",
+  "what": "visit",
+  "engine": "chrome",
+  "spots": {
+   "at": {
+    "locality": "Hallstatt",
+    "country": "Austria",
+    "cc": "AT",
+    "rc": "AT-4"
+   },
+   "views": [
+    [
+     "Looking south",
+     -76.89,
+     -43.63,
+     171,
+     26.29
+    ],
+    [
+     "Along Oberer Marktplatz",
+     -55.71,
+     67.42,
+     118.3,
+     3.389
+    ],
+    [
+     "Beside Hallstätter See",
+     58.9,
+     -32.38,
+     359,
+     4.673
+    ],
+    [
+     "Along Seestraße",
+     -6.21,
+     44.86,
+     218.6,
+     3.851
+    ],
+    [
+     "Along Gosaumühlstraße",
+     5.09,
+     -61.26,
+     334.9,
+     3.672
+    ]
+   ]
+  },
+  "missed": [
+   "404 http://127.0.0.1:49172/site/data/sources.json",
+   "404 http://127.0.0.1:49172/site/data/cost/cost.json",
+   "404 http://127.0.0.1:49172/site/worlds/index.json",
+   "404 http://127.0.0.1:49172/site/earth/index.json",
+   "404 http://127.0.0.1:49172/site/earth/makers.json",
+   "404 http://127.0.0.1:49172/site/data/places/manifest.json",
+   "404 http://127.0.0.1:49172/site/data/places/top.json",
+   "404 http://127.0.0.1:49172/site/shaders.gzb",
+   "404 http://127.0.0.1:49172/site/data/tall/index.json",
+   "404 http://127.0.0.1:49172/site/data/skies/33.json",
+   "404 http://127.0.0.1:49172/site/data/skies/32.json",
+   "404 gs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/T/UN/2026/7/S2B_33TUN_20260718_0_L2A/S2B_33TUN_20260718_0_L2A.json"
+  ],
+  "opened": 18.3,
+  "there": 32.3,
+  "stops": [
+   {
+    "at": 1196,
+    "ms": 263,
+    "card": []
+   },
+   {
+    "at": 1545,
+    "ms": 646,
+    "card": []
+   },
+   {
+    "at": 3449,
+    "ms": 1624,
+    "card": [
+     "writeTexture 92 198",
+     "submit 137 70"
+    ]
+   },
+   {
+    "at": 5073,
+    "ms": 277,
+    "card": [
+     "submit 38 14"
+    ]
+   },
+   {
+    "at": 5350,
+    "ms": 294,
+    "card": [
+     "submit 38 37"
+    ]
+   },
+   {
+    "at": 5644,
+    "ms": 268,
+    "card": []
+   },
+   {
+    "at": 10287,
+    "ms": 436,
+    "card": []
+   },
+   {
+    "at": 14600,
+    "ms": 1283,
+    "card": [
+     "writeTexture 39 80"
+    ]
+   },
+   {
+    "at": 15883,
+    "ms": 348,
+    "card": [
+     "writeTexture 24 85",
+     "copyExternalImageToTexture 5 10"
+    ]
+   }
+  ],
+  "steps": [
+   "draft made, ms from the start: {\"kit\":478,\"called\":607,\"map\":936,\"sat\":1918,\"close\":3719,\"heights\":3730,\"places\":3782,\"rise\":3782,\"water\":6088,\"roads\":9070,\"near\":9781,\"ground\":9781,\"trees\":10932,\"houses\":11640,\"views\":11929,\"afield\":11995,\"pictures\":13360,\"yards\":13360,\"all\":13365}"
+  ],
+  "trouble": [
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)",
+   "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ]
+ }
+]
