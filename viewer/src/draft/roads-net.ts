@@ -46,7 +46,7 @@ export interface Road {
   alley?: boolean;
   /** through open country; and with no town round about either */
   country: boolean; apart: boolean;
-  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; /** how full of parked cars its kerb is by day, where it has shops */ full?: number; x: Strip[] | null; rail: boolean;
+  said: Set<string>; seed: number; kerbed: boolean; /** grass comes up to its kerb */ lawn?: boolean; /** how full of parked cars its kerb is by day, where it has shops */ full?: number; /** km/h */ limit?: number; x: Strip[] | null; rail: boolean;
   /** places along it, in metres, where the map joins it to others */
   joins: { id: string; at: number }[];
   /** all of its line and what joins it, where its ends are laid as drives over a pavement */ whole?: { p: number[]; joins: { id: string; at: number }[] };
@@ -255,6 +255,8 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
       }
       return 0;
     })();
+    const most = told<{ max_speed?: { value: number; unit?: string } | null; when?: unknown; between?: unknown }[]>(s.props, 'speed_limits')?.find((r) => r.max_speed?.value && !r.when && !r.between)?.max_speed;
+    const limit = most ? Math.round(most.value * (most.unit === 'mph' ? 1.609 : 1)) : undefined;
     const name = typeof s.props['@name'] === 'string' ? (s.props['@name'] as string) : null;
     for (const p of s.p) {
       const L = lengthOf(p), cuts = new Set([0, 1]);
@@ -273,7 +275,7 @@ export function roadsOf(plot: Plot, houses: Houses, half: number): Road[] {
         for (let k = 0; k < n; k++) { const [x, z] = line.at(((k + 0.5) / n) * line.length); close.push(houses.close(x, z)); wide.push(houses.wide(x, z)); }
         const mid = (v: number[]) => v.sort((c, d) => c - d)[v.length >> 1], country = mid(close) < (/^(footway|path|steps)$/.test(cls) ? 0.3 : plot.living === 'city' ? 0.045 : 0.12), apart = country && mid(wide) < 0.16;
         const r: Road = {
-          cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null,
+          cls, sub: String(s.props.subclass ?? ''), name, p: q, w: 0, one, up: !deep && (is('is_bridge') || level > 0), deep, country, apart, rail, kerbed: false, x: null, limit,
           said: new Set(said.filter(holds).map((v) => String(v.value)).filter((v) => v !== 'unknown')), seed: 0,
           joins: s.cut && s.p.length > 1 ? [] : joins.filter((j) => j.at * L >= a - 0.1 && j.at * L <= b + 0.1).map((j) => ({ id: j.connector_id, at: Math.min(b, Math.max(a, j.at * L)) - a })),
         };
