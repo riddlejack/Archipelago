@@ -353,15 +353,17 @@ function high(plot: Plot): number {
  *  or two on its own ground, and what the map draws as one long outline there is several houses side by side. */
 function terraces(all: Lot[], plot: Plot, /** hears how: whose steps run which way, and how many there are */ how: number[] = []): Lot[] {
   const flat = plot.kit.houses.filter((k) => k.roof === 'flat').length > 0.4 * plot.kit.houses.length, out: Lot[] = [], tall = high(plot);
+  // (in the Alps and the north a house is dug into its hill under one broad roof; only what is very large goes down in steps, and then in large ones. In small ones a barn at Wengen was a heap of fourteen huts)
+  const dug = /^(CH|AT|DE|LI|SI|CZ|SK|PL|NO|SE|FI|IS|DK|EE|LV|LT)$/.test(plot.kit.cc);
   for (const [who, l] of all.entries()) {
-    const o = l.rings[0];
+    const o = l.rings[0], broad = dug || l.use === 'shed';
     if (l.far > 1 || l.part || l.open || l.from > 1 || l.area < 34 || l.use === 'church' || l.use === 'civic' || l.use === 'mosque' || l.area > 2500) { out.push(l); continue; }
     // how the ground falls under it, by all its corners and the middles of its walls
     let lo = Infinity, hi = -Infinity, xx = 0, xz = 0, zz = 0, xy = 0, zy = 0, mean = 0;
     const at: [number, number, number][] = [];
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length; for (const [x, z] of [[o[i], o[i + 1]], [(o[i] + o[j]) / 2, (o[i + 1] + o[j + 1]) / 2]]) { const y = plot.ground(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); mean += y; at.push([x - l.x, z - l.z, y]); } }
     const fall = hi - lo;
-    if (fall < Math.max(flat ? 3.2 : 5.6, 3.2 * tall)) { out.push(l); continue; }
+    if (fall < Math.max(broad ? 7 : flat ? 3.2 : 5.6, 3.2 * tall)) { out.push(l); continue; }
     mean /= at.length;
     for (const [x, z, y] of at) { xx += x * x; xz += x * z; zz += z * z; xy += x * (y - mean); zy += z * (y - mean); }
     const det = xx * zz - xz * xz || 1, gx = (xy * zz - zy * xz) / det, gz = (zy * xx - xy * xz) / det, G = Math.hypot(gx, gz);
@@ -370,8 +372,8 @@ function terraces(all: Lot[], plot: Plot, /** hears how: whose steps run which w
     let ux = gx / G, uz = gz / G, best = 0.8;
     for (let i = 0; i < o.length; i += 2) { const j = (i + 2) % o.length, dx = o[j] - o[i], dz = o[j + 1] - o[i + 1], L = Math.hypot(dx, dz); if (L > 3) for (const [a, b] of [[dx / L, dz / L], [-dx / L, -dz / L], [-dz / L, dx / L], [dz / L, -dx / L]]) { const c = (a * gx + b * gz) / G; if (c > best) { best = c; ux = a; uz = b; } } }
     const reach = (ax: number, az: number): [number, number] => { let a = Infinity, b = -Infinity; for (let i = 0; i < o.length; i += 2) { const v = o[i] * ax + o[i + 1] * az; a = Math.min(a, v); b = Math.max(b, v); } return [a, b]; };
-    const [a0, a1] = reach(ux, uz), [b0, b1] = reach(-uz, ux), n = Math.max(2, Math.min(9, Math.round(fall / (3 * tall)), Math.floor((a1 - a0) / 3.2))), m = b1 - b0 > 13 ? Math.round((b1 - b0) / 8) : 1, got: Lot[] = [];
-    if (a1 - a0 < 6.4) { out.push(l); continue; }
+    const [a0, a1] = reach(ux, uz), [b0, b1] = reach(-uz, ux), n = Math.max(2, Math.min(9, Math.round(fall / ((broad ? 6 : 3) * tall)), Math.floor((a1 - a0) / 3.2))), m = b1 - b0 > (broad ? 20 : 13) ? Math.round((b1 - b0) / (broad ? 14 : 8)) : 1, got: Lot[] = [];
+    if (a1 - a0 < (broad ? 13 : 6.4)) { out.push(l); continue; }
     how.push(who, ux, uz, n);
     for (let j = 0; j < m; j++) {
       const jog = m > 1 ? (dice(l.group, 'jog', j) - 0.5) * 0.7 * ((a1 - a0) / n) : 0; // neighbours' steps do not line up
@@ -884,6 +886,8 @@ async function up(all: Lot[], plot: Plot, near: Cells<Line>, still?: Promise<boo
     if (infill) for (const q of [0, 1, 2]) f[44 + q] = f[q];
     const old = 0.86 + 0.28 * roll(l.seed, 15), mean = roofed ? (roofed[0] + roofed[1] + roofed[2]) / 3 : 0;
     for (const q of [0, 1, 2]) f[4 + q] = roofed ? (roofed[q] * 0.5 + mean * 0.5) * 0.7 : f[4 + q] * old;
+    // (up north a flat roof is of gravel or felt, a middling gray at the most: from its lookout one white roof was the brightest thing in all of Grindelwald)
+    if (roof === 'flat' && Math.abs(plot.frame.lat) > 41 && f[7] !== RENDER) { const most = 0.17 / Math.max(0.17, 0.21 * f[4] + 0.72 * f[5] + 0.07 * f[6]); for (const q of [4, 5, 6]) f[q] *= most; }
     if ((roof === 'dome' || roof === 'onion' || l.use === 'mosque') && !roofed) { f[16] = 0.27; f[17] = 0.29; f[18] = 0.29; } // the lead of its dome
     f[11] = 0; f[32] = ground; f[34] = FIELDSTONE.test(kit.cc) ? lo : Math.max(lo, ground - 0.55); f[35] = l.far < 2 ? 1 : 0; f[36] = l.told ? 0.5 : 0; f[39] = roll(l.seed, 16);
     const top = ground + eave;
