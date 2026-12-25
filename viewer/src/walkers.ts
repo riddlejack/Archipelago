@@ -25,6 +25,8 @@ export interface Stander {
   /** how they stand, if not as they would by themselves */ act?: Doable;
   /** in company: whose, how many they are and which of them this is; one after another has the word */ clan?: number; of?: number; nth?: number;
   /** with one foot before the other: how far round a stride */ go?: number;
+  /** on stairs */ steps?: boolean;
+  /** how their feet stand where the ground slopes, null where it does not (worked out once they are seen) */ foot?: Doable | null;
 }
 /** What the people of a place do, as whoever looks on has chosen (Street.life). `busy`: everybody who is out walks, as in a street that is counted.
  *  `move`: most have stopped, to talk, to look at a phone, against a wall, and a few go by. `still`, and so it begins: nobody goes anywhere; whoever would is standing with
@@ -68,10 +70,10 @@ export class Walkers {
     if (!cut) { const shut = all.map((w) => this.cuts(w, kept)); CUTS.set(walks, (cut = { shut, deep: this.ends(shut) })); }
     this.shut = cut.shut;
     this.deep = cut.deep;
-    // few set out where there is no going on
+    // few set out where there is no going on, unless it is where all have come to stand
     // where there is always a crowd it keeps hours of its own
     const usual = Math.max(0.02, h / Math.max(full, 1e-6)), much = (this.much = Float32Array.from(all, (w) => Math.max(w.busy * full, w.crush ? (w.crush.n * (folk?.usual ?? 1) * byHour(w.crush.by.hours, hour)) / usual : 0)));
-    const ask = all.map((w) => Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * much[w.id]), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
+    const ask = all.map((w) => (life === 'still' && w.crush ? 1 : Math.min(1, (this.deep[0][w.id] + this.deep[1][w.id]) / 160)) * ((w.len - this.shut[w.id].reduce((q, [a, b]) => q + b - a, 0)) / 100) * much[w.id]), far = all.map((w) => Math.hypot(w.x[w.n >> 1], w.z[w.n >> 1]));
     // as many as there would be for as far out as they last, and ever fewer beyond; by the busiest hour, so that whoever is about at a quiet one is there at a busy one too
     let r = 1e5;
     const thin = (i: number): number => ask[i] * Math.min(1, (r / Math.max(1, far[i])) ** 2);
@@ -113,7 +115,7 @@ export class Walkers {
     const spot = (o: number): [number, number] => [x0 - fz * o, z0 + fx * o];
     const free = (x: number, z: number, r: number): boolean => !kept(x, z, 0.4) && this.level(w, x, z, r);
     const alone = (x: number, z: number, r: number, gap: number): boolean => this.alone(x, z, r, gap);
-    const add = (x: number, z: number, yaw: number, n: number, act?: Doable, of = 1): void => { this.standing.push({ x, z, yaw, seed: 40000 + i * 7 + n * 131, luck: Math.sqrt(hash(i, 40)), up: w.deck, act, clan: of > 1 ? i : undefined, of, nth: n }); };
+    const add = (x: number, z: number, yaw: number, n: number, act?: Doable, of = 1): void => { this.standing.push({ x, z, yaw, seed: 40000 + i * 7 + n * 131, luck: Math.sqrt(hash(i, 40)), up: w.deck, act, clan: of > 1 ? i : undefined, of, nth: n, steps: w.c === 'steps' }); };
     if (size < 3 && !w.deck && (size === 1 || hash(i, 62) < 0.4)) for (const e of [side, -side]) {
       // a wall within a step of where there is room to walk, and as far off to either hand
       const wall = (along_: number): number => { for (let o = 0.4; o < R[e > 0 ? 1 : 0][j] + 1.4; o += 0.06) { const [x, z] = spot(o * e); if (B.solid(x + fx * along_, z + fz * along_)) return o; } return NaN; }, o = wall(0), a = wall(0.35), b = wall(-0.35);
@@ -138,10 +140,10 @@ export class Walkers {
     if (l.length > 1) l.forEach(([x, z, yaw], n) => add(x, z, yaw, n, undefined, l.length));
   }
 
-  /** Room to stand, off the road and on level ground. */
+  /** Room to stand, off the road and on ground no steeper than the pavements of San Francisco, or on the stairs. */
   private level(w: Walk, x: number, z: number, r: number): boolean {
     const B = this.walks.built, T = this.ground;
-    return w.deck || (T.classAt(x, z) !== ASPHALT && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < 0.3);
+    return w.deck || (T.classAt(x, z) !== ASPHALT && ![0, 1.57, 3.14, 4.71].some((a) => B.solid(x + Math.sin(a) * r, z + Math.cos(a) * r)) && Math.abs(T.height(x + 0.4, z) - T.height(x - 0.4, z)) + Math.abs(T.height(x, z + 0.4) - T.height(x, z - 0.4)) < (w.c === 'steps' ? 1 : 0.45));
   }
   /** Parties leave each other room, and few share a wall: a row of people along it looks like a police line. */
   private alone(x: number, z: number, r: number, gap: number): boolean {
@@ -178,7 +180,7 @@ export class Walkers {
         const q = i * 5 + m, goes = !looks && hash(q, 74) < 0.62;
         // (some have stopped for a window or for what is over the road)
         const yaw = looks ? way + (hash(i, 75) < 0.5 ? 1.57 : -1.57) + (hash(i, 76) - 0.5) : way + (hash(q, 76) - 0.5) * 0.4 + Math.sign(side) * hash(q, 77) * (goes ? 0.3 : 0.7);
-        this.standing.push({ x: X, z: Z, yaw, seed: 40000 + i * 7 + m * 131, luck: Math.sqrt(hash(i, 40)), up: w.deck, act: goes || size > 1 ? undefined : rest(i * 7, false), clan: l.length > 1 ? i : undefined, of: l.length, nth: m, go: goes ? (hash(q, 78) < 0.5 ? 0 : 0.5) + 0.03 + 0.07 * hash(q, 79) : undefined });
+        this.standing.push({ x: X, z: Z, yaw, seed: 40000 + i * 7 + m * 131, luck: Math.sqrt(hash(i, 40)), up: w.deck, act: goes || size > 1 ? undefined : rest(i * 7, false), clan: l.length > 1 ? i : undefined, of: l.length, nth: m, go: goes ? (hash(q, 78) < 0.5 ? 0 : 0.5) + 0.03 + 0.07 * hash(q, 79) : undefined, steps: w.c === 'steps' });
       });
       return;
     }

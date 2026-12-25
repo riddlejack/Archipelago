@@ -17,6 +17,7 @@
 // Off with ?reuse=off, in long exposures, in pictures to keep and without temporal.ts: everything is worked out in every pixel then.
 import * as THREE from 'three/webgpu';
 import { mrt, output, property, screenCoordinate, texture, uniform } from 'three/tsl';
+import { alikeTo } from './alike';
 import { Discard, Fn, If, abs, dFdx, dFdy, float, floor, fract, ivec2, max, mix, normalize, positionView, positionWorld, select, smoothstep, sqrt, vec2, vec3, vec4 } from './nodes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -135,6 +136,7 @@ export class Reuse {
     // (what lets something through leaves standing what is under it)
     for (const name of NAMES) { outputs.setBlendMode(name, new (THREE as N).BlendMode((THREE as N).MaterialBlending)); outputs.setClearColor(name, zero, 0); }
     pass.setMRT(outputs);
+    alikeTo(renderer, pass.renderTarget, outputs);
     this.made = NAMES.map((name, i) => {
       const t = pass.getTexture(name) as THREE.Texture;
       t.type = i === 1 ? THREE.HalfFloatType : THREE.UnsignedByteType;

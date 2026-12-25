@@ -47,7 +47,13 @@ class Checks {
   paved(x: number, z: number): boolean { const { a } = this; return LAID.has(a.terrain.classAt(x, z)) || a.paving.lift(x, z) > 0 || (a.street.roads?.decks.height(x, z) ?? null) !== null; }
 
   /** and is it for driving: not the pavement beside it, nor a square */
-  driven(x: number, z: number): boolean { const { a } = this; return a.paving.lift(x, z) <= 0 && (a.paving.crown(x, z) > 0 || [3, 7, 12].includes(a.terrain.classAt(x, z))); }
+  driven(x: number, z: number): boolean {
+    const { a } = this, c = a.terrain.classAt(x, z);
+    if (a.paving.lift(x, z) > 0) return false;
+    if (a.paving.crown(x, z) > 0 || c === 3 || c === 12) return true;
+    // (gravel: a street of it, and not the verge of one with tar down its middle)
+    return c === 7 && ![2, 3.5, 5].some((r) => [0, 1, 2, 3, 4, 5, 6, 7].some((k) => a.terrain.classAt(x + Math.cos(k * 0.7854) * r, z + Math.sin(k * 0.7854) * r) === 3));
+  }
 
   /** the top of the water drawn here, or null */
   top(x: number, z: number): number | null {
@@ -224,7 +230,7 @@ class Checks {
 
   /** Water that stands higher than the open ground beside it: a sheet that hangs over its bank. */
   brims(): void {
-    for (let x = -REACH + 1; x < REACH; x += 2) for (let z = -REACH + 1; z < REACH; z += 2) {
+    for (let x = -REACH + 5; x < REACH - 4; x += 2) for (let z = -REACH + 5; z < REACH - 4; z += 2) { // (past that no sheet was looked at)
       const y = this.top(x, z);
       if (y === null) continue;
       this.count('m2 of water', 4);
@@ -289,7 +295,14 @@ class Checks {
           if (plan?.solid(x, z) && plan.top(x, z) > g + 2.2) { through += l / m; tx = x; tz = z; }
           // (off a quay into the water, in at a door or up a bank of grass where no path is drawn nobody meets a step in the way)
           if (d > 0.05 || plan?.solid(x, z) || !(drives || this.paved(x, z) || [0, 5].includes(this.a.terrain.classAt(x, z)))) { was = null; continue; }
-          if (was !== null && Math.abs(g - was) > jump) { jump = Math.abs(g - was); jx = x; jz = z; }
+          if (was !== null && Math.abs(g - was) > Math.max(jump, 0.4)) {
+            // (a bridge's end or a stair's landing may reach a step past where the map ends it: one walks on over that)
+            const h: number = Math.max(g, was);
+            let kept = false;
+            this.soup.plumb(x, z, (y) => { if (Math.abs(y - h) < 0.4) kept = true; });
+            if (kept) { was = h; continue; }
+            jump = Math.abs(g - was); jx = x; jz = z;
+          }
           was = g;
         }
       }
@@ -315,7 +328,7 @@ class Checks {
           const x = p[k] + (dx * j) / m, z = p[k + 2] + (dz * j) / m;
           // a third of its width to either side counts too: the line in the map need not run down the middle
           const w = Math.min(1.2, (s.w ?? 2) / 3), nx = -dz / (l || 1), nz = dx / (l || 1);
-          L.push({ x, z, s: far + (l * j) / m, on: drawn(x, z) || drawn(x + nx * w, z + nz * w) || drawn(x - nx * w, z - nz * w) });
+          L.push({ x, z, s: far + (l * j) / m, on: drawn(x, z) || [0, 5].includes(a.terrain.classAt(x, z)) /* (a trodden line of bare earth) */ || drawn(x + nx * w, z + nz * w) || drawn(x - nx * w, z - nz * w) });
         }
         far += l;
       }
@@ -341,13 +354,15 @@ class Checks {
       }
       // and one whose side jumps in or out from one metre to the next: half of it is missing
       if (!/foot|path|cycle|track|pedes/.test(s.c)) continue;
+      // (where another way comes in, or runs beside it, its side is that one's)
+      const meets = (x: number, z: number): boolean => a.doc.streets!.some((o) => { if (o === s) return false; const p = o.p, near = 3 + (o.w ?? 2) / 2; for (let i = 0; i + 5 < p.length; i += 3) { const dx = p[i + 3] - p[i], dz = p[i + 5] - p[i + 2], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 2]) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(p[i] + dx * f - x, p[i + 2] + dz * f - z) < near) return true; } return false; });
       let was: [number, number] | null = null;
       for (let i = 1; i + 1 < L.length; i += 2) {
         const m = L[i], dx = L[i + 1].x - L[i - 1].x, dz = L[i + 1].z - L[i - 1].z, l = Math.hypot(dx, dz) || 1, nx = -dz / l, nz = dx / l, reach = Math.max(1.5, (s.w ?? 2) * 0.9);
         if (Math.abs(m.x) > REACH || Math.abs(m.z) > REACH || !LAID.has(a.terrain.classAt(m.x, m.z)) || a.paving.lift(m.x, m.z) > 0) { was = null; continue; }
         // (grass grows between the wheels' tracks)
         const edge = (g: number): number => { let last = 0; for (let u = 0; u < reach + 1.5 && u - last < (/track|path|bridleway/.test(s.c) ? 1.3 : 0.3); u += 0.25) if (LAID.has(a.terrain.classAt(m.x + nx * u * g, m.z + nz * u * g))) last = u; return last; }, now: [number, number] = [edge(1), edge(-1)];
-        if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);
+        if (was && Math.max(...now, ...was) < reach + 1) for (const k of [0, 1]) if (Math.abs(now[k] - was[k]) >= 1.25 && !meets(m.x, m.z)) this.add('path loses its side', m.x, this.ground(m.x, m.z), m.z, Math.abs(now[k] - was[k]), `the side of ${s.c} ${s.n ?? ''} jumps ${r2(Math.abs(now[k] - was[k]))} m within a metre`);
         was = now;
       }
     }
@@ -447,7 +462,7 @@ class Checks {
         seen.add(id); this.count('people');
         const g = under(p.x, p.y, p.z), off = p.y - g, act = p.act ?? 'walk', d = this.deep(p.x, p.z, p.y);
         if (off > 0.12 && d === 0 && (this.top(p.x, p.z) ?? -1e9) > p.y - 2.2 && this.deep(p.x, p.z, g) > 0.3) continue; // (sits in a boat)
-        if (Math.abs(off) > 0.12) this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
+        if (Math.abs(off) > (/scooter|cycl|bike|pillion/.test(act) ? 0.35 : 0.12)) /* (a rider is as high as the wheels are, as a car is) */ this.add(off > 0 ? 'person in the air' : 'person sunk', p.x, p.y, p.z, Math.abs(off), `somebody (${act}) stands ${r2(off)} m over the floor`);
         if (d > 0.3 && !/swim|wade|boat|row|paddle|kayak/.test(act)) this.add('person in water', p.x, p.y, p.z, d, `somebody (${act}) stands in ${r2(d)} m of water`);
         if (plan && [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]].every(([u, v]) => plan.solid(p.x + u, p.z + v)) && plan.top(p.x, p.z) > p.y + 2 && Math.abs(off) < 0.5) this.add('person in a wall', p.x, p.y, p.z, 1, `somebody (${act}) stands in a wall`);
         const r = p.speed < 0.2 && !/^sit|cycle|motor|scoot/.test(act) ? roads?.beside(p.x, p.z, 9) : null;
