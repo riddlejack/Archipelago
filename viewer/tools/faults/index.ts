@@ -191,7 +191,8 @@ class Checks {
         lowest = Math.min(lowest, g); highest = Math.max(highest, g);
         if (d > 0.25) { drowned++; deep = Math.max(deep, d); }
         if (bed > 0.6) wet++;
-        if (y > this.ground(x, z) + 0.45 && this.soup.touching(x, y - 0.42, z, 0.29) < 0) { air++; gap = Math.max(gap, y - this.ground(x, z)); }
+        // (a bay window ends over the street and hangs from the wall a metre behind it)
+        if (y > this.ground(x, z) + 0.45 && this.soup.touching(x, y - 0.42, z, 0.29) < 0 && this.soup.touching(x, y - 1.5, z, 1.4) < 0) { air++; gap = Math.max(gap, y - this.ground(x, z)); }
       }
       const n = feet.size, is = `house ${i}, ${r2(wide)} m wide, ${r2(top - door)} m tall`;
       if (drowned > 0.35 * n) this.add('house under water', cx, door, cz, deep, `${is}: the water stands ${r2(deep)} m over its ground floor`);

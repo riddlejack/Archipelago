@@ -31,6 +31,7 @@ export function icon(name: keyof typeof PATH | string): SVGSVGElement {
 /** Two fingers on a trackpad, and not the wheel of a mouse: a browser says it only by the numbers. (A pinch comes as a wheel with ctrlKey.) */
 export function fingers(e: WheelEvent): boolean {
   if (e.deltaMode) return false;
+  if (e.deltaY && e.deltaY % 4.000244140625 === 0) return false; // (what a mouse's wheel gives on a Mac)
   const old = (e as WheelEvent & { wheelDeltaY?: number }).wheelDeltaY;
   if (old === undefined) return true; // (Firefox counts a wheel in lines)
   return e.deltaX !== 0 || old === -3 * e.deltaY || old % 120 !== 0;

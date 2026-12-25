@@ -220,6 +220,18 @@ def test_people_stand_at_a_rail_and_look_out_over_it(monkeypatch):
     assert np.allclose(np.array([math.sin(yaw), math.cos(yaw)]) * 2, mid)
 
 
+def test_water_that_a_thing_throws_is_a_jet_of_the_pages_fountains_and_comes_down_where_it_is_told():
+    parts = [{"is": "block", "of": "stone", "colour": "#888888", "size": [1, 1, 1]},
+             {"is": "jet", "of": "plaster", "colour": "#eef3f4", "from": [0, 9, 2], "to": [0, -1, 14], "tall": .5, "wide": .1}]
+    w = SimpleNamespace(data={"touches": [{"thing": "Lion", "at": "0,0", "turn": -90, "parts": things.check(parts)}]}, grids=[Grid(200, 400)], frame=SimpleNamespace(xz=lambda a, b: (30.0, 5.0)),
+                        height=lambda x, z, what="ground": np.full(np.size(x), 2.0))
+    (f,) = things.jets(w)
+    (x, y, z, vx, vy, vz, wide, land), = f["jets"]
+    assert np.allclose((x, y, z, land), (32, 11, 5, 1)) and wide == .1  # its front looks east
+    t = (vy + math.sqrt(vy * vy + 2 * 9.81 * (y - land))) / 9.81
+    assert np.allclose((x + vx * t, z + vz * t), (44, 5), atol=.05)
+
+
 def test_a_thing_far_off_shapes_the_coarser_ground():
     """Canada Place lies across the harbor from the seawall, past the finest ground: its pier stood there as a grassy hill."""
     parts = [{"is": "ground", "line": [[-60, -30], [60, -30], [60, 30], [-60, 30]], "foot": -11, "soft": 1}]
