@@ -884,6 +884,9 @@ function facadeMaterial(facts: THREE.DataTexture, rows: THREE.DataTexture, L: La
             // which kind of front it has goes by country (openings.ts `fronts`)
             const sortF = h1(sr.add(95)).toVar(), pick4 = (a: number, b: number): N => step(uniform(a), sortF).mul(step(sortF, uniform(b > a ? b : -9))).mul(oneMinus(lobby)).toVar(); // (told, not written: a town's habits would each make another shader of the longest there is)
             const openF = pick4(-1e-3, openBy > 0 ? openBy : -1), walledF = pick4(openBy, openBy + walledBy), smallF = pick4(openBy + walledBy, openBy + walledBy + smallBy), slideF = pick4(openBy + walledBy + smallBy, openBy + walledBy + smallBy + slideBy);
+            // (where most fronts are the wall itself, a broad one always is: nobody spans seven metres of an old house with one shutter. Trastevere)
+            const broad = uniform(walledBy > 0.5 ? 1 : 0).mul(step(5.2, w_)).mul(oneMinus(lobby)).toVar();
+            walledF.assign(max(walledF, broad)); for (const f of [openF, smallF, slideF]) f.mulAssign(oneMinus(broad));
             // (a wall of stone has to carry the house: openings of two to three metres, and wall between them. A broad shop has two or three of them, a pier of 0.8 m and more after each)
             const cells = mix(float(1), max(floor(w_.div(3.5).add(0.35)), 1), walledF).toVar(), pw = w_.div(cells).toVar(), pierF = walledF.mul(select(cells.greaterThan(1.5), pw.mul(0.16).clamp(0.2, 0.55), w_.sub(2.9).mul(0.5).clamp(0.25, 1.5))).add(0.2).toVar();
             const cellM = floor(mid.div(pw)).clamp(0, cells.sub(1)).mul(pw).toVar();
