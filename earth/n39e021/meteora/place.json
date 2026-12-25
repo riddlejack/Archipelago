@@ -13,7 +13,8 @@
     {"fact": "rock.beds", "value": 0.5, "why": "conglomerate in thick level beds, worn smooth"},
     {"fact": "rock.colour", "value": "#686054", "why": "the rocks in five photos: grey, tan where a piece has broken off"},
     {"thing": "The gorge under Varlaam", "at": "39.725929,21.627089", "why": "the survey has a point every 30 m and fills the gorge between the two monasteries: the rock under Varlaam falls sheer on every side, 25 m to the bridge and some 90 to the woods", "parts": [
-      {"is": "ground", "line": [[-36.0, 16.0], [12.0, 12.0], [52.0, 14.0], [90.0, 24.0], [86.0, 46.0], [34.0, 42.0], [-20.0, 34.0]], "foot": -44.0, "soft": 9, "wild": 5, "only": "down"},
+      {"is": "ground", "line": [[-24.0, 16.0], [-4.0, 11.0], [14.0, 5.0], [30.0, 2.0], [52.0, 8.0], [90.0, 22.0], [90.0, 46.0], [34.0, 42.0], [-16.0, 32.0]], "foot": -42.0, "soft": 5, "wild": 2, "only": "down"},
+      {"is": "ground", "line": [[8.0, 18.0], [30.0, 12.0], [52.0, 16.0], [90.0, 28.0], [94.0, 50.0], [46.0, 46.0], [12.0, 34.0]], "foot": -70.0, "soft": 8, "wild": 3, "only": "down"},
       {"is": "ground", "line": [[52.0, 20.0], [130.0, 24.0], [146.0, 52.0], [146.0, 80.0], [112.0, 84.0], [90.0, 54.0]], "foot": -76.0, "soft": 12, "wild": 5, "only": "down"},
       {"is": "ground", "line": [[106.0, 70.0], [146.0, 74.0], [149.0, 114.0], [146.0, 140.0], [112.0, 140.0], [104.0, 106.0]], "foot": -104.0, "soft": 13, "wild": 4, "only": "down"},
       {"is": "ground", "line": [[104.0, 126.0], [148.0, 130.0], [162.0, 156.0], [202.0, 158.0], [242.0, 154.0], [240.0, 184.0], [162.0, 200.0], [90.0, 188.0]], "foot": -119.5, "soft": 16, "wild": 5, "only": "down"},

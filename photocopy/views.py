@@ -8,7 +8,7 @@ import re
 import numpy as np
 import shapely
 
-from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, sight, surface
+from . import bridges, castles, dzong, eastern, frame, geo, geysers, greatwall, landmarks, megaliths, mosques, necropolis, roofs, sight, surface
 from .sources.overture import Feature
 
 STEP = 3.0  # degrees between rays
@@ -250,7 +250,9 @@ def _famed(peaks: list, f) -> np.ndarray:
         d = math.hypot(p["x"] - x, p["z"] - z)
         up = math.degrees(math.atan2(p["y"] - y, d))
         if up > 2 and f.sees(np.array([[p["x"], p["y"], p["z"]]]), .15)[0]:
-            v = np.maximum(v, min(.5 + (up - 2) / 8, 2.0) * np.clip((30 - _between(f.az, math.degrees(math.atan2(p["x"] - x, z - p["z"])))) / 18, 0, 1))
+            bearing = math.degrees(math.atan2(p["x"] - x, z - p["z"]))
+            before = f.best[_between(f.az, bearing) < 3, np.searchsorted(f.d, .35 * d)]  # and more than its tip: over a hotel's roof only a corner of the Matterhorn stood
+            v = np.maximum(v, min(.5 + (up - 2) / 8, 2.0) * min(p.get("known", 7) / 7, 2.5) * float(np.clip((up - before) / (.75 * up), .1, 1).mean()) * np.clip((30 - _between(f.az, bearing)) / 18, 0, 1))
     return v
 
 
@@ -793,6 +795,10 @@ def _above(w, g) -> float:
     return float(np.percentile(w.height(*q.T, "top"), 85) - np.percentile(w.height(*q.T), 15)) if len(q) else 0.0
 
 
+OLD_WORLD = set("AD AL AM AT BA BE BG BY CH CY CZ DE DK EE ES FI FR GB GE GR HR HU IE IS IT LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SK SM TR UA VA XK".split())
+STREETS = ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "pedestrian", "trunk")
+
+
 def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
     """Which way a church or a mosque turns its face, from its middle, 0 to 1 long: to where its towers stand, or else to the west, as most of them were laid out."""
     if f.props.get("class") == "mosque":  # its people face Mecca, so its court and its great door lie the other way (the Blue Mosque had been seen from the car park below its back)
@@ -805,7 +811,15 @@ def _front(w, f, c: np.ndarray, h: float, long: float) -> np.ndarray:
         way = np.average([[q.x - c[0], q.y - c[1]] for q, _ in tall], axis=0, weights=[a for _, a in tall])
         if (r := float(np.hypot(*way))) > .2 * long:
             return way / r
-    return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
+    if w.place.get("cc") in OLD_WORLD:
+        return np.array([-.5, 0.0]) if w.place.get("cc") not in ("IT", "VA") else np.zeros(2)  # (Rome's face every way, St Peter's the east)
+    ang, half, _ = roofs.principal(max(getattr(f.geom, "geoms", [f.geom]), key=lambda g: g.area))  # elsewhere it turns to its street or its square, with one end or the other (Savannah's were met at the bare side)
+    u = np.array([math.cos(ang), math.sin(ang)])
+    streets = [q.geom for q in w.data["near"].get("segment", []) if q.props.get("subtype") == "road" and q.props.get("class") in STREETS] + [q.geom for q in w.data["near"].get("land_use", []) if q.props.get("class") in ("plaza", "park", "pedestrian")]
+    if not streets:
+        return np.zeros(2)
+    far = [min(shapely.distance(streets, shapely.Point(*(c + u * s * half / 2)))) for s in (-1, 1)]
+    return u * (1 if far[1] < far[0] else -1) if abs(far[1] - far[0]) > 5 and min(far) < 60 else np.zeros(2)
 
 
 def _barred(f, yaw: float, near: float) -> float:
@@ -875,9 +889,10 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
         R = shapely.get_coordinates(hull)[:, :2]
         long, low = float(np.hypot(*(R - c).T).max()), halls[i].get("stand", 0) if i in halls else 0
         front = _front(w, f, c, h, long)
+        meant = f.props.get("subtype") == "religious" and f.geom.distance(Point(0, 0)) < (200 if f.geom.area > 4000 else 90 if f.geom.area > 1500 else 0)  # whoever gives a spot in the square of a great cathedral came for it, and its square is small (Strasbourg)
         for x, z, q in [*stood, *(_far_from(w, c, max(half, .8 * long), h) if asked and max(half, .8 * long) + .7 * h > .5 * reach else [])]:
             d = math.hypot(c[0] - x, c[1] - z)
-            if d < half + (.42 if asked else .7) * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
+            if d < half + (.42 if asked or meant else .7) * h or d > 6 * h + 2 * half or not f.geom.disjoint(Point(x, z)):
                 continue
             to = np.array([c[0] - x, c[1] - z]) / d
             deep = max((float((c - p) @ to) for p in shapely.get_coordinates(hull.intersection(shapely.LineString([(x, z), c])))[:, :2]), default=0.0)
@@ -894,12 +909,13 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - x, t[1] - z))
             up, down = math.degrees(math.atan2(foot + h - q.eye[1], math.hypot(tip[0] - x, tip[1] - z))), math.degrees(math.atan2(foot - q.eye[1], d))
             v = 1.5 * seen + 1.0 * math.exp(-(max((up - 41) / 18, (23 - up) / 11, 0)) ** 2) - .3 * math.hypot(x, z) / reach
+            v -= .8 * min(math.hypot(x, z) / 300, 1) if meant else 0  # before its doors, and not from across the river (Strasbourg)
             v += 1.8 * (float(hit[:, :2].mean()) - 1)  # with its doors and its foot, and not over the roof of the house in front (Cologne's stood behind the station)
             v -= 1.4 * _barred(q, math.degrees(math.atan2(to[0], -to[1])), min(45.0, .5 * d, d - deep - 6))  # (what is before it, and not its own front)
             v -= 1.5 * float(np.clip((wide - 54) / 45, 0, 1))  # all of it, and not a stretch of its flank: a cathedral is a hundred and thirty metres long
             if south and (i in halls or holy and dzong.NAME.search(f.name)):  # the front of a hall there faces south, with the court and its steps before it
                 v += .8 * -to[1]
-            v -= .3 * float(np.hypot(*front) + front @ to)  # Cologne from behind its choir was as good as from before its doors
+            v -= .5 * float(np.hypot(*front) + front @ to)  # Cologne from behind its choir was as good as from before its doors
             v -= .6 * float(np.clip((d - 2.2 * h - half) / (2 * h), 0, 1)) if asked else 0  # whoever came for it stands before it, and not three streets off (Chartres)
             v += .8 * _wet(w, x, z, to, min(.8 * d, 260))  # a tower stands best over water: the Burj Khalifa behind its lake, and not behind a car park
             if len(signs) and np.hypot(*(signs - (x, z)).T).min() < 10:  # and where the map says that one looks from there
@@ -912,8 +928,10 @@ def _sights(w, stood: list[tuple], reach: float, tops: dict | None = None) -> li
             # whoever gives the square before a great church means the church, and not the tower three streets on (Milan)
             near_ = .9 * math.exp(-(f.geom.distance(Point(0, 0)) / 130) ** 2) if grand and not asked and f.geom.area > 1500 else 0
             if near_ and f.geom.area > 4000 and f.props.get("subtype") == "religious":  # and whoever gives a spot in an old town with one of the great cathedrals, the cathedral (York, Strasbourg)
-                near_ += 1.6 * math.exp(-(f.geom.distance(Point(0, 0)) / 260) ** 2)
-            v, *spot = _pick(w, some)
+                near_ += 2.2 * math.exp(-(f.geom.distance(Point(0, 0)) / 260) ** 2)
+            elif near_ and meant:  # (Buda's coronation church)
+                near_ += .8
+            v, *spot = _pick(w, some, mind=.35 if meant else .8)  # (in the narrow square of a cathedral a house stands at the edge of every picture)
             tip = min(tips.get(i, [c]), key=lambda t: math.hypot(t[0] - spot[0], t[1] - spot[1]))
             *large, edge = size[spot[0], spot[1]]
             top = np.array([tip[0], foot + h, tip[1]])
@@ -1011,12 +1029,13 @@ def _keep(w, castle, stood: list[tuple], reach: float, tops: dict | None = None)
     return [(3.8 + v, *spot, castle.name)]  # (whoever gives its place has asked for it: no wider look with the castle at its edge goes before)
 
 
-def _pick(w, some: list[tuple], many: int = 8) -> tuple:
-    """Of the spots from which a thing shows best, the one that makes the best picture: without the roof next door over a third of it, or a car park. Rows of (how good, x, z, yaw, up, fan)."""
+def _pick(w, some: list[tuple], many: int = 8, mind: float = .8) -> tuple:
+    """Of the spots from which a thing shows best, the one that makes the best picture: without the roof next door over a third of it, or a car park. Rows of (how good, x, z, yaw, up, fan).
+    `mind`: how much such things matter."""
     some = sorted(some, key=lambda r: -r[0])
     few = [r for r in some if r[0] > some[0][0] - .8][:many]
     cost = [frame.Look(w, r[5].eye, r[3]).seen(r[3], float(np.clip(r[4] - 3, -15, 40))).cost for r in few]
-    return few[int(np.argmin([.8 * min(k, 2) - r[0] for k, r in zip(cost, few)]))]
+    return few[int(np.argmin([mind * min(k, 2) - r[0] for k, r in zip(cost, few)]))]
 
 
 HOMES = {"house", "detached", "semi", "semidetached_house", "terrace", "bungalow", "residential", "cabin", "farm", "static_caravan", "villa"}
