@@ -812,6 +812,21 @@ def test_a_wall_between_two_paved_levels_holds_the_whole_step():
     assert slant.max() < .3  # and nothing of the ground stands out through its face
 
 
+def test_a_walls_flagstones_end_over_the_square_behind_it_on_uneven_ground():
+    from photocopy import drywall
+    n = 21
+    v = np.column_stack([np.zeros(n), np.linspace(-15, 15, n), np.ones(n), np.zeros(n), np.zeros(n), np.full(n, 2.), np.ones(n)])
+    ground = lambda x, z: np.where(np.asarray(x) < 0, 2 + .08 * np.sin(np.asarray(z) * 2.1), 0.)  # with humps between the wall's own points
+    faces = []
+    M = SimpleNamespace(face=lambda q, *more: faces.append(np.array(q)))
+    j = SimpleNamespace(tags={"line": v, "paved": True, "behind": drywall._behind(SimpleNamespace(height=ground), v)})
+    drywall.raise_wall(j, M, None, np.random.default_rng(1))
+    edge = np.array([p for q in faces for p in q if abs(p[0] + 1.7) < .01])
+    edge = edge[np.argsort(edge[:, 2])]
+    z = np.linspace(-14, 14, 200)
+    assert (np.interp(z, edge[:, 2], edge[:, 1]) > ground(np.full(200, -1.7), z) + .012).all() and edge[:, 1].max() < 2.2
+
+
 def test_a_squares_paving_goes_on_over_ground_that_was_laid_anew():
     from photocopy import squares
     u = lambda p: p @ np.array([[.8, -.6], [.6, .8]])  # courses on the slant
