@@ -175,6 +175,12 @@ def mapped(w) -> int:
     todo = [f for f in near.get("infrastructure", []) if (f.props.get("class") == "retaining_wall" or f.props.get("terrace")) and f.geom.geom_type == "LineString" and f.geom.length > 6]
     if not todo:
         return 0
+    if told := w.data.get("told_land"):  # whoever told the land there told its terraces too, with their stairs: the map's line of the same wall stood six metres before them
+        told = shapely.union_all(told)
+        for f in todo:
+            if f.geom.intersection(told).length > .8 * f.geom.length:
+                f.props["class"] = "terraced"
+        todo = [f for f in todo if f.props.get("class") != "terraced"]
     street = [f.geom.buffer(surface.width_of(f) / 2 + 3) for f in near.get("segment", []) if f.props.get("class") in surface.CARRIAGE]
     street = shapely.STRtree(street) if street else None
     soft = ndimage.gaussian_filter(h.astype(float), 3 / g.cell)
