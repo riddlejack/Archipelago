@@ -58,9 +58,10 @@ e = live('a page that is slow by itself', { page: 6, own: 30, fixed: 4, each: 3 
 is('it does not get soft for nothing', e.ratio > 0.9, e);
 
 /** The world whole in every frame: page and card at the same time, the card's answer late by `over` ms. */
-function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1 }) {
+function whole(name, { hz = 60, page = 6, fixed, each, over = 1, seconds = 40, start = 1.4, change = [], noise = 0.1, look = 'auto' }) {
   let r = 7, t = 0, owed = 0, frames = 0, soft = 0, steps = 0;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647, g = new Whole(start, 0.4, 2), slot = 1000 / hz, log = [];
+  g.look = look;
   while (t < seconds) {
     const n = change.filter((c) => t >= c.at).reduce((a, c) => ({ ...a, ...c }), { page, fixed, each }), card = (n.fixed + n.each * (PX * g.ratio ** 2) / 1e6) * (1 - noise + rand() * noise * 2);
     g.card(card + over);
@@ -82,4 +83,9 @@ e = whole('a slow opening', { fixed: 4, each: 3, change: [{ at: 0, page: 50, fix
 is('what was slow only while opening is forgotten', e.ratio > 1.6 && e.fps > 55, e);
 e = whole("GitHub's Mac", { page: 32, fixed: 17, each: 23 });
 is('a card that is far too slow keeps something to look at', e.ratio >= 0.6 && e.fps > 24, e);
+e = whole('a middling card, sharp', { fixed: 4, each: 8, look: 'sharp' });
+is('who asks for sharp has thirty a second and more pixels', e.ratio > 1.3 && e.fps > 28, e);
+e = whole('a hopeless card', { page: 40, fixed: 60, each: 30 });
+const n = whole('a hopeless card, smooth', { page: 40, fixed: 60, each: 30, look: 'smooth' });
+is('it is a blur only for who asks for smooth', e.ratio >= 0.5 && n.ratio < 0.42, [e, n]);
 console.log(`pacing: ${good} of ${all}`);
