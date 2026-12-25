@@ -685,9 +685,9 @@ def _classes(w: World):
             if r and snow.any() and cov is not None:  # (a glacier hangs as steep as it likes)
                 snow &= _hollows(ground, slope, g.cell) | (cov == 70) | (surface.warmth(w.frame.lat, w.when.month, ground + w.origin_elevation) < 1)
                 snow = ndimage.binary_closing(snow, iterations=1)
-                if r == 1:  # (scraps of a few cells on the ledges of a wall came out as white icicles down a tower of the Torres del Paine)
+                if r:  # (scraps of a few cells on the ledges of a wall came out as white icicles down a tower of the Torres del Paine)
                     lab, n = ndimage.label(snow)
-                    snow &= (np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2 >= 1500)[lab]
+                    snow &= (np.bincount(lab.ravel(), minlength=n + 1) * g.cell**2 >= max(1500, 5 * g.cell**2))[lab]
             if r == 0 and snow.any():  # (near by one sees that a wall holds none: a few cells of it, drawn out down the rock, were rows of white icicles)
                 upright_ = slope > .95 if face is None else (slope > .95) | (ndimage.maximum_filter(np.kron(w.data["cliff_steep"][0], np.ones((2, 2), np.float32)), 7) > .25)
                 snow = ndimage.binary_opening(snow & ~upright_, iterations=2)
