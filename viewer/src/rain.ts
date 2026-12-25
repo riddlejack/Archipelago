@@ -47,7 +47,11 @@ export class Rain {
   constructor(private readonly pass: THREE.PassNode, private readonly renderer: THREE.WebGPURenderer, private readonly camera: THREE.PerspectiveCamera, private readonly sky: Sky, private readonly terrain: Terrain, private readonly street: Street, private readonly ring: { half: number; cx: number; cz: number }) {
     // drawn as soon as the world has been, and before anything is made of it
     const p = pass as unknown as { updateBefore(f: unknown): unknown }, before = p.updateBefore.bind(p);
-    p.updateBefore = (f) => { const r = before(f); if (this.wet.value > 0.002) this.draw(); return r; };
+    p.updateBefore = (f) => { const r = before(f); if (!this.later) this.over(); return r; };
+  }
+  /** the world is drawn in pieces, and whoever does that says when it is whole (pieces.ts) */
+  later = false;
+  over(): void { if (this.wet.value > 0.002) this.draw();
   }
 
   get hard(): number { return this.want; }
