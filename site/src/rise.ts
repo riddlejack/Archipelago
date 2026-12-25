@@ -127,7 +127,7 @@ export class Rise {
     if (gap > 34 && gap < 400) this.late++;
     if (this.late > 5 && this.sheet.share > 0.3) { this.late = 0; this.sheet.share *= 0.6; this.fit(); }
     if (this.slow > 6 && this.up < 1) { this.up = 1; this.sheet.grow = 1; }
-    if (now - this.begun > 300) { this.up = Math.min(1, this.up + dt / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + dt / 3.2); }
+    if (now - this.begun > 300) { const quick = this.still ? 3 : 1; this.up = Math.min(1, this.up + (dt * quick) / 2.6); this.sheet.grow = Math.min(1, this.sheet.grow + (dt * quick) / 3.2); }
     if (this.up >= 1 && !this.stood) { this.stood = true; this.late = 0; this.sheet.share = 1; this.sheet.size(innerWidth, innerHeight); } // (the shadows stay from now on, so there is more to spare)
     const drifts = !this.held && !this.still && !calm && this.slow <= 6;
     if (this.up >= 1 && drifts) this.yaw += dt * 1.6;
@@ -148,23 +148,35 @@ export class Rise {
     this.sheet!.quit();
     this.sheet = null;
   }
-  /** It holds still from now on, and says from where it is seen: the copy is put up behind it for just that view. Null where there is no paper. */
-  async hold(): Promise<Pose | null> {
+  /** No hand turns it from now on, and it says from where it will be seen: the copy is put up behind it for just that view, while it still folds up, quicker now (`stands`). Null where there is no paper. */
+  hold(): Pose | null {
+    if (this.lands.length) this.begin(); // (it was there all at once)
     if (!this.begun || this.ended) return null;
-    const until = performance.now() + 3500;
-    while (!this.ended && this.up < 1 && performance.now() < until) await wait(60);
-    if (this.ended) return null;
+    const { up } = this;
     this.still = true;
-    this.up = 1;
-    this.sheet!.grow = 1;
     this.root.setAttribute('data-still', '');
-    this.sheet!.share = 1;
-    this.fit();
-    this.paint();
-    this.leave();
+    this.up = 1;
     const c = this.camera;
+    this.up = up;
+    void this.settle();
     return { position: [c.x, c.y, c.z], yaw: ((c.yaw % 360) + 360) % 360, pitch: c.pitch, roll: 0, vfov: c.vfov };
   }
+  private async settle(): Promise<void> {
+    const until = performance.now() + 3500;
+    while (!this.ended && (this.up < 1 || this.sheet!.grow < 1) && performance.now() < until) await wait(30);
+    if (!this.ended) {
+      this.up = 1;
+      this.sheet!.grow = 1;
+      this.sheet!.share = 1;
+      this.fit();
+      this.paint();
+      this.leave();
+    }
+    this.stood_();
+  }
+  private stood_!: () => void;
+  /** once it stands, after `hold` */
+  readonly stands = new Promise<void>((f) => { this.stood_ = f; });
 
   end(): void {
     if (this.ended) return;

@@ -264,6 +264,9 @@ function stoneMaterial(layers: Layers, S: Surfaces | null, skins: (string | null
     Discard(is(SOD).greaterThan(0.5).and(tint.w.sub(9).div(0.9).greaterThan(smoothstep(0.3, 0.7, texture(noiseTexture(), p.xz.div(0.9)).g.mul(0.5).add(texture(noiseTexture(), p.xz.div(0.21)).r.mul(0.5))).mul(0.85).add(0.12))));
     Discard(part.lessThan(0.5).and(kind.greaterThan(0.5)).and(float(T.on).greaterThan(0.5))); // only beside poured kerbs is the channel poured too; elsewhere the tar runs up to the stone
     pE.assign(glints(p, pN, oneMinus(pR).mul(1.4)).add(sheen(p, pN, mix(float(0.3), float(0.55), smoothstep(0.55, 0.95, pR)))));
+    // (light tips and dark gaps between the blades, as the lawn beside it has: evenly green it was a strip of felt)
+    const blades = texture(noiseTexture(), p.xz.div(vec2(0.13, 0.17))).r.mul(0.6).add(texture(noiseTexture(), p.zx.div(0.37)).g.mul(0.4)).sub(0.5).mul(smoothstep(22, 5, dist).mul(1.5).add(0.5));
+    col.mulAssign(mix(float(1), blades.mul(1.3).add(1).clamp(0.45, 1.6), is(SOD)));
     pC.assign(col);
     return vec4(col, 1);
   })();
