@@ -34,6 +34,14 @@ def test_the_island_is_seen_from_the_shore_across_with_the_hills_behind_it():
     assert 24 <= framed[x, z][0] <= 46
 
 
+def test_no_tree_stands_before_it():
+    w, framed = _lake(), {}
+    a = np.radians(np.arange(100, 262, 1.5))  # a wood along the south shore but for a gap in the south-west
+    w.data["trees"] = np.array([[300 * math.sin(q), 1.0, -300 * math.cos(q), 18, 5, *[0] * 7] for q in a if not math.radians(215) < q < math.radians(235)], np.float32)
+    (_, x, z, *_), = islet.views(w, lambda x, z: np.hypot(x, z) > 310, framed)
+    assert math.hypot(x, z) < 480 and not 105 < math.degrees(math.atan2(x, -z)) % 360 < 212
+
+
 def test_what_is_large_or_no_island_is_left_alone():
     assert islet.of(_lake(150.0)) is None
     w = _lake()

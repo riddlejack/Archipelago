@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
+from . import __version__, above, apron, armour, bands, bigwall, blocks, bridges, chandi, cliffs, close, coast, column, daylight, dossier, doubt, drywall, elevated, embank, exposed, steepwood, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ishigaki, greatwall, infill, kerbside, knolls, lakeside, library, life, necropolis, net, paving, pillars, plants, quays, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, strata, sturdy, suburb, teocalli, summits, surface, talus, things, touches, tract, trees, upright, views, water, windowrock, woods, ironarch
 from . import buildings as B
 from .almanac import nature
 from .raster import Grid, fill
@@ -1176,6 +1176,8 @@ def _trees(w: World):
     open_ &= ~clings
     about = np.max([np.abs(w.height(T[:, 0] + 8 * a, T[:, 1] + 8 * b) - w.height(T[:, 0], T[:, 1])) for a, b in ((1, 0), (.7, .7), (0, 1), (-.7, .7), (-1, 0), (-.7, -.7), (0, -1), (.7, -.7))], 0)
     stays = ~open_ | (about < 5 + 3 * rng.random(len(T)))
+    if scans[0] is None:  # and on an ocean's cliffs, of which no laser says so, it is the shadow of a tussock
+        stays &= ~(open_ & exposed.blown(w, T[:, 0], T[:, 1], built, rng))
     T, lean, open_, clings = T[stays], lean[stays], open_[stays], clings[stays]
     slim = np.where(open_, np.clip(1.4 - .8 * lean, .4, 1), 1)
     T[:, 2:4] *= slim[:, None]

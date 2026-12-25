@@ -52,6 +52,20 @@ def _name(w, own: np.ndarray, r: int) -> str:
     return best[1]
 
 
+def _behind_leaves(T: np.ndarray, e: np.ndarray, az: np.ndarray, up: np.ndarray, reach: float = 220.0) -> np.ndarray:
+    """Which of the looks `az`, `up` (degrees) from `e` end in the crown or the trunk of a tree close by. The heights know a tree by one cell over its trunk, and of its crown nothing."""
+    out = np.zeros(len(az), bool)
+    if not len(T):
+        return out
+    d = np.hypot(T[:, 0] - e[0], T[:, 2] - e[2])
+    T, d = (v[(d > .5) & (d < reach)] for v in (T, d))
+    at, half = np.degrees(np.arctan2(T[:, 0] - e[0], e[2] - T[:, 2])), np.degrees(np.arctan2(.9 * T[:, 4], d))
+    low, high = (np.degrees(np.arctan2(T[:, 1] + k * T[:, 3] - e[1], d)) for k in (np.where(T[:, 3] > 8, .2, .05), 1.0))
+    for a, h, lo, hi in zip(at, half, low, high):
+        out |= (np.abs((az - a + 180) % 360 - 180) < h) & (up > lo) & (up < hi)
+    return out
+
+
 def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
     """The best spot on the shore across, as views._found takes them, its lens and pitch in `framed`. `free(x, z)` says where one can stand."""
     if (own := of(w)) is None:
@@ -62,6 +76,9 @@ def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
     isle = np.column_stack([X[own], Z[own]])[:: max(1, int(own.sum() // 400))]
     top = w.height(*isle.T, "top")
     level, high = float(w.height(*isle.T).min()), float(np.quantile(top, .98))
+    T = w.data.get("trees")
+    T = np.zeros((0, 12), np.float32) if T is None else T
+    side, rise = (q.ravel() for q in np.meshgrid(np.linspace(-26, 26, 14), np.linspace(-6, 12, 7)))
     best = None
     for a in np.radians(np.arange(0, 360, 6)):
         d = np.arange(70.0, most, 4)
@@ -79,9 +96,13 @@ def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
             seen = float(f.sees(P, 2.0).mean())
             if seen < .25:
                 continue
+            open_ = 1 - _behind_leaves(T, e, np.degrees(np.arctan2(P[:, 0] - e[0], e[2] - P[:, 2])), np.degrees(np.arctan2(P[:, 1] - e[1], np.hypot(P[:, 0] - e[0], P[:, 2] - e[2])))).mean()
+            if (seen := seen * float(open_)) < .4:
+                continue
+            clear = 1 - float(_behind_leaves(T, e, yaw + side, rise).mean())
             sky = f.skyline[np.abs((f.az - yaw + 180) % 360 - 180) < 24]
             up = math.degrees(math.atan2(high - e[1], d[i]))
-            v = 1.2 * seen + math.exp(-(math.log2(max(wide, 1) / 20) / 1.2) ** 2) + .7 * min(max(float(np.quantile(sky, .8)) - .5 * up, 0) / 9, 1)  # (with the hills behind it)
+            v = 1.2 * seen + 1.4 * clear + math.exp(-(math.log2(max(wide, 1) / 20) / 1.2) ** 2) + .7 * min(max(float(np.quantile(sky, .8)) - .5 * up, 0) / 9, 1)  # (with the hills behind it)
             v += .3 * min((e[1] - EYE - level) / 25, 1) - .4 * float(np.clip((d[i] - 380) / 100, 0, 1))
             if best is None or v > best[0]:
                 lens = float(np.clip(max(wide / .72, 2.1 * float(np.quantile(sky, .95))), 24, 46))
@@ -90,4 +111,4 @@ def views(w, free, framed: dict, most: float = 480.0) -> list[tuple]:
         return []
     v, x, z, yaw, lens, up = best
     framed[x, z] = round(lens, 1), round(min(.10 * lens, 4.0), 1)
-    return [(6.6 + v, x, z, yaw, up, None, _name(w, own, 0))]
+    return [(5.2 + v, x, z, yaw, up, None, _name(w, own, 0))]
