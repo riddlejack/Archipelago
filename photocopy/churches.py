@@ -587,7 +587,13 @@ def _supply(j, A, look, rng):
             reach = np.ptp(shapely.get_coordinates(j.poly) @ n)
             if abs(k) > .18 * reach and (best is None or far > best[0]) and not (bent[1] > .4 and bent[0] < .2 and n @ d * np.sign(k) < -.8):
                 best = far, n * np.sign(k), a, b
-        if best:
+                one = t0
+        porch = max((m for m in A if j.ground + 4 < m.foot < j.ground + 20 and m.eave < m.foot + 9 and 20 < m.poly.area < 300 and m.poly.distance(j.poly.exterior) < 1), key=lambda m: m.poly.area, default=None)
+        if best and porch is not None and sum(abs(t.eave - one.eave) < 2 and .7 < t.poly.area / one.poly.area < 1.4 for t in free) > 3:  # four alike round the dome tell nothing: one goes in where the porch stands (the Sacre-Coeur)
+            v = at(porch) - np.array(shapely.oriented_envelope(j.poly).centroid.coords[0])
+            q = roofs.principal(j.poly)[0]
+            d = max((np.array((math.cos(q + i * math.pi / 2), math.sin(q + i * math.pi / 2))) for i in range(4)), key=lambda k: float(k @ v))
+        elif best:
             _, d, a, b = best
             if look.order:
                 for m in A:
@@ -766,21 +772,32 @@ def dress(j, M, A, look, rng):
             if m.tags.get("between") and ahead > .35 and s.low < ground + 2.5 and s.L > 2.2 and (w_ := _between(s, *m.tags["between"])) is not None:
                 done_front = True
                 screen(j, M, s, look, w_)
+            elif look.known.get("vaulted") and ahead > .9 and not done_front and s.L > 12 and s.low < ground + 2 and s.peak > ground + 20 and (deck := max((q.eave for q in A if q.role == "deck" and q.foot > ground + 4 and q.poly.distance(m.poly) < 1.5), default=0)):  # behind the arches of its porch three doors, and over them, under the gable, three tall lights
+                done_front = True
+                for k in (-1, 0, 1):
+                    u = s.L / 2 + k * s.L * .28
+                    foot = shapely.Point(*o.at(s.a, s.d, u, .3)).buffer(.25)
+                    off = max([float(((np.asarray(q.poly.exterior.coords)[:, :2] - np.array(s.a)) @ np.array(n)).max()) for q in A if q is not m and q.role in ("nave", "body", "aisle", "transept") and q.eave > deck + 3 and q.poly.intersects(foot)], default=0.0)  # a strip in the middle often stands a hand before the rest
+                    at_ = o.at(s.a, s.d, 0, off)
+                    o.door(M, at_, s.d, u, 2.6, max(s.low, ground) + .3, 5.4, 2, steps=0, hood=False, y_ground=j.base)
+                    o.opening(M, at_, s.d, u, 2.5, deck + 1.6, deck + 1.6 + (.62 if k else .74) * (s.eave - deck), 2, GLASS)
             elif chosen is None and (m.role in ("nave", "body") or m.role == "porch" and m.eave > ground + 9 and s.L > 7) and ahead > 0.9 and not done_front and (gabled or m is naves[0]) and s.L > 0.3 * math.sqrt(m.poly.area) and s.low < ground + 2.5:
                 done_front = True
                 if westfront.fits(look, s, near) and not look.portico:
                     westfront.end(j, M, A, m, s, look, True)
                 else:
                     facade(j, M, A, m, s, look, rng, towers)
-            elif m.role == "porch" and ahead > .9 and s.low < ground + 2 and s.L > 2.6 and s.eave - s.low > 3:  # one goes in there
+            elif m.role == "porch" and not look.known.get("vaulted") and ahead > .9 and s.low < ground + 2 and s.L > 2.6 and s.eave - s.low > 3:  # one goes in there
                 w = min(s.L * .5, (s.eave - s.low) * .42, 3.6)
                 o.door(M, s.a, s.d, s.L / 2, w, max(s.low, ground) + .3, min(w * 1.8, (s.eave - s.low) * .8), look.arch, steps=2, hood=False, y_ground=j.base)
             elif gabled and m.role in ("nave", "body", "transept", "aisle", "chancel", "porch") and westfront.fits(look, s, near):
                 if ahead > .9 and (up := getattr(M, "gable", None)) and s.low < up < s.peak - 1:  # its foot is built already, with doors and window and all (westfront.bays)
                     s = replace(s, low=min(up, s.eave - .5))
                 westfront.end(j, M, A, m, s, look, False)
-            else:
+            elif not (look.known.get("vaulted") and ahead > .9 and s.L < 7 and done_front):  # (a strip of that front has its light already)
                 flank(j, M, m, s, look, gabled, A)
+        if m.role == "deck" and look.arch == 2 and not look.order and m.eave - m.foot > 1.5 and ground + 4 < m.foot < ground + 16:
+            _porch_arches(M, A, m, S, ground)
         if m.tags.get("cote"):
             _cote(j, M, m, look)
     if near and naves and not towers and not any(m.role == "drum" for m in A):
@@ -1316,7 +1333,7 @@ def cap(j, M, m, P, c, look, front, near):
             return
         kind = look.cap if look.cap in ("flat", "none") else "flat"
     n = len(P)
-    skin = BLANK if m.tags.get("carved") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet and not (look.tiled and kind == "pyramid") else PITCHED
+    skin = BLANK if m.tags.get("carved") or look.known.get("vaulted") or look.arch == 3 and m.tags.get("roof_color") and m.tags.get("roof_color") == m.tags.get("facade_color") else SHEET if look.sheet and not (look.tiled and kind == "pyramid") else PITCHED
     d = (P[1] - P[0]) / math.hypot(*(P[1] - P[0])) if n == 4 else np.array(_axis(m.poly))
     arms = (front[1], -front[0])
     tip, lip = y + h, float(np.clip(side * 0.07, 0.15, 0.5))
@@ -1530,6 +1547,31 @@ def cap(j, M, m, P, c, look, front, near):
             o.cross(M, c, tip - k * 0.08, k, arms, look.cross)
 
 
+def _porch_arches(M, A, m, S, ground) -> None:
+    """A porch of round-arched times stands on arches, not on a beam: between each two of its piers the wall comes down in a half circle."""
+    from types import SimpleNamespace
+    from . import gothic
+    W0 = SimpleNamespace(w=lambda u, v: (u, v), y=0.0, e=np.array([1.0, 0.0]))
+    piers = [np.asarray(q.poly.exterior.coords)[:, :2] for q in A if q is not m and q.foot < ground + 1 and q.eave > m.foot - 1.5 and q.poly.distance(m.poly) < .3]
+    for s in S:
+        if s.party or s.L < 4:
+            continue
+        taken = [(0.0, 0.0), (s.L, s.L)]
+        for q in piers:
+            u, off = (q - np.array(s.a)) @ np.array(s.d), (q - np.array(s.a)) @ np.array(o.out(s.d))
+            if off.max() > -1.5 and u.max() > 0 and u.min() < s.L:
+                taken.append((max(u.min(), 0.0), min(u.max(), s.L)))
+        taken.sort()
+        W, far = gothic.Wall(M, W0, s.a, o.at(s.a, s.d, s.L)), 0.0
+        for a, b in taken:
+            r = (a - far) / 2
+            if 1.2 < r < min(5.0, (m.foot - ground) * .7):
+                t = np.linspace(0, math.pi, 15)
+                arc = [(far + r - r * math.cos(k), m.foot - .35 - r + r * math.sin(k)) for k in t]
+                W.plate(shapely.Polygon([*arc, (a, m.foot + .02), (far, m.foot + .02)]), -.05, -.95)
+            far = max(far, b)
+
+
 def cupola(j, M, A, m, look, front):
     """A dome on its drum."""
     c = (m.poly.centroid.x, m.poly.centroid.y)
@@ -1539,7 +1581,7 @@ def cupola(j, M, A, m, look, front):
         under = max([q.eave + .6 * (q.peak - q.eave) for q in A if q.role in ("nave", "body") and q.poly.area > .5 * m.poly.area and q.poly.distance(m.poly) < 1 and q.eave < m.eave - 1], default=under)
     y0, y1 = max(m.foot, min(under - r * 0.5, m.eave - 0.2)) if m.foot < under else m.foot, m.eave
     h, rise = y1 - y0, m.rise
-    skin = SHEET if look.sheet else PITCHED
+    skin = BLANK if look.known.get("vaulted") else SHEET if look.sheet else PITCHED
     first = m is max((q for q in A if q.role == "drum"), key=lambda q: q.poly.area, default=m)
     big = r > 7 and (look.grand or j.poly.area > 2600)  # columns, great ribs and a tall lantern are for a cathedral
     n = o.sides_for(r, near and (first or r > 5))
