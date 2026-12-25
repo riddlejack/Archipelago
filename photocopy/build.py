@@ -330,6 +330,16 @@ def gather(lat: float, lon: float, when: datetime, look: float | None = None, ne
             m = ndimage.gaussian_filter(s.measured.astype(np.float32), 4) if r else np.ones_like(G[r])
             G[r] = (G[r] + off if r == 0 else G[r]) * (1 - m) + s.ground * m
         log(f"LiDAR {survey.name}: {len(P):,} points near, {len(Q):,} middle")
+        try:
+            up = fins.farther(broad, fr, wide, G[4], None if covers[1] is None else covers[1][under].repeat(4, 0).repeat(4, 1), log)
+        except net.Unavailable:
+            up = None
+        if up is not None:
+            G[4] = G[4] + up
+            up = up.reshape(wide.n // 4, 4, wide.n // 4, 4).mean((1, 3), dtype=np.float32)
+            G[1][under] += up
+            scans[1].ground[under] += up
+            scans[1].surface = np.maximum(scans[1].surface, scans[1].ground)
 
     # seat each ring's rim on the next ring out, so there is no step between them
     for r in reversed(range(len(w.grids) - 1)):
