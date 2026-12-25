@@ -175,6 +175,7 @@ export class Reveal {
   private houses: Blocks | null = null;
   private readonly parts = new Known();
   /** it is looking for the camera by itself: not yet, just now, or done with it */
+  private missed = false;
   private seeking: 'soon' | 'now' | 'done' = 'soon';
   /** other cameras that may be the right one */
   private others: Camera[] = [];
@@ -191,6 +192,7 @@ export class Reveal {
     try {
       const r = await look(this.image, this.parts, { x: 0, z: 0, error: shot.placed ? 15 : 25, bearing: shot.bearing ?? (this.faced ? c.yaw : null), vfov: shot.fov ? c.vfov : null, eye: EYE }, stop, (g) => { best = g; void this.glide(g); });
       this.seeking = 'done';
+      this.missed = r.sure === 'no';
       this.others = r.sure === 'no' ? [] : r.others.map(camera);
       // (the best of nothing helps nobody: back to where the photo says it was)
       // (how sure it may call itself has not been measured yet: until then the last word is the visitor's)
@@ -242,7 +244,7 @@ export class Reveal {
     } else if (d === 'line') {
       const { seeking, maybe } = this;
       this.head.textContent = seeking === 'now' ? 'Finding where you stood' : maybe ? 'Is this the spot?' : 'Make the lines meet';
-      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : !this.faced ? `First ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`);
+      this.says(seeking === 'now' ? 'Your photo is being compared with the drawing. It never leaves your browser.' : maybe ? `If the lines lie on your photo, it is.${maybe > 1 ? ' If not, look at the next guess,' : ' If not,'} or ${touch ? 'pull a corner with a finger' : 'pull a corner'} to where it belongs.` : this.pins.length ? this.held() : (this.missed && !this.touched ? 'It couldn\u2019t find the spot by itself (and never will for a photo taken indoors). ' : '') + (!this.faced ? `${this.missed ? 'You can: first' : 'First'} ${touch ? 'drag' : 'drag the sky'} sideways until it looks the way your photo does, or turn the cone on the plan.` : `${touch ? 'Put a finger on' : 'Take'} a corner of the drawing and pull it to where it is in your photo.`));
       this.go.textContent = seeking === 'now' ? 'Use this view' : 'It fits';
       this.go.onclick = () => this.fits();
       if (maybe > 1) this.more.append(word('Next guess', () => this.next()));
