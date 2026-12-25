@@ -16,6 +16,7 @@
 // Whoever draws a frame at once (a photo, a first picture, a film) has the world that was begun thrown away: `drop`.
 //
 // Switches: ?pieces=off draws all of it in each frame, as before. ?pieces=4 takes four frames always.
+import { writing } from './written';
 import * as THREE from 'three/webgpu';
 import type { Temporal } from './temporal';
 import type { Finish } from './finish';
@@ -117,6 +118,7 @@ export class Pieces {
   /** One of the screen's frames: go on with the world for a share of it. `begin` says how a world is drawn. True when one was made whole. */
   step(begin: () => Generator<void, void>): boolean {
     const f = this.frame, { tick } = this, from = performance.now();
+    const wrote = writing.ms;
     this.until = this.every > 1 ? performance.now() + this.page : Infinity;
     this.live.save(this.camera);
     this.spent = 0;
@@ -146,7 +148,7 @@ export class Pieces {
       f.time = Math.max(f.time, tick.own.time);
     }
     this.told.frames++;
-    this.at += performance.now() - from;
+    this.at += performance.now() - from - (writing.ms - wrote); // (a shader for something else that was written meanwhile is not its doing)
     if (done) { this.busy += (Math.min(this.at, 150) - this.busy) * (this.busy ? 0.15 : 1); this.work = null; this.whole = this.sum; this.told.worlds++; this.told.took = this.count; if (this.plan > 1) this.pace += (Math.min(3, this.count / this.plan) - this.pace) * 0.4; }
     return done;
   }

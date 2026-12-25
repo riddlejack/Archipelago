@@ -68,6 +68,7 @@ import { Snow } from './snow';
 import { Hollow } from './hollow';
 import { Pieces } from './pieces';
 import { Pacer, Tardy, Whole, cardTime, due, strain, type Look } from './pacing';
+import { writing } from './written';
 import { Governor } from './govern';
 import { layerByLayer } from './layers';
 import { followers, type Follows } from './followers';
@@ -461,7 +462,7 @@ export class App {
     // shown, and the rest comes in on the way down (`furnish`). That is how the site opens a place (stage.ts `first`). Whoever begins on foot, a script, a picture, a photo that is laid over all that
     // stands there, and a world next door that nobody sees yet have it all before they begin. `?late=on` and `?late=off` say which
     const first = told('views', 'stands', 'folk', 'time', 'sun', 'moon');
-    if (!above) { await Promise.all([first, this.terrain.there]); await (this.furnished = this.furnish()); }
+    if (!above) { await Promise.all([first, this.terrain.there]); await (this.furnished = this.furnish()); this.full = true; }
     for (const g of [this.terrain, this.cliffs, this.buildings, this.bridges, this.trees, this.water]) turn(g.group, 'first');
     together(this.buildings.group, this.buildings.casters, this.bridges.group);
     // (the longest shader first, always: three.js writes what two of them share as the first of them has it, and in another order none of them is the one that was made ahead)
@@ -533,7 +534,7 @@ export class App {
   private bring(): void {
     if (this.furnished) return;
     livingIn(true);
-    this.furnished = this.furnish().catch((e: unknown) => { console.error('not all of the place is there:', e); }).finally(() => livingIn(false));
+    this.furnished = this.furnish().catch((e: unknown) => { console.error('not all of the place is there:', e); }).finally(() => { livingIn(false); this.shaders.written?.again(); this.full = true; });
   }
 
   /** Once everything is there: for whoever needs the whole street (Ride), or looks at all there is (tests/shaders.mjs). */
@@ -714,14 +715,29 @@ export class App {
       this.show?.update(dt);
       if (this.here < 1) this.here = this.show?.rig.flying ? 0 : this.here + Math.min(dt, 0.1);
       if (this.pieces) this.follow(dt);
+      this.settled(dt);
+      const wrote = writing.ms, stood = this.wrote / 1000;
       panesNear.value = this.apace && RIDES ? 10 : 0;
-      this.govern(dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
+      this.govern(stood ? Math.max(dt - stood, Math.min(dt, this.going.beat)) : dt); // before the frame is drawn: another size wipes the picture, and after it a slow machine would look at black until the next
       if (this.apart) this.onward(dt);
       else { this.anew = true; this.shaders.moving(() => this.draw()); }
       this.drawn?.();
       if (this.odd) this.odd = false; else this.card?.ask(!this.anew);
-      this.work = performance.now() - from;
+      this.wrote = writing.ms - wrote;
+      this.work = performance.now() - from - this.wrote;
     });
+  }
+  /** ms of the last frame that went to shaders for later (written.ts): no measure of what a picture costs */
+  private wrote = 0;
+  /** all of the place is there; seconds that the camera has rested, and where */
+  private full = false;
+  private calm = { s: 0, at: new THREE.Vector3(), look: new THREE.Quaternion() };
+  /** Somebody stands and looks: the time for shaders that will be wanted when they go on. */
+  private settled(dt: number): void {
+    const k = this.calm, c = this.camera, still = this.full && !this.street.rider && !this.show?.rig.flying && c.position.distanceToSquared(k.at) < (0.02 * dt) ** 2 && 1 - Math.abs(c.quaternion.dot(k.look)) < 1e-9;
+    k.at.copy(c.position); k.look.copy(c.quaternion);
+    k.s = still ? k.s + Math.min(dt, 0.1) : 0;
+    this.shaders.rest(k.s > 0.7 ? Math.min(dt * 1000, 100) : 0);
   }
   /** ms the page itself had to do in the last frame */
   private work = 0;
@@ -751,7 +767,7 @@ export class App {
     const c = this.camera, r = this.rest;
     c.updateMatrixWorld();
     if (!r.at.equals(c.matrixWorld) || !r.lens.equals(c.projectionMatrix)) { r.at.copy(c.matrixWorld); r.lens.copy(c.projectionMatrix); r.worlds = 0; r.shown = false; }
-    if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1) { this.pacer?.idle(dt); return; }
+    if (!this.moves && r.worlds > t.settle && !p.on && r.shown && now - r.since < 1 && !(this.full && this.shaders.written?.left)) { this.pacer?.idle(dt); return; }
     this.beats.screen++;
     // however one got there (set down in the street out of the flight that opens a place, in one frame that took a second): a picture seen from too far off is streaks
     const off = t.away(c);

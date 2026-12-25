@@ -1337,7 +1337,8 @@ def _in_the_stream(w, T: np.ndarray) -> np.ndarray:
         return out
     m = np.flatnonzero(g.contains(T[:, 0], T[:, 1]))
     r, c = (np.clip(np.rint(v).astype(int), 0, g.n - 1) for v in g.rc(T[m, 0], T[m, 1]))
-    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)  # (right behind a quay's wall it is dry, though dug away: such a tree stands on the quay, see embank.sunk)
+    out[m] = wet[r, c] & (level[r, c] - w.ground[0][r, c] > .5)  # (right behind a quay's wall it is dry, though dug away: such a tree stands on the quay, see embank.sunk; before the wall it stands in the water)
+    out[m] |= ~wet[r, c] & embank.afoot(w, T[m, 0].astype(float), T[m, 1].astype(float))
     if (cover := (w.data.get("covers") or [None])[0]) is not None and cover.shape == wet.shape:
         out[m] &= cover[r, c] != 95
     return out
