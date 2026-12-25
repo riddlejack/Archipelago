@@ -1444,7 +1444,7 @@ export class App {
     if (!p || way === undefined || this.q.get('probe') === 'off') return;
     if (p.leapt(this.sky.exposure)) { this.street.update(this.camera, this.clock, this.rows); this.trimmings?.update(this.camera, this.clock); this.screens?.update(this.clock, this.eye); this.bulbs?.update(this.eye); shopsLit(this.eye); }
     const high = this.doc.buildings ? c.y - this.terrain.height(c.x, c.z) : null, n = p.due(c, high, still, !!this.water.mirrors, this.eye);
-    if (!n || (n === 1 && !still && !this.panes.ready)) return;
+    if (!n || (n === 1 && !still && p.taken && !this.panes.ready)) return;
     const from = performance.now(), also = this.camera.userData.also, whole = still || n > 1;
     // (a square of it is 512 dots for a right angle, and is blurred: ground as fine as the eye's own was most of what it cost)
     const look = whole ? (v: THREE.PerspectiveCamera): void => { this.terrain.update(v, 0.005); this.trees.update(v); this.plants.update(v); this.rocks?.update(v); } : null;
