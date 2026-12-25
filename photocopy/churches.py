@@ -43,6 +43,8 @@ def plan(j, look, rng) -> list[Mass]:
     P = lambda u, v: (u * c - v * s, u * s + v * c)
     T = shapely.transform(poly, lambda p: np.column_stack([p[:, 0] * c + p[:, 1] * s, -p[:, 0] * s + p[:, 1] * c]))
     back = lambda g: shapely.transform(g, lambda p: np.column_stack([p[:, 0] * c - p[:, 1] * s, p[:, 0] * s + p[:, 1] * c]))
+    if W > 20:
+        T = _planed(T)
     a0, b0, a1, b1 = T.bounds
     # how wide the outline is, all along it
     step = max(0.4, (a1 - a0) / 120)
@@ -84,7 +86,7 @@ def plan(j, look, rng) -> list[Mass]:
     def square(g):
         r = g.bounds
         a, b = r[2] - r[0], r[3] - r[1]
-        return g.area / max(a * b, 0.1) > 0.86 and 2.4 < min(a, b) < 12.5 and max(a, b) / min(a, b) < 1.55
+        return g.area / max(a * b, 0.1) > 0.86 and 2.4 < min(a, b) < (12.5 if poly.area < 2500 else 15) and max(a, b) / min(a, b) < 1.55
 
     def angled(g):  # an apse has walls that run with neither axis
         q = np.asarray(g.exterior.coords)[:, :2]
@@ -316,6 +318,20 @@ def from_laser(j, look, rng) -> list[Mass]:
 
 
 # ------------------------------------------------------------------------------------------------ dressing
+
+def _planed(T, deep: float = 4.5):
+    """The outline of a great church that goes into every one of its splayed doors makes a folding screen of its front (Lyon): as broad as the church and
+    never deeper than a porch, that end is one wall, and the doors are cut into it."""
+    a0, b0, a1, b1 = T.bounds
+    for x0, x1 in ((a0, a0 + deep), (a1 - deep, a1)):
+        end = T.intersection(shapely.box(x0, b0 - 1, x1, b1 + 1))
+        hull = end.convex_hull
+        nooks = [g for g in getattr(hull.difference(end), "geoms", [hull.difference(end)]) if g.area > 2]
+        tip = end.intersection(shapely.box(*((x0, b0 - 1, x0 + 2.5, b1 + 1) if x0 == a0 else (x1 - 2.5, b0 - 1, x1, b1 + 1)))).bounds  # (a choir with its chapels ends in a point)
+        if len(nooks) >= 2 and len(tip) and tip[3] - tip[1] > .6 * (b1 - b0) and end.area > .5 * hull.area:
+            T = max(roofs._parts(T.union(hull), 1.0), key=lambda q: q.area, default=T)
+    return T
+
 
 def _aisles(parts: list, area: float) -> list:
     """A map that says of the outer parts of a great church only that they have one floor means that they are one tall room, and not that they are as high as a shop:
@@ -606,9 +622,10 @@ def dress(j, M, A, look, rng):
     if chosen and look.arch == 3 and (m := next((m for m in A if id(m) == chosen[0]), None)) is not None and (at := next((q for q in ms.sides(j, A, m, E) if q.i == chosen[1]), None)) is not None:
         # what else was drawn with its end in that plane gets no thick wall of its own there: it would stand in the doors (Segovia, Salamanca)
         veil = shapely.Polygon([o.at(at.a, at.d, u, v) for u, v in ((0, -1.3), (at.L, -1.3), (at.L, 1.3), (0, 1.3))])
-        front_high = at.eave
-        for q in A:  # a tower that rises behind that front begins over it
-            if q.role == "tower" and q.foot < ground + 2 and q.eave > front_high + 8 and shapely.intersection(q.poly, veil).area > .5 * math.sqrt(q.poly.area):
+        front_high = max(at.eave, at.peak)
+        for q in A:  # a tower that rises out of the church right behind that front begins over it (and not one that stands at its side: Bourges)
+            if q.role == "tower" and q.foot < ground + 2 and q.eave > front_high + 8 and shapely.intersection(q.poly, veil).area > 1.05 * math.sqrt(q.poly.area) \
+                    and shapely.union_all([b.poly for b in A if b.role != "tower" and b.foot < ground + 2 and b.eave > ground + .7 * (at.eave - ground)]).intersection(q.poly).area > .9 * q.poly.area:
                 q.foot = front_high - .5
     else:
         veil = None
