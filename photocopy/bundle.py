@@ -24,6 +24,7 @@ class Writer:
         self.out = Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
         self.bytes = 0
+        self.round: np.ndarray | None = None  # the first ring's colours, between two calls of _colour
 
     def bin(self, name: str, a: np.ndarray, land: int = 0) -> str:
         raw = squeeze.pack(a, land)
@@ -58,7 +59,7 @@ def _walled(w: World, r: int) -> np.ndarray | None:
     return WALLS * np.maximum(deep - .25, 0) if deep.max() > .45 else None
 
 
-def _colour(w: World, W: Writer, r: int) -> str:
+def _dyed(w: World, r: int) -> np.ndarray:
     c = dress.dress(w.data["colours"][r], w.data["classes"][r], dress.tints(w.data.get("seen", {}), w.data.get("witness")))
     if r == 1:
         c = column.paint(w, w.grids[1], w.ground[1], c, w.data["classes"][1])
@@ -73,6 +74,15 @@ def _colour(w: World, W: Writer, r: int) -> str:
         c = c * (1 + np.kron(walls, np.ones((n, n), np.float32))[..., None] * (np.clip(dye, .4, 1.8) - 1) * .7).astype(np.float32)
     if r < 3:
         c = weathered.paint(w, r, c, w.data["classes"][r], 1.0 if w.data.get({0: "aerial", 1: "aerial_round"}.get(r)) is not None else weathered.DAY)
+    return c
+
+
+def _colour(w: World, W: Writer, r: int) -> str:
+    c = W.round if r == 1 and W.round is not None else _dyed(w, r)
+    W.round = None
+    if r == 0 and len(w.grids) > 1:  # (what goes out next is kept for its turn)
+        W.round = _dyed(w, 1)
+        c = relief.hued(c, w.data["classes"][0], w.grids[0], W.round, w.grids[1])
     return W.image(f"colour{r}", srgb8(c), 90 if r != 1 else 84)
 
 

@@ -217,8 +217,8 @@ export class Street {
     return { plan, roads, steps, walls: wallsOf(doc.rings[0], plan, buildings, (x, z) => terrain.height(x, z)) };
   }
 
-  /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. */
-  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null, outer: OuterStreets | null = null): Promise<Street> {
+  /** `buildings` keeps people out of walls and says where a place is busy; without it everywhere is open country. Nothing is put where `trees` has a trunk. `planted`: what grows in beds and hedges (Plants.planted). */
+  static async load(doc: WorldDoc, terrain: Terrain, sky: Sky, buildings: Buildings | null = null, trees: Trees | null = null, water: Water | null = null, lift: (x: number, z: number) => number = () => 0, crown: (x: number, z: number) => number = () => 0, begun: Begun | null = null, outer: OuterStreets | null = null, planted: Float32Array = new Float32Array(0)): Promise<Street> {
     const s = Street.bare(doc, terrain, sky, lift, crown);
     let walls: Walls | null = begun?.walls ?? null;
     const overhead = (): void => {
@@ -234,6 +234,10 @@ export class Street {
     s.now = hour;
     const full = filled(doc), told = new Cells<[number, number, number]>(4);
     for (const q of full) { const [i0, i1, j0, j1] = [q[0] - q[2], q[0] + q[2], q[1] - q[2], q[1] + q[2]].map((v, k) => Math.floor((v + (k % 2 ? 0.25 : -0.25)) / 4)); for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) told.add(i * 4 + 2, j * 4 + 2, q); }
+    // nobody stands in a flower bed or a hedge
+    const sown = new Cells<[x: number, z: number]>(2);
+    for (let i = 0; i < planted.length; i += 8) if (planted[i + 3] > 0.2) sown.add(planted[i + 1], planted[i + 2], [planted[i + 1], planted[i + 2]]);
+    const grown = (x: number, z: number, r = 0.3): boolean => { let on = false; sown.near(x, z, r + 0.35, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < r + 0.35; }); return on; };
     const amid = (x: number, z: number): boolean => { let on = false; told.near(x, z, 0, (q) => { on ||= Math.hypot(q[0] - x, q[1] - z) < q[2] + 0.25; }); return on; };
     if (begun && (doc.folk?.crush?.some((c) => c.scramble) || doc.folk?.spots.some((q) => q.road && q.at))) begun = { ...begun, roads: new Roads(doc, begun.plan) }; // (people who stand in the road take lanes from it)
     const plan = (s.plan = begun?.plan ?? new Plan(doc.rings[0], buildings, doc.decks, doc.rims)), roads = begun?.roads ?? new Roads(doc, plan), steps = begun?.steps ?? stoops(doc, buildings, terrain), hot = scalding(doc), walks = new Walks(plan, (x, z) => (water?.near0?.wet(x, z) ?? false) || hot(x, z), lift, amid,
@@ -258,7 +262,7 @@ export class Street {
     s.quiet = s.quiets[0] ?? null; // where it opens
     s.eyes = eyes(doc);
     const off = kept(doc);
-    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, company(doc), doc.folk?.crush ? 11000 : undefined, passing(doc), s.life === 'none' ? 'still' : s.life); };
+    s.crew = () => { s.walkers = new Walkers(walks, roads, s.traffic, terrain, s.now, s.folk, off, company(doc), doc.folk?.crush ? 11000 : undefined, passing(doc), s.life === 'none' ? 'still' : s.life, grown); };
     s.start();
     await breath();
     if (rails) {
@@ -346,7 +350,7 @@ export class Street {
     await breath();
     s.trams?.hang(f.glow, (x, z) => plan.solid(x, z) && plan.top(x, z) - terrain.height(x, z) > 6.4, (x, z) => s.lift(x, z) > 0.05 && !f.before(x, z)); // (Edinburgh's castle stood behind a post that carries the tram's wire)
     if (s.people) {
-      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...full], f.benches, roads, (x, z, r) => f.clear(x, z, r), lift, s.decks);
+      s.site = new Site(doc, terrain, plan, water, [...low, ...steps, ...full], f.benches, roads, (x, z, r) => f.clear(x, z, r) && !grown(x, z, r), lift, s.decks);
       s.among();
     }
     if (doc.folk?.spots.length && s.people && s.site) {

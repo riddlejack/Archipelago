@@ -5,6 +5,7 @@ ground faces and how much sky it sees, so that light falls on gullies and ledges
 
 from __future__ import annotations
 
+import cv2
 import numpy as np
 from . import nd as ndimage
 
@@ -288,6 +289,29 @@ def meet(w) -> None:
     if wet is not None and level is not None:  # (no quay runs out into the water there)
         now = np.where(wet, np.minimum(now, np.maximum(was, level - .6)), now)
     w.ground[1] = now.astype(was.dtype)
+
+
+def hued(c: np.ndarray, k: np.ndarray, g: Grid, beyond: np.ndarray, o: Grid, band: float = 140) -> np.ndarray:
+    """The near ground's colours, made to meet those of the ring round it. Each is told by its own pictures, and where they disagree the near square
+    stood in the land like a lawn with ruled edges, seen from the air (Reine). Over the last `band` metres the broad colour goes over into the
+    ring's; what is finer than some twenty metres stays its own."""
+    n, f = int(round(2 * g.half / o.cell)), o.cell * c.shape[0] / (2 * g.half)
+    cells = np.minimum((np.arange(c.shape[0]) / f).astype(int), n - 1)
+    at = np.arange(c.shape[0]) * k.shape[0] // c.shape[0]
+    dry = k[at[:, None], at[None]] != surface.BED
+    ends = np.searchsorted(cells, np.arange(n))
+    summed = lambda a: np.add.reduceat(np.add.reduceat(a, ends, 0), ends, 1)
+    land = summed(dry.astype(np.float32))
+    mid = (np.arange(n) + .5) * o.cell - g.half
+    x, z = np.meshgrid(g.cx + mid, g.cz + mid)
+    kinds = np.stack([o.sample(beyond[..., b], x, z) for b in range(3)], -1)
+    soft = lambda a: ndimage.gaussian_filter(a, (3, 3) + (0,) * (a.ndim - 2), mode="nearest")
+    own, theirs = soft(summed(c * dry[..., None])), soft(kinds * land[..., None])
+    gain = np.log(np.clip((theirs + 1e-3 * land.max()) / (own + 1e-3 * land.max()), .4, 2.5)).astype(np.float32)
+    r = np.abs((np.arange(c.shape[0]) + .5) / f * o.cell - g.half)
+    t = np.clip((np.maximum(r[:, None], r[None]) - g.half + band) / (band - o.cell), 0, 1).astype(np.float32)
+    t = (t * t * (3 - 2 * t) * dry)[..., None]
+    return np.where(t > 0, c * np.exp(cv2.resize(gain, c.shape[1::-1], interpolation=cv2.INTER_LINEAR) * t), c).astype(c.dtype)
 
 
 def settle(w) -> None:

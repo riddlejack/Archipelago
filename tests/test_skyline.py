@@ -242,3 +242,14 @@ def test_parts_of_a_low_building_count_their_heights_from_one_ground():
     p = {"id": "s", "class": "transportation", "height": 7.5, "parts": [({"id": "a", "height": 4.0}, hall), ({"id": "b", "height": 7.5, "min_height": 4.0}, room)]}
     a, b = (q for q, _, _ in buildings._apart(w, [(p, hall, True)], {}))
     assert a["level"] == b["level"]
+
+
+def test_two_halves_of_a_crown_that_hold_only_each_other_come_down():
+    base, left, right = shapely.box(0, 0, 20, 20), shapely.box(2, 2, 10, 18), shapely.box(10, 2, 18, 18)
+    got = skyline._upheld([({"height": 100.0}, base), ({"min_height": 115.0, "height": 130.0}, left), ({"min_height": 115.0, "height": 120.0}, right)])
+    assert [q.get("min_height") for q, _ in got] == [None, 100.0, 100.0]
+
+
+def test_an_oriel_on_a_tower_stays_where_it_is():
+    got = skyline._upheld([({"height": 100.0}, shapely.box(0, 0, 20, 20)), ({"min_height": 10.0, "height": 60.0}, shapely.box(20, 5, 23, 15))])
+    assert got[1][0]["min_height"] == 10.0
