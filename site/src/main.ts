@@ -647,6 +647,8 @@ if (q.has('at')) route();
 else {
   if (!matchMedia('(pointer: coarse)').matches) finder.field.focus({ preventScroll: true });
   // (once the globe is there: nobody has typed a name before that)
-  setTimeout(() => { if (!now) void ready(); }, 1200);
+  // and not while somebody turns it: getting ready stops the page for a moment
+  const soon = (tries: number): void => { if (!now) { if (earth.quiet || !tries) void ready(); else setTimeout(() => soon(tries - 1), 300); } };
+  setTimeout(() => soon(20), 1200);
 }
 (window as unknown as { photocopySite: unknown }).photocopySite = { earth, stage, better, get app() { return app; }, get rise() { return now?.rise ?? null; } };
