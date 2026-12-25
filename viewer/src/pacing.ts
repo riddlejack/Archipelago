@@ -76,8 +76,9 @@ export class Pacer {
   /** ... and once more, when there is nothing else to draw */
   idle(dt: number): void { if (dt < 0.1) this.beats.push(dt * 1000); if (this.beats.length >= LISTEN - 2) { const m = this.beats.splice(0).sort((a, b) => a - b); this.seen = Math.min(this.seen, m[m.length >> 1]); this.hear(); } }
   private readonly beats: number[] = [];
-  /** What a frame is to take: the screen's beat, or two of a quick screen where the card has other things to do for most of one. */
-  private get step(): number { return this.beat < 12 && this.show > this.beat * 0.45 ? this.beat * 2 : this.beat; }
+  /** What a frame is to take: the screen's beat, or two of a quick screen where the card has other things to do for most of one, or where every frame has to have the whole world: sixty
+   *  sharp ones a second and not a hundred and twenty of a blur (Jack's MacBook, riding at Skógafoss, 2026-12-25: 0.4 to 0.56 pixels a side). */
+  private get step(): number { return this.beat < 12 && (this.most === 1 || this.show > this.beat * 0.45) ? this.beat * 2 : this.beat; }
   private hear(): void { this.beat = Math.min(1000 / 59, Math.max(1000 / 165, this.seen)); }
 
   /** The card was at one frame for so many ms; `shown`: at one that only showed the last picture. */
