@@ -478,3 +478,10 @@ def test_a_pond_on_a_slope_stands_behind_a_dam():
     assert G[rim].min() < -1 and out[rim & (G < 1)].min() > 1 and np.array_equal(out[wet], G[wet])
     assert np.array_equal(out[x < -45], G[x < -45]) and np.hypot(*np.gradient(out, g.cell))[~wet & ~rim].max() < 1.6
     assert np.array_equal(water._dammed(g, G, wet, wet, lev, False), G)  # a river has none
+
+
+def test_a_cold_inlet_is_dark_green_and_a_tropical_bay_is_not():
+    here = lambda lat, lon: water.inlet(SimpleNamespace(frame=SimpleNamespace(lat=lat, lon=lon)))
+    assert here(49.2998, -123.1170) and here(47.606, -122.342) and not here(-26.386, 153.09) and not here(49.15, -125.9)  # not the open coast at Tofino
+    (R, G, B), takes = water.INLET
+    assert G > B > R and min(takes) > .3
