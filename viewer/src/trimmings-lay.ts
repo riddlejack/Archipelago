@@ -402,6 +402,7 @@ export class Layout {
   /** Where a pipe comes down from this wall's gutter, if one does: nobody hangs a shop's board over it. */
   private drain(): number | null {
     const { w } = this, us = this.cc === 'US' || this.cc === 'CA';
+    if (this.doc.old && /^(MA|DZ|TN|LY|EG|YE|SA|OM|JO|SY|IQ|IR|UZ)$/.test(this.cc) && this.house(27) > 0.12) return null; // (a medina's flat roofs shed their little rain through a spout)
     if (w.L < 3.4 || w.f.type === 1 || w.floors < 1 || w.first <= w.ground || this.house(23) > (w.face === FRONT ? (us ? 0.05 : 0.65) : 0.6)) return null;
     return this.house(24) < 0.5 ? w.L - 0.13 : 0.13;
   }
