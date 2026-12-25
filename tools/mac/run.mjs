@@ -14,7 +14,7 @@
 // "stay": true (a world): somebody stays for some four minutes and does what a visitor does, with the browser's own mouse, wheel and keys: stands, looks about on a
 // trackpad, drags, walks, rides, flies and comes down. Back come, for each of these, how many frames a second there were, how long 95 of 100 took at most, every
 // stop longer than a quarter of a second, how sharp it was drawn and how many new pictures of the world a second there were behind the camera's (pieces.ts), how far one got, whether one was ever under the ground; and a picture every dozen seconds.
-// With "whose": true besides, whose work the page does while riding ("rides"), and NAME-riding.cpuprofile for Chrome's own tools.
+// With "whose": true besides, whose work the page does while riding ("rides"), and NAME-riding-profile.json for Chrome's own tools.
 // "from": where the world lies below --worlds, if that is not its name: a pack's place, "worlds/n41w088/chicago-river/5dfd9033aed5" with --worlds "Finished places".
 // "loaded": true puts a second window beside it that keeps the graphics card busy, as somebody's other work does.
 // Each view becomes OUT/NAME-1.jpg and so on (the words are those of `photocopy still`); times go to OUT/times.json and are printed.
@@ -761,7 +761,7 @@ async function stay(world, engine) {
       await f();
       const { profile } = await within(60, cdp.send('Profiler.stop')), frames = (await many()) - n;
       rides = { frames, ...busiest(profile, 1000 / Math.max(1, frames)) };
-      await writeFile(join(out, `${world.name}-riding.cpuprofile`), JSON.stringify(profile)); await cdp.detach();
+      await writeFile(join(out, `${world.name}-riding-profile.json`), JSON.stringify(profile)); await cdp.detach();
     };
     await now('standing'); await sleep(1); await shot('arriving'); await sleep(1.5); await shot('arriving'); await sleep(4.5); await shot('standing'); await sleep(7);
     await now('two fingers'); await m.move(W / 2, H * 0.55); await wheel(6, 0, 2); await sleep(1); await wheel(0, -5, 2.5); await sleep(1); await shot('two-fingers'); await wheel(0, 5, 2.5); await sleep(2);
