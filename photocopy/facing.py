@@ -101,7 +101,7 @@ def dress(w, doc: dict, out) -> int:
     much: dict[str, float] = {}
     for i, family in enumerate(faces):
         year = fa.SINCE.get(family, OLD)
-        roof = SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))
+        roof = None if F[i, 7] % 1 else SKINS.get(int(F[i, 7])) or COVERS.get(int(F[i, 50]))  # (figures in glazed tiles: landmarks.glazed)
         for side, skin, share in ((0, SKINS.get(int(F[i, 3])), seen[i]), (1, roof, roofs[i] * .5)):
             told = said.get(m["spans"][i][0], {}).get("covered" if side else "laid")
             told = told if told in kinds() and kinds()[told]["for"]["skin"] == skin else None

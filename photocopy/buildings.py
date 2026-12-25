@@ -1271,7 +1271,8 @@ def colours(j: Job, rng, pitched: bool) -> dict:
         roof = np.array(linear(f.roof[j.seed % len(f.roof)]))
     told = roof
     if p.get("roof_material") in ROOF_MATERIAL and not f.roofed:
-        h, roof_skin = ROOF_MATERIAL[p["roof_material"]]
+        h, laid = ROOF_MATERIAL[p["roof_material"]]
+        roof_skin = laid if roof_skin % 1 == 0 else roof_skin  # (tiles in figures stay so whatever a map calls them)
         roof = np.array(linear(h)) if roof is None else roof
     if roof is None:
         roof = fa.paint(f.roof, rng) if pitched or f.roof_skin == fa.FELT else fa.paint(("#8d8a84", "#a8a59e", "#75736f", "#bdbab3"), rng)
@@ -1280,7 +1281,7 @@ def colours(j: Job, rng, pitched: bool) -> dict:
     wall = fa.paint(f.walls, rng) if wall is None else wall
     if skin == fa.RUBBLE and (wall_told or f.name not in vernacular.OWN):  # a mapper's name for fieldstone is always too warm and too bright
         wall = (wall * .4 + float(wall @ (.21, .72, .07)) * np.array([1.03, 1.0, .94]) * .6) * (.58 if wall.mean() > .5 else 1.0)
-    if roof_skin == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
+    if int(roof_skin) == fa.SLATE and told is not None and not f.roofed and roof.mean() > .065:
         roof = roof * (.065 / roof.mean()) ** .8
     if skin == fa.BRICK and not f.told:  # bricks are browner and darker than their name, and none is as red as "red" on a chart
         wall = _fired(wall)
@@ -1910,6 +1911,7 @@ def raise_all(w, log) -> None:
         block = float(hood[int(c.y // 70) % 64, int(c.x // 70) % 64])
         if what:
             kin, fam = landmarks.look(what, p, "pueblo" if what == "church" and pueblo.here(w.place.get("cc") or "", lat, lon) else where, poly.area, seed, w.place.get("cc") or "", lat)
+            fam = landmarks.glazed(kin, fam, p, poly.area, w.place.get("cc") or "", lat, lon)
             fam = vernacular.quarried(home, fam)
             if p.get("belled") and kin.tower:
                 kin = replace(kin, tower=None)

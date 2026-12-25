@@ -681,6 +681,19 @@ def _dulled(colour: str, by: float = .76) -> str:
     return "#" + "".join(f"{round(v):02x}" for v in c)
 
 
+GLAZED = {"AT": (15.6, 17.2, 47.4, 48.8, .15), "HU": (16.0, 23.0, 45.7, 48.6, .4), "CH": (7.3, 7.9, 47.3, 47.7, .4), "IT": (10.5, 12.5, 46.2, 47.1, .4)}  # country: west, east, south, north, figure
+BURGUNDY = (3.6, 5.6, 46.5, 47.8, .4)
+
+
+def glazed(look_: Look, f: fa.Family, p: dict, area: float, cc: str, lat: float, lon: float) -> fa.Family:
+    """Where great Gothic churches wear coloured glazed tiles laid in figures: zigzags in Vienna, lozenges in Burgundy, Basel, Bolzano and
+    Budapest. The figure goes with the roof's skin, as a fraction (facade.ts)."""
+    box = BURGUNDY if cc == "FR" else GLAZED.get(cc)
+    if box is None or look_.what != "church" or look_.arch != 3 or area < 900 or not (box[0] < lon < box[1] and box[2] < lat < box[3]):
+        return f
+    return replace(f, roof=("#4b4e54",), roof_skin=fa.SLATE + box[4])
+
+
 def _church(name, p, where, area, r, pick, F, cc, lat):
     """Region by region: walls, roofs, where the tower stands and what it wears."""
     u = float(r.random())
