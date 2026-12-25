@@ -45,6 +45,9 @@ export class Earth extends Atlas {
   private late = 0;
   private bound = false;
   private bare = false;
+  /** how much of the picture of the Earth is gone under paper */
+  private wash = 0;
+  private washed = 0;
   /** the map was last drawn for something that moved */
   private coarse = false;
   /** a spot is being chosen by moving the map under a mark in the middle of the window: a tap brings what was tapped there */
@@ -144,14 +147,14 @@ export class Earth extends Atlas {
     });
     super.draw();
   }
-  protected override get covered(): boolean { return this.px > 0.0016; }
+  protected override get covered(): boolean { return this.px > 0.02 || this.px > 0.0016 && (this.wash > 0.985 || this.bound); }
 
   /** Closer or farther by so many times, about the middle. */
   nearer(by: number): void { this.held = performance.now(); const [lat, lon, z] = this.flight?.b ?? [this.lat, this.lon, Math.log(this.R)]; void this.fly(lat, lon, clamp(Math.exp(z) * by, this.whole, this.scale(300)), 0.35); }
   protected override zoom(by: number, x: number, y: number): void {
     const now = performance.now(), was = this.aimed;
     // the spot that somebody points at stays the same all the way down, though the globe moves over from beside the words meanwhile
-    const p = was && now - was.t < 1500 && Math.hypot(x - was.x, y - was.y) < 4 ? was.p : this.place(x, y);
+    const p = was && now - was.t < 1500 && Math.hypot(x - was.x, y - was.y) < 4 ? was.p : by > 1 && this.near ? { lat: this.near.lat, lon: this.near.lon } : this.place(x, y); // (a finished place that is pointed at is meant exactly: from the whole Earth one point is fifteen kilometers)
     this.aimed = { p, x, y, t: now };
     this.R = clamp(this.R * by, this.whole, this.scale(300));
     this.settle();
@@ -345,7 +348,11 @@ export class Earth extends Atlas {
     if (!this.streets) return;
     const { g } = this, r = this.cv.width / this.w, v = this.view, px = v.px;
     // the picture of the Earth is coarse from near by, and makes way for the drawing
-    if (px > 0.0003) { g.globalAlpha = clamp((Math.log(px) + 8.1) / 1.6, 0, 1); g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
+    const wash = Math.min(clamp((Math.log(px) + 8.1) / 1.6, 0, 1), px < 0.0012 || px > 0.02 || this.streets.whole || this.bound ? 1 : 0.62), t = performance.now();
+    this.wash = px < 0.0012 || this.bound ? wash : wash - (wash - this.wash) * Math.exp(-Math.min(100, t - this.washed) / 120);
+    this.washed = t;
+    if (Math.abs(this.wash - wash) > 0.01) this.dirty = true;
+    if (px > 0.0003) { g.globalAlpha = this.wash; g.fillStyle = PAPER; g.fillRect(0, 0, this.w, this.h); g.globalAlpha = 1; }
     document.body.toggleAttribute('data-map', px > 0.0012 && !this.bare); // (whose map it is, said while it is seen)
     if (px > 0.0012 && !this.bare) {
       if (!this.flight) this.streets.want(Math.abs(this.pull.left) > 0.5 ? { ...v, px: Math.min(v.px * Math.exp(this.pull.left), this.scale(300) / EARTH) } : v); // (while the wheel still pulls: what it is pulling towards)
