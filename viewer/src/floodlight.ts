@@ -40,7 +40,7 @@ export const flood = (p0: N, n0: N, n1: N): N => (Fn as N)(() => {
         // others stand close under it, one every few metres: tongues of light that run together higher up
         const each = clamp(c.w.mul(0.16), 3.2, 11).toVar(), near = exp(max(up, 0).div(each).mul(-1.1)).toVar(), tongue = abs(cos(along.div(each).mul(Math.PI))).pow(3).toVar();
         const much = meets.div(h.mul(h).mul(0.16).add(1)).mul(0.85).add(tongue.mul(near).mul(side).mul(0.9)).add(0.03);
-        sum.addAssign(c.rgb.mul(much).mul(mast.mul(1.7).add(1)).mul(smoothstep(-0.1, 0.5, up)));
+        sum.addAssign(c.rgb.mul(much).mul(mast.mul(0.8).add(1)).mul(smoothstep(-0.1, 0.5, up)));
       });
     });
     sum.mulAssign(indoors.mul(0.42));

@@ -36,7 +36,7 @@ SEEN = {
     "Hungarian Parliament Building": (188, -34, 62, 0, 36, 74), "Brandenburg Gate": (-52, 6, 0, 0, 11.5, 46), "Reichstag": (-100, -34, 28, 0, 19, 52),
     "Saint Basil's Cathedral": (-42, -36, 20, 0, 28, 60), "Hagia Sophia": (-20, 125, 55, 0, 26, 50), "Golden Temple": (-67, -26, 8, 0, 7, 24),
     "Arc de Triomphe": (-44, -22, 8, -2, 23, 72), "Palais Garnier": (-58, -18, 4, 0, 18, 60), "Louvre Pyramid": (-36, 14, 14, 0, 7, 58),
-    "Christ the Redeemer": (-27, 5, 4, 0, 20, 72), "India Gate": (-58, 10, 8, 0, 19.5, 50), "Gateway of India": (-42, -16, 6, 0, 11, 56), "Hawa Mahal": (-26, 8, 0, 0, 13, 64),
+    "Christ the Redeemer": (-27, 5, 4, 0, 20, 72), "Palais du Louvre": (-98, 30, -60, -66, 14, 66), "India Gate": (-58, 10, 8, 0, 19.5, 50), "Gateway of India": (-42, -16, 6, 0, 11, 56), "Hawa Mahal": (-26, 8, 0, 0, 13, 64),
     "Burj Khalifa": (-230, 398, 0, 0, 325, 74), "Petronas Towers": (296, 352, 0, 0, 185, 58), "Shanghai Tower": (-1433, -400, 0, -275, 232, 41), "Shanghai World Financial Center": (-230, -398, 0, 0, 200, 60),
     "Jin Mao Tower": (-130, -357, 0, 0, 170, 62), "Taipei 101": (357, 130, 0, 0, 205, 66), "One World Trade Center": (-192, 526, 0, 0, 235, 58),
 }
@@ -177,3 +177,13 @@ def raise_(S, fine: bool):
     if fine:
         soot.lay(M)
     return M
+
+
+def water(w) -> list[dict]:
+    """The water of those that have some, for the page to move (fountains.water says how it is told)."""
+    out = []
+    for s in w.data.get("sheer") or []:
+        S = s.get("scheme") if s["is_"] == "cathedral" and s["near"] else None
+        if S is not None and S.style.get("front") == "marvel" and (own := getattr(importlib.import_module(f".{S.style['by']}", __name__), "water", None)):
+            out += own(S.style["name"], S)
+    return out

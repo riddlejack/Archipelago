@@ -13,7 +13,7 @@ import numpy as np
 import shapely
 from PIL import Image
 
-from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floodlight, floor, folk, geo, geysers, lanes, library, life, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
+from . import __version__, armour, bigwall, boats, bridges, buildings, calm, cliffs, close, column, docks, dress, eastern, elevated, facing, farhouses, flags, floodlight, floor, folk, geo, geysers, lanes, library, life, marvels, outskirts, paving, plants, relief, scar, screens, squeeze, steepwood, stones, suburb, surface, things, thrown, touches, trams, trees, treetops, tufts, unfold, upright, water, weathered
 from .build import BUNDLE, World
 from .photo import zone
 from .raster import Grid
@@ -504,7 +504,7 @@ def write(w: World, out: Path, title: str | None = None, ident: str | None = Non
         doc["bulbs"] = dict(count=len(strung), file=W.bin("bulbs", strung))
     if up := [*flags.flown(w), *things.flags(w)]:
         doc["flags"] = [[*(round(float(v), 3) for v in q[:8]), q[8]] for q in up]
-    if up := [*(w.data.get("fountains") or []), *things.jets(w)]:
+    if up := [*(w.data.get("fountains") or []), *things.jets(w), *marvels.water(w)]:
         doc["fountains"] = up
     if up := geysers.pack(w):
         doc["springs"] = up

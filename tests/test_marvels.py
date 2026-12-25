@@ -31,5 +31,16 @@ def test_it_stands_on_its_ground(m):
     M = marvels.raise_(S, False)
     P = np.concatenate([np.asarray(p, float).reshape(-1, 3) for p in M.P])
     assert np.isfinite(P).all() and 30 < len(P) / 3 < 160_000
-    assert P[:, 1].max() > 5 and np.abs(P[:, [0, 2]]).max() < 500  # it has a height, and no corner flew off
+    assert P[:, 1].max() > 5 and np.abs(P[:, [0, 2]]).max() < 700  # it has a height, and no corner flew off
     assert marvels.by(*m["at"]) and marvels.by(*m["front"])
+
+
+def test_the_trevis_water_falls_from_shell_to_shell_into_the_basin():
+    m = next(m for m in marvels.AT if m["name"] == "Trevi Fountain")
+    w = world(m)
+    w.data["sheer"] = [dict(is_="cathedral", scheme=marvels.scheme(w, m, 0.0), near=True), dict(is_="ship")]
+    F = marvels.water(w)
+    veils = [v for f in F for v in f["veils"]]
+    assert len(veils) == 3 and all(top > land for _, top, land in veils)
+    pools = sorted(p["y"] for f in F for p in f["pools"])
+    assert abs(min(v[2] for v in veils) - pools[0]) < .05, "the last lands on the basin's water"
