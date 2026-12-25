@@ -814,6 +814,8 @@ def lay(w) -> None:
     if (dock := w.data.get("docked")) is not None:  # a building stands there in the water, on a foot of its own
         dock = ndimage.binary_dilation(dock, iterations=max(round(3 / g.cell), 1))
         step &= ~dock
+    if (flights := w.data.get("ghat_ground")) is not None:  # where a town goes down to its river on stairs there is no wall
+        step &= ~flights
     rim = int(14 / g.cell)
     step[:rim] = step[-rim:] = step[:, :rim] = step[:, -rim:] = False
     wet = w.data["wet"].get(0) if w.data.get("wet") else None
@@ -831,7 +833,7 @@ def lay(w) -> None:
         least = LEAST if by is None else np.where(by, .55, LEAST)  # a walk along such a river lies a step over the water, with a kerb of stone
         if canal is not None:
             least = np.where(canal, -1e3, least)
-        lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock), g)
+        lines += _lines(D, edge & ~have & (high > least) & (high < 1e3) & (True if dock is None else ~dock) & (True if flights is None else ~flights), g)
     if not lines:
         return
     wet = np.zeros((g.n, g.n), bool) if wet is None else wet

@@ -21,7 +21,7 @@ import shapely
 from scipy import special
 from . import nd as ndimage
 
-from . import above, apron, armour, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
+from . import above, apron, armour, bands, bigwall, blocks, breadth, bridges, causeway, chandi, cliffs, close, coast, column, communes, daylight, dossier, doubt, downtown, drywall, elevated, embank, exposed, falls, fins, flora, foreshore, fronts, garden, geo, geysers, ghats, greatwall, infill, ironarch, ishigaki, joins, kerbline, kerbside, knolls, lakeside, library, life, necropolis, net, outskirts, paving, pillars, plants, quays, registan, relief, rills, roads, ruins, shelf, ships, solid, spans, stairs, steepwood, strata, strewn, sturdy, suburb, summits, surface, talus, teletowers, teocalli, things, touches, tract, trees, upright, __version__, views, water, wheels, windowrock, woods
 from . import marvels
 from . import buildings as B
 from .almanac import nature
@@ -769,7 +769,7 @@ def _classes(w: World):
             k = garden.dig(w, bridges.bare(w, paving.yards(w, k, grid)), grid)
         k = geysers.crusted(w, r, falls.scoured(w, r, k))
         if r == 0:
-            k = embank.dressed(w, k)
+            k = ghats.pave(w, embank.dressed(w, k))
         c = geysers.paint(w, r, k, water.damp(w, r, k, surface.colour(grid, k, sat, det, w.data["aerial"] if r == 0 else None)))
         if r == 0 and w.data.get("terraces") is not None:  # a dry stone wall is all joints: greyer and darker than the ground it holds up
             m = walls & (k == surface.ROCK)
@@ -1921,11 +1921,13 @@ def build(w: World, log=None) -> World:
     things.docks(w)
     quays.lay(w)
     foreshore.find(w)
+    ghats.plan(w)
     embank.lay(w)
     ishigaki.lay(w)
     embank.inland(w)
     embank.afar(w)
     embank.shores(w)
+    ghats.dig(w)
     bridges.lay(w)
     elevated.lay(w)
     cliffs.find(w)
@@ -1961,6 +1963,7 @@ def build(w: World, log=None) -> World:
     drywall.settled(w)
     embank.returned(w)
     marvels.dig(w)
+    ghats.dig(w)
     log("ground painted")
     column.find(w, log)
     bands.find(w, log)
