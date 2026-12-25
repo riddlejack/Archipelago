@@ -1,7 +1,7 @@
 // Where people can be: what is ground, wall, water or trunk, how high it stands, and which spots are kept clear because
 // somebody stood there and took a picture.
 import { ASPHALT, COBBLE, Cells, PAVING, hash, type At, type Path, type Roads, along } from './roads';
-import type { Decks } from './decks';
+import { STEP_ON, type Decks } from './decks';
 import type { Plan } from './buildings-plan';
 import type { ViewDoc, WorldDoc } from './load';
 import { upright } from './upright';
@@ -86,7 +86,7 @@ export class Site {
   /** What feet stand on: a bridge where it is over water or down at the street, else the ground, or the pavement over it. */
   height(x: number, z: number): number {
     const g = this.terrain.height(x, z), d = this.decks?.any ? this.decks.height(x, z) : null;
-    return d !== null && (d - g < 1.1 || this.wet(x, z)) ? d : g + this.kerb(x, z);
+    return d !== null && (d - g < STEP_ON || this.wet(x, z)) ? d : g + this.kerb(x, z);
   }
   /** Somewhere to put a foot without getting it wet. */
   footing(x: number, z: number): boolean { return !this.wet(x, z) || (this.decks?.any === true && this.decks.height(x, z) !== null); }
@@ -125,7 +125,7 @@ export class Site {
   slope(x: number, z: number, e = 0.6): number { return Math.hypot(this.height(x + e, z) - this.height(x - e, z), this.height(x, z + e) - this.height(x, z - e)) / (2 * e); }
   /** Dry ground with room to stand, lie or put something down. */
   free(x: number, z: number, r = 0.35, steep = 0.45, road = false): boolean {
-    return !this.solid(x, z, r) && this.footing(x, z) && (road || this.terrain.classAt(x, z) !== ASPHALT) && this.slope(x, z) < steep && !this.seen(x, z, r) && this.empty(x, z, r) && this.clear(x, z, r * 0.8);
+    return !this.solid(x, z, r) && !(this.decks?.any && this.decks.low(x, z, this.terrain.height(x, z))) && this.footing(x, z) && (road || this.terrain.classAt(x, z) !== ASPHALT) && this.slope(x, z) < steep && !this.seen(x, z, r) && this.empty(x, z, r) && this.clear(x, z, r * 0.8);
   }
   /** The same for those who stand in the road on purpose. */
   inRoad(): Site { return Object.assign(Object.create(this) as Site, { free: (x: number, z: number, r?: number, steep?: number) => this.free(x, z, r, steep, true) }); }
