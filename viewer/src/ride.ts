@@ -75,7 +75,6 @@ export class Ride {
     return [...(own ? [own] : []), ...all.slice(0, 5)];
   }
   private trunks: Map<number, number[]> | null = null;
-  private readonly finger = { id: -1, x0: 0, y0: 0, x: 0, y: 0 };
   private bumped = 0;
   onBump: (hard: number) => void = () => {};
 
@@ -83,7 +82,7 @@ export class Ride {
 
   /** Get on, near where the eye is: on the closest street, facing about the way one looks. */
   async start(kind: Kind = usual(this.app), led = false): Promise<boolean> {
-    const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.focus : this.rig.pos;
+    const { street, terrain } = this.app, p = this.rig.mode === 'air' ? this.rig.ahead() : this.rig.pos;
     this.kind = kind;
     this.mount = await street.mount(kind).catch(() => null);
     this.fit();
@@ -152,7 +151,6 @@ export class Ride {
     this.cockpit?.hide();
     this.app.street.rider = null;
     this.app.saddle = 0;
-    this.finger.id = -1;
   }
 
   /** Where the eye will be once on it, to fly there. */
@@ -184,29 +182,12 @@ export class Ride {
 
   // ---------------------------------------------------------------- hands
 
-  /** A press on the world: a finger steers from where it comes down. True keeps it from the rig. */
-  press(e: PointerEvent): boolean {
-    if (!this.on || e.pointerType !== 'touch') return false;
-    if (this.finger.id >= 0) { this.led = false; this.halt = true; return true; }
-    Object.assign(this.finger, { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY });
-    const el = this.rig.el, move = (m: PointerEvent): void => { if (m.pointerId === this.finger.id) { this.finger.x = m.clientX; this.finger.y = m.clientY; } };
-    const up = (m: PointerEvent): void => {
-      if (m.pointerId !== this.finger.id) { this.halt = false; return; }
-      this.finger.id = -1; this.halt = false;
-      el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
-    };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-    return true;
-  }
-  private halt = false;
-
   private hands(): { go: number; stop: number; turn: number; fast: boolean } {
-    const k = (...c: string[]): number => (c.some((q) => this.rig.held(q)) ? 1 : 0), f = this.finger;
+    const k = (...c: string[]): number => (c.some((q) => this.rig.held(q)) ? 1 : 0), T = this.rig.thumb;
     const o = { go: k('KeyW', 'ArrowUp'), stop: k('KeyS', 'ArrowDown'), turn: k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), fast: !!k('ShiftLeft', 'ShiftRight') };
-    if (f.id >= 0) {
-      const w = Math.min(innerWidth, 700) * 0.22, d = (f.x - f.x0) / w;
-      o.turn = clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.08), -1, 1);
-      if (f.y - f.y0 > innerHeight * 0.12 || this.halt) o.stop = 1; else { o.go = 1; o.fast = f.y0 - f.y > innerHeight * 0.14; }
+    if (T.x || T.y) {
+      o.turn = clamp(Math.sign(T.x) * Math.max(0, Math.abs(T.x) - 0.12) * 1.15, -1, 1);
+      if (T.y < -0.35) o.stop = 1; else { o.go = clamp(T.y * 1.5, 0, 1); o.fast = T.y > 0.9; }
     }
     for (const g of navigator.getGamepads?.() ?? []) if (g?.connected) {
       const s = g.axes[0] ?? 0;
